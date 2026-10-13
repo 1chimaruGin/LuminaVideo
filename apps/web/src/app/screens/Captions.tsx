@@ -40,7 +40,6 @@ import {
   useLanguages,
   useTextStyles,
 } from '../../api/queries'
-import watermarkMark from '../../assets/lumina-watermark.png'
 import { cssFamily, languageOf, registerFonts } from '../fonts'
 import { CAPTION_STYLES, RECIPES } from '../data'
 import type { Studio } from '../live'
@@ -1586,9 +1585,10 @@ export function Captions({ s }: { s: Studio }) {
                    * is a fact about *this* footage.
                    */}
                   {/*
-                   * Everything burnt on top of the picture, drawn at export size and scaled to
-                   * the preview — text layers, the caption, the mark — so lines break and sit
-                   * exactly where the renderer puts them.
+                   * What the creator edits on top of the picture, drawn at export size and
+                   * scaled to the preview — text layers and the caption — so lines break and
+                   * sit exactly where the renderer puts them. The watermark is left out: it is
+                   * not something to edit, and it only goes on when the video is exported.
                    */}
                   <ExportFrame width={layout?.width ?? EXPORT[shape]![0]} height={layout?.height ?? EXPORT[shape]![1]}>
                     {(short) => (
@@ -1616,23 +1616,6 @@ export function Captions({ s }: { s: Studio }) {
                             bottom={s.captionBottom}
                             onMove={s.setCaptionBottom}
                             hint={cues.length > 0}
-                          />
-                        ) : null}
-                        {s.watermark !== 'none' ? (
-                          <img
-                            className="ed-mark"
-                            alt=""
-                            src={
-                              s.watermark === 'own' && s.logoAssetId
-                                ? assetUrl(s.logoAssetId)
-                                : watermarkMark
-                            }
-                            //: `captions._brand`: 11% of the short edge, inset 4.5%, 72%.
-                            style={{
-                              width: `${Math.max(48, Math.round(short * 0.11))}px`,
-                              right: `${Math.round(short * 0.045)}px`,
-                              bottom: `${Math.round(short * 0.045)}px`,
-                            }}
                           />
                         ) : null}
                       </>

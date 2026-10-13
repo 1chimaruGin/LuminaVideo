@@ -3807,15 +3807,6 @@ button.pipe-go:focus-visible {
   font: 500 34px/1.3 var(--ui);
 }
 
-/* The mark, drawn last as the renderer draws it. */
-.ed-mark {
-  position: absolute;
-  height: auto;
-  opacity: 0.72;
-  pointer-events: none;
-  z-index: 4;
-}
-
 /* A delivered file made before the latest edits. */
 .out-frame {
   position: relative;
