@@ -1719,6 +1719,34 @@ h1.big {
   background: var(--accent-soft);
   animation: throb 1.4s ease-in-out infinite;
 }
+/* Steps that open a page — Words (the editor) and Exported (the download page). */
+button.pipe-go {
+  padding: 4px 2px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+
+button.pipe-go:hover .dot {
+  border-color: var(--accent);
+}
+
+button.pipe-go:hover small {
+  color: var(--ink);
+}
+
+button.pipe-go:focus-visible {
+  outline: 2px solid var(--accent-line);
+  outline-offset: 2px;
+}
+
+.pipe-go[data-here] .dot {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
 @keyframes throb {
   50% {
     box-shadow: 0 0 0 6px rgba(255, 195, 107, 0.08);
@@ -2643,6 +2671,42 @@ h1.big {
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
+/* The caption font on the toolbar: its label beside it, as ZOOM's is, so the control is the
+   height of the buttons it sits between rather than a stacked label taller than the row. */
+.lang.ed-font {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+.lang.ed-font select {
+  width: auto;
+  padding: 6px 10px;
+  font-size: 13px;
+}
+
+/* A text layer's font, sized like the buttons beside it. */
+.ed-layer-font {
+  padding: 4px 6px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink-3);
+  font: 500 12px/1.4 var(--ui);
+  cursor: pointer;
+}
+
+.ed-layer-font:hover {
+  border-color: var(--accent-line);
+  color: var(--ink);
+}
+
+.ed-layer-font option {
+  background: var(--panel);
+  color: var(--ink);
+}
+
 
 /*
  * The subtitle editor.
@@ -2725,6 +2789,14 @@ h1.big {
  * truncate to "TAKE…" and "LIST…". It works on the other screens only because a 640px column
  * gives it a width to divide. Here it has to be told one.
  */
+/* The strip on the delivery page: centred at the top, as it sits in the editor. */
+.flow-top {
+  display: flex;
+  justify-content: center;
+  /* Lands on the same pixel row as the editor's strip, so switching pages does not jolt it. */
+  margin: 4px 0 18px;
+}
+
 .ed-flow {
   flex: none;
   width: clamp(300px, 32vw, 560px);
@@ -2876,8 +2948,10 @@ h1.big {
 }
 
 .ed-stage {
+  position: relative;
   display: grid;
-  grid-template-rows: minmax(0, 1fr) auto;
+  /* The picture, the transport, and — for footage — the clips. */
+  grid-template-rows: minmax(0, 1fr) auto auto;
   gap: 10px;
   min-width: 0;
   min-height: 0;
@@ -2910,7 +2984,11 @@ h1.big {
   --out-h: min(64vh, 640px);
   container-type: size;
   display: grid;
-  place-items: center;
+  /* `safe`: once the zoomed frame is bigger than the stage it starts at the edge and scrolls,
+     instead of centring and pushing its top-left out of reach. */
+  place-items: safe center;
+  overflow: auto;
+  overscroll-behavior: contain;
   min-width: 0;
   min-height: 0;
 }
@@ -2933,8 +3011,10 @@ h1.big {
    */
   --fit-h: min(100cqh, var(--out-h));
   --fit-w: min(100cqw, calc(var(--fit-h) * var(--arn)));
-  width: var(--fit-w);
-  height: calc(var(--fit-w) / var(--arn));
+  /* `--view` is the editor's magnifier (set on .ed-fit), never the export. */
+  width: calc(var(--fit-w) * var(--view, 1));
+  height: calc(var(--fit-w) / var(--arn) * var(--view, 1));
+  flex: none;
 
   container-type: size;
   position: relative;
@@ -2970,6 +3050,795 @@ h1.big {
   display: block;
 }
 
+/*
+ * Framed footage. The box is sized and placed inline from the framing — the same numbers the
+ * export crops with — so the video fills that box exactly rather than covering the frame.
+ */
+.ed-video video[data-framed] {
+  inset: auto;
+  object-fit: fill;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.ed-video video[data-framed][data-moving] {
+  cursor: grabbing;
+}
+
+.ed-frame {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+.ed-frame small {
+  font: 500 10.5px/1 var(--mono);
+  color: var(--ink-4);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.ed-frame input[type='range'] {
+  width: 92px;
+  accent-color: var(--accent);
+}
+
+.ed-seg {
+  display: inline-flex;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  overflow: hidden;
+}
+
+.ed-seg button {
+  padding: 6px 10px;
+  border: 0;
+  background: transparent;
+  color: var(--ink-3);
+  font: 500 12px/1 var(--ui);
+  cursor: pointer;
+}
+
+.ed-seg button + button {
+  border-inline-start: 1px solid var(--line);
+}
+
+.ed-seg button[aria-pressed='true'] {
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+
+/* The colour option: a swatch of the current pick, with the native picker over it. */
+.ed-swatch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-inline-start: 1px solid var(--line);
+  color: var(--ink-3);
+  font: 500 12px/1 var(--ui);
+  cursor: pointer;
+}
+
+.ed-swatch i {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+}
+
+.ed-swatch[aria-pressed='true'] {
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+
+.ed-swatch[data-disabled] {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* The native picker, invisible but covering the swatch, so a click opens it. */
+.ed-swatch input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+
+.ed-seg button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.ed-texts {
+  display: flex;
+  gap: 6px;
+  flex: none;
+}
+
+.ed-texts input {
+  width: 150px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: #0b0f1e;
+  color: var(--ink);
+  font: 400 12.5px/1.2 var(--ui);
+}
+
+.ed-texts input:focus {
+  outline: none;
+  border-color: var(--accent-line);
+}
+
+/* A fitted picture sits on black, as the export does — not on the app's navy. */
+.ed-video:has(video[data-framed]) {
+  background: #000;
+}
+
+/* The blurred backdrop: drawn small from the playing video and stretched, like the export. */
+.ed-backdrop {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/*
+ * A text layer on the preview. Its look comes inline from the renderer's CSS; this only
+ * centres it on its spot and makes it grabbable.
+ */
+.ed-layer-box {
+  position: absolute;
+  max-width: 90%;
+  width: max-content;
+  transform: translate(-50%, -50%);
+  text-align: center;
+  text-wrap: balance;
+  white-space: pre-wrap;
+  line-height: var(--lead, 1.4);
+  font-family: var(--ui);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  outline: 1px dashed transparent;
+  outline-offset: 4px;
+  z-index: 2;
+}
+
+.ed-layer-box:hover,
+.ed-layer-box[data-chosen='true'] {
+  outline-color: rgba(255, 195, 107, 0.65);
+}
+
+.ed-layer-box[data-dragging='true'] {
+  cursor: grabbing;
+}
+
+.ed-layers {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.ed-layers header {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.ed-layers header b {
+  font: 600 13px/1 var(--ui);
+  color: var(--ink);
+}
+
+.ed-layers header small {
+  flex: 1;
+  font: 400 12px/1 var(--ui);
+  color: var(--ink-4);
+}
+
+.ed-layers header button,
+.ed-layer-tools button,
+.ed-layer-time button {
+  padding: 5px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink-3);
+  font: 500 12px/1 var(--ui);
+  cursor: pointer;
+}
+
+.ed-layers header button:hover,
+.ed-layer-tools button:hover,
+.ed-layer-time button:hover:not(:disabled) {
+  border-color: var(--accent-line);
+  color: var(--ink);
+}
+
+.ed-layer-time button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.ed-layer {
+  display: grid;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: #0b0f1e;
+}
+
+.ed-layer[data-chosen='true'] {
+  border-color: var(--accent-line);
+}
+
+.ed-layer textarea {
+  resize: vertical;
+  min-height: 30px;
+  padding: 6px 8px;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  background: #070a16;
+  color: var(--ink);
+  font: 400 13px/1.4 var(--ui);
+}
+
+.ed-layer-tools,
+.ed-layer-time {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.ed-layer-tools select {
+  padding: 5px 6px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: #070a16;
+  color: var(--ink);
+  font: 500 12px/1 var(--ui);
+}
+
+.ed-layer-tools label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.ed-layer-tools label small {
+  font: 400 11px/1 var(--ui);
+  color: var(--ink-4);
+}
+
+.ed-layer-tools input[type='range'] {
+  width: 76px;
+  accent-color: var(--accent);
+}
+
+.ed-layer-tools input[type='color'] {
+  width: 28px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: none;
+  cursor: pointer;
+}
+
+.ed-layer-tools button[aria-pressed='true'] {
+  border-color: var(--accent);
+  color: var(--ink);
+}
+
+.ed-layer-tools .ed-seg button[data-face='serif'] {
+  font-family: 'Noto Serif', Georgia, serif;
+}
+
+/* A text layer's looks: the caption chips, wrapping to the panel's width. */
+.ed-layer-styles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.ed-layer-styles button {
+  width: 44px;
+  height: 30px;
+}
+
+.ed-layer-size {
+  margin-inline-start: 4px;
+  font: 500 11.5px/1 var(--mono);
+  color: var(--ink-3);
+  min-width: 30px;
+}
+
+.ed-layer-del {
+  margin-inline-start: auto;
+}
+
+.ed-layer-time span {
+  font: 500 12px/1 var(--mono);
+  color: var(--ink-3);
+  margin-inline-end: 4px;
+}
+
+/* − and + stacked above each timecode: the same width as the field, quiet until hovered. */
+.ed-nudge {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 3px;
+}
+
+.ed-nudge-steps {
+  display: flex;
+  gap: 3px;
+}
+
+.ed-nudge-steps button {
+  flex: 1;
+  height: 18px;
+  padding: 0;
+  border-radius: 5px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink-3);
+  font: 500 13px/1 var(--mono);
+  cursor: pointer;
+}
+
+.ed-nudge-steps button:hover:not(:disabled) {
+  border-color: var(--accent-line);
+  color: var(--ink);
+}
+
+.ed-nudge-steps button:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+/* Find and replace: between the text layers and the lines, wrapping to fit the column. */
+.ed-find {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.ed-find input {
+  flex: 1 1 130px;
+  min-width: 0;
+  padding: 7px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: #0b0f1e;
+  color: var(--ink);
+  font: 400 13px/1.2 var(--ui);
+}
+
+.ed-find input:focus {
+  outline: none;
+  border-color: var(--accent-line);
+}
+
+.ed-find-arrow {
+  color: var(--ink-4);
+}
+
+.ed-find button {
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink-3);
+  font: 500 12.5px/1 var(--ui);
+  cursor: pointer;
+}
+
+.ed-find button[aria-pressed='true'] {
+  border-color: var(--accent);
+  color: var(--ink);
+}
+
+.ed-find button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.ed-find .ed-find-go:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+
+.ed-find-count,
+.ed-find-done {
+  font: 500 12px/1 var(--mono);
+  color: var(--ink-3);
+}
+
+.ed-find-done {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink-2, var(--ink));
+}
+
+.ed-find-error {
+  color: #ff8a80;
+  font: 400 12px/1.3 var(--ui);
+}
+
+/* A line find-and-replace will change. */
+.ed-cue[data-match='true'] {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+/* Blur regions: a layer the size of the picture, holding one box per region. */
+.ed-blurs {
+  position: absolute;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.ed-blur-box {
+  position: absolute;
+  pointer-events: auto;
+  cursor: grab;
+  touch-action: none;
+  background: rgba(255, 255, 255, 0.02);
+  outline: 1px dashed transparent;
+  outline-offset: 2px;
+}
+
+.ed-blur-box:hover,
+.ed-blur-box[data-chosen='true'] {
+  outline-color: rgba(255, 195, 107, 0.75);
+}
+
+.ed-blur-h {
+  position: absolute;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 2px solid #05070f;
+  touch-action: none;
+}
+
+.ed-blur-h[data-corner='nw'] {
+  left: -6px;
+  top: -6px;
+  cursor: nwse-resize;
+}
+
+.ed-blur-h[data-corner='ne'] {
+  right: -6px;
+  top: -6px;
+  cursor: nesw-resize;
+}
+
+.ed-blur-h[data-corner='sw'] {
+  left: -6px;
+  bottom: -6px;
+  cursor: nesw-resize;
+}
+
+.ed-blur-h[data-corner='se'] {
+  right: -6px;
+  bottom: -6px;
+  cursor: nwse-resize;
+}
+
+.ed-blur-n {
+  font: 600 12px/1 var(--ui);
+  color: var(--ink-3);
+  margin-inline-end: 2px;
+}
+
+.ed-layers header button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* The preview's magnifier, pinned to the stage's corner so it stays put while it scrolls. */
+.ed-viewzoom {
+  position: absolute;
+  top: 18px;
+  right: calc(var(--pad) + 4px);
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: rgba(8, 11, 24, 0.85);
+  backdrop-filter: blur(6px);
+}
+
+.ed-viewzoom span {
+  min-width: 42px;
+  text-align: center;
+  font: 500 12px/1 var(--mono);
+  color: var(--ink-3);
+}
+
+.ed-viewzoom button {
+  min-width: 26px;
+  height: 26px;
+  padding: 0 7px;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink-3);
+  font: 500 13px/1 var(--ui);
+  cursor: pointer;
+}
+
+.ed-viewzoom button:hover:not(:disabled) {
+  border-color: var(--accent-line);
+  color: var(--ink);
+}
+
+.ed-viewzoom button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+/* The clips the video is made of. */
+.ed-clips {
+  display: grid;
+  gap: 6px;
+}
+
+.ed-clips-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.ed-clips-bar b {
+  font: 600 12.5px/1 var(--ui);
+  color: var(--ink);
+}
+
+.ed-clips-bar small {
+  font: 500 11.5px/1 var(--mono);
+  color: var(--ink-4);
+  margin-inline-end: 4px;
+}
+
+.ed-clips-bar button,
+.ed-clips-add {
+  padding: 5px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink-3);
+  font: 500 12px/1 var(--ui);
+  cursor: pointer;
+}
+
+.ed-clips-bar button:hover:not(:disabled),
+.ed-clips-add:hover {
+  border-color: var(--accent-line);
+  color: var(--ink);
+}
+
+.ed-clips-bar button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.ed-clips-add {
+  margin-inline-start: auto;
+  border-color: var(--accent);
+  color: var(--ink);
+}
+
+.ed-clips-add[data-busy] {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.ed-clips-problem {
+  margin: 0;
+  color: #ff8a80;
+  font: 400 12px/1.3 var(--ui);
+}
+
+.ed-clips-track {
+  position: relative;
+  height: 34px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: #070a16;
+  overflow: hidden;
+}
+
+.ed-clip {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 6px;
+  border-radius: 6px;
+  background: rgba(122, 162, 255, 0.28);
+  border: 1px solid rgba(122, 162, 255, 0.55);
+  box-sizing: border-box;
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.ed-clip[data-upload='1'] {
+  background: rgba(110, 231, 168, 0.24);
+  border-color: rgba(110, 231, 168, 0.55);
+}
+
+.ed-clip[data-upload='2'] {
+  background: rgba(196, 132, 255, 0.26);
+  border-color: rgba(196, 132, 255, 0.55);
+}
+
+.ed-clip[data-upload='3'] {
+  background: rgba(255, 143, 61, 0.24);
+  border-color: rgba(255, 143, 61, 0.55);
+}
+
+.ed-clip[data-chosen='true'] {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+.ed-clip span {
+  font: 500 11px/1 var(--mono);
+  color: var(--ink);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.ed-clip-edge {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 8px;
+  cursor: ew-resize;
+  background: rgba(255, 255, 255, 0.12);
+  touch-action: none;
+}
+
+.ed-clip-edge[data-side='in'] {
+  left: 0;
+}
+
+.ed-clip-edge[data-side='out'] {
+  right: 0;
+}
+
+.ed-clip-edge:hover {
+  background: var(--accent);
+}
+
+.ed-clips-head {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-inline-start: -1px;
+  background: #fff;
+  pointer-events: none;
+}
+
+/*
+ * The export-size layer over the picture: text layers, the caption and the mark, laid out at
+ * the export's own pixel size and scaled to the preview (see `ExportFrame`).
+ */
+.ed-export {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+  pointer-events: none;
+  z-index: 2;
+  /*
+   * Undo what the app sets on <body>, which the renderer's blank page does not have. The UI
+   * font's stylistic sets and `optimizeLegibility` change glyph widths, and a balanced line
+   * then breaks somewhere else — a Burmese title broke at a space here and inside a word in
+   * the export. Measured: with these reset, both break at the same character.
+   */
+  font-feature-settings: normal;
+  font-variant: normal;
+  text-rendering: auto;
+  letter-spacing: normal;
+  word-spacing: normal;
+}
+
+.ed-export .ed-layer-box {
+  pointer-events: auto;
+}
+
+/* The renderer's caption page, over the layers as in the render. */
+.ed-export .cappage {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.ed-cap-grab {
+  pointer-events: auto;
+  cursor: grab;
+  touch-action: none;
+  border-radius: 12px;
+  outline: 3px dashed transparent;
+  outline-offset: 10px;
+}
+
+.ed-cap-grab:hover,
+.ed-cap-grab:focus-visible {
+  outline-color: rgba(255, 195, 107, 0.55);
+}
+
+.ed-cap-grab[data-dragging] {
+  cursor: grabbing;
+}
+
+.ed-cap-ghost {
+  padding: 0.4em 0.8em;
+  border: 3px dashed rgba(255, 195, 107, 0.45);
+  border-radius: 12px;
+  color: rgba(255, 255, 255, 0.55);
+  font: 500 34px/1.3 var(--ui);
+}
+
+/* The mark, drawn last as the renderer draws it. */
+.ed-mark {
+  position: absolute;
+  height: auto;
+  opacity: 0.72;
+  pointer-events: none;
+  z-index: 4;
+}
+
+/* A delivered file made before the latest edits. */
+.out-frame {
+  position: relative;
+}
+
+.out-stale {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(255, 143, 61, 0.92);
+  color: #1d1204;
+  font: 600 12px/1 var(--ui);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.out-shape button[data-state='stale'] .out-chip {
+  border-color: rgba(255, 143, 61, 0.8);
+}
+
 .ed-novideo {
   display: grid;
   place-items: center;
@@ -2989,6 +3858,9 @@ h1.big {
  */
 .ed-place {
   position: absolute;
+  /* Above blur regions and text layers, as the renderer draws it: blurs change the footage,
+     the caption is laid on top of everything. */
+  z-index: 3;
   inset-inline: 8%;
   display: flex;
   flex-direction: column;
@@ -3041,6 +3913,8 @@ h1.big {
   /* From the language pack, like the size. The styles were authored with `/1`, which drew a
      wrapped caption's second line on top of its first. */
   line-height: var(--lead, 1.4);
+  /* Breaks the creator typed are kept, exactly as the renderer keeps them. */
+  white-space: pre-line;
 }
 
 .ed-caption[data-sub='true'] {
@@ -3273,11 +4147,74 @@ h1.big {
 }
 
 
+/*
+ * Two rows on one grid. Top: whole-track controls (shift all) and the zoom. Bottom: play,
+ * the track, the clock — all centred on the track's own height.
+ *
+ * The timeline component's wrappers are `display: contents`, so its zoom buttons and its
+ * track become items of this grid: the zoom sits centred over the track's column exactly,
+ * and the controls beside it can start above the play button, where there is room for them.
+ */
 .ed-transport {
-  display: flex;
+  --tl-h: 50px;
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr) auto;
+  grid-template-rows: auto var(--tl-h);
+  column-gap: 14px;
+  row-gap: 6px;
   align-items: center;
-  gap: 14px;
   min-width: 0;
+}
+
+.ed-transport > .ed-play {
+  grid-row: 2;
+  grid-column: 1;
+}
+
+.ed-transport > .ed-clock {
+  grid-row: 2;
+  grid-column: 3;
+  display: inline-flex;
+  align-items: center;
+  /* Flex drops the spaces around the slash; this puts them back. */
+  gap: 0.4em;
+}
+
+.ed-transport .ed-timeline,
+.ed-transport .ed-tl-head {
+  display: contents;
+}
+
+.ed-transport .ed-scroll {
+  grid-row: 2;
+  grid-column: 2;
+  height: var(--tl-h);
+}
+
+.ed-transport .ed-zoom {
+  grid-row: 1;
+  grid-column: 2;
+  justify-self: center;
+}
+
+.ed-transport .ed-tl-aside {
+  grid-row: 1;
+  grid-column: 1 / 3;
+  justify-self: start;
+}
+
+/* Compact in the row above the track, so it fits beside the zoom on one line. */
+.ed-tl-aside .ed-shift {
+  gap: 3px;
+}
+
+.ed-tl-aside .ed-shift small {
+  white-space: nowrap;
+}
+
+.ed-tl-aside .ed-shift button {
+  padding: 4px 4px;
+  font-size: 11px;
 }
 
 .ed-play {
@@ -3440,9 +4377,11 @@ h1.big {
  */
 /* The timeline and its zoom, side by side. */
 .ed-timeline {
+  /* Zoom buttons on top, centred; the track full width beneath them. */
   display: flex;
-  align-items: center;
-  gap: 10px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
   flex: 1;
   min-width: 0;
 }
@@ -3465,7 +4404,7 @@ h1.big {
 .ed-track {
   position: relative;
   min-width: 100%;
-  height: 62px;
+  height: var(--tl-h, 50px);
   border-radius: 12px;
   border: 1px solid var(--line);
   /* A shallow well the blocks sit in, lit from the top like everything else in the app. */
@@ -3493,7 +4432,7 @@ h1.big {
   position: absolute;
   inset-inline: 0;
   bottom: 0;
-  height: 17px;
+  height: 14px;
   pointer-events: none;
 }
 
@@ -3516,9 +4455,9 @@ h1.big {
 .ed-block {
   container: ed-cue / inline-size;
   position: absolute;
-  top: 15px;
+  top: 13px;
   /* Stops above the ruler rather than covering it. */
-  bottom: 21px;
+  bottom: 16px;
   display: flex;
   align-items: center;
   gap: 5px;
@@ -3576,14 +4515,14 @@ h1.big {
 .ed-nums {
   position: absolute;
   inset: 0 0 auto;
-  height: 13px;
+  height: 12px;
   pointer-events: none;
 }
 
 .ed-nums b {
   position: absolute;
   top: 0;
-  font: 500 9.5px/13px var(--mono);
+  font: 500 9.5px/12px var(--mono);
   color: var(--ink-4);
   transform: translateX(1px);
 }
@@ -3860,7 +4799,8 @@ h1.big {
 
 .ed-cue-time {
   display: flex;
-  align-items: center;
+  /* Level with the timecodes, which sit under their − + rather than beside them. */
+  align-items: flex-end;
   gap: 5px;
   flex: none;
   padding-top: 6px;
@@ -4553,8 +5493,22 @@ h1.big {
  * Outside the scroller on purpose: a control that scrolled away with the thing it controls
  * would be unreachable exactly when it is wanted.
  */
+/* The row above the track: aside on the left, zoom in the exact middle, balanced right. */
+.ed-tl-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+}
+
+.ed-tl-aside {
+  justify-self: start;
+  min-width: 0;
+}
+
 .ed-zoom {
   display: flex;
+  justify-content: center;
   gap: 3px;
   flex: none;
   align-self: center;

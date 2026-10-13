@@ -17,6 +17,15 @@ import type {
   ProviderOut,
   PlanOut,
   PostCopy,
+  FramingIn,
+  TextLayerIn,
+  BlurIn,
+  ClipIn,
+  SequenceOut,
+  CaptionLayoutOut,
+  LineEdit,
+  TextStyleOut,
+  FontsOut,
   ProjectOut,
   QuoteOut,
   LanguageOut,
@@ -52,6 +61,16 @@ import {
   projectsDropTrack,
   projectsLanguages,
   projectsChooseVoice,
+  projectsSetFraming,
+  projectsSetTexts,
+  projectsSetBlurs,
+  projectsGetSequence,
+  projectsSetSequence,
+  projectsCaptionLayout,
+  projectsJoinClip,
+  projectsEditLines,
+  projectsTextStyles,
+  fontsListFonts,
   projectsFixTiming,
   projectsVoices,
   projectsRecipes,
@@ -275,6 +294,244 @@ export function useChooseVoice(projectId: string) {
         ).data,
       ),
     onSuccess: () => qc.invalidateQueries({ queryKey: keys.projects }),
+  })
+}
+
+/**
+ * Where the picture sits inside one export shape.
+ *
+ * Optimistic, because it is set by dragging: the frame has to stay where the hand left it,
+ * not jump back to the old position for the length of a round trip and then snap forward.
+ * Rolled back if the server refuses.
+ */
+export function useSetFraming(projectId: string | null) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ aspect, framing }: { aspect: string; framing: FramingIn }) =>
+      as<ProjectOut>(
+        (
+          await projectsSetFraming({
+            path: { project_id: projectId!, aspect },
+            body: framing,
+            throwOnError: true,
+          })
+        ).data,
+      ),
+    onMutate: async ({ aspect, framing }) => {
+      await qc.cancelQueries({ queryKey: keys.projects })
+      const before = qc.getQueryData<ProjectOut[]>(keys.projects)
+      qc.setQueryData<ProjectOut[]>(keys.projects, (list) =>
+        list?.map((p) =>
+          p.id === projectId ? { ...p, framing: { ...(p.framing ?? {}), [aspect]: framing } } : p,
+        ),
+      )
+      return { before }
+    },
+    onError: (_e, _v, ctx) => {
+      if (ctx?.before) qc.setQueryData(keys.projects, ctx.before)
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: keys.projects }),
+  })
+}
+
+/**
+ * Every text layer on the project, written as one list.
+ *
+ * Optimistic: layers are typed into and dragged, and the preview has to show each change at
+ * once rather than the last saved list.
+ */
+export function useSetTexts(projectId: string | null) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (layers: TextLayerIn[]) =>
+      as<ProjectOut>(
+        (
+          await projectsSetTexts({
+            path: { project_id: projectId! },
+            body: { layers },
+            throwOnError: true,
+          })
+        ).data,
+      ),
+    onMutate: async (layers) => {
+      await qc.cancelQueries({ queryKey: keys.projects })
+      const before = qc.getQueryData<ProjectOut[]>(keys.projects)
+      qc.setQueryData<ProjectOut[]>(keys.projects, (list) =>
+        list?.map((p) => (p.id === projectId ? { ...p, texts: { layers } } : p)),
+      )
+      return { before }
+    },
+    onError: (_e, _v, ctx) => {
+      if (ctx?.before) qc.setQueryData(keys.projects, ctx.before)
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: keys.projects }),
+  })
+}
+
+/**
+ * Many captions rewritten in one request — replace-all, and its undo.
+ *
+ * Awaited by the caller rather than fired and forgotten, because the undo it offers is only
+ * honest once the replacement has actually landed.
+ */
+export function useEditLines(projectId: string | null) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (lines: LineEdit[]) =>
+      (
+        await projectsEditLines({
+          path: { project_id: projectId! },
+          body: { lines },
+          throwOnError: true,
+        })
+      ).data,
+    onSettled: () => qc.invalidateQueries({ queryKey: keys.plan(projectId ?? '') }),
+  })
+}
+
+/** The renderer's faces, and which family each language and typeface uses. */
+export function useFonts() {
+  return useQuery({
+    queryKey: ['fonts'] as const,
+    staleTime: Infinity,
+    queryFn: async () => as<FontsOut>((await fontsListFonts({ throwOnError: true })).data),
+  })
+}
+
+/** Every blur region on the project, written as one list. Optimistic: they are dragged. */
+export function useSetBlurs(projectId: string | null) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (regions: BlurIn[]) =>
+      as<ProjectOut>(
+        (
+          await projectsSetBlurs({
+            path: { project_id: projectId! },
+            body: { regions },
+            throwOnError: true,
+          })
+        ).data,
+      ),
+    onMutate: async (regions) => {
+      await qc.cancelQueries({ queryKey: keys.projects })
+      const before = qc.getQueryData<ProjectOut[]>(keys.projects)
+      qc.setQueryData<ProjectOut[]>(keys.projects, (list) =>
+        list?.map((p) => (p.id === projectId ? { ...p, blurs: { regions } } : p)),
+      )
+      return { before }
+    },
+    onError: (_e, _v, ctx) => {
+      if (ctx?.before) qc.setQueryData(keys.projects, ctx.before)
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: keys.projects }),
+  })
+}
+
+/**
+ * The edit — which stretches of which uploads make the video, in order — and every upload it
+ * can draw from. Only for projects made from the creator's own footage.
+ */
+export function useSequence(projectId: string | null, enabled: boolean) {
+  return useQuery({
+    queryKey: ['sequence', projectId ?? ''] as const,
+    enabled: Boolean(projectId) && enabled,
+    queryFn: async () =>
+      as<SequenceOut>(
+        (await projectsGetSequence({ path: { project_id: projectId! }, throwOnError: true }))
+          .data,
+      ),
+  })
+}
+
+/** Save the edit. Optimistic: clips are trimmed by dragging and the preview must follow. */
+export function useSetSequence(projectId: string | null) {
+  const qc = useQueryClient()
+  const key = ['sequence', projectId ?? ''] as const
+  return useMutation({
+    mutationFn: async (clips: ClipIn[]) =>
+      as<SequenceOut>(
+        (
+          await projectsSetSequence({
+            path: { project_id: projectId! },
+            body: { clips },
+            throwOnError: true,
+          })
+        ).data,
+      ),
+    onMutate: async (clips) => {
+      await qc.cancelQueries({ queryKey: key })
+      const before = qc.getQueryData<SequenceOut>(key)
+      if (before) {
+        qc.setQueryData<SequenceOut>(key, {
+          ...before,
+          clips,
+          total_ms: clips.reduce((n, c) => n + (c.out_ms - c.in_ms), 0),
+        })
+      }
+      return { before }
+    },
+    onError: (_e, _v, ctx) => {
+      if (ctx?.before) qc.setQueryData(key, ctx.before)
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: key }),
+  })
+}
+
+/** Join an upload onto the end of the video; its lines arrive in the plan. */
+export function useJoinClip(projectId: string | null) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (body: { asset_id: string; transcript_asset_id?: string | null }) =>
+      as<SequenceOut>(
+        (
+          await projectsJoinClip({
+            path: { project_id: projectId! },
+            body,
+            throwOnError: true,
+          })
+        ).data,
+      ),
+    onSuccess: (seq) => {
+      qc.setQueryData(['sequence', projectId ?? ''], seq)
+      void qc.invalidateQueries({ queryKey: keys.plan(projectId ?? '') })
+    },
+  })
+}
+
+/**
+ * The captions as the renderer draws them — its CSS for this shape and look, and every line
+ * split its way — so the editor's preview is the export. `version` changes whenever a line's
+ * words do, so an edit is reflected; the previous layout stays up while the next arrives.
+ */
+export function useCaptionLayout(
+  projectId: string | null,
+  look: { aspect: string; style: string; bottom: number; scale: number; typeface: string },
+  version: string,
+) {
+  return useQuery({
+    queryKey: ['caption-layout', projectId ?? '', look, version] as const,
+    enabled: Boolean(projectId),
+    placeholderData: (previous) => previous,
+    queryFn: async () =>
+      as<CaptionLayoutOut>(
+        (
+          await projectsCaptionLayout({
+            path: { project_id: projectId! },
+            query: look,
+            throwOnError: true,
+          })
+        ).data,
+      ),
+  })
+}
+
+/** The looks a text layer can take, with the renderer's own CSS. Fixed per deploy. */
+export function useTextStyles() {
+  return useQuery({
+    queryKey: ['text-styles'] as const,
+    staleTime: Infinity,
+    queryFn: async () =>
+      as<TextStyleOut[]>((await projectsTextStyles({ throwOnError: true })).data),
   })
 }
 
@@ -549,6 +806,7 @@ export function useAddScene(projectId: string | null) {
        * is not a position in the video at all — the line would appear at the wrong moment.
        */
       source_start_ms?: number
+      source_asset_id?: string | null
     }) =>
       as<SceneOut>(
         (
@@ -561,6 +819,7 @@ export function useAddScene(projectId: string | null) {
               ...(args.source_start_ms !== undefined
                 ? { source_start_ms: args.source_start_ms }
                 : {}),
+              ...(args.source_asset_id ? { source_asset_id: args.source_asset_id } : {}),
             },
             throwOnError: true,
           })

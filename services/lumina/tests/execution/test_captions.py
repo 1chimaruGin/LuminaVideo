@@ -9,6 +9,7 @@ meant to be reading disappeared. These tests are about that class of bug.
 
 from __future__ import annotations
 
+import dataclasses
 import itertools
 import re
 
@@ -83,8 +84,48 @@ def test_every_style_dims_the_words_that_are_not_being_spoken(name: str) -> None
     """Opacity, not hue, is what makes the highlight robust across palettes: contrast against
     the plate is a property of the plate, and a new style could silently erase a hue-based
     highlight the way `pop` did."""
-    assert "opacity" in c._PAGE, "the page must dim non-spoken words"
+    css = c.caption_page(1080, 1920, style=name).css
+    assert ".cappage .w{" in css and "opacity:.42" in css, "the page must dim non-spoken words"
     assert c.STYLES[name].highlight, f"{name} has no highlight at all"
+
+
+def test_a_still_caption_dims_nothing() -> None:
+    """With no word being spoken there is nothing to recede: dimming every word drew a whole
+    still caption at 42% opacity, grey where the preview was solid."""
+    css = c.caption_page(1080, 1920, style="paper").css
+    assert ".cappage .still .w{opacity:1}" in css
+    line = c.word_timings("one two", 0, 1_000, get_pack("en"))
+    assert 'class="stack still"' in c.caption_html(line, -1, " ")
+    assert 'class="stack"' in c.caption_html(line, 0, " ")
+    assert 'class="w on"' in c.caption_html(line, 1, " ")
+
+
+def test_the_editor_gets_the_renderers_own_rules() -> None:
+    """One page builder for both, so the preview cannot drift from the export: the size, the
+    position and the typography all come from the same numbers."""
+    page = c.caption_page(1080, 1920, style="pop", language="my", bottom=0.1, scale=0.7)
+    assert "width:1080px;height:1920px" in page.css
+    assert "0 86px 192px" in page.css, "side padding 8% of the width, bottom 10% of the height"
+    assert "font-size:38px" in page.css, "5% of the short edge times 0.7"
+    assert page.joiner == "", "Burmese is written without spaces between units"
+    assert "Noto Sans Myanmar" in page.css
+
+
+def test_the_chosen_typeface_sets_every_track() -> None:
+    """A serif choice changes the primary track's face and a bilingual second track's too —
+    otherwise the second line stays in sans under a serif first one."""
+    page = c.caption_page(1080, 1920, style="pop", language="en", typeface="serif")
+    assert "Noto Serif" in page.css
+    assert "Noto Sans" not in page.css.split("font-family:", 1)[1].split(";", 1)[0]
+    line = c.word_timings("hi", 0, 1_000, get_pack("en"))
+    line = dataclasses.replace(line, also=[("my", "x")])
+    assert "Noto Serif Myanmar" in c.caption_html(line, -1, " ", "serif")
+    assert "Noto Sans Myanmar" in c.caption_html(line, -1, " ")
+
+
+def test_a_typed_break_survives_the_shared_markup() -> None:
+    line = c.word_timings("one\ntwo", 0, 1_000, get_pack("en"))
+    assert "one</span><br><span" in c.caption_html(line, -1, " ")
 
 
 def test_word_timings_weights_by_length_rather_than_splitting_evenly() -> None:
@@ -176,3 +217,41 @@ async def test_rasterize_makes_one_png_per_state_with_transparency() -> None:
         # Windows are ordered and non-overlapping.
         for a, b in itertools.pairwise(states):
             assert a.end_ms <= b.start_ms, "states must not overlap or two show at once"
+
+
+def test_a_typed_line_break_is_kept_while_highlighting_still_steps_by_word() -> None:
+    """Enter is a decision about how the caption looks. `normalize` folds newlines into spaces,
+    so the line is split first — the units are unchanged, and the break is remembered."""
+    line = c.word_timings("one two\nthree", 0, 1_000, get_pack("en"))
+    assert [w for w, _ in line.words] == ["one", "two", "three"]
+    assert line.breaks == {2: 1}
+    assert c.word_timings("a\n\nb", 0, 1_000, get_pack("en")).breaks == {1: 2}, "a blank line"
+    assert c.word_timings("\nedges\n", 0, 1_000, get_pack("en")).breaks == {}
+
+
+@pytest.mark.anyio
+async def test_a_typed_line_break_renders_as_a_second_line(tmp_path) -> None:
+    """The same words, with and without Enter between them: the broken one is taller."""
+    pytest.importorskip("playwright.async_api")
+    import asyncio
+
+    async def height(text: str, name: str) -> int:
+        out = tmp_path / name
+        out.mkdir()
+        line = c.word_timings(text, 0, 1_000, get_pack("en"))
+        states = await c.rasterize(
+            [line], out, width=400, height=400, style="line", language="en", karaoke=False
+        )
+        # The drawn rows, read off the alpha channel: everything else is transparent.
+        proc = await asyncio.create_subprocess_exec(
+            "ffmpeg", "-v", "error", "-i", str(states[0].png), "-vf", "alphaextract",
+            "-f", "rawvideo", "-pix_fmt", "gray", "-",
+            stdout=asyncio.subprocess.PIPE,
+        )  # fmt: skip
+        alpha, _ = await proc.communicate()
+        rows = [y for y in range(400) if any(alpha[y * 400 : (y + 1) * 400])]
+        return rows[-1] - rows[0]
+
+    one = await height("short words", "one")
+    two = await height("short\nwords", "two")
+    assert two > one * 1.6

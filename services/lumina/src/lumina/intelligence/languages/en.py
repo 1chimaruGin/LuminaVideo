@@ -28,7 +28,9 @@ class EnglishPack:
     english_name = "English"
 
     typography = Typography(
-        font_stack=("IBM Plex Sans", "system-ui", "sans-serif"),
+        #: A served face first, so captions and their preview draw Latin in the same face rather
+        #: than whatever each machine has; the render box has no IBM Plex at all.
+        font_stack=("Noto Sans", "IBM Plex Sans", "system-ui", "sans-serif"),
         webfonts=("ibm-plex-sans-latin-400.woff2", "ibm-plex-sans-latin-600.woff2"),
         cps=17.0,
         line_height=1.4,

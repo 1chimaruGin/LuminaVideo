@@ -1,0 +1,206 @@
+"""Where the picture sits inside an export shape — CapCut's model.
+
+A 16:9 video in a 9:16 frame can be shown whole with bands above and below (fit), or grown to
+cover the frame and cropped (fill), and moved either way. These run the real ffmpeg filter on
+a source whose halves are different colours, so "it kept the left side" or "the bands are
+black" is a pixel read back from the output, not an assertion about a string.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from pathlib import Path
+
+import pytest
+
+from lumina.execution.compose import ffmpeg
+from lumina.execution.compose.ffmpeg import Framing, Size
+
+needs_ffmpeg = pytest.mark.skipif(not ffmpeg.available(), reason="ffmpeg not installed")
+
+#: Small, so the encode is instant; same 16:9 -> 9:16 relationship as the real thing.
+SOURCE = Size(320, 180)
+OUT = Size(90, 160)
+#: The zoom at which a 16:9 picture covers a 9:16 frame: (16/9) / (9/16).
+FILL = (16 / 9) / (9 / 16)
+
+
+def test_nothing_stored_is_a_centred_fit_on_black() -> None:
+    assert Framing.of(None) == Framing(0.5, 0.5, 1.0, "black")
+    assert Framing.of({}) == Framing()
+
+
+def test_a_bad_value_degrades_to_the_default_rather_than_breaking_the_render() -> None:
+    f = Framing.of({"x": "left", "y": float("nan"), "zoom": 99, "background": "plaid"})
+    assert f == Framing(0.5, 0.5, Framing.MAX_ZOOM, "black")
+    assert Framing.of({"x": -3, "y": 7, "zoom": 0.2}) == Framing(0.0, 1.0, 1.0)
+
+
+async def _split_source(path: Path) -> Path:
+    """Left half red, right half blue."""
+    half = Size(SOURCE.w // 2, SOURCE.h)
+    await ffmpeg.run(
+        "-f", "lavfi", "-i", f"color=c=red:s={half}:d=1",
+        "-f", "lavfi", "-i", f"color=c=blue:s={half}:d=1",
+        "-filter_complex", "[0:v][1:v]hstack=inputs=2[v]",
+        "-map", "[v]", "-c:v", "libx264", "-pix_fmt", "yuv420p", str(path),
+    )  # fmt: skip
+    return path
+
+
+async def _pixel(video: Path, x: int, y: int) -> tuple[int, int, int]:
+    proc = await asyncio.create_subprocess_exec(
+        "ffmpeg", "-v", "error", "-i", str(video), "-frames:v", "1",
+        "-vf", f"format=rgb24,crop=1:1:{x}:{y}", "-f", "rawvideo", "-pix_fmt", "rgb24", "-",
+        stdout=asyncio.subprocess.PIPE,
+    )  # fmt: skip
+    out, _ = await proc.communicate()
+    return out[0], out[1], out[2]
+
+
+def _reddish(rgb: tuple[int, int, int]) -> bool:
+    return rgb[0] > 150 and rgb[2] < 100
+
+
+def _bluish(rgb: tuple[int, int, int]) -> bool:
+    return rgb[2] > 150 and rgb[0] < 100
+
+
+def _black(rgb: tuple[int, int, int]) -> bool:
+    return max(rgb) < 24
+
+
+async def _cut(source: Path, out: Path, framing: Framing) -> Path:
+    return await ffmpeg.cut(source, out, start_ms=0, end_ms=400, size=OUT, framing=framing)
+
+
+@needs_ffmpeg
+async def test_fit_shows_the_whole_picture_between_black_bands(tmp_path: Path) -> None:
+    source = await _split_source(tmp_path / "src.mp4")
+    out = await _cut(source, tmp_path / "fit.mp4", Framing())
+    mid = OUT.h // 2
+    assert _black(await _pixel(out, OUT.w // 2, 6)), "a band above"
+    assert _black(await _pixel(out, OUT.w // 2, OUT.h - 6)), "a band below"
+    assert _reddish(await _pixel(out, 4, mid)), "the left edge of the picture is in frame"
+    assert _bluish(await _pixel(out, OUT.w - 5, mid)), "and so is the right"
+
+
+@needs_ffmpeg
+async def test_a_blurred_background_fills_the_bands_with_the_footage(tmp_path: Path) -> None:
+    source = await _split_source(tmp_path / "src.mp4")
+    out = await _cut(source, tmp_path / "blur.mp4", Framing(background="blur"))
+    assert not _black(await _pixel(out, 4, 6)), "the band is picture, not black"
+
+
+@needs_ffmpeg
+async def test_zooming_to_fill_then_moving_chooses_what_the_export_keeps(tmp_path: Path) -> None:
+    source = await _split_source(tmp_path / "src.mp4")
+    mid = (OUT.w // 2, OUT.h // 2)
+    left = await _cut(source, tmp_path / "left.mp4", Framing(x=0.0, zoom=FILL))
+    right = await _cut(source, tmp_path / "right.mp4", Framing(x=1.0, zoom=FILL))
+    assert _reddish(await _pixel(left, *mid)), "x=0 keeps the left edge"
+    assert _bluish(await _pixel(right, *mid)), "x=1 keeps the right edge"
+    assert not _black(await _pixel(left, mid[0], 4)), "filled: no band"
+
+
+@needs_ffmpeg
+async def test_the_export_is_always_exactly_the_shape_asked_for(tmp_path: Path) -> None:
+    """Whatever the zoom, position and background — an odd scaled size or a crop past the edge
+    is the usual way a framing filter fails, and it fails as an encoder error mid-render."""
+    source = await _split_source(tmp_path / "src.mp4")
+    cases = [
+        Framing(),
+        Framing(0.0, 1.0, 1.7),
+        Framing(1.0, 0.0, 7.3),
+        Framing(0.2, 0.8, 2.0, "blur"),
+        Framing(0.5, 0.5, 1.0, "blur"),
+    ]
+    for i, f in enumerate(cases):
+        out = await _cut(source, tmp_path / f"o{i}.mp4", f)
+        probe = await ffmpeg.probe(out)
+        assert (probe.width, probe.height) == (OUT.w, OUT.h), f
+
+
+def test_layers_are_cut_wherever_one_starts_or_ends() -> None:
+    """The picture only changes when a layer appears or goes, so that is where the track is cut
+    — and a stretch with nothing on is left to the track's own transparent fill."""
+    from lumina.execution.compose.captions import Layer, layer_windows
+
+    a, b = Layer("A", 0.5, 0.1), Layer("B", 0.5, 0.9)
+    windows = layer_windows([(a, 0, 10_000), (b, 2_000, 5_000)], 12_000)
+    assert [(w[1], w[2], [x.text for x in w[0]]) for w in windows] == [
+        (0, 2_000, ["A"]),
+        (2_000, 5_000, ["A", "B"]),
+        (5_000, 10_000, ["A"]),
+    ]
+
+
+@needs_ffmpeg
+async def test_a_text_layer_shows_only_inside_its_window(tmp_path: Path) -> None:
+    """Drawn by Chromium and overlaid as a timed track: the title is in the top band while it
+    is on, gone after it ends — not held on screen to the end of the video."""
+    pytest.importorskip("playwright.async_api")
+    from lumina.execution.compose import captions
+
+    source = await _split_source(tmp_path / "src.mp4")
+    size = Size(180, 320)
+    layer = captions.Layer("TITLE", 0.5, 0.17, size=3.0, style="title")
+    states = await captions.rasterize_layers(
+        captions.layer_windows([(layer, 0, 400)], 1_000), tmp_path, width=180, height=320
+    )
+    inputs, graph = captions.overlay_filter(
+        [],
+        tmp_path,
+        (size.w, size.h),
+        base=ffmpeg.place(size, Framing()),
+        layers=states,
+        span_ms=1_000,
+    )
+    out = tmp_path / "layered.mp4"
+    await ffmpeg.run(
+        "-i", str(source), *inputs, "-filter_complex", graph, "-map", "[vout]",
+        "-t", "1", "-pix_fmt", "yuv420p", str(out),
+    )  # fmt: skip
+    row = round(0.17 * size.h)
+
+    async def lit_at(seconds: float) -> bool:
+        still = tmp_path / f"at-{seconds}.mp4"
+        await ffmpeg.run("-ss", str(seconds), "-i", str(out), "-frames:v", "1", str(still))
+        return any([not _black(await _pixel(still, x, row)) for x in range(30, 150, 6)])
+
+    assert await lit_at(0.1), "the title is drawn in the top band while it is on"
+    assert not await lit_at(0.8), "and gone once its window ends"
+
+
+@needs_ffmpeg
+async def test_serif_and_sans_are_drawn_in_different_faces(tmp_path: Path) -> None:
+    """The typeface reaches the renderer: the same words in Serif are a different picture."""
+    pytest.importorskip("playwright.async_api")
+    from lumina.execution.compose import captions, fonts
+
+    if not all(fonts.has(f) for f in fonts.wanted().values()):
+        pytest.skip("faces not fetched — run `make fonts`")
+    shots = []
+    for typeface in ("sans", "serif"):
+        layer = captions.Layer("Ag ကြောင့်", 0.5, 0.5, size=4.0, typeface=typeface)
+        out = tmp_path / typeface
+        out.mkdir()
+        states = await captions.rasterize_layers([([layer], 0, 500)], out, width=320, height=320)
+        shots.append(states[0].png.read_bytes())
+    assert shots[0] != shots[1]
+
+
+def test_a_picked_colour_is_kept_and_a_bad_one_falls_back_to_black() -> None:
+    f = Framing.of({"background": "color", "color": "#12ab9F"})
+    assert (f.background, f.color) == ("color", "#12ab9F")
+    assert Framing.of({"background": "color", "color": "red"}).color == "#000000"
+    assert "color=0x12ab9F" in ffmpeg.place(Size(90, 160), f)
+
+
+@needs_ffmpeg
+async def test_the_bands_are_the_colour_that_was_picked(tmp_path: Path) -> None:
+    source = await _split_source(tmp_path / "src.mp4")
+    out = await _cut(source, tmp_path / "pink.mp4", Framing(background="color", color="#ff00ff"))
+    r, g, b = await _pixel(out, OUT.w // 2, 6)
+    assert r > 200 and g < 60 and b > 200, "magenta above the picture"
+    assert _reddish(await _pixel(out, 4, OUT.h // 2)), "the picture itself is untouched"

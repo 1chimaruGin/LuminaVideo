@@ -194,3 +194,273 @@ async def test_a_draft_nobody_can_afford_is_refused_before_it_queues(client, eng
     # And nothing was queued: a refusal must not leave half the work running.
     balance = (await client.get("/credits")).json()
     assert balance["reserved"] == 0
+
+
+async def test_framing_is_kept_per_export_shape(client):
+    """Moving the picture for TikTok must not move it for YouTube."""
+    await client.post("/projects", json={"brief": "One. Two. Three."})
+    project_id = (await client.get("/projects")).json()[0]["id"]
+
+    r = await client.put(
+        f"/projects/{project_id}/framing/9:16", json={"x": 0.1, "y": 0.5, "zoom": 1.6}
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["framing"] == {
+        "9:16": {
+            "x": 0.1,
+            "y": 0.5,
+            "zoom": 1.6,
+            "background": "black",
+            "color": "#000000",
+        }
+    }
+
+    # Read back, not just echoed: the endpoint has to commit, not merely flush.
+    listed = next(p for p in (await client.get("/projects")).json() if p["id"] == project_id)
+    assert listed["framing"]["9:16"]["zoom"] == 1.6
+    assert "16:9" not in listed["framing"]
+
+
+async def test_framing_refuses_a_shape_that_cannot_be_exported(client):
+    await client.post("/projects", json={"brief": "One. Two. Three."})
+    project_id = (await client.get("/projects")).json()[0]["id"]
+
+    assert (await client.put(f"/projects/{project_id}/framing/4:5", json={})).status_code == 400
+    too_far = await client.put(f"/projects/{project_id}/framing/9:16", json={"zoom": 11})
+    assert too_far.status_code == 422
+    plaid = await client.put(f"/projects/{project_id}/framing/9:16", json={"background": "plaid"})
+    assert plaid.status_code == 422
+
+
+async def test_text_layers_are_a_list_like_subtitles(client):
+    await client.post("/projects", json={"brief": "One. Two. Three."})
+    project_id = (await client.get("/projects")).json()[0]["id"]
+
+    top = {"9:16": {"x": 0.5, "y": 0.15}}
+    layers = [
+        {"id": "a", "text": "A title", "style": "title", "size": 1.4, "at": top},
+        {
+            "id": "b",
+            "text": "PART - 7",
+            "style": "outline",
+            "color": "#ff8800",
+            "bold": True,
+            "start_ms": 1000,
+            "end_ms": 4000,
+        },
+        {"id": "c", "text": "third", "style": "pop"},
+    ]
+    r = await client.put(f"/projects/{project_id}/texts", json={"layers": layers})
+    assert r.status_code == 200, r.text
+    listed = next(p for p in (await client.get("/projects")).json() if p["id"] == project_id)
+    got = listed["texts"]["layers"]
+    assert [x["id"] for x in got] == ["a", "b", "c"]
+    assert got[1]["color"] == "#ff8800" and got[1]["end_ms"] == 4000
+    assert got[0]["at"]["9:16"] == {"x": 0.5, "y": 0.15}
+
+    bad = {"id": "x", "text": "t", "start_ms": 3000, "end_ms": 1000}
+    r = await client.put(f"/projects/{project_id}/texts", json={"layers": [bad]})
+    assert r.status_code == 400
+    r = await client.put(
+        f"/projects/{project_id}/texts", json={"layers": [{"id": "x", "style": "comic"}]}
+    )
+    assert r.status_code == 422
+
+
+async def test_text_styles_carry_the_renderers_css(client):
+    styles = (await client.get("/projects/text-styles")).json()
+    assert {"title", "pop", "outline"} <= {x["id"] for x in styles}
+    assert all(x["css"] for x in styles)
+
+
+async def test_fonts_are_served_to_the_editor(api):
+    """Public — a web font carries no account data — and only catalogue names are served."""
+    listing = (await api.get("/fonts")).json()
+    assert {t["id"] for t in listing["typefaces"]} == {"sans", "serif"}
+    my = next(x for x in listing["languages"] if x["code"] == "my")
+    assert my["stacks"]["serif"][0] == "Noto Serif Myanmar"
+    assert (await api.get("/fonts/..%2F..%2Fpyproject.toml")).status_code == 404
+    assert (await api.get("/fonts/NotARealFace-Bold.ttf")).status_code == 404
+
+
+async def test_replace_all_rewrites_many_lines_in_one_go(client):
+    """Find-and-replace's write: every changed line in one request, into the field the renderer
+    burns in — and the same call with the old words is its undo."""
+    r = await client.post("/projects", json={"brief": "Ko Ko went home. Ko Ko slept. The end."})
+    assert r.status_code == 201, r.text
+    project_id = (await client.get("/projects")).json()[0]["id"]
+    plan = (await client.get(f"/projects/{project_id}/plan")).json()
+    before = {s["id"]: s["script_line"] for s in plan["scenes"]}
+    edits = [
+        {"scene_id": sid, "text": text.replace("Ko Ko", "Aung Aung")}
+        for sid, text in before.items()
+        if "Ko Ko" in text
+    ]
+    assert len(edits) == 2
+
+    r = await client.post(f"/projects/{project_id}/lines", json={"lines": edits})
+    assert r.status_code == 200, r.text
+    assert r.json() == {"changed": 2}
+    after = (await client.get(f"/projects/{project_id}/plan")).json()["scenes"]
+    renamed = [s for s in after if "Aung Aung" in s["script_line"]]
+    assert len(renamed) == 2
+    assert all(s["caption"] == s["script_line"] for s in renamed), "the burnt-in field too"
+
+    undo = [{"scene_id": e["scene_id"], "text": before[e["scene_id"]]} for e in edits]
+    r = await client.post(f"/projects/{project_id}/lines", json={"lines": undo})
+    assert r.status_code == 200
+    restored = (await client.get(f"/projects/{project_id}/plan")).json()["scenes"]
+    assert {s["id"]: s["script_line"] for s in restored} == before
+
+    stranger = {"scene_id": str(uuid.uuid4()), "text": "x"}
+    r = await client.post(f"/projects/{project_id}/lines", json={"lines": [stranger]})
+    assert r.status_code == 400
+
+
+async def test_blur_regions_are_kept_on_the_project(client):
+    await client.post("/projects", json={"brief": "One. Two. Three."})
+    project_id = (await client.get("/projects")).json()[0]["id"]
+    regions = [
+        {"id": "a", "shape": "rect", "x": 0.1, "y": 0.8, "w": 0.8, "h": 0.15},
+        {"id": "b", "shape": "ellipse", "x": 0.8, "y": 0.05, "w": 0.15, "h": 0.1,
+         "strength": 80, "start_ms": 1000, "end_ms": 3000},
+    ]  # fmt: skip
+    r = await client.put(f"/projects/{project_id}/blurs", json={"regions": regions})
+    assert r.status_code == 200, r.text
+    listed = next(p for p in (await client.get("/projects")).json() if p["id"] == project_id)
+    assert [x["shape"] for x in listed["blurs"]["regions"]] == ["rect", "ellipse"]
+
+    off = {"id": "c", "x": 0.9, "y": 0.1, "w": 0.5, "h": 0.1}
+    r = await client.put(f"/projects/{project_id}/blurs", json={"regions": [off]})
+    assert r.status_code == 400, "runs off the picture"
+
+
+async def _upload_video(client, tmp_path, name: str, seconds: int):
+    from lumina.execution.compose import ffmpeg
+
+    path = tmp_path / name
+    await ffmpeg.run(
+        "-f", "lavfi", "-i", f"color=c=gray:s=320x180:d={seconds}:r=10",
+        "-f", "lavfi", "-i", f"sine=d={seconds}", "-c:v", "libx264", "-pix_fmt", "yuv420p",
+        "-c:a", "aac", "-shortest", str(path),
+    )  # fmt: skip
+    r = await client.post("/uploads", files={"file": (name, path.read_bytes(), "video/mp4")})
+    assert r.status_code == 201, r.text
+    return r.json()["asset_id"]
+
+
+async def _upload_srt(client, text: str):
+    r = await client.post(
+        "/uploads", files={"file": ("t.srt", text.encode(), "application/x-subrip")}
+    )
+    assert r.status_code == 201, r.text
+    return r.json()["asset_id"]
+
+
+async def test_the_edit_trims_and_joins_through_the_api(client, tmp_path):
+    first = await _upload_video(client, tmp_path, "one.mp4", 4)
+    srt = await _upload_srt(client, "1\n00:00:00,500 --> 00:00:01,500\nHello there\n")
+    r = await client.post(
+        "/projects",
+        json={
+            "brief": "one.mp4",
+            "recipe": "subtitle_only",
+            "source_asset_id": first,
+            "transcript_asset_id": srt,
+        },
+    )
+    assert r.status_code == 201, r.text
+    project_id = r.json()["project_id"]
+
+    seq = (await client.get(f"/projects/{project_id}/sequence")).json()
+    assert len(seq["clips"]) == 1 and seq["total_ms"] > 3900, "untouched: the whole upload"
+
+    second = await _upload_video(client, tmp_path, "two.mp4", 3)
+    srt2 = await _upload_srt(client, "1\n00:00:01,000 --> 00:00:02,000\nSecond video\n")
+    r = await client.post(
+        f"/projects/{project_id}/clips", json={"asset_id": second, "transcript_asset_id": srt2}
+    )
+    assert r.status_code == 200, r.text
+    joined = r.json()
+    assert [c["asset_id"] for c in joined["clips"]] == [first, second]
+    plan = (await client.get(f"/projects/{project_id}/plan")).json()
+    assert any(
+        s["script_line"] == "Second video" and s["source_asset_id"] == second
+        for s in plan["scenes"]
+    ), "the joined video's lines, marked as its own"
+
+    trimmed = [
+        {**joined["clips"][0], "in_ms": 1000},
+        joined["clips"][1],
+    ]
+    r = await client.put(f"/projects/{project_id}/sequence", json={"clips": trimmed})
+    assert r.status_code == 200, r.text
+    assert r.json()["total_ms"] == joined["total_ms"] - 1000
+
+    stranger = await _upload_video(client, tmp_path, "three.mp4", 2)
+    bad = [{"id": "x", "asset_id": stranger, "in_ms": 0, "out_ms": 1000}]
+    r = await client.put(f"/projects/{project_id}/sequence", json={"clips": bad})
+    assert r.status_code == 400, "only uploads joined to this project"
+    past = [{**joined["clips"][0], "out_ms": 99_000}]
+    assert (
+        await client.put(f"/projects/{project_id}/sequence", json={"clips": past})
+    ).status_code == 400
+
+
+async def test_editing_is_for_footage_projects(client):
+    await client.post("/projects", json={"brief": "One. Two. Three."})
+    project_id = (await client.get("/projects")).json()[0]["id"]
+    assert (await client.get(f"/projects/{project_id}/sequence")).status_code == 409
+
+
+async def test_a_render_made_before_an_edit_is_marked_out_of_date(client, engine, tmp_path):
+    """The delivery screen showed an older file as the video while the editor showed the edits.
+    A render remembers what it was made from; one made before the latest edits is `stale`,
+    for the shape the edit touched — and putting the edit back makes it current again."""
+    from sqlalchemy import update
+    from sqlalchemy.ext.asyncio import async_sessionmaker
+
+    from lumina.db.models import Render
+
+    video = await _upload_video(client, tmp_path, "s.mp4", 3)
+    srt = await _upload_srt(client, "1\n00:00:00,500 --> 00:00:01,500\nHello\n")
+    r = await client.post(
+        "/projects",
+        json={
+            "brief": "s.mp4",
+            "recipe": "subtitle_only",
+            "source_asset_id": video,
+            "transcript_asset_id": srt,
+        },
+    )
+    assert r.status_code == 201, r.text
+    project_id = r.json()["project_id"]
+    look = {"caption_style": "pop", "caption_bottom": 0.16, "caption_scale": 1.0}
+    r = await client.post(
+        f"/renders/project/{project_id}", json={"aspects": ["9:16", "16:9"], **look}
+    )
+    assert r.status_code in (200, 201), r.text
+    # Mark them finished, as the render pool would.
+    maker = async_sessionmaker(engine, expire_on_commit=False)
+    async with maker() as s:
+        await s.execute(update(Render).values(status="ready"))
+        await s.commit()
+
+    def stale(rows):
+        return {x["aspect"]: x["stale"] for x in rows}
+
+    rows = (await client.get(f"/renders/project/{project_id}")).json()
+    assert stale(rows) == {"9:16": False, "16:9": False}, "made from what the editor shows"
+
+    await client.put(f"/projects/{project_id}/framing/9:16", json={"zoom": 2.0})
+    assert stale((await client.get(f"/renders/project/{project_id}")).json()) == {
+        "9:16": True,
+        "16:9": False,
+    }, "only the shape the edit touched"
+
+    await client.put(f"/projects/{project_id}/framing/9:16", json={})
+    assert not any(stale((await client.get(f"/renders/project/{project_id}")).json()).values())
+
+    # A caption face is part of the look, so choosing another puts every shape out of date.
+    await client.patch("/channel", json={"identity": {"caption_typeface": "serif"}})
+    assert all(stale((await client.get(f"/renders/project/{project_id}")).json()).values())

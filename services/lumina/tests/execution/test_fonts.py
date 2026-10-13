@@ -79,3 +79,27 @@ def test_the_browser_is_pointed_at_our_directory_without_touching_the_home_dir()
     assert env["XDG_DATA_HOME"] == str(fonts.ROOT)
     assert fonts.DIR == fonts.ROOT / "fonts"
     assert "PATH" in env, "the rest of the environment is preserved"
+
+
+def test_every_pack_names_a_serif_the_catalogue_can_fetch() -> None:
+    """A text layer set in Serif must have a face to draw with, for every script."""
+    from lumina.intelligence.languages import packs
+
+    wanted = fonts.wanted()
+    for pack in packs():
+        assert f"{pack.code} serif" in wanted
+        assert wanted[f"{pack.code} serif"].family == pack.typography.serif_stack[0]
+
+
+def test_a_stack_starts_with_its_own_script_and_falls_through_the_rest() -> None:
+    """A Burmese serif line uses the Burmese serif first, and a real serif — not the system's
+    sans — for the Latin in it."""
+    serif = fonts.stack("my", "serif")
+    assert serif[0] == "Noto Serif Myanmar"
+    assert "Noto Serif" in serif and serif[-1] == "serif"
+    assert not any("Sans" in f for f in serif)
+    assert fonts.stack("my", "sans")[0] == "Noto Sans Myanmar"
+
+
+def test_an_unknown_typeface_is_sans_rather_than_an_error() -> None:
+    assert fonts.stack("en", "comic") == fonts.stack("en", "sans")

@@ -36,17 +36,21 @@ const DEFAULT_SHAPE = '16:9'
 
 export function Deliver({ s }: { s: Studio }) {
   const { formats, balance } = s
-  const idle = FORMATS.filter((f) => formats[f.id] === 'idle')
+  //: Shapes there is something to make for: never made, or made before the latest edits.
+  const idle = FORMATS.filter((f) => formats[f.id] === 'idle' || formats[f.id] === 'stale')
 
   /*
    * Which shape is on screen. Starts on the first one that is actually watchable, so arriving
    * here after a single render does not open on an empty frame with two finished videos one
    * click away.
    */
-  const ready = FORMATS.filter((f) => formats[f.id] === 'ready')
-  const [shape, setShape] = useState(() => ready[0]?.id ?? DEFAULT_SHAPE)
-  //: Whether the creator has chosen a shape themselves. Once they have, nothing moves them.
-  const [chose, setChose] = useState(false)
+  //: Shapes with a file to show, current or not — the page opens on one of those.
+  const ready = FORMATS.filter((f) => formats[f.id] === 'ready' || formats[f.id] === 'stale')
+  //: Arriving from Export: the shape that was exported, held while it is made.
+  const [shape, setShape] = useState(() => s.exportShape ?? ready[0]?.id ?? DEFAULT_SHAPE)
+  //: Whether the creator has chosen a shape themselves. Once they have, nothing moves them —
+  //: and an export counts as choosing.
+  const [chose, setChose] = useState(() => Boolean(s.exportShape))
   useEffect(() => {
     /*
      * Only until they pick one.
@@ -55,13 +59,16 @@ export function Deliver({ s }: { s: Studio }) {
      * still rendering bounced the creator straight back to whichever shape had finished — and
      * the download button then offered "tall" while they were looking at the wide one.
      */
-    if (!chose && formats[shape] !== 'ready' && ready[0]) setShape(ready[0].id)
+    if (!chose && formats[shape] !== 'ready' && formats[shape] !== 'stale' && ready[0])
+      setShape(ready[0].id)
   }, [ready.length, chose]) // eslint-disable-line react-hooks/exhaustive-deps
 
   /** The finished file for an aspect, if there is one: one URL to watch, one to save. */
   const fileFor = (aspect: string) => {
-    const row = s.renders.find((r) => r.aspect === aspect && r.status === 'ready' && r.asset_id)
-    if (!row?.asset_id) return null
+    //: The newest render of this shape only. While it is being made there is no file to show:
+    //: offering the one before it was presenting an older video as the export in progress.
+    const row = s.renders.find((r) => r.aspect === aspect)
+    if (!row || row.status !== 'ready' || !row.asset_id) return null
     return {
       watch: assetUrl(row.asset_id),
       //: Named after the project and where it is going, because "lumina-5baadf" is what the
@@ -74,6 +81,8 @@ export function Deliver({ s }: { s: Studio }) {
 
   const state = formats[shape] ?? 'idle'
   const file = fileFor(shape)
+  //: A file exists but it predates the latest edits: the editor shows something it does not.
+  const stale = state === 'stale'
 
   /**
    * Which shapes the next Make will produce.
@@ -88,8 +97,9 @@ export function Deliver({ s }: { s: Studio }) {
   const [picked, setPicked] = useState<ReadonlySet<string>>(() => new Set([shape]))
   useEffect(() => {
     setPicked((was) => {
-      const next = new Set([...was].filter((id) => formats[id] === 'idle'))
-      if (!next.size && formats[shape] === 'idle') next.add(shape)
+      const remake = (id: string) => formats[id] === 'idle' || formats[id] === 'stale'
+      const next = new Set([...was].filter(remake))
+      if (!next.size && remake(shape)) next.add(shape)
       return next
     })
   }, [formats, shape])
@@ -110,7 +120,22 @@ export function Deliver({ s }: { s: Studio }) {
     <View
       wide
       action={
-        file ? (
+        file && stale ? (
+          <>
+            <div className="why">
+              <span>This one was made before your latest edits.</span>
+              <a className="linky" href={file.save}>
+                Download the older one
+              </a>
+            </div>
+            {/* The shape on screen — the one whose old file is showing — not whatever was ticked
+                before: it made the wide one while the tall one was the one out of date. */}
+            <button className="btn primary block" onClick={() => s.render([shape])}>
+              <IconSpark size={19} />
+              Make it again with your edits · 2 credits
+            </button>
+          </>
+        ) : file ? (
           <>
             <div className="why">
               <span>{meta.where}</span>
@@ -174,22 +199,24 @@ export function Deliver({ s }: { s: Studio }) {
         )
       }
     >
+      {/*
+       * The same strip as the editor's, in the same compact box at the top — so going from
+       * editing to the exported video and back, it stays put instead of jumping into a
+       * full-width bar under the heading. It is where the last stages run, so it reports
+       * live work here.
+       */}
+      <div className="flow-top">
+        <span className="ed-flow">
+          <Pipeline used={s.stages} state={s.progress} exported={s.exported} links={s.stepLinks} />
+        </span>
+      </div>
+
       <Head
         kicker="Deliver"
         title="Where are you posting it?"
         lede={`${balance} credits left. Each shape costs 2.`}
       />
 
-      {/*
-       * The pipeline, as on every other screen.
-       *
-       * This was the one screen without it, which is the wrong place to leave it off: it is
-       * where the last two stages actually run, so it is the only screen where the strip is
-       * reporting live work rather than history.
-       */}
-      <div className="brief-steps">
-        <Pipeline used={s.stages} state={s.progress} />
-      </div>
 
       {/*
        * Why nothing happened.
@@ -237,14 +264,20 @@ export function Deliver({ s }: { s: Studio }) {
                       <b>{f.where}</b>
                       <small>
                         {f.tag} · {f.id}
-                        {st === 'working' ? ' · rendering' : st === 'idle' ? ' · not made' : ''}
+                        {st === 'working'
+                          ? ' · rendering'
+                          : st === 'idle'
+                            ? ' · not made'
+                            : st === 'stale'
+                              ? ' · out of date'
+                              : ''}
                       </small>
                     </span>
                   </button>
 
                   {/* Only where there is something to make: a finished shape has nothing to
                       tick, and a box that does nothing is worse than no box. */}
-                  {st === 'idle' ? (
+                  {st === 'idle' || st === 'stale' ? (
                     <label className="out-check" title={`Make the ${f.tag.toLowerCase()} one`}>
                       <input
                         type="checkbox"
@@ -263,7 +296,13 @@ export function Deliver({ s }: { s: Studio }) {
             {file ? (
               // `key` on the source: without it React keeps the same element across a shape
               // switch and the browser goes on playing the old file.
-              <video key={file.watch} src={file.watch} controls playsInline preload="metadata" />
+              <>
+                <video key={file.watch} src={file.watch} controls playsInline preload="metadata" />
+                {stale ? (
+                  //: Over the old file, so nobody mistakes it for the one they edited.
+                  <span className="out-stale">Made before your latest edits</span>
+                ) : null}
+              </>
             ) : state === 'working' ? (
               <div className="out-waiting">
                 <IconRefresh size={22} />

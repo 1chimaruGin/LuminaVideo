@@ -73,6 +73,10 @@ class Typography:
     #: refuses to render without — so a new pack declares its own dependency here rather than
     #: needing a matching entry added somewhere else.
     bundled: bool = False
+    #: The serif version of this script, most specific first — the face a text layer set in
+    #: "Serif" is drawn with. Always fetched by `make fonts` (there is no system serif worth
+    #: falling back to on a render box), so its head must be a `fonts.CATALOGUE` family.
+    serif_stack: tuple[str, ...] = ("Noto Serif", "serif")
     #: Whether rendered units are separated by a space. False for the scripts that write
     #: continuously — Burmese, Thai, Lao, Khmer, Japanese, Chinese. The caption renderer
     #: highlights one unit at a time, and joining those units with spaces in a script that has

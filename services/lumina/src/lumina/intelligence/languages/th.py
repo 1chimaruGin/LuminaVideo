@@ -53,6 +53,7 @@ class ThaiPack:
 
     typography = Typography(
         font_stack=("Noto Sans Thai", "Leelawadee UI", "Tahoma", "sans-serif"),
+        serif_stack=("Noto Serif Thai", "serif"),
         webfonts=("noto-sans-thai-400.woff2", "noto-sans-thai-600.woff2"),
         # Faster per character than Burmese — Thai clusters are shorter — but still well below
         # English, whose characters carry less each.

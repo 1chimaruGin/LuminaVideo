@@ -17,8 +17,67 @@ export type BeatsOut = {
     timing: Timing;
 };
 
+/**
+ * A region of the footage to blur, on the source picture: shares of its width and height
+ * from the top-left. Shown from `start_ms` to `end_ms` (null: to the end).
+ */
+export type BlurIn = {
+    id: string;
+    shape?: 'rect' | 'rounded' | 'ellipse';
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+    strength?: number;
+    start_ms?: number;
+    end_ms?: number | null;
+    asset_id?: string | null;
+};
+
+export type BlursIn = {
+    regions?: Array<BlurIn>;
+};
+
 export type BodyUploadsUpload = {
     file: string;
+};
+
+/**
+ * The same line in a secondary burnt-in language, and how it is set.
+ */
+export type CaptionAlsoOut = {
+    code: string;
+    text: string;
+    family: string;
+    line_height: number;
+};
+
+/**
+ * Everything the editor needs to draw captions exactly as the export will: the export
+ * size, the renderer's own CSS for this look, and every line split the renderer's way.
+ */
+export type CaptionLayoutOut = {
+    width: number;
+    height: number;
+    css: string;
+    joiner: string;
+    lines: {
+        [key: string]: CaptionLineOut;
+    };
+};
+
+/**
+ * One line as the renderer sets it: its units (what lights up one at a time), where
+ * each starts as a share of the line's time, where the creator broke the line, and its
+ * secondary tracks.
+ */
+export type CaptionLineOut = {
+    units: Array<string>;
+    at: Array<number>;
+    breaks: {
+        [key: string]: number;
+    };
+    also: Array<CaptionAlsoOut>;
 };
 
 export type ChannelEdit = {
@@ -44,6 +103,57 @@ export type ChannelOut = {
     identity: {
         [key: string]: unknown;
     };
+};
+
+/**
+ * One stretch of one upload in the edit.
+ */
+export type ClipIn = {
+    id: string;
+    asset_id: string;
+    in_ms: number;
+    out_ms: number;
+};
+
+export type FaceOut = {
+    family: string;
+    weight: number;
+    url: string;
+};
+
+/**
+ * What the editor needs to pick a family for a line: the script's codepoint ranges, to
+ * tell which language a line is in, and the stack for each typeface.
+ */
+export type FontLanguageOut = {
+    code: string;
+    ranges: Array<[
+        number,
+        number
+    ]>;
+    stacks: {
+        [key: string]: Array<string>;
+    };
+};
+
+export type FontsOut = {
+    typefaces: Array<TypefaceOut>;
+    languages: Array<FontLanguageOut>;
+    faces: Array<FaceOut>;
+};
+
+/**
+ * Where the picture sits inside one export shape. See `ffmpeg.Framing`.
+ *
+ * `zoom` is measured from fit: 1 shows the whole picture over `background`, larger grows it
+ * until it fills the frame and then crops. `x`/`y` place it (0.5 is centred).
+ */
+export type FramingIn = {
+    x?: number;
+    y?: number;
+    zoom?: number;
+    background?: 'black' | 'blur' | 'color';
+    color?: string;
 };
 
 export type HttpValidationError = {
@@ -116,6 +226,25 @@ export type LedgerEntryOut = {
 };
 
 /**
+ * One caption's new words.
+ */
+export type LineEdit = {
+    scene_id: string;
+    text: string;
+};
+
+/**
+ * Many captions rewritten at once — a find-and-replace, or undoing one.
+ */
+export type LinesIn = {
+    lines: Array<LineEdit>;
+};
+
+export type LinesOut = {
+    changed: number;
+};
+
+/**
  * One stretch of a long video that the ranker thought was worth posting.
  *
  * The score travels with it because the ranking is a judgement, not a measurement. A
@@ -127,6 +256,14 @@ export type Moment = {
     end_ms: number;
     score: number;
     line: string;
+};
+
+/**
+ * Join another upload onto the end of the video, with its own lines.
+ */
+export type NewClip = {
+    asset_id: string;
+    transcript_asset_id?: string | null;
 };
 
 export type NewProject = {
@@ -151,6 +288,7 @@ export type NewRender = {
     caption_bottom?: number;
     caption_scale?: number;
     caption_karaoke?: boolean;
+    caption_typeface?: string;
 };
 
 /**
@@ -167,6 +305,7 @@ export type NewScene = {
     caption?: string | null;
     duration_ms?: number;
     source_start_ms?: number | null;
+    source_asset_id?: string | null;
 };
 
 export type PlanOut = {
@@ -221,6 +360,11 @@ export type ProjectOut = {
     source_asset_id?: string | null;
     source_duration_ms?: number | null;
     voice_id?: string | null;
+    framing?: {
+        [key: string]: FramingIn;
+    };
+    texts?: TextsIn;
+    blurs?: BlursIn;
 };
 
 /**
@@ -262,6 +406,7 @@ export type RenderOut = {
     aspect: string;
     status: string;
     asset_id: string | null;
+    stale?: boolean;
 };
 
 export type RewriteIn = {
@@ -306,6 +451,7 @@ export type SceneOut = {
     };
     duration_ms: number;
     source_start_ms: number | null;
+    source_asset_id?: string | null;
     tier: string;
     state: string;
     error: string | null;
@@ -320,6 +466,19 @@ export type ScriptIn = {
     text: string;
     language?: string;
     target_ms?: number;
+};
+
+/**
+ * The edit: clips in the order they play.
+ */
+export type SequenceIn = {
+    clips: Array<ClipIn>;
+};
+
+export type SequenceOut = {
+    clips: Array<ClipIn>;
+    videos: Array<VideoOut>;
+    total_ms: number;
 };
 
 /**
@@ -354,6 +513,51 @@ export type SignUp = {
 };
 
 /**
+ * Where a text layer's centre sits in one shape, as shares of the frame.
+ */
+export type Spot = {
+    x: number;
+    y: number;
+};
+
+/**
+ * One line of text over the video — as many as the creator wants, like subtitles.
+ *
+ * Shown from `start_ms` to `end_ms` (null: to the end). `at` is where it sits per export
+ * shape; a shape it has not been placed in borrows another shape's spot.
+ */
+export type TextLayerIn = {
+    id: string;
+    text?: string;
+    style?: 'title' | 'pop' | 'line' | 'glow' | 'outline' | 'news' | 'spot' | 'paper';
+    size?: number;
+    color?: string | null;
+    bold?: boolean;
+    typeface?: string;
+    start_ms?: number;
+    end_ms?: number | null;
+    at?: {
+        [key: string]: Spot;
+    };
+};
+
+/**
+ * A text layer look, with the exact CSS the renderer draws it with.
+ */
+export type TextStyleOut = {
+    id: string;
+    name: string;
+    css: string;
+};
+
+/**
+ * Every text layer on the project, in drawing order (later ones on top).
+ */
+export type TextsIn = {
+    layers?: Array<TextLayerIn>;
+};
+
+/**
  * Read-aloud length, computed locally.
  *
  * No model call, so this can run on every keystroke. `cps` comes from the language pack
@@ -367,6 +571,11 @@ export type Timing = {
     target_ms: number;
     over_ms: number;
     cps: number;
+};
+
+export type TypefaceOut = {
+    id: string;
+    name: string;
 };
 
 /**
@@ -396,6 +605,16 @@ export type ValidationError = {
     ctx?: {
         [key: string]: unknown;
     };
+};
+
+/**
+ * An upload the edit can draw from, with what the editor needs to trim it.
+ */
+export type VideoOut = {
+    asset_id: string;
+    duration_ms: number;
+    width?: number | null;
+    height?: number | null;
 };
 
 /**
@@ -801,6 +1020,22 @@ export type ProjectsVoiceSampleResponses = {
     200: unknown;
 };
 
+export type ProjectsTextStylesData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/projects/text-styles';
+};
+
+export type ProjectsTextStylesResponses = {
+    /**
+     * Successful Response
+     */
+    200: Array<TextStyleOut>;
+};
+
+export type ProjectsTextStylesResponse = ProjectsTextStylesResponses[keyof ProjectsTextStylesResponses];
+
 export type ProjectsLanguagesData = {
     body?: never;
     path?: never;
@@ -940,6 +1175,261 @@ export type ProjectsChooseVoiceResponses = {
 
 export type ProjectsChooseVoiceResponse = ProjectsChooseVoiceResponses[keyof ProjectsChooseVoiceResponses];
 
+export type ProjectsSetFramingData = {
+    body: FramingIn;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        project_id: string;
+        aspect: string;
+    };
+    query?: never;
+    url: '/projects/{project_id}/framing/{aspect}';
+};
+
+export type ProjectsSetFramingErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ProjectsSetFramingError = ProjectsSetFramingErrors[keyof ProjectsSetFramingErrors];
+
+export type ProjectsSetFramingResponses = {
+    /**
+     * Successful Response
+     */
+    200: ProjectOut;
+};
+
+export type ProjectsSetFramingResponse = ProjectsSetFramingResponses[keyof ProjectsSetFramingResponses];
+
+export type ProjectsGetSequenceData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        project_id: string;
+    };
+    query?: never;
+    url: '/projects/{project_id}/sequence';
+};
+
+export type ProjectsGetSequenceErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ProjectsGetSequenceError = ProjectsGetSequenceErrors[keyof ProjectsGetSequenceErrors];
+
+export type ProjectsGetSequenceResponses = {
+    /**
+     * Successful Response
+     */
+    200: SequenceOut;
+};
+
+export type ProjectsGetSequenceResponse = ProjectsGetSequenceResponses[keyof ProjectsGetSequenceResponses];
+
+export type ProjectsSetSequenceData = {
+    body: SequenceIn;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        project_id: string;
+    };
+    query?: never;
+    url: '/projects/{project_id}/sequence';
+};
+
+export type ProjectsSetSequenceErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ProjectsSetSequenceError = ProjectsSetSequenceErrors[keyof ProjectsSetSequenceErrors];
+
+export type ProjectsSetSequenceResponses = {
+    /**
+     * Successful Response
+     */
+    200: SequenceOut;
+};
+
+export type ProjectsSetSequenceResponse = ProjectsSetSequenceResponses[keyof ProjectsSetSequenceResponses];
+
+export type ProjectsJoinClipData = {
+    body: NewClip;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        project_id: string;
+    };
+    query?: never;
+    url: '/projects/{project_id}/clips';
+};
+
+export type ProjectsJoinClipErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ProjectsJoinClipError = ProjectsJoinClipErrors[keyof ProjectsJoinClipErrors];
+
+export type ProjectsJoinClipResponses = {
+    /**
+     * Successful Response
+     */
+    200: SequenceOut;
+};
+
+export type ProjectsJoinClipResponse = ProjectsJoinClipResponses[keyof ProjectsJoinClipResponses];
+
+export type ProjectsCaptionLayoutData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        project_id: string;
+    };
+    query?: {
+        aspect?: string;
+        style?: string;
+        bottom?: number;
+        scale?: number;
+        typeface?: string;
+    };
+    url: '/projects/{project_id}/caption-layout';
+};
+
+export type ProjectsCaptionLayoutErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ProjectsCaptionLayoutError = ProjectsCaptionLayoutErrors[keyof ProjectsCaptionLayoutErrors];
+
+export type ProjectsCaptionLayoutResponses = {
+    /**
+     * Successful Response
+     */
+    200: CaptionLayoutOut;
+};
+
+export type ProjectsCaptionLayoutResponse = ProjectsCaptionLayoutResponses[keyof ProjectsCaptionLayoutResponses];
+
+export type ProjectsSetBlursData = {
+    body: BlursIn;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        project_id: string;
+    };
+    query?: never;
+    url: '/projects/{project_id}/blurs';
+};
+
+export type ProjectsSetBlursErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ProjectsSetBlursError = ProjectsSetBlursErrors[keyof ProjectsSetBlursErrors];
+
+export type ProjectsSetBlursResponses = {
+    /**
+     * Successful Response
+     */
+    200: ProjectOut;
+};
+
+export type ProjectsSetBlursResponse = ProjectsSetBlursResponses[keyof ProjectsSetBlursResponses];
+
+export type ProjectsEditLinesData = {
+    body: LinesIn;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        project_id: string;
+    };
+    query?: never;
+    url: '/projects/{project_id}/lines';
+};
+
+export type ProjectsEditLinesErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ProjectsEditLinesError = ProjectsEditLinesErrors[keyof ProjectsEditLinesErrors];
+
+export type ProjectsEditLinesResponses = {
+    /**
+     * Successful Response
+     */
+    200: LinesOut;
+};
+
+export type ProjectsEditLinesResponse = ProjectsEditLinesResponses[keyof ProjectsEditLinesResponses];
+
+export type ProjectsSetTextsData = {
+    body: TextsIn;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        project_id: string;
+    };
+    query?: never;
+    url: '/projects/{project_id}/texts';
+};
+
+export type ProjectsSetTextsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ProjectsSetTextsError = ProjectsSetTextsErrors[keyof ProjectsSetTextsErrors];
+
+export type ProjectsSetTextsResponses = {
+    /**
+     * Successful Response
+     */
+    200: ProjectOut;
+};
+
+export type ProjectsSetTextsResponse = ProjectsSetTextsResponses[keyof ProjectsSetTextsResponses];
+
 export type ProjectsDubPreviewData = {
     body?: never;
     headers?: {
@@ -951,6 +1441,7 @@ export type ProjectsDubPreviewData = {
     };
     query?: {
         voice?: string | null;
+        upload?: string | null;
     };
     url: '/projects/{project_id}/dub-preview';
 };
@@ -1763,6 +2254,47 @@ export type EventsPlanEventsErrors = {
 export type EventsPlanEventsError = EventsPlanEventsErrors[keyof EventsPlanEventsErrors];
 
 export type EventsPlanEventsResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};
+
+export type FontsListFontsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/fonts';
+};
+
+export type FontsListFontsResponses = {
+    /**
+     * Successful Response
+     */
+    200: FontsOut;
+};
+
+export type FontsListFontsResponse = FontsListFontsResponses[keyof FontsListFontsResponses];
+
+export type FontsFontFileData = {
+    body?: never;
+    path: {
+        name: string;
+    };
+    query?: never;
+    url: '/fonts/{name}';
+};
+
+export type FontsFontFileErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type FontsFontFileError = FontsFontFileErrors[keyof FontsFontFileErrors];
+
+export type FontsFontFileResponses = {
     /**
      * Successful Response
      */

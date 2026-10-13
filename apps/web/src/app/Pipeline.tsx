@@ -14,6 +14,7 @@ import {
   IconEar,
   IconFilm,
   IconSpeak,
+  IconSend,
   IconSpark,
   IconType,
   IconUpload,
@@ -45,13 +46,35 @@ function title(id: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1)
 }
 
+/** The step after the work: the exported video, which opens the download page. */
+export type ExportedStep = {
+  state: StageState
+  open: () => void
+  /** On the download page already. */
+  here: boolean
+}
+
+/** A step that opens a page: where it goes, and whether that page is on screen. */
+export type StepLink = {
+  open: () => void
+  here: boolean
+  /** A name for the step as a link, when the page it opens is not what the stage is called. */
+  label?: string
+}
+
 export function Pipeline({
   used,
   state,
+  exported,
+  links,
 }: {
   /** Which stages this recipe runs. Others are hidden — not greyed, hidden. */
   used: readonly string[]
   state: Partial<Record<string, StageState>>
+  /** Adds the exported video as a last, clickable step. */
+  exported?: ExportedStep
+  /** Stages that open a page — "Words" opens the editor. The rest stay plain progress. */
+  links?: Partial<Record<string, StepLink>>
 }) {
   /*
    * Drawn in the order the server gave, and never dropped.
@@ -72,15 +95,52 @@ export function Pipeline({
         return (
           <span key={id} style={{ display: 'contents' }}>
             {i > 0 ? <i className="pipe-link" /> : null}
-            <span className="pipe-step" data-state={at} title={label}>
-              <span className="dot">
-                {at === 'done' ? <IconCheck size={17} /> : <Icon size={17} />}
+            {links?.[id] ? (
+              <button
+                type="button"
+                className="pipe-step pipe-go"
+                data-state={at}
+                data-here={links[id]!.here || undefined}
+                aria-current={links[id]!.here ? 'page' : undefined}
+                title={`Open ${(links[id]!.label ?? label).toLowerCase()}`}
+                onClick={links[id]!.open}
+              >
+                <span className="dot">
+                  {at === 'done' ? <IconCheck size={17} /> : <Icon size={17} />}
+                </span>
+                <small>{links[id]!.label ?? label}</small>
+              </button>
+            ) : (
+              <span className="pipe-step" data-state={at} title={label}>
+                <span className="dot">
+                  {at === 'done' ? <IconCheck size={17} /> : <Icon size={17} />}
+                </span>
+                <small>{label}</small>
               </span>
-              <small>{label}</small>
-            </span>
+            )}
           </span>
         )
       })}
+      {/* The only step that is a button: where the exported video is, to watch and download. */}
+      {exported ? (
+        <span style={{ display: 'contents' }}>
+          <i className="pipe-link" />
+          <button
+            type="button"
+            className="pipe-step pipe-go pipe-exported"
+            data-state={exported.state}
+            data-here={exported.here || undefined}
+            aria-current={exported.here ? 'page' : undefined}
+            title="Open the exported video to download it"
+            onClick={exported.open}
+          >
+            <span className="dot">
+              {exported.state === 'done' ? <IconCheck size={17} /> : <IconSend size={17} />}
+            </span>
+            <small>Exported</small>
+          </button>
+        </span>
+      ) : null}
     </div>
   )
 }

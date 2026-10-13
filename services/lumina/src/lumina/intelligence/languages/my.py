@@ -79,6 +79,7 @@ class BurmesePack:
         # Padauk and Myanmar Text are the two faces most likely to be already installed;
         # Noto is what the render pool actually ships.
         font_stack=("Noto Sans Myanmar", "Padauk", "Myanmar Text", "sans-serif"),
+        serif_stack=("Noto Serif Myanmar", "serif"),
         webfonts=("noto-sans-myanmar-400.woff2", "noto-sans-myanmar-600.woff2"),
         # Slower than English per *character*: a Burmese character carries more of a syllable,
         # and the stacked forms take longer to resolve visually. A caption timed at English

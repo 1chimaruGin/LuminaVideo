@@ -18,6 +18,7 @@ from lumina.api.routers import (
     channels,
     credits,
     events,
+    fonts,
     health,
     jobs,
     projects,
@@ -89,6 +90,7 @@ def create_app() -> FastAPI:
         jobs,
         credits,
         events,
+        fonts,
     ):
         app.include_router(router.router)
 

@@ -40,6 +40,7 @@ class KoreanPack:
 
     typography = Typography(
         font_stack=("Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", "sans-serif"),
+        serif_stack=("Noto Serif KR", "serif"),
         webfonts=("noto-sans-kr-400.woff2", "noto-sans-kr-700.woff2"),
         # Between Latin and the continuous scripts: a syllable block carries more than a Latin
         # character and less than a hanzi.

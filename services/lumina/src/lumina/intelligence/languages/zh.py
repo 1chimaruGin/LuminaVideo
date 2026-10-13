@@ -45,6 +45,7 @@ class ChinesePack:
 
     typography = Typography(
         font_stack=("Noto Sans SC", "PingFang SC", "Microsoft YaHei", "sans-serif"),
+        serif_stack=("Noto Serif SC", "serif"),
         webfonts=("noto-sans-sc-400.woff2", "noto-sans-sc-700.woff2"),
         # The lowest in the set, and correctly so: each character is a morpheme, and a reader
         # spends longer per character than in any alphabetic script.

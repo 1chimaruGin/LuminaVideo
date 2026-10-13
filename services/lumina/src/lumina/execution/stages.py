@@ -25,6 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumina.db.models import Asset, Channel, Job, LedgerEntry, Project, Render, Scene
 from lumina.db.models import Plan as PlanRow
+from lumina.domain import sequence as edit
 from lumina.domain.assets import AssetKind
 from lumina.domain.jobs import Stage, idempotency_key
 from lumina.domain.money import Cents
@@ -40,11 +41,12 @@ from lumina.execution import dubtrack, speak, subtitles
 from lumina.execution import transcribe as transcribe_mod
 from lumina.execution.compose import captions as captions_mod
 from lumina.execution.compose import ffmpeg
+from lumina.execution.compose import fonts as fonts_mod
 from lumina.execution.providers import GenJob, Modality, ProviderStatus
 from lumina.execution.router import Router
 from lumina.intelligence import planner
 from lumina.intelligence.estimator import SCENE_MODALITY
-from lumina.intelligence.languages import get_pack
+from lumina.intelligence.languages import detect, get_pack
 from lumina.queue import Queue
 from lumina.state.assets import AssetStore
 from lumina.state.ledger import Ledger
@@ -381,6 +383,11 @@ async def captions(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
     #: convention; the second is what a documentary or anything read rather than skimmed
     #: wants — and it is the cheaper of the two by a factor of the words in a line.
     karaoke = bool(payload.get("caption_karaoke", True))
+    #: The face the captions are set in; the language pack says what it means for the script.
+    #: An unknown one is the default rather than a failed render.
+    typeface = str(payload.get("caption_typeface") or "sans")
+    if typeface not in fonts_mod.TYPEFACES:
+        typeface = "sans"
 
     # Where each caption sits in the finished video, and the two lanes disagree about it.
     #
@@ -407,23 +414,27 @@ async def captions(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
     #: rendered onto the video.
     spoken = (project.source_language if project is not None else None) or primary
 
+    #: On a lane that keeps the footage, a line is where it was said — run through the edit,
+    #: so a trimmed-off line is not drawn and a line after a cut moves up with its picture.
+    cut = (
+        await sequence_of(ctx.session, project, payload.get("sequence"))
+        if whole and project is not None
+        else None
+    )
+
     at = 0
     lines: list[captions_mod.Line] = []
     for scene in scenes:
-        start = scene.source_start_ms if whole and scene.source_start_ms is not None else at
-        line = captions_mod.word_timings(
-            line_for(scene, primary, spoken),
-            start,
-            scene.duration_ms,
-            pack,
-        )
-        lines.append(
-            replace(
-                line,
-                also=[(code, line_for(scene, code, spoken)) for code in secondary],
-            )
-        )
+        if cut is not None and project is not None and scene.source_start_ms is not None:
+            spans = placements(cut, project, scene)
+        else:
+            spans = [(at, at + scene.duration_ms)]
+        also = [(code, line_for(scene, code, spoken)) for code in secondary]
+        for a, b in spans:
+            line = captions_mod.word_timings(line_for(scene, primary, spoken), a, b - a, pack)
+            lines.append(replace(line, also=also))
         at += scene.duration_ms
+    lines.sort(key=lambda x: x.start_ms)
 
     with tempfile.TemporaryDirectory(prefix="lumina-caps-") as tmp:
         states = await captions_mod.rasterize(
@@ -436,6 +447,7 @@ async def captions(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
             bottom=bottom,
             scale=scale,
             karaoke=karaoke,
+            typeface=typeface,
         )
         stored = [
             {
@@ -460,6 +472,12 @@ async def captions(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
                 "render_id": payload["render_id"],
                 "caption_asset_ids": [s["asset_id"] for s in stored],
                 "caption_windows": [[s["start_ms"], s["end_ms"]] for s in stored],
+                #: Passed through untouched: captions do not depend on where the picture
+                #: sits, compose does.
+                "framing": payload.get("framing"),
+                "texts": payload.get("texts"),
+                "blurs": payload.get("blurs"),
+                "sequence": payload.get("sequence"),
             },
         )
 
@@ -546,6 +564,34 @@ async def plan(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
         "title": drafted.title,
         "summary": drafted.summary,
     }
+
+
+async def sequence_of(
+    session: AsyncSession, project: Project, stored: object = None
+) -> edit.Sequence:
+    """The project's edit, or its whole upload once when it has not been edited. `stored`
+    overrides the project's own — a render's snapshot of the edit it was asked for."""
+    length = None
+    if project.source_asset_id is not None:
+        source = await session.get(Asset, project.source_asset_id)
+        length = source.duration_ms if source is not None else None
+    return edit.Sequence.of(
+        stored if stored is not None else project.sequence, project.source_asset_id, length
+    )
+
+
+def placements(seq: edit.Sequence, project: Project, scene: Scene) -> list[tuple[int, int]]:
+    """Where a line said in an upload lands in the finished video — once, never (it was cut
+    out), or more than once (that stretch was used twice). See `edit.Sequence.place`."""
+    if scene.source_start_ms is None:
+        return []
+    start, end = scene.source_start_ms, scene.source_start_ms + scene.duration_ms
+    asset = scene.source_asset_id or project.source_asset_id
+    #: No edit to apply — no upload on record, so nothing to cut — means the line is exactly
+    #: where it was said. Dropping it instead drew no captions at all.
+    if asset is None or not seq.clips:
+        return [(start, end)]
+    return seq.place(asset, start, end)
 
 
 def line_for(scene: Scene, language: str, source_language: str) -> str:
@@ -642,6 +688,51 @@ async def voice(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
         await ctx.session.flush()
         log.info("stage.voice.narrated", scenes=len(scenes), voice=voice, ms=at)
         return {"asset_id": str(asset.id), "duration_ms": at}
+
+    keeps_footage = project is not None and Recipe(project.recipe) in KEEPS_WHOLE_SOURCE
+    if (
+        keeps_footage
+        and project is not None
+        and speak.can_speak(speaking)
+        and (voice := _voice_of(project))
+    ):
+        #: One track per upload, in that upload's own time — never laid out against the
+        #: edit. Compose cuts each clip's slice of its upload's track with the same in and
+        #: out points as its picture, so trimming, cutting or reordering never needs the
+        #: dub made again; only a newly joined video needs its lines spoken.
+        by_upload: dict[uuid.UUID | None, list[Scene]] = {}
+        for sc in scenes:
+            by_upload.setdefault(sc.source_asset_id or project.source_asset_id, []).append(sc)
+        made_any = False
+        for upload, group in by_upload.items():
+            cues = [
+                speak.Cue(
+                    text=line_for(sc, speaking, heard),
+                    start_ms=sc.source_start_ms or 0,
+                    duration_ms=sc.duration_ms,
+                )
+                for sc in group
+            ]
+            length = max((c.start_ms + c.duration_ms for c in cues), default=0)
+            if upload is not None:
+                footage = await ctx.session.get(Asset, upload)
+                if footage is not None and footage.duration_ms:
+                    length = max(length, footage.duration_ms)
+            dub_asset, made = await dubtrack.build(
+                ctx.session, ctx.assets, cues, voice=voice, language=speaking, total_ms=length
+            )
+            made_any = made_any or made
+            for sc in group:
+                sc.vo_asset_id = dub_asset.id
+        log.info(
+            "stage.voice.spoken",
+            scenes=len(scenes),
+            uploads=len(by_upload),
+            voice=voice,
+            language=speaking,
+            synthesized=made_any,
+        )
+        return {"tracks": len(by_upload)}
 
     if speak.can_speak(speaking) and (voice := _voice_of(project)):
         cues = [
@@ -773,6 +864,11 @@ async def compose(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
     """
     aspect = payload.get("aspect", "9:16")
     size = ffmpeg.ASPECTS.get(aspect, ffmpeg.ASPECTS["9:16"])
+    #: Where the creator put the picture in this shape, as it was when they asked for the
+    #: render — a snapshot taken by the API, so dragging the preview while this job waits in
+    #: the queue cannot change a render already requested. Applies to the creator's footage
+    #: only; a generated still has its own motion and no crop to choose.
+    framing = ffmpeg.Framing.of(payload.get("framing"))
 
     scenes = (
         await ctx.session.scalars(
@@ -783,6 +879,9 @@ async def compose(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
     ).all()
     if not scenes:
         raise ValueError("nothing to compose")
+    #: Kept whole: `scenes` is emptied below once the footage is laid out, and the dub tracks
+    #: still have to be found on it.
+    all_scenes = list(scenes)
 
     # The lanes that keep the creator's footage cut from it; the lanes that generate frames
     # animate stills. Which one applies is a property of the project, not a branch on the
@@ -805,6 +904,31 @@ async def compose(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
         ):
             source = work / "source.mp4"
             source.write_bytes(await ctx.assets.read(source_id))
+
+        #: Regions of the footage to blur, measured against the footage itself: they are
+        #: placed on the source picture, so the chain needs its real size in pixels.
+        blurs = [
+            b
+            for b in (ffmpeg.Blur.of(r) for r in (payload.get("blurs") or {}).get("regions", []))
+            if b is not None
+        ]
+        probes: dict[Path, ffmpeg.Probe] = {}
+
+        async def probed(path: Path) -> ffmpeg.Probe:
+            if path not in probes:
+                probes[path] = await ffmpeg.probe(path)
+            return probes[path]
+
+        async def unblur(path: Path, asset: uuid.UUID | None, offset_ms: int = 0) -> str:
+            """The blur chain for a stretch of one upload starting at `offset_ms` — only the
+            regions placed on that upload, measured against its own picture."""
+            mine = [b for b in blurs if (b.asset_id or str(source_id)) == str(asset)]
+            if not mine:
+                return ""
+            p = await probed(path)
+            if not (p.width and p.height):
+                return ""
+            return ffmpeg.blur_chain(mine, p.width, p.height, offset_ms=offset_ms)
 
         # Subtitling hands the video back whole. Cutting it into the captioned moments is
         # Clip's job and the opposite of this one: a sixty-second video with two cues came out
@@ -845,11 +969,68 @@ async def compose(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
             if source is None:
                 raise ValueError("nothing to narrate over")
             spoken_ms = sum(s.duration_ms for s in scenes)
-            clips.append(await ffmpeg.bed(source, work / "bed.mp4", ms=spoken_ms, size=size))
+            clips.append(
+                await ffmpeg.bed(
+                    source,
+                    work / "bed.mp4",
+                    ms=spoken_ms,
+                    size=size,
+                    framing=framing,
+                    pre=await unblur(source, source_id),
+                )
+            )
             scenes = []
         elif whole and source is not None:
-            clips.append(source)
-            reframe = f"scale={size}:force_original_aspect_ratio=increase,crop={size.wh},setsar=1"
+            #: The edit, as it was when the render was asked for.
+            stored = payload.get("sequence")
+            if stored is None and project is not None:
+                stored = project.sequence
+            length = (await probed(source)).duration_ms
+            cut = edit.Sequence.of(stored, source_id, length)
+            if cut.is_whole(source_id, length):
+                # Untouched: one pass, the reframe folded into the caption graph.
+                clips.append(source)
+                reframe = ffmpeg.place(size, framing, await unblur(source, source_id))
+            else:
+                #: Each clip cut from its own upload — trimmed, framed and blurred — and the
+                #: pieces joined. Uploads are fetched once however many clips use them.
+                files: dict[uuid.UUID, Path] = {source_id: source} if source_id else {}
+                #: Which uploads have a dub, and its track: one per upload, in that upload's
+                #: own time (see `voice`), so each clip takes the matching slice of it.
+                dub_of: dict[uuid.UUID, uuid.UUID] = {}
+                for sc in all_scenes:
+                    upload = sc.source_asset_id or source_id
+                    if sc.vo_asset_id is not None and upload is not None:
+                        dub_of.setdefault(upload, sc.vo_asset_id)
+                dubbed: dict[uuid.UUID, Path | None] = dict.fromkeys(dub_of)
+                for i, piece in enumerate(cut.clips):
+                    path = files.get(piece.asset_id)
+                    if path is None:
+                        path = work / f"upload-{len(files)}.mp4"
+                        path.write_bytes(await ctx.assets.read(piece.asset_id))
+                        files[piece.asset_id] = path
+                    #: A dub's voice for this upload, cut at the same points as the picture.
+                    voice_track = dubbed.get(piece.asset_id)
+                    if piece.asset_id in dubbed and voice_track is None:
+                        voice_track = work / f"dub-{len(files)}-{i}.wav"
+                        voice_track.write_bytes(await ctx.assets.read(dub_of[piece.asset_id]))
+                        dubbed[piece.asset_id] = voice_track
+                    clips.append(
+                        await ffmpeg.cut(
+                            path,
+                            work / f"seq-{i:03d}.mp4",
+                            start_ms=piece.in_ms,
+                            end_ms=piece.out_ms,
+                            size=size,
+                            framing=framing,
+                            pre=await unblur(path, piece.asset_id, piece.in_ms),
+                            silent=not (await probed(path)).has_audio,
+                            audio=voice_track,
+                        )
+                    )
+                #: The clips carry their own sound now — the dub cut with each one, or the
+                #: upload's own — so nothing is laid over the joined video afterwards.
+                narration = None
             scenes = []
 
         for i, scene in enumerate(scenes):
@@ -864,6 +1045,8 @@ async def compose(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
                         start_ms=scene.source_start_ms,
                         end_ms=scene.source_start_ms + scene.duration_ms,
                         size=size,
+                        framing=framing,
+                        pre=await unblur(source, source_id, scene.source_start_ms),
                     )
                 )
                 continue
@@ -906,7 +1089,11 @@ async def compose(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
             audio.write_bytes(await ctx.assets.read(narration))
 
         mark = await _watermark(ctx, project, work)
-        overlay = await _caption_overlay(ctx, payload, work, size, reframe, mark)
+        #: How long the finished video runs, measured off the clips rather than added up from
+        #: the plan: the timed tracks are padded to it so nothing lingers past its window.
+        span_ms = sum([await ffmpeg.probe_duration_ms(c) for c in clips])
+        layers = await _text_track(payload, project, work, size, aspect, span_ms)
+        overlay = await _caption_overlay(ctx, payload, work, size, reframe, mark, layers, span_ms)
         out = await ffmpeg.stitch(clips, audio, work / "out.mp4", work, captions=overlay)
         duration = await ffmpeg.probe_duration_ms(out)
         asset = await ctx.assets.put_path(
@@ -970,6 +1157,52 @@ async def _watermark(ctx: Ctx, project: Project | None, work: Path) -> Path | No
     return ffmpeg.own_logo()
 
 
+async def _text_track(
+    payload: dict[str, Any],
+    project: Project | None,
+    work: Path,
+    size: ffmpeg.Size,
+    aspect: str,
+    span_ms: int,
+) -> list[captions_mod.CaptionState] | None:
+    """The project's text layers for this render, drawn once per stretch of time — or None.
+
+    Each layer sits where the creator put it in *this* shape, falling back to wherever it was
+    put in another one: a layer placed only on the TikTok preview still belongs on the YouTube
+    export, just not necessarily at the same spot.
+    """
+    raw = (payload.get("texts") or {}).get("layers") or []
+    fallback = project.language if project is not None else "en"
+    timed: list[tuple[captions_mod.Layer, int, int]] = []
+    for item in raw:
+        text = str(item.get("text") or "").strip()
+        if not text:
+            continue
+        at = item.get("at") or {}
+        spot = at.get(aspect) or next(iter(at.values()), None) or {"x": 0.5, "y": 0.15}
+        layer = captions_mod.Layer(
+            text=text,
+            x=float(spot.get("x", 0.5)),
+            y=float(spot.get("y", 0.15)),
+            size=float(item.get("size") or 1.0),
+            style=str(item.get("style") or "title"),
+            color=item.get("color") or None,
+            bold=bool(item.get("bold")),
+            typeface=str(item.get("typeface") or "sans"),
+            #: In the language it is written in, which is not always the project's: an English
+            #: video with a Burmese title is ordinary, and needs the Myanmar face.
+            language=detect(text) or fallback,
+        )
+        start = max(0, int(item.get("start_ms") or 0))
+        end = item.get("end_ms")
+        timed.append((layer, start, span_ms if end is None else min(int(end), span_ms)))
+
+    windows = captions_mod.layer_windows([t for t in timed if t[2] > t[1]], span_ms)
+    if not windows:
+        return None
+    return await captions_mod.rasterize_layers(windows, work, width=size.w, height=size.h)
+
+
 async def _caption_overlay(
     ctx: Ctx,
     payload: dict[str, Any],
@@ -977,6 +1210,8 @@ async def _caption_overlay(
     size: ffmpeg.Size,
     base: str = "",
     watermark: Path | None = None,
+    layers: list[captions_mod.CaptionState] | None = None,
+    span_ms: int | None = None,
 ) -> tuple[list[str], str] | None:
     """Materialise the caption states this render was handed, ready for the filter graph.
 
@@ -988,7 +1223,14 @@ async def _caption_overlay(
     if not ids or len(ids) != len(windows):
         #: Still a graph when the frames need reframing — see `overlay_filter`.
         inputs, graph = captions_mod.overlay_filter(
-            [], work, (size.w, size.h), fps=ffmpeg.FPS, base=base, watermark=watermark
+            [],
+            work,
+            (size.w, size.h),
+            fps=ffmpeg.FPS,
+            base=base,
+            watermark=watermark,
+            layers=layers,
+            span_ms=span_ms,
         )
         return (inputs, graph) if graph else None
 
@@ -1001,7 +1243,14 @@ async def _caption_overlay(
         )
 
     inputs, graph = captions_mod.overlay_filter(
-        states, work, (size.w, size.h), fps=ffmpeg.FPS, base=base, watermark=watermark
+        states,
+        work,
+        (size.w, size.h),
+        fps=ffmpeg.FPS,
+        base=base,
+        watermark=watermark,
+        layers=layers,
+        span_ms=span_ms,
     )
     return (inputs, graph) if graph else None
 

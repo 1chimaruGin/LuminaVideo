@@ -30,6 +30,8 @@ export type Scene = {
    * Null when the scene's picture is generated — there is no source to point into.
    */
   sourceStartMs: number | null
+  /** Which upload `sourceStartMs` is in. Null: the project's own. */
+  sourceAssetId: string | null
   /** The same line in the other burnt-in languages, keyed by BCP-47 tag. */
   translations: Record<string, string>
   /**

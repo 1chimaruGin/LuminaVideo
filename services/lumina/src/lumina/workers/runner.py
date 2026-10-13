@@ -37,6 +37,9 @@ Handler = Callable[[dict[str, Any]], Awaitable[dict[str, Any]]]
 #: reaped job waits, since nothing notifies about those.
 IDLE_TIMEOUT_S = 5.0
 
+#: How often a worker returns abandoned jobs to the queue.
+REAP_EVERY_S = 30.0
+
 
 class Worker:
     def __init__(self, pool: Pool, handlers: Mapping[Stage, Handler], *, concurrency: int = 8):
@@ -54,10 +57,19 @@ class Worker:
         )
         sm = sessionmaker_for()
 
+        reaped_at = 0.0
         while not self._stop.is_set():
             claimed = 0
             async with sm() as session:
                 queue = Queue(session)
+                #: Jobs whose worker died mid-flight — killed for memory, a deploy, a crash —
+                #: back to the queue once their lease lapses. Nothing called this before, so a
+                #: job interrupted that way stayed "running" for ever and its render with it.
+                now = asyncio.get_running_loop().time()
+                if now - reaped_at >= REAP_EVERY_S:
+                    reaped_at = now
+                    if back := await queue.reap_expired():
+                        log.info("worker.reaped", pool=self.pool.value, jobs=back)
                 jobs = await queue.claim(self.pool, limit=self.concurrency)
                 await session.commit()
                 claimed = len(jobs)

@@ -138,10 +138,16 @@ export function voiceSampleUrl(voiceId: string, language: string): string {
  * The caller owns the returned URL and must `URL.revokeObjectURL` it, or the audio stays in
  * memory for the life of the tab.
  */
-export async function fetchDubPreview(projectId: string, voice: string): Promise<string> {
+export async function fetchDubPreview(
+  projectId: string,
+  voice: string,
+  upload?: string | null,
+): Promise<string> {
   const token = localStorage.getItem(TOKEN_KEY)
+  //: One upload's dub, in its own time — a joined video has its own track.
+  const which = upload ? `&upload=${encodeURIComponent(upload)}` : ''
   const res = await fetch(
-    `${BASE}/projects/${projectId}/dub-preview?voice=${encodeURIComponent(voice)}`,
+    `${BASE}/projects/${projectId}/dub-preview?voice=${encodeURIComponent(voice)}${which}`,
     { headers: token ? { Authorization: `Bearer ${token}` } : {} },
   )
   if (!res.ok) {

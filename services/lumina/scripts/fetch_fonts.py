@@ -51,12 +51,9 @@ def _download(url: str, spool: Path) -> int | None:
 
 def main() -> int:
     fonts.DIR.mkdir(parents=True, exist_ok=True)
-    wanted = fonts.required()
-    if not wanted:
-        print("No pack needs a bundled face.")
-        return 0
-
-    print(f"{len(wanted)} language(s) need a face: {', '.join(sorted(wanted))}\n")
+    #: Sans for the scripts with no system fallback, and every pack's serif.
+    wanted = fonts.wanted()
+    print(f"{len(wanted)} face(s) wanted: {', '.join(sorted(wanted))}\n")
     failed: list[str] = []
 
     # Several packs can share a face, and two languages sharing one should not fetch it twice.
@@ -85,11 +82,11 @@ def main() -> int:
     for path in sorted(fonts.DIR.glob("*")):
         print(f"  {path.name:<32} {path.stat().st_size // 1024:>7} KB")
 
-    missing = [code for code in wanted if not fonts.installed(code)]
+    missing = [label for label, face in wanted.items() if not fonts.has(face)]
     if missing or failed:
         print(f"\nStill missing: {', '.join(sorted(missing)) or 'none'}", file=sys.stderr)
         return 1
-    print("\nEvery registered pack has its face.")
+    print("\nEvery registered pack has its faces.")
     return 0
 
 

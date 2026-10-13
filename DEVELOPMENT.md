@@ -259,8 +259,30 @@ Milestone 2 is shippable to real users. Everything after is monetization.
 
 ## Non-goals
 
-No editing timeline. No canvas or node graph. No user-facing model picker. No plugin
-marketplace. No screen recording. No teams or multi-tenancy. No public API.
+No canvas or node graph. No user-facing model picker. No plugin marketplace. No screen
+recording. No teams or multi-tenancy. No public API.
+
+### Changed: light editing of the creator's own footage
+
+"No editing timeline" was a non-goal. It no longer is, within limits: the lanes that keep the
+creator's footage (Subtitle, Dub) can **trim** it, **cut out** stretches, and **join** further
+uploads in order. Creators arrived with footage that needed exactly this before it could be
+captioned or dubbed, and sending them to another editor and back for a trim lost them.
+
+How it stays small and keeps the invariants:
+
+- **One model — the sequence** (`domain/sequence.py`): an ordered list of clips, each a
+  stretch `[in, out)` of one upload. Trim, cut and join are all edits to that list. Empty is
+  the whole upload once, so nothing made before editing changes.
+- **Non-destructive.** A line keeps the time it was said at in its own upload
+  (`scenes.source_start_ms` + `scenes.source_asset_id`); where it appears is computed through
+  the sequence. Blurs are anchored to their upload the same way. Cutting a stretch out hides
+  its lines; widening the clip brings them back.
+- **Dubs never re-run for an edit.** Each upload's dub is laid out in that upload's own time,
+  and the renderer cuts each clip's slice of its upload's track with the same in/out points as
+  the picture.
+- **Still not a general NLE.** No transitions, no multiple video tracks, no keyframes, no
+  effects per clip, and nothing for the lanes that generate their pictures.
 
 ---
 

@@ -102,6 +102,250 @@ def video_codec() -> list[str]:
     ]
 
 
+#: What fills the frame around a picture that does not cover it.
+BACKGROUNDS = ("black", "blur", "color")
+
+#: A colour as the editor's picker gives it.
+_HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
+
+
+@dataclass(frozen=True, slots=True)
+class Framing:
+    """Where the picture sits inside the export shape — CapCut's model.
+
+    `zoom` is measured from **fit**: at 1 the whole picture is visible and the rest of the
+    frame is `background` (black bars, or a blurred enlargement of the same footage). Zooming
+    in grows it until it covers the frame — that is "fill", and it is just a zoom, so there is
+    one control rather than two modes that disagree. Past fill it crops.
+
+    `x` and `y` say where the picture sits along whatever room is left over — or, once it
+    overflows, which part of it is kept. Both are 0 at the left/top, 1 at the right/bottom,
+    0.5 centred. One formula covers both cases: the picture's offset is `(frame - picture) * x`,
+    negative when it overflows.
+
+    The browser computes the same numbers (`Captions.tsx`, `framed`), which is what makes the
+    preview the export.
+    """
+
+    x: float = 0.5
+    y: float = 0.5
+    zoom: float = 1.0
+    background: str = "black"
+    #: The fill when `background` is "color" — any colour the creator picks.
+    color: str = "#000000"
+
+    #: How far in a creator can go, measured from fit. A 16:9 source needs about 3.2 to fill a
+    #: 9:16 frame, so this leaves room to crop in tighter than that.
+    MAX_ZOOM = 10.0
+
+    @classmethod
+    def of(cls, raw: object) -> Framing:
+        """From whatever is stored, clamped — a bad value degrades to the default, never to a
+        filter graph ffmpeg refuses half way through a render."""
+        if not isinstance(raw, dict):
+            return cls()
+
+        def num(key: str, default: float, lo: float, hi: float) -> float:
+            try:
+                value = float(raw.get(key, default))
+            except (TypeError, ValueError):
+                return default
+            if value != value:  # NaN
+                return default
+            return min(hi, max(lo, value))
+
+        background = raw.get("background")
+        return cls(
+            x=num("x", 0.5, 0.0, 1.0),
+            y=num("y", 0.5, 0.0, 1.0),
+            zoom=num("zoom", 1.0, 1.0, cls.MAX_ZOOM),
+            background=background if background in BACKGROUNDS else "black",
+            color=str(raw.get("color")) if _HEX.match(str(raw.get("color", ""))) else "#000000",
+        )
+
+
+#: The shapes a blur region can take.
+BLUR_SHAPES = ("rect", "rounded", "ellipse")
+
+#: A region's blur at full strength, as a share of the picture's short side. Set so the default
+#: (40) makes ordinary burnt-in subtitle text unreadable; the editor uses the same number.
+BLUR_REACH = 0.06
+
+#: How much larger `gblur`'s sigma has to be to look like a browser's `blur()` of the same
+#: radius. Measured, not derived: on the same strip of burnt-in text, CSS `blur(11.5px)` matched
+#: `gblur` between sigma 17 and 23. Without this the preview hid a subtitle the export showed.
+GBLUR_PER_CSS = 1.5
+
+
+@dataclass(frozen=True, slots=True)
+class Blur:
+    """A region of the creator's footage to blur — an old subtitle, a logo, a username.
+
+    Positioned on the **source picture**, as shares of its width and height from the top-left,
+    not on the export frame: what it covers is in the footage, so it stays on it in every shape
+    and however the picture is framed. `strength` 1-100 sets the blur radius as a share of the
+    picture's short side, so the same setting looks the same on 720p and 4K.
+    """
+
+    x: float
+    y: float
+    w: float
+    h: float
+    shape: str = "rect"
+    strength: float = 40.0
+    start_ms: int = 0
+    end_ms: int | None = None
+    #: Which upload it is on, when a project joins several. None is the project's own.
+    asset_id: str | None = None
+
+    @classmethod
+    def of(cls, raw: object) -> Blur | None:
+        """From whatever is stored, clamped into the picture — or None if it covers nothing."""
+        if not isinstance(raw, dict):
+            return None
+        try:
+            x = min(1.0, max(0.0, float(raw.get("x", 0))))
+            y = min(1.0, max(0.0, float(raw.get("y", 0))))
+            w = min(1.0 - x, max(0.0, float(raw.get("w", 0))))
+            h = min(1.0 - y, max(0.0, float(raw.get("h", 0))))
+            strength = min(100.0, max(1.0, float(raw.get("strength", 40))))
+            start = max(0, int(raw.get("start_ms") or 0))
+            end = raw.get("end_ms")
+            end_ms = None if end is None else int(end)
+        except (TypeError, ValueError):
+            return None
+        if w <= 0 or h <= 0 or (end_ms is not None and end_ms <= start):
+            return None
+        shape = raw.get("shape")
+        asset = raw.get("asset_id")
+        return cls(
+            x,
+            y,
+            w,
+            h,
+            shape if shape in BLUR_SHAPES else "rect",
+            strength,
+            start,
+            end_ms,
+            str(asset) if asset else None,
+        )
+
+
+def _even(v: float) -> int:
+    return max(2, int(v) // 2 * 2)
+
+
+def blur_chain(blurs: list[Blur], width: int, height: int, offset_ms: int = 0) -> str:
+    """A filter chain that blurs each region of a `width`x`height` source, or "".
+
+    One input, one output — labelled `[fbo]` — so it can be put ahead of any other chain.
+    Each region is cut out with a margin, blurred, cut back to its own size and laid back on
+    the picture: blurring the region alone would leave its edges sharp, because the blur would
+    have nothing outside them to spread into, and text crossing the edge would stay readable.
+
+    Rounded and oval regions get an alpha mask drawn once (a single frame, which the merge
+    repeats) rather than computed on every frame of the video. Edges are feathered a couple of
+    pixels so the shape does not look cut out with scissors.
+
+    `offset_ms` is where this stretch starts in the source, for a clip cut out of the middle:
+    a region's window is in the source's time, and a cut clip's own clock starts at zero.
+    """
+    if not blurs:
+        return ""
+    parts: list[str] = []
+    current = ""
+    for i, b in enumerate(blurs):
+        x, y = _even(b.x * width) if b.x else 0, _even(b.y * height) if b.y else 0
+        w = min(_even(b.w * width), _even(width - x))
+        h = min(_even(b.h * height), _even(height - y))
+        sigma = max(1.0, b.strength / 100 * BLUR_REACH * min(width, height) * GBLUR_PER_CSS)
+        margin = int(sigma * 2) + 2
+        ox, oy = max(0, x - margin), max(0, y - margin)
+        ow = _even(min(width, x + w + margin) - ox)
+        oh = _even(min(height, y + h + margin) - oy)
+
+        parts.append(f"{current}split=2[fb{i}m][fb{i}s]")
+        cut = (
+            f"[fb{i}s]crop={ow}:{oh}:{ox}:{oy},gblur=sigma={sigma:.1f},"
+            f"crop={w}:{h}:{x - ox}:{y - oy}"
+        )
+        if b.shape == "rect":
+            parts.append(f"{cut}[fb{i}b]")
+        else:
+            cx, cy = (w - 1) / 2, (h - 1) / 2
+            if b.shape == "ellipse":
+                edge = f"(1-sqrt(pow((X-{cx:.1f})/{w / 2:.1f},2)+pow((Y-{cy:.1f})/{h / 2:.1f},2)))"
+                feather = 3 / min(w, h) * 2
+                alpha = f"255*clip({edge}/{feather:.4f},0,1)"
+            else:
+                r = min(w, h) * 0.25
+                dx = f"max(abs(X-{cx:.1f})-{w / 2 - r:.1f},0)"
+                dy = f"max(abs(Y-{cy:.1f})-{h / 2 - r:.1f},0)"
+                alpha = f"255*clip(({r:.1f}-hypot({dx},{dy}))/2,0,1)"
+            parts.append(f"{cut},format=yuva420p[fb{i}c]")
+            parts.append(f"color=c=black:s={w}x{h}:d=0.04,format=gray,geq=lum='{alpha}'[fb{i}k]")
+            parts.append(f"[fb{i}c][fb{i}k]alphamerge[fb{i}b]")
+
+        clock = f"t+{offset_ms / 1000:.3f}" if offset_ms else "t"
+        if b.end_ms is not None:
+            enable = f":enable='between({clock},{b.start_ms / 1000:.3f},{b.end_ms / 1000:.3f})'"
+        elif b.start_ms:
+            enable = f":enable='gte({clock},{b.start_ms / 1000:.3f})'"
+        else:
+            enable = ""
+        out = "[fbo]" if i == len(blurs) - 1 else f"[fb{i}o]"
+        parts.append(f"[fb{i}m][fb{i}b]overlay={x}:{y}{enable}{out}")
+        current = out
+    return ";".join(parts)
+
+
+def _after(pre: str, chain: str) -> str:
+    """`chain`, run on the output of `pre` when there is one."""
+    return f"{pre};[fbo]{chain}" if pre else chain
+
+
+def place(size: Size, framing: Framing | None = None, pre: str = "") -> str:
+    """The filter that puts footage into an export shape: fit, zoom, position, background.
+
+    Written against `iw`/`ih` rather than probed dimensions, so the same string serves any
+    source and nothing has to be measured first. `ceil(…/2)*2` keeps sides even, which x264
+    needs.
+
+    Black is pad-then-crop, so it is a plain chain. Blur splits the footage: one copy is
+    covered, shrunk, blurred, darkened and scaled back up as the backdrop — blurring at an
+    eighth of the size is the same picture at a sixty-fourth of the cost — and the other is
+    the picture, overlaid at its offset. Overlay clips whatever hangs past the frame, so the
+    same graph covers fit and crop alike.
+    """
+    f = framing or Framing()
+    w, h = size.w, size.h
+    scale = f"min({w}/iw,{h}/ih)*{f.zoom:.4f}"
+    picture = f"scale=w='ceil(iw*{scale}/2)*2':h='ceil(ih*{scale}/2)*2'"
+
+    if f.background == "blur":
+        bw, bh = max(2, round(w / 8 / 2) * 2), max(2, round(h / 8 / 2) * 2)
+        cover = f"max({bw}/iw,{bh}/ih)"
+        return _after(
+            pre,
+            "split=2[fr_b][fr_f];"
+            f"[fr_b]scale=w='ceil(iw*{cover}/2)*2':h='ceil(ih*{cover}/2)*2',crop={bw}:{bh},"
+            f"gblur=sigma=6,eq=brightness=-0.12,scale={w}:{h}[fr_bg];"
+            f"[fr_f]{picture}[fr_fg];"
+            f"[fr_bg][fr_fg]overlay=x='(W-w)*{f.x:.4f}':y='(H-h)*{f.y:.4f}',setsar=1",
+        )
+
+    #: Black, or the colour the creator picked — ffmpeg takes it as 0xRRGGBB.
+    fill = f"0x{f.color[1:]}" if f.background == "color" else "black"
+    return _after(
+        pre,
+        f"{picture},"
+        f"pad=w='max(iw,{w})':h='max(ih,{h})':x='(ow-iw)*{f.x:.4f}':y='(oh-ih)*{f.y:.4f}'"
+        f":color={fill},"
+        f"crop={size.wh}:x='(iw-{w})*{f.x:.4f}':y='(ih-{h})*{f.y:.4f}',"
+        "setsar=1",
+    )
+
+
 ASPECTS: dict[str, Size] = {
     "9:16": Size(1080, 1920),
     "1:1": Size(1080, 1080),
@@ -461,7 +705,15 @@ async def extract_audio(source: Path, out: Path) -> Path:
     return out
 
 
-async def bed(source: Path, out: Path, *, ms: int, size: Size) -> Path:
+async def bed(
+    source: Path,
+    out: Path,
+    *,
+    ms: int,
+    size: Size,
+    framing: Framing | None = None,
+    pre: str = "",
+) -> Path:
     """The creator's footage, made exactly `ms` long, reframed to `size`.
 
     For the lane where the words come first. The script decides how long the video is, so the
@@ -481,33 +733,63 @@ async def bed(source: Path, out: Path, *, ms: int, size: Size) -> Path:
         f"{ms / 1000:.3f}",
         "-an",
         "-vf",
-        f"scale={size}:force_original_aspect_ratio=increase,crop={size.wh},setsar=1",
+        place(size, framing, pre),
         *video_codec(),
         str(out),
     )
     return out
 
 
-async def cut(source: Path, out: Path, *, start_ms: int, end_ms: int, size: Size) -> Path:
+async def cut(
+    source: Path,
+    out: Path,
+    *,
+    start_ms: int,
+    end_ms: int,
+    size: Size,
+    framing: Framing | None = None,
+    pre: str = "",
+    silent: bool = False,
+    audio: Path | None = None,
+) -> Path:
     """Take one moment out of a long video and reframe it for vertical.
 
     Re-encoded rather than stream-copied. A copy can only cut on a keyframe, which moves the
     real start by up to several seconds — fine for an archive, useless when the whole point is
     that the first line lands immediately.
 
-    The reframe crops to fill rather than letterboxing: bars at the top and bottom of a Short
-    read as reposted content, and every platform's algorithm treats them accordingly.
+    The reframe is the creator's framing for this shape (`place`): fitted with a background by
+    default, zoomed to fill or past it when they chose that.
+
+    Every clip comes out in the same pixel format, frame rate, timescale, sample rate and
+    channel count, because a sequence joins clips from different uploads with the concat
+    demuxer, which copies rather than converts: a 44.1 kHz clip after a 48 kHz one plays at
+    the wrong speed, and a 10-bit one refuses to join. `silent` gives a source with no sound a
+    silent track, for the same reason — a clip without audio cannot be joined to one with it.
+
+    `audio` replaces the clip's sound with the same stretch of another track — a dub, which is
+    laid out in this upload's time, so the same in and out points keep the voice in sync.
     """
+    if audio is not None:
+        quiet = ["-ss", f"{start_ms / 1000:.3f}", "-i", str(audio)]
+    elif silent:
+        quiet = ["-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=48000"]
+    else:
+        quiet = []
     await run(
         "-ss",
         f"{start_ms / 1000:.3f}",
         "-i",
         str(source),
+        *quiet,
         "-t",
         f"{max(1, end_ms - start_ms) / 1000:.3f}",
         "-vf",
-        f"scale={size}:force_original_aspect_ratio=increase,crop={size.wh},setsar=1",
+        place(size, framing, pre),
+        *(["-map", "0:v:0", "-map", "1:a:0"] if quiet else []),
         *video_codec(),
+        "-pix_fmt",
+        "yuv420p",
         "-r",
         str(FPS),
         "-video_track_timescale",
@@ -516,6 +798,10 @@ async def cut(source: Path, out: Path, *, start_ms: int, end_ms: int, size: Size
         "aac",
         "-b:a",
         "160k",
+        "-ar",
+        "48000",
+        "-ac",
+        "2",
         "-movflags",
         "+faststart",
         str(out),

@@ -762,6 +762,19 @@ function Confirm({ s, onNext }: { s: Studio; onNext: () => void }) {
 
   const spec = RECIPES.find((r) => r.id === s.recipe) ?? RECIPES[0]!
   const quote = useQuote(s.projectId)
+  //: The edit, when the footage has been trimmed, cut or joined — null when it is untouched.
+  const seq = s.sequence
+  const own = seq?.videos.find((v) => v.asset_id === s.sourceAssetId)
+  const cutTo =
+    seq &&
+    !(
+      seq.clips.length === 1 &&
+      seq.clips[0]!.in_ms === 0 &&
+      seq.clips[0]!.asset_id === s.sourceAssetId &&
+      (own?.duration_ms ?? 0) <= seq.clips[0]!.out_ms
+    )
+      ? { clips: seq.clips.length, ms: seq.total_ms }
+      : null
   /*
    * How long the result will be, from the server.
    *
@@ -792,19 +805,25 @@ function Confirm({ s, onNext }: { s: Studio; onNext: () => void }) {
         </>
       }
     >
+      {/* The same strip as the editor and the exported page, in the same place. */}
+      <div className="flow-top">
+        <span className="ed-flow">
+          <Pipeline used={s.stages} state={s.progress} exported={s.exported} links={s.stepLinks} />
+        </span>
+      </div>
+
       <Head
         kicker={spec.name}
         title={s.summary || `${s.scenes.length} scenes, about ${seconds} seconds`}
         lede={
           s.keepsWholeSource
-            ? `${s.scenes.length} lines over ${seconds}s · your video comes back whole · ${quote.data?.credits ?? 0} credits`
+            ? cutTo !== null
+              ? //: Once it has been edited, "comes back whole" is no longer true.
+                `${s.scenes.length} lines · cut to ${cutTo.clips} ${cutTo.clips === 1 ? 'clip' : 'clips'}, ${Math.round(cutTo.ms / 1000)}s · ${quote.data?.credits ?? 0} credits`
+              : `${s.scenes.length} lines over ${seconds}s · your video comes back whole · ${quote.data?.credits ?? 0} credits`
             : `${s.scenes.length} scenes · ${seconds}s · ${quote.data?.credits ?? 0} credits to make`
         }
       />
-
-      <div style={{ marginBottom: 22 }}>
-        <Pipeline used={s.stages} state={s.progress} />
-      </div>
 
       <div className="card pad">
         <div className="cues-head">

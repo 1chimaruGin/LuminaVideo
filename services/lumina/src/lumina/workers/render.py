@@ -21,7 +21,11 @@ async def main() -> None:
         Stage.CAPTIONS: stage_handler(stages.captions),
         Stage.COMPOSE: stage_handler(stages.compose),
     }
-    await serve(Worker(Pool.CPU_RENDER, handlers, concurrency=2))
+    #: One at a time. Each compose is a full-HD encode that already uses every core, so a
+    #: second alongside it buys no speed — and two of them at once took the machine's memory
+    #: (two shapes of a 7:24 video, ~5 GB each), which killed everything else running with
+    #: it. Shapes asked for together are made one after the other instead.
+    await serve(Worker(Pool.CPU_RENDER, handlers, concurrency=1))
 
 
 if __name__ == "__main__":

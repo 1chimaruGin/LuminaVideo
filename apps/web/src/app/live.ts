@@ -20,7 +20,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { useQueryClient } from '@tanstack/react-query'
 
-import type { RenderOut, SceneOut } from '@lumina/client'
+import type { BlurIn, ClipIn, FramingIn, RenderOut, SceneOut, TextLayerIn } from '@lumina/client'
 
 import { assetUrl, setToken } from '../api/client'
 import { messageOf } from '../api/errors'
@@ -31,6 +31,13 @@ import {
   useDeleteScene,
   useDraft,
   useEditScene,
+  useSetFraming,
+  useSetTexts,
+  useSetBlurs,
+  useSequence,
+  useSetSequence,
+  useJoinClip,
+  useEditLines,
   useShiftCues,
   useTracks,
   usePlan,
@@ -129,6 +136,8 @@ function toScene(row: SceneOut, selected: boolean): Scene {
     durationMs: row.duration_ms,
     hasVoice: Boolean(row.vo_asset_id),
     sourceStartMs: row.source_start_ms ?? null,
+    //: Which upload the line was said in — a project can join several. Null: its own.
+    sourceAssetId: row.source_asset_id ?? null,
     media: asset ? `url("${assetUrl(asset)}")` : PENDING,
     //: What this beat's picture actually is. A still is drawn, a clip is played — and the
     //: asset URL says nothing either way, so the server tells us.
@@ -230,15 +239,25 @@ function progressOf(
 }
 
 /** Render status per aspect, in the shape the Deliver screen already draws. */
-function formatsOf(rows: RenderOut[] | undefined): Record<string, 'idle' | 'working' | 'ready'> {
-  const out: Record<string, 'idle' | 'working' | 'ready'> = {
+/**
+ * Where each shape stands. `stale`: there is a file, but it was made before the latest edits
+ * — the editor shows something it does not — so it is offered again rather than presented as
+ * the video.
+ */
+function formatsOf(
+  rows: RenderOut[] | undefined,
+): Record<string, 'idle' | 'working' | 'ready' | 'stale'> {
+  const out: Record<string, 'idle' | 'working' | 'ready' | 'stale'> = {
     '9:16': 'idle',
     '1:1': 'idle',
     '16:9': 'idle',
   }
   for (const row of rows ?? []) {
     // Newest first from the API, so an earlier row must not overwrite a later one.
-    if (out[row.aspect] === 'idle') out[row.aspect] = row.status === 'ready' ? 'ready' : 'working'
+    if (out[row.aspect] === 'idle') {
+      out[row.aspect] =
+        row.status === 'ready' ? (row.stale ? 'stale' : 'ready') : 'working'
+    }
   }
   return out
 }
@@ -407,6 +426,12 @@ export function useLiveStudio() {
     (on: boolean) => editChannel.mutate({ identity: { caption_karaoke: on } }),
     [editChannel],
   )
+  /** The captions' face — one of `GET /fonts` typefaces. On the kit, like the style. */
+  const captionTypeface = String(channel.data?.identity?.caption_typeface ?? 'sans')
+  const setCaptionTypeface = useCallback(
+    (id: string) => editChannel.mutate({ identity: { caption_typeface: id } }),
+    [editChannel],
+  )
   const setCaptionScale = useCallback(
     (v: number) =>
       editChannel.mutate({
@@ -420,6 +445,87 @@ export function useLiveStudio() {
         identity: { caption_bottom: Math.min(0.85, Math.max(0.02, Number(v.toFixed(3)))) },
       }),
     [editChannel],
+  )
+
+  /*
+   * Where the picture sits in each export shape — `{x, y, zoom}` keyed by aspect.
+   *
+   * On the project rather than the channel: it is a fact about *this* footage. Where a face is
+   * in one interview says nothing about the next one.
+   */
+  const setFramingMut = useSetFraming(projectId)
+  const project = projects.data?.find((p) => p.id === projectId)
+  const framing = project?.framing ?? {}
+  const setFraming = useCallback(
+    (aspect: string, f: FramingIn) => {
+      if (!projectId) return
+      const unit = (v: number | undefined) =>
+        v === undefined ? null : Math.min(1, Math.max(0, Number(v.toFixed(4))))
+      setFramingMut.mutate({
+        aspect,
+        framing: {
+          x: unit(f.x) ?? 0.5,
+          y: unit(f.y) ?? 0.5,
+          zoom: Math.min(10, Math.max(1, Number((f.zoom ?? 1).toFixed(3)))),
+          background:
+            f.background === 'blur' || f.background === 'color' ? f.background : 'black',
+          color: /^#[0-9a-fA-F]{6}$/.test(f.color ?? '') ? f.color : '#000000',
+        },
+      })
+    },
+    [projectId, setFramingMut],
+  )
+
+  //: Text layers over the video — as many as the creator adds, like subtitles.
+  const setTextsMut = useSetTexts(projectId)
+  const textLayers = project?.texts?.layers ?? []
+  const setTextLayers = useCallback(
+    (layers: TextLayerIn[]) => {
+      if (projectId) setTextsMut.mutate(layers)
+    },
+    [projectId, setTextsMut],
+  )
+
+  //: Regions of the footage to blur — old subtitles, logos — on the source picture.
+  const setBlursMut = useSetBlurs(projectId)
+  const blurRegions = project?.blurs?.regions ?? []
+  const setBlurRegions = useCallback(
+    (regions: BlurIn[]) => {
+      if (projectId) setBlursMut.mutate(regions)
+    },
+    [projectId, setBlursMut],
+  )
+
+  /*
+   * The edit: trims, cuts and joined videos. Only the projects made from the creator's own
+   * footage have one — the others make their pictures.
+   */
+  const editable = recipe === 'subtitle_only' || recipe === 'dub'
+  const sequenceQuery = useSequence(projectId, editable)
+  const setSequenceMut = useSetSequence(projectId)
+  const setSequence = useCallback(
+    (clips: ClipIn[]) => {
+      if (projectId) setSequenceMut.mutate(clips)
+    },
+    [projectId, setSequenceMut],
+  )
+  const uploadMut = useUpload()
+  const joinMut = useJoinClip(projectId)
+  /** Upload a video (and its subtitle file, if given) and join it onto the end. */
+  const joinClip = useCallback(
+    async (video: File, transcript?: File | null) => {
+      const up = await uploadMut.mutateAsync(video)
+      const srt = transcript ? await uploadMut.mutateAsync(transcript) : null
+      await joinMut.mutateAsync({ asset_id: up.asset_id, transcript_asset_id: srt?.asset_id })
+    },
+    [uploadMut, joinMut],
+  )
+
+  //: Many lines at once — find-and-replace and its undo. Resolves once they have landed.
+  const editLinesMut = useEditLines(projectId)
+  const editLines = useCallback(
+    (lines: { scene_id: string; text: string }[]) => editLinesMut.mutateAsync(lines),
+    [editLinesMut],
   )
 
   const editScene = useEditScene(projectId)
@@ -665,9 +771,29 @@ export function useLiveStudio() {
         caption_bottom: captionBottom,
         caption_scale: captionScale,
         caption_karaoke: captionKaraoke,
+        caption_typeface: captionTypeface,
       })
     },
-    [startRender, captionStyle, captionBottom, captionScale, captionKaraoke],
+    [startRender, captionStyle, captionBottom, captionScale, captionKaraoke, captionTypeface],
+  )
+
+  /*
+   * Export: the video exactly as it stands in the editor, in the shape being edited — then the
+   * delivery page, opened on that shape to show it being made and to download it.
+   *
+   * A shape whose last render is already what the editor shows is not made again: it would be
+   * the same file for another two credits. One being made is left to finish.
+   */
+  const [exportShape, setExportShape] = useState<string | null>(null)
+  const formatsNow = useMemo(() => formatsOf(renders.data), [renders.data])
+  const exportVideo = useCallback(
+    (aspect: string) => {
+      const st = formatsNow[aspect]
+      if (st !== 'ready' && st !== 'working') render([aspect])
+      setExportShape(aspect)
+      go('deliver')
+    },
+    [formatsNow, render, go],
   )
 
   /** Add an empty card. The user fills it in; demanding a line up front makes this a form. */
@@ -717,6 +843,24 @@ export function useLiveStudio() {
     [plan.data?.id, plan.data?.scenes, addSceneMutation],
   )
 
+  /**
+   * A new line at a moment of one upload — how the editor adds a line once the video has
+   * been edited, when "after line four" no longer says which video or when.
+   */
+  const addLine = useCallback(
+    (startMs: number, durationMs: number, assetId: string | null) => {
+      const planId = plan.data?.id
+      if (!planId) return
+      addSceneMutation.mutate({
+        planId,
+        duration_ms: Math.round(durationMs),
+        source_start_ms: Math.max(0, Math.round(startMs)),
+        source_asset_id: assetId,
+      })
+    },
+    [plan.data?.id, addSceneMutation],
+  )
+
   const setPrompt = useCallback(
     (id: string, prompt: string) => editScene.mutate({ sceneId: id, patch: { prompt } }),
     [editScene],
@@ -742,7 +886,11 @@ export function useLiveStudio() {
         patch:
           spoken && spoken !== target
             ? { translations: { [target]: text } }
-            : { script_line: text },
+            : //: Both, because the renderer burns in `caption` when there is one (it is the
+              //: on-screen label for the lanes that write their own), and on these lanes it
+              //: holds the same words. Writing only `script_line` left the old text in
+              //: `caption`: the editor showed the edit and the video kept the original.
+              { script_line: text, caption: text },
       })
     },
     [editScene, plan.data?.source_language, plan.data?.language, language],
@@ -934,10 +1082,67 @@ export function useLiveStudio() {
     captionStyle,
     captionKaraoke,
     setCaptionKaraoke,
+    captionTypeface,
+    setCaptionTypeface,
     captionBottom,
     setCaptionBottom,
     captionScale,
     setCaptionScale,
+    framing,
+    setFraming,
+    textLayers,
+    setTextLayers,
+    blurRegions,
+    setBlurRegions,
+    exportVideo,
+    exportShape,
+    //: "Words" opens the script so far — the lines as heard or written, with "Check the words"
+    //: below them — for a project that has a plan to show.
+    stepLinks:
+      projectId && scenes.length && stepsFor(recipe).includes('recipe')
+        ? {
+            captions: {
+              open: () => {
+                if (screen !== 'recipe') go('recipe')
+              },
+              here: screen === 'recipe',
+            },
+            //: "Video" becomes "Edit": the editor, where the picture, captions, clips, text
+            //: and blur are worked on — for the lanes that have one.
+            ...(stepsFor(recipe).includes('captions')
+              ? {
+                  compose: {
+                    label: 'Edit',
+                    open: () => {
+                      if (screen !== 'captions') go('captions')
+                    },
+                    here: screen === 'captions',
+                  },
+                }
+              : {}),
+          }
+        : undefined,
+    //: The "Exported" step: done once a video exists, working while one is being made.
+    exported: projectId
+      ? {
+          state: Object.values(formatsNow).some((f) => f === 'working')
+            ? ('now' as const)
+            : Object.values(formatsNow).some((f) => f === 'ready' || f === 'stale')
+              ? ('done' as const)
+              : ('todo' as const),
+          open: () => {
+            if (screen !== 'deliver') go('deliver')
+          },
+          here: screen === 'deliver',
+        }
+      : undefined,
+    sequence: editable ? (sequenceQuery.data ?? null) : null,
+    setSequence,
+    joinClip,
+    addLine,
+    sourceAssetId: plan.data?.source_asset_id ?? null,
+    joining: uploadMut.isPending || joinMut.isPending,
+    editLines,
     glossary,
     setGlossary,
     setCaptionStyle,

@@ -84,3 +84,54 @@ def test_the_mark_is_sized_from_the_short_edge(tmp_path: Path) -> None:
     _, wide = overlay_filter([], tmp_path, (1920, 1080), watermark=logo)
     assert "scale=118:-1" in tall or "scale=119:-1" in tall
     assert tall.split("scale=")[1].split(":")[0] == wide.split("scale=")[1].split(":")[0]
+
+
+def test_text_layers_go_under_the_captions_and_over_the_picture(tmp_path: Path) -> None:
+    """Text layers are furniture; the caption is what is being read, so it is on top. The
+    layer track takes the input after the caption track, and the mark the one after that."""
+    cap = tmp_path / "c.png"
+    cap.write_bytes(b"x")
+    layer = tmp_path / "l.png"
+    layer.write_bytes(b"x")
+    logo = tmp_path / "logo.png"
+    logo.write_bytes(b"x")
+    inputs, graph = overlay_filter(
+        [CaptionState(png=cap, start_ms=0, end_ms=500)],
+        tmp_path,
+        (1080, 1920),
+        watermark=logo,
+        layers=[CaptionState(png=layer, start_ms=0, end_ms=500)],
+    )
+    assert graph.index("[lyr]overlay") < graph.index("[cap]overlay") < graph.index("[mark]")
+    assert "[2:v]format=yuva420p[lyr]" in graph and "[3:v]scale=" in graph
+    assert inputs.count("-i") == 3
+    assert graph.endswith("[vout]")
+
+
+def test_timed_tracks_are_padded_to_the_end_of_the_video(tmp_path: Path) -> None:
+    """Overlay holds a track's last frame once it runs out, so a caption or layer that ends
+    early would stay on screen to the end. The tail is filled with a transparent still."""
+    cap = tmp_path / "c.png"
+    cap.write_bytes(b"x")
+    overlay_filter(
+        [CaptionState(png=cap, start_ms=0, end_ms=500)], tmp_path, (64, 64), span_ms=2_000
+    )
+    listing = (tmp_path / "captions.txt").read_text().splitlines()
+    blank = f"file '{(tmp_path / 'cap-blank.png').resolve()}'"
+    assert listing[-3:] == [blank, "duration 1.500000", blank], "ends on a blank, not the caption"
+
+
+def test_the_timed_tracks_are_not_resampled_to_the_videos_frame_rate(tmp_path: Path) -> None:
+    """Overlay holds a still until the next arrives. Resampling the track to 30fps turned each
+    full-frame still into thirty copies a second, which ffmpeg queued far ahead of the video:
+    a 7:24 compose reached 5 GB and took the machine's memory with it."""
+    cap = tmp_path / "c.png"
+    cap.write_bytes(b"x")
+    _, graph = overlay_filter(
+        [CaptionState(png=cap, start_ms=0, end_ms=500)],
+        tmp_path,
+        (1080, 1920),
+        layers=[CaptionState(png=cap, start_ms=0, end_ms=500)],
+    )
+    assert "fps=" not in graph
+    assert "rgba" not in graph, "kept in the overlay's own format, not 4 bytes a pixel"

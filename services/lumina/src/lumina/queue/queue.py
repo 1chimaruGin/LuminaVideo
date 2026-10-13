@@ -30,6 +30,9 @@ from lumina.domain.jobs import Pool, Stage, idempotency_key
 #: How long a worker may hold a job before it is considered dead and redelivered.
 DEFAULT_LEASE = timedelta(minutes=15)
 
+#: How many times a job may be claimed before a lapsed lease fails it rather than retrying.
+MAX_ATTEMPTS = 3
+
 
 #: Channel workers LISTEN on. One per pool so a render worker is not woken by planning work.
 def channel(pool: Pool) -> str:
@@ -207,8 +210,26 @@ class Queue:
                 {"id": job_id, "error": error},
             )
 
-    async def reap_expired(self) -> int:
-        """Return jobs whose lease expired to the queue. A worker died; the work did not."""
+    async def reap_expired(self, max_attempts: int = MAX_ATTEMPTS) -> int:
+        """Return jobs whose lease expired to the queue. A worker died; the work did not.
+
+        Up to `max_attempts` claims. A job that has killed its worker that many times is the
+        likely cause rather than a victim — re-queued again it would take the next worker down
+        too — so it is failed instead, saying why.
+        """
+        await self._session.execute(
+            text(
+                """
+                UPDATE jobs
+                   SET status = 'failed', claimed_until = NULL, updated_at = now(),
+                       finished_at = now(),
+                       error = 'stopped ' || attempts || ' times without finishing — '
+                               || 'the worker running it died each time'
+                 WHERE status = 'running' AND claimed_until < now() AND attempts >= :cap
+                """
+            ),
+            {"cap": max_attempts},
+        )
         result = await self._session.execute(
             text(
                 """

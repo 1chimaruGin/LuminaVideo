@@ -20,6 +20,7 @@ images.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from itertools import pairwise
 from pathlib import Path
 
 import structlog
@@ -53,6 +54,9 @@ class Line:
     start_ms: int
     end_ms: int
     words: list[tuple[str, int]]  # (word, start offset within the line)
+    #: Where the creator pressed Enter: word index -> how many line breaks come before it.
+    #: Kept apart from the words so highlighting still steps one unit at a time.
+    breaks: dict[int, int] = field(default_factory=dict)
     #: (language, text) for each secondary track, primary first.
     also: list[tuple[str, str]] = field(default_factory=list)
 
@@ -137,33 +141,115 @@ STYLES: dict[str, Style] = {
 #: a signature, not a badge.
 MARK_OPACITY = 0.72
 
+#: The caption page's rules, scoped to `.cappage` so the same text can be dropped into the
+#: editor — which draws its preview from exactly these rules (`GET /caption-layout`), at
+#: export size, so the preview breaks lines where the render does.
+_PAGE_CSS = """.cappage{{width:{w}px;height:{h}px;display:flex;align-items:flex-end;
+justify-content:center;padding:0 {pad}px {bottom}px;box-sizing:border-box;
+font-family:{family};-webkit-font-smoothing:antialiased}}
+.cappage .stack{{display:flex;flex-direction:column;align-items:center;gap:{stack_gap}px;
+max-width:100%}}
+.cappage .cap{{max-width:100%;text-align:center;font-size:{size}px;line-height:{lh};
+letter-spacing:{tracking}em;text-wrap:balance;{style}}}
+.cappage .cap.sub{{font-size:{sub_size}px;opacity:.88}}
+.cappage .w{{display:inline-block;margin:0 {gap};opacity:.42}}
+.cappage .on{{opacity:1;{highlight}}}
+.cappage .still .w{{opacity:1}}"""
+
+#: A secondary track is smaller and quieter: it is a translation of the line above, and
+#: drawing both at full weight makes neither the one being read. Everything not being spoken
+#: recedes — except in a still caption, which has no word being spoken, so nothing recedes:
+#: dimming every word there drew a whole caption at 42% opacity.
 _PAGE = """<!doctype html><meta charset="utf-8">
-<style>
-  html,body{{margin:0;padding:0;background:transparent}}
-  body{{width:{w}px;height:{h}px;display:flex;align-items:flex-end;justify-content:center;
-       padding:0 {pad}px {bottom}px;box-sizing:border-box;
-       font-family:{family};-webkit-font-smoothing:antialiased}}
-  .stack{{display:flex;flex-direction:column;align-items:center;gap:{stack_gap}px;
-          max-width:100%}}
-  .cap{{max-width:100%;text-align:center;font-size:{size}px;line-height:{lh};
-        letter-spacing:{tracking}em;text-wrap:balance;{style}}}
-  /* A secondary track is smaller and quieter: it is a translation of the line above, and
-     drawing both at full weight makes neither the one being read. Each carries its own
-     script's font stack and line-height, because a Burmese gloss under an English caption
-     needs the taller box and the Myanmar face regardless of what the primary uses. */
-  .cap.sub{{font-size:{sub_size}px;opacity:.88}}
-  /* Everything not being spoken recedes. Transitionless: each state is a separate still,
-     so an animation here would render as a stutter rather than a fade. */
-  .w{{display:inline-block;margin:0 {gap};opacity:.42}}
-  .on{{opacity:1;{highlight}}}
-</style>
-<div class="stack">{html}</div>"""
+<style>html,body{{margin:0;padding:0;background:transparent}}{css}</style>
+<div class="cappage">{html}</div>"""
 
 
-def _family(language: str) -> str:
-    """A language's font stack as a CSS value."""
-    stack = get_pack(language).typography.font_stack
-    return ",".join(f"'{f}'" if " " in f else f for f in stack)
+@dataclass(frozen=True, slots=True)
+class CaptionPage:
+    """The caption page for one export size and look: its rules, and how its units join."""
+
+    css: str
+    joiner: str
+
+
+def caption_page(
+    width: int,
+    height: int,
+    *,
+    style: str = "pop",
+    language: str = "en",
+    bottom: float = 0.16,
+    scale: float = 1.0,
+    typeface: str = "sans",
+) -> CaptionPage:
+    """The rules a caption is drawn with — by the renderer, and by the editor's preview.
+
+    Typography comes from the language pack: the face, the line height, the tracking, and
+    whether units are separated by a space, all properties of the writing system.
+
+    Sized from the frame's SHORT edge, which does not change when the same content is
+    reframed — so a caption stays the same physical size across every export.
+    """
+    chosen = STYLES.get(style, STYLES["pop"])
+    type_ = get_pack(language).typography
+    size = max(12, round(min(width, height) * 0.05 * scale))
+    css = _PAGE_CSS.format(
+        w=width,
+        h=height,
+        pad=round(width * 0.08),
+        bottom=round(height * bottom),
+        family=_family(language, typeface),
+        size=size,
+        sub_size=round(size * 0.72),
+        stack_gap=round(size * 0.22),
+        lh=type_.line_height,
+        tracking=type_.letter_spacing_em,
+        # Continuous scripts get no inter-unit margin: `inline-block` with a margin draws a
+        # visible gap between syllables that should touch.
+        gap=".12em" if type_.space_between_units else "0",
+        style=chosen.base,
+        highlight=chosen.highlight,
+    )
+    return CaptionPage(css=css, joiner=" " if type_.space_between_units else "")
+
+
+def caption_html(line: Line, lit: int, joiner: str, typeface: str = "sans") -> str:
+    """One caption state: which unit is lit (-1: none — a still caption), as page markup."""
+    steps = line.words or [(line.text, 0)]
+    html = "".join(
+        ("<br>" * line.breaks[j] if j in line.breaks else (joiner if j else ""))
+        + f'<span class="w{" on" if j == lit else ""}">{_escape(w)}</span>'
+        for j, (w, _) in enumerate(steps)
+    )
+    # Secondary tracks under the primary, each in its own script's face and line-height. A
+    # Burmese gloss under an English caption needs the Myanmar font and the taller box
+    # whatever the primary is set in.
+    subs = "".join(
+        f'<div class="cap sub" style="font-family:{_family(code, typeface)};'
+        f'line-height:{get_pack(code).typography.line_height}">'
+        f"{_escape(text).strip().replace(chr(10), '<br>')}</div>"
+        for code, text in line.also
+        if text.strip()
+    )
+    still = " still" if lit < 0 else ""
+    return f'<div class="stack{still}"><div class="cap">{html}</div>{subs}</div>'
+
+
+def _family(language: str, typeface: str = "sans") -> str:
+    """A language's font stack as a CSS value — its own faces, then every other script's, so a
+    mixed line draws each character in a real face. The editor uses the same stack."""
+    return ",".join(f"'{f}'" if " " in f else f for f in fonts.stack(language, typeface))
+
+
+def _css_stack(families: list[str]) -> str:
+    """A family list as a CSS value, quoting the names that need it."""
+    return ",".join(f"'{f}'" if " " in f else f for f in families)
+
+
+def family_css(language: str, typeface: str = "sans") -> str:
+    """A language's caption font stack, as the CSS the editor's preview uses too."""
+    return _family(language, typeface)
 
 
 def _escape(text: str) -> str:
@@ -181,6 +267,7 @@ async def rasterize(
     bottom: float = 0.16,
     scale: float = 1.0,
     karaoke: bool = True,
+    typeface: str = "sans",
 ) -> list[CaptionState]:
     """Render every caption state to a transparent PNG.
 
@@ -206,25 +293,17 @@ async def rasterize(
     # Every language on screen, not just the primary: a bilingual caption whose second track
     # has no face draws that track as boxes while the first looks perfect.
     for code in {language, *(c for line in lines for c, _ in line.also)}:
-        fonts.require(code)
+        fonts.require(code, typeface)
 
-    chosen = STYLES.get(style, STYLES["pop"])
-    type_ = get_pack(language).typography
-    family = _family(language)
-    # Continuous scripts get no inter-unit margin either: `inline-block` with a margin draws a
-    # visible gap between syllables that should touch.
-    gap = ".12em" if type_.space_between_units else "0"
-    joiner = " " if type_.space_between_units else ""
-    # From the frame's SHORT edge, which is the dimension that does not change when the same
-    # content is reframed — so a caption stays the same physical size across every export.
-    #
-    # It used to come from the height, and that is why a TikTok export came out with enormous
-    # text: at 1080x1920 the font was 81px, or 7.5% of the width, while the same caption in
-    # 16:9 was 2.3%. A 3.3x difference between two exports of one video. Sizing off the short
-    # edge also lands where the conventions are — vertical captions occupy a larger share of
-    # the width than landscape ones, because a phone is watched on mute and the caption is
-    # carrying the content.
-    size = max(12, round(min(width, height) * 0.05 * scale))
+    page_rules = caption_page(
+        width,
+        height,
+        style=style,
+        language=language,
+        bottom=bottom,
+        scale=scale,
+        typeface=typeface,
+    )
     states: list[CaptionState] = []
 
     async with async_playwright() as p:
@@ -253,36 +332,10 @@ async def rasterize(
                 plan = [(-1, line.start_ms, line.end_ms)]
 
             for si, (wi, start, end) in enumerate(plan):
-                html = joiner.join(
-                    f'<span class="w{" on" if j == wi else ""}">{_escape(w)}</span>'
-                    for j, (w, _) in enumerate(steps)
-                )
-                # Secondary tracks under the primary, each in its own script's face and
-                # line-height. A Burmese gloss under an English caption needs the Myanmar
-                # font and the taller box whatever the primary is set in.
-                stacked = f'<div class="cap">{html}</div>' + "".join(
-                    f'<div class="cap sub" style="font-family:{_family(code)};'
-                    f'line-height:{get_pack(code).typography.line_height}">'
-                    f"{_escape(text)}</div>"
-                    for code, text in line.also
-                    if text.strip()
-                )
                 await page.set_content(
                     _PAGE.format(
-                        w=width,
-                        h=height,
-                        pad=round(width * 0.08),
-                        bottom=round(height * bottom),
-                        family=family,
-                        size=size,
-                        sub_size=round(size * 0.72),
-                        stack_gap=round(size * 0.22),
-                        lh=type_.line_height,
-                        tracking=type_.letter_spacing_em,
-                        gap=gap,
-                        style=chosen.base,
-                        highlight=chosen.highlight,
-                        html=stacked,
+                        css=page_rules.css,
+                        html=caption_html(line, wi, page_rules.joiner, typeface),
                     )
                 )
                 # Fonts must be present before the shot or the first frames render in a
@@ -300,6 +353,126 @@ async def rasterize(
     return states
 
 
+#: Text layer looks: every caption style, plus the warm lit title creators put over a
+#: letterboxed short. The caption styles are reused rather than copied so a text layer and a
+#: caption in "pop" are the same pop. Served to the editor (`GET /projects/text-styles`), so the
+#: preview draws with exactly this CSS.
+LAYER_STYLES: dict[str, tuple[str, str]] = {
+    "title": (
+        "Gold title",
+        "color:#ffc36b;font-weight:800;"
+        "text-shadow:0 0 .32em rgba(255,150,40,.55),0 .05em .18em rgba(0,0,0,.85)",
+    ),
+    "pop": ("Bold pop", STYLES["pop"].base),
+    "line": ("Clean line", STYLES["line"].base),
+    "glow": ("Soft glow", STYLES["glow"].base),
+    "outline": ("Outline", STYLES["outline"].base),
+    "news": ("Lower third", STYLES["news"].base),
+    "spot": ("Shadow", STYLES["spot"].base),
+    "paper": ("Paper", STYLES["paper"].base),
+}
+
+#: A layer's size at 1x, as a share of the frame's short edge — the caption's own rule, so a
+#: layer keeps its physical size across all three exports.
+LAYER_SIZE = 0.05
+
+_LAYER_PAGE = """<!doctype html><meta charset="utf-8">
+<style>
+  html,body{{margin:0;padding:0;background:transparent}}
+  body{{width:{w}px;height:{h}px;position:relative;-webkit-font-smoothing:antialiased}}
+  .t{{position:absolute;max-width:{wrap}px;width:max-content;transform:translate(-50%,-50%);
+      text-align:center;text-wrap:balance;white-space:pre-wrap;box-sizing:border-box}}
+</style>
+{html}"""
+
+
+@dataclass(frozen=True, slots=True)
+class Layer:
+    """One text layer as it is drawn: what it says, where its centre sits (shares of the frame),
+    how big (multiplier on `LAYER_SIZE`), its look, and the language it is written in."""
+
+    text: str
+    x: float
+    y: float
+    size: float = 1.0
+    style: str = "title"
+    color: str | None = None
+    bold: bool = False
+    language: str = "en"
+    #: "sans" or "serif" — which family the language pack names for that (`fonts.stack`).
+    typeface: str = "sans"
+
+
+def _layer_html(layer: Layer, short: int) -> str:
+    css = LAYER_STYLES.get(layer.style, LAYER_STYLES["title"])[1]
+    extra = ""
+    if layer.color:
+        extra += f"color:{layer.color};"
+    if layer.bold:
+        extra += "font-weight:900;"
+    return (
+        f'<div class="t" style="{css};left:{layer.x * 100:.3f}%;top:{layer.y * 100:.3f}%;'
+        f"font-size:{round(short * LAYER_SIZE * layer.size)}px;"
+        f"font-family:{_css_stack(fonts.stack(layer.language, layer.typeface))};"
+        f'line-height:{get_pack(layer.language).typography.line_height};{extra}">'
+        f"{_escape(layer.text)}</div>"
+    )
+
+
+async def rasterize_layers(
+    windows: list[tuple[list[Layer], int, int]], out_dir: Path, *, width: int, height: int
+) -> list[CaptionState]:
+    """Draw each stretch of time's text layers onto one transparent frame-sized PNG.
+
+    A stretch is a window in which the same set of layers is on screen, so the picture only
+    changes when a layer appears or goes — the same rule as caption states, and fed to the same
+    single-overlay track. Through Chromium for the reason captions are: Burmese in `drawtext`
+    comes out with its stacked marks in the wrong places.
+    """
+    from playwright.async_api import async_playwright
+
+    for code, typeface in {(x.language, x.typeface) for group, _, _ in windows for x in group}:
+        fonts.require(code, typeface)
+
+    short = min(width, height)
+    states: list[CaptionState] = []
+    async with async_playwright() as p:
+        browser = await p.chromium.launch(args=["--force-color-profile=srgb"], env=fonts.env())
+        page = await browser.new_page(viewport={"width": width, "height": height})
+        for i, (group, start, end) in enumerate(windows):
+            html = "".join(_layer_html(layer, short) for layer in group if layer.text.strip())
+            await page.set_content(
+                _LAYER_PAGE.format(w=width, h=height, wrap=round(width * 0.9), html=html)
+            )
+            await page.evaluate("document.fonts.ready")
+            png = out_dir / f"layer-{i:03d}.png"
+            await page.screenshot(path=str(png), omit_background=True)
+            states.append(CaptionState(png=png, start_ms=start, end_ms=end))
+        await browser.close()
+    log.info("captions.layers", windows=len(windows))
+    return states
+
+
+def layer_windows(
+    timed: list[tuple[Layer, int, int]], span_ms: int
+) -> list[tuple[list[Layer], int, int]]:
+    """Cut the timeline wherever a layer starts or ends, and say what is on screen in each piece.
+
+    Pieces with nothing on are left out — the overlay track fills its own gaps — and a layer
+    whose window lies outside the video is dropped rather than drawn at the wrong time.
+    """
+    cuts = {0, span_ms}
+    for _, start, end in timed:
+        cuts.update(t for t in (start, end) if 0 < t < span_ms)
+    edges = sorted(cuts)
+    out: list[tuple[list[Layer], int, int]] = []
+    for a, b in pairwise(edges):
+        on = [layer for layer, start, end in timed if start <= a and end >= b]
+        if on:
+            out.append((on, a, b))
+    return out
+
+
 def overlay_filter(
     states: list[CaptionState],
     work: Path,
@@ -308,6 +481,8 @@ def overlay_filter(
     fps: int = 30,
     base: str = "",
     watermark: Path | None = None,
+    layers: list[CaptionState] | None = None,
+    span_ms: int | None = None,
 ) -> tuple[list[str], str]:
     """Build the ffmpeg inputs and filter graph that burn the captions in.
 
@@ -322,27 +497,92 @@ def overlay_filter(
     stills, where the chained form stops being slow and starts being unusable.
 
     Instead the stills are handed to the concat demuxer as a *video track* with a duration per
-    frame, and composited in a single overlay. Gaps between captions are filled with a
-    transparent still, because concat plays its entries back to back and cannot leave a hole.
+    frame, and composited in a single overlay.
+
+    The track is NOT resampled to the video's frame rate. Overlay already holds a still until
+    the next one arrives, and an `fps` filter here turned each full-frame still into thirty
+    copies a second that ffmpeg queued far ahead of the video: on a 7:24 video the compose
+    reached 5 GB and was still climbing when it took the machine's memory with it. Kept in
+    `yuva420p` rather than `rgba` for the same reason — the format the overlay works in, at
+    under two thirds of the size. Measured on 30s of real footage: 2.5 GB down to under 1 GB.
+
+    Gaps between captions are filled with a transparent still, because concat plays its
+    entries back to back and cannot leave a hole.
 
     `base` is filtering applied to the video before the captions land — scaling and cropping to
     the export shape. Doing it here rather than in an earlier pass is what lets a subtitling
     render encode once instead of twice.
+
+    `layers` are the project's text layers (`rasterize_layers`), timed the same way captions
+    are and laid as a second track under them: one overlay however many layers there are.
+
+    Input order is fixed whatever is present — video 0, then the caption track, then the
+    layer, then the mark — and each stage reads the index it was actually given.
     """
-    if not states:
+    if not states and not layers:
         # No captions. Still a graph when there is reframing or a mark to apply — otherwise a
         # video with no cues would stream-copy straight through and come out in the source's
         # shape, unbranded.
         if not base and not watermark:
             return [], ""
         head = f"[0:v]{base}[plain]" if base else "[0:v]null[plain]"
-        inputs, tail = _brand("[plain]", watermark, size, 1)
-        return inputs, f"{head};{tail}" if tail else f"{head.replace('[plain]', '[vout]')}"
+        brand, tail = _brand("[plain]", watermark, size, 1)
+        return brand, f"{head};{tail}" if tail else f"{head.replace('[plain]', '[vout]')}"
 
+    inputs: list[str] = []
+    parts: list[str] = []
+    label = "[0:v]"
+    stream = 1
+    if base:
+        parts.append(f"[0:v]{base}[base]")
+        label = "[base]"
+
+    cap_stream: int | None = None
+    if states:
+        #: Padded to the end too, or the last caption stays up after its line is over.
+        listing = _track(states, work, size, fps, until_ms=span_ms)
+        inputs += ["-f", "concat", "-safe", "0", "-i", str(listing)]
+        cap_stream = stream
+        stream += 1
+
+    if layers:
+        #: Padded to the end of the video: overlay holds a track's last frame once it runs
+        #: out, so a layer that ends early would otherwise stay on screen to the end.
+        listing = _track(layers, work, size, fps, name="layers", until_ms=span_ms)
+        inputs += ["-f", "concat", "-safe", "0", "-i", str(listing)]
+        # Under the captions: text layers are furniture, a caption is the thing being read.
+        parts.append(
+            f"[{stream}:v]format=yuva420p[lyr];{label}[lyr]overlay=0:0:shortest=0[layered]"
+        )
+        label = "[layered]"
+        stream += 1
+
+    out = "[vout]" if watermark is None else "[capped]"
+    if cap_stream is not None:
+        parts.append(
+            f"[{cap_stream}:v]format=yuva420p[cap];{label}[cap]overlay=0:0:shortest=0{out}"
+        )
+    else:
+        # The layer was the last thing drawn; it is what the mark (or the output) reads.
+        parts[-1] = parts[-1].removesuffix("[layered]") + out
+
+    mark_inputs, mark = _brand("[capped]", watermark, size, stream)
+    graph = ";".join(parts) + (f";{mark}" if mark else "")
+    return inputs + mark_inputs, graph
+
+
+def _track(
+    states: list[CaptionState],
+    work: Path,
+    size: tuple[int, int],
+    fps: int,
+    name: str = "captions",
+    until_ms: int | None = None,
+) -> Path:
+    """Lay timed stills end to end as a concat listing, with the gaps filled transparent."""
     blank = work / "cap-blank.png"
     if not blank.exists():
         blank.write_bytes(_transparent(*size))
-
     #: The stills laid end to end with the gaps filled, which is the only shape concat accepts.
     rows: list[tuple[Path, float]] = []
     at = 0
@@ -351,24 +591,16 @@ def overlay_filter(
             rows.append((blank, (state.start_ms - at) / 1000))
         rows.append((state.png, max(1 / fps, (state.end_ms - state.start_ms) / 1000)))
         at = max(at, state.end_ms)
-
-    listing = work / "captions.txt"
+    if until_ms is not None and until_ms > at:
+        rows.append((blank, (until_ms - at) / 1000))
+    listing = work / f"{name}.txt"
     listing.write_text(
         "".join(f"file '{png.resolve()}'\nduration {secs:.6f}\n" for png, secs in rows)
         # The concat demuxer drops the final entry's duration, so the last file is named twice:
         # once with its length, once to be the frame that ends the track.
         + f"file '{rows[-1][0].resolve()}'\n"
     )
-
-    head = f"[0:v]{base}[base];" if base else ""
-    label = "[base]" if base else "[0:v]"
-    captioned = "[vout]" if watermark is None else "[capped]"
-    mark_inputs, mark = _brand("[capped]", watermark, size, 2)
-    return (
-        ["-f", "concat", "-safe", "0", "-i", str(listing), *mark_inputs],
-        f"{head}[1:v]format=rgba,fps={fps}[cap];"
-        f"{label}[cap]overlay=0:0:shortest=0{captioned}" + (f";{mark}" if mark else ""),
-    )
+    return listing
 
 
 def _brand(
@@ -433,7 +665,24 @@ def word_timings(text: str, start_ms: int, duration_ms: int, pack: LanguagePack)
     1's exact failure: Burmese and Thai are written continuously, so a whole caption is one
     "word" and the highlight never moves at all.
     """
-    units = [u.text for u in pack.tokenize(pack.normalize(text)) if u.text.strip()]
+    #: Line by line, because `normalize` folds every run of whitespace — newlines included —
+    #: into one space, and a break the creator typed is a decision about how the caption looks,
+    #: not whitespace to tidy. Each line is normalized and tokenized on its own, and where the
+    #: next line starts is remembered as a break before that unit.
+    units: list[str] = []
+    breaks: dict[int, int] = {}
+    newlines = 0
+    for i, raw in enumerate(text.split("\n")):
+        newlines += 1 if i else 0
+        found = [u.text for u in pack.tokenize(pack.normalize(raw)) if u.text.strip()]
+        if not found:
+            continue
+        #: Before the first unit there is nothing to break from; a blank line in between is
+        #: two breaks, and kept.
+        if units:
+            breaks[len(units)] = newlines
+        units.extend(found)
+        newlines = 0
     if not units:
         return Line(text=text, start_ms=start_ms, end_ms=start_ms + duration_ms, words=[])
 
@@ -443,4 +692,6 @@ def word_timings(text: str, start_ms: int, duration_ms: int, pack: LanguagePack)
     for u in units:
         timed.append((u, offset))
         offset += round(duration_ms * (len(u) / total))
-    return Line(text=text, start_ms=start_ms, end_ms=start_ms + duration_ms, words=timed)
+    return Line(
+        text=text, start_ms=start_ms, end_ms=start_ms + duration_ms, words=timed, breaks=breaks
+    )

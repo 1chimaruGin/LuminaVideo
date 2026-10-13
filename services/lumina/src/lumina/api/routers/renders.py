@@ -11,14 +11,19 @@ single row would have to invent a status that means "two of three".
 
 from __future__ import annotations
 
+import dataclasses
+import hashlib
+import json
 import uuid
+from typing import Any
 
 from fastapi import APIRouter, HTTPException, status
 from sqlalchemy import select
 
 from lumina.api.deps import Session
 from lumina.api.schemas import NewRender, RenderOut
-from lumina.db.models import Project, Render, Scene
+from lumina.db.models import Asset, Channel, Project, Render, Scene
+from lumina.domain import sequence as edit
 from lumina.domain.jobs import Stage
 from lumina.execution.compose import ffmpeg
 from lumina.queue import Queue
@@ -26,12 +31,106 @@ from lumina.queue import Queue
 router = APIRouter(prefix="/renders", tags=["renders"])
 
 
+def _look_of(channel: Channel | None) -> dict[str, Any]:
+    """The caption look the editor is showing: the channel's identity kit, defaults filled in
+    exactly as the editor fills them."""
+    identity = (channel.identity if channel is not None else None) or {}
+    return {
+        "style": str(identity.get("caption_style") or "pop"),
+        "bottom": round(float(identity.get("caption_bottom") or 0.16), 3),
+        "scale": round(float(identity.get("caption_scale") or 1.0), 2),
+        "karaoke": identity.get("caption_karaoke") is not False,
+        "typeface": str(identity.get("caption_typeface") or "sans"),
+    }
+
+
+async def fingerprint(session: Any, project: Project, aspect: str, look: dict[str, Any]) -> str:
+    """Everything that decides what a render of this shape looks like, hashed.
+
+    The project's framing for this shape, its text layers, blurs and edit; every line's words,
+    timing and source; the caption languages; the caption look; the mark. Two renders with
+    the same fingerprint are the same video — and a render whose fingerprint differs from the
+    project's now was made before an edit.
+    """
+    channel = await session.get(Channel, project.channel_id)
+    identity = (channel.identity if channel is not None else None) or {}
+    source = await session.get(Asset, project.source_asset_id) if project.source_asset_id else None
+    scenes = (
+        await session.scalars(
+            select(Scene).where(Scene.plan_id == project.current_plan_id).order_by(Scene.index)
+        )
+    ).all()
+    state = {
+        "aspect": aspect,
+        "plan": str(project.current_plan_id),
+        #: Normalised to what each one *means*, not how it is stored: framing never touched and
+        #: framing reset to the defaults are the same video, and must not read as an edit.
+        "framing": dataclasses.asdict(ffmpeg.Framing.of((project.framing or {}).get(aspect))),
+        "texts": (project.texts or {}).get("layers") or [],
+        "blurs": (project.blurs or {}).get("regions") or [],
+        "sequence": [
+            [str(c.asset_id), c.in_ms, c.out_ms]
+            for c in edit.Sequence.of(
+                project.sequence, project.source_asset_id, source.duration_ms if source else None
+            ).clips
+        ],
+        "languages": [project.language, project.source_language, *project.caption_languages],
+        "voice": project.voice_id,
+        "look": {
+            "style": str(look.get("style") or "pop"),
+            "bottom": round(float(look.get("bottom") or 0.16), 3),
+            "scale": round(float(look.get("scale") or 1.0), 2),
+            "karaoke": bool(look.get("karaoke", True)),
+            "typeface": str(look.get("typeface") or "sans"),
+        },
+        "mark": [
+            identity.get("watermark") or "lumina",
+            str(channel.logo_asset_id) if channel else None,
+        ],
+        "lines": [
+            [
+                str(s.id),
+                s.script_line,
+                s.caption,
+                s.translations,
+                s.source_start_ms,
+                s.duration_ms,
+                str(s.source_asset_id) if s.source_asset_id else None,
+                str(s.vo_asset_id) if s.vo_asset_id else None,
+                str(s.final_asset_id or s.preview_asset_id or ""),
+            ]
+            for s in scenes
+        ],
+    }
+    blob = json.dumps(state, sort_keys=True, default=str, ensure_ascii=False)
+    return hashlib.sha256(blob.encode()).hexdigest()
+
+
 @router.get("/project/{project_id}", response_model=list[RenderOut])
-async def list_renders(project_id: uuid.UUID, session: Session) -> list[Render]:
-    rows = await session.scalars(
-        select(Render).where(Render.project_id == project_id).order_by(Render.created_at.desc())
-    )
-    return list(rows)
+async def list_renders(project_id: uuid.UUID, session: Session) -> list[RenderOut]:
+    """Every render, newest first, each marked `stale` when it was made before the project's
+    latest edits — so the delivery screen offers to make it again instead of presenting an
+    older video as the one in the editor."""
+    rows = (
+        await session.scalars(
+            select(Render).where(Render.project_id == project_id).order_by(Render.created_at.desc())
+        )
+    ).all()
+    project = await session.get(Project, project_id)
+    if project is None:
+        return [RenderOut.model_validate(r) for r in rows]
+    channel = await session.get(Channel, project.channel_id)
+    look = _look_of(channel)
+    now: dict[str, str] = {}
+    out: list[RenderOut] = []
+    for r in rows:
+        if r.aspect not in now:
+            now[r.aspect] = await fingerprint(session, project, r.aspect, look)
+        item = RenderOut.model_validate(r)
+        #: A render with no fingerprint predates them, so nothing vouches for it.
+        item.stale = r.status == "ready" and r.fingerprint != now[r.aspect]
+        out.append(item)
+    return out
 
 
 @router.post("/project/{project_id}", response_model=list[RenderOut])
@@ -81,8 +180,21 @@ async def start_render(project_id: uuid.UUID, body: NewRender, session: Session)
     queue = Queue(session)
     out: list[Render] = []
 
+    look = {
+        "style": body.caption_style,
+        "bottom": body.caption_bottom,
+        "scale": body.caption_scale,
+        "karaoke": body.caption_karaoke,
+        "typeface": body.caption_typeface,
+    }
     for aspect in body.aspects:
-        render = Render(project_id=project_id, plan_id=plan_id, aspect=aspect, status="queued")
+        render = Render(
+            project_id=project_id,
+            plan_id=plan_id,
+            aspect=aspect,
+            status="queued",
+            fingerprint=await fingerprint(session, project, aspect, look),
+        )
         session.add(render)
         await session.flush()
 
@@ -98,7 +210,17 @@ async def start_render(project_id: uuid.UUID, body: NewRender, session: Session)
                 "caption_bottom": body.caption_bottom,
                 "caption_scale": body.caption_scale,
                 "caption_karaoke": body.caption_karaoke,
+                "caption_typeface": body.caption_typeface,
                 "render_id": str(render.id),
+                #: This shape's framing as it stands now. Snapshotted into the job rather than
+                #: read at compose time, so the render is the one that was asked for.
+                "framing": (project.framing or {}).get(aspect),
+                #: Snapshotted for the same reason: editing the title while this waits in the
+                #: queue must not change a render that was already asked for.
+                "texts": project.texts or {},
+                "blurs": project.blurs or {},
+                #: The edit, as it is now — the same reason as the framing.
+                "sequence": project.sequence or {},
             },
             project=project.id,
         )

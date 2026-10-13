@@ -111,7 +111,7 @@ export function Board({ s }: { s: Studio }) {
 
       {/* Where the work has got to, without a sentence. */}
       <div style={{ marginBottom: 18 }}>
-        <Pipeline used={s.stages} state={s.progress} />
+        <Pipeline used={s.stages} state={s.progress} exported={s.exported} links={s.stepLinks} />
       </div>
 
       <div className="frames">

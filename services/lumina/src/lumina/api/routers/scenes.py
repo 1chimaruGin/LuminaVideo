@@ -60,6 +60,7 @@ async def add_scene(plan_id: uuid.UUID, body: NewScene, session: Session) -> Sce
         caption=body.caption,
         duration_ms=body.duration_ms,
         source_start_ms=body.source_start_ms,
+        source_asset_id=body.source_asset_id,
         tier=DEFAULT_TIER.value,
         state=SceneState.DRAFT.value,
         ref_asset_ids=[],

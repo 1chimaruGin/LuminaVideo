@@ -13,23 +13,39 @@ from dataclasses import dataclass, field
 from typing import Any
 
 import structlog
-from fastapi import APIRouter, HTTPException, Response, status
+from fastapi import APIRouter, HTTPException, Query, Response, status
 from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from lumina.api.deps import CurrentChannel, CurrentUser, Session
 from lumina.api.schemas import (
+    BlursIn,
+    CaptionAlsoOut,
+    CaptionLayoutOut,
+    CaptionLineOut,
+    ClipIn,
+    FramingIn,
     LanguageOut,
+    LinesIn,
+    LinesOut,
     Moment,
+    NewClip,
     NewProject,
     PlanOut,
     ProjectOut,
     RecipeOut,
     SceneOut,
+    SequenceIn,
+    SequenceOut,
+    TextsIn,
+    TextStyleOut,
+    VideoOut,
     VoiceOut,
 )
 from lumina.db.models import Asset, Channel, Job, LedgerEntry, Plan, Project, Scene
 from lumina.db.models import Plan as PlanRowModel
+from lumina.domain import sequence as edit
 from lumina.domain.assets import AssetKind
 from lumina.domain.jobs import Stage, stages_for
 from lumina.domain.money import Cents
@@ -41,7 +57,8 @@ from lumina.domain.plan import (
 )
 from lumina.execution import dubtrack, speak, stages, subtitles, timing
 from lumina.execution import transcribe as transcribe_mod
-from lumina.execution.compose import fonts
+from lumina.execution.compose import captions as captions_mod
+from lumina.execution.compose import ffmpeg, fonts
 from lumina.execution.providers.fake import FakeProvider
 from lumina.execution.router import Router
 from lumina.execution.transcribe import AUTO, Segment
@@ -189,6 +206,16 @@ async def voice_sample(voice_id: str, language: str) -> Response:
 #: Rendered previews, keyed by (voice, language). Bounded by the pack list times the voice
 #: list — a few dozen short WAVs — so it needs no eviction.
 _SAMPLES: dict[tuple[str, str], bytes] = {}
+
+
+@router.get("/text-styles", response_model=list[TextStyleOut])
+async def text_styles() -> list[TextStyleOut]:
+    """The looks a text layer can take, with the CSS the renderer uses — so the editor's preview
+    is drawn with the same rules as the export rather than a copy that drifts."""
+    return [
+        TextStyleOut(id=key, name=name, css=css)
+        for key, (name, css) in captions_mod.LAYER_STYLES.items()
+    ]
 
 
 @router.get("/languages", response_model=list[LanguageOut])
@@ -910,12 +937,383 @@ async def choose_voice(
     return ProjectOut.model_validate(project)
 
 
+@router.put("/{project_id}/framing/{aspect}", response_model=ProjectOut)
+async def set_framing(
+    project_id: uuid.UUID,
+    aspect: str,
+    body: FramingIn,
+    session: Session,
+    channel: CurrentChannel,
+) -> ProjectOut:
+    """Move or magnify the picture inside one export shape.
+
+    Per shape, because the crop is a different crop in each: putting a face in the middle of
+    a 9:16 export says nothing about where it belongs in a 16:9 one. Sending the default
+    (centred, zoom 1) is how the editor resets it.
+
+    Takes effect on the next render; one already requested keeps the framing it was asked for.
+    """
+    project = await session.get(Project, project_id)
+    if project is None or project.channel_id != channel.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no such project")
+    if aspect not in ffmpeg.ASPECTS:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            f"no export shape {aspect!r} — try one of {', '.join(ffmpeg.ASPECTS)}",
+        )
+
+    # A new dict rather than an in-place edit: SQLAlchemy does not see a mutation inside a
+    # JSONB value, so changing a key of the loaded dict would never be written.
+    project.framing = {**(project.framing or {}), aspect: body.model_dump()}
+    # Committed, for the same reason `choose_voice` commits: the session is not committed for
+    # the endpoint, and a flush alone returns the new value and then rolls it back.
+    await session.commit()
+    return ProjectOut.model_validate(project)
+
+
+async def _sequence_out(session: AsyncSession, project: Project) -> SequenceOut:
+    """The edit as the editor sees it: the clips, and every upload they can draw from."""
+    cut = await stages.sequence_of(session, project)
+    wanted = {c.asset_id for c in cut.clips}
+    if project.source_asset_id is not None:
+        wanted.add(project.source_asset_id)
+    rows = (await session.scalars(select(Asset).where(Asset.id.in_(list(wanted))))).all()
+    return SequenceOut(
+        clips=[
+            ClipIn(id=c.id, asset_id=c.asset_id, in_ms=c.in_ms, out_ms=c.out_ms) for c in cut.clips
+        ],
+        videos=[
+            VideoOut(
+                asset_id=a.id,
+                duration_ms=a.duration_ms or 0,
+                width=a.width,
+                height=a.height,
+            )
+            for a in rows
+        ],
+        total_ms=cut.total_ms,
+    )
+
+
+async def _owned(session: AsyncSession, project_id: uuid.UUID, channel: Channel) -> Project:
+    project = await session.get(Project, project_id)
+    if project is None or project.channel_id != channel.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no such project")
+    if Recipe(project.recipe) not in KEEPS_WHOLE_SOURCE:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "editing the video is for projects made from your own footage — Subtitle and Dub",
+        )
+    return project
+
+
+@router.get("/{project_id}/sequence", response_model=SequenceOut)
+async def get_sequence(
+    project_id: uuid.UUID, session: Session, channel: CurrentChannel
+) -> SequenceOut:
+    """The edit: which stretches of which uploads make the video, in order."""
+    return await _sequence_out(session, await _owned(session, project_id, channel))
+
+
+@router.put("/{project_id}/sequence", response_model=SequenceOut)
+async def set_sequence(
+    project_id: uuid.UUID, body: SequenceIn, session: Session, channel: CurrentChannel
+) -> SequenceOut:
+    """Save the edit — trims, cuts, joins and order, as one list.
+
+    Only uploads this project already draws from may appear: the project's own, and any joined
+    with `POST /clips`, which is what gives a video its lines. Nothing a clip leaves out is
+    deleted — its lines come back if the clip is widened again.
+    """
+    project = await _owned(session, project_id, channel)
+    cut = await stages.sequence_of(session, project)
+    allowed = {c.asset_id for c in cut.clips} | (
+        {project.source_asset_id} if project.source_asset_id else set()
+    )
+    joined = {
+        sc.source_asset_id
+        for sc in await session.scalars(
+            select(Scene).where(
+                Scene.plan_id == project.current_plan_id, Scene.source_asset_id.is_not(None)
+            )
+        )
+        if sc.source_asset_id is not None
+    }
+    allowed |= joined
+    rows = (await session.scalars(select(Asset).where(Asset.id.in_(list(allowed))))).all()
+    lengths = {a.id: a.duration_ms or 0 for a in rows}
+    clips = [edit.Clip(c.id, c.asset_id, c.in_ms, c.out_ms) for c in body.clips]
+    problem = edit.validate(clips, lengths)
+    if problem:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, problem)
+    project.sequence = {"clips": [c.model_dump(mode="json") for c in body.clips]}
+    await session.commit()
+    return await _sequence_out(session, project)
+
+
+@router.post("/{project_id}/clips", response_model=SequenceOut)
+async def join_clip(
+    project_id: uuid.UUID, body: NewClip, session: Session, channel: CurrentChannel
+) -> SequenceOut:
+    """Join another upload onto the end of the video, and give it its lines.
+
+    Its speech is heard (or its subtitle file read) the same way the first upload's was, and the
+    lines are added to the plan in its own time, marked as belonging to it — so the captions,
+    the dub and the edit all treat each upload on its own clock.
+    """
+    project = await _owned(session, project_id, channel)
+    asset = await session.get(Asset, body.asset_id)
+    if asset is None or asset.kind != AssetKind.VIDEO.value or not asset.duration_ms:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "that is not a video")
+    transcript = (
+        await session.get(Asset, body.transcript_asset_id) if body.transcript_asset_id else None
+    )
+    ctx = stages.Ctx(
+        session=session,
+        router=Router(providers=[FakeProvider()]),
+        assets=AssetStore(session),
+        ledger=Ledger(session),
+    )
+    heard_in = project.source_language or project.language
+    try:
+        heard = await stages.transcribe(
+            ctx,
+            {
+                "asset_id": str(asset.id),
+                "duration_ms": asset.duration_ms,
+                "language": heard_in,
+                "transcript_asset_id": str(transcript.id) if transcript else None,
+            },
+        )
+    except subtitles.UnreadableSubtitlesError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
+    lines = [x for x in heard["lines"] if str(x["text"]).strip()]
+
+    existing = list(
+        await session.scalars(select(Scene).where(Scene.plan_id == project.current_plan_id))
+    )
+    template = existing[0] if existing else None
+    start_index = max((s.index for s in existing), default=-1) + 1
+    added: list[Scene] = []
+    for i, line in enumerate(lines):
+        text = str(line["text"]).strip()
+        scene = Scene(
+            plan_id=project.current_plan_id,
+            index=start_index + i,
+            prompt="",
+            script_line=text,
+            caption=text,
+            duration_ms=int(line["duration_ms"]),
+            source_start_ms=int(line["start_ms"]),
+            source_asset_id=asset.id,
+            tier=template.tier if template else "stock",
+            state=template.state if template else SceneState.DRAFT.value,
+            ref_asset_ids=[],
+        )
+        session.add(scene)
+        added.append(scene)
+
+    #: A translated project shows its lines translated; the new ones too.
+    if added and project.source_language and project.source_language != project.language:
+        try:
+            done = await translate.translate_segments(
+                [Segment(text=s.script_line, start_ms=0, duration_ms=s.duration_ms) for s in added],
+                source=project.source_language,
+                target=project.language,
+                keep=_glossary_of(channel),
+            )
+        except translate.TranslationUnavailableError as exc:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
+        for scene, line in zip(added, done, strict=True):
+            scene.translations = {**scene.translations, project.language: line.text}
+
+    cut = await stages.sequence_of(session, project)
+    clips = [
+        {"id": c.id, "asset_id": str(c.asset_id), "in_ms": c.in_ms, "out_ms": c.out_ms}
+        for c in cut.clips
+    ]
+    clips.append(
+        {
+            "id": uuid.uuid4().hex[:10],
+            "asset_id": str(asset.id),
+            "in_ms": 0,
+            "out_ms": asset.duration_ms,
+        }
+    )
+    project.sequence = {"clips": clips}
+    await session.commit()
+    return await _sequence_out(session, project)
+
+
+@router.get("/{project_id}/caption-layout", response_model=CaptionLayoutOut)
+async def caption_layout(
+    project_id: uuid.UUID,
+    session: Session,
+    channel: CurrentChannel,
+    aspect: str = "9:16",
+    style: str = "pop",
+    bottom: float = Query(default=0.16, ge=0.02, le=0.85),
+    scale: float = Query(default=1.0, ge=0.6, le=1.8),
+    typeface: str = "sans",
+) -> CaptionLayoutOut:
+    """The captions as the renderer will draw them, for the editor to draw the same way.
+
+    The page rules are the renderer's own (`captions.caption_page`), and each line is split
+    by the language pack exactly as the caption stage splits it — so the preview wraps where
+    the export wraps, and lights the same unit at the same moment.
+    """
+    project = await session.get(Project, project_id)
+    if project is None or project.channel_id != channel.id or project.current_plan_id is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no such project")
+    size = ffmpeg.ASPECTS.get(aspect)
+    if size is None:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, f"no export shape {aspect!r}")
+
+    tracks = list(project.caption_languages) or [project.language]
+    primary, secondary = tracks[0], tracks[1:]
+    spoken = project.source_language or primary
+    if typeface not in fonts.TYPEFACES:
+        typeface = "sans"
+    page = captions_mod.caption_page(
+        size.w,
+        size.h,
+        style=style,
+        language=primary,
+        bottom=bottom,
+        scale=scale,
+        typeface=typeface,
+    )
+    pack = get_pack(primary)
+    scenes = (
+        await session.scalars(select(Scene).where(Scene.plan_id == project.current_plan_id))
+    ).all()
+    #: Fractions of the line rather than milliseconds: the editor shows a line clipped by a
+    #: cut over its kept stretch, and the caption stage times it over that same stretch.
+    span = 100_000
+    lines: dict[str, CaptionLineOut] = {}
+    for scene in scenes:
+        line = captions_mod.word_timings(stages.line_for(scene, primary, spoken), 0, span, pack)
+        lines[str(scene.id)] = CaptionLineOut(
+            units=[u for u, _ in line.words],
+            at=[offset / span for _, offset in line.words],
+            breaks=line.breaks,
+            also=[
+                CaptionAlsoOut(
+                    code=code,
+                    text=stages.line_for(scene, code, spoken),
+                    family=captions_mod.family_css(code, typeface),
+                    line_height=get_pack(code).typography.line_height,
+                )
+                for code in secondary
+            ],
+        )
+    return CaptionLayoutOut(
+        width=size.w, height=size.h, css=page.css, joiner=page.joiner, lines=lines
+    )
+
+
+@router.put("/{project_id}/blurs", response_model=ProjectOut)
+async def set_blurs(
+    project_id: uuid.UUID,
+    body: BlursIn,
+    session: Session,
+    channel: CurrentChannel,
+) -> ProjectOut:
+    """Every blur region on the project, replaced as a whole — the editor holds the list."""
+    project = await session.get(Project, project_id)
+    if project is None or project.channel_id != channel.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no such project")
+    for region in body.regions:
+        if region.x + region.w > 1.0001 or region.y + region.h > 1.0001:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "a blur runs off the picture")
+        if region.end_ms is not None and region.end_ms <= region.start_ms:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "a blur has to end after it starts")
+    project.blurs = body.model_dump(mode="json")
+    await session.commit()
+    return ProjectOut.model_validate(project)
+
+
+@router.post("/{project_id}/lines", response_model=LinesOut)
+async def edit_lines(
+    project_id: uuid.UUID,
+    body: LinesIn,
+    session: Session,
+    channel: CurrentChannel,
+) -> LinesOut:
+    """Rewrite many captions in one go — replace-all, and its undo.
+
+    One request and one transaction rather than a PATCH per line: a name corrected across
+    seventy lines either lands everywhere or nowhere, never in the first forty before a
+    dropped connection.
+
+    The words go where the editor's own line edits put them. On a translation that is the
+    target language's entry in `translations`; otherwise both `script_line` and `caption`,
+    because the renderer burns in `caption` and on these lanes the two are the same words.
+    """
+    project = await session.get(Project, project_id)
+    if project is None or project.channel_id != channel.id or project.current_plan_id is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no such project")
+
+    wanted = {line.scene_id: line.text for line in body.lines}
+    scenes = (
+        await session.scalars(
+            select(Scene).where(
+                Scene.plan_id == project.current_plan_id, Scene.id.in_(list(wanted))
+            )
+        )
+    ).all()
+    if len(scenes) != len(wanted):
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST, "some of those lines are not in this project's plan"
+        )
+
+    translated = bool(project.source_language and project.source_language != project.language)
+    for scene in scenes:
+        text = wanted[scene.id]
+        if translated:
+            # Reassigned rather than mutated: SQLAlchemy does not see an in-place JSONB edit.
+            scene.translations = {**scene.translations, project.language: text}
+        else:
+            scene.script_line = text
+            scene.caption = text
+    await session.commit()
+    return LinesOut(changed=len(scenes))
+
+
+@router.put("/{project_id}/texts", response_model=ProjectOut)
+async def set_texts(
+    project_id: uuid.UUID,
+    body: TextsIn,
+    session: Session,
+    channel: CurrentChannel,
+) -> ProjectOut:
+    """Every text layer on the project, replaced as a whole.
+
+    Sent whole rather than per layer because the editor holds the list and reorders it; one
+    write is one consistent list, where per-layer writes racing each other would not be.
+    """
+    project = await session.get(Project, project_id)
+    if project is None or project.channel_id != channel.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no such project")
+    for layer in body.layers:
+        if layer.end_ms is not None and layer.end_ms <= layer.start_ms:
+            raise HTTPException(
+                status.HTTP_400_BAD_REQUEST, "a text layer has to end after it starts"
+            )
+        if any(aspect not in ffmpeg.ASPECTS for aspect in layer.at):
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "unknown export shape")
+    project.texts = body.model_dump()
+    await session.commit()
+    return ProjectOut.model_validate(project)
+
+
 @router.get("/{project_id}/dub-preview")
 async def dub_preview(
     project_id: uuid.UUID,
     session: Session,
     channel: CurrentChannel,
     voice: str | None = None,
+    upload: uuid.UUID | None = None,
 ) -> Response:
     """The opening of this dub, spoken, so it can be heard before it is paid for.
 
@@ -949,6 +1347,11 @@ async def dub_preview(
             select(Scene).where(Scene.plan_id == project.current_plan_id).order_by(Scene.index)
         )
     )
+    #: One upload's dub, in that upload's own time — the editor plays one upload at a time, and
+    #: the render cuts each clip's slice of its own upload's track. Default: the project's own.
+    if Recipe(project.recipe) in KEEPS_WHOLE_SOURCE:
+        wanted = upload or project.source_asset_id
+        scenes = [s for s in scenes if (s.source_asset_id or project.source_asset_id) == wanted]
     heard = project.source_language or project.language
 
     #: Where each line goes, and the two kinds of lane disagree.
@@ -978,8 +1381,9 @@ async def dub_preview(
     #: As long as the video, not as long as the last line — the same reason the render's track
     #: is: audio shorter than the picture is a preview that stops before the video does.
     total = max(c.start_ms + c.duration_ms for c in cues)
-    if project.source_asset_id is not None:
-        source_asset = await session.get(Asset, project.source_asset_id)
+    footage_id = upload or project.source_asset_id
+    if footage_id is not None:
+        source_asset = await session.get(Asset, footage_id)
         if source_asset is not None and source_asset.duration_ms:
             total = max(total, source_asset.duration_ms)
 
@@ -1066,7 +1470,14 @@ async def fix_timing(
     ]
     before = sum(1 for v in timing.check(cues, shown) if v.tight)
 
-    fitted = timing.fit(cues, shown)
+    #: Fitted per upload: two joined videos both start at 0:00 in their own time, and fitting
+    #: them as one list would read their lines as overlapping and shove them apart.
+    upload_of = {str(sc.id): sc.source_asset_id or project.source_asset_id for sc in scenes}
+    fitted = [
+        fit
+        for upload in dict.fromkeys(upload_of.values())
+        for fit in timing.fit([c for c in cues if upload_of[c.id] == upload], shown)
+    ]
     for cue in fitted:
         scene = by_id[cue.id]
         #: Only the lanes that keep the source have a source timestamp to move; for the others

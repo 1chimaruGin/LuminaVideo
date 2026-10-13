@@ -158,6 +158,26 @@ class Project(Base, TimestampMixin):
     #: and it is one video rather than three because the timings are shared — which is the
     #: whole reason the translations live on the scene rather than in a plan of their own.
     caption_languages: Mapped[list[str]] = mapped_column(JSONB, default=list, nullable=False)
+    #: Where the picture sits inside each export shape, keyed by aspect: `{x, y, zoom}`.
+    #: Missing means a centred fill, which is what every render did before this existed.
+    framing: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, default=dict, server_default=text("'{}'::jsonb"), nullable=False
+    )
+    #: Text layers over the video, `{layers: [...]}` — as many as the creator adds, each with
+    #: its own look, size, time window and a position per export shape.
+    texts: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, default=dict, server_default=text("'{}'::jsonb"), nullable=False
+    )
+    #: Regions of the creator's footage to blur, `{regions: [...]}` — an old subtitle, a logo.
+    #: On the source picture, so they cover the same thing in every export shape.
+    blurs: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, default=dict, server_default=text("'{}'::jsonb"), nullable=False
+    )
+    #: The edit, `{clips: [{id, asset_id, in_ms, out_ms}]}` — see `domain.sequence`. Empty is
+    #: the whole upload, once.
+    sequence: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, default=dict, server_default=text("'{}'::jsonb"), nullable=False
+    )
     #: Points at the plan version the storyboard is currently showing.
     current_plan_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("plans.id", use_alter=True, name="fk_projects_current_plan")
@@ -219,6 +239,9 @@ class Scene(Base, TimestampMixin):
     #: scene rather than derived from the running duration because a clip's moments are not
     #: contiguous: two moments forty minutes apart are scenes one and two.
     source_start_ms: Mapped[int | None] = mapped_column(Integer)
+    #: Which upload `source_start_ms` is in, now that a project can join several. Null is the
+    #: project's own `source_asset_id` — every scene made before joining existed.
+    source_asset_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("assets.id"))
 
     tier: Mapped[str] = mapped_column(String(24), nullable=False)
     state: Mapped[str] = mapped_column(String(24), nullable=False, index=True)
@@ -322,3 +345,7 @@ class Render(Base, TimestampMixin):
     aspect: Mapped[str] = mapped_column(String(8), nullable=False)
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="queued")
     asset_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("assets.id"))
+    #: What this render was made from — framing, text, blurs, the edit, every line, the
+    #: caption look, the mark — hashed. Compared with the project as it is now, so a file made
+    #: before the latest edits is shown as out of date rather than as the video.
+    fingerprint: Mapped[str | None] = mapped_column(String(64))

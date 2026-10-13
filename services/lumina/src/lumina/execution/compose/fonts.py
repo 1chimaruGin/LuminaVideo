@@ -37,6 +37,7 @@ DIR = ROOT / "fonts"
 
 _NOTO = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/main/fonts"
 _CJK = "https://raw.githubusercontent.com/notofonts/noto-cjk/main/Sans/SubsetOTF"
+_CJK_SERIF = "https://raw.githubusercontent.com/notofonts/noto-cjk/main/Serif/SubsetOTF"
 
 
 @dataclass(frozen=True, slots=True)
@@ -99,7 +100,103 @@ CATALOGUE: dict[str, Face] = {
         url=f"{_CJK}/KR/{{stem}}-{{weight}}.{{ext}}",
         ext="otf",
     ),
+    #: Latin. Not required by any pack (Latin always has a fallback), but fetched so captions
+    #: and the editor's preview draw it in the same face.
+    "Noto Sans": Face(
+        family="Noto Sans",
+        stem="NotoSans",
+        url=f"{_NOTO}/NotoSans/hinted/ttf/{{stem}}-{{weight}}.{{ext}}",
+    ),
+    # Serif. Every pack names one (`typography.serif_stack`) and all of them are fetched:
+    # unlike sans, there is no system serif on a render box worth falling back to.
+    "Noto Serif": Face(
+        family="Noto Serif",
+        stem="NotoSerif",
+        url=f"{_NOTO}/NotoSerif/hinted/ttf/{{stem}}-{{weight}}.{{ext}}",
+    ),
+    "Noto Serif Myanmar": Face(
+        family="Noto Serif Myanmar",
+        stem="NotoSerifMyanmar",
+        url=f"{_NOTO}/NotoSerifMyanmar/hinted/ttf/{{stem}}-{{weight}}.{{ext}}",
+    ),
+    "Noto Serif Thai": Face(
+        family="Noto Serif Thai",
+        stem="NotoSerifThai",
+        url=f"{_NOTO}/NotoSerifThai/hinted/ttf/{{stem}}-{{weight}}.{{ext}}",
+    ),
+    "Noto Serif JP": Face(
+        family="Noto Serif JP",
+        stem="NotoSerifJP",
+        url=f"{_CJK_SERIF}/JP/{{stem}}-{{weight}}.{{ext}}",
+        ext="otf",
+    ),
+    "Noto Serif SC": Face(
+        family="Noto Serif SC",
+        stem="NotoSerifSC",
+        url=f"{_CJK_SERIF}/SC/{{stem}}-{{weight}}.{{ext}}",
+        ext="otf",
+    ),
+    "Noto Serif KR": Face(
+        family="Noto Serif KR",
+        stem="NotoSerifKR",
+        url=f"{_CJK_SERIF}/KR/{{stem}}-{{weight}}.{{ext}}",
+        ext="otf",
+    ),
 }
+
+#: The typefaces a text layer can be set in. Each language pack says which family each one
+#: means for its script, so "Serif" on a Burmese line and on an English one are both serif.
+TYPEFACES: dict[str, str] = {"sans": "Sans", "serif": "Serif"}
+_GENERIC = {"sans": "sans-serif", "serif": "serif"}
+
+
+def _own(pack: LanguagePack, typeface: str) -> tuple[str, ...]:
+    t = pack.typography
+    return t.serif_stack if typeface == "serif" else t.font_stack
+
+
+def stack(language: str, typeface: str = "sans") -> list[str]:
+    """The font families for a line in this language and typeface, most specific first.
+
+    The language's own stack, then the head of every other pack's for the same typeface, then
+    the generic. The tail is what draws a mixed line properly — a Burmese title with
+    "PART - 7" in it gets the Latin from a real serif instead of whatever the system has —
+    because a browser falls through the list per character.
+    """
+    typeface = typeface if typeface in TYPEFACES else "sans"
+    generic = _GENERIC[typeface]
+    out: list[str] = []
+    for family in [*_own(get_pack(language), typeface), *(_own(p, typeface)[0] for p in packs())]:
+        if family != generic and family not in out:
+            out.append(family)
+    return [*out, generic]
+
+
+def wanted() -> dict[str, Face]:
+    """Every face `make fonts` fetches, keyed by a label saying what needs it.
+
+    The bundled sans faces the packs declare, plus every pack's serif.
+    """
+    out = {code: face for code, face in required().items()}
+    for pack in packs():
+        #: Each pack's own sans too, when there is a face to fetch for it.
+        head = CATALOGUE.get(pack.typography.font_stack[0])
+        if head is not None and pack.code not in out:
+            out[pack.code] = head
+        family = pack.typography.serif_stack[0]
+        face = CATALOGUE.get(family)
+        if face is None:
+            raise UncataloguedFaceError(
+                f"the {pack.code} pack's serif is {family!r} and nothing in fonts.CATALOGUE "
+                "says where to get it. Add an entry."
+            )
+        out[f"{pack.code} serif"] = face
+    return out
+
+
+def has(face: Face) -> bool:
+    """Whether every weight of a face is on disk."""
+    return all((DIR / name).is_file() for name, _ in face.files())
 
 
 class MissingFontError(RuntimeError):
@@ -161,8 +258,17 @@ def installed(language: str) -> bool:
     return all((DIR / name).is_file() for name, _ in face.files())
 
 
-def require(language: str) -> None:
+def require(language: str, typeface: str = "sans") -> None:
     """Refuse to rasterize a script we have no face for."""
+    if typeface == "serif":
+        family = get_pack(language).typography.serif_stack[0]
+        face = CATALOGUE.get(family)
+        if face is None or has(face):
+            return
+        raise MissingFontError(
+            f"no {family} on this server, so serif {language} text would not be serif. "
+            f"Run `make fonts` to fetch it into {DIR}."
+        )
     if installed(language):
         return
     family = get_pack(language).typography.font_stack[0]

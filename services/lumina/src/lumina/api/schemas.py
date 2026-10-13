@@ -9,8 +9,22 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field
+
+from lumina.execution.compose import fonts
+
+
+def _known_typeface(v: str) -> str:
+    if v not in fonts.TYPEFACES:
+        raise ValueError(f"no typeface {v!r}; one of {', '.join(fonts.TYPEFACES)}")
+    return v
+
+
+#: One of `GET /fonts` typefaces. A string checked against the catalogue rather than a
+#: literal, so adding a face to the catalogue is the whole change.
+Typeface = Annotated[str, AfterValidator(_known_typeface)]
 
 
 class SceneOut(BaseModel):
@@ -29,6 +43,8 @@ class SceneOut(BaseModel):
     #: creator's footage. Null when the picture is generated. The player seeks by it — a
     #: clip's moments are not contiguous, so the running total lands in the middle of neither.
     source_start_ms: int | None
+    #: Which upload `source_start_ms` is in. Null: the project's own.
+    source_asset_id: uuid.UUID | None = None
     tier: str
     state: str
     error: str | None
@@ -122,6 +138,175 @@ class PlanOut(BaseModel):
     source_language: str | None = None
 
 
+class FramingIn(BaseModel):
+    """Where the picture sits inside one export shape. See `ffmpeg.Framing`.
+
+    `zoom` is measured from fit: 1 shows the whole picture over `background`, larger grows it
+    until it fills the frame and then crops. `x`/`y` place it (0.5 is centred).
+    """
+
+    x: float = Field(default=0.5, ge=0.0, le=1.0)
+    y: float = Field(default=0.5, ge=0.0, le=1.0)
+    zoom: float = Field(default=1.0, ge=1.0, le=10.0)
+    background: Literal["black", "blur", "color"] = "black"
+    #: The fill when `background` is "color".
+    color: str = Field(default="#000000", pattern=r"^#[0-9a-fA-F]{6}$")
+
+
+class Spot(BaseModel):
+    """Where a text layer's centre sits in one shape, as shares of the frame."""
+
+    x: float = Field(ge=0.0, le=1.0)
+    y: float = Field(ge=0.0, le=1.0)
+
+
+TextStyle = Literal["title", "pop", "line", "glow", "outline", "news", "spot", "paper"]
+
+
+class TextLayerIn(BaseModel):
+    """One line of text over the video — as many as the creator wants, like subtitles.
+
+    Shown from `start_ms` to `end_ms` (null: to the end). `at` is where it sits per export
+    shape; a shape it has not been placed in borrows another shape's spot.
+    """
+
+    id: str = Field(min_length=1, max_length=40)
+    text: str = Field(default="", max_length=300)
+    style: TextStyle = "title"
+    #: A multiplier on the base size (5% of the frame's short edge), as the caption size is.
+    size: float = Field(default=1.0, ge=0.4, le=3.0)
+    #: Overrides the style's text colour.
+    color: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
+    bold: bool = False
+    #: Which family: the language pack says what "serif" means for its script.
+    typeface: Typeface = "sans"
+    start_ms: int = Field(default=0, ge=0)
+    end_ms: int | None = Field(default=None, ge=0)
+    at: dict[str, Spot] = Field(default_factory=dict)
+
+
+class TextsIn(BaseModel):
+    """Every text layer on the project, in drawing order (later ones on top)."""
+
+    layers: list[TextLayerIn] = Field(default_factory=list, max_length=30)
+
+
+class BlurIn(BaseModel):
+    """A region of the footage to blur, on the source picture: shares of its width and height
+    from the top-left. Shown from `start_ms` to `end_ms` (null: to the end)."""
+
+    id: str = Field(min_length=1, max_length=40)
+    shape: Literal["rect", "rounded", "ellipse"] = "rect"
+    x: float = Field(ge=0.0, le=1.0)
+    y: float = Field(ge=0.0, le=1.0)
+    w: float = Field(gt=0.0, le=1.0)
+    h: float = Field(gt=0.0, le=1.0)
+    #: 1-100: the blur radius as a share of the picture's short side.
+    strength: float = Field(default=40.0, ge=1.0, le=100.0)
+    start_ms: int = Field(default=0, ge=0)
+    end_ms: int | None = Field(default=None, ge=0)
+    #: Which upload it covers, when a project joins several. Null: the project's own.
+    asset_id: uuid.UUID | None = None
+
+
+class BlursIn(BaseModel):
+    regions: list[BlurIn] = Field(default_factory=list, max_length=20)
+
+
+class CaptionAlsoOut(BaseModel):
+    """The same line in a secondary burnt-in language, and how it is set."""
+
+    code: str
+    text: str
+    family: str
+    line_height: float
+
+
+class CaptionLineOut(BaseModel):
+    """One line as the renderer sets it: its units (what lights up one at a time), where
+    each starts as a share of the line's time, where the creator broke the line, and its
+    secondary tracks."""
+
+    units: list[str]
+    at: list[float]
+    breaks: dict[int, int]
+    also: list[CaptionAlsoOut]
+
+
+class CaptionLayoutOut(BaseModel):
+    """Everything the editor needs to draw captions exactly as the export will: the export
+    size, the renderer's own CSS for this look, and every line split the renderer's way."""
+
+    width: int
+    height: int
+    css: str
+    joiner: str
+    lines: dict[str, CaptionLineOut]
+
+
+class TextStyleOut(BaseModel):
+    """A text layer look, with the exact CSS the renderer draws it with."""
+
+    id: str
+    name: str
+    css: str
+
+
+class ClipIn(BaseModel):
+    """One stretch of one upload in the edit."""
+
+    id: str = Field(min_length=1, max_length=40)
+    asset_id: uuid.UUID
+    in_ms: int = Field(ge=0)
+    out_ms: int = Field(gt=0)
+
+
+class SequenceIn(BaseModel):
+    """The edit: clips in the order they play."""
+
+    clips: list[ClipIn] = Field(min_length=1, max_length=200)
+
+
+class VideoOut(BaseModel):
+    """An upload the edit can draw from, with what the editor needs to trim it."""
+
+    asset_id: uuid.UUID
+    duration_ms: int
+    width: int | None = None
+    height: int | None = None
+
+
+class SequenceOut(BaseModel):
+    clips: list[ClipIn]
+    videos: list[VideoOut]
+    total_ms: int
+
+
+class NewClip(BaseModel):
+    """Join another upload onto the end of the video, with its own lines."""
+
+    asset_id: uuid.UUID
+    #: A subtitle file for it, if the creator has one — read rather than listened to.
+    transcript_asset_id: uuid.UUID | None = None
+
+
+class LineEdit(BaseModel):
+    """One caption's new words."""
+
+    scene_id: uuid.UUID
+    text: str = Field(max_length=2_000)
+
+
+class LinesIn(BaseModel):
+    """Many captions rewritten at once — a find-and-replace, or undoing one."""
+
+    lines: list[LineEdit] = Field(min_length=1, max_length=5_000)
+
+
+class LinesOut(BaseModel):
+    changed: int
+
+
 class ProjectOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -147,6 +332,13 @@ class ProjectOut(BaseModel):
     #: Which voice this dub is spoken in, so reopening the project shows the choice that was
     #: made rather than an unanswered picker.
     voice_id: str | None = None
+    #: Where the picture sits in each export shape, keyed by aspect. A shape that is missing
+    #: is a centred fill.
+    framing: dict[str, FramingIn] = Field(default_factory=dict)
+    #: Text layers, shared by every shape.
+    texts: TextsIn = Field(default_factory=TextsIn)
+    #: Regions of the footage to blur.
+    blurs: BlursIn = Field(default_factory=BlursIn)
 
 
 class VoiceOut(BaseModel):
@@ -334,6 +526,8 @@ class NewScene(BaseModel):
     #: the scenes before it, which on a lane that hands the video back whole is not a position
     #: in the video at all — so a line added between two others would appear at the wrong time.
     source_start_ms: int | None = Field(default=None, ge=0)
+    #: Which upload `source_start_ms` is in, when the project joins several.
+    source_asset_id: uuid.UUID | None = None
 
 
 class SceneMove(BaseModel):
@@ -360,6 +554,8 @@ class NewRender(BaseModel):
     #: whole and still, which is what a documentary or anything a viewer *reads* wants — and
     #: what someone asks for when the moving highlight is the thing they do not like.
     caption_karaoke: bool = True
+    #: The captions' face, one of `GET /fonts` typefaces.
+    caption_typeface: Typeface = "sans"
 
 
 class RenderOut(BaseModel):
@@ -369,6 +565,8 @@ class RenderOut(BaseModel):
     aspect: str
     status: str
     asset_id: uuid.UUID | None
+    #: Made before the project's latest edits — the file is not what the editor shows.
+    stale: bool = False
 
 
 class ChannelOut(BaseModel):

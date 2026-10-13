@@ -59,6 +59,7 @@ class JapanesePack:
 
     typography = Typography(
         font_stack=("Noto Sans JP", "Hiragino Sans", "Yu Gothic", "Meiryo", "sans-serif"),
+        serif_stack=("Noto Serif JP", "serif"),
         webfonts=("noto-sans-jp-400.woff2", "noto-sans-jp-700.woff2"),
         # Dense per character: one kanji can carry a whole word. Well below English, and
         # measured studies of Japanese subtitle reading put comfortable speed near here.
