@@ -17,8 +17,12 @@ MIN_SECRET_BYTES = 32
 
 
 class Settings(BaseSettings):
+    #: `env_ignore_empty`: a blank line in `.env` means "the default", as it does in
+    #: `.env.example`, which lists every setting with most left blank. Without it the blank
+    #: replaced the default: `GEMINI_MODEL=` asked Gemini for a model named "" and every
+    #: translation failed the moment a key was added.
     model_config = SettingsConfigDict(
-        env_file=(".env", "../../.env"), env_prefix="", extra="ignore"
+        env_file=(".env", "../../.env"), env_prefix="", extra="ignore", env_ignore_empty=True
     )
 
     env: Literal["development", "staging", "production"] = Field(

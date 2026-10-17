@@ -15,20 +15,29 @@
  * decision. The play button beside it is separate on purpose: auditioning a voice and
  * committing to it must not be the same click.
  */
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 
 import { voiceSampleUrl } from '../api/client'
 import { useChooseVoice, useVoices } from '../api/queries'
+
+/** The groups the voices are listed under, in order. */
+const GENDERS = [
+  ['female', 'Female voices'],
+  ['male', 'Male voices'],
+] as const
 
 export function Voices({
   projectId,
   language,
   picked,
+  children,
 }: {
   projectId: string
   /** The language being dubbed *into* — what the sample should read. */
   language: string
   picked: string | null
+  /** More controls on the same row, after the sample button — the dub's Generate button. */
+  children?: ReactNode
 }) {
   const voices = useVoices(language)
   const choose = useChooseVoice(projectId)
@@ -65,11 +74,30 @@ export function Voices({
           onChange={(e) => choose.mutate(e.target.value || null)}
         >
           <option value="">Choose a voice…</option>
-          {usable.map((v) => (
-            <option key={v.id} value={v.id}>
-              {v.character}
-            </option>
-          ))}
+          {/*
+           * Grouped and labelled by whether it is a female or a male voice — the first thing
+           * a dub has to match is the person on screen. In the label as well as the group, so
+           * the closed select still says it once one is picked: "Firm · Female".
+           */}
+          {GENDERS.map(([gender, heading]) => {
+            const these = usable.filter((v) => v.gender === gender)
+            return these.length ? (
+              <optgroup key={gender} label={heading}>
+                {these.map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {v.character} · {gender === 'female' ? 'Female' : 'Male'}
+                  </option>
+                ))}
+              </optgroup>
+            ) : null
+          })}
+          {usable
+            .filter((v) => !v.gender)
+            .map((v) => (
+              <option key={v.id} value={v.id}>
+                {v.character}
+              </option>
+            ))}
           {/*
            * Listed, and listed as unpickable with the reason attached. Someone who recorded
            * sixty seconds of themselves for this product will come looking for it, and an
@@ -97,6 +125,7 @@ export function Voices({
         >
           {playing ? '■' : '▶'}
         </button>
+        {children}
       </span>
     </label>
   )

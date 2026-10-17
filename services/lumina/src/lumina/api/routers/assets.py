@@ -13,11 +13,14 @@ body gives you a player that cannot scrub and, on Safari, one that will not star
 from __future__ import annotations
 
 import re
+import unicodedata
 import uuid
 from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Annotated
+from urllib.parse import quote
 
+import anyio
 from fastapi import APIRouter, Header, HTTPException, Response, status
 from fastapi.responses import RedirectResponse, StreamingResponse
 
@@ -32,6 +35,15 @@ router = APIRouter(prefix="/assets", tags=["assets"])
 _CHUNK = 1 << 18
 
 _RANGE = re.compile(r"bytes=(\d*)-(\d*)")
+#: The most an open-ended range (`bytes=N-`) is answered with when something is being played.
+#:
+#: A player asks for "from here to the end" and reads only what it needs to buffer. Answered
+#: with the rest of a 100 MB file, the response never finishes: the browser stops reading and
+#: holds the connection open, idle, for as long as the page is open — and a browser allows six
+#: connections to one server across all its tabs, so a few open videos left the next one
+#: queued behind them, a black preview with no error. A slice finishes, the connection is free
+#: again, and the player asks for the next one: what every media server does.
+_PLAY_SLICE = 2 << 20
 
 
 @router.get("/{asset_id}")
@@ -81,6 +93,8 @@ async def read_asset(
     }
 
     span = _parse_range(range, size)
+    if span is not None and download is None and _open_ended(range):
+        span = (span[0], min(span[1], span[0] + _PLAY_SLICE - 1))
     if span is None:
         return StreamingResponse(
             _stream(path, 0, size - 1),
@@ -123,13 +137,41 @@ def _disposition(asset: Asset, download: str | None) -> str:
     survive, and the extension comes from the mime type we recorded — not from the string a
     caller passed in.
     """
-    stem = "".join(c for c in (download or "") if c.isalnum() or c in "-_ ").strip()[:80]
     suffix = _SUFFIX.get(asset.mime, "")
+    fallback = f"lumina-{asset.sha256[:12]}"
     if not download:
         #: Even inline, a name with an extension beats twelve characters of hash: it is what
         #: the browser puts in the title bar and what "Save as" offers.
-        return f'inline; filename="lumina-{asset.sha256[:12]}{suffix}"'
-    return f'attachment; filename="{stem or f"lumina-{asset.sha256[:12]}"}{suffix}"'
+        return f'inline; filename="{fallback}{suffix}"'
+    return attachment(download, suffix, fallback)
+
+
+def attachment(download: str, suffix: str, fallback: str) -> str:
+    """`content-disposition` for saving under `download`, rebuilt to be safe in a header.
+
+    Shared by every download — a video, a subtitle file — so a title in any script is saved
+    under its own name and nothing in it can split the response or escape the folder.
+    """
+    stem = "".join(c for c in download if _keeps(c)).strip()[:80]
+    name = stem or fallback
+    if name.isascii():
+        return f'attachment; filename="{name}{suffix}"'
+    #: A title in Burmese, Thai or Japanese. A header is Latin-1, so the name itself goes in
+    #: `filename*` (RFC 6266), percent-encoded UTF-8, which every current browser reads; the
+    #: plain `filename` beside it is what is left in ASCII, for anything that does not.
+    plain = "".join(c for c in name if c.isascii()).strip() or fallback
+    encoded = quote(name + suffix, safe="")
+    return f"attachment; filename=\"{plain}{suffix}\"; filename*=UTF-8''{encoded}"
+
+
+def _keeps(c: str) -> bool:
+    """Whether a character can stay in a download's name.
+
+    Letters, digits and marks in any script — the marks are what Burmese and Thai vowels are,
+    and dropping them, as `isalnum` does, turns a word into a different one — plus the space,
+    `-`, `_` and the brackets of "1016-0056(1)". Nothing that can end a header or a path.
+    """
+    return c in "-_ ()" or unicodedata.category(c)[0] in "LMN"
 
 
 def _parse_range(header: str | None, size: int) -> tuple[int, int] | None:
@@ -162,6 +204,12 @@ def _parse_range(header: str | None, size: int) -> tuple[int, int] | None:
     return start, end
 
 
+def _open_ended(header: str | None) -> bool:
+    """Whether a range asks for "from here to the end" — `bytes=N-`."""
+    match = _RANGE.fullmatch((header or "").strip())
+    return bool(match and match.group(1) and not match.group(2))
+
+
 async def _stream(path: Path, start: int, end: int) -> AsyncIterator[bytes]:
     """Read the window in slices.
 
@@ -173,7 +221,9 @@ async def _stream(path: Path, start: int, end: int) -> AsyncIterator[bytes]:
     with path.open("rb") as fh:
         fh.seek(start)
         while remaining > 0:
-            block = fh.read(min(_CHUNK, remaining))
+            #: Off the event loop: a cold read of a large file can take a while on a busy disk,
+            #: and every other request on this process would wait for it.
+            block = await anyio.to_thread.run_sync(fh.read, min(_CHUNK, remaining))
             if not block:
                 return
             remaining -= len(block)

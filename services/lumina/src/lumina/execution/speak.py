@@ -32,6 +32,7 @@ import structlog
 from lumina.config import get_settings
 from lumina.intelligence.languages import get_pack
 from lumina.intelligence.languages.base import Voice
+from lumina.platform import gemini
 
 log = structlog.get_logger(__name__)
 
@@ -122,7 +123,6 @@ async def say(text: str, *, language: str, voice: str) -> bytes:
     Returns the samples rather than a file because the caller is assembling a timeline out of
     them and every write to disk in between is a temp file to clean up and a decode to redo.
     """
-    from google import genai
     from google.genai import types
 
     settings = get_settings()
@@ -133,7 +133,7 @@ async def say(text: str, *, language: str, voice: str) -> bytes:
     if not pack.tts.speakable:
         raise NoVoiceError(language)
 
-    client = genai.Client(api_key=settings.gemini_api_key)
+    client = gemini.client()
     #: The primary, then whatever the pack says can stand in for it. Quota is counted per
     #: model, so this is a second allowance rather than a second attempt at the same one —
     #: which is the difference between a dub that finishes and one that stops half way with
@@ -245,17 +245,19 @@ async def narrate(
 
 
 async def dub(cues: list[Cue], *, language: str, voice: str, total_ms: int) -> bytes:
-    """Every line spoken and placed, returned as one WAV.
-
-    Lines are synthesized concurrently and then written into a single silent buffer at their
-    own timestamps. Building the buffer this way rather than with an ffmpeg filter graph is
-    not a micro-optimisation: a 274-line video is 274 `adelay` filters and one `amix`, which
-    is a command line long enough to hit the argument limit, and the arithmetic here is
-    exact — a sample offset is an integer, not a rounded filter argument.
-    """
+    """Every line spoken and placed, returned as one WAV: `lines`, then `place`."""
     if not cues:
         raise ValueError("nothing to say")
+    clips = await lines([c.text for c in cues], language=language, voice=voice)
+    return await place(cues, clips, total_ms=total_ms, language=language, voice=voice)
 
+
+async def lines(texts: list[str], *, language: str, voice: str) -> list[bytes]:
+    """Each text spoken, as raw PCM, in order — the part that costs quota.
+
+    Apart from `place` so a caller can speak only the lines it has not heard before: a dub
+    edited in one line needs one line spoken, not the whole video again.
+    """
     #: Paced, not merely bounded. The speech API's quota is counted in *requests per minute*
     #: and the free tier allows ten; a dub is one request per line, so a thirty-six line video
     #: is three and a half times over the limit before the first minute is out. Running four
@@ -263,11 +265,35 @@ async def dub(cues: list[Cue], *, language: str, voice: str, total_ms: int) -> b
     #: could not be prepared", which reads as a broken voice rather than as a quota.
     pace = _Pace(get_settings().speech_rpm)
 
-    async def one(cue: Cue) -> bytes:
-        return await _with_retry(lambda: say(cue.text, language=language, voice=voice), pace)
+    async def one(text: str) -> bytes:
+        return await _with_retry(lambda: say(text, language=language, voice=voice), pace)
 
-    clips = await asyncio.gather(*(one(c) for c in cues))
+    return list(await asyncio.gather(*(one(t) for t in texts)))
 
+
+async def place(
+    cues: list[Cue],
+    clips: list[bytes],
+    *,
+    total_ms: int,
+    language: str = "",
+    voice: str = "",
+    speed: float = 1.0,
+    volume: float = 1.0,
+) -> bytes:
+    """Write each line's speech at its own timestamp into one silent track, as a WAV.
+
+    No quota: the speech is already made. Building the buffer this way rather than with an
+    ffmpeg filter graph is not a micro-optimisation: a 274-line video is 274 `adelay` filters
+    and one `amix`, which is a command line long enough to hit the argument limit, and the
+    arithmetic here is exact — a sample offset is an integer, not a rounded filter argument.
+
+    `speed` is the creator's pace for the whole voice, applied to every line before it is
+    fitted to its slot — pitch kept, so faster is not higher. A line that still runs long is
+    then sped up further, as before, or faded at the next line.
+    """
+    if speed != 1.0:
+        clips = list(await asyncio.gather(*(_atempo(c, speed) for c in clips)))
     track = bytearray(_samples(total_ms) * WIDTH)
     trimmed = 0
 
@@ -300,7 +326,45 @@ async def dub(cues: list[Cue], *, language: str, voice: str, total_ms: int) -> b
         track[at : at + len(fitted)] = fitted
 
     log.info("speak.dub", lines=len(cues), voice=voice, language=language, trimmed=trimmed)
-    return wav(bytes(track))
+    return wav(await _gain(bytes(track), volume))
+
+
+async def _gain(pcm: bytes, volume: float) -> bytes:
+    """The whole voice made louder or quieter — the creator's level for it.
+
+    Through ffmpeg's `volume`, which saturates at full scale when turned up rather than
+    wrapping around into noise, and over the finished track in one pass rather than per line.
+    """
+    if volume == 1.0 or not pcm:
+        return pcm
+    proc = await asyncio.create_subprocess_exec(
+        "ffmpeg",
+        "-v",
+        "error",
+        "-f",
+        "s16le",
+        "-ar",
+        str(RATE),
+        "-ac",
+        "1",
+        "-i",
+        "pipe:0",
+        "-filter:a",
+        f"volume={max(0.0, volume):.3f}",
+        "-f",
+        "s16le",
+        "-ar",
+        str(RATE),
+        "-ac",
+        "1",
+        "pipe:1",
+        stdin=asyncio.subprocess.PIPE,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
+    )
+    out, _ = await proc.communicate(pcm)
+    #: Same length or not at all: a track that came back short would shift every line after.
+    return out if proc.returncode == 0 and len(out) == len(pcm) else pcm
 
 
 #: Models known to be out of quota, and when it is worth asking them again. Per process and
@@ -455,7 +519,28 @@ async def _fit(pcm: bytes, window_ms: int) -> bytes:
     if window_ms <= 0 or spoken_ms <= window_ms + SLACK_MS:
         return pcm
 
-    tempo = min(spoken_ms / window_ms, MAX_TEMPO)
+    return await _atempo(pcm, min(spoken_ms / window_ms, MAX_TEMPO))
+
+
+async def _atempo(pcm: bytes, tempo: float) -> bytes:
+    """The same speech at `tempo` times its pace, pitch kept.
+
+    Chained in steps of at most 4x either way. One `atempo` refuses less than half, and far
+    above 4x it measures the speech in windows longer than what is left of it: a second of
+    speech at 50x came back as nothing at all, where 4x, 4x and 3.125x gives the 20ms asked
+    for, near enough. A result with nothing in it is silence, not the line at its old pace.
+    """
+    if tempo == 1.0 or not pcm:
+        return pcm
+    steps: list[float] = []
+    left = min(max(tempo, 0.01), 100.0)
+    while left < 0.5:
+        steps.append(0.5)
+        left /= 0.5
+    while left > 4.0:
+        steps.append(4.0)
+        left /= 4.0
+    steps.append(left)
     proc = await asyncio.create_subprocess_exec(
         "ffmpeg",
         "-v",
@@ -469,7 +554,7 @@ async def _fit(pcm: bytes, window_ms: int) -> bytes:
         "-i",
         "pipe:0",
         "-filter:a",
-        f"atempo={tempo:.4f}",
+        ",".join(f"atempo={t:.4f}" for t in steps),
         "-f",
         "s16le",
         "-ar",
@@ -483,8 +568,11 @@ async def _fit(pcm: bytes, window_ms: int) -> bytes:
     )
     out, _ = await proc.communicate(pcm)
     #: A failed speed-up returns the original. The line runs long, which is a flaw; losing it
-    #: entirely would be a hole in the dub, which is a defect.
-    return out if proc.returncode == 0 and out else pcm
+    #: entirely would be a hole in the dub, which is a defect. An empty success is different:
+    #: the line was asked to be faster than it is long, and its old pace would be a lie.
+    if proc.returncode != 0:
+        return pcm
+    return out
 
 
 def _samples(ms: int) -> int:

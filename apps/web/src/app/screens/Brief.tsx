@@ -30,7 +30,8 @@ import {
 import { RECIPES } from '../data'
 import { RECIPE_ART } from '../RecipeArt'
 import type { Studio } from '../live'
-import { Pipeline, type StageState } from '../Pipeline'
+import { useFindReplace } from '../FindReplace'
+import { HeaderPipeline, Pipeline, type StageState } from '../Pipeline'
 import { Head, View } from '../Shell'
 import {
   IconCheck,
@@ -42,9 +43,10 @@ import {
   IconFilm,
   IconUpload,
 } from '../icons'
+import { SubtitlesMenu } from '../SubtitlesMenu'
 
 export function Brief({ s, onNext }: { s: Studio; onNext: () => void }) {
-  const spec = RECIPES.find((r) => r.id === s.recipe) ?? RECIPES[0]!
+  const spec = RECIPES.find((r) => r.id === s.recipe) ?? RECIPES.find((r) => r.id === 'explainer')!
   const planned = s.scenes.length > 0
 
   return planned ? <Confirm s={s} onNext={onNext} /> : <Ask s={s} spec={spec} />
@@ -749,6 +751,26 @@ function Confirm({ s, onNext }: { s: Studio; onNext: () => void }) {
    * with six. The tag at the start of each line is the control.
    */
   const [inEnglish, setInEnglish] = useState<ReadonlySet<string>>(() => new Set())
+
+  /*
+   * Find and replace, as in the editor — this is the screen where a name the speech engine
+   * got wrong is first seen, thirty times over. Against the words that will be burnt in: the
+   * translation on a translated project, the line itself otherwise.
+   */
+  const findLines = useMemo(
+    () =>
+      s.scenes.map((scene) => ({
+        id: scene.id,
+        text: scene.translations?.[s.planLanguage] ?? scene.line,
+      })),
+    [s.scenes, s.planLanguage],
+  )
+  const finder = useFindReplace(findLines, s.editLines, {
+    onGo: (id) =>
+      document
+        .querySelector(`.cue[data-scene="${id}"]`)
+        ?.scrollIntoView({ block: 'center', behavior: 'smooth' }),
+  })
   const flip = (id: string) => {
     setInEnglish((was) => {
       const next = new Set(was)
@@ -760,7 +782,7 @@ function Confirm({ s, onNext }: { s: Studio; onNext: () => void }) {
     if (!s.scenes.some((x) => x.translations?.en)) s.readIn('en')
   }
 
-  const spec = RECIPES.find((r) => r.id === s.recipe) ?? RECIPES[0]!
+  const spec = RECIPES.find((r) => r.id === s.recipe) ?? RECIPES.find((r) => r.id === 'explainer')!
   const quote = useQuote(s.projectId)
   //: The edit, when the footage has been trimmed, cut or joined — null when it is untouched.
   const seq = s.sequence
@@ -805,12 +827,8 @@ function Confirm({ s, onNext }: { s: Studio; onNext: () => void }) {
         </>
       }
     >
-      {/* The same strip as the editor and the exported page, in the same place. */}
-      <div className="flow-top">
-        <span className="ed-flow">
-          <Pipeline used={s.stages} state={s.progress} exported={s.exported} links={s.stepLinks} />
-        </span>
-      </div>
+      {/* The same strip as the editor and the exported page, in the header where they have it. */}
+      <HeaderPipeline s={s} />
 
       <Head
         kicker={spec.name}
@@ -831,6 +849,7 @@ function Confirm({ s, onNext }: { s: Studio; onNext: () => void }) {
             The script so far
           </div>
         </div>
+        <div className="cues-find">{finder.ui}</div>
 
         {/*
          * Two columns, because this screen's job is comparison.
@@ -840,6 +859,12 @@ function Confirm({ s, onNext }: { s: Studio; onNext: () => void }) {
          * line, twice. The left is what was heard and is not editable; the right is what will
          * be burnt in, and is.
          */}
+        {/* The words as a file, from the page where they are checked. */}
+        {s.projectId ? (
+          <div className="cues-tools">
+            <SubtitlesMenu projectId={s.projectId} title={s.project} languages={s.subtitleLanguages} />
+          </div>
+        ) : null}
         <ol className="cues" data-compare={compare}>
           {compare ? (
             <li className="cue cue-legend" aria-hidden="true">
@@ -859,7 +884,14 @@ function Confirm({ s, onNext }: { s: Studio; onNext: () => void }) {
             //: Only a line that is not already English has anything to switch to.
             const canFlip = Boolean(scene.spokenLanguage && scene.spokenLanguage !== 'en')
             return (
-              <li className="cue" key={scene.id}>
+              <li
+                className="cue"
+                key={scene.id}
+                data-scene={scene.id}
+                data-match={
+                  finder.current === scene.id ? 'current' : finder.matches.has(scene.id) || undefined
+                }
+              >
                 <span className="cue-n">{String(i + 1).padStart(2, '0')}</span>
                 {compare ? (
                   <p

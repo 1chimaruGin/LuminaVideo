@@ -655,9 +655,29 @@ export function Cosmos() {
     }
     raf = requestAnimationFrame(loop)
 
-    // Stop entirely when the tab is hidden — no reason to burn a phone battery in background.
+    /*
+     * Stop entirely when the tab is hidden — no reason to burn a phone battery in background —
+     * and hold still while something is being typed.
+     *
+     * The sky is redrawn every frame across the whole window, and every frosted panel above
+     * it is blurred again from what is underneath. Measured in the editor, that was most of
+     * the delay between a key and its letter: ~130ms a key moving, ~50ms still, against
+     * nothing at all for a bare text field. Nobody watches the background while they type;
+     * it picks up where it left off when the field is left.
+     */
+    const typing = () => {
+      const el = document.activeElement
+      if (!(el instanceof HTMLElement)) return false
+      if (el.isContentEditable || el instanceof HTMLTextAreaElement) return true
+      return (
+        el instanceof HTMLInputElement &&
+        !['range', 'checkbox', 'radio', 'button', 'submit', 'color', 'file'].includes(el.type)
+      )
+    }
     const onVis = () => {
-      if (document.hidden) {
+      //: Shared with the CSS, which holds its own decorative motion still on the same cue.
+      document.documentElement.toggleAttribute('data-typing', typing())
+      if (document.hidden || typing()) {
         running = false
         cancelAnimationFrame(raf)
       } else if (!running) {
@@ -665,16 +685,22 @@ export function Cosmos() {
         raf = requestAnimationFrame(loop)
       }
     }
+    //: `focusout` comes before the next field's `focusin`, so focus is read once it has moved.
+    const onFocus = () => window.setTimeout(onVis, 0)
 
     window.addEventListener('resize', resize)
     window.addEventListener('pointermove', onMove, { passive: true })
     document.addEventListener('visibilitychange', onVis)
+    document.addEventListener('focusin', onFocus)
+    document.addEventListener('focusout', onFocus)
     return () => {
       running = false
       cancelAnimationFrame(raf)
       window.removeEventListener('resize', resize)
       window.removeEventListener('pointermove', onMove)
       document.removeEventListener('visibilitychange', onVis)
+      document.removeEventListener('focusin', onFocus)
+      document.removeEventListener('focusout', onFocus)
     }
   }, [])
 

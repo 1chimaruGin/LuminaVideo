@@ -19,6 +19,7 @@ images.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from itertools import pairwise
 from pathlib import Path
@@ -57,6 +58,10 @@ class Line:
     #: Where the creator pressed Enter: word index -> how many line breaks come before it.
     #: Kept apart from the words so highlighting still steps one unit at a time.
     breaks: dict[int, int] = field(default_factory=dict)
+    #: Units the text had a space before. A script written in runs — Burmese, Thai — is split
+    #: into syllables to light one at a time and joined back with nothing, and still puts a
+    #: space between its phrases: that space is the writer's, and stays.
+    spaces: frozenset[int] = frozenset()
     #: (language, text) for each secondary track, primary first.
     also: list[tuple[str, str]] = field(default_factory=list)
 
@@ -126,6 +131,16 @@ STYLES: dict[str, Style] = {
             "text-shadow:none"
         ),
     ),
+    #: Amber words in a thin white outline, no plate — the look CapCut creators reach for
+    #: on drama and story shorts. The outline is what lets bright text sit on any footage.
+    "gold": Style(
+        base=(
+            "color:#f7a600;font-weight:800;letter-spacing:-.01em;"
+            "-webkit-text-stroke:.055em #fff;paint-order:stroke fill"
+        ),
+        # The words are already the accent; the spoken one lightens instead.
+        highlight="color:#fff3c4",
+    ),
     #: For footage that is already bright. A light plate is the one thing none of the others
     #: offer, and white video with white captions is the commonest unreadable combination.
     "paper": Style(
@@ -136,6 +151,67 @@ STYLES: dict[str, Style] = {
         highlight="color:#a4610d",
     ),
 }
+
+_HEX = re.compile(r"#[0-9a-fA-F]{6}")
+
+
+#: An outline, plate or shadow turned off, rather than left as the style's own (`None`).
+NONE = "none"
+
+#: Outline thickness the outlined styles use, and the range a creator may set, in em of the
+#: text's own size — so an outline keeps its weight at every caption size and export shape.
+STROKE_WIDTH = 0.055
+STROKE_MIN, STROKE_MAX = 0.02, 0.2
+
+
+def _stroke_css(stroke: str | None, width: float | None = None) -> str:
+    """An outline in the creator's colour and thickness, or nothing. Shared by captions and
+    text layers so the two outline the same way. Checked here as well as at the API — it is
+    written into a stylesheet.
+
+    A thickness alone thickens the style's own outline (Outline, Gold outline) and does
+    nothing on a style without one; with a colour, it is that colour's outline. `"none"` takes
+    the style's own outline off — CapCut's crossed-out swatch.
+    """
+    if stroke == NONE:
+        return "-webkit-text-stroke:0;"
+    w = min(STROKE_MAX, max(STROKE_MIN, float(width))) if width else None
+    if stroke and _HEX.fullmatch(stroke):
+        return f"-webkit-text-stroke:{w or STROKE_WIDTH:.3f}em {stroke};paint-order:stroke fill;"
+    return f"-webkit-text-stroke-width:{w:.3f}em;" if w else ""
+
+
+#: A background's opacity and a shadow's blur when only the colour is set — the plate and the
+#: drop shadow CapCut starts from.
+PLATE_OPACITY = 0.8
+SHADOW_BLUR = 0.25
+
+
+def _plate_css(background: str | None, opacity: float | None = None) -> str:
+    """A plate behind the words in the creator's colour, replacing the style's own, or
+    nothing. Opacity rather than an alpha colour so the swatch stays a plain colour.
+    `"none"` takes the style's own plate off."""
+    if background == NONE:
+        # The plate and its edge — Lower third draws its accent bar as a border.
+        return "background:none;border:0;"
+    if not background or not _HEX.fullmatch(background):
+        return ""
+    a = min(1.0, max(0.0, float(opacity))) if opacity is not None else PLATE_OPACITY
+    r, g, b = (int(background[i : i + 2], 16) for i in (1, 3, 5))
+    return f"background:rgba({r},{g},{b},{a:.2f});padding:.22em .45em;border-radius:.18em;"
+
+
+def _shadow_css(shadow: str | None, blur: float | None = None) -> str:
+    """A drop shadow in the creator's colour, replacing the style's own (a glow included), or
+    nothing. Offset down a little and blurred by `blur` em of the text's size. `"none"`
+    takes the style's own shadow or glow off."""
+    if shadow == NONE:
+        return "text-shadow:none;"
+    if not shadow or not _HEX.fullmatch(shadow):
+        return ""
+    b = min(1.0, max(0.0, float(blur))) if blur is not None else SHADOW_BLUR
+    return f"text-shadow:0 .06em {b:.2f}em {shadow};"
+
 
 #: How present the mark is. Legible on any footage, and not competing with the video: this is
 #: a signature, not a badge.
@@ -152,7 +228,7 @@ max-width:100%}}
 .cappage .cap{{max-width:100%;text-align:center;font-size:{size}px;line-height:{lh};
 letter-spacing:{tracking}em;text-wrap:balance;{style}}}
 .cappage .cap.sub{{font-size:{sub_size}px;opacity:.88}}
-.cappage .w{{display:inline-block;margin:0 {gap};opacity:.42}}
+.cappage .w{{display:inline-block;margin:0 {gap};opacity:.42;position:relative;top:{shift}em}}
 .cappage .on{{opacity:1;{highlight}}}
 .cappage .still .w{{opacity:1}}"""
 
@@ -182,6 +258,15 @@ def caption_page(
     bottom: float = 0.16,
     scale: float = 1.0,
     typeface: str = "sans",
+    color: str | None = None,
+    bold: bool = False,
+    italic: bool = False,
+    background: str | None = None,
+    background_opacity: float | None = None,
+    shadow: str | None = None,
+    shadow_blur: float | None = None,
+    stroke: str | None = None,
+    stroke_width: float | None = None,
 ) -> CaptionPage:
     """The rules a caption is drawn with — by the renderer, and by the editor's preview.
 
@@ -190,8 +275,24 @@ def caption_page(
 
     Sized from the frame's SHORT edge, which does not change when the same content is
     reframed — so a caption stays the same physical size across every export.
+
+    `color`, `bold`, `italic`, `stroke` and `stroke_width` override the style's own text
+    colour, weight, slant and outline, the way a text layer's do. Only the words: the plate
+    stays the style's unless `background` replaces it, and so does the spoken word's
+    highlight, which is how it is still found in a line drawn in the creator's colour.
+    `shadow` replaces the style's own shadow or glow.
     """
     chosen = STYLES.get(style, STYLES["pop"])
+    #: After the style's rules in the same block, so they win. A colour is checked here as
+    #: well as at the API — it is written into a stylesheet.
+    own = (
+        (f"color:{color};" if color and _HEX.fullmatch(color) else "")
+        + ("font-weight:900;" if bold else "")
+        + ("font-style:italic;" if italic else "")
+        + _stroke_css(stroke, stroke_width)
+        + _plate_css(background, background_opacity)
+        + _shadow_css(shadow, shadow_blur)
+    )
     type_ = get_pack(language).typography
     size = max(12, round(min(width, height) * 0.05 * scale))
     css = _PAGE_CSS.format(
@@ -208,7 +309,9 @@ def caption_page(
         # Continuous scripts get no inter-unit margin: `inline-block` with a margin draws a
         # visible gap between syllables that should touch.
         gap=".12em" if type_.space_between_units else "0",
-        style=chosen.base,
+        #: The words onto the middle of the line — and of the plate. See `ink_shift`.
+        shift=type_.serif_ink_shift if typeface == "serif" else type_.ink_shift,
+        style=chosen.base + (";" + own if own else ""),
         highlight=chosen.highlight,
     )
     return CaptionPage(css=css, joiner=" " if type_.space_between_units else "")
@@ -218,7 +321,13 @@ def caption_html(line: Line, lit: int, joiner: str, typeface: str = "sans") -> s
     """One caption state: which unit is lit (-1: none — a still caption), as page markup."""
     steps = line.words or [(line.text, 0)]
     html = "".join(
-        ("<br>" * line.breaks[j] if j in line.breaks else (joiner if j else ""))
+        (
+            "<br>" * line.breaks[j]
+            if j in line.breaks
+            else (joiner or (" " if j in line.spaces else ""))
+            if j
+            else ""
+        )
         + f'<span class="w{" on" if j == lit else ""}">{_escape(w)}</span>'
         for j, (w, _) in enumerate(steps)
     )
@@ -228,12 +337,23 @@ def caption_html(line: Line, lit: int, joiner: str, typeface: str = "sans") -> s
     subs = "".join(
         f'<div class="cap sub" style="font-family:{_family(code, typeface)};'
         f'line-height:{get_pack(code).typography.line_height}">'
-        f"{_escape(text).strip().replace(chr(10), '<br>')}</div>"
+        f"{_escape(_tidied(code, text)).replace(chr(10), '<br>')}</div>"
         for code, text in line.also
         if text.strip()
     )
     still = " still" if lit < 0 else ""
     return f'<div class="stack{still}"><div class="cap">{html}</div>{subs}</div>'
+
+
+def _tidied(language: str, text: str) -> str:
+    """A secondary track's text in its script's storage order, line by line — as the primary's
+    is, so Burmese typed in visual order is drawn right under a caption too. Text the pack
+    refuses (Zawgyi) is drawn as it came rather than failing the render."""
+    pack = get_pack(language)
+    try:
+        return "\n".join(pack.normalize(part) for part in text.strip().split("\n"))
+    except ValueError:
+        return text.strip()
 
 
 def _family(language: str, typeface: str = "sans") -> str:
@@ -268,6 +388,15 @@ async def rasterize(
     scale: float = 1.0,
     karaoke: bool = True,
     typeface: str = "sans",
+    color: str | None = None,
+    bold: bool = False,
+    italic: bool = False,
+    background: str | None = None,
+    background_opacity: float | None = None,
+    shadow: str | None = None,
+    shadow_blur: float | None = None,
+    stroke: str | None = None,
+    stroke_width: float | None = None,
 ) -> list[CaptionState]:
     """Render every caption state to a transparent PNG.
 
@@ -303,6 +432,15 @@ async def rasterize(
         bottom=bottom,
         scale=scale,
         typeface=typeface,
+        color=color,
+        bold=bold,
+        italic=italic,
+        background=background,
+        background_opacity=background_opacity,
+        shadow=shadow,
+        shadow_blur=shadow_blur,
+        stroke=stroke,
+        stroke_width=stroke_width,
     )
     states: list[CaptionState] = []
 
@@ -370,6 +508,7 @@ LAYER_STYLES: dict[str, tuple[str, str]] = {
     "news": ("Lower third", STYLES["news"].base),
     "spot": ("Shadow", STYLES["spot"].base),
     "paper": ("Paper", STYLES["paper"].base),
+    "gold": ("Gold outline", STYLES["gold"].base),
 }
 
 #: A layer's size at 1x, as a share of the frame's short edge — the caption's own rule, so a
@@ -398,6 +537,15 @@ class Layer:
     style: str = "title"
     color: str | None = None
     bold: bool = False
+    italic: bool = False
+    #: Outline colour and thickness over the style's own, as for captions.
+    stroke: str | None = None
+    stroke_width: float | None = None
+    #: Plate and drop shadow over the style's own, as for captions.
+    background: str | None = None
+    background_opacity: float | None = None
+    shadow: str | None = None
+    shadow_blur: float | None = None
     language: str = "en"
     #: "sans" or "serif" — which family the language pack names for that (`fonts.stack`).
     typeface: str = "sans"
@@ -410,6 +558,11 @@ def _layer_html(layer: Layer, short: int) -> str:
         extra += f"color:{layer.color};"
     if layer.bold:
         extra += "font-weight:900;"
+    if layer.italic:
+        extra += "font-style:italic;"
+    extra += _stroke_css(layer.stroke, layer.stroke_width)
+    extra += _plate_css(layer.background, layer.background_opacity)
+    extra += _shadow_css(layer.shadow, layer.shadow_blur)
     return (
         f'<div class="t" style="{css};left:{layer.x * 100:.3f}%;top:{layer.y * 100:.3f}%;'
         f"font-size:{round(short * LAYER_SIZE * layer.size)}px;"
@@ -671,17 +824,37 @@ def word_timings(text: str, start_ms: int, duration_ms: int, pack: LanguagePack)
     #: next line starts is remembered as a break before that unit.
     units: list[str] = []
     breaks: dict[int, int] = {}
+    spaces: set[int] = set()
     newlines = 0
     for i, raw in enumerate(text.split("\n")):
         newlines += 1 if i else 0
-        found = [u.text for u in pack.tokenize(pack.normalize(raw)) if u.text.strip()]
+        norm = pack.normalize(raw)
+        #: Each unit as written, and whether the text had a space before it — found by walking
+        #: the line, since a tokenizer may hang the space on a unit ("လား ") or drop it.
+        found: list[tuple[str, bool]] = []
+        pos, spaced = 0, False
+        for token in pack.tokenize(norm):
+            core = token.text.strip()
+            if not core:
+                spaced = True
+                continue
+            at = norm.find(core, pos)
+            if at < 0:
+                at = pos
+            if at > pos and not norm[pos:at].strip():
+                spaced = True
+            found.append((core, spaced and bool(found)))
+            pos, spaced = at + len(core), False
         if not found:
             continue
         #: Before the first unit there is nothing to break from; a blank line in between is
         #: two breaks, and kept.
         if units:
             breaks[len(units)] = newlines
-        units.extend(found)
+        for unit, before in found:
+            if before:
+                spaces.add(len(units))
+            units.append(unit)
         newlines = 0
     if not units:
         return Line(text=text, start_ms=start_ms, end_ms=start_ms + duration_ms, words=[])
@@ -693,5 +866,10 @@ def word_timings(text: str, start_ms: int, duration_ms: int, pack: LanguagePack)
         timed.append((u, offset))
         offset += round(duration_ms * (len(u) / total))
     return Line(
-        text=text, start_ms=start_ms, end_ms=start_ms + duration_ms, words=timed, breaks=breaks
+        text=text,
+        start_ms=start_ms,
+        end_ms=start_ms + duration_ms,
+        words=timed,
+        breaks=breaks,
+        spaces=frozenset(spaces),
     )

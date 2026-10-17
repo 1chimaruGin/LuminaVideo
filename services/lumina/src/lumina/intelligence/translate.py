@@ -22,6 +22,18 @@ model is told to leave exactly as they are, checked afterwards rather than hoped
 retry naming whatever went missing. The result is a single line in mixed scripts, which is
 what a real Burmese or Thai subtitle looks like.
 
+**Some names must be translated the same way every time.** A series has recurring people and
+places, and a model left to itself spells "Kyaw Kyaw" one way in episode one and another in
+episode two. So the glossary also carries **names**: a source term and the one spelling it
+must take in this target language, saved by the creator while editing an earlier episode.
+Checked the same way as kept terms — the spelling has to be in the output, or the line is
+asked again.
+
+A transcript does not always spell a name the way it was saved: speech-to-text hears 雷君 one
+week and 雷军 the next. So the saved names a batch does *not* contain go along too, as names
+the transcript may have misheard. Those cannot be checked — there is no exact source text to
+look for — but a model is good at recognising a name it has been told to expect.
+
 Subtitle timings are deliberately *not* recomputed for the target language's reading speed.
 A subtitle is anchored to speech: it appears when the thing was said. If the translation is
 too long to read in that window, the fix is a shorter translation — which is why the prompt
@@ -38,8 +50,9 @@ import structlog
 from pydantic import BaseModel, Field
 
 from lumina.config import get_settings
-from lumina.execution.transcribe import Segment
+from lumina.execution.lines import Segment, seen
 from lumina.intelligence.languages import get_pack
+from lumina.platform import gemini
 
 log = structlog.get_logger(__name__)
 
@@ -60,7 +73,13 @@ class Translator(Protocol):
     name: str
 
     async def translate(
-        self, lines: list[str], *, source: str, target: str, keep: tuple[str, ...] = ()
+        self,
+        lines: list[str],
+        *,
+        source: str,
+        target: str,
+        keep: tuple[str, ...] = (),
+        names: dict[str, str] | None = None,
     ) -> list[str]: ...
 
 
@@ -86,7 +105,13 @@ class NoTranslator:
     name = "none"
 
     async def translate(
-        self, lines: list[str], *, source: str, target: str, keep: tuple[str, ...] = ()
+        self,
+        lines: list[str],
+        *,
+        source: str,
+        target: str,
+        keep: tuple[str, ...] = (),
+        names: dict[str, str] | None = None,
     ) -> list[str]:
         raise TranslationUnavailableError(
             f"translating {_name(source)} to {_name(target)} "
@@ -129,11 +154,18 @@ class _Checked:
         keep: tuple[str, ...],
         insist: list[str] | None,
         whole: bool = False,
+        names: dict[str, str] | None = None,
     ) -> list[str]:
         raise NotImplementedError
 
     async def translate(
-        self, lines: list[str], *, source: str, target: str, keep: tuple[str, ...] = ()
+        self,
+        lines: list[str],
+        *,
+        source: str,
+        target: str,
+        keep: tuple[str, ...] = (),
+        names: dict[str, str] | None = None,
     ) -> list[str]:
         """Translate a whole track: deduplicated, batched, and checked batch by batch."""
         if not lines:
@@ -150,7 +182,9 @@ class _Checked:
 
         async def run(batch: list[str]) -> list[str]:
             async with gate:
-                return await self._batch(batch, source=source, target=target, keep=keep)
+                return await self._batch(
+                    batch, source=source, target=target, keep=keep, names=names or {}
+                )
 
         done = await asyncio.gather(*(run(b) for b in batches))
         table = dict(zip(unique, [line for batch in done for line in batch], strict=True))
@@ -164,9 +198,21 @@ class _Checked:
         return [table[line] for line in lines]
 
     async def _batch(
-        self, lines: list[str], *, source: str, target: str, keep: tuple[str, ...]
+        self,
+        lines: list[str],
+        *,
+        source: str,
+        target: str,
+        keep: tuple[str, ...],
+        names: dict[str, str],
     ) -> list[str]:
-        out = await self._ask(lines, source=source, target=target, keep=keep, insist=None)
+        #: Every term and what it must come out as: a kept term as itself, a name as its
+        #: saved spelling. One table, so both are checked the same way. Only names this batch
+        #: actually says can be checked; the rest go to the prompt as possibly misheard.
+        wanted = {t: t for t in keep} | _said(names, lines)
+        out = await self._ask(
+            lines, source=source, target=target, keep=keep, insist=None, names=names
+        )
 
         # Checked, not hoped for. A dropped term is the failure the glossary exists to stop,
         # and it is invisible to anyone who cannot read the target — so the lines that lost
@@ -174,7 +220,11 @@ class _Checked:
         missing = {
             i: dropped
             for i, (src, got) in enumerate(zip(lines, out, strict=True))
-            if (dropped := [t for t in keep if _holds(src, t) and not _holds(got, t)])
+            if (
+                dropped := [
+                    t for t, want in wanted.items() if _holds(src, t) and not _holds(got, want)
+                ]
+            )
         }
         # The other way a line comes back wrong: not translated at all. Same retry, because
         # the remedy is the same — ask again, naming what went wrong.
@@ -194,6 +244,7 @@ class _Checked:
                 keep=keep,
                 insist=sorted({t for terms in missing.values() for t in terms}),
                 whole=bool(untranslated),
+                names=names,
             )
             for (i, _), line in zip(missing.items(), redo, strict=True):
                 out[i] = line
@@ -205,7 +256,7 @@ class _Checked:
                 i: t
                 for i, terms in missing.items()
                 for t in terms
-                if _holds(lines[i], t) and not _holds(out[i], t)
+                if _holds(lines[i], t) and not _holds(out[i], wanted[t])
             }
             if still:
                 # Not fatal: the rest of the translation is good, and a human reading the
@@ -229,6 +280,7 @@ class ClaudeTranslator(_Checked):
         keep: tuple[str, ...],
         insist: list[str] | None,
         whole: bool = False,
+        names: dict[str, str] | None = None,
     ) -> list[str]:
         from anthropic import AsyncAnthropic
 
@@ -260,6 +312,7 @@ class ClaudeTranslator(_Checked):
                         keep=keep,
                         insist=insist,
                         whole=whole,
+                        names=names,
                     ),
                 }
             ],
@@ -302,18 +355,24 @@ class GeminiTranslator(_Checked):
         keep: tuple[str, ...],
         insist: list[str] | None,
         whole: bool = False,
+        names: dict[str, str] | None = None,
     ) -> list[str]:
-        from google import genai
         from google.genai import types
 
         settings = get_settings()
         pack = get_pack(target)
-        client = genai.Client(api_key=settings.gemini_api_key)
+        client = gemini.client()
 
         response = await client.aio.models.generate_content(
             model=settings.gemini_model,
             contents=_ask_text(
-                lines, source=source, target=target, keep=keep, insist=insist, whole=whole
+                lines,
+                source=source,
+                target=target,
+                keep=keep,
+                insist=insist,
+                whole=whole,
+                names=names,
             ),
             config=types.GenerateContentConfig(
                 system_instruction=[_SYSTEM, pack.llm_profile.system_suffix],
@@ -357,13 +416,15 @@ def _ask_text(
     keep: tuple[str, ...],
     insist: list[str] | None,
     whole: bool,
+    names: dict[str, str] | None = None,
 ) -> str:
     """The request, identical whichever engine receives it — so a bench comparing two
     engines is comparing the engines and not two differently-worded prompts."""
     return (
         f"Translate from {_name(source)} ({source}) to {_name(target)} ({target}).\n"
         f"Return exactly {len(lines)} lines, in order.\n"
-        + _glossary(keep, insist)
+        + _row_rule(target)
+        + _glossary(keep, insist, *_split(names or {}, lines))
         + (
             f"\nThe previous attempt left part of the {_name(source)} untranslated. Every "
             f"word must be in {_name(target)}, except the terms listed above.\n"
@@ -372,6 +433,21 @@ def _ask_text(
         )
         + "\n"
         + "\n".join(f"{i + 1}. {line}" for i, line in enumerate(lines))
+    )
+
+
+def _row_rule(target: str) -> str:
+    """How long a caption row is in the target language, for rule 7 of `_SYSTEM`. Counted as
+    a reader counts — stacked marks are part of their letter — so a Burmese row is not cut
+    short by the marks it is built from."""
+    try:
+        budget = get_pack(target).typography.line_chars
+    except Exception:
+        return ""
+    return (
+        f"One caption row holds about {budget} characters of {_name(target)} (not counting "
+        "marks that stack on a letter). Break any translation longer than that into two rows "
+        "with one newline, at a natural pause.\n"
     )
 
 
@@ -387,14 +463,41 @@ def _checked_lines(got: list[str], wanted: int, *, source: str, target: str) -> 
             f"the translator returned {len(got)} lines for {wanted}. "
             "Try again, or shorten the source."
         )
-    return [line.strip() for line in got]
+    return [_rows(line, target) for line in got]
+
+
+def _rows(line: str, target: str) -> str:
+    """A translated line as at most two caption rows, broken only where it needs breaking.
+
+    The translator is asked to break a line too long for one row at a natural point — see
+    `_ask_text` — because it is the one place that knows where the phrases are. Burmese is
+    written without spaces, and a renderer left to wrap it cut words in half ("အစီရင် | ခံစာ").
+
+    Held to that here rather than trusted: a third row is folded back into the second, and a
+    break in a line that fits on one row is taken out again — two rows of a short line read
+    worse than one.
+    """
+    rows = [r.strip() for r in line.strip().split("\n") if r.strip()]
+    if not rows:
+        return ""
+    try:
+        typo = get_pack(target).typography
+        joiner, budget = (" " if typo.space_between_units else ""), typo.line_chars
+    except Exception:
+        joiner, budget = " ", 42
+    if len(rows) > 2:
+        rows = [rows[0], joiner.join(rows[1:])]
+    if len(rows) == 2 and seen(joiner.join(rows)) <= budget:
+        rows = [joiner.join(rows)]
+    return "\n".join(rows)
 
 
 _SYSTEM = """You translate subtitle lines for short-form video.
 
 Rules, in order of importance:
 1. Return exactly one translation per input line, in the same order. Never merge two lines
-   into one, never split one into two. Each line's timing is fixed to the video.
+   into one, never split one into two. Each line's timing is fixed to the video. (Breaking
+   one long line into two rows with a newline, as below, is not splitting it.)
 2. Output only the translation. No commentary, no notes, no transliteration, no brackets,
    no quotation marks that were not in the source.
 3. Keep each line short enough to read in about the time the original takes to say. Prefer a
@@ -402,7 +505,11 @@ Rules, in order of importance:
 4. Preserve names, numbers and units. Do not localise currencies or measurements.
 5. If a line is a sound effect, a speaker label, or otherwise not speech, translate it the way
    subtitlers do rather than describing it.
-6. Match the register of the source. Casual speech stays casual."""
+6. Match the register of the source. Casual speech stays casual.
+7. A caption row holds a limited number of characters. When a translation is longer than
+   that, put one newline in it where a reader would pause — after a phrase or clause, never
+   inside a word or a name — so the two rows are about the same length. A line that fits on
+   one row has no newline. Never more than one newline in a line."""
 
 
 #: Word-boundary matching for terms written in a script that has word boundaries. Burmese and
@@ -460,21 +567,61 @@ def _leaked(text: str, *, source: str, target: str) -> bool:
     return foreign / len(letters) > 0.10
 
 
-def _glossary(keep: tuple[str, ...], insist: list[str] | None) -> str:
-    """The do-not-translate list, as prompt text."""
-    if not keep:
+def _split(names: dict[str, str], lines: list[str]) -> tuple[dict[str, str], dict[str, str]]:
+    """Names the lines say exactly, and the rest — minus any whose spelling is already
+    covered by an exact one, which would only repeat it."""
+    said = _said(names, lines)
+    taken = set(said.values())
+    return said, {t: v for t, v in names.items() if t not in said and v not in taken}
+
+
+def _said(names: dict[str, str], lines: list[str]) -> dict[str, str]:
+    """The names these lines contain exactly as saved."""
+    return {t: v for t, v in names.items() if any(_holds(line, t) for line in lines)}
+
+
+def _glossary(
+    keep: tuple[str, ...],
+    insist: list[str] | None,
+    names: dict[str, str] | None = None,
+    heard: dict[str, str] | None = None,
+) -> str:
+    """The do-not-translate list and the fixed spellings, as prompt text.
+
+    `names` are in the lines exactly as saved; `heard` are the channel's other names, which
+    the lines may contain misheard.
+    """
+    if not keep and not names and not heard:
         return ""
-    terms = ", ".join(f'"{t}"' for t in keep)
-    block = (
-        "\nLeave these exactly as written, in their original script, wherever they appear. "
-        "Do not translate, transliterate, inflect or decline them; build the sentence around "
-        f"them:\n{terms}\n"
-    )
+    block = ""
+    if keep:
+        terms = ", ".join(f'"{t}"' for t in keep)
+        block += (
+            "\nLeave these exactly as written, in their original script, wherever they appear. "
+            "Do not translate, transliterate, inflect or decline them; build the sentence "
+            f"around them:\n{terms}\n"
+        )
+    if names:
+        pairs = "\n".join(f'"{t}" -> "{v}"' for t, v in names.items())
+        block += (
+            "\nThese names already have a translation, used in earlier episodes. Wherever the "
+            "name on the left appears, write exactly the spelling on the right — not another "
+            f"spelling of it, and not the original:\n{pairs}\n"
+        )
+    if heard:
+        pairs = "\n".join(f'"{t}" -> "{v}"' for t, v in heard.items())
+        block += (
+            "\nThe transcript may have misheard some names from earlier episodes, and spelled "
+            "them differently from how they were saved. If a line contains a name that is "
+            "clearly one of these misheard — the same sound, or nearly the same spelling — "
+            "write the spelling on the right. A different name stays a different name; do not "
+            f"force a match:\n{pairs}\n"
+        )
     if insist:
         named = ", ".join(f'"{t}"' for t in insist)
         block += (
-            f"\nThe previous attempt dropped {named}. Those must appear verbatim in the "
-            "output this time.\n"
+            f"\nThe previous attempt dropped {named}. Those must appear exactly as listed "
+            "above this time — kept as written, or in the spelling given for a name.\n"
         )
     return block
 
@@ -524,11 +671,10 @@ async def condense(lines: list[str], budgets: list[int], *, language: str) -> li
         #: `_ask`-shaped method on the engine; there is no point adding one unused.
         return list(lines)
 
-    from google import genai
     from google.genai import types
 
     pack = get_pack(language)
-    client = genai.Client(api_key=settings.gemini_api_key)
+    client = gemini.client()
     asked = "\n".join(
         f"{i + 1}. [{budget} chars] {line}"
         for i, (line, budget) in enumerate(zip(lines, budgets, strict=True))
@@ -605,12 +751,11 @@ async def expand(
     if not settings.gemini_api_key:
         return list(lines), set()
 
-    from google import genai
     from google.genai import types
 
     pack = get_pack(language)
     joined = "\n".join(f"{i + 1}. {line}" for i, line in enumerate(lines))
-    response = await genai.Client(api_key=settings.gemini_api_key).aio.models.generate_content(
+    response = await gemini.client().aio.models.generate_content(
         model=settings.gemini_model,
         contents=(f"This script runs about {needed_seconds} seconds short. Extend it.\n\n{joined}"),
         config=types.GenerateContentConfig(
@@ -669,6 +814,57 @@ def _still_written_in(new: str, old: str, language: str) -> bool:
     return native(new) >= had * 0.4
 
 
+class _Found(BaseModel):
+    term: str = Field(
+        description="The words in the source line that were translated as the given spelling, "
+        "copied exactly as they appear there. Empty if the source line does not contain them."
+    )
+
+
+async def source_of(spelled: str, *, original: str, translated: str) -> str | None:
+    """Which words of `original` became `spelled` in `translated`.
+
+    A name is saved from the translated line — that is the one the creator reads, and often
+    the only one: someone editing Burmese captions of a Chinese video may not read the
+    Chinese at all. But translation finds a name by its *source* text, so the source text has
+    to come from somewhere, and asking the creator for it got the Burmese typed in twice.
+
+    Checked rather than trusted: the answer must be copied from the source line, and must not
+    be the spelling itself. `None` when no engine can answer, or the answer fails either
+    check, and the creator is asked instead.
+    """
+    spelled, original = spelled.strip(), original.strip()
+    if not spelled or not original or not get_settings().gemini_api_key:
+        return None
+
+    from google.genai import types
+
+    response = await gemini.client().aio.models.generate_content(
+        model=get_settings().gemini_model,
+        contents=(
+            f"Source line:\n{original}\n\nIts translation:\n{translated}\n\n"
+            f'Which words of the source line were translated as "{spelled}"?'
+        ),
+        config=types.GenerateContentConfig(
+            system_instruction=(
+                "You align a subtitle line with its translation. Given a span of the "
+                "translation, return the span of the source line it translates, copied "
+                "character for character from the source line. Return only that span."
+            ),
+            response_mime_type="application/json",
+            response_schema=_Found,
+            temperature=0.0,
+            automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
+        ),
+    )
+    out = response.parsed
+    term = out.term.strip() if isinstance(out, _Found) else ""
+    if not term or term not in original or term == spelled:
+        log.info("translate.source_of.unfound", spelled=spelled)
+        return None
+    return term
+
+
 def translator() -> Translator:
     """The engine for this deployment. One place decides; nothing else names an engine.
 
@@ -684,7 +880,12 @@ def translator() -> Translator:
 
 
 async def translate_segments(
-    segments: list[Segment], *, source: str, target: str, keep: list[str] | None = None
+    segments: list[Segment],
+    *,
+    source: str,
+    target: str,
+    keep: list[str] | None = None,
+    names: dict[str, str] | None = None,
 ) -> list[Segment]:
     """Translate timed text, keeping every timing exactly as it was.
 
@@ -695,7 +896,9 @@ async def translate_segments(
         return segments
 
     said = [s.text for s in segments]
-    done = await translator().translate(said, source=source, target=target, keep=tuple(keep or ()))
+    done = await translator().translate(
+        said, source=source, target=target, keep=tuple(keep or ()), names=names
+    )
     return [
         Segment(text=text, start_ms=s.start_ms, duration_ms=s.duration_ms)
         for s, text in zip(segments, done, strict=True)

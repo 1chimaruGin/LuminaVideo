@@ -7,6 +7,7 @@ the client said it was.
 
 from __future__ import annotations
 
+import hashlib
 import os
 import re
 import subprocess
@@ -249,6 +250,41 @@ async def test_asset_serves_a_range_so_a_player_can_seek(api, user_id, clip):
     tail = await api.get(f"/assets/{asset_id}", headers={"Range": "bytes=-500"})
     assert tail.status_code == 206
     assert tail.content == whole.content[-500:]
+
+
+@pytest.mark.anyio
+async def test_a_player_gets_a_video_in_slices_and_a_download_gets_it_whole(
+    api, user_id, clip, monkeypatch
+):
+    """`bytes=0-` from a player is answered with a slice, not the rest of the file: a response
+    the player never finishes reading holds one of the browser's six connections to the API
+    open, and enough open videos left the next one waiting with a black frame. The player asks
+    for the next slice itself. A download, which wants the file, still gets all of it."""
+    from lumina.api.routers import assets as assets_route
+
+    monkeypatch.setattr(assets_route, "_PLAY_SLICE", 1000)
+    with clip.open("rb") as fh:
+        asset_id = (
+            await api.post(
+                "/uploads", headers=auth(user_id), files={"file": ("a.mp4", fh, "video/mp4")}
+            )
+        ).json()["asset_id"]
+    whole = (await api.get(f"/assets/{asset_id}")).content
+    total = len(whole)
+    assert total > 2000
+
+    first = await api.get(f"/assets/{asset_id}", headers={"Range": "bytes=0-"})
+    assert first.status_code == 206
+    assert first.headers["content-range"] == f"bytes 0-999/{total}"
+    assert first.content == whole[:1000]
+    following = await api.get(f"/assets/{asset_id}", headers={"Range": "bytes=1000-"})
+    assert following.content == whole[1000:2000], "the next slice picks up where it stopped"
+
+    asked = await api.get(f"/assets/{asset_id}", headers={"Range": f"bytes=0-{total - 1}"})
+    assert len(asked.content) == total, "an explicit range is answered as asked"
+
+    saved = await api.get(f"/assets/{asset_id}?download=clip", headers={"Range": "bytes=0-"})
+    assert len(saved.content) == total
 
 
 @pytest.mark.anyio
@@ -1446,10 +1482,13 @@ async def test_the_project_list_carries_a_frame_and_a_date_to_recognise_it_by(ap
 
 
 @pytest.mark.anyio
-async def test_a_planned_project_is_titled_by_its_plan_not_its_brief(api, user_id, clip, hears):
-    """For the lanes whose whole input is a file the brief *is* the filename, so projects
-    listed as `ch11_20260825_1600-1605.mp4` and the sequel picker offered chips that read as
-    filenames. The planner writes a real title; the project takes it."""
+async def test_an_added_video_is_named_by_when_it_was_made(api, user_id, clip, hears):
+    """Named by the day and minute — "1016-0056", then "1016-0056(1)" — not after its filename,
+    and not after its first line of speech: a transcript's opening words are rarely what anyone
+    calls their video, and on a translation they are in a language the creator may not read."""
+    import re
+    from datetime import datetime
+
     hears("Light is fast.", "But it is not instant.", "That changes everything.")
     up = await api.post(
         "/uploads",
@@ -1457,21 +1496,55 @@ async def test_a_planned_project_is_titled_by_its_plan_not_its_brief(api, user_i
         files={"file": ("ch11_20260825_1600-1605.mp4", clip.read_bytes(), "video/mp4")},
     )
     assert up.status_code == 201
+    body = {
+        "brief": "ch11_20260825_1600-1605.mp4",
+        "recipe": "subtitle_only",
+        "source_asset_id": up.json()["asset_id"],
+    }
+    first = await api.post("/projects", headers=auth(user_id), json=body)
+    second = await api.post("/projects", headers=auth(user_id), json=body)
+    assert first.status_code == second.status_code == 201
+
+    today = datetime.now().astimezone().strftime("%m%d")
+    listed = {
+        p["id"]: p["title"] for p in (await api.get("/projects", headers=auth(user_id))).json()
+    }
+    names = [listed[first.json()["project_id"]], listed[second.json()["project_id"]]]
+    # The minute is not pinned: it can turn over between the two posts and this check.
+    assert all(re.fullmatch(rf"{today}-\d{{4}}(\(\d+\))?", n) for n in names), names
+    assert names[0] != names[1], "two drafts in one minute get two names"
+    assert first.json()["title"] == names[0], "the plan reports the project's name, not a line"
+
+
+@pytest.mark.anyio
+async def test_a_video_is_renamed_everywhere_at_once(api, user_id, clip, hears):
+    hears("Light is fast.")
+    up = await api.post(
+        "/uploads",
+        headers=auth(user_id),
+        files={"file": ("a.mp4", clip.read_bytes(), "video/mp4")},
+    )
     made = await api.post(
         "/projects",
         headers=auth(user_id),
         json={
-            "brief": "ch11_20260825_1600-1605.mp4",
+            "brief": "a.mp4",
             "recipe": "subtitle_only",
             "source_asset_id": up.json()["asset_id"],
         },
     )
-    assert made.status_code == 201
+    project_id = made.json()["project_id"]
 
-    listed = (await api.get("/projects", headers=auth(user_id))).json()
-    row = next(p for p in listed if p["id"] == made.json()["project_id"])
-    assert ".mp4" not in row["title"], f"still named after the file: {row['title']!r}"
-    assert row["title"].strip()
+    r = await api.patch(
+        f"/projects/{project_id}", headers=auth(user_id), json={"title": "  Ep 3  "}
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["title"] == "Ep 3"
+    plan = (await api.get(f"/projects/{project_id}/plan", headers=auth(user_id))).json()
+    assert plan["title"] == "Ep 3", "the editor header reads the plan"
+
+    blank = await api.patch(f"/projects/{project_id}", headers=auth(user_id), json={"title": " "})
+    assert blank.status_code == 422
 
 
 # ------------------------------------------------- subtitles from a file, and other languages
@@ -1750,7 +1823,7 @@ async def test_a_second_caption_track_shares_the_first_track_s_timings(
     class Shouty:
         name = "fake"
 
-        async def translate(self, lines, *, source, target, keep=()):
+        async def translate(self, lines, *, source, target, keep=(), names=None):
             return [f"[{target}] {line}" for line in lines]
 
     monkeypatch.setattr(translate, "translator", Shouty)
@@ -1796,7 +1869,7 @@ async def test_adding_a_track_twice_does_not_translate_it_twice(api, user_id, cl
     class Counting:
         name = "fake"
 
-        async def translate(self, lines, *, source, target, keep=()):
+        async def translate(self, lines, *, source, target, keep=(), names=None):
             calls["n"] += 1
             return [f"[{target}] {line}" for line in lines]
 
@@ -2110,6 +2183,9 @@ async def test_a_speakable_language_offers_voices_and_says_why_when_one_is_not_u
     usable = [v for v in voices if not v["unavailable"]]
     assert usable, "every voice was marked unusable"
     assert all(not v["mine"] for v in usable), "the creator's own voice cannot be synthesized yet"
+    #: Whether a dub matches the person on screen is the first thing a creator checks.
+    assert all(v["gender"] in ("female", "male") for v in usable), usable
+    assert {v["gender"] for v in usable} == {"female", "male"}, "both kinds are offered"
 
 
 def test_the_browser_routes_dub_past_the_storyboard() -> None:
@@ -2231,3 +2307,608 @@ async def test_a_plan_says_which_lane_it_belongs_to(api, user_id, clip, hears):
     fetched = await api.get(f"/projects/{created.json()['project_id']}/plan", headers=auth(user_id))
     assert fetched.status_code == 200, fetched.text
     assert fetched.json()["recipe"] == "dub", "the editor cannot tell which screen to be"
+
+
+async def _tight_subtitle_project(api, user_id, clip) -> tuple[str, list[dict]]:
+    """Three lines on a 3s video: one that silence can fix, one it cannot, one already fine.
+
+    The second is 34 characters — two seconds of English reading — squeezed between the first
+    line and the third, so widening reaches both neighbours and still comes up short.
+    """
+    srt = (
+        b"1\n00:00:00,000 --> 00:00:00,300\nTwo words.\n\n"
+        b"2\n00:00:01,500 --> 00:00:01,700\nThis line is far too long to read.\n\n"
+        b"3\n00:00:01,800 --> 00:00:02,900\nEnd.\n"
+    )
+    video = await api.post(
+        "/uploads", headers=auth(user_id), files={"file": ("a.mp4", clip.read_bytes(), "video/mp4")}
+    )
+    track = await api.post("/uploads", headers=auth(user_id), files={"file": ("a.srt", srt, "")})
+    made = await api.post(
+        "/projects",
+        headers=auth(user_id),
+        json={
+            "brief": "a",
+            "recipe": "subtitle_only",
+            "source_asset_id": video.json()["asset_id"],
+            "transcript_asset_id": track.json()["asset_id"],
+        },
+    )
+    assert made.status_code == 201, made.text
+    return made.json()["project_id"], made.json()["scenes"]
+
+
+@pytest.mark.anyio
+async def test_fixing_the_pace_on_timing_only_keeps_every_word(api, user_id, clip, monkeypatch):
+    """Timing only widens into silence and never rewrites — not even the line still too fast.
+
+    A creator who picks it has said they would rather keep their wording than have it read
+    comfortably, so the model is not asked at all; a line with no room stays tight.
+    """
+    from lumina.intelligence import translate
+
+    async def no_rewriting(*args, **kwargs):
+        raise AssertionError("timing only must not ask for a rewrite")
+
+    monkeypatch.setattr(translate, "condense", no_rewriting)
+    project_id, before = await _tight_subtitle_project(api, user_id, clip)
+
+    fixed = await api.post(
+        f"/projects/{project_id}/timing", headers=auth(user_id), params={"condense": "false"}
+    )
+    assert fixed.status_code == 200, fixed.text
+    after = fixed.json()["scenes"]
+
+    assert [s["script_line"] for s in after] == [s["script_line"] for s in before]
+    assert [s["caption"] for s in after] == [s["caption"] for s in before], "no words changed"
+    assert after[0]["duration_ms"] >= 700, "the line with silence after it was widened"
+    assert after[1]["duration_ms"] < 2000, "the line with no room is left short, not rewritten"
+
+
+@pytest.mark.anyio
+async def test_fixing_the_pace_rewrites_only_what_widening_could_not_fix(
+    api, user_id, clip, monkeypatch
+):
+    from lumina.intelligence import translate
+
+    asked: list[list[str]] = []
+
+    async def shorter(lines, budgets, *, language):
+        asked.append(list(lines))
+        return ["Too long." for _ in lines]
+
+    monkeypatch.setattr(translate, "condense", shorter)
+    project_id, _ = await _tight_subtitle_project(api, user_id, clip)
+
+    fixed = await api.post(f"/projects/{project_id}/timing", headers=auth(user_id))
+    assert fixed.status_code == 200, fixed.text
+    after = fixed.json()["scenes"]
+
+    assert asked == [["This line is far too long to read."]], "only the line still too fast"
+    assert after[1]["caption"] == "Too long."
+
+
+@pytest.mark.anyio
+async def test_resetting_the_pace_puts_back_the_timings_and_words(api, user_id, clip, monkeypatch):
+    from lumina.intelligence import translate
+
+    async def shorter(lines, budgets, *, language):
+        return ["Too long." for _ in lines]
+
+    monkeypatch.setattr(translate, "condense", shorter)
+    project_id, before = await _tight_subtitle_project(api, user_id, clip)
+    assert not (await api.get(f"/projects/{project_id}/plan", headers=auth(user_id))).json()[
+        "pace_fixed"
+    ], "nothing to put back before a fix"
+
+    fixed = await api.post(f"/projects/{project_id}/timing", headers=auth(user_id))
+    assert fixed.json()["pace_fixed"]
+    #: Twice: the second fix must not make the first one the new "original".
+    await api.post(f"/projects/{project_id}/timing", headers=auth(user_id))
+
+    reset = await api.post(f"/projects/{project_id}/timing/reset", headers=auth(user_id))
+    assert reset.status_code == 200, reset.text
+    after = reset.json()
+    shape = ("source_start_ms", "duration_ms", "caption", "script_line")
+    assert [[s[k] for k in shape] for s in after["scenes"]] == [
+        [s[k] for k in shape] for s in before
+    ]
+    assert not after["pace_fixed"]
+
+    again = await api.post(f"/projects/{project_id}/timing/reset", headers=auth(user_id))
+    assert again.status_code == 409, "nothing left to put back"
+
+
+@pytest.mark.anyio
+async def test_resetting_the_pace_keeps_what_was_changed_by_hand(api, user_id, clip, monkeypatch):
+    """A line retyped after the fix is the creator's decision, not the fix's to take back."""
+    from lumina.intelligence import translate
+
+    async def shorter(lines, budgets, *, language):
+        return ["Too long." for _ in lines]
+
+    monkeypatch.setattr(translate, "condense", shorter)
+    project_id, before = await _tight_subtitle_project(api, user_id, clip)
+    fixed = (await api.post(f"/projects/{project_id}/timing", headers=auth(user_id))).json()
+
+    edited = await api.patch(
+        f"/scenes/{fixed['scenes'][1]['id']}",
+        headers=auth(user_id),
+        json={"caption": "Mine, by hand."},
+    )
+    assert edited.status_code == 200, edited.text
+
+    after = (await api.post(f"/projects/{project_id}/timing/reset", headers=auth(user_id))).json()[
+        "scenes"
+    ]
+    assert after[1]["caption"] == "Mine, by hand."
+    assert after[1]["duration_ms"] == before[1]["duration_ms"], "its timing still goes back"
+    assert after[0]["duration_ms"] == before[0]["duration_ms"]
+
+
+@pytest.mark.anyio
+async def test_the_editor_s_shape_is_kept_with_the_project(api, user_id, clip, hears):
+    """Original when the video is new; after that, whatever was picked last."""
+    hears("Light is fast.")
+    up = await api.post(
+        "/uploads", headers=auth(user_id), files={"file": ("a.mp4", clip.read_bytes(), "video/mp4")}
+    )
+    made = await api.post(
+        "/projects",
+        headers=auth(user_id),
+        json={"brief": "a", "recipe": "subtitle_only", "source_asset_id": up.json()["asset_id"]},
+    )
+    project_id = made.json()["project_id"]
+    assert made.json()["edit_shape"] is None, "nothing picked yet: the editor opens on original"
+
+    picked = await api.put(f"/projects/{project_id}/shape/9:16", headers=auth(user_id))
+    assert picked.status_code == 200, picked.text
+    plan = (await api.get(f"/projects/{project_id}/plan", headers=auth(user_id))).json()
+    assert plan["edit_shape"] == "9:16"
+
+    wrong = await api.put(f"/projects/{project_id}/shape/5:4", headers=auth(user_id))
+    assert wrong.status_code == 400
+
+
+def test_a_download_is_named_after_the_video_in_any_script() -> None:
+    """The title, as written: brackets kept, and a Burmese name whole rather than missing
+    its vowels — in `filename*`, since a header cannot carry it as it is."""
+    from urllib.parse import unquote
+
+    from lumina.api.routers.assets import _disposition
+
+    class Fake:
+        mime = "video/mp4"
+        sha256 = "5baadf1234567890"
+
+    assert _disposition(Fake(), "1016-0056(1) 9x16") == (
+        'attachment; filename="1016-0056(1) 9x16.mp4"'
+    )
+
+    got = _disposition(Fake(), "မြန်မာ 1016")
+    got.encode("latin-1")  # a header that cannot be sent is a 500, not a download
+    plain, utf8 = got.split("; filename*=UTF-8''")
+    assert plain == 'attachment; filename="1016.mp4"'
+    assert unquote(utf8) == "မြန်မာ 1016.mp4"
+
+
+@pytest.mark.anyio
+async def test_a_dub_is_voiced_when_asked_and_knows_when_its_voice_is_out_of_date(
+    api, user_id, clip, hears, monkeypatch
+):
+    """Captions first, then "Generate voice", then the export — which needs that voice, and
+    needs it to say what the subtitles say now."""
+    from lumina.execution import speak
+
+    spoken: list[str] = []
+
+    async def fake_say(text, *, language, voice):
+        spoken.append(text)
+        #: Audio that depends on the words, as speech does. Stored audio is deduplicated by its
+        #: bytes, so a constant here would land on an earlier run's line and its key.
+        said = hashlib.sha256(text.encode()).digest()
+        return said * (speak.RATE // 16)
+
+    monkeypatch.setattr(speak, "say", fake_say)
+
+    #: Lines no earlier run has said: a dub already made is reused, not spoken again — which
+    #: is the cache working, and would hide whether this run spoke anything at all.
+    run = uuid.uuid4().hex[:8]
+    hears(f"Ancient China {run}.", f"The sun is shining {run}.")
+    up = await api.post(
+        "/uploads", headers=auth(user_id), files={"file": ("v.mp4", clip.read_bytes(), "video/mp4")}
+    )
+    made = await api.post(
+        "/projects",
+        headers=auth(user_id),
+        json={
+            "brief": "dub it",
+            "recipe": "dub",
+            "language": "my",
+            "source_asset_id": up.json()["asset_id"],
+        },
+    )
+    assert made.status_code == 201, made.text
+    project_id = made.json()["project_id"]
+    assert made.json()["voice_state"] == "none"
+
+    early = await api.post(f"/projects/{project_id}/voice", headers=auth(user_id))
+    assert early.status_code == 409, "no voice picked, nothing to say it in"
+
+    await api.put(f"/projects/{project_id}/voice/Kore", headers=auth(user_id))
+    refused = await api.post(
+        f"/renders/project/{project_id}", headers=auth(user_id), json={"aspects": ["original"]}
+    )
+    assert refused.status_code == 409, "an export without the voice ships the original audio"
+
+    voiced = await api.post(f"/projects/{project_id}/voice", headers=auth(user_id))
+    assert voiced.status_code == 200, voiced.text
+    plan = voiced.json()
+    assert plan["voice_state"] == "ready"
+    assert len({s["vo_asset_id"] for s in plan["scenes"]}) == 1, "one track for the upload"
+    assert sorted(spoken) == sorted([f"Ancient China {run}.", f"The sun is shining {run}."])
+
+    #: Moved, not reworded: out of date in where its lines sit, with nothing to speak — so
+    #: the editor can put it right by itself, for no quota.
+    first = plan["scenes"][0]
+    retimed = await api.patch(
+        f"/scenes/{first['id']}",
+        headers=auth(user_id),
+        json={"duration_ms": first["duration_ms"] + 300},
+    )
+    assert retimed.status_code == 200, retimed.text
+    plan = (await api.get(f"/projects/{project_id}/plan", headers=auth(user_id))).json()
+    assert (plan["voice_state"], plan["voice_unspoken"]) == ("stale", 0)
+    replaced = await api.post(f"/projects/{project_id}/voice", headers=auth(user_id))
+    assert replaced.json()["voice_state"] == "ready"
+    assert len(spoken) == 2, "moving a line spoke it again"
+
+    edited = await api.patch(
+        f"/scenes/{plan['scenes'][0]['id']}",
+        headers=auth(user_id),
+        json={"caption": f"Old China {run}."},
+    )
+    assert edited.status_code == 200, edited.text
+    plan = (await api.get(f"/projects/{project_id}/plan", headers=auth(user_id))).json()
+    assert plan["voice_state"] == "stale", "the voice still says the old line"
+    assert plan["voice_unspoken"] == 1, "one line reworded, one line to speak"
+    stale = await api.post(
+        f"/renders/project/{project_id}", headers=auth(user_id), json={"aspects": ["original"]}
+    )
+    assert stale.status_code == 409
+
+    again = await api.post(f"/projects/{project_id}/voice", headers=auth(user_id))
+    assert again.json()["voice_state"] == "ready"
+    #: Only the corrected line is spoken again; the other one's speech is reused.
+    assert spoken[2:] == [f"Old China {run}."], spoken[2:]
+
+    #: A faster voice is the same speech placed again: out of date, nothing to speak.
+    spoken_before = len(spoken)
+    faster = await api.put(
+        f"/projects/{project_id}/dub-audio", headers=auth(user_id), json={"speed": 1.25}
+    )
+    assert (faster.json()["voice_state"], faster.json()["voice_unspoken"]) == ("stale", 0)
+    again = await api.post(f"/projects/{project_id}/voice", headers=auth(user_id))
+    assert again.json()["voice_state"] == "ready"
+    assert len(spoken) == spoken_before, "changing the pace spoke lines again"
+
+    #: Louder is the same: placed again, nothing spoken.
+    louder = await api.put(
+        f"/projects/{project_id}/dub-audio",
+        headers=auth(user_id),
+        json={"speed": 1.25, "voice_volume": 1.5},
+    )
+    assert (louder.json()["voice_state"], louder.json()["voice_unspoken"]) == ("stale", 0)
+    again = await api.post(f"/projects/{project_id}/voice", headers=auth(user_id))
+    assert again.json()["voice_state"] == "ready"
+    assert len(spoken) == spoken_before, "changing the voice's volume spoke lines again"
+
+    shipped = await api.post(
+        f"/renders/project/{project_id}", headers=auth(user_id), json={"aspects": ["original"]}
+    )
+    assert shipped.status_code == 200, shipped.text
+
+
+@pytest.mark.anyio
+async def test_how_a_dub_sits_over_the_original_is_kept_with_the_project(api, user_id, clip, hears):
+    hears("Ancient China.")
+    up = await api.post(
+        "/uploads", headers=auth(user_id), files={"file": ("v.mp4", clip.read_bytes(), "video/mp4")}
+    )
+    made = await api.post(
+        "/projects",
+        headers=auth(user_id),
+        json={
+            "brief": "dub it",
+            "recipe": "dub",
+            "language": "my",
+            "source_asset_id": up.json()["asset_id"],
+        },
+    )
+    project_id = made.json()["project_id"]
+    assert made.json()["dub_audio"] == {
+        "original": "under",
+        "fade": True,
+        "volume": 1.0,
+        "speed": 1.0,
+        "voice_volume": 1.0,
+        "music": None,
+    }
+
+    set_ = await api.put(
+        f"/projects/{project_id}/dub-audio",
+        headers=auth(user_id),
+        json={
+            "original": "off",
+            "fade": False,
+            "volume": 1.5,
+            "speed": 1.25,
+            "voice_volume": 0.8,
+        },
+    )
+    assert set_.status_code == 200, set_.text
+    plan = (await api.get(f"/projects/{project_id}/plan", headers=auth(user_id))).json()
+    assert plan["dub_audio"] == {
+        "original": "off",
+        "fade": False,
+        "volume": 1.5,
+        "speed": 1.25,
+        "voice_volume": 0.8,
+        "music": None,
+    }
+
+    #: Music has to be a sound file: the upload this project was made from is a video.
+    not_music = await api.put(
+        f"/projects/{project_id}/dub-audio",
+        headers=auth(user_id),
+        json={"music": {"asset_id": up.json()["asset_id"]}},
+    )
+    assert not_music.status_code == 400, not_music.text
+
+    loud = await api.put(
+        f"/projects/{project_id}/dub-audio", headers=auth(user_id), json={"volume": 3}
+    )
+    assert loud.status_code == 422, "past twice as loud is distortion, not a setting"
+
+    quick = await api.put(
+        f"/projects/{project_id}/dub-audio", headers=auth(user_id), json={"speed": 10}
+    )
+    assert quick.status_code == 200, "any pace up to 10x is taken"
+    too_quick = await api.put(
+        f"/projects/{project_id}/dub-audio", headers=auth(user_id), json={"speed": 11}
+    )
+    assert too_quick.status_code == 422
+
+    wrong = await api.put(
+        f"/projects/{project_id}/dub-audio", headers=auth(user_id), json={"original": "loud"}
+    )
+    assert wrong.status_code == 422
+
+
+@pytest.mark.anyio
+async def test_shift_all_can_be_reset_exactly_even_past_the_start(api, user_id, clip):
+    """Shifting earlier than the video starts stops the first line at 0:00, so taking the shift
+    back by its total would land that line in the wrong place. Reset puts every line back
+    where it was — except one retimed by hand since, which stays where the creator put it."""
+    srt = b"1\n00:00:00,100 --> 00:00:01,000\nFirst.\n\n2\n00:00:01,200 --> 00:00:02,000\nSecond.\n"
+    video = await api.post(
+        "/uploads", headers=auth(user_id), files={"file": ("a.mp4", clip.read_bytes(), "video/mp4")}
+    )
+    track = await api.post("/uploads", headers=auth(user_id), files={"file": ("a.srt", srt, "")})
+    made = await api.post(
+        "/projects",
+        headers=auth(user_id),
+        json={
+            "brief": "a",
+            "recipe": "subtitle_only",
+            "source_asset_id": video.json()["asset_id"],
+            "transcript_asset_id": track.json()["asset_id"],
+        },
+    )
+    project_id, plan_id = made.json()["project_id"], made.json()["id"]
+
+    async def starts() -> tuple[list[int], int]:
+        plan = (await api.get(f"/projects/{project_id}/plan", headers=auth(user_id))).json()
+        return [s["source_start_ms"] for s in plan["scenes"]], plan["shifted_ms"]
+
+    assert await starts() == ([100, 1200], 0)
+    await api.post(f"/scenes/plan/{plan_id}/shift?by_ms=-500", headers=auth(user_id))
+    await api.post(f"/scenes/plan/{plan_id}/shift?by_ms=100", headers=auth(user_id))
+    assert await starts() == ([100, 800], -400), "the first line stopped at 0:00, then moved on"
+
+    reset = await api.post(f"/scenes/plan/{plan_id}/shift/reset", headers=auth(user_id))
+    assert reset.status_code == 200, reset.text
+    assert await starts() == ([100, 1200], 0), "not where they were before the shifts"
+
+    #: Shifted again, then one line moved by hand: reset leaves that one where it was put.
+    await api.post(f"/scenes/plan/{plan_id}/shift?by_ms=500", headers=auth(user_id))
+    second = (await api.get(f"/projects/{project_id}/plan", headers=auth(user_id))).json()
+    await api.patch(
+        f"/scenes/{second['scenes'][1]['id']}",
+        headers=auth(user_id),
+        json={"source_start_ms": 2500},
+    )
+    await api.post(f"/scenes/plan/{plan_id}/shift/reset", headers=auth(user_id))
+    assert await starts() == ([100, 2500], 0)
+
+
+@pytest.mark.anyio
+async def test_subtitles_download_timed_to_the_edited_video(api, user_id, clip):
+    """The file goes next to the exported video, so it is timed to the *finished* video: a
+    line straddling a cut keeps the half that remains, moved to where it now plays."""
+    srt = b"1\n00:00:00,100 --> 00:00:01,000\nFirst.\n\n2\n00:00:01,200 --> 00:00:02,000\nSecond.\n"
+    video = await api.post(
+        "/uploads", headers=auth(user_id), files={"file": ("a.mp4", clip.read_bytes(), "video/mp4")}
+    )
+    track = await api.post("/uploads", headers=auth(user_id), files={"file": ("a.srt", srt, "")})
+    made = await api.post(
+        "/projects",
+        headers=auth(user_id),
+        json={
+            "title": "My video",
+            "brief": "a",
+            "recipe": "subtitle_only",
+            "source_asset_id": video.json()["asset_id"],
+            "transcript_asset_id": track.json()["asset_id"],
+        },
+    )
+    project_id = made.json()["project_id"]
+    asset_id = video.json()["asset_id"]
+    #: Keep 0 to 1.1s and 1.5 to 3s: the second line loses its first 0.3s and moves 0.4s earlier.
+    edited = await api.put(
+        f"/projects/{project_id}/sequence",
+        headers=auth(user_id),
+        json={
+            "clips": [
+                {"id": "a", "asset_id": asset_id, "in_ms": 0, "out_ms": 1100},
+                {"id": "b", "asset_id": asset_id, "in_ms": 1500, "out_ms": 3000},
+            ]
+        },
+    )
+    assert edited.status_code == 200, edited.text
+
+    got = await api.get(f"/projects/{project_id}/subtitles?format=srt", headers=auth(user_id))
+    assert got.status_code == 200, got.text
+    assert got.text == (
+        "1\n00:00:00,100 --> 00:00:01,000\nFirst.\n\n2\n00:00:01,100 --> 00:00:01,600\nSecond.\n"
+    )
+    assert 'filename="My video en.srt"' in got.headers["content-disposition"]
+
+    vtt = await api.get(f"/projects/{project_id}/subtitles?format=vtt", headers=auth(user_id))
+    assert vtt.text.startswith("WEBVTT\n\n00:00:00.100 --> 00:00:01.000\nFirst.\n")
+    txt = await api.get(f"/projects/{project_id}/subtitles?format=txt", headers=auth(user_id))
+    assert txt.text == "First.\nSecond.\n"
+
+    wrong = await api.get(f"/projects/{project_id}/subtitles?language=xx", headers=auth(user_id))
+    assert wrong.status_code == 400
+
+
+async def _subtitled(api, user_id, clip) -> str:
+    """A one-line English subtitle project, for the tracks tests below."""
+    srt = b"1\n00:00:00,100 --> 00:00:00,900\nOnly line.\n"
+    video = await api.post(
+        "/uploads", headers=auth(user_id), files={"file": ("a.mp4", clip.read_bytes(), "video/mp4")}
+    )
+    track = await api.post("/uploads", headers=auth(user_id), files={"file": ("a.srt", srt, "")})
+    made = await api.post(
+        "/projects",
+        headers=auth(user_id),
+        json={
+            "brief": "a",
+            "recipe": "subtitle_only",
+            "source_asset_id": video.json()["asset_id"],
+            "transcript_asset_id": track.json()["asset_id"],
+        },
+    )
+    return made.json()["project_id"]
+
+
+def _fake_translator(monkeypatch) -> dict[str, int]:
+    from lumina.intelligence import translate
+
+    calls = {"n": 0}
+
+    class Fake:
+        name = "fake"
+
+        async def translate(self, lines, *, source, target, keep=(), names=None):
+            calls["n"] += 1
+            return [f"[{target}] {line}" for line in lines]
+
+    monkeypatch.setattr(translate, "translator", Fake)
+    return calls
+
+
+@pytest.mark.anyio
+async def test_setting_the_tracks_translates_new_ones_and_keeps_their_order(
+    api, user_id, clip, monkeypatch
+):
+    """The whole list in one request: what used to be a remove and an add that raced, and
+    left three languages on a video whose subtitle language was switched twice."""
+    calls = _fake_translator(monkeypatch)
+    project_id = await _subtitled(api, user_id, clip)
+
+    put = await api.put(
+        f"/projects/{project_id}/tracks", headers=auth(user_id), json={"languages": ["en", "th"]}
+    )
+    assert put.status_code == 200, put.text
+    assert calls["n"] == 1, "only the new language is translated"
+    assert put.json()["caption_languages"] == ["en", "th"]
+    assert put.json()["scenes"][0]["translations"]["th"] == "[th] Only line."
+
+    # Reordered: Thai becomes the main caption, and nothing is translated again.
+    put = await api.put(
+        f"/projects/{project_id}/tracks", headers=auth(user_id), json={"languages": ["th", "en"]}
+    )
+    assert put.status_code == 200, put.text
+    assert put.json()["caption_languages"] == ["th", "en"]
+    assert calls["n"] == 1
+
+
+@pytest.mark.anyio
+async def test_the_main_subtitle_language_cannot_be_removed(api, user_id, clip, monkeypatch):
+    """Only moved: put another language first, and then the old main is an ordinary track."""
+    _fake_translator(monkeypatch)
+    project_id = await _subtitled(api, user_id, clip)
+    await api.put(
+        f"/projects/{project_id}/tracks", headers=auth(user_id), json={"languages": ["en", "th"]}
+    )
+
+    dropped = await api.put(
+        f"/projects/{project_id}/tracks", headers=auth(user_id), json={"languages": ["th"]}
+    )
+    assert dropped.status_code == 400
+    assert "main subtitle language" in dropped.json()["detail"]
+
+    await api.put(
+        f"/projects/{project_id}/tracks", headers=auth(user_id), json={"languages": ["th", "en"]}
+    )
+    moved = await api.put(
+        f"/projects/{project_id}/tracks", headers=auth(user_id), json={"languages": ["th"]}
+    )
+    assert moved.status_code == 200, moved.text
+    assert moved.json()["caption_languages"] == ["th"]
+
+
+@pytest.mark.anyio
+async def test_no_more_than_three_languages_are_burnt_on(api, user_id, clip, monkeypatch):
+    _fake_translator(monkeypatch)
+    project_id = await _subtitled(api, user_id, clip)
+    put = await api.put(
+        f"/projects/{project_id}/tracks",
+        headers=auth(user_id),
+        json={"languages": ["en", "th", "my", "ja"]},
+    )
+    assert put.status_code == 422
+
+
+@pytest.mark.anyio
+async def test_the_preview_draws_the_track_order_it_is_given(api, user_id, clip, monkeypatch):
+    """A reorder shows the moment it is made: the editor sends the order it is showing, so a
+    layout fetched before the reorder is saved still draws the new stack, not the old one."""
+    _fake_translator(monkeypatch)
+    project_id = await _subtitled(api, user_id, clip)
+    await api.put(
+        f"/projects/{project_id}/tracks", headers=auth(user_id), json={"languages": ["en", "th"]}
+    )
+
+    saved = await api.get(f"/projects/{project_id}/caption-layout", headers=auth(user_id))
+    (line,) = saved.json()["lines"].values()
+    assert [a["code"] for a in line["also"]] == ["th"], "the saved order: English main"
+
+    given = await api.get(
+        f"/projects/{project_id}/caption-layout",
+        headers=auth(user_id),
+        params={"tracks": "th,en"},
+    )
+    assert given.status_code == 200, given.text
+    (line,) = given.json()["lines"].values()
+    assert [a["code"] for a in line["also"]] == ["en"], "Thai main, English under it"
+    assert "[th]" in "".join(line["units"])
+
+    bad = await api.get(
+        f"/projects/{project_id}/caption-layout",
+        headers=auth(user_id),
+        params={"tracks": "en;x"},
+    )
+    assert bad.status_code == 422

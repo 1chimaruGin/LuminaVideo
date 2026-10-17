@@ -21,10 +21,12 @@ from fastapi import APIRouter, HTTPException, status
 from sqlalchemy import select
 
 from lumina.api.deps import Session
-from lumina.api.schemas import NewRender, RenderOut
+from lumina.api.schemas import DubAudio, NewRender, RenderOut
 from lumina.db.models import Asset, Channel, Project, Render, Scene
 from lumina.domain import sequence as edit
 from lumina.domain.jobs import Stage
+from lumina.domain.plan import VOICE_EDITABLE, Recipe
+from lumina.execution import dubtrack
 from lumina.execution.compose import ffmpeg
 from lumina.queue import Queue
 
@@ -41,6 +43,15 @@ def _look_of(channel: Channel | None) -> dict[str, Any]:
         "scale": round(float(identity.get("caption_scale") or 1.0), 2),
         "karaoke": identity.get("caption_karaoke") is not False,
         "typeface": str(identity.get("caption_typeface") or "sans"),
+        "color": identity.get("caption_color") or None,
+        "bold": identity.get("caption_bold") is True,
+        "italic": identity.get("caption_italic") is True,
+        "background": identity.get("caption_background"),
+        "background_opacity": identity.get("caption_background_opacity"),
+        "shadow": identity.get("caption_shadow"),
+        "shadow_blur": identity.get("caption_shadow_blur"),
+        "stroke": identity.get("caption_stroke") or None,
+        "stroke_width": identity.get("caption_stroke_width") or None,
     }
 
 
@@ -76,12 +87,32 @@ async def fingerprint(session: Any, project: Project, aspect: str, look: dict[st
         ],
         "languages": [project.language, project.source_language, *project.caption_languages],
         "voice": project.voice_id,
+        #: Normalised, like the framing: never set and set to the defaults are one video.
+        "dub_audio": DubAudio.of(project.dub_audio).model_dump(mode="json"),
         "look": {
             "style": str(look.get("style") or "pop"),
             "bottom": round(float(look.get("bottom") or 0.16), 3),
             "scale": round(float(look.get("scale") or 1.0), 2),
             "karaoke": bool(look.get("karaoke", True)),
             "typeface": str(look.get("typeface") or "sans"),
+            "color": str(look.get("color") or "") or None,
+            "bold": bool(look.get("bold", False)),
+            #: Only when on, so earlier renders keep their fingerprint — see "stroke".
+            **({"italic": True} if look.get("italic") else {}),
+            #: Only when set, so adding the field did not make every earlier render's
+            #: fingerprint differ and show it as made before an edit.
+            **({"stroke": str(look["stroke"])} if look.get("stroke") else {}),
+            **(
+                {"stroke_width": round(float(look["stroke_width"]), 3)}
+                if look.get("stroke_width")
+                else {}
+            ),
+            #: The same rule: background and shadow count only once they are set.
+            **{
+                k: look[k]
+                for k in ("background", "background_opacity", "shadow", "shadow_blur")
+                if look.get(k) is not None
+            },
         },
         "mark": [
             identity.get("watermark") or "lumina",
@@ -149,7 +180,7 @@ async def start_render(project_id: uuid.UUID, body: NewRender, session: Session)
     if project is None or project.current_plan_id is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "no plan yet")
 
-    unknown = [a for a in body.aspects if a not in ffmpeg.ASPECTS]
+    unknown = [a for a in body.aspects if a not in ffmpeg.SHAPES]
     if unknown:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, f"unknown aspect(s): {', '.join(unknown)}")
 
@@ -176,6 +207,19 @@ async def start_render(project_id: uuid.UUID, body: NewRender, session: Session)
             f"scene(s) {', '.join(str(i + 1) for i in sorted(missing))} have nothing to show yet",
         )
 
+    #: A dub ships the voice the creator generated and played — so there has to be one, and it
+    #: has to say what the subtitles say now. Without this the render quietly used the
+    #: original audio, or a voice speaking lines that had since been corrected.
+    if Recipe(project.recipe) in VOICE_EDITABLE:
+        voiced = await dubtrack.state(session, project, scenes)
+        if voiced != "ready":
+            raise HTTPException(
+                status.HTTP_409_CONFLICT,
+                "generate the voice first"
+                if voiced == "none"
+                else "the subtitles changed since the voice was made — generate it again",
+            )
+
     plan_id = project.current_plan_id
     queue = Queue(session)
     out: list[Render] = []
@@ -186,6 +230,15 @@ async def start_render(project_id: uuid.UUID, body: NewRender, session: Session)
         "scale": body.caption_scale,
         "karaoke": body.caption_karaoke,
         "typeface": body.caption_typeface,
+        "color": body.caption_color,
+        "bold": body.caption_bold,
+        "italic": body.caption_italic,
+        "background": body.caption_background,
+        "background_opacity": body.caption_background_opacity,
+        "shadow": body.caption_shadow,
+        "shadow_blur": body.caption_shadow_blur,
+        "stroke": body.caption_stroke,
+        "stroke_width": body.caption_stroke_width,
     }
     for aspect in body.aspects:
         render = Render(
@@ -211,6 +264,15 @@ async def start_render(project_id: uuid.UUID, body: NewRender, session: Session)
                 "caption_scale": body.caption_scale,
                 "caption_karaoke": body.caption_karaoke,
                 "caption_typeface": body.caption_typeface,
+                "caption_color": body.caption_color,
+                "caption_bold": body.caption_bold,
+                "caption_italic": body.caption_italic,
+                "caption_background": body.caption_background,
+                "caption_background_opacity": body.caption_background_opacity,
+                "caption_shadow": body.caption_shadow,
+                "caption_shadow_blur": body.caption_shadow_blur,
+                "caption_stroke": body.caption_stroke,
+                "caption_stroke_width": body.caption_stroke_width,
                 "render_id": str(render.id),
                 #: This shape's framing as it stands now. Snapshotted into the job rather than
                 #: read at compose time, so the render is the one that was asked for.
@@ -221,6 +283,8 @@ async def start_render(project_id: uuid.UUID, body: NewRender, session: Session)
                 "blurs": project.blurs or {},
                 #: The edit, as it is now — the same reason as the framing.
                 "sequence": project.sequence or {},
+                #: How the dub sits over the original sound, as it is now.
+                "dub_audio": DubAudio.of(project.dub_audio).model_dump(mode="json"),
             },
             project=project.id,
         )

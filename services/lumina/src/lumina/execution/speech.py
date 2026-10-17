@@ -16,6 +16,7 @@ skipped everywhere torch is not installed.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import Path
 
 import numpy as np
 
@@ -40,11 +41,12 @@ class Stretch:
     end_ms: int
 
 
-def find_speech(wave: np.ndarray) -> list[Stretch]:
-    """Stretches of speech in a mono 16 kHz signal, by short-window energy.
+def speaking(wave: np.ndarray) -> np.ndarray:
+    """Whether someone is speaking, one answer per 20 ms window — empty if nobody ever is.
 
-    Deliberately not a neural VAD: this runs beside a 2.3B model, so the marginal accuracy of
-    one would be lost in the noise while its weights and dependency would not be.
+    The frame-level answer `find_speech` groups into stretches, exposed on its own because a
+    caption edge wants it at that resolution: an engine that rounds its word times to a tenth
+    of a second is corrected by looking at which windows around the edge are speech.
 
     The threshold is relative to the file's own loudness, so a quiet recording works without
     a hand-set level — but relative *alone* is not enough. On a file with no speech in it both
@@ -57,20 +59,37 @@ def find_speech(wave: np.ndarray) -> list[Stretch]:
     spread threw away exactly the continuous delivery that most needs captioning.
     """
     window = int(SAMPLE_RATE * WINDOW_MS / 1000)
-    usable = (len(wave) // window) * window
-    if usable == 0:
-        return []
+    count = len(wave) // window
+    if count == 0:
+        return np.zeros(0, dtype=bool)
 
-    frames = wave[:usable].reshape(-1, window)
-    energy = np.sqrt(np.mean(np.square(frames.astype(np.float64)), axis=1))
+    #: In blocks, so an hour of audio is never widened to float64 all at once.
+    scale = 32768.0 if wave.dtype == np.int16 else 1.0
+    energy = np.empty(count, dtype=np.float64)
+    block = 30_000  # windows: ten minutes
+    for a in range(0, count, block):
+        b = min(count, a + block)
+        frames = wave[a * window : b * window].reshape(-1, window).astype(np.float64) / scale
+        energy[a:b] = np.sqrt(np.mean(np.square(frames), axis=1))
 
     quiet = float(np.quantile(energy, 0.10))
     loud = float(np.quantile(energy, 0.95))
     if loud < FLOOR:
-        return []
-
+        return np.zeros(count, dtype=bool)
     threshold = quiet + (loud - quiet) * 0.12
-    speaking = energy > threshold
+    return energy > threshold
+
+
+def find_speech(wave: np.ndarray) -> list[Stretch]:
+    """Stretches of speech in a mono 16 kHz signal, by short-window energy.
+
+    Deliberately not a neural VAD: this runs beside a 2.3B model, so the marginal accuracy of
+    one would be lost in the noise while its weights and dependency would not be. Which
+    windows count as speech is `speaking`'s answer.
+    """
+    frames = speaking(wave)
+    if not frames.any():
+        return []
     gap = SILENCE_MS // WINDOW_MS
 
     out: list[Stretch] = []
@@ -81,7 +100,7 @@ def find_speech(wave: np.ndarray) -> list[Stretch]:
         if (b - a) * WINDOW_MS >= MIN_MS:
             out.append(Stretch(a * WINDOW_MS, b * WINDOW_MS))
 
-    for i, live in enumerate(speaking):
+    for i, live in enumerate(frames):
         if live:
             if start is None:
                 start = i
@@ -93,7 +112,7 @@ def find_speech(wave: np.ndarray) -> list[Stretch]:
                 start, silent = None, 0
 
     if start is not None:
-        keep(start, len(speaking))
+        keep(start, len(frames))
     return out
 
 
@@ -134,3 +153,26 @@ def split_points(wave: np.ndarray, *, max_ms: int) -> list[int]:
                 cuts.append(lo + int(np.argmin(loudness)) * window)
         at = cuts[-1] + step
     return cuts
+
+
+def read_wav(path: Path) -> np.ndarray | None:
+    """A mono 16-bit wav as int16 samples, or None if it is not one this can read.
+
+    int16 rather than float: an hour of speech is 115 MB this way and twice that as float32,
+    and `speaking` scales per block anyway. None rather than an error, because every caller
+    has a sensible thing to do without the audio — keep the engine's own timings.
+    """
+    import wave as wavefile
+
+    try:
+        with wavefile.open(str(path), "rb") as handle:
+            if handle.getsampwidth() != 2 or handle.getframerate() != SAMPLE_RATE:
+                return None
+            channels = handle.getnchannels()
+            raw = handle.readframes(handle.getnframes())
+    except (wavefile.Error, EOFError, OSError):
+        return None
+    samples = np.frombuffer(raw, dtype=np.int16)
+    if channels > 1:
+        samples = samples.reshape(-1, channels).mean(axis=1).astype(np.int16)
+    return samples

@@ -15,12 +15,15 @@ worse than re-synthesizing, because the video ships saying something the caption
 from __future__ import annotations
 
 import hashlib
+import uuid
+from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
 
 import structlog
-from sqlalchemy import select
+from sqlalchemy import or_, select
+from sqlalchemy.dialects.postgresql import array
 
-from lumina.db.models import Asset
+from lumina.db.models import Asset, Project, Scene
 from lumina.domain.assets import AssetKind
 from lumina.execution import speak
 
@@ -30,7 +33,14 @@ if TYPE_CHECKING:
 log = structlog.get_logger(__name__)
 
 
-def fingerprint(cues: list[speak.Cue], *, voice: str, language: str) -> str:
+def fingerprint(
+    cues: list[speak.Cue],
+    *,
+    voice: str,
+    language: str,
+    speed: float = 1.0,
+    volume: float = 1.0,
+) -> str:
     """What makes this dub this dub.
 
     The words, where each one sits, how long it has, the voice saying it and the language it
@@ -42,6 +52,12 @@ def fingerprint(cues: list[speak.Cue], *, voice: str, language: str) -> str:
     #: a character will not appear in them is how that assumption gets violated.
     digest = hashlib.sha256()
     digest.update(f"{len(voice)}:{voice}{len(language)}:{language}".encode())
+    #: Only when it is not the natural pace, so every track made before speed existed keeps
+    #: the fingerprint it was stored under.
+    if speed != 1.0:
+        digest.update(f"speed:{speed:.2f}".encode())
+    if volume != 1.0:
+        digest.update(f"volume:{volume:.2f}".encode())
     for cue in cues:
         digest.update(f"{cue.start_ms}:{cue.duration_ms}:{len(cue.text)}:{cue.text}".encode())
     return digest.hexdigest()
@@ -52,7 +68,7 @@ async def find(session: AsyncSession, key: str) -> Asset | None:
     found: Asset | None = await session.scalar(
         select(Asset).where(
             Asset.kind == AssetKind.AUDIO.value,
-            Asset.provenance["dub"].astext == key,
+            _matching("dub", [key]),
         )
     )
     return found
@@ -66,6 +82,8 @@ async def build(
     voice: str,
     language: str,
     total_ms: int,
+    speed: float = 1.0,
+    volume: float = 1.0,
 ) -> tuple[Asset, bool]:
     """The dub for these lines, synthesized only if it has not been already.
 
@@ -73,14 +91,23 @@ async def build(
     spends quota and takes minutes, and a screen that cannot tell the difference will show a
     progress message for work that finished instantly.
     """
-    key = fingerprint(cues, voice=voice, language=language)
+    key = fingerprint(cues, voice=voice, language=language, speed=speed, volume=volume)
 
     found = await find(session, key)
     if found is not None:
         log.info("dubtrack.reused", voice=voice, language=language, lines=len(cues))
         return found, False
 
-    audio = await speak.dub(cues, language=language, voice=voice, total_ms=total_ms)
+    clips, spoken = await _lines(session, assets, cues, voice=voice, language=language)
+    audio = await speak.place(
+        cues,
+        clips,
+        total_ms=total_ms,
+        language=language,
+        voice=voice,
+        speed=speed,
+        volume=volume,
+    )
     asset = await assets.put_bytes(
         audio, kind=AssetKind.AUDIO, mime="audio/wav", duration_ms=total_ms
     )
@@ -89,8 +116,339 @@ async def build(
     #: reassigning the key would make *that* one miss forever. Two different line sets
     #: producing byte-identical speech is not a real scenario, and the cost of the collision
     #: is one re-synthesis rather than a wrong answer.
-    if not (asset.provenance or {}).get("dub"):
-        asset.provenance = {**(asset.provenance or {}), "dub": key}
+    _claim(asset, "dub", key)
     await session.flush()
-    log.info("dubtrack.built", voice=voice, language=language, lines=len(cues))
+    log.info("dubtrack.built", voice=voice, language=language, lines=len(cues), spoken=spoken)
     return asset, True
+
+
+def line_key(text: str, *, voice: str, language: str) -> str:
+    """What one spoken line is: its words, the voice and the language — not where it sits.
+
+    Timing is left out on purpose. Moving or retiming a subtitle changes where its speech is
+    placed, never what is said, so it must not cost the line being spoken again.
+    """
+    digest = hashlib.sha256()
+    digest.update(f"line|{len(voice)}:{voice}{len(language)}:{language}{len(text)}:{text}".encode())
+    return digest.hexdigest()
+
+
+#: The bytes `speak.wav` puts in front of the samples. Cached lines are stored as WAV so they
+#: can be listened to; the track is assembled from the samples underneath.
+_WAV_HEADER = 44
+
+
+async def _lines(
+    session: AsyncSession, assets: Any, cues: list[speak.Cue], *, voice: str, language: str
+) -> tuple[list[bytes], int]:
+    """Every cue's speech as raw PCM, speaking only the lines not already spoken.
+
+    The whole-track fingerprint misses on any edit, and this is what keeps that miss cheap:
+    each line's speech is stored under its own key, so correcting one subtitle out of
+    thirty-six speaks one line, not thirty-six — one request against a per-minute quota,
+    instead of minutes of waiting to re-say thirty-five lines that did not change.
+    Returns the clips in cue order, and how many lines had to be spoken.
+    """
+    keys = [line_key(c.text, voice=voice, language=language) for c in cues]
+    wanted_keys = set(keys)
+    stored: dict[str, Asset] = {}
+    for found in await session.scalars(
+        select(Asset).where(
+            Asset.kind == AssetKind.AUDIO.value, _matching("dub_line", list(wanted_keys))
+        )
+    ):
+        for key in _keys(found, "dub_line") & wanted_keys:
+            stored[key] = found
+    pcm: dict[str, bytes] = {}
+    for key, asset in stored.items():
+        #: A cache, not a dependency: a line whose stored speech cannot be read is spoken
+        #: again rather than failing the dub.
+        try:
+            pcm[key] = (await assets.read(asset.id))[_WAV_HEADER:]
+        except (OSError, LookupError):
+            log.warning("dubtrack.line_unreadable", asset=str(asset.id))
+
+    #: Each missing line once, however many times it is said.
+    wanted: dict[str, str] = {}
+    for key, cue in zip(keys, cues, strict=True):
+        if key not in pcm:
+            wanted.setdefault(key, cue.text)
+    if wanted:
+        spoken = await speak.lines(list(wanted.values()), language=language, voice=voice)
+        for key, clip in zip(wanted, spoken, strict=True):
+            asset = await assets.put_bytes(
+                speak.wav(clip),
+                kind=AssetKind.AUDIO,
+                mime="audio/wav",
+                duration_ms=len(clip) // speak.WIDTH * 1000 // speak.RATE,
+            )
+            _claim(asset, "dub_line", key)
+            pcm[key] = clip
+        await session.flush()
+    log.info("dubtrack.lines", lines=len(cues), reused=len(cues) - len(wanted), spoken=len(wanted))
+    return [pcm[k] for k in keys], len(wanted)
+
+
+def uploads_of(project: Project, scenes: Sequence[Scene]) -> dict[uuid.UUID | None, list[Scene]]:
+    """The lines of each upload, in order. A joined video has one dub per upload, each in that
+    upload's own time — the render cuts every clip's slice from its own upload's track."""
+    out: dict[uuid.UUID | None, list[Scene]] = {}
+    for scene in sorted(scenes, key=lambda s: s.index):
+        out.setdefault(scene.source_asset_id or project.source_asset_id, []).append(scene)
+    return out
+
+
+async def lines_of(
+    session: AsyncSession, project: Project, scenes: Sequence[Scene], upload: uuid.UUID | None
+) -> tuple[list[speak.Cue], int]:
+    """What one upload's dub says and where, and how long its track runs.
+
+    Spoken in the project's language — what it is dubbed *into* — which is not always the
+    language burnt on: a Burmese dub can carry English subtitles for viewers watching muted.
+
+    Where each line goes, and the two kinds of lane disagree. A lane that keeps the creator's
+    footage has a timestamp per scene — the moment it was said — and the speech belongs there.
+    A lane that writes its own video has none; its scenes are laid end to end, so a line starts
+    where the one before it ended. `source_start_ms or 0` was right for the first and silently
+    wrong for the second: a narration preview came back as a dozen sentences stacked into the
+    first few seconds.
+    """
+    from lumina.execution.stages import line_for  # stages imports this module
+
+    heard = project.source_language or project.language
+    cues: list[speak.Cue] = []
+    at = 0
+    for scene in sorted(scenes, key=lambda s: s.index):
+        start = scene.source_start_ms if scene.source_start_ms is not None else at
+        cues.append(
+            speak.Cue(
+                text=line_for(scene, project.language, heard),
+                start_ms=start,
+                duration_ms=scene.duration_ms,
+            )
+        )
+        at = start + scene.duration_ms
+
+    #: As long as the video, not as long as the last line: audio shorter than the picture is a
+    #: preview that stops before the video does.
+    total = max((c.start_ms + c.duration_ms for c in cues), default=0)
+    footage_id = upload or project.source_asset_id
+    if footage_id is not None:
+        footage = await session.get(Asset, footage_id)
+        if footage is not None and footage.duration_ms:
+            total = max(total, footage.duration_ms)
+    return cues, total
+
+
+async def state(session: AsyncSession, project: Project, scenes: Sequence[Scene]) -> str:
+    """Whether the voice on these lines says what they say now: `none`, `stale` or `ready`.
+
+    `stale` is the one that matters. A line retyped, a cue moved, a different voice picked —
+    and the voice generated before still plays, saying the old words at the old times. It is
+    read off the fingerprint each track was stored under, so it is exactly "would generating
+    again make something different", with no flag of its own to drift.
+    """
+    if not any(s.vo_asset_id for s in scenes):
+        return "none"
+    if not project.voice_id:
+        return "stale"
+    if _narrated(project):
+        tracks = {s.vo_asset_id for s in scenes}
+        if len(tracks) != 1 or None in tracks:
+            return "stale"
+        track = await session.get(Asset, next(iter(tracks)))
+        want = narration_key(
+            [s.script_line for s in sorted(scenes, key=lambda s: s.index)],
+            voice=project.voice_id,
+            language=narration_language(project),
+            speed=speed_of(project),
+            volume=volume_of(project),
+        )
+        return "ready" if track is not None and want in _keys(track, "narration") else "stale"
+    for upload, group in uploads_of(project, scenes).items():
+        tracks = {s.vo_asset_id for s in group}
+        if len(tracks) != 1 or None in tracks:
+            return "stale"
+        track = await session.get(Asset, next(iter(tracks)))
+        cues, _ = await lines_of(session, project, group, upload)
+        want = fingerprint(
+            cues,
+            voice=project.voice_id,
+            language=project.language,
+            speed=speed_of(project),
+            volume=volume_of(project),
+        )
+        if track is None or want not in _keys(track, "dub"):
+            return "stale"
+    return "ready"
+
+
+async def unspoken(session: AsyncSession, project: Project, scenes: Sequence[Scene]) -> int:
+    """How many lines generating the voice now would have to speak — the ones whose words,
+    voice or language have no speech stored yet.
+
+    Zero means the voice is out of date only in *where* its lines sit: a subtitle moved or
+    retimed. Then generating again is placement alone, costs no quota, and the editor does it
+    without being asked, so the voice follows the subtitles as they are dragged.
+    """
+    if not project.voice_id:
+        return 0
+    keys: set[str] = set()
+    if _narrated(project):
+        language = narration_language(project)
+        keys = {line_key(s.script_line, voice=project.voice_id, language=language) for s in scenes}
+    for upload, group in ({} if _narrated(project) else uploads_of(project, scenes)).items():
+        cues, _ = await lines_of(session, project, group, upload)
+        keys.update(
+            line_key(c.text, voice=project.voice_id, language=project.language) for c in cues
+        )
+    if not keys:
+        return 0
+    have: set[str] = set()
+    for found in await session.scalars(
+        select(Asset).where(Asset.kind == AssetKind.AUDIO.value, _matching("dub_line", list(keys)))
+    ):
+        have |= _keys(found, "dub_line")
+    return len(keys - have)
+
+
+#: Fingerprints an audio file is known by besides its first: kept to the most recent few, since
+#: an alias only saves re-placing a track, and the list should not grow with every retime.
+_ALIASES = 64
+
+
+def _keys(asset: Asset, field: str) -> set[str]:
+    """Every fingerprint this stored audio answers to under `field`."""
+    p = asset.provenance or {}
+    out = set(p.get(f"{field}_aliases") or [])
+    if p.get(field):
+        out.add(str(p[field]))
+    return out
+
+
+def _claim(asset: Asset, field: str, key: str) -> None:
+    """Record that this audio is what `key` sounds like.
+
+    Stored audio is deduplicated by its bytes, so a second fingerprint can arrive at a file
+    the first already labelled — a cue made longer without moving its speech is a different
+    fingerprint and the very same track. The first label was never overwritten (another
+    lookup depends on it), and so the second was never written at all: the voice read as out
+    of date for ever, however often it was generated again. Identical bytes are the same
+    audio, so both labels are true; the second is kept as an alias.
+    """
+    p = dict(asset.provenance or {})
+    if not p.get(field):
+        p[field] = key
+    elif p[field] != key:
+        aliases = [k for k in (p.get(f"{field}_aliases") or []) if k != key]
+        p[f"{field}_aliases"] = [*aliases, key][-_ALIASES:]
+    else:
+        return
+    asset.provenance = p
+
+
+def _matching(field: str, keys: list[str]) -> Any:
+    """Stored audio known by any of these fingerprints, under its label or an alias."""
+    return or_(
+        Asset.provenance[field].astext.in_(keys),
+        Asset.provenance[f"{field}_aliases"].has_any(array(keys)),
+    )
+
+
+def volume_of(project: Project) -> float:
+    """The voice's loudness for this project (`api.schemas.DubAudio.voice_volume`), 1 unset."""
+    try:
+        volume = float((project.dub_audio or {}).get("voice_volume", 1.0))
+    except (TypeError, ValueError):
+        return 1.0
+    return min(2.0, max(0.0, volume))
+
+
+def speed_of(project: Project) -> float:
+    """The voice's pace for this project (`api.schemas.DubAudio.speed`), 1 when unset."""
+    try:
+        speed = float((project.dub_audio or {}).get("speed", 1.0))
+    except (TypeError, ValueError):
+        return 1.0
+    return min(10.0, max(0.1, speed))
+
+
+#: The breath after each narrated line, counted as part of it so the cues stay contiguous —
+#: as `speak.narrate` has always done.
+NARRATION_GAP_MS = 220
+
+
+def narration_language(project: Project) -> str:
+    """What a narration is spoken in: the project's language, which its script is written in.
+
+    Not the first caption language, which it used to be. That is what is *burnt on*, chosen
+    as "Subtitled in" — so picking English subtitles for a Burmese narration re-voiced it in
+    English, reading a Burmese script, from a voice list fetched for Burmese. What is heard
+    and what is read are separate choices, as they are for a dub.
+    """
+    return project.language
+
+
+def narration_key(
+    texts: list[str], *, voice: str, language: str, speed: float, volume: float
+) -> str:
+    """What makes a narration this narration: the lines in order, the voice, language, pace and
+    level. Not the timings — a narration *makes* the timings."""
+    digest = hashlib.sha256()
+    digest.update(f"narration|{len(voice)}:{voice}{len(language)}:{language}".encode())
+    digest.update(f"speed:{speed:.2f}volume:{volume:.2f}".encode())
+    for text in texts:
+        digest.update(f"{len(text)}:{text}".encode())
+    return digest.hexdigest()
+
+
+async def narration(
+    session: AsyncSession, assets: Any, project: Project, scenes: Sequence[Scene]
+) -> tuple[Asset, list[int]]:
+    """A narrated video's voice: its lines one after another, and how long each took.
+
+    The lane where the voice is the clock — each line is as long as it takes to say, and that
+    becomes its cue. Built from the per-line cache, so a reworded line is the only one spoken
+    again; the pace and level are applied to the speech already made, so changing either
+    speaks nothing and simply re-times the video. Returns the track and every line's span.
+    """
+    ordered = sorted(scenes, key=lambda s: s.index)
+    texts = [s.script_line for s in ordered]
+    language = narration_language(project)
+    voice = project.voice_id or ""
+    speed, volume = speed_of(project), volume_of(project)
+    key = narration_key(texts, voice=voice, language=language, speed=speed, volume=volume)
+
+    found = await session.scalar(
+        select(Asset).where(Asset.kind == AssetKind.AUDIO.value, _matching("narration", [key]))
+    )
+    if found is not None and (found.provenance or {}).get("spans"):
+        return found, [int(x) for x in found.provenance["spans"]]
+
+    clips, _ = await _lines(
+        session, assets, [speak.Cue(t, 0, 0) for t in texts], voice=voice, language=language
+    )
+    if speed != 1.0:
+        clips = [await speak._atempo(c, speed) for c in clips]
+    breath = b"\x00\x00" * (NARRATION_GAP_MS * speak.RATE // 1000)
+    track = bytearray()
+    spans: list[int] = []
+    for clip in clips:
+        track += clip + breath
+        spans.append(len(clip) // speak.WIDTH * 1000 // speak.RATE + NARRATION_GAP_MS)
+    audio = speak.wav(await speak._gain(bytes(track), volume))
+    asset = await assets.put_bytes(
+        audio, kind=AssetKind.AUDIO, mime="audio/wav", duration_ms=sum(spans)
+    )
+    _claim(asset, "narration", key)
+    if not (asset.provenance or {}).get("spans"):
+        asset.provenance = {**(asset.provenance or {}), "spans": spans}
+    await session.flush()
+    log.info("dubtrack.narrated", lines=len(texts), voice=voice, speed=speed, ms=sum(spans))
+    return asset, spans
+
+
+def _narrated(project: Project) -> bool:
+    from lumina.domain.plan import TIMED_BY_NARRATION, Recipe
+
+    return Recipe(project.recipe) in TIMED_BY_NARRATION

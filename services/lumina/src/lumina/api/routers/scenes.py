@@ -15,7 +15,14 @@ from fastapi import APIRouter, HTTPException, status
 from sqlalchemy import select
 
 from lumina.api.deps import CurrentUser, Session
-from lumina.api.schemas import NewScene, SceneEdit, SceneMove, SceneOut
+from lumina.api.schemas import (
+    NameSourceAsk,
+    NameSourceOut,
+    NewScene,
+    SceneEdit,
+    SceneMove,
+    SceneOut,
+)
 from lumina.db.models import Plan as PlanRow
 from lumina.db.models import Scene, User
 from lumina.domain.jobs import Stage
@@ -27,6 +34,7 @@ from lumina.domain.plan import (
     assert_transition,
 )
 from lumina.execution.providers.fake import FakeProvider
+from lumina.intelligence import translate
 from lumina.intelligence.pricing import price_scene
 from lumina.queue import Queue
 from lumina.state.ledger import Ledger
@@ -141,6 +149,18 @@ async def edit_scene(scene_id: uuid.UUID, body: SceneEdit, session: Session) -> 
     return scene
 
 
+@router.post("/{scene_id}/name-source", response_model=NameSourceOut)
+async def name_source(scene_id: uuid.UUID, body: NameSourceAsk, session: Session) -> NameSourceOut:
+    """Find, in this line's original, the name the creator picked in a translation of it.
+
+    So a name can be saved for later episodes from the line the creator is actually reading.
+    The scene's own text is the original — every other language lives in `translations`.
+    """
+    scene = await _scene(session, scene_id)
+    term = await translate.source_of(body.spelled, original=scene.script_line, translated=body.line)
+    return NameSourceOut(term=term)
+
+
 @router.post("/plan/{plan_id}/shift", response_model=list[SceneOut])
 async def shift(plan_id: uuid.UUID, session: Session, by_ms: int = 0) -> list[Scene]:
     """Move every cue in the plan by the same amount.
@@ -161,9 +181,51 @@ async def shift(plan_id: uuid.UUID, session: Session, by_ms: int = 0) -> list[Sc
     if not scenes:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "no such plan")
 
+    #: What "Reset" puts back: each line's start before the first shift, and where the shifts
+    #: since have put it. Kept per line rather than as a total because the clamp at zero makes
+    #: a total wrong — a line stopped at 0:00 does not come back by the full amount.
+    plan = await session.get(PlanRow, plan_id)
+    record = dict((plan.content or {}).get("shift") or {}) if plan is not None else {}
+    before = dict(record.get("before") or {})
+    after = dict(record.get("after") or {})
     for scene in scenes:
         if scene.source_start_ms is not None:
+            sid = str(scene.id)
+            #: A line retimed by hand since the last shift starts its record again from there.
+            if sid not in before or after.get(sid) != scene.source_start_ms:
+                before[sid] = scene.source_start_ms
             scene.source_start_ms = max(0, scene.source_start_ms + by_ms)
+            after[sid] = scene.source_start_ms
+    if plan is not None:
+        by = int(record.get("by") or 0) + by_ms
+        plan.content = {
+            **(plan.content or {}),
+            "shift": {"by": by, "before": before, "after": after} if by else {},
+        }
+    await session.commit()
+    return scenes
+
+
+@router.post("/plan/{plan_id}/shift/reset", response_model=list[SceneOut])
+async def reset_shift(plan_id: uuid.UUID, session: Session) -> list[Scene]:
+    """Take every "Shift all" back: each line where it was before the first one.
+
+    Only the lines still where the shifts left them — one retimed by hand since is the
+    creator's decision, and resetting the track is not a reason to undo it.
+    """
+    plan = await session.get(PlanRow, plan_id)
+    if plan is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no such plan")
+    record = (plan.content or {}).get("shift") or {}
+    before, after = record.get("before") or {}, record.get("after") or {}
+    scenes = list(
+        await session.scalars(select(Scene).where(Scene.plan_id == plan_id).order_by(Scene.index))
+    )
+    for scene in scenes:
+        sid = str(scene.id)
+        if sid in before and scene.source_start_ms == after.get(sid):
+            scene.source_start_ms = int(before[sid])
+    plan.content = {**(plan.content or {}), "shift": {}}
     await session.commit()
     return scenes
 

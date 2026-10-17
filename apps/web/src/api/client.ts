@@ -138,6 +138,39 @@ export function voiceSampleUrl(voiceId: string, language: string): string {
  * The caller owns the returned URL and must `URL.revokeObjectURL` it, or the audio stays in
  * memory for the life of the tab.
  */
+/**
+ * Save the words as a file — SRT, VTT or plain text, in one language, timed to the finished
+ * video. Fetched rather than linked: the endpoint needs the session's token, which a plain
+ * `<a href>` cannot carry. Saved from a blob, which is same-origin, so `download` names it.
+ */
+export async function downloadSubtitles(
+  projectId: string,
+  format: 'srt' | 'vtt' | 'txt',
+  language: string,
+  name: string,
+): Promise<void> {
+  const token = localStorage.getItem(TOKEN_KEY)
+  const res = await fetch(
+    `${BASE}/projects/${projectId}/subtitles?format=${format}&language=${encodeURIComponent(language)}`,
+    { headers: token ? { Authorization: `Bearer ${token}` } : {} },
+  )
+  if (!res.ok) {
+    const said = await res
+      .json()
+      .then((body: { detail?: string }) => body.detail)
+      .catch(() => undefined)
+    throw new Error(said || 'The subtitles could not be made.')
+  }
+  const url = URL.createObjectURL(await res.blob())
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `${name}.${format}`
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
 export async function fetchDubPreview(
   projectId: string,
   voice: string,

@@ -20,7 +20,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { useQueryClient } from '@tanstack/react-query'
 
-import type { BlurIn, ClipIn, FramingIn, RenderOut, SceneOut, TextLayerIn } from '@lumina/client'
+import type {
+  BlurIn,
+  ClipIn,
+  DubMusic,
+  FramingIn,
+  RenderOut,
+  SceneOut,
+  TextLayerIn,
+} from '@lumina/client'
 
 import { assetUrl, setToken } from '../api/client'
 import { messageOf } from '../api/errors'
@@ -32,6 +40,10 @@ import {
   useDraft,
   useEditScene,
   useSetFraming,
+  useSetEditShape,
+  useGenerateVoice,
+  useSetDubAudio,
+  useRenameProject,
   useSetTexts,
   useSetBlurs,
   useSequence,
@@ -39,7 +51,9 @@ import {
   useJoinClip,
   useEditLines,
   useShiftCues,
+  useResetShift,
   useTracks,
+  useSetTracks,
   usePlan,
   useChannel,
   useEditChannel,
@@ -52,7 +66,7 @@ import {
   useStartRender,
   useUpgrade,
 } from '../api/queries'
-import { screenFor, stepsFor } from './data'
+import { screenFor, SHAPES, stepsFor } from './data'
 import type { Beat, Scene, SceneStatus, Screen } from './data'
 
 /** Which project was open, and which screen. Both survive a reload. */
@@ -135,6 +149,7 @@ function toScene(row: SceneOut, selected: boolean): Scene {
     time: secondsOf(row.duration_ms),
     durationMs: row.duration_ms,
     hasVoice: Boolean(row.vo_asset_id),
+    voAssetId: row.vo_asset_id ?? null,
     sourceStartMs: row.source_start_ms ?? null,
     //: Which upload the line was said in — a project can join several. Null: its own.
     sourceAssetId: row.source_asset_id ?? null,
@@ -196,6 +211,9 @@ const DEFAULT_STAGES: readonly string[] = []
 
 export type StageState = 'todo' | 'now' | 'done'
 
+/** A name and the one spelling it takes in each language it has been saved for. */
+export type Name = { term: string; as: Record<string, string> }
+
 /**
  * Stage progress, read off the work itself.
  *
@@ -207,6 +225,7 @@ export type StageState = 'todo' | 'now' | 'done'
 function progressOf(
   scenes: Scene[],
   renders: RenderOut[] | undefined,
+  wordsChecked: boolean,
 ): Record<string, StageState> {
   const withPicture = scenes.filter((x) => x.loaded).length
   const working = scenes.some((x) => x.busy)
@@ -233,7 +252,12 @@ function progressOf(
      * green — while the 16:9 was still being made and the screen beside it said "rendering".
      * A stage is done when there is nothing left working on it, not when the first one lands.
      */
-    captions: rendering ? 'now' : rendered ? 'done' : 'todo',
+    /*
+     * On the lanes where "Words" is a page of its own, it is done once the creator has
+     * checked them and moved on — not only once a render exists. Pressing "Check the words"
+     * left the step unlit while everything before it was ticked.
+     */
+    captions: wordsChecked ? 'done' : rendering ? 'now' : rendered ? 'done' : 'todo',
     compose: rendering ? 'now' : rendered ? 'done' : 'todo',
   }
 }
@@ -247,14 +271,13 @@ function progressOf(
 function formatsOf(
   rows: RenderOut[] | undefined,
 ): Record<string, 'idle' | 'working' | 'ready' | 'stale'> {
-  const out: Record<string, 'idle' | 'working' | 'ready' | 'stale'> = {
-    '9:16': 'idle',
-    '1:1': 'idle',
-    '16:9': 'idle',
-  }
+  //: Every shape in `SHAPES`, idle until a render says otherwise.
+  const out: Record<string, 'idle' | 'working' | 'ready' | 'stale'> = Object.fromEntries(
+    SHAPES.map((x) => [x.id, 'idle' as const]),
+  )
   for (const row of rows ?? []) {
     // Newest first from the API, so an earlier row must not overwrite a later one.
-    if (out[row.aspect] === 'idle') {
+    if ((out[row.aspect] ?? 'idle') === 'idle') {
       out[row.aspect] =
         row.status === 'ready' ? (row.stale ? 'stale' : 'ready') : 'working'
     }
@@ -318,6 +341,19 @@ export function useLiveStudio() {
   useEffect(() => {
     setScreen((was) => screenFor(was, recipe))
   }, [recipe])
+  /*
+   * Projects whose words have been checked: the creator went past the Words page (to the
+   * editor or the export) on a lane that has one. Read off where they have been, so landing
+   * on the editor from the project list counts too.
+   */
+  const [wordsChecked, setWordsChecked] = useState<ReadonlySet<string>>(() => new Set())
+  useEffect(() => {
+    if (!projectId || wordsChecked.has(projectId)) return
+    const steps = stepsFor(recipe)
+    const words = steps.indexOf('recipe')
+    if (!steps.includes('captions') || words < 0) return
+    if (steps.indexOf(screen) > words) setWordsChecked((had) => new Set(had).add(projectId))
+  }, [projectId, recipe, screen, wordsChecked])
   const credits = useCredits()
   const renders = useRenders(projectId)
   const lanes = useRecipes()
@@ -395,20 +431,63 @@ export function useLiveStudio() {
    */
   const glossary = useMemo(() => {
     const raw = channel.data?.identity?.glossary
-    return Array.isArray(raw) ? raw.map(String).filter(Boolean) : []
+    return Array.isArray(raw) ? raw.filter((t): t is string => typeof t === 'string' && !!t) : []
   }, [channel.data?.identity?.glossary])
 
-  const setGlossary = useCallback(
-    (terms: string[]) => {
+  /*
+   * Names with a fixed translation, kept in the same list as objects.
+   *
+   * A series has the same people and places in every episode, and a translator left to itself
+   * spells them differently each time. The creator saves the spelling while editing one
+   * episode — `{ term: 'Kyaw Kyaw', as: { ja: 'チョーチョー' } }` — and every later
+   * translation into that language uses it. On the identity kit for the same reason as the
+   * kept terms: that is what the next episode inherits.
+   */
+  const names = useMemo((): Name[] => {
+    const raw = channel.data?.identity?.glossary
+    if (!Array.isArray(raw)) return []
+    return raw.flatMap((t) =>
+      t && typeof t === 'object' && typeof t.term === 'string' && t.as && typeof t.as === 'object'
+        ? [{ term: t.term, as: { ...t.as } as Record<string, string> }]
+        : [],
+    )
+  }, [channel.data?.identity?.glossary])
+
+  const saveGlossary = useCallback(
+    (terms: string[], named: Name[]) => {
       // Deduplicated case-insensitively: the list goes into every translation prompt, and
       // "Computer" twice is a wasted instruction rather than a stronger one.
       const seen = new Map<string, string>()
       for (const t of terms.map((x) => x.trim()).filter(Boolean)) {
         if (!seen.has(t.toLowerCase())) seen.set(t.toLowerCase(), t)
       }
-      editChannel.mutate({ identity: { glossary: [...seen.values()].slice(0, 200) } })
+      editChannel.mutate({
+        identity: { glossary: [...[...seen.values()].slice(0, 200), ...named.slice(0, 200)] },
+      })
     },
     [editChannel],
+  )
+
+  const setGlossary = useCallback(
+    (terms: string[]) => saveGlossary(terms, names),
+    [saveGlossary, names],
+  )
+  const setNames = useCallback(
+    (named: Name[]) => saveGlossary(glossary, named),
+    [saveGlossary, glossary],
+  )
+  /** Save one spelling of one name, merged into whatever that name already has. */
+  const rememberName = useCallback(
+    (term: string, language: string, spelled: string) => {
+      const key = term.trim().toLowerCase()
+      const found = names.find((n) => n.term.toLowerCase() === key)
+      setNames(
+        found
+          ? names.map((n) => (n === found ? { ...n, as: { ...n.as, [language]: spelled.trim() } } : n))
+          : [...names, { term: term.trim(), as: { [language]: spelled.trim() } }],
+      )
+    },
+    [names, setNames],
   )
 
   const captionBottom = Number(channel.data?.identity?.caption_bottom ?? 0.16)
@@ -432,6 +511,91 @@ export function useLiveStudio() {
     (id: string) => editChannel.mutate({ identity: { caption_typeface: id } }),
     [editChannel],
   )
+  /** The words' own colour and weight over the style's — null keeps the style's colour. */
+  const rawColor = channel.data?.identity?.caption_color
+  const captionColor = typeof rawColor === 'string' && rawColor ? rawColor : null
+  const captionBold = channel.data?.identity?.caption_bold === true
+  const captionItalic = channel.data?.identity?.caption_italic === true
+  /** CapCut's "Background" and "Shadow" over the style's own: a colour and a number each. */
+  const identityHex = (key: string) => {
+    const raw = channel.data?.identity?.[key]
+    return typeof raw === 'string' && raw ? raw : null
+  }
+  const identityUnit = (key: string) => {
+    const raw = channel.data?.identity?.[key]
+    return typeof raw === 'number' ? raw : null
+  }
+  const captionBackground = identityHex('caption_background')
+  const captionBackgroundOpacity = identityUnit('caption_background_opacity')
+  const captionShadow = identityHex('caption_shadow')
+  const captionShadowBlur = identityUnit('caption_shadow_blur')
+  const setCaptionColor = useCallback(
+    (color: string | null) => editChannel.mutate({ identity: { caption_color: color } }),
+    [editChannel],
+  )
+  const setCaptionBold = useCallback(
+    (on: boolean) => editChannel.mutate({ identity: { caption_bold: on } }),
+    [editChannel],
+  )
+  /** The words' outline colour — CapCut's "Stroke" — over the style's; null keeps the style's. */
+  const rawStroke = channel.data?.identity?.caption_stroke
+  const captionStroke = typeof rawStroke === 'string' && rawStroke ? rawStroke : null
+  const setCaptionStroke = useCallback(
+    (color: string | null) => editChannel.mutate({ identity: { caption_stroke: color } }),
+    [editChannel],
+  )
+  /*
+   * Several of the caption's format settings in one save — what the Format menu's reset does.
+   * One write rather than one per setting: three saves of the same identity document in
+   * flight at once can land in any order.
+   */
+  const setCaptionFormat = useCallback(
+    (patch: {
+      style?: string
+      typeface?: string
+      bold?: boolean
+      italic?: boolean
+      color?: string | null
+      background?: string | null
+      backgroundOpacity?: number | null
+      shadow?: string | null
+      shadowBlur?: number | null
+      stroke?: string | null
+      strokeWidth?: number | null
+    }) => {
+      const identity: Record<string, unknown> = {}
+      if (patch.style !== undefined) identity.caption_style = patch.style
+      if (patch.typeface !== undefined) identity.caption_typeface = patch.typeface
+      if (patch.bold !== undefined) identity.caption_bold = patch.bold
+      if (patch.italic !== undefined) identity.caption_italic = patch.italic
+      if (patch.background !== undefined) identity.caption_background = patch.background
+      if (patch.backgroundOpacity !== undefined)
+        identity.caption_background_opacity = patch.backgroundOpacity
+      if (patch.shadow !== undefined) identity.caption_shadow = patch.shadow
+      if (patch.shadowBlur !== undefined) identity.caption_shadow_blur = patch.shadowBlur
+      if (patch.color !== undefined) identity.caption_color = patch.color
+      if (patch.stroke !== undefined) identity.caption_stroke = patch.stroke
+      if (patch.strokeWidth !== undefined)
+        identity.caption_stroke_width =
+          patch.strokeWidth === null
+            ? null
+            : Math.min(0.2, Math.max(0.02, Number(patch.strokeWidth.toFixed(3))))
+      editChannel.mutate({ identity })
+    },
+    [editChannel],
+  )
+  /** Its thickness in em of the caption's size; null keeps the style's. */
+  const rawStrokeWidth = Number(channel.data?.identity?.caption_stroke_width)
+  const captionStrokeWidth = rawStrokeWidth > 0 ? rawStrokeWidth : null
+  const setCaptionStrokeWidth = useCallback(
+    (w: number | null) =>
+      editChannel.mutate({
+        identity: {
+          caption_stroke_width: w === null ? null : Math.min(0.2, Math.max(0.02, Number(w.toFixed(3)))),
+        },
+      }),
+    [editChannel],
+  )
   const setCaptionScale = useCallback(
     (v: number) =>
       editChannel.mutate({
@@ -453,6 +617,15 @@ export function useLiveStudio() {
    * On the project rather than the channel: it is a fact about *this* footage. Where a face is
    * in one interview says nothing about the next one.
    */
+  /** Rename the video. Its name only — nothing is re-planned or re-rendered. */
+  const renameMut = useRenameProject(projectId)
+  const renameProject = useCallback(
+    (title: string) => {
+      const next = title.trim()
+      if (next) renameMut.mutate(next.slice(0, 80))
+    },
+    [renameMut],
+  )
   const setFramingMut = useSetFraming(projectId)
   const project = projects.data?.find((p) => p.id === projectId)
   const framing = project?.framing ?? {}
@@ -530,7 +703,9 @@ export function useLiveStudio() {
 
   const editScene = useEditScene(projectId)
   const shift = useShiftCues(projectId)
+  const unshift = useResetShift(projectId)
   const tracks = useTracks(projectId)
+  const setTracksMut = useSetTracks(projectId)
   const regenerate = useRegenerate(projectId)
   const upgradeScene = useUpgrade(projectId)
   const draft = useDraft(projectId)
@@ -555,8 +730,8 @@ export function useLiveStudio() {
    * is describing, and this one is read at a glance while jobs are landing.
    */
   const progress = useMemo(
-    () => progressOf(scenes, renders.data),
-    [scenes, renders.data],
+    () => progressOf(scenes, renders.data, !!projectId && wordsChecked.has(projectId)),
+    [scenes, renders.data, projectId, wordsChecked],
   )
 
   /**
@@ -772,24 +947,170 @@ export function useLiveStudio() {
         caption_scale: captionScale,
         caption_karaoke: captionKaraoke,
         caption_typeface: captionTypeface,
+        caption_color: captionColor,
+        caption_bold: captionBold,
+        caption_italic: captionItalic,
+        caption_background: captionBackground,
+        caption_background_opacity: captionBackgroundOpacity,
+        caption_shadow: captionShadow,
+        caption_shadow_blur: captionShadowBlur,
+        caption_stroke: captionStroke,
+        caption_stroke_width: captionStrokeWidth,
       })
     },
-    [startRender, captionStyle, captionBottom, captionScale, captionKaraoke, captionTypeface],
+    [
+      startRender,
+      captionStyle,
+      captionBottom,
+      captionScale,
+      captionKaraoke,
+      captionTypeface,
+      captionColor,
+      captionBold,
+      captionItalic,
+      captionBackground,
+      captionBackgroundOpacity,
+      captionShadow,
+      captionShadowBlur,
+      captionStroke,
+      captionStrokeWidth,
+    ],
   )
 
   /*
    * Export: the video exactly as it stands in the editor, in the shape being edited — then the
    * delivery page, opened on that shape to show it being made and to download it.
    *
-   * A shape whose last render is already what the editor shows is not made again: it would be
-   * the same file for another two credits. One being made is left to finish.
+   * Pressing Export always makes one: that is what the button says. A file already made is
+   * reached from the Exported tab, not by pressing Export again. One still being made is left
+   * to finish rather than started twice.
    */
   const [exportShape, setExportShape] = useState<string | null>(null)
+
+  /*
+   * The shape the editor is on, kept with the project.
+   *
+   * It was the editor's own state, so every visit opened on "original" again — pick 9:16,
+   * go to Words and back, and the preview had quietly changed shape under the captions
+   * placed for it. "Original" is where a new upload starts; once a shape is picked, the
+   * project keeps it, on any device.
+   */
+  /*
+   * A dub's voice, generated when the creator asks — once the subtitles are how they want
+   * them — and then on the timeline to play against the picture. `voiceState` says whether
+   * it still says what the subtitles say: `stale` after a line, a timing or the voice changed.
+   */
+  const generateVoiceMut = useGenerateVoice(projectId)
+  const generateVoice = useCallback(() => {
+    if (projectId) generateVoiceMut.mutate()
+  }, [projectId, generateVoiceMut])
+
+  /*
+   * The voice follows the subtitles' timing by itself.
+   *
+   * Moving or retiming a line changes where its speech goes, not what is said, and the server
+   * says so: out of date with nothing to speak. Generating again is then placement alone — no
+   * quota, a moment's work — so it is done without being asked, shortly after the last edit,
+   * and the voice moves with the block that was dragged. Reworded lines still wait for
+   * "Generate again": that spends quota, which is the creator's to spend.
+   *
+   * Once per set of timings: if placing ever came back still out of date, asking again with
+   * the same timings would only loop.
+   */
+  const voiceFollowed = useRef<string | null>(null)
+  const voiceNeedsPlacing =
+    (recipe === 'dub' || recipe === 'narrate') &&
+    plan.data?.voice_state === 'stale' &&
+    (plan.data?.voice_unspoken ?? 0) === 0
+  //: Everything placing depends on — the timings and the pace — so a new speed is a new
+  //: attempt even when no line has moved.
+  const timings = voiceNeedsPlacing
+    ? [
+        `speed:${plan.data?.dub_audio?.speed ?? 1}`,
+        `volume:${plan.data?.dub_audio?.voice_volume ?? 1}`,
+        ...(plan.data?.scenes ?? []).map((x) => `${x.id}:${x.source_start_ms}:${x.duration_ms}`),
+      ].join('|')
+    : ''
+  useEffect(() => {
+    if (!voiceNeedsPlacing || generateVoiceMut.isPending || voiceFollowed.current === timings) return
+    const t = setTimeout(() => {
+      voiceFollowed.current = timings
+      generateVoice()
+    }, 600)
+    return () => clearTimeout(t)
+  }, [voiceNeedsPlacing, timings, generateVoiceMut.isPending, generateVoice])
+
+  //: How the dub sits over the original: kept between lines or muted, faded or switched.
+  const dubAudioMut = useSetDubAudio(projectId)
+  const dubAudio = {
+    original: plan.data?.dub_audio?.original ?? ('under' as const),
+    fade: plan.data?.dub_audio?.fade ?? true,
+    //: How loud the original is wherever it is heard: 0 silent, 1 as recorded, 2 doubled.
+    volume: plan.data?.dub_audio?.volume ?? 1,
+    //: How fast the voice speaks, pitch kept. Changing it re-places the speech, for no quota.
+    speed: plan.data?.dub_audio?.speed ?? 1,
+    //: How loud the voice is, built into its track. Changing it re-places, for no quota.
+    voice_volume: plan.data?.dub_audio?.voice_volume ?? 1,
+    //: Background music under the voice, if any: the file and how it sits in the mix.
+    music: plan.data?.dub_audio?.music ?? null,
+  }
+  const setDubAudio = useCallback(
+    (mix: {
+      original: 'under' | 'off'
+      fade: boolean
+      volume: number
+      speed: number
+      voice_volume: number
+      music: DubMusic | null
+    }) => {
+      if (projectId) dubAudioMut.mutate(mix)
+    },
+    [projectId, dubAudioMut],
+  )
+  /*
+   * Background music: the file goes up like any other, then onto the mix at a level that
+   * sits under a voice rather than over it. Waits for the upload; the setting is optimistic.
+   */
+  const [addingMusic, setAddingMusic] = useState(false)
+  //: The settings as they are when the upload lands, not as they were when it started.
+  const dubAudioNow = useRef(dubAudio)
+  dubAudioNow.current = dubAudio
+  const addMusic = useCallback(
+    async (file: File) => {
+      setAddingMusic(true)
+      try {
+        const up = await uploadMut.mutateAsync(file)
+        setDubAudio({
+          ...dubAudioNow.current,
+          music: {
+            asset_id: up.asset_id,
+            name: file.name,
+            duration_ms: up.duration_ms,
+            volume: 0.3,
+            duck: true,
+            loop: true,
+            fade_out: true,
+          },
+        })
+      } finally {
+        setAddingMusic(false)
+      }
+    },
+    [uploadMut, setDubAudio],
+  )
+
+  const editShapeMut = useSetEditShape(projectId)
+  const editShape = plan.data?.edit_shape ?? 'original'
+  const setEditShape = useCallback(
+    (id: string) => {
+      if (projectId && id !== editShape) editShapeMut.mutate(id)
+    },
+    [projectId, editShape, editShapeMut],
+  )
   const formatsNow = useMemo(() => formatsOf(renders.data), [renders.data])
   const exportVideo = useCallback(
     (aspect: string) => {
-      const st = formatsNow[aspect]
-      if (st !== 'ready' && st !== 'working') render([aspect])
+      if (formatsNow[aspect] !== 'working') render([aspect])
       setExportShape(aspect)
       go('deliver')
     },
@@ -925,6 +1246,13 @@ export function useLiveStudio() {
     },
     [tracks, projectId],
   )
+  /** Every burnt-in language, in order — see `useSetTracks`. */
+  const setTracks = useCallback(
+    (languages: string[]) => {
+      if (projectId) setTracksMut.mutate({ projectId, languages })
+    },
+    [setTracksMut, projectId],
+  )
   /**
    * Translate a language for *reading*, not for burning in.
    *
@@ -945,6 +1273,10 @@ export function useLiveStudio() {
     },
     [shift, plan.data?.id],
   )
+  //: Back to where the lines were before any "Shift all" — exactly, even past a clamp at 0:00.
+  const resetShift = useCallback(() => {
+    if (plan.data?.id) unshift.mutate({ planId: plan.data.id })
+  }, [unshift, plan.data?.id])
   /**
    * Pace is not persisted.
    *
@@ -1009,17 +1341,16 @@ export function useLiveStudio() {
 
     projectId,
     setProjectId,
+    renameProject,
     /*
-     * What to call this video.
-     *
-     * The plan's own title when it has one — a written lane authors a real one. A transcribed
-     * lane does not: it used to name itself after its first caption, so a Japanese video was
-     * called 心を燃やせ。 at the top of every screen and never changed. The name the creator
-     * typed, or the file they uploaded, is the one they recognise.
+     * What to call this video: the project's name, which the creator can change from the
+     * header. A video that was added is named by the day, CapCut-style ("1015"), never after
+     * its first caption — a Japanese video used to be called 心を燃やせ。 everywhere. The
+     * plan reports the same name; it is only the fallback while the list loads.
      */
     project:
-      plan.data?.title ||
       projects.data?.find((p) => p.id === projectId)?.title ||
+      plan.data?.title ||
       'Untitled',
     moments: plan.data?.moments ?? [],
     /**
@@ -1041,6 +1372,18 @@ export function useLiveStudio() {
     //: `null` when the project is not a translation: the scene's own line is already the
     //: language being written, and there is no "original" distinct from it.
     sourceLanguage: plan.data?.source_language ?? null,
+    //: Every language there are words in, for the subtitle download: each burnt-in track,
+    //: then the one spoken. One file each, as platforms take them.
+    subtitleLanguages: [
+      ...new Set([
+        ...(plan.data?.caption_languages?.length
+          ? plan.data.caption_languages
+          : [plan.data?.language ?? language]),
+        plan.data?.source_language ?? plan.data?.language ?? language,
+      ]),
+    ],
+    //: Whether "Fix the pace" changed lines that "Reset pace" can still put back.
+    paceFixed: plan.data?.pace_fixed ?? false,
     readIn,
     translating: tracks.isPending,
     //: Why the last track change failed, in the server's own words. Surfaced because the
@@ -1068,7 +1411,13 @@ export function useLiveStudio() {
     setLine,
     setCueTime,
     shiftCues,
+    resetShift,
+    //: How far "Shift all" has moved the track in total; 0 when there is nothing to reset.
+    shiftedMs: plan.data?.shifted_ms ?? 0,
     setTrack,
+    setTracks,
+    settingTracks: setTracksMut.isPending,
+    tracksProblem: setTracksMut.error ? messageOf(setTracksMut.error) : null,
     setCaptionText,
     setPace,
     signIn,
@@ -1084,6 +1433,20 @@ export function useLiveStudio() {
     setCaptionKaraoke,
     captionTypeface,
     setCaptionTypeface,
+    captionColor,
+    setCaptionColor,
+    captionBold,
+    setCaptionBold,
+    captionItalic,
+    captionBackground,
+    captionBackgroundOpacity,
+    captionShadow,
+    captionShadowBlur,
+    captionStroke,
+    setCaptionStroke,
+    captionStrokeWidth,
+    setCaptionStrokeWidth,
+    setCaptionFormat,
     captionBottom,
     setCaptionBottom,
     captionScale,
@@ -1096,6 +1459,18 @@ export function useLiveStudio() {
     setBlurRegions,
     exportVideo,
     exportShape,
+    editShape,
+    setEditShape,
+    voiceState: plan.data?.voice_state ?? null,
+    //: Lines a manual "Generate again" would speak. Zero: only timing moved, and it follows.
+    voiceUnspoken: plan.data?.voice_unspoken ?? 0,
+    dubAudio,
+    setDubAudio,
+    addMusic,
+    addingMusic,
+    generateVoice,
+    generatingVoice: generateVoiceMut.isPending,
+    voiceProblem: generateVoiceMut.error ? messageOf(generateVoiceMut.error) : null,
     //: "Words" opens the script so far — the lines as heard or written, with "Check the words"
     //: below them — for a project that has a plan to show.
     stepLinks:
@@ -1145,6 +1520,9 @@ export function useLiveStudio() {
     editLines,
     glossary,
     setGlossary,
+    names,
+    setNames,
+    rememberName,
     setCaptionStyle,
     seriesMemory,
     setSeriesMemory,
@@ -1153,7 +1531,8 @@ export function useLiveStudio() {
     formats: formatsOf(renders.data),
     renders: renders.data ?? [],
     stages,
-    progress,
+    //: The Voice step works while a dub's voice is being generated, and is done once it is.
+    progress: generateVoiceMut.isPending ? { ...progress, voice: 'now' as const } : progress,
     toggleScene,
     regen,
     addScene,

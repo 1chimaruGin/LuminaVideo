@@ -33,6 +33,8 @@ class EnglishPack:
         font_stack=("Noto Sans", "IBM Plex Sans", "system-ui", "sans-serif"),
         webfonts=("ibm-plex-sans-latin-400.woff2", "ibm-plex-sans-latin-600.woff2"),
         cps=17.0,
+        ink_shift=-0.125,
+        serif_ink_shift=-0.12,
         line_height=1.4,
         letter_spacing_em=0.0,
         has_case=True,

@@ -1,0 +1,172 @@
+"""Heard words into subtitle lines, and those lines onto the speech."""
+
+from __future__ import annotations
+
+import numpy as np
+
+from lumina.execution import lines
+from lumina.execution.lines import Segment, Word
+from lumina.execution.speech import SAMPLE_RATE, speaking
+from lumina.intelligence.languages import get_pack
+
+
+def chars(text: str, start_ms: int, step_ms: int = 100) -> list[Word]:
+    """One timed unit per character, the way Gemini times Chinese — punctuation rides on the
+    character before it."""
+    out: list[Word] = []
+    at = start_ms
+    for ch in text:
+        if out and ch in "，。！？":
+            last = out[-1]
+            out[-1] = Word(last.text + ch, last.start_ms, last.end_ms)
+            continue
+        out.append(Word(ch, at, at + step_ms))
+        at += step_ms
+    return out
+
+
+def test_a_line_ends_at_the_sentence_not_where_the_clock_ran_out() -> None:
+    """The real case: Gemini's own timings for a 9 s Chinese clip. A half-second pause after a
+    full stop was too short for the old 700 ms rule, so the line ran on and was cut by the
+    six-second ceiling between 如 and 果 — one word split across two subtitles."""
+    raw = [
+        ("大", 0.3, 0.4), ("家", 0.4, 0.6), ("好，", 0.6, 1.0), ("欢", 1.0, 1.2),
+        ("迎", 1.2, 1.4), ("来", 1.4, 1.5), ("到", 1.5, 1.6), ("我", 1.6, 1.7),
+        ("的", 1.7, 1.8), ("频", 1.8, 2.0), ("道。", 2.0, 2.6), ("今", 2.6, 2.8),
+        ("天", 2.8, 3.0), ("我", 3.0, 3.1), ("们", 3.1, 3.2), ("来", 3.2, 3.4),
+        ("聊", 3.4, 3.6), ("聊", 3.6, 3.8), ("怎", 3.8, 4.1), ("么", 4.1, 4.1),
+        ("用", 4.1, 4.3), ("电", 4.3, 4.4), ("脑", 4.4, 4.7), ("剪", 4.7, 4.9),
+        ("辑", 4.9, 5.1), ("视", 5.1, 5.2), ("频。", 5.2, 5.6), ("如", 6.1, 6.2),
+        ("果", 6.2, 6.4), ("你", 6.4, 6.5), ("喜", 6.5, 6.7), ("欢", 6.7, 6.8),
+        ("这", 6.8, 6.9), ("个", 6.9, 7.0), ("视", 7.0, 7.1), ("频，", 7.1, 7.4),
+        ("请", 7.5, 7.7), ("点", 7.7, 7.9), ("赞", 7.9, 8.2), ("和", 8.2, 8.3),
+        ("订", 8.3, 8.5), ("阅。", 8.5, 8.6),
+    ]  # fmt: skip
+    words = lines.words_from({"text": t, "start": a, "end": b} for t, a, b in raw)
+    out = lines.group(words, get_pack("zh"))
+    assert [s.text for s in out] == [
+        "大家好，欢迎来到我的频道。",
+        "今天我们来聊聊怎么用电脑剪辑视频。",
+        "如果你喜欢这个视频，请点赞和订阅。",
+    ]
+    assert (out[1].start_ms, out[1].end_ms) == (2_600, 5_600)
+    assert out[2].start_ms == 6_100
+
+
+def test_a_short_sentence_said_in_one_breath_stays_with_the_next() -> None:
+    """ "好。" alone would be a subtitle that flashes. Said straight into the next sentence, it
+    belongs to it; after a real pause, it stands on its own."""
+    run_on = chars("好。我们开始吧。", 0)
+    assert [s.text for s in lines.group(run_on, get_pack("zh"))] == ["好。我们开始吧。"]
+
+    paused = [*chars("好。", 0), *chars("我们开始吧。", 400)]
+    assert [s.text for s in lines.group(paused, get_pack("zh"))] == ["好。", "我们开始吧。"]
+
+
+def test_a_line_too_long_to_read_is_cut_at_its_comma() -> None:
+    """Over two lines' worth of characters for the script. Cut where it can be — the clause —
+    not at whichever character happened to overflow."""
+    text = "我们今天要讲的是一个非常重要的问题，就是怎么用最简单的方法把视频剪得又快又好。"
+    out = lines.group(chars(text, 0, step_ms=80), get_pack("zh"))
+    assert [s.text for s in out] == [
+        "我们今天要讲的是一个非常重要的问题，",
+        "就是怎么用最简单的方法把视频剪得又快又好。",
+    ]
+    budget = 2 * get_pack("zh").typography.line_chars
+    assert all(len(s.text) <= budget for s in out)
+
+
+def test_with_no_punctuation_the_longest_pause_is_the_cut() -> None:
+    """No sentence marks to go on, and too long for one subtitle: the speaker's own breath is
+    the next best evidence of where one thought ends."""
+    words = [
+        Word(f"w{i}", i * 400 + (300 if i >= 6 else 0), i * 400 + 380 + (300 if i >= 6 else 0))
+        for i in range(20)
+    ]
+    out = lines.group(words, get_pack("en"))
+    assert out[0].text == "w0 w1 w2 w3 w4 w5", "cut where the 320 ms pause was"
+    assert all(s.duration_ms <= lines.MAX_MS for s in out)
+
+
+def test_a_full_stop_timed_as_its_own_word_still_ends_the_sentence() -> None:
+    words = lines.words_from(
+        [
+            {"text": "Hello", "start": 0.0, "end": 0.5},
+            {"text": "there", "start": 0.5, "end": 1.1},
+            {"text": ".", "start": 1.1, "end": 1.1},
+            {"text": "Next", "start": 1.4, "end": 1.8},
+        ]
+    )
+    out = lines.group(words, get_pack("en"))
+    assert [s.text for s in out] == ["Hello there.", "Next"]
+
+
+def test_a_burmese_sentence_end_is_its_own_mark() -> None:
+    """Burmese ends a sentence with ။ — a splitter that only knows "." runs every sentence of a
+    Burmese video into the next."""
+    words = [
+        Word("မင်္ဂလာပါ။", 0, 1_200),
+        Word("ဒီနေ့", 1_250, 1_700),
+        Word("စမယ်။", 1_700, 2_400),
+    ]
+    out = lines.group(words, get_pack("my"))
+    assert [s.text for s in out] == ["မင်္ဂလာပါ။", "ဒီနေ့စမယ်။"]
+
+
+# ── Onto the voice ──────────────────────────────────────────────────────────────────────────
+
+
+def voice(*spans: tuple[int, int], total_ms: int = 6_000) -> np.ndarray:
+    """Where someone is "speaking": a tone in silence, as the loudness detector hears it."""
+    wave = np.zeros(total_ms * SAMPLE_RATE // 1000, dtype=np.float32)
+    for a, b in spans:
+        i, j = a * SAMPLE_RATE // 1000, b * SAMPLE_RATE // 1000
+        t = np.arange(j - i) / SAMPLE_RATE
+        wave[i:j] = 0.3 * np.sin(2 * np.pi * 220 * t)
+    return speaking(wave)
+
+
+def test_an_edge_rounded_late_moves_back_to_where_the_voice_starts() -> None:
+    """Gemini reports tenths of a second. Speech that began at 1.04 s reported as 1.1 s is a
+    subtitle visibly late — the waveform says where it really began."""
+    out = lines.fit([Segment("hello", 1_100, 1_400)], voice((1_040, 2_460)))
+    assert out[0].start_ms == 1_040
+    assert out[0].end_ms == 2_460
+
+
+def test_an_edge_on_silence_moves_forward_onto_the_voice() -> None:
+    out = lines.fit([Segment("hello", 900, 1_700)], voice((1_060, 2_400)))
+    assert out[0].start_ms == 1_060
+
+
+def test_an_edge_moves_only_as_far_as_rounding_could_explain() -> None:
+    """Correcting rounding, not re-timing: a voice half a second away is a different sound, and
+    the engine's word stands."""
+    out = lines.fit([Segment("hello", 1_000, 1_000)], voice((300, 2_000)))
+    assert out[0].start_ms == 1_000 - lines.SNAP_MS
+
+
+def test_two_lines_meeting_the_voice_never_overlap() -> None:
+    said = [Segment("one", 1_000, 1_000), Segment("two", 2_050, 1_000)]
+    out = lines.fit(said, voice((900, 3_200)))
+    assert out[0].end_ms + lines.GAP_MS <= out[1].start_ms
+
+
+# ── Spaced like subtitles ───────────────────────────────────────────────────────────────────
+
+
+def test_a_flash_is_held_long_enough_to_read() -> None:
+    out = lines.fit([Segment("Yes.", 1_000, 300)], None)
+    assert out[0].duration_ms == lines.MIN_SHOW_MS
+
+
+def test_a_blink_between_two_lines_is_closed() -> None:
+    """A gap of a few frames is a flicker, not a pause anyone can use."""
+    out = lines.fit([Segment("one", 0, 1_500), Segment("two", 1_650, 1_500)], None)
+    assert out[0].end_ms == 1_650 - lines.GAP_MS
+
+
+def test_a_held_line_never_runs_over_the_next() -> None:
+    out = lines.fit([Segment("Yes.", 1_000, 200), Segment("No.", 1_400, 900)], None)
+    assert out[0].end_ms == 1_400 - lines.GAP_MS
+    assert out[1].start_ms == 1_400

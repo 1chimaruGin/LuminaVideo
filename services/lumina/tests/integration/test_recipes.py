@@ -765,49 +765,83 @@ def _dub_cues() -> list[speak.Cue]:
     return [speak.Cue("မင်္ဂလာပါ။", 0, 1500), speak.Cue("ကျေးဇူးတင်ပါတယ်။", 2000, 1500)]
 
 
+def _fresh_cues() -> tuple[str, list[speak.Cue]]:
+    """The dub's lines with words no earlier run has said: spoken lines are kept in the
+    database, and a line already there would be reused rather than spoken — which is the
+    cache working, and would hide what this run spoke."""
+    run = uuid.uuid4().hex[:8]
+    return run, [speak.Cue(f"{c.text} {run}", c.start_ms, c.duration_ms) for c in _dub_cues()]
+
+
 async def test_a_track_already_built_is_not_built_again(ctx, session, monkeypatch) -> None:
-    """The whole point: the second call costs nothing."""
-    calls = 0
+    """The point of the cache: the second call costs nothing — not one line spoken."""
+    said: list[str] = []
+    _, cues = _fresh_cues()
 
-    async def counted(cues, *, language, voice, total_ms):
-        nonlocal calls
-        calls += 1
-        return speak.wav(b"\x00\x40" * speak.RATE)
+    async def counted(text, *, language, voice):
+        said.append(text)
+        return text.encode().ljust(64, b"\x00") * (speak.RATE // 32)
 
-    monkeypatch.setattr(speak, "dub", counted)
+    monkeypatch.setattr(speak, "say", counted)
 
     first, made_first = await dubtrack.build(
-        session, ctx.assets, _dub_cues(), voice="Kore", language="my", total_ms=4_000
+        session, ctx.assets, cues, voice="Kore", language="my", total_ms=4_000
     )
     second, made_second = await dubtrack.build(
-        session, ctx.assets, _dub_cues(), voice="Kore", language="my", total_ms=4_000
+        session, ctx.assets, cues, voice="Kore", language="my", total_ms=4_000
     )
 
-    assert calls == 1, "the dub was synthesized twice"
+    assert len(said) == 2, "each line is spoken once, and the second build speaks nothing"
     assert made_first and not made_second
     assert first.id == second.id, "a second row was written for the same audio"
 
 
-async def test_editing_a_line_rebuilds_rather_than_serving_the_old_words(
+async def test_editing_a_line_speaks_that_line_and_no_other(ctx, session, monkeypatch) -> None:
+    """The failure the cache must not have — the old words served for a corrected line — and
+    the cost it must not have either: the lines that did not change are not spoken again."""
+    said: list[str] = []
+    run, cues = _fresh_cues()
+
+    async def counted(text, *, language, voice):
+        said.append(text)
+        return text.encode().ljust(64, b"\x00") * (speak.RATE // 16)
+
+    monkeypatch.setattr(speak, "say", counted)
+
+    before, _ = await dubtrack.build(
+        session, ctx.assets, cues, voice="Kore", language="my", total_ms=4_000
+    )
+    edited = [speak.Cue(f"ပြင်ထားတဲ့စာ {run}", 0, 1500), cues[1]]
+    after, made = await dubtrack.build(
+        session, ctx.assets, edited, voice="Kore", language="my", total_ms=4_000
+    )
+
+    assert made and after.id != before.id, "the edited line was served with the old audio"
+    assert said[2:] == [f"ပြင်ထားတဲ့စာ {run}"], f"spoke more than the edited line: {said[2:]}"
+
+
+async def test_retiming_a_line_places_it_again_without_speaking_it(
     ctx, session, monkeypatch
 ) -> None:
-    """The failure the cache must not have."""
-    calls = 0
+    """Timing decides where speech goes, not what is said: a moved cue costs no quota."""
+    said: list[str] = []
+    _, cues = _fresh_cues()
 
-    async def counted(cues, *, language, voice, total_ms):
-        nonlocal calls
-        calls += 1
-        return speak.wav(bytes([calls]) * (speak.RATE * 2))
+    async def counted(text, *, language, voice):
+        said.append(text)
+        #: Different for each line, as speech is: stored audio is deduplicated by its bytes.
+        return text.encode().ljust(64, b"\x00") * (speak.RATE // 64)
 
-    monkeypatch.setattr(speak, "dub", counted)
+    monkeypatch.setattr(speak, "say", counted)
 
-    await dubtrack.build(
-        session, ctx.assets, _dub_cues(), voice="Kore", language="my", total_ms=4_000
+    await dubtrack.build(session, ctx.assets, cues, voice="Kore", language="my", total_ms=4_000)
+    moved = [cues[0], speak.Cue(cues[1].text, 2500, 1500)]
+    _, made = await dubtrack.build(
+        session, ctx.assets, moved, voice="Kore", language="my", total_ms=4_000
     )
-    edited = [speak.Cue("ပြင်ထားတဲ့စာ", 0, 1500), _dub_cues()[1]]
-    await dubtrack.build(session, ctx.assets, edited, voice="Kore", language="my", total_ms=4_000)
 
-    assert calls == 2, "the edited line was spoken with the old audio"
+    assert made, "a moved line is a different track"
+    assert len(said) == 2, "moving a line spoke it again"
 
 
 @pytest.mark.skipif(not os.environ.get("REAL_TTS"), reason="hits the speech engine for real")
@@ -925,3 +959,326 @@ async def test_still_captions_draw_one_state_a_line_not_one_a_word(tmp_path):
     #: And it is on screen for the whole line, not for one word's worth of it.
     assert still[0].start_ms == line.start_ms
     assert still[0].end_ms - still[0].start_ms == 4000
+
+
+async def _loudness_at(path, start_s: float, length_s: float) -> float:
+    """Mean volume in dB of one stretch of a file's sound."""
+    proc = await asyncio.create_subprocess_exec(
+        "ffmpeg",
+        "-v",
+        "info",
+        "-ss",
+        f"{start_s:.3f}",
+        "-t",
+        f"{length_s:.3f}",
+        "-i",
+        str(path),
+        "-af",
+        "volumedetect",
+        "-f",
+        "null",
+        "-",
+        stdin=asyncio.subprocess.DEVNULL,
+        stdout=asyncio.subprocess.DEVNULL,
+        stderr=asyncio.subprocess.PIPE,
+    )
+    _, err = await proc.communicate()
+    for line in err.decode("utf-8", "replace").splitlines():
+        if "mean_volume:" in line:
+            return float(line.split("mean_volume:")[1].split("dB")[0])
+    raise AssertionError("ffmpeg reported no mean_volume")
+
+
+async def test_music_under_an_edited_dub_dips_where_the_voice_speaks_after_the_cut(
+    ctx, session, tmp_path
+):
+    """The music runs straight through the finished video, so where the voice speaks has to be
+    carried through the edit: a line said at 3.0s in the upload, after a cut that drops 2s to 3s,
+    is heard at 2.0s in the video — and that is where the music has to dip."""
+    from lumina.db.models import Channel, Plan, Project, Scene, User
+    from lumina.domain.assets import AssetKind
+    from lumina.domain.plan import SceneState, Tier
+
+    source = tmp_path / "spoken.mp4"
+    await ffmpeg.run(
+        "-f", "lavfi", "-i", "testsrc=size=320x240:rate=30:duration=6",
+        "-f", "lavfi", "-i", "sine=frequency=440:duration=6",
+        "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", "-shortest", str(source),
+    )  # fmt: skip
+    footage = await ctx.assets.put_path(
+        source, kind=AssetKind.VIDEO, mime="video/mp4", duration_ms=6000
+    )
+    music_file = tmp_path / "music.m4a"
+    await ffmpeg.run("-f", "lavfi", "-i", "sine=frequency=660:duration=6", str(music_file))
+    music = await ctx.assets.put_path(
+        music_file, kind=AssetKind.AUDIO, mime="audio/mp4", duration_ms=6000
+    )
+    #: The voice says nothing, so whatever is heard is the music.
+    voice = await ctx.assets.put_bytes(
+        speak.wav(bytes(speak.RATE * 6 * speak.WIDTH)),
+        kind=AssetKind.AUDIO,
+        mime="audio/wav",
+        duration_ms=6000,
+    )
+
+    user = User(email=f"{uuid.uuid4()}@example.com")
+    session.add(user)
+    await session.flush()
+    channel = Channel(user_id=user.id, name="T", language="en", identity={})
+    session.add(channel)
+    await session.flush()
+    project = Project(
+        channel_id=channel.id,
+        title="Scored",
+        recipe="dub",
+        language="my",
+        source_language="ja",
+        caption_languages=["my"],
+        source_asset_id=footage.id,
+    )
+    session.add(project)
+    await session.flush()
+    plan = Plan(project_id=project.id, version=1, content={"title": "Scored"})
+    session.add(plan)
+    await session.flush()
+    session.add(
+        Scene(
+            plan_id=plan.id,
+            index=0,
+            prompt="",
+            script_line="Line.",
+            caption="Line",
+            duration_ms=1200,
+            source_start_ms=3000,
+            vo_asset_id=voice.id,
+            tier=Tier.STOCK.value,
+            state=SceneState.DRAFT.value,
+            ref_asset_ids=[],
+        )
+    )
+    await session.flush()
+
+    out = await stages.compose(
+        ctx,
+        {
+            "plan_id": str(plan.id),
+            "aspect": "9:16",
+            "sequence": {
+                "clips": [
+                    {"id": "a", "asset_id": str(footage.id), "in_ms": 0, "out_ms": 2000},
+                    {"id": "b", "asset_id": str(footage.id), "in_ms": 3000, "out_ms": 6000},
+                ]
+            },
+            "dub_audio": {
+                "original": "off",
+                "music": {"asset_id": str(music.id), "volume": 0.5, "fade_out": False},
+            },
+        },
+    )
+    video = tmp_path / out["storage_key"]
+    assert 4700 <= (await ffmpeg.probe(video)).duration_ms <= 5300, "the edit is five seconds"
+    before = await _loudness_at(video, 0.4, 1.2)
+    under = await _loudness_at(video, 2.3, 0.7)
+    after = await _loudness_at(video, 3.6, 1.0)
+    assert before > -40 and after > -40, "no music where the voice is quiet"
+    assert before - under > 6 and after - under > 6, (before, under, after)
+
+
+async def test_a_narration_follows_its_pace_and_speaks_only_what_changed(ctx, session, monkeypatch):
+    """The voice is Narrate's clock. Its pace re-times every line without a word spoken again;
+    a reworded line is the only one spoken, and the lines after it move to make room."""
+    from lumina.db.models import Channel, Plan, Project, Scene, User
+    from lumina.domain.plan import SceneState, Tier
+
+    said: list[str] = []
+
+    async def counted(text, *, language, voice):
+        said.append(text)
+        #: A second of speech, different for every line — as speech is.
+        return text.encode().ljust(64, b"\x00") * (speak.RATE * speak.WIDTH // 64)
+
+    monkeypatch.setattr(speak, "say", counted)
+    #: The suite runs with no speech key; what is under test is everything around the engine.
+    monkeypatch.setattr(speak, "can_speak", lambda language: True)
+    run = uuid.uuid4().hex[:8]
+
+    user = User(email=f"{uuid.uuid4()}@example.com")
+    session.add(user)
+    await session.flush()
+    channel = Channel(user_id=user.id, name="T", language="en", identity={})
+    session.add(channel)
+    await session.flush()
+    project = Project(
+        channel_id=channel.id, title="Told", recipe="narrate", language="en", voice_id="Kore"
+    )
+    session.add(project)
+    await session.flush()
+    plan = Plan(project_id=project.id, version=1, content={"title": "Told"})
+    session.add(plan)
+    await session.flush()
+    for i in range(3):
+        session.add(
+            Scene(
+                plan_id=plan.id,
+                index=i,
+                prompt="",
+                script_line=f"Line {i} {run}.",
+                caption=f"Line {i}",
+                duration_ms=1_000,
+                tier=Tier.STOCK.value,
+                state=SceneState.DRAFT.value,
+                ref_asset_ids=[],
+            )
+        )
+    await session.flush()
+
+    async def scenes() -> list:
+        return list(
+            await session.scalars(
+                select(Scene).where(Scene.plan_id == plan.id).order_by(Scene.index)
+            )
+        )
+
+    await stages.voice(ctx, {"plan_id": str(plan.id), "language": "en"})
+    gap = dubtrack.NARRATION_GAP_MS
+    assert [s.duration_ms for s in await scenes()] == [1000 + gap] * 3
+    assert await dubtrack.state(session, project, await scenes()) == "ready"
+    assert len(said) == 3
+
+    #: Twice as fast: out of date, nothing to speak — and each line's speech takes half.
+    project.dub_audio = {"speed": 2.0}
+    assert await dubtrack.state(session, project, await scenes()) == "stale"
+    assert await dubtrack.unspoken(session, project, await scenes()) == 0
+    await stages.voice(ctx, {"plan_id": str(plan.id), "language": "en"})
+    assert all(450 + gap <= s.duration_ms <= 560 + gap for s in await scenes())
+    assert len(said) == 3, "a new pace spoke lines again"
+
+    #: One line reworded: one line to speak, and only that one is.
+    first = (await scenes())[0]
+    first.script_line = f"A new first line {run}."
+    assert await dubtrack.unspoken(session, project, await scenes()) == 1
+    await stages.voice(ctx, {"plan_id": str(plan.id), "language": "en"})
+    assert said[3:] == [f"A new first line {run}."]
+    assert await dubtrack.state(session, project, await scenes()) == "ready"
+
+
+async def _pixel(video, x_frac: float, y_frac: float, at_s: float = 0.5) -> tuple[int, int, int]:
+    """The colour of one point of one frame — where a picture sits is a matter of pixels."""
+    proc = await asyncio.create_subprocess_exec(
+        "ffmpeg", "-v", "error", "-ss", f"{at_s}", "-i", str(video), "-frames:v", "1",
+        "-f", "rawvideo", "-pix_fmt", "rgb24", "-",
+        stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
+    )  # fmt: skip
+    raw, _ = await proc.communicate()
+    probe = await ffmpeg.probe(video)
+    w, h = probe.width, probe.height
+    x, y = int(w * x_frac), int(h * y_frac)
+    i = (y * w + x) * 3
+    return raw[i], raw[i + 1], raw[i + 2]
+
+
+async def test_a_narrated_picture_is_placed_as_the_creator_framed_it(ctx, session, tmp_path):
+    """Narrate's pictures always covered the frame. Framed — here fitted, on blue — a square
+    picture in a tall frame sits whole in the middle, with the background above and below.
+    Never framed, it still covers the frame as it always did."""
+    from lumina.db.models import Channel, Plan, Project, Scene, User
+    from lumina.domain.assets import AssetKind
+    from lumina.domain.plan import SceneState, Tier
+
+    red = tmp_path / "red.png"
+    await ffmpeg.run("-f", "lavfi", "-i", "color=c=red:s=400x400", "-frames:v", "1", str(red))
+    picture = await ctx.assets.put_path(red, kind=AssetKind.IMAGE, mime="image/png")
+
+    user = User(email=f"{uuid.uuid4()}@example.com")
+    session.add(user)
+    await session.flush()
+    channel = Channel(user_id=user.id, name="T", language="en", identity={})
+    session.add(channel)
+    await session.flush()
+    project = Project(channel_id=channel.id, title="Framed", recipe="narrate", language="en")
+    session.add(project)
+    await session.flush()
+    plan = Plan(project_id=project.id, version=1, content={"title": "Framed"})
+    session.add(plan)
+    await session.flush()
+    session.add(
+        Scene(
+            plan_id=plan.id,
+            index=0,
+            prompt="",
+            script_line="A red square.",
+            duration_ms=1_000,
+            preview_asset_id=picture.id,
+            tier=Tier.STOCK.value,
+            state=SceneState.DRAFT.value,
+            ref_asset_ids=[],
+        )
+    )
+    await session.flush()
+
+    fitted = await stages.compose(
+        ctx,
+        {
+            "plan_id": str(plan.id),
+            "aspect": "9:16",
+            "framing": {"x": 0.5, "y": 0.5, "zoom": 1, "background": "color", "color": "#0000ff"},
+        },
+    )
+    video = tmp_path / fitted["storage_key"]
+    top, middle = await _pixel(video, 0.5, 0.08), await _pixel(video, 0.5, 0.5)
+    assert top[2] > 200 and top[0] < 60, f"no blue above the picture: {top}"
+    assert middle[0] > 200 and middle[2] < 60, f"the picture is not in the middle: {middle}"
+
+    covering = await stages.compose(ctx, {"plan_id": str(plan.id), "aspect": "9:16"})
+    top = await _pixel(tmp_path / covering["storage_key"], 0.5, 0.08)
+    assert top[0] > 200 and top[2] < 60, f"never framed, it should still cover: {top}"
+
+
+async def test_a_blur_region_covers_the_narrated_picture_showing(ctx, session, tmp_path):
+    """A region is placed on whatever picture is on screen while it is live: a hard edge under
+    it comes out blended, where without it the edge stays sharp."""
+    from lumina.db.models import Channel, Plan, Project, Scene, User
+    from lumina.domain.assets import AssetKind
+    from lumina.domain.plan import SceneState, Tier
+
+    halves = tmp_path / "halves.png"
+    await ffmpeg.run(
+        "-f", "lavfi", "-i", "color=c=red:s=400x400",
+        "-f", "lavfi", "-i", "color=c=blue:s=200x400",
+        "-filter_complex", "[0][1]overlay=200:0", "-frames:v", "1", str(halves),
+    )  # fmt: skip
+    picture = await ctx.assets.put_path(halves, kind=AssetKind.IMAGE, mime="image/png")
+
+    user = User(email=f"{uuid.uuid4()}@example.com")
+    session.add(user)
+    await session.flush()
+    channel = Channel(user_id=user.id, name="T", language="en", identity={})
+    session.add(channel)
+    await session.flush()
+    project = Project(channel_id=channel.id, title="Blurred", recipe="narrate", language="en")
+    session.add(project)
+    await session.flush()
+    plan = Plan(project_id=project.id, version=1, content={"title": "Blurred"})
+    session.add(plan)
+    await session.flush()
+    session.add(
+        Scene(
+            plan_id=plan.id,
+            index=0,
+            prompt="",
+            script_line="Two halves.",
+            duration_ms=1_000,
+            preview_asset_id=picture.id,
+            tier=Tier.STOCK.value,
+            state=SceneState.DRAFT.value,
+            ref_asset_ids=[],
+        )
+    )
+    await session.flush()
+
+    region = {"id": "a", "x": 0.35, "y": 0.35, "w": 0.3, "h": 0.3, "strength": 60}
+    out = await stages.compose(
+        ctx, {"plan_id": str(plan.id), "aspect": "1:1", "blurs": {"regions": [region]}}
+    )
+    r, _, b = await _pixel(tmp_path / out["storage_key"], 0.505, 0.5)
+    assert r > 50 and b > 50, f"the edge under the region is still sharp: {(r, b)}"

@@ -15,7 +15,7 @@ import type { Scene } from '../data'
 import type { Studio } from '../live'
 import { UPGRADE_COST } from '../data'
 import { View } from '../Shell'
-import { Pipeline } from '../Pipeline'
+import { HeaderPipeline } from '../Pipeline'
 import { IconCheck, IconClock, IconCoin, IconMore, IconPlay, IconPlus, IconRefresh } from '../icons'
 
 /**
@@ -109,10 +109,8 @@ export function Board({ s }: { s: Studio }) {
         </button>
       </div>
 
-      {/* Where the work has got to, without a sentence. */}
-      <div style={{ marginBottom: 18 }}>
-        <Pipeline used={s.stages} state={s.progress} exported={s.exported} links={s.stepLinks} />
-      </div>
+      {/* Where the work has got to, without a sentence — in the header, as on every step. */}
+      <HeaderPipeline s={s} />
 
       <div className="frames">
         {s.scenes.map((scene, i) => (

@@ -20,6 +20,12 @@ import {
   IconUpload,
   IconWand,
 } from './icons'
+import { createPortal } from 'react-dom'
+
+import { stepsFor } from './data'
+
+import type { Studio } from './live'
+import { useTopbarSlot } from './Shell'
 
 export type StageState = 'todo' | 'now' | 'done'
 
@@ -142,5 +148,41 @@ export function Pipeline({
         </span>
       ) : null}
     </div>
+  )
+}
+
+/**
+ * The pipeline in the app's slim header, where the editor has it — so moving between the
+ * pipeline's pages (Words, Edit, Exported) the strip stays in one place instead of jumping
+ * between the header and a box at the top of each page. A page that renders this gets the
+ * slim header; see `.topbar:has(.topbar-slot:not(:empty))`.
+ */
+export function HeaderPipeline({ s }: { s: Studio }) {
+  const slot = useTopbarSlot()
+  if (!slot) return null
+  return createPortal(
+    <span className="ed-flow">
+      <Pipeline used={s.stages} state={s.progress} exported={s.exported} links={s.stepLinks} />
+      <StepOf s={s} />
+    </span>,
+    slot,
+  )
+}
+
+/**
+ * "Step 2 of 4", under the strip in the header.
+ *
+ * It sat under the project's name, at the far left, while the steps it counts were in the
+ * middle — the count and the thing counted read as two unrelated facts. Under the strip they
+ * are one. When the header is too narrow for the strip, the name shows it instead (`.who-step`).
+ */
+export function StepOf({ s }: { s: Studio }) {
+  const steps = stepsFor(s.recipe)
+  const step = steps.indexOf(s.screen)
+  if (step < 0) return null
+  return (
+    <small className="ed-step">
+      Step {step + 1} of {steps.length}
+    </small>
   )
 }

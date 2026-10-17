@@ -89,6 +89,11 @@ class PostCopyIn(BaseModel):
     script: str = Field(min_length=1, max_length=20_000)
     language: str = "en"
     platforms: list[str] | None = None
+    #: The text laid over the video — a title card, "PART 7" — which often says plainly what
+    #: the video is, and the subtitles alone do not.
+    texts: list[str] = Field(default_factory=list, max_length=50)
+    #: What kind of video it is, in words: "dubbed into Burmese from Chinese", "narrated".
+    kind: str = Field(default="", max_length=200)
 
 
 @router.post("/post-copy", response_model=list[PostCopy])
@@ -100,7 +105,12 @@ async def post_copy(body: PostCopyIn, user: CurrentUser) -> list[PostCopy]:
     the real number instead of a hardcoded guess.
     """
     drafts = await studio.post_copy(
-        body.title, body.script, language=body.language, platforms=body.platforms
+        body.title,
+        body.script,
+        language=body.language,
+        platforms=body.platforms,
+        texts=body.texts,
+        kind=body.kind,
     )
     return [
         PostCopy(

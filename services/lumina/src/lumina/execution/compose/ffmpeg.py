@@ -350,7 +350,36 @@ ASPECTS: dict[str, Size] = {
     "9:16": Size(1080, 1920),
     "1:1": Size(1080, 1080),
     "16:9": Size(1920, 1080),
+    "4:3": Size(1440, 1080),
+    "3:4": Size(1080, 1440),
+    "2:1": Size(2160, 1080),
 }
+
+#: The footage's own shape — CapCut's "Original aspect ratio". Not in `ASPECTS` because its
+#: size is a property of each video, not of the shape: see `size_for`.
+ORIGINAL = "original"
+#: Every shape a video can be exported in.
+SHAPES: tuple[str, ...] = (*ASPECTS, ORIGINAL)
+#: Every fixed shape is 1080 on its short side, and the original is sized to match.
+_SHORT_EDGE = 1080
+#: A panorama is not made 1080 tall at any cost: past this the long side is capped instead.
+_LONG_EDGE = 3840
+
+
+def size_for(aspect: str, source: Size | None = None) -> Size | None:
+    """The pixel size of an export shape, or None for one that does not exist.
+
+    `source` is the footage's size, needed only for `ORIGINAL`, which keeps its ratio at the
+    same 1080 short edge the fixed shapes use. Without it — nothing uploaded, or the size not
+    yet measured — the original is the widest common shape rather than a failed render.
+    """
+    if aspect != ORIGINAL:
+        return ASPECTS.get(aspect)
+    if source is None or source.w <= 0 or source.h <= 0:
+        return ASPECTS["16:9"]
+    scale = min(_SHORT_EDGE / min(source.w, source.h), _LONG_EDGE / max(source.w, source.h))
+    #: Even on both sides: H.264 in yuv420p will not encode an odd width or height.
+    return Size(max(2, round(source.w * scale / 2) * 2), max(2, round(source.h * scale / 2) * 2))
 
 
 class FfmpegError(RuntimeError):
@@ -482,6 +511,71 @@ async def ken_burns(image: Path, out: Path, *, ms: int, size: Size, zoom_in: boo
     return out
 
 
+#: Spoken windows closer than this are one window: unmuting the original for a breath
+#: between two lines reads as the background flickering, not as a pause.
+DUB_JOIN_MS = 250
+
+#: How long the original takes to fall away before a dubbed line, and to come back after it.
+#: Short enough not to eat the sound between lines; long enough not to click.
+DUB_FADE_MS = 100
+
+
+def _spoken_gain(windows: list[tuple[int, int]], fade_ms: int) -> str:
+    """An ffmpeg expression in `t`: 0 inside the spoken windows, 1 away from them, a straight
+    ramp over `fade_ms` either side. The windows are merged further apart than two fades, so
+    multiplying them is the same as taking the least."""
+    fade = max(fade_ms, 1) / 1000
+    return "*".join(
+        f"clip(max(({a / 1000:.3f}-t)/{fade},(t-{b / 1000:.3f})/{fade}),0,1)" for a, b in windows
+    )
+
+
+#: How far music falls while the voice speaks, as a share of its own level: low enough that
+#: the words are clear over it, high enough that the music is still plainly there.
+MUSIC_UNDER_VOICE = 0.35
+
+#: How long the music takes to fade away at the end of the video.
+MUSIC_FADE_OUT_MS = 2000
+
+
+@dataclass(frozen=True, slots=True)
+class MusicBed:
+    """Background music under a dub: its file, how loud, and how it behaves.
+
+    `windows` are where the voice speaks, in the finished video's time; with `duck` the music
+    dips to `MUSIC_UNDER_VOICE` of its level in them. `total_ms` is the finished video's
+    length, which the music is looped or padded to and cut at, so it can never make the video
+    longer or shorter than its picture.
+    """
+
+    path: Path
+    total_ms: int
+    volume: float = 0.3
+    duck: bool = True
+    loop: bool = True
+    fade_out: bool = True
+    windows: tuple[tuple[int, int], ...] = ()
+
+
+def music_bed(source: str, out: str, bed: MusicBed) -> str:
+    """The music as one filter chain: exactly as long as the video, at its level, dipping under
+    the voice and fading out at the end."""
+    chain = ["apad", f"atrim=end={bed.total_ms / 1000:.3f}", "asetpts=PTS-STARTPTS"]
+    if bed.duck and bed.windows:
+        gain = _spoken_gain(list(bed.windows), DUB_FADE_MS)
+        rest = 1 - MUSIC_UNDER_VOICE
+        chain += [
+            "asetnsamples=n=240",
+            f"volume='{bed.volume:.3f}*({MUSIC_UNDER_VOICE}+{rest:.2f}*({gain}))':eval=frame",
+        ]
+    else:
+        chain.append(f"volume={bed.volume:.3f}")
+    if bed.fade_out and bed.total_ms > 2 * MUSIC_FADE_OUT_MS:
+        start = (bed.total_ms - MUSIC_FADE_OUT_MS) / 1000
+        chain.append(f"afade=t=out:st={start:.3f}:d={MUSIC_FADE_OUT_MS / 1000:.3f}")
+    return f"[{source}]{','.join(chain)}[{out}]"
+
+
 async def stitch(
     clips: list[Path],
     audio: Path | None,
@@ -489,8 +583,18 @@ async def stitch(
     workdir: Path,
     *,
     captions: tuple[list[str], str] | None = None,
+    keep_under: list[tuple[int, int]] | None = None,
+    fade_ms: int = DUB_FADE_MS,
+    volume: float = 1.0,
+    music: MusicBed | None = None,
+    has_sound: bool = True,
 ) -> Path:
     """Concatenate the clips, burn in the captions, and mux the narration over them.
+
+    With `keep_under`, the narration is a dub: the clips' own sound stays, silenced only in
+    those windows (`dub_under`), instead of being replaced by it. With `music`, background
+    music goes under whatever the video sounds like (`music_bed`); `has_sound` says whether
+    the clips carry any sound of their own for it to go under.
 
     Captions are overlaid in the *same* pass as the concatenation rather than in a second one.
     Burning them afterwards would decode and re-encode the whole video a second time, which
@@ -510,6 +614,42 @@ async def stitch(
     args += caption_inputs
     if audio is not None:
         args += ["-i", str(audio)]
+    #: After the narration, so the narration's index below is unchanged by it.
+    music_index = caption_inputs.count("-i") + 1 + (1 if audio is not None else 0)
+    if music is not None:
+        args += [*(["-stream_loop", "-1"] if music.loop else []), "-i", str(music.path)]
+
+    mixed = audio is not None and keep_under is not None
+    #: Counted, as below: the narration follows the caption inputs.
+    voice_index = caption_inputs.count("-i") + 1
+    under = (
+        dub_under(
+            "0:a", f"{voice_index}:a", "aout", keep_under or [], fade_ms=fade_ms, volume=volume
+        )
+        if mixed
+        else ""
+    )
+
+    #: With music, the sound is built here whatever it is under — the dub over the original,
+    #: the dub alone, or the original alone — and the music mixed into that, as one output.
+    scored = ""
+    if music is not None:
+        base = (
+            "[aout]"
+            if mixed
+            else f"[{voice_index}:a]"
+            if audio is not None
+            else "[0:a]"
+            if has_sound
+            else ""
+        )
+        bed = music_bed(f"{music_index}:a", "bed", music)
+        final = (
+            f"{base}[bed]amix=inputs=2:duration=first:normalize=0[afinal]"
+            if base
+            else "[bed]anull[afinal]"
+        )
+        scored = ";".join(x for x in (under, bed, final) if x)
 
     if graph:
         # Counted, not derived from the length of the argument list.
@@ -519,9 +659,14 @@ async def stitch(
         # arguments, so the arithmetic put the narration on input 4 when it was on input 2 —
         # and ffmpeg would have mapped whatever it found there, or refused.
         audio_index = caption_inputs.count("-i") + 1
-        args += ["-filter_complex", graph, "-map", "[vout]"]
+        sound = scored or under
+        args += ["-filter_complex", f"{graph};{sound}" if sound else graph, "-map", "[vout]"]
         args += [*video_codec(), "-pix_fmt", "yuv420p"]
-        if audio is not None:
+        if scored:
+            args += ["-map", "[afinal]"]
+        elif mixed:
+            args += ["-map", "[aout]"]
+        elif audio is not None:
             args += ["-map", f"{audio_index}:a:0"]
         else:
             # The source's own sound.
@@ -533,10 +678,14 @@ async def stitch(
             args += ["-map", "0:a?"]
     else:
         args += ["-c:v", "copy"]
-        if audio is not None:
+        if scored:
+            args += ["-filter_complex", scored, "-map", "0:v:0", "-map", "[afinal]"]
+        elif mixed:
+            args += ["-filter_complex", under, "-map", "0:v:0", "-map", "[aout]"]
+        elif audio is not None:
             args += ["-map", "0:v:0", "-map", "1:a:0"]
 
-    if audio is not None:
+    if audio is not None or music is not None:
         # `-shortest` so a narration longer than the picture does not extend the video with
         # a frozen last frame, which is the usual way this goes wrong.
         args += ["-c:a", "aac", "-b:a", "160k", "-shortest"]
@@ -552,6 +701,7 @@ async def stitch(
         "compose.stitch",
         clips=len(clips),
         audio=audio is not None,
+        music=music is not None,
         captions=len(caption_inputs) // 2,
         out=out.name,
     )
@@ -705,6 +855,52 @@ async def extract_audio(source: Path, out: Path) -> Path:
     return out
 
 
+def fill_zoom(width: int, height: int, size: Size) -> float:
+    """The zoom, measured from fit, at which a `width`x`height` picture covers `size`."""
+    if not (width and height and size.w and size.h):
+        return 1.0
+    picture, frame = width / height, size.w / size.h
+    return max(picture / frame, frame / picture)
+
+
+async def held(
+    image: Path,
+    out: Path,
+    *,
+    ms: int,
+    size: Size,
+    framing: Framing | None = None,
+    pre: str = "",
+) -> Path:
+    """One picture held for `ms`, placed in the frame the way the creator framed it.
+
+    The framed counterpart to `ken_burns`, for a narrated video whose pictures have been
+    fitted, filled, zoomed, moved or blurred: the picture sits where it was put, because a
+    drifting pan would undo the very placement that was chosen. Same encode as the other
+    clips, so they join without converting.
+    """
+    await run(
+        "-loop",
+        "1",
+        "-i",
+        str(image),
+        "-t",
+        f"{ms / 1000:.3f}",
+        "-an",
+        "-vf",
+        place(size, framing, pre),
+        *video_codec(),
+        "-pix_fmt",
+        "yuv420p",
+        "-r",
+        str(FPS),
+        "-video_track_timescale",
+        "90000",
+        str(out),
+    )
+    return out
+
+
 async def bed(
     source: Path,
     out: Path,
@@ -740,6 +936,60 @@ async def bed(
     return out
 
 
+def spoken_windows(
+    spans: list[tuple[int, int]], *, join_ms: int = DUB_JOIN_MS
+) -> list[tuple[int, int]]:
+    """The stretches a dub speaks in, sorted and merged where they touch or nearly do."""
+    out: list[tuple[int, int]] = []
+    for start, end in sorted(s for s in spans if s[1] > s[0]):
+        if out and start - out[-1][1] <= join_ms:
+            out[-1] = (out[-1][0], max(out[-1][1], end))
+        else:
+            out.append((start, end))
+    return out
+
+
+def dub_under(
+    original: str,
+    voice: str,
+    out: str,
+    windows: list[tuple[int, int]],
+    *,
+    offset_ms: int = 0,
+    fade_ms: int = DUB_FADE_MS,
+    volume: float = 1.0,
+) -> str:
+    """Lay a dub over the original sound, silencing the original only while the dub speaks.
+
+    The original is not the enemy: it carries the music, the room, the laugh, the line nobody
+    translated. Replacing it wholesale with the dub — what this did before — left a video that
+    is dead air between lines. So it plays throughout, except under the voice that replaces
+    it. `offset_ms` is where this audio starts in the windows' timeline, for a clip cut out of
+    the middle of its upload; `normalize=0` so neither track is halved to make room.
+    `fade_ms=0` switches the original off and on at each line instead of fading it; `volume`
+    is how loud the original is wherever it is heard (1 as recorded, up to 2).
+    """
+    #: Before the ducking, so the fades ramp from the level the creator set, not from 1.
+    level = f"volume={volume:.3f}," if volume != 1 else ""
+    shifted = [(a - offset_ms, b - offset_ms) for a, b in windows if b + fade_ms > offset_ms]
+    if shifted and fade_ms <= 0:
+        when = "+".join(f"between(t,{max(0, a) / 1000:.3f},{b / 1000:.3f})" for a, b in shifted)
+        quieted = f"[{original}]{level}volume=0:enable='{when}'[dubbed_under]"
+    elif shifted:
+        #: Faded rather than switched: the original falls away over the breath before a line
+        #: and comes back over the one after, never inside it — so it does not sit under the
+        #: voice, and music under the dub dips instead of cutting out. Each window's gain is 1
+        #: outside its fades, 0 inside it, a straight ramp between; the windows are merged
+        #: further apart than two fades, so multiplying them is the same as taking the least.
+        gain = _spoken_gain(shifted, fade_ms)
+        #: Small frames, so the ramp is evaluated every 5ms rather than every ~21ms default
+        #: frame: a fade in five steps is audible as steps.
+        quieted = f"[{original}]{level}asetnsamples=n=240,volume='{gain}':eval=frame[dubbed_under]"
+    else:
+        quieted = f"[{original}]{level.rstrip(',') or 'anull'}[dubbed_under]"
+    return f"{quieted};[dubbed_under][{voice}]amix=inputs=2:duration=first:normalize=0[{out}]"
+
+
 async def cut(
     source: Path,
     out: Path,
@@ -751,6 +1001,9 @@ async def cut(
     pre: str = "",
     silent: bool = False,
     audio: Path | None = None,
+    keep_under: list[tuple[int, int]] | None = None,
+    fade_ms: int = DUB_FADE_MS,
+    volume: float = 1.0,
 ) -> Path:
     """Take one moment out of a long video and reframe it for vertical.
 
@@ -769,7 +1022,10 @@ async def cut(
 
     `audio` replaces the clip's sound with the same stretch of another track — a dub, which is
     laid out in this upload's time, so the same in and out points keep the voice in sync.
+    With `keep_under` — the windows the dub speaks in, in the upload's time — the clip's own
+    sound stays, silenced only under them (`dub_under`).
     """
+    mixed = audio is not None and keep_under is not None and not silent
     if audio is not None:
         quiet = ["-ss", f"{start_ms / 1000:.3f}", "-i", str(audio)]
     elif silent:
@@ -786,7 +1042,28 @@ async def cut(
         f"{max(1, end_ms - start_ms) / 1000:.3f}",
         "-vf",
         place(size, framing, pre),
-        *(["-map", "0:v:0", "-map", "1:a:0"] if quiet else []),
+        *(
+            [
+                "-filter_complex",
+                dub_under(
+                    "0:a",
+                    "1:a",
+                    "aout",
+                    keep_under or [],
+                    offset_ms=start_ms,
+                    fade_ms=fade_ms,
+                    volume=volume,
+                ),
+                "-map",
+                "0:v:0",
+                "-map",
+                "[aout]",
+            ]
+            if mixed
+            else ["-map", "0:v:0", "-map", "1:a:0"]
+            if quiet
+            else []
+        ),
         *video_codec(),
         "-pix_fmt",
         "yuv420p",

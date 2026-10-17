@@ -51,6 +51,9 @@ class KoreanPack:
         has_case=False,
         # The one East Asian script in this set that is written with spaces.
         space_between_units=True,
+        line_chars=16,
+        ink_shift=-0.06,
+        serif_ink_shift=-0.06,
         bundled=True,
         script=((0xAC00, 0xD7AF), (0x1100, 0x11FF), (0x3130, 0x318F)),
     )

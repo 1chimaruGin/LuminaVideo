@@ -63,7 +63,9 @@ async def _seed(session, recipe: str = "explainer", **project) -> tuple[User, Pl
     session.add(channel)
     await session.flush()
 
-    project = Project(channel_id=channel.id, title="Webb", recipe=recipe, language="en", **project)
+    project = Project(
+        channel_id=channel.id, title="Webb", recipe=recipe, **{"language": "en", **project}
+    )
     session.add(project)
     await session.flush()
 
@@ -236,7 +238,7 @@ async def test_dub_leaves_the_creators_own_audio_alone_when_nothing_can_speak(ct
     silence unconditionally would have replaced a video that works with one that is mute.
     """
     user, plan, scenes = await _seed(
-        session, recipe="dub", source_language="ja", caption_languages=["my"]
+        session, recipe="dub", language="my", source_language="ja", caption_languages=["my"]
     )
     await ctx.ledger.grant(user.id, Cents(1000))
 
@@ -270,8 +272,10 @@ async def test_dub_speaks_the_translation_and_not_the_line_it_was_translated_fro
     burnt onto the video they had paid to translate. The dubbing path reads the same two
     fields, so it can fail the same way — silently, and only audibly at the end.
     """
+    # A real dub: the project is in the language it is dubbed into. The subtitles are a
+    # separate choice — English here — and must not decide what is spoken.
     user, plan, scenes = await _seed(
-        session, recipe="dub", source_language="ja", caption_languages=["my"]
+        session, recipe="dub", language="my", source_language="ja", caption_languages=["en"]
     )
     for i, scene in enumerate(scenes):
         scene.translations = {"my": f"မြန်မာ {i}"}

@@ -261,12 +261,168 @@ button {
 .topbar {
   position: relative;
   z-index: 3;
+  /* Measured, so the pipeline in the middle can step down before it meets either side. */
+  container: topbar / inline-size;
   display: flex;
   align-items: center;
   gap: 12px;
   padding: 14px var(--pad);
   padding-top: max(14px, env(safe-area-inset-top));
 }
+/* Room for the screen below: empty, and out of the way, everywhere but the editor. */
+.topbar-slot:empty {
+  display: none;
+}
+
+/*
+ * The pipeline pages' header (Words, Edit, Exported): one slim row for the app, the video's
+ * name, its progress — and on the editor, Export — CapCut's arrangement. Slim because a page
+ * put something in the slot; the step bar under it goes too, since the pipeline in the
+ * header says the same thing.
+ */
+.topbar:has(> .topbar-slot:not(:empty)) + .steps {
+  display: none;
+}
+.topbar:has(> .topbar-slot:not(:empty)) {
+  padding-block: 8px;
+  gap: 14px;
+}
+.topbar:has(> .topbar-slot:not(:empty)) .iconbtn {
+  width: 34px;
+  height: 34px;
+}
+.topbar:has(> .topbar-slot:not(:empty)) .pill {
+  height: 34px;
+}
+.topbar:has(> .topbar-slot:not(:empty)) .who {
+  flex: 0 1 auto;
+  max-width: 240px;
+  text-align: left;
+}
+/*
+ * The pipeline in the middle of the header — the header's own middle, not the middle of
+ * whatever room the name and the buttons leave — so it is centred, and in the same place on
+ * every pipeline page whether or not the editor's Export button is there.
+ */
+.topbar-slot {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.topbar-slot .ed-flow {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+/* "Step 2 of 4" under the strip, in the voice the name's line used for it. */
+.topbar-slot .ed-step {
+  font: 500 10px/1 var(--mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-4);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+/* The strip says it, so the name does not — until the strip leaves the header (below). */
+.topbar:has(> .topbar-slot:not(:empty)) .who-step {
+  display: none;
+}
+/* The pipeline on one line: icon and label side by side, no box. */
+.topbar-slot .pipeline {
+  padding: 0;
+  border: 0;
+  background: none;
+  gap: 2px;
+}
+.topbar-slot .pipe-step {
+  flex: none;
+  flex-direction: row;
+  gap: 6px;
+  padding: 2px 6px;
+}
+.topbar-slot .pipe-step .dot {
+  width: 26px;
+  height: 26px;
+}
+.topbar-slot .pipe-step .dot svg {
+  width: 14px;
+  height: 14px;
+}
+.topbar-slot .pipe-link {
+  width: 8px;
+}
+/*
+ * As the header narrows, before the centred strip can meet the name or the buttons: the
+ * Export button gives up its price, then the strip its labels (each step keeps its name as
+ * a tooltip), then the strip leaves the header — the page below says where you are. Set
+ * for the editor, the widest case, so every pipeline page steps down at the same widths.
+ */
+/* Widths measured with the longest title the header shows (240px) and the editor's buttons,
+   plus a margin: the strip with labels is 466px, without 238px; the right side 542px with
+   the full button, ~300px with just "Export". (Container width = window − 2 × 40px.) */
+@container topbar (max-width: 1500px) {
+  .topbar-slot .ed-export-go small {
+    display: none;
+  }
+}
+@container topbar (max-width: 1420px) {
+  .topbar-slot .ed-export-what {
+    display: none;
+  }
+}
+@container topbar (max-width: 1290px) {
+  .topbar-slot .pipe-step small {
+    display: none;
+  }
+}
+@container topbar (max-width: 1060px) {
+  .topbar-slot .ed-flow {
+    display: none;
+  }
+  .topbar:has(> .topbar-slot:not(:empty)) .who-step {
+    display: inline;
+  }
+}
+.topbar-slot .ed-export-go {
+  flex: none;
+  margin-left: auto;
+  height: 38px;
+  padding: 0 16px;
+  font-size: 14px;
+}
+.topbar-slot .ed-export-go small {
+  margin-left: 4px;
+  font: 500 11px/1 var(--mono);
+  opacity: 0.7;
+}
+@media (max-width: 700px) {
+  /* A phone has no room for one row: the editor's half of the header takes a second. */
+  .topbar:has(> .topbar-slot:not(:empty)) {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+  .topbar:has(> .topbar-slot:not(:empty)) .who {
+    flex: 1;
+  }
+  .topbar-slot {
+    order: 10;
+    flex-basis: 100%;
+  }
+  .topbar-slot .ed-flow {
+    display: none;
+  }
+  .topbar-slot .ed-export-go {
+    flex: 1;
+  }
+}
+
 .topbar .who {
   flex: 1;
   min-width: 0;
@@ -283,6 +439,30 @@ button {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+/* The name is renamed in place: a button that reads as the title until it is clicked. */
+.topbar .who .who-name {
+  max-width: 100%;
+  padding: 2px 8px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: text;
+}
+.topbar .who button.who-name:hover {
+  border-color: var(--line);
+}
+.topbar .who input.who-name {
+  width: min(360px, 100%);
+  border-color: var(--accent-line);
+  background: var(--panel);
+  outline: none;
 }
 .topbar .who span {
   font: 500 11px/1.3 var(--mono);
@@ -1076,6 +1256,14 @@ h1.big {
 }
 
 
+/* Your videos: one shelf for work in progress, one for what has been exported. */
+.shelf + .shelf {
+  margin-top: 28px;
+}
+.shelf .label small {
+  margin-left: 6px;
+  color: var(--ink-3);
+}
 .gallery {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
@@ -2671,21 +2859,6 @@ button.pipe-go:focus-visible {
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
-/* The caption font on the toolbar: its label beside it, as ZOOM's is, so the control is the
-   height of the buttons it sits between rather than a stacked label taller than the row. */
-.lang.ed-font {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex: none;
-}
-
-.lang.ed-font select {
-  width: auto;
-  padding: 6px 10px;
-  font-size: 13px;
-}
-
 /* A text layer's font, sized like the buttons beside it. */
 .ed-layer-font {
   padding: 4px 6px;
@@ -2754,32 +2927,6 @@ button.pipe-go:focus-visible {
  * controls and wrapped, and giving the pipeline a row of its own left it stranded at a third
  * of the page beside empty space.
  */
-/*
- * Three columns so the middle one is genuinely centred.
- *
- * `space-between` centres nothing: it puts the strip wherever the title's width leaves it, so
- * it drifts as the line count changes. The empty third column is what makes the middle the
- * middle of the *screen* rather than the middle of what is left over.
- */
-.ed-top {
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
-  align-items: center;
-  gap: 24px;
-  padding: 12px var(--pad) 0;
-}
-
-/*
- * The header is a surface, not two rows floating on the starfield.
- *
- * Without a ground of its own the controls read as scattered over the video behind them,
- * which is most of what made the placement look accidental.
- */
-.ed-top,
-.ed-bar {
-  background: rgba(7, 10, 22, 0.72);
-  backdrop-filter: blur(10px);
-}
 
 /*
  * A *definite* width, not a maximum.
@@ -2789,13 +2936,17 @@ button.pipe-go:focus-visible {
  * truncate to "TAKE…" and "LIST…". It works on the other screens only because a 640px column
  * gives it a width to divide. Here it has to be told one.
  */
-/* The strip on the delivery page: centred at the top, as it sits in the editor. */
-.flow-top {
-  display: flex;
-  justify-content: center;
-  /* Lands on the same pixel row as the editor's strip, so switching pages does not jolt it. */
-  margin: 4px 0 18px;
+/*
+ * The toolbar is a surface, not a row floating on the starfield.
+ *
+ * Without a ground of its own the controls read as scattered over the video behind them,
+ * which is most of what made the placement look accidental.
+ */
+.ed-bar {
+  background: rgba(7, 10, 22, 0.72);
+  backdrop-filter: blur(10px);
 }
+
 
 .ed-flow {
   flex: none;
@@ -2818,6 +2969,14 @@ button.pipe-go:focus-visible {
   border-bottom: 1px solid var(--line);
 }
 
+/* Word by word / Still and Keep as-is: pushed to the right end of the row. */
+.ed-bar-end {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-inline-start: auto;
+}
+
 .ed-bar > * + .ed-size,
 .ed-bar > * + .ed-styles,
 .ed-bar > * + .ref-pick,
@@ -2826,14 +2985,6 @@ button.pipe-go:focus-visible {
   padding-inline-start: 14px;
   border-inline-start: 1px solid var(--line);
 }
-
-/*
- * Kept with the others rather than pushed to the far end.
- *
- * The header spans both columns, so `margin-inline-start: auto` threw it clear across the
- * page and left it hovering over the caption list — related to nothing near it. The rule to
- * its left already says it is a separate group; that is enough.
- */
 
 @media (max-width: 1100px) {
   /* Wrapped, the rules land mid-row and read as debris. */
@@ -2847,37 +2998,22 @@ button.pipe-go:focus-visible {
   }
 }
 
-.ed-what {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  min-width: 0;
-}
 
-.ed-what b {
-  font: 600 15px/1.2 var(--ui);
-  color: var(--ink);
-}
-
-.ed-what span {
-  font: 500 12px/1 var(--mono);
-  color: var(--ink-4);
-}
-
-/* Each swatch drawn in the style it selects — three names cannot be compared. */
-/*
- * `.ed-motion` shares the row but not the swatch sizing. It sat on `.ed-styles`, whose
- * buttons are a fixed 46px square with `overflow: hidden` — right for an "Aa" drawn in a
- * typeface, wrong for a label: "Word by word" wrapped to three lines inside the square and
- * was cut to "Word by". Its buttons are plain chips, which size to their text.
- */
 .ed-styles,
-.ed-motion,
 .ed-shift {
   display: flex;
   align-items: center;
   gap: 6px;
   flex: none;
+}
+
+.ed-shift .ed-shift-reset i {
+  font-style: normal;
+  color: var(--accent);
+}
+.ed-shift .ed-shift-reset:disabled {
+  opacity: 0.4;
+  cursor: default;
 }
 
 .ed-shift small {
@@ -2942,7 +3078,7 @@ button.pipe-go:focus-visible {
    * right of them, while the video — the thing being checked — was smaller than it needed to
    * be on a wide monitor.
    */
-  grid-template-columns: minmax(0, 1fr) clamp(400px, 42%, 812px);
+  grid-template-columns: minmax(0, 1fr) clamp(380px, 32%, 520px);
   gap: 0;
   min-height: 0;
 }
@@ -2952,10 +3088,25 @@ button.pipe-go:focus-visible {
   display: grid;
   /* The picture, the transport, and — for footage — the clips. */
   grid-template-rows: minmax(0, 1fr) auto auto;
-  gap: 10px;
+  /*
+   * Play button, track, clock — the transport's columns, declared here so the clips row
+   * can share them through `subgrid`. Then the clips track is exactly as long as the
+   * caption track above it and the same moment sits at the same x on both: the clips bar
+   * used to run the full width, under the play button and the clock as well, so a video's
+   * 7:24 ended at a different place on each.
+   */
+  grid-template-columns: 42px minmax(0, 1fr) auto;
+  column-gap: 14px;
+  row-gap: 10px;
   min-width: 0;
   min-height: 0;
-  padding: 14px var(--pad) 16px;
+  padding: 10px var(--pad) 12px;
+  /* So the transport can rearrange itself by how wide the track actually is. */
+  container: stage / inline-size;
+}
+
+.ed-stage > * {
+  grid-column: 1 / -1;
 }
 
 /*
@@ -2981,7 +3132,9 @@ button.pipe-go:focus-visible {
      needs it, and it was leaving most of a wide column empty. Declared here rather than on
      the frame because the container is what has to be measurable — the frame reads it back
      through `100cqh`. */
-  --out-h: min(64vh, 640px);
+  /* No cap of its own on a wide layout: the stage row is the limit, and on a tall window a
+     cap of 64vh left a 9:16 frame shorter than the room it had. */
+  --out-h: 100000px;
   container-type: size;
   display: grid;
   /* `safe`: once the zoomed frame is bigger than the stage it starts at the edge and scrolls,
@@ -3027,13 +3180,6 @@ button.pipe-go:focus-visible {
   background: #05070f;
 }
 
-.ed-video[data-shape='1:1'] {
-  --arn: 1;
-}
-
-.ed-video[data-shape='16:9'] {
-  --arn: calc(16 / 9);
-}
 
 /* `cover`, because ffmpeg crops to fill rather than letterboxing — bars on a Short read as
    reposted content, and every platform's algorithm treats them accordingly. Previewing with
@@ -3108,44 +3254,6 @@ button.pipe-go:focus-visible {
 .ed-seg button[aria-pressed='true'] {
   background: var(--accent-soft);
   color: var(--ink);
-}
-
-/* The colour option: a swatch of the current pick, with the native picker over it. */
-.ed-swatch {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 10px;
-  border-inline-start: 1px solid var(--line);
-  color: var(--ink-3);
-  font: 500 12px/1 var(--ui);
-  cursor: pointer;
-}
-
-.ed-swatch i {
-  width: 12px;
-  height: 12px;
-  border-radius: 3px;
-  border: 1px solid rgba(255, 255, 255, 0.35);
-}
-
-.ed-swatch[aria-pressed='true'] {
-  background: var(--accent-soft);
-  color: var(--ink);
-}
-
-.ed-swatch[data-disabled] {
-  opacity: 0.4;
-  cursor: default;
-}
-
-/* The native picker, invisible but covering the swatch, so a click opens it. */
-.ed-swatch input {
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-  cursor: inherit;
 }
 
 .ed-seg button:disabled {
@@ -3244,6 +3352,7 @@ button.pipe-go:focus-visible {
 }
 
 .ed-layers header button,
+.ed-layers header .ed-music-pick,
 .ed-layer-tools button,
 .ed-layer-time button {
   padding: 5px 9px;
@@ -3256,6 +3365,7 @@ button.pipe-go:focus-visible {
 }
 
 .ed-layers header button:hover,
+.ed-layers header .ed-music-pick:hover,
 .ed-layer-tools button:hover,
 .ed-layer-time button:hover:not(:disabled) {
   border-color: var(--accent-line);
@@ -3343,16 +3453,223 @@ button.pipe-go:focus-visible {
   font-family: 'Noto Serif', Georgia, serif;
 }
 
-/* A text layer's looks: the caption chips, wrapping to the panel's width. */
-.ed-layer-styles {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
+/*
+ * The look of a caption or a text layer: one button showing the current look, opening a list
+ * of every look drawn as it burns in. Scoped under `.look` so the tools row's own button
+ * rules do not flatten the menu into a row of bordered pills.
+ */
+.look {
+  position: relative;
+  flex: none;
+}
+.look .look-now {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 10px 0 6px;
+}
+.look .look-now::after {
+  content: '';
+  width: 6px;
+  height: 6px;
+  margin-inline-start: 2px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: translateY(-2px) rotate(45deg);
+  opacity: 0.6;
+}
+.look .look-now span {
+  font: 500 12px/1 var(--ui);
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+.look em {
+  display: inline-grid;
+  place-items: center;
+  min-width: 34px;
+  height: 22px;
+  font-style: normal;
+  border-radius: 5px;
+}
+.look .look-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 20;
+  display: grid;
+  gap: 2px;
+  min-width: 200px;
+  padding: 6px;
+  border-radius: 12px;
+  border: 1px solid var(--line-2);
+  background: rgba(12, 16, 34, 0.98);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.5);
+}
+/* Opened leftward from the button's right edge when there is no room to the right — see
+   `useFit`. */
+.look .look-menu[data-side='right'] {
+  left: auto;
+  right: 0;
+}
+.look .look-menu > button {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) 16px;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink-2);
+  text-align: left;
+}
+.look .look-menu > button:hover {
+  background: rgba(160, 180, 235, 0.08);
+}
+.look .look-menu > button[aria-checked='true'] {
+  color: var(--ink);
+}
+.look .look-menu > button[aria-checked='true'] svg {
+  color: var(--accent);
+}
+.look .look-menu > button span {
+  font: 500 13px/1.2 var(--ui);
 }
 
-.ed-layer-styles button {
-  width: 44px;
-  height: 30px;
+/* Font, weight, fill and outline behind one button — see `FormatPicker`. Laid out as rows
+   of label and control, the way CapCut's Basic panel is. */
+.look.fmt .look-now {
+  position: relative;
+}
+.fmt-dot {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.look .fmt-menu {
+  min-width: 300px;
+  max-width: calc(100vw - 32px);
+  gap: 8px;
+  padding: 12px;
+}
+.fmt-title {
+  font: 600 12px/1 var(--ui);
+  color: var(--ink-2);
+}
+.fmt-rule {
+  margin-top: 4px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+/* Every preset drawn as it burns in, three across — CapCut's Presets grid. */
+.fmt-presets {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.look .fmt-menu .fmt-presets button {
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  padding: 8px 4px 6px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--ink-3);
+  cursor: pointer;
+}
+.look .fmt-menu .fmt-presets button:hover {
+  border-color: var(--line-2);
+}
+.look .fmt-menu .fmt-presets button[aria-checked='true'] {
+  border-color: var(--accent-line);
+  color: var(--ink);
+}
+.fmt-effects {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.look .fmt-menu .fmt-effects .effect-demo {
+  height: 22px;
+  align-items: center;
+}
+.fmt-presets span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 500 10.5px/1.2 var(--ui);
+}
+
+.fmt-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+}
+.fmt-row > span {
+  width: 74px;
+  flex: none;
+  font: 500 12px/1 var(--ui);
+  color: var(--ink-3);
+}
+.fmt-row .ed-layer-font {
+  flex: 1;
+}
+.fmt-row input[type='range'] {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--accent);
+}
+.fmt-row small {
+  min-width: 36px;
+  font: 500 11px/1 var(--mono);
+  color: var(--ink-4);
+  text-align: right;
+}
+.look .fmt-menu .fmt-bold {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+}
+.look .fmt-menu .fmt-bold[aria-pressed='true'] {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.fmt-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 4px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.fmt-head b {
+  font: 600 12px/1 var(--ui);
+  color: var(--ink-2);
+}
+.look .fmt-menu .fmt-head button {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink-3);
+}
+.look .fmt-menu .fmt-head button:disabled {
+  opacity: 0.35;
 }
 
 .ed-layer-size {
@@ -3463,6 +3780,17 @@ button.pipe-go:focus-visible {
   color: var(--ink);
 }
 
+/* ↑ ↓ through the matches, beside the "3 / 12" that says where. */
+.ed-find-nav {
+  display: inline-flex;
+  gap: 4px;
+}
+.ed-find-count {
+  min-width: 52px;
+  text-align: center;
+  white-space: nowrap;
+}
+
 .ed-find-count,
 .ed-find-done {
   font: 500 12px/1 var(--mono);
@@ -3484,6 +3812,12 @@ button.pipe-go:focus-visible {
 /* A line find-and-replace will change. */
 .ed-cue[data-match='true'] {
   box-shadow: inset 3px 0 0 var(--accent);
+}
+
+/* The match being looked at: the bar, and the row itself lit. */
+.ed-cue[data-match='current'] {
+  box-shadow: inset 3px 0 0 var(--accent);
+  background: var(--accent-soft);
 }
 
 /* Blur regions: a layer the size of the picture, holding one box per region. */
@@ -3601,25 +3935,76 @@ button.pipe-go:focus-visible {
 /* The clips the video is made of. */
 .ed-clips {
   display: grid;
-  gap: 6px;
+  grid-template-columns: subgrid;
+  row-gap: 6px;
 }
 
-.ed-clips-bar {
+.ed-clips > * {
+  grid-column: 1 / -1;
+}
+
+/* Under the caption track, the same length — see `.ed-stage`. */
+.ed-clips > .ed-clips-track {
+  grid-row: 2;
+  grid-column: 2;
+}
+
+
+
+
+/*
+ * The editing buttons and Add video, centred over the track. Under them, the track's own row
+ * in the transport's columns: "Clips" under the play button, the track under the timeline,
+ * the count and length under the clock.
+ */
+.ed-clips > .ed-clips-bar {
+  grid-row: 1;
+  grid-column: 2;
   display: flex;
   flex-wrap: wrap;
+  justify-content: center;
   align-items: center;
   gap: 6px;
 }
 
-.ed-clips-bar b {
+@media (max-width: 700px) {
+  /* The track's column is too narrow on a phone: the buttons take the whole row. */
+  .ed-clips > .ed-clips-bar {
+    grid-column: 1 / -1;
+  }
+}
+
+.ed-clips > .ed-clips-name {
+  grid-row: 2;
+  grid-column: 1;
+  justify-self: start;
+  white-space: nowrap;
+}
+
+.ed-clips-name b {
   font: 600 12.5px/1 var(--ui);
   color: var(--ink);
 }
 
-.ed-clips-bar small {
-  font: 500 11.5px/1 var(--mono);
-  color: var(--ink-4);
-  margin-inline-end: 4px;
+.ed-clips-name small {
+  font: 500 12.5px/1 var(--mono);
+  color: var(--ink-3);
+}
+
+/* The timeline clock's own look (`.ed-clock`), placed under it. */
+.ed-clips > .ed-clips-total {
+  grid-row: 2;
+  grid-column: 3;
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+  white-space: nowrap;
+}
+
+.ed-clips > .ed-clips-problem {
+  grid-row: 3;
+  grid-column: 2;
 }
 
 .ed-clips-bar button,
@@ -3732,6 +4117,92 @@ button.pipe-go:focus-visible {
 
 .ed-clip-edge:hover {
   background: var(--accent);
+}
+
+/* The dub's voice under the clips: the same row, one block per line it says. */
+.ed-voicebar > .ed-clips-name,
+.ed-voicebar > .ed-voice-track,
+.ed-voicebar > .ed-voice-switch {
+  grid-row: 1;
+}
+.ed-voicebar > .ed-voice-track {
+  grid-column: 2;
+  height: 26px;
+}
+.ed-voicebar > .ed-voice-switch {
+  grid-column: 3;
+  justify-self: start;
+  padding: 5px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink-3);
+  font: 500 12px/1 var(--ui);
+  cursor: pointer;
+}
+.ed-voicebar > .ed-voice-switch[aria-pressed='true'] {
+  border-color: var(--accent);
+  color: var(--ink);
+}
+.ed-voicebar .ed-clips-name small[data-stale] {
+  font: 500 11px/1 var(--ui);
+  color: var(--warn, #e8a33d);
+}
+.ed-voice-line {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  min-width: 3px;
+  padding: 0;
+  border-radius: 4px;
+  border: 1px solid rgba(94, 214, 160, 0.6);
+  background: rgba(94, 214, 160, 0.3);
+  cursor: pointer;
+}
+.ed-voice-line[data-stale] {
+  border-color: color-mix(in srgb, var(--warn, #e8a33d) 70%, transparent);
+  background: color-mix(in srgb, var(--warn, #e8a33d) 25%, transparent);
+}
+/* The music under the voice: each pass of the track. Added from the Music panel. */
+.ed-music-pass {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  min-width: 3px;
+  padding: 0 8px;
+  border-radius: 4px;
+  border: 1px solid rgba(186, 140, 255, 0.6);
+  background: rgba(186, 140, 255, 0.24);
+  color: var(--ink-2);
+  font: 500 11px/1 var(--ui);
+  text-align: start;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.ed-music-pass + .ed-music-pass {
+  border-left-style: dashed;
+}
+.ed-music-pick[data-busy] {
+  opacity: 0.6;
+  cursor: progress;
+}
+/* The music's checks stand beside its volume, lined up with the slider's label. */
+.ed-music-checks {
+  padding-top: 18px;
+  gap: 6px;
+}
+
+/* Muted: still there, so the lines can be found, but plainly not what is playing. */
+.ed-voice-track[data-off] .ed-voice-line {
+  opacity: 0.35;
+}
+
+.chip.primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
 }
 
 .ed-clips-head {
@@ -4011,7 +4482,10 @@ button.pipe-go:focus-visible {
   color: var(--ink);
 }
 
-.ed-gloss-panel {
+/* Scoped under `.ed-gloss` so it outranks the shared surface rule further down, which sets
+   `position: relative` on every large panel — that put this one in the toolbar's flow, and
+   opening it pushed the row 145px taller instead of dropping down over the page. */
+.ed-gloss .ed-gloss-panel {
   position: absolute;
   inset-inline-end: 0;
   top: calc(100% + 8px);
@@ -4023,6 +4497,12 @@ button.pipe-go:focus-visible {
   background: #0a0d1c;
   box-shadow: 0 18px 46px rgba(0, 0, 0, 0.55);
   backdrop-filter: blur(10px);
+}
+
+/* Hangs from the button's right edge; opens rightward when leftward would leave the panel. */
+.ed-gloss .ed-gloss-panel[data-side='left'] {
+  inset-inline-end: auto;
+  left: 0;
 }
 
 .ed-gloss-panel p {
@@ -4112,6 +4592,67 @@ button.pipe-go:focus-visible {
   cursor: default;
 }
 
+.ed-gloss-terms small,
+.ed-name small {
+  font: 600 10px/1 var(--mono);
+  color: var(--ink-4);
+  letter-spacing: 0.04em;
+}
+
+/* Saving how a name is translated: the spelling picked, and the name it translates. */
+.ed-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  font: 400 12px/1.4 var(--ui);
+  color: var(--ink-3);
+}
+
+.ed-name input {
+  flex: 1 1 180px;
+  min-width: 0;
+  padding: 6px 8px;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink);
+  font: 400 12.5px/1.3 var(--ui);
+}
+
+.ed-name input:focus {
+  outline: none;
+  border-color: var(--accent-line);
+}
+
+.ed-name button {
+  flex: none;
+  padding: 6px 10px;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink-3);
+  font: 500 11.5px/1 var(--ui);
+  cursor: pointer;
+}
+
+.ed-name button:first-of-type:not(:disabled) {
+  border-color: var(--accent-line);
+  color: var(--accent);
+}
+
+.ed-name em {
+  flex-basis: 100%;
+  font-style: normal;
+  color: #ffb4a8;
+}
+
+.ed-name button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
 /* Offered where the problem is noticed: on the word, in the line being read. */
 .ed-keep {
   justify-self: start;
@@ -4149,7 +4690,7 @@ button.pipe-go:focus-visible {
 .ed-transport {
   --tl-h: 50px;
   display: grid;
-  grid-template-columns: 42px minmax(0, 1fr) auto;
+  grid-template-columns: subgrid;
   grid-template-rows: auto var(--tl-h);
   column-gap: 14px;
   row-gap: 6px;
@@ -4188,10 +4729,34 @@ button.pipe-go:focus-visible {
   justify-self: center;
 }
 
+/* Shift all at the right end of the row above the track, ending where the track ends — as
+   Add video ends where the clips track does — clear of the centred zoom. */
 .ed-transport .ed-tl-aside {
   grid-row: 1;
-  grid-column: 1 / 3;
-  justify-self: start;
+  grid-column: 2;
+  justify-self: end;
+}
+
+@container stage (max-width: 850px) {
+  /*
+   * No room for Shift all beside the centred zoom — the track is under ~680px — so it takes
+   * a row of its own above it, still ending where the track ends. Measured on the stage,
+   * not the window: the panel beside it decides how wide the track is.
+   */
+  .ed-transport {
+    grid-template-rows: auto auto var(--tl-h);
+  }
+  .ed-transport .ed-tl-aside {
+    grid-column: 1 / 3;
+  }
+  .ed-transport .ed-zoom {
+    grid-row: 2;
+  }
+  .ed-transport > .ed-play,
+  .ed-transport > .ed-clock,
+  .ed-transport .ed-scroll {
+    grid-row: 3;
+  }
 }
 
 /* Compact in the row above the track, so it fits beside the zoom on one line. */
@@ -4278,7 +4843,6 @@ button.pipe-go:focus-visible {
  * position is enough to read them by.
  */
 /* The pipeline row, matching `.brief-steps` on the screens before this one. */
-.ed-shapes,
 .ed-size {
   display: flex;
   align-items: center;
@@ -4302,45 +4866,12 @@ button.pipe-go:focus-visible {
   color: var(--ink);
 }
 
-/* Named by where it is going, with the ratio underneath for the people who want it. */
-.ed-shapes button {
-  display: grid;
-  gap: 1px;
-  justify-items: center;
-  padding: 4px 11px;
-  border-radius: 9px;
-  border: 1px solid var(--line);
-  background: transparent;
-  cursor: pointer;
-  transition: border-color 0.14s, background 0.14s;
-}
 
-.ed-shapes button b {
-  font: 500 12.5px/1.2 var(--ui);
-  color: var(--ink-3);
-}
 
-.ed-shapes button small {
-  font: 500 9.5px/1 var(--mono);
-  color: var(--ink-4);
-}
 
-.ed-shapes button:hover {
-  border-color: var(--accent-line);
-}
 
-.ed-shapes button:hover b {
-  color: var(--ink);
-}
 
-.ed-shapes button[aria-pressed='true'] {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-}
 
-.ed-shapes button[aria-pressed='true'] b {
-  color: var(--accent);
-}
 
 .ed-size button {
   width: 30px;
@@ -4692,16 +5223,16 @@ button.pipe-go:focus-visible {
   /*
    * Above the list, and it has to be said explicitly.
    *
-   * `backdrop-filter` creates a stacking context, so the glossary panel's own `z-index` is
-   * scoped to this bar — and the list, which comes later in the DOM and also has a
-   * backdrop-filter, painted on top of it. The panel opened *underneath* the cue rows and
-   * its buttons could not be clicked.
+   * `backdrop-filter` creates a stacking context, so a menu's own `z-index` is scoped to
+   * this bar — and the list, which comes later in the DOM and also has a backdrop-filter,
+   * painted on top of it. The ratio menu opened *underneath* the panel.
    */
   position: relative;
   z-index: 5;
   background: rgba(8, 11, 24, 0.92);
   backdrop-filter: blur(6px);
 }
+
 
 /*
  * One cue on one row: number, text, timing. Dense enough that a forty-line track is
@@ -4801,6 +5332,17 @@ button.pipe-go:focus-visible {
   font-style: normal;
   color: var(--ink-4);
   font-size: 11px;
+}
+
+/* The arrow and the length sit level with the middle of the timecodes, not on their bottom
+   edge: full height, less the − + strip above the fields (18px buttons + 3px gap). */
+.ed-cue-time > i,
+.ed-cue-time > .ed-len {
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding-top: 21px;
 }
 
 /*
@@ -4995,24 +5537,6 @@ button.pipe-go:focus-visible {
  * The player is the screen. This used to be three rows with a gradient rectangle beside each,
  * so a creator reached the end of the product without ever seeing what they had made.
  */
-.out {
-  display: grid;
-  grid-template-columns: minmax(0, 1.1fr) minmax(320px, 0.9fr);
-  gap: 22px;
-  align-items: start;
-}
-
-@media (max-width: 940px) {
-  .out {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-.out-stage {
-  display: grid;
-  gap: 12px;
-  min-width: 0;
-}
 
 /* Named by where they post. Each carries its own state, so the switch is also the controls. */
 .out-shapes {
@@ -5165,8 +5689,9 @@ button.pipe-go:focus-visible {
   border-radius: var(--r);
   border: 1px solid var(--line);
   background: #05070f;
-  aspect-ratio: 16 / 9;
-  max-width: min(100%, calc(var(--out-h) * 16 / 9));
+  /* The shape's ratio, set inline from the shape list — seven shapes, one rule. */
+  aspect-ratio: var(--ratio, 16 / 9);
+  max-width: min(100%, calc(var(--out-h) * var(--ratio, 16 / 9)));
 }
 
 /*
@@ -5187,15 +5712,6 @@ button.pipe-go:focus-visible {
   pointer-events: none;
 }
 
-.out-frame[data-shape='9:16'] {
-  aspect-ratio: 9 / 16;
-  max-width: min(100%, calc(var(--out-h) * 9 / 16));
-}
-
-.out-frame[data-shape='1:1'] {
-  aspect-ratio: 1;
-  max-width: min(100%, var(--out-h));
-}
 
 .out-frame video {
   width: 100%;
@@ -5296,6 +5812,21 @@ button.pipe-go:focus-visible {
   gap: 4px 12px;
   padding: 9px 0;
   border-top: 1px solid var(--line);
+}
+
+/* Find and replace on the Words page: the editor's, above the lines it changes. */
+.cues-find .ed-find {
+  padding: 0 0 12px;
+}
+
+/* A line the search matches, as the editor marks it. */
+.cue[data-match] {
+  box-shadow: inset 3px 0 0 var(--accent);
+  padding-inline-start: 8px;
+}
+
+.cue[data-match='current'] {
+  background: var(--accent-soft);
 }
 
 /* Two texts side by side, once there is something to compare against. */
@@ -5871,50 +6402,314 @@ button.pipe-go:focus-visible {
 }
 
 /*
- * The dub row on the preview screen: who speaks, and hearing them.
+ * The Voice section of the editor's panel: who speaks, and hearing them.
  *
- * Above the caption toolbar and visually separated from it, because the two rows decide
- * different things — one is how the words look, the other is what the video sounds like.
+ * First in the panel and apart from the caption controls, because the two decide different
+ * things — one is how the words look, the other is what the video sounds like.
  */
 .ed-dub {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
   gap: 12px 20px;
-  /* The same inset as `.ed-top` and `.ed-bar` above and below it. Without it the row sat
-     flush against the window edge while every other row in the editor was inset, so the
-     first voice and the "Spoken by" label were cut in half by the frame. */
-  padding: 12px var(--pad) 14px;
-  border-bottom: 1px solid var(--line);
+}
+
+.ed-dub > header {
+  flex-basis: 100%;
 }
 
 .ed-dub .voices {
   margin-top: 0;
 }
 
-.ed-subs {
-  min-width: 190px;
+/* The burnt-in languages, in order — see `SubtitlesPicker`. Language names keep a 1.75 line
+   box, like the other language selects: Burmese and Thai stack marks a 1.4 one clips. */
+.look .subs-menu {
+  min-width: 300px;
+  max-width: calc(100vw - 32px);
+  gap: 10px;
+  padding: 12px;
+}
+.subs-list {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.subs-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+}
+.subs-list li[data-main='true'] {
+  border-color: var(--accent-line);
+}
+.subs-n {
+  font: 500 11px/1 var(--mono);
+  color: var(--ink-4);
+}
+.subs-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 500 13px/1.75 var(--ui);
+  color: var(--ink-2);
+}
+.subs-list small {
+  font: 600 10px/1 var(--ui);
+  color: var(--accent);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.subs-acts {
+  display: inline-flex;
+  gap: 2px;
+}
+.look .subs-menu .subs-acts button {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink-3);
+}
+.look .subs-menu .subs-acts button:hover:not(:disabled) {
+  background: rgba(160, 180, 235, 0.08);
+  color: var(--ink);
+}
+.look .subs-menu .subs-acts button:disabled {
+  opacity: 0.3;
+}
+.subs-add {
+  line-height: 1.75;
+}
+.subs-note {
+  font: 400 11.5px/1.4 var(--ui);
+  color: var(--ink-4);
+}
+.subs-problem {
+  color: #ffb4a8;
+}
+.subs-original {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  font: 500 12.5px/1.3 var(--ui);
+  color: var(--ink-2);
+}
+.subs-original small {
+  display: block;
+  margin-top: 3px;
+  font: 400 11.5px/1.4 var(--ui);
+  color: var(--ink-4);
+}
+/* An on/off switch: a track with a knob that slides across when on. */
+.look .subs-menu .subs-switch {
+  position: relative;
+  flex: none;
+  width: 34px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgba(160, 180, 235, 0.1);
+  cursor: pointer;
+  transition: background 0.14s, border-color 0.14s;
+}
+.subs-switch i {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--ink-3);
+  transition: transform 0.14s, background 0.14s;
+}
+.look .subs-menu .subs-switch[aria-checked='true'] {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+}
+.subs-switch[aria-checked='true'] i {
+  transform: translateX(14px);
+  background: var(--accent);
 }
 
-.ed-subs select {
+/* How the dub sits over the original: the select, the fade under it. */
+.ed-dubmix {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+/* The voice's pace: "Speed" over a slider and a box to type it exactly. */
+/* Settings stacked in one column of a row: the original's choice over its fade, the music's
+   checkboxes. */
+.ed-dubmix-voice {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.ed-speed {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.ed-speed > span {
+  font: 500 11px/1.3 var(--mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-4);
+}
+.ed-speed-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 46px;
+}
+.ed-speed-row input[type='range'] {
+  width: 100%;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.ed-speed-box {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 10px;
+  height: 38px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+}
+.ed-speed-box:focus-within {
+  border-color: var(--accent);
+}
+.ed-speed-box input {
+  width: 3.4em;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: 500 14px/1 var(--mono);
+  outline: none;
+  -moz-appearance: textfield;
+}
+.ed-speed-box input::-webkit-inner-spin-button,
+.ed-speed-box input::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+.ed-speed-box i {
+  font: 500 13px/1 var(--mono);
+  font-style: normal;
+  color: var(--ink-3);
+}
+
+/* Original audio and Voice speed side by side; the speed needs less room than the sentence. */
+/* The original's volume, out of play while it is muted throughout. */
+.ed-original-level[data-off] {
+  opacity: 0.4;
+  pointer-events: none;
+}
+.ed-dubmix-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px;
+  /* Top, so the two halves of a row — Speed and Volume, a choice and its Volume — start on
+     one line whatever is under each. */
+  align-items: start;
+}
+.ed-dubmix-row > .lang {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.ed-dubmix select {
   width: 100%;
   padding: 10px 12px;
   border-radius: 10px;
   border: 1px solid var(--line);
   background: var(--panel);
   color: var(--ink);
-  /* 1.75, like the other language selects: Burmese and Thai stack marks a 1.3 line box clips. */
-  font: 500 14px/1.75 var(--ui);
+  font: 500 14px/1.4 var(--ui);
+}
+.ed-dubmix-fade {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font: 500 12.5px/1.3 var(--ui);
+  color: var(--ink-2);
   cursor: pointer;
 }
-
-.ed-hear {
-  display: grid;
-  gap: 5px;
-  min-width: 0;
+.ed-dubmix-fade input {
+  accent-color: var(--accent);
+}
+/* The video's volume in the clips' toolbar, sized like its buttons. */
+.ed-clips-volume {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 3px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  color: var(--ink-3);
+  font: 500 12px/1 var(--ui);
+}
+.ed-clips-volume input {
+  width: 96px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.ed-clips-volume b {
+  min-width: 3.2em;
+  font: 500 11.5px/1 var(--mono);
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.ed-clips-volume[data-off] {
+  opacity: 0.45;
 }
 
-.ed-hear small {
+/* Nothing to fade when the original is muted throughout. */
+.ed-dubmix-fade[data-off] {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* Generate, at the end of the voice row — see `Voices`' children. Its own width, so the voice
+   select takes what is left; it wraps under the select only when the panel is too narrow. */
+.voices-pick {
+  flex-wrap: wrap;
+}
+.voices-pick .ed-gen {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+/* The select takes what the buttons leave, not the whole row: `.lang select` sets
+   `width: 100%`, which on a wrapping row claimed a line of its own and pushed the sample
+   and Generate buttons under it. Room for a voice's name before Generate wraps under. */
+.voices .voices-pick select {
+  width: auto;
+  flex: 1 1 0;
+  min-width: 150px;
+}
+
+/* What the voice is doing, under the row. */
+.ed-hear-note {
+  display: block;
+  margin-top: -2px;
   font: 400 11px/1.4 var(--ui);
   color: var(--ink-4);
 }
@@ -6400,4 +7195,535 @@ button.pipe-go:focus-visible {
   object-fit: cover;
   background-size: cover;
   background-position: center;
+}
+
+/*
+ * The export shape: CapCut's ratio button and its menu. A small icon drawn in the shape it
+ * stands for, so the menu can be read without the numbers.
+ */
+.ratio {
+  position: relative;
+  flex: none;
+}
+.ratio-now {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 4px;
+  min-width: 58px;
+  height: 52px;
+  padding: 4px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.ratio-now:hover,
+.ratio-now[aria-expanded='true'] {
+  border-color: var(--accent-line);
+}
+.ratio-now small {
+  font: 500 11px/1 var(--mono);
+}
+.ratio-icon {
+  display: block;
+  flex: none;
+  border: 1.5px solid currentColor;
+  border-radius: 3px;
+  opacity: 0.8;
+}
+.ratio-icon[data-original] {
+  border-style: dashed;
+}
+.ratio-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 20;
+  display: grid;
+  min-width: 250px;
+  padding: 6px;
+  border-radius: 12px;
+  border: 1px solid var(--line-2);
+  background: rgba(12, 16, 34, 0.98);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.5);
+}
+/* Flipped to open leftward when there is no room to the right — see `useFit`. */
+.ratio-menu[data-side='right'] {
+  left: auto;
+  right: 0;
+}
+.ratio-menu button {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) 18px;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink-2);
+  text-align: left;
+  cursor: pointer;
+}
+.ratio-menu button .ratio-icon {
+  justify-self: center;
+}
+.ratio-menu button[data-break] {
+  margin-top: 6px;
+  border-top: 1px solid var(--line);
+  border-radius: 0 0 8px 8px;
+  padding-top: 13px;
+}
+.ratio-menu button:hover {
+  background: rgba(160, 180, 235, 0.08);
+}
+.ratio-menu button[aria-checked='true'] {
+  color: var(--ink);
+}
+.ratio-menu button[aria-checked='true'] svg {
+  color: var(--accent);
+}
+.ratio-menu b {
+  display: block;
+  font: 500 14px/1.2 var(--ui);
+}
+.ratio-menu small {
+  display: block;
+  margin-top: 2px;
+  font: 400 11.5px/1.2 var(--ui);
+  color: var(--ink-4);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+
+/* A blur region's shape, drawn as a small frosted outline of itself. */
+.blur-shape {
+  display: block;
+  width: 24px;
+  height: 15px;
+  border: 1.5px solid var(--ink-3);
+  background: rgba(200, 215, 255, 0.14);
+}
+.blur-shape[data-shape='rect'] {
+  border-radius: 2px;
+}
+.blur-shape[data-shape='rounded'] {
+  border-radius: 5px;
+}
+.blur-shape[data-shape='ellipse'] {
+  border-radius: 50%;
+}
+
+/* A tiny caption doing the effect: one word lit among dimmed ones, or all of it steady. */
+.look .effect-demo {
+  display: inline-flex;
+  gap: 3px;
+  white-space: nowrap;
+  font: 700 12px/1 var(--ui);
+  color: #fff;
+}
+.effect-demo i {
+  font-style: normal;
+}
+.effect-demo[data-effect='karaoke'] i:first-child {
+  opacity: 0.42;
+}
+.effect-demo[data-effect='karaoke'] i:last-child {
+  color: var(--accent);
+}
+
+/*
+ * Exported: the editor's arrangement. The video takes the window's height on the left; the
+ * shapes, the next step and the post copy are a panel on the right. It was a reading page —
+ * a large heading, the player capped at 480px, and a bar along the bottom — which left a
+ * 9:16 export 270px wide, too small to check the captions it was made to show.
+ */
+.dl {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(380px, 32%, 520px);
+  height: 100%;
+  min-height: 0;
+}
+
+/* The shapes, the video, and under it what to do with it — everything about the video. */
+.dl-stage {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  /* Never wider than the column: a button's unbreakable label widened the whole stage. */
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  min-width: 0;
+  min-height: 0;
+  padding: 14px var(--pad) 16px;
+}
+
+/* Measured on both axes, so the frame can be as large as its shape allows — as in the editor. */
+.dl-fit {
+  container-type: size;
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 0;
+}
+
+.dl-fit .out-frame {
+  width: min(100cqw, calc(100cqh * var(--ratio, 16 / 9)));
+  max-width: none;
+}
+
+.dl-panel {
+  display: grid;
+  align-content: start;
+  gap: 16px;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 16px 18px 24px;
+  border-inline-start: 1px solid var(--line);
+  /* Opaque, as the editor's panel is: text over the starfield is unreadable. */
+  background: rgba(8, 11, 24, 0.92);
+  backdrop-filter: blur(6px);
+}
+
+/* Under the video: what this is on the left, the next step on the right. */
+.dl-under {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 20px;
+}
+.dl-under .ed-error {
+  flex-basis: 100%;
+}
+
+
+/* The shapes above the video, side by side, each with room on its right for the tick box —
+   it sat on top of the shape's name and its "· out of date". */
+.dl-stage .out-shapes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.dl-stage .out-shape {
+  flex: 0 1 250px;
+}
+.dl-stage .out-shape:has(.out-check) button {
+  padding-inline-end: 40px;
+}
+.dl-stage .out-check {
+  top: 50%;
+  inset-inline-end: 12px;
+  transform: translateY(-50%);
+}
+
+/* The note on the left, the button on the right, on one line under the video. */
+.dl-actions {
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px 16px;
+}
+/* The buttons side by side under the middle of the video; what they are about, centred above. */
+.dl-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+.dl-actions > .why {
+  flex-basis: 100%;
+  justify-content: center;
+}
+.dl-actions > .why:empty {
+  display: none;
+}
+
+/* Download is a link — the browser's own download — drawn as a button, without a link's line. */
+.dl-actions a.btn {
+  text-decoration: none;
+}
+
+/* Beside the button: what this is, and the other way to get it. */
+.dl-actions .why {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  margin: 0;
+  font: 400 13px/1.4 var(--ui);
+  color: var(--ink-3);
+}
+
+
+
+@media (max-width: 940px) {
+  /* Stacked, the player first with a height of its own, the panel scrolling under it. */
+  .dl {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .dl-fit {
+    height: min(52vh, 520px);
+  }
+  .dl-panel {
+    border-inline-start: 0;
+    border-top: 1px solid var(--line);
+  }
+}
+
+@media (max-width: 560px) {
+  .dl-buttons {
+    flex: 1 1 100%;
+  }
+  /* The button takes the whole line and its label may wrap, rather than run off the screen. */
+  .dl-actions .btn {
+    flex: 1 1 100%;
+    white-space: normal;
+    height: auto;
+    min-height: 52px;
+    text-align: center;
+  }
+}
+
+/*
+ * A colour: a swatch that opens a picker over the page, aligned to its right edge so it opens
+ * inward from the right-hand panel instead of off the edge of the window.
+ */
+.colour {
+  position: relative;
+  flex: none;
+}
+.colour .colour-now {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: transparent;
+  cursor: pointer;
+}
+.colour .colour-now:hover,
+.colour .colour-now[aria-expanded='true'] {
+  border-color: var(--accent-line);
+}
+.colour-now i {
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.25);
+}
+.colour-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 30;
+  display: grid;
+  gap: 10px;
+  width: 220px;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line-2);
+  background: rgba(12, 16, 34, 0.98);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.5);
+}
+.colour-menu[data-align='left'] {
+  right: auto;
+  left: 0;
+}
+.colour .colour-now:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.colour-menu .react-colorful {
+  width: 100%;
+  height: 160px;
+}
+.colour-presets {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+}
+.colour .colour-presets button {
+  height: 22px;
+  padding: 0;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  cursor: pointer;
+}
+/* No colour: CapCut's crossed-out swatch — empty, with a red diagonal. Empty rather than
+   CapCut's white, which on this dark panel read as the colour white crossed out. */
+.colour-none,
+.colour .colour-presets button.colour-none {
+  background: linear-gradient(
+    to top right,
+    transparent calc(50% - 1px),
+    #ff5c5c calc(50% - 1px),
+    #ff5c5c calc(50% + 1px),
+    transparent calc(50% + 1px)
+  );
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.35);
+}
+.colour-presets button[aria-pressed='true'] {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.colour-hex {
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: #0b0f1e;
+  color: var(--ink);
+  font: 500 13px/1.2 var(--mono);
+  text-transform: lowercase;
+}
+.colour-hex:focus {
+  outline: none;
+  border-color: var(--accent-line);
+}
+
+/* Over the frame while the video has not arrived — so an empty frame is never taken for the
+   video, and a video that will not load says so and offers to try again. */
+.ed-vid-wait {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 10px;
+  color: var(--ink-3);
+  font: 500 13px/1.3 var(--ui);
+  pointer-events: none;
+}
+.ed-vid-wait[data-failed] {
+  pointer-events: auto;
+  color: var(--ink-2);
+}
+.ed-vid-wait button {
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--accent-line);
+  background: var(--accent-soft);
+  color: var(--ink);
+  font: 500 13px/1 var(--ui);
+  cursor: pointer;
+}
+
+/*
+ * A long project is hundreds of rows, each with a text box, four timecodes and their nudges —
+ * thousands of elements, laid out and painted again on every change. Rows out of view are
+ * skipped until they scroll in; the size is a placeholder until a row has been seen once,
+ * after which the browser remembers its real height (`auto`). Find in page and scrolling a
+ * row into view still work.
+ */
+.ed-cue {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 104px;
+}
+
+/* The words as a file: a button, and a menu of languages by formats. */
+.subs-menu {
+  position: relative;
+  display: inline-flex;
+}
+.subs-menu > .btn i {
+  font-style: normal;
+  font-size: 10px;
+  opacity: 0.7;
+}
+.subs-menu-list {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 6px);
+  right: 0;
+  display: grid;
+  gap: 6px;
+  min-width: 280px;
+  padding: 10px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+}
+.subs-menu-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(3, auto);
+  align-items: center;
+  gap: 6px;
+  font: 500 13px/1.6 var(--ui);
+  color: var(--ink-2);
+}
+.subs-menu-row > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.subs-menu-row button {
+  padding: 5px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink-3);
+  font: 500 11.5px/1 var(--mono);
+  cursor: pointer;
+}
+.subs-menu-row button:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--ink);
+}
+.subs-menu-list > small {
+  font: 400 11px/1.4 var(--ui);
+  color: var(--ink-4);
+}
+.subs-menu-problem {
+  margin: 0;
+  color: #ff8a80;
+  font: 400 12px/1.3 var(--ui);
+}
+/* Above the lines on the Words page, at their right. */
+.cues-tools {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 8px;
+}
+
+/*
+ * Decoration holds still while something is typed — the sky does (see `Cosmos`), and so do
+ * the slow turns of the mark and the rings. Each one moving repaints the frame under every
+ * frosted panel, which is time the next letter waits for. Spinners and progress pulses carry
+ * news, and keep going.
+ */
+:root[data-typing] :is(.brand img, .mark-hero, .rim, .task),
+:root[data-typing] :is(.rim, .task)::before {
+  animation-play-state: paused;
+}
+
+/* Under the description: its length against the platform's, then the actions. The length is
+   one line — squeezed between two buttons it wrapped into a four-line pill. */
+.out-copy-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 18px;
+}
+.out-copy-foot > .tag {
+  white-space: nowrap;
+}
+.out-copy-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-inline-start: auto;
 }

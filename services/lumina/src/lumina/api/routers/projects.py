@@ -7,10 +7,12 @@ worker, and every one of these operations is also reachable from the queue.
 
 from __future__ import annotations
 
+import copy
 import uuid
-from collections.abc import Sequence
+from collections.abc import Awaitable, Sequence
 from dataclasses import dataclass, field
-from typing import Any
+from datetime import datetime
+from typing import Any, Literal
 
 import structlog
 from fastapi import APIRouter, HTTPException, Query, Response, status
@@ -19,12 +21,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from lumina.api.deps import CurrentChannel, CurrentUser, Session
+from lumina.api.routers.assets import attachment
 from lumina.api.schemas import (
     BlursIn,
     CaptionAlsoOut,
     CaptionLayoutOut,
     CaptionLineOut,
     ClipIn,
+    DubAudio,
     FramingIn,
     LanguageOut,
     LinesIn,
@@ -34,16 +38,18 @@ from lumina.api.schemas import (
     NewProject,
     PlanOut,
     ProjectOut,
+    ProjectRename,
     RecipeOut,
     SceneOut,
     SequenceIn,
     SequenceOut,
     TextsIn,
     TextStyleOut,
+    TracksIn,
     VideoOut,
     VoiceOut,
 )
-from lumina.db.models import Asset, Channel, Job, LedgerEntry, Plan, Project, Scene
+from lumina.db.models import Asset, Channel, Job, LedgerEntry, Plan, Project, Render, Scene
 from lumina.db.models import Plan as PlanRowModel
 from lumina.domain import sequence as edit
 from lumina.domain.assets import AssetKind
@@ -52,6 +58,9 @@ from lumina.domain.money import Cents
 from lumina.domain.plan import (
     KEEPS_WHOLE_SOURCE,
     NEEDS_SOURCE,
+    TIMED_BY_NARRATION,
+    VOICE_EDITABLE,
+    VOICED_ON_REQUEST,
     Recipe,
     SceneState,
 )
@@ -59,9 +68,10 @@ from lumina.execution import dubtrack, speak, stages, subtitles, timing
 from lumina.execution import transcribe as transcribe_mod
 from lumina.execution.compose import captions as captions_mod
 from lumina.execution.compose import ffmpeg, fonts
+from lumina.execution.lines import Segment
 from lumina.execution.providers.fake import FakeProvider
 from lumina.execution.router import Router
-from lumina.execution.transcribe import AUTO, Segment
+from lumina.execution.transcribe import AUTO
 from lumina.intelligence import translate
 from lumina.intelligence.languages import (
     COMMON_SOURCES,
@@ -101,20 +111,37 @@ async def list_projects(session: Session, channel: CurrentChannel) -> list[Proje
         .where(Scene.index == 0)
         .subquery()
     )
+    #: What has been exported: every shape with a finished file, and when the last one landed.
+    done = (
+        select(
+            Render.project_id.label("project_id"),
+            func.array_agg(func.distinct(Render.aspect)).label("shapes"),
+            func.max(Render.updated_at).label("at"),
+        )
+        .where(Render.status == "ready")
+        .group_by(Render.project_id)
+        .subquery()
+    )
     # The source's length comes along too, so the "start from a video you already uploaded"
     # picker can label each one without a request per row.
     rows = await session.execute(
-        select(Project, opening.c.poster, Asset.duration_ms)
+        select(Project, opening.c.poster, Asset.duration_ms, done.c.shapes, done.c.at)
         .outerjoin(opening, opening.c.plan_id == Project.current_plan_id)
         .outerjoin(Asset, Asset.id == Project.source_asset_id)
+        .outerjoin(done, done.c.project_id == Project.id)
         .where(Project.channel_id == channel.id)
         .order_by(Project.created_at.desc())
     )
     return [
         ProjectOut.model_validate(project).model_copy(
-            update={"poster_asset_id": poster, "source_duration_ms": seconds}
+            update={
+                "poster_asset_id": poster,
+                "source_duration_ms": seconds,
+                "exported": sorted(shapes or []),
+                "exported_at": at,
+            }
         )
-        for project, poster, seconds in rows.all()
+        for project, poster, seconds, shapes, at in rows.all()
     ]
 
 
@@ -146,7 +173,10 @@ async def voices(language: str, channel: CurrentChannel) -> list[VoiceOut]:
     it, and "not offered" reads as a bug where "needs a voice-cloning engine" reads as a
     fact.
     """
-    out = [VoiceOut(id=v.id, character=v.character) for v in speak.voices_for(language)]
+    out = [
+        VoiceOut(id=v.id, character=v.character, gender=v.gender)
+        for v in speak.voices_for(language)
+    ]
 
     if channel.voice_profile_asset_id is not None:
         out.append(
@@ -251,6 +281,28 @@ async def languages() -> list[LanguageOut]:
     ]
 
 
+async def _next_name(session: AsyncSession, channel_id: uuid.UUID) -> str:
+    """The day and minute it was made — "1016-0056" — numbered "1016-0056(1)" when taken.
+
+    The day alone ("1016") was CapCut's draft name, but every video added that day shared it
+    and was told apart only by "(1)", "(2)"; the minute makes the name say which one it is.
+    """
+    base = datetime.now().astimezone().strftime("%m%d-%H%M")
+    taken = set(
+        await session.scalars(
+            select(Project.title).where(
+                Project.channel_id == channel_id, Project.title.startswith(base)
+            )
+        )
+    )
+    if base not in taken:
+        return base
+    n = 1
+    while f"{base}({n})" in taken:
+        n += 1
+    return f"{base}({n})"
+
+
 @router.post("", response_model=PlanOut, status_code=status.HTTP_201_CREATED)
 async def create_project(
     body: NewProject, session: Session, user: CurrentUser, channel: CurrentChannel
@@ -296,9 +348,16 @@ async def create_project(
                 f"no language pack for {code!r} yet — Lumina speaks {', '.join(supported())}",
             ) from None
 
+    #: A video that was added rather than written is named by when it was made — the day and
+    #: minute, "1016-0056", then "1016-0056(1)" — not after its first line of speech. A transcript's
+    #: opening words are rarely what anyone calls their video, and on a translation they are
+    #: in a language the creator may not read. The creator renames it from the header.
+    numbered = recipe in NEEDS_SOURCE and not body.title
     project = Project(
         channel_id=channel.id,
-        title=(body.title or body.brief)[:80],
+        title=(body.title or (await _next_name(session, channel.id) if numbered else body.brief))[
+            :80
+        ],
         recipe=recipe.value,
         language=body.language,
         # Stored only when it says something: "the same as the target" and "not answered" are
@@ -432,7 +491,7 @@ async def create_project(
             "language": body.language,
             #: A name the creator typed is theirs. The plan writes one for projects that have
             #: none, and it must not overrule one that does.
-            "keep_title": bool(body.title),
+            "keep_title": bool(body.title) or numbered,
             "target_ms": source.target_ms,
             #: Subtitling's lines come from the file or the speech engine and are
             #: authoritative — see planner.plan. Every other lane writes its own.
@@ -490,6 +549,7 @@ async def create_project(
                     source=code,
                     target=project.language,
                     keep=_glossary_of(channel),
+                    names=_names_of(channel, project.language),
                 )
             except translate.TranslationUnavailableError as exc:
                 raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
@@ -613,7 +673,6 @@ def _as_bed(body: NewProject, project: Project, asset: Asset, source: Source) ->
             status.HTTP_400_BAD_REQUEST,
             f"That is {what}. Narrate plays footage under your script, so it needs a video.",
         )
-    project.title = (body.title or source.lines[0] if source.lines else "Untitled")[:80]
     return source
 
 
@@ -669,7 +728,6 @@ async def _from_source(
             f"That is {what}. Subtitles and Clip need a video — something with a picture in it.",
         )
 
-    project.title = (body.title or body.brief)[:80]
     duration = asset.duration_ms or 0
     #: What was said, in the language it was said in. Distinct from `project.language`, which
     #: is what the captions come out as — the same for most projects, different for a
@@ -842,7 +900,9 @@ async def draft(project_id: uuid.UUID, session: Session, user: CurrentUser) -> d
             await ledger.reserve(user.id, priced[scene.id], job_id=job_id)
             ids.append(job_id)
 
-    if Stage.VOICE in runs:
+    #: Not a dub: its voice is generated when the creator asks, once the subtitles are final
+    #: and a voice is picked. Here, at the start, it had neither and kept the original audio.
+    if Stage.VOICE in runs and Recipe(project.recipe) not in VOICED_ON_REQUEST:
         ids.append(
             await queue.enqueue(
                 Stage.VOICE,
@@ -937,6 +997,19 @@ async def choose_voice(
     return ProjectOut.model_validate(project)
 
 
+@router.patch("/{project_id}", response_model=ProjectOut)
+async def rename_project(
+    project_id: uuid.UUID, body: ProjectRename, session: Session, channel: CurrentChannel
+) -> ProjectOut:
+    """Call the video something else. Its name only: nothing is re-planned or re-rendered."""
+    project = await session.get(Project, project_id)
+    if project is None or project.channel_id != channel.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no such project")
+    project.title = body.title
+    await session.commit()
+    return ProjectOut.model_validate(project)
+
+
 @router.put("/{project_id}/framing/{aspect}", response_model=ProjectOut)
 async def set_framing(
     project_id: uuid.UUID,
@@ -956,10 +1029,10 @@ async def set_framing(
     project = await session.get(Project, project_id)
     if project is None or project.channel_id != channel.id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "no such project")
-    if aspect not in ffmpeg.ASPECTS:
+    if aspect not in ffmpeg.SHAPES:
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST,
-            f"no export shape {aspect!r} — try one of {', '.join(ffmpeg.ASPECTS)}",
+            f"no export shape {aspect!r} — try one of {', '.join(ffmpeg.SHAPES)}",
         )
 
     # A new dict rather than an in-place edit: SQLAlchemy does not see a mutation inside a
@@ -967,6 +1040,28 @@ async def set_framing(
     project.framing = {**(project.framing or {}), aspect: body.model_dump()}
     # Committed, for the same reason `choose_voice` commits: the session is not committed for
     # the endpoint, and a flush alone returns the new value and then rolls it back.
+    await session.commit()
+    return ProjectOut.model_validate(project)
+
+
+@router.put("/{project_id}/shape/{aspect}", response_model=ProjectOut)
+async def set_edit_shape(
+    project_id: uuid.UUID, aspect: str, session: Session, channel: CurrentChannel
+) -> ProjectOut:
+    """Keep the export shape the editor is on, so the project reopens in it.
+
+    Picked once, kept: "original" is where a new upload starts, not where every visit does.
+    Nothing is rendered; the shape is only what the editor previews and offers to export.
+    """
+    project = await session.get(Project, project_id)
+    if project is None or project.channel_id != channel.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no such project")
+    if aspect not in ffmpeg.SHAPES:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            f"no export shape {aspect!r} — try one of {', '.join(ffmpeg.SHAPES)}",
+        )
+    project.edit_shape = aspect
     await session.commit()
     return ProjectOut.model_validate(project)
 
@@ -1121,6 +1216,7 @@ async def join_clip(
                 source=project.source_language,
                 target=project.language,
                 keep=_glossary_of(channel),
+                names=_names_of(channel, project.language),
             )
         except translate.TranslationUnavailableError as exc:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
@@ -1155,8 +1251,22 @@ async def caption_layout(
     bottom: float = Query(default=0.16, ge=0.02, le=0.85),
     scale: float = Query(default=1.0, ge=0.6, le=1.8),
     typeface: str = "sans",
+    color: str | None = Query(default=None, pattern=r"^#[0-9a-fA-F]{6}$"),
+    bold: bool = False,
+    italic: bool = False,
+    background: str | None = Query(default=None, pattern=r"^(#[0-9a-fA-F]{6}|none)$"),
+    background_opacity: float | None = Query(default=None, ge=0, le=1),
+    shadow: str | None = Query(default=None, pattern=r"^(#[0-9a-fA-F]{6}|none)$"),
+    shadow_blur: float | None = Query(default=None, ge=0, le=1),
+    stroke: str | None = Query(default=None, pattern=r"^(#[0-9a-fA-F]{6}|none)$"),
+    stroke_width: float | None = Query(default=None, ge=0.02, le=0.2),
+    tracks: str | None = Query(default=None, pattern=r"^[a-z]{2,3}(,[a-z]{2,3}){0,2}$"),
 ) -> CaptionLayoutOut:
     """The captions as the renderer will draw them, for the editor to draw the same way.
+
+    `tracks` — the burnt-in languages in order, comma-separated — draws that stack instead of
+    the saved one. The editor sends it so a reorder shows the moment it is made: read from the
+    project, the layout could be fetched before the reorder was saved and draw the old order.
 
     The page rules are the renderer's own (`captions.caption_page`), and each line is split
     by the language pack exactly as the caption stage splits it — so the preview wraps where
@@ -1165,13 +1275,21 @@ async def caption_layout(
     project = await session.get(Project, project_id)
     if project is None or project.channel_id != channel.id or project.current_plan_id is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "no such project")
-    size = ffmpeg.ASPECTS.get(aspect)
+    size = ffmpeg.size_for(aspect, await stages.source_size(session, project))
     if size is None:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, f"no export shape {aspect!r}")
 
-    tracks = list(project.caption_languages) or [project.language]
-    primary, secondary = tracks[0], tracks[1:]
-    spoken = project.source_language or primary
+    stack = tracks.split(",") if tracks else list(project.caption_languages) or [project.language]
+    for code in stack:
+        try:
+            get_pack(code)
+        except UnsupportedLanguageError:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, f"no language {code!r}") from None
+    primary, secondary = stack[0], stack[1:]
+    #: The project's language when nothing else was spoken — not the main track's. Those were
+    #: the same until the main track could be reordered: with Thai moved first on an English
+    #: video, Thai counted as "what was said" and the preview drew the English untranslated.
+    spoken = project.source_language or project.language
     if typeface not in fonts.TYPEFACES:
         typeface = "sans"
     page = captions_mod.caption_page(
@@ -1182,6 +1300,15 @@ async def caption_layout(
         bottom=bottom,
         scale=scale,
         typeface=typeface,
+        color=color,
+        bold=bold,
+        italic=italic,
+        background=background,
+        background_opacity=background_opacity,
+        shadow=shadow,
+        shadow_blur=shadow_blur,
+        stroke=stroke,
+        stroke_width=stroke_width,
     )
     pack = get_pack(primary)
     scenes = (
@@ -1197,6 +1324,7 @@ async def caption_layout(
             units=[u for u, _ in line.words],
             at=[offset / span for _, offset in line.words],
             breaks=line.breaks,
+            spaces=sorted(line.spaces),
             also=[
                 CaptionAlsoOut(
                     code=code,
@@ -1300,7 +1428,7 @@ async def set_texts(
             raise HTTPException(
                 status.HTTP_400_BAD_REQUEST, "a text layer has to end after it starts"
             )
-        if any(aspect not in ffmpeg.ASPECTS for aspect in layer.at):
+        if any(aspect not in ffmpeg.SHAPES for aspect in layer.at):
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "unknown export shape")
     project.texts = body.model_dump()
     await session.commit()
@@ -1352,68 +1480,233 @@ async def dub_preview(
     if Recipe(project.recipe) in KEEPS_WHOLE_SOURCE:
         wanted = upload or project.source_asset_id
         scenes = [s for s in scenes if (s.source_asset_id or project.source_asset_id) == wanted]
-    heard = project.source_language or project.language
-
-    #: Where each line goes, and the two kinds of lane disagree.
-    #:
-    #: A lane that keeps the creator's footage has a timestamp per scene — the moment it was
-    #: said — and the speech belongs there. A lane that writes its own video has none; its
-    #: scenes are laid end to end, so a line starts where the one before it ended.
-    #:
-    #: `source_start_ms or 0` was right for the first and silently wrong for the second: every
-    #: line was written at offset zero, on top of the one before it, so a narration preview
-    #: came back as a dozen sentences stacked into the first few seconds.
-    cues = []
-    at = 0
-    for scene in scenes:
-        start = scene.source_start_ms if scene.source_start_ms is not None else at
-        cues.append(
-            speak.Cue(
-                text=stages.line_for(scene, project.language, heard),
-                start_ms=start,
-                duration_ms=scene.duration_ms,
-            )
-        )
-        at = start + scene.duration_ms
+    cues, total = await dubtrack.lines_of(session, project, scenes, upload)
     if not cues:
         raise HTTPException(status.HTTP_409_CONFLICT, "nothing to say")
-
-    #: As long as the video, not as long as the last line — the same reason the render's track
-    #: is: audio shorter than the picture is a preview that stops before the video does.
-    total = max(c.start_ms + c.duration_ms for c in cues)
-    footage_id = upload or project.source_asset_id
-    if footage_id is not None:
-        source_asset = await session.get(Asset, footage_id)
-        if source_asset is not None and source_asset.duration_ms:
-            total = max(total, source_asset.duration_ms)
 
     #: Stored as an asset rather than held in memory, so the render can reuse the very track
     #: the creator auditioned instead of paying a second full allowance to synthesize the same
     #: words in the same voice. See `execution/dubtrack.py`.
     store = AssetStore(session)
-    try:
-        track, _made = await dubtrack.build(
-            session, store, cues, voice=picked, language=project.language, total_ms=total
-        )
-    except speak.NoVoiceError as exc:
-        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(exc)) from exc
-    except Exception as exc:
-        #: Said in terms of what the creator can act on. A dub is one request per line against
-        #: a per-minute allowance, so the usual failure here is not a bad voice — it is more
-        #: lines than the key is permitted in a minute, and "try another voice" is advice that
-        #: cannot possibly work.
-        if speak.is_quota(exc):
-            raise HTTPException(
-                status.HTTP_429_TOO_MANY_REQUESTS,
-                f"This key's speech quota ran out part way through {len(cues)} lines. "
-                f"It refills every minute — try again shortly, or raise the limit on the key.",
-            ) from exc
-        raise
+    track = await _speak_dub(session, store, cues, voice=picked, project=project, total=total)
 
     await session.commit()
     audio = await store.read(track.id)
 
     return Response(audio, media_type="audio/wav", headers={"Cache-Control": "no-store"})
+
+
+async def _speak_dub(
+    session: AsyncSession,
+    store: AssetStore,
+    cues: list[speak.Cue],
+    *,
+    voice: str,
+    project: Project,
+    total: int,
+) -> Asset:
+    """One upload's dub, made or reused, with its failures said in words a creator can act on."""
+    track, _made = await _spoken(
+        dubtrack.build(
+            session,
+            store,
+            cues,
+            voice=voice,
+            language=project.language,
+            total_ms=total,
+            speed=dubtrack.speed_of(project),
+            volume=dubtrack.volume_of(project),
+        ),
+        lines=len(cues),
+    )
+    return track
+
+
+async def _spoken[T](call: Awaitable[T], *, lines: int) -> T:
+    """Speech, with its failures said in words a creator can act on."""
+    try:
+        return await call
+    except speak.NoVoiceError as exc:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(exc)) from exc
+    except Exception as exc:
+        #: A dub is one request per line against a per-minute allowance, so the usual failure
+        #: here is not a bad voice — it is more lines than the key is permitted in a minute,
+        #: and "try another voice" is advice that cannot possibly work.
+        if speak.is_quota(exc):
+            raise HTTPException(
+                status.HTTP_429_TOO_MANY_REQUESTS,
+                f"This key's speech quota ran out part way through {lines} lines. "
+                f"It refills every minute — try again shortly, or raise the limit on the key.",
+            ) from exc
+        raise
+
+
+@router.post("/{project_id}/voice", response_model=PlanOut)
+async def generate_voice(
+    project_id: uuid.UUID, session: Session, channel: CurrentChannel
+) -> PlanOut:
+    """Speak the subtitles as they are now, in the voice picked, and put it on the timeline.
+
+    The dub's own step, taken when the creator says so: the captions come first and are
+    corrected, then this, then the voice is played against the picture, then the export —
+    which carries exactly this track. Generating again after an edit re-speaks only what
+    changed the audio; an unchanged upload's track is reused, not paid for twice.
+    """
+    project = await session.get(Project, project_id)
+    if project is None or project.channel_id != channel.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no such project")
+    if Recipe(project.recipe) not in VOICE_EDITABLE:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "only a dub or a narration has a voice to generate"
+        )
+    if project.current_plan_id is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "nothing transcribed yet")
+    if not project.voice_id:
+        raise HTTPException(status.HTTP_409_CONFLICT, "choose a voice first")
+
+    scenes = list(
+        await session.scalars(select(Scene).where(Scene.plan_id == project.current_plan_id))
+    )
+    if not scenes:
+        raise HTTPException(status.HTTP_409_CONFLICT, "nothing to say")
+
+    store = AssetStore(session)
+    if Recipe(project.recipe) in TIMED_BY_NARRATION:
+        #: The voice is the clock: speaking it again re-times every line to how long it now
+        #: takes — a faster pace, a reworded line — and the pictures and captions follow.
+        track, spans = await _spoken(
+            dubtrack.narration(session, store, project, scenes), lines=len(scenes)
+        )
+        for scene, span in zip(sorted(scenes, key=lambda s: s.index), spans, strict=True):
+            scene.duration_ms = span
+            scene.source_start_ms = None
+            scene.vo_asset_id = track.id
+        await session.commit()
+        log.info("voice.narrated", project=str(project_id), voice=project.voice_id)
+        return await _plan(session, project.current_plan_id)
+
+    for upload, group in dubtrack.uploads_of(project, scenes).items():
+        cues, total = await dubtrack.lines_of(session, project, group, upload)
+        track = await _speak_dub(
+            session, store, cues, voice=project.voice_id, project=project, total=total
+        )
+        for scene in group:
+            scene.vo_asset_id = track.id
+
+    await session.commit()
+    log.info("voice.generated", project=str(project_id), voice=project.voice_id)
+    return await _plan(session, project.current_plan_id)
+
+
+@router.put("/{project_id}/dub-audio", response_model=PlanOut)
+async def set_dub_audio(
+    project_id: uuid.UUID, body: DubAudio, session: Session, channel: CurrentChannel
+) -> PlanOut:
+    """How the dub sits over the original sound: kept between lines or muted, faded or not.
+
+    Nothing is re-spoken — the voice is the same; only how it is mixed changes, in the
+    preview at once and in the next export.
+    """
+    project = await session.get(Project, project_id)
+    if project is None or project.channel_id != channel.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no such project")
+    if project.current_plan_id is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "nothing transcribed yet")
+    if body.music is not None:
+        #: Music is an uploaded sound file and nothing else: a video or a picture here would
+        #: reach the render as an input ffmpeg cannot make music of.
+        track = await session.get(Asset, body.music.asset_id)
+        if track is None or track.kind != AssetKind.AUDIO.value:
+            raise HTTPException(
+                status.HTTP_400_BAD_REQUEST, "music has to be an uploaded audio file"
+            )
+        #: Its length as measured, not as claimed — the timeline draws it.
+        body.music.duration_ms = track.duration_ms or body.music.duration_ms
+    project.dub_audio = body.model_dump(mode="json")
+    await session.commit()
+    return await _plan(session, project.current_plan_id)
+
+
+#: How each subtitle format goes out: its type, and the extension it is saved with.
+_SUBTITLE_FORMATS: dict[str, tuple[str, str]] = {
+    "srt": ("application/x-subrip; charset=utf-8", ".srt"),
+    "vtt": ("text/vtt; charset=utf-8", ".vtt"),
+    "txt": ("text/plain; charset=utf-8", ".txt"),
+}
+
+
+@router.get("/{project_id}/subtitles")
+async def download_subtitles(
+    project_id: uuid.UUID,
+    session: Session,
+    channel: CurrentChannel,
+    format: Literal["srt", "vtt", "txt"] = "srt",
+    language: str | None = None,
+) -> Response:
+    """The words as a file — SRT, VTT, or plain text — in one language, timed to the video.
+
+    Timed to the *finished* video, not the upload: trimmed, cut and joined, a line lands
+    where it plays in the export, and a line in a part cut away is not in the file. So the
+    file goes next to the exported video on any platform and lines up with it. One language
+    per file, because that is what platforms take; any burnt-in language, or the one spoken.
+    """
+    project = await session.get(Project, project_id)
+    if project is None or project.channel_id != channel.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no such project")
+    if project.current_plan_id is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "nothing transcribed yet")
+
+    tracks = list(project.caption_languages) or [project.language]
+    heard = project.source_language or project.language
+    offered = list(dict.fromkeys([*tracks, heard]))
+    wanted = language or tracks[0]
+    if wanted not in offered:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            f"no subtitles in {wanted!r} — this video has {', '.join(offered)}",
+        )
+
+    scenes = list(
+        await session.scalars(
+            select(Scene).where(Scene.plan_id == project.current_plan_id).order_by(Scene.index)
+        )
+    )
+    lines: list[subtitles.Line] = []
+    if Recipe(project.recipe) in KEEPS_WHOLE_SOURCE and project.source_asset_id is not None:
+        #: The video comes back whole, edited as the creator edited it: each line goes where
+        #: its stretch of its upload lands — clipped at a cut, gone if cut away, twice if used
+        #: twice.
+        source = await session.get(Asset, project.source_asset_id)
+        cut = edit.Sequence.of(
+            project.sequence, project.source_asset_id, source.duration_ms if source else None
+        )
+        for scene in scenes:
+            if scene.source_start_ms is None:
+                continue
+            text = stages.line_for(scene, wanted, heard)
+            upload = scene.source_asset_id or project.source_asset_id
+            end = scene.source_start_ms + scene.duration_ms
+            for start_ms, end_ms in cut.place(upload, scene.source_start_ms, end):
+                lines.append(subtitles.Line(text, start_ms, end_ms))
+    else:
+        #: The video is made of its lines, one after another — Narrate, Explainer, Clip.
+        at = 0
+        for scene in scenes:
+            lines.append(
+                subtitles.Line(stages.line_for(scene, wanted, heard), at, at + scene.duration_ms)
+            )
+            at += scene.duration_ms
+
+    written = {"srt": subtitles.to_srt, "vtt": subtitles.to_vtt, "txt": subtitles.to_txt}[format]
+    media, suffix = _SUBTITLE_FORMATS[format]
+    return Response(
+        written(lines).encode("utf-8"),
+        media_type=media,
+        headers={
+            "content-disposition": attachment(f"{project.title} {wanted}", suffix, "subtitles"),
+            "cache-control": "no-store",
+        },
+    )
 
 
 @router.post("/{project_id}/timing", response_model=PlanOut)
@@ -1458,6 +1751,10 @@ async def fix_timing(
     shown = tracks[0]
     heard = project.source_language or project.language
     by_id = {str(scene.id): scene for scene in scenes}
+    #: Where a rewrite of this language lands, and how every line stood before this fix —
+    #: so "Reset pace" can put it back.
+    text_field = _text_field(shown, heard)
+    was = {str(scene.id): _pace_state(scene, text_field) for scene in scenes}
 
     cues = [
         timing.Cue(
@@ -1507,6 +1804,19 @@ async def fix_timing(
                     scene.translations = {**scene.translations, shown: new}
                 rewritten += 1
 
+    plan_row = await session.get(Plan, project.current_plan_id)
+    if plan_row is not None:
+        #: A deep copy: changed in place, the stored JSON would compare equal to itself and
+        #: the update would be skipped.
+        undo = _remember_pace(
+            copy.deepcopy(plan_row.content.get("pace_undo") or {}),
+            was,
+            {str(scene.id): _pace_state(scene, text_field) for scene in scenes},
+            text_field,
+        )
+        if undo:
+            plan_row.content = {**plan_row.content, "pace_undo": undo}
+
     await session.commit()
 
     after = sum(
@@ -1534,6 +1844,164 @@ async def fix_timing(
         rewritten=rewritten,
     )
     return await _plan(session, project.current_plan_id)
+
+
+@router.post("/{project_id}/timing/reset", response_model=PlanOut)
+async def reset_timing(project_id: uuid.UUID, session: Session, channel: CurrentChannel) -> PlanOut:
+    """Put back the timings and words "Fix the pace" changed, as they were before it ran.
+
+    Line by line and value by value, and only where the value is still what the fix set: a
+    line retimed or retyped by hand since has been decided by the creator, and resetting the
+    pace is not a reason to throw that away.
+    """
+    project = await session.get(Project, project_id)
+    if project is None or project.channel_id != channel.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no such project")
+    if project.current_plan_id is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "nothing transcribed yet")
+    plan_row = await session.get(Plan, project.current_plan_id)
+    undo = (plan_row.content.get("pace_undo") or {}) if plan_row is not None else {}
+    if plan_row is None or not undo:
+        raise HTTPException(status.HTTP_409_CONFLICT, "the pace has not been fixed")
+
+    scenes = await session.scalars(select(Scene).where(Scene.plan_id == plan_row.id))
+    for scene in scenes:
+        entry = undo.get(str(scene.id))
+        if entry is None:
+            continue
+        before, after = entry["before"], entry["after"]
+        if scene.source_start_ms == after["start"]:
+            scene.source_start_ms = before["start"]
+        if scene.duration_ms == after["duration"]:
+            scene.duration_ms = before["duration"]
+        for text_field, value in before["text"].items():
+            if _read_text(scene, text_field) == after["text"].get(text_field):
+                _write_text(scene, text_field, value)
+
+    plan_row.content = {k: v for k, v in plan_row.content.items() if k != "pace_undo"}
+    await session.commit()
+    log.info("timing.reset", project=str(project_id), lines=len(undo))
+    return await _plan(session, project.current_plan_id)
+
+
+def _text_field(shown: str, heard: str) -> str:
+    """Where a line in `shown` is stored: the caption itself, or that language's translation."""
+    return "caption" if shown == heard else f"translations.{shown}"
+
+
+def _read_text(scene: Scene, text_field: str) -> str | None:
+    if text_field == "caption":
+        return scene.caption
+    return scene.translations.get(text_field.removeprefix("translations."))
+
+
+def _write_text(scene: Scene, text_field: str, value: str | None) -> None:
+    if text_field == "caption":
+        scene.caption = value
+        return
+    language = text_field.removeprefix("translations.")
+    rest = {k: v for k, v in scene.translations.items() if k != language}
+    scene.translations = rest if value is None else {**rest, language: value}
+
+
+def _pace_state(scene: Scene, text_field: str) -> dict[str, Any]:
+    return {
+        "start": scene.source_start_ms,
+        "duration": scene.duration_ms,
+        "text": {text_field: _read_text(scene, text_field)},
+    }
+
+
+def _remember_pace(
+    undo: dict[str, Any],
+    was: dict[str, dict[str, Any]],
+    now: dict[str, dict[str, Any]],
+    text_field: str,
+) -> dict[str, Any]:
+    """Fold one fix into the record "Reset pace" reads: per line, before and after.
+
+    "Before" is the line as it was ahead of the *first* fix, so a second press of Fix the pace
+    does not make the first one permanent. The exception is a value changed by hand between
+    fixes — that edit, not the original, is what the creator would expect to get back.
+    """
+    for sid, before in was.items():
+        after = now[sid]
+        entry = undo.get(sid)
+        if entry is None:
+            if before != after:
+                undo[sid] = {"before": before, "after": after}
+            continue
+        for key in ("start", "duration"):
+            if entry["after"][key] != before[key]:
+                entry["before"][key] = before[key]
+            entry["after"][key] = after[key]
+        current = before["text"][text_field]
+        if (
+            text_field not in entry["before"]["text"]
+            or entry["after"]["text"].get(text_field) != current
+        ):
+            entry["before"]["text"][text_field] = current
+        entry["after"]["text"][text_field] = after["text"][text_field]
+    return undo
+
+
+async def _translate_into(session: Any, project: Project, channel: Channel, language: str) -> None:
+    """Translate every line of the project that is not yet in `language` into it.
+
+    Shared by adding one track and setting them all, so both translate the same way: each line
+    from the language it is actually in, with the channel's kept terms and saved names, and
+    never paying twice for a line that already has this language.
+    """
+    scenes = list(
+        await session.scalars(
+            select(Scene).where(Scene.plan_id == project.current_plan_id).order_by(Scene.index)
+        )
+    )
+    if not scenes:
+        raise HTTPException(status.HTTP_409_CONFLICT, "nothing to translate")
+
+    spoken = project.source_language or project.language
+
+    # Already translated, or it is the language the lines are already in.
+    # Which language each line is actually in, not which language the project mostly is.
+    #
+    # A file can change language part way through — Japanese speech under an English song —
+    # and asking "is the project's source language the same as the target" then answers for
+    # the whole track at once. On that file, requesting an English track did nothing at all:
+    # the project's source *was* English, so every line looked like it needed no translation,
+    # including the six Japanese ones the creator asked for English precisely to read.
+    said = detect_all(s.script_line for s in scenes)
+
+    #: The lines that still need this language, grouped by what each one is written in, so
+    #: nothing is translated from the wrong source.
+    todo: dict[str, list[Scene]] = {}
+    for scene, code in zip(scenes, said, strict=True):
+        from_code = code or spoken
+        if from_code == language or scene.translations.get(language):
+            continue
+        todo.setdefault(from_code, []).append(scene)
+
+    for from_code, batch in sorted(todo.items()):
+        try:
+            done = await translate.translate_segments(
+                [
+                    Segment(text=scene.script_line, start_ms=0, duration_ms=scene.duration_ms)
+                    for scene in batch
+                ],
+                source=from_code,
+                target=language,
+                # The channel's do-not-translate list. On the identity kit because a creator's
+                # technical vocabulary is stable across every video they make — re-typing
+                # "Computer" for each one is not a thing anyone will do.
+                keep=_glossary_of(channel),
+                names=_names_of(channel, language),
+            )
+        except translate.TranslationUnavailableError as exc:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
+        for scene, line in zip(batch, done, strict=True):
+            # Reassigned rather than mutated: SQLAlchemy does not see an in-place change to a
+            # JSONB dict, so the write would be silently dropped on commit.
+            scene.translations = {**scene.translations, language: line.text}
 
 
 @router.post("/{project_id}/tracks/{language}", response_model=PlanOut)
@@ -1573,60 +2041,61 @@ async def add_track(
     if project.current_plan_id is None:
         raise HTTPException(status.HTTP_409_CONFLICT, "nothing planned yet")
 
-    scenes = list(
-        await session.scalars(
-            select(Scene).where(Scene.plan_id == project.current_plan_id).order_by(Scene.index)
-        )
-    )
-    if not scenes:
-        raise HTTPException(status.HTTP_409_CONFLICT, "nothing to translate")
+    await _translate_into(session, project, channel, language)
 
     tracks = list(project.caption_languages) or [project.language]
-    spoken = project.source_language or project.language
-
-    # Already translated, or it is the language the lines are already in.
-    # Which language each line is actually in, not which language the project mostly is.
-    #
-    # A file can change language part way through — Japanese speech under an English song —
-    # and asking "is the project's source language the same as the target" then answers for
-    # the whole track at once. On that file, requesting an English track did nothing at all:
-    # the project's source *was* English, so every line looked like it needed no translation,
-    # including the six Japanese ones the creator asked for English precisely to read.
-    said = detect_all(s.script_line for s in scenes)
-
-    #: The lines that still need this language, grouped by what each one is written in, so
-    #: nothing is translated from the wrong source.
-    todo: dict[str, list[Scene]] = {}
-    for scene, code in zip(scenes, said, strict=True):
-        from_code = code or spoken
-        if from_code == language or scene.translations.get(language):
-            continue
-        todo.setdefault(from_code, []).append(scene)
-
-    for from_code, batch in sorted(todo.items()):
-        try:
-            done = await translate.translate_segments(
-                [
-                    Segment(text=scene.script_line, start_ms=0, duration_ms=scene.duration_ms)
-                    for scene in batch
-                ],
-                source=from_code,
-                target=language,
-                # The channel's do-not-translate list. On the identity kit because a creator's
-                # technical vocabulary is stable across every video they make — re-typing
-                # "Computer" for each one is not a thing anyone will do.
-                keep=_glossary_of(channel),
-            )
-        except translate.TranslationUnavailableError as exc:
-            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
-        for scene, line in zip(batch, done, strict=True):
-            # Reassigned rather than mutated: SQLAlchemy does not see an in-place change to a
-            # JSONB dict, so the write would be silently dropped on commit.
-            scene.translations = {**scene.translations, language: line.text}
-
     if burn and language not in tracks:
         tracks.append(language)
     project.caption_languages = tracks
+    await session.commit()
+    return await _plan(session, project.current_plan_id)
+
+
+@router.put("/{project_id}/tracks", response_model=PlanOut)
+async def set_tracks(
+    project_id: uuid.UUID, body: TracksIn, session: Session, channel: CurrentChannel
+) -> PlanOut:
+    """Set every burnt-in language at once, in order, translating any that are new.
+
+    One request for what the editor used to do as a remove and an add. Those raced: the remove
+    was refused while it was the only track, and two removes in flight each wrote the list the
+    other had not seen — so switching the subtitle language twice left three languages on the
+    video. Here the whole list is written once, under a lock on the project.
+
+    The main language — the first — cannot be dropped, only moved: another language can be put
+    first, and then the old main is an ordinary track that can go.
+    """
+    languages = list(dict.fromkeys(code.strip() for code in body.languages if code.strip()))
+    if not languages:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "a video needs at least one language")
+    for code in languages:
+        try:
+            get_pack(code)
+        except UnsupportedLanguageError:
+            raise HTTPException(
+                status.HTTP_400_BAD_REQUEST,
+                f"no language pack for {code!r} yet — Lumina speaks {', '.join(supported())}",
+            ) from None
+
+    project = await session.scalar(
+        select(Project).where(Project.id == project_id).with_for_update()
+    )
+    if project is None or project.channel_id != channel.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no such project")
+    if project.current_plan_id is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "nothing planned yet")
+
+    main = (list(project.caption_languages) or [project.language])[0]
+    if main not in languages:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            f"the main subtitle language ({main}) can't be removed — move another language "
+            "first, then remove it",
+        )
+
+    for code in languages:
+        await _translate_into(session, project, channel, code)
+    project.caption_languages = languages
     await session.commit()
     return await _plan(session, project.current_plan_id)
 
@@ -1665,10 +2134,35 @@ def _glossary_of(channel: Channel) -> list[str]:
         return []
     seen: dict[str, str] = {}
     for item in raw:
-        term = str(item).strip()
+        # A plain string is a term kept as written. An object is a name with saved spellings
+        # — see `_names_of` — and is not kept as-is in a language it has no spelling for.
+        if not isinstance(item, str):
+            continue
+        term = item.strip()
         if term and term.lower() not in seen:
             seen[term.lower()] = term
     return list(seen.values())[:200]
+
+
+def _names_of(channel: Channel, target: str) -> dict[str, str]:
+    """Names this channel has a fixed spelling for in `target`: source term to spelling.
+
+    Saved by the creator while editing an earlier episode — `{"term": "Kyaw Kyaw", "as":
+    {"ja": "チョーチョー"}}` — so the next episode spells the same person the same way. A name
+    with no spelling for this language is left to the translator rather than forced into
+    its original script, which for a name in another alphabet is the worse of the two.
+    """
+    raw = channel.identity.get("glossary") if isinstance(channel.identity, dict) else None
+    if not isinstance(raw, list):
+        return {}
+    out: dict[str, str] = {}
+    for item in raw:
+        if not isinstance(item, dict) or not isinstance(item.get("as"), dict):
+            continue
+        term, spelled = str(item.get("term") or "").strip(), item["as"].get(target)
+        if term and isinstance(spelled, str) and spelled.strip():
+            out.setdefault(term, spelled.strip())
+    return dict(list(out.items())[:200])
 
 
 async def _plan(session: Session, plan_id: uuid.UUID) -> PlanOut:
@@ -1696,6 +2190,11 @@ async def _plan(session: Session, plan_id: uuid.UUID) -> PlanOut:
         source = await session.get(Asset, project.source_asset_id)
         duration = (source.duration_ms if source else None) or duration
 
+    voice_state = (
+        await dubtrack.state(session, project, plan.scenes)
+        if project is not None and Recipe(project.recipe) in VOICE_EDITABLE
+        else None
+    )
     return PlanOut(
         id=plan.id,
         project_id=plan.project_id,
@@ -1710,8 +2209,20 @@ async def _plan(session: Session, plan_id: uuid.UUID) -> PlanOut:
         language=project.language if project else "en",
         source_language=project.source_language if project else None,
         version=plan.version,
-        title=str(plan.content.get("title", "")),
+        #: The project's name, not the plan's: they are the same until someone renames it,
+        #: and after that the rename is the answer on every screen.
+        title=project.title if project else str(plan.content.get("title", "")),
         summary=str(plan.content.get("summary", "")),
         scenes=await _with_languages(session, plan.scenes),
         moments=[Moment.model_validate(m) for m in raw],
+        pace_fixed=bool(plan.content.get("pace_undo")),
+        edit_shape=project.edit_shape if project else None,
+        dub_audio=DubAudio.of(project.dub_audio if project else None),
+        voice_state=voice_state,
+        shifted_ms=int(((plan.content or {}).get("shift") or {}).get("by") or 0),
+        voice_unspoken=(
+            await dubtrack.unspoken(session, project, plan.scenes)
+            if project is not None and voice_state == "stale"
+            else 0
+        ),
     )

@@ -26,7 +26,6 @@ import itertools
 import json
 import tempfile
 from collections.abc import Callable
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol, runtime_checkable
 
@@ -34,24 +33,14 @@ import numpy as np
 import structlog
 
 from lumina.config import get_settings
+from lumina.execution import lines
 from lumina.execution.cleanup import NO_SPEECH, collapse_loops, looks_hallucinated
+from lumina.execution.lines import Segment
 from lumina.execution.speech import split_points
-from lumina.intelligence.languages import detect, get_pack
+from lumina.intelligence.languages import get_pack
+from lumina.platform import gemini
 
 log = structlog.get_logger(__name__)
-
-
-@dataclass(frozen=True, slots=True)
-class Segment:
-    """One stretch of speech, with when it was said."""
-
-    text: str
-    start_ms: int
-    duration_ms: int
-
-    @property
-    def end_ms(self) -> int:
-        return self.start_ms + self.duration_ms
 
 
 @runtime_checkable
@@ -325,13 +314,6 @@ class Scribe:
 
     name = "scribe"
 
-    #: How long a gap has to be before it starts a new caption line. Below this it is the
-    #: pause inside a sentence, not between two.
-    GAP_MS = 700
-    #: And how long a line may run regardless, so a speaker who does not pause still gets
-    #: readable captions rather than one line the length of the video.
-    MAX_MS = 6_000
-
     async def transcribe(self, audio: Path, *, language: str, duration_ms: int) -> list[Segment]:
         import httpx
 
@@ -355,72 +337,9 @@ class Scribe:
         reply.raise_for_status()
         words = [w for w in reply.json().get("words", []) if w.get("type") == "word"]
 
-        out = _into_lines(words, get_pack(language).typography.space_between_units)
+        out = lines.group(lines.words_from(words), pack)
         log.info("transcribe.hosted", engine="scribe", segments=len(out), language=language)
         return out
-
-
-def _into_lines(words: list[dict[str, Any]], spaced: bool | None) -> list[Segment]:
-    """Group individually-timed words into caption-length lines.
-
-    Broken on the pauses the speaker actually made, with a ceiling so a speaker who never
-    pauses still gets readable lines. Joined with a space only where the script uses one —
-    inserting spaces into Burmese or Japanese would be a spelling error, not a formatting
-    choice.
-
-    `spaced=None` means nobody has said which language this is: the file was transcribed with
-    `AUTO`, and it may legitimately change language part way through. Each line then answers
-    the question for itself, from the script it came back in — which is the only way a
-    Japanese line and an English line in the same file can both be joined correctly.
-    """
-    lines: list[Segment] = []
-    bucket: list[str] = []
-    start = 0.0
-    end = 0.0
-
-    def join(parts: list[str]) -> str:
-        if spaced is not None:
-            return (" " if spaced else "").join(parts)
-        #: Detected from the words themselves. Tried without spaces first because that is the
-        #: form a spaceless script is written in, and `detect` reads the script, not the gaps.
-        code = detect("".join(parts))
-        if code is None:
-            #: No script won — digits, punctuation, a stray token. Spaces are the safe answer
-            #: because they are what every Latin-script line needs and cost nothing here.
-            return " ".join(parts)
-        return (" " if get_pack(code).typography.space_between_units else "").join(parts)
-
-    def flush() -> None:
-        if bucket:
-            # Applied here so every word-timed engine gets it, not only the one that happened
-            # to report its own doubt. A loop is a loop whoever wrote it.
-            said = collapse_loops(join(bucket).strip())
-            if looks_hallucinated(said):
-                return
-            lines.append(
-                Segment(
-                    text=said,
-                    start_ms=round(start * 1000),
-                    duration_ms=max(200, round((end - start) * 1000)),
-                )
-            )
-
-    for word in words:
-        text = str(word.get("text", "")).strip()
-        if not text:
-            continue
-        at = float(word.get("start", 0))
-        to = float(word.get("end", at))
-        gap_ms = (at - end) * 1000
-        if bucket and (gap_ms > Scribe.GAP_MS or (to - start) * 1000 > Scribe.MAX_MS):
-            flush()
-            bucket, start = [], at
-        if not bucket:
-            start = at
-        bucket.append(text)
-        end = to
-    flush()
-    return lines
 
 
 class GoogleChirp:
@@ -489,7 +408,7 @@ class GoogleChirp:
                     }
                 )
 
-        out = _into_lines(words, pack.typography.space_between_units)
+        out = lines.group(lines.words_from(words), pack)
         log.info("transcribe.hosted", engine="google", segments=len(out), language=language)
         return out
 
@@ -652,7 +571,6 @@ class Gemini:
     name = "gemini"
 
     async def transcribe(self, audio: Path, *, language: str, duration_ms: int) -> list[Segment]:
-        from google import genai
 
         settings = get_settings()
         if not settings.gemini_api_key:
@@ -662,7 +580,7 @@ class Gemini:
         #: and the transcript arrives in whatever languages were actually spoken.
         pack = None if language == AUTO else get_pack(language)
 
-        client = genai.Client(api_key=settings.gemini_api_key)
+        client = gemini.client(gemini.LONG_TIMEOUT_S)
         # Uploaded rather than inlined: an hour of 16 kHz mono is far past any inline cap,
         # and uploads expire on their own after 48 hours so there is nothing to clean up.
         handle = await client.aio.files.upload(file=str(audio))
@@ -721,18 +639,18 @@ class Gemini:
             log.info("transcribe.hosted", engine="gemini", segments=1 if said else 0, untimed=True)
             return [Segment(said, 0, max(200, duration_ms))] if said else []
 
-        out = _into_lines(
-            [
+        out = lines.group(
+            lines.words_from(
                 {
                     "text": str(getattr(w, "text", "")),
                     "start": _seconds(getattr(w, "start_offset", 0)),
                     "end": _seconds(getattr(w, "end_offset", 0)),
                 }
                 for w in words
-            ],
+            ),
             #: `None` for `auto`: each line decides from its own script, so a Japanese line
             #: and an English line in the same file are both joined correctly.
-            pack.typography.space_between_units if pack else None,
+            pack,
         )
         log.info("transcribe.hosted", engine="gemini", segments=len(out), language=language)
         return out

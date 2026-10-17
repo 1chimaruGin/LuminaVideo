@@ -30,6 +30,7 @@ import time
 import unicodedata
 from pathlib import Path
 
+from lumina.execution.lines import Segment
 from lumina.execution.transcribe import (
     Gemini,
     GoogleChirp,
@@ -37,7 +38,6 @@ from lumina.execution.transcribe import (
     LocalWhisper,
     Scribe,
     Seamless,
-    Segment,
     Transcriber,
     VertexGemini,
 )

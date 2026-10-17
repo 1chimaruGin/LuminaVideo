@@ -20,6 +20,7 @@ the wrong pace rather than after.
 
 from __future__ import annotations
 
+import re
 from enum import StrEnum
 
 import structlog
@@ -27,6 +28,7 @@ from pydantic import BaseModel, Field
 
 from lumina.config import get_settings
 from lumina.intelligence.languages import get_pack
+from lumina.platform import gemini
 
 log = structlog.get_logger(__name__)
 
@@ -319,8 +321,11 @@ def _offline_rewrite(line: str, operation: str) -> str:
 #: Caption limits, and what actually works on each platform. The limit is the hard fact; the
 #: note is what the model is told to aim for, which is always far shorter than the ceiling.
 PLATFORMS: dict[str, tuple[int, str]] = {
-    "tiktok": (2200, "One or two lines. The caption is read after the hook lands, not before."),
-    "reels": (2200, "Two or three lines. A question at the end earns replies."),
+    "tiktok": (
+        2200,
+        "Two to four short lines: the tease, then why to watch. Searched, so name the subject.",
+    ),
+    "reels": (2200, "Two or three short lines. End on a question — it earns replies."),
     "shorts": (
         100,
         "Under 100 characters — YouTube truncates the rest into the title. Front-load it.",
@@ -328,16 +333,32 @@ PLATFORMS: dict[str, tuple[int, str]] = {
     "x": (280, "One sentence. No hashtag stuffing; one or two at most."),
 }
 
-_COPY_SYSTEM = """You write the post text that goes with a short-form video.
+_COPY_SYSTEM = """You write the short description posted with a short-form video.
 
-This is not a summary of the video. The video says what it says; the caption's job is to make
-someone stop and watch it, and then to give the algorithm something to file it under.
+You are given what the video says — its subtitles — and what else is known: its title, the text
+shown on screen, what kind of video it is. Read them as context. Work out what the video is:
+its story or subject, and its format — a short drama, a movie or anime recap, an explainer, a
+tutorial, a vlog, a reaction. Then write the description someone reads in the feed.
 
-- Never open with "In this video" or "Here's why". Say the thing.
-- The caption is read on a phone, in a feed, at speed. Short lines.
-- Hashtags: five or six, specific enough to describe a niche rather than a category.
-  "#jwst" places the video; "#science" does not.
-- Match the platform's convention and length. They are genuinely different.
+The description:
+- Makes someone stop and watch. Tease the hook, the conflict or the payoff — do not give away
+  the ending, and do not summarise the video line by line.
+- Never opens with "In this video" or "Here's why". Says the thing.
+- Is read on a phone, at speed: short lines, one idea each. An emoji or two where it fits the
+  tone of the video, never a row of them.
+- Is written in the language asked for, as a native speaker would post it — not translated.
+
+The hashtags, five to eight, separate ones:
+- First what the video *is*, in the tags people search for that format: #shortdrama,
+  #dramarecap, #movierecap, #animerecap, #explained — or their equivalent in the language asked
+  for, where that is what its viewers search.
+- Then what it is *about*: the specific subject, specific enough to describe a niche rather than
+  a category. "#jwst" places the video; "#science" does not.
+- Each is a single word or a short compound — at most 20 characters — never a phrase or a
+  sentence run together. That holds in scripts written without spaces between words, too:
+  Burmese, Thai, Chinese, Japanese.
+
+Match each platform's convention and length. They are genuinely different.
 """
 
 
@@ -352,15 +373,31 @@ class PostCopyDraft(BaseModel):
 
 
 async def post_copy(
-    title: str, script: str, *, language: str = "en", platforms: list[str] | None = None
+    title: str,
+    script: str,
+    *,
+    language: str = "en",
+    platforms: list[str] | None = None,
+    texts: list[str] | None = None,
+    kind: str = "",
 ) -> list[PostCopyDraft]:
-    """Caption and tags per platform, for the Deliver screen."""
+    """A short description and hashtags per platform, for the Deliver screen.
+
+    From the subtitles as context, with what else is known: the title (unless it is only the
+    date an added video is named by), the text laid over the video, and what kind of video it
+    is — dubbed, subtitled, narrated — which says a lot about its format.
+    """
     wanted = [p for p in (platforms or ["tiktok", "reels", "shorts"]) if p in PLATFORMS]
     if not wanted:
         wanted = ["tiktok"]
 
     settings = get_settings()
+    #: Whichever model this server has: Claude, else Gemini — already the engine for the
+    #: translations, the rewrites and the voice, so a server set up to dub has it — and only
+    #: with neither, a deterministic draft from the script's own sentences.
     if not settings.anthropic_api_key:
+        if settings.gemini_api_key:
+            return await _gemini_copy(title, script, language, wanted, texts=texts or [], kind=kind)
         return _offline_copy(title, script, wanted)
 
     from anthropic import AsyncAnthropic
@@ -380,10 +417,8 @@ async def post_copy(
         messages=[
             {
                 "role": "user",
-                "content": (
-                    f"Video: {title}\n\nScript:\n{script}\n\n"
-                    + "Write the post for each of these:\n"
-                    + "\n".join(f"- {p}: {PLATFORMS[p][1]}" for p in wanted)
+                "content": _copy_prompt(
+                    title, script, wanted, texts=texts or [], kind=kind, language=language
                 ),
             }
         ],
@@ -392,7 +427,110 @@ async def post_copy(
     if response.parsed_output is None:
         return _offline_copy(title, script, wanted)
     log.info("script.post_copy", platforms=len(response.parsed_output.posts))
-    return response.parsed_output.posts
+    return _tidy(response.parsed_output.posts, title, script)
+
+
+def _copy_prompt(
+    title: str,
+    script: str,
+    wanted: list[str],
+    *,
+    texts: list[str],
+    kind: str,
+    language: str,
+) -> str:
+    """What the model is told about this video, and what to write for each platform."""
+    pack = get_pack(language)
+    known: list[str] = []
+    #: A title that is only a date — what an added video is called until it is renamed —
+    #: tells the model nothing, and it has been known to write about the number.
+    if title.strip() and not _NUMBERISH.match(title.strip()):
+        known.append(f"Title: {title.strip()}")
+    if kind:
+        known.append(f"Kind of video: {kind}")
+    shown = [t.strip() for t in texts if t.strip()]
+    if shown:
+        known.append("Text shown on screen:\n" + "\n".join(f"- {t}" for t in shown[:12]))
+    return (
+        ("\n".join(known) + "\n\n" if known else "")
+        + f"Subtitles:\n{script}\n\n"
+        + f"Write in {pack.english_name} ({pack.endonym}).\n"
+        + "Write the description and hashtags for each of these:\n"
+        + "\n".join(f"- {p}: {PLATFORMS[p][1]}" for p in wanted)
+    )
+
+
+async def _gemini_copy(
+    title: str,
+    script: str,
+    language: str,
+    wanted: list[str],
+    *,
+    texts: list[str] | None = None,
+    kind: str = "",
+) -> list[PostCopyDraft]:
+    """The post copy from Gemini, with the same brief as Claude's. A failed or empty answer is
+    the offline draft rather than an error: the panel is a suggestion, not a step."""
+    from google.genai import types
+
+    pack = get_pack(language)
+    try:
+        response = await gemini.client().aio.models.generate_content(
+            model=get_settings().gemini_model,
+            contents=_copy_prompt(
+                title, script, wanted, texts=texts or [], kind=kind, language=language
+            ),
+            config=types.GenerateContentConfig(
+                system_instruction=[_COPY_SYSTEM, pack.llm_profile.system_suffix],
+                response_mime_type="application/json",
+                response_schema=PostCopySet,
+                automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
+            ),
+        )
+    except Exception as exc:
+        log.warning("script.post_copy.gemini_failed", error=str(exc)[:200])
+        return _offline_copy(title, script, wanted)
+    out = response.parsed
+    posts = [p for p in out.posts if p.platform in wanted] if isinstance(out, PostCopySet) else []
+    if not posts:
+        log.warning("script.post_copy.gemini_unusable")
+        return _offline_copy(title, script, wanted)
+    for post in posts:
+        post.text = post.text[: PLATFORMS[post.platform][0]]
+    log.info("script.post_copy.gemini", platforms=len(posts))
+    return _tidy(posts, title, script)
+
+
+#: Past this a "hashtag" is a sentence with the spaces taken out — which a model writing in a
+#: script without spaces between words will produce, asked or not.
+_TAG_MAX = 30
+
+
+def _tidy(posts: list[PostCopyDraft], title: str, script: str) -> list[PostCopyDraft]:
+    """Hashtags a platform can file: short, one word each, with a leading "#". A model's that
+    are not are dropped, and with none left the draft's own — from the title and the script —
+    stand in, so no post goes out with a paragraph for a tag."""
+    fallback = _offline_copy(title, script, ["tiktok"])[0].hashtags
+    for post in posts:
+        tags = []
+        for tag in post.hashtags:
+            word = tag.strip().lstrip("#")
+            if word and len(word) <= _TAG_MAX and not any(c.isspace() for c in word):
+                tags.append(f"#{word}")
+        post.hashtags = list(dict.fromkeys(tags)) or fallback
+    return posts
+
+
+#: Where a sentence ends, in every script the packs cover: the Latin full stop and its kin,
+#: the CJK ones, Burmese "။" and the Devanagari danda — and a line break, which ends a line
+#: even where the punctuation does not.
+_ENDS = ".!?\u3002\uff01\uff1f\u104b\u0964"
+#: A sentence and the mark that ends it — kept, so "Light is fast." stays a sentence.
+_SENTENCE = re.compile(f"[^{_ENDS}\\n]+[{_ENDS}]*")
+
+#: A title that is a date or a number — "1016-0157", what an added video is named — says
+#: nothing a hashtag can file.
+_NUMBERISH = re.compile(r"^[\d\W_]+$")
 
 
 def _offline_copy(title: str, script: str, platforms: list[str]) -> list[PostCopyDraft]:
@@ -405,21 +543,34 @@ def _offline_copy(title: str, script: str, platforms: list[str]) -> list[PostCop
     Sentences, not a word-count tail: taking "the last fourteen words" of a three-sentence
     script overlaps the opening and the caption reads as a stutter.
     """
-    sentences = [x.strip() for x in script.split(".") if x.strip()]
+    sentences = [x.strip() for x in _SENTENCE.findall(script) if x.strip()]
     opening = sentences[0] if sentences else title
-    rest = ". ".join(sentences[1:3])
+    rest = " ".join(sentences[1:3])
 
     #: Words long enough to describe a niche rather than a category. "#jwst" places a video;
-    #: "#science" does not — so the short words are exactly the ones to drop.
+    #: "#science" does not — so the short words are exactly the ones to drop. From the title
+    #: first, and the script when the title is only a date; never a word that is a number.
     stop = {"about", "these", "those", "their", "there", "which", "would", "could"}
-    words = [w.lower().strip(".,!?:;") for w in title.split()]
-    tags = [w for w in words if len(w) > 4 and w not in stop][:4] or ["short"]
+
+    def niche(text: str) -> list[str]:
+        #: Split at sentence marks as well as spaces: Chinese, Japanese and Thai put none
+        #: between words, and a whole script is not a tag. Long runs are left out for the same
+        #: reason — a hashtag is a word or two, not a sentence.
+        words = [w.lower().strip(",:;\"'()") for w in re.split(f"[\\s{_ENDS}]+", text) if w]
+        seen: list[str] = []
+        for w in words:
+            fits = 4 < len(w) <= 24
+            if fits and w not in stop and not _NUMBERISH.match(w) and w not in seen:
+                seen.append(w)
+        return seen
+
+    tags = (niche(title) or niche(script))[:4] or ["short"]
 
     made: list[PostCopyDraft] = []
     for name in platforms:
         limit = PLATFORMS[name][0]
         # A short limit means the caption is the hook and nothing else.
-        body = f"{opening}." if limit < 200 or not rest else f"{opening}. {rest}."
+        body = opening if limit < 200 or not rest else f"{opening}\n{rest}"
         made.append(
             PostCopyDraft(platform=name, text=body[:limit], hashtags=[f"#{t}" for t in tags])
         )
