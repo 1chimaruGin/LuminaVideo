@@ -2,13 +2,1686 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Lumina</title>
-    <meta name="description" content="Describe what you want to post. Lumina plans it, generates it, and assembles it." />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Lumina Creator Studio: describe it, post it</title>
+    <meta
+      name="description"
+      content="Describe the short you want to post. Lumina plans it, makes it and hands it back ready for TikTok, Reels and Shorts, with no timeline and no tools to learn."
+    />
+    <meta name="theme-color" content="#05060f" />
+    <!--
+      Where the app lives. Every "Sign in" and "Start free" link is built from this, so a
+      deployment changes one line. Local development serves the app on Vite's port.
+    -->
+    <meta name="lumina-app" content="http://localhost:5173" />
+    <link rel="icon" href="assets/favicon.png" sizes="32x32" type="image/png" />
+    <link rel="apple-touch-icon" href="assets/apple-touch-icon.png" />
+    <meta property="og:title" content="Lumina Creator Studio" />
+    <meta property="og:description" content="Describe it. Post it. Short-form video without a timeline." />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,300..700&family=Space+Grotesk:wght@300..700&family=JetBrains+Mono:wght@400..600&display=swap"
+      rel="stylesheet"
+    />
+    <!--
+      Static and self-contained, deliberately apart from apps/web: the app has no SEO value
+      (every screen is behind auth) and this page has no need for the app bundle. It shares the
+      app's tokens, faces and mark so the two read as one product. The pictures are drawn in
+      HTML rather than screenshots, so they stay sharp and show what each step is for, not a
+      test account's data.
+    -->
+    <style>
+      :root {
+        --bg: #050710;
+        --bg-2: #0b0f1c;
+        --panel: rgba(22, 28, 46, 0.72);
+        --panel-solid: #141a2c;
+        --line: rgba(160, 180, 235, 0.16);
+        --line-2: rgba(160, 180, 235, 0.3);
+        --ink: #f2f5ff;
+        --ink-2: #c3cbe6;
+        --ink-3: #8d97b8;
+        --ink-4: #6a7496;
+        --accent: #ffc36b;
+        --accent-2: #ff8a3d;
+        --accent-ink: #1c1103;
+        --accent-soft: rgba(255, 195, 107, 0.14);
+        --accent-line: rgba(255, 195, 107, 0.45);
+        --good: #6ee7a8;
+        --ui: 'Inter', system-ui, sans-serif;
+        --display: 'Space Grotesk', var(--ui);
+        --mono: 'JetBrains Mono', ui-monospace, monospace;
+        --r: 16px;
+        --r-lg: 22px;
+        --gutter: clamp(16px, 4vw, 40px);
+        color-scheme: dark;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html {
+        scroll-behavior: smooth;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font: 400 16px/1.6 var(--ui);
+        -webkit-font-smoothing: antialiased;
+        overflow-x: hidden;
+      }
+      a {
+        color: inherit;
+      }
+      img,
+      svg {
+        display: block;
+      }
+      :focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 3px;
+      }
+
+      /* The same night sky the app sits on: a star canvas over two soft glows. */
+      .sky {
+        position: fixed;
+        inset: 0;
+        z-index: -1;
+        background:
+          radial-gradient(60vw 50vh at 12% 8%, rgba(90, 120, 255, 0.16), transparent 70%),
+          radial-gradient(50vw 50vh at 92% 30%, rgba(255, 150, 80, 0.1), transparent 70%),
+          var(--bg);
+      }
+      .sky canvas {
+        width: 100%;
+        height: 100%;
+      }
+
+      .wrap {
+        max-width: 1180px;
+        margin: 0 auto;
+        padding: 0 var(--gutter);
+      }
+
+      /* ================================================================ nav */
+      .nav {
+        position: sticky;
+        top: 0;
+        z-index: 10;
+        backdrop-filter: blur(14px);
+        background: linear-gradient(180deg, rgba(5, 7, 16, 0.85), rgba(5, 7, 16, 0.55));
+        border-bottom: 1px solid var(--line);
+      }
+      .nav .wrap {
+        display: flex;
+        align-items: center;
+        gap: 24px;
+        height: 68px;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 11px;
+        text-decoration: none;
+        margin-right: auto;
+      }
+      .brand img {
+        width: 34px;
+        height: 34px;
+        border-radius: 999px;
+        filter: drop-shadow(0 0 16px rgba(255, 178, 92, 0.5));
+        animation: spin 90s linear infinite;
+      }
+      .brand span {
+        display: grid;
+        gap: 5px;
+      }
+      .brand b {
+        font: 300 17px/1 var(--display);
+        letter-spacing: 0.3em;
+        text-transform: uppercase;
+      }
+      .brand small {
+        font: 500 9.5px/1 var(--mono);
+        letter-spacing: 0.22em;
+        text-transform: uppercase;
+        white-space: nowrap;
+        color: var(--ink-3);
+      }
+      /* Beside two buttons on a phone there is room for the wordmark, not the line under it. */
+      @media (max-width: 440px) {
+        .brand small {
+          display: none;
+        }
+      }
+      .nav-links {
+        display: flex;
+        gap: 22px;
+        font-size: 14.5px;
+        color: var(--ink-2);
+      }
+      .nav-links a {
+        text-decoration: none;
+      }
+      .nav-links a:hover {
+        color: var(--ink);
+      }
+      @media (max-width: 860px) {
+        .nav-links {
+          display: none;
+        }
+      }
+      @keyframes spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+
+      /* ============================================================ buttons */
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 9px;
+        height: 46px;
+        padding: 0 20px;
+        border-radius: 14px;
+        border: 1px solid var(--line-2);
+        background: var(--panel);
+        color: var(--ink);
+        font: 500 15.5px/1 var(--ui);
+        text-decoration: none;
+        white-space: nowrap;
+        transition: transform 0.14s, border-color 0.14s, box-shadow 0.14s;
+      }
+      .btn:hover {
+        border-color: var(--accent-line);
+      }
+      .btn.primary {
+        border-color: transparent;
+        background: linear-gradient(135deg, var(--accent), var(--accent-2));
+        color: var(--accent-ink);
+        font-weight: 600;
+        box-shadow: 0 10px 30px -10px rgba(255, 138, 61, 0.6);
+      }
+      .btn.primary:hover {
+        transform: translateY(-1px);
+        box-shadow: 0 14px 36px -10px rgba(255, 138, 61, 0.75);
+      }
+      .btn.sm {
+        height: 38px;
+        padding: 0 14px;
+        font-size: 14px;
+        border-radius: 11px;
+      }
+      .btn.lg {
+        height: 54px;
+        padding: 0 26px;
+        font-size: 16.5px;
+        border-radius: 16px;
+      }
+
+      /* =============================================================== type */
+      .kicker {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        margin: 0 0 16px;
+        font: 500 12px/1 var(--mono);
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+        color: var(--accent);
+      }
+      .kicker::before {
+        content: '';
+        width: 20px;
+        height: 1px;
+        background: currentColor;
+      }
+      h1,
+      h2,
+      h3 {
+        font-family: var(--display);
+        margin: 0;
+        letter-spacing: -0.02em;
+      }
+      h2 {
+        font-size: clamp(30px, 4.4vw, 46px);
+        line-height: 1.08;
+        font-weight: 600;
+      }
+      .lede {
+        margin: 16px 0 0;
+        max-width: 560px;
+        font-size: clamp(16px, 1.6vw, 18px);
+        color: var(--ink-2);
+      }
+      section {
+        padding: clamp(64px, 10vw, 120px) 0 0;
+      }
+      .head {
+        max-width: 720px;
+        margin-bottom: 40px;
+      }
+
+      /* =============================================================== hero */
+      .hero {
+        padding-top: clamp(40px, 7vw, 84px);
+      }
+      .hero .wrap {
+        display: grid;
+        grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+        align-items: center;
+        gap: clamp(32px, 6vw, 80px);
+      }
+      @media (max-width: 860px) {
+        .hero .wrap {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
+      .hero h1 {
+        font-size: clamp(46px, 8vw, 92px);
+        line-height: 0.98;
+        font-weight: 600;
+        letter-spacing: -0.035em;
+      }
+      .hero h1 em {
+        font-style: normal;
+        background: linear-gradient(120deg, var(--accent), var(--accent-2));
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+      }
+      .hero .lede {
+        font-size: clamp(17px, 1.9vw, 20px);
+        margin-top: 22px;
+      }
+      .cta {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 12px;
+        margin-top: 32px;
+      }
+      .fine {
+        margin: 14px 0 0;
+        font: 500 12.5px/1.5 var(--mono);
+        color: var(--ink-3);
+      }
+      .nots {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 18px;
+        margin: 34px 0 0;
+        padding: 0;
+        list-style: none;
+        font-size: 14.5px;
+        color: var(--ink-2);
+      }
+      .nots li {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .nots li::before {
+        content: '';
+        width: 16px;
+        height: 16px;
+        border-radius: 999px;
+        background: var(--accent-soft) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4.5 8.2l2.2 2.2 4.8-4.8' fill='none' stroke='%23ffc36b' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/16px no-repeat;
+        border: 1px solid var(--accent-line);
+      }
+
+      /* The phone: a short playing, scenes changing under word-by-word captions. */
+      .phone {
+        position: relative;
+        width: min(330px, 78vw);
+        aspect-ratio: 9 / 19;
+        margin: 0 auto;
+        padding: 12px;
+        border-radius: 46px;
+        background: linear-gradient(160deg, #1b2236, #0a0d18);
+        border: 1px solid var(--line-2);
+        box-shadow:
+          0 40px 90px -30px rgba(0, 0, 0, 0.9),
+          0 0 0 1px rgba(255, 255, 255, 0.03) inset,
+          0 0 80px -20px rgba(90, 140, 255, 0.35);
+      }
+      .phone::after {
+        content: '';
+        position: absolute;
+        top: 22px;
+        left: 50%;
+        width: 84px;
+        height: 22px;
+        margin-left: -42px;
+        border-radius: 999px;
+        background: #000;
+      }
+      .screen {
+        position: relative;
+        height: 100%;
+        border-radius: 35px;
+        overflow: hidden;
+        background: #000;
+      }
+      .scene {
+        position: absolute;
+        inset: 0;
+        opacity: 0;
+        transition: opacity 0.9s ease;
+      }
+      .scene.on {
+        opacity: 1;
+      }
+      .scene.on .art {
+        animation: drift 4.6s ease-out forwards;
+      }
+      /* Sized, not inset: an absolutely placed <svg> keeps its own 9:16 shape and ignores the
+         insets, which left a black band under the scene on the taller phone screen. */
+      .scene .art {
+        position: absolute;
+        top: -6%;
+        left: -6%;
+        width: 112%;
+        height: 112%;
+      }
+      @keyframes drift {
+        from {
+          transform: scale(1.08) translateY(1.5%);
+        }
+        to {
+          transform: scale(1) translateY(0);
+        }
+      }
+      /* A fade under the captions, so white words stay legible over a pale sky or sun. */
+      .screen::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        z-index: 1;
+        background: linear-gradient(180deg, transparent 52%, rgba(4, 6, 14, 0.62) 78%, rgba(4, 6, 14, 0.4));
+        pointer-events: none;
+      }
+      .caption,
+      .mark {
+        z-index: 2;
+      }
+      .caption {
+        position: absolute;
+        left: 8%;
+        right: 8%;
+        bottom: 21%;
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 6px 7px;
+        font: 700 21px/1.15 var(--display);
+        text-align: center;
+        text-shadow: 0 2px 12px rgba(0, 0, 0, 0.55);
+      }
+      .caption span {
+        padding: 3px 7px;
+        border-radius: 8px;
+        color: #fff;
+        transition: background 0.15s, color 0.15s, transform 0.15s;
+      }
+      /* Bold pop, the app's default caption style: the spoken word lit in the accent. */
+      .caption span.now {
+        background: var(--accent);
+        color: #1d1204;
+        transform: scale(1.06);
+        text-shadow: none;
+      }
+      .mark {
+        position: absolute;
+        right: 14px;
+        bottom: 14px;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font: 500 9px/1 var(--mono);
+        letter-spacing: 0.24em;
+        color: rgba(255, 255, 255, 0.7);
+      }
+      .mark img {
+        width: 16px;
+        height: 16px;
+        border-radius: 999px;
+      }
+      .phone-chip {
+        position: absolute;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 9px 13px;
+        border-radius: 12px;
+        background: rgba(14, 18, 32, 0.88);
+        border: 1px solid var(--line-2);
+        backdrop-filter: blur(10px);
+        font: 500 12.5px/1.2 var(--ui);
+        color: var(--ink-2);
+        box-shadow: 0 18px 40px -16px rgba(0, 0, 0, 0.8);
+        white-space: nowrap;
+      }
+      .phone-chip b {
+        color: var(--ink);
+        font-weight: 600;
+      }
+      .phone-chip.a {
+        top: 16%;
+        left: -14%;
+      }
+      .phone-chip.b {
+        bottom: 9%;
+        right: -16%;
+      }
+      .dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 999px;
+        background: var(--good);
+        box-shadow: 0 0 10px var(--good);
+      }
+      @media (max-width: 520px) {
+        .phone-chip.a {
+          left: -4%;
+        }
+        .phone-chip.b {
+          right: -4%;
+        }
+      }
+
+      /* ============================================================== lanes */
+      .lanes {
+        display: grid;
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        gap: 14px;
+      }
+      @media (max-width: 1000px) {
+        .lanes {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+      }
+      @media (max-width: 520px) {
+        .lanes {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
+      .lane {
+        display: grid;
+        align-content: start;
+        gap: 10px;
+        padding: 20px 18px 22px;
+        border-radius: var(--r-lg);
+        border: 1px solid var(--line);
+        background: var(--panel);
+        transition: border-color 0.16s, transform 0.16s;
+      }
+      .lane:hover {
+        border-color: var(--accent-line);
+        transform: translateY(-3px);
+      }
+      .lane svg {
+        width: 100%;
+        height: auto;
+        margin-bottom: 8px;
+      }
+      .lane h3 {
+        font-size: 18px;
+        font-weight: 600;
+      }
+      .lane p {
+        margin: 0;
+        font-size: 14.5px;
+        line-height: 1.5;
+        color: var(--ink-3);
+      }
+      .lane small {
+        margin-top: 4px;
+        font: 500 11px/1.3 var(--mono);
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--ink-4);
+      }
+
+      /* ============================================================== steps */
+      .steps {
+        display: grid;
+        gap: 18px;
+      }
+      .step {
+        display: grid;
+        grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+        align-items: center;
+        gap: clamp(24px, 5vw, 64px);
+        padding: clamp(22px, 3.4vw, 40px);
+        border-radius: 28px;
+        border: 1px solid var(--line);
+        background: linear-gradient(160deg, rgba(22, 28, 46, 0.8), rgba(11, 15, 28, 0.6));
+      }
+      @media (max-width: 860px) {
+        .step {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
+      .step-n {
+        font: 500 12px/1 var(--mono);
+        letter-spacing: 0.16em;
+        color: var(--accent);
+      }
+      .step h3 {
+        margin-top: 14px;
+        font-size: clamp(24px, 2.8vw, 32px);
+        font-weight: 600;
+        line-height: 1.12;
+      }
+      .step p {
+        margin: 12px 0 0;
+        color: var(--ink-2);
+      }
+      .step .note {
+        margin-top: 16px;
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 12px;
+        border-radius: 10px;
+        border: 1px solid var(--accent-line);
+        background: var(--accent-soft);
+        font: 500 13px/1.35 var(--ui);
+        color: var(--accent);
+      }
+      .mock {
+        border-radius: 20px;
+        border: 1px solid var(--line);
+        background: rgba(5, 7, 16, 0.55);
+        padding: 18px;
+      }
+
+      /* Step 1: the brief. */
+      .brief-box {
+        min-height: 128px;
+        padding: 16px 18px;
+        border-radius: 14px;
+        border: 1px solid var(--accent-line);
+        background: var(--panel-solid);
+        font-size: 16px;
+        line-height: 1.55;
+        color: var(--ink);
+      }
+      .brief-box .caret {
+        display: inline-block;
+        width: 2px;
+        height: 1.15em;
+        margin-left: 1px;
+        vertical-align: -0.2em;
+        background: var(--accent);
+        animation: blink 1s steps(1) infinite;
+      }
+      @keyframes blink {
+        50% {
+          opacity: 0;
+        }
+      }
+      .brief-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        margin-top: 12px;
+        font: 500 12px/1 var(--mono);
+        color: var(--ink-3);
+      }
+      .chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 6px 10px;
+        border-radius: 999px;
+        border: 1px solid var(--line-2);
+        font: 500 12px/1 var(--mono);
+        color: var(--ink-2);
+      }
+      .chip.hot {
+        border-color: var(--accent-line);
+        background: var(--accent-soft);
+        color: var(--accent);
+      }
+
+      /* Step 2: the storyboard. */
+      .board {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 10px;
+      }
+      .frame {
+        position: relative;
+        aspect-ratio: 9 / 13;
+        border-radius: 12px;
+        overflow: hidden;
+        border: 1px solid var(--line);
+      }
+      .frame.done {
+        border-color: rgba(110, 231, 168, 0.55);
+      }
+      .frame.picked {
+        border-color: var(--accent);
+        box-shadow: 0 0 0 2px var(--accent);
+      }
+      .frame .art {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+      }
+      .frame.preview .art {
+        filter: saturate(0.55) blur(1.2px);
+        opacity: 0.8;
+      }
+      .frame .t {
+        position: absolute;
+        top: 7px;
+        left: 7px;
+        padding: 3px 7px;
+        border-radius: 999px;
+        background: rgba(5, 7, 16, 0.75);
+        font: 600 9.5px/1 var(--mono);
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--ink-2);
+      }
+      .frame.done .t {
+        color: var(--good);
+      }
+      .frame.picked .t {
+        color: var(--accent);
+      }
+      .frame .n {
+        position: absolute;
+        left: 8px;
+        bottom: 7px;
+        font: 500 10px/1 var(--mono);
+        color: rgba(255, 255, 255, 0.7);
+      }
+      .board-foot {
+        display: flex;
+        justify-content: space-between;
+        gap: 10px;
+        margin-top: 14px;
+        font: 400 13.5px/1.3 var(--ui);
+        color: var(--ink-3);
+      }
+      .board-foot b {
+        font: 600 14px/1 var(--mono);
+        color: var(--accent);
+      }
+
+      /* Step 3: delivery. */
+      .shapes {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 10px;
+        align-items: end;
+      }
+      .shape {
+        display: grid;
+        justify-items: center;
+        gap: 10px;
+        padding: 16px 8px 12px;
+        border-radius: 14px;
+        border: 1px solid var(--line);
+        background: var(--panel);
+        font: 500 11.5px/1.3 var(--mono);
+        color: var(--ink-3);
+        text-align: center;
+      }
+      .shape.on {
+        border-color: var(--accent-line);
+        background: var(--accent-soft);
+        color: var(--accent);
+      }
+      .shape i {
+        display: block;
+        border-radius: 5px;
+        border: 1.5px solid currentColor;
+      }
+      .shape b {
+        display: block;
+        color: var(--ink);
+        font-weight: 600;
+      }
+      .platforms {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 14px;
+      }
+
+      /* ============================================================= series */
+      .series {
+        display: grid;
+        grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+        align-items: center;
+        gap: clamp(28px, 6vw, 72px);
+      }
+      @media (max-width: 860px) {
+        .series {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
+      .inherits {
+        display: grid;
+        gap: 10px;
+        margin: 26px 0 0;
+        padding: 0;
+        list-style: none;
+      }
+      .inherits li {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 12px 14px;
+        border-radius: 14px;
+        border: 1px solid var(--line);
+        background: var(--panel);
+        color: var(--ink-2);
+        font-size: 15px;
+      }
+      .inherits li b {
+        color: var(--ink);
+        font-weight: 500;
+        min-width: 116px;
+      }
+      .home-mock {
+        padding: 22px;
+        border-radius: 26px;
+        border: 1px solid var(--line-2);
+        background: linear-gradient(160deg, rgba(20, 26, 44, 0.95), rgba(8, 11, 22, 0.9));
+        box-shadow: 0 40px 90px -40px rgba(0, 0, 0, 0.9);
+      }
+      .home-mock .kicker {
+        margin-bottom: 8px;
+        font-size: 10.5px;
+      }
+      .home-mock h3 {
+        font-size: 26px;
+        font-weight: 600;
+      }
+      .home-mock .sub {
+        margin: 4px 0 18px;
+        font-size: 13.5px;
+        color: var(--ink-3);
+      }
+      .cards {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 10px;
+      }
+      @media (max-width: 520px) {
+        .cards {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+      }
+      .card {
+        position: relative;
+        aspect-ratio: 4 / 5;
+        border-radius: 14px;
+        overflow: hidden;
+        border: 1px solid var(--line);
+      }
+      .card .art {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+      }
+      .card .tag {
+        position: absolute;
+        top: 8px;
+        left: 8px;
+        padding: 3px 7px;
+        border-radius: 999px;
+        background: rgba(5, 7, 16, 0.78);
+        border: 1px solid rgba(110, 231, 168, 0.4);
+        font: 600 8.5px/1 var(--mono);
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--good);
+      }
+      .card .tag.hot {
+        border-color: var(--accent-line);
+        color: var(--accent);
+      }
+      .card .veil {
+        position: absolute;
+        inset: auto 0 0 0;
+        padding: 30px 9px 9px;
+        background: linear-gradient(180deg, transparent, rgba(4, 6, 14, 0.92) 60%);
+        font: 500 12px/1.3 var(--ui);
+      }
+      .next {
+        margin-top: 16px;
+        padding-top: 14px;
+        border-top: 1px solid var(--line);
+      }
+      .next p {
+        margin: 0 0 10px;
+        font-size: 12.5px;
+        color: var(--ink-3);
+      }
+      .next .row {
+        display: flex;
+        gap: 8px;
+      }
+      .next .btn {
+        height: 40px;
+        font-size: 14px;
+        pointer-events: none;
+      }
+      .next .btn.primary {
+        flex: 1;
+      }
+
+      /* ============================================================== voice */
+      .voice {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr) auto;
+        align-items: center;
+        gap: clamp(18px, 3vw, 32px);
+        padding: clamp(24px, 4vw, 44px);
+        border-radius: 28px;
+        border: 1px solid var(--accent-line);
+        background:
+          radial-gradient(400px 200px at 0% 50%, rgba(255, 195, 107, 0.16), transparent 70%),
+          linear-gradient(160deg, rgba(22, 28, 46, 0.85), rgba(11, 15, 28, 0.7));
+      }
+      @media (max-width: 760px) {
+        .voice {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
+      .mic {
+        position: relative;
+        width: 84px;
+        height: 84px;
+        display: grid;
+        place-items: center;
+        border-radius: 999px;
+        background: linear-gradient(135deg, var(--accent), var(--accent-2));
+        color: var(--accent-ink);
+      }
+      .mic::before,
+      .mic::after {
+        content: '';
+        position: absolute;
+        inset: -10px;
+        border-radius: 999px;
+        border: 1px solid var(--accent-line);
+        animation: ring 2.6s ease-out infinite;
+      }
+      .mic::after {
+        animation-delay: 1.3s;
+      }
+      @keyframes ring {
+        from {
+          transform: scale(0.85);
+          opacity: 1;
+        }
+        to {
+          transform: scale(1.35);
+          opacity: 0;
+        }
+      }
+      .voice h2 {
+        font-size: clamp(26px, 3.4vw, 36px);
+      }
+      .voice p {
+        margin: 10px 0 0;
+        color: var(--ink-2);
+        max-width: 560px;
+      }
+      .wave {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        height: 54px;
+      }
+      .wave i {
+        width: 4px;
+        border-radius: 4px;
+        background: var(--accent);
+        animation: wave 1.2s ease-in-out infinite;
+      }
+      @keyframes wave {
+        0%,
+        100% {
+          height: 18%;
+        }
+        50% {
+          height: 100%;
+        }
+      }
+
+      /* ============================================================ pricing */
+      .pricing {
+        display: grid;
+        grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+        gap: 18px;
+      }
+      @media (max-width: 860px) {
+        .pricing {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
+      .welcome {
+        display: grid;
+        align-content: center;
+        gap: 6px;
+        padding: clamp(26px, 4vw, 44px);
+        border-radius: 28px;
+        border: 1px solid var(--accent-line);
+        background: radial-gradient(420px 260px at 20% 0%, rgba(255, 195, 107, 0.18), transparent 70%), var(--panel);
+      }
+      .welcome .big {
+        font: 600 clamp(64px, 9vw, 96px)/0.95 var(--mono);
+        letter-spacing: -0.04em;
+        color: var(--accent);
+      }
+      .welcome .what {
+        font: 600 20px/1.2 var(--display);
+      }
+      .welcome p {
+        margin: 6px 0 22px;
+        color: var(--ink-2);
+      }
+      .costs {
+        border-radius: 28px;
+        border: 1px solid var(--line);
+        background: var(--panel);
+        overflow: hidden;
+      }
+      .costs h3 {
+        padding: 22px 24px 14px;
+        font: 500 12px/1 var(--mono);
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: var(--ink-3);
+      }
+      .cost {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 16px;
+        padding: 17px 24px;
+        border-top: 1px solid var(--line);
+      }
+      .cost span {
+        color: var(--ink-2);
+      }
+      .cost b {
+        font: 600 15px/1 var(--mono);
+        white-space: nowrap;
+      }
+      .cost b.free {
+        color: var(--good);
+      }
+      .costs .fine {
+        margin: 0;
+        padding: 16px 24px 22px;
+        border-top: 1px solid var(--line);
+      }
+
+      /* ================================================================ faq */
+      .faq {
+        max-width: 820px;
+        display: grid;
+        gap: 10px;
+      }
+      details {
+        border-radius: 18px;
+        border: 1px solid var(--line);
+        background: var(--panel);
+      }
+      details[open] {
+        border-color: var(--line-2);
+      }
+      summary {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 16px;
+        padding: 18px 22px;
+        cursor: pointer;
+        list-style: none;
+        font: 500 17px/1.35 var(--ui);
+      }
+      summary::-webkit-details-marker {
+        display: none;
+      }
+      summary::after {
+        content: '+';
+        flex: none;
+        font: 300 24px/1 var(--ui);
+        color: var(--accent);
+        transition: transform 0.2s;
+      }
+      details[open] summary::after {
+        transform: rotate(45deg);
+      }
+      details p {
+        margin: 0;
+        padding: 0 22px 20px;
+        color: var(--ink-2);
+      }
+
+      /* ============================================================ closing */
+      .closing {
+        position: relative;
+        margin-top: clamp(64px, 10vw, 120px);
+        padding: clamp(48px, 8vw, 96px) var(--gutter);
+        text-align: center;
+        overflow: hidden;
+        border-top: 1px solid var(--line);
+      }
+      .closing .disc {
+        width: clamp(110px, 16vw, 160px);
+        height: auto;
+        margin: 0 auto 28px;
+        border-radius: 999px;
+        filter: drop-shadow(0 0 40px rgba(255, 178, 92, 0.45)) drop-shadow(0 0 70px rgba(90, 140, 255, 0.35));
+        animation: spin 90s linear infinite;
+      }
+      .closing h2 {
+        font-size: clamp(36px, 6vw, 64px);
+      }
+      .closing .lede {
+        margin-left: auto;
+        margin-right: auto;
+      }
+      .closing .cta {
+        justify-content: center;
+      }
+      footer {
+        border-top: 1px solid var(--line);
+        padding: 26px 0 calc(26px + env(safe-area-inset-bottom));
+        font-size: 13.5px;
+        color: var(--ink-4);
+      }
+      footer .wrap {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      footer a {
+        text-decoration: none;
+        color: var(--ink-3);
+      }
+      footer a:hover {
+        color: var(--ink);
+      }
+
+      /* Reveal on scroll; everything is visible without script or with reduced motion. */
+      .js .rise {
+        opacity: 0;
+        transform: translateY(18px);
+        transition: opacity 0.7s ease, transform 0.7s ease;
+      }
+      .js .rise.in {
+        opacity: 1;
+        transform: none;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+          animation: none !important;
+          transition: none !important;
+        }
+        .js .rise {
+          opacity: 1;
+          transform: none;
+        }
+        html {
+          scroll-behavior: auto;
+        }
+      }
+    </style>
   </head>
   <body>
-    <!-- Static marketing site. Deliberately separate from apps/web: the app has no SEO
-         value (every screen is behind auth) and this page has no need for the app bundle. -->
-    <h1>Lumina</h1>
+    <div class="sky" aria-hidden="true"><canvas id="stars"></canvas></div>
+
+    <!-- The scene art, drawn once and reused by the phone, the storyboard and the series. -->
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <defs>
+        <linearGradient id="g-dawn" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#2a3d8f" />
+          <stop offset="0.55" stop-color="#e2795a" />
+          <stop offset="1" stop-color="#ffc36b" />
+        </linearGradient>
+        <linearGradient id="g-rain" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#1a2440" />
+          <stop offset="1" stop-color="#4a6c9b" />
+        </linearGradient>
+        <linearGradient id="g-day" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#2f6fe0" />
+          <stop offset="1" stop-color="#a9d2ff" />
+        </linearGradient>
+        <linearGradient id="g-dusk" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#3b1d5e" />
+          <stop offset="0.6" stop-color="#c2415a" />
+          <stop offset="1" stop-color="#ff9a52" />
+        </linearGradient>
+        <linearGradient id="g-storm" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#0d1124" />
+          <stop offset="1" stop-color="#2c3355" />
+        </linearGradient>
+        <symbol id="s-rainbow" viewBox="0 0 90 160" preserveAspectRatio="xMidYMid slice">
+          <rect width="90" height="160" fill="url(#g-rain)" />
+          <g fill="none" stroke-width="5" opacity="0.92">
+            <path d="M-6 132a51 51 0 0 1 102 0" stroke="#ff5a5a" />
+            <path d="M-1 132a46 46 0 0 1 92 0" stroke="#ffa94d" />
+            <path d="M4 132a41 41 0 0 1 82 0" stroke="#ffe066" />
+            <path d="M9 132a36 36 0 0 1 72 0" stroke="#69db7c" />
+            <path d="M14 132a31 31 0 0 1 62 0" stroke="#4dabf7" />
+            <path d="M19 132a26 26 0 0 1 52 0" stroke="#9775fa" />
+          </g>
+          <g fill="#cfe3ff" opacity="0.5">
+            <rect x="12" y="10" width="1.2" height="9" rx="0.6" />
+            <rect x="30" y="26" width="1.2" height="9" rx="0.6" />
+            <rect x="58" y="14" width="1.2" height="9" rx="0.6" />
+            <rect x="76" y="34" width="1.2" height="9" rx="0.6" />
+            <rect x="44" y="44" width="1.2" height="9" rx="0.6" />
+          </g>
+        </symbol>
+        <symbol id="s-sun" viewBox="0 0 90 160" preserveAspectRatio="xMidYMid slice">
+          <rect width="90" height="160" fill="url(#g-dawn)" />
+          <circle cx="45" cy="112" r="20" fill="#fff4d6" />
+          <circle cx="45" cy="112" r="34" fill="#fff4d6" opacity="0.18" />
+          <path d="M0 132h90v28H0z" fill="#1a1630" opacity="0.85" />
+        </symbol>
+        <symbol id="s-drop" viewBox="0 0 90 160" preserveAspectRatio="xMidYMid slice">
+          <rect width="90" height="160" fill="#0e1430" />
+          <path d="M45 34c14 22 22 36 22 50a22 22 0 0 1-44 0c0-14 8-28 22-50z" fill="#9cc6ff" opacity="0.35" stroke="#cfe3ff" stroke-width="1.4" />
+          <path d="M10 70l35 18" stroke="#fff" stroke-width="2.2" opacity="0.9" />
+          <g stroke-width="2.2" opacity="0.95">
+            <path d="M48 92l40 10" stroke="#ff5a5a" />
+            <path d="M48 93l40 16" stroke="#ffe066" />
+            <path d="M48 94l40 22" stroke="#69db7c" />
+            <path d="M48 95l40 28" stroke="#4dabf7" />
+            <path d="M48 96l40 34" stroke="#9775fa" />
+          </g>
+        </symbol>
+        <symbol id="s-sky" viewBox="0 0 90 160" preserveAspectRatio="xMidYMid slice">
+          <rect width="90" height="160" fill="url(#g-day)" />
+          <g fill="#fff" opacity="0.85">
+            <ellipse cx="28" cy="58" rx="18" ry="7" />
+            <ellipse cx="38" cy="53" rx="12" ry="8" />
+            <ellipse cx="66" cy="90" rx="16" ry="6" />
+          </g>
+        </symbol>
+        <symbol id="s-dusk" viewBox="0 0 90 160" preserveAspectRatio="xMidYMid slice">
+          <rect width="90" height="160" fill="url(#g-dusk)" />
+          <circle cx="45" cy="118" r="16" fill="#ffd27a" />
+          <path d="M0 126c18-8 30-6 45 0s30 6 45-2v36H0z" fill="#25123d" />
+        </symbol>
+        <symbol id="s-bolt" viewBox="0 0 90 160" preserveAspectRatio="xMidYMid slice">
+          <rect width="90" height="160" fill="url(#g-storm)" />
+          <g fill="#3b4470">
+            <ellipse cx="30" cy="34" rx="30" ry="12" />
+            <ellipse cx="62" cy="30" rx="28" ry="13" />
+          </g>
+          <path d="M50 40l-14 40h12l-8 40 26-52H52l10-28z" fill="#ffe9a8" />
+        </symbol>
+      </defs>
+    </svg>
+
+    <header class="nav">
+      <div class="wrap">
+        <a class="brand" href="#top" aria-label="Lumina Creator Studio">
+          <img src="assets/lumina-disc-320.png" alt="" width="34" height="34" />
+          <span><b>Lumina</b><small>Creator Studio</small></span>
+        </a>
+        <nav class="nav-links" aria-label="Sections">
+          <a href="#make">What it makes</a>
+          <a href="#how">How it works</a>
+          <a href="#series">Series</a>
+          <a href="#pricing">Pricing</a>
+        </nav>
+        <a class="btn sm" data-app="/login" href="#">Sign in</a>
+        <a class="btn sm primary" data-app="/signup" href="#">Start free</a>
+      </div>
+    </header>
+
+    <main id="top">
+      <!-- ============================================================= hero -->
+      <section class="hero">
+        <div class="wrap">
+          <div>
+            <p class="kicker">Lumina Creator Studio</p>
+            <h1>Describe it.<br /><em>Post it.</em></h1>
+            <p class="lede">
+              Tell Lumina what you want to post. It plans the short, makes it and hands it back
+              captioned and ready for TikTok, Reels and Shorts.
+            </p>
+            <div class="cta">
+              <a class="btn lg primary" data-app="/signup" href="#">Start free with 500 credits</a>
+              <a class="btn lg" href="#how">See how it works</a>
+            </div>
+            <ul class="nots">
+              <li>No timeline</li>
+              <li>No tools to learn</li>
+              <li>No model to pick</li>
+            </ul>
+          </div>
+
+          <div style="position: relative">
+            <div class="phone" role="img" aria-label="A short about how rainbows form, playing with word-by-word captions">
+              <div class="screen">
+                <div class="scene on"><svg class="art" viewBox="0 0 90 160" preserveAspectRatio="xMidYMid slice"><use href="#s-sun" /></svg></div>
+                <div class="scene"><svg class="art" viewBox="0 0 90 160" preserveAspectRatio="xMidYMid slice"><use href="#s-drop" /></svg></div>
+                <div class="scene"><svg class="art" viewBox="0 0 90 160" preserveAspectRatio="xMidYMid slice"><use href="#s-rainbow" /></svg></div>
+                <div class="caption" id="caption"></div>
+                <div class="mark"><img src="assets/lumina-disc-320.png" alt="" />LUMINA</div>
+              </div>
+            </div>
+            <div class="phone-chip a"><span class="dot"></span><b>Episode 4</b> · Sky Science</div>
+            <div class="phone-chip b">Ready for <b>TikTok · Reels · Shorts</b></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================================================ lanes -->
+      <section id="make">
+        <div class="wrap">
+          <div class="head rise">
+            <p class="kicker">What are we making?</p>
+            <h2>Start from what you have.</h2>
+            <p class="lede">
+              An idea, a script or footage you already shot. Pick the job, and Lumina takes it
+              from there.
+            </p>
+          </div>
+          <div class="lanes">
+            <article class="lane rise">
+              <svg viewBox="0 0 132 60" fill="none" aria-hidden="true"><rect x="16" y="10" width="26" height="40" rx="5" fill="rgba(160,180,235,.1)" stroke="var(--ink-3)" stroke-width="1.5"></rect><path d="M26 25l7 5-7 5z" fill="var(--ink-3)"></path><g stroke="var(--ink-4)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M58 30h14"></path><path d="M68 26l4 4-4 4"></path></g><g><rect x="86" y="10" width="26" height="40" rx="5" fill="rgba(255,195,107,.12)" stroke="var(--accent)" stroke-width="1.5"></rect><g fill="var(--accent)"><rect x="91" y="36" width="16" height="3.5" rx="1.75"></rect><rect x="94" y="42" width="10" height="3.5" rx="1.75"></rect></g></g></svg>
+              <h3>Subtitle</h3>
+              <p>Animated captions on a video you already have.</p>
+              <small>You bring: a finished video</small>
+            </article>
+            <article class="lane rise">
+              <svg viewBox="0 0 132 60" fill="none" aria-hidden="true"><rect x="8" y="14" width="44" height="24" rx="4" fill="rgba(160,180,235,.14)"></rect><path d="M25 21l10 5-10 5z" fill="var(--ink-3)"></path><g stroke="var(--accent)" stroke-width="2" stroke-linecap="round"><path d="M14 46v-5M20 48v-9M26 45v-3M32 49v-11M38 46v-5M44 47v-7"></path></g><g stroke="var(--ink-4)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M58 30h14"></path><path d="M68 26l4 4-4 4"></path></g><g><rect x="86" y="10" width="26" height="40" rx="5" fill="rgba(255,195,107,.12)" stroke="var(--accent)" stroke-width="1.5"></rect><path d="M96 25l7 5-7 5z" fill="var(--accent)"></path></g></svg>
+              <h3>Dub</h3>
+              <p>Your video, speaking another language.</p>
+              <small>You bring: a finished video</small>
+            </article>
+            <article class="lane rise">
+              <svg viewBox="0 0 132 60" fill="none" aria-hidden="true"><g stroke="var(--ink-3)" stroke-width="1.5" stroke-linecap="round"><path d="M12 18h20M12 24h20M12 30h13"></path></g><g stroke="var(--accent)" stroke-width="2" stroke-linecap="round"><path d="M14 44v-4M19 46v-8M24 43v-2M29 47v-10M34 44v-4"></path></g><g stroke="var(--ink-4)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M58 30h14"></path><path d="M68 26l4 4-4 4"></path></g><g><rect x="86" y="10" width="26" height="40" rx="5" fill="rgba(255,195,107,.12)" stroke="var(--accent)" stroke-width="1.5"></rect><path d="M96 25l7 5-7 5z" fill="var(--accent)"></path></g></svg>
+              <h3>Narrate</h3>
+              <p>Your script, spoken over footage you pick.</p>
+              <small>You bring: a script and a video</small>
+            </article>
+            <article class="lane rise">
+              <svg viewBox="0 0 132 60" fill="none" aria-hidden="true"><rect x="8" y="24" width="44" height="12" rx="3" fill="rgba(160,180,235,.14)"></rect><rect x="13" y="24" width="9" height="12" rx="3" fill="var(--accent)"></rect><rect x="29" y="24" width="7" height="12" rx="3" fill="var(--accent)"></rect><rect x="42" y="24" width="6" height="12" rx="3" fill="var(--accent)"></rect><g stroke="var(--ink-4)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M58 30h14"></path><path d="M68 26l4 4-4 4"></path></g><g><rect x="80" y="16" width="12" height="28" rx="3" fill="rgba(255,195,107,.14)" stroke="var(--accent)" stroke-width="1.4"></rect><rect x="95" y="16" width="12" height="28" rx="3" fill="rgba(255,195,107,.14)" stroke="var(--accent)" stroke-width="1.4"></rect><rect x="110" y="16" width="12" height="28" rx="3" fill="rgba(255,195,107,.14)" stroke="var(--accent)" stroke-width="1.4"></rect></g></svg>
+              <h3>Clip video</h3>
+              <p>Find the moments worth posting in a long video.</p>
+              <small>You bring: a long video</small>
+            </article>
+            <article class="lane rise">
+              <svg viewBox="0 0 132 60" fill="none" aria-hidden="true"><g stroke="var(--ink-3)" stroke-width="1.5" stroke-linecap="round"><rect x="14" y="12" width="30" height="36" rx="4"></rect><path d="M20 22h18M20 28h18M20 34h11"></path></g><g stroke="var(--ink-4)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M58 30h14"></path><path d="M68 26l4 4-4 4"></path></g><g><rect x="86" y="10" width="26" height="40" rx="5" fill="rgba(255,195,107,.12)" stroke="var(--accent)" stroke-width="1.5"></rect><path d="M96 25l7 5-7 5z" fill="var(--accent)"></path></g></svg>
+              <h3>Generate video</h3>
+              <p>From an image, a link, or just describe it.</p>
+              <small>You bring: a link or an idea</small>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================================================ steps -->
+      <section id="how">
+        <div class="wrap">
+          <div class="head rise">
+            <p class="kicker">How it works</p>
+            <h2>Three steps. You stay in charge of each.</h2>
+          </div>
+          <div class="steps">
+            <article class="step rise">
+              <div>
+                <span class="step-n">01 · BRIEF</span>
+                <h3>Say what it's about.</h3>
+                <p>
+                  A sentence, a link or a picture. Lumina turns it into a plan with scenes, a
+                  script timed to be read aloud, and captions, before anything is generated.
+                </p>
+              </div>
+              <div class="mock" aria-hidden="true">
+                <div class="brief-box"><span id="typed"></span><span class="caret"></span></div>
+                <div class="brief-row">
+                  <span class="chip">Generate video · 30s</span>
+                  <span class="chip hot">Follows "How rainbows form"</span>
+                </div>
+              </div>
+            </article>
+
+            <article class="step rise">
+              <div>
+                <span class="step-n">02 · STORYBOARD</span>
+                <h3>See every scene first.</h3>
+                <p>
+                  A quick draft of the whole video comes back as a storyboard. Finish only the
+                  scenes worth it, and redo any that miss.
+                </p>
+                <span class="note">A draft costs 4 credits. Trying a scene again is free.</span>
+              </div>
+              <div class="mock" aria-hidden="true">
+                <div class="board">
+                  <div class="frame done"><svg class="art" viewBox="0 0 90 160" preserveAspectRatio="xMidYMid slice"><use href="#s-sun" /></svg><span class="t">Finished</span><span class="n">01</span></div>
+                  <div class="frame picked"><svg class="art" viewBox="0 0 90 160" preserveAspectRatio="xMidYMid slice"><use href="#s-drop" /></svg><span class="t">Finishing</span><span class="n">02</span></div>
+                  <div class="frame preview"><svg class="art" viewBox="0 0 90 160" preserveAspectRatio="xMidYMid slice"><use href="#s-rainbow" /></svg><span class="t">Draft</span><span class="n">03</span></div>
+                  <div class="frame preview"><svg class="art" viewBox="0 0 90 160" preserveAspectRatio="xMidYMid slice"><use href="#s-sky" /></svg><span class="t">Draft</span><span class="n">04</span></div>
+                  <div class="frame preview"><svg class="art" viewBox="0 0 90 160" preserveAspectRatio="xMidYMid slice"><use href="#s-dusk" /></svg><span class="t">Draft</span><span class="n">05</span></div>
+                  <div class="frame done"><svg class="art" viewBox="0 0 90 160" preserveAspectRatio="xMidYMid slice"><use href="#s-rainbow" /></svg><span class="t">Finished</span><span class="n">06</span></div>
+                </div>
+                <div class="board-foot"><span>1 scene to finish</span><b>15 credits</b></div>
+              </div>
+            </article>
+
+            <article class="step rise">
+              <div>
+                <span class="step-n">03 · DELIVER</span>
+                <h3>Take it everywhere.</h3>
+                <p>
+                  One video, reframed for each platform, with a description written for each.
+                  Close the tab while it renders; it keeps going without you.
+                </p>
+              </div>
+              <div class="mock" aria-hidden="true">
+                <div class="shapes">
+                  <div class="shape on"><i style="width: 17px; height: 30px"></i><b>9:16</b>TikTok, Reels, Shorts</div>
+                  <div class="shape"><i style="width: 30px; height: 17px"></i><b>16:9</b>YouTube</div>
+                  <div class="shape"><i style="width: 22px; height: 22px"></i><b>1:1</b>Instagram</div>
+                  <div class="shape"><i style="width: 26px; height: 20px"></i><b>4:3</b>LinkedIn</div>
+                </div>
+                <div class="platforms">
+                  <span class="chip hot">TikTok</span>
+                  <span class="chip">Instagram Reels</span>
+                  <span class="chip">YouTube Shorts</span>
+                  <span class="chip">Subtitles file</span>
+                </div>
+              </div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- =========================================================== series -->
+      <section id="series">
+        <div class="wrap series">
+          <div class="rise">
+            <p class="kicker">Series memory</p>
+            <h2>Episode two already knows your style.</h2>
+            <p class="lede">
+              Your channel remembers how its videos look and sound. The next episode starts
+              where the last one left off, so a series looks like one, not like five strangers.
+            </p>
+            <ul class="inherits">
+              <li><b>Voice</b>The same narrator every time</li>
+              <li><b>Captions</b>Your style, your colours, your typeface</li>
+              <li><b>Look</b>Your mark or logo in the corner</li>
+              <li><b>Names</b>Spelled the way you spell them</li>
+            </ul>
+          </div>
+          <div class="home-mock rise" aria-hidden="true">
+            <p class="kicker">Your channel</p>
+            <h3>Sky Science</h3>
+            <p class="sub">4 videos · 3 published</p>
+            <div class="cards">
+              <div class="card"><svg class="art" viewBox="0 0 90 160" preserveAspectRatio="xMidYMid slice"><use href="#s-bolt" /></svg><span class="tag hot">Pick up here</span><span class="veil">How lightning forms</span></div>
+              <div class="card"><svg class="art" viewBox="0 0 90 160" preserveAspectRatio="xMidYMid slice"><use href="#s-dusk" /></svg><span class="tag">Exported</span><span class="veil">Why sunsets are red</span></div>
+              <div class="card"><svg class="art" viewBox="0 0 90 160" preserveAspectRatio="xMidYMid slice"><use href="#s-sky" /></svg><span class="tag">Exported</span><span class="veil">Why the sky is blue</span></div>
+              <div class="card"><svg class="art" viewBox="0 0 90 160" preserveAspectRatio="xMidYMid slice"><use href="#s-rainbow" /></svg><span class="tag">Exported</span><span class="veil">How rainbows form</span></div>
+            </div>
+            <div class="next">
+              <p>Follows "How lightning forms", with the same voice, captions and look.</p>
+              <div class="row">
+                <span class="btn">New video</span>
+                <span class="btn primary">Next episode</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================================================ voice -->
+      <section>
+        <div class="wrap">
+          <div class="voice rise">
+            <div class="mic" aria-hidden="true">
+              <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" /></svg>
+            </div>
+            <div>
+              <p class="kicker">Your voice</p>
+              <h2>Narrated by you, without recording every video.</h2>
+              <p>
+                Read one short passage, once. From then on every video can be narrated in your
+                own voice, and only you can use it.
+              </p>
+            </div>
+            <div class="wave" aria-hidden="true">
+              <i style="animation-delay: 0s"></i><i style="animation-delay: 0.15s"></i><i style="animation-delay: 0.3s"></i><i style="animation-delay: 0.45s"></i><i style="animation-delay: 0.6s"></i><i style="animation-delay: 0.75s"></i><i style="animation-delay: 0.9s"></i><i style="animation-delay: 0.45s"></i><i style="animation-delay: 0.2s"></i>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================== pricing -->
+      <section id="pricing">
+        <div class="wrap">
+          <div class="head rise">
+            <p class="kicker">Pricing</p>
+            <h2>Pay for what you finish.</h2>
+            <p class="lede">
+              Everything runs on credits, and each step says what it costs before you take it.
+              If something fails, the credits come back.
+            </p>
+          </div>
+          <div class="pricing">
+            <div class="welcome rise">
+              <span class="big">500</span>
+              <span class="what">credits when you sign up</span>
+              <p>Enough to draft, finish and post your first videos, with no card needed.</p>
+              <div><a class="btn lg primary" data-app="/signup" href="#">Start free</a></div>
+            </div>
+            <div class="costs rise">
+              <h3>What things cost</h3>
+              <div class="cost"><span>See a draft of the whole video</span><b>4 credits</b></div>
+              <div class="cost"><span>Finish one scene properly</span><b>15 credits</b></div>
+              <div class="cost"><span>Save it for one platform</span><b>2 credits</b></div>
+              <div class="cost"><span>Try a scene again</span><b class="free">Free</b></div>
+              <p class="fine">No subscription. You only spend credits on the steps you choose.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================================================== faq -->
+      <section id="faq">
+        <div class="wrap">
+          <div class="head rise">
+            <p class="kicker">Questions</p>
+            <h2>Good to know.</h2>
+          </div>
+          <div class="faq">
+            <details class="rise">
+              <summary>Do I need to know how to edit video?</summary>
+              <p>
+                No. There's no timeline and nothing to drag around. You describe what you want,
+                look at the storyboard, and say which scenes to finish or redo. Lumina does the
+                cutting, timing and captions.
+              </p>
+            </details>
+            <details class="rise">
+              <summary>Where can I post what it makes?</summary>
+              <p>
+                Anywhere short video goes. Every video can be reframed for TikTok, Instagram
+                Reels and YouTube Shorts (9:16), and for 16:9, 1:1 and 4:3 too, each with a
+                description sized for that platform. You can also download a subtitles file.
+              </p>
+            </details>
+            <details class="rise">
+              <summary>Which languages does it work in?</summary>
+              <p>
+                Captions work in many languages, including scripts like Burmese, Japanese,
+                Korean, Chinese and Thai, and Dub turns a video you already have into another
+                language.
+              </p>
+            </details>
+            <details class="rise">
+              <summary>What if a scene isn't right?</summary>
+              <p>
+                Try it again. Redoing a scene is free, and changing one part of a scene re-runs
+                only that part, so you never pay to rebuild the whole video.
+              </p>
+            </details>
+            <details class="rise">
+              <summary>Can I close the tab while it's working?</summary>
+              <p>
+                Yes. Rendering takes minutes and runs on our side, so it carries on with the tab
+                closed. Come back whenever you like and it will be there.
+              </p>
+            </details>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================== closing -->
+      <section class="closing">
+        <img class="disc" src="assets/lumina-disc-320.png" alt="" width="160" height="160" />
+        <h2>Your next short is a sentence away.</h2>
+        <p class="lede">Start with 500 free credits. No card, no timeline, no tools to learn.</p>
+        <div class="cta">
+          <a class="btn lg primary" data-app="/signup" href="#">Start free</a>
+          <a class="btn lg" data-app="/login" href="#">Sign in</a>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <div class="wrap">
+        <span>© <span id="year">2026</span> Lumina</span>
+        <span><a href="#make">What it makes</a> · <a href="#pricing">Pricing</a> · <a data-app="/login" href="#">Sign in</a></span>
+      </div>
+    </footer>
+
+    <script>
+      document.documentElement.classList.add('js')
+      const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+      // Every app link from the one URL in <meta name="lumina-app">.
+      const app = document.querySelector('meta[name="lumina-app"]').content.replace(/\/$/, '')
+      for (const a of document.querySelectorAll('[data-app]')) a.href = app + a.dataset.app
+      document.getElementById('year').textContent = new Date().getFullYear()
+
+      // The night sky: a few hundred stars, some of them twinkling, redrawn on resize.
+      const canvas = document.getElementById('stars')
+      const ctx = canvas.getContext('2d')
+      let stars = []
+      function size() {
+        const dpr = Math.min(2, window.devicePixelRatio || 1)
+        canvas.width = innerWidth * dpr
+        canvas.height = innerHeight * dpr
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+        const n = Math.round((innerWidth * innerHeight) / 5200)
+        stars = Array.from({ length: n }, () => ({
+          x: Math.random() * innerWidth,
+          y: Math.random() * innerHeight,
+          r: Math.random() * 1.1 + 0.2,
+          a: Math.random() * 0.6 + 0.2,
+          s: Math.random() * 0.002 + 0.0005,
+          p: Math.random() * Math.PI * 2,
+        }))
+      }
+      function sky(t) {
+        ctx.clearRect(0, 0, innerWidth, innerHeight)
+        for (const s of stars) {
+          const a = still ? s.a : s.a * (0.65 + 0.35 * Math.sin(t * s.s + s.p))
+          ctx.globalAlpha = a
+          ctx.fillStyle = '#dfe6ff'
+          ctx.beginPath()
+          ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2)
+          ctx.fill()
+        }
+        if (!still) requestAnimationFrame(sky)
+      }
+      size()
+      addEventListener('resize', () => {
+        size()
+        if (still) sky(0)
+      })
+      requestAnimationFrame(sky)
+
+      // The phone: three scenes, each with one caption line lit word by word.
+      const lines = [
+        'Every raindrop is a tiny prism.',
+        'Sunlight bends as it goes in.',
+        'And splits into every colour.',
+      ]
+      const scenes = document.querySelectorAll('.scene')
+      const caption = document.getElementById('caption')
+      let at = 0
+      function play() {
+        scenes.forEach((s, i) => s.classList.toggle('on', i === at))
+        const words = lines[at].split(' ')
+        caption.innerHTML = words.map((w) => `<span>${w}</span>`).join('')
+        const spans = caption.querySelectorAll('span')
+        if (still) {
+          spans[0].classList.add('now')
+        } else {
+          words.forEach((_, i) =>
+            setTimeout(() => spans.forEach((s, j) => s.classList.toggle('now', j === i)), 380 + i * 430),
+          )
+        }
+        const hold = still ? 6000 : 700 + words.length * 430 + 900
+        at = (at + 1) % lines.length
+        setTimeout(play, hold)
+      }
+      play()
+
+      // The brief, typed out once it scrolls into view.
+      const typed = document.getElementById('typed')
+      const brief = 'Why do rainbows always curve? 30 seconds, for curious teens, upbeat.'
+      let typing = false
+      function type() {
+        if (typing) return
+        typing = true
+        if (still) {
+          typed.textContent = brief
+          return
+        }
+        let i = 0
+        const tick = () => {
+          typed.textContent = brief.slice(0, ++i)
+          if (i < brief.length) setTimeout(tick, 34 + Math.random() * 40)
+        }
+        tick()
+      }
+
+      // Reveal sections as they arrive.
+      const seen = new IntersectionObserver(
+        (entries) => {
+          for (const e of entries) {
+            if (!e.isIntersecting) continue
+            e.target.classList.add('in')
+            if (e.target.contains(typed)) type()
+            seen.unobserve(e.target)
+          }
+        },
+        { threshold: 0.18 },
+      )
+      document.querySelectorAll('.rise').forEach((el) => seen.observe(el))
+    </script>
   </body>
 </html>
