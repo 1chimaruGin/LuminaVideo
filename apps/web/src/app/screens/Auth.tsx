@@ -14,6 +14,7 @@ import { API_BASE, setToken } from '../../api/client'
 import { messageOf } from '../../api/errors'
 import { useProviders, useSignIn, useSignUp } from '../../api/queries'
 import markUrl from '../../assets/lumina-disc.png'
+import { Beta } from '../Beta'
 import { View } from '../Shell'
 import { MarkApple, MarkGitHub, MarkGoogle } from '../brand-icons'
 import { IconChevron, IconEye, IconEyeOff } from '../icons'
@@ -104,7 +105,10 @@ export function Auth({ onDone }: { onDone: () => void }) {
     >
       <div className="auth" data-mode={mode}>
         <img className="mark-hero" src={markUrl} alt="Lumina" />
-        <p className="kicker">Lumina Creator Studio</p>
+        <p className="kicker">
+          Lumina Creator Studio
+          <Beta align="center" />
+        </p>
         {/* The last word lit, as the marketing hero's "Post it." is: this is the page that
             follows it, and it should read as the same voice. One line in both modes, so
             switching between them moves nothing below — the size is set in `app.css` to fit

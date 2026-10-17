@@ -185,6 +185,95 @@ button {
   flex: none;
   min-width: 0;
 }
+/* The mark and its beta badge, side by side; on a phone the badge tucks under the mark. */
+.brand-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/*
+ * The beta badge — `Beta.tsx`. The accent tag's colours at a smaller size, so it reads as
+ * part of the app's own vocabulary rather than a sticker, and stays quieter than the mark.
+ */
+.beta-wrap {
+  position: relative;
+  display: inline-flex;
+}
+.beta {
+  display: inline-flex;
+  align-items: center;
+  height: 19px;
+  padding: 0 7px;
+  border-radius: 999px;
+  border: 1px solid var(--accent-line);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font: 600 9.5px/1 var(--mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+.beta:hover,
+.beta[aria-expanded='true'] {
+  border-color: var(--accent);
+  background: rgba(255, 195, 107, 0.22);
+}
+.beta-note {
+  position: absolute;
+  top: calc(100% + 10px);
+  left: 0;
+  z-index: 30;
+  display: grid;
+  gap: 4px;
+  width: 260px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--line-2);
+  background: var(--panel-solid);
+  box-shadow: 0 18px 40px -12px rgba(0, 0, 0, 0.7);
+  font: 400 13px/1.5 var(--ui);
+  letter-spacing: normal;
+  text-transform: none;
+  text-align: left;
+  color: var(--ink-2);
+}
+.beta-note b {
+  color: var(--ink);
+  font-weight: 600;
+}
+/* Centred under the line it sits in, not under the badge: the badge is off-centre in that line,
+   and a note centred on it ran off the right edge of a phone. */
+.beta-wrap[data-align='center'] {
+  position: static;
+}
+.beta-wrap[data-align='center'] .beta-note {
+  left: 50%;
+  transform: translateX(-50%);
+}
+.auth .kicker {
+  position: relative;
+}
+/* With the wordmark gone, a badge beside the mark would cost the title its room; it sits on
+   the mark's lower edge instead, like a badge on an app icon. */
+@media (max-width: 720px) {
+  .brand-wrap .beta-wrap {
+    position: absolute;
+    left: 17px;
+    bottom: -7px;
+    transform: translateX(-50%);
+  }
+  .brand-wrap .beta {
+    height: 15px;
+    padding: 0 5px;
+    font-size: 7.5px;
+    letter-spacing: 0.08em;
+    background: #2a2010;
+  }
+}
+
 .brand {
   display: flex;
   align-items: center;

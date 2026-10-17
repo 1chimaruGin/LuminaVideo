@@ -10,6 +10,7 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 
 import { afterBrief, homeFor, stepsFor, type Screen } from './data'
 import { useLiveStudio, type Studio } from './live'
+import { Beta } from './Beta'
 import { Cosmos } from './Cosmos'
 import markUrl from '../assets/lumina-disc.png'
 import { Menu } from './screens/Menu'
@@ -87,18 +88,22 @@ export function App() {
               <IconBack size={20} />
             </button>
           ) : null}
-          <button
-            className="brand"
-            onClick={() => s.go('home')}
-            aria-label="Lumina Creator Studio — home"
-          >
-            <img src={markUrl} alt="" />
-            {/* Lumina is the company; this app is its Creator Studio. */}
-            <span className="brand-word">
-              <b>Lumina</b>
-              <small>Creator Studio</small>
-            </span>
-          </button>
+          {/* The badge beside the mark, not inside its button: a button cannot hold another. */}
+          <span className="brand-wrap">
+            <button
+              className="brand"
+              onClick={() => s.go('home')}
+              aria-label="Lumina Creator Studio — home"
+            >
+              <img src={markUrl} alt="" />
+              {/* Lumina is the company; this app is its Creator Studio. */}
+              <span className="brand-word">
+                <b>Lumina</b>
+                <small>Creator Studio</small>
+              </span>
+            </button>
+            <Beta />
+          </span>
         </div>
 
         {/*

@@ -124,7 +124,50 @@
         align-items: center;
         gap: 11px;
         text-decoration: none;
+      }
+      /* The app's beta badge: the accent tag at a smaller size. It takes the auto margin that
+         pushes the links right, so it stays beside the mark. */
+      .beta {
+        display: inline-flex;
+        align-items: center;
+        height: 19px;
         margin-right: auto;
+        margin-left: -12px;
+        padding: 0 7px;
+        border-radius: 999px;
+        border: 1px solid var(--accent-line);
+        background: var(--accent-soft);
+        color: var(--accent);
+        font: 600 9.5px/1 var(--mono);
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        white-space: nowrap;
+        flex: none;
+        cursor: default;
+      }
+      /* A phone's nav holds the mark, the badge and two buttons; the wordmark gives way, as it
+         does in the app's header. */
+      @media (max-width: 480px) {
+        .nav .brand > span {
+          display: none;
+        }
+        .nav .wrap {
+          gap: 12px;
+        }
+        .beta {
+          margin-left: 0;
+        }
+      }
+      .beta-line {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        margin: 18px 0 0;
+        font-size: 14.5px;
+        color: var(--ink-2);
+      }
+      .beta-line .beta {
+        margin: 0;
       }
       .brand img {
         width: 34px;
@@ -484,7 +527,9 @@
         background: var(--good);
         box-shadow: 0 0 10px var(--good);
       }
-      @media (max-width: 520px) {
+      /* Below a wide desktop the phone has less room either side of it, and the chips pushed
+         past the edge of the page (520-1200px); they hug the phone instead. */
+      @media (max-width: 1240px) {
         .phone-chip.a {
           left: -4%;
         }
@@ -1245,6 +1290,7 @@
           <img src="assets/lumina-disc-320.png" alt="" width="34" height="34" />
           <span><b>Lumina</b><small>Creator Studio</small></span>
         </a>
+        <span class="beta" title="Lumina is in open beta">Beta</span>
         <nav class="nav-links" aria-label="Sections">
           <a href="#make">What it makes</a>
           <a href="#how">How it works</a>
@@ -1271,6 +1317,7 @@
               <a class="btn lg primary" data-app="/signup" href="#">Start free with 500 credits</a>
               <a class="btn lg" href="#how">See how it works</a>
             </div>
+            <p class="beta-line"><span class="beta">Open beta</span>Lumina is new, and growing with the creators who use it.</p>
             <ul class="nots">
               <li>No timeline</li>
               <li>No tools to learn</li>
