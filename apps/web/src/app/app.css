@@ -601,10 +601,23 @@ button {
 }
 
 /* Centre a short screen instead of stranding it at the top. */
+/*
+ * Centred with auto margins, not `justify-content: center`.
+ *
+ * The two agree while the content fits. When it does not, `center` overflows both ends of the
+ * scroll box and the top end cannot be scrolled to: sign-up, one field taller than sign-in,
+ * lost the top of the mark above the screen and its fine print behind the action bar. Auto
+ * margins shrink to zero instead, so a tall screen starts at the top and simply scrolls.
+ */
 .view.center {
   display: flex;
   flex-direction: column;
-  justify-content: center;
+}
+/* Full width up to its max: with auto margins it would otherwise shrink to its content, and a
+   percentage inside it would resolve against that rather than the screen. */
+.view.center > .view-inner {
+  width: 100%;
+  margin-block: auto;
 }
 
 /* ---- bottom: the one action, in the thumb zone ---- */
@@ -1356,22 +1369,129 @@ h1.big {
  * One form, both modes: switching between them changes a heading and one field, so making
  * them separate destinations would just cost the user a page load.
  */
+/*
+ * A set width, not `min(420px, 100%)`.
+ *
+ * Its parent on a centred screen is as wide as its content, so the 100% resolved to the
+ * width of the text: sign-in's short lines made a 316px form and sign-up's longer intro a
+ * 420px one, every field and button scaling with it, so switching modes looked like a zoom.
+ */
 .auth {
-  width: min(420px, 100%);
+  width: 420px;
+  max-width: 100%;
   margin: 0 auto;
   text-align: center;
 }
+/* Centred on the screen (`View center`). The gaps below are kept small so sign-up fits a
+   laptop screen without scrolling. */
+.auth {
+  padding-top: 4px;
+}
+/*
+ * Sign-in holds open the room sign-up's extra parts take — the name field and the fine print
+ * under the form, 96px measured — so both modes are one height, centre to the same place, and
+ * switching moves nothing above the form.
+ */
+.auth[data-mode='in'] {
+  padding-bottom: 96px;
+}
+.auth .divider {
+  margin: 16px 0;
+}
+.auth .field {
+  margin-bottom: 10px;
+}
+.auth .field span {
+  margin-bottom: 6px;
+}
+.auth .field input {
+  height: 48px;
+}
+.auth .swap {
+  margin-top: 12px;
+}
+.auth .fineprint {
+  margin-top: 6px;
+}
+/* Sign-up can scroll where sign-in does not; a scrollbar appearing would nudge the form
+   sideways. The gutter is held open on both edges, so it stays centred either way. */
+.view:has(> .view-inner > .auth) {
+  scrollbar-gutter: stable both-edges;
+  padding-bottom: 12px;
+}
+/*
+ * The heading leads; the mark frames it.
+ *
+ * At 150px the mark outweighed a 34px heading, which read as a caption under a logo. Smaller
+ * mark, larger and tighter heading with its last word lit, in the voice of the marketing hero
+ * this page follows.
+ */
+/* By the window's height as well as its width: on a short laptop screen it is the first thing
+   to give up room. */
 .auth .mark-hero {
-  margin-bottom: 22px;
+  width: clamp(64px, min(11vw, 10vh), 96px);
+  height: clamp(64px, min(11vw, 10vh), 96px);
+  margin-bottom: 16px;
+}
+@media (max-height: 740px) {
+  .auth .mark-hero {
+    width: 52px;
+    height: 52px;
+    margin-bottom: 10px;
+  }
+}
+.auth .kicker {
+  justify-content: center;
+  margin: 0 0 10px;
+}
+.auth .kicker::after {
+  content: '';
+  width: 20px;
+  height: 1px;
+  background: currentColor;
+}
+/*
+ * Sized to the form, so "Make your first short." is always one line.
+ *
+ * It renders about 9.7 times its font size wide; at 9.8% of the form's width it fills about
+ * 95% of it, capped at 44px. Both modes share the size, so "Welcome back." is set the same
+ * and switching between them moves nothing — when sign-up wrapped to two lines it pushed the
+ * whole form down.
+ */
+.auth {
+  container-type: inline-size;
 }
 .auth h1 {
   margin: 0;
-  font: 600 clamp(26px, 4.6vw, 34px) / 1.15 var(--display);
-  letter-spacing: -0.025em;
+  font: 600 min(44px, 9.8cqi) / 1.05 var(--display);
+  letter-spacing: -0.035em;
+  white-space: nowrap;
 }
+.auth h1 em {
+  font-style: normal;
+  background: linear-gradient(120deg, var(--accent), var(--accent-2));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+/* Two lines held in both modes: sign-up's wraps and sign-in's does not, and the difference
+   moved every button below it when switching between them. */
 .auth .lede {
-  margin: 12px auto 30px;
+  margin: 10px auto 20px;
+  min-height: 3.2em;
   text-align: center;
+  color: var(--ink-2);
+}
+/* On the narrowest phones sign-up's line runs to three. */
+@media (max-width: 380px) {
+  .auth .lede {
+    min-height: 4.8em;
+  }
+}
+@media (max-height: 740px) {
+  .auth .lede {
+    margin-bottom: 16px;
+  }
 }
 
 .field {
@@ -1425,10 +1545,62 @@ h1.big {
   box-shadow: 0 0 0 4px rgba(255, 195, 107, 0.1);
 }
 
+/* A password box with its show/hide eye inside the right edge. */
+.pw {
+  position: relative;
+  display: block;
+}
+.field .pw input {
+  padding-right: 52px;
+}
+/* Edge draws its own eye on password boxes; one is enough. */
+.pw input::-ms-reveal {
+  display: none;
+}
+.pw-toggle {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  transform: translateY(-50%);
+  border-radius: 10px;
+  color: var(--ink-3);
+  transition: color 0.15s, background 0.15s;
+}
+.pw-toggle:hover {
+  color: var(--ink);
+  background: rgba(160, 180, 235, 0.08);
+}
+.pw-toggle[aria-pressed='true'] {
+  color: var(--accent);
+}
+
+/*
+ * One row of three, not three rows.
+ *
+ * Stacked, they were 196px of a sign-up form that then did not fit a laptop screen; the
+ * provider's mark and name are what anyone looks for, and "Continue with" said the same thing
+ * three times. The reason a button is off sits under its name.
+ */
 .oauth {
   display: grid;
-  gap: 10px;
-  margin-bottom: 20px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.oauth .btn {
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  padding: 0 8px;
+  font-size: 14.5px;
+}
+.oauth-name {
+  display: flex;
+  align-items: center;
+  gap: 7px;
 }
 .divider {
   display: flex;
@@ -2239,8 +2411,7 @@ button.pipe-go:focus-visible {
  * a separate note underneath three buttons cannot say which one it means.
  */
 .oauth .off {
-  margin-inline-start: auto;
-  font: 500 11px/1 var(--mono);
+  font: 500 9.5px/1 var(--mono);
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--ink-3);

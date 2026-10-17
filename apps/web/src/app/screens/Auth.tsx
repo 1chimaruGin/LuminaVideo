@@ -16,13 +16,18 @@ import { useProviders, useSignIn, useSignUp } from '../../api/queries'
 import markUrl from '../../assets/lumina-disc.png'
 import { View } from '../Shell'
 import { MarkApple, MarkGitHub, MarkGoogle } from '../brand-icons'
-import { IconChevron } from '../icons'
+import { IconChevron, IconEye, IconEyeOff } from '../icons'
 
 export function Auth({ onDone }: { onDone: () => void }) {
-  const [mode, setMode] = useState<'in' | 'up'>('in')
+  // `/signup` opens on the create-account form: it is where the marketing site's "Start free"
+  // lands, and someone who has just been told they get free credits is not signing back in.
+  const [mode, setMode] = useState<'in' | 'up'>(() =>
+    window.location.pathname === '/signup' ? 'up' : 'in',
+  )
   const [email, setEmail] = useState('')
   const [name, setName] = useState('')
   const [password, setPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
   const up = mode === 'up'
 
   const signUp = useSignUp()
@@ -84,6 +89,9 @@ export function Auth({ onDone }: { onDone: () => void }) {
   const ready = email.trim().length > 0 && password.length >= MIN_PASSWORD
 
   return (
+    // Centred, with both modes the same height: sign-up is a field and a line taller, and when
+    // each was centred on its own height the mark and heading sat somewhere different in each,
+    // so switching jumped. Sign-in holds that room open at the bottom (`data-mode` in app.css).
     <View
       center
       mid
@@ -94,9 +102,22 @@ export function Auth({ onDone }: { onDone: () => void }) {
         </button>
       }
     >
-      <div className="auth">
+      <div className="auth" data-mode={mode}>
         <img className="mark-hero" src={markUrl} alt="Lumina" />
-        <h1>{up ? 'Make your first short' : 'Welcome back'}</h1>
+        <p className="kicker">Lumina Creator Studio</p>
+        {/* The last word lit, as the marketing hero's "Post it." is: this is the page that
+            follows it, and it should read as the same voice. One line in both modes, so
+            switching between them moves nothing below — the size is set in `app.css` to fit
+            the longer of the two. */}
+        {up ? (
+          <h1>
+            Make your first <em>short.</em>
+          </h1>
+        ) : (
+          <h1>
+            Welcome <em>back.</em>
+          </h1>
+        )}
         <p className="lede">
           {up
             ? 'Describe what you want to post. Lumina plans it, makes it and hands it back.'
@@ -124,7 +145,10 @@ export function Auth({ onDone }: { onDone: () => void }) {
             return (
               <button
                 key={id}
-                className="btn block"
+                className="btn"
+                // The face shows the name only, three to a row; the full action is still what
+                // a screen reader hears.
+                aria-label={`Continue with ${NAMES[id]}${!enabled && known ? ' (not set up)' : ''}`}
                 disabled={!enabled || busy}
                 title={
                   enabled
@@ -146,8 +170,10 @@ export function Auth({ onDone }: { onDone: () => void }) {
                   window.location.href = `${API_BASE}/auth/oauth/${id}/start?next=${back}`
                 }}
               >
-                <Mark />
-                Continue with {NAMES[id]}
+                <span className="oauth-name">
+                  <Mark />
+                  {NAMES[id]}
+                </span>
                 {!enabled && known ? <em className="off">not set up</em> : null}
               </button>
             )
@@ -159,9 +185,16 @@ export function Auth({ onDone }: { onDone: () => void }) {
         <form
           onSubmit={(e) => {
             e.preventDefault()
-            submit()
+            // The visible button goes disabled while a request is out; Enter must not get
+            // round that and send a second one.
+            if (!busy) submit()
           }}
         >
+          {/* Makes Enter submit. The real button lives in the action bar, outside this form,
+              and a browser only submits on Enter from a form with a submit button of its own —
+              so Enter in the email or password box did nothing at all. Invisible and out of
+              the tab order, since the action-bar button is the one people see and reach. */}
+          <button type="submit" className="sr-only" tabIndex={-1} aria-hidden="true" />
           {up ? (
             <label className="field">
               <span>Name</span>
@@ -188,15 +221,31 @@ export function Auth({ onDone }: { onDone: () => void }) {
           </label>
           <label className="field">
             <span>Password</span>
-            <input
-              type="password"
-              name="password"
-              autoComplete={up ? 'new-password' : 'current-password'}
-              placeholder="••••••••"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              minLength={MIN_PASSWORD}
-            />
+            {/* Shown on request, so a typo can be caught before it becomes the password —
+                there is no confirm field to catch it on sign-up. */}
+            <span className="pw">
+              <input
+                type={showPassword ? 'text' : 'password'}
+                name="password"
+                autoComplete={up ? 'new-password' : 'current-password'}
+                placeholder="••••••••"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                minLength={MIN_PASSWORD}
+              />
+              <button
+                type="button"
+                className="pw-toggle"
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                aria-pressed={showPassword}
+                title={showPassword ? 'Hide password' : 'Show password'}
+                // Keeps the caret in the box: pressing the eye should not end the typing.
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => setShowPassword((v) => !v)}
+              >
+                {showPassword ? <IconEyeOff size={19} /> : <IconEye size={19} />}
+              </button>
+            </span>
             {/* Only while signing up. Telling someone signing in that their password is too
                 short is telling them about the password they just typed, not about ours. */}
             {up && password.length > 0 && password.length < MIN_PASSWORD ? (
@@ -230,10 +279,10 @@ export function Auth({ onDone }: { onDone: () => void }) {
           </button>
         </p>
 
+        {/* 500 is the server's WELCOME_CREDITS. It used to promise credits "every month",
+            which nothing grants. */}
         {up ? (
-          <p className="fineprint">
-            Free every month. No card needed, and credits never expire.
-          </p>
+          <p className="fineprint">500 free credits to start. No card needed.</p>
         ) : null}
       </div>
     </View>
