@@ -33,7 +33,7 @@ export function ColorPick({
   /** Which edge the menu lines up with — the one away from the window's nearer edge. */
   align?: 'left' | 'right'
   disabled?: boolean
-  /** Offer "no colour": CapCut's crossed-out swatch. Where a colour can be off, not just changed. */
+  /** Offer "no colour", a crossed-out swatch: where a colour can be off, not just changed. */
   none?: boolean
 }) {
   const { open, setOpen, root } = usePopover()

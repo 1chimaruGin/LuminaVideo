@@ -131,8 +131,8 @@ STYLES: dict[str, Style] = {
             "text-shadow:none"
         ),
     ),
-    #: Amber words in a thin white outline, no plate — the look CapCut creators reach for
-    #: on drama and story shorts. The outline is what lets bright text sit on any footage.
+    #: Amber words in a thin white outline, no plate — the look drama and story shorts
+    #: reach for. The outline is what lets bright text sit on any footage.
     "gold": Style(
         base=(
             "color:#f7a600;font-weight:800;letter-spacing:-.01em;"
@@ -171,7 +171,7 @@ def _stroke_css(stroke: str | None, width: float | None = None) -> str:
 
     A thickness alone thickens the style's own outline (Outline, Gold outline) and does
     nothing on a style without one; with a colour, it is that colour's outline. `"none"` takes
-    the style's own outline off — CapCut's crossed-out swatch.
+    the style's own outline off — the editor's crossed-out swatch.
     """
     if stroke == NONE:
         return "-webkit-text-stroke:0;"
@@ -181,8 +181,8 @@ def _stroke_css(stroke: str | None, width: float | None = None) -> str:
     return f"-webkit-text-stroke-width:{w:.3f}em;" if w else ""
 
 
-#: A background's opacity and a shadow's blur when only the colour is set — the plate and the
-#: drop shadow CapCut starts from.
+#: A background's opacity and a shadow's blur when only the colour is set — a readable plate
+#: and a soft drop shadow to start from.
 PLATE_OPACITY = 0.8
 SHADOW_BLUR = 0.25
 

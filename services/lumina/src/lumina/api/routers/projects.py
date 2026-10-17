@@ -284,7 +284,7 @@ async def languages() -> list[LanguageOut]:
 async def _next_name(session: AsyncSession, channel_id: uuid.UUID) -> str:
     """The day and minute it was made — "1016-0056" — numbered "1016-0056(1)" when taken.
 
-    The day alone ("1016") was CapCut's draft name, but every video added that day shared it
+    The day alone ("1016") was the name once, but every video added that day shared it
     and was told apart only by "(1)", "(2)"; the minute makes the name say which one it is.
     """
     base = datetime.now().astimezone().strftime("%m%d-%H%M")

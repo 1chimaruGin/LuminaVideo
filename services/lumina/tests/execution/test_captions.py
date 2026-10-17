@@ -307,7 +307,7 @@ def test_the_spaces_a_line_was_written_with_are_kept_on_the_video(code: str, tex
 
 
 def test_an_outline_colour_overrides_the_style_and_rejects_junk() -> None:
-    """CapCut's "Stroke": the outline in the creator's colour, on any style."""
+    """Stroke: the outline in the creator's colour, on any style."""
     own = c.caption_page(1080, 1920, style="outline", stroke="#ffffff").css
     assert "-webkit-text-stroke:0.055em #ffffff" in own
     assert "paint-order:stroke fill" in own
@@ -333,7 +333,7 @@ def test_a_text_layer_takes_an_outline_colour() -> None:
 
 
 def test_an_outline_thickness_applies_with_a_colour_or_to_the_style_s_own() -> None:
-    """CapCut's stroke thickness. With a colour it is that outline's width; alone it thickens
+    """Stroke thickness. With a colour it is that outline's width; alone it thickens
     the outline the style already has."""
     both = c.caption_page(1080, 1920, style="line", stroke="#ffffff", stroke_width=0.12).css
     assert "-webkit-text-stroke:0.120em #ffffff" in both
@@ -354,7 +354,7 @@ def test_italic_slants_captions_and_text_layers() -> None:
 
 
 def test_a_background_replaces_the_plate_at_its_opacity() -> None:
-    """CapCut's "Background": a plate in the creator's colour, see-through by `opacity`."""
+    """Background: a plate in the creator's colour, see-through by `opacity`."""
     css = c.caption_page(1080, 1920, style="gold", background="#102030").css
     assert f"background:rgba(16,32,48,{c.PLATE_OPACITY:.2f})" in css
     faint = c.caption_page(1080, 1920, style="pop", background="#000000", background_opacity=0.3)
@@ -374,7 +374,7 @@ def test_a_shadow_replaces_the_style_s_own() -> None:
 
 
 def test_none_turns_the_style_s_own_outline_plate_and_shadow_off() -> None:
-    """CapCut's crossed-out swatch: not the style's own (`None`), but nothing at all."""
+    """The crossed-out swatch: not the style's own (`None`), but nothing at all."""
     css = c.caption_page(
         1080, 1920, style="gold", stroke="none", background="none", shadow="none"
     ).css

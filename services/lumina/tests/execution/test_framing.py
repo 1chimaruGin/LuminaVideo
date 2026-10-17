@@ -1,4 +1,4 @@
-"""Where the picture sits inside an export shape — CapCut's model.
+"""Where the picture sits inside an export shape.
 
 A 16:9 video in a 9:16 frame can be shown whole with bands above and below (fit), or grown to
 cover the frame and cropped (fill), and moved either way. These run the real ffmpeg filter on
@@ -207,8 +207,8 @@ async def test_the_bands_are_the_colour_that_was_picked(tmp_path: Path) -> None:
 
 
 def test_the_original_shape_keeps_the_footages_ratio_at_the_usual_size() -> None:
-    """CapCut's "Original aspect ratio": the footage's own shape, 1080 on its short side like
-    every fixed shape — and even on both sides, which H.264 in yuv420p requires."""
+    """The footage's own shape ("Original aspect ratio"), 1080 on its short side like every
+    fixed shape — and even on both sides, which H.264 in yuv420p requires."""
     from lumina.execution.compose.ffmpeg import ORIGINAL, Size, size_for
 
     assert size_for(ORIGINAL, Size(1280, 720)) == Size(1920, 1080)

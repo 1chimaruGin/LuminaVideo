@@ -60,8 +60,8 @@ export type Scene = {
 }
 
 /**
- * How small and large captions and text layers can be set: 5 to 32 on CapCut's scale, where
- * 12 is the base size (1×). One range for both — they are the same kind of thing, words on
+ * How small and large captions and text layers can be set: 5 to 32, where 12 is the base
+ * size (1×). One range for both — they are the same kind of thing, words on
  * the video, and set side by side in the same Format menu. Kept to three decimals, so 5 and
  * 32 come back as 5 and 32 rather than 4.99 and 32.01.
  */
@@ -116,7 +116,7 @@ export const CAPTION_STYLES = [
 ]
 
 /**
- * Every shape a video can be exported in — CapCut's ratio menu, in its order and groups: the
+ * Every shape a video can be exported in, in the ratio menu's order and groups: the
  * footage's own shape, then the wide ones, then the tall ones. Mirrors `ffmpeg.SHAPES`.
  *
  * `ratio` is width over height; null for "original", whose ratio is the footage's own and is

@@ -276,7 +276,7 @@ button {
 
 /*
  * The pipeline pages' header (Words, Edit, Exported): one slim row for the app, the video's
- * name, its progress — and on the editor, Export — CapCut's arrangement. Slim because a page
+ * name, its progress — and on the editor, Export. Slim because a page
  * put something in the slot; the step bar under it goes too, since the pipeline in the
  * header says the same thing.
  */
@@ -3538,7 +3538,7 @@ button.pipe-go:focus-visible {
 }
 
 /* Font, weight, fill and outline behind one button — see `FormatPicker`. Laid out as rows
-   of label and control, the way CapCut's Basic panel is. */
+   of label and control. */
 .look.fmt .look-now {
   position: relative;
 }
@@ -3566,7 +3566,7 @@ button.pipe-go:focus-visible {
   padding-top: 12px;
   border-top: 1px solid var(--line);
 }
-/* Every preset drawn as it burns in, three across — CapCut's Presets grid. */
+/* Every preset drawn as it burns in, three across. */
 .fmt-presets {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -3631,7 +3631,7 @@ button.pipe-go:focus-visible {
   color: var(--ink-4);
   text-align: right;
 }
-/* Size, first in the Format row as CapCut has it; a number wide enough for "21.6". */
+/* Size, first in the Format row; a number wide enough for "21.6". */
 .fmt-row .fmt-size {
   flex: none;
   min-width: 58px;
@@ -7203,7 +7203,7 @@ button.pipe-go:focus-visible {
 }
 
 /*
- * The export shape: CapCut's ratio button and its menu. A small icon drawn in the shape it
+ * The export shape: a ratio button and its menu. A small icon drawn in the shape it
  * stands for, so the menu can be read without the numbers.
  */
 .ratio {
@@ -7565,8 +7565,8 @@ button.pipe-go:focus-visible {
   border: 1px solid rgba(255, 255, 255, 0.18);
   cursor: pointer;
 }
-/* No colour: CapCut's crossed-out swatch — empty, with a red diagonal. Empty rather than
-   CapCut's white, which on this dark panel read as the colour white crossed out. */
+/* No colour: a crossed-out swatch — empty, with a red diagonal. Empty rather than white,
+   which on this dark panel read as the colour white crossed out. */
 .colour-none,
 .colour .colour-presets button.colour-none {
   background: linear-gradient(

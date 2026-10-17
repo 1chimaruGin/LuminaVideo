@@ -516,7 +516,7 @@ export function useLiveStudio() {
   const captionColor = typeof rawColor === 'string' && rawColor ? rawColor : null
   const captionBold = channel.data?.identity?.caption_bold === true
   const captionItalic = channel.data?.identity?.caption_italic === true
-  /** CapCut's "Background" and "Shadow" over the style's own: a colour and a number each. */
+  /** A plate and a drop shadow over the style's own: a colour and a number each. */
   const identityHex = (key: string) => {
     const raw = channel.data?.identity?.[key]
     return typeof raw === 'string' && raw ? raw : null
@@ -537,7 +537,7 @@ export function useLiveStudio() {
     (on: boolean) => editChannel.mutate({ identity: { caption_bold: on } }),
     [editChannel],
   )
-  /** The words' outline colour — CapCut's "Stroke" — over the style's; null keeps the style's. */
+  /** The words' outline colour ("Stroke") over the style's; null keeps the style's. */
   const rawStroke = channel.data?.identity?.caption_stroke
   const captionStroke = typeof rawStroke === 'string' && rawStroke ? rawStroke : null
   const setCaptionStroke = useCallback(
@@ -1347,7 +1347,7 @@ export function useLiveStudio() {
     renameProject,
     /*
      * What to call this video: the project's name, which the creator can change from the
-     * header. A video that was added is named by the day, CapCut-style ("1015"), never after
+     * header. A video that was added is named by the day ("1015"), never after
      * its first caption — a Japanese video used to be called 心を燃やせ。 everywhere. The
      * plan reports the same name; it is only the fallback while the list loads.
      */

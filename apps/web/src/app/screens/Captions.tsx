@@ -607,7 +607,7 @@ export function Captions({ s }: { s: Studio }) {
   /*
    * Framing: where the footage sits in the shape being previewed.
    *
-   * CapCut's model — the frame is the export, and the picture inside it is moved by dragging
+   * The frame is the export, and the picture inside it is moved by dragging
    * it and magnified by scrolling — but always a fill: it can be moved and zoomed, never
    * shrunk to leave bars. Kept per shape, because the crop that puts a face in a 9:16 frame
    * has nothing to say about the 16:9 one.
@@ -1279,12 +1279,12 @@ export function Captions({ s }: { s: Studio }) {
             : null}
 
           <div className="ed-bar">
-            {/* Where it is going — CapCut's ratio menu. The preview crops exactly as ffmpeg
-                does for that shape. */}
+            {/* Where it is going — the ratio menu. The preview crops exactly as ffmpeg does
+                for that shape. */}
             <RatioPicker value={shape} onChange={setShape} />
 
             {/*
-             * Framing for the shape on screen, CapCut's way: Fit shows the whole picture over a
+             * Framing for the shape on screen: Fit shows the whole picture over a
              * black or blurred background, Fill covers the frame, and the zoom runs between and
              * past them. The drag itself happens on the picture.
              */}
@@ -2014,7 +2014,7 @@ export function Captions({ s }: { s: Studio }) {
                 onRemove={(id) => editBlurs(blurs.filter((b) => b.id !== id))}
               />
               {/*
-               * How the captions look and move — CapCut's text panel. Here rather than in a
+               * How the captions look and move — the text panel. Here rather than in a
                * toolbar over the picture so the toolbar is one row and the picture gets the
                * height; after Text and Blur, right above the lines it styles. The header says
                * what the editor's own header used to.
@@ -2055,8 +2055,8 @@ export function Captions({ s }: { s: Studio }) {
                       <small className="ed-layer-size">{s.captionScale.toFixed(1)}×</small>
                     </span>
                     {/*
-                     * Font, weight, fill and outline — behind one button, as CapCut's Basic
-                     * panel has them, rather than six controls across the row.
+                     * Font, weight, fill and outline — behind one button rather than six
+                     * controls across the row.
                      */}
                     <FormatPicker
                       label="Caption format"
@@ -3924,8 +3924,8 @@ type Format = {
 }
 
 /**
- * The look, font, weight, fill and outline behind one button — CapCut's Presets and Basic
- * panels in one.
+ * The look, font, weight, fill and outline behind one button: presets, then the basic
+ * settings, in one menu.
  *
  * Presets first, because picking one is what most people do and all most people do. Picking
  * one clears any fill or outline set over the last, so it looks the way its tile shows —
@@ -3934,8 +3934,8 @@ type Format = {
  * They were six controls across the row, three of them ↺ buttons, which is a lot of row for
  * settings changed once per channel. The button shows the result instead: "Aa" in the style
  * with the creator's fill and outline on it, and a dot when anything is not the style's own.
- * Captions and text layers share it so the two are styled the same way, and the rows CapCut
- * has after Stroke — background, shadow — have one place to go.
+ * Captions and text layers share it so the two are styled the same way, and the rows after
+ * Stroke — background, shadow — have one place to go.
  */
 function FormatPicker({
   label,
@@ -4064,7 +4064,7 @@ function FormatPicker({
           <div className="fmt-row">
             <span>Format</span>
             {/*
-             * Size as CapCut numbers it: 12 is the base size (1×), each step a twelfth. The
+             * Size as a number: 12 is the base size (1×), each step a twelfth. The
              * same setting as A− and A+ on the row, so the two always agree; a size those left
              * between steps is listed as it is rather than snapped.
              */}
@@ -4365,7 +4365,7 @@ function SubtitlesPicker({
 }
 
 /**
- * The export shape, chosen the way CapCut chooses it: one small button showing the current
+ * The export shape: one small button showing the current
  * ratio, opening a menu of every shape — the footage's own, then the wide ones, then the
  * tall ones — each with where it is usually posted.
  */

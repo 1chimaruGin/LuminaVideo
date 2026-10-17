@@ -111,7 +111,7 @@ _HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
 
 @dataclass(frozen=True, slots=True)
 class Framing:
-    """Where the picture sits inside the export shape — CapCut's model.
+    """Where the picture sits inside the export shape.
 
     `zoom` is measured from **fit**: at 1 the whole picture is visible and the rest of the
     frame is `background` (black bars, or a blurred enlargement of the same footage). Zooming
@@ -355,7 +355,7 @@ ASPECTS: dict[str, Size] = {
     "2:1": Size(2160, 1080),
 }
 
-#: The footage's own shape — CapCut's "Original aspect ratio". Not in `ASPECTS` because its
+#: The footage's own shape — "Original aspect ratio" in the editor. Not in `ASPECTS` because its
 #: size is a property of each video, not of the shape: see `size_for`.
 ORIGINAL = "original"
 #: Every shape a video can be exported in.
