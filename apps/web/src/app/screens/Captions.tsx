@@ -46,7 +46,17 @@ import {
   useTextStyles,
 } from '../../api/queries'
 import { cssFamily, languageOf, registerFonts } from '../fonts'
-import { CAPTION_STYLES, RECIPES, SHAPES, shapeOf, shapeWord } from '../data'
+import {
+  CAPTION_STYLES,
+  clampSize,
+  RECIPES,
+  SHAPES,
+  SIZE_MAX,
+  SIZE_MIN,
+  SIZE_STEPS,
+  shapeOf,
+  shapeWord,
+} from '../data'
 import type { Name, Studio } from '../live'
 import { ColorPick, NONE } from '../ColorPick'
 import { useFindReplace } from '../FindReplace'
@@ -2029,7 +2039,7 @@ export function Captions({ s }: { s: Studio }) {
                       <button
                         type="button"
                         onClick={() => s.setCaptionScale(Math.round((s.captionScale - 0.1) * 10) / 10)}
-                        disabled={s.captionScale <= 0.6}
+                        disabled={s.captionScale <= SIZE_MIN}
                         aria-label="Smaller captions"
                       >
                         A−
@@ -2037,7 +2047,7 @@ export function Captions({ s }: { s: Studio }) {
                       <button
                         type="button"
                         onClick={() => s.setCaptionScale(Math.round((s.captionScale + 0.1) * 10) / 10)}
-                        disabled={s.captionScale >= 1.8}
+                        disabled={s.captionScale >= SIZE_MAX}
                         aria-label="Bigger captions"
                       >
                         A+
@@ -2065,8 +2075,10 @@ export function Captions({ s }: { s: Studio }) {
                         name: c.name,
                         style: { ...styleOf(c.id, true), fontSize: '13px', lineHeight: 1 },
                       }))}
+                      sizes={[SIZE_MIN, SIZE_MAX]}
                       value={{
                         style: s.captionStyle,
+                        size: s.captionScale,
                         typeface: s.captionTypeface,
                         bold: s.captionBold,
                         italic: s.captionItalic,
@@ -3786,6 +3798,20 @@ function EffectDemo({ id }: { id: string }) {
 /** A look for text on the video: its id, its name, and the CSS that draws it. */
 type Look = { id: string; name: string; style: Record<string, string | number> }
 
+/** A multiplier as a size number: 1× is 12, 1.5× is 18. One decimal where it falls between. */
+function sizeStep(size: number): number {
+  return Math.round(size * SIZE_STEPS * 10) / 10
+}
+
+/** Every whole size within the range, and the current one if it falls between them. */
+function sizeOptions([min, max]: [number, number], size: number): number[] {
+  const out: number[] = []
+  for (let n = Math.ceil(min * SIZE_STEPS); n <= Math.floor(max * SIZE_STEPS); n++) out.push(n)
+  const now = sizeStep(size)
+  if (!out.includes(now)) out.push(now)
+  return out.sort((a, b) => a - b)
+}
+
 /** `captions.PLATE_OPACITY` and `captions.SHADOW_BLUR`: what a colour alone starts from. */
 const PLATE_OPACITY = 0.8
 const SHADOW_BLUR = 0.25
@@ -3883,6 +3909,8 @@ function DraftRange({
 type Format = {
   /** The preset: one of the caption or text layer looks. */
   style: string
+  /** A multiplier on the base size — the same setting as A− and A+. */
+  size: number
   typeface: string
   bold: boolean
   italic: boolean
@@ -3915,6 +3943,7 @@ function FormatPicker({
   looks,
   typefaces,
   effect,
+  sizes,
   onChange,
 }: {
   label: string
@@ -3924,6 +3953,8 @@ function FormatPicker({
   typefaces: TypefaceOut[]
   /** How the words move — captions only; a text layer is drawn whole. */
   effect?: { value: string; onChange: (id: string) => void }
+  /** The smallest and largest multiplier this kind of text allows. */
+  sizes: [number, number]
   onChange: (patch: Partial<Format>) => void
 }) {
   const { open, setOpen, root } = usePopover()
@@ -4032,6 +4063,24 @@ function FormatPicker({
           </label>
           <div className="fmt-row">
             <span>Format</span>
+            {/*
+             * Size as CapCut numbers it: 12 is the base size (1×), each step a twelfth. The
+             * same setting as A− and A+ on the row, so the two always agree; a size those left
+             * between steps is listed as it is rather than snapped.
+             */}
+            <select
+              className="ed-layer-font fmt-size"
+              aria-label="Size"
+              title="Size"
+              value={sizeStep(value.size)}
+              onChange={(e) => onChange({ size: Number(e.target.value) / SIZE_STEPS })}
+            >
+              {sizeOptions(sizes, value.size).map((n) => (
+                <option key={n} value={n}>
+                  {n % 1 ? n.toFixed(1) : n}
+                </option>
+              ))}
+            </select>
             <button
               type="button"
               className="fmt-bold"
@@ -4815,9 +4864,9 @@ function TextLayers({
               <button
                 type="button"
                 onClick={() =>
-                  onPatch(l.id, { size: Math.max(0.4, Math.round(((l.size ?? 1) - 0.1) * 100) / 100) })
+                  onPatch(l.id, { size: clampSize((l.size ?? 1) - 0.1) })
                 }
-                disabled={(l.size ?? 1) <= 0.4}
+                disabled={(l.size ?? 1) <= SIZE_MIN}
                 aria-label="Smaller text"
               >
                 A−
@@ -4825,9 +4874,9 @@ function TextLayers({
               <button
                 type="button"
                 onClick={() =>
-                  onPatch(l.id, { size: Math.min(3, Math.round(((l.size ?? 1) + 0.1) * 100) / 100) })
+                  onPatch(l.id, { size: clampSize((l.size ?? 1) + 0.1) })
                 }
-                disabled={(l.size ?? 1) >= 3}
+                disabled={(l.size ?? 1) >= SIZE_MAX}
                 aria-label="Bigger text"
               >
                 A+
@@ -4842,8 +4891,10 @@ function TextLayers({
                 name: x.name,
                 style: { ...cssObject(x.css), fontSize: '13px', lineHeight: 1 },
               }))}
+              sizes={[SIZE_MIN, SIZE_MAX]}
               value={{
                 style: l.style ?? 'title',
+                size: l.size ?? 1,
                 typeface: l.typeface ?? 'sans',
                 bold: Boolean(l.bold),
                 italic: Boolean(l.italic),
@@ -4858,6 +4909,9 @@ function TextLayers({
               onChange={(p) =>
                 onPatch(l.id, {
                   ...(p.style !== undefined ? { style: p.style as TextLayerIn['style'] } : {}),
+                  ...(p.size !== undefined
+                    ? { size: clampSize(p.size) }
+                    : {}),
                   ...(p.typeface !== undefined ? { typeface: p.typeface } : {}),
                   ...(p.bold !== undefined ? { bold: p.bold } : {}),
                   ...(p.italic !== undefined ? { italic: p.italic } : {}),

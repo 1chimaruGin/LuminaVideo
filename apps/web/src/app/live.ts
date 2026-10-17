@@ -66,7 +66,7 @@ import {
   useStartRender,
   useUpgrade,
 } from '../api/queries'
-import { screenFor, SHAPES, stepsFor } from './data'
+import { clampSize, screenFor, SHAPES, stepsFor } from './data'
 import type { Beat, Scene, SceneStatus, Screen } from './data'
 
 /** Which project was open, and which screen. Both survive a reload. */
@@ -552,6 +552,7 @@ export function useLiveStudio() {
   const setCaptionFormat = useCallback(
     (patch: {
       style?: string
+      size?: number
       typeface?: string
       bold?: boolean
       italic?: boolean
@@ -565,6 +566,8 @@ export function useLiveStudio() {
     }) => {
       const identity: Record<string, unknown> = {}
       if (patch.style !== undefined) identity.caption_style = patch.style
+      if (patch.size !== undefined)
+        identity.caption_scale = clampSize(patch.size)
       if (patch.typeface !== undefined) identity.caption_typeface = patch.typeface
       if (patch.bold !== undefined) identity.caption_bold = patch.bold
       if (patch.italic !== undefined) identity.caption_italic = patch.italic
@@ -599,7 +602,7 @@ export function useLiveStudio() {
   const setCaptionScale = useCallback(
     (v: number) =>
       editChannel.mutate({
-        identity: { caption_scale: Math.min(1.8, Math.max(0.6, Number(v.toFixed(2)))) },
+        identity: { caption_scale: clampSize(v) },
       }),
     [editChannel],
   )

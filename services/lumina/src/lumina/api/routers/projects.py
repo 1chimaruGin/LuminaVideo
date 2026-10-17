@@ -1249,7 +1249,7 @@ async def caption_layout(
     aspect: str = "9:16",
     style: str = "pop",
     bottom: float = Query(default=0.16, ge=0.02, le=0.85),
-    scale: float = Query(default=1.0, ge=0.6, le=1.8),
+    scale: float = Query(default=1.0, ge=0.4, le=3.0),
     typeface: str = "sans",
     color: str | None = Query(default=None, pattern=r"^#[0-9a-fA-F]{6}$"),
     bold: bool = False,

@@ -672,7 +672,8 @@ class NewRender(BaseModel):
     caption_bottom: float = Field(default=0.16, ge=0.02, le=0.85)
     #: Caption size, as a multiplier on the default. The default is 5% of the frame's short
     #: edge, which holds the same physical size across every export; this is taste on top.
-    caption_scale: float = Field(default=1.0, ge=0.6, le=1.8)
+    #: The same range a text layer has; the editor offers 5 to 32, with 12 as the default.
+    caption_scale: float = Field(default=1.0, ge=0.4, le=3.0)
     #: Whether the caption highlights word by word as it is spoken.
     #:
     #: True is the short-form convention and what this shipped with. False holds each line

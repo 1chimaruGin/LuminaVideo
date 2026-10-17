@@ -3631,6 +3631,11 @@ button.pipe-go:focus-visible {
   color: var(--ink-4);
   text-align: right;
 }
+/* Size, first in the Format row as CapCut has it; a number wide enough for "21.6". */
+.fmt-row .fmt-size {
+  flex: none;
+  min-width: 58px;
+}
 .look .fmt-menu .fmt-bold {
   display: inline-grid;
   place-items: center;
