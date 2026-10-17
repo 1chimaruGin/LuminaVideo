@@ -27,6 +27,11 @@ dependencies = [
     "structlog>=24.4",
     "sse-starlette>=2.1",
     "python-multipart>=0.0.12",
+    # Where speech is in a voice track (`execution.speech`), which places dubbed and heard
+    # lines (`execution.lines`), and audio handling in `execution.transcribe`. Core, not an
+    # extra: it was only ever installed by faster-whisper, so an install without `asr` could
+    # not import translation.
+    "numpy>=1.26",
 ]
 
 [project.optional-dependencies]
@@ -92,6 +97,12 @@ ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
 module = ["boto3.*", "botocore.*", "stripe.*", "authlib.*", "faster_whisper.*", "google.*"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# The caption renderer's browser, in the `render` extra: imported where captions are drawn,
+# not at module load, and not installed by `--extra dev` — which is what CI type-checks with.
+module = ["playwright.*"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
