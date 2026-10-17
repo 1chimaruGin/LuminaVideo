@@ -59,6 +59,19 @@ export type Scene = {
   emphasis: string[]
 }
 
+/**
+ * How small and large captions and text layers can be set: 5 to 32 on CapCut's scale, where
+ * 12 is the base size (1×). One range for both — they are the same kind of thing, words on
+ * the video, and set side by side in the same Format menu. Kept to three decimals, so 5 and
+ * 32 come back as 5 and 32 rather than 4.99 and 32.01.
+ */
+export const SIZE_STEPS = 12
+export const SIZE_MIN = 5 / SIZE_STEPS
+export const SIZE_MAX = 32 / SIZE_STEPS
+export function clampSize(size: number): number {
+  return Math.round(Math.min(SIZE_MAX, Math.max(SIZE_MIN, size)) * 1000) / 1000
+}
+
 export const CAPTION_STYLES = [
   {
     id: 'pop',
