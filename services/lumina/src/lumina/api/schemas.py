@@ -686,11 +686,11 @@ class NewRender(BaseModel):
     caption_color: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
     caption_bold: bool = False
     caption_italic: bool = False
-    #: The words' outline colour, CapCut's "Stroke"; None keeps the style's own.
+    #: The words' outline colour ("Stroke"); None keeps the style's own.
     caption_stroke: str | None = Field(default=None, pattern=r"^(#[0-9a-fA-F]{6}|none)$")
     #: Its thickness, in em of the caption's size; None keeps the style's.
     caption_stroke_width: float | None = Field(default=None, ge=0.02, le=0.2)
-    #: CapCut's "Background" and "Shadow", over the style's own. None keeps the style's.
+    #: A plate behind the words and a drop shadow, over the style's own. None keeps the style's.
     caption_background: str | None = Field(default=None, pattern=r"^(#[0-9a-fA-F]{6}|none)$")
     caption_background_opacity: float | None = Field(default=None, ge=0, le=1)
     caption_shadow: str | None = Field(default=None, pattern=r"^(#[0-9a-fA-F]{6}|none)$")
