@@ -184,7 +184,6 @@ function Card({
       style={{ backgroundImage: plate(p.id), aspectRatio: '4 / 5' }}
       onClick={onOpen}
       aria-label={`Open ${p.title}`}
-      title={lane}
     >
       <Cover project={p} />
       <span style={{ position: 'absolute', top: 10, left: 10 }}>
@@ -196,9 +195,13 @@ function Card({
           <span className="tag">{p.current_plan_id ? 'In progress' : 'Draft'}</span>
         )}
       </span>
-      {/* When, not which lane: the lane is the same word on nearly every card of a series. */}
+      {/* The lane and language as Your videos shows them, so a card reads the same on both
+          screens, and when it was made under that. */}
       <span className="veil">
         <span className="line">{p.title}</span>
+        <span className="tc">
+          {lane} · {p.language.toUpperCase()}
+        </span>
         <span className="tc">{ago(p.created_at)}</span>
       </span>
     </button>
