@@ -45,5 +45,9 @@ jobs:
       - run: cd services/lumina && uv sync --extra dev
       - name: Start API
         run: cd services/lumina && uv run uvicorn lumina.api.main:app --port 8000 &
-      - run: npx wait-on http://localhost:8000/health
+      # `http-get` rather than `http`: wait-on probes with HEAD by default, and FastAPI answers
+      # HEAD on a GET route with 405, so the API looked down forever. 127.0.0.1 rather than
+      # localhost, which Node may resolve to ::1 where uvicorn is not listening. And a timeout,
+      # so an API that really does not start fails the job instead of hanging it.
+      - run: npx wait-on --timeout 60000 http-get://127.0.0.1:8000/health
       - run: pnpm client:check
