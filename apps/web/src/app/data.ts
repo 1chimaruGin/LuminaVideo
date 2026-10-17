@@ -301,6 +301,7 @@ export const DESTINATIONS: Destination[] = [
 ]
 
 export type Screen =
+  | 'home'
   | 'start'
   | 'recipe'
   | 'script'

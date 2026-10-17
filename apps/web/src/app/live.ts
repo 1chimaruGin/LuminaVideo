@@ -108,13 +108,14 @@ const NEEDS_PROJECT = new Set<Screen>([
  * `design-brief.md` makes surviving a closed tab a hard requirement, which is worth very
  * little if reopening dumps you somewhere else.
  *
- * A first visit, or a remembered screen whose project is gone, opens on Start: the one screen
- * that is right when there is no context to return to.
+ * A first visit, or a remembered screen whose project is gone, opens on the Studio home. That
+ * screen hands a creator with no videos yet straight to Start, so the first impression is
+ * still Start.
  */
 function opening(): Screen {
   const screen = remembered(SCREEN_KEY) as Screen | null
-  if (!screen || screen === 'auth') return 'start'
-  if (NEEDS_PROJECT.has(screen) && !remembered(PROJECT_KEY)) return 'start'
+  if (!screen || screen === 'auth') return 'home'
+  if (NEEDS_PROJECT.has(screen) && !remembered(PROJECT_KEY)) return 'home'
   return screen
 }
 
@@ -296,6 +297,14 @@ export function useLiveStudio() {
   const [openScene, setOpenScene] = useState<string | null>(null)
   const [chosen, setRecipe] = useState('explainer')
   const [seriesMemory, setSeriesMemory] = useState(true)
+  /**
+   * The title the next brief follows on from, set by the Studio home's "Next episode".
+   *
+   * Read once, when the brief opens, which writes it into the box as the same follow-up line
+   * the brief's own "Following on from something?" row writes. Not persisted: it is a hand-off
+   * between two screens, not a setting.
+   */
+  const [followOn, setFollowOn] = useState<string | null>(null)
   const [beats, setBeats] = useState<Beat[]>([])
   /** The plan the beats were seeded from, so an edit is never clobbered by a refetch. */
   const seeded = useRef<string | null>(null)
@@ -1290,7 +1299,7 @@ export function useLiveStudio() {
 
   const signIn = useCallback(() => {
     setHistory([])
-    setScreen('start')
+    setScreen('home')
   }, [])
 
   const signOut = useCallback(() => {
@@ -1529,6 +1538,8 @@ export function useLiveStudio() {
     setCaptionStyle,
     seriesMemory,
     setSeriesMemory,
+    followOn,
+    setFollowOn,
     voiceReady,
     channel: channel.data ?? null,
     formats: formatsOf(renders.data),

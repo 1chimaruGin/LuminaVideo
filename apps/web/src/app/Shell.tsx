@@ -13,6 +13,7 @@ import { useLiveStudio, type Studio } from './live'
 import { Cosmos } from './Cosmos'
 import markUrl from '../assets/lumina-disc.png'
 import { Menu } from './screens/Menu'
+import { Home } from './screens/Home'
 import { Start } from './screens/Start'
 import { Brief } from './screens/Brief'
 import { Board } from './screens/Board'
@@ -88,7 +89,7 @@ export function App() {
           ) : null}
           <button
             className="brand"
-            onClick={() => s.go('start')}
+            onClick={() => s.go('home')}
             aria-label="Lumina Creator Studio — home"
           >
             <img src={markUrl} alt="" />
@@ -167,6 +168,7 @@ export function App() {
 }
 
 const TITLES: Record<Screen, string> = {
+  home: 'Studio',
   preview: 'Preview',
   auth: 'Creator Studio',
   profile: 'Account',
@@ -245,8 +247,28 @@ function ProjectName({ name, onRename }: { name: string; onRename: (title: strin
   )
 }
 
+/**
+ * Open a project from a list of them.
+ *
+ * An exported video opens on its files; one in progress on its own lane's working screen, not
+ * the storyboard — see `homeFor`. Shared by the Studio home and Your videos so the two lists
+ * cannot disagree about where the same card leads.
+ */
+function openProject(s: Studio, id: string, recipe: string, exported: boolean) {
+  s.setProjectId(id)
+  s.go(exported ? 'deliver' : homeFor(recipe))
+}
+
 function Screen({ s }: { s: Studio }) {
   switch (s.screen) {
+    case 'home':
+      return (
+        <Home
+          s={s}
+          onOpen={(id, recipe, exported) => openProject(s, id, recipe, exported)}
+          onNew={() => s.go('start')}
+        />
+      )
     case 'start':
       return <Start s={s} onNext={() => s.go('recipe')} />
     case 'recipe':
@@ -269,12 +291,7 @@ function Screen({ s }: { s: Studio }) {
     case 'projects':
       return (
         <Projects
-          onOpen={(id, recipe, exported) => {
-            s.setProjectId(id)
-            //: An exported video opens on its files; one in progress on its own lane's
-            //: working screen, not the storyboard — see `homeFor`.
-            s.go(exported ? 'deliver' : homeFor(recipe))
-          }}
+          onOpen={(id, recipe, exported) => openProject(s, id, recipe, exported)}
           onNew={() => s.go('start')}
         />
       )

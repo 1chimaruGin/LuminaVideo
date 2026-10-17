@@ -29,6 +29,7 @@ import {
 } from '../../api/queries'
 import { RECIPES } from '../data'
 import { RECIPE_ART } from '../RecipeArt'
+import { ago } from '../time'
 import type { Studio } from '../live'
 import { useFindReplace } from '../FindReplace'
 import { HeaderPipeline, Pipeline, type StageState } from '../Pipeline'
@@ -117,7 +118,13 @@ const TAKES: Record<string, Takes> = {
 
 /** Before there is a plan: collect what this task needs. */
 function Ask({ s, spec }: { s: Studio; spec: (typeof RECIPES)[number] }) {
-  const [text, setText] = useState('')
+  // Opened from the Studio home's "Next episode": start with the follow-up line already in,
+  // exactly as picking that video from the row below would have written it.
+  const [text, setText] = useState(() => (s.followOn ? followUp(s.followOn, '') : ''))
+  const { followOn, setFollowOn } = s
+  useEffect(() => {
+    if (followOn) setFollowOn(null) // used once; a later brief starts empty
+  }, [followOn, setFollowOn])
   const [file, setFile] = useState<File | null>(null)
   /*
    * The pictures a narrated video is cut from, in the order they were picked.
@@ -1184,23 +1191,6 @@ function Series({ picked, onPick }: { picked: string | null; onPick: (title: str
       </div>
     </div>
   )
-}
-
-/** How long ago, in the unit a person would say it in. */
-function ago(iso: string): string {
-  const mins = Math.max(0, (Date.now() - new Date(iso).getTime()) / 60000)
-  if (mins < 1) return 'Just now'
-  if (mins < 60) return `${Math.floor(mins)} min ago`
-  const hours = mins / 60
-  if (hours < 24) return `${Math.floor(hours)} hr ago`
-  const days = Math.floor(hours / 24)
-  if (days === 1) return 'Yesterday'
-  if (days < 7) return `${days} days ago`
-  if (days < 30) return `${Math.floor(days / 7)} wk ago`
-  return new Date(iso).toLocaleDateString(undefined, {
-    month: 'short',
-    day: 'numeric',
-  })
 }
 
 /**

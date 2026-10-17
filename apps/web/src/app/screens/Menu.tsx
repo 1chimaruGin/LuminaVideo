@@ -9,7 +9,7 @@ import { useEffect } from 'react'
 
 import { useProjects } from '../../api/queries'
 import type { Studio } from '../live'
-import { IconClose, IconCoin, IconGrid, IconMic, IconUser, IconWand } from '../icons'
+import { IconClose, IconCoin, IconGrid, IconHome, IconMic, IconUser, IconWand } from '../icons'
 
 /**
  * The rows, and what each one shows on the right.
@@ -19,6 +19,7 @@ import { IconClose, IconCoin, IconGrid, IconMic, IconUser, IconWand } from '../i
  * confidently reports someone else's name is worse than one that reports nothing.
  */
 const ITEMS = [
+  { id: 'home', label: 'Studio home', Icon: IconHome },
   { id: 'projects', label: 'Your videos', Icon: IconGrid },
   { id: 'identity', label: 'Identity kit', Icon: IconWand },
   { id: 'voice', label: 'Voice setup', Icon: IconMic },

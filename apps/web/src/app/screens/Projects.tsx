@@ -9,6 +9,7 @@ import { useMemo, useState } from 'react'
 import type { ProjectOut } from '@lumina/client'
 
 import { useDeleteProject, useProjects } from '../../api/queries'
+import { Cover } from '../Cover'
 import { RECIPES, SHAPES, shapeOf } from '../data'
 import { Head, View } from '../Shell'
 import { IconPlus, IconTrash } from '../icons'
@@ -17,10 +18,11 @@ import { IconPlus, IconTrash } from '../icons'
  * A plate per project.
  *
  * Derived from the id rather than stored: it has to be stable across reloads, and a random
- * colour that changes every render makes the gallery impossible to scan. There is no
- * thumbnail until a render exists, and inventing one would be a lie about what is finished.
+ * colour that changes every render makes the gallery impossible to scan. It sits behind the
+ * card's `Cover` and shows only while that loads, or when there is no picture yet — and none
+ * is invented, which would be a lie about what is finished.
  */
-function plate(id: string): string {
+export function plate(id: string): string {
   const hue = [...id].reduce((n, ch) => (n * 31 + ch.charCodeAt(0)) % 360, 7)
   return `linear-gradient(150deg, hsl(${hue} 42% 26%), hsl(${(hue + 40) % 360} 38% 9%) 72%)`
 }
@@ -183,6 +185,8 @@ function Card({
       data-busy={busy}
       style={{ backgroundImage: plate(project.id), aspectRatio: '4 / 5' }}
     >
+      {/* First, so the open button, the title and the bin all paint over it. */}
+      <Cover project={project} />
       <button className="card-open" onClick={onOpen} aria-label={`Open ${project.title}`} />
 
       <span className="veil">
