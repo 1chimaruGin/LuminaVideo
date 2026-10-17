@@ -13,6 +13,10 @@ from pathlib import Path
 import pytest
 
 from lumina.execution import transcribe as tr
+from lumina.execution.compose import ffmpeg
+
+#: These two make real media files to measure, so they need the binary; CI's runner has none.
+needs_ffmpeg = pytest.mark.skipif(not ffmpeg.available(), reason="ffmpeg not installed")
 
 
 @pytest.mark.anyio
@@ -100,6 +104,7 @@ async def test_the_stage_reads_no_audio_for_the_split_engine(monkeypatch) -> Non
 # --------------------------------------------------------------------------- probing
 
 
+@needs_ffmpeg
 @pytest.mark.anyio
 async def test_a_container_with_no_duration_header_is_still_measured(tmp_path) -> None:
     """Every file a browser records is one of these.
@@ -109,8 +114,6 @@ async def test_a_container_with_no_duration_header_is_still_measured(tmp_path) -
     silently mistime everything downstream that sizes itself from it, which for an uploaded
     video is the entire caption track.
     """
-    from lumina.execution.compose import ffmpeg
-
     # `-f webm` with no duration written back is exactly the shape MediaRecorder produces.
     streamed = tmp_path / "streamed.webm"
     await ffmpeg.run(
@@ -131,11 +134,10 @@ async def test_a_container_with_no_duration_header_is_still_measured(tmp_path) -
     )
 
 
+@needs_ffmpeg
 @pytest.mark.anyio
 async def test_a_normal_container_is_read_from_its_header(tmp_path) -> None:
     """The decode fallback is expensive, so it must only run when there is no other answer."""
-    from lumina.execution.compose import ffmpeg
-
     plain = tmp_path / "plain.mp4"
     await ffmpeg.run(
         "-f",
