@@ -215,14 +215,33 @@ button {
     transform: rotate(360deg);
   }
 }
+.brand-word {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+}
 .brand b {
   font: 300 17px/1 var(--display);
   letter-spacing: 0.3em;
   text-transform: uppercase;
   color: var(--ink);
 }
-@media (max-width: 640px) {
-  .brand b {
+/* The product under the company: smaller and quieter, so the wordmark still leads. */
+.brand small {
+  font: 500 9.5px/1 var(--mono);
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+@media (max-width: 720px) {
+  .brand-word {
+    display: none;
+  }
+}
+/* Under the screen title, the product name only stands in when the wordmark above has gone. */
+@media (min-width: 721px) {
+  .topbar .who-brand {
     display: none;
   }
 }

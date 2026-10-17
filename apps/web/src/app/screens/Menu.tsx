@@ -50,7 +50,7 @@ export function Menu({ s, onClose }: { s: Studio; onClose: () => void }) {
       <aside className="sheet" role="dialog" aria-label="Menu">
         <div className="grab" />
         <div className="spread" style={{ marginBottom: 20 }}>
-          <b style={{ font: '600 20px/1 var(--display)' }}>Lumina</b>
+          <b style={{ font: '600 20px/1 var(--display)' }}>Creator Studio</b>
           <button className="iconbtn" onClick={onClose} aria-label="Close">
             <IconClose size={18} />
           </button>

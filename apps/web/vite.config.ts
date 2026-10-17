@@ -76,8 +76,9 @@ export default defineConfig({
       // Jobs run for minutes and the tab will be closed. The service worker is what makes
       // "notify when the render finishes" possible at all.
       manifest: {
-        name: 'Lumina',
-        short_name: 'Lumina',
+        name: 'Lumina Creator Studio',
+        // Home-screen labels truncate at about twelve characters; the full name would not fit.
+        short_name: 'Lumina Studio',
         start_url: '/',
         display: 'standalone',
         background_color: '#05060f',

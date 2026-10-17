@@ -6,7 +6,7 @@
  * Deliver — shown as four segments rather than a menu. Anything outside the funnel opens as
  * a sheet, so it stays a detour instead of becoming a rail.
  */
-import { createContext, useContext, useRef, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 
 import { afterBrief, homeFor, stepsFor, type Screen } from './data'
 import { useLiveStudio, type Studio } from './live'
@@ -43,6 +43,15 @@ export function App() {
   const step = steps.indexOf(s.screen)
   const inFunnel = step >= 0
 
+  // The tab says which screen it is, so several open Studio tabs can be told apart.
+  const tabTitle =
+    s.signedIn && s.screen !== 'auth'
+      ? `${TITLES[s.screen]} · Lumina Creator Studio`
+      : 'Lumina Creator Studio'
+  useEffect(() => {
+    document.title = tabTitle
+  }, [tabTitle])
+
   if (!s.signedIn) {
     return (
       <div className="shell">
@@ -77,9 +86,17 @@ export function App() {
               <IconBack size={20} />
             </button>
           ) : null}
-          <button className="brand" onClick={() => s.go('start')} aria-label="Lumina — home">
+          <button
+            className="brand"
+            onClick={() => s.go('start')}
+            aria-label="Lumina Creator Studio — home"
+          >
             <img src={markUrl} alt="" />
-            <b>Lumina</b>
+            {/* Lumina is the company; this app is its Creator Studio. */}
+            <span className="brand-word">
+              <b>Lumina</b>
+              <small>Creator Studio</small>
+            </span>
           </button>
         </div>
 
@@ -102,8 +119,8 @@ export function App() {
           ) : (
             <b>{TITLES[s.screen]}</b>
           )}
-          <span className={inFunnel ? 'who-step' : undefined}>
-            {inFunnel ? `Step ${step + 1} of ${steps.length}` : 'Lumina'}
+          <span className={inFunnel ? 'who-step' : 'who-brand'}>
+            {inFunnel ? `Step ${step + 1} of ${steps.length}` : 'Creator Studio'}
           </span>
         </div>
 
@@ -151,7 +168,7 @@ export function App() {
 
 const TITLES: Record<Screen, string> = {
   preview: 'Preview',
-  auth: 'Lumina',
+  auth: 'Creator Studio',
   profile: 'Account',
   script: 'Script',
   scene: 'Scene',
