@@ -21,50 +21,41 @@
  *     two at once means one drawn on top of the other. Editing a cue's end clamps against its
  *     neighbour rather than letting the creator author a frame that cannot be rendered.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 
 import { assetUrl, fetchDubPreview } from '../../api/client'
 import type {
   BlurIn,
   CaptionLayoutOut,
   ClipIn,
+  DubMusic,
+  LanguageOut,
   SequenceOut,
   TextLayerIn,
   TextStyleOut,
   TypefaceOut,
 } from '@lumina/client'
 import {
+  findNameSource,
   useCaptionLayout,
   useFixTiming,
+  useResetTiming,
   useFonts,
   useLanguages,
   useTextStyles,
 } from '../../api/queries'
 import { cssFamily, languageOf, registerFonts } from '../fonts'
-import { CAPTION_STYLES, RECIPES } from '../data'
-import type { Studio } from '../live'
-import { Pipeline } from '../Pipeline'
+import { CAPTION_STYLES, RECIPES, SHAPES, shapeOf, shapeWord } from '../data'
+import type { Name, Studio } from '../live'
+import { ColorPick, NONE } from '../ColorPick'
+import { useFindReplace } from '../FindReplace'
+import { useFit, usePopover } from '../popover'
+import { Pipeline, StepOf } from '../Pipeline'
 import { Voices } from '../Voices'
-import { View } from '../Shell'
-import { IconClose, IconInfo, IconPlay, IconSpark } from '../icons'
+import { useTopbarSlot, View } from '../Shell'
+import { IconCheck, IconClose, IconInfo, IconPlay, IconSpark } from '../icons'
 
-/**
- * Where the video is going, and the shape that implies.
- *
- * Named by destination, not by ratio. "9:16" is a fact about the file; "TikTok" is the
- * decision the creator is actually making, and most people posting a Short could not tell you
- * which number theirs is. The ratio stays visible underneath for the people who do care.
- *
- * Vertical first because it is what short-form is, and because it is the crop that loses the
- * most: a 16:9 upload exported to 9:16 keeps a third of its width, so a caption that fitted
- * comfortably across the source wraps to four lines in the export. Seeing that before paying
- * for the render is the point of previewing at all.
- */
-const SHAPES = [
-  { id: '9:16', name: 'TikTok', also: 'Reels, Shorts, FB Reels' },
-  { id: '1:1', name: 'Instagram', also: 'Feed posts, Facebook' },
-  { id: '16:9', name: 'YouTube', also: 'Telegram, X, LinkedIn' },
-]
 
 /** Where the picture sits inside an export shape. Mirrors `ffmpeg.Framing` on the server. */
 type Framing = {
@@ -84,7 +75,6 @@ const FITTED: Framing = {
   color: '#000000',
 }
 const MAX_ZOOM = 10
-const RATIO: Record<string, number> = { '9:16': 9 / 16, '1:1': 1, '16:9': 16 / 9 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
 
@@ -187,10 +177,10 @@ export function Captions({ s }: { s: Studio }) {
    * TikTok export produces — different crop, different proportion, different wrap. The whole
    * complaint about the export "not matching" starts here.
    */
-  //: YouTube first, matching the Deliver screen. It is the shape whose crop can lose the
-  //: sides of the picture rather than the top and bottom, so it is the one worth checking
-  //: before the others.
-  const [shape, setShape] = useState('16:9')
+  //: The footage's own shape until another is picked from the ratio menu — then that one,
+  //: on every visit to this project. Kept by the studio; see `editShape`.
+  const shape = s.editShape
+  const setShape = s.setEditShape
   //: The pack's line spacing, so a wrapped caption breaks here exactly as it does in the
   //: render. Burmese needs 1.75 where English needs 1.4.
   const langs = useLanguages()
@@ -304,9 +294,13 @@ export function Captions({ s }: { s: Studio }) {
    * The captions as the renderer draws them, for this shape and look — see `ExportFrame`.
    * Keyed on the words of every line, so an edit reaches the preview.
    */
+  //: And on the burnt-in languages and their order: reordering or removing one changes no
+  //: words, and the preview kept drawing the old stack until something else did.
   const layoutVersion = useMemo(
-    () => s.scenes.map((x) => `${x.id}:${x.line}:${JSON.stringify(x.translations)}`).join('|'),
-    [s.scenes],
+    () =>
+      `${tracks.join(',')}#` +
+      s.scenes.map((x) => `${x.id}:${x.line}:${JSON.stringify(x.translations)}`).join('|'),
+    [s.scenes, tracks],
   )
   const layout = useCaptionLayout(
     s.projectId,
@@ -316,6 +310,17 @@ export function Captions({ s }: { s: Studio }) {
       bottom: s.captionBottom,
       scale: s.captionScale,
       typeface: s.captionTypeface,
+      ...(s.captionColor ? { color: s.captionColor } : {}),
+      bold: s.captionBold,
+      ...(s.captionItalic ? { italic: true } : {}),
+      //: The order on screen, so a reorder draws at once rather than when it is saved.
+      tracks: tracks.join(','),
+      ...(s.captionBackground ? { background: s.captionBackground } : {}),
+      ...(s.captionBackgroundOpacity != null ? { background_opacity: s.captionBackgroundOpacity } : {}),
+      ...(s.captionShadow ? { shadow: s.captionShadow } : {}),
+      ...(s.captionShadowBlur != null ? { shadow_blur: s.captionShadowBlur } : {}),
+      ...(s.captionStroke ? { stroke: s.captionStroke } : {}),
+      ...(s.captionStrokeWidth ? { stroke_width: s.captionStrokeWidth } : {}),
     },
     layoutVersion,
   ).data
@@ -364,9 +369,13 @@ export function Captions({ s }: { s: Studio }) {
     [cues, cps, tracks],
   )
   const fixTiming = useFixTiming(s.projectId ?? '')
+  const resetTiming = useResetTiming(s.projectId ?? '')
+  const pacing = fixTiming.isPending || resetTiming.isPending
 
   const dubbing = s.recipe === 'dub'
   const narrating = s.recipe === 'narrate'
+  //: The lanes whose voice is generated from editable lines, and shown and controlled here.
+  const voiced = dubbing || narrating
   /** The scene whose line is on screen — its picture is what the frame should show. */
   const beat = useMemo(() => s.scenes.find((x) => x.id === live?.id) ?? null, [s.scenes, live])
   const plate = useRef<HTMLVideoElement>(null)
@@ -383,6 +392,11 @@ export function Captions({ s }: { s: Studio }) {
   //: words against what was actually said for most of this screen's life, and that needs the
   //: original audio.
   const [hearDub, setHearDub] = useState(false)
+  //: A dub's voice is heard as soon as it is generated — that is what the creator asked for —
+  //: and from then on with the voice bar's own switch.
+  useEffect(() => {
+    if ((s.recipe === 'dub' || s.recipe === 'narrate') && s.voiceState === 'ready') setHearDub(true)
+  }, [s.recipe, s.voiceState])
   const speech = useRef<HTMLAudioElement>(null)
   /*
    * Playing the edit. The video element holds one upload at a time; which one, and from where,
@@ -393,6 +407,42 @@ export function Captions({ s }: { s: Studio }) {
   const [clipIndex, setClipIndex] = useState(0)
   const clipNow = placed ? (placed[Math.min(clipIndex, placed.length - 1)] ?? null) : null
   const playingSrc = clipNow ? assetUrl(clipNow.asset_id) : s.sourceVideo
+
+  /*
+   * Whether the video has actually arrived — so a frame that is still empty says so.
+   *
+   * It used to stay black with nothing on it: the browser held the request back for seconds
+   * at a time (and, with other tabs open, for as long as they stayed open), and the captions
+   * and text drew over an empty frame as if that were the video. Now the frame says it is
+   * loading; a video that has not arrived in a few seconds is asked for again, twice, and
+   * after that the creator gets a button rather than a black box.
+   */
+  const [vidState, setVidState] = useState<'loading' | 'ready' | 'failed'>('loading')
+  const tries = useRef(0)
+  useEffect(() => {
+    setVidState('loading')
+    tries.current = 0
+    if (!playingSrc) return
+    let timer = 0
+    const check = () => {
+      const el = video.current
+      if (!el || el.readyState >= 2) return
+      if (tries.current < 2) {
+        tries.current += 1
+        el.load()
+        timer = window.setTimeout(check, 6000)
+      } else {
+        setVidState('failed')
+      }
+    }
+    timer = window.setTimeout(check, 5000)
+    return () => window.clearTimeout(timer)
+  }, [playingSrc])
+  const reloadVideo = () => {
+    tries.current = 0
+    setVidState('loading')
+    video.current?.load()
+  }
   const placedRef = useRef(placed)
   placedRef.current = placed
   const indexRef = useRef(clipIndex)
@@ -440,13 +490,108 @@ export function Captions({ s }: { s: Studio }) {
     setAt(Math.round(c.at + Math.max(0, t - c.in_ms)))
   }, [])
 
+  //: Why Export is held back, if it is. A dub exports the voice it generated, so it waits for
+  //: one that says what the subtitles say now — the server refuses otherwise, and shipping
+  //: the original audio under a chosen voice is what used to happen without a word.
+  const held =
+    (dubbing || narrating) && !s.voiceId
+      ? 'Choose a voice first'
+      : voiced && s.voiceState === 'none'
+        ? 'Generate the voice first'
+        : voiced && s.voiceState === 'stale' && !s.voiceUnspoken
+          ? 'Moving the voice…'
+          : voiced && s.voiceState === 'stale'
+            ? 'Generate the voice again'
+            : null
+  //: The generated voice of the upload playing now — a dub has one track per upload; a
+  //: narration has one for the whole video, and it is the preview's clock.
+  const voiceTrack = useMemo(() => {
+    if (narrating) return s.scenes.find((x) => x.voAssetId)?.voAssetId ?? null
+    if (!dubbing) return null
+    const playing = clipNow?.asset_id ?? own
+    return (
+      s.scenes.find((x) => x.voAssetId && (x.sourceAssetId ?? own) === playing)?.voAssetId ?? null
+    )
+  }, [dubbing, narrating, clipNow?.asset_id, own, s.scenes])
+  //: Where the voice speaks in the upload playing now, in that upload's own time — the video
+  //: element's clock. Merged where lines nearly touch, as the export merges them (250ms).
+  const spokenWindows = useMemo(() => {
+    //: Muted throughout: no windows, so the hook mutes the original for the whole video.
+    if (!dubbing || s.dubAudio.original === 'off') return null
+    const playing = clipNow?.asset_id ?? own
+    const spans = s.scenes
+      .filter((x) => x.voAssetId && x.sourceStartMs != null && (x.sourceAssetId ?? own) === playing)
+      .map((x) => [x.sourceStartMs!, x.sourceStartMs! + x.durationMs] as [number, number])
+      .sort((a, b) => a[0] - b[0])
+    const out: [number, number][] = []
+    for (const [a, b] of spans) {
+      const last = out.at(-1)
+      if (last && a - last[1] <= 250) last[1] = Math.max(last[1], b)
+      else out.push([a, b])
+    }
+    return out
+  }, [dubbing, clipNow?.asset_id, own, s.scenes, s.dubAudio.original])
+  useOriginalLevel(video, dubbing ? s.dubAudio.volume : 1)
+
+  /*
+   * The edit's clock, for the music: where the finished video is, and whether it is playing.
+   *
+   * Footage: read off the video element — the clip playing, and how far into it. A narration
+   * has no video element (its pictures are a plate), so its clock is the voice while that
+   * plays, and the playhead otherwise. Held in a ref so the music's frame loop reads it fresh.
+   */
+  const atNow = useRef(at)
+  atNow.current = at
+  const playingNow = useRef(playing)
+  playingNow.current = playing
+  const musicClock = useRef<{ now: () => number; playing: () => boolean }>({
+    now: () => 0,
+    playing: () => false,
+  })
+  musicClock.current = {
+    now: () => {
+      const el = video.current
+      if (el) {
+        const ms = el.currentTime * 1000
+        return clipNow ? clipNow.at + Math.max(0, ms - clipNow.in_ms) : ms
+      }
+      const voice = speech.current
+      if (voice && voice.src && !voice.paused) return voice.currentTime * 1000
+      return atNow.current
+    },
+    playing: () => (video.current ? !video.current.paused : playingNow.current),
+  }
+  //: Where the voice speaks on the edit's own clock — what the music dips under.
+  const voicedWindows = useMemo(() => {
+    if (!voiced) return []
+    const spoken = new Set(s.scenes.filter((x) => x.voAssetId).map((x) => x.id))
+    const out: [number, number][] = []
+    for (const c of [...cues].sort((a, b) => a.startMs - b.startMs)) {
+      if (!spoken.has(c.sceneId)) continue
+      const last = out.at(-1)
+      if (last && c.startMs - last[1] <= 250) last[1] = Math.max(last[1], c.endMs)
+      else out.push([c.startMs, c.endMs])
+    }
+    return out
+  }, [voiced, cues, s.scenes])
+  const musicEl = useRef<HTMLAudioElement>(null)
+  useMusicTrack(musicEl, {
+    music: voiced ? s.dubAudio.music : null,
+    clock: musicClock,
+    total: duration,
+    windows: voicedWindows,
+  })
   const dub = useDubTrack(video, speech, {
+    spoken: spokenWindows,
+    fadeMs: s.dubAudio.fade ? DUB_FADE_MS : 0,
     upload: clipNow?.asset_id ?? null,
     //: Narrate speaks too — it was left out when the row below was opened up to it, so the
-    //: button toggled, the label changed, and nothing was ever fetched or played.
-    on: (dubbing || narrating) && hearDub,
+    //: button toggled, the label changed, and nothing was ever fetched or played. A dub plays
+    //: the voice it generated, and only once there is one.
+    on: voiced && hearDub && Boolean(voiceTrack),
     projectId: s.projectId,
     voice: s.voiceId,
+    recorded: voiceTrack,
   })
 
   /*
@@ -461,15 +606,55 @@ export function Captions({ s }: { s: Studio }) {
    * catches up, so the picture never jumps back for the length of a round trip.
    */
   const [natural, setNatural] = useState<number | null>(null)
-  const stored: Framing = { ...FITTED, ...(s.framing[shape] as Partial<Framing> | undefined) }
+  /*
+   * A narrated video's picture changes line by line, and each has its own shape: a still is
+   * measured as it loads (and kept, to draw the blurred backdrop from), a clip by its own
+   * video element's metadata, below.
+   */
+  const stillPicture = useRef<HTMLImageElement | null>(null)
+  useEffect(() => {
+    if (!narrating) return
+    const url = beat?.pictureUrl
+    stillPicture.current = null
+    if (!url) {
+      setNatural(null)
+      return
+    }
+    if (beat?.pictureIsClip) return
+    let gone = false
+    const img = new Image()
+    img.onload = () => {
+      if (gone) return
+      stillPicture.current = img
+      setNatural(img.naturalWidth && img.naturalHeight ? img.naturalWidth / img.naturalHeight : null)
+    }
+    img.src = url
+    return () => {
+      gone = true
+    }
+  }, [narrating, beat?.pictureUrl, beat?.pictureIsClip])
+  //: The export's ratio. "Original" has none of its own: it is the footage's, which the
+  //: server's layout states exactly and the video element measures.
+  const ratio =
+    shapeOf(shape).ratio ?? (layout ? layout.width / layout.height : (natural ?? 16 / 9))
+  const filled = natural ? fillZoom(natural, ratio) : 1
+  //: A narration's pictures cover the frame until the creator frames them — what the export
+  //: does too, for a shape never framed — so its starting point is fill, not fit.
+  const unframed = !s.framing[shape]
+  const stored: Framing = {
+    ...FITTED,
+    ...(narrating && unframed ? { zoom: filled } : {}),
+    ...(s.framing[shape] as Partial<Framing> | undefined),
+  }
   const storedKey = JSON.stringify([shape, stored])
   const [moving, setMoving] = useState<Framing | null>(null)
   useEffect(() => setMoving(null), [storedKey])
   const frame = moving ?? stored
-  const ratio = RATIO[shape] ?? 16 / 9
-  const framable = Boolean(s.sourceVideo) && !narrating && natural !== null
+  const framable =
+    natural !== null && (narrating ? Boolean(beat?.pictureUrl) : Boolean(s.sourceVideo))
   const box = framable && natural ? framed(natural, ratio, frame) : null
-  const filled = natural ? fillZoom(natural, ratio) : 1
+  //: The background colour as it renders: a project saved with "black" is the colour black.
+  const bandColour = frame.background === 'black' ? '#000000' : frame.color
   const isFit = frame.zoom === 1
   const isFill = Math.abs(frame.zoom - filled) < 0.01
 
@@ -495,7 +680,7 @@ export function Captions({ s }: { s: Studio }) {
    * Drag the picture. It follows the hand: moving right moves it right — along the room left
    * beside it when it is fitted, and across the part hanging outside when it is filled.
    */
-  const grab = (e: React.PointerEvent<HTMLVideoElement>) => {
+  const grab = (e: React.PointerEvent<HTMLElement>) => {
     if (!box || e.button !== 0) return
     const el = e.currentTarget
     const rect = (el.parentElement ?? el).getBoundingClientRect()
@@ -579,7 +764,8 @@ export function Captions({ s }: { s: Studio }) {
     const el = stage.current
     if (!el || !framable) return
     const onWheel = (e: WheelEvent) => {
-      if (!(e.target instanceof HTMLVideoElement)) return
+      //: Over the picture itself — the footage, or a narration's still or clip.
+      if (!(e.target instanceof HTMLElement) || !e.target.closest('[data-framed]')) return
       if (e.ctrlKey || e.metaKey || viewNow.current > 1) return
       e.preventDefault()
       const f = latest.current
@@ -598,7 +784,12 @@ export function Captions({ s }: { s: Studio }) {
   const blurring = Boolean(box) && frame.background === 'blur'
   useEffect(() => {
     const canvas = backdrop.current
-    const el = video.current
+    //: The footage, or the narration's picture on screen — its clip, or the still as loaded.
+    const el: HTMLVideoElement | HTMLImageElement | null = narrating
+      ? beat?.pictureIsClip
+        ? plate.current
+        : stillPicture.current
+      : video.current
     if (!blurring || !canvas || !el || !natural) return
     const ctx = canvas.getContext('2d')
     if (!ctx) return
@@ -606,7 +797,7 @@ export function Captions({ s }: { s: Studio }) {
     canvas.width = Math.max(2, Math.round(48 * ratio))
     let raf = 0
     const draw = () => {
-      if (el.readyState >= 2) {
+      if (!(el instanceof HTMLVideoElement) || el.readyState >= 2) {
         //: Cover, centred — the backdrop is never letterboxed itself.
         const scale = Math.max(canvas.width / natural, canvas.height / 1)
         const w = natural * scale
@@ -618,7 +809,7 @@ export function Captions({ s }: { s: Studio }) {
     }
     draw()
     return () => cancelAnimationFrame(raf)
-  }, [blurring, natural, ratio])
+  }, [blurring, natural, ratio, narrating, beat?.pictureUrl, beat?.pictureIsClip])
 
   /*
    * Text layers — as many as the creator wants, like subtitles: each its own words, look, size,
@@ -629,6 +820,7 @@ export function Captions({ s }: { s: Studio }) {
    */
   const textStyles = useTextStyles()
   const fontData = useFonts()
+  const slot = useTopbarSlot()
   useEffect(() => {
     if (fontData.data) registerFonts(fontData.data)
   }, [fontData.data])
@@ -802,78 +994,31 @@ export function Captions({ s }: { s: Studio }) {
     s.addLine(hit.src, Math.max(200, end - hit.src), clip.asset_id)
   }
 
-  /*
-   * Find and replace across every line — a name the speech engine got wrong is usually wrong
-   * in thirty places. Matched against the words that will be burnt in (the primary track),
-   * replaced literally, and written as one request so it lands everywhere or nowhere.
-   */
-  const [find, setFind] = useState('')
-  const [swap, setSwap] = useState('')
-  const [matchCase, setMatchCase] = useState(false)
-  const [replaced, setReplaced] = useState<{
-    count: number
-    lines: number
-    undo: { scene_id: string; text: string }[]
-  } | null>(null)
-  const [replacing, setReplacing] = useState(false)
-  const [findError, setFindError] = useState<string | null>(null)
-  const finder = useMemo(
-    () =>
-      find
-        ? new RegExp(find.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), matchCase ? 'g' : 'gi')
-        : null,
-    [find, matchCase],
-  )
+  //: Find and replace across every line — see `useFindReplace`. Matched against the words
+  //: that will be burnt in (the primary track), once per scene however often it is placed.
   const primaryOf = (cue: Cue) => lineIn(cue, tracks[0]!, s.sourceLanguage)
-  const hits = useMemo(() => {
-    const out = new Map<string, number>()
-    if (!finder) return out
-    for (const cue of cues) {
-      const n = primaryOf(cue).match(finder)?.length ?? 0
-      if (n) out.set(cue.id, n)
-    }
-    return out
-  }, [finder, cues, tracks, s.sourceLanguage])
-  const hitCount = [...hits.values()].reduce((a, b) => a + b, 0)
-  const replaceAll = async () => {
-    if (!finder || !hitCount) return
-    const changes = cues
-      .filter((cue) => hits.has(cue.id))
-      //: A function, so `$1` or `$&` in the replacement is text rather than a pattern.
-      .map((cue) => ({ cue, text: primaryOf(cue).replace(finder, () => swap) }))
-    setReplacing(true)
-    setFindError(null)
-    try {
-      await s.editLines(
-        [...new Map(changes.map(({ cue, text }) => [cue.sceneId, text])).entries()].map(
-          ([scene_id, text]) => ({ scene_id, text }),
-        ),
+  const findLines = useMemo(
+    () =>
+      [...new Map(cues.map((cue) => [cue.sceneId, primaryOf(cue)])).entries()].map(
+        ([id, text]) => ({ id, text }),
+      ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [cues, tracks, s.sourceLanguage],
+  )
+  const finder = useFindReplace(findLines, s.editLines, {
+    //: Going to a match plays from its line, and brings its row into view directly — not by
+    //: waiting for the row to notice the playhead, which a long list (rows sized as they
+    //: scroll in) could leave a screen away.
+    onGo: (id) => {
+      const cue = cues.find((c) => c.sceneId === id)
+      if (cue) seek(inside(cue.startMs, cue.endMs))
+      requestAnimationFrame(() =>
+        document
+          .querySelector(`.ed-cue[data-scene="${id}"]`)
+          ?.scrollIntoView({ block: 'center' }),
       )
-      setReplaced({
-        count: hitCount,
-        lines: changes.length,
-        undo: [
-          ...new Map(changes.map(({ cue }) => [cue.sceneId, primaryOf(cue)])).entries(),
-        ].map(([scene_id, text]) => ({ scene_id, text })),
-      })
-    } catch (e) {
-      setFindError(e instanceof Error ? e.message : 'That did not save.')
-    } finally {
-      setReplacing(false)
-    }
-  }
-  const undoReplace = async () => {
-    if (!replaced) return
-    setReplacing(true)
-    try {
-      await s.editLines(replaced.undo)
-      setReplaced(null)
-    } catch (e) {
-      setFindError(e instanceof Error ? e.message : 'That did not save.')
-    } finally {
-      setReplacing(false)
-    }
-  }
+    },
+  })
 
   durationRef.current = duration
   const seek = useCallback(
@@ -1035,174 +1180,98 @@ export function Captions({ s }: { s: Studio }) {
     return () => window.removeEventListener('keydown', onKey)
   }, [toggle, seek, at, duration, cues, live, s])
 
+  /** What this screen is about to deliver, in the words of the lane it is in. Dub and
+   *  Subtitle share this editor because they share the work, not the outcome — telling a
+   *  creator dubbing into Burmese that "only the captions are drawn on" describes a
+   *  different product from the one they are buying. */
+  const why = narrating
+    ? NARRATE_WHY
+    : edited
+      ? `Your video comes back as you cut it — ${placed?.length ?? 0} ${
+          placed?.length === 1 ? 'clip' : 'clips'
+        }, ${clock(duration)}.${dubbing ? ' The original speech is replaced.' : ''}`
+      : dubbing
+        ? DUB_WHY
+        : SUBTITLE_WHY
+
+
+  /*
+   * What a line's controls do, as the editor stands now.
+   *
+   * Read through a ref by the rows, which are memoised: the playhead moves many times a
+   * second, and redrawing every line of a long list on each move — every textarea, every
+   * timecode — was a sixth of a second per frame, so a click into a line's words or a key
+   * typed into it waited behind it. A row redraws when *its* line changes, and calls through
+   * here, so a row that was not redrawn never calls an action from a stale render.
+   */
+  const rowActs = useRef({
+    seek,
+    flip,
+    text: s.setCaptionText,
+    retime: retimeCue,
+    keep: (term: string) => s.setGlossary([...s.glossary, term]),
+    name: s.rememberName,
+    remove: s.removeScene,
+    insert: insertAfter,
+  })
+  rowActs.current = {
+    seek,
+    flip,
+    text: s.setCaptionText,
+    retime: retimeCue,
+    keep: (term: string) => s.setGlossary([...s.glossary, term]),
+    name: s.rememberName,
+    remove: s.removeScene,
+    insert: insertAfter,
+  }
   return (
-    <View
-      full
-      action={
-        <>
-          <div className="why">
-            {/*
-             * What this screen is about to do, in the words of the lane it is in.
-             *
-             * Dub and Subtitle share this editor because they share the work — read back
-             * what was heard, fix it, commit — but they do not share the outcome. Telling a
-             * creator dubbing their video into Burmese that "only the captions are drawn on"
-             * describes a different product from the one they are buying.
-             */}
-            <span>
-              {narrating
-                ? NARRATE_WHY
-                : edited
-                  ? `Your video comes back as you cut it — ${placed?.length ?? 0} ${
-                      placed?.length === 1 ? 'clip' : 'clips'
-                    }, ${clock(duration)}.${dubbing ? ' The original speech is replaced.' : ''}`
-                  : dubbing
-                    ? DUB_WHY
-                    : SUBTITLE_WHY}
-            </span>
-            <b>{s.formats[shape] === 'ready' ? 'Up to date' : '2 credits'}</b>
-          </div>
-          {/*
-           * Export: exactly what is in the editor, in the shape on screen — then the delivery
-           * page, on that shape, to watch it being made and download it.
-           */}
-          <button
-            className="btn primary block"
-            onClick={() => s.exportVideo(shape)}
-            disabled={(dubbing || narrating) && !s.voiceId}
-          >
-            <IconSpark size={19} />
-            {(dubbing || narrating) && !s.voiceId
-              ? 'Choose a voice first'
-              : s.formats[shape] === 'ready'
-                ? `Open the ${SHAPES.find((x) => x.id === shape)?.name ?? shape} video`
-                : `Export the ${SHAPES.find((x) => x.id === shape)?.name ?? shape} video`}
-          </button>
-        </>
-      }
-    >
+    <View full>
         <div className="ed">
           {/*
-           * Two rows, because the header does two jobs.
-           *
-           * What this is and how far along it is belong together and change rarely; the
-           * controls are used constantly and need room. Sharing one row made a strip of
-           * eleven controls that wrapped, and putting the pipeline on a line of its own left
-           * it stranded at a third of the page width beside empty space.
+           * What this is, how far along, and the way out — in the app's own header, not a
+           * header row of the editor's. Two stacked headers and a bottom bar for the Export
+           * button took ~600 px of a 900 px window and left the picture 305 px tall. The
+           * sentence that used to sit beside the button, saying what this lane delivers, is
+           * the button's tooltip.
            */}
-          <header className="ed-top">
-            <span className="ed-what">
-              {/* The lane's own name, from the one table that has it — so a lane added
-                  later is not a third special case here. */}
-              <b>{RECIPES.find((r) => r.id === s.recipe)?.name ?? 'Subtitles'}</b>
-              <span>
-                {cues.length} lines · {clock(duration)}
-              </span>
-            </span>
-            <span className="ed-flow">
-              <Pipeline used={s.stages} state={s.progress} exported={s.exported} links={s.stepLinks} />
-            </span>
-          </header>
-
-          {/*
-           * The dub itself: who says it, and hearing them say it over the footage.
-           *
-           * On its own row above the caption controls rather than among them, because it is
-           * a different kind of decision — those adjust how the words *look*, this decides
-           * what the video *sounds* like, which is the whole product on this lane.
-           */}
-          {dubbing || narrating ? (
-            <div className="ed-dub">
-              {/*
-               * `planLanguage`, not `language`. The second is the *channel's* language — what
-               * this creator usually works in — and passing it here asked for voices for the
-               * wrong language and previewed them reading the wrong one: a creator dubbing
-               * into Burmese pressed play on a voice and heard an English sentence.
-               */}
-              <Voices projectId={s.projectId ?? ''} language={s.planLanguage} picked={s.voiceId} />
-              {/*
-               * Which language is burnt onto a dub.
-               *
-               * Not the same question as which language it is spoken in, and a dub is where
-               * they come apart: the audio is Burmese, and the creator may still want English
-               * on screen for viewers who have it muted — or their own language, for viewers
-               * reading along. Empty means the project's own, which is why the current value
-               * falls back to it.
-               */}
-              <label className="lang ed-subs">
-                <span>Subtitled in</span>
-                <select
-                  value={tracks[0] ?? s.planLanguage}
-                  onChange={(e) => {
-                    const next = e.target.value
-                    for (const was of tracks) if (was !== next) s.setTrack(was, false)
-                    s.setTrack(next, true)
-                  }}
-                >
-                  {(langs.data ?? [])
-                    .filter((l) => l.can_render)
-                    .map((l) => (
-                      <option key={l.code} value={l.code}>
-                        {l.code === l.english.toLowerCase() ? l.name : `${l.name} · ${l.english}`}
-                      </option>
-                    ))}
-                </select>
-              </label>
-
-              <div className="ed-hear">
-                <button
-                  type="button"
-                  className="chip"
-                  aria-pressed={hearDub}
-                  disabled={!s.voiceId}
-                  title={
-                    s.voiceId
-                      ? 'Play the video with the dub instead of the original audio'
-                      : 'Pick a voice first'
-                  }
-                  onClick={() => setHearDub((was) => !was)}
-                >
-                  {dub.working ? (
-                    <>
-                      <span className="spinner" aria-hidden="true" />
-                      Preparing
-                    </>
-                  ) : hearDub ? (
-                    narrating ? 'Hearing it' : 'Hearing the dub'
-                  ) : narrating ? (
-                    'Hear it'
-                  ) : (
-                    'Hear the dub'
-                  )}
-                </button>
-                <small>
-                  {dub.problem
-                    ? dub.problem
-                    : dub.working
-                      ? `Speaking ${cues.length} ${cues.length === 1 ? 'line' : 'lines'}… ${dub.elapsed}s`
-                      : hearDub
-                        ? 'The original is muted. This is the whole video in that voice.'
-                        : narrating ? 'Reads your script aloud in the voice you picked.' : 'Plays the whole video in the voice you picked.'}
-                </small>
-              </div>
-            </div>
-          ) : null}
+          {slot
+            ? createPortal(
+                <>
+                  <span className="ed-flow">
+                    <Pipeline used={s.stages} state={s.progress} exported={s.exported} links={s.stepLinks} />
+                    <StepOf s={s} />
+                  </span>
+                  <button
+                    className="btn primary ed-export-go"
+                    title={why}
+                    onClick={() => s.exportVideo(shape)}
+                    disabled={Boolean(held)}
+                  >
+                    <IconSpark size={19} />
+                    {held ? (
+                      held
+                    ) : (
+                      //: One run of text, so "Export the 9:16 video" is spaced like a sentence —
+                      //: as separate children the button's flex gap opened between the words.
+                      <span>
+                        Export
+                        {/* Dropped when the header is tight; the ratio button says the shape. */}
+                        <span className="ed-export-what"> the {shapeWord(shape)} video</span>
+                      </span>
+                    )}
+                    {held ? null : (
+                      <small>2 credits</small>
+                    )}
+                  </button>
+                </>,
+                slot,
+              )
+            : null}
 
           <div className="ed-bar">
-            {/* Where it is going. The preview crops exactly as ffmpeg does for that shape. */}
-            <span className="ed-shapes" role="group" aria-label="Where you are posting it">
-              {SHAPES.map((x) => (
-                <button
-                  key={x.id}
-                  aria-pressed={shape === x.id}
-                  onClick={() => setShape(x.id)}
-                  title={`${x.name} — also ${x.also} · ${x.id}`}
-                >
-                  <b>{x.name}</b>
-                  <small>{x.id}</small>
-                </button>
-              ))}
-            </span>
+            {/* Where it is going — CapCut's ratio menu. The preview crops exactly as ffmpeg
+                does for that shape. */}
+            <RatioPicker value={shape} onChange={setShape} />
 
             {/*
              * Framing for the shape on screen, CapCut's way: Fit shows the whole picture over a
@@ -1229,15 +1298,12 @@ export function Captions({ s }: { s: Studio }) {
                     Fill
                   </button>
                 </span>
+                {/*
+                 * The band around a fitted picture: blurred footage, or a colour — black unless
+                 * another is picked. Black was a third button; it is just the default colour.
+                 * A project saved with "black" shows here as the colour black, which it is.
+                 */}
                 <span className="ed-seg" aria-label="Background">
-                  <button
-                    type="button"
-                    aria-pressed={frame.background === 'black'}
-                    disabled={isFill || frame.zoom > filled}
-                    onClick={() => nudge({ ...frame, background: 'black' })}
-                  >
-                    Black
-                  </button>
                   <button
                     type="button"
                     aria-pressed={frame.background === 'blur'}
@@ -1246,26 +1312,22 @@ export function Captions({ s }: { s: Studio }) {
                   >
                     Blur
                   </button>
-                  {/* Any colour: picking one selects it, clicking the swatch picks again. */}
-                  <label
-                    className="ed-swatch"
-                    aria-pressed={frame.background === 'color'}
-                    data-disabled={isFill || frame.zoom > filled || undefined}
-                    title="A colour of your own"
+                  <button
+                    type="button"
+                    aria-pressed={frame.background !== 'blur'}
+                    disabled={isFill || frame.zoom > filled}
+                    onClick={() => nudge({ ...frame, background: 'color', color: bandColour })}
                   >
-                    <i style={{ background: frame.color }} />
                     Colour
-                    <input
-                      type="color"
-                      value={frame.color}
-                      disabled={isFill || frame.zoom > filled}
-                      onChange={(e) => nudge({ ...frame, background: 'color', color: e.target.value })}
-                      onClick={() => {
-                        if (frame.background !== 'color') nudge({ ...frame, background: 'color' })
-                      }}
-                    />
-                  </label>
+                  </button>
                 </span>
+                <ColorPick
+                  label="Background colour"
+                  align="left"
+                  disabled={isFill || frame.zoom > filled}
+                  value={bandColour}
+                  onChange={(color) => nudge({ ...frame, background: 'color', color })}
+                />
                 <small>Zoom</small>
                 <input
                   type="range"
@@ -1280,137 +1342,74 @@ export function Captions({ s }: { s: Studio }) {
             ) : null}
 
             {/*
-             * Reading pace. Shown only when something is actually wrong with it, because a
-             * control that says "0 lines too fast" every time is a control people stop
-             * reading — and this one needs to be noticed the once it matters.
+             * How the captions behave, at the far end of the row: the reading pace when it
+             * needs fixing, and the words a translation keeps as they are. Settings for the
+             * whole video rather than for one look, so they sit with the shape and the framing.
+             * Word by word or still is the caption's own look, in the Captions panel.
              */}
-            {tooFast.size ? (
-              <span className="ed-pace">
-                <b>{tooFast.size}</b>
-                <small>
-                  {tooFast.size === 1 ? 'line is' : 'lines are'} too fast to read
-                </small>
-                <button
-                  className="chip"
-                  disabled={fixTiming.isPending}
-                  title="Widen each caption into the silence around it, and shorten the ones still too long"
-                  onClick={() => fixTiming.mutate(true)}
-                >
-                  {fixTiming.isPending ? 'Fixing…' : 'Fix the pace'}
-                </button>
-              </span>
-            ) : null}
-
-            {/*
-             * The face, as a list rather than buttons: the server says which there are, and
-             * more are coming. Each language pack decides what "serif" means for its script.
-             */}
-            <label className="lang ed-font">
-              <span>Font</span>
-              <select
-                value={s.captionTypeface}
-                onChange={(e) => s.setCaptionTypeface(e.target.value)}
-              >
-                {(fontData.data?.typefaces ?? [{ id: 'sans', name: 'Sans' }]).map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            <span className="ed-size" role="group" aria-label="Caption size">
-              <button
-                onClick={() => s.setCaptionScale(s.captionScale - 0.1)}
-                disabled={s.captionScale <= 0.6}
-                aria-label="Smaller captions"
-              >
-                A
-              </button>
-              <button
-                onClick={() => s.setCaptionScale(s.captionScale + 0.1)}
-                disabled={s.captionScale >= 1.8}
-                aria-label="Bigger captions"
-              >
-                A
-              </button>
+            <span className="ed-bar-end">
+              {/*
+               * Reading pace. Shown only when something is actually wrong with it, because a
+               * control that says "0 lines too fast" every time is a control people stop
+               * reading — and this one needs to be noticed the once it matters.
+               */}
+              {/*
+               * Also shown once a fix has nothing left to report, while it can be reset: a
+               * fix that worked leaves zero lines too fast, which is exactly when someone who
+               * disliked the rewrite needs the way back.
+               */}
+              {tooFast.size || s.paceFixed ? (
+                <span className="ed-pace">
+                  {tooFast.size ? (
+                    <>
+                      <b>{tooFast.size}</b>
+                      <small>
+                        {tooFast.size === 1 ? 'line is' : 'lines are'} too fast to read
+                      </small>
+                      <button
+                        className="chip"
+                        disabled={pacing}
+                        title="Widen each caption into the silence around it, and shorten the ones still too long"
+                        onClick={() => fixTiming.mutate(true)}
+                      >
+                        {fixTiming.isPending && fixTiming.variables ? 'Fixing…' : 'Fix the pace'}
+                      </button>
+                      {/*
+                       * The same widening without the rewrite, for a creator who would rather
+                       * keep their wording and accept the pace. Lines with no silence to grow
+                       * into stay marked — that is the honest result, not a failure.
+                       */}
+                      <button
+                        className="chip"
+                        disabled={pacing}
+                        title="Widen each caption into the silence around it, without changing any words"
+                        onClick={() => fixTiming.mutate(false)}
+                      >
+                        {fixTiming.isPending && !fixTiming.variables ? 'Fixing…' : 'Timing only'}
+                      </button>
+                    </>
+                  ) : (
+                    <small>Pace fixed</small>
+                  )}
+                  {s.paceFixed ? (
+                    <button
+                      className="chip"
+                      disabled={pacing}
+                      title="Put back the timings and words as they were before the pace was fixed. Lines you changed by hand since stay as they are."
+                      onClick={() => resetTiming.mutate()}
+                    >
+                      {resetTiming.isPending ? 'Resetting…' : 'Reset pace'}
+                    </button>
+                  ) : null}
+                </span>
+              ) : null}
+              <Glossary
+                terms={s.glossary}
+                onChange={s.setGlossary}
+                names={s.names}
+                onNames={s.setNames}
+              />
             </span>
-
-            <span className="ed-styles" role="group" aria-label="Caption style">
-              {CAPTION_STYLES.map((c) => (
-                <button
-                  key={c.id}
-                  aria-pressed={s.captionStyle === c.id}
-                  onClick={() => s.setCaptionStyle(c.id)}
-                  title={c.name}
-                >
-                  {/* Drawn in the style it selects. A list of names cannot be compared. */}
-                  <em style={styleOf(c.id, true)}>Aa</em>
-                </button>
-              ))}
-            </span>
-
-            {/*
-             * How the caption moves, which is a separate decision from how it looks.
-             *
-             * Word-by-word is the short-form convention and what this shipped with — but it
-             * is a distraction on anything a viewer reads rather than skims, and there was no
-             * way to turn it off. Still is also the cheaper render: one image per line
-             * instead of one per word.
-             */}
-            <span className="ed-motion" role="group" aria-label="Caption motion">
-              <button
-                className="chip"
-                aria-pressed={s.captionKaraoke}
-                onClick={() => s.setCaptionKaraoke(true)}
-                title="Each word lights up as it is spoken"
-              >
-                Word by word
-              </button>
-              <button
-                className="chip"
-                aria-pressed={!s.captionKaraoke}
-                onClick={() => s.setCaptionKaraoke(false)}
-                title="The whole line stays still"
-              >
-                Still
-              </button>
-            </span>
-
-            {/*
-             * The language-track picker lived here: a chip per language, burning a second set
-             * of captions in under the first. It works — `POST /projects/{id}/tracks/{lang}`
-             * and the stacked rasterizer are still there — but it was the loudest control on a
-             * toolbar most people will never translate anything with, and translation wants to
-             * be a deliberate act rather than a row of switches. Hidden until it comes back in
-             * a shape that earns the space.
-             */}
-            {/*
-             * What to show under each caption for checking.
-             *
-             * Only on a translation, and off by default: most of the time the caption is the
-             * only text that matters, and a permanent second line halves how many cues fit on
-             * screen. It earns its space the moment you are checking a translation you cannot
-             * read back — which is the whole reason it exists.
-             */}
-            {/*
-             * Whether the source line shows at all — a whole-file switch, because that is the
-             * only honest one. *Which language* each line shows in is decided on the line
-             * itself: see the tag in `Row`.
-             */}
-            {showSource ? (
-              <span className="ref-pick">
-                <button
-                  type="button"
-                  aria-pressed={reference}
-                  onClick={() => setReference((v) => !v)}
-                >
-                  Show original
-                </button>
-              </span>
-            ) : null}
-
-            <Glossary terms={s.glossary} onChange={s.setGlossary} />
           </div>
 
           {/* The server's own words. The usual reason is one an operator has to fix, and the
@@ -1471,6 +1470,7 @@ export function Captions({ s }: { s: Studio }) {
                   // rasterizer sizes from — so the caption here is the caption that burns in,
                   // at any preview size, with no measuring in JavaScript.
                   style={{
+                    ['--arn' as string]: ratio,
                     ['--cap' as string]: s.captionScale,
                     ['--lead' as string]: leading,
                     //: The band colour the creator picked, as the export will fill it.
@@ -1489,9 +1489,20 @@ export function Captions({ s }: { s: Studio }) {
                   {/* The narration. Rendered rather than constructed, so it belongs to the
                       tree that owns it and its state can be seen from outside this file. */}
                   <audio ref={speech} hidden />
+                  {/* The background music, played under the dub — see `useMusicTrack`. */}
+                  <audio ref={musicEl} hidden preload="auto" crossOrigin="anonymous" />
 
                   {narrating ? (
-                    <div className="ed-plate">
+                    <div
+                      className="ed-plate"
+                      data-framed={box ? true : undefined}
+                      style={
+                        box
+                          ? { background: frame.background === 'color' ? frame.color : '#000000' }
+                          : undefined
+                      }
+                    >
+                      {blurring ? <canvas ref={backdrop} className="ed-backdrop" aria-hidden /> : null}
                       {/*
                        * A still is drawn; a clip is played.
                        *
@@ -1508,11 +1519,24 @@ export function Captions({ s }: { s: Studio }) {
                           muted
                           loop
                           playsInline
+                          onLoadedMetadata={(e) => {
+                            const { videoWidth: w, videoHeight: h } = e.currentTarget
+                            setNatural(w && h ? w / h : null)
+                          }}
+                          data-framed={box ? true : undefined}
+                          data-moving={moving ? true : undefined}
+                          title={box ? 'Drag to move · scroll to zoom' : undefined}
+                          onPointerDown={grab}
+                          style={placedIn(box)}
                         />
                       ) : beat?.pictureUrl ? (
                         <span
                           className="ed-plate-still"
-                          style={{ backgroundImage: `url("${beat.pictureUrl}")` }}
+                          data-framed={box ? true : undefined}
+                          data-moving={moving ? true : undefined}
+                          title={box ? 'Drag to move · scroll to zoom' : undefined}
+                          onPointerDown={grab}
+                          style={{ backgroundImage: `url("${beat.pictureUrl}")`, ...placedIn(box) }}
                         />
                       ) : (
                         <span className="ed-novideo">
@@ -1520,6 +1544,16 @@ export function Captions({ s }: { s: Studio }) {
                           <span>No picture on this line yet.</span>
                         </span>
                       )}
+                      {/* Regions on whatever picture is showing, timed on the narration. */}
+                      {box && blurs.length ? (
+                        <BlurArea
+                          box={box}
+                          regions={visibleBlurs}
+                          chosen={chosenBlur}
+                          onPick={setChosenBlur}
+                          onChange={(id, patch) => patchBlur(id, patch)}
+                        />
+                      ) : null}
                     </div>
                   ) : s.sourceVideo ? (
                     <>
@@ -1527,6 +1561,10 @@ export function Captions({ s }: { s: Studio }) {
                     <video
                       ref={video}
                       src={playingSrc ?? undefined}
+                      //: So its sound can go through a gain node — how the original is made
+                      //: louder than the element allows (see `useOriginalLevel`). The API
+                      //: answers it with CORS headers, range requests included.
+                      crossOrigin="anonymous"
                       playsInline
                       onLoadedMetadata={(e) => {
                         const el = e.currentTarget
@@ -1559,7 +1597,32 @@ export function Captions({ s }: { s: Studio }) {
                       onTimeUpdate={(e) => follow(e.currentTarget)}
                       onPlay={() => setPlaying(true)}
                       onPause={() => setPlaying(false)}
+                      onLoadedData={() => setVidState('ready')}
+                      onError={() => {
+                        //: Once more by itself; after that the button below.
+                        if (tries.current < 2) {
+                          tries.current += 1
+                          window.setTimeout(() => video.current?.load(), 800)
+                        } else setVidState('failed')
+                      }}
                     />
+                    {vidState !== 'ready' ? (
+                      <div className="ed-vid-wait" data-failed={vidState === 'failed' || undefined}>
+                        {vidState === 'failed' ? (
+                          <>
+                            <span>The video did not load.</span>
+                            <button type="button" onClick={reloadVideo}>
+                              Reload video
+                            </button>
+                          </>
+                        ) : (
+                          <>
+                            <span className="spinner" aria-hidden="true" />
+                            <span>Loading the video…</span>
+                          </>
+                        )}
+                      </div>
+                    ) : null}
                     {box && blurs.length ? (
                       <BlurArea
                         box={box}
@@ -1590,7 +1653,7 @@ export function Captions({ s }: { s: Studio }) {
                    * sit exactly where the renderer puts them. The watermark is left out: it is
                    * not something to edit, and it only goes on when the video is exported.
                    */}
-                  <ExportFrame width={layout?.width ?? EXPORT[shape]![0]} height={layout?.height ?? EXPORT[shape]![1]}>
+                  <ExportFrame width={layout?.width ?? exportPx(shape)[0]} height={layout?.height ?? exportPx(shape)[1]}>
                     {(short) => (
                       <>
                         {showing.map((l) => (
@@ -1646,6 +1709,27 @@ export function Captions({ s }: { s: Studio }) {
                           {Math.abs(by) / 1000}s
                         </button>
                       ))}
+                      {/* Every shift back at once, saying how far the track has moved. */}
+                      <button
+                        type="button"
+                        className="ed-shift-reset"
+                        disabled={!s.shiftedMs}
+                        title={
+                          s.shiftedMs
+                            ? 'Put every line back where it was before shifting'
+                            : 'Nothing shifted'
+                        }
+                        onClick={s.resetShift}
+                      >
+                        Reset
+                        {s.shiftedMs ? (
+                          <i>
+                            {' '}
+                            {s.shiftedMs > 0 ? '+' : '−'}
+                            {Math.abs(s.shiftedMs) / 1000}s
+                          </i>
+                        ) : null}
+                      </button>
                     </span>
                   }
                 />
@@ -1654,8 +1738,21 @@ export function Captions({ s }: { s: Studio }) {
                   {clock(at)} <i>/</i> {clock(duration)}
                 </span>
               </div>
+              {/*
+               * The video's own volume, on the timeline above the clips it belongs to — the
+               * row of the track whose sound it sets, not a setting in the Voice panel.
+               */}
               {s.sequence && placed && !narrating ? (
                 <ClipStrip
+                  tools={
+                    dubbing ? (
+                      <OriginalLevel
+                        value={s.dubAudio.volume}
+                        disabled={s.dubAudio.original === 'off'}
+                        onChange={(volume) => s.setDubAudio({ ...s.dubAudio, volume })}
+                      />
+                    ) : null
+                  }
                   sequence={s.sequence}
                   placed={placed}
                   at={at}
@@ -1666,9 +1763,223 @@ export function Captions({ s }: { s: Studio }) {
                   onAdd={s.joinClip}
                 />
               ) : null}
+              {voiced && (s.voiceState === 'ready' || s.voiceState === 'stale') ? (
+                <VoiceBar
+                  cues={cues}
+                  total={duration}
+                  at={at}
+                  stale={s.voiceState === 'stale'}
+                  on={hearDub}
+                  working={dub.working}
+                  onToggle={() => setHearDub((was) => !was)}
+                  onSeek={seek}
+                />
+              ) : null}
+              {/* Only once there is music: a row for a track that is not there is clutter. */}
+              {voiced && s.dubAudio.music ? (
+                <MusicBar
+                  music={s.dubAudio.music}
+                  total={duration}
+                  at={at}
+                  onRemove={() => s.setDubAudio({ ...s.dubAudio, music: null })}
+                  onSeek={seek}
+                />
+              ) : null}
             </div>
 
             <div className="ed-list">
+              {/*
+               * The dub itself: who says it, and hearing them say it over the footage.
+               *
+               * Its own section, first in the panel and apart from the caption controls, because
+               * it is a different kind of decision — those adjust how the words *look*, this
+               * decides what the video *sounds* like, which is the whole product on this lane.
+               */}
+              {dubbing || narrating ? (
+                <section className="ed-layers ed-dub" aria-label="Voice">
+                  <header>
+                    <b>Voice</b>
+                    <small>{narrating ? 'Who reads your script' : 'Who says it in the new language'}</small>
+                  </header>
+                  {/*
+                   * `planLanguage`, not `language`. The second is the *channel's* language — what
+                   * this creator usually works in — and passing it here asked for voices for the
+                   * wrong language and previewed them reading the wrong one: a creator dubbing
+                   * into Burmese pressed play on a voice and heard an English sentence.
+                   */}
+                  {/*
+                   * The voice and the button that speaks the subtitles in it, on one row: picking
+                   * a voice and generating it are one decision made in that order. The status
+                   * line stays under the row, where there is room for it.
+                   */}
+                  <Voices projectId={s.projectId ?? ''} language={s.planLanguage} picked={s.voiceId}>
+                    {voiced ? (
+                      <button
+                        type="button"
+                        className={`ed-gen ${s.voiceState === 'ready' ? 'chip' : 'chip primary'}`}
+                        disabled={!s.voiceId || s.generatingVoice || s.voiceState === 'ready'}
+                        title={
+                          !s.voiceId
+                            ? 'Pick a voice first'
+                            : 'Speak the subtitles as they are now, in the voice you picked'
+                        }
+                        onClick={s.generateVoice}
+                      >
+                        {s.generatingVoice ? (
+                          <>
+                            <span className="spinner" aria-hidden="true" />
+                            {s.voiceState === 'stale' && !s.voiceUnspoken ? 'Moving' : 'Generating'}
+                          </>
+                        ) : s.voiceState === 'ready' ? (
+                          'Voice up to date'
+                        ) : s.voiceState === 'stale' && s.voiceUnspoken ? (
+                          `Generate again · ${s.voiceUnspoken} ${s.voiceUnspoken === 1 ? 'line' : 'lines'}`
+                        ) : s.voiceState === 'stale' ? (
+                          'Generate again'
+                        ) : (
+                          'Generate voice'
+                        )}
+                      </button>
+                    ) : null}
+                  </Voices>
+                  {voiced ? (
+                    <small className="ed-hear-note">
+                      {s.voiceProblem
+                        ? s.voiceProblem
+                        : s.generatingVoice
+                          ? s.voiceState === 'stale' && !s.voiceUnspoken
+                            ? 'Moving the voice to your new timing…'
+                            : `Speaking ${s.voiceUnspoken || cues.length} ${(s.voiceUnspoken || cues.length) === 1 ? 'line' : 'lines'}…`
+                          : !s.voiceId
+                            ? 'Pick a voice, then generate it from your subtitles.'
+                            : s.voiceState === 'ready'
+                              ? 'On the timeline under the clips. Press play to hear it.'
+                              : s.voiceState === 'stale' && s.voiceUnspoken
+                                ? 'Some lines were reworded since. Generate again to speak just those — the rest are kept.'
+                                : s.voiceState === 'stale'
+                                  ? 'Following your timing changes…'
+                                : narrating
+                                    ? 'Check your script first — the voice reads it as it is, and its timing follows.'
+                                    : 'Check the subtitles first — the voice says them as they are.'}
+                    </small>
+                  ) : null}
+                  {voiced ? (
+                    /*
+                     * The voice's own sound: its pace, pitch kept, and its loudness. Both are
+                     * applied to the speech already made, so a change re-places it on the
+                     * timeline by itself and speaks nothing again. Here, under the voice, so
+                     * they cannot be read as settings of the original audio beside them —
+                     * which is how they read when the two shared a row.
+                     */
+                    <div className="ed-dubmix">
+                      <div className="ed-dubmix-row">
+                        <VoiceSpeed
+                          value={s.dubAudio.speed}
+                          onChange={(speed) => s.setDubAudio({ ...s.dubAudio, speed })}
+                        />
+                        <SliderField
+                          label="Volume"
+                          name="Voice volume"
+                          unit="%"
+                          value={Math.round(s.dubAudio.voice_volume * 100)}
+                          min={0}
+                          max={200}
+                          barMin={0}
+                          barMax={200}
+                          step={5}
+                          ticks={[0, 50, 100, 150, 200]}
+                          onChange={(pct) => s.setDubAudio({ ...s.dubAudio, voice_volume: pct / 100 })}
+                        />
+                      </div>
+                    </div>
+                  ) : null}
+                </section>
+              ) : null}
+
+              {/*
+               * The video's own sound, as a track of its own beside Voice and Music — each
+               * with its heading, its settings, and its volume in the same place. Dub only: a
+               * narration has no sound of its own under the voice.
+               *
+               * Kept between lines by default — the music and the room are part of the video —
+               * or muted throughout, for footage whose only sound is the speech being replaced.
+               * Its volume is the same setting as the slider on the clips' timeline row.
+               */}
+              {dubbing && voiced ? (
+                <section className="ed-layers ed-original" aria-label="Original audio">
+                  <header>
+                    <b>Original audio</b>
+                    <small>The video’s own sound, under the voice</small>
+                  </header>
+                  <div className="ed-dubmix">
+                    <div className="ed-dubmix-row">
+                      <div className="ed-dubmix-voice">
+                        <label className="lang">
+                          <span>When the voice speaks</span>
+                          <select
+                            value={s.dubAudio.original}
+                            onChange={(e) =>
+                              s.setDubAudio({
+                                ...s.dubAudio,
+                                original: e.target.value === 'off' ? 'off' : 'under',
+                              })
+                            }
+                          >
+                            <option value="under">Muted under the voice</option>
+                            <option value="off">Muted throughout</option>
+                          </select>
+                        </label>
+                        <label
+                          className="ed-dubmix-fade"
+                          data-off={s.dubAudio.original === 'off' || undefined}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={s.dubAudio.fade}
+                            disabled={s.dubAudio.original === 'off'}
+                            onChange={(e) => s.setDubAudio({ ...s.dubAudio, fade: e.target.checked })}
+                          />
+                          Fade around each line
+                        </label>
+                      </div>
+                      {/* Nothing to set while it is muted throughout: shown, but out of play. */}
+                      <div
+                        className="ed-original-level"
+                        data-off={s.dubAudio.original === 'off' || undefined}
+                        aria-disabled={s.dubAudio.original === 'off' || undefined}
+                        title={
+                          s.dubAudio.original === 'off'
+                            ? 'Muted throughout — choose “Muted under the voice” to hear it'
+                            : undefined
+                        }
+                      >
+                        <SliderField
+                          label="Volume"
+                          name="Original volume"
+                          unit="%"
+                          value={Math.round(s.dubAudio.volume * 100)}
+                          min={0}
+                          max={200}
+                          barMin={0}
+                          barMax={200}
+                          step={5}
+                          ticks={[0, 50, 100, 150, 200]}
+                          onChange={(pct) => s.setDubAudio({ ...s.dubAudio, volume: pct / 100 })}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </section>
+              ) : null}
+
+              {voiced ? (
+                <MusicPanel
+                  music={s.dubAudio.music}
+                  adding={s.addingMusic}
+                  onAdd={(file) => void s.addMusic(file)}
+                  onChange={(music) => s.setDubAudio({ ...s.dubAudio, music })}
+                />
+              ) : null}
               <TextLayers
                 layers={layers}
                 styles={textStyles.data ?? []}
@@ -1692,68 +2003,116 @@ export function Captions({ s }: { s: Studio }) {
                 onPatch={patchBlur}
                 onRemove={(id) => editBlurs(blurs.filter((b) => b.id !== id))}
               />
+              {/*
+               * How the captions look and move — CapCut's text panel. Here rather than in a
+               * toolbar over the picture so the toolbar is one row and the picture gets the
+               * height; after Text and Blur, right above the lines it styles. The header says
+               * what the editor's own header used to.
+               */}
+              <section className="ed-layers ed-captions" aria-label="Captions">
+                <header>
+                  <b>Captions</b>
+                  <small>
+                    {RECIPES.find((r) => r.id === s.recipe)?.name ?? 'Subtitles'} · {cues.length}{' '}
+                    lines · {clock(duration)}
+                  </small>
+                </header>
+                {/*
+                 * One card, laid out like a text layer's — look, size and face on one row —
+                 * so the two read as the same kind of thing: words on the video, styled the
+                 * same way. Captions have no colour or bold of their own; their style sets both.
+                 */}
+                <div className="ed-layer ed-caption-card">
+                  <div className="ed-layer-tools">
+                    {/* Size as a text layer's is set: smaller and bigger, a tenth at a time. */}
+                    <span className="ed-size" role="group" aria-label="Caption size">
+                      <button
+                        type="button"
+                        onClick={() => s.setCaptionScale(Math.round((s.captionScale - 0.1) * 10) / 10)}
+                        disabled={s.captionScale <= 0.6}
+                        aria-label="Smaller captions"
+                      >
+                        A−
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => s.setCaptionScale(Math.round((s.captionScale + 0.1) * 10) / 10)}
+                        disabled={s.captionScale >= 1.8}
+                        aria-label="Bigger captions"
+                      >
+                        A+
+                      </button>
+                      <small className="ed-layer-size">{s.captionScale.toFixed(1)}×</small>
+                    </span>
+                    {/*
+                     * Font, weight, fill and outline — behind one button, as CapCut's Basic
+                     * panel has them, rather than six controls across the row.
+                     */}
+                    <FormatPicker
+                      label="Caption format"
+                      typefaces={fontData.data?.typefaces ?? []}
+                      /*
+                       * How the caption moves, with how it looks — both are the caption's own
+                       * look. Word by word is the short-form convention; still is what anything
+                       * read rather than skimmed wants, and the cheaper render.
+                       */
+                      effect={{
+                        value: s.captionKaraoke ? 'karaoke' : 'still',
+                        onChange: (id) => s.setCaptionKaraoke(id === 'karaoke'),
+                      }}
+                      looks={CAPTION_STYLES.map((c) => ({
+                        id: c.id,
+                        name: c.name,
+                        style: { ...styleOf(c.id, true), fontSize: '13px', lineHeight: 1 },
+                      }))}
+                      value={{
+                        style: s.captionStyle,
+                        typeface: s.captionTypeface,
+                        bold: s.captionBold,
+                        italic: s.captionItalic,
+                        color: s.captionColor,
+                        background: s.captionBackground,
+                        backgroundOpacity: s.captionBackgroundOpacity,
+                        shadow: s.captionShadow,
+                        shadowBlur: s.captionShadowBlur,
+                        stroke: s.captionStroke,
+                        strokeWidth: s.captionStrokeWidth,
+                      }}
+                      onChange={s.setCaptionFormat}
+                    />
+                    {/*
+                     * Which languages are burnt onto the video, in order.
+                     *
+                     * With the captions, not the voice: it decides what is *read*, never what is
+                     * heard — a dub or narration is spoken in the project's language whatever
+                     * this says. They come apart on a dub, where the audio is Burmese and the
+                     * creator may still want English on screen for viewers who have it muted.
+                     */}
+                    <SubtitlesPicker
+                      tracks={tracks}
+                      languages={(langs.data ?? []).filter((l) => l.can_render)}
+                      busy={s.settingTracks}
+                      problem={s.tracksProblem}
+                      onChange={s.setTracks}
+                      original={
+                        showSource && s.sourceLanguage
+                          ? {
+                              code: s.sourceLanguage,
+                              on: reference,
+                              onToggle: () => setReference((v) => !v),
+                            }
+                          : null
+                      }
+                    />
+                  </div>
+                </div>
+              </section>
                 {/*
                   * Find and replace sits between the text layers and the lines it changes — in
                   * the column where lines are edited, rather than up in the toolbar with the
                   * controls for how they look.
                   */}
-                <div className="ed-find" role="search">
-                <input
-                  type="text"
-                  placeholder="Find"
-                  value={find}
-                  onChange={(e) => {
-                    setFind(e.target.value)
-                    setReplaced(null)
-                  }}
-                  aria-label="Find"
-                />
-                <span className="ed-find-arrow">→</span>
-                <input
-                  type="text"
-                  placeholder="Replace with"
-                  value={swap}
-                  onChange={(e) => setSwap(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') void replaceAll()
-                  }}
-                  aria-label="Replace with"
-                />
-                <button
-                  type="button"
-                  className="ed-find-case"
-                  aria-pressed={matchCase}
-                  onClick={() => setMatchCase((v) => !v)}
-                  title="Match upper and lower case exactly"
-                >
-                  Aa
-                </button>
-                <small className="ed-find-count">
-                  {find
-                    ? hitCount
-                      ? `${hitCount} in ${hits.size} ${hits.size === 1 ? 'line' : 'lines'}`
-                      : 'No matches'
-                    : ''}
-                </small>
-                <button
-                  type="button"
-                  className="ed-find-go"
-                  disabled={!hitCount || replacing}
-                  onClick={() => void replaceAll()}
-                >
-                  Replace all
-                </button>
-                {replaced ? (
-                  <span className="ed-find-done">
-                    Replaced {replaced.count} in {replaced.lines}{' '}
-                    {replaced.lines === 1 ? 'line' : 'lines'}
-                    <button type="button" disabled={replacing} onClick={() => void undoReplace()}>
-                      Undo
-                    </button>
-                  </span>
-                ) : null}
-                {findError ? <small className="ed-find-error">{findError}</small> : null}
-              </div>
+                {finder.ui}
               <div className="ed-rows">
                 <div className="ed-head" aria-hidden="true">
                   <span>#</span>
@@ -1780,21 +2139,25 @@ export function Captions({ s }: { s: Studio }) {
                     inEnglish={inEnglish.has(cue.id)}
                     cps={cps}
                     burnt={burntIn(cue, tracks[0])}
-                    onFlip={() => flip(cue.id)}
+                    onFlip={() => rowActs.current.flip(cue.id)}
                     live={live?.id === cue.id}
                     // A cue may not run past the one after it: burnt-in captions cannot overlap,
                     // so the second would be drawn on top of the first.
                     ceiling={cues[i + 1]?.startMs ?? duration}
                     floor={cues[i - 1]?.endMs ?? 0}
-                    onSeek={() => seek(inside(cue.startMs, cue.endMs))}
-                    onPeek={seek}
+                    onSeek={() => rowActs.current.seek(inside(cue.startMs, cue.endMs))}
+                    onPeek={(ms) => rowActs.current.seek(ms)}
                     glossary={s.glossary}
-                    onText={(text) => s.setCaptionText(cue.sceneId, text)}
-                    onTime={(startMs, endMs) => retimeCue(cue.id, startMs, endMs - startMs)}
-                    onKeep={(term) => s.setGlossary([...s.glossary, term])}
-                    match={hits.has(cue.id)}
-                    onRemove={() => s.removeScene(cue.sceneId)}
-                    onInsert={() => insertAfter(i)}
+                    names={s.names}
+                    onText={(text) => rowActs.current.text(cue.sceneId, text)}
+                    onTime={(startMs, endMs) =>
+                      rowActs.current.retime(cue.id, startMs, endMs - startMs)
+                    }
+                    onKeep={(term) => rowActs.current.keep(term)}
+                    onName={(term, code, spelled) => rowActs.current.name(term, code, spelled)}
+                    match={finder.current === cue.sceneId ? 'current' : finder.matches.has(cue.sceneId)}
+                    onRemove={() => rowActs.current.remove(cue.sceneId)}
+                    onInsert={() => rowActs.current.insert(i)}
                   />
                 ))}
               </div>
@@ -1824,7 +2187,24 @@ function Insert({ onAdd }: { onAdd: () => void }) {
   )
 }
 
-function Row({
+/**
+ * A row redraws only when what it shows changes — its line, its neighbours' bounds, whether it
+ * is the line playing, a search hit. Its actions are not compared: they call through the
+ * editor's `rowActs` ref, so the ones it already holds are never stale.
+ */
+const Row = memo(RowView, (a, b) => {
+  for (const key of Object.keys(b) as (keyof typeof b)[]) {
+    if (typeof b[key] === 'function') continue
+    if (key === 'tracks') {
+      if (a.tracks.join('|') !== b.tracks.join('|')) return false
+      continue
+    }
+    if (a[key] !== b[key]) return false
+  }
+  return true
+})
+
+function RowView({
   cue,
   index,
   spoken,
@@ -1838,17 +2218,20 @@ function Row({
   ceiling,
   floor,
   glossary,
+  names,
   onSeek,
   onPeek,
   onText,
   onTime,
   onKeep,
+  onName,
   onRemove,
   onInsert,
   match = false,
 }: {
   /** Whether find-and-replace has a hit in this line. */
-  match?: boolean
+  /** Whether the search matches this line — and whether it is the match being looked at. */
+  match?: boolean | 'current'
   cue: Cue
   index: number
   /** What was said, when that differs from what is written. `null` when not a translation. */
@@ -1868,18 +2251,34 @@ function Row({
   ceiling: number
   floor: number
   glossary: string[]
+  /** Names with a saved spelling, so one already saved is not offered again. */
+  names: Name[]
   onSeek: () => void
   /** Put the preview at a moment, to show what a timing change did. */
   onPeek: (ms: number) => void
   onText: (text: string) => void
   onTime: (startMs: number, endMs: number) => void
   onKeep: (term: string) => void
+  /** Always translate `term` into `code` as `spelled` — in this video and every later one. */
+  onName: (term: string, code: string, spelled: string) => void
   /** Throw this line away. */
   onRemove: () => void
   /** Add a line in the gap after this one. */
   onInsert: () => void
 }) {
   const row = useRef<HTMLDivElement>(null)
+  const seekQueued = useRef(false)
+  const seekSoon = () => {
+    if (seekQueued.current) return
+    seekQueued.current = true
+    //: After the next paint, not merely after this task: the caret is drawn first.
+    requestAnimationFrame(() =>
+      window.setTimeout(() => {
+        seekQueued.current = false
+        onSeek()
+      }, 0),
+    )
+  }
   /*
    * Whatever is selected inside this row's primary line.
    *
@@ -1887,11 +2286,61 @@ function Row({
    * reading the line, they hit "Computer", and they think "not that one". Offering it right
    * there beats making them retype it into a panel.
    */
-  const [picked, setPicked] = useState('')
-  const catchSelection = (e: React.SyntheticEvent<HTMLTextAreaElement>) => {
+  const [picked, setPicked] = useState<{ text: string; code: string } | null>(null)
+  /** The language this line was written in; every other track is a translation of it. */
+  const original = spoken ?? tracks[0]
+  /*
+   * A translated name being saved: its spelling here, and the name as it is in the original.
+   *
+   * Selecting in a *translated* line means something different from selecting in the
+   * original. There the creator has spotted a name — usually right after correcting how it
+   * is spelled — and wants the next episode to spell it the same way. The translation alone
+   * is not enough to save: it is matched against the original's text. So the name in the
+   * original is looked up for them — they may not read the original at all — and can be
+   * corrected by typing or by selecting it in the original line.
+   */
+  const [naming, setNaming] = useState<{
+    code: string
+    spelled: string
+    term: string
+    finding: boolean
+  } | null>(null)
+  const startNaming = (code: string, spelled: string) => {
+    setNaming({ code, spelled, term: '', finding: true })
+    void findNameSource(cue.sceneId, lineIn(cue, code, spoken), spelled).then((term) =>
+      setNaming((n) =>
+        n && n.spelled === spelled && n.code === code
+          ? { ...n, term: n.term || term || '', finding: false }
+          : n,
+      ),
+    )
+  }
+  /*
+   * Only a name the original actually contains can be saved.
+   *
+   * Translation applies a name by finding it in the source line, so anything else would never
+   * match — and the way that happened was the translation itself typed back in, saving
+   * "ကျော်ကျော်" as the translation of "ကျော်ကျော်".
+   */
+  const nameUsable =
+    !!naming &&
+    !!naming.term.trim() &&
+    naming.term.trim() !== naming.spelled &&
+    cue.text.toLowerCase().includes(naming.term.trim().toLowerCase())
+  const catchSelection = (code: string) => (e: React.SyntheticEvent<HTMLTextAreaElement>) => {
     const el = e.currentTarget
     const term = el.value.slice(el.selectionStart, el.selectionEnd).trim()
-    setPicked(term.length > 1 && term.length < 60 ? term : '')
+    const usable = term.length > 1 && term.length < 60
+    if (naming && code === original) {
+      if (usable) setNaming({ ...naming, term })
+      return
+    }
+    setPicked(usable ? { text: term, code } : null)
+  }
+  const saveName = () => {
+    if (!naming || !nameUsable) return
+    onName(naming.term, naming.code, naming.spelled)
+    setNaming(null)
   }
   /*
    * The timing as the creator has just set it.
@@ -1938,15 +2387,18 @@ function Row({
         */}
       <div
         className="ed-cue"
+        data-scene={cue.sceneId}
         data-live={live}
         data-rushed={rushed}
-        data-match={match || undefined}
+        data-match={match === 'current' ? 'current' : match || undefined}
         ref={row}
+        //: After the click has put the caret down, and once for pointer and focus together: the
+        //: preview catching up is not worth the field taking a moment to accept a key.
         onPointerDownCapture={() => {
-          if (!live) onSeek()
+          if (!live) seekSoon()
         }}
         onFocusCapture={() => {
-          if (!live) onSeek()
+          if (!live) seekSoon()
         }}
       >
         <button className="ed-n" onClick={onSeek} title="Jump the video here">
@@ -1978,8 +2430,8 @@ function Row({
               // Only the primary is editable: the others are translations of it, and letting
               // them drift apart silently is how a bilingual track stops being bilingual.
               onText={t === 0 ? onText : undefined}
-              onSelect={t === 0 ? catchSelection : undefined}
-              onBlur={t === 0 ? () => setPicked('') : undefined}
+              onSelect={catchSelection(code)}
+              onBlur={() => setPicked(null)}
               label={`Line ${index + 1}${t > 0 ? ` in ${code}` : ''}`}
             />
           ))}
@@ -1990,7 +2442,17 @@ function Row({
            * textarea, and visibly not editable. Hidden when it would only repeat the caption.
            */}
           {reference ? (
-            <p className="ed-cue-ref" lang={inEnglish ? 'en' : (cue.spokenLanguage ?? undefined)}>
+            <p
+              className="ed-cue-ref"
+              lang={inEnglish ? 'en' : (cue.spokenLanguage ?? undefined)}
+              // The original line, when the primary is a translation: where the name being
+              // saved is selected from. Not while it is showing English instead.
+              onMouseUp={() => {
+                if (!naming || inEnglish) return
+                const term = window.getSelection()?.toString().trim() ?? ''
+                if (term.length > 1 && term.length < 60) setNaming({ ...naming, term })
+              }}
+            >
               {/*
                * The tag is the switch.
                *
@@ -2014,19 +2476,63 @@ function Row({
               {(inEnglish ? (cue.translations.en ?? '') : cue.text) || '…'}
             </p>
           ) : null}
-          {picked && !glossary.some((g) => g.toLowerCase() === picked.toLowerCase()) ? (
+          {picked &&
+          picked.code === original &&
+          !glossary.some((g) => g.toLowerCase() === picked.text.toLowerCase()) ? (
             <button
               className="ed-keep"
               // `onMouseDown`, not `onClick`: clicking blurs the textarea first, which clears
               // the selection and unmounts this button before the click ever lands.
               onMouseDown={(e) => {
                 e.preventDefault()
-                onKeep(picked)
-                setPicked('')
+                onKeep(picked.text)
+                setPicked(null)
               }}
             >
-              Keep &ldquo;{picked}&rdquo; untranslated
+              Keep &ldquo;{picked.text}&rdquo; untranslated
             </button>
+          ) : null}
+          {picked &&
+          picked.code !== original &&
+          !names.some((n) => n.as[picked.code] === picked.text) ? (
+            <button
+              className="ed-keep"
+              onMouseDown={(e) => {
+                e.preventDefault()
+                startNaming(picked.code, picked.text)
+                setPicked(null)
+              }}
+            >
+              Always translate it as &ldquo;{picked.text}&rdquo;
+            </button>
+          ) : null}
+          {naming ? (
+            <div className="ed-name">
+              <span>
+                &ldquo;{naming.spelled}&rdquo; <small>{naming.code.toUpperCase()}</small> is the
+                translation of
+              </span>
+              <input
+                autoFocus
+                value={naming.term}
+                placeholder={
+                  naming.finding ? 'Finding it in the original…' : 'Select it in the original line'
+                }
+                onChange={(e) => setNaming({ ...naming, term: e.target.value })}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') saveName()
+                  if (e.key === 'Escape') setNaming(null)
+                }}
+                aria-label="The name in the original line"
+              />
+              <button onClick={saveName} disabled={!nameUsable}>
+                Save for every episode
+              </button>
+              <button onClick={() => setNaming(null)}>Cancel</button>
+              {naming.term.trim() && !nameUsable ? (
+                <em>Not in the original line — select the name there.</em>
+              ) : null}
+            </div>
           ) : null}
       </div>
 
@@ -2108,7 +2614,33 @@ function Timeline({
 }) {
   const track = useRef<HTMLDivElement>(null)
   const scroller = useRef<HTMLDivElement>(null)
-  const [drag, setDrag] = useState<{ id: string; startMs: number; endMs: number } | null>(null)
+  /**
+   * The cue being dragged, and after release the times it was dropped at.
+   *
+   * Retiming is not optimistic — it waits on the plan refetch — so without holding the drop
+   * the block snaps back to its old place for a round trip and then jumps to the new one.
+   * Held until the cue's times change from `from` (the save landed), or a few seconds if
+   * the save never lands.
+   */
+  const [drag, setDrag] = useState<{
+    id: string
+    startMs: number
+    endMs: number
+    from: { startMs: number; endMs: number }
+    held: boolean
+  } | null>(null)
+  const dragged = drag ? cues.find((c) => c.id === drag.id) : undefined
+  const landed =
+    !!drag?.held &&
+    (!dragged || dragged.startMs !== drag.from.startMs || dragged.endMs !== drag.from.endMs)
+  useEffect(() => {
+    if (landed) setDrag(null)
+  }, [landed])
+  useEffect(() => {
+    if (!drag?.held) return
+    const t = window.setTimeout(() => setDrag(null), 5000)
+    return () => window.clearTimeout(t)
+  }, [drag])
   /**
    * How many screens wide the track is drawn.
    *
@@ -2131,6 +2663,12 @@ function Timeline({
   }, [])
 
   const pct = (ms: number) => (duration ? (ms / duration) * 100 : 0)
+  //: A block's place on the track — used by the render and by the drag, so both write the
+  //: exact same values.
+  const placeOf = (startMs: number, endMs: number) => ({
+    insetInlineStart: `${pct(startMs)}%`,
+    width: `${Math.max(0.5, pct(endMs - startMs))}%`,
+  })
 
   /**
    * Which cues get their number drawn.
@@ -2180,12 +2718,21 @@ function Timeline({
     if (!box || !duration) return
     e.stopPropagation()
     const el = e.currentTarget
+    const block = el.closest<HTMLElement>('.ed-block')
     el.setPointerCapture(e.pointerId)
 
     const from = e.clientX
     const span = cue.endMs - cue.startMs
+    const was = { startMs: cue.startMs, endMs: cue.endMs }
     let next = { id: cue.id, startMs: cue.startMs, endMs: cue.endMs }
+    let raf = 0
+    const place = (p: { startMs: number; endMs: number }) => {
+      if (block) Object.assign(block.style, placeOf(p.startMs, p.endMs))
+    }
+    setDrag({ ...next, from: was, held: false })
 
+    //: The block is moved directly, once a frame. Setting state on every pointer event
+    //: re-rendered every cue on the track, which on a long video is hundreds of them.
     el.onpointermove = (m) => {
       const by = ((m.clientX - from) / box.width) * duration
       if (edge === 'move') {
@@ -2205,15 +2752,32 @@ function Timeline({
           endMs: Math.max(Math.min(cue.endMs + by, ceiling), cue.startMs + 200),
         }
       }
-      setDrag(next)
+      if (raf) return
+      raf = requestAnimationFrame(() => {
+        raf = 0
+        place(next)
+      })
+    }
+    el.onpointercancel = () => {
+      el.onpointermove = null
+      el.onpointerup = el.onpointercancel = null
+      cancelAnimationFrame(raf)
+      place(was)
+      setDrag(null)
     }
     el.onpointerup = () => {
       el.onpointermove = null
-      el.onpointerup = null
-      setDrag(null)
+      el.onpointerup = el.onpointercancel = null
+      cancelAnimationFrame(raf)
       const moved =
         Math.round(next.startMs) !== cue.startMs || Math.round(next.endMs) !== cue.endMs
-      if (moved) onTime(cue.id, Math.round(next.startMs), Math.round(next.endMs))
+      const end = moved
+        ? { startMs: Math.round(next.startMs), endMs: Math.round(next.endMs) }
+        : was
+      //: The DOM was written behind React's back; put it where the next render says it is.
+      place(end)
+      setDrag(moved ? { id: cue.id, ...end, from: was, held: true } : null)
+      if (moved) onTime(cue.id, end.startMs, end.endMs)
       //: A press that did not move is a click: go to that line, the same as selecting its row.
       //: After a drag, go there too — the point of moving a caption is seeing where it now
       //: lands. Not when it is already the line on screen and nothing changed: the playhead
@@ -2342,11 +2906,8 @@ function Timeline({
                 key={cue.id}
                 className="ed-block"
                 data-live={live === cue.id}
-                data-dragging={drag?.id === cue.id}
-                style={{
-                  insetInlineStart: `${pct(shown.startMs)}%`,
-                  width: `${Math.max(0.5, pct(shown.endMs - shown.startMs))}%`,
-                }}
+                data-dragging={(drag?.id === cue.id && !drag.held) || undefined}
+                style={placeOf(shown.startMs, shown.endMs)}
                 title={cue.text}
                 onPointerDown={(e) => grab(e, cue, 'move', floor, ceiling)}
               >
@@ -2387,6 +2948,9 @@ function Timeline({
  */
 const ZOOMS = [1, 2, 4, 8] as const
 
+/** The outlined styles' own thickness, in em of the text's size — `captions.STROKE_WIDTH`. */
+const STROKE_WIDTH = 0.055
+
 /**
  * Pixels a cue number needs before the next one may be drawn.
  *
@@ -2406,8 +2970,22 @@ const LABEL_PX = 20
  * or by typing. Kept on the identity kit, so a channel's vocabulary is built once rather than
  * re-entered for every video.
  */
-function Glossary({ terms, onChange }: { terms: string[]; onChange: (terms: string[]) => void }) {
-const [open, setOpen] = useState(false)
+function Glossary({
+  terms,
+  onChange,
+  names,
+  onNames,
+}: {
+  terms: string[]
+  onChange: (terms: string[]) => void
+  /** Names with a fixed translation — saved from a line, listed and removed here. */
+  names: Name[]
+  onNames: (names: Name[]) => void
+}) {
+//: Opens like the ratio and style menus: over the page, closed by a click outside or Escape.
+const { open, setOpen, root } = usePopover()
+//: Hangs from the button's right edge, at the end of the row; opens rightward when it can't.
+const fit = useFit(open, 'right')
 const [draft, setDraft] = useState('')
 
 const add = (raw: string) => {
@@ -2421,18 +2999,24 @@ const add = (raw: string) => {
 }
 
   return (
-    <span className="ed-gloss">
+    <div className="ed-gloss" ref={root}>
       <button
         className="ed-gloss-open"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
         title="Words to leave untranslated"
       >
-        Keep as-is{terms.length ? ` · ${terms.length}` : ''}
+        Keep as-is{terms.length + names.length ? ` · ${terms.length + names.length}` : ''}
       </button>
 
       {open ? (
-        <div className="ed-gloss-panel" role="dialog" aria-label="Words to leave untranslated">
+        <div
+          ref={fit.menu}
+          data-side={fit.side}
+          className="ed-gloss-panel"
+          role="dialog"
+          aria-label="Words to leave untranslated"
+        >
           <p>
             Left exactly as written when this is translated. Useful for technical words a
             translation would ruin — <b>Computer</b>, <b>API</b>, a product name.
@@ -2453,6 +3037,40 @@ const add = (raw: string) => {
             {terms.length === 0 ? <em>Nothing yet.</em> : null}
           </div>
 
+          {/*
+           * Names, translated the same way in every episode.
+           *
+           * Added from a line rather than here — selecting the name in a translated line is
+           * where its spelling is known — so this only lists and removes them.
+           */}
+          <p>
+            Names translated the same way in every episode. Select a name in a translated line
+            to add one.
+          </p>
+          <div className="ed-gloss-terms ed-gloss-names">
+            {names.map((n) =>
+              Object.entries(n.as).map(([code, spelled]) => (
+                <span key={`${n.term}|${code}`}>
+                  {n.term} → {spelled} <small>{code.toUpperCase()}</small>
+                  <button
+                    onClick={() => {
+                      const { [code]: _, ...rest } = n.as
+                      onNames(
+                        Object.keys(rest).length
+                          ? names.map((x) => (x === n ? { ...n, as: rest } : x))
+                          : names.filter((x) => x !== n),
+                      )
+                    }}
+                    aria-label={`Stop fixing how ${n.term} is translated into ${code}`}
+                  >
+                    <IconClose size={13} />
+                  </button>
+                </span>
+              )),
+            )}
+            {names.length === 0 ? <em>None yet.</em> : null}
+          </div>
+
           <div className="ed-gloss-add">
             <input
               value={draft}
@@ -2470,7 +3088,7 @@ const add = (raw: string) => {
           </div>
         </div>
       ) : null}
-    </span>
+    </div>
   )
 }
 
@@ -2525,9 +3143,12 @@ function BlurArea({
   useEffect(() => {
     const el = area.current
     if (!el) return
-    const measure = () => setPx({ w: el.clientWidth, h: el.clientHeight })
-    measure()
-    const watch = new ResizeObserver(measure)
+    //: The observer's own size, not `clientWidth`: reading layout forces it, and on a long
+    //: project every forced layout is the whole editor's.
+    setPx({ w: el.clientWidth, h: el.clientHeight })
+    const watch = new ResizeObserver(([entry]) => {
+      if (entry) setPx({ w: entry.contentRect.width, h: entry.contentRect.height })
+    })
     watch.observe(el)
     return () => watch.disconnect()
   }, [])
@@ -2578,17 +3199,38 @@ function BlurBox({
   onChange: (patch: Partial<BlurIn>) => void
 }) {
   const [live, setLive] = useState<Pick<BlurIn, 'x' | 'y' | 'w' | 'h'> | null>(null)
+  const [moving, setMoving] = useState(false)
+  const self = useRef<HTMLDivElement>(null)
   const r = live ?? region
   const MIN = 0.02
+  //: A move is a transform until release; once `left`/`top` hold the new spot, drop it in
+  //: the same frame so the box does not move twice.
+  useLayoutEffect(() => {
+    if (!moving && self.current) self.current.style.transform = ''
+  }, [region.x, region.y, moving])
 
   const grab = (edge: Edge) => (e: React.PointerEvent<HTMLElement>) => {
     if (e.button !== 0 || !px.w || !px.h) return
     e.stopPropagation()
     onPick()
     const el = e.currentTarget
+    const box = self.current
     el.setPointerCapture(e.pointerId)
     const from = { cx: e.clientX, cy: e.clientY, x: region.x, y: region.y, w: region.w, h: region.h }
     let last = { x: from.x, y: from.y, w: from.w, h: from.h }
+    let raf = 0
+    if (edge === 'move') setMoving(true)
+    //: Written once a frame, not once per pointer event. A move is a transform — no layout,
+    //: no re-render. A resize has to change the size (scaling would scale the blur and the
+    //: corners with it), but an empty box is cheap to lay out.
+    const paint = () => {
+      raf = 0
+      if (edge === 'move' && box) {
+        box.style.transform = `translate(${(last.x - from.x) * px.w}px, ${(last.y - from.y) * px.h}px)`
+      } else {
+        setLive(last)
+      }
+    }
     el.onpointermove = (m) => {
       const dx = (m.clientX - from.cx) / px.w
       const dy = (m.clientY - from.cy) / px.h
@@ -2611,16 +3253,18 @@ function BlurBox({
         }
       }
       last = { x, y, w, h }
-      setLive(last)
+      if (!raf) raf = requestAnimationFrame(paint)
     }
     const done = () => {
       el.onpointermove = null
       el.onpointerup = null
       el.onpointercancel = null
-      setLive(null)
+      cancelAnimationFrame(raf)
       if (last.x !== from.x || last.y !== from.y || last.w !== from.w || last.h !== from.h) {
         onChange(last)
       }
+      setLive(null)
+      setMoving(false)
     }
     el.onpointerup = done
     el.onpointercancel = done
@@ -2636,6 +3280,7 @@ function BlurBox({
 
   return (
     <div
+      ref={self}
       className="ed-blur-box"
       data-chosen={chosen}
       style={{
@@ -2705,24 +3350,7 @@ function BlurPanel({
         >
           <div className="ed-layer-tools">
             <b className="ed-blur-n">Blur {i + 1}</b>
-            <span className="ed-seg" aria-label="Shape">
-              {(
-                [
-                  ['rect', 'Box'],
-                  ['rounded', 'Rounded'],
-                  ['ellipse', 'Oval'],
-                ] as const
-              ).map(([id, name]) => (
-                <button
-                  key={id}
-                  type="button"
-                  aria-pressed={(b.shape ?? 'rect') === id}
-                  onClick={() => onPatch(b.id, { shape: id })}
-                >
-                  {name}
-                </button>
-              ))}
-            </span>
+            <BlurShapePicker value={b.shape ?? 'rect'} onChange={(shape) => onPatch(b.id, { shape })} />
             <label title="How strong the blur is">
               <small>Strength</small>
               <input
@@ -2786,7 +3414,10 @@ function ClipStrip({
   onSeek,
   onChange,
   onAdd,
+  tools = null,
 }: {
+  /** More controls for the toolbar row — the video's volume, on a dub. */
+  tools?: React.ReactNode
   sequence: SequenceOut
   placed: Placed[]
   at: number
@@ -2799,6 +3430,8 @@ function ClipStrip({
   const track = useRef<HTMLDivElement>(null)
   const [chosen, setChosen] = useState<string | null>(null)
   const [draft, setDraft] = useState<ClipIn[] | null>(null)
+  //: A trim stays drawn as dropped until the saved list arrives; any new list replaces it.
+  useEffect(() => setDraft(null), [sequence.clips])
   const [history, setHistory] = useState<ClipIn[][]>([])
   const [problem, setProblem] = useState<string | null>(null)
   const clips: ClipIn[] = draft ?? sequence.clips
@@ -2829,6 +3462,9 @@ function ClipStrip({
     const i = start.findIndex((c) => c.id === id)
     const c0 = start[i]!
     let next = start
+    let raf = 0
+    //: Redrawn once a frame rather than once per pointer event. Not a transform like the
+    //: other drags: the strip is scaled to the total length, so a trim resizes every clip.
     el.onpointermove = (m) => {
       const by = (m.clientX - from) * msPerPx
       const c =
@@ -2839,13 +3475,19 @@ function ClipStrip({
               out_ms: Math.round(clamp(c0.out_ms + by, c0.in_ms + 100, lengthOf(c0.asset_id))),
             }
       next = start.map((x, k) => (k === i ? c : x))
-      setDraft(next)
+      if (raf) return
+      raf = requestAnimationFrame(() => {
+        raf = 0
+        setDraft(next)
+      })
     }
-    el.onpointerup = () => {
+    el.onpointerup = el.onpointercancel = () => {
       el.onpointermove = null
-      el.onpointerup = null
-      setDraft(null)
+      el.onpointerup = el.onpointercancel = null
+      cancelAnimationFrame(raf)
       const changed = next[i]!.in_ms !== c0.in_ms || next[i]!.out_ms !== c0.out_ms
+      //: Kept on screen until the saved list replaces it, so the clip does not snap back.
+      setDraft(changed ? next : null)
       if (!changed) return
       //: Show the new cut: the first frame kept, or the last.
       const p = placedOf(next)[i]!
@@ -2916,11 +3558,12 @@ function ClipStrip({
 
   return (
     <section className="ed-clips" aria-label="Clips">
+      {/*
+       * The editing buttons and Add video, centred over the track. Below, on the track's own
+       * row: "Clips" and how many where the play button is above it, and the clock where the
+       * timeline's clock is — so the row reads like the timeline it sits under.
+       */}
       <div className="ed-clips-bar">
-        <b>Clips</b>
-        <small>
-          {clips.length} · {clock(total)}
-        </small>
         <button type="button" onClick={split} disabled={!canSplit} title="Cut the clip in two at the playhead">
           Split at playhead
         </button>
@@ -2941,6 +3584,7 @@ function ClipStrip({
         <button type="button" onClick={undo} disabled={!history.length}>
           Undo
         </button>
+        {tools}
         <label className="ed-clips-add" data-busy={joining || undefined}>
           {joining ? 'Adding…' : '+ Add video'}
           <input
@@ -2956,7 +3600,9 @@ function ClipStrip({
           />
         </label>
       </div>
-      {problem ? <p className="ed-clips-problem">{problem}</p> : null}
+      <span className="ed-clips-name">
+        <b>Clips</b> <small>{clips.length}</small>
+      </span>
       <div className="ed-clips-track" ref={track}>
         {shown.map((c, i) => (
           <div
@@ -2983,15 +3629,756 @@ function ClipStrip({
         ))}
         <span className="ed-clips-head" style={{ left: `${(Math.min(at, total) / total) * 100}%` }} />
       </div>
+      {/* As the subtitle timeline's clock reads: where the playhead is, of how long. */}
+      <span className="ed-clock ed-clips-total">
+        {clock(Math.min(at, total))} <i>/</i> {clock(total)}
+      </span>
+      {problem ? <p className="ed-clips-problem">{problem}</p> : null}
     </section>
   )
 }
 
-/** Export sizes, for before the caption layout has arrived. Mirrors `ffmpeg.ASPECTS`. */
-const EXPORT: Record<string, [number, number]> = {
-  '9:16': [1080, 1920],
-  '1:1': [1080, 1080],
-  '16:9': [1920, 1080],
+/**
+ * The dub's voice, as a track under the clips.
+ *
+ * One block per line it speaks, where it speaks it on the edited video — the same clock as
+ * the clips above and the subtitles, so a line that runs long or a gap with nothing said is
+ * visible before it is heard. Amber once the subtitles have changed since it was generated:
+ * it still plays, saying the old words, until it is generated again. The switch mutes it to
+ * hear the original under the same picture.
+ */
+function VoiceBar({
+  cues,
+  total,
+  at,
+  stale,
+  on,
+  working,
+  onToggle,
+  onSeek,
+}: {
+  cues: Cue[]
+  total: number
+  at: number
+  stale: boolean
+  on: boolean
+  working: boolean
+  onToggle: () => void
+  onSeek: (ms: number) => void
+}) {
+  const span = Math.max(total, 1)
+  return (
+    <section className="ed-clips ed-voicebar" aria-label="Voice">
+      <span className="ed-clips-name">
+        <b>Voice</b> {stale ? <small data-stale>out of date</small> : null}
+      </span>
+      <div className="ed-clips-track ed-voice-track" data-off={!on || undefined}>
+        {cues.map((c) => (
+          <button
+            type="button"
+            key={c.id}
+            className="ed-voice-line"
+            data-stale={stale || undefined}
+            style={{
+              left: `${(c.startMs / span) * 100}%`,
+              width: `${((c.endMs - c.startMs) / span) * 100}%`,
+            }}
+            onClick={() => onSeek(c.startMs)}
+            title={c.text}
+          />
+        ))}
+        <span className="ed-clips-head" style={{ left: `${(Math.min(at, span) / span) * 100}%` }} />
+      </div>
+      <button
+        type="button"
+        className="ed-voice-switch"
+        aria-pressed={on}
+        onClick={onToggle}
+        title={on ? 'Mute the voice and hear the original' : 'Play the voice over the picture'}
+      >
+        {working ? 'Loading…' : on ? 'Voice on' : 'Original'}
+      </button>
+    </section>
+  )
+}
+
+/**
+ * How the captions move on screen — their effect. Each is shown as a tiny caption doing it:
+ * the spoken word lit among dimmed ones, or the whole line steady.
+ */
+const EFFECTS = [
+  { id: 'karaoke', name: 'Word by word', hint: 'Each word lights up as it is spoken' },
+  { id: 'still', name: 'Still', hint: 'The whole line stays still' },
+]
+
+const BLUR_SHAPES = [
+  { id: 'rect', name: 'Box' },
+  { id: 'rounded', name: 'Rounded' },
+  { id: 'ellipse', name: 'Oval' },
+] as const
+
+type BlurShape = (typeof BLUR_SHAPES)[number]['id']
+
+/**
+ * A blur region's shape, as one control the way a look or a ratio is chosen: the current
+ * shape drawn with its name, opening the list. Three buttons across the row said the same
+ * thing and took most of it.
+ */
+function BlurShapePicker({
+  value,
+  onChange,
+}: {
+  value: BlurShape
+  onChange: (shape: BlurShape) => void
+}) {
+  const { open, setOpen, root } = usePopover()
+  const fit = useFit(open)
+  const now = BLUR_SHAPES.find((x) => x.id === value) ?? BLUR_SHAPES[0]
+  return (
+    <div className="look" ref={root}>
+      <button
+        type="button"
+        className="look-now"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={`Shape: ${now.name}`}
+        onClick={() => setOpen((o) => !o)}
+      >
+        <em>
+          <i className="blur-shape" data-shape={now.id} />
+        </em>
+        <span>{now.name}</span>
+      </button>
+      {open ? (
+        <div ref={fit.menu} data-side={fit.side} className="look-menu" role="menu" aria-label="Shape">
+          {BLUR_SHAPES.map((x) => (
+            <button
+              key={x.id}
+              type="button"
+              role="menuitemradio"
+              aria-checked={x.id === value}
+              onClick={() => {
+                onChange(x.id)
+                setOpen(false)
+              }}
+            >
+              <em>
+                <i className="blur-shape" data-shape={x.id} />
+              </em>
+              <span>{x.name}</span>
+              {x.id === value ? <IconCheck size={15} /> : null}
+            </button>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+function EffectDemo({ id }: { id: string }) {
+  return (
+    <em className="effect-demo" data-effect={id} aria-hidden="true">
+      <i>Aa</i> <i>Bb</i>
+    </em>
+  )
+}
+
+/** A look for text on the video: its id, its name, and the CSS that draws it. */
+type Look = { id: string; name: string; style: Record<string, string | number> }
+
+/** `captions.PLATE_OPACITY` and `captions.SHADOW_BLUR`: what a colour alone starts from. */
+const PLATE_OPACITY = 0.8
+const SHADOW_BLUR = 0.25
+
+/** Everything a preset or ↺ puts back to the style's own. */
+const STYLE_DEFAULTS = {
+  color: null,
+  stroke: null,
+  strokeWidth: null,
+  background: null,
+  backgroundOpacity: null,
+  shadow: null,
+  shadowBlur: null,
+} as const
+
+/** `captions._plate_css`, as a React style. */
+function plateStyle(hex: string | null, opacity: number | null): Record<string, string> {
+  if (hex === NONE) return { background: 'none', border: '0' }
+  if (!hex || !/^#[0-9a-fA-F]{6}$/.test(hex)) return {}
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16))
+  return {
+    background: `rgba(${r},${g},${b},${(opacity ?? PLATE_OPACITY).toFixed(2)})`,
+    padding: '.22em .45em',
+    borderRadius: '.18em',
+  }
+}
+
+/** `captions._stroke_css`, as a React style. `scale` shrinks it for the small "Aa" swatch. */
+function strokeStyle(hex: string | null, width: number | null, scale = 1): Record<string, string> {
+  if (hex === NONE) return { WebkitTextStroke: '0' }
+  if (hex) {
+    return {
+      WebkitTextStroke: `${(width ?? STROKE_WIDTH) * scale}em ${hex}`,
+      paintOrder: 'stroke fill',
+    }
+  }
+  return width ? { WebkitTextStrokeWidth: `${width * scale}em` } : {}
+}
+
+/** `captions._shadow_css`, as a React style. */
+function shadowStyle(hex: string | null, blur: number | null): Record<string, string> {
+  if (hex === NONE) return { textShadow: 'none' }
+  if (!hex) return {}
+  return { textShadow: `0 .06em ${(blur ?? SHADOW_BLUR).toFixed(2)}em ${hex}` }
+}
+
+/**
+ * A slider that is sent a moment after the drag rests, as a colour is: a drag is dozens of
+ * values and only the last is meant — and for captions each one redraws the preview from the
+ * server's caption layout.
+ */
+function DraftRange({
+  label,
+  min,
+  max,
+  step,
+  value,
+  shown,
+  onCommit,
+}: {
+  label: string
+  min: number
+  max: number
+  step: number
+  value: number
+  shown: (v: number) => string
+  onCommit: (v: number) => void
+}) {
+  const [draft, setDraft] = useState(value)
+  useEffect(() => setDraft(value), [value])
+  const timer = useRef<number | undefined>(undefined)
+  useEffect(() => () => window.clearTimeout(timer.current), [])
+  return (
+    <>
+      <input
+        type="range"
+        min={min}
+        max={max}
+        step={step}
+        value={draft}
+        aria-label={label}
+        onChange={(e) => {
+          const v = Number(e.target.value)
+          setDraft(v)
+          window.clearTimeout(timer.current)
+          timer.current = window.setTimeout(() => onCommit(v), 150)
+        }}
+      />
+      <small>{shown(draft)}</small>
+    </>
+  )
+}
+
+/** How a caption or text layer's words are drawn over its style. Null: the style's own. */
+type Format = {
+  /** The preset: one of the caption or text layer looks. */
+  style: string
+  typeface: string
+  bold: boolean
+  italic: boolean
+  color: string | null
+  background: string | null
+  backgroundOpacity: number | null
+  shadow: string | null
+  shadowBlur: number | null
+  stroke: string | null
+  strokeWidth: number | null
+}
+
+/**
+ * The look, font, weight, fill and outline behind one button — CapCut's Presets and Basic
+ * panels in one.
+ *
+ * Presets first, because picking one is what most people do and all most people do. Picking
+ * one clears any fill or outline set over the last, so it looks the way its tile shows —
+ * otherwise a custom colour left from before silently repaints every preset tried after it.
+ *
+ * They were six controls across the row, three of them ↺ buttons, which is a lot of row for
+ * settings changed once per channel. The button shows the result instead: "Aa" in the style
+ * with the creator's fill and outline on it, and a dot when anything is not the style's own.
+ * Captions and text layers share it so the two are styled the same way, and the rows CapCut
+ * has after Stroke — background, shadow — have one place to go.
+ */
+function FormatPicker({
+  label,
+  value,
+  looks,
+  typefaces,
+  effect,
+  onChange,
+}: {
+  label: string
+  value: Format
+  /** Every preset, each drawn as it burns in. */
+  looks: Look[]
+  typefaces: TypefaceOut[]
+  /** How the words move — captions only; a text layer is drawn whole. */
+  effect?: { value: string; onChange: (id: string) => void }
+  onChange: (patch: Partial<Format>) => void
+}) {
+  const { open, setOpen, root } = usePopover()
+  const fit = useFit(open)
+
+  const preset = looks.find((x) => x.id === value.style) ?? looks[0]
+  const sample = preset?.style ?? {}
+  const own = Boolean(
+    value.color ||
+      value.stroke ||
+      value.strokeWidth ||
+      value.background ||
+      value.backgroundOpacity != null ||
+      value.shadow ||
+      value.shadowBlur != null,
+  )
+  //: The style's own fill, so the swatch opens on the colour the words actually are.
+  const fill = value.color ?? (typeof sample.color === 'string' ? sample.color : '#ffffff')
+  const look: Record<string, string | number> = {
+    ...sample,
+    ...(value.color ? { color: value.color } : {}),
+    ...(value.bold ? { fontWeight: '900' } : {}),
+    ...(value.italic ? { fontStyle: 'italic' } : {}),
+    ...strokeStyle(value.stroke, value.strokeWidth, 0.6),
+    ...plateStyle(value.background, value.backgroundOpacity),
+    ...shadowStyle(value.shadow, value.shadowBlur),
+  }
+
+  return (
+    <div className="look fmt" ref={root}>
+      <button
+        type="button"
+        className="look-now"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-label={label}
+        title={label}
+        onClick={() => setOpen((o) => !o)}
+      >
+        <em style={look}>Aa</em>
+        <span>{preset?.name ?? 'Format'}</span>
+        {own || value.bold || value.italic ? <i className="fmt-dot" aria-hidden /> : null}
+      </button>
+      {open ? (
+        <div
+          ref={fit.menu}
+          data-side={fit.side}
+          className="look-menu fmt-menu"
+          role="dialog"
+          aria-label={label}
+        >
+          <b className="fmt-title">Presets</b>
+          <div className="fmt-presets" role="radiogroup" aria-label="Presets">
+            {looks.map((x) => (
+              <button
+                key={x.id}
+                type="button"
+                role="radio"
+                aria-checked={x.id === value.style}
+                title={x.name}
+                onClick={() =>
+                  onChange({ style: x.id, ...STYLE_DEFAULTS })
+                }
+              >
+                <em style={x.style}>Aa</em>
+                <span>{x.name}</span>
+              </button>
+            ))}
+          </div>
+
+          {effect ? (
+            <>
+              <b className="fmt-title fmt-rule">Effect</b>
+              <div className="fmt-presets fmt-effects" role="radiogroup" aria-label="Effect">
+                {EFFECTS.map((x) => (
+                  <button
+                    key={x.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={x.id === effect.value}
+                    title={x.hint}
+                    onClick={() => effect.onChange(x.id)}
+                  >
+                    <EffectDemo id={x.id} />
+                    <span>{x.name}</span>
+                  </button>
+                ))}
+              </div>
+            </>
+          ) : null}
+
+          <b className="fmt-title fmt-rule">Basic</b>
+          <label className="fmt-row">
+            <span>Font</span>
+            <select
+              className="ed-layer-font"
+              value={value.typeface}
+              onChange={(e) => onChange({ typeface: e.target.value })}
+            >
+              {(typefaces.length ? typefaces : [{ id: 'sans', name: 'Sans' }]).map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="fmt-row">
+            <span>Format</span>
+            <button
+              type="button"
+              className="fmt-bold"
+              aria-pressed={value.bold}
+              title="Bold"
+              onClick={() => onChange({ bold: !value.bold })}
+            >
+              <b>B</b>
+            </button>
+            {/*
+             * Slanted by the browser where the face has no italic of its own — which is every
+             * Burmese and Thai face here. Drawn the same way in the export, which is Chromium.
+             */}
+            <button
+              type="button"
+              className="fmt-bold"
+              aria-pressed={value.italic}
+              title="Italic"
+              onClick={() => onChange({ italic: !value.italic })}
+            >
+              <i>I</i>
+            </button>
+          </div>
+
+          <div className="fmt-head">
+            <b>Style</b>
+            <button
+              type="button"
+              title="The style's own fill, outline, background and shadow"
+              aria-label="Reset to the style's own fill, outline, background and shadow"
+              disabled={!own}
+              onClick={() => onChange(STYLE_DEFAULTS)}
+            >
+              ↺
+            </button>
+          </div>
+          <div className="fmt-row">
+            <span>Fill</span>
+            <ColorPick label="Fill colour" align="left" value={fill} onChange={(color) => onChange({ color })} />
+          </div>
+          <div className="fmt-row">
+            <span>Stroke</span>
+            <ColorPick
+              label="Outline colour"
+              align="left"
+              none
+              value={value.stroke ?? '#ffffff'}
+              onChange={(stroke) => onChange({ stroke })}
+            />
+            <DraftRange
+              label="Outline thickness"
+              min={0.02}
+              max={0.2}
+              step={0.005}
+              value={value.strokeWidth ?? STROKE_WIDTH}
+              shown={(w) => w.toFixed(3)}
+              onCommit={(strokeWidth) =>
+                onChange({ strokeWidth, ...(value.stroke === NONE ? { stroke: '#ffffff' } : {}) })
+              }
+            />
+          </div>
+          {/* A plate behind the words, see-through by the slider. */}
+          <div className="fmt-row">
+            <span>Background</span>
+            <ColorPick
+              label="Background colour"
+              align="left"
+              none
+              value={value.background ?? '#000000'}
+              onChange={(background) => onChange({ background })}
+            />
+            <DraftRange
+              label="Background opacity"
+              min={0}
+              max={1}
+              step={0.05}
+              value={value.backgroundOpacity ?? PLATE_OPACITY}
+              shown={(a) => `${Math.round(a * 100)}%`}
+              onCommit={(backgroundOpacity) =>
+                onChange({
+                  backgroundOpacity,
+                  // Opacity alone has nothing to show; it starts the plate in black.
+                  ...(value.background && value.background !== NONE
+                    ? {}
+                    : { background: '#000000' }),
+                })
+              }
+            />
+          </div>
+          <div className="fmt-row">
+            <span>Shadow</span>
+            <ColorPick
+              label="Shadow colour"
+              align="left"
+              none
+              value={value.shadow ?? '#000000'}
+              onChange={(shadow) => onChange({ shadow })}
+            />
+            <DraftRange
+              label="Shadow blur"
+              min={0}
+              max={1}
+              step={0.05}
+              value={value.shadowBlur ?? SHADOW_BLUR}
+              shown={(b) => b.toFixed(2)}
+              onCommit={(shadowBlur) =>
+                onChange({
+                  shadowBlur,
+                  ...(value.shadow && value.shadow !== NONE ? {} : { shadow: '#000000' }),
+                })
+              }
+            />
+          </div>
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+/** Burnt-in languages, at most: past three the stack covers more picture than it explains. */
+const MAX_TRACKS = 3
+
+/** A language as a person reads it: its own name, and the English one where they differ. */
+function languageName(l: LanguageOut | undefined, code: string): string {
+  if (!l) return code.toUpperCase()
+  //: The name, and the English one only where it says something new — not "English · English".
+  return l.name === l.english ? l.name : `${l.name} · ${l.english}`
+}
+
+/**
+ * Every language burnt onto the video, in order, as one menu.
+ *
+ * The first is the main caption, drawn large; the others stack under it, smaller. ↑ and ↓
+ * change which is main. The main one cannot be removed, only moved — put another language
+ * first, and the old main is an ordinary track that can go. The server holds the same rule.
+ *
+ * Each change sends the whole list (`PUT /projects/{id}/tracks`): the remove-then-add this
+ * replaced raced, and switching languages twice left three on the video.
+ */
+function SubtitlesPicker({
+  tracks,
+  languages,
+  busy,
+  problem,
+  onChange,
+  original,
+}: {
+  tracks: string[]
+  languages: LanguageOut[]
+  busy: boolean
+  problem: string | null
+  onChange: (languages: string[]) => void
+  /**
+   * The language the video was spoken in, shown under each line for checking — on a
+   * translation only. Off by default would halve the lines that fit on screen; it earns its
+   * place when checking a translation you cannot read back. A whole-file switch: *which*
+   * language each line shows in is decided on the line itself (the tag in `Row`).
+   */
+  original: { code: string; on: boolean; onToggle: () => void } | null
+}) {
+  const { open, setOpen, root } = usePopover()
+  const fit = useFit(open)
+  const byCode = (code: string) => languages.find((l) => l.code === code)
+  const move = (i: number, by: -1 | 1) => {
+    const next = [...tracks]
+    const [it] = next.splice(i, 1)
+    next.splice(i + by, 0, it!)
+    onChange(next)
+  }
+  const addable = languages.filter((l) => !tracks.includes(l.code))
+
+  return (
+    <div className="look subs" ref={root}>
+      <button
+        type="button"
+        className="look-now"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        title="Subtitles on the video"
+        onClick={() => setOpen((o) => !o)}
+      >
+        <span>{busy ? 'Translating…' : tracks.map((c) => c.toUpperCase()).join(' + ')}</span>
+      </button>
+      {open ? (
+        <div
+          ref={fit.menu}
+          data-side={fit.side}
+          className="look-menu subs-menu"
+          role="dialog"
+          aria-label="Subtitles on the video"
+        >
+          <b className="fmt-title">Subtitles on the video</b>
+          <ol className="subs-list">
+            {tracks.map((code, i) => (
+              <li key={code} data-main={i === 0}>
+                <span className="subs-n">{i + 1}</span>
+                <span className="subs-name" lang={code}>
+                  {languageName(byCode(code), code)}
+                </span>
+                {i === 0 ? <small>main</small> : null}
+                <span className="subs-acts">
+                  <button
+                    type="button"
+                    disabled={busy || i === 0}
+                    aria-label={`Move ${code} up`}
+                    title={i === 1 ? 'Make this the main caption' : 'Move up'}
+                    onClick={() => move(i, -1)}
+                  >
+                    ↑
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy || i === tracks.length - 1}
+                    aria-label={`Move ${code} down`}
+                    title="Move down"
+                    onClick={() => move(i, 1)}
+                  >
+                    ↓
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy || i === 0}
+                    aria-label={`Remove ${code}`}
+                    title={
+                      i === 0
+                        ? "The main caption can't be removed — move another language first"
+                        : 'Remove'
+                    }
+                    onClick={() => onChange(tracks.filter((c) => c !== code))}
+                  >
+                    ×
+                  </button>
+                </span>
+              </li>
+            ))}
+          </ol>
+          <select
+            className="ed-layer-font subs-add"
+            aria-label="Add a language"
+            value=""
+            disabled={busy || tracks.length >= MAX_TRACKS || addable.length === 0}
+            onChange={(e) => {
+              if (e.target.value) onChange([...tracks, e.target.value])
+            }}
+          >
+            <option value="">
+              {tracks.length >= MAX_TRACKS ? `${MAX_TRACKS} languages at most` : '+ Add language'}
+            </option>
+            {addable.map((l) => (
+              <option key={l.code} value={l.code}>
+                {languageName(l, l.code)}
+              </option>
+            ))}
+          </select>
+          {busy ? <small className="subs-note">Translating the captions…</small> : null}
+          {problem ? <small className="subs-note subs-problem">{problem}</small> : null}
+          {original ? (
+            <div className="subs-original">
+              <span>
+                Show original
+                <small>
+                  {languageName(byCode(original.code), original.code)} under each line, for
+                  checking. Never burnt in.
+                </small>
+              </span>
+              <button
+                type="button"
+                role="switch"
+                className="subs-switch"
+                aria-checked={original.on}
+                aria-label="Show original under each line"
+                onClick={original.onToggle}
+              >
+                <i />
+              </button>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+/**
+ * The export shape, chosen the way CapCut chooses it: one small button showing the current
+ * ratio, opening a menu of every shape — the footage's own, then the wide ones, then the
+ * tall ones — each with where it is usually posted.
+ */
+function RatioPicker({ value, onChange }: { value: string; onChange: (id: string) => void }) {
+  const { open, setOpen, root } = usePopover()
+  const fit = useFit(open)
+  const now = shapeOf(value)
+  return (
+    <div className="ratio" ref={root}>
+      <button
+        type="button"
+        className="ratio-now"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        title={`${now.name} — ${now.where}`}
+        onClick={() => setOpen((o) => !o)}
+      >
+        <i className="ratio-icon" data-original={now.ratio === null || undefined} style={{ width: now.w, height: now.h }} />
+        <small>{now.ratio === null ? 'Original' : now.name}</small>
+      </button>
+      {open ? (
+        <div
+          ref={fit.menu}
+          data-side={fit.side}
+          className="ratio-menu"
+          role="menu"
+          aria-label="Aspect ratio"
+        >
+          {SHAPES.map((x, i) => (
+            <button
+              key={x.id}
+              type="button"
+              role="menuitemradio"
+              aria-checked={x.id === value}
+              data-break={(i > 0 && SHAPES[i - 1]!.group !== x.group) || undefined}
+              onClick={() => {
+                onChange(x.id)
+                setOpen(false)
+              }}
+            >
+              <i className="ratio-icon" data-original={x.ratio === null || undefined} style={{ width: x.w, height: x.h }} />
+              <span>
+                <b>{x.name}</b>
+                {x.ratio === null ? null : <small>{x.where}</small>}
+              </span>
+              {x.id === value ? <IconCheck size={16} /> : null}
+            </button>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+/**
+ * Export size in pixels, for before the caption layout has arrived. Mirrors
+ * `ffmpeg.size_for`: 1080 on the short side. "Original" waits for the layout, which knows
+ * the footage's size; until then it is drawn wide.
+ */
+function exportPx(id: string): [number, number] {
+  const r = shapeOf(id).ratio ?? 16 / 9
+  return r >= 1 ? [Math.round(1080 * r), 1080] : [1080, Math.round(1080 / r)]
 }
 
 /**
@@ -3015,9 +4402,11 @@ function ExportFrame({
   useEffect(() => {
     const frame = box.current?.parentElement
     if (!frame) return
-    const measure = () => setK(frame.clientWidth / width)
-    measure()
-    const watch = new ResizeObserver(measure)
+    //: The observer's own size, not `clientWidth` — see `BlurArea`.
+    setK(frame.clientWidth / width)
+    const watch = new ResizeObserver(([entry]) => {
+      if (entry) setK(entry.contentRect.width / width)
+    })
     watch.observe(frame)
     return () => watch.disconnect()
   }, [width])
@@ -3057,8 +4446,18 @@ function CaptionPage({
   onMove: (v: number) => void
   hint: boolean
 }) {
-  const [dragging, setDragging] = useState<number | null>(null)
-  const shown = dragging ?? bottom
+  const [dragging, setDragging] = useState(false)
+  //: Where it was dropped, shown until the saved value arrives — otherwise it jumps back to
+  //: the old height for the length of the save.
+  const [held, setHeld] = useState<number | null>(null)
+  useEffect(() => setHeld(null), [bottom])
+  const shown = held ?? bottom
+  const grab = useRef<HTMLDivElement>(null)
+  //: The drag's offset is a transform until release; once the padding has the new height,
+  //: drop it in the same frame so the caption does not move twice.
+  useLayoutEffect(() => {
+    if (!dragging && grab.current) grab.current.style.transform = ''
+  }, [shown, dragging])
   const line = cue ? layout.lines[cue.sceneId] : undefined
   const units = line && line.units.length ? line.units : cue ? [cue.text] : []
   //: The unit lit now: the last one whose start has passed, as a share of the line.
@@ -3071,18 +4470,30 @@ function CaptionPage({
     e.stopPropagation()
     e.currentTarget.setPointerCapture(e.pointerId)
     const rect = page.getBoundingClientRect()
-    const from = { y: e.clientY, b: bottom }
-    let last = bottom
+    const from = { y: e.clientY, b: shown }
+    let last = shown
+    let frame = 0
     const el = e.currentTarget
+    setDragging(true)
+    //: Moved with a transform, written once a frame: changing the padding re-lays out the
+    //: whole export-size page and its text on every pointer event, which is what stuttered.
     el.onpointermove = (m) => {
       last = clamp(from.b + (from.y - m.clientY) / rect.height, 0.02, 0.85)
-      setDragging(last)
+      if (frame) return
+      frame = requestAnimationFrame(() => {
+        frame = 0
+        el.style.transform = `translateY(${(from.b - last) * layout.height}px)`
+      })
     }
-    el.onpointerup = () => {
+    el.onpointerup = el.onpointercancel = () => {
       el.onpointermove = null
-      el.onpointerup = null
-      setDragging(null)
-      if (Math.abs(last - bottom) > 0.001) onMove(last)
+      el.onpointerup = el.onpointercancel = null
+      cancelAnimationFrame(frame)
+      if (Math.abs(last - from.b) > 0.001) {
+        setHeld(last)
+        onMove(last)
+      }
+      setDragging(false)
     }
   }
 
@@ -3094,8 +4505,9 @@ function CaptionPage({
         style={{ paddingBottom: `${Math.round(layout.height * shown)}px` }}
       >
         <div
+          ref={grab}
           className={`stack ed-cap-grab${lit < 0 ? ' still' : ''}`}
-          data-dragging={dragging !== null || undefined}
+          data-dragging={dragging || undefined}
           onPointerDown={start}
           role="slider"
           aria-label="Caption position"
@@ -3113,15 +4525,23 @@ function CaptionPage({
           {cue ? (
             <>
               <div className="cap">
+                {/*
+                  * Fragments, not wrappers: the space between two units has to be a plain text
+                  * node between their boxes, as the renderer writes it. Inside a
+                  * `display: contents` wrapper, against the box that follows, Chromium laid it
+                  * out at no width — so every space in a caption was there and invisible.
+                  */}
                 {units.map((u, j) => (
-                  <span key={j} style={{ display: 'contents' }}>
+                  <Fragment key={j}>
                     {line?.breaks[j]
                       ? Array.from({ length: line.breaks[j]! }, (_, n) => <br key={n} />)
                       : j
-                        ? layout.joiner
+                        ? //: As the renderer joins them: the script's own joiner, or the
+                          //: space the writer put between two phrases of a running script.
+                          layout.joiner || (line?.spaces?.includes(j) ? ' ' : '')
                         : ''}
                     <span className={j === lit ? 'w on' : 'w'}>{u}</span>
-                  </span>
+                  </Fragment>
                 ))}
               </div>
               {line?.also
@@ -3191,16 +4611,25 @@ function LayerBox({
   onPick: () => void
   onMove: (spot: { x: number; y: number }) => void
 }) {
-  const [dragging, setDragging] = useState<{ x: number; y: number } | null>(null)
-  const shown = dragging ?? spot
+  const [dragging, setDragging] = useState(false)
+  const self = useRef<HTMLDivElement>(null)
+  //: The drag is a transform until release; once `left`/`top` hold the new spot, drop it in
+  //: the same frame so the layer does not move twice.
+  useLayoutEffect(() => {
+    if (!dragging && self.current) self.current.style.transform = ''
+  }, [spot.x, spot.y, dragging])
 
   const start = (e: React.PointerEvent<HTMLDivElement>) => {
     const frame = e.currentTarget.parentElement
     if (!frame || e.button !== 0) return
     e.stopPropagation()
     onPick()
-    e.currentTarget.setPointerCapture(e.pointerId)
+    const el = e.currentTarget
+    el.setPointerCapture(e.pointerId)
     const box = frame.getBoundingClientRect()
+    //: The frame is laid out at export size and scaled down; the transform is in its pixels.
+    const w = frame.clientWidth
+    const h = frame.clientHeight
     //: Grabbed where the hand is, not snapped to the centre — the offset is kept.
     const dx = e.clientX - (box.left + spot.x * box.width)
     const dy = e.clientY - (box.top + spot.y * box.height)
@@ -3208,33 +4637,55 @@ function LayerBox({
       x: clamp((m.clientX - dx - box.left) / box.width, 0.02, 0.98),
       y: clamp((m.clientY - dy - box.top) / box.height, 0.02, 0.98),
     })
-    e.currentTarget.onpointermove = (m) => setDragging(at(m))
-  }
-  const end = (e: React.PointerEvent<HTMLDivElement>) => {
-    e.currentTarget.onpointermove = null
-    if (dragging) onMove(dragging)
-    setDragging(null)
+    let last: { x: number; y: number } | null = null
+    let raf = 0
+    setDragging(true)
+    //: Moved with a transform, written once a frame: `left`/`top` re-lay out and re-balance
+    //: the text on every pointer event, which is what stuttered.
+    el.onpointermove = (m) => {
+      last = at(m)
+      if (raf) return
+      raf = requestAnimationFrame(() => {
+        raf = 0
+        if (!last) return
+        const tx = (last.x - spot.x) * w
+        const ty = (last.y - spot.y) * h
+        el.style.transform = `translate(calc(-50% + ${tx}px), calc(-50% + ${ty}px))`
+      })
+    }
+    el.onpointerup = el.onpointercancel = () => {
+      el.onpointermove = null
+      el.onpointerup = el.onpointercancel = null
+      cancelAnimationFrame(raf)
+      if (last && (last.x !== spot.x || last.y !== spot.y)) onMove(last)
+      setDragging(false)
+    }
   }
 
   return (
     <div
+      ref={self}
       className="ed-layer-box"
       data-chosen={chosen}
-      data-dragging={dragging !== null}
+      data-dragging={dragging}
       style={{
         ...cssObject(css),
-        left: `${shown.x * 100}%`,
-        top: `${shown.y * 100}%`,
+        left: `${spot.x * 100}%`,
+        top: `${spot.y * 100}%`,
         //: `captions.LAYER_SIZE`, rounded as the renderer rounds it.
         fontSize: `${Math.round(short * 0.05 * (layer.size ?? 1))}px`,
         ...(family ? { fontFamily: family } : {}),
         ...(leading ? { lineHeight: String(leading) } : {}),
         ...(layer.color ? { color: layer.color } : {}),
         ...(layer.bold ? { fontWeight: '900' } : {}),
+        ...(layer.italic ? { fontStyle: 'italic' } : {}),
+        //: `captions._plate_css` and `_shadow_css`, so they preview as they render.
+        ...plateStyle(layer.background ?? null, layer.background_opacity ?? null),
+        ...shadowStyle(layer.shadow ?? null, layer.shadow_blur ?? null),
+        //: `captions._stroke_css`, so the outline previews as it renders.
+        ...strokeStyle(layer.stroke ?? null, layer.stroke_width ?? null),
       }}
       onPointerDown={start}
-      onPointerUp={end}
-      onPointerCancel={end}
     >
       {layer.text}
     </div>
@@ -3245,6 +4696,56 @@ function LayerBox({
  * The text layers, listed like the cues below them: add as many as you want, and give each
  * its own words, look, typeface, size, colour and time on screen.
  */
+/**
+ * A text layer's words, typed into a box that keeps its own draft.
+ *
+ * The box was the editor's state: every key rewrote the layer list and redrew the whole
+ * editor before the letter could appear. Now the letter appears at once, and the words reach
+ * the preview — and the save — when the typing pauses for a moment, or the box is left.
+ */
+function LayerText({ text, onText }: { text: string; onText: (text: string) => void }) {
+  const [draft, setDraft] = useState(text)
+  const focused = useRef(false)
+  const pending = useRef<string | null>(null)
+  const timer = useRef<number | undefined>(undefined)
+  const send = useRef(onText)
+  send.current = onText
+  const flush = () => {
+    window.clearTimeout(timer.current)
+    if (pending.current !== null) {
+      send.current(pending.current)
+      pending.current = null
+    }
+  }
+  useEffect(() => () => flush(), [])
+  //: Someone else's change — an undo, a reload — lands while the box is not being typed in.
+  useEffect(() => {
+    if (!focused.current) setDraft(text)
+  }, [text])
+  return (
+    <textarea
+      rows={1}
+      value={draft}
+      maxLength={300}
+      placeholder="Text"
+      onFocus={() => {
+        focused.current = true
+      }}
+      onChange={(e) => {
+        setDraft(e.target.value)
+        pending.current = e.target.value
+        window.clearTimeout(timer.current)
+        //: Short — the words on the preview should keep up with the hands, near enough.
+        timer.current = window.setTimeout(flush, 150)
+      }}
+      onBlur={() => {
+        flush()
+        focused.current = false
+      }}
+    />
+  )
+}
+
 function TextLayers({
   layers,
   styles,
@@ -3268,6 +4769,19 @@ function TextLayers({
   onPatch: (id: string, patch: Partial<TextLayerIn>) => void
   onRemove: (id: string) => void
 }) {
+  //: After the next paint, once for pointer and focus together — see the card below.
+  const choosing = useRef(false)
+  const chooseSoon = (id: string) => {
+    if (choosing.current) return
+    choosing.current = true
+    requestAnimationFrame(() =>
+      window.setTimeout(() => {
+        choosing.current = false
+        onChoose(id)
+      }, 0),
+    )
+  }
+
   return (
     <section className="ed-layers" aria-label="Text on the video">
       <header>
@@ -3282,34 +4796,20 @@ function TextLayers({
           key={l.id}
           className="ed-layer"
           data-chosen={chosen === l.id}
-          onFocusCapture={() => onChoose(l.id)}
-          onPointerDown={() => onChoose(l.id)}
+          //: Chosen once the caret is down, not before it: choosing can move the preview,
+          //: which redraws the editor, and the box waited for that to accept a key.
+          onFocusCapture={() => chooseSoon(l.id)}
+          onPointerDown={() => chooseSoon(l.id)}
         >
-          <textarea
-            rows={1}
-            value={l.text ?? ''}
-            maxLength={300}
-            placeholder="Text"
-            onChange={(e) => onPatch(l.id, { text: e.target.value })}
+          <LayerText
+            text={l.text ?? ''}
+            onText={(text) => onPatch(l.id, { text })}
           />
-          {/*
-           * The look, chosen the way a caption's is: each chip drawn in the style it selects —
-           * with the renderer's own CSS for it, so the chip is the look that burns in.
-           */}
-          <span className="ed-styles ed-layer-styles" role="group" aria-label="Style">
-            {styles.map((x) => (
-              <button
-                key={x.id}
-                type="button"
-                aria-pressed={(l.style ?? 'title') === x.id}
-                onClick={() => onPatch(l.id, { style: x.id as TextLayerIn['style'] })}
-                title={x.name}
-              >
-                <em style={{ ...cssObject(x.css), fontSize: '13px', lineHeight: 1 }}>Aa</em>
-              </button>
-            ))}
-          </span>
           <div className="ed-layer-tools">
+            {/*
+             * The look, chosen the way a caption's is: drawn in the style it selects — with
+             * the renderer's own CSS for it, so what is shown is the look that burns in.
+             */}
             {/* Size as the caption's is set: smaller and bigger, a tenth at a time. */}
             <span className="ed-size" role="group" aria-label="Text size">
               <button
@@ -3320,7 +4820,7 @@ function TextLayers({
                 disabled={(l.size ?? 1) <= 0.4}
                 aria-label="Smaller text"
               >
-                A
+                A−
               </button>
               <button
                 type="button"
@@ -3330,45 +4830,49 @@ function TextLayers({
                 disabled={(l.size ?? 1) >= 3}
                 aria-label="Bigger text"
               >
-                A
+                A+
               </button>
               <small className="ed-layer-size">{(l.size ?? 1).toFixed(1)}×</small>
             </span>
-            <select
-              className="ed-layer-font"
-              aria-label="Font"
-              value={l.typeface ?? 'sans'}
-              onChange={(e) => onPatch(l.id, { typeface: e.target.value })}
-            >
-              {(typefaces.length ? typefaces : [{ id: 'sans', name: 'Sans' }]).map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
-            </select>
-            <input
-              type="color"
-              aria-label="Colour"
-              value={l.color ?? '#ffc36b'}
-              onChange={(e) => onPatch(l.id, { color: e.target.value })}
+            <FormatPicker
+              label="Text format"
+              typefaces={typefaces}
+              looks={styles.map((x) => ({
+                id: x.id,
+                name: x.name,
+                style: { ...cssObject(x.css), fontSize: '13px', lineHeight: 1 },
+              }))}
+              value={{
+                style: l.style ?? 'title',
+                typeface: l.typeface ?? 'sans',
+                bold: Boolean(l.bold),
+                italic: Boolean(l.italic),
+                color: l.color ?? null,
+                background: l.background ?? null,
+                backgroundOpacity: l.background_opacity ?? null,
+                shadow: l.shadow ?? null,
+                shadowBlur: l.shadow_blur ?? null,
+                stroke: l.stroke ?? null,
+                strokeWidth: l.stroke_width ?? null,
+              }}
+              onChange={(p) =>
+                onPatch(l.id, {
+                  ...(p.style !== undefined ? { style: p.style as TextLayerIn['style'] } : {}),
+                  ...(p.typeface !== undefined ? { typeface: p.typeface } : {}),
+                  ...(p.bold !== undefined ? { bold: p.bold } : {}),
+                  ...(p.italic !== undefined ? { italic: p.italic } : {}),
+                  ...(p.background !== undefined ? { background: p.background } : {}),
+                  ...(p.backgroundOpacity !== undefined
+                    ? { background_opacity: p.backgroundOpacity }
+                    : {}),
+                  ...(p.shadow !== undefined ? { shadow: p.shadow } : {}),
+                  ...(p.shadowBlur !== undefined ? { shadow_blur: p.shadowBlur } : {}),
+                  ...(p.color !== undefined ? { color: p.color } : {}),
+                  ...(p.stroke !== undefined ? { stroke: p.stroke } : {}),
+                  ...(p.strokeWidth !== undefined ? { stroke_width: p.strokeWidth } : {}),
+                })
+              }
             />
-            {l.color ? (
-              <button
-                type="button"
-                title="The style's own colour"
-                onClick={() => onPatch(l.id, { color: null })}
-              >
-                ↺
-              </button>
-            ) : null}
-            <button
-              type="button"
-              aria-pressed={Boolean(l.bold)}
-              title="Bold"
-              onClick={() => onPatch(l.id, { bold: !l.bold })}
-            >
-              <b>B</b>
-            </button>
             <button
               type="button"
               className="ed-layer-del"
@@ -3697,6 +5201,474 @@ type DubTrack = {
  * produces a click each time, so a tenth of a second of drift is left alone and anything
  * larger is snapped.
  */
+/**
+ * The original's loudness, from silent to twice as loud — the export's `volume` on the same
+ * sound. A media element tops out at 100%, so above it the sound goes through a gain node.
+ *
+ * Built only once the level leaves 100%: a project that never touches the slider plays
+ * through the element exactly as before, with no audio graph in between.
+ *
+ * One graph per element, ever, kept outside React. An element can be connected to a source
+ * node exactly once, and React runs effects twice in development — set up, clean up, set up
+ * again — so a graph made in the effect and closed in its cleanup was made a second time on
+ * the same element, which throws. Uncaught, that blanked the whole app for anyone whose
+ * project had a saved volume. Now the graph is found again rather than made again, is
+ * suspended rather than closed when the editor goes, and a failure leaves the element's own
+ * volume in charge instead of taking the screen down.
+ */
+type Level = { ctx: AudioContext; gain: GainNode; level: number; duck: number }
+const LEVELS = new WeakMap<HTMLMediaElement, Level>()
+
+/** The gain is the creator's level times the ducking around the dub's lines. */
+function applyLevel(g: Level) {
+  g.gain.gain.value = g.level * g.duck
+}
+
+/**
+ * Duck the original under the dub: through the gain when there is a graph — an element's
+ * `volume` is not reliably applied once its sound is routed into one — else the element.
+ */
+function duckOriginal(el: HTMLMediaElement, duck: number) {
+  const g = LEVELS.get(el)
+  if (g) {
+    g.duck = duck
+    applyLevel(g)
+    el.volume = 1
+    el.muted = false
+  } else {
+    el.muted = duck === 0
+    el.volume = duck
+  }
+}
+
+function levelGraph(el: HTMLMediaElement): Level | null {
+  const had = LEVELS.get(el)
+  if (had) return had
+  try {
+    const ctx = new AudioContext()
+    const gain = ctx.createGain()
+    ctx.createMediaElementSource(el).connect(gain).connect(ctx.destination)
+    //: A context starts suspended until the page has been interacted with; playing is.
+    el.addEventListener('play', () => void ctx.resume())
+    const made = { ctx, gain, level: 1, duck: 1 }
+    LEVELS.set(el, made)
+    return made
+  } catch {
+    return null
+  }
+}
+
+function useOriginalLevel(video: React.RefObject<HTMLVideoElement | null>, level: number) {
+  useEffect(() => {
+    const el = video.current
+    if (!el || (!LEVELS.has(el) && level === 1)) return
+    const graph = levelGraph(el)
+    if (!graph) {
+      //: No Web Audio: as close as the element itself can get.
+      el.volume = Math.min(1, level)
+      return
+    }
+    graph.level = level
+    applyLevel(graph)
+    void graph.ctx.resume()
+  }, [video, level])
+  //: Suspended, not closed, when the editor goes: the element may come back (React remounts
+  //: in development), and its one source node with it.
+  useEffect(() => {
+    const el = video.current
+    return () => {
+      if (el) void LEVELS.get(el)?.ctx.suspend()
+    }
+  }, [video])
+}
+
+/**
+ * The video's own volume, in the clips' toolbar, 0–200%. Saved once the hand stops rather than on every
+ * step of a drag; the save is optimistic, so the preview follows a moment after the slider.
+ */
+function OriginalLevel({
+  value,
+  disabled,
+  onChange,
+}: {
+  value: number
+  disabled: boolean
+  onChange: (v: number) => void
+}) {
+  const [draft, setDraft] = useState(value)
+  useEffect(() => setDraft(value), [value])
+  //: Held, not a dependency: the screen re-renders many times a second while playing, each
+  //: time with a new function, and restarting the wait on each one meant it never ended.
+  const save = useRef(onChange)
+  save.current = onChange
+  useEffect(() => {
+    if (draft === value) return
+    const t = setTimeout(() => save.current(draft), 300)
+    return () => clearTimeout(t)
+  }, [draft, value])
+  return (
+    <label
+      className="ed-clips-volume"
+      data-off={disabled || undefined}
+      title={disabled ? 'The original is muted throughout — see Original audio' : 'The video’s own sound'}
+    >
+      <span>Volume</span>
+      <input
+        type="range"
+        min={0}
+        max={2}
+        step={0.05}
+        value={draft}
+        disabled={disabled}
+        onChange={(e) => setDraft(Number(e.target.value))}
+        aria-label="Video volume"
+        aria-valuetext={`${Math.round(draft * 100)}%`}
+      />
+      <b>{disabled ? 'Muted' : `${Math.round(draft * 100)}%`}</b>
+    </label>
+  )
+}
+
+/** The picture's place in the frame, as the framing puts it — or nothing, to cover it. */
+function placedIn(box: { w: number; h: number; left: number; top: number } | null) {
+  return box
+    ? {
+        width: `${box.w * 100}%`,
+        height: `${box.h * 100}%`,
+        left: `${box.left * 100}%`,
+        top: `${box.top * 100}%`,
+      }
+    : undefined
+}
+
+/** `ffmpeg.MUSIC_UNDER_VOICE` and `MUSIC_FADE_OUT_MS`: kept in step, so preview is export. */
+const MUSIC_UNDER_VOICE = 0.35
+const MUSIC_FADE_OUT_MS = 2000
+
+/**
+ * Background music in the preview, as the export mixes it (`ffmpeg.music_bed`).
+ *
+ * Follows the *edit's* clock, not the video element's: the element plays one upload at a
+ * time and jumps between them at clip boundaries, while the music runs straight through the
+ * finished video. Chased every frame rather than started once — the two drift, and a jump to
+ * the next clip would otherwise leave the music where the last one ended. Dips to
+ * `MUSIC_UNDER_VOICE` of its level while the voice speaks, with the export's 100ms ramps, and
+ * fades over the last two seconds; played once rather than looped, it falls silent at its end.
+ */
+function useMusicTrack(
+  player: React.RefObject<HTMLAudioElement | null>,
+  {
+    music,
+    clock,
+    total,
+    windows,
+  }: {
+    music: DubMusic | null
+    /** Where the finished video is, and whether it is playing — see `musicClock`. */
+    clock: React.RefObject<{ now: () => number; playing: () => boolean }>
+    total: number
+    windows: [number, number][]
+  },
+) {
+  const settings = useRef({ music, total, windows })
+  settings.current = { music, total, windows }
+  const src = music ? assetUrl(music.asset_id) : null
+
+  useEffect(() => {
+    const audio = player.current
+    if (!audio) return
+    if (!src) {
+      audio.pause()
+      audio.removeAttribute('src')
+      return
+    }
+    audio.src = src
+    let frame = 0
+    const tick = () => {
+      frame = requestAnimationFrame(tick)
+      const { music: m, total: end, windows: spoken } = settings.current
+      if (!m) return
+      const at = clock.current.now()
+      const length = (m.duration_ms || audio.duration * 1000 || 0) / 1000
+      const loop = m.loop !== false
+      const past = !loop && length > 0 && at / 1000 >= length
+      if (!clock.current.playing() || past || at >= end) {
+        if (!audio.paused) audio.pause()
+        return
+      }
+      const target = loop && length > 0 ? (at / 1000) % length : at / 1000
+      if (Math.abs(audio.currentTime - target) > 0.25) audio.currentTime = target
+      if (audio.paused) void audio.play().catch(() => {})
+      let gain = m.volume ?? 0.3
+      if (m.duck !== false && spoken.length) {
+        const clear = spoken.reduce(
+          (g, [a, b]) => g * Math.min(1, Math.max(0, (a - at) / DUB_FADE_MS, (at - b) / DUB_FADE_MS)),
+          1,
+        )
+        gain *= MUSIC_UNDER_VOICE + (1 - MUSIC_UNDER_VOICE) * clear
+      }
+      if (m.fade_out !== false && end > 2 * MUSIC_FADE_OUT_MS) {
+        gain *= Math.min(1, Math.max(0, (end - at) / MUSIC_FADE_OUT_MS))
+      }
+      audio.volume = Math.min(1, Math.max(0, gain))
+    }
+    frame = requestAnimationFrame(tick)
+    return () => {
+      cancelAnimationFrame(frame)
+      audio.pause()
+    }
+  }, [player, src, clock])
+}
+
+/**
+ * The background music as a track under the voice: its coverage of the video — each pass
+ * when it loops, once when it does not — and taking it away. Added from the Voice panel.
+ */
+function MusicBar({
+  music,
+  total,
+  at,
+  onRemove,
+  onSeek,
+}: {
+  music: DubMusic
+  total: number
+  at: number
+  onRemove: () => void
+  onSeek: (ms: number) => void
+}) {
+  const span = Math.max(total, 1)
+  const length = music.duration_ms || span
+  const passes =
+    music.loop !== false
+      ? Array.from({ length: Math.ceil(span / Math.max(length, 1)) }, (_, i) => i * length)
+      : [0]
+  return (
+    <section className="ed-clips ed-voicebar ed-musicbar" aria-label="Music">
+      <span className="ed-clips-name">
+        <b>Music</b>
+      </span>
+      <div className="ed-clips-track ed-voice-track">
+        {passes.map((from) => (
+          <button
+            type="button"
+            key={from}
+            className="ed-music-pass"
+            style={{
+              left: `${(from / span) * 100}%`,
+              width: `${(Math.min(length, span - from) / span) * 100}%`,
+            }}
+            onClick={() => onSeek(from)}
+            title={music.name || 'Music'}
+          >
+            <span>{music.name}</span>
+          </button>
+        ))}
+        <span className="ed-clips-head" style={{ left: `${(Math.min(at, span) / span) * 100}%` }} />
+      </div>
+      <button type="button" className="ed-voice-switch" onClick={onRemove} title="Take the music off">
+        Remove
+      </button>
+    </section>
+  )
+}
+
+/**
+ * Background music under the dub, as its own panel beside Voice and Text: add a track, then
+ * how loud it is and how it behaves. The file goes up like any other; once there it also gets
+ * a row on the timeline under the voice.
+ */
+function MusicPanel({
+  music,
+  adding,
+  onAdd,
+  onChange,
+}: {
+  music: DubMusic | null
+  adding: boolean
+  onAdd: (file: File) => void
+  onChange: (music: DubMusic | null) => void
+}) {
+  return (
+    <section className="ed-layers ed-music" aria-label="Music">
+      <header>
+        <b>Music</b>
+        <small>{music ? music.name || 'Background music' : 'Plays under the voice'}</small>
+        {music ? (
+          <button type="button" onClick={() => onChange(null)}>
+            Remove
+          </button>
+        ) : (
+          <label className="ed-music-pick" data-busy={adding || undefined}>
+            {adding ? 'Adding…' : '+ Add music'}
+            <input
+              type="file"
+              accept="audio/*"
+              hidden
+              disabled={adding}
+              onChange={(e) => {
+                const file = e.target.files?.[0]
+                if (file) onAdd(file)
+                e.target.value = ''
+              }}
+            />
+          </label>
+        )}
+      </header>
+      {music ? (
+        <div className="ed-dubmix-row">
+          <SliderField
+            label="Volume"
+            name="Music volume"
+            unit="%"
+            value={Math.round((music.volume ?? 0.3) * 100)}
+            min={0}
+            max={100}
+            barMin={0}
+            barMax={100}
+            step={5}
+            ticks={[0, 25, 50, 75, 100]}
+            onChange={(pct) => onChange({ ...music, volume: pct / 100 })}
+          />
+          <div className="ed-dubmix-voice ed-music-checks">
+            {(
+              [
+                ['duck', 'Lower while the voice speaks'],
+                ['loop', 'Loop to the end of the video'],
+                ['fade_out', 'Fade out at the end'],
+              ] as const
+            ).map(([key, text]) => (
+              <label key={key} className="ed-dubmix-fade">
+                <input
+                  type="checkbox"
+                  checked={music[key] !== false}
+                  onChange={(e) => onChange({ ...music, [key]: e.target.checked })}
+                />
+                {text}
+              </label>
+            ))}
+          </div>
+        </div>
+      ) : null}
+    </section>
+  )
+}
+
+/**
+ * A slider to drag and a box to type an exact value — the voice's pace and its volume. The
+ * bar covers `barMin`–`barMax`; the box takes anything in `min`–`max`, the server's own
+ * range, and past the bar's end the knob waits there. Saved once the hand stops, as the video
+ * volume is; the voice then re-places itself, speaking nothing again.
+ */
+function SliderField({
+  label,
+  name,
+  unit,
+  value,
+  min,
+  max,
+  barMin,
+  barMax,
+  step,
+  ticks,
+  onChange,
+}: {
+  label: string
+  name: string
+  unit: string
+  value: number
+  min: number
+  max: number
+  barMin: number
+  barMax: number
+  step: number
+  ticks: number[]
+  onChange: (v: number) => void
+}) {
+  const [draft, setDraft] = useState(value)
+  const [typed, setTyped] = useState(String(value))
+  useEffect(() => {
+    setDraft(value)
+    setTyped(String(value))
+  }, [value])
+  //: Held, not a dependency — the screen re-renders many times a second while playing.
+  const save = useRef(onChange)
+  save.current = onChange
+  useEffect(() => {
+    if (draft === value) return
+    const t = setTimeout(() => save.current(draft), 400)
+    return () => clearTimeout(t)
+  }, [draft, value])
+
+  const settle = (v: number) => {
+    const clean = Math.round(Math.min(max, Math.max(min, v)) * 100) / 100
+    setDraft(clean)
+    setTyped(String(clean))
+  }
+  const ticksId = `ed-ticks-${name.replace(/\W+/g, '-').toLowerCase()}`
+  return (
+    <div className="ed-speed">
+      <span>{label}</span>
+      <div className="ed-speed-row">
+        <input
+          type="range"
+          min={barMin}
+          max={barMax}
+          step={step}
+          list={ticksId}
+          value={Math.min(barMax, Math.max(barMin, draft))}
+          aria-label={name}
+          aria-valuetext={`${draft}${unit}`}
+          onChange={(e) => settle(Number(e.target.value))}
+        />
+        <datalist id={ticksId}>
+          {ticks.map((t) => (
+            <option key={t} value={t} />
+          ))}
+        </datalist>
+        <label className="ed-speed-box">
+          <input
+            type="number"
+            min={min}
+            max={max}
+            step={step}
+            value={typed}
+            aria-label={`${name}, exactly`}
+            onChange={(e) => setTyped(e.target.value)}
+            onBlur={() => settle(typed.trim() === '' ? value : Number(typed))}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') settle(typed.trim() === '' ? value : Number(typed))
+            }}
+          />
+          <i>{unit}</i>
+        </label>
+      </div>
+    </div>
+  )
+}
+
+/** The voice's pace, 0.5×–10× on the bar, 0.1×–10× typed — the server's own range. */
+function VoiceSpeed({ value, onChange }: { value: number; onChange: (v: number) => void }) {
+  return (
+    <SliderField
+      label="Speed"
+      name="Voice speed"
+      unit="x"
+      value={value}
+      min={0.1}
+      max={10}
+      barMin={0.5}
+      barMax={10}
+      step={0.05}
+      ticks={[0.5, 1, 2, 4, 6, 8, 10]}
+      onChange={onChange}
+    />
+  )
+}
+
+/** `ffmpeg.DUB_FADE_MS`: how long the original takes to fall away around a dubbed line. */
+const DUB_FADE_MS = 100
+
 function useDubTrack(
   video: React.RefObject<HTMLVideoElement | null>,
   speech: React.RefObject<HTMLAudioElement | null>,
@@ -3705,12 +5677,28 @@ function useDubTrack(
     projectId,
     voice,
     upload = null,
+    recorded = null,
+    spoken = null,
+    fadeMs = DUB_FADE_MS,
   }: {
     on: boolean
     projectId: string | null
     voice: string | null
     /** Which upload is playing — each has its own track, in its own time. */
     upload?: string | null
+    /**
+     * A voice already generated for this upload, played as it is. A dub's voice is made when
+     * the creator asks and kept on the lines; only Narrate still builds one to audition.
+     */
+    recorded?: string | null
+    /**
+     * Where the voice speaks, in the playing upload's own time. The original is muted only
+     * inside these — its music and room sound carry on between lines, as in the export. Null:
+     * muted throughout (Narrate's audition, which has no sound of its own worth keeping).
+     */
+    spoken?: [number, number][] | null
+    /** How long the original takes to fall away around a line; 0 switches it. */
+    fadeMs?: number
   },
 ): DubTrack {
   const [working, setWorking] = useState(false)
@@ -3726,14 +5714,20 @@ function useDubTrack(
    * observable — including to the person debugging it.
    */
   const audio = speech
+  //: Read each frame rather than a dependency: the windows are a new array on every render,
+  //: and reloading the voice for that would restart it.
+  const spokenNow = useRef(spoken)
+  spokenNow.current = spoken
+  const fadeNow = useRef(fadeMs)
+  fadeNow.current = fadeMs
 
   useEffect(() => {
     const el = video.current
 
-    if (!on || !projectId || !voice) {
+    if (!on || !projectId || (!voice && !recorded)) {
       //: Give the original audio back on the way out. A screen that leaves the video muted
       //: after the toggle is off looks like it broke the video.
-      if (el) el.muted = false
+      if (el) duckOriginal(el, 1)
       audio.current?.pause()
       setProblem(null)
       setReady(false)
@@ -3745,7 +5739,34 @@ function useDubTrack(
 
     let dropped = false
     let objectUrl: string | null = null
-    if (el) el.muted = true
+    //: The original under the voice: muted while a line is spoken, heard between lines. Every
+    //: frame rather than on `timeupdate`, which fires a few times a second — late enough to
+    //: hear the first syllable of the original under the dub at every line.
+    //: Faded over the 100ms either side of a line, as the export fades it (`DUB_FADE_MS`):
+    //: down before the voice starts, up after it ends, never under it.
+    let frame = 0
+    const duck = () => {
+      if (!el) return
+      const windows = spokenNow.current
+      const ms = el.currentTime * 1000
+      if (windows) {
+        const fade = fadeNow.current
+        const gain =
+          fade > 0
+            ? windows.reduce(
+                (g, [a, b]) => g * Math.min(1, Math.max(0, (a - ms) / fade, (ms - b) / fade)),
+                1,
+              )
+            : windows.some(([a, b]) => ms >= a && ms < b)
+              ? 0
+              : 1
+        duckOriginal(el, gain)
+      } else {
+        duckOriginal(el, 0)
+      }
+      frame = requestAnimationFrame(duck)
+    }
+    duck()
     setWorking(true)
     setProblem(null)
     setReady(false)
@@ -3754,13 +5775,16 @@ function useDubTrack(
     //: one request per line — so the picture keeps playing and the speech joins when it is
     //: ready rather than freezing the screen behind a spinner. The toggle reports `working`
     //: so the wait is explained rather than mysterious.
-    void fetchDubPreview(projectId, voice, upload)
+    const load = recorded
+      ? Promise.resolve(assetUrl(recorded))
+      : fetchDubPreview(projectId, voice ?? '', upload)
+    void load
       .then((url) => {
         if (dropped) {
-          URL.revokeObjectURL(url)
+          if (!recorded) URL.revokeObjectURL(url)
           return
         }
-        objectUrl = url
+        if (!recorded) objectUrl = url
         track.src = url
         if (el) track.currentTime = el.currentTime
         setWorking(false)
@@ -3771,7 +5795,8 @@ function useDubTrack(
         if (dropped) return
         setWorking(false)
         //: The video is audible again rather than left silent behind a dub that never came.
-        if (el) el.muted = false
+        cancelAnimationFrame(frame)
+        if (el) duckOriginal(el, 1)
         setProblem(why instanceof Error ? why.message : 'The voice could not be prepared.')
       })
 
@@ -3788,6 +5813,7 @@ function useDubTrack(
     if (!el) {
       return () => {
         dropped = true
+        cancelAnimationFrame(frame)
         track.pause()
         if (objectUrl) URL.revokeObjectURL(objectUrl)
       }
@@ -3812,11 +5838,12 @@ function useDubTrack(
       el.removeEventListener('pause', pause)
       el.removeEventListener('seeked', chase)
       el.removeEventListener('timeupdate', chase)
+      cancelAnimationFrame(frame)
       track.pause()
-      el.muted = false
+      duckOriginal(el, 1)
       if (objectUrl) URL.revokeObjectURL(objectUrl)
     }
-  }, [on, projectId, voice, upload, video, audio])
+  }, [on, projectId, voice, upload, recorded, video, audio])
 
   /*
    * Count the wait out loud.
@@ -3913,6 +5940,25 @@ function CueText({
 }) {
   const [draft, setDraft] = useState(text)
   const focused = useRef(false)
+  /*
+   * Saved when the typing pauses, not on every key.
+   *
+   * The field shows its own draft while it has focus, so a key appears at once; telling the
+   * editor on every one redrew the whole screen per keystroke — a sixth of a second each, and
+   * typing a word fell visibly behind the hands. Leaving the field saves what is pending.
+   */
+  const pending = useRef<string | null>(null)
+  const timer = useRef<number | undefined>(undefined)
+  const send = useRef(onText)
+  send.current = onText
+  const flush = () => {
+    window.clearTimeout(timer.current)
+    if (pending.current !== null) {
+      send.current?.(pending.current)
+      pending.current = null
+    }
+  }
+  useEffect(() => () => flush(), [])
 
   //: Someone else's change — a re-transcription, a translation, the pace fix rewriting a line
   //: — still lands, as long as this field is not the one being typed into.
@@ -3935,14 +5981,16 @@ function CueText({
         onText
           ? (e) => {
               setDraft(e.target.value)
-              onText(e.target.value)
+              pending.current = e.target.value
+              window.clearTimeout(timer.current)
+              timer.current = window.setTimeout(flush, 300)
             }
           : undefined
       }
       onSelect={onSelect}
       onBlur={() => {
+        flush()
         focused.current = false
-        setDraft(text)
         onBlur?.()
       }}
       aria-label={label}

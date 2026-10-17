@@ -48,11 +48,45 @@ _STANDALONE = "ဣ-ဧဩဪဿ၀-၉၊-၏"
 
 #: A break goes *before* each of these: a base consonant not preceded by the stack marker and
 #: not followed by one, or any standalone character, or a run of non-Burmese text.
+#:
+#: A consonant closed by an asat is the end of the syllable before it, not a new one — and the
+#: asat may come after a dot below: "င့်" is typed both ways round, and with the dot first it
+#: was read as a syllable of its own, so "စောင့်" lit up as "စော" and "င့်".
 _BREAK = re.compile(
-    rf"(?<!{_STACK})[{_CONSONANT}](?![{_STACK}{_ASAT}])|[{_STANDALONE}]|[A-Za-z0-9]+"
+    rf"(?<!{_STACK})[{_CONSONANT}](?![{_STACK}{_ASAT}]|\u1037{_ASAT})|[{_STANDALONE}]|[A-Za-z0-9]+"
 )
 
 _WS = re.compile(r"\s+")
+
+#: Burmese typed in the order it is *seen* rather than the order Unicode stores it.
+#:
+#: The vowel sign "ေ" and the medial "ြ" are drawn to the left of their consonant, and many
+#: keyboards have the writer type them first. Stored that way, the text is not well-formed
+#: Unicode: the browser in the editor drew it acceptably, but a caption is split into
+#: syllables to light one at a time, and a leading "ေ" became a syllable of its own — drawn
+#: apart from its consonant, in front of the line, in every exported video.
+#:
+#: Each rule fires only where the mark cannot legally stand — "ေ" or "ြ" with no consonant or
+#: medial before it — so well-formed text is never touched.
+_BASE = "\u1000-\u102a\u103f\u104e"
+_EARLY_E = re.compile(
+    f"(?<![{_BASE}\u103b-\u103e])\u1031(\u103c?)([{_BASE}](?:\u1039[\u1000-\u1021])?)([\u103b-\u103e]*)"
+)
+_EARLY_RA = re.compile(f"(?<![{_BASE}])\u103c([{_BASE}](?:\u1039[\u1000-\u1021])?)")
+#: Anusvara "ံ" belongs after a lower vowel "ု"/"ူ", not before it.
+_EARLY_ANUSVARA = re.compile("\u1036([\u102f\u1030])")
+
+
+def _storage_order(text: str) -> str:
+    """Burmese put into Unicode's storage order, where it was typed in visual order."""
+    #: "ြ" then the consonant: the consonant first. Before "ေ", which may carry one.
+    text = _EARLY_RA.sub(lambda m: m.group(1) + "\u103c", text)
+    #: "ေ" (and a "ြ" typed with it) then the consonant: consonant, medials in order, then "ေ".
+    text = _EARLY_E.sub(
+        lambda m: m.group(2) + "".join(sorted(m.group(1) + m.group(3))) + "\u1031", text
+    )
+    return _EARLY_ANUSVARA.sub(lambda m: m.group(1) + "\u1036", text)
+
 
 #: Code points Zawgyi uses that Unicode Burmese never does. Zawgyi stores the medials and the
 #: stacked forms as separate glyphs in the range reserved for extensions, so their presence is
@@ -93,6 +127,11 @@ class BurmesePack:
         letter_spacing_em=0.0,
         has_case=False,
         space_between_units=False,
+        #: No published subtitling guideline gives a Burmese figure. A starting point, set
+        #: from what fits a vertical caption, to be replaced by a measured one.
+        line_chars=30,
+        ink_shift=0.005,
+        serif_ink_shift=0.285,
         bundled=True,
         script=((0x1000, 0x109F), (0xA9E0, 0xA9FF), (0xAA60, 0xAA7F)),
     )
@@ -150,7 +189,7 @@ class BurmesePack:
                 "that text is encoded in Zawgyi rather than Unicode. Converting it "
                 "automatically risks corrupting it — please re-save it as Unicode Burmese."
             )
-        return _WS.sub(" ", text).strip()
+        return _storage_order(_WS.sub(" ", text).strip())
 
     def tokenize(self, text: str) -> list[Unit]:
         """Split into syllables — the unit the caption highlight moves by."""

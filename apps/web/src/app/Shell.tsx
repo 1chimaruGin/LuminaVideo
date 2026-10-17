@@ -6,7 +6,7 @@
  * Deliver — shown as four segments rather than a menu. Anything outside the funnel opens as
  * a sheet, so it stays a detour instead of becoming a rail.
  */
-import { useState, type ReactNode } from 'react'
+import { createContext, useContext, useRef, useState, type ReactNode } from 'react'
 
 import { afterBrief, homeFor, stepsFor, type Screen } from './data'
 import { useLiveStudio, type Studio } from './live'
@@ -35,6 +35,7 @@ import './app.css'
 export function App() {
   const s = useLiveStudio()
   const [menu, setMenu] = useState(false)
+  const [slot, setSlot] = useState<HTMLElement | null>(null)
   const [jobs, setJobs] = useState(false)
 
   // Per lane, because the lanes do not walk the same screens.
@@ -56,6 +57,11 @@ export function App() {
     <div className="shell">
       <Cosmos />
 
+      {/*
+        * Slim whenever a screen puts something in the header's slot — the pipeline pages do
+        * (Words, Edit, Exported) — and then the step bar under it is hidden, since the
+        * pipeline says the same thing. Decided in CSS (`:has`), not by a list of screens here.
+        */}
       <header className="topbar">
         {/*
           * Back and the mark, not back OR the mark.
@@ -91,11 +97,17 @@ export function App() {
           * naming something you had already moved on from.
           */}
         <div className="who">
-          <b>
-            {inFunnel && s.projectId && s.screen !== 'start' ? s.project : TITLES[s.screen]}
-          </b>
-          <span>{inFunnel ? `Step ${step + 1} of ${steps.length}` : 'Lumina'}</span>
+          {inFunnel && s.projectId && s.screen !== 'start' ? (
+            <ProjectName key={s.projectId} name={s.project} onRename={s.renameProject} />
+          ) : (
+            <b>{TITLES[s.screen]}</b>
+          )}
+          <span className={inFunnel ? 'who-step' : undefined}>
+            {inFunnel ? `Step ${step + 1} of ${steps.length}` : 'Lumina'}
+          </span>
         </div>
+
+        <div className="topbar-slot" ref={setSlot} />
 
 
         <button
@@ -127,7 +139,9 @@ export function App() {
         <div />
       )}
 
-      <Screen s={s} />
+      <TopbarSlot.Provider value={slot}>
+        <Screen s={s} />
+      </TopbarSlot.Provider>
 
       {menu ? <Menu s={s} onClose={() => setMenu(false)} /> : null}
       {jobs ? <Jobs onClose={() => setJobs(false)} projectId={s.projectId} /> : null}
@@ -151,6 +165,67 @@ const TITLES: Record<Screen, string> = {
   identity: 'Identity kit',
   credits: 'Credits',
   voice: 'Voice setup',
+}
+
+/**
+ * Room in the app's header for the screen below it.
+ *
+ * The editor puts its pipeline and its Export button here rather than in a header row of its
+ * own: two stacked headers and a bottom action bar left a 9:16 preview 305 px tall on a
+ * 1440×900 window. Null until the header has mounted, and on screens that do not use it.
+ */
+const TopbarSlot = createContext<HTMLElement | null>(null)
+export const useTopbarSlot = () => useContext(TopbarSlot)
+
+/**
+ * The video's name, renamed where it is shown: click it, type, Enter. Escape puts it back,
+ * and leaving the box keeps what was typed — the way a file is renamed in a folder.
+ */
+function ProjectName({ name, onRename }: { name: string; onRename: (title: string) => void }) {
+  const [draft, setDraft] = useState<string | null>(null)
+  //: Set once the box has answered, so the blur that follows Escape or Enter does not
+  //: answer a second time — after Escape, with the text that was just thrown away.
+  const settled = useRef(false)
+  if (draft === null) {
+    return (
+      <b>
+        <button
+          className="who-name"
+          onClick={() => {
+            settled.current = false
+            setDraft(name)
+          }}
+          title="Rename"
+        >
+          {name}
+        </button>
+      </b>
+    )
+  }
+  const done = (keep: boolean) => {
+    if (settled.current) return
+    settled.current = true
+    if (keep && draft.trim() && draft.trim() !== name) onRename(draft)
+    setDraft(null)
+  }
+  return (
+    <b>
+      <input
+        className="who-name"
+        aria-label="Video name"
+        value={draft}
+        maxLength={80}
+        autoFocus
+        onFocus={(e) => e.currentTarget.select()}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={() => done(true)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') done(true)
+          if (e.key === 'Escape') done(false)
+        }}
+      />
+    </b>
+  )
 }
 
 function Screen({ s }: { s: Studio }) {
@@ -177,10 +252,11 @@ function Screen({ s }: { s: Studio }) {
     case 'projects':
       return (
         <Projects
-          onOpen={(id, recipe) => {
+          onOpen={(id, recipe, exported) => {
             s.setProjectId(id)
-            //: Its own lane's working screen, not the storyboard — see `homeFor`.
-            s.go(homeFor(recipe))
+            //: An exported video opens on its files; one in progress on its own lane's
+            //: working screen, not the storyboard — see `homeFor`.
+            s.go(exported ? 'deliver' : homeFor(recipe))
           }}
           onNew={() => s.go('start')}
         />

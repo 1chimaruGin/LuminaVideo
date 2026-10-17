@@ -123,6 +123,31 @@ def test_the_chosen_typeface_sets_every_track() -> None:
     assert "Noto Sans Myanmar" in c.caption_html(line, -1, " ")
 
 
+def test_a_chosen_colour_and_weight_override_the_style() -> None:
+    """Like a text layer's: the words take the creator's colour and weight, after the style's
+    own rules so they win — and the spoken word keeps the style's highlight."""
+    plain = c.caption_page(1080, 1920, style="outline").css
+    own = c.caption_page(1080, 1920, style="outline", color="#ff3366", bold=True).css
+    cap = own.split(".cappage .cap{", 1)[1].split("}", 1)[0]
+    assert cap.index("color:#ff3366") > cap.index("color:#fff"), "after the style's colour"
+    assert "font-weight:900" in cap
+    assert "color:#ff3366" not in plain
+    assert own.split(".cappage .on{", 1)[1] == plain.split(".cappage .on{", 1)[1]
+    junk = c.caption_page(1080, 1920, style="outline", color="red;}body{x:1").css
+    assert "red;" not in junk, "only a #rrggbb colour reaches the stylesheet"
+
+
+def test_the_words_are_moved_onto_the_middle_of_the_plate() -> None:
+    """A face's line box is centred on its declared metrics, not on its letters: Noto Serif
+    Myanmar sat a Burmese line 0.28em high in a plate with an empty band below. Each pack
+    says how far to move its words, per face."""
+    serif = c.caption_page(1080, 1920, style="line", language="my", typeface="serif").css
+    sans = c.caption_page(1080, 1920, style="line", language="my").css
+    latin = c.caption_page(1080, 1920, style="line", language="en").css
+    assert "top:0.285em" in serif and "top:0.005em" in sans
+    assert "top:-0.125em" in latin, "Latin sits low in its box and moves up"
+
+
 def test_a_typed_break_survives_the_shared_markup() -> None:
     line = c.word_timings("one\ntwo", 0, 1_000, get_pack("en"))
     assert "one</span><br><span" in c.caption_html(line, -1, " ")
@@ -255,3 +280,107 @@ async def test_a_typed_line_break_renders_as_a_second_line(tmp_path) -> None:
     one = await height("short words", "one")
     two = await height("short\nwords", "two")
     assert two > one * 1.6
+
+
+@pytest.mark.parametrize(
+    ("code", "text"),
+    [
+        ("my", "နေကောင်းလား ဘာလုပ်နေလဲ"),
+        ("th", "สวัสดีครับ วันนี้อากาศดี"),
+        ("zh", "你好 世界"),
+        ("en", "Hello there."),
+    ],
+)
+def test_the_spaces_a_line_was_written_with_are_kept_on_the_video(code: str, text: str) -> None:
+    """Burmese and Thai run their syllables together and still put a space between phrases;
+    split into units to light one at a time and joined back with nothing, the caption lost
+    those spaces — "နေကောင်းလားဘာလုပ်နေလဲ" — while every syllable stayed in place."""
+    from lumina.execution.compose.captions import caption_html, word_timings
+    from lumina.intelligence.languages import get_pack
+
+    pack = get_pack(code)
+    line = word_timings(text, 0, 2000, pack)
+    joiner = " " if pack.typography.space_between_units else ""
+    drawn = re.sub(r"<[^>]+>", "", caption_html(line, -1, joiner))
+    assert drawn == text
+    assert all(w == w.strip() for w, _ in line.words), "a space was left inside a unit"
+
+
+def test_an_outline_colour_overrides_the_style_and_rejects_junk() -> None:
+    """CapCut's "Stroke": the outline in the creator's colour, on any style."""
+    own = c.caption_page(1080, 1920, style="outline", stroke="#ffffff").css
+    assert "-webkit-text-stroke:0.055em #ffffff" in own
+    assert "paint-order:stroke fill" in own
+    # Written into a stylesheet, so anything that is not a colour never gets there.
+    junk = c.caption_page(1080, 1920, style="outline", stroke="red;}body{x:1").css
+    assert "body{x" not in junk
+    assert junk == c.caption_page(1080, 1920, style="outline").css
+
+
+def test_gold_outline_is_its_own_style() -> None:
+    """Amber words in a white outline — not the `pop` a style the renderer does not know falls
+    back to."""
+    css = c.caption_page(1080, 1920, style="gold").css
+    assert "#f7a600" in css and "-webkit-text-stroke:.055em #fff" in css
+    assert c.LAYER_STYLES["gold"][1] == c.STYLES["gold"].base
+
+
+def test_a_text_layer_takes_an_outline_colour() -> None:
+    plain = c._layer_html(c.Layer(text="Hi", x=0.5, y=0.5, style="gold"), 1080)
+    own = c._layer_html(c.Layer(text="Hi", x=0.5, y=0.5, style="gold", stroke="#05070f"), 1080)
+    assert "#05070f" not in plain
+    assert "-webkit-text-stroke:0.055em #05070f" in own
+
+
+def test_an_outline_thickness_applies_with_a_colour_or_to_the_style_s_own() -> None:
+    """CapCut's stroke thickness. With a colour it is that outline's width; alone it thickens
+    the outline the style already has."""
+    both = c.caption_page(1080, 1920, style="line", stroke="#ffffff", stroke_width=0.12).css
+    assert "-webkit-text-stroke:0.120em #ffffff" in both
+    alone = c.caption_page(1080, 1920, style="gold", stroke_width=0.12).css
+    assert "-webkit-text-stroke-width:0.120em" in alone
+    # Clamped as well as validated at the API: it is written into a stylesheet.
+    huge = c.caption_page(1080, 1920, style="gold", stroke_width=9).css
+    assert f"-webkit-text-stroke-width:{c.STROKE_MAX:.3f}em" in huge
+    layer = c._layer_html(c.Layer(text="Hi", x=0.5, y=0.5, style="gold", stroke_width=0.1), 1080)
+    assert "-webkit-text-stroke-width:0.100em" in layer
+
+
+def test_italic_slants_captions_and_text_layers() -> None:
+    assert "font-style:italic" not in c.caption_page(1080, 1920, style="gold").css
+    assert "font-style:italic" in c.caption_page(1080, 1920, style="gold", italic=True).css
+    layer = c._layer_html(c.Layer(text="Hi", x=0.5, y=0.5, italic=True), 1080)
+    assert "font-style:italic" in layer
+
+
+def test_a_background_replaces_the_plate_at_its_opacity() -> None:
+    """CapCut's "Background": a plate in the creator's colour, see-through by `opacity`."""
+    css = c.caption_page(1080, 1920, style="gold", background="#102030").css
+    assert f"background:rgba(16,32,48,{c.PLATE_OPACITY:.2f})" in css
+    faint = c.caption_page(1080, 1920, style="pop", background="#000000", background_opacity=0.3)
+    assert "background:rgba(0,0,0,0.30)" in faint.css
+    junk = c.caption_page(1080, 1920, style="gold", background="red;}x{").css
+    assert junk == c.caption_page(1080, 1920, style="gold").css
+
+
+def test_a_shadow_replaces_the_style_s_own() -> None:
+    css = c.caption_page(1080, 1920, style="glow", shadow="#000000", shadow_blur=0.5).css
+    assert "text-shadow:0 .06em 0.50em #000000" in css
+    layer = c._layer_html(
+        c.Layer(text="Hi", x=0.5, y=0.5, shadow="#ff0000", background="#ffffff"), 1080
+    )
+    assert f"text-shadow:0 .06em {c.SHADOW_BLUR:.2f}em #ff0000" in layer
+    assert "background:rgba(255,255,255," in layer
+
+
+def test_none_turns_the_style_s_own_outline_plate_and_shadow_off() -> None:
+    """CapCut's crossed-out swatch: not the style's own (`None`), but nothing at all."""
+    css = c.caption_page(
+        1080, 1920, style="gold", stroke="none", background="none", shadow="none"
+    ).css
+    assert "-webkit-text-stroke:0;" in css
+    assert "background:none;border:0;" in css
+    assert "text-shadow:none;" in css
+    # A thickness cannot bring back an outline that was turned off.
+    off = c.caption_page(1080, 1920, style="gold", stroke="none", stroke_width=0.1).css
+    assert "-webkit-text-stroke-width" not in off

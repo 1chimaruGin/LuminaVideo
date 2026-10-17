@@ -31,7 +31,7 @@ from dataclasses import dataclass
 
 import structlog
 
-from lumina.execution.transcribe import Segment
+from lumina.execution.lines import Segment
 from lumina.intelligence.languages import get_pack
 
 log = structlog.get_logger(__name__)
@@ -199,3 +199,53 @@ def _ms(hours: str | None, minutes: str, seconds: str, frac: str) -> int:
     """A timestamp in milliseconds. `frac` is left-aligned: `.5` is 500ms, not 5ms."""
     ms = int(frac.ljust(3, "0")[:3])
     return ((int(hours or 0) * 60 + int(minutes)) * 60 + int(seconds)) * 1000 + ms
+
+
+# ---- Writing them out -------------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class Line:
+    """One subtitle as it goes out: its words, and when it is on screen in the finished video."""
+
+    text: str
+    start_ms: int
+    end_ms: int
+
+
+def _stamp(ms: int, sep: str) -> str:
+    ms = max(0, ms)
+    h, rest = divmod(ms, 3_600_000)
+    m, rest = divmod(rest, 60_000)
+    s, frac = divmod(rest, 1000)
+    return f"{h:02d}:{m:02d}:{s:02d}{sep}{frac:03d}"
+
+
+def _sorted(lines: list[Line]) -> list[Line]:
+    """In order, with nothing empty and nothing ending before it starts."""
+    return sorted(
+        (x for x in lines if x.text.strip() and x.end_ms > x.start_ms),
+        key=lambda x: (x.start_ms, x.end_ms),
+    )
+
+
+def to_srt(lines: list[Line]) -> str:
+    """SubRip: what nearly every platform and editor takes. Numbered, comma before the ms."""
+    return "\n".join(
+        f"{i}\n{_stamp(x.start_ms, ',')} --> {_stamp(x.end_ms, ',')}\n{x.text.strip()}\n"
+        for i, x in enumerate(_sorted(lines), start=1)
+    )
+
+
+def to_vtt(lines: list[Line]) -> str:
+    """WebVTT: the web's own, for `<track>` and the platforms that ask for it."""
+    body = "\n".join(
+        f"{_stamp(x.start_ms, '.')} --> {_stamp(x.end_ms, '.')}\n{x.text.strip()}\n"
+        for x in _sorted(lines)
+    )
+    return f"WEBVTT\n\n{body}"
+
+
+def to_txt(lines: list[Line]) -> str:
+    """Just the words, a line each — for a description, a post, or another tool."""
+    return "".join(f"{x.text.strip()}\n" for x in _sorted(lines))

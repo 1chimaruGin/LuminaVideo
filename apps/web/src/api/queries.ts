@@ -9,6 +9,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import type {
   BalanceOut,
+  DubAudio,
   BeatsOut,
   ChannelOut,
   Hooks,
@@ -59,9 +60,14 @@ import {
   projectsAddTrack,
   projectsDeleteProject,
   projectsDropTrack,
+  projectsSetTracks,
   projectsLanguages,
   projectsChooseVoice,
   projectsSetFraming,
+  projectsSetEditShape,
+  projectsGenerateVoice,
+  projectsSetDubAudio,
+  projectsRenameProject,
   projectsSetTexts,
   projectsSetBlurs,
   projectsGetSequence,
@@ -72,6 +78,7 @@ import {
   projectsTextStyles,
   fontsListFonts,
   projectsFixTiming,
+  projectsResetTiming,
   projectsVoices,
   projectsRecipes,
   rendersGetRender,
@@ -80,7 +87,9 @@ import {
   scenesAddScene,
   scenesDeleteScene,
   scenesEditScene,
+  scenesNameSource,
   scenesShift,
+  scenesResetShift,
   scenesMove,
   scenesRegenerate,
   scenesRevert,
@@ -222,7 +231,26 @@ export function useEditChannel() {
       logo_asset_id?: string | null
       identity?: Record<string, unknown>
     }) => as<ChannelOut>((await channelEditChannel({ body, throwOnError: true })).data),
-    onSuccess: () => qc.invalidateQueries({ queryKey: keys.channel }),
+    // Optimistic: a caption dropped on the preview has to stay where it was dropped, not jump
+    // back for the length of a save and a refetch. `identity` merges, as the server merges it.
+    onMutate: async (body) => {
+      await qc.cancelQueries({ queryKey: keys.channel })
+      const before = qc.getQueryData<ChannelOut>(keys.channel)
+      qc.setQueryData<ChannelOut>(keys.channel, (c) =>
+        c
+          ? {
+              ...c,
+              ...body,
+              identity: body.identity ? { ...(c.identity ?? {}), ...body.identity } : c.identity,
+            }
+          : c,
+      )
+      return { before }
+    },
+    onError: (_e, _v, ctx) => {
+      if (ctx?.before) qc.setQueryData(keys.channel, ctx.before)
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: keys.channel }),
   })
 }
 
@@ -331,6 +359,136 @@ export function useSetFraming(projectId: string | null) {
       if (ctx?.before) qc.setQueryData(keys.projects, ctx.before)
     },
     onSettled: () => qc.invalidateQueries({ queryKey: keys.projects }),
+  })
+}
+
+/**
+ * Speak a dub's subtitles in the voice picked, and put it on the timeline. Takes as long as
+ * the lines take to synthesize — minutes for a long video the first time — and answers with
+ * the plan, every line now carrying its voice track.
+ */
+export function useGenerateVoice(projectId: string | null) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async () =>
+      as<PlanOut>(
+        (
+          await projectsGenerateVoice({
+            path: { project_id: projectId! },
+            throwOnError: true,
+          })
+        ).data,
+      ),
+    onSuccess: (plan) => {
+      if (projectId) qc.setQueryData(keys.plan(projectId), plan)
+    },
+  })
+}
+
+/**
+ * How the dub sits over the original sound. Optimistic: the preview follows the switch at
+ * once, the way a mixer does, rather than after a save.
+ */
+export function useSetDubAudio(projectId: string | null) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (mix: DubAudio) =>
+      as<PlanOut>(
+        (
+          await projectsSetDubAudio({
+            path: { project_id: projectId! },
+            body: mix,
+            throwOnError: true,
+          })
+        ).data,
+      ),
+    onMutate: async (mix) => {
+      if (!projectId) return { before: undefined }
+      await qc.cancelQueries({ queryKey: keys.plan(projectId) })
+      const before = qc.getQueryData<PlanOut>(keys.plan(projectId))
+      qc.setQueryData<PlanOut>(keys.plan(projectId), (plan) =>
+        plan ? { ...plan, dub_audio: mix } : plan,
+      )
+      return { before }
+    },
+    onError: (_e, _v, ctx) => {
+      if (projectId && ctx?.before) qc.setQueryData(keys.plan(projectId), ctx.before)
+    },
+    //: The server's plan, not just the optimistic setting: a new pace leaves the voice out of
+    //: date, and that is what sets the voice re-placing itself. Kept only the setting, the
+    //: editor never heard the voice needed moving, and the speed seemed not to apply.
+    onSuccess: (plan) => {
+      if (projectId) qc.setQueryData(keys.plan(projectId), plan)
+    },
+  })
+}
+
+/**
+ * The shape the editor is on, kept with the project. Optimistic: the preview changes shape
+ * the moment one is picked, not after a save and a refetch.
+ */
+export function useSetEditShape(projectId: string | null) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (aspect: string) =>
+      as<ProjectOut>(
+        (
+          await projectsSetEditShape({
+            path: { project_id: projectId!, aspect },
+            throwOnError: true,
+          })
+        ).data,
+      ),
+    onMutate: async (aspect) => {
+      if (!projectId) return { before: undefined }
+      await qc.cancelQueries({ queryKey: keys.plan(projectId) })
+      const before = qc.getQueryData<PlanOut>(keys.plan(projectId))
+      qc.setQueryData<PlanOut>(keys.plan(projectId), (plan) =>
+        plan ? { ...plan, edit_shape: aspect } : plan,
+      )
+      return { before }
+    },
+    onError: (_e, _v, ctx) => {
+      if (projectId && ctx?.before) qc.setQueryData(keys.plan(projectId), ctx.before)
+    },
+  })
+}
+
+/**
+ * Call the project something else. Optimistic, because a name typed into the header should
+ * be the name the moment Enter is pressed — and everywhere it shows: the list and the plan.
+ */
+export function useRenameProject(projectId: string | null) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (title: string) =>
+      as<ProjectOut>(
+        (
+          await projectsRenameProject({
+            path: { project_id: projectId! },
+            body: { title },
+            throwOnError: true,
+          })
+        ).data,
+      ),
+    onMutate: async (title) => {
+      await qc.cancelQueries({ queryKey: keys.projects })
+      const before = qc.getQueryData<ProjectOut[]>(keys.projects)
+      qc.setQueryData<ProjectOut[]>(keys.projects, (list) =>
+        list?.map((p) => (p.id === projectId ? { ...p, title } : p)),
+      )
+      if (projectId) {
+        qc.setQueryData<PlanOut>(keys.plan(projectId), (plan) => (plan ? { ...plan, title } : plan))
+      }
+      return { before }
+    },
+    onError: (_e, _v, ctx) => {
+      if (ctx?.before) qc.setQueryData(keys.projects, ctx.before)
+    },
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: keys.projects })
+      if (projectId) qc.invalidateQueries({ queryKey: keys.plan(projectId) })
+    },
   })
 }
 
@@ -505,7 +663,24 @@ export function useJoinClip(projectId: string | null) {
  */
 export function useCaptionLayout(
   projectId: string | null,
-  look: { aspect: string; style: string; bottom: number; scale: number; typeface: string },
+  look: {
+    aspect: string
+    style: string
+    bottom: number
+    scale: number
+    typeface: string
+    color?: string
+    bold: boolean
+    italic?: boolean
+    /** The burnt-in languages in order, comma-separated — the stack the editor is showing. */
+    tracks?: string
+    background?: string
+    background_opacity?: number
+    shadow?: string
+    shadow_blur?: number
+    stroke?: string
+    stroke_width?: number
+  },
   version: string,
 ) {
   return useQuery({
@@ -558,6 +733,26 @@ export function useFixTiming(projectId: string) {
   })
 }
 
+/**
+ * Taking "Fix the pace" back: the timings and words it changed, as they were before it ran.
+ * Lines changed by hand since are left as they are — the server decides that, line by line.
+ */
+export function useResetTiming(projectId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async () =>
+      as<PlanOut>(
+        (
+          await projectsResetTiming({
+            path: { project_id: projectId },
+            throwOnError: true,
+          })
+        ).data,
+      ),
+    onSuccess: () => qc.invalidateQueries({ queryKey: keys.plan(projectId) }),
+  })
+}
+
 export function useProjects() {
   return useQuery({
     queryKey: keys.projects,
@@ -582,9 +777,17 @@ export function usePlan(projectId: string | null) {
     // and leaving it out made the storyboard stop refetching the instant it loaded: every
     // scene was still `draft`, so it looked finished, and the previews landed into a page
     // that had already stopped asking.
+    //
+    // But only on a lane that generates pictures. On every other lane a scene is `draft` for
+    // good — nothing will ever pick it up — so a subtitle project polled every two seconds for
+    // as long as it was open, re-rendering its two hundred lines each time, and the editor
+    // spent most of its time redrawing a list that had not changed.
     refetchInterval: (query) => {
       const plan = query.state.data as PlanOut | undefined
-      return plan?.scenes.some((s) => UNSETTLED.has(s.state)) ? WHILE_WORKING : false
+      const generates = plan?.recipe === 'explainer'
+      return plan?.scenes.some((s) => UNSETTLED.has(s.state) && (generates || s.state !== 'draft'))
+        ? WHILE_WORKING
+        : false
     },
   })
 }
@@ -622,6 +825,20 @@ export function useShiftCues(projectId: string | null) {
   )
 }
 
+/** Take every "Shift all" back — each line where it was before the first one. */
+export function useResetShift(projectId: string | null) {
+  return useSceneMutation(projectId, async (args: { planId: string }) =>
+    as<SceneOut[]>(
+      (
+        await scenesResetShift({
+          path: { plan_id: args.planId },
+          throwOnError: true,
+        })
+      ).data,
+    ),
+  )
+}
+
 /** Add or remove a burnt-in caption language. Returns the plan, so the list re-renders. */
 export function useTracks(projectId: string | null) {
   const qc = useQueryClient()
@@ -647,6 +864,48 @@ export function useTracks(projectId: string | null) {
       return as<PlanOut>((await projectsAddTrack({ path, query, throwOnError: true })).data)
     },
     onSuccess: () => {
+      if (projectId) void qc.invalidateQueries({ queryKey: keys.plan(projectId) })
+    },
+  })
+}
+
+/**
+ * Every burnt-in language at once, in order — the first is the main caption.
+ *
+ * One request rather than a remove and an add: those raced, and switching the subtitle
+ * language twice left three languages on the video. New languages are translated on the way.
+ */
+export function useSetTracks(projectId: string | null) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (args: { projectId: string; languages: string[] }) =>
+      as<PlanOut>(
+        (
+          await projectsSetTracks({
+            path: { project_id: args.projectId },
+            body: { languages: args.languages },
+            throwOnError: true,
+          })
+        ).data,
+      ),
+    /*
+     * A reorder or a removal shows at once — the preview follows the plan's languages — and
+     * is put back if the server refuses it. Not an addition: a new language has nothing to
+     * show until it is translated, so that waits for the answer.
+     */
+    onMutate: async (args) => {
+      const key = keys.plan(args.projectId)
+      const before = qc.getQueryData<PlanOut>(key)
+      const now = before?.caption_languages ?? []
+      if (!before || !args.languages.every((c) => now.includes(c))) return { before: undefined }
+      await qc.cancelQueries({ queryKey: key })
+      qc.setQueryData<PlanOut>(key, { ...before, caption_languages: args.languages })
+      return { before }
+    },
+    onError: (_error, args, context) => {
+      if (context?.before) qc.setQueryData(keys.plan(args.projectId), context.before)
+    },
+    onSettled: () => {
       if (projectId) void qc.invalidateQueries({ queryKey: keys.plan(projectId) })
     },
   })
@@ -747,6 +1006,34 @@ export function useEditScene(projectId: string | null) {
         })
       ).data,
   )
+}
+
+/**
+ * The words of a line's original that became `spelled` in a translation of it.
+ *
+ * A name is saved from the translated line, but translation finds it by its source text —
+ * which the creator may not be able to read. `null` when it could not be found, and the
+ * creator is asked instead.
+ */
+export async function findNameSource(
+  sceneId: string,
+  line: string,
+  spelled: string,
+): Promise<string | null> {
+  try {
+    const found = as<{ term: string | null }>(
+      (
+        await scenesNameSource({
+          path: { scene_id: sceneId },
+          body: { line, spelled },
+          throwOnError: true,
+        })
+      ).data,
+    )
+    return found?.term ?? null
+  } catch {
+    return null
+  }
 }
 
 export function useRegenerate(projectId: string | null) {
@@ -996,14 +1283,29 @@ export function useRewrite() {
  * video's caption be", it has no side effect, and the Deliver screen wants it cached for as
  * long as the script has not changed. Keyed by the script so an edit invalidates it.
  */
-export function usePostCopy(title: string, script: string, language: string) {
+export function usePostCopy(
+  title: string,
+  script: string,
+  language: string,
+  round = 0,
+  context: { texts?: string[]; kind?: string } = {},
+) {
+  const texts = context.texts ?? []
+  const kind = context.kind ?? ''
   return useQuery({
-    queryKey: ['post-copy', title, script, language],
+    //: `round` asks for another draft of the same video: a new key, so a new answer, and the
+    //: drafts before it stay cached to go back to.
+    queryKey: ['post-copy', title, script, language, round, texts, kind],
     enabled: script.trim().length > 0,
     staleTime: Infinity,
     queryFn: async () =>
       as<PostCopy[]>(
-        (await scriptPostCopy({ body: { title, script, language }, throwOnError: true })).data,
+        (
+          await scriptPostCopy({
+            body: { title, script, language, texts, kind },
+            throwOnError: true,
+          })
+        ).data,
       ),
   })
 }

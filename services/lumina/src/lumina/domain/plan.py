@@ -138,6 +138,22 @@ KEEPS_WHOLE_SOURCE = frozenset({Recipe.SUBTITLE_ONLY, Recipe.DUB})
 #: anything; the picture adapts to the voice.
 TIMED_BY_NARRATION = frozenset({Recipe.NARRATE})
 
+#: Recipes whose voice the creator asks for, once the subtitles are how they want them.
+#:
+#: A dub speaks the subtitles: first the captions, corrected if they need it, then "Generate
+#: voice", then the voice on the timeline to play against the picture, then the export. It used
+#: to be made when the project started, before either the words or the voice were decided — it
+#: found no voice, kept the original audio, reported success and never ran again, so every
+#: export shipped the creator's own speech. Not Narrate: its voice *is* the clock, made with
+#: the plan, and the lines' timings come from it.
+VOICED_ON_REQUEST = frozenset({Recipe.DUB})
+
+#: Recipes whose voice the editor shows and controls: generated and regenerated from the lines,
+#: its pace and volume, the voice bar, and music under it. Dub's voice follows the subtitles'
+#: timing; Narrate's makes it — but both are spoken from lines the creator can edit, and both
+#: go stale the same way when those lines change.
+VOICE_EDITABLE = frozenset({Recipe.DUB, Recipe.NARRATE})
+
 
 class Aspect(StrEnum):
     VERTICAL = "9:16"

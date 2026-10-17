@@ -17,6 +17,7 @@
     "@lumina/client": "workspace:*",
     "@tanstack/react-query": "^5.62.0",
     "react": "^19.0.0",
+    "react-colorful": "^5.8.1",
     "react-dom": "^19.0.0",
     "zustand": "^5.0.2"
   },

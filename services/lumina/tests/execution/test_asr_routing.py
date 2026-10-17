@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import pytest
 
-from lumina.execution import transcribe
+from lumina.execution import lines, transcribe
 from lumina.intelligence.languages import get_pack, packs
 
 
@@ -171,7 +171,7 @@ async def test_whisper_asks_for_the_language_rather_than_letting_it_guess(monkey
     assert seen["data"]["response_format"] == "verbose_json"
     assert "groq.com" in seen["url"]
     # Trimmed, and in milliseconds.
-    assert out == [transcribe.Segment(text="Hello there.", start_ms=500, duration_ms=1500)]
+    assert out == [lines.Segment(text="Hello there.", start_ms=500, duration_ms=1500)]
 
 
 @pytest.mark.anyio
@@ -241,7 +241,7 @@ async def test_scribe_breaks_a_speaker_who_never_pauses(monkeypatch, wav, keys):
     _stub(monkeypatch, {"words": words}, {})
     out = await transcribe.Scribe().transcribe(wav, language="en", duration_ms=16_000)
     assert len(out) > 1
-    assert all(s.duration_ms <= transcribe.Scribe.MAX_MS + 500 for s in out)
+    assert all(s.duration_ms <= lines.MAX_MS + 500 for s in out)
 
 
 def test_a_server_reports_what_it_can_hear_language_by_language(keys) -> None:

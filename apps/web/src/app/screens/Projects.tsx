@@ -9,7 +9,7 @@ import { useMemo, useState } from 'react'
 import type { ProjectOut } from '@lumina/client'
 
 import { useDeleteProject, useProjects } from '../../api/queries'
-import { RECIPES } from '../data'
+import { RECIPES, SHAPES, shapeOf } from '../data'
 import { Head, View } from '../Shell'
 import { IconPlus, IconTrash } from '../icons'
 
@@ -25,11 +25,12 @@ function plate(id: string): string {
   return `linear-gradient(150deg, hsl(${hue} 42% 26%), hsl(${(hue + 40) % 360} 38% 9%) 72%)`
 }
 
+
 export function Projects({
   onOpen,
   onNew,
 }: {
-  onOpen: (projectId: string, recipe: string) => void
+  onOpen: (projectId: string, recipe: string, exported: boolean) => void
   onNew: () => void
 }) {
   const projects = useProjects()
@@ -63,6 +64,31 @@ export function Projects({
     }))
   }, [rows])
   const shown = lane === 'all' ? rows : rows.filter((p) => p.recipe === lane)
+  /*
+   * Two shelves: what is still being worked on, and what has been exported.
+   *
+   * One list mixed a video posted last week with one abandoned half-way through, and the
+   * question a creator opens this screen with is one or the other — "where was I" or "where
+   * is that file". Exported means a finished file in at least one shape, newest export first.
+   */
+  const working = shown.filter((p) => !p.exported?.length)
+  const exported = shown
+    .filter((p) => p.exported?.length)
+    .sort((a, b) => (b.exported_at ?? '').localeCompare(a.exported_at ?? ''))
+  const card = (p: ProjectOut) => (
+    <Card
+      key={p.id}
+      project={p}
+      confirming={confirming === p.id}
+      busy={remove.isPending && remove.variables === p.id}
+      onOpen={() => onOpen(p.id, p.recipe, Boolean(p.exported?.length))}
+      onAsk={() => setConfirming(confirming === p.id ? null : p.id)}
+      onDelete={() => {
+        setConfirming(null)
+        remove.mutate(p.id)
+      }}
+    />
+  )
 
   return (
     <View
@@ -108,22 +134,23 @@ export function Projects({
         </div>
       ) : null}
 
-      <div className="gallery">
-        {shown.map((p) => (
-          <Card
-            key={p.id}
-            project={p}
-            confirming={confirming === p.id}
-            busy={remove.isPending && remove.variables === p.id}
-            onOpen={() => onOpen(p.id, p.recipe)}
-            onAsk={() => setConfirming(confirming === p.id ? null : p.id)}
-            onDelete={() => {
-              setConfirming(null)
-              remove.mutate(p.id)
-            }}
-          />
-        ))}
-      </div>
+      {working.length ? (
+        <section className="shelf" aria-label="In progress">
+          <h2 className="label">
+            In progress <small>{working.length}</small>
+          </h2>
+          <div className="gallery">{working.map(card)}</div>
+        </section>
+      ) : null}
+
+      {exported.length ? (
+        <section className="shelf" aria-label="Exported">
+          <h2 className="label">
+            Exported <small>{exported.length}</small>
+          </h2>
+          <div className="gallery">{exported.map(card)}</div>
+        </section>
+      ) : null}
     </View>
   )
 }
@@ -145,6 +172,8 @@ function Card({
 }) {
   const lane = RECIPES.find((r) => r.id === project.recipe)
   const planned = Boolean(project.current_plan_id)
+  const order = SHAPES.map((x) => x.id)
+  const shapes = [...(project.exported ?? [])].sort((a, b) => order.indexOf(a) - order.indexOf(b))
 
   return (
     // A div, not a button: it holds buttons, and a button inside a button is invalid markup
@@ -161,10 +190,17 @@ function Card({
         <span className="tc">
           {lane?.name ?? project.recipe} · {project.language.toUpperCase()}
         </span>
+        {shapes.length ? (
+          <span className="tc">{shapes.map((x) => (x === 'original' ? 'Original' : (shapeOf(x).post ?? x))).join(' · ')}</span>
+        ) : null}
       </span>
 
       <span style={{ position: 'absolute', top: 10, left: 10 }}>
-        <span className={`tag ${planned ? 'good' : ''}`}>{planned ? 'Planned' : 'Draft'}</span>
+        {shapes.length ? (
+          <span className="tag good">Exported</span>
+        ) : (
+          <span className="tag">{planned ? 'In progress' : 'Draft'}</span>
+        )}
       </span>
 
       <button

@@ -9,9 +9,9 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 from lumina.execution.compose import fonts
 
@@ -127,6 +127,25 @@ class PlanOut(BaseModel):
     #: Only the Clip lane has these; every other recipe writes its scenes rather than finding
     #: them, so there is no ranking to show.
     moments: list[Moment] = Field(default_factory=list)
+    #: Whether "Fix the pace" has changed lines that can still be put back — what the editor's
+    #: "Reset pace" is offered on. Kept apart from "lines too fast", which is zero after a
+    #: fix that worked: exactly when someone who disliked the rewrite needs the way back.
+    pace_fixed: bool = False
+    #: The export shape the editor is on, as last picked. Null until one is picked — the
+    #: editor then opens on "original", the upload as it was filmed.
+    edit_shape: str | None = None
+    #: A dub's voice against its subtitles: `none` until generated, `stale` once a line, a
+    #: timing or the voice has changed since, `ready` when it says what is on screen. Null on
+    #: lanes whose voice is not the creator's to generate.
+    voice_state: Literal["none", "stale", "ready"] | None = None
+    #: While the voice is out of date: how many lines generating it again would have to speak.
+    #: Zero when only timings changed — then it is placement alone, and the editor redoes it
+    #: by itself so the voice follows the subtitles.
+    voice_unspoken: int = 0
+    #: How far "Shift all" has moved the track in total, so the editor can offer to reset it.
+    shifted_ms: int = 0
+    #: How the dub sits over the original sound. Defaults on every lane; only a dub reads it.
+    dub_audio: DubAudio = Field(default_factory=lambda: DubAudio())
     #: What the captions come out as.
     language: str = "en"
     #: What was actually spoken, when that differs. `None` means the project is not a
@@ -136,6 +155,56 @@ class PlanOut(BaseModel):
     #: text and a map of translations, and without knowing which language the source *is*,
     #: "show me the original" has no answer.
     source_language: str | None = None
+
+
+class DubMusic(BaseModel):
+    """Background music under a dub: an uploaded audio file and how it sits in the mix.
+
+    `volume` is its level, 0 to 1 — under a voice, not over it, so 30% by default. `duck`
+    dips it while the voice speaks; `loop` repeats a track shorter than the video, else it
+    plays once and the rest is quiet; `fade_out` lets it fall away over the last seconds
+    rather than stopping dead. `name` and `duration_ms` are the file's, for the timeline.
+    """
+
+    asset_id: uuid.UUID
+    name: str = ""
+    duration_ms: int = 0
+    volume: float = Field(default=0.3, ge=0.0, le=1.0)
+    duck: bool = True
+    loop: bool = True
+    fade_out: bool = True
+
+
+class DubAudio(BaseModel):
+    """How a dub sits over the creator's own sound.
+
+    `original`: `under` keeps it, silenced only while the voice speaks — the music and the room
+    carry on between lines; `off` mutes it for the whole video, for footage whose sound is only
+    the speech being replaced. `fade`: under the voice, whether the original falls away over a
+    tenth of a second around each line or switches off and on.
+    """
+
+    original: Literal["under", "off"] = "under"
+    fade: bool = True
+    #: How loud the original is wherever it is heard, from silent (0) to twice as loud (2).
+    #: Quiet footage under a strong voice needs lifting; a loud room under it needs lowering.
+    volume: float = Field(default=1.0, ge=0.0, le=2.0)
+    #: How fast the voice speaks, pitch kept: a tenth of its natural pace up to ten times it.
+    #: Applied when the spoken lines are placed, so changing it speaks nothing again.
+    speed: float = Field(default=1.0, ge=0.1, le=10.0)
+    #: How loud the voice is, from silent (0) to twice as loud (2). Built into the voice track,
+    #: like the pace, so the preview and the export hear the same thing and nothing is spoken.
+    voice_volume: float = Field(default=1.0, ge=0.0, le=2.0)
+    #: Music under the voice, if any — the usual companion to muting the original throughout.
+    music: DubMusic | None = None
+
+    @classmethod
+    def of(cls, stored: dict[str, Any] | None) -> DubAudio:
+        """The stored settings, with anything missing or unreadable at its default."""
+        try:
+            return cls.model_validate(stored or {})
+        except ValueError:
+            return cls()
 
 
 class FramingIn(BaseModel):
@@ -160,7 +229,7 @@ class Spot(BaseModel):
     y: float = Field(ge=0.0, le=1.0)
 
 
-TextStyle = Literal["title", "pop", "line", "glow", "outline", "news", "spot", "paper"]
+TextStyle = Literal["title", "pop", "line", "glow", "outline", "news", "spot", "paper", "gold"]
 
 
 class TextLayerIn(BaseModel):
@@ -178,11 +247,30 @@ class TextLayerIn(BaseModel):
     #: Overrides the style's text colour.
     color: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
     bold: bool = False
+    italic: bool = False
+    #: Outline colour over the style's own; None keeps the style's.
+    stroke: str | None = Field(default=None, pattern=r"^(#[0-9a-fA-F]{6}|none)$")
+    #: Outline thickness in em of the text's size; None keeps the style's.
+    stroke_width: float | None = Field(default=None, ge=0.02, le=0.2)
+    #: A plate behind the words, over the style's own; its opacity from 0 to 1.
+    background: str | None = Field(default=None, pattern=r"^(#[0-9a-fA-F]{6}|none)$")
+    background_opacity: float | None = Field(default=None, ge=0, le=1)
+    #: A drop shadow, over the style's own; its blur in em of the text's size.
+    shadow: str | None = Field(default=None, pattern=r"^(#[0-9a-fA-F]{6}|none)$")
+    shadow_blur: float | None = Field(default=None, ge=0, le=1)
     #: Which family: the language pack says what "serif" means for its script.
     typeface: Typeface = "sans"
     start_ms: int = Field(default=0, ge=0)
     end_ms: int | None = Field(default=None, ge=0)
     at: dict[str, Spot] = Field(default_factory=dict)
+
+
+class TracksIn(BaseModel):
+    """Every language burnt onto the video, in order: the first is the main caption, drawn
+    large; the rest stack under it, smaller. Three at most — past that the stack covers more of
+    the picture than it explains."""
+
+    languages: list[str] = Field(min_length=1, max_length=3)
 
 
 class TextsIn(BaseModel):
@@ -230,6 +318,8 @@ class CaptionLineOut(BaseModel):
     units: list[str]
     at: list[float]
     breaks: dict[int, int]
+    #: Units the text had a space before — the preview joins them as the renderer does.
+    spaces: list[int] = Field(default_factory=list)
     also: list[CaptionAlsoOut]
 
 
@@ -307,6 +397,19 @@ class LinesOut(BaseModel):
     changed: int
 
 
+class ProjectRename(BaseModel):
+    #: Trimmed, and never empty: a blank name lists as nothing at all.
+    title: str = Field(min_length=1, max_length=80)
+
+    @field_validator("title")
+    @classmethod
+    def _trimmed(cls, v: str) -> str:
+        v = v.strip()
+        if not v:
+            raise ValueError("a name cannot be blank")
+        return v
+
+
 class ProjectOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -329,6 +432,11 @@ class ProjectOut(BaseModel):
     source_asset_id: uuid.UUID | None = None
     #: How long that footage runs, so the picker can say so without fetching each asset.
     source_duration_ms: int | None = None
+    #: The shapes with a finished file — "9:16", "16:9" — empty until one is. What puts a
+    #: video under "Exported" rather than "In progress" on Your videos.
+    exported: list[str] = Field(default_factory=list)
+    #: When the newest of those finished, which is what orders the exported ones.
+    exported_at: datetime | None = None
     #: Which voice this dub is spoken in, so reopening the project shows the choice that was
     #: made rather than an unanswered picker.
     voice_id: str | None = None
@@ -351,6 +459,8 @@ class VoiceOut(BaseModel):
 
     id: str
     character: str
+    #: Female or male, so a dub can be matched to who is on screen. Null for the creator's own.
+    gender: Literal["female", "male"] | None = None
     #: True for the creator's own recorded voice rather than an engine voice.
     mine: bool = False
     #: Why this option cannot be used, if it cannot. None means it can.
@@ -429,6 +539,21 @@ class NewProject(BaseModel):
     #: this is set nothing is transcribed: reading it is exact, free, and needs no speech
     #: engine. Listening is the fallback, not the default.
     transcript_asset_id: uuid.UUID | None = None
+
+
+class NameSourceAsk(BaseModel):
+    """A name picked in one translated line, to be traced back to the original."""
+
+    #: The translated line as the creator sees it — sent rather than read from the row,
+    #: because the editor saves a line a moment after typing stops and the name is usually
+    #: picked straight after correcting it.
+    line: str = Field(min_length=1, max_length=2_000)
+    spelled: str = Field(min_length=1, max_length=120)
+
+
+class NameSourceOut(BaseModel):
+    #: The name as written in the original line, or `None` when it could not be found.
+    term: str | None
 
 
 class SceneEdit(BaseModel):
@@ -556,6 +681,19 @@ class NewRender(BaseModel):
     caption_karaoke: bool = True
     #: The captions' face, one of `GET /fonts` typefaces.
     caption_typeface: Typeface = "sans"
+    #: The words' colour over the style's, as a text layer's is; None keeps the style's.
+    caption_color: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
+    caption_bold: bool = False
+    caption_italic: bool = False
+    #: The words' outline colour, CapCut's "Stroke"; None keeps the style's own.
+    caption_stroke: str | None = Field(default=None, pattern=r"^(#[0-9a-fA-F]{6}|none)$")
+    #: Its thickness, in em of the caption's size; None keeps the style's.
+    caption_stroke_width: float | None = Field(default=None, ge=0.02, le=0.2)
+    #: CapCut's "Background" and "Shadow", over the style's own. None keeps the style's.
+    caption_background: str | None = Field(default=None, pattern=r"^(#[0-9a-fA-F]{6}|none)$")
+    caption_background_opacity: float | None = Field(default=None, ge=0, le=1)
+    caption_shadow: str | None = Field(default=None, pattern=r"^(#[0-9a-fA-F]{6}|none)$")
+    caption_shadow_blur: float | None = Field(default=None, ge=0, le=1)
 
 
 class RenderOut(BaseModel):

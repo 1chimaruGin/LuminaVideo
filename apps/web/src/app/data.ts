@@ -25,6 +25,8 @@ export type Scene = {
   durationMs: number
   /** Whether narration has been attached. `voice` is a whole-plan stage, not a per-scene one. */
   hasVoice: boolean
+  /** The voice track this line is spoken in — a dub's, one per upload. Null: not voiced. */
+  voAssetId: string | null
   /**
    * Where this scene sits inside the project's source video, for the lanes that keep footage.
    * Null when the scene's picture is generated — there is no source to point into.
@@ -93,13 +95,53 @@ export const CAPTION_STYLES = [
     name: 'Paper',
     css: 'background:rgba(248,248,245,.94);color:#14161c;padding:5px 10px;border-radius:7px;font:700 15px/1 var(--ui)',
   },
+  {
+    id: 'gold',
+    name: 'Gold outline',
+    css: 'color:#f7a600;font:800 15px/1 var(--ui);-webkit-text-stroke:0.8px #fff;paint-order:stroke fill',
+  },
 ]
 
-export const FORMATS = [
-  { id: '9:16', where: 'TikTok, Reels & Shorts', tag: 'Tall', w: 30, h: 52 },
-  { id: '1:1', where: 'Instagram feed', tag: 'Square', w: 44, h: 44 },
-  { id: '16:9', where: 'YouTube & X', tag: 'Wide', w: 56, h: 32 },
+/**
+ * Every shape a video can be exported in — CapCut's ratio menu, in its order and groups: the
+ * footage's own shape, then the wide ones, then the tall ones. Mirrors `ffmpeg.SHAPES`.
+ *
+ * `ratio` is width over height; null for "original", whose ratio is the footage's own and is
+ * only known once the video (or the server's caption layout) says what it is. `w`/`h` draw
+ * the little shape icon. `post` names the export for the three shapes people know by where
+ * they post them — "Export the TikTok video" says more than "Export the 9:16 video".
+ */
+export type ShapeInfo = {
+  id: string
+  name: string
+  where: string
+  ratio: number | null
+  group: 0 | 1 | 2
+  w: number
+  h: number
+  post?: string
+}
+
+export const SHAPES: ShapeInfo[] = [
+  { id: 'original', name: 'Original aspect ratio', where: 'As it was filmed', ratio: null, group: 0, w: 22, h: 22 },
+  { id: '16:9', name: '16:9', where: 'YouTube, X, Telegram', ratio: 16 / 9, group: 1, w: 30, h: 17, post: 'YouTube' },
+  { id: '4:3', name: '4:3', where: 'LinkedIn, Facebook', ratio: 4 / 3, group: 1, w: 26, h: 20 },
+  { id: '2:1', name: '2:1', where: 'Cinematic', ratio: 2, group: 1, w: 30, h: 15 },
+  { id: '9:16', name: '9:16', where: 'TikTok, Reels, Shorts', ratio: 9 / 16, group: 2, w: 17, h: 30, post: 'TikTok' },
+  { id: '1:1', name: '1:1', where: 'Instagram posts', ratio: 1, group: 2, w: 22, h: 22, post: 'Instagram' },
+  { id: '3:4', name: '3:4', where: 'Instagram portrait', ratio: 3 / 4, group: 2, w: 20, h: 26 },
 ]
+
+export const shapeOf = (id: string): ShapeInfo => SHAPES.find((x) => x.id === id) ?? SHAPES[1]!
+
+/**
+ * "9:16", "4:3", "original-shape" — what goes in "Export the … video".
+ *
+ * The ratio, not the platform: "the TikTok video" said where one app wants it, when the same
+ * file goes to Reels and Shorts too, and the creator picked a ratio, not an app.
+ */
+export const shapeWord = (id: string): string =>
+  id === 'original' ? 'original-shape' : shapeOf(id).name
 
 export const PACKS = [
   { credits: 200, price: '$6', best: false },
@@ -118,20 +160,12 @@ export type Recipe = {
 
 export const RECIPES: Recipe[] = [
   {
-    id: 'explainer',
-    name: 'Generate video',
-    blurb: 'From an image, a link, or just describe it.',
-    needs: 'A link or an idea',
-    credits: 4,
-    competes: 'Pictory',
-  },
-  {
-    id: 'narrate',
-    name: 'Narrate',
-    blurb: 'Your script, spoken over footage you pick.',
-    needs: 'A script and a video',
-    credits: 3,
-    competes: 'Pictory',
+    id: 'subtitle_only',
+    name: 'Subtitle',
+    blurb: 'Animated captions on a video you already have.',
+    needs: 'A finished video',
+    credits: 1,
+    competes: 'Submagic',
   },
   {
     id: 'dub',
@@ -142,6 +176,14 @@ export const RECIPES: Recipe[] = [
     competes: 'HeyGen',
   },
   {
+    id: 'narrate',
+    name: 'Narrate',
+    blurb: 'Your script, spoken over footage you pick.',
+    needs: 'A script and a video',
+    credits: 3,
+    competes: 'Pictory',
+  },
+  {
     id: 'clip_long_video',
     name: 'Clip video',
     blurb: 'Find the moments worth posting in a long video.',
@@ -150,12 +192,12 @@ export const RECIPES: Recipe[] = [
     competes: 'Opus Clip',
   },
   {
-    id: 'subtitle_only',
-    name: 'Subtitle',
-    blurb: 'Animated captions on a video you already have.',
-    needs: 'A finished video',
-    credits: 1,
-    competes: 'Submagic',
+    id: 'explainer',
+    name: 'Generate video',
+    blurb: 'From an image, a link, or just describe it.',
+    needs: 'A link or an idea',
+    credits: 4,
+    competes: 'Pictory',
   },
 ]
 

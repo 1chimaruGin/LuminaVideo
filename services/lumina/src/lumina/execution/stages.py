@@ -32,12 +32,15 @@ from lumina.domain.money import Cents
 from lumina.domain.plan import (
     KEEPS_WHOLE_SOURCE,
     TIMED_BY_NARRATION,
+    VOICE_EDITABLE,
+    VOICED_ON_REQUEST,
     Recipe,
     SceneState,
     Tier,
     assert_transition,
 )
-from lumina.execution import dubtrack, speak, subtitles
+from lumina.execution import dubtrack, speak, speech, subtitles
+from lumina.execution import lines as lines_mod
 from lumina.execution import transcribe as transcribe_mod
 from lumina.execution.compose import captions as captions_mod
 from lumina.execution.compose import ffmpeg
@@ -311,6 +314,14 @@ async def transcribe(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
             source.write_bytes(await ctx.assets.read(asset_id))
             audio = await ffmpeg.extract_audio(source, work / "speech.wav")
             segments = await engine.transcribe(audio, language=language, duration_ms=duration)
+            # Every engine's edges onto the voice and spaced like subtitles — Whisper's whole
+            # segments as much as Gemini's word-grouped lines. See `execution/lines.py`.
+            wave = await asyncio.to_thread(speech.read_wav, audio)
+            #: Loudness, not a neural detector. Silero VAD was tried and measured worse: on
+            #: the same dialogue under music and noise it ended subtitles 70-120 ms late,
+            #: where loudness landed within 10-30 ms. See `scripts/timing_bench.py`.
+            voice = await asyncio.to_thread(speech.speaking, wave) if wave is not None else None
+            segments = lines_mod.fit(segments, voice)
 
     lines = [
         {"text": s.text, "start_ms": s.start_ms, "duration_ms": s.duration_ms} for s in segments
@@ -374,7 +385,6 @@ async def captions(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
     if not scenes:
         raise ValueError("nothing to caption")
 
-    size = ffmpeg.ASPECTS.get(payload.get("aspect", "9:16"), ffmpeg.ASPECTS["9:16"])
     style = payload.get("style", "pop")
     # Where the creator dragged the caption to, as a share of the frame from the bottom.
     bottom = float(payload.get("caption_bottom", 0.16))
@@ -388,6 +398,17 @@ async def captions(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
     typeface = str(payload.get("caption_typeface") or "sans")
     if typeface not in fonts_mod.TYPEFACES:
         typeface = "sans"
+    #: The creator's own colour and weight for the words, over the style's.
+    color = payload.get("caption_color") or None
+    bold = bool(payload.get("caption_bold", False))
+    italic = bool(payload.get("caption_italic", False))
+    #: Plate and shadow over the style's, each a colour and a number or nothing.
+    background = payload.get("caption_background") or None
+    background_opacity = payload.get("caption_background_opacity")
+    shadow = payload.get("caption_shadow") or None
+    shadow_blur = payload.get("caption_shadow_blur")
+    stroke = payload.get("caption_stroke") or None
+    stroke_width = payload.get("caption_stroke_width") or None
 
     # Where each caption sits in the finished video, and the two lanes disagree about it.
     #
@@ -397,6 +418,10 @@ async def captions(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
     # later than the speech it belongs to, by the length of every gap before it.
     project = await ctx.session.get(Project, await _plan_project(ctx, scenes[0].plan_id))
     whole = project is not None and Recipe(project.recipe) in KEEPS_WHOLE_SOURCE
+    size = (
+        ffmpeg.size_for(payload.get("aspect", "9:16"), await source_size(ctx.session, project))
+        or ffmpeg.ASPECTS["9:16"]
+    )
 
     # Which languages are burnt in, primary first. Empty means just the project's own, which
     # is every ordinary video; more than one is a bilingual subtitle.
@@ -412,7 +437,11 @@ async def captions(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
     #: `line_for` took its "this is not a translation" path and burnt in `script_line`: the
     #: creator asked for Burmese captions, paid for them, and got the English transcript
     #: rendered onto the video.
-    spoken = (project.source_language if project is not None else None) or primary
+    #:
+    #: And the project's language when no other was spoken, not `primary`: once the main track
+    #: can be reordered, a translation can be first, and taking it as the spoken language burnt
+    #: the untranslated line in under its name — the same bug from the other side.
+    spoken = (project.source_language or project.language) if project is not None else primary
 
     #: On a lane that keeps the footage, a line is where it was said — run through the edit,
     #: so a trimmed-off line is not drawn and a line after a cut moves up with its picture.
@@ -448,6 +477,15 @@ async def captions(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
             scale=scale,
             karaoke=karaoke,
             typeface=typeface,
+            color=color,
+            bold=bold,
+            italic=italic,
+            background=background,
+            background_opacity=background_opacity,
+            shadow=shadow,
+            shadow_blur=shadow_blur,
+            stroke=stroke,
+            stroke_width=stroke_width,
         )
         stored = [
             {
@@ -478,6 +516,7 @@ async def captions(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
                 "texts": payload.get("texts"),
                 "blurs": payload.get("blurs"),
                 "sequence": payload.get("sequence"),
+                "dub_audio": payload.get("dub_audio"),
             },
         )
 
@@ -638,7 +677,11 @@ async def voice(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
     video has no audio of its own and a silent track of the right length is the honest
     placeholder — compose muxes against its duration. Dub does have audio: the creator's. Its
     words are also a translation, not a script anyone authored, so what gets spoken is the
-    caption track rather than `script_line`.
+    line in the project's language rather than `script_line`.
+
+    Spoken in the project's language, never the first caption track: that is what is burnt
+    on ("Subtitled in"), and English subtitles on a Burmese dub must not make it English —
+    `dubtrack` builds the editor's voice the same way.
     """
     scenes = (
         await ctx.session.scalars(
@@ -651,8 +694,7 @@ async def voice(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
         raise ValueError("nothing to narrate")
 
     project = await ctx.session.get(Project, await _plan_project(ctx, scenes[0].plan_id))
-    tracks = list(project.caption_languages) if project is not None else []
-    speaking = tracks[0] if tracks else payload.get("language", "en")
+    speaking = project.language if project is not None else payload.get("language", "en")
     heard = (project.source_language if project is not None else None) or speaking
     script = " ".join(line_for(s, speaking, heard) for s in scenes)
     total_ms = sum(s.duration_ms for s in scenes)
@@ -664,25 +706,23 @@ async def voice(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
     asset: Any | None = None
     narrating = project is not None and Recipe(project.recipe) in TIMED_BY_NARRATION
 
-    if narrating and speak.can_speak(speaking) and (voice := _voice_of(project)):
+    if (
+        narrating
+        and project is not None
+        and speak.can_speak(speaking)
+        and (voice := _voice_of(project))
+    ):
         #: The clock is made here. Every other lane arrives with timings already decided by
         #: the source; this one has none until the words have been said, so the durations come
         #: back with the audio and are written onto the scenes before anything downstream —
         #: captions, compose — asks how long the video is.
-        spoken, spans = await speak.narrate(
-            [s.script_line for s in scenes], language=speaking, voice=voice
-        )
+        #: From the per-line cache, at the creator's pace and level — see `dubtrack.narration`.
+        asset, spans = await dubtrack.narration(ctx.session, ctx.assets, project, scenes)
         at = 0
-        for scene, span in zip(scenes, spans, strict=True):
+        for scene, span in zip(sorted(scenes, key=lambda s: s.index), spans, strict=True):
             scene.duration_ms = span
             scene.source_start_ms = None
             at += span
-        with tempfile.TemporaryDirectory(prefix="lumina-voice-") as tmp:
-            path = Path(tmp) / "vo.wav"
-            path.write_bytes(spoken)
-            asset = await ctx.assets.put_path(
-                path, kind=AssetKind.AUDIO, mime="audio/wav", duration_ms=at
-            )
         for s in scenes:
             s.vo_asset_id = asset.id
         await ctx.session.flush()
@@ -863,7 +903,6 @@ async def compose(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
     slideshow with an effect stuck on, which is the tell of an auto-generated video.
     """
     aspect = payload.get("aspect", "9:16")
-    size = ffmpeg.ASPECTS.get(aspect, ffmpeg.ASPECTS["9:16"])
     #: Where the creator put the picture in this shape, as it was when they asked for the
     #: render — a snapshot taken by the API, so dragging the preview while this job waits in
     #: the queue cannot change a render already requested. Applies to the creator's footage
@@ -888,6 +927,9 @@ async def compose(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
     # recipe name — a scene either points into a source video or it does not.
     project = await ctx.session.get(Project, (await _plan_project(ctx, scenes[0].plan_id)))
     source_id = project.source_asset_id if project is not None else None
+    size = (
+        ffmpeg.size_for(aspect, await source_size(ctx.session, project)) or ffmpeg.ASPECTS["9:16"]
+    )
 
     with tempfile.TemporaryDirectory(prefix="lumina-compose-") as tmp:
         work = Path(tmp)
@@ -953,6 +995,39 @@ async def compose(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
         #: blanking silently discarded the dubbed track — the video came back in its original
         #: voice, which is the one outcome that lane exists to prevent.
         narration = next((s.vo_asset_id for s in scenes if s.vo_asset_id), None)
+        #: Where a dub speaks, per upload, in that upload's own time. The creator's sound
+        #: stays everywhere else — music, the room, a line left untranslated — and is
+        #: silenced only under the voice that replaces it, exactly as the editor plays it.
+        #: The creator's choice (`api.schemas.DubAudio`), snapshotted into the render: the
+        #: original kept under the voice or muted throughout, and faded or switched.
+        mix = payload.get("dub_audio") or {}
+        fade_ms = ffmpeg.DUB_FADE_MS if mix.get("fade", True) is not False else 0
+        original_volume = min(2.0, max(0.0, float(mix.get("volume", 1.0))))
+        is_dub = project is not None and Recipe(project.recipe) in VOICED_ON_REQUEST
+        spoken: dict[uuid.UUID | None, list[tuple[int, int]]] = {}
+        if is_dub:
+            spans: dict[uuid.UUID | None, list[tuple[int, int]]] = {}
+            for sc in all_scenes:
+                if sc.vo_asset_id is not None and sc.source_start_ms is not None:
+                    spans.setdefault(sc.source_asset_id or source_id, []).append(
+                        (sc.source_start_ms, sc.source_start_ms + sc.duration_ms)
+                    )
+            spoken = {k: ffmpeg.spoken_windows(v) for k, v in spans.items()}
+        dub_windows: dict[uuid.UUID | None, list[tuple[int, int]]] | None = (
+            spoken if is_dub and mix.get("original", "under") != "off" else None
+        )
+        #: Where the voice speaks in the *finished* video, and how long that is — what music
+        #: dips under and is cut to. Set once the edit is known, below.
+        edit_windows: list[tuple[int, int]] = []
+        edit_ms = 0
+        if narrated:
+            #: A narration is laid end to end and *is* the video's length: each line spoken in
+            #: its own span, the breath after it the only quiet.
+            for sc in sorted(all_scenes, key=lambda x: x.index):
+                spoken_ms = max(0, sc.duration_ms - dubtrack.NARRATION_GAP_MS)
+                edit_windows.append((edit_ms, edit_ms + spoken_ms))
+                edit_ms += sc.duration_ms
+            edit_windows = ffmpeg.spoken_windows(edit_windows)
 
         #: The lane where the script decides the length. The footage is a bed rather than the
         #: subject: looped if the script outruns it, cut short if it does not. The scenes are
@@ -987,6 +1062,17 @@ async def compose(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
                 stored = project.sequence
             length = (await probed(source)).duration_ms
             cut = edit.Sequence.of(stored, source_id, length)
+            #: The spoken windows carried through the edit: each clip's share of its upload's
+            #: windows, moved to where that clip plays.
+            for piece in cut.clips:
+                for a, b in spoken.get(piece.asset_id, []):
+                    lo, hi = max(a, piece.in_ms), min(b, piece.out_ms)
+                    if hi > lo:
+                        edit_windows.append(
+                            (edit_ms + lo - piece.in_ms, edit_ms + hi - piece.in_ms)
+                        )
+                edit_ms += piece.out_ms - piece.in_ms
+            edit_windows = ffmpeg.spoken_windows(edit_windows)
             if cut.is_whole(source_id, length):
                 # Untouched: one pass, the reframe folded into the caption graph.
                 clips.append(source)
@@ -1026,6 +1112,13 @@ async def compose(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
                             pre=await unblur(path, piece.asset_id, piece.in_ms),
                             silent=not (await probed(path)).has_audio,
                             audio=voice_track,
+                            keep_under=(
+                                dub_windows.get(piece.asset_id, [])
+                                if dub_windows is not None
+                                else None
+                            ),
+                            fade_ms=fade_ms,
+                            volume=original_volume,
                         )
                     )
                 #: The clips carry their own sound now — the dub cut with each one, or the
@@ -1033,7 +1126,16 @@ async def compose(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
                 narration = None
             scenes = []
 
+        #: A narrated video's pictures are framed and blurred once the creator does either —
+        #: the shape's framing set, or a region placed. Until then they keep the look they
+        #: always had: covering the frame, with a slow Ken Burns move. Regions are on the
+        #: picture showing, timed on the narration's clock, so each line's picture takes the
+        #: ones live while it is on screen.
+        picture_blurs = [b for b in blurs if b.asset_id in (None, str(source_id))]
+        framed_pictures = narrated and (payload.get("framing") is not None or bool(picture_blurs))
+        line_at = 0
         for i, scene in enumerate(scenes):
+            starts_at, line_at = line_at, line_at + scene.duration_ms
             if source is not None and scene.source_start_ms is not None:
                 # Cut and reframe. Re-encoded rather than stream-copied because a copy can
                 # only cut on a keyframe, which moves the real start by seconds — fatal when
@@ -1061,7 +1163,34 @@ async def compose(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
             #: image — the first frame, held silently for the whole beat. Cut to length and
             #: looped if the beat outlasts it, which is what `bed` already does.
             picture = await ctx.session.get(Asset, asset_id)
-            if picture is not None and picture.kind == AssetKind.VIDEO.value:
+            moving = picture is not None and picture.kind == AssetKind.VIDEO.value
+            if framed_pictures:
+                shown = work / (f"shot-{i:03d}.mp4" if moving else f"frame-{i:03d}.png")
+                shown.write_bytes(await ctx.assets.read(asset_id))
+                p = await probed(shown)
+                placed_as = (
+                    framing
+                    if payload.get("framing") is not None
+                    else ffmpeg.Framing(zoom=ffmpeg.fill_zoom(p.width, p.height, size))
+                )
+                pre = (
+                    ffmpeg.blur_chain(picture_blurs, p.width, p.height, offset_ms=starts_at)
+                    if picture_blurs and p.width and p.height
+                    else ""
+                )
+                make = ffmpeg.bed if moving else ffmpeg.held
+                clips.append(
+                    await make(
+                        shown,
+                        work / f"clip-{i:03d}.mp4",
+                        ms=scene.duration_ms,
+                        size=size,
+                        framing=placed_as,
+                        pre=pre,
+                    )
+                )
+                continue
+            if moving:
                 shot = work / f"shot-{i:03d}.mp4"
                 shot.write_bytes(await ctx.assets.read(asset_id))
                 clips.append(
@@ -1094,7 +1223,49 @@ async def compose(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
         span_ms = sum([await ffmpeg.probe_duration_ms(c) for c in clips])
         layers = await _text_track(payload, project, work, size, aspect, span_ms)
         overlay = await _caption_overlay(ctx, payload, work, size, reframe, mark, layers, span_ms)
-        out = await ffmpeg.stitch(clips, audio, work / "out.mp4", work, captions=overlay)
+        #: Only over the whole, untouched upload — an edited video's clips already carry
+        #: their sound, mixed as each was cut — and only when there is a sound to keep.
+        keep_under = (
+            dub_windows.get(source_id, [])
+            if dub_windows is not None
+            and audio is not None
+            and len(clips) == 1
+            and clips[0] == source
+            and (await probed(source)).has_audio
+            else None
+        )
+        #: Music under the dub, when the creator added some. Snapshotted with the render like
+        #: everything else in `dub_audio`, and only on the lane that keeps the footage whole,
+        #: where the finished video's length and the voice's windows are known.
+        bed: ffmpeg.MusicBed | None = None
+        music = mix.get("music") or None
+        scored = project is not None and Recipe(project.recipe) in VOICE_EDITABLE
+        if scored and music and edit_ms > 0:
+            track = work / "music"
+            track.write_bytes(await ctx.assets.read(uuid.UUID(str(music["asset_id"]))))
+            bed = ffmpeg.MusicBed(
+                path=track,
+                total_ms=edit_ms,
+                volume=min(1.0, max(0.0, float(music.get("volume", 0.3)))),
+                duck=music.get("duck", True) is not False,
+                loop=music.get("loop", True) is not False,
+                fade_out=music.get("fade_out", True) is not False,
+                windows=tuple(edit_windows),
+            )
+        out = await ffmpeg.stitch(
+            clips,
+            audio,
+            work / "out.mp4",
+            work,
+            captions=overlay,
+            keep_under=keep_under,
+            fade_ms=fade_ms,
+            volume=original_volume,
+            music=bed,
+            #: Cut clips always carry a track, silent if their upload had none.
+            has_sound=not (clips == [source] and source is not None)
+            or (await probed(source)).has_audio,
+        )
         duration = await ffmpeg.probe_duration_ms(out)
         asset = await ctx.assets.put_path(
             out,
@@ -1188,6 +1359,13 @@ async def _text_track(
             style=str(item.get("style") or "title"),
             color=item.get("color") or None,
             bold=bool(item.get("bold")),
+            italic=bool(item.get("italic")),
+            background=item.get("background") or None,
+            background_opacity=item.get("background_opacity"),
+            shadow=item.get("shadow") or None,
+            shadow_blur=item.get("shadow_blur"),
+            stroke=item.get("stroke") or None,
+            stroke_width=item.get("stroke_width") or None,
             typeface=str(item.get("typeface") or "sans"),
             #: In the language it is written in, which is not always the project's: an English
             #: video with a Burmese title is ordinary, and needs the Myanmar face.
@@ -1253,6 +1431,17 @@ async def _caption_overlay(
         span_ms=span_ms,
     )
     return (inputs, graph) if graph else None
+
+
+async def source_size(session: AsyncSession, project: Project | None) -> ffmpeg.Size | None:
+    """The size of the footage a project was made from, as measured on upload — what an
+    "original aspect ratio" export is shaped like. None for a project with no footage."""
+    if project is None or project.source_asset_id is None:
+        return None
+    asset = await session.get(Asset, project.source_asset_id)
+    if asset is None or not asset.width or not asset.height:
+        return None
+    return ffmpeg.Size(asset.width, asset.height)
 
 
 async def _plan_project(ctx: Ctx, plan_id: uuid.UUID) -> uuid.UUID | None:

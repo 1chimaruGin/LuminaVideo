@@ -77,6 +77,7 @@ export type CaptionLineOut = {
     breaks: {
         [key: string]: number;
     };
+    spaces?: Array<number>;
     also: Array<CaptionAlsoOut>;
 };
 
@@ -113,6 +114,41 @@ export type ClipIn = {
     asset_id: string;
     in_ms: number;
     out_ms: number;
+};
+
+/**
+ * How a dub sits over the creator's own sound.
+ *
+ * `original`: `under` keeps it, silenced only while the voice speaks — the music and the room
+ * carry on between lines; `off` mutes it for the whole video, for footage whose sound is only
+ * the speech being replaced. `fade`: under the voice, whether the original falls away over a
+ * tenth of a second around each line or switches off and on.
+ */
+export type DubAudio = {
+    original?: 'under' | 'off';
+    fade?: boolean;
+    volume?: number;
+    speed?: number;
+    voice_volume?: number;
+    music?: DubMusic | null;
+};
+
+/**
+ * Background music under a dub: an uploaded audio file and how it sits in the mix.
+ *
+ * `volume` is its level, 0 to 1 — under a voice, not over it, so 30% by default. `duck`
+ * dips it while the voice speaks; `loop` repeats a track shorter than the video, else it
+ * plays once and the rest is quiet; `fade_out` lets it fall away over the last seconds
+ * rather than stopping dead. `name` and `duration_ms` are the file's, for the timeline.
+ */
+export type DubMusic = {
+    asset_id: string;
+    name?: string;
+    duration_ms?: number;
+    volume?: number;
+    duck?: boolean;
+    loop?: boolean;
+    fade_out?: boolean;
 };
 
 export type FaceOut = {
@@ -259,6 +295,18 @@ export type Moment = {
 };
 
 /**
+ * A name picked in one translated line, to be traced back to the original.
+ */
+export type NameSourceAsk = {
+    line: string;
+    spelled: string;
+};
+
+export type NameSourceOut = {
+    term: string | null;
+};
+
+/**
  * Join another upload onto the end of the video, with its own lines.
  */
 export type NewClip = {
@@ -289,6 +337,15 @@ export type NewRender = {
     caption_scale?: number;
     caption_karaoke?: boolean;
     caption_typeface?: string;
+    caption_color?: string | null;
+    caption_bold?: boolean;
+    caption_italic?: boolean;
+    caption_stroke?: string | null;
+    caption_stroke_width?: number | null;
+    caption_background?: string | null;
+    caption_background_opacity?: number | null;
+    caption_shadow?: string | null;
+    caption_shadow_blur?: number | null;
 };
 
 /**
@@ -322,6 +379,12 @@ export type PlanOut = {
     written_by_us?: Array<number>;
     source_asset_id?: string | null;
     moments?: Array<Moment>;
+    pace_fixed?: boolean;
+    edit_shape?: string | null;
+    voice_state?: ('none' | 'stale' | 'ready') | null;
+    voice_unspoken?: number;
+    shifted_ms?: number;
+    dub_audio?: DubAudio;
     language?: string;
     source_language?: string | null;
 };
@@ -347,6 +410,8 @@ export type PostCopyIn = {
     script: string;
     language?: string;
     platforms?: Array<string> | null;
+    texts?: Array<string>;
+    kind?: string;
 };
 
 export type ProjectOut = {
@@ -359,12 +424,18 @@ export type ProjectOut = {
     poster_asset_id?: string | null;
     source_asset_id?: string | null;
     source_duration_ms?: number | null;
+    exported?: Array<string>;
+    exported_at?: string | null;
     voice_id?: string | null;
     framing?: {
         [key: string]: FramingIn;
     };
     texts?: TextsIn;
     blurs?: BlursIn;
+};
+
+export type ProjectRename = {
+    title: string;
 };
 
 /**
@@ -529,10 +600,17 @@ export type Spot = {
 export type TextLayerIn = {
     id: string;
     text?: string;
-    style?: 'title' | 'pop' | 'line' | 'glow' | 'outline' | 'news' | 'spot' | 'paper';
+    style?: 'title' | 'pop' | 'line' | 'glow' | 'outline' | 'news' | 'spot' | 'paper' | 'gold';
     size?: number;
     color?: string | null;
     bold?: boolean;
+    italic?: boolean;
+    stroke?: string | null;
+    stroke_width?: number | null;
+    background?: string | null;
+    background_opacity?: number | null;
+    shadow?: string | null;
+    shadow_blur?: number | null;
     typeface?: string;
     start_ms?: number;
     end_ms?: number | null;
@@ -571,6 +649,15 @@ export type Timing = {
     target_ms: number;
     over_ms: number;
     cps: number;
+};
+
+/**
+ * Every language burnt onto the video, in order: the first is the main caption, drawn
+ * large; the rest stack under it, smaller. Three at most — past that the stack covers more of
+ * the picture than it explains.
+ */
+export type TracksIn = {
+    languages: Array<string>;
 };
 
 export type TypefaceOut = {
@@ -627,6 +714,7 @@ export type VideoOut = {
 export type VoiceOut = {
     id: string;
     character: string;
+    gender?: ('female' | 'male') | null;
     mine?: boolean;
     unavailable?: string | null;
 };
@@ -1143,6 +1231,37 @@ export type ProjectsDeleteProjectResponses = {
 
 export type ProjectsDeleteProjectResponse = ProjectsDeleteProjectResponses[keyof ProjectsDeleteProjectResponses];
 
+export type ProjectsRenameProjectData = {
+    body: ProjectRename;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        project_id: string;
+    };
+    query?: never;
+    url: '/projects/{project_id}';
+};
+
+export type ProjectsRenameProjectErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ProjectsRenameProjectError = ProjectsRenameProjectErrors[keyof ProjectsRenameProjectErrors];
+
+export type ProjectsRenameProjectResponses = {
+    /**
+     * Successful Response
+     */
+    200: ProjectOut;
+};
+
+export type ProjectsRenameProjectResponse = ProjectsRenameProjectResponses[keyof ProjectsRenameProjectResponses];
+
 export type ProjectsChooseVoiceData = {
     body?: never;
     headers?: {
@@ -1206,6 +1325,38 @@ export type ProjectsSetFramingResponses = {
 };
 
 export type ProjectsSetFramingResponse = ProjectsSetFramingResponses[keyof ProjectsSetFramingResponses];
+
+export type ProjectsSetEditShapeData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        project_id: string;
+        aspect: string;
+    };
+    query?: never;
+    url: '/projects/{project_id}/shape/{aspect}';
+};
+
+export type ProjectsSetEditShapeErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ProjectsSetEditShapeError = ProjectsSetEditShapeErrors[keyof ProjectsSetEditShapeErrors];
+
+export type ProjectsSetEditShapeResponses = {
+    /**
+     * Successful Response
+     */
+    200: ProjectOut;
+};
+
+export type ProjectsSetEditShapeResponse = ProjectsSetEditShapeResponses[keyof ProjectsSetEditShapeResponses];
 
 export type ProjectsGetSequenceData = {
     body?: never;
@@ -1315,6 +1466,16 @@ export type ProjectsCaptionLayoutData = {
         bottom?: number;
         scale?: number;
         typeface?: string;
+        color?: string | null;
+        bold?: boolean;
+        italic?: boolean;
+        background?: string | null;
+        background_opacity?: number | null;
+        shadow?: string | null;
+        shadow_blur?: number | null;
+        stroke?: string | null;
+        stroke_width?: number | null;
+        tracks?: string | null;
     };
     url: '/projects/{project_id}/caption-layout';
 };
@@ -1462,6 +1623,100 @@ export type ProjectsDubPreviewResponses = {
     200: unknown;
 };
 
+export type ProjectsGenerateVoiceData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        project_id: string;
+    };
+    query?: never;
+    url: '/projects/{project_id}/voice';
+};
+
+export type ProjectsGenerateVoiceErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ProjectsGenerateVoiceError = ProjectsGenerateVoiceErrors[keyof ProjectsGenerateVoiceErrors];
+
+export type ProjectsGenerateVoiceResponses = {
+    /**
+     * Successful Response
+     */
+    200: PlanOut;
+};
+
+export type ProjectsGenerateVoiceResponse = ProjectsGenerateVoiceResponses[keyof ProjectsGenerateVoiceResponses];
+
+export type ProjectsSetDubAudioData = {
+    body: DubAudio;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        project_id: string;
+    };
+    query?: never;
+    url: '/projects/{project_id}/dub-audio';
+};
+
+export type ProjectsSetDubAudioErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ProjectsSetDubAudioError = ProjectsSetDubAudioErrors[keyof ProjectsSetDubAudioErrors];
+
+export type ProjectsSetDubAudioResponses = {
+    /**
+     * Successful Response
+     */
+    200: PlanOut;
+};
+
+export type ProjectsSetDubAudioResponse = ProjectsSetDubAudioResponses[keyof ProjectsSetDubAudioResponses];
+
+export type ProjectsDownloadSubtitlesData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        project_id: string;
+    };
+    query?: {
+        format?: 'srt' | 'vtt' | 'txt';
+        language?: string | null;
+    };
+    url: '/projects/{project_id}/subtitles';
+};
+
+export type ProjectsDownloadSubtitlesErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ProjectsDownloadSubtitlesError = ProjectsDownloadSubtitlesErrors[keyof ProjectsDownloadSubtitlesErrors];
+
+export type ProjectsDownloadSubtitlesResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};
+
 export type ProjectsFixTimingData = {
     body?: never;
     headers?: {
@@ -1494,6 +1749,37 @@ export type ProjectsFixTimingResponses = {
 };
 
 export type ProjectsFixTimingResponse = ProjectsFixTimingResponses[keyof ProjectsFixTimingResponses];
+
+export type ProjectsResetTimingData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        project_id: string;
+    };
+    query?: never;
+    url: '/projects/{project_id}/timing/reset';
+};
+
+export type ProjectsResetTimingErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ProjectsResetTimingError = ProjectsResetTimingErrors[keyof ProjectsResetTimingErrors];
+
+export type ProjectsResetTimingResponses = {
+    /**
+     * Successful Response
+     */
+    200: PlanOut;
+};
+
+export type ProjectsResetTimingResponse = ProjectsResetTimingResponses[keyof ProjectsResetTimingResponses];
 
 export type ProjectsDropTrackData = {
     body?: never;
@@ -1560,6 +1846,37 @@ export type ProjectsAddTrackResponses = {
 };
 
 export type ProjectsAddTrackResponse = ProjectsAddTrackResponses[keyof ProjectsAddTrackResponses];
+
+export type ProjectsSetTracksData = {
+    body: TracksIn;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        project_id: string;
+    };
+    query?: never;
+    url: '/projects/{project_id}/tracks';
+};
+
+export type ProjectsSetTracksErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ProjectsSetTracksError = ProjectsSetTracksErrors[keyof ProjectsSetTracksErrors];
+
+export type ProjectsSetTracksResponses = {
+    /**
+     * Successful Response
+     */
+    200: PlanOut;
+};
+
+export type ProjectsSetTracksResponse = ProjectsSetTracksResponses[keyof ProjectsSetTracksResponses];
 
 export type ScenesAddSceneData = {
     body: NewScene;
@@ -1669,6 +1986,33 @@ export type ScenesEditSceneResponses = {
 
 export type ScenesEditSceneResponse = ScenesEditSceneResponses[keyof ScenesEditSceneResponses];
 
+export type ScenesNameSourceData = {
+    body: NameSourceAsk;
+    path: {
+        scene_id: string;
+    };
+    query?: never;
+    url: '/scenes/{scene_id}/name-source';
+};
+
+export type ScenesNameSourceErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ScenesNameSourceError = ScenesNameSourceErrors[keyof ScenesNameSourceErrors];
+
+export type ScenesNameSourceResponses = {
+    /**
+     * Successful Response
+     */
+    200: NameSourceOut;
+};
+
+export type ScenesNameSourceResponse = ScenesNameSourceResponses[keyof ScenesNameSourceResponses];
+
 export type ScenesShiftData = {
     body?: never;
     path: {
@@ -1697,6 +2041,33 @@ export type ScenesShiftResponses = {
 };
 
 export type ScenesShiftResponse = ScenesShiftResponses[keyof ScenesShiftResponses];
+
+export type ScenesResetShiftData = {
+    body?: never;
+    path: {
+        plan_id: string;
+    };
+    query?: never;
+    url: '/scenes/plan/{plan_id}/shift/reset';
+};
+
+export type ScenesResetShiftErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ScenesResetShiftError = ScenesResetShiftErrors[keyof ScenesResetShiftErrors];
+
+export type ScenesResetShiftResponses = {
+    /**
+     * Successful Response
+     */
+    200: Array<SceneOut>;
+};
+
+export type ScenesResetShiftResponse = ScenesResetShiftResponses[keyof ScenesResetShiftResponses];
 
 export type ScenesRegenerateData = {
     body?: never;

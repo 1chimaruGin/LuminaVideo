@@ -158,6 +158,15 @@ class Project(Base, TimestampMixin):
     #: and it is one video rather than three because the timings are shared — which is the
     #: whole reason the translations live on the scene rather than in a plan of their own.
     caption_languages: Mapped[list[str]] = mapped_column(JSONB, default=list, nullable=False)
+    #: The export shape the editor is on — the last one the creator picked. Null until they
+    #: pick one, which the editor reads as "original": the upload as it was filmed.
+    edit_shape: Mapped[str | None] = mapped_column(String(16))
+    #: How a dub sits over the creator's own sound, `{original, fade}` — see
+    #: `api.schemas.DubAudio`. Empty means the defaults: the original heard between lines,
+    #: faded around each one.
+    dub_audio: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, default=dict, server_default=text("'{}'::jsonb"), nullable=False
+    )
     #: Where the picture sits inside each export shape, keyed by aspect: `{x, y, zoom}`.
     #: Missing means a centred fill, which is what every render did before this existed.
     framing: Mapped[dict[str, Any]] = mapped_column(

@@ -413,6 +413,50 @@ async def test_editing_is_for_footage_projects(client):
     assert (await client.get(f"/projects/{project_id}/sequence")).status_code == 409
 
 
+async def test_your_videos_knows_which_were_exported(client, engine, tmp_path):
+    """Your videos shelves a project under "Exported" once a shape has a finished file —
+    and only then: a render that is still queued is work in progress, not an export."""
+    from sqlalchemy import update
+    from sqlalchemy.ext.asyncio import async_sessionmaker
+
+    from lumina.db.models import Render
+
+    video = await _upload_video(client, tmp_path, "e.mp4", 3)
+    srt = await _upload_srt(client, "1\n00:00:00,500 --> 00:00:01,500\nHello\n")
+    r = await client.post(
+        "/projects",
+        json={
+            "brief": "e.mp4",
+            "recipe": "subtitle_only",
+            "source_asset_id": video,
+            "transcript_asset_id": srt,
+        },
+    )
+    project_id = r.json()["project_id"]
+
+    def row():
+        return next(p for p in listed if p["id"] == project_id)
+
+    listed = (await client.get("/projects")).json()
+    assert (row()["exported"], row()["exported_at"]) == ([], None)
+
+    await client.post(f"/renders/project/{project_id}", json={"aspects": ["9:16", "16:9"]})
+    listed = (await client.get("/projects")).json()
+    assert row()["exported"] == [], "queued is not exported"
+
+    maker = async_sessionmaker(engine, expire_on_commit=False)
+    async with maker() as s:
+        await s.execute(
+            update(Render)
+            .where(Render.project_id == project_id, Render.aspect == "9:16")
+            .values(status="ready")
+        )
+        await s.commit()
+    listed = (await client.get("/projects")).json()
+    assert row()["exported"] == ["9:16"]
+    assert row()["exported_at"] is not None
+
+
 async def test_a_render_made_before_an_edit_is_marked_out_of_date(client, engine, tmp_path):
     """The delivery screen showed an older file as the video while the editor showed the edits.
     A render remembers what it was made from; one made before the latest edits is `stale`,
@@ -463,4 +507,10 @@ async def test_a_render_made_before_an_edit_is_marked_out_of_date(client, engine
 
     # A caption face is part of the look, so choosing another puts every shape out of date.
     await client.patch("/channel", json={"identity": {"caption_typeface": "serif"}})
+    assert all(stale((await client.get(f"/renders/project/{project_id}")).json()).values())
+    await client.patch("/channel", json={"identity": {"caption_typeface": "sans"}})
+    assert not any(stale((await client.get(f"/renders/project/{project_id}")).json()).values())
+
+    # So are the captions' own colour and weight.
+    await client.patch("/channel", json={"identity": {"caption_color": "#ff3366"}})
     assert all(stale((await client.get(f"/renders/project/{project_id}")).json()).values())

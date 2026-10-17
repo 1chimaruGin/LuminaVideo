@@ -73,6 +73,9 @@ select = ["E", "F", "I", "N", "UP", "B", "SIM", "RUF", "ASYNC"]
 # packs are also the one place a script's own characters legitimately appear in source.
 "src/lumina/intelligence/languages/*" = ["RUF001", "RUF002", "RUF003"]
 "tests/languages/*" = ["RUF001", "RUF002", "RUF003"]
+# Same for where heard words are cut into lines: the cut is decided by 。！？ and ，、.
+"src/lumina/execution/lines.py" = ["RUF001", "RUF002", "RUF003"]
+"tests/execution/test_lines.py" = ["RUF001", "RUF002", "RUF003"]
 
 [tool.mypy]
 python_version = "3.12"

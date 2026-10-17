@@ -15,7 +15,7 @@ Notes that will bite later if ignored:
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Protocol, runtime_checkable
+from typing import Literal, Protocol, runtime_checkable
 
 
 @dataclass(frozen=True, slots=True)
@@ -83,6 +83,20 @@ class Typography:
     #: none inserts word breaks the language does not have. This is the difference between a
     #: caption and a misspelling, so it lives here rather than in the renderer.
     space_between_units: bool = True
+    #: How many characters fit on one subtitle line before a reader has to work for it — the
+    #: per-language figure subtitling guidelines give (42 for Latin scripts, 16 for Chinese,
+    #: 13 for Japanese). A heard line is cut so it fits on two. Counted without combining
+    #: marks, so a Burmese or Thai syllable built from stacked marks counts as what is seen.
+    line_chars: int = 42
+    #: How far to move the words down (em) so their ink sits in the middle of the line box —
+    #: and so in the middle of a caption's plate. A face's box is centred on its declared
+    #: ascent and descent, not on where its letters are: Noto Serif Myanmar reserves as much
+    #: room under the baseline as over it, so a Burmese line in a "Clean line" plate sat
+    #: 0.28em high with an empty band beneath it. Measured in Chromium with `measureText` on
+    #: a typical line of the script (ink centre minus box centre); negative moves up.
+    ink_shift: float = 0.0
+    #: The same for the serif face, which is a different font with different metrics.
+    serif_ink_shift: float = 0.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -123,8 +137,12 @@ class Voice:
     """
 
     id: str
-    #: A word for how it sounds — "Warm", "Firm". Not a name, not a gender.
+    #: A word for how it sounds — "Warm", "Firm". Not a name.
     character: str
+    #: Whether it is a female or a male voice — the engine's own description of it. The first
+    #: thing a creator asks of a dub is whether it matches the person on screen, and the
+    #: character word alone cannot answer that.
+    gender: Literal["female", "male"] | None = None
 
 
 #: The voices offered when a pack does not name its own.
@@ -133,12 +151,12 @@ class Voice:
 #: voice reads Burmese, Japanese and English, taking its accent from the text it is given. A
 #: pack overrides this only if some voice is genuinely wrong for its language.
 DEFAULT_VOICES: tuple[Voice, ...] = (
-    Voice("Kore", "Firm"),
-    Voice("Puck", "Upbeat"),
-    Voice("Charon", "Informative"),
-    Voice("Aoede", "Breezy"),
-    Voice("Sulafat", "Warm"),
-    Voice("Achird", "Friendly"),
+    Voice("Kore", "Firm", "female"),
+    Voice("Puck", "Upbeat", "male"),
+    Voice("Charon", "Informative", "male"),
+    Voice("Aoede", "Breezy", "female"),
+    Voice("Sulafat", "Warm", "female"),
+    Voice("Achird", "Friendly", "male"),
 )
 
 

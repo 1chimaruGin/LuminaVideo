@@ -204,3 +204,18 @@ async def test_the_bands_are_the_colour_that_was_picked(tmp_path: Path) -> None:
     r, g, b = await _pixel(out, OUT.w // 2, 6)
     assert r > 200 and g < 60 and b > 200, "magenta above the picture"
     assert _reddish(await _pixel(out, 4, OUT.h // 2)), "the picture itself is untouched"
+
+
+def test_the_original_shape_keeps_the_footages_ratio_at_the_usual_size() -> None:
+    """CapCut's "Original aspect ratio": the footage's own shape, 1080 on its short side like
+    every fixed shape — and even on both sides, which H.264 in yuv420p requires."""
+    from lumina.execution.compose.ffmpeg import ORIGINAL, Size, size_for
+
+    assert size_for(ORIGINAL, Size(1280, 720)) == Size(1920, 1080)
+    assert size_for(ORIGINAL, Size(720, 1280)) == Size(1080, 1920)
+    odd = size_for(ORIGINAL, Size(1000, 750))
+    assert odd is not None and odd.h == 1080 and odd.w % 2 == 0 and odd.h % 2 == 0
+    assert size_for(ORIGINAL, Size(8000, 1000)) == Size(3840, 480), "a panorama is capped"
+    assert size_for(ORIGINAL, None) == Size(1920, 1080), "no footage: the widest common shape"
+    assert size_for("4:3") == Size(1440, 1080)
+    assert size_for("5:4") is None
