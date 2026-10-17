@@ -303,6 +303,10 @@
       section {
         padding: clamp(64px, 10vw, 120px) 0 0;
       }
+      /* A nav link lands a section's heading below the sticky nav, not underneath it. */
+      section[id] {
+        scroll-margin-top: calc(68px - clamp(64px, 10vw, 120px) + 24px);
+      }
       .head {
         max-width: 720px;
         margin-bottom: 40px;
@@ -805,6 +809,285 @@
         margin-top: 14px;
       }
 
+      /* =========================================================== pipeline */
+      /* Five stages in a row, joined by a line; who leads each is the small label on top. */
+      .pipeline {
+        position: relative;
+        display: grid;
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        gap: 12px;
+        margin: 0 0 18px;
+        padding: 0;
+        list-style: none;
+        counter-reset: stage;
+      }
+      .pipeline::before {
+        content: '';
+        position: absolute;
+        top: 46px;
+        left: 6%;
+        right: 6%;
+        height: 1px;
+        background: linear-gradient(90deg, transparent, var(--accent-line), var(--accent-line), transparent);
+      }
+      .pipeline li {
+        position: relative;
+        display: grid;
+        align-content: start;
+        gap: 8px;
+        padding: 16px 16px 18px;
+        border-radius: 18px;
+        border: 1px solid var(--line);
+        background: var(--panel-solid);
+        counter-increment: stage;
+      }
+      .pipeline b {
+        font: 600 18px/1.2 var(--display);
+      }
+      .pipeline b::before {
+        content: '0' counter(stage) '  ';
+        font: 500 11px/1 var(--mono);
+        letter-spacing: 0.1em;
+        color: var(--ink-4);
+        white-space: pre;
+      }
+      .pipeline li > span:last-child {
+        font-size: 14px;
+        line-height: 1.45;
+        color: var(--ink-3);
+      }
+      .who {
+        justify-self: start;
+        padding: 4px 8px;
+        border-radius: 999px;
+        font: 600 9.5px/1 var(--mono);
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+      }
+      .who.you {
+        color: var(--accent-ink);
+        background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      }
+      .who.ai {
+        color: var(--ink-2);
+        border: 1px solid var(--line-2);
+        background: rgba(160, 180, 235, 0.08);
+      }
+      @media (max-width: 960px) {
+        .pipeline {
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+        .pipeline::before {
+          display: none;
+        }
+      }
+      @media (max-width: 560px) {
+        .pipeline {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .pipeline li:last-child {
+          grid-column: 1 / -1;
+        }
+      }
+
+      /* ============================================================= studio */
+      .studio {
+        display: grid;
+        grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+        align-items: start;
+        gap: clamp(20px, 3.4vw, 36px);
+      }
+      @media (max-width: 960px) {
+        .studio {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
+
+      /* The editor, drawn: the frame with a word being changed, and the lines beside it. */
+      .editor-mock {
+        display: grid;
+        grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+        gap: 16px;
+        padding: 18px;
+        border-radius: 26px;
+        border: 1px solid var(--line-2);
+        background: linear-gradient(160deg, rgba(20, 26, 44, 0.95), rgba(8, 11, 22, 0.9));
+        box-shadow: 0 40px 90px -40px rgba(0, 0, 0, 0.9);
+        position: sticky;
+        top: 92px;
+      }
+      @media (max-width: 960px) {
+        .editor-mock {
+          position: static;
+          max-width: 560px;
+        }
+      }
+      .em-frame {
+        position: relative;
+        aspect-ratio: 9 / 16;
+        border-radius: 14px;
+        overflow: hidden;
+        border: 1px solid var(--line);
+      }
+      .em-frame .art {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+      }
+      .em-frame::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(180deg, transparent 50%, rgba(4, 6, 14, 0.6));
+      }
+      .em-title {
+        position: absolute;
+        z-index: 1;
+        top: 12%;
+        left: 50%;
+        transform: translateX(-50%);
+        padding: 4px 9px;
+        border-radius: 6px;
+        border: 1px dashed rgba(255, 255, 255, 0.55);
+        font: 600 10px/1.2 var(--display);
+        color: #fff;
+        white-space: nowrap;
+      }
+      .em-cap {
+        position: absolute;
+        z-index: 1;
+        left: 6%;
+        right: 6%;
+        bottom: 16%;
+        text-align: center;
+        font: 700 clamp(12px, 1.5vw, 15px)/1.35 var(--display);
+        color: #fff;
+        text-shadow: 0 2px 10px rgba(0, 0, 0, 0.6);
+      }
+      .em-edit {
+        position: relative;
+        display: inline-block;
+        padding: 1px 5px;
+        border-radius: 6px;
+        background: var(--accent);
+        color: #1d1204;
+        text-shadow: none;
+        box-shadow: 0 0 0 2px rgba(255, 195, 107, 0.35);
+      }
+      .em-edit i {
+        display: inline-block;
+        width: 1.5px;
+        height: 0.95em;
+        margin-left: 1px;
+        vertical-align: -0.12em;
+        background: #1d1204;
+        animation: blink 1s steps(1) infinite;
+      }
+      .em-side {
+        display: grid;
+        align-content: start;
+        gap: 8px;
+      }
+      .em-line {
+        display: grid;
+        gap: 4px;
+        padding: 10px 12px;
+        border-radius: 12px;
+        border: 1px solid var(--accent-line);
+        background: var(--accent-soft);
+        font-size: 13.5px;
+        line-height: 1.4;
+        color: var(--ink);
+      }
+      .em-line u {
+        text-decoration-color: var(--accent);
+        text-underline-offset: 3px;
+      }
+      .em-line.dim {
+        border-color: var(--line);
+        background: var(--panel);
+        color: var(--ink-3);
+      }
+      .em-time {
+        font: 500 10.5px/1 var(--mono);
+        color: var(--accent);
+      }
+      .em-line.dim .em-time {
+        color: var(--ink-4);
+      }
+      .em-tools {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-top: 6px;
+      }
+
+      .features {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 14px;
+      }
+      @media (max-width: 620px) {
+        .features {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
+      .feature {
+        display: grid;
+        align-content: start;
+        gap: 10px;
+        padding: 20px 20px 22px;
+        border-radius: var(--r-lg);
+        border: 1px solid var(--line);
+        background: var(--panel);
+      }
+      .f-icon {
+        width: 40px;
+        height: 40px;
+        display: grid;
+        place-items: center;
+        border-radius: 12px;
+        border: 1px solid var(--accent-line);
+        background: var(--accent-soft);
+        color: var(--accent);
+      }
+      .feature h3 {
+        font-size: 19px;
+        font-weight: 600;
+      }
+      .feature ul {
+        display: grid;
+        gap: 7px;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+      .feature li {
+        position: relative;
+        padding-left: 16px;
+        font-size: 14.5px;
+        line-height: 1.5;
+        color: var(--ink-2);
+      }
+      .feature li::before {
+        content: '';
+        position: absolute;
+        left: 0;
+        top: 0.62em;
+        width: 6px;
+        height: 6px;
+        border-radius: 999px;
+        background: var(--accent);
+        opacity: 0.8;
+      }
+      .f-chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-top: 2px;
+      }
+
       /* ============================================================= series */
       .series {
         display: grid;
@@ -1294,6 +1577,7 @@
         <nav class="nav-links" aria-label="Sections">
           <a href="#make">What it makes</a>
           <a href="#how">How it works</a>
+          <a href="#studio">Studio</a>
           <a href="#series">Series</a>
           <a href="#pricing">Pricing</a>
         </nav>
@@ -1394,6 +1678,37 @@
             <p class="kicker">How it works</p>
             <h2>Three steps. You stay in charge of each.</h2>
           </div>
+
+          <!-- The whole pipeline in one row, and who leads each stage: the drafting is done for
+               you, the deciding is yours. -->
+          <ol class="pipeline rise" aria-label="The pipeline, from brief to post">
+            <li>
+              <span class="who you">You</span>
+              <b>Brief</b>
+              <span>Say what it's about, in a sentence or a link.</span>
+            </li>
+            <li>
+              <span class="who ai">Drafted</span>
+              <b>Script</b>
+              <span>Written in beats and timed to be read aloud.</span>
+            </li>
+            <li>
+              <span class="who ai">Drafted</span>
+              <b>Storyboard</b>
+              <span>Every scene, quickly and cheaply, before any is final.</span>
+            </li>
+            <li>
+              <span class="who you">You</span>
+              <b>Edit</b>
+              <span>Change any word, scene or frame in the Studio.</span>
+            </li>
+            <li>
+              <span class="who ai">Done for you</span>
+              <b>Deliver</b>
+              <span>Reframed and written up for each platform.</span>
+            </li>
+          </ol>
+
           <div class="steps">
             <article class="step rise">
               <div>
@@ -1460,6 +1775,97 @@
                 </div>
               </div>
             </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- =========================================================== studio -->
+      <!-- Every line here is something the app does today (apps/web/src): hooks and beat
+           rewrites in Script, scene redo and finish in the storyboard, the caption editor's
+           timing, styles, find and replace, text layers, blur regions, framing and clip
+           joining, the voice profile and the Dub lane. Keep it that way. -->
+      <section id="studio">
+        <div class="wrap">
+          <div class="head rise">
+            <p class="kicker">The Studio</p>
+            <h2>The AI drafts it. You make it yours.</h2>
+            <p class="lede">
+              Nothing is final until you say so. Change one word, one scene or one frame, and
+              only that part is redone. The rest of your video stays exactly as you left it.
+            </p>
+          </div>
+
+          <div class="studio">
+            <div class="editor-mock rise" aria-hidden="true">
+              <div class="em-frame">
+                <svg class="art" viewBox="0 0 90 160" preserveAspectRatio="xMidYMid slice"><use href="#s-rainbow" /></svg>
+                <span class="em-title">Sky Science · Ep. 5</span>
+                <span class="em-cap">Every raindrop is a tiny <span class="em-edit">prism<i></i></span></span>
+              </div>
+              <div class="em-side">
+                <div class="em-line">
+                  <span class="em-time">00:03.2</span>
+                  <span>Every raindrop is a tiny <u>prism</u></span>
+                </div>
+                <div class="em-line dim">
+                  <span class="em-time">00:05.8</span>
+                  <span>Sunlight bends as it goes in</span>
+                </div>
+                <div class="em-line dim">
+                  <span class="em-time">00:08.1</span>
+                  <span>And splits into every colour</span>
+                </div>
+                <div class="em-tools">
+                  <span class="chip hot">Style</span>
+                  <span class="chip">Size</span>
+                  <span class="chip">+ Text</span>
+                  <span class="chip">Blur</span>
+                  <span class="chip">Frame</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="features">
+              <article class="feature rise">
+                <span class="f-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z" /><path d="M13.5 6.5l4 4" /></svg></span>
+                <h3>Write</h3>
+                <ul>
+                  <li>Get several openings for your first three seconds, and pick one.</li>
+                  <li>Rewrite one beat and leave the rest alone.</li>
+                  <li>See how long it reads, while you write it.</li>
+                </ul>
+                <div class="f-chips"><span class="chip">Tighter</span><span class="chip">Simpler</span><span class="chip">Punchier</span><span class="chip">Shorter</span></div>
+              </article>
+              <article class="feature rise">
+                <span class="f-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z" /><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z" /></svg></span>
+                <h3>Generate</h3>
+                <ul>
+                  <li>Scenes made from your script, drafted cheaply before you finish any.</li>
+                  <li>Not right? Try that scene again, free.</li>
+                  <li>Finish only the scenes worth finishing.</li>
+                </ul>
+              </article>
+              <article class="feature rise">
+                <span class="f-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2.5" /><path d="M7 15h6M7 11h10" /></svg></span>
+                <h3>Edit</h3>
+                <ul>
+                  <li>Fix any word, and exactly when it appears.</li>
+                  <li>Caption style and size, and titles or labels on top.</li>
+                  <li>Fix a misheard name everywhere at once.</li>
+                  <li>Blur an old subtitle, a logo or a username.</li>
+                  <li>Frame it for each shape, and join clips into one video.</li>
+                </ul>
+              </article>
+              <article class="feature rise">
+                <span class="f-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" /></svg></span>
+                <h3>Voice &amp; language</h3>
+                <ul>
+                  <li>Narrate every video in your own voice.</li>
+                  <li>Dub a video you already have into another language.</li>
+                  <li>Download a subtitles file to post alongside it.</li>
+                </ul>
+              </article>
+            </div>
           </div>
         </div>
       </section>
