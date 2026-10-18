@@ -335,6 +335,74 @@ async def test_subtitling_hands_the_whole_video_back_rather_than_the_captioned_b
     assert len(data) > 5000
 
 
+@pytest.mark.parametrize(("recipe", "voiced"), [("subtitle_only", False), ("dub", True)])
+async def test_only_a_lane_that_speaks_puts_its_voice_on_the_video(
+    ctx, session, tmp_path, monkeypatch, recipe, voiced
+):
+    """A dub can become a subtitled video again, and its lines keep the voice so adding it
+    back costs nothing. Compose took any voice the lines carried, so the "subtitled" export
+    still spoke in the dub's voice. The same lines, as a dub, must still be spoken."""
+    from lumina.db.models import Channel, Plan, Project, Scene, User
+    from lumina.domain.assets import AssetKind
+    from lumina.domain.plan import SceneState, Tier
+
+    source = tmp_path / "source.mp4"
+    await ffmpeg.run(
+        *("-f", "lavfi", "-i", "testsrc=size=320x240:rate=10:duration=4"),
+        *("-c:v", "libx264", "-preset", "ultrafast", str(source)),
+    )
+    voice = tmp_path / "voice.wav"
+    await ffmpeg.run(*("-f", "lavfi", "-i", "sine=frequency=500:duration=4", str(voice)))
+    asset = await ctx.assets.put_path(source, kind=AssetKind.VIDEO, mime="video/mp4")
+    spoken = await ctx.assets.put_path(voice, kind=AssetKind.AUDIO, mime="audio/wav")
+
+    user = User(email=f"{uuid.uuid4()}@example.com")
+    session.add(user)
+    await session.flush()
+    channel = Channel(user_id=user.id, name="T", language="en", identity={})
+    session.add(channel)
+    await session.flush()
+    project = Project(
+        channel_id=channel.id, title="Voice", recipe=recipe, language="en", source_asset_id=asset.id
+    )
+    session.add(project)
+    await session.flush()
+    plan = Plan(project_id=project.id, version=1, content={"title": "Voice"})
+    session.add(plan)
+    await session.flush()
+    session.add(
+        Scene(
+            plan_id=plan.id,
+            index=0,
+            prompt="",
+            script_line="Line.",
+            caption="Line",
+            duration_ms=2000,
+            source_start_ms=500,
+            vo_asset_id=spoken.id,
+            tier=Tier.STOCK.value,
+            state=SceneState.DRAFT.value,
+            ref_asset_ids=[],
+        )
+    )
+    await session.flush()
+
+    class StoppedAtStitchError(Exception):
+        """Raised once the voice handed to the final mix has been seen — no need to encode."""
+
+    heard: dict[str, object] = {}
+
+    async def stitch(clips, audio, out, workdir, **_):
+        heard["audio"] = audio
+        raise StoppedAtStitchError
+
+    monkeypatch.setattr(ffmpeg, "stitch", stitch)
+    with pytest.raises(StoppedAtStitchError):
+        await stages.compose(ctx, {"plan_id": str(plan.id), "aspect": "9:16"})
+
+    assert (heard["audio"] is not None) is voiced, f"{recipe}: voice used = {heard['audio']}"
+
+
 async def test_subtitles_land_at_the_moment_they_were_said(ctx, session, tmp_path):
     """The other half of keeping the video whole.
 

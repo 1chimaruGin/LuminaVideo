@@ -3570,3 +3570,51 @@ async def test_a_local_media_link_is_a_path_the_app_joins_to_its_own_api_address
     up = await _upload(api, user_id, clip)
     link = (await api.get(f"/assets/{up['asset_id']}/link", headers=auth(user_id))).json()
     assert link == {"url": f"/assets/{up['asset_id']}", "direct": False, "expires_in": 0}
+
+
+# ------------------------------------------------------- Subtitle and Dub: one project, two lanes
+
+
+@pytest.mark.anyio
+async def test_a_subtitled_video_becomes_a_dub_and_back_keeping_everything(api, user_id, clip):
+    """A dub is the subtitle with a voice on it, so the switch is in place: the same lines,
+    timing and edit, the voice tools on or off. No other lane switches."""
+    srt = b"1\n00:00:00,100 --> 00:00:01,000\nFirst.\n\n2\n00:00:01,200 --> 00:00:02,000\nSecond.\n"
+    video = await api.post(
+        "/uploads", headers=auth(user_id), files={"file": ("a.mp4", clip.read_bytes(), "video/mp4")}
+    )
+    track = await api.post("/uploads", headers=auth(user_id), files={"file": ("a.srt", srt, "")})
+    made = await api.post(
+        "/projects",
+        headers=auth(user_id),
+        json={
+            "brief": "a",
+            "recipe": "subtitle_only",
+            "source_asset_id": video.json()["asset_id"],
+            "transcript_asset_id": track.json()["asset_id"],
+        },
+    )
+    assert made.status_code == 201, made.text
+    project_id, before = made.json()["project_id"], made.json()
+
+    #: A subtitled video has no voice to make.
+    no_voice = await api.post(f"/projects/{project_id}/voice", headers=auth(user_id))
+    assert no_voice.status_code == 409
+
+    dub = await api.put(f"/projects/{project_id}/lane/dub", headers=auth(user_id))
+    assert dub.status_code == 200, dub.text
+    assert dub.json()["recipe"] == "dub"
+    #: Everything the creator did carries over: the same lines, at the same moments.
+    assert [(s["id"], s["source_start_ms"]) for s in dub.json()["scenes"]] == [
+        (s["id"], s["source_start_ms"]) for s in before["scenes"]
+    ]
+    #: Now it is a dub, it asks for its voice — the same step as any dub.
+    unvoiced = await api.post(f"/projects/{project_id}/voice", headers=auth(user_id))
+    assert unvoiced.status_code == 409 and "voice" in unvoiced.json()["detail"]
+
+    back = await api.put(f"/projects/{project_id}/lane/subtitle_only", headers=auth(user_id))
+    assert back.status_code == 200 and back.json()["recipe"] == "subtitle_only"
+
+    for lane, status in (("narrate", 409), ("clip_long_video", 409), ("karaoke", 400)):
+        refused = await api.put(f"/projects/{project_id}/lane/{lane}", headers=auth(user_id))
+        assert refused.status_code == status, (lane, refused.text)

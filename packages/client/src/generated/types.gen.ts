@@ -1609,6 +1609,38 @@ export type ProjectsChooseVoiceResponses = {
 
 export type ProjectsChooseVoiceResponse = ProjectsChooseVoiceResponses[keyof ProjectsChooseVoiceResponses];
 
+export type ProjectsSwitchLaneData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        project_id: string;
+        recipe: string;
+    };
+    query?: never;
+    url: '/projects/{project_id}/lane/{recipe}';
+};
+
+export type ProjectsSwitchLaneErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ProjectsSwitchLaneError = ProjectsSwitchLaneErrors[keyof ProjectsSwitchLaneErrors];
+
+export type ProjectsSwitchLaneResponses = {
+    /**
+     * Successful Response
+     */
+    200: PlanOut;
+};
+
+export type ProjectsSwitchLaneResponse = ProjectsSwitchLaneResponses[keyof ProjectsSwitchLaneResponses];
+
 export type ProjectsSetFramingData = {
     body: FramingIn;
     headers?: {

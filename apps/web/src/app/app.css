@@ -7244,6 +7244,12 @@ button.pipe-go:focus-visible {
   margin-top: 0;
 }
 
+/* "Remove voice" sits at the far end of the Voice header, quiet: it is the rarer choice. */
+.ed-dub > header .ed-remove-voice {
+  margin-left: auto;
+  font-size: 12px;
+}
+
 /* The burnt-in languages, in order — see `SubtitlesPicker`. Language names keep a 1.75 line
    box, like the other language selects: Burmese and Thai stack marks a 1.4 one clips. */
 .look .subs-menu {
