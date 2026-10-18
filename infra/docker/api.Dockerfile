@@ -9,6 +9,8 @@ COPY services/lumina/pyproject.toml services/lumina/uv.lock ./
 RUN uv sync --frozen --no-dev --no-install-project
 
 COPY services/lumina/src ./src
+# The `migrate` service runs `alembic upgrade head` from /app; without the ini it has no config.
+COPY services/lumina/alembic.ini ./
 RUN uv sync --frozen --no-dev
 
 ENV PATH="/app/.venv/bin:$PATH"
