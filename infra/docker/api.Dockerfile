@@ -11,7 +11,13 @@ RUN uv sync --frozen --no-dev --no-install-project
 COPY services/lumina/src ./src
 # The `migrate` service runs `alembic upgrade head` from /app; without the ini it has no config.
 COPY services/lumina/alembic.ini ./
+# The Lumina mark every beta export carries (`compose.ffmpeg.own_logo`).
+COPY logo/lumina-disc-1024.png ./logo/
+# Caption faces: Chromium draws captions and the editor previews them from /fonts, so both
+# images need them. `var/` is not in git; fetched here, and the build fails if one is missing.
+COPY services/lumina/scripts/fetch_fonts.py ./scripts/
 RUN uv sync --frozen --no-dev
+RUN .venv/bin/python scripts/fetch_fonts.py
 
 ENV PATH="/app/.venv/bin:$PATH"
 EXPOSE 8000

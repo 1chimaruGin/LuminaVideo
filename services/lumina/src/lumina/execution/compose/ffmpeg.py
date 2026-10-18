@@ -57,10 +57,25 @@ class Size:
         return f"{self.w}:{self.h}"
 
 
+def _find_own_logo() -> Path:
+    """The nearest `logo/lumina-disc-1024.png` above this file.
+
+    Searched for rather than counted: in the repository it is six levels up, in the image it
+    is copied to `/app/logo`, four. A fixed `parents[6]` raised `IndexError` at import in the
+    container, and since the API imports this module, the API never started.
+    """
+    here = Path(__file__).resolve()
+    for parent in here.parents:
+        candidate = parent / "logo" / "lumina-disc-1024.png"
+        if candidate.is_file():
+            return candidate
+    return here.parent / "lumina-disc-1024.png"  # absent: `own_logo` then answers None
+
+
 #: Our own mark, resolved at import for the same reason the Seamless worker is: `resolve`
 #: touches the filesystem, and doing that inside a coroutine is the habit that matters in a
 #: worker. Overridden by `WATERMARK_LOGO` where the file lives somewhere else.
-_OWN_LOGO = Path(__file__).resolve().parents[6] / "logo" / "lumina-disc-1024.png"
+_OWN_LOGO = _find_own_logo()
 
 
 def own_logo() -> Path | None:
