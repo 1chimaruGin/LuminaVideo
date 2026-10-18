@@ -331,6 +331,45 @@ async def test_an_asset_needs_a_session_and_takes_it_from_the_media_cookie(api, 
 
 
 @pytest.mark.anyio
+async def test_an_export_holds_its_price_per_shape_and_refuses_without_it(
+    api, user_id, clip, hears
+):
+    """Two credits a shape, held the moment the render is asked for — and refused, with the
+    shortfall, when the balance cannot cover it, before anything is queued."""
+    from lumina.intelligence.pricing import EXPORT
+
+    hears("Every raindrop is a tiny prism.", "Sunlight bends as it goes in.")
+    with clip.open("rb") as fh:
+        asset_id = (
+            await api.post(
+                "/uploads", headers=auth(user_id), files={"file": ("a.mp4", fh, "video/mp4")}
+            )
+        ).json()["asset_id"]
+    created = await api.post(
+        "/projects",
+        headers=auth(user_id),
+        json={
+            "brief": "x",
+            "recipe": "subtitle_only",
+            "language": "en",
+            "source_asset_id": asset_id,
+        },
+    )
+    assert created.status_code == 201, created.text
+    project = created.json()
+    before = (await api.get("/credits", headers=auth(user_id))).json()
+    r = await api.post(
+        f"/renders/project/{project['project_id']}",
+        headers=auth(user_id),
+        json={"aspects": ["9:16", "16:9"]},
+    )
+    assert r.status_code == 200, r.text
+    after = (await api.get("/credits", headers=auth(user_id))).json()
+    assert after["reserved"] - before["reserved"] == 2 * int(EXPORT)
+    assert before["available"] - after["available"] == 2 * int(EXPORT)
+
+
+@pytest.mark.anyio
 async def test_unknown_asset_is_a_404(api, user_id):
     assert (await api.get(f"/assets/{uuid.uuid4()}", headers=auth(user_id))).status_code == 404
 

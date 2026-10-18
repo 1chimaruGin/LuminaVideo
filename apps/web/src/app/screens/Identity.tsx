@@ -149,6 +149,13 @@ export function Identity({ s }: { s: Studio }) {
               </span>
             </div>
 
+            {/* The server keeps the mark on until an account has bought credits; the control
+                still records the preference so nothing is lost when that day comes. */}
+            {s.watermark !== 'lumina' ? (
+              <p className="hint" style={{ margin: '6px 0 0' }}>
+                Kept for later: during the beta every export carries the Lumina mark.
+              </p>
+            ) : null}
             {s.watermark === 'own' ? (
               <div className="rowline">
                 <span className="muted">Your logo</span>

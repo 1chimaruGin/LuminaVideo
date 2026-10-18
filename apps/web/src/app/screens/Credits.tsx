@@ -14,6 +14,7 @@ const PRICES: [string, string, boolean][] = [
   ['See a draft of the whole video', '4', true],
   ['Finish one scene properly', '15', false],
   ['Save it for one platform', '2', false],
+  ['Narrate or dub, per minute of speech', '10', false],
   ['Try a scene again', 'Free', true],
 ]
 
@@ -68,6 +69,7 @@ export function Credits({ balance, onBuy }: { balance: number; onBuy: (n: number
       <div className="stack">
         <section>
           <div className="label">Top up</div>
+
           {/* Disabled, and saying so. Payments are the Platform plane's job and Stripe is not
               wired; a tile that silently does nothing is worse than one that is visibly not
               ready, because the user presses it twice and then doubts the balance. */}

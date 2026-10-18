@@ -19,10 +19,26 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumina.db.models import Scene
 from lumina.domain.jobs import Stage, stages_for
-from lumina.domain.money import Cents
-from lumina.domain.plan import Tier
+from lumina.domain.money import ZERO, Cents
+from lumina.domain.plan import VOICED_ON_REQUEST, Recipe, Tier
 from lumina.execution.providers import GenJob, Provider
 from lumina.intelligence.estimator import SCENE_MODALITY, cheapest
+
+#: The tariff. Flat per step, in credits (cents), and the same numbers the pricing page
+#: shows — "cost before every action" only means something if the number is the one that
+#: was promised. Set from cost-of-goods times roughly three and rounded; every job still
+#: records what it actually cost (`actual_cents`), which is what to watch when a provider
+#: reprices.
+DRAFT = Cents(4)  #: the whole storyboard, drafted cheaply, once
+SCENE_FINISH = Cents(15)  #: one scene finished at a paid tier
+EXPORT = Cents(2)  #: one finished video, in one shape
+VOICE_PER_MINUTE = Cents(10)  #: narration or dub, per started minute of speech
+
+
+def voice_price(total_ms: int) -> Cents:
+    """What narrating or dubbing `total_ms` of speech costs: per started minute, never zero."""
+    minutes = max(1, -(-max(0, total_ms) // 60_000))
+    return Cents(minutes * int(VOICE_PER_MINUTE))
 
 
 @dataclass(frozen=True, slots=True)
@@ -32,10 +48,13 @@ class Quote:
     #: (scene id, cents), in scene order. Per scene rather than a total alone because the
     #: reservation is made per scene — a failure refunds one scene's hold, not the whole plan.
     lines: list[tuple[uuid.UUID, Cents]]
+    #: The narration a draft will speak, for the lanes that speak at draft time. Held against
+    #: the voice job rather than a scene, so it is its own line.
+    voice: Cents = ZERO
 
     @property
     def total(self) -> Cents:
-        return Cents(sum(int(c) for _, c in self.lines))
+        return Cents(sum(int(c) for _, c in self.lines) + int(self.voice))
 
     @property
     def per_scene(self) -> list[int]:
@@ -43,7 +62,18 @@ class Quote:
 
 
 def price_scene(providers: list[Provider], scene: Scene, language: str) -> Cents:
-    """What generating this one scene would cost, at the tier it is currently set to."""
+    """What finishing this one scene costs the creator: the tariff, not the provider's price.
+
+    The provider's estimate is still computed and must still find a capable provider — a
+    scene nobody can make is refused here, before any money moves — but what is charged is
+    the flat scene price the page promises.
+    """
+    provider_cost(providers, scene, language)
+    return SCENE_FINISH
+
+
+def provider_cost(providers: list[Provider], scene: Scene, language: str) -> Cents:
+    """What the cheapest capable provider would charge *us* for this scene."""
     tier = Tier(scene.tier)
     job = GenJob(
         scene_id=scene.id,  # type: ignore[arg-type]
@@ -78,4 +108,20 @@ async def price_plan(
     )
     if Stage.GENERATE not in stages_for(recipe):
         return Quote(lines=[(s.id, Cents(0)) for s in scenes])
-    return Quote(lines=[(s.id, price_scene(providers, s, language)) for s in scenes])
+    #: The draft is one price for the whole storyboard, carried by the first scene that still
+    #: needs a picture, so re-drafting after some scenes are made charges nothing again. Each
+    #: scene must still have a provider able to draw it.
+    for s in scenes:
+        provider_cost(providers, s, language)
+    first = next((s.id for s in scenes if not (s.preview_asset_id or s.final_asset_id)), None)
+    return Quote(
+        lines=[(s.id, DRAFT if s.id == first else Cents(0)) for s in scenes],
+        voice=voice_at_draft(recipe, sum(s.duration_ms for s in scenes)) if first else Cents(0),
+    )
+
+
+def voice_at_draft(recipe: str, total_ms: int) -> Cents:
+    """What the draft's own narration costs — zero for lanes that voice only when asked."""
+    if Stage.VOICE not in stages_for(recipe) or Recipe(recipe) in VOICED_ON_REQUEST:
+        return Cents(0)
+    return voice_price(total_ms)

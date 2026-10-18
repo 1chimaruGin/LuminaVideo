@@ -20,15 +20,18 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, status
 from sqlalchemy import select
 
-from lumina.api.deps import Session
+from lumina.api.deps import CurrentUser, Session
 from lumina.api.schemas import DubAudio, NewRender, RenderOut
 from lumina.db.models import Asset, Channel, Project, Render, Scene
 from lumina.domain import sequence as edit
 from lumina.domain.jobs import Stage
+from lumina.domain.money import Cents
 from lumina.domain.plan import VOICE_EDITABLE, Recipe
 from lumina.execution import dubtrack
 from lumina.execution.compose import ffmpeg
+from lumina.intelligence.pricing import EXPORT
 from lumina.queue import Queue
+from lumina.state.ledger import Ledger
 
 router = APIRouter(prefix="/renders", tags=["renders"])
 
@@ -165,7 +168,9 @@ async def list_renders(project_id: uuid.UUID, session: Session) -> list[RenderOu
 
 
 @router.post("/project/{project_id}", response_model=list[RenderOut])
-async def start_render(project_id: uuid.UUID, body: NewRender, session: Session) -> list[Render]:
+async def start_render(
+    project_id: uuid.UUID, body: NewRender, session: Session, user: CurrentUser
+) -> list[Render]:
     """Render the current plan to every requested aspect.
 
     Captions are rasterized once per aspect, not once per project: a caption laid out for a
@@ -223,6 +228,22 @@ async def start_render(project_id: uuid.UUID, body: NewRender, session: Session)
     plan_id = project.current_plan_id
     queue = Queue(session)
     out: list[Render] = []
+    #: Refused before anything is queued, with the shortfall, so the screen can say "you need
+    #: 2 more" rather than "something went wrong". Held per shape against the job that starts
+    #: it; the captions stage hands the hold on to compose, and a failed render refunds.
+    ledger = Ledger(session)
+    wanted = Cents(int(EXPORT) * len(body.aspects))
+    available, _, _ = await ledger.balance(user.id)
+    if wanted > available:
+        raise HTTPException(
+            status.HTTP_402_PAYMENT_REQUIRED,
+            {
+                "message": "not enough credits to export",
+                "needed": int(wanted),
+                "available": int(available),
+                "short_by": int(wanted) - int(available),
+            },
+        )
 
     look = {
         "style": body.caption_style,
@@ -253,7 +274,7 @@ async def start_render(project_id: uuid.UUID, body: NewRender, session: Session)
 
         # Only captions is enqueued. It chains to compose once the states exist — enqueuing
         # both here would race, and compose would claim its job and find nothing to burn in.
-        await queue.enqueue(
+        job_id = await queue.enqueue(
             Stage.CAPTIONS,
             {
                 "plan_id": str(plan_id),
@@ -288,6 +309,7 @@ async def start_render(project_id: uuid.UUID, body: NewRender, session: Session)
             },
             project=project.id,
         )
+        await ledger.reserve(user.id, EXPORT, job_id=job_id)
         out.append(render)
 
     # One commit for the rows and both enqueues. The co-commit is why the queue is in

@@ -1008,7 +1008,10 @@ export function useLiveStudio() {
         caption_shadow_blur: captionShadowBlur,
         caption_stroke: captionStroke,
         caption_stroke_width: captionStrokeWidth,
-      })
+      },
+        //: An export costs credits now; a refusal for want of them is a number, not a fault.
+        { onError: (err) => setShortfall(shortfallOf(err)) },
+      )
     },
     [
       startRender,
@@ -1054,7 +1057,7 @@ export function useLiveStudio() {
    */
   const generateVoiceMut = useGenerateVoice(projectId)
   const generateVoice = useCallback(() => {
-    if (projectId) generateVoiceMut.mutate()
+    if (projectId) generateVoiceMut.mutate(undefined, { onError: (err) => setShortfall(shortfallOf(err)) })
   }, [projectId, generateVoiceMut])
 
   /*

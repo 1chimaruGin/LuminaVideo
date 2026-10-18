@@ -21,6 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from lumina.db.base import sessionmaker_for
 from lumina.db.models import LedgerEntry, Scene
 from lumina.domain.jobs import Pool, Stage
+from lumina.domain.money import Cents
 from lumina.domain.plan import SceneState
 from lumina.queue import Queue
 from lumina.state.ledger import Ledger
@@ -105,6 +106,7 @@ class Worker:
                 await self._failed(session, job, str(exc))
             else:
                 await queue.succeed(job.id, result)
+                await self._settle(session, job)
             await session.commit()
 
     async def _failed(self, session: AsyncSession, job: Any, error: str) -> None:
@@ -125,6 +127,31 @@ class Worker:
         await Queue(session).fail(job.id, error)
         await self._release(session, job)
         await self._mark_scene(session, job, error)
+
+    async def _settle(self, session: AsyncSession, job: Any) -> None:
+        """Book what a finished job still holds, at the amount held.
+
+        Flat-tariff work — an export, a narration — is priced before it runs and costs what
+        was quoted, so the hold is the charge. A stage that books its own real cost (`generate`
+        commits the provider's price) has already discharged its hold and is not touched.
+        """
+        for entry in await self._held(session, job):
+            await Ledger(session).commit(entry, Cents(entry.amount))
+
+    async def _held(self, session: AsyncSession, job: Any) -> list[Any]:
+        discharged = select(LedgerEntry.reserve_entry_id).where(
+            LedgerEntry.kind.in_(("commit", "refund")),
+            LedgerEntry.reserve_entry_id.is_not(None),
+        )
+        return list(
+            await session.scalars(
+                select(LedgerEntry).where(
+                    LedgerEntry.job_id == job.id,
+                    LedgerEntry.kind == "reserve",
+                    LedgerEntry.id.not_in(discharged),
+                )
+            )
+        )
 
     async def _release(self, session: AsyncSession, job: Any) -> None:
         """Refund whatever this job was holding.

@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Any
 
 import structlog
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumina.db.models import Asset, Channel, Job, LedgerEntry, Project, Render, Scene
@@ -28,6 +28,7 @@ from lumina.db.models import Plan as PlanRow
 from lumina.domain import sequence as edit
 from lumina.domain.assets import AssetKind
 from lumina.domain.jobs import Stage, idempotency_key
+from lumina.domain.ledger import EntryKind
 from lumina.domain.money import Cents
 from lumina.domain.plan import (
     KEEPS_WHOLE_SOURCE,
@@ -184,7 +185,17 @@ async def generate(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
 
     _attach(scene, asset.id, preview_tier)
 
-    await ctx.ledger.commit(reserve, result.actual_cost or Cents(candidates[0][1]))
+    #: Booked at the amount held — the tariff the creator was quoted — never at what the
+    #: provider charged us. Booking the provider's price made a 4-credit draft cost 57 once
+    #: twelve scenes each committed their own five or six cents. What it really cost is kept
+    #: beside it in the log, which is where margin gets watched.
+    await ctx.ledger.commit(reserve, Cents(reserve.amount))
+    log.info(
+        "stage.generate.cost",
+        scene=str(scene.id),
+        charged=int(reserve.amount),
+        provider_cents=int(result.actual_cost or Cents(candidates[0][1])),
+    )
     out = {"asset_id": str(asset.id), "storage_key": asset.storage_key}
     await _remember(ctx.session, key, Stage.GENERATE, out)
     log.info("stage.generate", scene=str(scene.id), asset=asset.storage_key)
@@ -502,7 +513,7 @@ async def captions(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
     # compose would claim its job and find no captions to burn in. Chaining here means the
     # dependency is expressed once, by the stage that satisfies it.
     if payload.get("render_id"):
-        await Queue(ctx.session).enqueue(
+        compose_job = await Queue(ctx.session).enqueue(
             Stage.COMPOSE,
             {
                 "plan_id": payload["plan_id"],
@@ -519,6 +530,18 @@ async def captions(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
                 "dub_audio": payload.get("dub_audio"),
             },
         )
+        #: The export's credits were held against *this* job, because it is the one the API
+        #: could name. The work that can fail expensively is compose, so the hold moves with
+        #: it: compose succeeding settles it, compose failing refunds it.
+        if payload.get("job_id"):
+            await ctx.session.execute(
+                update(LedgerEntry)
+                .where(
+                    LedgerEntry.job_id == uuid.UUID(str(payload["job_id"])),
+                    LedgerEntry.kind == EntryKind.RESERVE.value,
+                )
+                .values(job_id=compose_job)
+            )
 
     log.info("stage.captions", scenes=len(scenes), states=len(stored), style=style)
     return {"states": stored, "count": len(stored)}
@@ -692,7 +715,22 @@ async def voice(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
     ).all()
     if not scenes:
         raise ValueError("nothing to narrate")
+    try:
+        return await _voice(ctx, payload, scenes)
+    except Exception as exc:
+        if speak.is_quota(exc):
+            raise RuntimeError(VOICE_ALLOWANCE) from exc
+        raise
 
+
+#: Said the same way wherever speech runs out, so a creator reads a limit and not a fault.
+VOICE_ALLOWANCE = (
+    "The voice service's allowance is used up for now. It refills every minute and allows "
+    "about a hundred lines a day on this key — try again shortly."
+)
+
+
+async def _voice(ctx: Ctx, payload: dict[str, Any], scenes: Any) -> dict[str, Any]:
     project = await ctx.session.get(Project, await _plan_project(ctx, scenes[0].plan_id))
     speaking = project.language if project is not None else payload.get("language", "en")
     heard = (project.source_language if project is not None else None) or speaking
@@ -804,7 +842,7 @@ async def voice(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
         )
     else:
         job = GenJob(
-            scene_id=scenes[0].id,  # type: ignore[arg-type]
+            scene_id=scenes[0].id,
             modality=Modality.TEXT_TO_SPEECH,
             tier=Tier.IMAGE_MOTION,
             prompt=script,
@@ -1296,6 +1334,18 @@ async def compose(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+async def _has_purchased(ctx: Ctx, user_id: uuid.UUID) -> bool:
+    """Whether this account has ever bought credits — a grant with reason `purchase`."""
+    found = await ctx.session.scalar(
+        select(LedgerEntry.id).where(
+            LedgerEntry.user_id == user_id,
+            LedgerEntry.kind == EntryKind.GRANT.value,
+            LedgerEntry.reason == "purchase",
+        )
+    )
+    return found is not None
+
+
 async def _watermark(ctx: Ctx, project: Project | None, work: Path) -> Path | None:
     """The mark to burn into this render, if any.
 
@@ -1315,6 +1365,10 @@ async def _watermark(ctx: Ctx, project: Project | None, work: Path) -> Path | No
         return ffmpeg.own_logo()
 
     choice = str(channel.identity.get("watermark", "lumina"))
+    #: Taking the mark off is what a paid account buys. Until the ledger holds a purchase the
+    #: choice is kept — the control stays honest about what was picked — and the mark stays.
+    if choice != "lumina" and not await _has_purchased(ctx, channel.user_id):
+        return ffmpeg.own_logo()
     if choice == "none":
         return None
     if choice == "own" and channel.logo_asset_id is not None:

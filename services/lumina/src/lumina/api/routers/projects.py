@@ -84,7 +84,7 @@ from lumina.intelligence.languages import (
     split_sentences,
     supported,
 )
-from lumina.intelligence.pricing import price_plan
+from lumina.intelligence.pricing import price_plan, voice_price
 from lumina.queue import Queue
 from lumina.state.assets import AssetStore
 from lumina.state.ledger import Ledger
@@ -873,8 +873,11 @@ async def draft(project_id: uuid.UUID, session: Session, user: CurrentUser) -> d
             project.language,
             project.recipe,
         )
-        # Priced for the whole plan, charged for what is actually being made.
-        wanted = Cents(sum(int(c) for sid, c in quote.lines if sid in {s.id for s in todo}))
+        # Priced for the whole plan, charged for what is actually being made — the scenes
+        # still needing a picture, and the narration the draft will speak.
+        wanted = Cents(
+            sum(int(c) for sid, c in quote.lines if sid in {s.id for s in todo}) + int(quote.voice)
+        )
         available, _, _ = await ledger.balance(user.id)
         if wanted > available:
             # Refused before anything is queued, and the client is told the shortfall so it
@@ -903,13 +906,26 @@ async def draft(project_id: uuid.UUID, session: Session, user: CurrentUser) -> d
     #: Not a dub: its voice is generated when the creator asks, once the subtitles are final
     #: and a voice is picked. Here, at the start, it had neither and kept the original audio.
     if Stage.VOICE in runs and Recipe(project.recipe) not in VOICED_ON_REQUEST:
-        ids.append(
-            await queue.enqueue(
-                Stage.VOICE,
-                {"plan_id": str(project.current_plan_id), "language": project.language},
-                project=project.id,
+        #: Narration is priced by the minute of speech, held against the job that speaks it.
+        spoken = voice_price(sum(s.duration_ms for s in scenes))
+        available, _, _ = await ledger.balance(user.id)
+        if spoken > available:
+            raise HTTPException(
+                status.HTTP_402_PAYMENT_REQUIRED,
+                {
+                    "message": "not enough credits to narrate this",
+                    "needed": int(spoken),
+                    "available": int(available),
+                    "short_by": int(spoken) - int(available),
+                },
             )
+        voice_job = await queue.enqueue(
+            Stage.VOICE,
+            {"plan_id": str(project.current_plan_id), "language": project.language},
+            project=project.id,
         )
+        await ledger.reserve(user.id, spoken, job_id=voice_job)
+        ids.append(voice_job)
 
     await session.commit()
     return {
@@ -1541,6 +1557,37 @@ async def _spoken[T](call: Awaitable[T], *, lines: int) -> T:
         raise
 
 
+async def _hold_voice(session: Session, user_id: uuid.UUID, total_ms: int) -> LedgerEntry:
+    """Hold the price of speaking `total_ms`, or refuse with the shortfall.
+
+    A voice is spoken in the request that asks for it, so it is charged in that request: held
+    here, booked when the track exists, let go if it does not.
+    """
+    price = voice_price(total_ms)
+    ledger = Ledger(session)
+    available, _, _ = await ledger.balance(user_id)
+    if price > available:
+        raise HTTPException(
+            status.HTTP_402_PAYMENT_REQUIRED,
+            {
+                "message": "not enough credits to voice this",
+                "needed": int(price),
+                "available": int(available),
+                "short_by": int(price) - int(available),
+            },
+        )
+    return await ledger.reserve(user_id, price)
+
+
+async def _voice_failed(session: Session, hold: LedgerEntry, exc: Exception) -> None:
+    """Let the hold go, then say why — as a limit when it was one."""
+    await Ledger(session).refund(hold, "voice_failed")
+    await session.commit()
+    if speak.is_quota(exc):
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, stages.VOICE_ALLOWANCE) from exc
+    raise exc
+
+
 @router.post("/{project_id}/voice", response_model=PlanOut)
 async def generate_voice(
     project_id: uuid.UUID, session: Session, channel: CurrentChannel
@@ -1574,9 +1621,14 @@ async def generate_voice(
     if Recipe(project.recipe) in TIMED_BY_NARRATION:
         #: The voice is the clock: speaking it again re-times every line to how long it now
         #: takes — a faster pace, a reworded line — and the pictures and captions follow.
-        track, spans = await _spoken(
-            dubtrack.narration(session, store, project, scenes), lines=len(scenes)
-        )
+        hold = await _hold_voice(session, channel.user_id, sum(s.duration_ms for s in scenes))
+        try:
+            track, spans = await _spoken(
+                dubtrack.narration(session, store, project, scenes), lines=len(scenes)
+            )
+        except Exception as exc:
+            await _voice_failed(session, hold, exc)
+        await Ledger(session).commit(hold, Cents(hold.amount))
         for scene, span in zip(sorted(scenes, key=lambda s: s.index), spans, strict=True):
             scene.duration_ms = span
             scene.source_start_ms = None
@@ -1587,9 +1639,14 @@ async def generate_voice(
 
     for upload, group in dubtrack.uploads_of(project, scenes).items():
         cues, total = await dubtrack.lines_of(session, project, group, upload)
-        track = await _speak_dub(
-            session, store, cues, voice=project.voice_id, project=project, total=total
-        )
+        hold = await _hold_voice(session, channel.user_id, total)
+        try:
+            track = await _speak_dub(
+                session, store, cues, voice=project.voice_id, project=project, total=total
+            )
+        except Exception as exc:
+            await _voice_failed(session, hold, exc)
+        await Ledger(session).commit(hold, Cents(hold.amount))
         for scene in group:
             scene.vo_asset_id = track.id
 
