@@ -348,7 +348,9 @@ const FUNNELS: Record<string, readonly Screen[]> = {
   // which is exactly what the caption editor is. Narrate differs only in where those timings
   // came from — the narration made them rather than inheriting them from footage.
   narrate: ['start', 'recipe', 'captions', 'deliver'],
-  clip_long_video: ['start', 'recipe', 'clips', 'board', 'deliver'],
+  // A clip is cut from the creator's own footage, so there is nothing to draw and no
+  // storyboard: the Moments screen is where it is chosen, previewed and trimmed.
+  clip_long_video: ['start', 'recipe', 'clips', 'deliver'],
 }
 
 const DEFAULT_FUNNEL = ['start', 'recipe', 'script', 'board', 'deliver'] as const

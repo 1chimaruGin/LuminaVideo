@@ -373,6 +373,9 @@ async def create_project(
         #: the voice list here: the list is per language, the language is on this same row,
         #: and a voice that has gone away is caught where it is used rather than at creation.
         voice_id=body.voice_id,
+        #: A clip is cut out of a long video to be posted as a short, so it starts vertical.
+        #: Every other lane starts in the shape it was filmed in.
+        edit_shape="9:16" if recipe is Recipe.CLIP_LONG_VIDEO else None,
     )
     session.add(project)
     await session.flush()

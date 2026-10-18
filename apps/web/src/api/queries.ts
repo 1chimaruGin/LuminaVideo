@@ -73,6 +73,7 @@ import {
   projectsGetSequence,
   projectsSetSequence,
   projectsCaptionLayout,
+  projectsCutMoment,
   projectsJoinClip,
   projectsEditLines,
   projectsTextStyles,
@@ -636,6 +637,30 @@ export function useSetSequence(projectId: string | null) {
 }
 
 /** Join an upload onto the end of the video; its lines arrive in the plan. */
+/**
+ * Cut the clip from another moment, or trim the one it is cut from. Answers with the new
+ * plan, which replaces the cached one — the moments, the cut and the scenes all change.
+ */
+export function useCutMoment(projectId: string | null) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (body: { index: number; start_ms?: number; end_ms?: number }) =>
+      as<PlanOut>(
+        (
+          await projectsCutMoment({
+            path: { project_id: projectId! },
+            body,
+            throwOnError: true,
+          })
+        ).data,
+      ),
+    onSuccess: (plan) => {
+      if (projectId) qc.setQueryData(keys.plan(projectId), plan)
+      void qc.invalidateQueries({ queryKey: keys.quote(projectId ?? '') })
+    },
+  })
+}
+
 export function useJoinClip(projectId: string | null) {
   const qc = useQueryClient()
   return useMutation({

@@ -234,3 +234,17 @@ export const IconLayers = (p: Props) => (
     <path d="m12 3 9 5-9 5-9-5 9-5zM3 13l9 5 9-5M3 17.5l9 5 9-5" />
   </Icon>
 )
+
+export const IconPause = (p: Props) => (
+  <Icon {...p}>
+    <path d="M8 5v14M16 5v14" />
+  </Icon>
+)
+
+export const IconScissors = (p: Props) => (
+  <Icon {...p}>
+    <circle cx="6" cy="6" r="3" />
+    <circle cx="6" cy="18" r="3" />
+    <path d="M8.1 8.1 20 20M8.1 15.9 20 4" />
+  </Icon>
+)

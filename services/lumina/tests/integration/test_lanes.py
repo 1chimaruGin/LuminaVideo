@@ -2979,3 +2979,89 @@ async def test_the_preview_draws_the_track_order_it_is_given(api, user_id, clip,
         params={"tracks": "en;x"},
     )
     assert bad.status_code == 422
+
+
+@pytest.mark.anyio
+async def test_a_clip_is_one_moment_in_its_own_words_and_can_be_recut(
+    api, user_id, clip, hears, monkeypatch
+):
+    """The short is cut from one moment, its captions are what was said, and choosing another
+    moment — or trimming this one — re-cuts it without listening again."""
+    from lumina.config import get_settings
+    from lumina.intelligence import moments as found_moments
+    from lumina.intelligence.moments import FoundMoment, FoundMoments
+
+    hears(
+        "So, hi.", "Why is the sky blue?", "Light scatters.", "Blue scatters most.", "Bye.", "Ok."
+    )
+    monkeypatch.setattr(get_settings(), "anthropic_api_key", "test")
+
+    async def ask(lines, *, language, target_ms):
+        return FoundMoments(
+            moments=[
+                FoundMoment(
+                    first_line=1, last_line=3, title="Why the sky is blue", why="Q&A.", score=90
+                ),
+                FoundMoment(first_line=4, last_line=5, title="Goodbye", why="Short.", score=30),
+            ]
+        )
+
+    monkeypatch.setattr(found_moments, "_ask_claude", ask)
+    with clip.open("rb") as fh:
+        up = (
+            await api.post(
+                "/uploads", headers=auth(user_id), files={"file": ("a.mp4", fh, "video/mp4")}
+            )
+        ).json()
+    r = await api.post(
+        "/projects",
+        headers=auth(user_id),
+        json={"brief": "talk", "recipe": "clip_long_video", "source_asset_id": up["asset_id"]},
+    )
+    assert r.status_code == 201, r.text
+    plan = r.json()
+    assert [s["script_line"] for s in plan["scenes"]] == [
+        "Why is the sky blue?",
+        "Light scatters.",
+        "Blue scatters most.",
+    ], "the captions are the words that were said, not a rewrite of them"
+    assert [m["title"] for m in plan["moments"]] == ["Why the sky is blue", "Goodbye"]
+    assert plan["clip"]["moment"] == 0
+    # The scenes tile the cut: no frame of the moment belongs to no scene.
+    at = plan["clip"]["start_ms"]
+    for scene in plan["scenes"]:
+        assert scene["source_start_ms"] == at
+        at += scene["duration_ms"]
+    assert at == plan["clip"]["end_ms"]
+
+    project_id = plan["project_id"]
+    other = await api.post(
+        f"/projects/{project_id}/moment", headers=auth(user_id), json={"index": 1}
+    )
+    assert other.status_code == 200, other.text
+    assert [s["script_line"] for s in other.json()["scenes"]] == ["Bye.", "Ok."]
+    assert other.json()["version"] == plan["version"] + 1
+
+    # Trimmed to the first moment's opening two lines.
+    first = plan["scenes"][1]
+    trimmed = await api.post(
+        f"/projects/{project_id}/moment",
+        headers=auth(user_id),
+        json={
+            "index": 0,
+            "start_ms": plan["clip"]["start_ms"],
+            "end_ms": first["source_start_ms"] + first["duration_ms"],
+        },
+    )
+    assert trimmed.status_code == 200, trimmed.text
+    assert [s["script_line"] for s in trimmed.json()["scenes"]] == [
+        "Why is the sky blue?",
+        "Light scatters.",
+    ]
+
+    nothing = await api.post(
+        f"/projects/{project_id}/moment",
+        headers=auth(user_id),
+        json={"index": 0, "start_ms": 0, "end_ms": 400},
+    )
+    assert nothing.status_code == 400

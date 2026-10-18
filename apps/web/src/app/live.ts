@@ -48,6 +48,7 @@ import {
   useSetBlurs,
   useSequence,
   useSetSequence,
+  useCutMoment,
   useJoinClip,
   useEditLines,
   useShiftCues,
@@ -736,6 +737,13 @@ export function useLiveStudio() {
     [projectId, setSequenceMut],
   )
   const uploadMut = useUpload()
+  //: Clip: cut from another moment, or trim this one. Resolves once the new cut is the plan.
+  const cutMomentMut = useCutMoment(projectId)
+  const cutMoment = useCallback(
+    (index: number, startMs?: number, endMs?: number) =>
+      cutMomentMut.mutateAsync({ index, start_ms: startMs, end_ms: endMs }),
+    [cutMomentMut],
+  )
   const joinMut = useJoinClip(projectId)
   /** Upload a video (and its subtitle file, if given) and join it onto the end. */
   const joinClip = useCallback(
@@ -1408,6 +1416,10 @@ export function useLiveStudio() {
       plan.data?.title ||
       'Untitled',
     moments: plan.data?.moments ?? [],
+    //: Which moment the clip is cut from, and where. Null on every other lane.
+    clip: plan.data?.clip ?? null,
+    cutMoment,
+    cutting: cutMomentMut.isPending,
     /**
      * The file this project was made from, for the lanes that keep the creator's footage.
      * The player shows this until a render exists — without it, someone uploads a video and

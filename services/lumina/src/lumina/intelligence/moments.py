@@ -24,6 +24,7 @@ import structlog
 from pydantic import BaseModel, Field
 
 from lumina.config import get_settings
+from lumina.intelligence.languages import UnsupportedLanguageError, detect, get_pack
 
 log = structlog.get_logger(__name__)
 
@@ -150,6 +151,7 @@ async def _ask_claude(
     from anthropic import AsyncAnthropic
 
     settings = get_settings()
+    named = _language_of(lines, language)
     numbered = "\n".join(
         f"{i} [{_clock(int(x['start_ms']))}] {str(x['text']).strip()}" for i, x in enumerate(lines)
     )
@@ -163,7 +165,7 @@ async def _ask_claude(
             {
                 "role": "user",
                 "content": (
-                    f"Language: {language}\n"
+                    f"The transcript is in {named}. Write every title in {named}.\n"
                     f"Target length per clip: about {target_ms // 1000} seconds\n"
                     f"Lines: {len(lines)}\n\n"
                     f"Transcript:\n{numbered}"
@@ -176,6 +178,24 @@ async def _ask_claude(
     if out is None:
         raise RuntimeError(f"no moments returned ({getattr(response, 'stop_reason', None)})")
     return out
+
+
+def _language_of(lines: list[dict[str, Any]], language: str) -> str:
+    """The transcript's language by name, for the prompt.
+
+    Never "auto". A file uploaded as "detect it" arrived here as the code `auto`, and the
+    model, told the language was "auto", wrote its titles in German. The packs read a
+    language off its script, so it is recovered from the words themselves.
+    """
+    code = language
+    try:
+        get_pack(code)
+    except UnsupportedLanguageError:
+        code = detect(" ".join(str(x["text"]) for x in lines[:80])) or "en"
+    try:
+        return get_pack(code).english_name
+    except UnsupportedLanguageError:
+        return "English"
 
 
 def _clock(ms: int) -> str:

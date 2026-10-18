@@ -107,6 +107,15 @@ export type ChannelOut = {
 };
 
 /**
+ * Which moment the short is cut from, and where — possibly trimmed from the moment.
+ */
+export type ClipCut = {
+    moment: number;
+    start_ms: number;
+    end_ms: number;
+};
+
+/**
  * One stretch of one upload in the edit.
  */
 export type ClipIn = {
@@ -292,6 +301,17 @@ export type Moment = {
     end_ms: number;
     score: number;
     line: string;
+    title?: string;
+    why?: string;
+};
+
+/**
+ * Cut the short from another moment, or trim this one. Times default to the moment's.
+ */
+export type MomentPick = {
+    index: number;
+    start_ms?: number | null;
+    end_ms?: number | null;
 };
 
 /**
@@ -379,6 +399,7 @@ export type PlanOut = {
     written_by_us?: Array<number>;
     source_asset_id?: string | null;
     moments?: Array<Moment>;
+    clip?: ClipCut | null;
     pace_fixed?: boolean;
     edit_shape?: string | null;
     voice_state?: ('none' | 'stale' | 'ready') | null;
@@ -859,6 +880,22 @@ export type AuthOauthStartResponses = {
     200: unknown;
 };
 
+export type AuthSignOutData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/auth/signout';
+};
+
+export type AuthSignOutResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type AuthSignOutResponse = AuthSignOutResponses[keyof AuthSignOutResponses];
+
 export type ChannelGetChannelData = {
     body?: never;
     headers?: {
@@ -950,6 +987,8 @@ export type AssetsReadAssetData = {
     body?: never;
     headers?: {
         range?: string | null;
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
     };
     path: {
         asset_id: string;
@@ -1139,6 +1178,37 @@ export type ProjectsLanguagesResponses = {
 };
 
 export type ProjectsLanguagesResponse = ProjectsLanguagesResponses[keyof ProjectsLanguagesResponses];
+
+export type ProjectsCutMomentData = {
+    body: MomentPick;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        project_id: string;
+    };
+    query?: never;
+    url: '/projects/{project_id}/moment';
+};
+
+export type ProjectsCutMomentErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ProjectsCutMomentError = ProjectsCutMomentErrors[keyof ProjectsCutMomentErrors];
+
+export type ProjectsCutMomentResponses = {
+    /**
+     * Successful Response
+     */
+    200: PlanOut;
+};
+
+export type ProjectsCutMomentResponse = ProjectsCutMomentResponses[keyof ProjectsCutMomentResponses];
 
 export type ProjectsGetPlanData = {
     body?: never;
@@ -2377,6 +2447,10 @@ export type RendersListRendersResponse = RendersListRendersResponses[keyof Rende
 
 export type RendersStartRenderData = {
     body: NewRender;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
     path: {
         project_id: string;
     };

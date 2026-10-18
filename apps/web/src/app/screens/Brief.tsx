@@ -284,6 +284,10 @@ function Ask({ s, spec }: { s: Studio; spec: (typeof RECIPES)[number] }) {
         transcript_asset_id: script?.asset_id ?? null,
       })
       s.setProjectId(plan.project_id)
+      //: A clip has nothing to confirm here: what was found is the moments, and they are
+      //: chosen on their own screen. Showing one moment's lines first, before the creator has
+      //: seen that there were others, read as "this is your clip" — a decision not yet made.
+      if (spec.id === 'clip_long_video') s.go('clips')
     } catch (err) {
       // The server's own words. It knows which task wanted what.
       setFailed(messageOf(err, 'That did not work. Try again.'))
