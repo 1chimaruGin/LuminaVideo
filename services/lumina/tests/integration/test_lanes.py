@@ -235,19 +235,19 @@ async def test_asset_serves_a_range_so_a_player_can_seek(api, user_id, clip):
             )
         ).json()["asset_id"]
 
-    whole = await api.get(f"/assets/{asset_id}")
+    whole = await api.get(f"/assets/{asset_id}", headers=auth(user_id))
     assert whole.status_code == 200
     assert whole.headers["accept-ranges"] == "bytes"
     total = len(whole.content)
 
-    part = await api.get(f"/assets/{asset_id}", headers={"Range": "bytes=0-999"})
+    part = await api.get(f"/assets/{asset_id}", headers={**auth(user_id), "Range": "bytes=0-999"})
     assert part.status_code == 206
     assert len(part.content) == 1000
     assert part.headers["content-range"] == f"bytes 0-999/{total}"
     assert part.content == whole.content[:1000]
 
     # A suffix range: the last N bytes, which is how a player finds a trailing moov atom.
-    tail = await api.get(f"/assets/{asset_id}", headers={"Range": "bytes=-500"})
+    tail = await api.get(f"/assets/{asset_id}", headers={**auth(user_id), "Range": "bytes=-500"})
     assert tail.status_code == 206
     assert tail.content == whole.content[-500:]
 
@@ -269,21 +269,27 @@ async def test_a_player_gets_a_video_in_slices_and_a_download_gets_it_whole(
                 "/uploads", headers=auth(user_id), files={"file": ("a.mp4", fh, "video/mp4")}
             )
         ).json()["asset_id"]
-    whole = (await api.get(f"/assets/{asset_id}")).content
+    whole = (await api.get(f"/assets/{asset_id}", headers=auth(user_id))).content
     total = len(whole)
     assert total > 2000
 
-    first = await api.get(f"/assets/{asset_id}", headers={"Range": "bytes=0-"})
+    first = await api.get(f"/assets/{asset_id}", headers={**auth(user_id), "Range": "bytes=0-"})
     assert first.status_code == 206
     assert first.headers["content-range"] == f"bytes 0-999/{total}"
     assert first.content == whole[:1000]
-    following = await api.get(f"/assets/{asset_id}", headers={"Range": "bytes=1000-"})
+    following = await api.get(
+        f"/assets/{asset_id}", headers={**auth(user_id), "Range": "bytes=1000-"}
+    )
     assert following.content == whole[1000:2000], "the next slice picks up where it stopped"
 
-    asked = await api.get(f"/assets/{asset_id}", headers={"Range": f"bytes=0-{total - 1}"})
+    asked = await api.get(
+        f"/assets/{asset_id}", headers={**auth(user_id), "Range": f"bytes=0-{total - 1}"}
+    )
     assert len(asked.content) == total, "an explicit range is answered as asked"
 
-    saved = await api.get(f"/assets/{asset_id}?download=clip", headers={"Range": "bytes=0-"})
+    saved = await api.get(
+        f"/assets/{asset_id}?download=clip", headers={**auth(user_id), "Range": "bytes=0-"}
+    )
     assert len(saved.content) == total
 
 
@@ -297,13 +303,36 @@ async def test_asset_ignores_an_unsatisfiable_range_rather_than_erroring(api, us
             )
         ).json()["asset_id"]
 
-    r = await api.get(f"/assets/{asset_id}", headers={"Range": "bytes=99999999-"})
+    r = await api.get(f"/assets/{asset_id}", headers={**auth(user_id), "Range": "bytes=99999999-"})
     assert r.status_code == 200
 
 
 @pytest.mark.anyio
-async def test_unknown_asset_is_a_404(api):
-    assert (await api.get(f"/assets/{uuid.uuid4()}")).status_code == 404
+async def test_an_asset_needs_a_session_and_takes_it_from_the_media_cookie(api, user_id, clip):
+    """A `<video src>` cannot send a bearer header, so sign-in sets the same token as a cookie
+    scoped to `/assets`; without either, a leaked link is nobody's video."""
+    with clip.open("rb") as fh:
+        asset_id = (
+            await api.post(
+                "/uploads", headers=auth(user_id), files={"file": ("a.mp4", fh, "video/mp4")}
+            )
+        ).json()["asset_id"]
+    assert (await api.get(f"/assets/{asset_id}")).status_code == 401
+    signed = await api.post(
+        "/auth/signup",
+        json={"email": f"{uuid.uuid4()}@example.com", "password": "correct-horse-battery"},
+    )
+    cookie = signed.cookies.get("lumina_media")
+    assert cookie, "sign-up should set the media cookie"
+    assert "path=/assets" in signed.headers["set-cookie"].lower()
+    assert (
+        await api.get(f"/assets/{asset_id}", cookies={"lumina_media": cookie})
+    ).status_code == 200
+
+
+@pytest.mark.anyio
+async def test_unknown_asset_is_a_404(api, user_id):
+    assert (await api.get(f"/assets/{uuid.uuid4()}", headers=auth(user_id))).status_code == 404
 
 
 # --------------------------------------------------------------------------- scenes
@@ -1146,18 +1175,17 @@ async def test_development_accepts_a_browser_that_is_not_on_this_machine(api, or
 
 
 @pytest.mark.anyio
-async def test_development_cors_does_not_also_allow_credentials(api):
-    """A wildcard origin together with credentials is the combination browsers refuse outright,
-    and it would be a real hole if they did not. The app carries a bearer token, not a cookie,
-    so it needs neither."""
+async def test_development_cors_allows_credentials_but_never_with_a_wildcard(api):
+    """The media cookie set at sign-in is stored only if the response allows credentials.
+    That is safe exactly as long as the allowed origin is the one asking, echoed back, and
+    never `*` — the wildcard-with-credentials pair is the hole browsers refuse."""
+    origin = "http://192.168.1.40:5175"
     r = await api.options(
         "/auth/signup",
-        headers={
-            "Origin": "http://192.168.1.40:5175",
-            "Access-Control-Request-Method": "POST",
-        },
+        headers={"Origin": origin, "Access-Control-Request-Method": "POST"},
     )
-    assert r.headers.get("access-control-allow-credentials") != "true"
+    assert r.headers.get("access-control-allow-credentials") == "true"
+    assert r.headers.get("access-control-allow-origin") == origin
 
 
 @pytest.mark.anyio

@@ -156,10 +156,13 @@ export const shapeOf = (id: string): ShapeInfo => SHAPES.find((x) => x.id === id
 export const shapeWord = (id: string): string =>
   id === 'original' ? 'original-shape' : shapeOf(id).name
 
+//: The same three packs the landing page sells, at the same prices. The two had drifted —
+//: 200 for $6 here against 1,000 for $10 there — and a creator who reads both decides the
+//: product does not know its own prices.
 export const PACKS = [
-  { credits: 200, price: '$6', best: false },
-  { credits: 500, price: '$12', best: true },
-  { credits: 1200, price: '$25', best: false },
+  { credits: 1000, price: '$10', best: false },
+  { credits: 5000, price: '$45', best: true },
+  { credits: 20000, price: '$160', best: false },
 ]
 
 export type Recipe = {

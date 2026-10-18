@@ -6,7 +6,7 @@ import uuid
 from collections.abc import AsyncIterator
 from typing import Annotated
 
-from fastapi import Depends, Header, HTTPException, status
+from fastapi import Cookie, Depends, Header, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -20,17 +20,30 @@ from lumina.state.ledger import Ledger
 Session = Annotated[AsyncSession, Depends(get_session)]
 
 
+#: The session token again, as a cookie scoped to `/assets`. A `<video src>` cannot carry an
+#: `Authorization` header, and putting the token in the URL writes it into every log between
+#: the browser and the server; a cookie the browser attaches on its own is how media gets
+#: authenticated without either. `HttpOnly`, so a script cannot read it; path-limited, so it
+#: never reaches an endpoint that changes anything.
+MEDIA_COOKIE = "lumina_media"
+
+
 async def current_user(
     session: Session,
     authorization: Annotated[str | None, Header()] = None,
     x_lumina_user: Annotated[str | None, Header()] = None,
+    lumina_media: Annotated[str | None, Cookie()] = None,
 ) -> User:
     """The signed-in user.
 
-    Two ways in, and only one of them ships.
+    Three ways in, and two of them ship.
 
     `Authorization: Bearer <token>` is the real path: the token is signed, scoped and expiring,
     and it is what `POST /auth/session` hands back.
+
+    The `lumina_media` cookie carries the same signed token for requests a browser makes on
+    its own — media elements loading `/assets` — and is accepted only where the cookie's path
+    sends it.
 
     `X-Lumina-User: <uuid>` is a development convenience for curl and the test suite. It is
     refused outright in production, because possession of a user id would otherwise be
@@ -46,6 +59,11 @@ async def current_user(
             # only that it must sign in again. Which of those it was is not its business.
             raise HTTPException(status.HTTP_401_UNAUTHORIZED, "session expired; sign in again")
         return await _load(session, user_id)
+
+    if lumina_media:
+        user_id = auth.read(lumina_media)
+        if user_id is not None:
+            return await _load(session, user_id)
 
     if x_lumina_user is not None:
         if get_settings().is_production:

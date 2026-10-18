@@ -685,7 +685,15 @@ async def stitch(
         elif audio is not None:
             args += ["-map", "0:v:0", "-map", "1:a:0"]
 
-    if audio is not None or music is not None:
+    if music is not None:
+        # Bounded by length, not by `-shortest`. The bed is already padded and trimmed to the
+        # video's exact length in `music_bed`, so the picture is the only thing `-shortest`
+        # could have protected — and it does not: with a filter graph the muxer stops when the
+        # first stream *signals* the end, which the audio encoder does early out of its own
+        # buffer, and a five-second edit came out at 4.45s. `-t` names the length the bed was
+        # trimmed to and is exact.
+        args += ["-c:a", "aac", "-b:a", "160k", "-t", f"{music.total_ms / 1000:.3f}"]
+    elif audio is not None:
         # `-shortest` so a narration longer than the picture does not extend the video with
         # a frozen last frame, which is the usual way this goes wrong.
         args += ["-c:a", "aac", "-b:a", "160k", "-shortest"]

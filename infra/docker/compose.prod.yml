@@ -1,0 +1,70 @@
+# Production, on one box. See docs/LAUNCH.md.
+#
+#   cp .env.production.example .env.production   # fill it in
+#   docker compose -f infra/docker/compose.prod.yml --env-file .env.production up -d --build
+#
+# Postgres runs here too, bound to the compose network only. Media is not on this box: STORAGE=s3
+# and the R2 variables in .env.production put every upload and render in the bucket.
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: lumina
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_DB: lumina
+    volumes: ['pgdata:/var/lib/postgresql/data']
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U lumina']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  migrate:
+    build: { context: ../.., dockerfile: infra/docker/api.Dockerfile }
+    env_file: ../../.env.production
+    environment: { DATABASE_URL: 'postgresql+asyncpg://lumina:${POSTGRES_PASSWORD}@postgres:5432/lumina' }
+    command: ['alembic', 'upgrade', 'head']
+    depends_on: { postgres: { condition: service_healthy } }
+    restart: 'no'
+
+  api:
+    build: { context: ../.., dockerfile: infra/docker/api.Dockerfile }
+    restart: unless-stopped
+    env_file: ../../.env.production
+    environment: { DATABASE_URL: 'postgresql+asyncpg://lumina:${POSTGRES_PASSWORD}@postgres:5432/lumina' }
+    depends_on: { migrate: { condition: service_completed_successfully } }
+    expose: ['8000']
+
+  light:
+    build: { context: ../.., dockerfile: infra/docker/api.Dockerfile }
+    restart: unless-stopped
+    env_file: ../../.env.production
+    environment: { DATABASE_URL: 'postgresql+asyncpg://lumina:${POSTGRES_PASSWORD}@postgres:5432/lumina' }
+    command: ['python', '-m', 'lumina.workers.light']
+    depends_on: { migrate: { condition: service_completed_successfully } }
+
+  render:
+    build: { context: ../.., dockerfile: infra/docker/render.Dockerfile }
+    restart: unless-stopped
+    env_file: ../../.env.production
+    environment: { DATABASE_URL: 'postgresql+asyncpg://lumina:${POSTGRES_PASSWORD}@postgres:5432/lumina' }
+    depends_on: { migrate: { condition: service_completed_successfully } }
+    # ffmpeg and Chromium: give it the cores, and a shm Chromium can live in.
+    shm_size: '1g'
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ['80:80', '443:443']
+    environment: { API_HOST: '${API_HOST:?set API_HOST, e.g. api.example.com}' }
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddydata:/data
+      - caddyconfig:/config
+    depends_on: [api]
+
+volumes:
+  pgdata:
+  caddydata:
+  caddyconfig:

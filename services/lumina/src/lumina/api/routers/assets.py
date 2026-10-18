@@ -24,7 +24,7 @@ import anyio
 from fastapi import APIRouter, Header, HTTPException, Response, status
 from fastapi.responses import RedirectResponse, StreamingResponse
 
-from lumina.api.deps import Session
+from lumina.api.deps import CurrentUser, Session
 from lumina.config import get_settings
 from lumina.db.models import Asset
 from lumina.state.assets import LocalBlobs, blobs
@@ -50,6 +50,9 @@ _PLAY_SLICE = 2 << 20
 async def read_asset(
     asset_id: uuid.UUID,
     session: Session,
+    #: Any signed-in user, for now: assets carry no owner, so this closes anonymous reads —
+    #: a leaked link was anyone's video — without yet deciding whose video it is.
+    _user: CurrentUser,
     range: Annotated[str | None, Header()] = None,
     download: str | None = None,
 ) -> Response:

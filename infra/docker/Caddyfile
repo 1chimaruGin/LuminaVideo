@@ -1,0 +1,16 @@
+# TLS from Let's Encrypt, automatically, for the API host. The web app and the landing page
+# are static and live on Cloudflare Pages; only the API needs a server certificate.
+{$API_HOST} {
+	encode zstd gzip
+	# Uploads are large. Match MAX_UPLOAD_BYTES in .env.production (default 4 GB).
+	request_body {
+		max_size 4GB
+	}
+	reverse_proxy api:8000 {
+		# Long renders and big uploads; do not cut them off at the proxy.
+		transport http {
+			read_timeout 1h
+			write_timeout 1h
+		}
+	}
+}

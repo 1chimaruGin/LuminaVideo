@@ -543,6 +543,70 @@ button {
   min-width: 0;
   text-align: center;
 }
+
+/* ----------------------------------------------------------- top nav */
+.topnav {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: 6px;
+  padding: 3px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  backdrop-filter: blur(12px);
+  flex: none;
+}
+.topnav button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 13px;
+  border-radius: 999px;
+  border: 0;
+  background: none;
+  color: var(--ink-3);
+  font: 500 13.5px/1 var(--ui);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+.topnav button:hover { color: var(--ink); background: rgba(160, 180, 235, 0.08); }
+.topnav button[aria-current='page'] { color: var(--ink); background: rgba(160, 180, 235, 0.14); }
+.topnav button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* Narrower bars keep the icons and drop the words; the title can tell them apart. */
+@media (max-width: 1100px) {
+  .topnav button span { display: none; }
+  .topnav button { padding: 0 10px; }
+}
+/* Inside the funnel the editor centres its pipeline in this bar and the back arrow and the
+   title take the rest, so the nav keeps Home alone — the other two are one tap away on it. */
+.topbar.funnel .topnav button span { display: none; }
+.topbar.funnel .topnav button { padding: 0 10px; }
+.topbar.funnel .topnav button:not([title='Home']) { display: none; }
+/* The title ends before the pipeline. The pipeline is placed at the bar's centre, over the
+   row rather than in it, so the title's column cannot feel it; this is the space left of it,
+   by measurement — the pipeline's half-width is ~233px with its step labels and ~119px
+   without, and the title's column starts ~376px in. Same selector as the editor's own
+   240px cap, so this is read after it rather than under it. */
+.topbar.funnel:has(> .topbar-slot:not(:empty)) .who {
+  overflow: hidden;
+  max-width: min(240px, calc(50cqw - 233px - 376px + var(--pad)));
+}
+@container topbar (max-width: 1290px) {
+  .topbar.funnel:has(> .topbar-slot:not(:empty)) .who {
+    max-width: min(240px, calc(50cqw - 119px - 376px + var(--pad)));
+  }
+}
+@container topbar (max-width: 1060px) {
+  .topbar.funnel:has(> .topbar-slot:not(:empty)) .who { max-width: 240px; }
+}
+.topbar.funnel .who .who-name { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* On a phone inside the funnel the back arrow and the title already fill the row. */
+@media (max-width: 700px) {
+  .topnav { margin-left: 0; }
+}
 @media (max-width: 640px) {
   .topbar .who {
     text-align: left;
@@ -8157,4 +8221,48 @@ button.pipe-go:focus-visible {
   flex-wrap: wrap;
   gap: 8px;
   margin-inline-start: auto;
+}
+
+/* ------------------------------------------------ phones, in the funnel */
+@media (max-width: 700px) {
+  /* Seven controls shared 358px and the title was the only one allowed to shrink, so it
+     shrank to one character and "Step 3 of 4" stood in a column. The credits pill goes —
+     the balance is on Home and in the menu — and the title becomes the thing that grows. */
+  .topbar .pill { display: none; }
+  .topbar.funnel .who,
+  /* Basis 0, not auto: with wrapping on, a flex item breaks the line by its *basis*, and a
+     title's basis is its full text — "Black Holes, Explained in Sixty Seconds" pushed the
+     jobs and menu buttons onto a second row and the bar grew to three. From zero it only
+     ever grows into what the row has left. */
+  .topbar.funnel:has(> .topbar-slot:not(:empty)) .who { flex: 1 1 0; min-width: 0; max-width: none; }
+  .topbar .who-step { white-space: nowrap; }
+  /* The editor's rows wrap on a phone instead of running off the left edge, where the
+     shell's overflow:hidden hid them rather than scrolling to them. */
+  /* Its own row under the transport, not the zoom row's cell: side by side they overlapped. */
+  .ed-transport .ed-tl-aside { grid-column: 1 / -1; grid-row: auto; justify-self: start; max-width: 100%; min-width: 0; }
+  .ed-tl-aside .ed-shift { flex-wrap: wrap; row-gap: 6px; margin-left: 0; }
+  .ed-frame { flex-wrap: wrap; row-gap: 6px; }
+  .ed-pace { flex-wrap: wrap; row-gap: 6px; border-radius: 16px; }
+  .ed-pace > span { white-space: nowrap; }
+}
+/* A chip with Myanmar or Thai in it needs the marks above and below the line. */
+.chips .chip { line-height: 1.45; }
+
+/* The phone bar outside the funnel: logo, three nav icons, jobs, credits, menu. With 12px
+   gaps and 37px icons that was 42px wider than the screen and the Menu button fell off the
+   right edge — the shell clips, so nothing scrolled to it. */
+@media (max-width: 700px) {
+  .topbar { gap: 8px; }
+  .topnav { padding: 2px; }
+  .topnav button { height: 32px; padding: 0 8px; }
+  .ed-frame { max-width: 100%; }
+  .ed-frame input[type='range'] { width: 72px; min-width: 0; }
+}
+
+/* The narrowest phones: slightly smaller round buttons, and the two home actions may wrap. */
+@media (max-width: 360px) {
+  .topbar { gap: 6px; }
+  .topbar .iconbtn { width: 38px; height: 38px; }
+  .actionbar { flex-wrap: wrap; }
+  .actionbar .btn { min-width: 0; }
 }

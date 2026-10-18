@@ -1,0 +1,151 @@
+# Launching Lumina on one small server
+
+## Essentials at a glance
+
+**Where it runs** — one Hetzner CPX31 (~€13/mo) for API + both workers + Postgres; Cloudflare
+R2 for media (free egress); Cloudflare Pages (free) for the Studio and the landing page;
+Caddy for TLS. **Fixed cost ≈ €13/month.** Everything else is provider usage, which credits
+must cover.
+
+**Must be true before the first stranger signs up**
+
+| # | Item | Why it blocks |
+|---|---|---|
+| 1 | ~~Replace `ANTHROPIC_API_KEY`~~ **done** (authenticates) | — |
+| 2 | ~~`/assets/{id}` open to anyone~~ **done** — media now needs a session (bearer or the `/assets`-scoped cookie) | a leaked link no longer plays for strangers; per-owner checks are a later schema change |
+| 3 | Pricing enforced: markup, per-minute TTS, packs + Stripe, watermark gate | the page sells what the code does not do; today every signup is $5 out |
+| 4 | Cloudflare rate rules on `/auth/signup` and `/auth/session` | $5 of credit per signup, no limit |
+| 5 | Real `LUMINA_SECRET_KEY`; `WEB_BASE_URL`, `CORS_ALLOWED_ORIGINS`, OAuth redirect URIs on the real domains; `lumina-app` meta in the landing page | sign-in and every "Start free" button point at localhost otherwise |
+
+**Nice before launch, not blocking** — Sentry DSN, uptime check on `/health`, nightly
+`pg_dump` to R2, eslint actually installed, native review of the JA/KO/ZH/TH landing copy.
+
+---
+
+
+What this is: the cheapest arrangement that runs the whole product for real users, with the
+reasons behind each choice, and the order to do things in. Nothing here needs AWS.
+
+## The shape
+
+Four processes, one database, one object store, two static sites.
+
+| Process | Needs | Where |
+|---|---|---|
+| API (`uvicorn lumina.api.main:app`) | Python, Postgres | the server |
+| `light` worker (planning, LLM, provider polling) | Python, Postgres | the server |
+| `cpu-render` worker (ffmpeg + Chromium) | Python, ffmpeg, Chromium, **CPU** | the server |
+| Postgres 16 | disk | the server |
+| media (uploads, renders) | object storage with **free egress** | Cloudflare R2 |
+| Studio web app (`apps/web`, static build) | nothing | Cloudflare Pages |
+| landing page (`apps/marketing`, static) | nothing | Cloudflare Pages |
+
+Video is the cost. Every finished short is downloaded at least once and often re-watched in
+the editor; on S3-style storage that egress is the bill. R2 charges nothing for egress, which
+is why `DEVELOPMENT.md` names it. Static sites on Pages are free and sit on the same CDN.
+
+## The server
+
+**Hetzner Cloud, CPX31** (4 vCPU AMD, 8 GB, 160 GB NVMe, 20 TB traffic) — about **€13/month**.
+Start there, not smaller: ffmpeg and Chromium are what render minutes cost, and `make test`
+alone wants two cores to finish in 80 seconds. Dedicated `CCX` or a **Hetzner AX41** bare
+metal (6 cores/12 threads, ~€40) is the next step when renders queue, and is still a tenth of
+the hyperscaler price for the same minutes. Pick the Singapore or Helsinki region by where
+your creators are; Burmese and Thai users are closer to Singapore.
+
+Alternatives that also work: **Oracle Cloud free tier** (4 ARM cores, 24 GB, genuinely free;
+ffmpeg and Chromium both run on ARM, but it is a shared-tenancy box and capacity is often
+unavailable in Asia regions) and **Contabo** (cheap, slower disks). Avoid anything that bills
+egress per GB for the API host — the media never goes through the API in this design, but
+the previews do.
+
+Managed Postgres (Neon, Supabase) is fine later; on one box, Postgres on the same server is
+simpler and faster, and `pg_dump` to R2 nightly is the backup.
+
+## Before anything is public — blockers
+
+These are not polish. Each one is a way to lose money or data on day one.
+
+- [x] **`ANTHROPIC_API_KEY`** — replaced; authenticates.
+- [x] **`/assets/{id}` needs a session now.** Sign-in sets the token as an `HttpOnly` cookie
+      scoped to `/assets`, which is how a `<video src>` authenticates without a header. Assets
+      still carry no owner, so any signed-in user can read any asset by id — per-owner checks
+      need an owner column and are the next step, not a launch blocker for a closed beta.
+- [ ] **No pricing is enforced.** Credits are cents and are charged at the provider's raw
+      cost (no markup); the four non-generate lanes charge nothing while Dub and Narrate burn
+      Gemini TTS; export is free; there is no way to buy credits. The landing page describes
+      packs, a markup and a watermark gate that the code does not have. Either implement
+      them (`intelligence/pricing.py`, Stripe checkout, watermark tied to "has bought") or
+      change what the page says.
+- [ ] **No rate limiting on `/auth/signup` and `/auth/session`.** Every signup grants $5 of
+      credit. Put Cloudflare in front (free) and add a rate rule: 5 signups per IP per hour,
+      20 sign-in attempts per IP per 10 minutes. No code needed.
+- [ ] **A real `LUMINA_SECRET_KEY`.** Production refuses to start on the dev default; generate
+      one with `python -c 'import secrets; print(secrets.token_urlsafe(48))'`.
+
+## Environment for production
+
+```
+LUMINA_ENV=production
+LUMINA_SECRET_KEY=<48+ bytes>
+DATABASE_URL=postgresql+asyncpg://lumina:<pw>@127.0.0.1:5432/lumina
+STORAGE=s3
+S3_ENDPOINT_URL=https://<account>.r2.cloudflarestorage.com
+S3_BUCKET=lumina-media
+S3_ACCESS_KEY_ID=…  S3_SECRET_ACCESS_KEY=…  S3_REGION=auto
+S3_PUBLIC_BASE_URL=https://media.<yourdomain>      # R2 custom domain
+PUBLIC_BASE_URL=https://api.<yourdomain>
+WEB_BASE_URL=https://app.<yourdomain>
+CORS_ALLOWED_ORIGINS=https://app.<yourdomain>,https://<yourdomain>
+PROVIDERS_ENABLED=<the real ones>
+ANTHROPIC_API_KEY=…  GEMINI_API_KEY=…  GROQ_API_KEY=…  OPENAI_API_KEY=…
+GOOGLE_CLIENT_ID/SECRET, GITHUB_CLIENT_ID/SECRET   # redirect URIs re-registered on the api domain
+```
+
+Three things that are easy to get wrong, because they were wrong here already: `WEB_BASE_URL`
+must be the real app origin (production accepts it and nothing else, unlike development);
+every OAuth redirect URI must be re-registered as `https://api.<yourdomain>/auth/oauth/
+<provider>/callback`; and `<meta name="lumina-app">` in `apps/marketing/index.html` must be
+set to `https://app.<yourdomain>` or every "Start free" button on the landing page points at
+`localhost:5173`.
+
+## Steps
+
+1. **DNS on Cloudflare** (free): `<yourdomain>` → Pages (landing), `app.` → Pages (Studio),
+   `api.` → the server's IP, `media.` → the R2 bucket's custom domain. Proxy on for `api.`,
+   so TLS at the edge and the rate rules below apply.
+2. **R2 bucket** `lumina-media`, an API token with object read/write, custom domain `media.`.
+3. **Server**: Ubuntu 24.04, Docker: `apt install docker.io docker-compose-v2`. Clone the repo.
+4. **Config**: `cp .env.production.example .env.production` and fill it in — the secret
+   key, Postgres password, the four addresses, the R2 keys, the provider keys, the OAuth
+   pairs. `.env.*` is ignored by git; it never leaves the server.
+5. **Up**: `docker compose -f infra/docker/compose.prod.yml --env-file .env.production up -d --build`.
+   That builds both images, runs the migrations, starts the API, both worker pools, Postgres
+   and Caddy, which fetches a certificate for `api.` on its own.
+6. **Check**: `curl https://api.<yourdomain>/health` → `{"status":"ok"}`;
+   `curl -I https://api.<yourdomain>/assets/00000000-0000-0000-0000-000000000000` → **401**
+   (media needs a session).
+7. **Static sites**: `VITE_API_BASE_URL=https://api.<yourdomain> pnpm build` → `apps/web/dist`
+   to Pages as `app.`; `apps/marketing/` as-is to a second Pages project as the apex. Set
+   `<meta name="lumina-app">` in `apps/marketing/index.html` to `https://app.<yourdomain>`
+   (the page also infers `app.` on its own domain if the tag still says localhost).
+8. **OAuth**: re-register Google and GitHub redirect URIs as
+   `https://api.<yourdomain>/auth/oauth/<provider>/callback`.
+9. **Rate rules** (Cloudflare → Security → WAF → Rate limiting, free tier): `/auth/signup`
+   5 per IP per hour; `/auth/session` 20 per IP per 10 minutes.
+10. **Backups**: nightly `docker compose exec postgres pg_dump -U lumina lumina | gzip`
+    copied to a second R2 bucket. Media is already off-box.
+11. **Monitoring**: `SENTRY_DSN` is wired; a free uptime check on `GET /health`.
+
+## Cost at launch
+
+| | per month |
+|---|---|
+| Hetzner CPX31 | ~€13 |
+| Cloudflare DNS, Pages, WAF rate rules | 0 |
+| R2 | 0 up to 10 GB, then $0.015/GB stored; egress 0 |
+| Sentry, uptime check | 0 |
+| **Fixed total** | **~€13** |
+
+Variable cost is the providers, and that is exactly what the credit pricing has to cover —
+which is why the pricing blocker above is a launch blocker and not a later improvement.

@@ -31,7 +31,7 @@ import { SceneDetail } from './screens/Scene'
 import { Clips } from './screens/Clips'
 import { Captions } from './screens/Captions'
 import { Jobs } from './screens/Jobs'
-import { IconBack, IconCoin, IconMenu, IconRefresh } from './icons'
+import { IconBack, IconCoin, IconGrid, IconHome, IconMenu, IconPlus, IconRefresh } from './icons'
 import './app.css'
 
 export function App() {
@@ -73,7 +73,7 @@ export function App() {
         * (Words, Edit, Exported) — and then the step bar under it is hidden, since the
         * pipeline says the same thing. Decided in CSS (`:has`), not by a list of screens here.
         */}
-      <header className="topbar">
+      <header className={inFunnel ? 'topbar funnel' : 'topbar'}>
         {/*
           * Back and the mark, not back OR the mark.
           *
@@ -104,6 +104,25 @@ export function App() {
             </button>
             <Beta />
           </span>
+          {/*
+           * The way around, in view. The mark was the only way home and nothing said it was
+           * one; the menu held the rest behind a tap. Three destinations cover what anyone
+           * does between videos, so they sit in the bar — words on a desk, icons on a phone.
+           */}
+          <nav className="topnav" aria-label="Studio">
+            <button onClick={() => s.go('home')} aria-current={s.screen === 'home' ? 'page' : undefined} title="Home">
+              <IconHome size={17} />
+              <span>Home</span>
+            </button>
+            <button onClick={() => s.go('projects')} aria-current={s.screen === 'projects' ? 'page' : undefined} title="Your videos">
+              <IconGrid size={17} />
+              <span>Your videos</span>
+            </button>
+            <button onClick={() => s.go('start')} aria-current={s.screen === 'start' ? 'page' : undefined} title="New video">
+              <IconPlus size={17} />
+              <span>New video</span>
+            </button>
+          </nav>
         </div>
 
         {/*

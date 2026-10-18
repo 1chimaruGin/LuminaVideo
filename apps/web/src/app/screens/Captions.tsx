@@ -1500,7 +1500,9 @@ export function Captions({ s }: { s: Studio }) {
                       tree that owns it and its state can be seen from outside this file. */}
                   <audio ref={speech} hidden />
                   {/* The background music, played under the dub — see `useMusicTrack`. */}
-                  <audio ref={musicEl} hidden preload="auto" crossOrigin="anonymous" />
+                  <audio ref={musicEl} hidden preload="auto" //: `use-credentials`, not `anonymous`: media is behind a session now, carried by the
+          //: `/assets` cookie, and an anonymous CORS request leaves the cookie at home.
+          crossOrigin="use-credentials" />
 
                   {narrating ? (
                     <div
@@ -1574,7 +1576,7 @@ export function Captions({ s }: { s: Studio }) {
                       //: So its sound can go through a gain node — how the original is made
                       //: louder than the element allows (see `useOriginalLevel`). The API
                       //: answers it with CORS headers, range requests included.
-                      crossOrigin="anonymous"
+                      crossOrigin="use-credentials"
                       playsInline
                       onLoadedMetadata={(e) => {
                         const el = e.currentTarget

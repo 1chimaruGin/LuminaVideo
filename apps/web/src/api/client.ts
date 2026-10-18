@@ -61,6 +61,11 @@ export function currentToken(): string | null {
   }
 }
 
+/** Forget the media cookie on the API. Fire and forget: signing out must not wait on it. */
+export function forgetMediaCookie(): void {
+  void fetch(`${BASE}/auth/signout`, { method: 'POST', credentials: 'include' }).catch(() => {})
+}
+
 export function setToken(token: string | null): void {
   try {
     if (token) localStorage.setItem(TOKEN_KEY, token)
@@ -84,6 +89,8 @@ function applyIdentity(): void {
   client.setConfig({
     baseUrl: BASE,
     headers: token ? { Authorization: `Bearer ${token}` } : {},
+    //: So the media cookie a sign-in sets is stored, and sent with `/assets` by the browser.
+    credentials: 'include',
   })
 }
 

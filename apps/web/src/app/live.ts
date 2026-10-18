@@ -30,7 +30,7 @@ import type {
   TextLayerIn,
 } from '@lumina/client'
 
-import { assetUrl, setToken } from '../api/client'
+import { assetUrl, setToken, forgetMediaCookie } from '../api/client'
 import { messageOf } from '../api/errors'
 import { shortfallOf, type Shortfall } from '../api/errors'
 import {
@@ -113,10 +113,49 @@ const NEEDS_PROJECT = new Set<Screen>([
  * still Start.
  */
 function opening(): Screen {
+  //: The address wins over memory: a link someone was sent, or a reload, names the screen.
+  const linked = parseRoute(window.location.hash)
+  if (linked) {
+    if (linked.projectId) {
+      try {
+        localStorage.setItem(PROJECT_KEY, linked.projectId)
+      } catch {
+        /* not kept */
+      }
+    }
+    return linked.screen
+  }
   const screen = remembered(SCREEN_KEY) as Screen | null
   if (!screen || screen === 'auth') return 'home'
   if (NEEDS_PROJECT.has(screen) && !remembered(PROJECT_KEY)) return 'home'
   return screen
+}
+
+/*
+ * Every screen has an address.
+ *
+ * The app had none: every screen was `/`, so a reload, a bookmark or a link sent to a friend
+ * landed wherever local storage pointed, and the browser's own back button worked only as far
+ * as this tab's pushes went. A hash rather than a path so a static host serves one file and
+ * nothing has to rewrite URLs: `#/home`, `#/projects`, `#/p/<id>/captions`.
+ */
+const SCREENS = new Set<Screen>([
+  'home', 'preview', 'profile', 'script', 'scene', 'clips', 'captions', 'start', 'recipe',
+  'board', 'deliver', 'projects', 'identity', 'credits', 'voice',
+])
+
+export function routeFor(screen: Screen, projectId: string | null): string {
+  if (NEEDS_PROJECT.has(screen) && projectId) return `#/p/${projectId}/${screen}`
+  return `#/${screen}`
+}
+
+export function parseRoute(hash: string): { screen: Screen; projectId: string | null } | null {
+  const m = /^#\/(?:p\/([0-9a-f-]{36})\/)?([a-z]+)$/.exec(hash)
+  if (!m) return null
+  const screen = m[2] as Screen
+  if (!SCREENS.has(screen) || screen === 'auth') return null
+  if (NEEDS_PROJECT.has(screen) && !m[1]) return null
+  return { screen, projectId: m[1] ?? null }
 }
 
 /** A neutral plate for a scene whose picture has not landed yet. */
@@ -288,12 +327,14 @@ function formatsOf(
 
 export function useLiveStudio() {
   const [screen, setScreen] = useState<Screen>(opening)
-  const [history, setHistory] = useState<Screen[]>([])
   //: How many history entries this session pushed. Zero means the browser has nothing of ours
   //: to go back to — a reload straight onto a deep screen — and `back` must not call
   //: `history.back()`, which would leave the site.
   const pushes = useRef(0)
   const [projectId, setProjectIdRaw] = useState<string | null>(() => remembered(PROJECT_KEY))
+  //: Read by `go`, which is stable across renders and would otherwise see the id it closed over.
+  const projectRef = useRef<string | null>(projectId)
+  projectRef.current = projectId
   const [openScene, setOpenScene] = useState<string | null>(null)
   const [chosen, setRecipe] = useState('explainer')
   const [seriesMemory, setSeriesMemory] = useState(true)
@@ -804,6 +845,7 @@ export function useLiveStudio() {
    */
   const setProjectId = useCallback((id: string | null) => {
     setProjectIdRaw(id)
+    projectRef.current = id
     try {
       if (id) localStorage.setItem(PROJECT_KEY, id)
       else localStorage.removeItem(PROJECT_KEY)
@@ -818,22 +860,21 @@ export function useLiveStudio() {
     } catch {
       /* nothing is kept; the app still works, it just reopens on Start */
     }
-    setScreen((current) => {
-      setHistory((h) => [...h, current])
-      return next
-    })
+    setScreen(next)
     /*
-     * A real history entry per screen.
+     * One history, the browser's, with an address on every entry.
      *
-     * The app kept its own stack and never touched the browser's, so the back button did what
-     * it does on a page with one entry: it left the site. A creator three screens into their
-     * video pressed back and landed on whatever they had been reading before — which reads as
-     * the app throwing their work away.
-     *
-     * Pushed rather than replaced, so forward works too.
+     * The app used to keep a stack of its own beside the browser's and pop only one of them
+     * on the way back, so once the browser's entries ran out the arrow fell through to stale
+     * entries and bounced between two screens forever. The browser's stack is the stack; the
+     * entry carries the screen and the project so `popstate` can restore both.
      */
     try {
-      window.history.pushState({ screen: next }, '')
+      window.history.pushState(
+        { screen: next, projectId: projectRef.current },
+        '',
+        routeFor(next, projectRef.current),
+      )
       pushes.current += 1
     } catch {
       /* a sandboxed frame can refuse; in-app navigation still works */
@@ -846,8 +887,8 @@ export function useLiveStudio() {
      * app's are one action rather than two stacks that drift apart.
      *
      * Not when it did not: a reload lands straight on a remembered screen with no entries of
-     * ours behind it, and `history.back()` would then take the creator off the site — which is
-     * exactly the complaint this is fixing, only from the app's own button.
+     * ours behind it, and `history.back()` would then take the creator off the site. Then the
+     * arrow means "up": the previous step of the funnel, or home.
      */
     if (pushes.current > 0) {
       //: Not decremented here — `popstate` does it, and that fires for the browser's own back
@@ -855,16 +896,11 @@ export function useLiveStudio() {
       window.history.back()
       return
     }
-    setHistory((h) => {
-      //: Nothing of ours in the browser and nothing on our own stack: fall back a step in the
-      //: funnel, which is where "back" means something on a screen reached by reloading.
-      const steps = stepsFor(recipe)
-      const at = steps.indexOf(screen)
-      const previous = h[h.length - 1] ?? (at > 0 ? steps[at - 1] : undefined)
-      if (previous) setScreen(previous)
-      return h.slice(0, -1)
-    })
-  }, [recipe, screen])
+    const steps = stepsFor(recipe)
+    const at = steps.indexOf(screen)
+    const up = at > 0 ? steps[at - 1] : undefined
+    go(up ?? 'home')
+  }, [recipe, screen, go])
 
   /*
    * The browser's back and forward, driving the same screen state.
@@ -875,29 +911,33 @@ export function useLiveStudio() {
   useEffect(() => {
     const onPop = (e: PopStateEvent) => {
       pushes.current = Math.max(0, pushes.current - 1)
-      const to = (e.state as { screen?: Screen } | null)?.screen
-      setHistory((h) => {
-        const previous = to ?? h[h.length - 1]
-        if (previous) {
-          setScreen(previous)
-          try {
-            localStorage.setItem(SCREEN_KEY, previous)
-          } catch {
-            /* nothing is kept */
-          }
-        }
-        return to ? h : h.slice(0, -1)
-      })
+      const state = e.state as { screen?: Screen; projectId?: string | null } | null
+      const to = state?.screen
+        ? { screen: state.screen, projectId: state.projectId ?? null }
+        : parseRoute(window.location.hash)
+      const next = to ?? { screen: 'home' as Screen, projectId: null }
+      if (next.projectId) setProjectId(next.projectId)
+      setScreen(next.screen)
+      try {
+        localStorage.setItem(SCREEN_KEY, next.screen)
+      } catch {
+        /* nothing is kept */
+      }
     }
     window.addEventListener('popstate', onPop)
     return () => window.removeEventListener('popstate', onPop)
-  }, [])
+  }, [setProjectId])
 
   //: Label the entry the app opened on, so going forward back into it restores the screen
   //: rather than falling through to the app's own stack.
   useEffect(() => {
     try {
-      window.history.replaceState({ screen: opening() }, '')
+      const first = opening()
+      window.history.replaceState(
+        { screen: first, projectId: remembered(PROJECT_KEY) },
+        '',
+        routeFor(first, remembered(PROJECT_KEY)),
+      )
     } catch {
       /* a sandboxed frame can refuse */
     }
@@ -1298,14 +1338,13 @@ export function useLiveStudio() {
   const setPace = useCallback((_id: string, _pace: number) => {}, [])
 
   const signIn = useCallback(() => {
-    setHistory([])
     setScreen('home')
   }, [])
 
   const signOut = useCallback(() => {
+    forgetMediaCookie()
     setToken(null)
     setProjectId(null)
-    setHistory([])
     setScreen('auth')
     // Clearing the cache is what actually signs you out. Dropping the token alone leaves the
     // session query holding its last successful answer, so `signedIn` stays true and the app
@@ -1337,7 +1376,8 @@ export function useLiveStudio() {
     screen,
     go,
     back,
-    canGoBack: history.length > 0,
+    //: Home is the root; everywhere else has somewhere to go back to.
+    canGoBack: screen !== 'home',
     signedIn: session.isSuccess,
 
     // Surfaced so screens can be honest about a slow or failed load instead of drawing an

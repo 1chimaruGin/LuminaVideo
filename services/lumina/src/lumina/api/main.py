@@ -9,8 +9,11 @@ from __future__ import annotations
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+import structlog
+from anthropic import APIConnectionError, APIStatusError
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from lumina.api.routers import (
     assets,
@@ -33,6 +36,31 @@ from lumina.config import get_settings
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     yield
+
+
+log = structlog.get_logger(__name__)
+
+
+def _writing_service_failed(request: Request, exc: Exception) -> JSONResponse:
+    """A provider refusing or dropping a request is the provider's state, not a server fault.
+
+    Left unhandled it became a bare 500 from the outermost middleware — outside CORS, so the
+    browser saw no `access-control-allow-origin` and reported it as a cross-origin block. The
+    creator then read "check your connection" for a server that answered fine and a key that
+    had simply expired, which sends them to the wrong fix. Answered from inside the stack,
+    the response carries its headers and its reason.
+    """
+    if isinstance(exc, APIStatusError):
+        refused = exc.status_code in (401, 403)
+        log.warning("writing.refused" if refused else "writing.failed", status=exc.status_code)
+        if refused:
+            detail = "The writing service rejected this server's key. Check ANTHROPIC_API_KEY."
+            return JSONResponse({"detail": detail}, status_code=503)
+        detail = f"The writing service is unavailable right now ({exc.status_code}). Try again."
+        return JSONResponse({"detail": detail}, status_code=502)
+    log.warning("writing.unreachable", error=str(exc)[:200])
+    detail = "The writing service could not be reached. Try again shortly."
+    return JSONResponse({"detail": detail}, status_code=502)
 
 
 def create_app() -> FastAPI:
@@ -69,13 +97,19 @@ def create_app() -> FastAPI:
             allow_headers=["*"],
         )
     else:
+        # Credentials on: the media cookie set at sign-in has to be stored from a fetch the
+        # app makes, and the browser only does that when the response allows it. Safe with a
+        # regex because Starlette echoes the one requesting origin, never `*`.
         app.add_middleware(
             CORSMiddleware,
             allow_origin_regex=".*",
-            allow_credentials=False,
+            allow_credentials=True,
             allow_methods=["*"],
             allow_headers=["*"],
         )
+
+    app.add_exception_handler(APIStatusError, _writing_service_failed)
+    app.add_exception_handler(APIConnectionError, _writing_service_failed)
 
     for router in (
         health,

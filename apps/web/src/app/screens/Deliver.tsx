@@ -25,6 +25,17 @@ import { HeaderPipeline } from '../Pipeline'
 import { View } from '../Shell'
 import { IconCheck, IconDownload, IconRefresh, IconSpark } from '../icons'
 
+/** The `detail` an API error carries, if it carries one; the generated client throws the body. */
+function whyNot(err: unknown): string | null {
+  if (err && typeof err === 'object') {
+    const detail = (err as { detail?: unknown }).detail
+    if (typeof detail === 'string' && detail) return detail
+    const message = (err as { message?: unknown }).message
+    if (typeof message === 'string' && message && !/^\d{3}\b/.test(message)) return message
+  }
+  return null
+}
+
 export function Deliver({ s }: { s: Studio }) {
   const { formats } = s
 
@@ -473,7 +484,13 @@ function PostCopy({ s }: { s: Studio }) {
         </div>
 
         <p style={{ margin: 0, font: '400 15px/1.6 var(--ui)', color: 'var(--ink-2)' }}>
-          {copy.isLoading ? 'Writing it…' : (post?.text ?? 'Nothing to write about yet.')}
+          {copy.isLoading
+            ? 'Writing it…'
+            : copy.isError
+              ? //: The server's own sentence — "rejected this server's key", "unavailable" —
+                //: not a blank that reads as though there were nothing to say.
+                (whyNot(copy.error) ?? 'Could not write it right now. Try again shortly.')
+              : (post?.text ?? 'Nothing to write about yet.')}
         </p>
 
         <div className="chips">

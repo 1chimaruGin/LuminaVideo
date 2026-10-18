@@ -7,7 +7,7 @@
 import type { LedgerEntryOut } from '@lumina/client'
 
 import { useHistory } from '../../api/queries'
-import { MONTHLY_CREDITS, PACKS } from '../data'
+import { PACKS } from '../data'
 import { Head, View } from '../Shell'
 
 const PRICES: [string, string, boolean][] = [
@@ -61,14 +61,9 @@ export function Credits({ balance, onBuy }: { balance: number; onBuy: (n: number
       <Head
         kicker="Credits"
         title={String(balance)}
-        lede={`${MONTHLY_CREDITS} more arrive in 11 days. No subscription — credits never expire.`}
+        //: No promise the server does not keep: there is no monthly grant, so nothing "arrives".
+        lede="One credit is one cent. No subscription — credits are spent only on the steps you choose."
       />
-
-      <div style={{ margin: '-8px 0 26px' }}>
-        <div className="meter">
-          <i style={{ width: `${Math.min(100, (balance / MONTHLY_CREDITS) * 100)}%` }} />
-        </div>
-      </div>
 
       <div className="stack">
         <section>
@@ -82,7 +77,7 @@ export function Credits({ balance, onBuy }: { balance: number; onBuy: (n: number
           <div className="tiles">
             {PACKS.map((p) => (
               <button
-                key={p.credits}
+                key={p.credits.toLocaleString()}
                 className="tile"
                 disabled
                 title="Card payments are not connected yet"

@@ -24,6 +24,8 @@
       href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,300..700&family=Space+Grotesk:wght@300..700&family=JetBrains+Mono:wght@400..600&display=swap"
       rel="stylesheet"
     />
+    <!-- Only the glyphs of the six language names, so the menu reads on any machine. -->
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Myanmar:wght@500&family=Noto+Sans+Thai:wght@500&family=Noto+Sans+KR:wght@500&family=Noto+Sans+JP:wght@500&family=Noto+Sans+SC:wght@500&text=%E1%80%99%E1%80%BC%E1%80%94%E1%80%BA%E1%80%99%E1%80%AC%E6%97%A5%E6%9C%AC%E8%AA%9E%ED%95%9C%EA%B5%AD%EC%96%B4%E4%B8%AD%E6%96%87%E0%B9%84%E0%B8%97%E0%B8%A2&display=swap" />
     <!--
       Static and self-contained, deliberately apart from apps/web: the app has no SEO value
       (every screen is behind auth) and this page has no need for the app bundle. It shares the
@@ -42,7 +44,7 @@
         --ink: #f2f5ff;
         --ink-2: #c3cbe6;
         --ink-3: #8d97b8;
-        --ink-4: #6a7496;
+        --ink-4: #7b86a9; /* 5.3:1 on the background; the 11px captions need 4.5 */
         --accent: #ffc36b;
         --accent-2: #ff8a3d;
         --accent-ink: #1c1103;
@@ -1477,6 +1479,113 @@
           scroll-behavior: auto;
         }
       }
+    
+      /* ---------------------------------------------------- balance pass */
+      h1, h2 { text-wrap: balance; }
+      /* The hero pair shares one row at equal width: two buttons of different widths side by
+         side read as one big and one small decision, which is not what they are. */
+      .hero .cta .btn { flex: 1 1 200px; max-width: 330px; }
+      @media (max-width: 480px) {
+        .hero .cta { flex-direction: column; align-items: stretch; }
+        /* `flex: 0 0 auto`, not the row's `1 1 200px`: the basis runs along the main axis, and
+           in a column that axis is height — the 200px that shares a row became a 200px-tall
+           button. */
+        .hero .cta .btn { flex: 0 0 auto; max-width: none; }
+      }
+      /* Three proof points in three columns, whatever their length. */
+      /* A row of whole items, each on one line. Three equal columns forced every item to wrap
+         and centred its mark against three lines of text, so no two marks sat at the same
+         height. If an item ever does wrap, the mark stays with the first line. */
+      .nots { display: flex; flex-wrap: wrap; gap: 10px 22px; }
+      .nots li { align-items: flex-start; white-space: nowrap; }
+      .nots li::before { margin-top: 1px; }
+      @media (max-width: 640px) { .nots { flex-direction: column; gap: 10px; } .nots li { white-space: normal; } }
+      .closing .cta .btn { min-width: 190px; }
+      .next .row .btn { flex: 1 1 0; min-width: 0; }
+      .btn.block { width: 100%; }
+      .welcome { gap: 8px; }
+      .welcome .incl { margin: 14px 0 22px; padding: 0; list-style: none; display: grid; gap: 9px; font-size: 14.5px; color: var(--ink-2); }
+      .welcome .incl li { position: relative; padding-left: 26px; }
+      .welcome .incl li::before {
+        content: '';
+        position: absolute;
+        left: 0;
+        top: 1px;
+        width: 16px;
+        height: 16px;
+        border-radius: 999px;
+        border: 1px solid var(--accent-line);
+        background: var(--accent-soft) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4.5 8.4l2.3 2.3 4.7-4.9' fill='none' stroke='%23ffc36b' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 12px 12px no-repeat;
+      }
+      .packs { margin-top: 18px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+      .pack { position: relative; display: grid; align-content: start; gap: 8px; padding: 24px 22px 20px; border-radius: 22px; border: 1px solid var(--line); background: var(--panel); }
+      .pack.hot { border-color: var(--accent-line); background: radial-gradient(360px 200px at 50% 0%, rgba(255, 195, 107, 0.14), transparent 70%), var(--panel); }
+      .pack-tag { position: absolute; top: -11px; left: 18px; padding: 5px 9px; border-radius: 999px; background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: var(--accent-ink); font: 600 10px/1 var(--mono); letter-spacing: 0.12em; text-transform: uppercase; }
+      .pack-name { font: 500 12px/1 var(--mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-3); }
+      /* Not 1: Myanmar, Thai and CJK faces carry marks above and below the Latin line, and a
+         one-line box clips them against the row beneath. */
+      .pack-credits { font: 600 30px/1.15 var(--display); letter-spacing: -0.02em; }
+      .pack-credits small { margin-left: 7px; font: 500 12px/1 var(--mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-3); }
+      .pack-price { font: 600 22px/1.15 var(--mono); color: var(--accent); }
+      .pack-note { font-size: 13.5px; color: var(--ink-2); }
+      .packs-fine { grid-column: 1 / -1; margin: 4px 0 0; font: 500 12.5px/1.55 var(--mono); color: var(--ink-3); }
+      @media (max-width: 760px) { .packs { grid-template-columns: 1fr; } }
+
+      /* ------------------------------------------------- language control */
+      /* A real list, not a <select>: the native menu is drawn by the OS, white on this dark
+         page, and cannot show which language is current in any way but a tick nobody styled. */
+      .lang { position: relative; flex: none; }
+      .lang-btn { display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 12px; border-radius: 11px; border: 1px solid var(--line-2); background: var(--panel); color: var(--ink-2); font: 500 13.5px/1 var(--ui); cursor: pointer; transition: border-color 0.14s, color 0.14s; }
+      .lang-btn svg { width: 15px; height: 15px; flex: none; opacity: 0.8; }
+      .lang-caret { width: 6px; height: 6px; margin-left: 2px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: translateY(-2px) rotate(45deg); opacity: 0.7; transition: transform 0.14s; }
+      .lang-btn:hover, .lang-btn[aria-expanded='true'] { border-color: var(--accent-line); color: var(--ink); }
+      .lang-btn[aria-expanded='true'] .lang-caret { transform: translateY(1px) rotate(225deg); }
+      .lang-list { position: absolute; top: calc(100% + 8px); right: 0; z-index: 30; min-width: 196px; margin: 0; padding: 6px; list-style: none; border-radius: 14px; border: 1px solid var(--line-2); background: var(--panel-solid); box-shadow: 0 18px 50px -14px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(0, 0, 0, 0.3); animation: lang-in 0.14s ease-out; }
+      @keyframes lang-in { from { opacity: 0; transform: translateY(-4px); } }
+      .lang-list li { display: flex; align-items: center; justify-content: space-between; gap: 18px; height: 40px; padding: 0 12px 0 34px; border-radius: 9px; color: var(--ink-2); font: 500 14px/1 var(--ui); cursor: pointer; position: relative; }
+      .lang-list li:hover, .lang-list li:focus-visible { background: rgba(160, 180, 235, 0.08); color: var(--ink); outline: none; }
+      .lang-list li[aria-selected='true'] { color: var(--ink); }
+      .lang-list li[aria-selected='true']::before { content: ''; position: absolute; left: 12px; top: 50%; width: 12px; height: 12px; transform: translateY(-50%); background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 8.5l3 3 7-7' fill='none' stroke='%23ffc36b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat; }
+      .lang-code { font: 500 10.5px/1 var(--mono); letter-spacing: 0.1em; color: var(--ink-4); }
+      /* Each name in its own script, whatever the page is set to. */
+      .lang-name { font-family: 'Noto Sans Myanmar', 'Noto Sans Thai', 'Noto Sans JP', 'Noto Sans KR', 'Noto Sans SC', 'Inter', system-ui, sans-serif; }
+      @media (max-width: 480px) { .nav .beta { display: none; } .lang-btn svg { display: none; } .lang-btn { padding-left: 10px; } }
+      @media (max-width: 860px) { .lang-list { left: 0; right: auto; } }
+      /* Fingers, not pointers: 44px is the floor for anything tapped. */
+      @media (max-width: 860px) {
+        .nav .btn.sm, .lang-btn { height: 44px; border-radius: 12px; }
+        footer a { display: inline-block; padding: 12px 4px; }
+      }
+
+      /* ----------------------------------------------- scripts and faces */
+      /* Each language puts its own face before the Latin ones, so digits and the wordmark keep
+         their shape and the script gets a face that has its glyphs. The mono face has no
+         Myanmar, Thai or CJK glyphs at all; without a fallback those labels render as boxes. */
+      html[lang='my'] { --ui: 'Noto Sans Myanmar', 'Inter', system-ui, sans-serif; --display: 'Noto Sans Myanmar', 'Space Grotesk', sans-serif; --mono: 'JetBrains Mono', 'Noto Sans Myanmar', ui-monospace, monospace; }
+      html[lang='th'] { --ui: 'Noto Sans Thai', 'Inter', system-ui, sans-serif; --display: 'Noto Sans Thai', 'Space Grotesk', sans-serif; --mono: 'JetBrains Mono', 'Noto Sans Thai', ui-monospace, monospace; }
+      html[lang='ja'] { --ui: 'Noto Sans JP', 'Inter', system-ui, sans-serif; --display: 'Noto Sans JP', 'Space Grotesk', sans-serif; --mono: 'JetBrains Mono', 'Noto Sans JP', ui-monospace, monospace; }
+      html[lang='ko'] { --ui: 'Noto Sans KR', 'Inter', system-ui, sans-serif; --display: 'Noto Sans KR', 'Space Grotesk', sans-serif; --mono: 'JetBrains Mono', 'Noto Sans KR', ui-monospace, monospace; }
+      html[lang='zh'] { --ui: 'Noto Sans SC', 'Inter', system-ui, sans-serif; --display: 'Noto Sans SC', 'Space Grotesk', sans-serif; --mono: 'JetBrains Mono', 'Noto Sans SC', ui-monospace, monospace; }
+      /* Stacked marks need air: Myanmar and Thai vowels sit above and below the line. */
+      html[lang='my'] body, html[lang='th'] body { line-height: 1.7; }
+      /* Myanmar stacks marks above and below the body; at display size 1.22 put the second
+         line's upper marks into the first line's lower ones. */
+      html[lang='my'] h1 { line-height: 1.5; }
+      html[lang='th'] h1 { line-height: 1.35; }
+      html[lang='my'] h2 { line-height: 1.45; }
+      html[lang='th'] h2 { line-height: 1.3; }
+      html[lang='my'] h3, html[lang='th'] h3 { line-height: 1.4; }
+      html[lang='my'] .pack-credits, html[lang='th'] .pack-credits { line-height: 1.45; }
+      html[lang='ja'] h1, html[lang='ko'] h1, html[lang='zh'] h1 { line-height: 1.18; letter-spacing: 0; }
+      /* Smaller for Japanese and Korean only: their opening line is seven characters, and at
+         the full size it cannot fit the column, so the balance pass split it mid-phrase. The
+         Chinese line is four characters and fits at full size. */
+      html[lang='ja'] h1, html[lang='ko'] h1 { font-size: clamp(40px, 6.2vw, 72px); }
+      html[lang='ja'] h2, html[lang='ko'] h2, html[lang='zh'] h2 { line-height: 1.28; letter-spacing: 0; }
+      /* Tracking that reads as "label" on Latin caps pulls combining marks apart elsewhere. */
+      html:not([lang='en']) .kicker, html:not([lang='en']) .who, html:not([lang='en']) .step-n, html:not([lang='en']) .lane small, html:not([lang='en']) .pack-name, html:not([lang='en']) .fine, html:not([lang='en']) .packs-fine, html:not([lang='en']) .beta { letter-spacing: 0.03em; }
+      html[lang='my'] .btn.lg, html[lang='th'] .btn.lg { font-size: 15.5px; }
+      html[lang='my'] h1, html[lang='th'] h1 { font-size: clamp(38px, 6.4vw, 72px); }
     </style>
   </head>
   <body>
@@ -1573,16 +1682,31 @@
           <img src="assets/lumina-disc-320.png" alt="" width="34" height="34" />
           <span><b>Lumina</b><small>Creator Studio</small></span>
         </a>
-        <span class="beta" title="Lumina is in open beta">Beta</span>
+        <span class="beta" title="Lumina is in open beta" data-i18n="header.1">Beta</span>
         <nav class="nav-links" aria-label="Sections">
-          <a href="#make">What it makes</a>
-          <a href="#how">How it works</a>
-          <a href="#studio">Studio</a>
-          <a href="#series">Series</a>
-          <a href="#pricing">Pricing</a>
+          <a href="#make" data-i18n="nav.1">What it makes</a>
+          <a href="#how" data-i18n="nav.2">How it works</a>
+          <a href="#studio" data-i18n="nav.3">Studio</a>
+          <a href="#series" data-i18n="nav.4">Series</a>
+          <a href="#pricing" data-i18n="nav.5">Pricing</a>
         </nav>
-        <a class="btn sm" data-app="/login" href="#">Sign in</a>
-        <a class="btn sm primary" data-app="/signup" href="#">Start free</a>
+        <div class="lang" id="langmenu">
+          <button type="button" class="lang-btn" id="lang" aria-haspopup="listbox" aria-expanded="false" aria-controls="lang-list" aria-label="Language">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c2.6 2.6 3.9 5.6 3.9 9s-1.3 6.4-3.9 9c-2.6-2.6-3.9-5.6-3.9-9S9.4 5.6 12 3z" /></svg>
+            <span class="lang-now">English</span>
+            <span class="lang-caret" aria-hidden="true"></span>
+          </button>
+          <ul class="lang-list" id="lang-list" role="listbox" aria-label="Language" hidden>
+            <li role="option" id="lang-en" data-lang="en" aria-selected="true" tabindex="-1"><span class="lang-name">English</span><span class="lang-code">EN</span></li>
+            <li role="option" id="lang-my" data-lang="my" aria-selected="false" tabindex="-1"><span class="lang-name">မြန်မာ</span><span class="lang-code">MY</span></li>
+            <li role="option" id="lang-ja" data-lang="ja" aria-selected="false" tabindex="-1"><span class="lang-name">日本語</span><span class="lang-code">JA</span></li>
+            <li role="option" id="lang-ko" data-lang="ko" aria-selected="false" tabindex="-1"><span class="lang-name">한국어</span><span class="lang-code">KO</span></li>
+            <li role="option" id="lang-zh" data-lang="zh" aria-selected="false" tabindex="-1"><span class="lang-name">中文</span><span class="lang-code">ZH</span></li>
+            <li role="option" id="lang-th" data-lang="th" aria-selected="false" tabindex="-1"><span class="lang-name">ไทย</span><span class="lang-code">TH</span></li>
+          </ul>
+        </div>
+        <a class="btn sm" data-app="/login" href="#" data-i18n="header.2">Sign in</a>
+        <a class="btn sm primary" data-app="/signup" href="#" data-i18n="header.3">Start free</a>
       </div>
     </header>
 
@@ -1591,21 +1715,21 @@
       <section class="hero">
         <div class="wrap">
           <div>
-            <p class="kicker">Lumina Creator Studio</p>
-            <h1>Describe it.<br /><em>Post it.</em></h1>
-            <p class="lede">
-              Tell Lumina what you want to post. It plans the short, makes it and hands it back
-              captioned and ready for TikTok, Reels and Shorts.
+            <p class="kicker" data-i18n="hero.1">Lumina Creator Studio</p>
+            <h1 data-i18n="hero.2" data-i18n-html>Describe it.<br /><em>Post it.</em></h1>
+            <p class="lede" data-i18n="hero.3">
+              Say what you want to post. Lumina writes it, draws it, voices it and captions it,
+            ready for TikTok, Reels and Shorts in minutes.
             </p>
             <div class="cta">
-              <a class="btn lg primary" data-app="/signup" href="#">Start free with 500 credits</a>
-              <a class="btn lg" href="#how">See how it works</a>
+              <a class="btn lg primary" data-app="/signup" href="#" data-i18n="hero.4">Start free with 500 credits</a>
+              <a class="btn lg" href="#how" data-i18n="hero.5">See how it works</a>
             </div>
-            <p class="beta-line"><span class="beta">Open beta</span>Lumina is new, and growing with the creators who use it.</p>
+            <p class="beta-line" data-i18n="hero.6" data-i18n-html><span class="beta">Open beta</span>Lumina is new, and growing with the creators who use it.</p>
             <ul class="nots">
-              <li>No timeline</li>
-              <li>No tools to learn</li>
-              <li>No model to pick</li>
+              <li data-i18n="hero.7">No timeline</li>
+            <li data-i18n="hero.8">Six languages, Burmese included</li>
+            <li data-i18n="hero.9">Ready in minutes</li>
             </ul>
           </div>
 
@@ -1619,8 +1743,8 @@
                 <div class="mark"><img src="assets/lumina-disc-320.png" alt="" />LUMINA</div>
               </div>
             </div>
-            <div class="phone-chip a"><span class="dot"></span><b>Episode 4</b> · Sky Science</div>
-            <div class="phone-chip b">Ready for <b>TikTok · Reels · Shorts</b></div>
+            <div class="phone-chip a" data-i18n="hero.10" data-i18n-html><span class="dot"></span><b>Episode 4</b> · Sky Science</div>
+            <div class="phone-chip b" data-i18n="hero.11" data-i18n-html>Ready for <b>TikTok · Reels · Shorts</b></div>
           </div>
         </div>
       </section>
@@ -1629,9 +1753,9 @@
       <section id="make">
         <div class="wrap">
           <div class="head rise">
-            <p class="kicker">What are we making?</p>
-            <h2>Start from what you have.</h2>
-            <p class="lede">
+            <p class="kicker" data-i18n="make.1">What are we making?</p>
+            <h2 data-i18n="make.2">Start from what you have.</h2>
+            <p class="lede" data-i18n="make.3">
               An idea, a script or footage you already shot. Pick the job, and Lumina takes it
               from there.
             </p>
@@ -1639,33 +1763,33 @@
           <div class="lanes">
             <article class="lane rise">
               <svg viewBox="0 0 132 60" fill="none" aria-hidden="true"><rect x="16" y="10" width="26" height="40" rx="5" fill="rgba(160,180,235,.1)" stroke="var(--ink-3)" stroke-width="1.5"></rect><path d="M26 25l7 5-7 5z" fill="var(--ink-3)"></path><g stroke="var(--ink-4)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M58 30h14"></path><path d="M68 26l4 4-4 4"></path></g><g><rect x="86" y="10" width="26" height="40" rx="5" fill="rgba(255,195,107,.12)" stroke="var(--accent)" stroke-width="1.5"></rect><g fill="var(--accent)"><rect x="91" y="36" width="16" height="3.5" rx="1.75"></rect><rect x="94" y="42" width="10" height="3.5" rx="1.75"></rect></g></g></svg>
-              <h3>Subtitle</h3>
-              <p>Animated captions on a video you already have.</p>
-              <small>You bring: a finished video</small>
+              <h3 data-i18n="make.4">Subtitle</h3>
+              <p data-i18n="make.5">Animated captions on a video you already have.</p>
+              <small data-i18n="make.6">You bring: a finished video</small>
             </article>
             <article class="lane rise">
               <svg viewBox="0 0 132 60" fill="none" aria-hidden="true"><rect x="8" y="14" width="44" height="24" rx="4" fill="rgba(160,180,235,.14)"></rect><path d="M25 21l10 5-10 5z" fill="var(--ink-3)"></path><g stroke="var(--accent)" stroke-width="2" stroke-linecap="round"><path d="M14 46v-5M20 48v-9M26 45v-3M32 49v-11M38 46v-5M44 47v-7"></path></g><g stroke="var(--ink-4)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M58 30h14"></path><path d="M68 26l4 4-4 4"></path></g><g><rect x="86" y="10" width="26" height="40" rx="5" fill="rgba(255,195,107,.12)" stroke="var(--accent)" stroke-width="1.5"></rect><path d="M96 25l7 5-7 5z" fill="var(--accent)"></path></g></svg>
-              <h3>Dub</h3>
-              <p>Your video, speaking another language.</p>
-              <small>You bring: a finished video</small>
+              <h3 data-i18n="make.7">Dub</h3>
+              <p data-i18n="make.8">Your video, speaking another language.</p>
+              <small data-i18n="make.9">You bring: a finished video</small>
             </article>
             <article class="lane rise">
               <svg viewBox="0 0 132 60" fill="none" aria-hidden="true"><g stroke="var(--ink-3)" stroke-width="1.5" stroke-linecap="round"><path d="M12 18h20M12 24h20M12 30h13"></path></g><g stroke="var(--accent)" stroke-width="2" stroke-linecap="round"><path d="M14 44v-4M19 46v-8M24 43v-2M29 47v-10M34 44v-4"></path></g><g stroke="var(--ink-4)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M58 30h14"></path><path d="M68 26l4 4-4 4"></path></g><g><rect x="86" y="10" width="26" height="40" rx="5" fill="rgba(255,195,107,.12)" stroke="var(--accent)" stroke-width="1.5"></rect><path d="M96 25l7 5-7 5z" fill="var(--accent)"></path></g></svg>
-              <h3>Narrate</h3>
-              <p>Your script, spoken over footage you pick.</p>
-              <small>You bring: a script and a video</small>
+              <h3 data-i18n="make.10">Narrate</h3>
+              <p data-i18n="make.11">Your script, spoken over footage you pick.</p>
+              <small data-i18n="make.12">You bring: a script and a video</small>
             </article>
             <article class="lane rise">
               <svg viewBox="0 0 132 60" fill="none" aria-hidden="true"><rect x="8" y="24" width="44" height="12" rx="3" fill="rgba(160,180,235,.14)"></rect><rect x="13" y="24" width="9" height="12" rx="3" fill="var(--accent)"></rect><rect x="29" y="24" width="7" height="12" rx="3" fill="var(--accent)"></rect><rect x="42" y="24" width="6" height="12" rx="3" fill="var(--accent)"></rect><g stroke="var(--ink-4)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M58 30h14"></path><path d="M68 26l4 4-4 4"></path></g><g><rect x="80" y="16" width="12" height="28" rx="3" fill="rgba(255,195,107,.14)" stroke="var(--accent)" stroke-width="1.4"></rect><rect x="95" y="16" width="12" height="28" rx="3" fill="rgba(255,195,107,.14)" stroke="var(--accent)" stroke-width="1.4"></rect><rect x="110" y="16" width="12" height="28" rx="3" fill="rgba(255,195,107,.14)" stroke="var(--accent)" stroke-width="1.4"></rect></g></svg>
-              <h3>Clip video</h3>
-              <p>Find the moments worth posting in a long video.</p>
-              <small>You bring: a long video</small>
+              <h3 data-i18n="make.13">Clip video</h3>
+              <p data-i18n="make.14">Find the moments worth posting in a long video.</p>
+              <small data-i18n="make.15">You bring: a long video</small>
             </article>
             <article class="lane rise">
               <svg viewBox="0 0 132 60" fill="none" aria-hidden="true"><g stroke="var(--ink-3)" stroke-width="1.5" stroke-linecap="round"><rect x="14" y="12" width="30" height="36" rx="4"></rect><path d="M20 22h18M20 28h18M20 34h11"></path></g><g stroke="var(--ink-4)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M58 30h14"></path><path d="M68 26l4 4-4 4"></path></g><g><rect x="86" y="10" width="26" height="40" rx="5" fill="rgba(255,195,107,.12)" stroke="var(--accent)" stroke-width="1.5"></rect><path d="M96 25l7 5-7 5z" fill="var(--accent)"></path></g></svg>
-              <h3>Generate video</h3>
-              <p>From an image, a link, or just describe it.</p>
-              <small>You bring: a link or an idea</small>
+              <h3 data-i18n="make.16">Generate video</h3>
+              <p data-i18n="make.17">From an image, a link, or just describe it.</p>
+              <small data-i18n="make.18">You bring: a link or an idea</small>
             </article>
           </div>
         </div>
@@ -1675,46 +1799,46 @@
       <section id="how">
         <div class="wrap">
           <div class="head rise">
-            <p class="kicker">How it works</p>
-            <h2>Three steps. You stay in charge of each.</h2>
+            <p class="kicker" data-i18n="how.1">How it works</p>
+            <h2 data-i18n="how.2">Three steps. You stay in charge of each.</h2>
           </div>
 
           <!-- The whole pipeline in one row, and who leads each stage: the drafting is done for
                you, the deciding is yours. -->
           <ol class="pipeline rise" aria-label="The pipeline, from brief to post">
             <li>
-              <span class="who you">You</span>
-              <b>Brief</b>
-              <span>Say what it's about, in a sentence or a link.</span>
+              <span class="who you" data-i18n="how.3">You</span>
+              <b data-i18n="how.4">Brief</b>
+              <span data-i18n="how.5">Say what it's about, in a sentence or a link.</span>
             </li>
             <li>
-              <span class="who ai">Drafted</span>
-              <b>Script</b>
-              <span>Written in beats and timed to be read aloud.</span>
+              <span class="who ai" data-i18n="how.6">Drafted</span>
+              <b data-i18n="how.7">Script</b>
+              <span data-i18n="how.8">Written in beats and timed to be read aloud.</span>
             </li>
             <li>
-              <span class="who ai">Drafted</span>
-              <b>Storyboard</b>
-              <span>Every scene, quickly and cheaply, before any is final.</span>
+              <span class="who ai" data-i18n="how.9">Drafted</span>
+              <b data-i18n="how.10">Storyboard</b>
+              <span data-i18n="how.11">Every scene, quickly and cheaply, before any is final.</span>
             </li>
             <li>
-              <span class="who you">You</span>
-              <b>Edit</b>
-              <span>Change any word, scene or frame in the Studio.</span>
+              <span class="who you" data-i18n="how.12">You</span>
+              <b data-i18n="how.13">Edit</b>
+              <span data-i18n="how.14">Change any word, scene or frame in the Studio.</span>
             </li>
             <li>
-              <span class="who ai">Done for you</span>
-              <b>Deliver</b>
-              <span>Reframed and written up for each platform.</span>
+              <span class="who ai" data-i18n="how.15">Done for you</span>
+              <b data-i18n="how.16">Deliver</b>
+              <span data-i18n="how.17">Reframed and written up for each platform.</span>
             </li>
           </ol>
 
           <div class="steps">
             <article class="step rise">
               <div>
-                <span class="step-n">01 · BRIEF</span>
-                <h3>Say what it's about.</h3>
-                <p>
+                <span class="step-n" data-i18n="how.18">01 · BRIEF</span>
+                <h3 data-i18n="how.19">Say what it's about.</h3>
+                <p data-i18n="how.20">
                   A sentence, a link or a picture. Lumina turns it into a plan with scenes, a
                   script timed to be read aloud, and captions, before anything is generated.
                 </p>
@@ -1730,13 +1854,13 @@
 
             <article class="step rise">
               <div>
-                <span class="step-n">02 · STORYBOARD</span>
-                <h3>See every scene first.</h3>
-                <p>
+                <span class="step-n" data-i18n="how.21">02 · STORYBOARD</span>
+                <h3 data-i18n="how.22">See every scene first.</h3>
+                <p data-i18n="how.23">
                   A quick draft of the whole video comes back as a storyboard. Finish only the
                   scenes worth it, and redo any that miss.
                 </p>
-                <span class="note">A draft costs 4 credits. Trying a scene again is free.</span>
+                <span class="note" data-i18n="how.24">A draft costs 4 credits. Trying a scene again is free.</span>
               </div>
               <div class="mock" aria-hidden="true">
                 <div class="board">
@@ -1753,9 +1877,9 @@
 
             <article class="step rise">
               <div>
-                <span class="step-n">03 · DELIVER</span>
-                <h3>Take it everywhere.</h3>
-                <p>
+                <span class="step-n" data-i18n="how.25">03 · DELIVER</span>
+                <h3 data-i18n="how.26">Take it everywhere.</h3>
+                <p data-i18n="how.27">
                   One video, reframed for each platform, with a description written for each.
                   Close the tab while it renders; it keeps going without you.
                 </p>
@@ -1787,9 +1911,9 @@
       <section id="studio">
         <div class="wrap">
           <div class="head rise">
-            <p class="kicker">The Studio</p>
-            <h2>The AI drafts it. You make it yours.</h2>
-            <p class="lede">
+            <p class="kicker" data-i18n="studio.1">The Studio</p>
+            <h2 data-i18n="studio.2">The AI drafts it. You make it yours.</h2>
+            <p class="lede" data-i18n="studio.3">
               Nothing is final until you say so. Change one word, one scene or one frame, and
               only that part is redone. The rest of your video stays exactly as you left it.
             </p>
@@ -1828,41 +1952,41 @@
             <div class="features">
               <article class="feature rise">
                 <span class="f-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z" /><path d="M13.5 6.5l4 4" /></svg></span>
-                <h3>Write</h3>
+                <h3 data-i18n="studio.4">Write</h3>
                 <ul>
-                  <li>Get several openings for your first three seconds, and pick one.</li>
-                  <li>Rewrite one beat and leave the rest alone.</li>
-                  <li>See how long it reads, while you write it.</li>
+                  <li data-i18n="studio.5">Get several openings for your first three seconds, and pick one.</li>
+                  <li data-i18n="studio.6">Rewrite one beat and leave the rest alone.</li>
+                  <li data-i18n="studio.7">See how long it reads, while you write it.</li>
                 </ul>
-                <div class="f-chips"><span class="chip">Tighter</span><span class="chip">Simpler</span><span class="chip">Punchier</span><span class="chip">Shorter</span></div>
+                <div class="f-chips"><span class="chip" data-i18n="studio.8">Tighter</span><span class="chip" data-i18n="studio.9">Simpler</span><span class="chip" data-i18n="studio.10">Punchier</span><span class="chip" data-i18n="studio.11">Shorter</span></div>
               </article>
               <article class="feature rise">
                 <span class="f-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z" /><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z" /></svg></span>
-                <h3>Generate</h3>
+                <h3 data-i18n="studio.12">Generate</h3>
                 <ul>
-                  <li>Scenes made from your script, drafted cheaply before you finish any.</li>
-                  <li>Not right? Try that scene again, free.</li>
-                  <li>Finish only the scenes worth finishing.</li>
+                  <li data-i18n="studio.13">Scenes made from your script, drafted cheaply before you finish any.</li>
+                  <li data-i18n="studio.14">Not right? Try that scene again, free.</li>
+                  <li data-i18n="studio.15">Finish only the scenes worth finishing.</li>
                 </ul>
               </article>
               <article class="feature rise">
                 <span class="f-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2.5" /><path d="M7 15h6M7 11h10" /></svg></span>
-                <h3>Edit</h3>
+                <h3 data-i18n="studio.16">Edit</h3>
                 <ul>
-                  <li>Fix any word, and exactly when it appears.</li>
-                  <li>Caption style and size, and titles or labels on top.</li>
-                  <li>Fix a misheard name everywhere at once.</li>
-                  <li>Blur an old subtitle, a logo or a username.</li>
-                  <li>Frame it for each shape, and join clips into one video.</li>
+                  <li data-i18n="studio.17">Fix any word, and exactly when it appears.</li>
+                  <li data-i18n="studio.18">Caption style and size, and titles or labels on top.</li>
+                  <li data-i18n="studio.19">Fix a misheard name everywhere at once.</li>
+                  <li data-i18n="studio.20">Blur an old subtitle, a logo or a username.</li>
+                  <li data-i18n="studio.21">Frame it for each shape, and join clips into one video.</li>
                 </ul>
               </article>
               <article class="feature rise">
                 <span class="f-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" /></svg></span>
-                <h3>Voice &amp; language</h3>
+                <h3 data-i18n="studio.22">Voice &amp; language</h3>
                 <ul>
-                  <li>Narrate every video in your own voice.</li>
-                  <li>Dub a video you already have into another language.</li>
-                  <li>Download a subtitles file to post alongside it.</li>
+                  <li data-i18n="studio.23">Narrate every video in your own voice.</li>
+                  <li data-i18n="studio.24">Dub a video you already have into another language.</li>
+                  <li data-i18n="studio.25">Download a subtitles file to post alongside it.</li>
                 </ul>
               </article>
             </div>
@@ -1874,17 +1998,17 @@
       <section id="series">
         <div class="wrap series">
           <div class="rise">
-            <p class="kicker">Series memory</p>
-            <h2>Episode two already knows your style.</h2>
-            <p class="lede">
+            <p class="kicker" data-i18n="series.1">Series memory</p>
+            <h2 data-i18n="series.2">Episode two already knows your style.</h2>
+            <p class="lede" data-i18n="series.3">
               Your channel remembers how its videos look and sound. The next episode starts
               where the last one left off, so a series looks like one, not like five strangers.
             </p>
             <ul class="inherits">
-              <li><b>Voice</b>The same narrator every time</li>
-              <li><b>Captions</b>Your style, your colours, your typeface</li>
-              <li><b>Look</b>Your mark or logo in the corner</li>
-              <li><b>Names</b>Spelled the way you spell them</li>
+              <li data-i18n="series.4" data-i18n-html><b>Voice</b>The same narrator every time</li>
+              <li data-i18n="series.5" data-i18n-html><b>Captions</b>Your style, your colours, your typeface</li>
+              <li data-i18n="series.6" data-i18n-html><b>Look</b>Your mark or logo in the corner</li>
+              <li data-i18n="series.7" data-i18n-html><b>Names</b>Spelled the way you spell them</li>
             </ul>
           </div>
           <div class="home-mock rise" aria-hidden="true">
@@ -1916,9 +2040,9 @@
               <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" /></svg>
             </div>
             <div>
-              <p class="kicker">Your voice</p>
-              <h2>Narrated by you, without recording every video.</h2>
-              <p>
+              <p class="kicker" data-i18n="section.1">Your voice</p>
+              <h2 data-i18n="section.2">Narrated by you, without recording every video.</h2>
+              <p data-i18n="section.3">
                 Read one short passage, once. From then on every video can be narrated in your
                 own voice, and only you can use it.
               </p>
@@ -1932,76 +2056,104 @@
 
       <!-- ========================================================== pricing -->
       <section id="pricing">
-        <div class="wrap">
-          <div class="head rise">
-            <p class="kicker">Pricing</p>
-            <h2>Pay for what you finish.</h2>
-            <p class="lede">
-              Everything runs on credits, and each step says what it costs before you take it.
-              If something fails, the credits come back.
-            </p>
+      <div class="wrap">
+        <div class="head rise">
+          <p class="kicker" data-i18n="pricing.1">Pricing</p>
+          <h2 data-i18n="pricing.2">Start free. Pay only for what you finish.</h2>
+          <p class="lede" data-i18n="pricing.3">
+            Everything runs on credits, and every step shows its price before you take it. A
+            draft you don't finish costs nothing more, and if a step fails, the credits come back.
+          </p>
+        </div>
+        <div class="pricing">
+          <div class="welcome rise">
+            <span class="big">500</span>
+            <span class="what" data-i18n="pricing.4">free credits to start</span>
+            <p data-i18n="pricing.5">Enough for your first two shorts, start to finish. No card needed.</p>
+            <ul class="incl">
+              <li data-i18n="pricing.6">Every lane: Subtitle, Dub, Narrate, Clip and Generate</li>
+              <li data-i18n="pricing.7">Captions in six languages</li>
+              <li data-i18n="pricing.8">Exports carry a small Lumina mark until you buy a pack</li>
+            </ul>
+            <a class="btn lg primary block" data-app="/signup" href="#" data-i18n="pricing.9">Start free</a>
           </div>
-          <div class="pricing">
-            <div class="welcome rise">
-              <span class="big">500</span>
-              <span class="what">credits when you sign up</span>
-              <p>Enough to draft, finish and post your first videos, with no card needed.</p>
-              <div><a class="btn lg primary" data-app="/signup" href="#">Start free</a></div>
-            </div>
-            <div class="costs rise">
-              <h3>What things cost</h3>
-              <div class="cost"><span>See a draft of the whole video</span><b>4 credits</b></div>
-              <div class="cost"><span>Finish one scene properly</span><b>15 credits</b></div>
-              <div class="cost"><span>Save it for one platform</span><b>2 credits</b></div>
-              <div class="cost"><span>Try a scene again</span><b class="free">Free</b></div>
-              <p class="fine">No subscription. You only spend credits on the steps you choose.</p>
-            </div>
+          <div class="costs rise">
+            <h3 data-i18n="pricing.10">What things cost</h3>
+            <div class="cost"><span data-i18n="pricing.11">See a draft of the whole video</span><b data-i18n="pricing.12">4 credits</b></div>
+            <div class="cost"><span data-i18n="pricing.13">Finish one scene</span><b data-i18n="pricing.14">15 credits</b></div>
+            <div class="cost"><span data-i18n="pricing.15">Narrate or dub a video</span><b data-i18n="pricing.16">Quoted per minute</b></div>
+            <div class="cost"><span data-i18n="pricing.17">Export for one platform</span><b data-i18n="pricing.18">2 credits</b></div>
+            <div class="cost"><span data-i18n="pricing.19">Try a scene again</span><b class="free" data-i18n="pricing.20">Free</b></div>
+            <p class="fine" data-i18n="pricing.21">One credit is one cent. No subscription, no monthly fee.</p>
           </div>
         </div>
-      </section>
-
-      <!-- ============================================================== faq -->
+        <div class="packs rise">
+          <div class="pack">
+            <span class="pack-name" data-i18n="pricing.22">Starter</span>
+            <span class="pack-credits" data-i18n="pricing.23" data-i18n-html>1,000<small>credits</small></span>
+            <span class="pack-price">$10</span>
+            <span class="pack-note" data-i18n="pricing.24">About five shorts</span>
+          </div>
+          <div class="pack hot">
+            <span class="pack-tag" data-i18n="pricing.25">Most popular</span>
+            <span class="pack-name" data-i18n="pricing.26">Creator</span>
+            <span class="pack-credits" data-i18n="pricing.27" data-i18n-html>5,000<small>credits</small></span>
+            <span class="pack-price">$45</span>
+            <span class="pack-note" data-i18n="pricing.28">About 25 shorts. Save 10%</span>
+          </div>
+          <div class="pack">
+            <span class="pack-name" data-i18n="pricing.29">Studio</span>
+            <span class="pack-credits" data-i18n="pricing.30" data-i18n-html>20,000<small>credits</small></span>
+            <span class="pack-price">$160</span>
+            <span class="pack-note" data-i18n="pricing.31">About 100 shorts. Save 20%</span>
+          </div>
+          <p class="packs-fine" data-i18n="pricing.32">Buy any pack and the Lumina mark comes off your exports. Credits are spent only on the steps you choose.</p>
+          <p class="packs-fine" data-i18n="pricing.33">Packs open after the beta. Every beta account starts with 500 credits, on us.</p>
+        </div>
+      </div>
+    </section>
+    <!-- ============================================================== faq -->
       <section id="faq">
         <div class="wrap">
           <div class="head rise">
-            <p class="kicker">Questions</p>
-            <h2>Good to know.</h2>
+            <p class="kicker" data-i18n="faq.1">Questions</p>
+            <h2 data-i18n="faq.2">Good to know.</h2>
           </div>
           <div class="faq">
             <details class="rise">
-              <summary>Do I need to know how to edit video?</summary>
-              <p>
+              <summary data-i18n="faq.3">Do I need to know how to edit video?</summary>
+              <p data-i18n="faq.4">
                 No. There's no timeline and nothing to drag around. You describe what you want,
                 look at the storyboard, and say which scenes to finish or redo. Lumina does the
                 cutting, timing and captions.
               </p>
             </details>
             <details class="rise">
-              <summary>Where can I post what it makes?</summary>
-              <p>
+              <summary data-i18n="faq.5">Where can I post what it makes?</summary>
+              <p data-i18n="faq.6">
                 Anywhere short video goes. Every video can be reframed for TikTok, Instagram
                 Reels and YouTube Shorts (9:16), and for 16:9, 1:1 and 4:3 too, each with a
                 description sized for that platform. You can also download a subtitles file.
               </p>
             </details>
             <details class="rise">
-              <summary>Which languages does it work in?</summary>
-              <p>
+              <summary data-i18n="faq.7">Which languages does it work in?</summary>
+              <p data-i18n="faq.8">
                 Captions work in many languages, including scripts like Burmese, Japanese,
                 Korean, Chinese and Thai, and Dub turns a video you already have into another
                 language.
               </p>
             </details>
             <details class="rise">
-              <summary>What if a scene isn't right?</summary>
-              <p>
+              <summary data-i18n="faq.9">What if a scene isn't right?</summary>
+              <p data-i18n="faq.10">
                 Try it again. Redoing a scene is free, and changing one part of a scene re-runs
                 only that part, so you never pay to rebuild the whole video.
               </p>
             </details>
             <details class="rise">
-              <summary>Can I close the tab while it's working?</summary>
-              <p>
+              <summary data-i18n="faq.11">Can I close the tab while it's working?</summary>
+              <p data-i18n="faq.12">
                 Yes. Rendering takes minutes and runs on our side, so it carries on with the tab
                 closed. Come back whenever you like and it will be there.
               </p>
@@ -2013,11 +2165,11 @@
       <!-- ========================================================== closing -->
       <section class="closing">
         <img class="disc" src="assets/lumina-disc-320.png" alt="" width="160" height="160" />
-        <h2>Your next short is a sentence away.</h2>
-        <p class="lede">Start with 500 free credits. No card, no timeline, no tools to learn.</p>
+        <h2 data-i18n="closing.1">Your next short is a sentence away.</h2>
+        <p class="lede" data-i18n="closing.2">Start with 500 free credits. No card, no timeline, no tools to learn.</p>
         <div class="cta">
-          <a class="btn lg primary" data-app="/signup" href="#">Start free</a>
-          <a class="btn lg" data-app="/login" href="#">Sign in</a>
+          <a class="btn lg primary" data-app="/signup" href="#" data-i18n="closing.3">Start free</a>
+          <a class="btn lg" data-app="/login" href="#" data-i18n="closing.4">Sign in</a>
         </div>
       </section>
     </main>
@@ -2025,7 +2177,7 @@
     <footer>
       <div class="wrap">
         <span>© <span id="year">2026</span> Lumina</span>
-        <span><a href="#make">What it makes</a> · <a href="#pricing">Pricing</a> · <a data-app="/login" href="#">Sign in</a></span>
+        <span><a href="#make" data-i18n="footer.1">What it makes</a> · <a href="#pricing" data-i18n="footer.2">Pricing</a> · <a data-app="/login" href="#" data-i18n="footer.3">Sign in</a></span>
       </div>
     </footer>
 
@@ -2034,7 +2186,15 @@
       const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
       // Every app link from the one URL in <meta name="lumina-app">.
-      const app = document.querySelector('meta[name="lumina-app"]').content.replace(/\/$/, '')
+      // The app's address: the meta tag when it names a real host, otherwise the convention —
+      // `app.` on this page's own domain — so a deploy that forgot the tag still sends people
+      // somewhere, and never to localhost from a public page.
+      const tagged = document.querySelector('meta[name="lumina-app"]').content.replace(/\/$/, '')
+      const here = location.hostname
+      const local = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(here)
+      const app = !/localhost|127\.0\.0\.1/.test(tagged) || local
+        ? tagged
+        : 'https://app.' + here.replace(/^(www|app|studio)\./, '')
       for (const a of document.querySelectorAll('[data-app]')) a.href = app + a.dataset.app
       document.getElementById('year').textContent = new Date().getFullYear()
 
@@ -2135,6 +2295,97 @@
         { threshold: 0.18 },
       )
       document.querySelectorAll('.rise').forEach((el) => seen.observe(el))
+
+      // ---------------------------------------------------------------- language
+      // English is the page; the others are fetched when chosen, so the default page carries
+      // none of their weight. The choice is kept per browser and never guessed from the
+      // browser's own language: a creator who reads Burmese and browses in English should
+      // not have the page decide for them.
+      const FACES = {
+        my: 'Noto+Sans+Myanmar:wght@400;500;600;700',
+        th: 'Noto+Sans+Thai:wght@400;500;600;700',
+        ja: 'Noto+Sans+JP:wght@400;500;600;700',
+        ko: 'Noto+Sans+KR:wght@400;500;600;700',
+        zh: 'Noto+Sans+SC:wght@400;500;600;700',
+      }
+      const picker = document.getElementById('lang')
+      const menu = document.getElementById('lang-list')
+      const options = [...menu.querySelectorAll('[role="option"]')]
+      const base = {}
+      for (const el of document.querySelectorAll('[data-i18n]')) {
+        base[el.dataset.i18n] = el.hasAttribute('data-i18n-html') ? el.innerHTML : el.textContent
+      }
+      base._title = document.title
+      base._description = document.querySelector('meta[name="description"]').content
+      function face(code) {
+        if (!FACES[code] || document.getElementById('face-' + code)) return
+        const link = document.createElement('link')
+        link.id = 'face-' + code
+        link.rel = 'stylesheet'
+        link.href = 'https://fonts.googleapis.com/css2?family=' + FACES[code] + '&display=swap'
+        document.head.appendChild(link)
+      }
+      function mark(code) {
+        for (const o of options) o.setAttribute('aria-selected', String(o.dataset.lang === code))
+        const now = options.find((o) => o.dataset.lang === code)
+        picker.querySelector('.lang-now').textContent = now ? now.querySelector('.lang-name').textContent : code
+      }
+      function apply(code, strings) {
+        for (const el of document.querySelectorAll('[data-i18n]')) {
+          const key = el.dataset.i18n
+          const text = strings[key] ?? base[key]
+          if (el.hasAttribute('data-i18n-html')) el.innerHTML = text
+          else el.textContent = text
+        }
+        document.title = strings._title ?? base._title
+        document.querySelector('meta[name="description"]').content = strings._description ?? base._description
+        document.documentElement.lang = code
+        mark(code)
+      }
+      async function setLang(code, remember) {
+        if (remember) { try { localStorage.setItem('lumina.lang', code) } catch {} }
+        if (code === 'en') return apply('en', {})
+        face(code)
+        try {
+          const res = await fetch('i18n/' + code + '.json', { cache: 'no-cache' })
+          if (!res.ok) throw new Error(res.status)
+          apply(code, await res.json())
+        } catch {
+          // No translation reachable: stay readable rather than half-switched.
+          apply('en', {})
+        }
+      }
+      // The menu itself: opens on click or arrow, closes on choice, Escape, or a click
+      // elsewhere; arrows move, Enter and Space choose, Home and End jump.
+      function open() {
+        menu.hidden = false
+        picker.setAttribute('aria-expanded', 'true')
+        ;(options.find((o) => o.getAttribute('aria-selected') === 'true') || options[0]).focus()
+      }
+      function close(refocus) {
+        menu.hidden = true
+        picker.setAttribute('aria-expanded', 'false')
+        if (refocus) picker.focus()
+      }
+      picker.addEventListener('click', () => (menu.hidden ? open() : close(false)))
+      picker.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); open() }
+      })
+      menu.addEventListener('keydown', (e) => {
+        const i = options.indexOf(document.activeElement)
+        if (e.key === 'ArrowDown') { e.preventDefault(); options[(i + 1) % options.length].focus() }
+        else if (e.key === 'ArrowUp') { e.preventDefault(); options[(i - 1 + options.length) % options.length].focus() }
+        else if (e.key === 'Home') { e.preventDefault(); options[0].focus() }
+        else if (e.key === 'End') { e.preventDefault(); options[options.length - 1].focus() }
+        else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (i >= 0) { setLang(options[i].dataset.lang, true); close(true) } }
+        else if (e.key === 'Escape') { e.preventDefault(); close(true) }
+        else if (e.key === 'Tab') close(false)
+      })
+      for (const o of options) o.addEventListener('click', () => { setLang(o.dataset.lang, true); close(true) })
+      document.addEventListener('pointerdown', (e) => { if (!menu.hidden && !e.target.closest('#langmenu')) close(false) })
+      let kept = 'en'
+      try { kept = localStorage.getItem('lumina.lang') || 'en' } catch {}
+      if (kept !== 'en' && options.some((o) => o.dataset.lang === kept)) setLang(kept, false)
     </script>
   </body>
 </html>

@@ -27,11 +27,12 @@ from urllib.parse import quote
 
 import structlog
 from fastapi import APIRouter, HTTPException, Request, status
-from fastapi.responses import RedirectResponse
+from fastapi.responses import RedirectResponse, Response
 from sqlalchemy import func, select
 
-from lumina.api.deps import CurrentUser, Session
+from lumina.api.deps import MEDIA_COOKIE, CurrentUser, Session
 from lumina.api.schemas import ProviderOut, SessionOut, SignIn, SignUp
+from lumina.config import get_settings
 from lumina.db.models import Channel, OAuthIdentity, User
 from lumina.domain.money import Cents
 from lumina.platform import auth, oauth
@@ -50,7 +51,7 @@ _REFUSED = "That email and password do not match an account"
 
 
 @router.post("/signup", response_model=SessionOut, status_code=status.HTTP_201_CREATED)
-async def sign_up(body: SignUp, session: Session) -> SessionOut:
+async def sign_up(body: SignUp, session: Session, response: Response) -> SessionOut:
     """Create an account, its channel, and its opening balance."""
     email = _normalise(body.email)
 
@@ -89,11 +90,11 @@ async def sign_up(body: SignUp, session: Session) -> SessionOut:
     await session.commit()
 
     log.info("auth.signup", user=str(user.id))
-    return await _session_for(session, user, channel)
+    return _with_cookie(response, await _session_for(session, user, channel))
 
 
 @router.post("/session", response_model=SessionOut)
-async def sign_in(body: SignIn, session: Session) -> SessionOut:
+async def sign_in(body: SignIn, session: Session, response: Response) -> SessionOut:
     """Sign in to an existing account."""
     email = _normalise(body.email)
     user = await _find(session, email)
@@ -117,17 +118,19 @@ async def sign_in(body: SignIn, session: Session) -> SessionOut:
     channel = await _channel(session, user)
     await session.commit()
     log.info("auth.signin", user=str(user.id))
-    return await _session_for(session, user, channel)
+    return _with_cookie(response, await _session_for(session, user, channel))
 
 
 @router.get("/session", response_model=SessionOut)
-async def whoami(session: Session, user: CurrentUser) -> SessionOut:
+async def whoami(session: Session, user: CurrentUser, response: Response) -> SessionOut:
     """Who the caller is, and what they can spend. One round trip on app open.
 
     Reissues the token, so an app left open for a month renews rather than expiring under
     someone mid-project.
     """
-    return await _session_for(session, user, await _channel(session, user))
+    #: Set here too, so a session that predates the cookie gets one on its next app open
+    #: rather than finding every video silent until it signs in again.
+    return _with_cookie(response, await _session_for(session, user, await _channel(session, user)))
 
 
 # --------------------------------------------------------------------------- oauth
@@ -227,7 +230,9 @@ async def oauth_callback(
     token = auth.issue(user.id)
     # The fragment, never the query: a fragment is not sent to any server, so the token stays
     # out of access logs, Referer headers and analytics.
-    return _back(f"#token={quote(token)}", next_url=str(claims.get("next") or ""))
+    back = _back(f"#token={quote(token)}", next_url=str(claims.get("next") or ""))
+    _set_media_cookie(back, token)
+    return back
 
 
 class EmailTakenError(Exception):
@@ -335,6 +340,30 @@ async def _channel(session: Session, user: User) -> Channel:
     if channel is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "no channel")
     return channel
+
+
+def _set_media_cookie(response: Response, token: str) -> None:
+    """The session token, for the browser to attach to media requests by itself."""
+    response.set_cookie(
+        MEDIA_COOKIE,
+        token,
+        max_age=int(auth.SESSION_TTL.total_seconds()),
+        path="/assets",
+        httponly=True,
+        secure=get_settings().is_production,
+        samesite="lax",
+    )
+
+
+def _with_cookie(response: Response, out: SessionOut) -> SessionOut:
+    _set_media_cookie(response, out.token)
+    return out
+
+
+@router.post("/signout", status_code=status.HTTP_204_NO_CONTENT)
+async def sign_out(response: Response) -> None:
+    """Forget the media cookie. The bearer token is the client's to drop."""
+    response.delete_cookie(MEDIA_COOKIE, path="/assets")
 
 
 async def _session_for(session: Session, user: User, channel: Channel) -> SessionOut:
