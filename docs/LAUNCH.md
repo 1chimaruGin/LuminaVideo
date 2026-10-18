@@ -13,9 +13,14 @@ must cover.
 |---|---|---|
 | 1 | ~~Replace `ANTHROPIC_API_KEY`~~ **done** (authenticates) | — |
 | 2 | ~~`/assets/{id}` open to anyone~~ **done** — media now needs a session (bearer or the `/assets`-scoped cookie) | a leaked link no longer plays for strangers; per-owner checks are a later schema change |
-| 3 | Pricing enforced: markup, per-minute TTS, packs + Stripe, watermark gate | the page sells what the code does not do; today every signup is $5 out |
+| 3 | Tariffs enforced (draft 4 · scene 15 · export 2 · voice per minute) and the watermark gate | without them every lane is free and a beta account can spend unbounded provider money; the 500 welcome credits are the beta allowance |
 | 4 | Cloudflare rate rules on `/auth/signup` and `/auth/session` | $5 of credit per signup, no limit |
 | 5 | Real `LUMINA_SECRET_KEY`; `WEB_BASE_URL`, `CORS_ALLOWED_ORIGINS`, OAuth redirect URIs on the real domains; `lumina-app` meta in the landing page | sign-in and every "Start free" button point at localhost otherwise |
+
+**Decided (18 Oct):** beta users do not pay. Packs, checkout and refills come after the beta.
+When they do, the payment route has to be chosen first — Stripe does not onboard businesses
+registered in Myanmar, so it is a Stripe-country entity, a merchant of record (Paddle, Lemon
+Squeezy), or manual KBZPay/WavePay with an admin grant. The integration is a day once chosen.
 
 **Nice before launch, not blocking** — Sentry DSN, uptime check on `/health`, nightly
 `pg_dump` to R2, eslint actually installed, native review of the JA/KO/ZH/TH landing copy.
