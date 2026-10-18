@@ -1,8 +1,14 @@
-# API + `light` worker pool. No ffmpeg, no Chromium — this image stays small because it
-# only ever waits on other people's APIs.
+# API + `light` worker pool. No Chromium — that stays in the render image.
+#
+# ffmpeg, though, is needed here: the API probes every upload with ffprobe and pulls the
+# audio out of a video to transcribe it, both inline while the creator waits. Without it every
+# video upload failed with a 500 on the first production deploy.
 FROM python:3.12-slim AS base
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
+
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg \
+    && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
 COPY services/lumina/pyproject.toml services/lumina/uv.lock ./
