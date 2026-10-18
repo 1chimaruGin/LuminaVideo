@@ -50,6 +50,8 @@ def fingerprint(
     #: Length-prefixed rather than joined with a separator, so no separator can appear inside
     #: a line and make two different scripts hash the same. Subtitles are user text; assuming
     #: a character will not appear in them is how that assumption gets violated.
+    #: The voice that will speak, engine included — see `speak.speaker`.
+    voice = speak.speaker(language, voice)
     digest = hashlib.sha256()
     digest.update(f"{len(voice)}:{voice}{len(language)}:{language}".encode())
     #: Only when it is not the natural pace, so every track made before speed existed keeps
@@ -128,6 +130,7 @@ def line_key(text: str, *, voice: str, language: str) -> str:
     Timing is left out on purpose. Moving or retiming a subtitle changes where its speech is
     placed, never what is said, so it must not cost the line being spoken again.
     """
+    voice = speak.speaker(language, voice)
     digest = hashlib.sha256()
     digest.update(f"line|{len(voice)}:{voice}{len(language)}:{language}{len(text)}:{text}".encode())
     return digest.hexdigest()
@@ -394,6 +397,7 @@ def narration_key(
 ) -> str:
     """What makes a narration this narration: the lines in order, the voice, language, pace and
     level. Not the timings — a narration *makes* the timings."""
+    voice = speak.speaker(language, voice)
     digest = hashlib.sha256()
     digest.update(f"narration|{len(voice)}:{voice}{len(language)}:{language}".encode())
     digest.update(f"speed:{speed:.2f}volume:{volume:.2f}".encode())

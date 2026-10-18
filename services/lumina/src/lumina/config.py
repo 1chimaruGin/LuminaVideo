@@ -123,6 +123,15 @@ class Settings(BaseSettings):
     speech_rpm: int = Field(default=10, alias="SPEECH_RPM")
     planner_model: str = Field(default="claude-opus-5", alias="PLANNER_MODEL")
 
+    #: OpenAI, for speech in the languages it reads well — every pack but Burmese lists it
+    #: ahead of Gemini. No daily cap, about $0.015 a minute of speech, which is what lets
+    #: Narrate and Dub serve more than a handful of videos a day on Gemini's free tier.
+    openai_api_key: str = Field(default="", alias="OPENAI_API_KEY")
+    openai_tts_model: str = Field(default="gpt-4o-mini-tts", alias="OPENAI_TTS_MODEL")
+    #: Its speech allowance is hundreds a minute even on the first tier; this only keeps a
+    #: forty-line dub from arriving as forty simultaneous requests.
+    openai_speech_rpm: int = Field(default=200, alias="OPENAI_SPEECH_RPM")
+
     #: Comma-separated. Only consulted in production; development allows any loopback origin.
     cors_allowed_origins: str = Field(default="", alias="CORS_ALLOWED_ORIGINS")
 

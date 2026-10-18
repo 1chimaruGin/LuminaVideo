@@ -48,6 +48,7 @@ from lumina.execution.compose import ffmpeg
 from lumina.execution.compose import fonts as fonts_mod
 from lumina.execution.providers import GenJob, Modality, ProviderStatus
 from lumina.execution.router import Router
+from lumina.intelligence import moments as moments_mod
 from lumina.intelligence import planner
 from lumina.intelligence.estimator import SCENE_MODALITY
 from lumina.intelligence.languages import detect, get_pack
@@ -344,39 +345,18 @@ async def transcribe(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
 async def analyze(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
     """Find the moments worth posting inside a long video.
 
-    The Clip lane's whole value. Ranking is a judgement, so the score is returned alongside
-    each moment rather than used to silently discard anything — a creator who disagrees with
-    the ranking needs to see that it was a guess.
+    The Clip lane's whole value — see `intelligence/moments.py`. The score is returned with
+    each moment rather than used to discard anything silently: a creator who disagrees with
+    the ranking needs to see that it was a judgement, and to pick another.
     """
     lines = payload.get("lines") or []
-    window = int(payload.get("window_ms", 40_000))
-
-    moments: list[dict[str, Any]] = []
-    for i, line in enumerate(lines):
-        start = int(line["start_ms"])
-        text = str(line["text"])
-        # A placeholder heuristic in the shape the real ranker will use: reward lines that
-        # open a loop or carry a number, which is what tends to survive a scroll.
-        score = 50
-        if any(w in text.lower() for w in ("why", "how", "what if", "never", "always")):
-            score += 25
-        if any(ch.isdigit() for ch in text):
-            score += 15
-        score = min(99, score + (len(text) % 10))
-        moments.append(
-            {
-                "index": i,
-                "start_ms": start,
-                "end_ms": start + window,
-                "score": score,
-                "line": text,
-            }
-        )
-
-    # Highest score first. Typed explicitly because the moment dicts are heterogeneous.
-    moments.sort(key=lambda m: -int(str(m["score"])))
-    log.info("stage.analyze", found=len(moments))
-    return {"moments": moments[:8]}
+    found = await moments_mod.find(
+        lines,
+        language=str(payload.get("language") or "en"),
+        target_ms=int(payload.get("window_ms", 40_000)),
+    )
+    log.info("stage.analyze", found=len(found))
+    return {"moments": [m.as_dict(lines) for m in found]}
 
 
 async def captions(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:

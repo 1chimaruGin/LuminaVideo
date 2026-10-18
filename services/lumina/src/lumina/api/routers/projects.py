@@ -8,6 +8,7 @@ worker, and every one of these operations is also reachable from the queue.
 from __future__ import annotations
 
 import copy
+import itertools
 import uuid
 from collections.abc import Awaitable, Sequence
 from dataclasses import dataclass, field
@@ -27,6 +28,7 @@ from lumina.api.schemas import (
     CaptionAlsoOut,
     CaptionLayoutOut,
     CaptionLineOut,
+    ClipCut,
     ClipIn,
     DubAudio,
     FramingIn,
@@ -34,6 +36,7 @@ from lumina.api.schemas import (
     LinesIn,
     LinesOut,
     Moment,
+    MomentPick,
     NewClip,
     NewProject,
     PlanOut,
@@ -507,11 +510,12 @@ async def create_project(
     if pool:
         await _lay_pictures(session, uuid.UUID(out["plan_id"]), pool)
 
-    # The target track, once the scenes exist to hang it on. After planning rather than before
-    # so the transcript survives in `script_line`, and written into `translations` — the same
-    # place `POST /projects/{id}/tracks/{lang}` writes, so a track added later and one made
-    # here are indistinguishable to everything downstream.
-    if project.source_language and project.source_language != project.language:
+    await _translate_plan(session, project, channel, uuid.UUID(out["plan_id"]))
+
+    if picture is not None:
+        # Every scene shows it. One picture with motion, narration and captions over it is
+        # what "make a video from this image" means in every tool that offers it — and it
+        # means the draft has nothing to generate, so it costs nothing.
         planned = list(
             await session.scalars(
                 select(Scene)
@@ -519,10 +523,37 @@ async def create_project(
                 .order_by(Scene.index)
             )
         )
+        for scene in planned:
+            scene.preview_asset_id = picture
+            scene.state = SceneState.PREVIEW_READY.value
+
+    await _place_windows(session, uuid.UUID(out["plan_id"]), source)
+
+    await session.commit()
+    return await _plan(session, uuid.UUID(out["plan_id"]))
+
+
+async def _translate_plan(
+    session: Session, project: Project, channel: Channel, plan_id: uuid.UUID
+) -> None:
+    """Write the target-language track onto a fresh plan's scenes, when it is a translation."""
+    # The target track, once the scenes exist to hang it on. After planning rather than before
+    # so the transcript survives in `script_line`, and written into `translations` — the same
+    # place `POST /projects/{id}/tracks/{lang}` writes, so a track added later and one made
+    # here are indistinguishable to everything downstream.
+    if project.source_language and project.source_language != project.language:
+        planned = list(
+            await session.scalars(
+                select(Scene).where(Scene.plan_id == plan_id).order_by(Scene.index)
+            )
+        )
         # What each line is actually in. Asked per line rather than once for the file because
         # `auto` exists precisely for the file that changes language part way through — a
         # Japanese video with an English song over it is two languages, and translating the
         # song as though it were Japanese is how it comes out as nonsense.
+        #: Lines that already carry the target track — carried over from the cut before a
+        #: re-cut — are not translated again.
+        planned = [s for s in planned if not s.translations.get(project.language)]
         told = project.source_language
         spoken_in = (
             [code or told for code in detect_all(s.script_line for s in planned)]
@@ -558,27 +589,22 @@ async def create_project(
                 # JSONB dict, so updating the mapping in place would write nothing.
                 scene.translations = {**scene.translations, project.language: line.text}
 
+
+async def _place_windows(session: Session, plan_id: uuid.UUID, source: Source) -> None:
+    """Point each scene at its place in the source footage, and keep a clip's moments."""
     if source.moments:
-        row = await session.get(PlanRowModel, uuid.UUID(out["plan_id"]))
+        row = await session.get(PlanRowModel, plan_id)
         if row is not None:
             # Reassignment, not mutation: SQLAlchemy does not track in-place edits to a JSONB
             # dict, so appending to it would update the object and write nothing.
-            row.content = {**row.content, "moments": source.moments}
-
-    if picture is not None:
-        # Every scene shows it. One picture with motion, narration and captions over it is
-        # what "make a video from this image" means in every tool that offers it — and it
-        # means the draft has nothing to generate, so it costs nothing.
-        planned = list(
-            await session.scalars(
-                select(Scene)
-                .where(Scene.plan_id == uuid.UUID(out["plan_id"]))
-                .order_by(Scene.index)
-            )
-        )
-        for scene in planned:
-            scene.preview_asset_id = picture
-            scene.state = SceneState.PREVIEW_READY.value
+            row.content = {
+                **row.content,
+                "moments": source.moments,
+                #: The whole transcript and the cut that was made, so a different moment —
+                #: or the same one trimmed — can be cut again without listening again.
+                "transcript": source.transcript,
+                "clip": source.clip,
+            }
 
     if source.windows:
         # Point each scene at its place in the source, and take its length from there too.
@@ -587,9 +613,7 @@ async def create_project(
         # fail loudly.
         planned = list(
             await session.scalars(
-                select(Scene)
-                .where(Scene.plan_id == uuid.UUID(out["plan_id"]))
-                .order_by(Scene.index)
+                select(Scene).where(Scene.plan_id == plan_id).order_by(Scene.index)
             )
         )
         # `strict` on purpose. These pair a line with the moment it was said, and a length
@@ -606,9 +630,6 @@ async def create_project(
         for scene, (at, length) in zip(planned, source.windows, strict=True):
             scene.source_start_ms = at
             scene.duration_ms = max(1, length)
-
-    await session.commit()
-    return await _plan(session, uuid.UUID(out["plan_id"]))
 
 
 @dataclass(frozen=True, slots=True)
@@ -630,6 +651,10 @@ class Source:
     #: Letting the planner set it from reading speed produced a two-second subtitle track for
     #: an eight-second video: correct arithmetic, wrong question.
     windows: list[tuple[int, int]] = field(default_factory=list)
+    #: Clip only: every line heard, and which moment was cut and where. Kept on the plan so
+    #: choosing another moment re-cuts from the transcript instead of listening again.
+    transcript: list[dict[str, Any]] = field(default_factory=list)
+    clip: dict[str, Any] = field(default_factory=dict)
 
 
 async def _with_languages(session: Session, scenes: Sequence[Scene]) -> list[SceneOut]:
@@ -783,26 +808,128 @@ async def _from_source(
             windows=[(int(x["start_ms"]), int(x["duration_ms"])) for x in lines],
         )
 
-    # Clip: the whole point is that most of the video is not worth posting. Ranking happens
-    # before planning so the plan covers the moments that survived, not the transcript.
-    found = await stages.analyze(ctx, {"lines": lines, "window_ms": body.target_ms})
-    moments = found["moments"]
-    if not moments:
+    # Clip: the whole point is that most of the video is not worth posting. The moments are
+    # found first, and the best one is cut — from the transcript's own lines, so the captions
+    # are what was said rather than a summary of it.
+    found = await stages.analyze(
+        ctx, {"lines": lines, "window_ms": body.target_ms, "language": spoken}
+    )
+    if not found["moments"]:
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT,
             "nothing in that video looked worth cutting out",
         )
-    # Back into transcript order: they came back ranked by score, and a short whose lines
-    # are out of sequence is incoherent however good each one is on its own.
-    best = sorted(moments[:6], key=lambda m: int(m["start_ms"]))
-    # Kept on the project so the plan can carry them: the Moments screen shows the ranking,
-    # and recomputing it later would give a different answer than the one the plan was cut on.
+    return clip_source(lines, found["moments"], chosen=0)
+
+
+def clip_source(
+    lines: list[dict[str, Any]],
+    moments: list[dict[str, Any]],
+    *,
+    chosen: int,
+    start_ms: int | None = None,
+    end_ms: int | None = None,
+) -> Source:
+    """One short cut from one moment: its lines verbatim, its scenes edge to edge.
+
+    `start_ms`/`end_ms` trim the moment. A line belongs to the cut when its middle falls
+    inside it — so a trim that grazes a word keeps or drops the whole line, never half of it.
+    The scenes tile the cut with no gaps: the first starts at the cut, each runs until the
+    next begins, the last until the cut ends. A gap would be a frame of the source with no
+    scene to show it — a stutter in the middle of a sentence.
+    """
+    moment = moments[chosen]
+    start = int(moment["start_ms"] if start_ms is None else start_ms)
+    end = int(moment["end_ms"] if end_ms is None else end_ms)
+    if end - start < 1_000:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "a clip has to be at least a second")
+    picked = [
+        x
+        for x in lines
+        if str(x["text"]).strip()
+        and start <= int(x["start_ms"]) + int(x["duration_ms"]) // 2 <= end
+    ]
+    if not picked:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST, "nothing is said between those points — widen the cut"
+        )
+    starts = [start] + [int(x["start_ms"]) for x in picked[1:]] + [end]
     return Source(
-        brief=" ".join(str(m["line"]) for m in best),
-        target_ms=min(body.target_ms, duration or body.target_ms),
-        moments=best,
-        windows=[(int(m["start_ms"]), int(m["end_ms"]) - int(m["start_ms"])) for m in best],
+        brief=" ".join(str(x["text"]).strip() for x in picked),
+        target_ms=end - start,
+        lines=[str(x["text"]).strip() for x in picked],
+        windows=[(at, max(1, nxt - at)) for at, nxt in itertools.pairwise(starts)],
+        moments=moments,
+        transcript=lines,
+        clip={"moment": chosen, "start_ms": start, "end_ms": end},
     )
+
+
+@router.post("/{project_id}/moment", response_model=PlanOut)
+async def cut_moment(
+    project_id: uuid.UUID, body: MomentPick, session: Session, channel: CurrentChannel
+) -> PlanOut:
+    """Cut the short from another moment, or trim the one it is cut from.
+
+    From the transcript kept on the plan — nothing is listened to again — into a new plan
+    version, so the cut before stays readable. Lines already translated keep their
+    translation; only lines new to the cut are sent to be translated.
+    """
+    project = await session.get(Project, project_id)
+    if project is None or project.channel_id != channel.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no such project")
+    if Recipe(project.recipe) is not Recipe.CLIP_LONG_VIDEO or project.current_plan_id is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "only a clip is cut from moments")
+    row = await session.get(PlanRowModel, project.current_plan_id)
+    moments = list((row.content if row else {}).get("moments") or [])
+    transcript = list((row.content if row else {}).get("transcript") or [])
+    if not transcript:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "this clip was made before moments could be re-cut — upload the video again",
+        )
+    if body.index >= len(moments):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no such moment")
+
+    source = clip_source(
+        transcript, moments, chosen=body.index, start_ms=body.start_ms, end_ms=body.end_ms
+    )
+    #: What each line already reads as in the target language, by its words.
+    known: dict[str, dict[str, str]] = {}
+    for scene in await session.scalars(
+        select(Scene).where(Scene.plan_id == project.current_plan_id)
+    ):
+        if scene.translations:
+            known.setdefault(scene.script_line, dict(scene.translations))
+
+    ctx = stages.Ctx(
+        session=session,
+        router=Router(providers=[FakeProvider()]),
+        assets=AssetStore(session),
+        ledger=Ledger(session),
+    )
+    out = await stages.plan(
+        ctx,
+        {
+            "project_id": str(project.id),
+            "brief": source.brief,
+            "recipe": project.recipe,
+            "language": project.language,
+            "keep_title": True,
+            "target_ms": source.target_ms,
+            "lines": source.lines,
+            "written_by_us": [],
+        },
+    )
+    plan_id = uuid.UUID(out["plan_id"])
+    for scene in await session.scalars(select(Scene).where(Scene.plan_id == plan_id)):
+        if scene.script_line in known:
+            scene.translations = known[scene.script_line]
+    await _translate_plan(session, project, channel, plan_id)
+    await _place_windows(session, plan_id, source)
+    await session.commit()
+    log.info("clip.cut", project=str(project.id), moment=body.index, ms=source.target_ms)
+    return await _plan(session, plan_id)
 
 
 @router.get("/{project_id}/plan", response_model=PlanOut)
@@ -999,7 +1126,7 @@ async def choose_voice(
     if project is None or project.channel_id != channel.id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "no such project")
 
-    if voice_id != "-" and not any(v.id == voice_id for v in speak.voices_for(project.language)):
+    if voice_id != "-" and not speak.is_voice(project.language, voice_id):
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST,
             f"no voice {voice_id!r} for {project.language}",
@@ -1483,7 +1610,7 @@ async def dub_preview(
     picked = voice or project.voice_id
     if not picked:
         raise HTTPException(status.HTTP_409_CONFLICT, "no voice chosen")
-    if not any(v.id == picked for v in speak.voices_for(project.language)):
+    if not speak.is_voice(project.language, picked):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, f"no voice {picked!r}")
 
     scenes = list(
@@ -2272,6 +2399,7 @@ async def _plan(session: Session, plan_id: uuid.UUID) -> PlanOut:
         summary=str(plan.content.get("summary", "")),
         scenes=await _with_languages(session, plan.scenes),
         moments=[Moment.model_validate(m) for m in raw],
+        clip=ClipCut.model_validate(plan.content["clip"]) if plan.content.get("clip") else None,
         pace_fixed=bool(plan.content.get("pace_undo")),
         edit_shape=project.edit_shape if project else None,
         dub_audio=DubAudio.of(project.dub_audio if project else None),

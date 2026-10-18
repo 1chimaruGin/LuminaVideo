@@ -27,6 +27,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
 
+import httpx
 import structlog
 
 from lumina.config import get_settings
@@ -95,10 +96,35 @@ class Cue:
     duration_ms: int
 
 
-def voices_for(language: str) -> tuple[Voice, ...]:
-    """The voices offered for a language, or nothing if it cannot be spoken here."""
+def engine_for(language: str) -> str | None:
+    """Which engine speaks this language on this server, or None if none can.
+
+    The pack lists the engines that read it well, best first; the first one with a key here
+    wins. Read per call rather than once, so adding a key is a restart and not a migration.
+    """
     pack = get_pack(language)
-    return pack.tts.voices if pack.tts.speakable else ()
+    if not pack.tts.speakable:
+        return None
+    settings = get_settings()
+    keys = {"openai": settings.openai_api_key, "gemini": settings.gemini_api_key}
+    return next((e for e in pack.tts.engines if keys.get(e)), None)
+
+
+def _voices_of(language: str, engine: str) -> tuple[Voice, ...]:
+    tts = get_pack(language).tts
+    return tts.openai_voices if engine == "openai" else tts.voices
+
+
+def voices_for(language: str) -> tuple[Voice, ...]:
+    """The voices offered for a language, or nothing if it cannot be spoken here.
+
+    Offered even when no key is set — by the pack's preferred engine — so the picker can show
+    what the language would sound like; `can_speak` is what says whether it will.
+    """
+    pack = get_pack(language)
+    if not pack.tts.speakable:
+        return ()
+    return _voices_of(language, engine_for(language) or pack.tts.engines[0])
 
 
 def can_speak(language: str) -> bool:
@@ -109,7 +135,47 @@ def can_speak(language: str) -> bool:
     decide — whether to offer the voice picker at all — and mirrors `transcribe.can_hear`,
     which answers the same shape of question for listening.
     """
-    return bool(voices_for(language)) and bool(get_settings().gemini_api_key)
+    return engine_for(language) is not None
+
+
+def is_voice(language: str, voice: str) -> bool:
+    """Whether `voice` names a voice of any engine this language lists.
+
+    Wider than `voices_for` on purpose: a project saved with a Gemini voice before its
+    language moved to OpenAI still has a voice — `speaker` carries it across — and refusing
+    it would strand every such project with "no voice" it never removed.
+    """
+    tts = get_pack(language).tts
+    if not tts.speakable:
+        return False
+    named = {v.id for v in tts.voices} | {v.id for v in tts.openai_voices}
+    return voice.split(":", 1)[-1] in named
+
+
+def speaker(language: str, voice: str) -> str:
+    """The voice that will actually speak, named so its engine is part of the name.
+
+    Gemini voices keep their bare names, so every line cached before OpenAI existed is still
+    found. OpenAI voices are `openai:<name>`. Every cache key is built from this, which is what
+    keeps one dub from mixing two engines: lines spoken by Gemini as "Kore" are never reused
+    once the language is spoken by OpenAI, because the name being looked up has changed.
+
+    A voice from the other engine is carried across by kind — the n-th female voice becomes
+    the n-th female voice — so a project keeps a voice that sounds like what was chosen.
+    """
+    engine = engine_for(language) or "gemini"
+    bare = voice.split(":", 1)[-1]
+    tts = get_pack(language).tts
+    mine, theirs = (
+        (tts.openai_voices, tts.voices) if engine == "openai" else (tts.voices, tts.openai_voices)
+    )
+    if not any(v.id == bare for v in mine):
+        source = next((v for v in theirs if v.id == bare), None)
+        if source is not None and mine:
+            same = [v for v in theirs if v.gender == source.gender]
+            target = [v for v in mine if v.gender == source.gender] or list(mine)
+            bare = target[min(same.index(source), len(target) - 1)].id
+    return f"openai:{bare}" if engine == "openai" else bare
 
 
 def sample_text(language: str) -> str:
@@ -123,6 +189,11 @@ async def say(text: str, *, language: str, voice: str) -> bytes:
     Returns the samples rather than a file because the caller is assembling a timeline out of
     them and every write to disk in between is a temp file to clean up and a decode to redo.
     """
+    named = speaker(language, voice)
+    if named.startswith("openai:"):
+        return await _say_openai(text, language=language, voice=named.split(":", 1)[1])
+    voice = named
+
     from google.genai import types
 
     settings = get_settings()
@@ -195,6 +266,41 @@ async def say(text: str, *, language: str, voice: str) -> bytes:
     raise EmptyResponseError(chain[0])
 
 
+async def _say_openai(text: str, *, language: str, voice: str) -> bytes:
+    """One utterance from OpenAI, as raw PCM in the same shape Gemini returns.
+
+    `pcm` is 24 kHz, 16-bit, mono, little-endian — exactly `RATE` and `WIDTH` — so nothing
+    downstream knows which engine spoke. Called over plain HTTP, as the hosted Whisper is,
+    rather than through another SDK.
+    """
+    settings = get_settings()
+    if not settings.openai_api_key:
+        raise NoVoiceError(language, configured=False)
+    async with httpx.AsyncClient(timeout=httpx.Timeout(60.0, connect=10.0)) as client:
+        response = await client.post(
+            "https://api.openai.com/v1/audio/speech",
+            headers={"Authorization": f"Bearer {settings.openai_api_key}"},
+            json={
+                "model": settings.openai_tts_model,
+                "voice": voice,
+                "input": get_pack(language).normalize(text),
+                "response_format": "pcm",
+            },
+        )
+    if response.status_code == 200 and response.content:
+        return response.content
+    if response.status_code == 200:
+        raise EmptyResponseError(settings.openai_tts_model)
+    body = response.text[:300]
+    if "insufficient_quota" in body:
+        #: Out of credit, not out of breath: waiting does not help, and the retry loop must
+        #: not read the 429 as a rate limit. Phrased without the status for that reason.
+        raise RuntimeError(
+            "OpenAI speech: the account has no credit left. Add credit at platform.openai.com."
+        )
+    raise RuntimeError(f"OpenAI speech {response.status_code} {body}")
+
+
 def _audio_of(response: Any) -> bytes | None:
     """The samples in a response, or None if it carried none.
     Walked rather than indexed. A refusal comes back as a well-formed response with no audio
@@ -226,7 +332,7 @@ async def narrate(
     if not lines:
         raise ValueError("nothing to narrate")
 
-    pace = _Pace(get_settings().speech_rpm)
+    pace = _pace_for(language)
 
     async def one(text: str) -> bytes:
         return await _with_retry(lambda: say(text, language=language, voice=voice), pace)
@@ -263,7 +369,7 @@ async def lines(texts: list[str], *, language: str, voice: str) -> list[bytes]:
     #: is three and a half times over the limit before the first minute is out. Running four
     #: at a time simply reached the wall sooner — the whole preview failed with "that voice
     #: could not be prepared", which reads as a broken voice rather than as a quota.
-    pace = _Pace(get_settings().speech_rpm)
+    pace = _pace_for(language)
 
     async def one(text: str) -> bytes:
         return await _with_retry(lambda: say(text, language=language, voice=voice), pace)
@@ -415,6 +521,15 @@ class _Pace:
             await asyncio.sleep(sleep_for)
 
 
+def _pace_for(language: str) -> _Pace:
+    """The allowance of whichever engine will speak — Gemini's free ten a minute, or OpenAI's
+    far larger one. Pacing OpenAI at Gemini's rate would make a forty-line dub take four
+    minutes for no reason."""
+    settings = get_settings()
+    rpm = settings.openai_speech_rpm if engine_for(language) == "openai" else settings.speech_rpm
+    return _Pace(rpm)
+
+
 async def _with_retry(call: Callable[[], Awaitable[bytes]], pace: _Pace) -> bytes:
     """One synthesis, waiting its turn and retrying if the service says to.
 
@@ -463,7 +578,8 @@ def _server_wobble(exc: BaseException) -> float | None:
     already synthesized would otherwise throw all of them away.
     """
     text = str(exc)
-    return 2.0 if any(code in text for code in ("500 INTERNAL", "502 ", "503 ", "504 ")) else None
+    codes = ("500 INTERNAL", "502 ", "503 ", "504 ", "speech 500", "speech 502", "speech 503")
+    return 2.0 if any(code in text for code in codes) else None
 
 
 def _retry_after(exc: BaseException) -> float | None:
@@ -476,8 +592,11 @@ def _retry_after(exc: BaseException) -> float | None:
     text = str(exc)
     if "429" not in text and "RESOURCE_EXHAUSTED" not in text:
         return None
-    found = re.search(r"retry in ([0-9.]+)s", text) or re.search(
-        r"retryDelay'?: '?([0-9.]+)s", text
+    found = (
+        re.search(r"retry in ([0-9.]+)s", text)
+        or re.search(r"retryDelay'?: '?([0-9.]+)s", text)
+        # OpenAI: "Please try again in 1.234s."
+        or re.search(r"try again in ([0-9.]+)s", text)
     )
     return min(float(found.group(1)) + 1 if found else 30.0, 65.0)
 

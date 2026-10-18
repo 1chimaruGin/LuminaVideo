@@ -160,6 +160,19 @@ DEFAULT_VOICES: tuple[Voice, ...] = (
 )
 
 
+#: OpenAI's voices, in the same order of gender as `DEFAULT_VOICES` — three female, then
+#: three male — so a project made with a Gemini voice keeps a voice of the same kind when its
+#: language moves to OpenAI (`speak.speaker`).
+OPENAI_VOICES: tuple[Voice, ...] = (
+    Voice("coral", "Warm", "female"),
+    Voice("nova", "Bright", "female"),
+    Voice("shimmer", "Soft", "female"),
+    Voice("ash", "Firm", "male"),
+    Voice("echo", "Calm", "male"),
+    Voice("onyx", "Deep", "male"),
+)
+
+
 @dataclass(frozen=True, slots=True)
 class TTSConfig:
     """How this language is spoken aloud.
@@ -184,6 +197,12 @@ class TTSConfig:
     #: What the preview says. One short, ordinary sentence in this language.
     sample: str = ""
     voices: tuple[Voice, ...] = DEFAULT_VOICES
+    #: Which engines may speak this language, best first. The first one this server has a
+    #: key for is the one used, and its voices are the ones offered. Burmese lists Gemini
+    #: alone: it is the only engine measured to read it correctly.
+    engines: tuple[str, ...] = ("gemini",)
+    #: The voices offered when OpenAI is the engine speaking.
+    openai_voices: tuple[Voice, ...] = OPENAI_VOICES
     #: Whether any engine here has been confirmed to speak this language. False means the
     #: picker offers nothing rather than offering voices that will read it as gibberish.
     speakable: bool = False

@@ -83,7 +83,28 @@ class Moment(BaseModel):
     start_ms: int
     end_ms: int
     score: int
+    #: The opening words.
     line: str
+    #: The hook a creator would put on it, and one sentence on why it works. Empty on clips
+    #: made before moments were found by reading the whole transcript.
+    title: str = ""
+    why: str = ""
+
+
+class ClipCut(BaseModel):
+    """Which moment the short is cut from, and where — possibly trimmed from the moment."""
+
+    moment: int
+    start_ms: int
+    end_ms: int
+
+
+class MomentPick(BaseModel):
+    """Cut the short from another moment, or trim this one. Times default to the moment's."""
+
+    index: int = Field(ge=0)
+    start_ms: int | None = Field(default=None, ge=0)
+    end_ms: int | None = Field(default=None, gt=0)
 
 
 class PlanOut(BaseModel):
@@ -127,6 +148,8 @@ class PlanOut(BaseModel):
     #: Only the Clip lane has these; every other recipe writes its scenes rather than finding
     #: them, so there is no ranking to show.
     moments: list[Moment] = Field(default_factory=list)
+    #: Which moment the short is currently cut from. None on every other lane.
+    clip: ClipCut | None = None
     #: Whether "Fix the pace" has changed lines that can still be put back — what the editor's
     #: "Reset pace" is offered on. Kept apart from "lines too fast", which is zero after a
     #: fix that worked: exactly when someone who disliked the rewrite needs the way back.

@@ -78,6 +78,7 @@ class ChinesePack:
     )
 
     tts = TTSConfig(
+        engines=("openai", "gemini"),
         models={"gemini": "gemini-3.1-flash-tts-preview"},
         alternates=("gemini-2.5-pro-preview-tts",),
         sample="这个声音朗读你视频里的一句话，听起来是这样的。",

@@ -74,6 +74,7 @@ class KoreanPack:
     )
 
     tts = TTSConfig(
+        engines=("openai", "gemini"),
         models={"gemini": "gemini-3.1-flash-tts-preview"},
         alternates=("gemini-2.5-pro-preview-tts",),
         sample="이 목소리로 당신의 영상 대사는 이렇게 들립니다.",

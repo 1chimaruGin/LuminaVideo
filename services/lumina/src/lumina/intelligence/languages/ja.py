@@ -95,6 +95,7 @@ class JapanesePack:
     )
 
     tts = TTSConfig(
+        engines=("openai", "gemini"),
         models={"gemini": "gemini-3.1-flash-tts-preview"},
         alternates=("gemini-2.5-pro-preview-tts",),
         sample="この声で、あなたの動画のセリフはこう聞こえます。",

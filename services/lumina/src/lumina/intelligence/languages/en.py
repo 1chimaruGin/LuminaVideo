@@ -57,6 +57,7 @@ class EnglishPack:
     )
 
     tts = TTSConfig(
+        engines=("openai", "gemini"),
         models={"gemini": "gemini-3.1-flash-tts-preview"},
         alternates=("gemini-2.5-pro-preview-tts",),
         sample="Here is how this voice sounds reading a line from your video.",

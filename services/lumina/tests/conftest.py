@@ -26,6 +26,7 @@ import pytest
 _NEUTRALISED = {
     "anthropic_api_key": "",
     "gemini_api_key": "",
+    "openai_api_key": "",
     "fal_api_key": "",
     "replicate_api_token": "",
     "stripe_secret_key": "",
@@ -103,7 +104,7 @@ def _pinned_settings(monkeypatch: pytest.MonkeyPatch) -> None:
     #: Kept this narrow deliberately: it is a single named key and a single opt-in variable,
     #: not a general "use my .env" escape hatch, so the default suite still cannot spend money
     #: by accident.
-    keep = {"gemini_api_key"} if os.environ.get("REAL_TTS") else set()
+    keep = {"gemini_api_key", "openai_api_key"} if os.environ.get("REAL_TTS") else set()
     for name, value in _NEUTRALISED.items():
         if name in keep:
             continue
