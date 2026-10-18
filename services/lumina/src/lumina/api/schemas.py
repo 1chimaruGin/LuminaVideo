@@ -84,6 +84,16 @@ class Moment(BaseModel):
     end_ms: int
     score: int
     line: str
+    #: Why it ranked where it did, in a sentence — the model's reading, or what was measured.
+    reason: str | None = None
+    #: In the clip. The best that fit its length are, to start with; the creator ticks the rest.
+    chosen: bool = False
+
+
+class MomentsIn(BaseModel):
+    """Which moments the clip is made of, each named by where it starts."""
+
+    chosen: list[int] = Field(min_length=1, max_length=50)
 
 
 class PlanOut(BaseModel):
@@ -229,7 +239,9 @@ class Spot(BaseModel):
     y: float = Field(ge=0.0, le=1.0)
 
 
-TextStyle = Literal["title", "pop", "line", "glow", "outline", "news", "spot", "paper", "gold"]
+TextStyle = Literal[
+    "title", "pop", "line", "glow", "outline", "news", "spot", "paper", "gold", "tag", "halo"
+]
 
 
 class TextLayerIn(BaseModel):
@@ -251,13 +263,16 @@ class TextLayerIn(BaseModel):
     #: Outline colour over the style's own; None keeps the style's.
     stroke: str | None = Field(default=None, pattern=r"^(#[0-9a-fA-F]{6}|none)$")
     #: Outline thickness in em of the text's size; None keeps the style's.
-    stroke_width: float | None = Field(default=None, ge=0.02, le=0.2)
+    stroke_width: float | None = Field(default=None, ge=0.02, le=0.4)
     #: A plate behind the words, over the style's own; its opacity from 0 to 1.
     background: str | None = Field(default=None, pattern=r"^(#[0-9a-fA-F]{6}|none)$")
     background_opacity: float | None = Field(default=None, ge=0, le=1)
     #: A drop shadow, over the style's own; its blur in em of the text's size.
     shadow: str | None = Field(default=None, pattern=r"^(#[0-9a-fA-F]{6}|none)$")
     shadow_blur: float | None = Field(default=None, ge=0, le=1)
+    #: A second outline outside the first, and how far past it, in em; None draws none.
+    ring: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
+    ring_width: float | None = Field(default=None, ge=0.02, le=0.3)
     #: Which family: the language pack says what "serif" means for its script.
     typeface: Typeface = "sans"
     start_ms: int = Field(default=0, ge=0)
@@ -334,12 +349,28 @@ class CaptionLayoutOut(BaseModel):
     lines: dict[str, CaptionLineOut]
 
 
+class StyleDefaults(BaseModel):
+    """A preset's own fill, outline, plate and shadow — `captions.style_defaults`. None where
+    the preset has none. What the Format menu shows until the creator sets their own."""
+
+    color: str | None = None
+    stroke: str | None = None
+    stroke_width: float | None = None
+    background: str | None = None
+    background_opacity: float | None = None
+    shadow: str | None = None
+    shadow_blur: float | None = None
+    #: The spoken word's colour in karaoke captions.
+    highlight: str | None = None
+
+
 class TextStyleOut(BaseModel):
-    """A text layer look, with the exact CSS the renderer draws it with."""
+    """A caption or text layer look, with the exact CSS the renderer draws it with."""
 
     id: str
     name: str
     css: str
+    defaults: StyleDefaults = StyleDefaults()
 
 
 class ClipIn(BaseModel):
@@ -494,6 +525,10 @@ class LanguageOut(BaseModel):
     #: languages, so a number baked into the client would be right for English and wrong for
     #: every script that is not English.
     cps: float = 17.0
+    #: How far (em) the words move down so their ink sits in the middle of a plate, per face —
+    #: `Typography.ink_shift`. Sent so a text layer previews centred in its plate, as it renders.
+    ink_shift: float = 0.0
+    serif_ink_shift: float = 0.0
     #: A language creators commonly shoot in, and one they commonly subtitle into. Ordering
     #: hints for the two pickers, not restrictions: every language is offered on both sides.
     #: They overlap on purpose — Japanese is filmed in and subtitled into.
@@ -689,12 +724,17 @@ class NewRender(BaseModel):
     #: The words' outline colour ("Stroke"); None keeps the style's own.
     caption_stroke: str | None = Field(default=None, pattern=r"^(#[0-9a-fA-F]{6}|none)$")
     #: Its thickness, in em of the caption's size; None keeps the style's.
-    caption_stroke_width: float | None = Field(default=None, ge=0.02, le=0.2)
+    caption_stroke_width: float | None = Field(default=None, ge=0.02, le=0.4)
     #: A plate behind the words and a drop shadow, over the style's own. None keeps the style's.
     caption_background: str | None = Field(default=None, pattern=r"^(#[0-9a-fA-F]{6}|none)$")
     caption_background_opacity: float | None = Field(default=None, ge=0, le=1)
     caption_shadow: str | None = Field(default=None, pattern=r"^(#[0-9a-fA-F]{6}|none)$")
     caption_shadow_blur: float | None = Field(default=None, ge=0, le=1)
+    #: A second outline outside the first, and how far past it, in em; None draws none.
+    caption_ring: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
+    caption_ring_width: float | None = Field(default=None, ge=0.02, le=0.3)
+    #: The spoken word's colour in karaoke, over the style's own; None keeps the style's.
+    caption_highlight: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
 
 
 class RenderOut(BaseModel):
@@ -706,6 +746,8 @@ class RenderOut(BaseModel):
     asset_id: uuid.UUID | None
     #: Made before the project's latest edits — the file is not what the editor shows.
     stale: bool = False
+    #: How far along it is, 0 to 100; None while it waits for a worker.
+    progress: int | None = None
 
 
 class ChannelOut(BaseModel):

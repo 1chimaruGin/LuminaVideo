@@ -33,6 +33,9 @@ class FontLanguageOut(BaseModel):
     code: str
     ranges: list[tuple[int, int]]
     stacks: dict[str, list[str]]
+    #: How far (em) the words move down to sit in the middle of a plate, per typeface —
+    #: `fonts.ink_shift`, so a layer previews centred as it renders in any face.
+    ink_shifts: dict[str, float]
 
 
 class TypefaceOut(BaseModel):
@@ -70,6 +73,7 @@ async def list_fonts() -> FontsOut:
                 code=p.code,
                 ranges=list(p.typography.script),
                 stacks={t: fonts.stack(p.code, t) for t in fonts.TYPEFACES},
+                ink_shifts={t: fonts.ink_shift(p.code, t) for t in fonts.TYPEFACES},
             )
             for p in packs()
         ],

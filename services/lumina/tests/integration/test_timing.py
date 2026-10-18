@@ -99,12 +99,32 @@ def test_a_gap_too_short_to_read_as_a_gap_is_closed() -> None:
     """A caption that disappears for a fifth of a second between two sentences reads as a
     glitch in the render, not as a pause — and the time is free, because it is already
     silence."""
-    cues = [_cue("a", "hi", 0, 2_000), _cue("b", "there", 2_200, 2_000)]
+    #: Too fast, and its own growth stops short of the next line: the blink is what is left.
+    cues = [_cue("a", "a" * 60, 0, 2_000), _cue("b", "there", 2_200, 2_000)]
 
     out = timing.fit(cues, "en")
 
     assert out[0].end_ms == 2_200 - timing.GAP_MS, "the blink was left in"
     assert out[1].start_ms == 2_200, "the later caption moved off its speech"
+
+
+def test_only_the_flagged_lines_are_touched() -> None:
+    """The editor counts the lines too fast to read and offers to fix those. A line it never
+    flagged — readable, or only a few percent short — keeps its window, blink after it and all.
+    """
+    cues = [
+        #: Readable, with a blink after it.
+        _cue("a", "hi", 0, 2_000),
+        #: 4% short of its reading time: inside the tolerance, so not flagged.
+        _cue("b", "a" * 34, 2_200, 1_920),
+        #: Far too fast: the only line that should move.
+        _cue("c", "a" * 60, 10_000, 1_000),
+    ]
+
+    out = timing.fit(cues, "en")
+
+    assert [(c.start_ms, c.duration_ms) for c in out[:2]] == [(0, 2_000), (2_200, 1_920)]
+    assert out[2].duration_ms > 1_000, "the flagged line did not grow"
 
 
 def test_a_real_pause_between_captions_is_left_alone() -> None:

@@ -19,10 +19,14 @@ images.
 
 from __future__ import annotations
 
+import asyncio
 import re
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from itertools import pairwise
 from pathlib import Path
+from typing import Any
+from urllib.parse import quote
 
 import structlog
 
@@ -69,32 +73,72 @@ class Line:
 #: Caption styles, keyed the way the Identity kit names them. CSS, because that is what the
 #: design authors and what the preview in the browser already uses.
 #:
-#: Each style carries its own highlight, and the highlight works by *dimming the other words*
-#: rather than colouring the current one.
+#: Each style carries its own highlight: the colour the spoken word takes. A single global
+#: highlight colour cannot work — the spoken word is the one thing a viewer must be able to
+#: find, and "amber" is the right answer on a dark plate and completely invisible on an amber
+#: pill, which is exactly the bug this replaced.
 #:
-#: That inversion is what makes it robust. A single global highlight colour cannot work — the
-#: spoken word is the one thing a viewer must be able to find, and "amber" is the right answer
-#: on a dark plate and completely invisible on an amber pill, which is exactly the bug this
-#: replaced. Contrast against the plate is a property of the plate; opacity is not, so leaning
-#: on opacity means a new style cannot silently erase its own highlight.
+#: The other words keep the style's own colour. They used to be dimmed to 42% so the spoken
+#: one stood out by contrast, and that washed every preset out — the look on screen was not
+#: the look that was picked. So each highlight must differ plainly from its style's own words,
+#: which a test checks.
+#:
+#: One list for captions and text layers alike. They were two — a text layer had looks a caption
+#: could not take — so a preset added for one was missing from the other.
 @dataclass(frozen=True, slots=True)
 class Style:
+    #: What the editor's preset grid calls it.
+    name: str
     base: str
     #: Applied to the word currently being spoken, on top of `base`.
     highlight: str
 
 
+def _brush(fill: str = "#e0141e", opacity: float = 1.0) -> str:
+    """A brush stroke, the "Red tag" preset's background: ragged ends, an uneven top and
+    bottom edge, and two dry-brush slivers beside it. Stretched to whatever the words measure
+    (`preserveAspectRatio="none"`), so one drawing serves a two-character label and a long
+    title alike. A data URI fully percent-encoded and unquoted, because the CSS goes into a
+    double-quoted `style` attribute here and through the editor's `;`/`:` split there.
+
+    In any colour and opacity, so a creator recolouring the plate keeps the brush. The editor
+    recolours its preview by rewriting the `fill`/`fill-opacity` pair, so keep it written
+    exactly this way.
+    """
+    return "data:image/svg+xml," + quote(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 60" preserveAspectRatio="none">'
+        f'<g fill="{fill}" fill-opacity="{opacity:.2f}">'
+        '<path d="M7 15L19 9L41 12L63 7L91 10L119 6L147 10L171 7L189 11L197 17L193 26L199 35'
+        'L192 45L181 51L151 48L123 54L95 50L67 53L39 49L17 53L4 45L9 36L2 27L8 21Z"/>'
+        '<path d="M32 5L71 3L73 6L33 7Z"/><path d="M118 56L162 54L160 57L120 58Z"/>'
+        "</g></svg>",
+        safe="",
+    )
+
+
+_BRUSH = _brush()
+
 STYLES: dict[str, Style] = {
+    "title": Style(
+        name="Gold title",
+        base=(
+            "color:#ffc36b;font-weight:800;"
+            "text-shadow:0 0 .32em rgba(255,150,40,.55),0 .05em .18em rgba(0,0,0,.85)"
+        ),
+        highlight="color:#fff3d6",
+    ),
     "pop": Style(
+        name="Bold pop",
         base=(
             "background:#ffc36b;color:#1d1204;padding:.28em .5em;border-radius:.22em;"
             "font-weight:800;letter-spacing:-.01em"
         ),
-        # Darkening rather than colouring: the plate is already the accent, so the spoken
-        # word is picked out by weight and depth instead of by hue.
-        highlight="color:#0b0600",
+        # Red on the amber: plainly apart from the dark words and from the plate. It was a
+        # deeper brown, which only showed while the other words were dimmed.
+        highlight="color:#c4161c",
     ),
     "line": Style(
+        name="Clean line",
         base=(
             "background:rgba(8,10,20,.82);color:#fff;padding:.26em .5em;border-radius:.16em;"
             "font-weight:650"
@@ -102,12 +146,14 @@ STYLES: dict[str, Style] = {
         highlight="color:#ffc36b",
     ),
     "glow": Style(
+        name="Soft glow",
         base="color:#fff;font-weight:700;text-shadow:0 0 .5em rgba(150,200,255,.95)",
         highlight="color:#ffc36b;text-shadow:0 0 .6em rgba(255,195,107,.95)",
     ),
     #: A hard outline instead of a plate. Reads on any footage without covering it, which is
     #: the case a filled plate handles badly — a plate over a face hides the face.
     "outline": Style(
+        name="Outline",
         base=(
             "color:#fff;font-weight:800;letter-spacing:-.01em;"
             "-webkit-text-stroke:.055em #05070f;paint-order:stroke fill"
@@ -116,6 +162,7 @@ STYLES: dict[str, Style] = {
     ),
     #: Documentary lower-third: quiet, wide, and clearly not trying to be a meme.
     "news": Style(
+        name="Lower third",
         base=(
             "background:rgba(6,8,16,.9);color:#f2f5ff;padding:.32em .7em;border-radius:0;"
             "border-left:.18em solid #ffc36b;font-weight:550;letter-spacing:.005em"
@@ -125,6 +172,7 @@ STYLES: dict[str, Style] = {
     #: The karaoke look this style exists for: the spoken word gets the plate, not the line.
     #: Only meaningful with word timing, and it degrades to plain white when held static.
     "spot": Style(
+        name="Shadow",
         base="color:#fff;font-weight:800;letter-spacing:-.01em;text-shadow:0 .06em .3em #000",
         highlight=(
             "background:#ffc36b;color:#1d1204;padding:.1em .22em;border-radius:.18em;"
@@ -134,6 +182,7 @@ STYLES: dict[str, Style] = {
     #: Amber words in a thin white outline, no plate — the look drama and story shorts
     #: reach for. The outline is what lets bright text sit on any footage.
     "gold": Style(
+        name="Gold outline",
         base=(
             "color:#f7a600;font-weight:800;letter-spacing:-.01em;"
             "-webkit-text-stroke:.055em #fff;paint-order:stroke fill"
@@ -144,11 +193,38 @@ STYLES: dict[str, Style] = {
     #: For footage that is already bright. A light plate is the one thing none of the others
     #: offer, and white video with white captions is the commonest unreadable combination.
     "paper": Style(
+        name="Paper",
         base=(
             "background:rgba(248,248,245,.94);color:#14161c;padding:.28em .55em;"
             "border-radius:.22em;font-weight:700"
         ),
         highlight="color:#a4610d",
+    ),
+    #: The episode label of short drama: heavy white words, outlined in black, on a red brush
+    #: stroke. The outline sits behind the fill, as `_stroke_css` does, so its weight does not
+    #: eat into the letters. The padding is wider than a plate's so the ragged ends of the
+    #: stroke never cut into the words.
+    "tag": Style(
+        name="Red tag",
+        base=(
+            f"background:url({_BRUSH}) center/100% 100% no-repeat;color:#fff;"
+            "padding:.3em .75em;font-weight:900;"
+            "-webkit-text-stroke:.1em #000;paint-order:stroke fill"
+        ),
+        # Yellow on the red: the words are white, so the spoken one takes the colour.
+        highlight="color:#ffe14a",
+    ),
+    #: The fansub look: violet words in a thick white halo, a faint purple glow outside it,
+    #: and no plate. The halo is the outline behind the fill, as Outline's is, so the violet
+    #: letters keep their full weight.
+    "halo": Style(
+        name="Violet halo",
+        base=(
+            "color:#6a1bc9;font-weight:400;"
+            "-webkit-text-stroke:.3em #fff;paint-order:stroke fill;"
+            "text-shadow:0 0 .14em rgba(140,60,220,.75)"
+        ),
+        highlight="color:#c2187a",
     ),
 }
 
@@ -161,7 +237,8 @@ NONE = "none"
 #: Outline thickness the outlined styles use, and the range a creator may set, in em of the
 #: text's own size — so an outline keeps its weight at every caption size and export shape.
 STROKE_WIDTH = 0.055
-STROKE_MIN, STROKE_MAX = 0.02, 0.2
+#: Up to .4: Violet halo's own outline is .3, and the range has to reach past it to thicken it.
+STROKE_MIN, STROKE_MAX = 0.02, 0.4
 
 
 def _stroke_css(stroke: str | None, width: float | None = None) -> str:
@@ -187,30 +264,184 @@ PLATE_OPACITY = 0.8
 SHADOW_BLUR = 0.25
 
 
-def _plate_css(background: str | None, opacity: float | None = None) -> str:
-    """A plate behind the words in the creator's colour, replacing the style's own, or
-    nothing. Opacity rather than an alpha colour so the swatch stays a plain colour.
-    `"none"` takes the style's own plate off."""
+def _plate_css(background: str | None, opacity: float | None = None, base: str = "") -> str:
+    """A plate behind the words in the creator's colour and opacity, or nothing. Opacity rather
+    than an alpha colour so the swatch stays a plain colour. `"none"` takes the style's own
+    plate off.
+
+    `base` is the style's own CSS. Where the style has a plate, only its colour changes — its
+    shape stays: Red tag keeps its brush, Lower third its accent bar, every plate its own
+    padding and corners. Replacing the whole background swapped any of them for a generic
+    rounded box the moment the colour was touched. Only a style with no plate gets one made.
+    """
     if background == NONE:
         # The plate and its edge — Lower third draws its accent bar as a border.
         return "background:none;border:0;"
     if not background or not _HEX.fullmatch(background):
         return ""
-    a = min(1.0, max(0.0, float(opacity))) if opacity is not None else PLATE_OPACITY
+    own = style_defaults(base)
+    if opacity is not None:
+        a = min(1.0, max(0.0, float(opacity)))
+    else:
+        #: The colour changed and the opacity did not: the preset's own, where it has a plate.
+        a = own["background_opacity"] if own["background_opacity"] is not None else PLATE_OPACITY
+    if "background:url(" in base:
+        return f"background-image:url({_brush(background.lower(), a)});"
     r, g, b = (int(background[i : i + 2], 16) for i in (1, 3, 5))
+    if own["background"] is not None:
+        return f"background-color:rgba({r},{g},{b},{a:.2f});"
     return f"background:rgba({r},{g},{b},{a:.2f});padding:.22em .45em;border-radius:.18em;"
 
 
-def _shadow_css(shadow: str | None, blur: float | None = None) -> str:
-    """A drop shadow in the creator's colour, replacing the style's own (a glow included), or
-    nothing. Offset down a little and blurred by `blur` em of the text's size. `"none"`
-    takes the style's own shadow or glow off."""
+_COLOUR = r"#[0-9a-fA-F]{3,6}\b|rgba?\([^)]*\)"
+
+
+def _hex_alpha(colour: str) -> tuple[str, float]:
+    """A CSS colour as the editor's swatch takes it: six-digit hex, and its alpha apart."""
+    if colour.startswith("#"):
+        h = colour[1:]
+        return "#" + (h if len(h) == 6 else "".join(ch * 2 for ch in h)).lower(), 1.0
+    parts = [float(x) for x in re.findall(r"[\d.]+", colour)]
+    r, g, b = (round(x) for x in parts[:3])
+    return f"#{r:02x}{g:02x}{b:02x}", parts[3] if len(parts) > 3 else 1.0
+
+
+def style_defaults(css: str) -> dict[str, Any]:
+    """A preset's own fill, outline, plate and shadow, as the values the Format menu shows.
+
+    Read from the CSS rather than written down beside it, so they cannot drift from what the
+    preset draws. The menu showed fixed defaults — a black plate, a black shadow, a white
+    outline — whatever the preset was, and starting a plate's opacity or a glow's blur from
+    those turned the preset's own colour black. None where the preset has no such thing.
+    """
+    rules = dict(
+        (k.strip(), v.strip())
+        for k, _, v in (rule.partition(":") for rule in css.split(";"))
+        if v.strip()
+    )
+    out: dict[str, Any] = dict.fromkeys(
+        (
+            "color",
+            "stroke",
+            "stroke_width",
+            "background",
+            "background_opacity",
+            "shadow",
+            "shadow_blur",
+        )
+    )
+    if m := re.fullmatch(_COLOUR, rules.get("color", "")):
+        out["color"] = _hex_alpha(m.group())[0]
+    if m := re.match(rf"([\d.]+)em\s+({_COLOUR})", rules.get("-webkit-text-stroke", "")):
+        out["stroke_width"] = float(m.group(1))
+        out["stroke"] = _hex_alpha(m.group(2))[0]
+    background = rules.get("background", "")
+    #: A drawn plate — Red tag's brush — is a picture, not a colour; its fill is the colour.
+    if background.startswith("url(") and (m := re.search(r"%23([0-9a-fA-F]{6})", background)):
+        out["background"], out["background_opacity"] = "#" + m.group(1).lower(), 1.0
+    elif m := re.match(_COLOUR, background):
+        out["background"], out["background_opacity"] = _hex_alpha(m.group())
+    if m := _FIRST_SHADOW.match(rules.get("text-shadow", "")):
+        out["shadow_blur"] = float(m.group(3))
+        out["shadow"] = _hex_alpha(m.group(4))[0]
+    return out
+
+
+def highlight_colour(style: str) -> str | None:
+    """The colour a style gives the spoken word, as the editor's swatch shows it; None where
+    its highlight is not a colour."""
+    chosen = STYLES.get(style)
+    m = re.search(rf"(?:^|;)color:({_COLOUR})", chosen.highlight) if chosen else None
+    return _hex_alpha(m.group(1))[0] if m else None
+
+
+#: A style's first shadow: its x and y offsets, blur and colour. The first is the one that is
+#: the look; Gold title's second is only depth.
+_FIRST_SHADOW = re.compile(
+    rf"\s*(-?[\d.]+(?:em|px)?)\s+(-?[\d.]+(?:em|px)?)\s+([\d.]+)(?:em|px)?\s+({_COLOUR})"
+)
+
+
+def _shadow_css(shadow: str | None, blur: float | None = None, base: str = "") -> str:
+    """A shadow in the creator's colour, blurred by `blur` em of the text's size, or nothing.
+    `"none"` takes the style's own shadow or glow off.
+
+    `base` is the style's own CSS. Where the style has a shadow or glow, it is recoloured and
+    reblurred in place: its offsets and its strength stay, and so does any shadow after it —
+    Soft glow is still a glow, Gold title keeps its depth. Replacing it outright turned every
+    glow into a drop shadow below the words. Only a style with none gets a drop shadow made.
+    """
     if shadow == NONE:
         return "text-shadow:none;"
     if not shadow or not _HEX.fullmatch(shadow):
         return ""
+    rules = dict(
+        (k.strip(), v.strip())
+        for k, _, v in (rule.partition(":") for rule in base.split(";"))
+        if v.strip()
+    )
+    own = rules.get("text-shadow", "")
+    if m := _FIRST_SHADOW.match(own):
+        b = min(1.0, max(0.0, float(blur))) if blur is not None else float(m.group(3))
+        r, g, bl = (int(shadow[i : i + 2], 16) for i in (1, 3, 5))
+        #: The glow's own strength: a new colour, not a harder shadow.
+        alpha = _hex_alpha(m.group(4))[1]
+        rest = own[m.end() :]
+        return (
+            f"text-shadow:{m.group(1)} {m.group(2)} {b:.2f}em rgba({r},{g},{bl},{alpha:.2f}){rest};"
+        )
     b = min(1.0, max(0.0, float(blur))) if blur is not None else SHADOW_BLUR
     return f"text-shadow:0 .06em {b:.2f}em {shadow};"
+
+
+#: A second outline's thickness when only its colour is set, and the range a creator may set:
+#: how far it reaches past the first outline, in em of the text's size.
+RING_WIDTH = 0.08
+RING_MIN, RING_MAX = 0.02, 0.3
+
+
+def _ring_css(
+    ring: str | None,
+    width: float | None,
+    stroke: str | None,
+    stroke_width: float | None,
+    base: str,
+) -> str:
+    """A second outline, outside the first — the fansub look of a thin colour inside a thick
+    white — or nothing.
+
+    CSS gives text one outline. The second is a copy of the words drawn behind them
+    (`::before`, from each unit's `data-t`), outlined wider by twice `width` so the band past
+    the first outline is `width` wide. Set here as custom properties the page's own rule
+    reads, so the renderer and the editor preview draw it with the same rule. A ring of
+    shadows was tried first: Chromium paints text shadows over the outline, so the second
+    colour covered the first instead of sitting outside it.
+    """
+    if not ring or not _HEX.fullmatch(ring):
+        return ""
+    if stroke == NONE:
+        first = 0.0
+    elif stroke_width:
+        first = min(STROKE_MAX, max(STROKE_MIN, float(stroke_width)))
+    elif (own := style_defaults(base)["stroke_width"]) is not None:
+        first = own
+    else:
+        first = STROKE_WIDTH if stroke else 0.0
+    w = min(RING_MAX, max(RING_MIN, float(width))) if width else RING_WIDTH
+    return f"--ring-d:block;--ring-c:{ring};--ring-w:{first + 2 * w:.3f}em;"
+
+
+#: A text layer's copy of its words, drawn behind them and outlined in the second outline's
+#: colour. Hidden until `_ring_css` sets `--ring-d`. Its own `isolation` keeps the copy above
+#: the plate and below the words; the shadow is the words' alone, so a glow is not drawn twice.
+#:
+#: Captions do not use this: see `.cap>.ring` in `_PAGE_CSS`.
+_RING_RULE = (
+    "{sel}{{isolation:isolate}}"
+    "{sel}::before{{content:attr(data-t);display:var(--ring-d,none);position:absolute;"
+    "inset:0;z-index:-1;pointer-events:none;color:var(--ring-c);text-shadow:none;"
+    "-webkit-text-stroke:var(--ring-w) var(--ring-c);paint-order:stroke fill}}"
+)
 
 
 #: How present the mark is. Legible on any footage, and not competing with the video: this is
@@ -226,16 +457,18 @@ font-family:{family};-webkit-font-smoothing:antialiased}}
 .cappage .stack{{display:flex;flex-direction:column;align-items:center;gap:{stack_gap}px;
 max-width:100%}}
 .cappage .cap{{max-width:100%;text-align:center;font-size:{size}px;line-height:{lh};
-letter-spacing:{tracking}em;text-wrap:balance;{style}}}
+letter-spacing:{tracking}em;text-wrap:balance;font-synthesis-weight:none;{style}}}
 .cappage .cap.sub{{font-size:{sub_size}px;opacity:.88}}
-.cappage .w{{display:inline-block;margin:0 {gap};opacity:.42;position:relative;top:{shift}em}}
-.cappage .on{{opacity:1;{highlight}}}
-.cappage .still .w{{opacity:1}}"""
+.cappage .w{{display:inline-block;margin:0 {gap};position:relative;top:{shift}em}}
+.cappage .on{{{highlight}}}
+.cappage .cap:not(.sub){{display:grid}}
+.cappage .cap>.ln{{grid-area:1/1}}
+.cappage .cap>.ring{{display:var(--ring-d,none);color:var(--ring-c);text-shadow:none;
+-webkit-text-stroke:var(--ring-w) var(--ring-c);paint-order:stroke fill}}"""
 
 #: A secondary track is smaller and quieter: it is a translation of the line above, and
-#: drawing both at full weight makes neither the one being read. Everything not being spoken
-#: recedes — except in a still caption, which has no word being spoken, so nothing recedes:
-#: dimming every word there drew a whole caption at 42% opacity.
+#: drawing both at full weight makes neither the one being read. The primary's words are all
+#: drawn in the style's own colour; only the spoken one changes (`.on`).
 _PAGE = """<!doctype html><meta charset="utf-8">
 <style>html,body{{margin:0;padding:0;background:transparent}}{css}</style>
 <div class="cappage">{html}</div>"""
@@ -267,6 +500,9 @@ def caption_page(
     shadow_blur: float | None = None,
     stroke: str | None = None,
     stroke_width: float | None = None,
+    ring: str | None = None,
+    ring_width: float | None = None,
+    highlight: str | None = None,
 ) -> CaptionPage:
     """The rules a caption is drawn with — by the renderer, and by the editor's preview.
 
@@ -280,7 +516,8 @@ def caption_page(
     colour, weight, slant and outline, the way a text layer's do. Only the words: the plate
     stays the style's unless `background` replaces it, and so does the spoken word's
     highlight, which is how it is still found in a line drawn in the creator's colour.
-    `shadow` replaces the style's own shadow or glow.
+    `shadow` replaces the style's own shadow or glow. `ring` adds a second outline outside the
+    first (`_ring_css`), and `highlight` colours the spoken word over the style's own.
     """
     chosen = STYLES.get(style, STYLES["pop"])
     #: After the style's rules in the same block, so they win. A colour is checked here as
@@ -290,8 +527,9 @@ def caption_page(
         + ("font-weight:900;" if bold else "")
         + ("font-style:italic;" if italic else "")
         + _stroke_css(stroke, stroke_width)
-        + _plate_css(background, background_opacity)
-        + _shadow_css(shadow, shadow_blur)
+        + _plate_css(background, background_opacity, chosen.base)
+        + _shadow_css(shadow, shadow_blur, chosen.base)
+        + _ring_css(ring, ring_width, stroke, stroke_width, chosen.base)
     )
     type_ = get_pack(language).typography
     size = max(12, round(min(width, height) * 0.05 * scale))
@@ -310,9 +548,11 @@ def caption_page(
         # visible gap between syllables that should touch.
         gap=".12em" if type_.space_between_units else "0",
         #: The words onto the middle of the line — and of the plate. See `ink_shift`.
-        shift=type_.serif_ink_shift if typeface == "serif" else type_.ink_shift,
+        shift=fonts.ink_shift(language, typeface),
         style=chosen.base + (";" + own if own else ""),
-        highlight=chosen.highlight,
+        #: The creator's colour for the spoken word, after the style's own highlight so it wins.
+        highlight=chosen.highlight
+        + (f";color:{highlight}" if highlight and _HEX.fullmatch(highlight) else ""),
     )
     return CaptionPage(css=css, joiner=" " if type_.space_between_units else "")
 
@@ -342,7 +582,16 @@ def caption_html(line: Line, lit: int, joiner: str, typeface: str = "sans") -> s
         if text.strip()
     )
     still = " still" if lit < 0 else ""
-    return f'<div class="stack{still}"><div class="cap">{html}</div>{subs}</div>'
+    #: The line twice, in one grid cell: a copy behind, which draws the second outline when
+    #: there is one (`_ring_css`), and the words. A whole copy of the line rather than one per
+    #: unit, so every unit's second outline is painted before any unit's words — per unit, a
+    #: syllable's outline covered the letters of the one before it, and Burmese syllables
+    #: touch. The copy dims unit by unit with the words, so a quiet word's outline is quiet.
+    return (
+        f'<div class="stack{still}"><div class="cap">'
+        f'<div class="ln ring" aria-hidden="true">{html}</div><div class="ln">{html}</div>'
+        f"</div>{subs}</div>"
+    )
 
 
 def _tidied(language: str, text: str) -> str:
@@ -376,6 +625,28 @@ def _escape(text: str) -> str:
     return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
+def _attr(text: str) -> str:
+    """Text for a double-quoted attribute: escaped as text, and its quotes too."""
+    return _escape(text).replace('"', "&quot;")
+
+
+async def _shot(page: Any, png: Path) -> None:
+    """Screenshot the page, once more if Chromium refuses the first time.
+
+    `Page.captureScreenshot` fails now and then with "Unable to capture screenshot" on a page
+    that shoots fine a moment later. Nothing retried it, so one refusal out of hundreds of
+    states failed the whole export.
+    """
+    from playwright.async_api import Error
+
+    try:
+        await page.screenshot(path=str(png), omit_background=True)
+    except Error:
+        log.warning("captions.screenshot_retry", png=png.name)
+        await asyncio.sleep(0.5)
+        await page.screenshot(path=str(png), omit_background=True)
+
+
 async def rasterize(
     lines: list[Line],
     out_dir: Path,
@@ -397,6 +668,10 @@ async def rasterize(
     shadow_blur: float | None = None,
     stroke: str | None = None,
     stroke_width: float | None = None,
+    ring: str | None = None,
+    ring_width: float | None = None,
+    highlight: str | None = None,
+    on_progress: Callable[[float], Awaitable[None]] | None = None,
 ) -> list[CaptionState]:
     """Render every caption state to a transparent PNG.
 
@@ -441,6 +716,9 @@ async def rasterize(
         shadow_blur=shadow_blur,
         stroke=stroke,
         stroke_width=stroke_width,
+        ring=ring,
+        ring_width=ring_width,
+        highlight=highlight,
     )
     states: list[CaptionState] = []
 
@@ -481,9 +759,12 @@ async def rasterize(
                 await page.evaluate("document.fonts.ready")
 
                 png = out_dir / f"cap-{li:03d}-{si:03d}.png"
-                await page.screenshot(path=str(png), omit_background=True)
+                await _shot(page, png)
 
                 states.append(CaptionState(png=png, start_ms=start, end_ms=max(end, start + 60)))
+
+            if on_progress is not None:
+                await on_progress((li + 1) / len(lines))
 
         await browser.close()
 
@@ -491,24 +772,11 @@ async def rasterize(
     return states
 
 
-#: Text layer looks: every caption style, plus the warm lit title creators put over a
-#: letterboxed short. The caption styles are reused rather than copied so a text layer and a
-#: caption in "pop" are the same pop. Served to the editor (`GET /projects/text-styles`), so the
-#: preview draws with exactly this CSS.
+#: Text layer looks: exactly the caption styles, so a preset added there is a text layer look
+#: too, and a text layer and a caption in "pop" are the same pop. Served to the editor
+#: (`GET /projects/text-styles`) for both, so the preview draws with exactly this CSS.
 LAYER_STYLES: dict[str, tuple[str, str]] = {
-    "title": (
-        "Gold title",
-        "color:#ffc36b;font-weight:800;"
-        "text-shadow:0 0 .32em rgba(255,150,40,.55),0 .05em .18em rgba(0,0,0,.85)",
-    ),
-    "pop": ("Bold pop", STYLES["pop"].base),
-    "line": ("Clean line", STYLES["line"].base),
-    "glow": ("Soft glow", STYLES["glow"].base),
-    "outline": ("Outline", STYLES["outline"].base),
-    "news": ("Lower third", STYLES["news"].base),
-    "spot": ("Shadow", STYLES["spot"].base),
-    "paper": ("Paper", STYLES["paper"].base),
-    "gold": ("Gold outline", STYLES["gold"].base),
+    key: (style.name, style.base) for key, style in STYLES.items()
 }
 
 #: A layer's size at 1x, as a share of the frame's short edge — the caption's own rule, so a
@@ -520,7 +788,10 @@ _LAYER_PAGE = """<!doctype html><meta charset="utf-8">
   html,body{{margin:0;padding:0;background:transparent}}
   body{{width:{w}px;height:{h}px;position:relative;-webkit-font-smoothing:antialiased}}
   .t{{position:absolute;max-width:{wrap}px;width:max-content;transform:translate(-50%,-50%);
-      text-align:center;text-wrap:balance;white-space:pre-wrap;box-sizing:border-box}}
+      text-align:center;text-wrap:balance;white-space:pre-wrap;box-sizing:border-box;
+      font-synthesis-weight:none}}
+  .t>span{{display:inline-block;position:relative}}
+  {ring}
 </style>
 {html}"""
 
@@ -549,6 +820,9 @@ class Layer:
     language: str = "en"
     #: "sans" or "serif" — which family the language pack names for that (`fonts.stack`).
     typeface: str = "sans"
+    #: A second outline outside the first, and how far past it — see `_ring_css`.
+    ring: str | None = None
+    ring_width: float | None = None
 
 
 def _layer_html(layer: Layer, short: int) -> str:
@@ -561,14 +835,20 @@ def _layer_html(layer: Layer, short: int) -> str:
     if layer.italic:
         extra += "font-style:italic;"
     extra += _stroke_css(layer.stroke, layer.stroke_width)
-    extra += _plate_css(layer.background, layer.background_opacity)
-    extra += _shadow_css(layer.shadow, layer.shadow_blur)
+    extra += _plate_css(layer.background, layer.background_opacity, css)
+    extra += _shadow_css(layer.shadow, layer.shadow_blur, css)
+    extra += _ring_css(layer.ring, layer.ring_width, layer.stroke, layer.stroke_width, css)
+    type_ = get_pack(layer.language).typography
+    #: The words onto the middle of the plate, as captions do — see `ink_shift`. On the words
+    #: rather than the box, so the plate stays where it is and the ink moves inside it.
+    shift = fonts.ink_shift(layer.language, layer.typeface)
     return (
         f'<div class="t" style="{css};left:{layer.x * 100:.3f}%;top:{layer.y * 100:.3f}%;'
         f"font-size:{round(short * LAYER_SIZE * layer.size)}px;"
         f"font-family:{_css_stack(fonts.stack(layer.language, layer.typeface))};"
-        f'line-height:{get_pack(layer.language).typography.line_height};{extra}">'
-        f"{_escape(layer.text)}</div>"
+        f'line-height:{type_.line_height};{extra}">'
+        f'<span style="top:{shift}em" data-t="{_attr(layer.text)}">{_escape(layer.text)}</span>'
+        "</div>"
     )
 
 
@@ -595,11 +875,17 @@ async def rasterize_layers(
         for i, (group, start, end) in enumerate(windows):
             html = "".join(_layer_html(layer, short) for layer in group if layer.text.strip())
             await page.set_content(
-                _LAYER_PAGE.format(w=width, h=height, wrap=round(width * 0.9), html=html)
+                _LAYER_PAGE.format(
+                    w=width,
+                    h=height,
+                    wrap=round(width * 0.9),
+                    html=html,
+                    ring=_RING_RULE.format(sel=".t>span"),
+                )
             )
             await page.evaluate("document.fonts.ready")
             png = out_dir / f"layer-{i:03d}.png"
-            await page.screenshot(path=str(png), omit_background=True)
+            await _shot(page, png)
             states.append(CaptionState(png=png, start_ms=start, end_ms=end))
         await browser.close()
     log.info("captions.layers", windows=len(windows))

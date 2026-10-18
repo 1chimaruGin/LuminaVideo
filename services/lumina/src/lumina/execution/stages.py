@@ -23,6 +23,7 @@ import structlog
 from sqlalchemy import func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from lumina.db.base import sessionmaker_for
 from lumina.db.models import Asset, Channel, Job, LedgerEntry, Project, Render, Scene
 from lumina.db.models import Plan as PlanRow
 from lumina.domain import sequence as edit
@@ -32,6 +33,7 @@ from lumina.domain.ledger import EntryKind
 from lumina.domain.money import Cents
 from lumina.domain.plan import (
     KEEPS_WHOLE_SOURCE,
+    PLAYS_EDIT,
     TIMED_BY_NARRATION,
     VOICE_EDITABLE,
     VOICED_ON_REQUEST,
@@ -48,6 +50,7 @@ from lumina.execution.compose import ffmpeg
 from lumina.execution.compose import fonts as fonts_mod
 from lumina.execution.providers import GenJob, Modality, ProviderStatus
 from lumina.execution.router import Router
+from lumina.intelligence import moments as moments_mod
 from lumina.intelligence import planner
 from lumina.intelligence.estimator import SCENE_MODALITY
 from lumina.intelligence.languages import detect, get_pack
@@ -344,39 +347,61 @@ async def transcribe(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
 async def analyze(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
     """Find the moments worth posting inside a long video.
 
-    The Clip lane's whole value. Ranking is a judgement, so the score is returned alongside
-    each moment rather than used to silently discard anything — a creator who disagrees with
-    the ranking needs to see that it was a guess.
+    The Clip lane's whole value. Ranking is a judgement, so the score and its reason are
+    returned alongside each moment rather than used to silently discard anything — a creator
+    who disagrees with the ranking needs to see that it was a guess. See `intelligence.moments`
+    for where a moment can be and how they are ranked.
     """
-    lines = payload.get("lines") or []
-    window = int(payload.get("window_ms", 40_000))
-
-    moments: list[dict[str, Any]] = []
-    for i, line in enumerate(lines):
-        start = int(line["start_ms"])
-        text = str(line["text"])
-        # A placeholder heuristic in the shape the real ranker will use: reward lines that
-        # open a loop or carry a number, which is what tends to survive a scroll.
-        score = 50
-        if any(w in text.lower() for w in ("why", "how", "what if", "never", "always")):
-            score += 25
-        if any(ch.isdigit() for ch in text):
-            score += 15
-        score = min(99, score + (len(text) % 10))
-        moments.append(
-            {
-                "index": i,
-                "start_ms": start,
-                "end_ms": start + window,
-                "score": score,
-                "line": text,
-            }
-        )
-
-    # Highest score first. Typed explicitly because the moment dicts are heterogeneous.
-    moments.sort(key=lambda m: -int(str(m["score"])))
+    moments = await moments_mod.find(
+        payload.get("lines") or [],
+        language=str(payload.get("language") or "en"),
+        #: The clip's length, which caps how long one moment may run.
+        target_ms=int(payload.get("target_ms") or payload.get("window_ms") or 40_000),
+        video_ms=int(payload.get("duration_ms") or 0),
+    )
     log.info("stage.analyze", found=len(moments))
-    return {"moments": moments[:8]}
+    return {"moments": moments}
+
+
+#: Where each stage's work falls in a render's 0-100. Captions are a few seconds of a render
+#: that takes a minute or more; the final encode is nearly all of the rest, so it gets nearly
+#: all of the range. Getting to it — downloads, cuts, the caption overlay — is the gap between.
+CAPTIONS_PROGRESS = (0, 10)
+PREPARE_PROGRESS = 10
+ENCODE_PROGRESS = (15, 99)
+
+
+def _progress(render_id: object, start: int, end: int) -> ffmpeg.Progress | None:
+    """A reporter that writes a render's progress as a stage gets through its share.
+
+    Its own session and its own commit: the stage's session commits only when the stage ends,
+    and a number nobody can read until the render is finished is no progress bar. Only whole
+    percents, only forwards, and never over a render that is already ready. A write that fails
+    is logged and dropped — the progress bar is not worth a failed render.
+    """
+    if not render_id:
+        return None
+    rid = uuid.UUID(str(render_id))
+    told = -1
+
+    async def report(share: float) -> None:
+        nonlocal told
+        pct = start + int((end - start) * min(1.0, max(0.0, share)))
+        if pct <= told:
+            return
+        told = pct
+        try:
+            async with sessionmaker_for()() as session:
+                await session.execute(
+                    update(Render)
+                    .where(Render.id == rid, Render.status != "ready")
+                    .values(progress=pct)
+                )
+                await session.commit()
+        except Exception:
+            log.warning("render.progress_failed", render_id=str(rid), progress=pct)
+
+    return report
 
 
 async def captions(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
@@ -420,6 +445,10 @@ async def captions(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
     shadow_blur = payload.get("caption_shadow_blur")
     stroke = payload.get("caption_stroke") or None
     stroke_width = payload.get("caption_stroke_width") or None
+    #: A second outline outside the first, and the spoken word's colour; None for neither.
+    ring = payload.get("caption_ring") or None
+    ring_width = payload.get("caption_ring_width") or None
+    highlight = payload.get("caption_highlight") or None
 
     # Where each caption sits in the finished video, and the two lanes disagree about it.
     #
@@ -428,7 +457,8 @@ async def captions(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
     # at the timestamp it has *in the source*. Accumulating there would drift every caption
     # later than the speech it belongs to, by the length of every gap before it.
     project = await ctx.session.get(Project, await _plan_project(ctx, scenes[0].plan_id))
-    whole = project is not None and Recipe(project.recipe) in KEEPS_WHOLE_SOURCE
+    #: Every lane that plays the creator's footage through its edit — Clip's moments too.
+    whole = project is not None and Recipe(project.recipe) in PLAYS_EDIT
     size = (
         ffmpeg.size_for(payload.get("aspect", "9:16"), await source_size(ctx.session, project))
         or ffmpeg.ASPECTS["9:16"]
@@ -497,6 +527,10 @@ async def captions(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
             shadow_blur=shadow_blur,
             stroke=stroke,
             stroke_width=stroke_width,
+            ring=ring,
+            ring_width=ring_width,
+            highlight=highlight,
+            on_progress=_progress(payload.get("render_id"), *CAPTIONS_PROGRESS),
         )
         stored = [
             {
@@ -956,6 +990,12 @@ async def compose(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
     ).all()
     if not scenes:
         raise ValueError("nothing to compose")
+    #: The captions are drawn; this is the rest. Said at once so the number does not sit at
+    #: the captions' end while the footage is fetched and cut.
+    if (
+        prepare := _progress(payload.get("render_id"), PREPARE_PROGRESS, PREPARE_PROGRESS)
+    ) is not None:
+        await prepare(0)
     #: Kept whole: `scenes` is emptied below once the footage is laid out, and the dub tracks
     #: still have to be found on it.
     all_scenes = list(scenes)
@@ -1010,14 +1050,11 @@ async def compose(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
                 return ""
             return ffmpeg.blur_chain(mine, p.width, p.height, offset_ms=offset_ms)
 
-        # Subtitling hands the video back whole. Cutting it into the captioned moments is
-        # Clip's job and the opposite of this one: a sixty-second video with two cues came out
-        # five seconds long, holding only the two moments that happened to have captions.
-        whole = (
-            project is not None
-            and Recipe(project.recipe) in KEEPS_WHOLE_SOURCE
-            and source is not None
-        )
+        # The footage, through the project's edit: the whole video for Subtitle and Dub until
+        # someone cuts it, the chosen moments for Clip. Never the captioned scenes' own spans —
+        # on Subtitle that made a sixty-second video with two cues come out five seconds long,
+        # holding only the two moments that happened to have captions.
+        whole = project is not None and Recipe(project.recipe) in PLAYS_EDIT and source is not None
         #: Reframing folded into the caption pass for the lane that keeps the whole video.
         #:
         #: This used to call `cut` first — a full re-encode of the entire video to scale and
@@ -1303,6 +1340,9 @@ async def compose(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
             #: Cut clips always carry a track, silent if their upload had none.
             has_sound=not (clips == [source] and source is not None)
             or (await probed(source)).has_audio,
+            #: The final encode is most of the render's time, so most of its progress bar.
+            total_ms=span_ms,
+            on_progress=_progress(payload.get("render_id"), *ENCODE_PROGRESS),
         )
         duration = await ffmpeg.probe_duration_ms(out)
         asset = await ctx.assets.put_path(
@@ -1323,12 +1363,15 @@ async def compose(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
         if render is not None:
             render.asset_id = asset.id
             render.status = "ready"
+            render.progress = 100
 
-    log.info("stage.compose", scenes=len(scenes), ms=duration, asset=asset.storage_key)
+    #: Every scene the plan had — `scenes` is emptied once the footage is laid out through the
+    #: edit, and a render of thirty captioned lines reported "0 scenes".
+    log.info("stage.compose", scenes=len(all_scenes), ms=duration, asset=asset.storage_key)
     return {
         "asset_id": str(asset.id),
         "storage_key": asset.storage_key,
-        "scenes": len(scenes),
+        "scenes": len(all_scenes),
         "duration_ms": duration,
         "aspect": aspect,
     }
@@ -1420,6 +1463,8 @@ async def _text_track(
             shadow_blur=item.get("shadow_blur"),
             stroke=item.get("stroke") or None,
             stroke_width=item.get("stroke_width") or None,
+            ring=item.get("ring") or None,
+            ring_width=item.get("ring_width") or None,
             typeface=str(item.get("typeface") or "sans"),
             #: In the language it is written in, which is not always the project's: an English
             #: video with a Burmese title is ordinary, and needs the Myanmar face.

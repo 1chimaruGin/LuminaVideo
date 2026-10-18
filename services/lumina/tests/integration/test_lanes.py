@@ -2979,3 +2979,121 @@ async def test_the_preview_draws_the_track_order_it_is_given(api, user_id, clip,
         params={"tracks": "en;x"},
     )
     assert bad.status_code == 422
+
+
+# ------------------------------------------------------------------ Clip: moments as the edit
+
+#: Two stretches of speech in a thirty-second video, eleven seconds apart: two moments.
+CLIP_SRT = "".join(
+    f"{n}\n00:00:{a:02d},000 --> 00:00:{a + 2:02d},500\nLine {n}.\n\n"
+    for n, a in enumerate([1, 4, 7, 19, 22, 25], start=1)
+).encode()
+
+
+@pytest.mark.anyio
+async def test_a_clip_is_cut_to_its_moments_and_the_creator_chooses_them(
+    api, user_id, maker, tmp_path, monkeypatch
+):
+    """Clip plans like Subtitle — every line near a moment a scene, at the time it was said —
+    and its moments are the project's edit: edited on the same timeline, rendered through the
+    same path. Ticking moments rebuilds the edit; a clip with no edit is never rendered, as
+    that would be the whole long video."""
+    from lumina.intelligence import moments
+
+    async def no_model(*_, **__):
+        return None
+
+    #: The measured ranking, never a real model, whatever keys the environment has.
+    monkeypatch.setattr(moments, "ranked_by_model", no_model)
+    from lumina.execution.compose import ffmpeg
+
+    video = tmp_path / "long.mp4"
+    await ffmpeg.run(
+        *("-f", "lavfi", "-i", "testsrc=size=640x360:rate=10:duration=30"),
+        *("-f", "lavfi", "-i", "sine=frequency=440:duration=30"),
+        *("-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", "-shortest", str(video)),
+    )
+    up = await api.post(
+        "/uploads",
+        headers=auth(user_id),
+        files={"file": ("long.mp4", video.read_bytes(), "video/mp4")},
+    )
+    track = await api.post(
+        "/uploads", headers=auth(user_id), files={"file": ("long.srt", CLIP_SRT, "")}
+    )
+    made = await api.post(
+        "/projects",
+        headers=auth(user_id),
+        json={
+            "brief": "a",
+            "recipe": "clip_long_video",
+            "source_asset_id": up.json()["asset_id"],
+            "transcript_asset_id": track.json()["asset_id"],
+        },
+    )
+    assert made.status_code == 201, made.text
+    plan, project_id = made.json(), made.json()["project_id"]
+
+    #: Every line is a scene at its own time — not one scene per moment, first line only.
+    assert [s["source_start_ms"] for s in plan["scenes"]] == [1000, 4000, 7000, 19000, 22000, 25000]
+    moments_found = plan["moments"]
+    assert len(moments_found) == 2 and all(m["chosen"] and m["reason"] for m in moments_found)
+    first, second = sorted(moments_found, key=lambda m: m["start_ms"])
+    assert (first["start_ms"], first["end_ms"]) == (1000, 9500)
+    assert (second["start_ms"], second["end_ms"]) == (19000, 27500)
+
+    async def edit() -> list[tuple[int, int]]:
+        got = await api.get(f"/projects/{project_id}/sequence", headers=auth(user_id))
+        assert got.status_code == 200, got.text
+        return [(c["in_ms"], c["out_ms"]) for c in got.json()["clips"]]
+
+    #: The edit is the moments, on the same timeline Subtitle is trimmed on.
+    assert await edit() == [(1000, 9500), (19000, 27500)]
+    assert plan["duration_ms"] == 17000, "the clip's length, not the whole video's"
+
+    #: Ticking one out cuts the clip to the other.
+    chose = await api.put(
+        f"/projects/{project_id}/moments",
+        headers=auth(user_id),
+        json={"chosen": [second["start_ms"]]},
+    )
+    assert chose.status_code == 200, chose.text
+    assert await edit() == [(19000, 27500)]
+    assert [m["chosen"] for m in sorted(chose.json()["moments"], key=lambda m: m["start_ms"])] == [
+        False,
+        True,
+    ]
+    assert chose.json()["duration_ms"] == 8500
+
+    #: Every line of the moment captioned when it is said in the clip, placed through the edit
+    #: as the export places them: lines 4-6, at 0, 3 and 6 seconds into it.
+    srt = await api.get(f"/projects/{project_id}/subtitles?format=srt", headers=auth(user_id))
+    assert srt.status_code == 200, srt.text
+    assert srt.text == (
+        "1\n00:00:00,000 --> 00:00:02,500\nLine 4.\n\n"
+        "2\n00:00:03,000 --> 00:00:05,500\nLine 5.\n\n"
+        "3\n00:00:06,000 --> 00:00:08,500\nLine 6.\n"
+    )
+
+    none = await api.put(
+        f"/projects/{project_id}/moments", headers=auth(user_id), json={"chosen": []}
+    )
+    assert none.status_code == 422
+    stray = await api.put(
+        f"/projects/{project_id}/moments", headers=auth(user_id), json={"chosen": [12345]}
+    )
+    assert stray.status_code == 400
+
+    #: No edit stored reads as the whole upload — for a clip, never rendered.
+    from lumina.db.models import Project
+
+    async with maker() as s:
+        row = await s.get(Project, uuid.UUID(project_id))
+        assert row is not None
+        row.sequence = {}
+        await s.commit()
+    refused = await api.post(
+        f"/renders/project/{project_id}", headers=auth(user_id), json={"aspects": ["9:16"]}
+    )
+    assert refused.status_code == 409
+    assert "moments" in refused.json()["detail"]

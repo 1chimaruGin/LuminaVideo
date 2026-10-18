@@ -59,7 +59,9 @@ def main() -> int:
     # Several packs can share a face, and two languages sharing one should not fetch it twice.
     seen: set[str] = set()
     for code, face in sorted(wanted.items()):
-        for name, url in face.files():
+        #: The licence beside the face, where it asks for its notice to travel with it.
+        notices = [(f"{face.stem}-LICENSE.txt", face.licence)] if face.licence else []
+        for name, url in [*face.files(), *notices]:
             if name in seen:
                 continue
             seen.add(name)

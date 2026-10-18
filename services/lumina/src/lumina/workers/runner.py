@@ -19,7 +19,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumina.db.base import sessionmaker_for
-from lumina.db.models import LedgerEntry, Scene
+from lumina.db.models import LedgerEntry, Render, Scene
 from lumina.domain.jobs import Pool, Stage
 from lumina.domain.money import Cents
 from lumina.domain.plan import SceneState
@@ -127,6 +127,7 @@ class Worker:
         await Queue(session).fail(job.id, error)
         await self._release(session, job)
         await self._mark_scene(session, job, error)
+        await self._mark_render(session, job)
 
     async def _settle(self, session: AsyncSession, job: Any) -> None:
         """Book what a finished job still holds, at the amount held.
@@ -194,6 +195,19 @@ class Worker:
         if SceneState(scene.state) in _CAN_FAIL:
             scene.state = SceneState.FAILED.value
         scene.error = error[:500]
+
+    async def _mark_render(self, session: AsyncSession, job: Any) -> None:
+        """Fail the render a `captions` or `compose` job was making.
+
+        Nothing did, so a render whose job died stayed `queued` for ever — and the delivery
+        screen, which polls until every render is finished, said "rendering" for ever with it.
+        """
+        render_id = job.payload.get("render_id")
+        if not render_id:
+            return
+        render = await session.get(Render, uuid.UUID(str(render_id)))
+        if render is not None and render.status != "ready":
+            render.status = "failed"
 
 
 async def serve(worker: Worker) -> None:

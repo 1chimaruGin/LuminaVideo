@@ -7,8 +7,7 @@
 import { useRef } from 'react'
 
 import { assetUrl } from '../../api/client'
-import { useLanguages } from '../../api/queries'
-import { CAPTION_STYLES } from '../data'
+import { useLanguages, useTextStyles } from '../../api/queries'
 import type { Studio } from '../live'
 import { Head, View } from '../Shell'
 import { IconCheck, IconMic, IconPlay, IconRefresh } from '../icons'
@@ -34,6 +33,8 @@ const SWATCHES = ['#f2f5ff', '#5b8cff', '#9a7bff', '#ffc36b']
 
 export function Identity({ s }: { s: Studio }) {
   const languages = useLanguages()
+  //: The presets from the renderer, the same list the editor offers captions and text.
+  const styles = useTextStyles()
   const logo = useRef<HTMLInputElement>(null)
   return (
     <View mid>
@@ -195,7 +196,7 @@ export function Identity({ s }: { s: Studio }) {
         <section>
           <div className="label">Caption style</div>
           <div className="tiles">
-            {CAPTION_STYLES.map((c) => (
+            {(styles.data ?? []).map((c) => (
               <button
                 key={c.id}
                 className="tile"

@@ -2065,6 +2065,55 @@ h1.big {
 .clip:first-child {
   border-top: 0;
 }
+/* A moment that can be ticked into the clip: the whole row is the control. */
+.clip-pick {
+  cursor: pointer;
+}
+.clip-pick:not([data-chosen]) b {
+  color: var(--ink-3);
+}
+.clip-pick input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.clip-acts {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+/* The moment the player is on. */
+.clip-pick[data-playing] {
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+}
+
+/*
+ * The moments' player: above the list and staying in view while it scrolls, so a moment can
+ * be watched and ticked without losing either.
+ */
+.clips-player {
+  position: sticky;
+  top: 8px;
+  z-index: 3;
+  overflow: hidden;
+  margin-bottom: 14px;
+}
+.clips-player video {
+  display: block;
+  width: 100%;
+  max-height: 42vh;
+  background: #000;
+  object-fit: contain;
+}
+.clips-player-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  font: 400 13px/1.4 var(--ui);
+}
 .clip .score {
   display: grid;
   place-items: center;
@@ -3795,6 +3844,8 @@ button.pipe-go:focus-visible {
   max-width: 90%;
   width: max-content;
   transform: translate(-50%, -50%);
+  /* As the renderer: a one-weight face is never given a smeared synthetic bold. */
+  font-synthesis-weight: none;
   text-align: center;
   text-wrap: balance;
   white-space: pre-wrap;
@@ -3815,6 +3866,45 @@ button.pipe-go:focus-visible {
 
 .ed-layer-box[data-dragging='true'] {
   cursor: grabbing;
+}
+
+/*
+ * A second outline: a copy of the words behind them, outlined wider in its own colour —
+ * `captions._RING_RULE`, which draws the export. Hidden until `ringStyle` sets `--ring-d`.
+ * The Format button's "Aa" draws it the same way.
+ */
+.ed-layer-box > span {
+  display: inline-block;
+  position: relative;
+}
+
+.ed-layer-box > span,
+.look-now em[data-t] {
+  isolation: isolate;
+}
+
+.look-now em[data-t] {
+  position: relative;
+}
+
+/* The "Aa" is centred in a fixed 22px box; its copy is centred the same way. */
+.look-now em[data-t]::before {
+  line-height: 22px;
+  text-align: center;
+}
+
+.ed-layer-box > span::before,
+.look-now em[data-t]::before {
+  content: attr(data-t);
+  display: var(--ring-d, none);
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  color: var(--ring-c);
+  text-shadow: none;
+  -webkit-text-stroke: var(--ring-w) var(--ring-c);
+  paint-order: stroke fill;
 }
 
 .ed-layers {
@@ -6230,9 +6320,34 @@ button.pipe-go:focus-visible {
 
 .out-waiting b,
 .out-waiting small,
-.out-waiting svg {
+.out-waiting svg,
+.out-waiting .out-bar {
   position: relative;
   z-index: 1;
+}
+
+/* How far the export is: a thin track under the title, filled as the workers report. */
+.out-waiting .out-bar {
+  width: min(220px, 70%);
+  height: 4px;
+  margin: 4px 0 2px;
+  border-radius: 2px;
+  background: var(--line-2);
+  overflow: hidden;
+}
+
+.out-waiting .out-bar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  transition: width 0.6s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .out-waiting .out-bar i {
+    transition: none;
+  }
 }
 
 .out-waiting b {

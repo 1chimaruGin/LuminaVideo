@@ -32,6 +32,7 @@ import type {
   DubMusic,
   LanguageOut,
   SequenceOut,
+  StyleDefaults,
   TextLayerIn,
   TextStyleOut,
   TypefaceOut,
@@ -47,7 +48,6 @@ import {
 } from '../../api/queries'
 import { cssFamily, languageOf, registerFonts } from '../fonts'
 import {
-  CAPTION_STYLES,
   clampSize,
   RECIPES,
   SHAPES,
@@ -331,6 +331,9 @@ export function Captions({ s }: { s: Studio }) {
       ...(s.captionShadowBlur != null ? { shadow_blur: s.captionShadowBlur } : {}),
       ...(s.captionStroke ? { stroke: s.captionStroke } : {}),
       ...(s.captionStrokeWidth ? { stroke_width: s.captionStrokeWidth } : {}),
+      ...(s.captionRing ? { ring: s.captionRing } : {}),
+      ...(s.captionRingWidth ? { ring_width: s.captionRingWidth } : {}),
+      ...(s.captionHighlight ? { highlight: s.captionHighlight } : {}),
     },
     layoutVersion,
   ).data
@@ -844,6 +847,13 @@ export function Captions({ s }: { s: Studio }) {
   const leadingOf = (l: TextLayerIn) => {
     const code = languageOf(l.text ?? '', fontData.data?.languages ?? [], s.planLanguage)
     return langs.data?.find((x) => x.code === code)?.line_height
+  }
+  //: How far the words move to sit in the middle of their plate — `fonts.ink_shift` for this
+  //: language and face, as the renderer applies it.
+  const shiftOf = (l: TextLayerIn) => {
+    const langs = fontData.data?.languages ?? []
+    const code = languageOf(l.text ?? '', langs, s.planLanguage)
+    return langs.find((x) => x.code === code)?.ink_shifts[l.typeface ?? 'sans'] ?? 0
   }
   const [layers, setLayers] = useState<TextLayerIn[]>(s.textLayers)
   const layersKey = JSON.stringify(s.textLayers)
@@ -1675,8 +1685,10 @@ export function Captions({ s }: { s: Studio }) {
                             spot={spotOf(l)}
                             short={short}
                             css={textStyles.data?.find((x) => x.id === l.style)?.css ?? ''}
+                            defaults={textStyles.data?.find((x) => x.id === l.style)?.defaults}
                             family={familyOf(l)}
                             leading={leadingOf(l)}
+                            shift={shiftOf(l)}
                             chosen={chosenLayer === l.id}
                             onPick={() => setChosenLayer(l.id)}
                             onMove={(spot) => moveLayer(l.id, spot)}
@@ -2072,10 +2084,13 @@ export function Captions({ s }: { s: Studio }) {
                         value: s.captionKaraoke ? 'karaoke' : 'still',
                         onChange: (id) => s.setCaptionKaraoke(id === 'karaoke'),
                       }}
-                      looks={CAPTION_STYLES.map((c) => ({
+                      //: The renderer's own list and CSS — the one text layers use — so every
+                      //: preset is offered to both, drawn as it burns in.
+                      looks={(textStyles.data ?? []).map((c) => ({
                         id: c.id,
                         name: c.name,
-                        style: { ...styleOf(c.id, true), fontSize: '13px', lineHeight: 1 },
+                        style: { ...cssObject(c.css), fontSize: '13px', lineHeight: 1 },
+                        defaults: c.defaults,
                       }))}
                       sizes={[SIZE_MIN, SIZE_MAX]}
                       value={{
@@ -2091,6 +2106,9 @@ export function Captions({ s }: { s: Studio }) {
                         shadowBlur: s.captionShadowBlur,
                         stroke: s.captionStroke,
                         strokeWidth: s.captionStrokeWidth,
+                        ring: s.captionRing,
+                        ringWidth: s.captionRingWidth,
+                        highlight: s.captionHighlight,
                       }}
                       onChange={s.setCaptionFormat}
                     />
@@ -3798,7 +3816,13 @@ function EffectDemo({ id }: { id: string }) {
 }
 
 /** A look for text on the video: its id, its name, and the CSS that draws it. */
-type Look = { id: string; name: string; style: Record<string, string | number> }
+type Look = {
+  id: string
+  name: string
+  style: Record<string, string | number>
+  /** The preset's own fill, outline, plate and shadow — what the Format rows show. */
+  defaults?: StyleDefaults
+}
 
 /** A multiplier as a size number: 1× is 12, 1.5× is 18. One decimal where it falls between. */
 function sizeStep(size: number): number {
@@ -3827,18 +3851,63 @@ const STYLE_DEFAULTS = {
   backgroundOpacity: null,
   shadow: null,
   shadowBlur: null,
+  ring: null,
+  ringWidth: null,
+  highlight: null,
 } as const
 
-/** `captions._plate_css`, as a React style. */
-function plateStyle(hex: string | null, opacity: number | null): Record<string, string> {
+/** `captions.RING_WIDTH`: a second outline's reach past the first when only its colour is set. */
+const RING_WIDTH = 0.08
+
+/**
+ * `captions._ring_css`, as a React style: the custom properties the second outline's rule
+ * reads. Its reach is counted from outside the first outline — the creator's, else the
+ * preset's own — so the band the creator sets is the band they see.
+ */
+function ringStyle(
+  ring: string | null,
+  width: number | null,
+  stroke: string | null,
+  strokeWidth: number | null,
+  own: StyleDefaults = {},
+): Record<string, string> {
+  if (!ring || !/^#[0-9a-fA-F]{6}$/.test(ring)) return {}
+  const first =
+    stroke === NONE
+      ? 0
+      : strokeWidth
+        ? Math.min(0.4, Math.max(0.02, strokeWidth))
+        : (own.stroke_width ?? (stroke ? STROKE_WIDTH : 0))
+  const w = width ? Math.min(0.3, Math.max(0.02, width)) : RING_WIDTH
+  return { '--ring-d': 'block', '--ring-c': ring, '--ring-w': `${(first + 2 * w).toFixed(3)}em` }
+}
+
+/**
+ * `captions._plate_css`, as a React style. `base` is the preset's own style and `own` its
+ * defaults: where the preset has a plate, only its colour changes and its shape stays — Red
+ * tag's brush is redrawn in the colour, the same way the server redraws it.
+ */
+function plateStyle(
+  hex: string | null,
+  opacity: number | null,
+  base: Record<string, string | number> = {},
+  own: StyleDefaults = {},
+): Record<string, string> {
   if (hex === NONE) return { background: 'none', border: '0' }
   if (!hex || !/^#[0-9a-fA-F]{6}$/.test(hex)) return {}
-  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16))
-  return {
-    background: `rgba(${r},${g},${b},${(opacity ?? PLATE_OPACITY).toFixed(2)})`,
-    padding: '.22em .45em',
-    borderRadius: '.18em',
+  const a = (opacity ?? own.background_opacity ?? PLATE_OPACITY).toFixed(2)
+  const drawn = /url\([^)]*\)/.exec(String(base.background ?? ''))?.[0]
+  if (drawn) {
+    //: `captions._brush` writes its colour as this exact `fill`/`fill-opacity` pair.
+    const fill = `fill%3D%22%23${hex.slice(1).toLowerCase()}%22%20fill-opacity%3D%22${a}%22`
+    return {
+      backgroundImage: drawn.replace(/fill%3D%22%23[0-9a-f]{6}%22%20fill-opacity%3D%22[\d.]+%22/, fill),
+    }
   }
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16))
+  const rgba = `rgba(${r},${g},${b},${a})`
+  if (own.background) return { backgroundColor: rgba }
+  return { background: rgba, padding: '.22em .45em', borderRadius: '.18em' }
 }
 
 /** `captions._stroke_css`, as a React style. `scale` shrinks it for the small "Aa" swatch. */
@@ -3854,9 +3923,30 @@ function strokeStyle(hex: string | null, width: number | null, scale = 1): Recor
 }
 
 /** `captions._shadow_css`, as a React style. */
-function shadowStyle(hex: string | null, blur: number | null): Record<string, string> {
+function shadowStyle(
+  hex: string | null,
+  blur: number | null,
+  base: Record<string, string | number> = {},
+): Record<string, string> {
   if (hex === NONE) return { textShadow: 'none' }
   if (!hex) return {}
+  /*
+   * `captions._shadow_css`: where the preset has its own shadow or glow, it is recoloured and
+   * reblurred in place — offsets, strength and any shadow after it stay — so a glow stays a
+   * glow. Only a preset with none gets a drop shadow.
+   */
+  const own = String(base.textShadow ?? '')
+  const m =
+    /^\s*(-?[\d.]+(?:em|px)?)\s+(-?[\d.]+(?:em|px)?)\s+([\d.]+)(?:em|px)?\s+(#[0-9a-fA-F]{3,6}\b|rgba?\([^)]*\))/.exec(
+      own,
+    )
+  if (m && /^#[0-9a-fA-F]{6}$/.test(hex)) {
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16))
+    const alpha = m[4]!.startsWith('#') ? 1 : Number(m[4]!.match(/[\d.]+/g)?.[3] ?? 1)
+    const width = (blur ?? Number(m[3])).toFixed(2)
+    const rest = own.slice(m[0].length)
+    return { textShadow: `${m[1]} ${m[2]} ${width}em rgba(${r},${g},${b},${alpha.toFixed(2)})${rest}` }
+  }
   return { textShadow: `0 .06em ${(blur ?? SHADOW_BLUR).toFixed(2)}em ${hex}` }
 }
 
@@ -3923,6 +4013,11 @@ type Format = {
   shadowBlur: number | null
   stroke: string | null
   strokeWidth: number | null
+  /** A second outline outside the first, and how far past it; null for none. */
+  ring: string | null
+  ringWidth: number | null
+  /** The spoken word's colour in karaoke — captions only; null keeps the style's. */
+  highlight?: string | null
 }
 
 /**
@@ -3971,18 +4066,31 @@ function FormatPicker({
       value.background ||
       value.backgroundOpacity != null ||
       value.shadow ||
-      value.shadowBlur != null,
+      value.shadowBlur != null ||
+      value.ring ||
+      value.ringWidth ||
+      value.highlight,
   )
-  //: The style's own fill, so the swatch opens on the colour the words actually are.
-  const fill = value.color ?? (typeof sample.color === 'string' ? sample.color : '#ffffff')
+  /*
+   * What each row shows: the creator's own setting, else the preset's — so switching preset
+   * moves every row, not only Fill and Stroke. The rows used to fall back to a fixed white
+   * outline, black plate and black shadow whatever the preset drew, and starting a plate's
+   * opacity or a glow's blur from those turned the preset's own colour black.
+   */
+  const base: StyleDefaults = preset?.defaults ?? {}
+  const fill = value.color ?? base.color ?? '#ffffff'
+  const stroke = value.stroke ?? base.stroke ?? NONE
+  const background = value.background ?? base.background ?? NONE
+  const shadow = value.shadow ?? base.shadow ?? NONE
   const look: Record<string, string | number> = {
     ...sample,
     ...(value.color ? { color: value.color } : {}),
     ...(value.bold ? { fontWeight: '900' } : {}),
     ...(value.italic ? { fontStyle: 'italic' } : {}),
     ...strokeStyle(value.stroke, value.strokeWidth, 0.6),
-    ...plateStyle(value.background, value.backgroundOpacity),
-    ...shadowStyle(value.shadow, value.shadowBlur),
+    ...plateStyle(value.background, value.backgroundOpacity, sample, base),
+    ...shadowStyle(value.shadow, value.shadowBlur, sample),
+    ...ringStyle(value.ring, value.ringWidth, value.stroke, value.strokeWidth, base),
   }
 
   return (
@@ -3996,7 +4104,10 @@ function FormatPicker({
         title={label}
         onClick={() => setOpen((o) => !o)}
       >
-        <em style={look}>Aa</em>
+        {/* `data-t`: the copy a second outline is drawn from, as on the video. */}
+        <em style={look} data-t="Aa">
+          Aa
+        </em>
         <span>{preset?.name ?? 'Format'}</span>
         {own || value.bold || value.italic ? <i className="fmt-dot" aria-hidden /> : null}
       </button>
@@ -4111,8 +4222,8 @@ function FormatPicker({
             <b>Style</b>
             <button
               type="button"
-              title="The style's own fill, outline, background and shadow"
-              aria-label="Reset to the style's own fill, outline, background and shadow"
+              title="The style's own fill, outlines, background, shadow and spoken word"
+              aria-label="Reset to the style's own fill, outlines, background, shadow and spoken word"
               disabled={!own}
               onClick={() => onChange(STYLE_DEFAULTS)}
             >
@@ -4129,21 +4240,61 @@ function FormatPicker({
               label="Outline colour"
               align="left"
               none
-              value={value.stroke ?? '#ffffff'}
+              value={stroke}
               onChange={(stroke) => onChange({ stroke })}
             />
             <DraftRange
               label="Outline thickness"
               min={0.02}
-              max={0.2}
+              max={0.4}
               step={0.005}
-              value={value.strokeWidth ?? STROKE_WIDTH}
+              //: Starts where the preset's own outline is — Violet halo's is .3 — so the first
+              //: touch adjusts it rather than snapping it down to the usual .055.
+              value={value.strokeWidth ?? base.stroke_width ?? STROKE_WIDTH}
               shown={(w) => w.toFixed(3)}
+              //: A thickness alone does nothing where there is no outline: start one in white.
               onCommit={(strokeWidth) =>
-                onChange({ strokeWidth, ...(value.stroke === NONE ? { stroke: '#ffffff' } : {}) })
+                onChange({ strokeWidth, ...(stroke === NONE ? { stroke: '#ffffff' } : {}) })
               }
             />
           </div>
+          {/*
+           * A second outline outside the first — the fansub look of a thin colour inside a
+           * thick white. "None" removes it; its thickness alone starts one in white.
+           */}
+          <div className="fmt-row">
+            <span>Outline 2</span>
+            <ColorPick
+              label="Second outline colour"
+              align="left"
+              none
+              value={value.ring ?? NONE}
+              onChange={(ring) => onChange({ ring: ring === NONE ? null : ring })}
+            />
+            <DraftRange
+              label="Second outline thickness"
+              min={0.02}
+              max={0.3}
+              step={0.005}
+              value={value.ringWidth ?? RING_WIDTH}
+              shown={(w) => w.toFixed(3)}
+              onCommit={(ringWidth) =>
+                onChange({ ringWidth, ...(value.ring ? {} : { ring: '#ffffff' }) })
+              }
+            />
+          </div>
+          {/* The word being said, in karaoke — captions only, and only while words light up. */}
+          {effect?.value === 'karaoke' ? (
+            <div className="fmt-row">
+              <span>Spoken word</span>
+              <ColorPick
+                label="Spoken word colour"
+                align="left"
+                value={value.highlight ?? base.highlight ?? fill}
+                onChange={(highlight) => onChange({ highlight })}
+              />
+            </div>
+          ) : null}
           {/* A plate behind the words, see-through by the slider. */}
           <div className="fmt-row">
             <span>Background</span>
@@ -4151,7 +4302,7 @@ function FormatPicker({
               label="Background colour"
               align="left"
               none
-              value={value.background ?? '#000000'}
+              value={background}
               onChange={(background) => onChange({ background })}
             />
             <DraftRange
@@ -4159,15 +4310,13 @@ function FormatPicker({
               min={0}
               max={1}
               step={0.05}
-              value={value.backgroundOpacity ?? PLATE_OPACITY}
+              value={value.backgroundOpacity ?? base.background_opacity ?? PLATE_OPACITY}
               shown={(a) => `${Math.round(a * 100)}%`}
               onCommit={(backgroundOpacity) =>
                 onChange({
                   backgroundOpacity,
-                  // Opacity alone has nothing to show; it starts the plate in black.
-                  ...(value.background && value.background !== NONE
-                    ? {}
-                    : { background: '#000000' }),
+                  // Opacity needs a colour to apply to: the preset's plate, else black.
+                  background: background === NONE ? '#000000' : background,
                 })
               }
             />
@@ -4178,7 +4327,7 @@ function FormatPicker({
               label="Shadow colour"
               align="left"
               none
-              value={value.shadow ?? '#000000'}
+              value={shadow}
               onChange={(shadow) => onChange({ shadow })}
             />
             <DraftRange
@@ -4186,12 +4335,13 @@ function FormatPicker({
               min={0}
               max={1}
               step={0.05}
-              value={value.shadowBlur ?? SHADOW_BLUR}
+              value={value.shadowBlur ?? base.shadow_blur ?? SHADOW_BLUR}
               shown={(b) => b.toFixed(2)}
               onCommit={(shadowBlur) =>
                 onChange({
                   shadowBlur,
-                  ...(value.shadow && value.shadow !== NONE ? {} : { shadow: '#000000' }),
+                  // Blur needs a colour: the preset's glow or shadow, else black.
+                  shadow: shadow === NONE ? '#000000' : shadow,
                 })
               }
             />
@@ -4577,22 +4727,30 @@ function CaptionPage({
             <>
               <div className="cap">
                 {/*
-                  * Fragments, not wrappers: the space between two units has to be a plain text
-                  * node between their boxes, as the renderer writes it. Inside a
-                  * `display: contents` wrapper, against the box that follows, Chromium laid it
-                  * out at no width — so every space in a caption was there and invisible.
-                  */}
-                {units.map((u, j) => (
-                  <Fragment key={j}>
-                    {line?.breaks[j]
-                      ? Array.from({ length: line.breaks[j]! }, (_, n) => <br key={n} />)
-                      : j
-                        ? //: As the renderer joins them: the script's own joiner, or the
-                          //: space the writer put between two phrases of a running script.
-                          layout.joiner || (line?.spaces?.includes(j) ? ' ' : '')
-                        : ''}
-                    <span className={j === lit ? 'w on' : 'w'}>{u}</span>
-                  </Fragment>
+                 * The line twice, as `captions.caption_html` writes it: a copy behind that draws
+                 * the second outline when there is one, and the words.
+                 */}
+                {['ln ring', 'ln'].map((cls) => (
+                  <div key={cls} className={cls} aria-hidden={cls !== 'ln' || undefined}>
+                    {/*
+                     * Fragments, not wrappers: the space between two units has to be a plain
+                     * text node between their boxes, as the renderer writes it. Inside a
+                     * `display: contents` wrapper, against the box that follows, Chromium laid
+                     * it out at no width — so every space in a caption was there and invisible.
+                     */}
+                    {units.map((u, j) => (
+                      <Fragment key={j}>
+                        {line?.breaks[j]
+                          ? Array.from({ length: line.breaks[j]! }, (_, n) => <br key={n} />)
+                          : j
+                            ? //: As the renderer joins them: the script's own joiner, or the
+                              //: space the writer put between two phrases of a running script.
+                              layout.joiner || (line?.spaces?.includes(j) ? ' ' : '')
+                            : ''}
+                        <span className={j === lit ? 'w on' : 'w'}>{u}</span>
+                      </Fragment>
+                    ))}
+                  </div>
                 ))}
               </div>
               {line?.also
@@ -4646,6 +4804,8 @@ function LayerBox({
   css,
   family,
   leading,
+  shift,
+  defaults,
   chosen,
   onPick,
   onMove,
@@ -4658,6 +4818,10 @@ function LayerBox({
   css: string
   family: string | undefined
   leading: number | undefined
+  /** Em the words move down to sit in the middle of the plate — the pack's `ink_shift`. */
+  shift: number
+  /** The preset's own plate, so a new background colour keeps its shape. */
+  defaults: StyleDefaults | undefined
   chosen: boolean
   onPick: () => void
   onMove: (spot: { x: number; y: number }) => void
@@ -4731,14 +4895,31 @@ function LayerBox({
         ...(layer.bold ? { fontWeight: '900' } : {}),
         ...(layer.italic ? { fontStyle: 'italic' } : {}),
         //: `captions._plate_css` and `_shadow_css`, so they preview as they render.
-        ...plateStyle(layer.background ?? null, layer.background_opacity ?? null),
-        ...shadowStyle(layer.shadow ?? null, layer.shadow_blur ?? null),
+        ...plateStyle(
+          layer.background ?? null,
+          layer.background_opacity ?? null,
+          cssObject(css),
+          defaults,
+        ),
+        ...shadowStyle(layer.shadow ?? null, layer.shadow_blur ?? null, cssObject(css)),
+        ...ringStyle(
+          layer.ring ?? null,
+          layer.ring_width ?? null,
+          layer.stroke ?? null,
+          layer.stroke_width ?? null,
+          defaults,
+        ),
         //: `captions._stroke_css`, so the outline previews as it renders.
         ...strokeStyle(layer.stroke ?? null, layer.stroke_width ?? null),
       }}
       onPointerDown={start}
     >
-      {layer.text}
+      {/* On the words, not the box: the plate stays put and the ink moves inside it, as in
+          `captions._layer_html`. */}
+      {/* `data-t`: the copy a second outline is drawn from — `captions._layer_html`. */}
+      <span style={{ top: `${shift}em` }} data-t={layer.text}>
+        {layer.text}
+      </span>
     </div>
   )
 }
@@ -4892,6 +5073,7 @@ function TextLayers({
                 id: x.id,
                 name: x.name,
                 style: { ...cssObject(x.css), fontSize: '13px', lineHeight: 1 },
+                defaults: x.defaults,
               }))}
               sizes={[SIZE_MIN, SIZE_MAX]}
               value={{
@@ -4907,6 +5089,8 @@ function TextLayers({
                 shadowBlur: l.shadow_blur ?? null,
                 stroke: l.stroke ?? null,
                 strokeWidth: l.stroke_width ?? null,
+                ring: l.ring ?? null,
+                ringWidth: l.ring_width ?? null,
               }}
               onChange={(p) =>
                 onPatch(l.id, {
@@ -4926,6 +5110,8 @@ function TextLayers({
                   ...(p.color !== undefined ? { color: p.color } : {}),
                   ...(p.stroke !== undefined ? { stroke: p.stroke } : {}),
                   ...(p.strokeWidth !== undefined ? { stroke_width: p.strokeWidth } : {}),
+                  ...(p.ring !== undefined ? { ring: p.ring } : {}),
+                  ...(p.ringWidth !== undefined ? { ring_width: p.ringWidth } : {}),
                 })
               }
             />
@@ -5177,50 +5363,6 @@ function clock(ms: number, tenths = false): string {
   return tenths
     ? `${m}:${s.toFixed(1).padStart(4, '0')}`
     : `${m}:${String(Math.floor(s)).padStart(2, '0')}`
-}
-
-/**
- * A caption style as inline CSS, with the font *size* taken out.
- *
- * The styles are authored as `font: 700 15px/1 var(--display)` — a shorthand carrying a fixed
- * 15px, which was right for the chip these were first drawn in and wrong everywhere since. As
- * an inline style it beat the stylesheet, so the preview caption stayed 15px whatever frame it
- * sat in, and the one thing this screen exists to show — how big the caption will actually be
- * in the export — was the one thing it could not show.
- *
- * Weight, family and line-height are the style. Size belongs to the frame.
- */
-function styleOf(id: string, keepSize = false): Record<string, string> {
-  const css = CAPTION_STYLES.find((c) => c.id === id)?.css ?? ''
-  const out: Record<string, string> = {}
-
-  for (const rule of css.split(';')) {
-    const [rawKey, ...rest] = rule.split(':')
-    const key = rawKey?.trim()
-    const value = rest.join(':').trim()
-    if (!key || !value) continue
-
-    if (key === 'font' && !keepSize) {
-      // `<weight> <size>/<line-height> <family>` — every style here is written this way.
-      //
-      // Size *and* line-height are both dropped. They were authored for a one-line chip, so
-      // the line-height is 1.0 — which on a caption that wraps draws the second line on top
-      // of the first. Both belong to the frame and the language, not to the style: the
-      // rasterizer takes its line-height from the language pack (1.4 for English, 1.75 for
-      // Burmese, whose marks stack above and below), and so does the preview.
-      const parts = /^(\d+)\s+[\d.]+px\/[\d.]+\s+(.+)$/.exec(value)
-      if (parts) {
-        out.fontWeight = parts[1]!
-        out.fontFamily = parts[2]!
-        continue
-      }
-    }
-    if (key === 'line-height' && !keepSize) continue
-    if ((key === 'font-size' || key === 'font') && !keepSize) continue
-
-    out[key.replace(/-([a-z])/g, (_, c: string) => c.toUpperCase())] = value
-  }
-  return out
 }
 
 const DUB_WHY =
@@ -5930,7 +6072,10 @@ function useDubTrack(
  * threshold of 75%, so a line the server would widen could show no mark at all.
  */
 function readableMs(text: string, cps: number): number {
-  return Math.max(700, Math.round((text.trim().length / cps) * 1000))
+  //: Letters as a reader sees them, as the server counts them (`lines.seen`): a combining
+  //: mark is part of the letter it sits on, not a letter of its own.
+  const letters = text.trim().replace(/\p{M}/gu, '').length
+  return Math.max(700, Math.round((letters / cps) * 1000))
 }
 
 /**

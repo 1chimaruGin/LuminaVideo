@@ -71,7 +71,7 @@ def test_no_style_draws_its_highlight_in_its_own_plate_colour(name: str) -> None
 
     if plate is None or ink is None:
         # No opaque plate (glow draws on the video itself) or no colour-based highlight.
-        # Those styles rely on the opacity dimming, which the next test covers.
+        # The next test checks those against their own words instead.
         pytest.skip(f"{name} has no plate/ink pair to compare")
 
     assert _distance(plate, ink) > 90, (
@@ -80,20 +80,26 @@ def test_no_style_draws_its_highlight_in_its_own_plate_colour(name: str) -> None
 
 
 @pytest.mark.parametrize("name", sorted(c.STYLES))
-def test_every_style_dims_the_words_that_are_not_being_spoken(name: str) -> None:
-    """Opacity, not hue, is what makes the highlight robust across palettes: contrast against
-    the plate is a property of the plate, and a new style could silently erase a hue-based
-    highlight the way `pop` did."""
+def test_every_style_s_spoken_word_stands_apart_from_the_rest(name: str) -> None:
+    """The words not being spoken keep the style's own colour — they used to be dimmed to 42%,
+    which washed every preset out — so the spoken word has to be found by its colour alone.
+    `pop`'s darker-brown highlight was invisible without the dimming."""
     css = c.caption_page(1080, 1920, style=name).css
-    assert ".cappage .w{" in css and "opacity:.42" in css, "the page must dim non-spoken words"
-    assert c.STYLES[name].highlight, f"{name} has no highlight at all"
+    assert "opacity:.42" not in css, "the words not being spoken must keep their colour"
+    words = _rgb(c.style_defaults(c.STYLES[name].base)["color"])
+    spoken = _rgb(c.highlight_colour(name))
+    assert words is not None and spoken is not None, f"{name} has no colour to compare"
+    assert _distance(words, spoken) > 90, (
+        f"{name}: the spoken word rgb{spoken} is too close to the others rgb{words} to be found"
+    )
 
 
 def test_a_still_caption_dims_nothing() -> None:
-    """With no word being spoken there is nothing to recede: dimming every word drew a whole
-    still caption at 42% opacity, grey where the preview was solid."""
+    """No word is ever dimmed — still or karaoke — so a caption is drawn in the colours that
+    were picked. Dimming drew a whole still caption at 42% opacity, grey where the preview was
+    solid, and every karaoke line washed out but the one word."""
     css = c.caption_page(1080, 1920, style="paper").css
-    assert ".cappage .still .w{opacity:1}" in css
+    assert "opacity:.42" not in css
     line = c.word_timings("one two", 0, 1_000, get_pack("en"))
     assert 'class="stack still"' in c.caption_html(line, -1, " ")
     assert 'class="stack"' in c.caption_html(line, 0, " ")
@@ -301,7 +307,10 @@ def test_the_spaces_a_line_was_written_with_are_kept_on_the_video(code: str, tex
     pack = get_pack(code)
     line = word_timings(text, 0, 2000, pack)
     joiner = " " if pack.typography.space_between_units else ""
-    drawn = re.sub(r"<[^>]+>", "", caption_html(line, -1, joiner))
+    #: The words, not the copy behind them that draws a second outline.
+    words = re.search(r'<div class="ln">(.*?)</div>', caption_html(line, -1, joiner))
+    assert words is not None
+    drawn = re.sub(r"<[^>]+>", "", words.group(1))
     assert drawn == text
     assert all(w == w.strip() for w, _ in line.words), "a space was left inside a unit"
 
@@ -354,23 +363,50 @@ def test_italic_slants_captions_and_text_layers() -> None:
 
 
 def test_a_background_replaces_the_plate_at_its_opacity() -> None:
-    """Background: a plate in the creator's colour, see-through by `opacity`."""
+    """Background: a plate in the creator's colour, see-through by `opacity`. A style with no
+    plate gets one."""
     css = c.caption_page(1080, 1920, style="gold", background="#102030").css
     assert f"background:rgba(16,32,48,{c.PLATE_OPACITY:.2f})" in css
-    faint = c.caption_page(1080, 1920, style="pop", background="#000000", background_opacity=0.3)
-    assert "background:rgba(0,0,0,0.30)" in faint.css
     junk = c.caption_page(1080, 1920, style="gold", background="red;}x{").css
     assert junk == c.caption_page(1080, 1920, style="gold").css
 
 
-def test_a_shadow_replaces_the_style_s_own() -> None:
-    css = c.caption_page(1080, 1920, style="glow", shadow="#000000", shadow_blur=0.5).css
+def test_a_background_recolours_the_style_s_own_plate_and_keeps_its_shape() -> None:
+    """Changing a preset's background colour must not turn it into a different preset: the
+    brush, the accent bar, the padding and corners are the preset's and stay."""
+    faint = c.caption_page(1080, 1920, style="pop", background="#000000", background_opacity=0.3)
+    assert "background-color:rgba(0,0,0,0.30)" in faint.css
+    assert "padding:.22em .45em" not in faint.css, "the plate's own shape was replaced"
+    #: Only the colour changed: the preset's own opacity stays — Lower third's is .9.
+    news = c.caption_page(1080, 1920, style="news", background="#102030").css
+    assert "background-color:rgba(16,32,48,0.90)" in news
+    #: A drawn plate is redrawn in the colour, not swapped for a box.
+    tag = c._layer_html(c.Layer(text="Hi", x=0.5, y=0.5, style="tag", background="#1060ff"), 1080)
+    assert "background-image:url(data:image/svg+xml," in tag
+    assert "%231060ff" in tag and "padding:.22em .45em" not in tag
+
+
+def test_a_shadow_on_a_style_without_one_is_a_drop_shadow() -> None:
+    css = c.caption_page(1080, 1920, style="outline", shadow="#000000", shadow_blur=0.5).css
     assert "text-shadow:0 .06em 0.50em #000000" in css
     layer = c._layer_html(
-        c.Layer(text="Hi", x=0.5, y=0.5, shadow="#ff0000", background="#ffffff"), 1080
+        c.Layer(text="Hi", x=0.5, y=0.5, style="paper", shadow="#ff0000", background="#ffffff"),
+        1080,
     )
     assert f"text-shadow:0 .06em {c.SHADOW_BLUR:.2f}em #ff0000" in layer
-    assert "background:rgba(255,255,255," in layer
+
+
+def test_a_shadow_recolours_the_style_s_own_glow_and_keeps_its_shape() -> None:
+    """A glow given a new colour is still a glow: its offsets and strength stay, and so does
+    any shadow after it. It used to become a drop shadow below the words."""
+    glow = c.caption_page(1080, 1920, style="glow", shadow="#ff2266").css
+    #: Soft glow's own: no offset, .5em, at .95.
+    assert "text-shadow:0 0 0.50em rgba(255,34,102,0.95)" in glow
+    blurred = c.caption_page(1080, 1920, style="glow", shadow="#ff2266", shadow_blur=0.2).css
+    assert "text-shadow:0 0 0.20em rgba(255,34,102,0.95)" in blurred
+    #: Gold title's depth shadow, after the glow, stays as it was.
+    title = c._layer_html(c.Layer(text="Hi", x=0.5, y=0.5, shadow="#ff0000"), 1080)
+    assert "text-shadow:0 0 0.32em rgba(255,0,0,0.55),0 .05em .18em rgba(0,0,0,.85)" in title
 
 
 def test_none_turns_the_style_s_own_outline_plate_and_shadow_off() -> None:
@@ -384,3 +420,50 @@ def test_none_turns_the_style_s_own_outline_plate_and_shadow_off() -> None:
     # A thickness cannot bring back an outline that was turned off.
     off = c.caption_page(1080, 1920, style="gold", stroke="none", stroke_width=0.1).css
     assert "-webkit-text-stroke-width" not in off
+
+
+def test_a_presets_own_look_is_read_from_its_css() -> None:
+    """The Format menu shows these until the creator sets their own. Fixed defaults there — a
+    black plate, a black shadow — turned a preset's own colour black the moment its opacity or
+    blur was touched."""
+    d = {key: c.style_defaults(css) for key, (_, css) in c.LAYER_STYLES.items()}
+
+    assert (d["pop"]["background"], d["pop"]["background_opacity"]) == ("#ffc36b", 1.0)
+    assert (d["line"]["background"], d["line"]["background_opacity"]) == ("#080a14", 0.82)
+    #: Red tag's plate is a drawn brush; its colour is the brush's fill.
+    assert d["tag"]["background"] == "#e0141e"
+    assert (d["halo"]["stroke"], d["halo"]["stroke_width"]) == ("#ffffff", 0.3)
+    assert (d["glow"]["shadow"], d["glow"]["shadow_blur"]) == ("#96c8ff", 0.5)
+    assert d["outline"]["background"] is None and d["outline"]["shadow"] is None
+    for key, found in d.items():
+        assert found["color"], f"{key}: no fill colour read"
+
+
+def test_a_second_outline_sits_outside_the_first() -> None:
+    """The copy behind the words is outlined by the first outline plus twice the second's
+    reach, so the band past the first is exactly what the creator set."""
+    #: Violet halo's own first outline is .3: .3 + 2 x .05.
+    halo = c.caption_page(1080, 1920, style="halo", ring="#e0148c", ring_width=0.05).css
+    assert "--ring-d:block;--ring-c:#e0148c;--ring-w:0.400em;" in halo
+    #: The creator's own first outline counts instead of the preset's.
+    own = c.caption_page(1080, 1920, style="halo", stroke_width=0.1, ring="#e0148c").css
+    assert f"--ring-w:{0.1 + 2 * c.RING_WIDTH:.3f}em" in own
+    #: No first outline at all: the second starts at the letters.
+    bare = c.caption_page(1080, 1920, style="pop", ring="#000000", ring_width=0.05).css
+    assert "--ring-w:0.100em" in bare
+    assert "--ring-d:block" not in c.caption_page(1080, 1920, style="halo").css
+    #: The copy it is drawn from is the line itself, behind the words.
+    line = c.Line(text="Hi there", start_ms=0, end_ms=1000, words=[("Hi", 0), ("there", 500)])
+    html = c.caption_html(line, 0, " ")
+    assert html.count('<span class="w on">Hi</span>') == 2
+    assert html.index('class="ln ring"') < html.index('class="ln"')
+    layer = c._layer_html(c.Layer(text='Say "hi"', x=0.5, y=0.5, ring="#ff0000"), 1080)
+    assert "--ring-d:block" in layer and 'data-t="Say &quot;hi&quot;"' in layer
+
+
+def test_the_spoken_word_takes_the_creator_s_colour() -> None:
+    css = c.caption_page(1080, 1920, style="pop", highlight="#00ff00").css
+    assert ".cappage .on{color:#c4161c;color:#00ff00}" in css
+    junk = c.caption_page(1080, 1920, style="pop", highlight="red}x{").css
+    assert junk == c.caption_page(1080, 1920, style="pop").css
+    assert c.highlight_colour("tag") == "#ffe14a"

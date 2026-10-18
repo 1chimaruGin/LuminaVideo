@@ -183,10 +183,10 @@ async def test_captions_refuse_a_script_with_no_face_rather_than_drawing_boxes(
         )
 
 
-async def test_compose_cuts_the_source_when_a_scene_points_into_it(ctx, session, tmp_path):
-    """Clip keeps the moments and drops the rest — that is its entire value, and it is the
-    lane this behaviour belongs to. Contrast with the test below: Subtitle starts from the
-    same kind of file and must do the opposite.
+async def test_compose_cuts_the_source_to_the_clips_moments(ctx, session, tmp_path):
+    """Clip keeps the moments and drops the rest — that is its entire value. Its moments are
+    the project's edit, so the render plays only them, joined. Contrast with the test below:
+    Subtitle starts from the same kind of file and, unedited, must keep all of it.
     """
     from lumina.db.models import Channel, Plan, Project, Scene, User
     from lumina.domain.assets import AssetKind
@@ -220,6 +220,13 @@ async def test_compose_cuts_the_source_when_a_scene_points_into_it(ctx, session,
         recipe="clip_long_video",
         language="en",
         source_asset_id=asset.id,
+        #: The two moments, as planning leaves them: the edit the render plays.
+        sequence={
+            "clips": [
+                {"id": "m0", "asset_id": str(asset.id), "in_ms": 500, "out_ms": 2000},
+                {"id": "m1", "asset_id": str(asset.id), "in_ms": 3000, "out_ms": 4200},
+            ]
+        },
     )
     session.add(project)
     await session.flush()

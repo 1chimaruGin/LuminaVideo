@@ -48,6 +48,7 @@ import {
   useSetBlurs,
   useSequence,
   useSetSequence,
+  useChooseMoments,
   useJoinClip,
   useEditLines,
   useShiftCues,
@@ -269,7 +270,7 @@ function progressOf(
 ): Record<string, StageState> {
   const withPicture = scenes.filter((x) => x.loaded).length
   const working = scenes.some((x) => x.busy)
-  const rendering = (renders ?? []).some((r) => r.status !== 'ready')
+  const rendering = (renders ?? []).some((r) => r.status !== 'ready' && r.status !== 'failed')
   const rendered = (renders ?? []).some((r) => r.status === 'ready')
 
   return {
@@ -282,6 +283,8 @@ function progressOf(
      */
     ingest: scenes.length ? 'done' : 'todo',
     transcribe: scenes.length ? 'done' : 'todo',
+    //: Clip's moments are found before its plan is made, so a plan means they were found.
+    analyze: scenes.length ? 'done' : 'todo',
     plan: scenes.length ? 'done' : 'todo',
     generate: working ? 'now' : withPicture && withPicture === scenes.length ? 'done' : 'todo',
     voice: scenes.some((x) => x.hasVoice) ? 'done' : working ? 'now' : 'todo',
@@ -310,16 +313,21 @@ function progressOf(
  */
 function formatsOf(
   rows: RenderOut[] | undefined,
-): Record<string, 'idle' | 'working' | 'ready' | 'stale'> {
+): Record<string, 'idle' | 'working' | 'ready' | 'stale' | 'failed'> {
   //: Every shape in `SHAPES`, idle until a render says otherwise.
-  const out: Record<string, 'idle' | 'working' | 'ready' | 'stale'> = Object.fromEntries(
-    SHAPES.map((x) => [x.id, 'idle' as const]),
-  )
+  const out: Record<string, 'idle' | 'working' | 'ready' | 'stale' | 'failed'> =
+    Object.fromEntries(SHAPES.map((x) => [x.id, 'idle' as const]))
   for (const row of rows ?? []) {
     // Newest first from the API, so an earlier row must not overwrite a later one.
     if ((out[row.aspect] ?? 'idle') === 'idle') {
       out[row.aspect] =
-        row.status === 'ready' ? (row.stale ? 'stale' : 'ready') : 'working'
+        row.status === 'ready'
+          ? row.stale
+            ? 'stale'
+            : 'ready'
+          : row.status === 'failed'
+            ? 'failed'
+            : 'working'
     }
   }
   return out
@@ -579,6 +587,10 @@ export function useLiveStudio() {
   const captionBackgroundOpacity = identityUnit('caption_background_opacity')
   const captionShadow = identityHex('caption_shadow')
   const captionShadowBlur = identityUnit('caption_shadow_blur')
+  /** A second outline outside the first, and the spoken word's colour; null for neither. */
+  const captionRing = identityHex('caption_ring')
+  const captionRingWidth = identityUnit('caption_ring_width')
+  const captionHighlight = identityHex('caption_highlight')
   const setCaptionColor = useCallback(
     (color: string | null) => editChannel.mutate({ identity: { caption_color: color } }),
     [editChannel],
@@ -613,6 +625,9 @@ export function useLiveStudio() {
       shadowBlur?: number | null
       stroke?: string | null
       strokeWidth?: number | null
+      ring?: string | null
+      ringWidth?: number | null
+      highlight?: string | null
     }) => {
       const identity: Record<string, unknown> = {}
       if (patch.style !== undefined) identity.caption_style = patch.style
@@ -632,7 +647,14 @@ export function useLiveStudio() {
         identity.caption_stroke_width =
           patch.strokeWidth === null
             ? null
-            : Math.min(0.2, Math.max(0.02, Number(patch.strokeWidth.toFixed(3))))
+            : Math.min(0.4, Math.max(0.02, Number(patch.strokeWidth.toFixed(3))))
+      if (patch.ring !== undefined) identity.caption_ring = patch.ring
+      if (patch.ringWidth !== undefined)
+        identity.caption_ring_width =
+          patch.ringWidth === null
+            ? null
+            : Math.min(0.3, Math.max(0.02, Number(patch.ringWidth.toFixed(3))))
+      if (patch.highlight !== undefined) identity.caption_highlight = patch.highlight
       editChannel.mutate({ identity })
     },
     [editChannel],
@@ -644,7 +666,7 @@ export function useLiveStudio() {
     (w: number | null) =>
       editChannel.mutate({
         identity: {
-          caption_stroke_width: w === null ? null : Math.min(0.2, Math.max(0.02, Number(w.toFixed(3)))),
+          caption_stroke_width: w === null ? null : Math.min(0.4, Math.max(0.02, Number(w.toFixed(3)))),
         },
       }),
     [editChannel],
@@ -724,9 +746,10 @@ export function useLiveStudio() {
 
   /*
    * The edit: trims, cuts and joined videos. Only the projects made from the creator's own
-   * footage have one — the others make their pictures.
+   * footage have one — the others make their pictures. A clip's starts as its chosen moments
+   * (`domain.plan.PLAYS_EDIT`).
    */
-  const editable = recipe === 'subtitle_only' || recipe === 'dub'
+  const editable = recipe === 'subtitle_only' || recipe === 'dub' || recipe === 'clip_long_video'
   const sequenceQuery = useSequence(projectId, editable)
   const setSequenceMut = useSetSequence(projectId)
   const setSequence = useCallback(
@@ -734,6 +757,14 @@ export function useLiveStudio() {
       if (projectId) setSequenceMut.mutate(clips)
     },
     [projectId, setSequenceMut],
+  )
+  //: Which moments a clip is made of — the server rebuilds its edit from them.
+  const chooseMomentsMut = useChooseMoments(projectId)
+  const chooseMoments = useCallback(
+    (starts: number[]) => {
+      if (projectId && starts.length) chooseMomentsMut.mutate(starts)
+    },
+    [projectId, chooseMomentsMut],
   )
   const uploadMut = useUpload()
   const joinMut = useJoinClip(projectId)
@@ -1008,6 +1039,9 @@ export function useLiveStudio() {
         caption_shadow_blur: captionShadowBlur,
         caption_stroke: captionStroke,
         caption_stroke_width: captionStrokeWidth,
+        caption_ring: captionRing,
+        caption_ring_width: captionRingWidth,
+        caption_highlight: captionHighlight,
       },
         //: An export costs credits now; a refusal for want of them is a number, not a fault.
         { onError: (err) => setShortfall(shortfallOf(err)) },
@@ -1029,6 +1063,9 @@ export function useLiveStudio() {
       captionShadowBlur,
       captionStroke,
       captionStrokeWidth,
+      captionRing,
+      captionRingWidth,
+      captionHighlight,
     ],
   )
 
@@ -1408,6 +1445,10 @@ export function useLiveStudio() {
       plan.data?.title ||
       'Untitled',
     moments: plan.data?.moments ?? [],
+    chooseMoments,
+    choosingMoments: chooseMomentsMut.isPending,
+    //: How long the clip runs, as its edit stands — the target it is cut to fit.
+    clipMs: sequenceQuery.data?.total_ms ?? null,
     /**
      * The file this project was made from, for the lanes that keep the creator's footage.
      * The player shows this until a render exists — without it, someone uploads a video and
@@ -1501,6 +1542,9 @@ export function useLiveStudio() {
     setCaptionStroke,
     captionStrokeWidth,
     setCaptionStrokeWidth,
+    captionRing,
+    captionRingWidth,
+    captionHighlight,
     setCaptionFormat,
     captionBottom,
     setCaptionBottom,
@@ -1537,6 +1581,19 @@ export function useLiveStudio() {
               },
               here: screen === 'recipe',
             },
+            //: "Find" opens the moments, for the lane that finds them — so a clip's moments
+            //: are one click from the editor, to tick another in or take one out.
+            ...(stepsFor(recipe).includes('clips')
+              ? {
+                  analyze: {
+                    label: 'Moments',
+                    open: () => {
+                      if (screen !== 'clips') go('clips')
+                    },
+                    here: screen === 'clips',
+                  },
+                }
+              : {}),
             //: "Video" becomes "Edit": the editor, where the picture, captions, clips, text
             //: and blur are worked on — for the lanes that have one.
             ...(stepsFor(recipe).includes('captions')

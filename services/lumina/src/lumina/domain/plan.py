@@ -128,6 +128,15 @@ NEEDS_SOURCE = frozenset({Recipe.CLIP_LONG_VIDEO, Recipe.SUBTITLE_ONLY, Recipe.D
 #: the two captioned moments, under a screen that said "your video is untouched".
 KEEPS_WHOLE_SOURCE = frozenset({Recipe.SUBTITLE_ONLY, Recipe.DUB})
 
+#: Recipes rendered from the creator's footage through the project's edit (`project.sequence`):
+#: the stretches kept, cut and joined, and every line captioned where it lands in them.
+#:
+#: Subtitle and Dub start from the whole video; Clip starts from the moments found in it. The
+#: machinery is the same — the timeline strip, captions placed through the cuts, the render —
+#: and Clip had its own instead: a scene per moment, each the full target length, captioned
+#: with its first line only, so moments overlapped and every other line went uncaptioned.
+PLAYS_EDIT = frozenset({Recipe.SUBTITLE_ONLY, Recipe.DUB, Recipe.CLIP_LONG_VIDEO})
+
 #: Recipes whose clock comes from the narration rather than from the footage.
 #:
 #: The inversion that defines Narrate. Every other lane inherits its timing from something
