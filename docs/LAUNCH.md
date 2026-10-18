@@ -2,9 +2,9 @@
 
 ## Essentials at a glance
 
-**Where it runs** — one Hetzner CPX31 (~€13/mo) for API + both workers + Postgres; Cloudflare
-R2 for media (free egress); Cloudflare Pages (free) for the Studio and the landing page;
-Caddy for TLS. **Fixed cost ≈ €13/month.** Everything else is provider usage, which credits
+**Where it runs** — one Hetzner server (beta: CPX22 in Helsinki) for API + both workers +
+Postgres + media on its disk; Cloudflare Pages (free) for the Studio and the landing page;
+Cloudflare DNS; Caddy for TLS. **Fixed cost ≈ €8–14/month.** Everything else is provider usage, which credits
 must cover.
 
 **Must be true before the first stranger signs up**
@@ -14,7 +14,7 @@ must cover.
 | 1 | ~~Replace `ANTHROPIC_API_KEY`~~ **done** (authenticates) | — |
 | 2 | ~~`/assets/{id}` open to anyone~~ **done** — media now needs a session (bearer or the `/assets`-scoped cookie) | a leaked link no longer plays for strangers; per-owner checks are a later schema change |
 | 3 | ~~Tariffs enforced~~ **done** — draft 4 · scene 15 · export 2 · voice 10/min, held before the work and booked at the held amount; watermark stays on until an account has bought credits | the 500 welcome credits are now a real cap on what a beta account can spend |
-| 4 | Cloudflare rate rules on `/auth/signup` and `/auth/session` | $5 of credit per signup, no limit |
+| 4 | Rate limit on `/auth/signup` and `/auth/session` — **open**: `api.` must be DNS-only (Cloudflare's free proxy caps uploads at 100 MB), so Cloudflare's rate rules never see it; needs an in-app limit | $5 of credit per signup, no limit |
 | 5 | Real `LUMINA_SECRET_KEY`; `WEB_BASE_URL`, `CORS_ALLOWED_ORIGINS`, OAuth redirect URIs on the real domains; `lumina-app` meta in the landing page | sign-in and every "Start free" button point at localhost otherwise |
 
 **Decided (18 Oct):** beta users do not pay. Packs, checkout and refills come after the beta.
@@ -48,7 +48,7 @@ Four processes, one database, one object store, two static sites.
 | `light` worker (planning, LLM, provider polling) | Python, Postgres | the server |
 | `cpu-render` worker (ffmpeg + Chromium) | Python, ffmpeg, Chromium, **CPU** | the server |
 | Postgres 16 | disk | the server |
-| media (uploads, renders) | object storage with **free egress** | Cloudflare R2 |
+| media (uploads, renders) | disk, streamed through the API behind the session | the server (R2 later — see below) |
 | Studio web app (`apps/web`, static build) | nothing | Cloudflare Pages |
 | landing page (`apps/marketing`, static) | nothing | Cloudflare Pages |
 
@@ -83,15 +83,10 @@ These are not polish. Each one is a way to lose money or data on day one.
       scoped to `/assets`, which is how a `<video src>` authenticates without a header. Assets
       still carry no owner, so any signed-in user can read any asset by id — per-owner checks
       need an owner column and are the next step, not a launch blocker for a closed beta.
-- [ ] **No pricing is enforced.** Credits are cents and are charged at the provider's raw
-      cost (no markup); the four non-generate lanes charge nothing while Dub and Narrate burn
-      Gemini TTS; export is free; there is no way to buy credits. The landing page describes
-      packs, a markup and a watermark gate that the code does not have. Either implement
-      them (`intelligence/pricing.py`, Stripe checkout, watermark tied to "has bought") or
-      change what the page says.
+- [x] **Pricing enforced** — see the table above. No checkout during the beta, by decision.
 - [ ] **No rate limiting on `/auth/signup` and `/auth/session`.** Every signup grants $5 of
-      credit. Put Cloudflare in front (free) and add a rate rule: 5 signups per IP per hour,
-      20 sign-in attempts per IP per 10 minutes. No code needed.
+      credit. Cloudflare's rate rules cannot do this: `api.` is DNS-only because the free
+      proxy rejects request bodies over 100 MB. Needs a limit in the API itself.
 - [ ] **A real `LUMINA_SECRET_KEY`.** Production refuses to start on the dev default; generate
       one with `python -c 'import secrets; print(secrets.token_urlsafe(48))'`.
 
@@ -101,11 +96,7 @@ These are not polish. Each one is a way to lose money or data on day one.
 LUMINA_ENV=production
 LUMINA_SECRET_KEY=<48+ bytes>
 DATABASE_URL=postgresql+asyncpg://lumina:<pw>@127.0.0.1:5432/lumina
-STORAGE=s3
-S3_ENDPOINT_URL=https://<account>.r2.cloudflarestorage.com
-S3_BUCKET=lumina-media
-S3_ACCESS_KEY_ID=…  S3_SECRET_ACCESS_KEY=…  S3_REGION=auto
-S3_PUBLIC_BASE_URL=https://media.<yourdomain>      # R2 custom domain
+STORAGE=local                                       # compose mounts the `media` volume
 PUBLIC_BASE_URL=https://api.<yourdomain>
 WEB_BASE_URL=https://app.<yourdomain>
 CORS_ALLOWED_ORIGINS=https://app.<yourdomain>,https://<yourdomain>
@@ -124,9 +115,12 @@ set to `https://app.<yourdomain>` or every "Start free" button on the landing pa
 ## Steps
 
 1. **DNS on Cloudflare** (free): `<yourdomain>` → Pages (landing), `app.` → Pages (Studio),
-   `api.` → the server's IP, `media.` → the R2 bucket's custom domain. Proxy on for `api.`,
-   so TLS at the edge and the rate rules below apply.
-2. **R2 bucket** `lumina-media`, an API token with object read/write, custom domain `media.`.
+   `api.` → an `A` record to the server's IP, **DNS only (grey cloud)**. Proxied, Cloudflare's
+   free plan refuses uploads over 100 MB; Caddy does TLS for `api.` itself.
+2. **Media** stays on the server's disk (the `media` volume). Not R2 yet: R2 serves media by
+   a 302 to its own domain, and the editor's `<video>` is a credentialed CORS request — after
+   a cross-origin redirect the browser sends `Origin: null`, and the video fails to load.
+   Moving to R2 needs signed same-site URLs or a proxy; until then, watch `df -h`.
 3. **Server**: Ubuntu 24.04, Docker: `apt install docker.io docker-compose-v2`. Clone the repo.
 4. **Config**: `cp .env.production.example .env.production` and fill it in — the secret
    key, Postgres password, the four addresses, the R2 keys, the provider keys, the OAuth
@@ -143,19 +137,17 @@ set to `https://app.<yourdomain>` or every "Start free" button on the landing pa
    (the page also infers `app.` on its own domain if the tag still says localhost).
 8. **OAuth**: re-register Google and GitHub redirect URIs as
    `https://api.<yourdomain>/auth/oauth/<provider>/callback`.
-9. **Rate rules** (Cloudflare → Security → WAF → Rate limiting, free tier): `/auth/signup`
-   5 per IP per hour; `/auth/session` 20 per IP per 10 minutes.
-10. **Backups**: nightly `docker compose exec postgres pg_dump -U lumina lumina | gzip`
-    copied to a second R2 bucket. Media is already off-box.
+9. **Rate limits**: not available through Cloudflare while `api.` is DNS-only — see blocker 4.
+10. **Backups**: Hetzner's server backups (+20% of the server price) cover the database and
+    the media volume together; add a nightly `pg_dump` off-box when there is somewhere to put it.
 11. **Monitoring**: `SENTRY_DSN` is wired; a free uptime check on `GET /health`.
 
 ## Cost at launch
 
 | | per month |
 |---|---|
-| Hetzner CPX31 | ~€13 |
-| Cloudflare DNS, Pages, WAF rate rules | 0 |
-| R2 | 0 up to 10 GB, then $0.015/GB stored; egress 0 |
+| Hetzner CPX22 (beta) or CPX31 | ~€8–14, +20% with backups |
+| Cloudflare DNS, Pages | 0 |
 | Sentry, uptime check | 0 |
 | **Fixed total** | **~€13** |
 

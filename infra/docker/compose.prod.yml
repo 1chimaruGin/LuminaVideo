@@ -3,8 +3,13 @@
 #   cp .env.production.example .env.production   # fill it in
 #   docker compose -f infra/docker/compose.prod.yml --env-file .env.production up -d --build
 #
-# Postgres runs here too, bound to the compose network only. Media is not on this box: STORAGE=s3
-# and the R2 variables in .env.production put every upload and render in the bucket.
+# Postgres runs here too, bound to the compose network only. Media lives in the `media` volume,
+# shared by the API and both workers, and streams through the API behind the session cookie.
+#
+# Not R2 for now. R2 serves media by a 302 to its own domain, and the editor's <video> is a
+# credentialed CORS request (its sound goes through a gain node): after a cross-origin
+# redirect the browser sends `Origin: null`, which a public bucket will not answer with
+# credentials, and the video fails to load. Streaming from disk is the path tested end to end.
 services:
   postgres:
     image: postgres:16-alpine
@@ -32,7 +37,10 @@ services:
     build: { context: ../.., dockerfile: infra/docker/api.Dockerfile }
     restart: unless-stopped
     env_file: ../../.env.production
-    environment: { DATABASE_URL: 'postgresql+asyncpg://lumina:${POSTGRES_PASSWORD}@postgres:5432/lumina' }
+    environment:
+      DATABASE_URL: 'postgresql+asyncpg://lumina:${POSTGRES_PASSWORD}@postgres:5432/lumina'
+      LOCAL_MEDIA_ROOT: /data/media
+    volumes: ['media:/data/media']
     depends_on: { migrate: { condition: service_completed_successfully } }
     expose: ['8000']
 
@@ -40,7 +48,10 @@ services:
     build: { context: ../.., dockerfile: infra/docker/api.Dockerfile }
     restart: unless-stopped
     env_file: ../../.env.production
-    environment: { DATABASE_URL: 'postgresql+asyncpg://lumina:${POSTGRES_PASSWORD}@postgres:5432/lumina' }
+    environment:
+      DATABASE_URL: 'postgresql+asyncpg://lumina:${POSTGRES_PASSWORD}@postgres:5432/lumina'
+      LOCAL_MEDIA_ROOT: /data/media
+    volumes: ['media:/data/media']
     command: ['python', '-m', 'lumina.workers.light']
     depends_on: { migrate: { condition: service_completed_successfully } }
 
@@ -48,7 +59,10 @@ services:
     build: { context: ../.., dockerfile: infra/docker/render.Dockerfile }
     restart: unless-stopped
     env_file: ../../.env.production
-    environment: { DATABASE_URL: 'postgresql+asyncpg://lumina:${POSTGRES_PASSWORD}@postgres:5432/lumina' }
+    environment:
+      DATABASE_URL: 'postgresql+asyncpg://lumina:${POSTGRES_PASSWORD}@postgres:5432/lumina'
+      LOCAL_MEDIA_ROOT: /data/media
+    volumes: ['media:/data/media']
     depends_on: { migrate: { condition: service_completed_successfully } }
     # ffmpeg and Chromium: give it the cores, and a shm Chromium can live in.
     shm_size: '1g'
@@ -66,5 +80,6 @@ services:
 
 volumes:
   pgdata:
+  media:
   caddydata:
   caddyconfig:
