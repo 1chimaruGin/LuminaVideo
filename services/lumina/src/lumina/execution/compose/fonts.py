@@ -371,10 +371,10 @@ def installed(language: str) -> bool:
 def require(language: str, typeface: str = "sans") -> None:
     """Refuse to rasterize a script we have no face for."""
     if (script_face := SCRIPT_FACES.get(typeface)) is not None:
-        face = CATALOGUE[script_face.family]
-        if not has(face):
+        drawn = CATALOGUE[script_face.family]
+        if not has(drawn):
             raise MissingFontError(
-                f"no {face.family} on this server, so text set in {script_face.name} would "
+                f"no {drawn.family} on this server, so text set in {script_face.name} would "
                 f"fall back to another face. Run `make fonts` to fetch it into {DIR}."
             )
         #: And the language's own sans, which draws whatever the face has no letters for.
