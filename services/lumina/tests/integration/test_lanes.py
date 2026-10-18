@@ -3065,3 +3065,40 @@ async def test_a_clip_is_one_moment_in_its_own_words_and_can_be_recut(
         json={"index": 0, "start_ms": 0, "end_ms": 400},
     )
     assert nothing.status_code == 400
+
+
+@pytest.mark.anyio
+async def test_narrate_without_footage_goes_on_a_background_and_a_line_can_change_it(api, user_id):
+    """A creator with a script and nothing filmed still gets a video, and can put any of the
+    video's own pictures under any line — and nothing that is not one of them."""
+    r = await api.post(
+        "/projects",
+        headers=auth(user_id),
+        json={
+            "brief": "Heat kills batteries. Keep your phone cool.",
+            "recipe": "narrate",
+            "language": "en",
+            "target_ms": 5_000,
+        },
+    )
+    assert r.status_code == 201, r.text
+    plan = r.json()
+    pool = [p["id"] for p in plan["pictures"]]
+    assert len(pool) == 4 and not any(p["is_clip"] for p in plan["pictures"])
+    assert {s["preview_asset_id"] for s in plan["scenes"]} == {pool[0]}
+
+    project_id, line = plan["project_id"], plan["scenes"][-1]["id"]
+    moved = await api.put(
+        f"/projects/{project_id}/scenes/{line}/picture",
+        headers=auth(user_id),
+        json={"asset_id": pool[2]},
+    )
+    assert moved.status_code == 200, moved.text
+    assert moved.json()["scenes"][-1]["preview_asset_id"] == pool[2]
+
+    foreign = await api.put(
+        f"/projects/{project_id}/scenes/{line}/picture",
+        headers=auth(user_id),
+        json={"asset_id": str(uuid.uuid4())},
+    )
+    assert foreign.status_code == 400

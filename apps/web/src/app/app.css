@@ -8669,3 +8669,191 @@ button.pipe-go:focus-visible {
   .actionbar { flex-wrap: wrap; }
   .actionbar .btn { min-width: 0; }
 }
+
+/* ==================================================  narration pictures */
+
+.ed-n-col {
+  display: grid;
+  gap: 6px;
+  justify-items: center;
+  align-content: start;
+}
+.ed-pic {
+  display: block;
+  width: 28px;
+  height: 40px;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel-solid);
+  cursor: pointer;
+  transition:
+    border-color 0.2s ease,
+    transform 0.2s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.ed-pic:hover,
+.ed-pic:focus-visible {
+  border-color: var(--accent);
+  transform: scale(1.06);
+  outline: none;
+}
+.ed-pic img,
+.ed-pic video,
+.pic-opt img,
+.pic-opt video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}
+
+.pic-sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+}
+.pic-scrim {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  background: rgba(3, 5, 12, 0.6);
+  backdrop-filter: blur(4px);
+  animation: pic-fade 0.2s ease both;
+  cursor: default;
+}
+.pic-card {
+  position: relative;
+  width: min(560px, 100%);
+  max-height: min(78vh, 720px);
+  overflow: auto;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--panel-solid);
+  box-shadow: 0 30px 80px -30px rgba(0, 0, 0, 0.8);
+  animation: pic-rise 0.26s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+.pic-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+  font: 600 15px/1.2 var(--ui);
+  color: var(--ink);
+}
+.pic-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 10px;
+}
+.pic-opt {
+  position: relative;
+  aspect-ratio: 9 / 16;
+  padding: 0;
+  overflow: hidden;
+  border: 2px solid transparent;
+  border-radius: 12px;
+  background: #000;
+  cursor: pointer;
+  transition:
+    border-color 0.2s ease,
+    transform 0.2s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.pic-opt:hover {
+  transform: translateY(-2px);
+}
+.pic-opt.on {
+  border-color: var(--accent);
+}
+.pic-check {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+@keyframes pic-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes pic-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.98);
+  }
+}
+
+/* ==================================================  screen transitions */
+
+/*
+ * The content cross-fades and settles upward; the starfield and the header are their own
+ * layers so they stay put instead of fading out and back with every step. See
+ * `transition.ts` for why screens change through a view transition at all.
+ */
+.cosmos {
+  view-transition-name: cosmos;
+}
+.topbar {
+  view-transition-name: topbar;
+}
+::view-transition-group(cosmos),
+::view-transition-old(cosmos),
+::view-transition-new(cosmos) {
+  animation: none;
+}
+::view-transition-group(topbar) {
+  animation-duration: 0.28s;
+}
+::view-transition-old(root) {
+  animation: screen-out 0.14s ease-in both;
+}
+::view-transition-new(root) {
+  animation: screen-in 0.3s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+@keyframes screen-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes screen-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+/* No view transitions in this browser: fade each new screen in as it mounts instead. */
+@supports not (view-transition-name: none) {
+  .view-inner,
+  .actionbar {
+    animation: screen-in 0.28s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+  .view-inner,
+  .actionbar,
+  .mo,
+  .mo-caption,
+  .pic-card,
+  .pic-scrim {
+    animation: none !important;
+    transition: none !important;
+  }
+}

@@ -384,6 +384,9 @@ export function Captions({ s }: { s: Studio }) {
 
   const dubbing = s.recipe === 'dub'
   const narrating = s.recipe === 'narrate'
+  //: Narrate: the line whose picture is being chosen, and each line's beat by scene id.
+  const [choosing, setChoosing] = useState<string | null>(null)
+  const beatOf = useMemo(() => new Map(s.scenes.map((b) => [b.id, b])), [s.scenes])
   //: The lanes whose voice is generated from editable lines, and shown and controlled here.
   const voiced = dubbing || narrating
   /** The scene whose line is on screen — its picture is what the frame should show. */
@@ -2172,8 +2175,30 @@ export function Captions({ s }: { s: Studio }) {
                     match={finder.current === cue.sceneId ? 'current' : finder.matches.has(cue.sceneId)}
                     onRemove={() => rowActs.current.remove(cue.sceneId)}
                     onInsert={() => rowActs.current.insert(i)}
+                    {...(narrating
+                      ? {
+                          picture: beatOf.get(cue.sceneId)?.pictureUrl ?? null,
+                          pictureIsClip: beatOf.get(cue.sceneId)?.pictureIsClip ?? false,
+                          onPicture: () => setChoosing(cue.sceneId),
+                        }
+                      : {})}
                   />
                 ))}
+                {choosing && narrating
+                  ? createPortal(
+                      <PicturePicker
+                        line={cues.findIndex((c) => c.sceneId === choosing) + 1}
+                        current={beatOf.get(choosing)?.pictureUrl ?? null}
+                        pictures={s.pictures}
+                        onPick={(id) => {
+                          void s.choosePicture(choosing, id)
+                          setChoosing(null)
+                        }}
+                        onClose={() => setChoosing(null)}
+                      />,
+                      document.body,
+                    )
+                  : null}
               </div>
             </div>
           </div>
@@ -2241,6 +2266,9 @@ function RowView({
   onName,
   onRemove,
   onInsert,
+  picture = null,
+  pictureIsClip = false,
+  onPicture,
   match = false,
 }: {
   /** Whether find-and-replace has a hit in this line. */
@@ -2279,6 +2307,10 @@ function RowView({
   onRemove: () => void
   /** Add a line in the gap after this one. */
   onInsert: () => void
+  /** Narrate: the picture under this line, and how to choose another. Absent elsewhere. */
+  picture?: string | null
+  pictureIsClip?: boolean
+  onPicture?: () => void
 }) {
   const row = useRef<HTMLDivElement>(null)
   const seekQueued = useRef(false)
@@ -2415,9 +2447,27 @@ function RowView({
           if (!live) seekSoon()
         }}
       >
-        <button className="ed-n" onClick={onSeek} title="Jump the video here">
-          {String(index + 1).padStart(2, '0')}
-        </button>
+        <div className="ed-n-col">
+          <button className="ed-n" onClick={onSeek} title="Jump the video here">
+            {String(index + 1).padStart(2, '0')}
+          </button>
+          {onPicture ? (
+            <button
+              className="ed-pic"
+              onClick={onPicture}
+              title="Choose the picture under this line"
+              aria-label={`Picture for line ${index + 1}`}
+            >
+              {picture ? (
+                pictureIsClip ? (
+                  <video src={picture} muted preload="metadata" playsInline />
+                ) : (
+                  <img src={picture} alt="" loading="lazy" />
+                )
+              ) : null}
+            </button>
+          ) : null}
+        </div>
 
         {/*
           * Throwing a line away.
@@ -6051,5 +6101,70 @@ function CueText({
       }}
       aria-label={label}
     />
+  )
+}
+
+/**
+ * The narration's pictures, to put a different one under a line.
+ *
+ * A sheet rather than a dropdown on the row: the choice is visual, and thumbnails need room
+ * to be judged. Closes on a pick, on Escape and on the backdrop.
+ */
+function PicturePicker({
+  line,
+  current,
+  pictures,
+  onPick,
+  onClose,
+}: {
+  line: number
+  current: string | null
+  pictures: { id: string; url: string; isClip: boolean }[]
+  onPick: (id: string) => void
+  onClose: () => void
+}) {
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    window.addEventListener('keydown', esc)
+    return () => window.removeEventListener('keydown', esc)
+  }, [onClose])
+  return (
+    <div
+      className="pic-sheet"
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Picture for line ${line}`}
+    >
+      <button className="pic-scrim" aria-label="Close" onClick={onClose} />
+      <div className="pic-card">
+        <div className="pic-head">
+          <b>Picture for line {line}</b>
+          <button className="btn sm icon" onClick={onClose} aria-label="Close">
+            <IconClose size={16} />
+          </button>
+        </div>
+        <div className="pic-grid">
+          {pictures.map((p) => (
+            <button
+              key={p.id}
+              className={`pic-opt${p.url === current ? ' on' : ''}`}
+              onClick={() => onPick(p.id)}
+              aria-pressed={p.url === current}
+            >
+              {p.isClip ? (
+                <video src={p.url} muted preload="metadata" playsInline />
+              ) : (
+                <img src={p.url} alt="" loading="lazy" />
+              )}
+              {p.url === current ? (
+                <span className="pic-check">
+                  <IconCheck size={14} />
+                </span>
+              ) : null}
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
   )
 }

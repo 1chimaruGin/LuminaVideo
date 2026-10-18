@@ -111,7 +111,7 @@ const TAKES: Record<string, Takes> = {
     required: true,
     accept: 'image/*,video/*',
     invite: 'Add pictures',
-    hint: 'Pictures or clips. One shows per line of your script.',
+    hint: 'Optional — pictures or clips, matched to your lines. Without them, your words go on a styled background.',
     script: true,
   },
 }
@@ -207,14 +207,15 @@ function Ask({ s, spec }: { s: Studio; spec: (typeof RECIPES)[number] }) {
   const hasVideo = Boolean(file) || Boolean(reused)
   const scripted = Boolean(takes.script)
 
+  //: Narrate needs only its script: pictures are matched to the lines when given, and a
+  //: styled background stands in when not.
   const ready = takes.required
-    ? (scripted ? shots.length > 0 || hasVideo : hasVideo) &&
-      (scripted ? Boolean(text.trim()) : !needsWords || Boolean(words))
+    ? scripted
+      ? Boolean(text.trim())
+      : hasVideo && (!needsWords || Boolean(words))
     : Boolean(text.trim() || file)
   //: What is still missing, in the order it is asked for.
-  const waiting = scripted && !shots.length && !hasVideo
-    ? 'Add some pictures'
-    : !hasVideo && !scripted
+  const waiting = !hasVideo && !scripted
     ? (WAITING[spec.id] ?? 'Add something')
     : scripted && !text.trim()
       ? 'Write the script'
@@ -1128,7 +1129,7 @@ const ASKS: Record<string, string> = {
 const WAITING: Record<string, string> = {
   explainer: 'Describe it first',
   dub: 'Drop your video first',
-  narrate: 'Add some pictures',
+  narrate: 'Write the script first',
   clip_long_video: 'Drop your video first',
   subtitle_only: 'Drop your video first',
 }

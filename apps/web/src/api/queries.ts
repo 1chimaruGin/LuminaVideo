@@ -73,6 +73,7 @@ import {
   projectsGetSequence,
   projectsSetSequence,
   projectsCaptionLayout,
+  projectsChoosePicture,
   projectsCutMoment,
   projectsJoinClip,
   projectsEditLines,
@@ -637,6 +638,26 @@ export function useSetSequence(projectId: string | null) {
 }
 
 /** Join an upload onto the end of the video; its lines arrive in the plan. */
+/** Put a different one of the narration's pictures under one line. Answers with the plan. */
+export function useChoosePicture(projectId: string | null) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ sceneId, assetId }: { sceneId: string; assetId: string }) =>
+      as<PlanOut>(
+        (
+          await projectsChoosePicture({
+            path: { project_id: projectId!, scene_id: sceneId },
+            body: { asset_id: assetId },
+            throwOnError: true,
+          })
+        ).data,
+      ),
+    onSuccess: (plan) => {
+      if (projectId) qc.setQueryData(keys.plan(projectId), plan)
+    },
+  })
+}
+
 /**
  * Cut the clip from another moment, or trim the one it is cut from. Answers with the new
  * plan, which replaces the cached one — the moments, the cut and the scenes all change.

@@ -288,7 +288,7 @@ async def _say_openai(text: str, *, language: str, voice: str) -> bytes:
             },
         )
     if response.status_code == 200 and response.content:
-        return response.content
+        return await _filtered(response.content, OPENAI_LIFT)
     if response.status_code == 200:
         raise EmptyResponseError(settings.openai_tts_model)
     body = response.text[:300]
@@ -443,6 +443,17 @@ async def _gain(pcm: bytes, volume: float) -> bytes:
     """
     if volume == 1.0 or not pcm:
         return pcm
+    return await _filtered(pcm, f"volume={max(0.0, volume):.3f}")
+
+
+#: How much quieter OpenAI speaks than Gemini, measured on the same sentence: -29.5 LUFS
+#: against -17.8. Lifted by a fixed amount rather than normalised per line, so the natural
+#: rise and fall between lines survives; the limiter keeps a loud syllable from clipping.
+OPENAI_LIFT = "volume=11.5dB,alimiter=limit=0.89:level=disabled"
+
+
+async def _filtered(pcm: bytes, chain: str) -> bytes:
+    """Raw speech through an ffmpeg audio filter, same format and same length out."""
     proc = await asyncio.create_subprocess_exec(
         "ffmpeg",
         "-v",
@@ -456,7 +467,7 @@ async def _gain(pcm: bytes, volume: float) -> bytes:
         "-i",
         "pipe:0",
         "-filter:a",
-        f"volume={max(0.0, volume):.3f}",
+        chain,
         "-f",
         "s16le",
         "-ar",

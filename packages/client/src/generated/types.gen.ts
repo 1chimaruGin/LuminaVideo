@@ -385,6 +385,21 @@ export type NewScene = {
     source_asset_id?: string | null;
 };
 
+/**
+ * Which of the narration's pictures to show under a line.
+ */
+export type PictureIn = {
+    asset_id: string;
+};
+
+/**
+ * One picture a narrated line can be shown over, and whether it plays or holds still.
+ */
+export type PictureOut = {
+    id: string;
+    is_clip?: boolean;
+};
+
 export type PlanOut = {
     id: string;
     project_id: string;
@@ -400,6 +415,7 @@ export type PlanOut = {
     source_asset_id?: string | null;
     moments?: Array<Moment>;
     clip?: ClipCut | null;
+    pictures?: Array<PictureOut>;
     pace_fixed?: boolean;
     edit_shape?: string | null;
     voice_state?: ('none' | 'stale' | 'ready') | null;
@@ -1178,6 +1194,38 @@ export type ProjectsLanguagesResponses = {
 };
 
 export type ProjectsLanguagesResponse = ProjectsLanguagesResponses[keyof ProjectsLanguagesResponses];
+
+export type ProjectsChoosePictureData = {
+    body: PictureIn;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        project_id: string;
+        scene_id: string;
+    };
+    query?: never;
+    url: '/projects/{project_id}/scenes/{scene_id}/picture';
+};
+
+export type ProjectsChoosePictureErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ProjectsChoosePictureError = ProjectsChoosePictureErrors[keyof ProjectsChoosePictureErrors];
+
+export type ProjectsChoosePictureResponses = {
+    /**
+     * Successful Response
+     */
+    200: PlanOut;
+};
+
+export type ProjectsChoosePictureResponse = ProjectsChoosePictureResponses[keyof ProjectsChoosePictureResponses];
 
 export type ProjectsCutMomentData = {
     body: MomentPick;

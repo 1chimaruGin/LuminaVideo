@@ -99,6 +99,19 @@ class ClipCut(BaseModel):
     end_ms: int
 
 
+class PictureOut(BaseModel):
+    """One picture a narrated line can be shown over, and whether it plays or holds still."""
+
+    id: uuid.UUID
+    is_clip: bool = False
+
+
+class PictureIn(BaseModel):
+    """Which of the narration's pictures to show under a line."""
+
+    asset_id: uuid.UUID
+
+
 class MomentPick(BaseModel):
     """Cut the short from another moment, or trim this one. Times default to the moment's."""
 
@@ -150,6 +163,9 @@ class PlanOut(BaseModel):
     moments: list[Moment] = Field(default_factory=list)
     #: Which moment the short is currently cut from. None on every other lane.
     clip: ClipCut | None = None
+    #: Narrate: the pictures a line can be shown over — the creator's uploads, or the
+    #: backgrounds a narration without footage was given. Empty on every other lane.
+    pictures: list[PictureOut] = Field(default_factory=list)
     #: Whether "Fix the pace" has changed lines that can still be put back — what the editor's
     #: "Reset pace" is offered on. Kept apart from "lines too fast", which is zero after a
     #: fix that worked: exactly when someone who disliked the rewrite needs the way back.

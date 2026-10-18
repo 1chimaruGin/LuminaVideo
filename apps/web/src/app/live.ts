@@ -48,6 +48,7 @@ import {
   useSetBlurs,
   useSequence,
   useSetSequence,
+  useChoosePicture,
   useCutMoment,
   useJoinClip,
   useEditLines,
@@ -68,6 +69,7 @@ import {
   useUpgrade,
 } from '../api/queries'
 import { clampSize, screenFor, SHAPES, stepsFor } from './data'
+import { transition } from './transition'
 import type { Beat, Scene, SceneStatus, Screen } from './data'
 
 /** Which project was open, and which screen. Both survive a reload. */
@@ -744,6 +746,12 @@ export function useLiveStudio() {
       cutMomentMut.mutateAsync({ index, start_ms: startMs, end_ms: endMs }),
     [cutMomentMut],
   )
+  //: Narrate: which of the video's pictures shows under a line.
+  const choosePictureMut = useChoosePicture(projectId)
+  const choosePicture = useCallback(
+    (sceneId: string, assetId: string) => choosePictureMut.mutateAsync({ sceneId, assetId }),
+    [choosePictureMut],
+  )
   const joinMut = useJoinClip(projectId)
   /** Upload a video (and its subtitle file, if given) and join it onto the end. */
   const joinClip = useCallback(
@@ -868,7 +876,7 @@ export function useLiveStudio() {
     } catch {
       /* nothing is kept; the app still works, it just reopens on Start */
     }
-    setScreen(next)
+    transition(() => setScreen(next))
     /*
      * One history, the browser's, with an address on every entry.
      *
@@ -924,8 +932,10 @@ export function useLiveStudio() {
         ? { screen: state.screen, projectId: state.projectId ?? null }
         : parseRoute(window.location.hash)
       const next = to ?? { screen: 'home' as Screen, projectId: null }
-      if (next.projectId) setProjectId(next.projectId)
-      setScreen(next.screen)
+      transition(() => {
+        if (next.projectId) setProjectId(next.projectId)
+        setScreen(next.screen)
+      })
       try {
         localStorage.setItem(SCREEN_KEY, next.screen)
       } catch {
@@ -1349,7 +1359,7 @@ export function useLiveStudio() {
   const setPace = useCallback((_id: string, _pace: number) => {}, [])
 
   const signIn = useCallback(() => {
-    setScreen('home')
+    transition(() => setScreen('home'))
   }, [])
 
   const signOut = useCallback(() => {
@@ -1420,6 +1430,13 @@ export function useLiveStudio() {
     clip: plan.data?.clip ?? null,
     cutMoment,
     cutting: cutMomentMut.isPending,
+    //: Narrate: the pictures a line can be shown over, each with its URL to draw or play.
+    pictures: (plan.data?.pictures ?? []).map((p) => ({
+      id: p.id,
+      url: assetUrl(p.id),
+      isClip: p.is_clip ?? false,
+    })),
+    choosePicture,
     /**
      * The file this project was made from, for the lanes that keep the creator's footage.
      * The player shows this until a render exists — without it, someone uploads a video and

@@ -7,12 +7,15 @@ worker, and every one of these operations is also reachable from the queue.
 
 from __future__ import annotations
 
+import asyncio
 import copy
 import itertools
+import tempfile
 import uuid
 from collections.abc import Awaitable, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
+from pathlib import Path
 from typing import Any, Literal
 
 import structlog
@@ -39,6 +42,8 @@ from lumina.api.schemas import (
     MomentPick,
     NewClip,
     NewProject,
+    PictureIn,
+    PictureOut,
     PlanOut,
     ProjectOut,
     ProjectRename,
@@ -75,7 +80,7 @@ from lumina.execution.lines import Segment
 from lumina.execution.providers.fake import FakeProvider
 from lumina.execution.router import Router
 from lumina.execution.transcribe import AUTO
-from lumina.intelligence import translate
+from lumina.intelligence import footage, translate
 from lumina.intelligence.languages import (
     COMMON_SOURCES,
     COMMON_TARGETS,
@@ -327,7 +332,14 @@ async def create_project(
 
     #: Narrate takes a *list* of pictures, so either field satisfies it. Checking only the
     #: singular one refused a project that had supplied thirty images and no `source_asset_id`.
-    if recipe in NEEDS_SOURCE and body.source_asset_id is None and not body.source_asset_ids:
+    #: Narrate is the exception: with no footage its lines go on a styled background, so a
+    #: creator with a script and nothing filmed still gets a video.
+    if (
+        recipe in NEEDS_SOURCE
+        and recipe is not Recipe.NARRATE
+        and body.source_asset_id is None
+        and not body.source_asset_ids
+    ):
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST,
             f"{recipe.value} works on a file you upload; POST it to /uploads first",
@@ -510,8 +522,8 @@ async def create_project(
     )
     #: Pictures onto beats, now that both exist. After planning because the beats are what
     #: they attach to; before returning because the Recipe screen shows the storyboard.
-    if pool:
-        await _lay_pictures(session, uuid.UUID(out["plan_id"]), pool)
+    if recipe is Recipe.NARRATE:
+        await _lay_pictures(session, ctx.assets, uuid.UUID(out["plan_id"]), pool)
 
     await _translate_plan(session, project, channel, uuid.UUID(out["plan_id"]))
 
@@ -704,25 +716,72 @@ def _as_bed(body: NewProject, project: Project, asset: Asset, source: Source) ->
     return source
 
 
-async def _lay_pictures(session: Session, plan_id: uuid.UUID, assets: list[Asset]) -> int:
-    """Give every beat a picture, cycling through what the creator supplied.
+#: The backgrounds a narration without footage is set on. Shipped with the code, stored as
+#: ordinary image assets on first use — content-addressed, so every project shares four rows.
+BACKGROUNDS = ("night", "dusk", "aurora", "ember")
+_BACKGROUND_DIR = Path(ffmpeg.__file__).parent / "backgrounds"
 
-    In order, not matched. Choosing *which* picture suits which sentence is semantic work —
-    an embedding or a model call per beat — and it is the part a person fixes in seconds on
-    the storyboard. Assembling in order and letting them swap the two that landed wrong is
-    how the real workflows run, and it costs nothing.
 
-    Cycling rather than running out: twelve images across forty beats repeat, which reads as
-    a motif. Leaving twenty-eight beats blank fails the render.
+async def _backgrounds(store: AssetStore) -> list[Asset]:
+    out = []
+    for name in BACKGROUNDS:
+        data = await asyncio.to_thread((_BACKGROUND_DIR / f"{name}.jpg").read_bytes)
+        out.append(
+            await store.put_bytes(
+                data, kind=AssetKind.IMAGE, mime="image/jpeg", width=1080, height=1920
+            )
+        )
+    return out
+
+
+async def _stills(store: AssetStore, pool: list[Asset]) -> list[bytes]:
+    """One small JPEG per picture or clip, for the matcher to look at."""
+
+    async def one(asset: Asset) -> bytes:
+        with tempfile.TemporaryDirectory(prefix="lumina-still-") as tmp:
+            src = Path(tmp) / "source"
+            src.write_bytes(await store.read(asset.id))
+            at = min(1_000, (asset.duration_ms or 0) // 2) if asset.kind == "video" else 0
+            out = await ffmpeg.thumbnail(src, Path(tmp) / "still.jpg", at_ms=at)
+            return await asyncio.to_thread(out.read_bytes)
+
+    return list(await asyncio.gather(*(one(a) for a in pool)))
+
+
+async def _lay_pictures(
+    session: Session, store: AssetStore, plan_id: uuid.UUID, pool: list[Asset]
+) -> int:
+    """Give every line of a narration a picture.
+
+    Matched, not dealt in order: the model is shown a still of each picture and the script,
+    and says which suits which line (`intelligence/footage.py`). Laid in upload order, the
+    beach landed under the line about the city. Without footage, every line goes on one
+    background and the other three are offered in the picker.
+
+    The pool is kept on the plan, so the editor can offer exactly these pictures when the
+    creator wants a different one under a line.
     """
-    if not assets:
-        return 0
-
     scenes = list(
         await session.scalars(select(Scene).where(Scene.plan_id == plan_id).order_by(Scene.index))
     )
-    for i, scene in enumerate(scenes):
-        scene.preview_asset_id = assets[i % len(assets)].id
+    if not scenes:
+        return 0
+    if pool:
+        try:
+            stills = await _stills(store, pool)
+            picks = await footage.match([s.script_line for s in scenes], stills)
+        except Exception as exc:  # a still that will not decode must not lose the project
+            log.warning("narrate.match_skipped", error=str(exc)[:200])
+            picks = footage.in_order(len(scenes), len(pool))
+    else:
+        pool = await _backgrounds(store)
+        picks = [0] * len(scenes)
+    for scene, i in zip(scenes, picks, strict=True):
+        scene.preview_asset_id = pool[i].id
+        scene.state = SceneState.PREVIEW_READY.value
+    row = await session.get(PlanRowModel, plan_id)
+    if row is not None:
+        row.content = {**row.content, "pictures": [str(a.id) for a in pool]}
     await session.flush()
     return len(scenes)
 
@@ -866,6 +925,46 @@ def clip_source(
         transcript=lines,
         clip={"moment": chosen, "start_ms": start, "end_ms": end},
     )
+
+
+async def _pictures(session: AsyncSession, ids: list[str]) -> list[PictureOut]:
+    """A narration's pool, in order, each said to be a still or a clip."""
+    if not ids:
+        return []
+    wanted = [uuid.UUID(x) for x in ids]
+    kinds = {a.id: a.kind for a in await session.scalars(select(Asset).where(Asset.id.in_(wanted)))}
+    return [
+        PictureOut(id=i, is_clip=kinds[i] == AssetKind.VIDEO.value) for i in wanted if i in kinds
+    ]
+
+
+@router.put("/{project_id}/scenes/{scene_id}/picture", response_model=PlanOut)
+async def choose_picture(
+    project_id: uuid.UUID,
+    scene_id: uuid.UUID,
+    body: PictureIn,
+    session: Session,
+    channel: CurrentChannel,
+) -> PlanOut:
+    """Put a different one of the narration's pictures under one line.
+
+    Only a picture from this plan's own pool: the creator's uploads, or the backgrounds a
+    footage-free narration was given. Anything else would be someone else's asset by id.
+    """
+    project = await session.get(Project, project_id)
+    if project is None or project.channel_id != channel.id or project.current_plan_id is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no such project")
+    row = await session.get(PlanRowModel, project.current_plan_id)
+    pool = {str(x) for x in ((row.content if row else {}).get("pictures") or [])}
+    if str(body.asset_id) not in pool:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "that picture is not one of this video's")
+    scene = await session.get(Scene, scene_id)
+    if scene is None or scene.plan_id != project.current_plan_id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no such line")
+    scene.preview_asset_id = body.asset_id
+    scene.state = SceneState.PREVIEW_READY.value
+    await session.commit()
+    return await _plan(session, project.current_plan_id)
 
 
 @router.post("/{project_id}/moment", response_model=PlanOut)
@@ -2403,6 +2502,7 @@ async def _plan(session: Session, plan_id: uuid.UUID) -> PlanOut:
         scenes=await _with_languages(session, plan.scenes),
         moments=[Moment.model_validate(m) for m in raw],
         clip=ClipCut.model_validate(plan.content["clip"]) if plan.content.get("clip") else None,
+        pictures=await _pictures(session, plan.content.get("pictures") or []),
         pace_fixed=bool(plan.content.get("pace_undo")),
         edit_shape=project.edit_shape if project else None,
         dub_audio=DubAudio.of(project.dub_audio if project else None),

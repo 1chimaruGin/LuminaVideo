@@ -447,6 +447,25 @@ async def still(path: Path, size: Size, c0: str, c1: str) -> Path:
     return path
 
 
+async def thumbnail(source: Path, out: Path, *, at_ms: int = 0, longest: int = 384) -> Path:
+    """One small JPEG of a picture or a frame of a clip — what a model is shown to say what
+    the footage is of. Small on purpose: it is read, not watched, and every pixel is tokens."""
+    seek = ["-ss", f"{max(0, at_ms) / 1000:.3f}"] if at_ms else []
+    await run(
+        *seek,
+        "-i",
+        str(source),
+        "-frames:v",
+        "1",
+        "-vf",
+        f"scale='if(gt(iw,ih),{longest},-2)':'if(gt(iw,ih),-2,{longest})'",
+        "-q:v",
+        "5",
+        str(out),
+    )
+    return out
+
+
 async def silence(path: Path, ms: int) -> Path:
     """A silent track of a known length. Real narration replaces this at the voice stage."""
     await run(
