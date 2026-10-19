@@ -8998,3 +8998,42 @@ button.pipe-go:focus-visible {
   color: var(--ink);
   font-weight: 600;
 }
+
+/* ==================================================  opening */
+
+/*
+ * Arriving from the opening mark, nothing pops: the stars come up, then the screen settles in.
+ * On mount only — `.shell` stays mounted while screens change, which is the view transition's
+ * job, not this one.
+ */
+.cosmos {
+  animation: shell-stars 0.7s ease both;
+}
+.shell.arriving > .topbar,
+.shell.arriving > .steps,
+.shell.arriving > .view,
+.shell.arriving > .actionbar,
+.shell.arriving > .gone-note {
+  animation: shell-in 0.45s cubic-bezier(0.2, 0.7, 0.2, 1) 0.05s both;
+}
+@keyframes shell-stars {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes shell-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cosmos,
+  .shell > .topbar,
+  .shell > .steps,
+  .shell > .view,
+  .shell > .actionbar,
+  .shell > .gone-note {
+    animation: none;
+  }
+}

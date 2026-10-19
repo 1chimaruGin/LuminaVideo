@@ -30,7 +30,7 @@ import type {
   TextLayerIn,
 } from '@lumina/client'
 
-import { assetUrl, setToken, forgetMediaCookie } from '../api/client'
+import { assetUrl, currentToken, setToken, forgetMediaCookie } from '../api/client'
 import { useMediaLink } from '../api/media'
 import { messageOf } from '../api/errors'
 import { shortfallOf, type Shortfall } from '../api/errors'
@@ -1442,6 +1442,9 @@ export function useLiveStudio() {
     //: Home is the root; everywhere else has somewhere to go back to.
     canGoBack: screen !== 'home',
     signedIn: session.isSuccess,
+    //: Still asking whether a saved session is good. The sign-in screen used to show here for
+    //: a few hundred milliseconds on every reload, then vanish — so it waits for the answer.
+    checking: session.isPending && Boolean(currentToken()),
 
     // Surfaced so screens can be honest about a slow or failed load instead of drawing an
     // empty storyboard that looks like a project with no scenes in it.

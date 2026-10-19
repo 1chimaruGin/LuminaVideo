@@ -3559,3 +3559,14 @@ async def test_a_balance_that_cannot_pay_is_refused_before_anything_is_heard(
     assert r.status_code == 402, r.text
     assert r.json()["detail"]["short_by"] == 2
     assert not heard, "refused before the speech engine was asked"
+
+
+@pytest.mark.anyio
+async def test_a_local_media_link_is_a_path_the_app_joins_to_its_own_api_address(
+    api, user_id, clip
+):
+    """Built from PUBLIC_BASE_URL it named `localhost` to an app on `127.0.0.1`, and the session
+    cookie — set on the host the app talks to — never went with the video."""
+    up = await _upload(api, user_id, clip)
+    link = (await api.get(f"/assets/{up['asset_id']}/link", headers=auth(user_id))).json()
+    assert link == {"url": f"/assets/{up['asset_id']}", "direct": False, "expires_in": 0}

@@ -72,9 +72,11 @@ async def asset_link(
     store = blobs()
     signed = store.link(asset.storage_key, download=_disposition(asset, download), mime=asset.mime)
     if signed is None:
-        base = get_settings().public_base_url.rstrip("/")
+        #: A path, not an address: the app joins it to the API address it already talks to —
+        #: the host its session cookie belongs to. Built from PUBLIC_BASE_URL it said
+        #: `localhost` to an app on `127.0.0.1`, the cookie stayed behind, and every video 401'd.
         query = f"?download={quote(download)}" if download else ""
-        return MediaLinkOut(url=f"{base}/assets/{asset_id}{query}", direct=False)
+        return MediaLinkOut(url=f"/assets/{asset_id}{query}", direct=False)
     return MediaLinkOut(url=signed, direct=True, expires_in=LINK_SECONDS)
 
 

@@ -20,9 +20,56 @@
       rel="stylesheet"
     />
     <title>Lumina Creator Studio</title>
+    <!--
+      The first frame, before any script or stylesheet has arrived: the app's own night and its
+      mark, not a white page. The Studio draws the same `.boot` while it checks the session, so
+      the hand-over from this to that cannot be seen, and the real screen fades in over it.
+      Defined here, once, because this is the only place both can read before the app loads.
+    -->
+    <style>
+      html,
+      body {
+        margin: 0;
+        background: #050710;
+      }
+      .boot {
+        position: fixed;
+        inset: 0;
+        z-index: 1;
+        display: grid;
+        place-items: center;
+        pointer-events: none;
+      }
+      .boot img {
+        width: 76px;
+        height: 76px;
+        opacity: 0;
+        filter: drop-shadow(0 0 22px rgba(255, 170, 80, 0.32));
+        animation:
+          boot-in 0.45s ease 0.18s forwards,
+          boot-breathe 2.6s ease-in-out 0.63s infinite;
+      }
+      @keyframes boot-in {
+        to {
+          opacity: 1;
+        }
+      }
+      @keyframes boot-breathe {
+        50% {
+          transform: scale(1.045);
+          filter: drop-shadow(0 0 34px rgba(255, 170, 80, 0.55));
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .boot img {
+          animation: none;
+          opacity: 1;
+        }
+      }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root"><div class="boot" aria-hidden="true"><img src="/icon-192.png" alt="" /></div></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

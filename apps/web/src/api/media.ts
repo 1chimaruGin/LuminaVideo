@@ -25,7 +25,10 @@ export async function mediaLink(assetId: string, download?: string): Promise<Med
   })
   if (!r.ok) throw new Error(`no link for ${assetId} (${r.status})`)
   const body = (await r.json()) as { url: string; direct: boolean }
-  return { url: body.url, direct: body.direct, cors: body.direct ? 'anonymous' : 'use-credentials' }
+  //: The API answers with a path for its own files: joined here to the address this app uses,
+  //: which is the host the session cookie was set on.
+  const url = body.url.startsWith('/') ? `${API_BASE}${body.url}` : body.url
+  return { url, direct: body.direct, cors: body.direct ? 'anonymous' : 'use-credentials' }
 }
 
 /** A link for a player. Null until it arrives, and while there is no asset. */

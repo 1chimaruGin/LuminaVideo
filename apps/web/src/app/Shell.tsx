@@ -54,6 +54,28 @@ export function App() {
     document.title = tabTitle
   }, [tabTitle])
 
+  //: The first moment the Studio is on screen — its entrance plays then, and never again on
+  //: a screen change, which the view transition animates instead.
+  const [arrived, setArrived] = useState(false)
+  useEffect(() => {
+    if (!s.signedIn) return
+    const t = window.setTimeout(() => setArrived(true), 700)
+    return () => window.clearTimeout(t)
+  }, [s.signedIn])
+
+  //: A saved session is being checked: the same night and mark the page opened on (see
+  //: `index.html`), held until there is an answer, rather than the sign-in screen.
+  if (s.checking) {
+    return (
+      <div className="shell">
+        <Cosmos />
+        <div className="boot" aria-busy="true" aria-label="Opening Lumina">
+          <img src="/icon-192.png" alt="" />
+        </div>
+      </div>
+    )
+  }
+
   if (!s.signedIn) {
     return (
       <div className="shell">
@@ -65,7 +87,7 @@ export function App() {
   }
 
   return (
-    <div className="shell">
+    <div className={`shell${arrived ? '' : ' arriving'}`}>
       <Cosmos />
 
       {/*
