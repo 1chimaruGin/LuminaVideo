@@ -662,6 +662,8 @@ export type TariffOut = {
     listen_per_minute: number;
     translate_per_minute: number;
     voice_per_minute: number;
+    voice_standard_per_minute: number;
+    voice_premium_per_minute: number;
     export_minimum: number;
     export_per_minute: number;
     find_moments: number;
@@ -826,6 +828,18 @@ export type VoiceOut = {
     gender?: ('female' | 'male') | null;
     mine?: boolean;
     unavailable?: string | null;
+    name?: string;
+    quality?: 'basic' | 'standard' | 'premium';
+    per_minute?: number;
+};
+
+/**
+ * What one video's voice costs at each quality, in credits.
+ */
+export type VoicePriceOut = {
+    basic: number;
+    standard: number;
+    premium: number;
 };
 
 export type HealthHealthData = {
@@ -2039,6 +2053,37 @@ export type ProjectsGenerateVoiceResponses = {
 };
 
 export type ProjectsGenerateVoiceResponse = ProjectsGenerateVoiceResponses[keyof ProjectsGenerateVoiceResponses];
+
+export type ProjectsVoicePriceOfData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        project_id: string;
+    };
+    query?: never;
+    url: '/projects/{project_id}/voice-price';
+};
+
+export type ProjectsVoicePriceOfErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ProjectsVoicePriceOfError = ProjectsVoicePriceOfErrors[keyof ProjectsVoicePriceOfErrors];
+
+export type ProjectsVoicePriceOfResponses = {
+    /**
+     * Successful Response
+     */
+    200: VoicePriceOut;
+};
+
+export type ProjectsVoicePriceOfResponse = ProjectsVoicePriceOfResponses[keyof ProjectsVoicePriceOfResponses];
 
 export type ProjectsSetDubAudioData = {
     body: DubAudio;

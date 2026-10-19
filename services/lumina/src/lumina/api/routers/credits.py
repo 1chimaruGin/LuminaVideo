@@ -15,6 +15,7 @@ from sqlalchemy import select
 from lumina.api.deps import CurrentUser, LedgerDep, Session, owned_project
 from lumina.api.schemas import BalanceOut, LedgerEntryOut, QuoteOut, TariffOut
 from lumina.db.models import LedgerEntry
+from lumina.domain.voice import Quality
 from lumina.execution.providers.fake import FakeProvider
 from lumina.intelligence import pricing
 from lumina.intelligence.pricing import price_plan
@@ -35,7 +36,9 @@ async def tariff() -> TariffOut:
         included_minutes=pricing.INCLUDED_MS // 60_000,
         listen_per_minute=int(pricing.LISTEN_PER_MINUTE),
         translate_per_minute=int(pricing.TRANSLATE_PER_MINUTE),
-        voice_per_minute=int(pricing.VOICE_PER_MINUTE),
+        voice_per_minute=int(pricing.VOICE_PER_MINUTE[Quality.BASIC]),
+        voice_standard_per_minute=int(pricing.VOICE_PER_MINUTE[Quality.STANDARD]),
+        voice_premium_per_minute=int(pricing.VOICE_PER_MINUTE[Quality.PREMIUM]),
         export_minimum=int(pricing.EXPORT),
         export_per_minute=int(pricing.EXPORT_PER_MINUTE),
         find_moments=int(pricing.FIND_MOMENTS),

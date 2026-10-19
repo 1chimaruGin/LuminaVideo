@@ -3559,3 +3559,83 @@ async def test_removing_the_voice_makes_the_spoken_export_out_of_date(maker):
             "adding the voice back makes the dub export current again"
         )
         await s.rollback()
+
+
+# ------------------------------------------------------------------ voice quality: three prices
+
+
+async def test_natural_voices_are_offered_in_two_qualities_and_rest_when_spent(
+    api, user_id, monkeypatch
+):
+    """Basic is Gemini; Standard and Premium are the same ElevenLabs voices on two models, so
+    switching quality keeps who is speaking. Once the month's allowance is nearly gone they
+    stay listed, with the reason, rather than failing a dub half way."""
+    from lumina.config import get_settings
+    from lumina.execution import speak
+
+    monkeypatch.setattr(get_settings(), "elevenlabs_api_key", "test-key")
+    monkeypatch.setattr(speak, "eleven_left", _returns(100_000))
+    voices = (await api.get("/projects/voices?language=my", headers=auth(user_id))).json()
+    by = {q: [v for v in voices if v["quality"] == q] for q in ("basic", "standard", "premium")}
+    assert by["basic"] and {v["per_minute"] for v in by["basic"]} == {5}
+    assert {v["per_minute"] for v in by["standard"]} == {10}
+    assert {v["per_minute"] for v in by["premium"]} == {20}
+    #: The same people at both qualities, named, and Burmese's own speakers.
+    assert [v["id"].split(":")[1] for v in by["standard"]] == [
+        v["id"].split(":")[1] for v in by["premium"]
+    ]
+    assert "Moe Moe" in {v["name"] for v in by["premium"]}
+    assert not any(v["unavailable"] for v in by["standard"] + by["premium"])
+
+    monkeypatch.setattr(speak, "eleven_left", _returns(0))
+    voices = (await api.get("/projects/voices?language=my", headers=auth(user_id))).json()
+    natural = [v for v in voices if v["quality"] != "basic"]
+    assert natural and all(v["unavailable"] == speak.ELEVEN_SPENT for v in natural)
+    assert all(not v["unavailable"] for v in voices if v["quality"] == "basic")
+
+    monkeypatch.setattr(get_settings(), "elevenlabs_api_key", "")
+    voices = (await api.get("/projects/voices?language=my", headers=auth(user_id))).json()
+    assert {v["quality"] for v in voices} == {"basic"}, "no key, no natural voices offered"
+
+
+async def test_a_dub_in_a_standard_voice_is_charged_the_standard_rate(
+    api, user_id, clip, hears, monkeypatch
+):
+    from lumina.execution import speak
+
+    async def fake_say(text, *, language, voice):
+        return hashlib.sha256(f"{voice}{text}".encode()).digest() * (speak.RATE // 16)
+
+    monkeypatch.setattr(speak, "say", fake_say)
+    run = uuid.uuid4().hex[:8]
+    hears(f"A natural voice {run}.")
+    up = await _upload(api, user_id, clip)
+    made = await api.post(
+        "/projects",
+        headers=auth(user_id),
+        json={"brief": "dub", "recipe": "dub", "language": "my", "source_asset_id": up["asset_id"]},
+    )
+    assert made.status_code == 201, made.text
+    project_id = made.json()["project_id"]
+
+    chosen = await api.put(
+        f"/projects/{project_id}/voice/eleven-turbo:M9ZxXsceMdJnjsiiIWd0", headers=auth(user_id)
+    )
+    assert chosen.status_code == 200, chosen.text
+    quoted = (await api.get(f"/projects/{project_id}/voice-price", headers=auth(user_id))).json()
+    assert quoted == {"basic": 5, "standard": 10, "premium": 20}
+    before = await _spent(api, user_id)
+    voiced = await api.post(f"/projects/{project_id}/voice", headers=auth(user_id))
+    assert voiced.status_code == 200, voiced.text
+    #: A three-second clip is one started minute, at Standard's ten — the price quoted.
+    assert await _spent(api, user_id) - before == quoted["standard"]
+
+    unknown = await api.put(f"/projects/{project_id}/voice/eleven:nobody", headers=auth(user_id))
+    assert unknown.status_code == 400, "a voice the language does not list is refused"
+
+
+def _returns(value):
+    async def give(*_, **__):
+        return value
+
+    return give

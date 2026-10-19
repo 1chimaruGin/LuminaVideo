@@ -1897,7 +1897,12 @@ export function Captions({ s }: { s: Studio }) {
                    * a voice and generating it are one decision made in that order. The status
                    * line stays under the row, where there is room for it.
                    */}
-                  <Voices projectId={s.projectId ?? ''} language={s.planLanguage} picked={s.voiceId}>
+                  <Voices
+                    projectId={s.projectId ?? ''}
+                    language={s.planLanguage}
+                    picked={s.voiceId}
+                    priceKey={`${cues.length}:${cues.at(-1)?.endMs ?? 0}:${s.voiceState}`}
+                  >
                     {voiced ? (
                       <button
                         type="button"

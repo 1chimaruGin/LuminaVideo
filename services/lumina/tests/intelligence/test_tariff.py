@@ -24,7 +24,12 @@ from lumina.intelligence.pricing import (
 
 def test_the_numbers_are_the_ones_on_the_pricing_page() -> None:
     assert INCLUDED_MS == 120_000
-    assert (int(LISTEN_PER_MINUTE), int(TRANSLATE_PER_MINUTE), int(VOICE_PER_MINUTE)) == (1, 1, 12)
+    assert (int(LISTEN_PER_MINUTE), int(TRANSLATE_PER_MINUTE)) == (1, 1)
+    assert {q.value: int(c) for q, c in VOICE_PER_MINUTE.items()} == {
+        "basic": 5,
+        "standard": 10,
+        "premium": 20,
+    }
     assert (int(EXPORT), int(EXPORT_PER_MINUTE)) == (2, 1)
     assert (int(FIND_MOMENTS), int(WRITE_SCRIPT), int(DRAFT), int(SCENE_FINISH)) == (3, 3, 5, 15)
 
@@ -47,14 +52,35 @@ def test_a_short_costs_what_it_always_did_and_an_hour_pays_by_the_minute() -> No
 
 
 def test_voice_is_charged_per_started_minute_and_never_nothing() -> None:
-    assert int(voice_price(0)) == 12
-    assert int(voice_price(59_999)) == 12
-    assert int(voice_price(60_000)) == 12
-    assert int(voice_price(60_001)) == 24
+    assert int(voice_price(0)) == 5
+    assert int(voice_price(59_999)) == 5
+    assert int(voice_price(60_000)) == 5
+    assert int(voice_price(60_001)) == 10
+
+
+def test_the_voice_s_quality_sets_its_price() -> None:
+    """Basic is any Gemini or OpenAI voice; ElevenLabs's are Standard on v4 Turbo and
+    Premium on v4, named by prefix so the price needs nothing but the voice."""
+    minute_and_a_bit = 61_000
+    assert int(voice_price(minute_and_a_bit, "Kore")) == 10
+    assert int(voice_price(minute_and_a_bit, "openai:coral")) == 10
+    assert int(voice_price(minute_and_a_bit, "eleven-turbo:M9ZxXsceMdJnjsiiIWd0")) == 20
+    assert int(voice_price(minute_and_a_bit, "eleven:M9ZxXsceMdJnjsiiIWd0")) == 40
+
+
+def test_a_voice_name_says_which_engine_and_model_speak_it() -> None:
+    from lumina.domain.voice import Quality, eleven, named, quality_of
+
+    assert quality_of(None) is quality_of("Kore") is quality_of("openai:ash") is Quality.BASIC
+    assert eleven("eleven:abc") == ("eleven_v4", "abc")
+    assert eleven("eleven-turbo:abc") == ("eleven_v4_turbo", "abc")
+    assert eleven("Kore") is None and eleven("openai:ash") is None
+    assert named("abc", Quality.PREMIUM) == "eleven:abc"
+    assert quality_of(named("abc", Quality.STANDARD)) is Quality.STANDARD
 
 
 def test_only_lanes_that_speak_at_draft_carry_narration_in_the_quote() -> None:
     """Explainer narrates its draft; a dub is voiced only when asked, so its draft quotes none."""
-    assert int(voice_at_draft("explainer", 61_000)) == 24
+    assert int(voice_at_draft("explainer", 61_000)) == 10
     assert int(voice_at_draft("dub", 61_000)) == 0
     assert int(voice_at_draft("subtitle_only", 61_000)) == 0

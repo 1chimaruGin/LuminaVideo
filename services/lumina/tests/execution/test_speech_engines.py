@@ -112,3 +112,68 @@ async def test_out_of_credit_is_not_retried_as_a_rate_limit(
 def test_openai_rate_limit_wait_is_read() -> None:
     exc = RuntimeError("OpenAI speech 429 Rate limit reached. Please try again in 1.5s.")
     assert speak.is_quota(exc)
+
+
+#: The real client, kept before any test swaps it, so a test can swap it more than once.
+_REAL_CLIENT = httpx.AsyncClient
+
+
+def _eleven(monkeypatch: pytest.MonkeyPatch, answer: Any) -> list[httpx.Request]:
+    seen: list[httpx.Request] = []
+
+    def record(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return answer(request)
+
+    def client(**kw: Any) -> httpx.AsyncClient:
+        return _REAL_CLIENT(transport=httpx.MockTransport(record), **kw)
+
+    monkeypatch.setattr(get_settings(), "elevenlabs_api_key", "el-key")
+    monkeypatch.setattr(httpx, "AsyncClient", client)
+    return seen
+
+
+async def test_a_natural_voice_asks_elevenlabs_for_its_model_in_the_project_s_language(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Standard and Premium are the same voice on two models; the language is named, never
+    guessed, so a Burmese line with English words in it is still read as Burmese."""
+    pcm = b"\x01\x00" * 2400
+    seen = _eleven(monkeypatch, lambda r: httpx.Response(200, content=pcm))
+
+    assert await speak.say("မင်္ဂလာပါ", language="my", voice="eleven-turbo:VOICE1") == pcm
+    assert await speak.say("မင်္ဂလာပါ", language="my", voice="eleven:VOICE1") == pcm
+
+    import json
+
+    turbo, full = (json.loads(r.content) for r in seen)
+    assert seen[0].url.path == "/v1/text-to-speech/VOICE1"
+    assert seen[0].url.params["output_format"] == "pcm_24000"
+    assert seen[0].headers["xi-api-key"] == "el-key"
+    assert (turbo["model_id"], full["model_id"]) == ("eleven_v4_turbo", "eleven_v4")
+    assert turbo["language_code"] == "my"
+
+
+async def test_a_spent_allowance_says_so_and_a_busy_one_waits_a_moment(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    #: Imported before `httpx.AsyncClient` is swapped for a function: the Gemini SDK, which
+    #: `failures` reaches, subclasses it on first import.
+    import google.genai.errors  # noqa: F401
+
+    from lumina.platform import failures
+
+    _eleven(
+        monkeypatch, lambda r: httpx.Response(401, json={"detail": {"status": "quota_exceeded"}})
+    )
+    with pytest.raises(RuntimeError) as spent:
+        await speak.say("hi", language="en", voice="eleven:VOICE1")
+    assert str(spent.value) == speak.ELEVEN_SPENT
+    assert not failures.transient(spent.value), "waiting does not bring a month's allowance back"
+    assert failures.explain(spent.value)[:2] == (402, speak.ELEVEN_SPENT)
+
+    _eleven(monkeypatch, lambda r: httpx.Response(429, json={"detail": "too_many_concurrent"}))
+    with pytest.raises(RuntimeError) as busy:
+        await speak.say("hi", language="en", voice="eleven:VOICE1")
+    assert speak.is_quota(busy.value) and failures.transient(busy.value)
+    assert speak._retry_after(busy.value) == 3.0, "a short wait, not a quota's half minute"

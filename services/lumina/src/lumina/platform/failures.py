@@ -107,18 +107,22 @@ def explain(exc: BaseException) -> tuple[int, str, str]:
 
 def _voice_trouble(exc: BaseException) -> tuple[int, str, str] | None:
     """The speech engines' own failures, which arrive as plain runtime errors."""
-    from lumina.execution.speak import EmptyResponseError
+    from lumina.execution.speak import ELEVEN_SPENT, EmptyResponseError
 
     message = str(exc)
     if _is_allowance(message):
         return 503, message, "voice.allowance"
+    if message == ELEVEN_SPENT:
+        return 402, message, "voice.eleven_spent"
     if message.startswith("OpenAI speech: the account has no credit left"):
         return (
             503,
             "The voice service is not available right now. We are on it — try again later.",
             "voice.no_credit",
         )
-    if message.startswith("OpenAI speech") or isinstance(exc, EmptyResponseError):
+    if message.startswith(("OpenAI speech", "ElevenLabs speech")) or isinstance(
+        exc, EmptyResponseError
+    ):
         return 502, "The voice service did not answer properly. Try again.", "voice.failed"
     return None
 
@@ -145,7 +149,9 @@ def transient(exc: BaseException) -> bool:
     if isinstance(exc, EmptyResponseError):
         return True
     message = str(exc)
-    if message.startswith("OpenAI speech 429") or message.startswith("OpenAI speech 5"):
+    if message.startswith(
+        ("OpenAI speech 429", "OpenAI speech 5", "ElevenLabs speech 429", "ElevenLabs speech 5")
+    ):
         return True
     return _is_allowance(message)
 
@@ -159,11 +165,11 @@ def _is_allowance(message: str) -> bool:
 def public(exc: BaseException) -> str:
     """The sentence a failed job leaves on the thing it was making."""
     from lumina.execution.compose.ffmpeg import FfmpegError
-    from lumina.execution.speak import NoVoiceError
+    from lumina.execution.speak import ELEVEN_SPENT, NoVoiceError
     from lumina.execution.stages import RejectedError
 
     message = str(exc)
-    if _is_allowance(message):
+    if _is_allowance(message) or message == ELEVEN_SPENT:
         return message
     if message.startswith("OpenAI speech: the account has no credit left"):
         return "The voice service is not available right now. We are on it — try again later."

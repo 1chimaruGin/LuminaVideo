@@ -557,6 +557,12 @@ class VoiceOut(BaseModel):
     mine: bool = False
     #: Why this option cannot be used, if it cannot. None means it can.
     unavailable: str | None = None
+    #: The voice's own name where it has one ("Moe Moe"); empty for Gemini's and OpenAI's.
+    name: str = ""
+    #: Basic, Standard or Premium — which decides the engine and the price (`domain.voice`).
+    quality: Literal["basic", "standard", "premium"] = "basic"
+    #: What it costs, in credits per minute of speech.
+    per_minute: int = 0
 
 
 class LanguageOut(BaseModel):
@@ -678,13 +684,25 @@ class BalanceOut(BaseModel):
     committed: int
 
 
+class VoicePriceOut(BaseModel):
+    """What one video's voice costs at each quality, in credits."""
+
+    basic: int
+    standard: int
+    premium: int
+
+
 class TariffOut(BaseModel):
     """The price list, so the Studio and the pricing page show the numbers that are charged."""
 
     included_minutes: int
     listen_per_minute: int
     translate_per_minute: int
+    #: A Basic voice, per minute of speech — the cheapest, and what a dub costs by default.
     voice_per_minute: int
+    #: The Standard and Premium voices (`domain.voice`).
+    voice_standard_per_minute: int
+    voice_premium_per_minute: int
     export_minimum: int
     export_per_minute: int
     find_moments: int

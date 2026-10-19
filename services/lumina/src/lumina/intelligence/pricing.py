@@ -21,6 +21,7 @@ from lumina.db.models import Asset, Project, Scene
 from lumina.domain.jobs import Stage, stages_for
 from lumina.domain.money import ZERO, Cents
 from lumina.domain.plan import KEEPS_WHOLE_SOURCE, VOICED_ON_REQUEST, Recipe, Tier
+from lumina.domain.voice import Quality, quality_of
 from lumina.execution.providers import GenJob, Provider
 from lumina.intelligence.estimator import SCENE_MODALITY, cheapest
 
@@ -45,7 +46,15 @@ from lumina.intelligence.estimator import SCENE_MODALITY, cheapest
 INCLUDED_MS = 2 * 60_000  #: of every video, before anything is charged by the minute
 LISTEN_PER_MINUTE = Cents(1)  #: hearing what was said: Subtitle, Dub, Clip's source
 TRANSLATE_PER_MINUTE = Cents(1)  #: each subtitle language beyond the one spoken
-VOICE_PER_MINUTE = Cents(12)  #: narration or dub, per started minute of speech
+#: Narration or dub, per started minute of speech, by the quality the creator chose
+#: (`domain.voice`). About three times what each engine costs us — Gemini 3.8 Flash ≈$0.014,
+#: ElevenLabs v4 Turbo ≈$0.04, v4 ≈$0.08 a minute — so every tier keeps the same margin and
+#: the cheapest stays within reach of creators in Myanmar.
+VOICE_PER_MINUTE: dict[Quality, Cents] = {
+    Quality.BASIC: Cents(5),
+    Quality.STANDARD: Cents(10),
+    Quality.PREMIUM: Cents(20),
+}
 EXPORT = Cents(2)  #: one finished video, in one shape — the least an export costs
 EXPORT_PER_MINUTE = Cents(1)  #: and per minute of it past the included two
 FIND_MOMENTS = Cents(3)  #: Clip: reading a long video for the moments worth posting
@@ -74,10 +83,11 @@ def export_price(ms: int) -> Cents:
     return Cents(int(EXPORT) + beyond_included(ms) * int(EXPORT_PER_MINUTE))
 
 
-def voice_price(total_ms: int) -> Cents:
-    """What narrating or dubbing `total_ms` of speech costs: per started minute, never zero."""
+def voice_price(total_ms: int, voice: str | None = None) -> Cents:
+    """What narrating or dubbing `total_ms` of speech costs in this voice: per started minute,
+    never zero, at the rate of the voice's quality."""
     minutes = max(1, -(-max(0, total_ms) // 60_000))
-    return Cents(minutes * int(VOICE_PER_MINUTE))
+    return Cents(minutes * int(VOICE_PER_MINUTE[quality_of(voice)]))
 
 
 @dataclass(frozen=True, slots=True)
@@ -159,11 +169,11 @@ async def price_plan(
     )
 
 
-def voice_at_draft(recipe: str, total_ms: int) -> Cents:
+def voice_at_draft(recipe: str, total_ms: int, voice: str | None = None) -> Cents:
     """What the draft's own narration costs — zero for lanes that voice only when asked."""
     if Stage.VOICE not in stages_for(recipe) or Recipe(recipe) in VOICED_ON_REQUEST:
         return Cents(0)
-    return voice_price(total_ms)
+    return voice_price(total_ms, voice)
 
 
 async def finished_ms(session: AsyncSession, project: Project, scenes: list[Scene]) -> int:

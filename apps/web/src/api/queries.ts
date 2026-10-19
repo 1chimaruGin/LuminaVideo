@@ -35,6 +35,7 @@ import type {
   QuoteOut,
   LanguageOut,
   VoiceOut,
+  VoicePriceOut,
   NewProject,
   NewRender,
   RecipeOut,
@@ -87,6 +88,7 @@ import {
   projectsFixTiming,
   projectsResetTiming,
   projectsVoices,
+  projectsVoicePriceOf,
   projectsRecipes,
   rendersGetRender,
   rendersListRenders,
@@ -135,7 +137,7 @@ const INLINE = { inline: true } as const
  * The schema types themselves are correct, so each call is pinned to the one it returns.
  * This is the only place that knowledge lives; if the versions align later, these go away.
  */
-const as = <T,>(value: unknown): T => value as T
+const as = <T>(value: unknown): T => value as T
 
 export const keys = {
   session: ['session'] as const,
@@ -349,10 +351,28 @@ export function useVoices(language: string | null) {
   return useQuery({
     queryKey: keys.voices(language ?? ''),
     enabled: Boolean(language),
-    staleTime: Infinity,
+    //: Minutes, not for ever: whether the natural voices are available moves with the
+    //: month's allowance, and a picker that kept offering spent voices would fail the dub.
+    staleTime: 5 * 60_000,
     queryFn: async () =>
       as<VoiceOut[]>(
         (await projectsVoices({ query: { language: language ?? '' }, throwOnError: true })).data,
+      ),
+  })
+}
+
+/**
+ * What generating this video's voice costs at each quality, in credits — worked out by the
+ * server from the same lengths it charges on, so the number beside a quality is the number
+ * taken. `key` changes when the lines do, which is when the price can.
+ */
+export function useVoicePrice(projectId: string | null, key: string) {
+  return useQuery({
+    queryKey: ['voice-price', projectId ?? '', key] as const,
+    enabled: Boolean(projectId),
+    queryFn: async () =>
+      as<VoicePriceOut>(
+        (await projectsVoicePriceOf({ path: { project_id: projectId! }, throwOnError: true })).data,
       ),
   })
 }
@@ -376,7 +396,12 @@ export function useChooseVoice(projectId: string) {
           })
         ).data,
       ),
-    onSuccess: () => qc.invalidateQueries({ queryKey: keys.projects }),
+    //: The plan too: whether the voice on the timeline is still the one picked is read off
+    //: it, and a new voice — or the same one at another quality — needs generating again.
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: keys.projects })
+      void qc.invalidateQueries({ queryKey: keys.plan(projectId) })
+    },
   })
 }
 
@@ -677,8 +702,7 @@ export function useSequence(projectId: string | null, enabled: boolean) {
     enabled: Boolean(projectId) && enabled,
     queryFn: async () =>
       as<SequenceOut>(
-        (await projectsGetSequence({ path: { project_id: projectId! }, throwOnError: true }))
-          .data,
+        (await projectsGetSequence({ path: { project_id: projectId! }, throwOnError: true })).data,
       ),
   })
 }
@@ -1087,8 +1111,7 @@ export function useCredits() {
 export function useHistory() {
   return useQuery({
     queryKey: keys.history,
-    queryFn: async () =>
-      as<LedgerEntryOut[]>((await creditsHistory({ throwOnError: true })).data),
+    queryFn: async () => as<LedgerEntryOut[]>((await creditsHistory({ throwOnError: true })).data),
   })
 }
 
@@ -1218,12 +1241,10 @@ export function useUpgrade(projectId: string | null) {
 }
 
 export function useRevert(projectId: string | null) {
-  return useSceneMutation(
-    projectId,
-    async (args: { sceneId: string }) =>
-      as<SceneOut>(
-        (await scenesRevert({ path: { scene_id: args.sceneId }, throwOnError: true })).data,
-      ),
+  return useSceneMutation(projectId, async (args: { sceneId: string }) =>
+    as<SceneOut>(
+      (await scenesRevert({ path: { scene_id: args.sceneId }, throwOnError: true })).data,
+    ),
   )
 }
 
@@ -1275,18 +1296,16 @@ export function useDeleteScene(projectId: string | null) {
 }
 
 export function useMoveScene(projectId: string | null) {
-  return useSceneMutation(
-    projectId,
-    async (args: { sceneId: string; index: number }) =>
-      as<SceneOut[]>(
-        (
-          await scenesMove({
-            path: { scene_id: args.sceneId },
-            body: { index: args.index },
-            throwOnError: true,
-          })
-        ).data,
-      ),
+  return useSceneMutation(projectId, async (args: { sceneId: string; index: number }) =>
+    as<SceneOut[]>(
+      (
+        await scenesMove({
+          path: { scene_id: args.sceneId },
+          body: { index: args.index },
+          throwOnError: true,
+        })
+      ).data,
+    ),
   )
 }
 

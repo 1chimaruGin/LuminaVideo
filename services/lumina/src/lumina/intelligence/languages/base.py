@@ -143,6 +143,9 @@ class Voice:
     #: thing a creator asks of a dub is whether it matches the person on screen, and the
     #: character word alone cannot answer that.
     gender: Literal["female", "male"] | None = None
+    #: The voice's own name, where it has one a person would use — ElevenLabs's voices are
+    #: people ("Moe Moe", "Zayar"); Gemini's and OpenAI's are only vendor ids.
+    name: str = ""
 
 
 #: The voices offered when a pack does not name its own.
@@ -170,6 +173,24 @@ OPENAI_VOICES: tuple[Voice, ...] = (
     Voice("ash", "Firm", "male"),
     Voice("echo", "Calm", "male"),
     Voice("onyx", "Deep", "male"),
+)
+
+
+#: ElevenLabs voices for the Standard and Premium qualities (`domain.voice`), by voice id.
+#:
+#: Its own voices, from its default set, which are not per-language: Eleven v4 reads seventy
+#: languages in any of them, taking the accent from the text. Four female and four male, so
+#: a dub can match whoever is on screen. A pack overrides this when native speakers exist —
+#: Burmese does, from the ElevenLabs voice library.
+ELEVEN_VOICES: tuple[Voice, ...] = (
+    Voice("EXAVITQu4vr4xnSDxMaL", "Confident", "female", "Sarah"),
+    Voice("cgSgspJ2msm6clMCkdW9", "Bright, warm", "female", "Jessica"),
+    Voice("Xb7hH8MSUJpSbSDYk0k2", "Clear educator", "female", "Alice"),
+    Voice("FGY2WhTYpPnrIDTdsKH5", "Enthusiastic", "female", "Laura"),
+    Voice("TX3LPaxmHKxFdv7VOQHJ", "Energetic creator", "male", "Liam"),
+    Voice("nPczCjzI2devNBz1zQrb", "Deep, comforting", "male", "Brian"),
+    Voice("JBFqnCBsd6RMkjVDRZzb", "Warm storyteller", "male", "George"),
+    Voice("iP95p4xoKVk53GoZ742B", "Down-to-earth", "male", "Chris"),
 )
 
 
@@ -203,6 +224,8 @@ class TTSConfig:
     engines: tuple[str, ...] = ("gemini",)
     #: The voices offered when OpenAI is the engine speaking.
     openai_voices: tuple[Voice, ...] = OPENAI_VOICES
+    #: The Standard and Premium voices — ElevenLabs. Empty means this language has none.
+    eleven_voices: tuple[Voice, ...] = ELEVEN_VOICES
     #: Whether any engine here has been confirmed to speak this language. False means the
     #: picker offers nothing rather than offering voices that will read it as gibberish.
     speakable: bool = False
