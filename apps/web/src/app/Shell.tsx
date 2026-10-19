@@ -162,7 +162,7 @@ export function App() {
         </button>
         <button className="pill" onClick={() => s.go('credits')} title="Credits">
           <IconCoin size={16} />
-          {s.balance}
+          <Balance value={s.balance} />
         </button>
         <button className="iconbtn" onClick={() => setMenu(true)} aria-label="Menu">
           <IconMenu size={20} />
@@ -385,5 +385,44 @@ export function Head({
       <h1 className="big">{title}</h1>
       {lede ? <p className="lede">{lede}</p> : null}
     </div>
+  )
+}
+
+/**
+ * The credit balance, counting to a new value instead of jumping to it.
+ *
+ * A spend is the moment a creator should notice the number move — 500 to 498 flicked over
+ * unseen, which is how "credits don't go down" gets reported. It counts over a third of a
+ * second and glows while it does; with reduced motion it simply changes.
+ */
+function Balance({ value }: { value: number }) {
+  const [shown, setShown] = useState(value)
+  const [moving, setMoving] = useState<'down' | 'up' | null>(null)
+  const from = useRef(value)
+  useEffect(() => {
+    const start = from.current
+    from.current = value
+    if (start === value) return
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      setShown(value)
+      return
+    }
+    setMoving(value < start ? 'down' : 'up')
+    const began = performance.now()
+    let frame = 0
+    const step = (now: number) => {
+      const t = Math.min(1, (now - began) / 360)
+      const eased = 1 - (1 - t) ** 3
+      setShown(Math.round(start + (value - start) * eased))
+      if (t < 1) frame = requestAnimationFrame(step)
+      else window.setTimeout(() => setMoving(null), 500)
+    }
+    frame = requestAnimationFrame(step)
+    return () => cancelAnimationFrame(frame)
+  }, [value])
+  return (
+    <span className="balance" data-moving={moving ?? undefined}>
+      {shown}
+    </span>
   )
 }

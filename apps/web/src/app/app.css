@@ -8780,3 +8780,193 @@ button.pipe-go:focus-visible {
     transition: none !important;
   }
 }
+
+/* ==================================================  upload progress */
+
+.upbar {
+  position: relative;
+  overflow: hidden;
+  height: 52px;
+  border-radius: 14px;
+  border: 1px solid var(--accent-line);
+  background: var(--panel-solid);
+}
+.upbar i {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, var(--accent-2), var(--accent));
+  transform-origin: left;
+  transition: transform 0.4s ease-out;
+}
+/* A slow shimmer across the filled part, so a long upload visibly lives between updates. */
+.upbar i::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.28), transparent);
+  transform: translateX(-100%);
+  animation: upbar-sheen 1.8s ease-in-out infinite;
+}
+@keyframes upbar-sheen {
+  to {
+    transform: translateX(100%);
+  }
+}
+.upbar-text {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: 100%;
+  padding: 0 18px;
+  color: var(--ink);
+  font: 500 13px/1 var(--ui);
+  mix-blend-mode: normal;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+}
+.upbar-text b {
+  font: 650 15px/1 var(--ui);
+}
+@media (prefers-reduced-motion: reduce) {
+  .upbar i,
+  .upbar i::after {
+    animation: none;
+    transition: none;
+  }
+}
+
+/* ==================================================  motion system */
+
+/*
+ * One set of timings for the whole Studio, so things that move together feel like one
+ * product: quick for feedback, a little longer for things arriving. Everything below draws
+ * from these, and reduced motion turns all of it off at the end of the file.
+ */
+:root {
+  --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+  --t-fast: 0.15s;
+  --t-base: 0.26s;
+  --t-slow: 0.42s;
+}
+
+/* Cards arrive one after another rather than all at once — the eye follows the order. */
+.lanes > *,
+.gallery > *,
+.mo-list > li,
+.pic-grid > * {
+  animation: card-in var(--t-slow) var(--ease-out) both;
+  animation-delay: calc(var(--i, 0) * 45ms);
+}
+.lanes > :nth-child(2), .gallery > :nth-child(2), .mo-list > :nth-child(2), .pic-grid > :nth-child(2) { --i: 1; }
+.lanes > :nth-child(3), .gallery > :nth-child(3), .mo-list > :nth-child(3), .pic-grid > :nth-child(3) { --i: 2; }
+.lanes > :nth-child(4), .gallery > :nth-child(4), .mo-list > :nth-child(4), .pic-grid > :nth-child(4) { --i: 3; }
+.lanes > :nth-child(5), .gallery > :nth-child(5), .mo-list > :nth-child(5), .pic-grid > :nth-child(5) { --i: 4; }
+.lanes > :nth-child(6), .gallery > :nth-child(6), .mo-list > :nth-child(6), .pic-grid > :nth-child(6) { --i: 5; }
+.lanes > :nth-child(7), .gallery > :nth-child(7), .mo-list > :nth-child(7), .pic-grid > :nth-child(7) { --i: 6; }
+.lanes > :nth-child(n + 8), .gallery > :nth-child(n + 8), .mo-list > :nth-child(n + 8), .pic-grid > :nth-child(n + 8) { --i: 7; }
+@keyframes card-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.985);
+  }
+}
+
+/* Pressing anything presses it: a small give under the finger, back with a little spring. */
+.btn,
+.chip,
+.pill,
+.iconbtn,
+.mo-check,
+.mo-shape {
+  transition:
+    transform var(--t-fast) var(--ease-spring),
+    border-color var(--t-fast) ease,
+    background var(--t-fast) ease,
+    filter var(--t-fast) ease,
+    box-shadow var(--t-base) ease;
+}
+.btn:active:not(:disabled),
+.chip:active,
+.pill:active,
+.iconbtn:active {
+  transform: scale(0.97);
+}
+.btn.primary:hover:not(:disabled) {
+  box-shadow: 0 10px 28px -14px rgba(255, 150, 60, 0.75);
+}
+
+/* While a list loads: its shape, breathing, instead of an empty screen that then fills. */
+.skel {
+  border-radius: 12px;
+  background:
+    linear-gradient(90deg, transparent, rgba(160, 180, 235, 0.08), transparent) 0 0 / 200% 100%,
+    rgba(160, 180, 235, 0.06);
+  animation: skel-sheen 1.4s ease-in-out infinite;
+}
+.skel-title {
+  width: min(420px, 70%);
+  height: 44px;
+  margin: 28px 0 14px;
+}
+.skel-line {
+  width: min(560px, 85%);
+  height: 16px;
+  margin-bottom: 28px;
+}
+.skel-card {
+  aspect-ratio: 4 / 5;
+  border-radius: var(--r);
+}
+@keyframes skel-sheen {
+  from {
+    background-position: 100% 0, 0 0;
+  }
+  to {
+    background-position: -100% 0, 0 0;
+  }
+}
+
+/* The balance, while it counts: down glows the accent, up glows green. */
+.balance {
+  display: inline-block;
+  min-width: 2ch;
+  font-variant-numeric: tabular-nums;
+  transition:
+    color var(--t-base) ease,
+    text-shadow var(--t-base) ease;
+}
+.balance[data-moving='down'] {
+  color: var(--accent);
+  text-shadow: 0 0 12px rgba(255, 170, 80, 0.7);
+}
+.balance[data-moving='up'] {
+  color: var(--good);
+  text-shadow: 0 0 12px rgba(110, 231, 168, 0.6);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lanes > *,
+  .gallery > *,
+  .mo-list > li,
+  .pic-grid > *,
+  .skel {
+    animation: none !important;
+  }
+  .btn,
+  .chip,
+  .pill,
+  .iconbtn,
+  .mo-check,
+  .mo-shape,
+  .balance {
+    transition: none !important;
+  }
+  .btn:active,
+  .chip:active,
+  .pill:active,
+  .iconbtn:active {
+    transform: none;
+  }
+}

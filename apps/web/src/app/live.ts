@@ -416,6 +416,16 @@ export function useLiveStudio() {
   }, [projectId, recipe, screen, wordsChecked])
   const credits = useCredits()
   const renders = useRenders(projectId)
+  //: An export settles its credits when it finishes — committed if it was made, refunded if
+  //: it failed — so the balance is asked again whenever the number still being made drops.
+  const unfinished = (renders.data ?? []).filter(
+    (r) => r.status !== 'ready' && r.status !== 'failed',
+  ).length
+  const wasUnfinished = useRef(unfinished)
+  useEffect(() => {
+    if (unfinished < wasUnfinished.current) void qc.invalidateQueries({ queryKey: ['credits'] })
+    wasUnfinished.current = unfinished
+  }, [unfinished, qc])
   const lanes = useRecipes()
   const channel = useChannel()
   const editChannel = useEditChannel()

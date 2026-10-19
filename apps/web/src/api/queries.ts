@@ -6,6 +6,9 @@
  * assume it knows the outcome, it can only invalidate and let the next read tell the truth.
  */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
+
+import { uploadFile } from './upload'
 
 import type {
   BalanceOut,
@@ -39,7 +42,6 @@ import type {
   SceneOut,
   SessionOut,
   Timing,
-  UploadOut,
 } from '@lumina/client'
 import {
   authProviders,
@@ -101,7 +103,6 @@ import {
   scriptPostCopy,
   scriptReadTiming,
   scriptRewrite,
-  uploadsUpload,
 } from '@lumina/client'
 
 import './client'
@@ -1365,19 +1366,16 @@ export function usePostCopy(
 // ---------------------------------------------------------------- uploads
 
 export function useUpload() {
-  return useMutation({
-    mutationFn: async (file: File) =>
-      as<UploadOut>(
-        (
-          await uploadsUpload({
-            // The SDK serialises this through `formDataBodySerializer`, so a File is exactly
-            // what belongs here at runtime. The declared type is `string` only because
-            // OpenAPI's `format: binary` has no better TypeScript mapping — the cast is
-            // against the generator's limitation, not against the API.
-            body: { file: file as unknown as string },
-            throwOnError: true,
-          })
-        ).data,
-      ),
+  //: Bytes sent of the file going up now — what the screen draws the bar from.
+  const [progress, setProgress] = useState<{ sent: number; total: number } | null>(null)
+  const mutation = useMutation({
+    mutationFn: async (file: File) => {
+      try {
+        return await uploadFile(file, (sent, total) => setProgress({ sent, total }))
+      } finally {
+        setProgress(null)
+      }
+    },
   })
+  return Object.assign(mutation, { progress })
 }

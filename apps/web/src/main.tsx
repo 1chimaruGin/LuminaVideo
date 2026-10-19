@@ -8,7 +8,7 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { MutationCache, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 import { App } from './app/Shell'
 
@@ -51,7 +51,24 @@ if (import.meta.env.DEV && 'serviceWorker' in navigator) {
  * either just delays an answer the screen already knows how to show. The long-running work
  * is polled explicitly by the queries that care, not retried blindly by all of them.
  */
-const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+const qc: QueryClient = new QueryClient({
+  defaultOptions: { queries: { retry: false } },
+  /*
+   * The balance after every action that succeeds.
+   *
+   * Credits move on actions all over the Studio — a draft, a voice, an export — and the pill
+   * refreshed only after the few that remembered to ask, so an export took its 2 credits on
+   * the server while the header went on saying 500. Asking after every success costs one
+   * small request and cannot be forgotten by the next feature that charges.
+   */
+  //: After the mutation's own handlers, not before: the cache's run first, and on sign-up that
+  //: asked for the balance before the new token was stored — a 401, and a pill saying 0.
+  mutationCache: new MutationCache({
+    onSuccess: () => {
+      setTimeout(() => void qc.invalidateQueries({ queryKey: ['credits'] }), 0)
+    },
+  }),
+})
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

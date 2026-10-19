@@ -43,6 +43,21 @@ export function Home({ s, onOpen, onNew }: { s: Studio; onOpen: Open; onNew: () 
   if (projects.isSuccess && !projects.data.length) {
     return <Start s={s} onNext={() => s.go('recipe')} />
   }
+  //: While the list loads, its shape rather than its absence. Drawing the dashboard empty
+  //: and then swapping it for Start — or filling it — was a jump on every first visit.
+  if (projects.isLoading) {
+    return (
+      <View>
+        <div className="skel skel-title" />
+        <div className="skel skel-line" />
+        <div className="gallery home-gallery" aria-busy="true" aria-label="Loading your videos">
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className="skel skel-card" />
+          ))}
+        </div>
+      </View>
+    )
+  }
 
   const all = [...(projects.data ?? [])].sort((a, b) => b.created_at.localeCompare(a.created_at))
   const isDone = (p: ProjectOut) => Boolean(p.exported?.length)

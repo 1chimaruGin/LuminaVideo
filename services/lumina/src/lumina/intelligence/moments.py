@@ -286,7 +286,7 @@ async def _ask_claude(prompt: str, suffix: str) -> _Picks | None:
 
     settings = get_settings()
     response = await AsyncAnthropic(api_key=settings.anthropic_api_key).messages.parse(
-        model=settings.planner_model,
+        model=settings.fast_model,
         max_tokens=4_000,
         system=[{"type": "text", "text": f"{_ASK}\n\n{suffix}"}],
         messages=[{"role": "user", "content": prompt}],

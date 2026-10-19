@@ -737,6 +737,25 @@ export type UploadOut = {
     aspect: string;
 };
 
+/**
+ * A resumable upload about to begin: what the file is called, its type, and its size.
+ */
+export type UploadSessionIn = {
+    filename: string;
+    size: number;
+    mime?: string;
+};
+
+/**
+ * Where to send a resumable upload's pieces, how big each is, and which have arrived.
+ */
+export type UploadSessionOut = {
+    upload_id: string;
+    chunk_bytes: number;
+    chunks: number;
+    received?: Array<number>;
+};
+
 export type ValidationError = {
     loc: Array<string | number>;
     msg: string;
@@ -1014,6 +1033,129 @@ export type UploadsUploadResponses = {
 };
 
 export type UploadsUploadResponse = UploadsUploadResponses[keyof UploadsUploadResponses];
+
+export type UploadsStartUploadData = {
+    body: UploadSessionIn;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/uploads/sessions';
+};
+
+export type UploadsStartUploadErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type UploadsStartUploadError = UploadsStartUploadErrors[keyof UploadsStartUploadErrors];
+
+export type UploadsStartUploadResponses = {
+    /**
+     * Successful Response
+     */
+    201: UploadSessionOut;
+};
+
+export type UploadsStartUploadResponse = UploadsStartUploadResponses[keyof UploadsStartUploadResponses];
+
+export type UploadsUploadStatusData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        upload_id: string;
+    };
+    query?: never;
+    url: '/uploads/sessions/{upload_id}';
+};
+
+export type UploadsUploadStatusErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type UploadsUploadStatusError = UploadsUploadStatusErrors[keyof UploadsUploadStatusErrors];
+
+export type UploadsUploadStatusResponses = {
+    /**
+     * Successful Response
+     */
+    200: UploadSessionOut;
+};
+
+export type UploadsUploadStatusResponse = UploadsUploadStatusResponses[keyof UploadsUploadStatusResponses];
+
+export type UploadsPutChunkData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        upload_id: string;
+        index: number;
+    };
+    query?: never;
+    url: '/uploads/sessions/{upload_id}/chunks/{index}';
+};
+
+export type UploadsPutChunkErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type UploadsPutChunkError = UploadsPutChunkErrors[keyof UploadsPutChunkErrors];
+
+export type UploadsPutChunkResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type UploadsPutChunkResponse = UploadsPutChunkResponses[keyof UploadsPutChunkResponses];
+
+export type UploadsCompleteUploadData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        upload_id: string;
+    };
+    query?: never;
+    url: '/uploads/sessions/{upload_id}/complete';
+};
+
+export type UploadsCompleteUploadErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type UploadsCompleteUploadError = UploadsCompleteUploadErrors[keyof UploadsCompleteUploadErrors];
+
+export type UploadsCompleteUploadResponses = {
+    /**
+     * Successful Response
+     */
+    200: UploadOut;
+};
+
+export type UploadsCompleteUploadResponse = UploadsCompleteUploadResponses[keyof UploadsCompleteUploadResponses];
 
 export type AssetsReadAssetData = {
     body?: never;
@@ -2814,5 +2956,5 @@ export type FontsFontFileResponses = {
 };
 
 export type ClientOptions = {
-    baseUrl: `${string}://${string}` | (string & {});
+    baseUrl: 'http://127.0.0.1:8000' | (string & {});
 };

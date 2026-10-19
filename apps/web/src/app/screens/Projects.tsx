@@ -27,7 +27,6 @@ export function plate(id: string): string {
   return `linear-gradient(150deg, hsl(${hue} 42% 26%), hsl(${(hue + 40) % 360} 38% 9%) 72%)`
 }
 
-
 export function Projects({
   onOpen,
   onNew,
@@ -103,24 +102,35 @@ export function Projects({
     >
       <Head
         kicker="Your videos"
-        title={rows.length ? 'The series so far' : 'Nothing here yet'}
+        //: Neither "the series" nor "nothing here" until the list has answered.
+        title={
+          projects.isLoading
+            ? 'Your videos'
+            : rows.length
+              ? 'The series so far'
+              : 'Nothing here yet'
+        }
         lede={
-          rows.length
-            ? 'Every new one inherits the voice, palette and caption style from these.'
-            : 'Make your first video and it will show up here.'
+          projects.isLoading
+            ? undefined
+            : rows.length
+              ? 'Every new one inherits the voice, palette and caption style from these.'
+              : 'Make your first video and it will show up here.'
         }
       />
 
-      {projects.isLoading ? <p className="muted">Looking…</p> : null}
+      {projects.isLoading ? (
+        <div className="gallery" aria-busy="true" aria-label="Loading your videos">
+          {[0, 1, 2, 3, 4, 5].map((i) => (
+            <div key={i} className="skel skel-card" />
+          ))}
+        </div>
+      ) : null}
 
       {/* Only once there is more than one kind: a filter over a single lane is furniture. */}
       {tally.length > 1 ? (
         <div className="chips" role="group" aria-label="Filter by task">
-          <button
-            className="chip"
-            aria-pressed={lane === 'all'}
-            onClick={() => setLane('all')}
-          >
+          <button className="chip" aria-pressed={lane === 'all'} onClick={() => setLane('all')}>
             All <small>{rows.length}</small>
           </button>
           {tally.map((t) => (
@@ -195,7 +205,11 @@ function Card({
           {lane?.name ?? project.recipe} · {project.language.toUpperCase()}
         </span>
         {shapes.length ? (
-          <span className="tc">{shapes.map((x) => (x === 'original' ? 'Original' : (shapeOf(x).post ?? x))).join(' · ')}</span>
+          <span className="tc">
+            {shapes
+              .map((x) => (x === 'original' ? 'Original' : (shapeOf(x).post ?? x)))
+              .join(' · ')}
+          </span>
         ) : null}
       </span>
 

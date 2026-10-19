@@ -17,15 +17,20 @@ Two things this deliberately does not do:
 
 from __future__ import annotations
 
+import asyncio
+import json
+import shutil
 import tempfile
+import time
+import uuid
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any
 
 import structlog
-from fastapi import APIRouter, File, HTTPException, UploadFile, status
+from fastapi import APIRouter, File, HTTPException, Request, UploadFile, status
 
 from lumina.api.deps import CurrentUser, Session
-from lumina.api.schemas import UploadOut
+from lumina.api.schemas import UploadOut, UploadSessionIn, UploadSessionOut
 from lumina.config import get_settings
 from lumina.domain.assets import AssetKind
 from lumina.execution.compose import ffmpeg
@@ -69,9 +74,21 @@ async def upload(
     transcribe — because the Start screen's next question ("can I subtitle this?") is answered
     by those numbers and not by the file extension.
     """
-    declared = (file.content_type or "application/octet-stream").split(";")[0].strip()
+    kind, declared = _kind_of(file.filename, file.content_type)
+    limit = get_settings().max_upload_bytes
+    # A named temporary directory rather than SpooledTemporaryFile: ffprobe needs a real path,
+    # and content-addressing needs to read the bytes back to hash them.
+    with tempfile.TemporaryDirectory(prefix="lumina-upload-") as tmp:
+        target = Path(tmp) / "upload"
+        size = await _spill(file, target, limit)
+        return await _store(session, user, target, kind, declared, size, file.filename)
+
+
+def _kind_of(filename: str | None, content_type: str | None) -> tuple[AssetKind, str]:
+    """What a file will be stored as, from its declared type — refused if it is nothing usable."""
+    declared = (content_type or "application/octet-stream").split(";")[0].strip()
     kind = _KINDS.get(declared.split("/")[0])
-    if kind is None and _looks_like_text(file.filename, declared):
+    if kind is None and _looks_like_text(filename, declared):
         kind = AssetKind.TEXT
         declared = "text/plain"
     if kind is None:
@@ -80,24 +97,29 @@ async def upload(
             f"cannot use {declared}; upload a video, an audio file, an image, "
             "or a subtitle file (.srt, .vtt, .txt)",
         )
+    return kind, declared
 
-    limit = get_settings().max_upload_bytes
-    # A named temporary directory rather than SpooledTemporaryFile: ffprobe needs a real path,
-    # and content-addressing needs to read the bytes back to hash them.
-    with tempfile.TemporaryDirectory(prefix="lumina-upload-") as tmp:
-        target = Path(tmp) / "upload"
-        size = await _spill(file, target, limit)
 
-        media = await _describe(target, kind)
-        asset = await AssetStore(session).put_path(
-            target,
-            kind=kind,
-            mime=declared,
-            duration_ms=media.duration_ms or None,
-            width=media.width or None,
-            height=media.height or None,
-        )
-        await session.commit()
+async def _store(
+    session: Any,
+    user: Any,
+    target: Path,
+    kind: AssetKind,
+    declared: str,
+    size: int,
+    filename: str | None,
+) -> UploadOut:
+    """Measure a file now on disk, keep it as an asset, and say what it turned out to be."""
+    media = await _describe(target, kind)
+    asset = await AssetStore(session).put_path(
+        target,
+        kind=kind,
+        mime=declared,
+        duration_ms=media.duration_ms or None,
+        width=media.width or None,
+        height=media.height or None,
+    )
+    await session.commit()
 
     log.info(
         "upload",
@@ -112,7 +134,7 @@ async def upload(
         kind=kind.value,
         mime=declared,
         bytes=size,
-        filename=file.filename or "upload",
+        filename=filename or "upload",
         duration_ms=media.duration_ms,
         width=media.width,
         height=media.height,
@@ -162,3 +184,170 @@ async def _describe(path: Path, kind: AssetKind) -> ffmpeg.Probe:
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT, "could not read that file as media"
         ) from exc
+
+
+# ---- resumable uploads ----------------------------------------------------------------------
+#
+# A video from a phone is often gigabytes, and one request carrying all of it fails whole on a
+# single dropped connection — the creator watches 80% and starts again. So a large file comes
+# in pieces: each one small, retried on its own, and the file is assembled only once every
+# piece is here. The pieces live on the media volume rather than in the container's /tmp, so
+# a 2 GB upload does not fill the root disk, and under `.uploads`, which nothing serves.
+
+#: The size of every piece but the last. Under Cloudflare's 100 MB request ceiling with room
+#: to spare, so uploads keep working whether or not the API is behind its proxy.
+CHUNK_BYTES = 16 * 1024 * 1024
+#: How long an unfinished upload is kept before its pieces are cleared away.
+STALE_S = 24 * 3600
+
+
+def _uploads_root() -> Path:
+    root = Path(get_settings().local_media_root) / ".uploads"
+    root.mkdir(parents=True, exist_ok=True)
+    return root
+
+
+def _session_dir(upload_id: uuid.UUID, user: Any) -> tuple[Path, dict[str, Any]]:
+    """The upload's directory and what was declared for it — only to the user who began it."""
+    where = _uploads_root() / str(upload_id)
+    try:
+        meta = json.loads((where / "meta.json").read_text())
+    except (OSError, ValueError):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no such upload") from None
+    if meta.get("user") != str(user.id):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no such upload")
+    return where, meta
+
+
+def _chunks(size: int) -> int:
+    return max(1, -(-size // CHUNK_BYTES))
+
+
+def _expected(index: int, size: int) -> int:
+    """How long piece `index` must be: full, or what is left for the last one."""
+    return min(CHUNK_BYTES, size - index * CHUNK_BYTES)
+
+
+def _received(where: Path, size: int) -> list[int]:
+    return [
+        i
+        for i in range(_chunks(size))
+        if (where / f"{i:06d}.part").is_file()
+        and (where / f"{i:06d}.part").stat().st_size == _expected(i, size)
+    ]
+
+
+def _sweep() -> None:
+    """Clear away uploads abandoned for a day. Cheap, and done when a new one starts."""
+    cutoff = time.time() - STALE_S
+    for old in _uploads_root().iterdir():
+        try:
+            if old.is_dir() and old.stat().st_mtime < cutoff:
+                shutil.rmtree(old, ignore_errors=True)
+        except OSError:
+            continue
+
+
+@router.post("/sessions", response_model=UploadSessionOut, status_code=status.HTTP_201_CREATED)
+async def start_upload(body: UploadSessionIn, user: CurrentUser) -> UploadSessionOut:
+    """Begin a resumable upload: say what is coming and how big, and get where to send it."""
+    kind, declared = _kind_of(body.filename, body.mime)
+    limit = get_settings().max_upload_bytes
+    if body.size > limit:
+        raise HTTPException(
+            status.HTTP_413_CONTENT_TOO_LARGE, f"file is over the {limit // 1024**3} GB limit"
+        )
+    await asyncio.to_thread(_sweep)
+    upload_id = uuid.uuid4()
+    where = _uploads_root() / str(upload_id)
+    where.mkdir()
+    meta = {
+        "user": str(user.id),
+        "filename": body.filename,
+        "size": body.size,
+        "kind": kind.value,
+        "mime": declared,
+    }
+    (where / "meta.json").write_text(json.dumps(meta))
+    return UploadSessionOut(
+        upload_id=upload_id, chunk_bytes=CHUNK_BYTES, chunks=_chunks(body.size), received=[]
+    )
+
+
+@router.get("/sessions/{upload_id}", response_model=UploadSessionOut)
+async def upload_status(upload_id: uuid.UUID, user: CurrentUser) -> UploadSessionOut:
+    """Which pieces have arrived — what a client resuming after a dropped connection asks."""
+    where, meta = _session_dir(upload_id, user)
+    size = int(meta["size"])
+    return UploadSessionOut(
+        upload_id=upload_id,
+        chunk_bytes=CHUNK_BYTES,
+        chunks=_chunks(size),
+        received=await asyncio.to_thread(_received, where, size),
+    )
+
+
+@router.put("/sessions/{upload_id}/chunks/{index}", status_code=status.HTTP_204_NO_CONTENT)
+async def put_chunk(upload_id: uuid.UUID, index: int, request: Request, user: CurrentUser) -> None:
+    """One piece. Sent again, it replaces itself — so a retry after a timeout is always safe.
+
+    Written beside its final name and renamed into place, so a piece cut off half way is never
+    mistaken for a whole one.
+    """
+    where, meta = _session_dir(upload_id, user)
+    size = int(meta["size"])
+    if not 0 <= index < _chunks(size):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no such piece")
+    want = _expected(index, size)
+    part = where / f"{index:06d}.part"
+    spool = where / f"{index:06d}.{uuid.uuid4().hex}.tmp"
+    got = 0
+    try:
+        with spool.open("wb") as out:
+            async for block in request.stream():
+                got += len(block)
+                if got > want:
+                    raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "piece is too long")
+                out.write(block)
+        if got != want:
+            raise HTTPException(
+                status.HTTP_400_BAD_REQUEST, f"piece {index} is {got} bytes, expected {want}"
+            )
+        spool.replace(part)
+    finally:
+        spool.unlink(missing_ok=True)
+
+
+@router.post("/sessions/{upload_id}/complete", response_model=UploadOut)
+async def complete_upload(upload_id: uuid.UUID, session: Session, user: CurrentUser) -> UploadOut:
+    """Join the pieces, then measure and keep the file exactly as a single upload is kept."""
+    where, meta = _session_dir(upload_id, user)
+    size = int(meta["size"])
+    missing = sorted(set(range(_chunks(size))) - set(_received(where, size)))
+    if missing:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, f"{len(missing)} pieces have not arrived yet: {missing[:10]}"
+        )
+    target = where / "upload"
+
+    def join() -> None:
+        with target.open("wb") as out:
+            for i in range(_chunks(size)):
+                part = where / f"{i:06d}.part"
+                with part.open("rb") as src:
+                    shutil.copyfileobj(src, out, length=1 << 22)
+                part.unlink()
+
+    await asyncio.to_thread(join)
+    try:
+        return await _store(
+            session,
+            user,
+            target,
+            AssetKind(meta["kind"]),
+            str(meta["mime"]),
+            size,
+            str(meta["filename"]),
+        )
+    finally:
+        await asyncio.to_thread(shutil.rmtree, where, True)

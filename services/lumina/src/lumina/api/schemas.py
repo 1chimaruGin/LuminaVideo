@@ -72,6 +72,23 @@ class SceneOut(BaseModel):
     spoken_language: str | None = None
 
 
+class UploadSessionIn(BaseModel):
+    """A resumable upload about to begin: what the file is called, its type, and its size."""
+
+    filename: str = Field(min_length=1, max_length=255)
+    size: int = Field(gt=0)
+    mime: str = Field(default="", max_length=120)
+
+
+class UploadSessionOut(BaseModel):
+    """Where to send a resumable upload's pieces, how big each is, and which have arrived."""
+
+    upload_id: uuid.UUID
+    chunk_bytes: int
+    chunks: int
+    received: list[int] = Field(default_factory=list)
+
+
 class Moment(BaseModel):
     """One stretch of a long video that the ranker thought was worth posting.
 

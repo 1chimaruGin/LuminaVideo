@@ -301,14 +301,18 @@ function Ask({ s, spec }: { s: Studio; spec: (typeof RECIPES)[number] }) {
       center
       mid
       action={
-        <button
-          className="btn primary block"
-          onClick={() => void make()}
-          disabled={!ready || working}
-        >
-          <IconSpark size={19} />
-          {working ? 'Working it out…' : ready ? spec.name : waiting}
-        </button>
+        upload.progress && phase === 'sending' ? (
+          <UploadBar sent={upload.progress.sent} total={upload.progress.total} />
+        ) : (
+          <button
+            className="btn primary block"
+            onClick={() => void make()}
+            disabled={!ready || working}
+          >
+            <IconSpark size={19} />
+            {working ? 'Working it out…' : ready ? spec.name : waiting}
+          </button>
+        )
       }
     >
       {/*
@@ -1261,4 +1265,52 @@ function describe(file: File): string {
   const size = mb >= 1 ? `${mb.toFixed(1)} MB` : `${Math.max(1, Math.round(file.size / 1024))} KB`
   const kind = file.type.split('/')[0]
   return `${kind === 'image' ? 'Image' : kind === 'video' ? 'Video' : kind === 'audio' ? 'Audio' : 'File'} · ${size}`
+}
+
+/** `1.2 GB`, `340 MB` — a size as someone reads it off their phone. */
+function bytes(n: number): string {
+  if (n >= 1024 ** 3) return `${(n / 1024 ** 3).toFixed(1)} GB`
+  return `${Math.max(1, Math.round(n / 1024 ** 2))} MB`
+}
+
+/**
+ * The file going up, in place of the button that sent it.
+ *
+ * Percent, size and time left, measured rather than guessed: the rate is the bytes sent since
+ * the bar appeared over the time since, so a slow phone connection says "12 min left" instead
+ * of a spinner that looks the same at 2% and at 98%.
+ */
+function UploadBar({ sent, total }: { sent: number; total: number }) {
+  const began = useRef<{ at: number; sent: number } | null>(null)
+  if (began.current === null) began.current = { at: Date.now(), sent }
+  const pct = total ? Math.floor((sent / total) * 100) : 0
+  const elapsed = (Date.now() - began.current.at) / 1000
+  const rate = elapsed > 2 ? (sent - began.current.sent) / elapsed : 0
+  const left = rate > 0 ? (total - sent) / rate : null
+  const eta =
+    pct >= 100
+      ? 'Putting it together…'
+      : left === null
+        ? 'Starting…'
+        : left < 60
+          ? `${Math.max(1, Math.round(left))} s left`
+          : `${Math.round(left / 60)} min left`
+  return (
+    <div
+      className="upbar"
+      role="progressbar"
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={pct}
+      aria-label="Uploading"
+    >
+      <i style={{ transform: `scaleX(${Math.min(1, sent / Math.max(1, total))})` }} />
+      <span className="upbar-text">
+        <b>Uploading {pct}%</b>
+        <span>
+          {bytes(sent)} of {bytes(total)} · {eta}
+        </span>
+      </span>
+    </div>
+  )
 }

@@ -405,7 +405,7 @@ async def post_copy(
     pack = get_pack(language)
     client = AsyncAnthropic(api_key=settings.anthropic_api_key)
     response = await client.messages.parse(
-        model=settings.planner_model,
+        model=settings.fast_model,
         max_tokens=3_000,
         system=[
             {

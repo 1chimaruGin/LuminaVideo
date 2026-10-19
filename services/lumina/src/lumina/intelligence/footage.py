@@ -87,7 +87,7 @@ async def _ask_claude(lines: list[str], stills: list[bytes]) -> Placement:
 
     client = AsyncAnthropic(api_key=settings.anthropic_api_key)
     response = await client.messages.parse(
-        model=settings.planner_model,
+        model=settings.fast_model,
         max_tokens=4_000,
         system=[{"type": "text", "text": SYSTEM, "cache_control": {"type": "ephemeral"}}],
         messages=[{"role": "user", "content": content}],  # type: ignore[typeddict-item]

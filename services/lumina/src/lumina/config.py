@@ -121,7 +121,14 @@ class Settings(BaseSettings):
     #: faster, it makes it fail. Configurable because a paid key raises this by orders of
     #: magnitude and there is no way to discover the limit except by being told.
     speech_rpm: int = Field(default=10, alias="SPEECH_RPM")
-    planner_model: str = Field(default="claude-opus-5", alias="PLANNER_MODEL")
+    #: The writer: plans, scripts, hooks, rewrites, and translation when Gemini is not set.
+    #: Sonnet rather than Opus — near the same writing for a fraction of the price, on the call
+    #: every video makes.
+    planner_model: str = Field(default="claude-sonnet-5-5", alias="PLANNER_MODEL")
+    #: The quick judgements: which picture suits a line, which moment to rank first when
+    #: Gemini is not set, a post's caption and hashtags. Short answers to narrow questions,
+    #: where the cheapest model does as well as the dearest.
+    fast_model: str = Field(default="claude-haiku-5-5", alias="FAST_MODEL")
 
     #: OpenAI, for speech in the languages it reads well — every pack but Burmese lists it
     #: ahead of Gemini. No daily cap, about $0.015 a minute of speech, which is what lets

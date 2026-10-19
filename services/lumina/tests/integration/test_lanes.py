@@ -3134,3 +3134,78 @@ async def test_narrate_without_footage_goes_on_a_background_and_a_line_can_chang
         json={"asset_id": str(uuid.uuid4())},
     )
     assert foreign.status_code == 400
+
+
+@pytest.mark.anyio
+async def test_a_large_file_arrives_in_pieces_that_can_be_retried_and_resumed(
+    api, user_id, clip, monkeypatch
+):
+    """A video too large for one request comes in pieces: any order, any piece sent twice,
+    the server says which have arrived, and the joined file is measured like any upload."""
+    import uuid as _uuid
+
+    from lumina.api.routers import uploads
+
+    monkeypatch.setattr(uploads, "CHUNK_BYTES", 32 * 1024)
+    data = clip.read_bytes()
+    size = len(data)
+    begun = await api.post(
+        "/uploads/sessions",
+        headers=auth(user_id),
+        json={"filename": "long.mp4", "size": size, "mime": "video/mp4"},
+    )
+    assert begun.status_code == 201, begun.text
+    s = begun.json()
+    n, step, uid = s["chunks"], s["chunk_bytes"], s["upload_id"]
+    assert n == -(-size // step) and n > 2
+
+    def piece(i):
+        return data[i * step : (i + 1) * step]
+
+    # Out of order, and the first piece twice — a retry after a timeout.
+    for i in [*reversed(range(1, n)), 0, 0]:
+        r = await api.put(
+            f"/uploads/sessions/{uid}/chunks/{i}", headers=auth(user_id), content=piece(i)
+        )
+        assert r.status_code == 204, r.text
+        if i == n - 1:
+            early = await api.post(f"/uploads/sessions/{uid}/complete", headers=auth(user_id))
+            assert early.status_code == 409, "joined before every piece arrived"
+
+    status = await api.get(f"/uploads/sessions/{uid}", headers=auth(user_id))
+    assert status.json()["received"] == list(range(n))
+
+    wrong = await api.put(
+        f"/uploads/sessions/{uid}/chunks/0", headers=auth(user_id), content=b"short"
+    )
+    assert wrong.status_code == 400
+    assert (await api.get(f"/uploads/sessions/{uid}", headers=auth(_uuid.uuid4()))).status_code in (
+        401,
+        404,
+    )
+
+    done = await api.post(f"/uploads/sessions/{uid}/complete", headers=auth(user_id))
+    assert done.status_code == 200, done.text
+    out = done.json()
+    assert out["kind"] == "video" and out["bytes"] == size and out["duration_ms"] > 2_000
+    gone = await api.get(f"/uploads/sessions/{uid}", headers=auth(user_id))
+    assert gone.status_code == 404, "the pieces are cleared once the file is kept"
+
+
+@pytest.mark.anyio
+async def test_a_resumable_upload_refuses_what_is_too_big_or_not_media(api, user_id, monkeypatch):
+    from lumina.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "max_upload_bytes", 1_000)
+    big = await api.post(
+        "/uploads/sessions",
+        headers=auth(user_id),
+        json={"filename": "huge.mp4", "size": 5_000, "mime": "video/mp4"},
+    )
+    assert big.status_code == 413
+    odd = await api.post(
+        "/uploads/sessions",
+        headers=auth(user_id),
+        json={"filename": "x.exe", "size": 10, "mime": "application/x-msdownload"},
+    )
+    assert odd.status_code == 415
