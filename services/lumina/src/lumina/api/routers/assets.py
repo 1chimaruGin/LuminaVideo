@@ -12,6 +12,7 @@ body gives you a player that cannot scrub and, on Safari, one that will not star
 
 from __future__ import annotations
 
+import asyncio
 import re
 import unicodedata
 import uuid
@@ -28,7 +29,7 @@ from lumina.api.deps import CurrentUser, Session
 from lumina.api.schemas import MediaLinkOut
 from lumina.config import get_settings
 from lumina.db.models import Asset
-from lumina.state.assets import LINK_SECONDS, LocalBlobs, blobs
+from lumina.state.assets import LINK_SECONDS, LocalBlobs, S3Blobs, blobs
 from lumina.state.retention import ORIGINAL_GONE, purged
 
 router = APIRouter(prefix="/assets", tags=["assets"])
@@ -85,6 +86,7 @@ async def read_asset(
     #: a leaked link was anyone's video — without yet deciding whose video it is.
     _user: CurrentUser,
     range: Annotated[str | None, Header()] = None,
+    origin: Annotated[str | None, Header()] = None,
     download: str | None = None,
 ) -> Response:
     """Stream one asset.
@@ -109,7 +111,14 @@ async def read_asset(
         raise HTTPException(status.HTTP_410_GONE, ORIGINAL_GONE)
 
     store = blobs()
-    if not isinstance(store, LocalBlobs):
+    if isinstance(store, S3Blobs) and origin:
+        #: A cross-origin request in CORS mode — a player with `crossOrigin`, a script's fetch.
+        #: Redirected, it would reach object storage carrying `Origin: null` and the session,
+        #: which storage refuses, and the editor shows "the video did not load". Players that
+        #: know better ask `/link` first; an open tab from before the switch does not. So
+        #: these are answered here, from this server's cached copy of the object.
+        path = await asyncio.to_thread(store.local, asset.storage_key)
+    elif not isinstance(store, LocalBlobs):
         # Object storage serves the bytes itself, from near the viewer, through a short-lived
         # signed link. Proxying them through this server would send every byte the long way
         # round twice. The name and disposition travel in the link, so a download is still
@@ -121,7 +130,8 @@ async def read_asset(
             signed or store.url(asset.storage_key), status_code=status.HTTP_302_FOUND
         )
 
-    path = Path(get_settings().local_media_root) / asset.storage_key
+    else:
+        path = Path(get_settings().local_media_root) / asset.storage_key
     if not path.is_file():
         # The row exists but the object does not. Worth distinguishing from a 404 on the id:
         # it means the blob store and the database have diverged, which is an operational

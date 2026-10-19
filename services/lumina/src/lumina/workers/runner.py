@@ -48,9 +48,20 @@ class Worker:
         self.handlers = handlers
         self.concurrency = concurrency
         self._stop = asyncio.Event()
+        #: What is running now, so a stop can hand it back rather than let it be killed.
+        self._inflight: set[asyncio.Task[None]] = set()
 
     def request_stop(self) -> None:
+        """Stop claiming, and give the jobs in hand back to the queue straight away.
+
+        A deploy sends SIGTERM and, ten or thirty seconds later, SIGKILL. A render takes
+        longer than that, so waiting for it only meant it was killed anyway — and then sat
+        "running" until its lease ran out. Cancelled here, each one is handed back
+        (`_run_one`) and the worker that replaces this one starts it again within seconds.
+        """
         self._stop.set()
+        for task in list(self._inflight):
+            task.cancel()
 
     async def run(self) -> None:
         log.info(
@@ -83,7 +94,12 @@ class Worker:
                     await asyncio.wait_for(self._stop.wait(), timeout=IDLE_TIMEOUT_S)
                 continue
 
-            await asyncio.gather(*(self._run_one(job) for job in jobs))
+            tasks = [asyncio.create_task(self._run_one(job)) for job in jobs]
+            self._inflight.update(tasks)
+            try:
+                await asyncio.gather(*tasks, return_exceptions=True)
+            finally:
+                self._inflight.difference_update(tasks)
             log.debug("worker.batch", pool=self.pool.value, claimed=claimed)
 
     async def _run_one(self, job: Any) -> None:
@@ -101,6 +117,15 @@ class Worker:
                 # "already paid for at plan approval" from "not paid for yet" and reserves a
                 # second time, holding twice the money for one picture.
                 result = await handler({**job.payload, "job_id": str(job.id)})
+            except asyncio.CancelledError:
+                #: Stopping, not failing — see `request_stop`. Its own session, because this
+                #: one may be mid-transaction with the stage's half-written work in it.
+                await session.rollback()
+                async with sm() as fresh:
+                    await Queue(fresh).hand_back(job.id)
+                    await fresh.commit()
+                log.info("job.handed_back", job_id=str(job.id), stage=job.stage.value)
+                return
             except Exception as exc:
                 log.exception("job.failed", job_id=str(job.id), stage=job.stage.value)
                 await self._failed(session, job, str(exc))

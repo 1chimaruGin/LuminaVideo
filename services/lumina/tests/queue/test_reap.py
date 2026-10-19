@@ -58,3 +58,60 @@ async def test_a_lapsed_job_returns_to_the_queue_and_a_repeat_offender_fails(ses
     assert offender.status == "failed", "it killed its worker every time — stop retrying it"
     assert offender.error and "died" in offender.error
     assert working.status == "running", "still inside its lease: left alone"
+
+
+async def test_a_job_handed_back_is_runnable_at_once_and_not_counted(session) -> None:
+    """A deploy stopping a worker is an interruption, not an attempt."""
+    job = _running(attempts=1, lapsed=False)
+    session.add(job)
+    await session.flush()
+
+    await Queue(session).hand_back(job.id)
+    await session.refresh(job)
+
+    assert job.status == "queued" and job.claimed_until is None
+    assert job.attempts == 0, "the interrupted attempt is given back"
+    assert job.run_after <= datetime.now(UTC), "runnable now, not after the lease"
+
+
+async def test_stopping_a_worker_hands_its_running_job_back(session, monkeypatch) -> None:
+    """Cancelled mid-stage — what SIGTERM does now — the job returns to the queue instead of
+    staying "running" for the rest of its fifteen-minute lease."""
+    import asyncio
+    from types import SimpleNamespace
+
+    from lumina.domain.jobs import Pool, Stage
+    from lumina.workers.runner import Worker
+
+    job = _running(attempts=1, lapsed=False)
+    session.add(job)
+    await session.commit()
+
+    started = asyncio.Event()
+
+    async def slow(payload: dict) -> dict:
+        started.set()
+        await asyncio.sleep(60)
+        return {}
+
+    #: Its own engine, on this test's event loop: the app's cached one may belong to another
+    #: test's loop, and a session from it cannot be used here.
+    from lumina.workers import runner
+
+    engine = create_async_engine(DB or "")
+    monkeypatch.setattr(
+        runner, "sessionmaker_for", lambda: async_sessionmaker(engine, expire_on_commit=False)
+    )
+    worker = Worker(Pool.CPU_RENDER, {Stage.COMPOSE: slow})
+    task = asyncio.create_task(
+        worker._run_one(SimpleNamespace(id=job.id, stage=Stage.COMPOSE, payload={}))
+    )
+    worker._inflight.add(task)
+    await asyncio.wait_for(started.wait(), timeout=5)
+    worker.request_stop()
+    await asyncio.gather(task, return_exceptions=True)
+
+    await engine.dispose()
+    await session.refresh(job)
+    assert job.status == "queued", "handed back, not left running and not failed"
+    assert job.attempts == 0

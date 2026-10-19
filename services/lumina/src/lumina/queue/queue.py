@@ -210,6 +210,26 @@ class Queue:
                 {"id": job_id, "error": error},
             )
 
+    async def hand_back(self, job_id: Any) -> None:
+        """Return a job this worker was running, untouched, because the worker is stopping.
+
+        Not a failure and not a retry: the work was interrupted, not attempted, so the attempt
+        the claim counted is given back and it is runnable at once. Left to its lease instead,
+        a deploy froze every export in flight for fifteen minutes at whatever percentage it
+        had reached.
+        """
+        await self._session.execute(
+            text(
+                """
+                UPDATE jobs
+                   SET status = 'queued', claimed_until = NULL, run_after = now(),
+                       attempts = GREATEST(attempts - 1, 0), updated_at = now()
+                 WHERE id = :id AND status = 'running'
+                """
+            ),
+            {"id": job_id},
+        )
+
     async def reap_expired(self, max_attempts: int = MAX_ATTEMPTS) -> int:
         """Return jobs whose lease expired to the queue. A worker died; the work did not.
 

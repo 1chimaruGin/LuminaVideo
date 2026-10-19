@@ -45,6 +45,8 @@ services:
     expose: ['8000']
 
   light:
+    #: Time to hand running jobs back to the queue on a deploy (see Worker.request_stop).
+    stop_grace_period: 30s
     build: { context: ../.., dockerfile: infra/docker/api.Dockerfile }
     restart: unless-stopped
     env_file: ../../.env.production
@@ -56,6 +58,8 @@ services:
     depends_on: { migrate: { condition: service_completed_successfully } }
 
   render:
+    #: Time to hand running jobs back to the queue on a deploy (see Worker.request_stop).
+    stop_grace_period: 30s
     build: { context: ../.., dockerfile: infra/docker/render.Dockerfile }
     restart: unless-stopped
     env_file: ../../.env.production

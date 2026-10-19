@@ -3297,6 +3297,13 @@ async def test_an_upload_goes_to_r2_in_pieces_and_plays_back_from_it(
 
         moved = await api.get(f"/assets/{out['asset_id']}", headers=auth(user_id))
         assert moved.status_code == 302 and ".r2.cloudflarestorage.com" in moved.headers["location"]
+        #: A player in CORS mode — an editor tab from before the switch — is answered here,
+        #: from the cache, because a redirect would reach R2 as `Origin: null` and fail.
+        cors = await api.get(
+            f"/assets/{out['asset_id']}",
+            headers={**auth(user_id), **origin, "Range": "bytes=0-99"},
+        )
+        assert cors.status_code == 206 and cors.content == data[:100]
 
         link = (await api.get(f"/assets/{out['asset_id']}/link", headers=auth(user_id))).json()
         assert link["direct"] is True

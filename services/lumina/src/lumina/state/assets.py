@@ -137,6 +137,10 @@ class S3Blobs:
         self.keep(key, path)
         return key
 
+    def local(self, key: str) -> Path:
+        """This server's copy of an object, fetched once — for answering a request here."""
+        return self._cached(key)
+
     def present(self, key: str) -> bool:
         """Whether the bucket has `key` — from the cache when it can, which costs nothing."""
         return (self._cache / key).is_file() or self.has(key)
