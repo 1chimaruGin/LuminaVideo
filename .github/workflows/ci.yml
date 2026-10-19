@@ -39,7 +39,8 @@ jobs:
         with: { enable-cache: true }
       # ffmpeg composes, probes and mixes; tests of those failed with "No such file: ffmpeg".
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
-      - run: uv sync --extra dev
+      # `render` brings playwright, which the caption tests drive.
+      - run: uv sync --extra dev --extra render
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run mypy src
