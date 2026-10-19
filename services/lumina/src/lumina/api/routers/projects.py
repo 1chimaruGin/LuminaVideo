@@ -1510,24 +1510,22 @@ async def join_clip(
             tier=template.tier if template else "stock",
             state=template.state if template else SceneState.DRAFT.value,
             ref_asset_ids=[],
+            #: Set here, not left to the column default: that only applies on insert, so until
+            #: then this is None and the translations below cannot be merged into it.
+            translations={},
         )
         session.add(scene)
         added.append(scene)
 
-    #: A translated project shows its lines translated; the new ones too.
-    if added and project.source_language and project.source_language != project.language:
-        try:
-            done = await translate.translate_segments(
-                [Segment(text=s.script_line, start_ms=0, duration_ms=s.duration_ms) for s in added],
-                source=project.source_language,
-                target=project.language,
-                keep=_glossary_of(channel),
-                names=_names_of(channel, project.language),
-            )
-        except translate.TranslationUnavailableError as exc:
-            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
-        for scene, line in zip(added, done, strict=True):
-            scene.translations = {**scene.translations, project.language: line.text}
+    #: A translated project shows its lines translated; the new ones too, in every caption
+    #: language the video has, not just the main one — and each line from the language it is
+    #: actually in, since the joined video need not be in the first one's.
+    if added:
+        #: Written first: the app's sessions do not autoflush, and `_translate_into` finds the
+        #: lines by querying for them, so unwritten ones would be skipped without a word.
+        await session.flush()
+        for code in list(project.caption_languages) or [project.language]:
+            await _translate_into(session, project, channel, code, user.id)
 
     cut = await stages.sequence_of(session, project)
     clips = [
