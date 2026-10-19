@@ -17,6 +17,12 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  #: Wrangler run directly, pinned. `wrangler-action` installs it with the repository's
+  #: package manager, and pnpm refuses to add a package to a workspace root, so both Pages
+  #: jobs failed before publishing anything.
+  WRANGLER: 4.86.0
+
 jobs:
   preflight:
     if: >-
@@ -83,13 +89,13 @@ jobs:
       - run: pnpm --filter @lumina/web build
         env:
           VITE_API_BASE_URL: https://api.lumina-video.app
-      - uses: cloudflare/wrangler-action@v3
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-          command: >-
-            pages deploy apps/web/dist --project-name=lumina-studio --branch=main
-            --commit-hash=${{ needs.preflight.outputs.sha }} --commit-dirty=true
+      - name: Publish to Cloudflare Pages
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: >-
+          npx --yes wrangler@${WRANGLER} pages deploy apps/web/dist --project-name=lumina-studio
+          --branch=main --commit-hash=${{ needs.preflight.outputs.sha }} --commit-dirty=true
 
   # The landing page: static files, published as they are.
   site:
@@ -100,10 +106,12 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with: { ref: '${{ needs.preflight.outputs.sha }}' }
-      - uses: cloudflare/wrangler-action@v3
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-          command: >-
-            pages deploy apps/marketing --project-name=lumina-site --branch=main
-            --commit-hash=${{ needs.preflight.outputs.sha }} --commit-dirty=true
+      - uses: actions/setup-node@v5
+        with: { node-version: 22 }
+      - name: Publish to Cloudflare Pages
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: >-
+          npx --yes wrangler@${WRANGLER} pages deploy apps/marketing --project-name=lumina-site
+          --branch=main --commit-hash=${{ needs.preflight.outputs.sha }} --commit-dirty=true
