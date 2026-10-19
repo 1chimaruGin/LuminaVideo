@@ -73,16 +73,19 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      # No uv cache here: its end-of-job prune waits on the API still running in the background
-      # (started by `uv run`), and after five minutes failed a job whose check had passed.
+      # No uv cache here (v6 turns it on by default): its end-of-job prune waited on the API
+      # still running in the background, and after five minutes failed a job whose check passed.
       - uses: astral-sh/setup-uv@v6
+        with: { enable-cache: false }
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v5
         with: { node-version: 22, cache: pnpm }
       - run: pnpm install --frozen-lockfile
       - run: cd services/lumina && uv sync --extra dev
       - name: Start API
-        run: cd services/lumina && uv run uvicorn lumina.api.main:app --port 8000 &
+        # From the virtualenv rather than through `uv run`, so no uv process is left holding
+        # the cache while the server runs in the background.
+        run: cd services/lumina && .venv/bin/uvicorn lumina.api.main:app --port 8000 &
       # `http-get` rather than `http`: wait-on probes with HEAD by default, and FastAPI answers
       # HEAD on a GET route with 405, so the API looked down forever. 127.0.0.1 rather than
       # localhost, which Node may resolve to ::1 where uvicorn is not listening. And a timeout,
