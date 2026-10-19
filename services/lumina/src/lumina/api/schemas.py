@@ -192,6 +192,9 @@ class PlanOut(BaseModel):
     #: Some footage this video is made from was deleted after a long time unused (see
     #: `state/retention.py`). Its exports still download; nothing new can be made from it.
     footage_gone: bool = False
+    #: What one shape of the export costs, by the finished video's length — the number the
+    #: Export buttons show and the export holds.
+    export_credits: int = 2
     #: Narrate: the pictures a line can be shown over — the creator's uploads, or the
     #: backgrounds a narration without footage was given. Empty on every other lane.
     pictures: list[PictureOut] = Field(default_factory=list)
@@ -673,6 +676,21 @@ class BalanceOut(BaseModel):
     available: int
     reserved: int
     committed: int
+
+
+class TariffOut(BaseModel):
+    """The price list, so the Studio and the pricing page show the numbers that are charged."""
+
+    included_minutes: int
+    listen_per_minute: int
+    translate_per_minute: int
+    voice_per_minute: int
+    export_minimum: int
+    export_per_minute: int
+    find_moments: int
+    write_script: int
+    draft: int
+    scene_finish: int
 
 
 class QuoteOut(BaseModel):

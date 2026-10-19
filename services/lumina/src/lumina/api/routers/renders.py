@@ -29,7 +29,7 @@ from lumina.domain.money import Cents
 from lumina.domain.plan import VOICE_EDITABLE, Recipe
 from lumina.execution import dubtrack
 from lumina.execution.compose import ffmpeg
-from lumina.intelligence.pricing import EXPORT
+from lumina.intelligence.pricing import export_price, finished_ms
 from lumina.queue import Queue
 from lumina.state import retention
 from lumina.state.ledger import Ledger
@@ -258,7 +258,10 @@ async def start_render(
     #: 2 more" rather than "something went wrong". Held per shape against the job that starts
     #: it; the captions stage hands the hold on to compose, and a failed render refunds.
     ledger = Ledger(session)
-    wanted = Cents(int(EXPORT) * len(body.aspects))
+    #: Per shape, by how long the finished video is: the first two minutes are in the minimum,
+    #: each minute past them is charged — see `pricing.export_price`.
+    each = export_price(await finished_ms(session, project, scenes))
+    wanted = Cents(int(each) * len(body.aspects))
     available, _, _ = await ledger.balance(user.id)
     if wanted > available:
         raise HTTPException(
@@ -341,7 +344,7 @@ async def start_render(
             },
             project=project.id,
         )
-        await ledger.reserve(user.id, EXPORT, job_id=job_id)
+        await ledger.reserve(user.id, each, job_id=job_id)
         out.append(render)
 
     # One commit for the rows and both enqueues. The co-commit is why the queue is in

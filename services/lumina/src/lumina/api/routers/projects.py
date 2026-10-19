@@ -80,7 +80,7 @@ from lumina.execution.lines import Segment
 from lumina.execution.providers.fake import FakeProvider
 from lumina.execution.router import Router
 from lumina.execution.transcribe import AUTO
-from lumina.intelligence import footage, translate
+from lumina.intelligence import footage, pricing, translate
 from lumina.intelligence.languages import (
     COMMON_SOURCES,
     COMMON_TARGETS,
@@ -446,6 +446,14 @@ async def create_project(
 
     source = Source(brief=body.brief, target_ms=body.target_ms, lines=written)
     picture: uuid.UUID | None = None
+    #: What this creation costs, taken only once it has worked — see `pricing`. Checked against
+    #: the balance before any of the work starts, so a short balance is refused, not half-used.
+    bill: list[tuple[Cents, str]] = []
+    if recipe is Recipe.NARRATE:
+        bill.append((pricing.WRITE_SCRIPT, "write script"))
+
+    if recipe is Recipe.NARRATE:
+        await _afford(session, user.id, pricing.WRITE_SCRIPT)
 
     transcript: Asset | None = None
     if body.transcript_asset_id is not None:
@@ -498,6 +506,23 @@ async def create_project(
             #: speech is the output, and the words are already in the box.
             source = _as_bed(body, project, asset, source)
         elif recipe in NEEDS_SOURCE:
+            length = asset.duration_ms or 0
+            #: A subtitle file is read, not listened to.
+            if transcript is None:
+                bill.append((pricing.listen_price(length), "listen"))
+            if recipe is Recipe.CLIP_LONG_VIDEO:
+                bill.append((pricing.FIND_MOMENTS, "find moments"))
+            #: Translation is charged after, on what was actually translated; the estimate
+            #: here is its most, so the check is never short.
+            translating = bool(body.source_language) and body.source_language != body.language
+            await _afford(
+                session,
+                user.id,
+                Cents(
+                    sum(int(c) for c, _ in bill)
+                    + (int(pricing.translate_price(length)) if translating else 0)
+                ),
+            )
             source = await _from_source(ctx, body, project, asset, transcript)
         elif asset.kind == AssetKind.IMAGE.value:
             # A picture to build the video out of. The script still comes from what was typed
@@ -536,7 +561,9 @@ async def create_project(
     if recipe is Recipe.NARRATE:
         await _lay_pictures(session, ctx.assets, uuid.UUID(out["plan_id"]), pool)
 
-    await _translate_plan(session, project, channel, uuid.UUID(out["plan_id"]))
+    translated_ms = await _translate_plan(session, project, channel, uuid.UUID(out["plan_id"]))
+    if translated_ms:
+        bill.append((pricing.translate_price(translated_ms), "translate"))
 
     if picture is not None:
         # Every scene shows it. One picture with motion, narration and captions over it is
@@ -561,14 +588,39 @@ async def create_project(
         #: through the same path, every line captioned where it lands in it.
         project.sequence = _moment_edit(source.moments, project.source_asset_id)
 
+    ledger = Ledger(session)
+    for amount, reason in bill:
+        await ledger.charge(user.id, amount, reason)
+
     await session.commit()
     return await _plan(session, uuid.UUID(out["plan_id"]))
 
 
+async def _afford(session: Any, user_id: uuid.UUID, amount: Cents) -> None:
+    """Refuse, with the numbers, before work the balance cannot pay for."""
+    if int(amount) <= 0:
+        return
+    available, _, _ = await Ledger(session).balance(user_id)
+    if amount > available:
+        raise HTTPException(
+            status.HTTP_402_PAYMENT_REQUIRED,
+            {
+                "message": "not enough credits for this video",
+                "needed": int(amount),
+                "available": int(available),
+                "short_by": int(amount) - int(available),
+            },
+        )
+
+
 async def _translate_plan(
     session: Session, project: Project, channel: Channel, plan_id: uuid.UUID
-) -> None:
-    """Write the target-language track onto a fresh plan's scenes, when it is a translation."""
+) -> int:
+    """Write the target-language track onto a fresh plan's scenes, when it is a translation.
+
+    Returns how much was translated, in milliseconds of lines — what translation is charged on.
+    """
+    translated = 0
     # The target track, once the scenes exist to hang it on. After planning rather than before
     # so the transcript survives in `script_line`, and written into `translations` — the same
     # place `POST /projects/{id}/tracks/{lang}` writes, so a track added later and one made
@@ -620,6 +672,8 @@ async def _translate_plan(
                 # Reassignment, not mutation: SQLAlchemy does not track in-place edits to a
                 # JSONB dict, so updating the mapping in place would write nothing.
                 scene.translations = {**scene.translations, project.language: line.text}
+                translated += scene.duration_ms
+    return translated
 
 
 async def _place_windows(session: Session, plan_id: uuid.UUID, source: Source) -> None:
@@ -1393,7 +1447,11 @@ async def choose_moments(
 
 @router.post("/{project_id}/clips", response_model=SequenceOut)
 async def join_clip(
-    project_id: uuid.UUID, body: NewClip, session: Session, channel: CurrentChannel
+    project_id: uuid.UUID,
+    body: NewClip,
+    session: Session,
+    channel: CurrentChannel,
+    user: CurrentUser,
 ) -> SequenceOut:
     """Join another upload onto the end of the video, and give it its lines.
 
@@ -1415,6 +1473,9 @@ async def join_clip(
         ledger=Ledger(session),
     )
     heard_in = project.source_language or project.language
+    #: Listening to the joined video, unless its subtitle file was given — see `pricing`.
+    listen = pricing.listen_price(asset.duration_ms or 0) if transcript is None else Cents(0)
+    await _afford(session, user.id, listen)
     try:
         heard = await stages.transcribe(
             ctx,
@@ -1482,6 +1543,7 @@ async def join_clip(
         }
     )
     project.sequence = {"clips": clips}
+    await Ledger(session).charge(user.id, listen, "listen")
     await session.commit()
     return await _sequence_out(session, project)
 
@@ -2237,7 +2299,9 @@ def _remember_pace(
     return undo
 
 
-async def _translate_into(session: Any, project: Project, channel: Channel, language: str) -> None:
+async def _translate_into(
+    session: Any, project: Project, channel: Channel, language: str, user_id: uuid.UUID
+) -> None:
     """Translate every line of the project that is not yet in `language` into it.
 
     Shared by adding one track and setting them all, so both translate the same way: each line
@@ -2273,6 +2337,11 @@ async def _translate_into(session: Any, project: Project, channel: Channel, lang
             continue
         todo.setdefault(from_code, []).append(scene)
 
+    #: Charged on the lines actually translated: a language added twice, or lines already in it,
+    #: cost nothing. Checked first, taken once the translation has worked.
+    price = pricing.translate_price(sum(sc.duration_ms for batch in todo.values() for sc in batch))
+    await _afford(session, user_id, price)
+
     for from_code, batch in sorted(todo.items()):
         try:
             done = await translate.translate_segments(
@@ -2294,6 +2363,7 @@ async def _translate_into(session: Any, project: Project, channel: Channel, lang
             # Reassigned rather than mutated: SQLAlchemy does not see an in-place change to a
             # JSONB dict, so the write would be silently dropped on commit.
             scene.translations = {**scene.translations, language: line.text}
+    await Ledger(session).charge(user_id, price, f"translate {language}")
 
 
 @router.post("/{project_id}/tracks/{language}", response_model=PlanOut)
@@ -2302,6 +2372,7 @@ async def add_track(
     language: str,
     session: Session,
     channel: CurrentChannel,
+    user: CurrentUser,
     burn: bool = True,
 ) -> PlanOut:
     """Caption this video in one more language.
@@ -2333,7 +2404,7 @@ async def add_track(
     if project.current_plan_id is None:
         raise HTTPException(status.HTTP_409_CONFLICT, "nothing planned yet")
 
-    await _translate_into(session, project, channel, language)
+    await _translate_into(session, project, channel, language, user.id)
 
     tracks = list(project.caption_languages) or [project.language]
     if burn and language not in tracks:
@@ -2345,7 +2416,11 @@ async def add_track(
 
 @router.put("/{project_id}/tracks", response_model=PlanOut)
 async def set_tracks(
-    project_id: uuid.UUID, body: TracksIn, session: Session, channel: CurrentChannel
+    project_id: uuid.UUID,
+    body: TracksIn,
+    session: Session,
+    channel: CurrentChannel,
+    user: CurrentUser,
 ) -> PlanOut:
     """Set every burnt-in language at once, in order, translating any that are new.
 
@@ -2386,7 +2461,7 @@ async def set_tracks(
         )
 
     for code in languages:
-        await _translate_into(session, project, channel, code)
+        await _translate_into(session, project, channel, code, user.id)
     project.caption_languages = languages
     await session.commit()
     return await _plan(session, project.current_plan_id)
@@ -2515,6 +2590,11 @@ async def _plan(session: Session, plan_id: uuid.UUID) -> PlanOut:
         moments=[Moment.model_validate(m) for m in raw],
         pictures=await _pictures(session, plan.content.get("pictures") or []),
         footage_gone=project is not None and await retention.footage_gone(session, project),
+        export_credits=int(
+            pricing.export_price(await pricing.finished_ms(session, project, list(plan.scenes)))
+        )
+        if project is not None
+        else int(pricing.EXPORT),
         pace_fixed=bool(plan.content.get("pace_undo")),
         edit_shape=project.edit_shape if project else None,
         dub_audio=DubAudio.of(project.dub_audio if project else None),

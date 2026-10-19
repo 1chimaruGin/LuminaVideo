@@ -12,9 +12,10 @@ from fastapi import APIRouter, HTTPException, status
 from sqlalchemy import select
 
 from lumina.api.deps import CurrentUser, LedgerDep, Session
-from lumina.api.schemas import BalanceOut, LedgerEntryOut, QuoteOut
+from lumina.api.schemas import BalanceOut, LedgerEntryOut, QuoteOut, TariffOut
 from lumina.db.models import LedgerEntry, Project
 from lumina.execution.providers.fake import FakeProvider
+from lumina.intelligence import pricing
 from lumina.intelligence.pricing import price_plan
 
 router = APIRouter(prefix="/credits", tags=["credits"])
@@ -24,6 +25,23 @@ router = APIRouter(prefix="/credits", tags=["credits"])
 async def balance(user: CurrentUser, ledger: LedgerDep) -> BalanceOut:
     available, reserved, committed = await ledger.balance(user.id)
     return BalanceOut(available=int(available), reserved=int(reserved), committed=int(committed))
+
+
+@router.get("/tariff", response_model=TariffOut)
+async def tariff() -> TariffOut:
+    """What everything costs. Public: it is the pricing page."""
+    return TariffOut(
+        included_minutes=pricing.INCLUDED_MS // 60_000,
+        listen_per_minute=int(pricing.LISTEN_PER_MINUTE),
+        translate_per_minute=int(pricing.TRANSLATE_PER_MINUTE),
+        voice_per_minute=int(pricing.VOICE_PER_MINUTE),
+        export_minimum=int(pricing.EXPORT),
+        export_per_minute=int(pricing.EXPORT_PER_MINUTE),
+        find_moments=int(pricing.FIND_MOMENTS),
+        write_script=int(pricing.WRITE_SCRIPT),
+        draft=int(pricing.DRAFT),
+        scene_finish=int(pricing.SCENE_FINISH),
+    )
 
 
 @router.get("/history", response_model=list[LedgerEntryOut])

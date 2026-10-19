@@ -335,7 +335,7 @@ export function Deliver({ s }: { s: Studio }) {
                         date. */}
                     <button className="btn primary" onClick={() => s.render([shape])}>
                       <IconSpark size={19} />
-                      Make it again · 2 credits
+                      Make it again · {s.exportCredits} credits
                     </button>
                     <SaveButton
                       file={file}
@@ -353,7 +353,7 @@ export function Deliver({ s }: { s: Studio }) {
                     {picked.size ? (
                       <button className="linky" onClick={() => s.render([...picked])}>
                         Make {picked.size === 1 ? 'the other one' : `${picked.size} more`} ·{' '}
-                        {picked.size * 2} credits
+                        {picked.size * s.exportCredits} credits
                       </button>
                     ) : null}
                   </div>
@@ -404,8 +404,8 @@ export function Deliver({ s }: { s: Studio }) {
                     {state === 'working'
                       ? 'Making it…'
                       : picked.size === 1
-                        ? `Make the ${shapeWord(only.id)} video · 2 credits`
-                        : `Make ${picked.size} · ${picked.size * 2} credits`}
+                        ? `Make the ${shapeWord(only.id)} video · ${s.exportCredits} credits`
+                        : `Make ${picked.size} · ${picked.size * s.exportCredits} credits`}
                   </button>
                 </>
               )}

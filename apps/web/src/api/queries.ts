@@ -12,6 +12,7 @@ import { uploadFile } from './upload'
 
 import type {
   BalanceOut,
+  TariffOut,
   DubAudio,
   BeatsOut,
   ChannelOut,
@@ -51,6 +52,7 @@ import {
   channelEditChannel,
   channelGetChannel,
   creditsBalance,
+  creditsTariff,
   creditsHistory,
   creditsQuote,
   jobsListJobs,
@@ -978,6 +980,15 @@ export function useDeleteProject() {
       void qc.invalidateQueries({ queryKey: keys.projects })
       void qc.invalidateQueries({ queryKey: keys.credits })
     },
+  })
+}
+
+/** What everything costs — the server's price list, so nothing here can disagree with it. */
+export function useTariff() {
+  return useQuery({
+    queryKey: ['tariff'],
+    queryFn: async () => as<TariffOut>((await creditsTariff({ throwOnError: true })).data),
+    staleTime: 60 * 60 * 1000,
   })
 }
 

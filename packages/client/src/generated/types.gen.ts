@@ -423,6 +423,7 @@ export type PlanOut = {
     source_asset_id?: string | null;
     moments?: Array<Moment>;
     footage_gone?: boolean;
+    export_credits?: number;
     pictures?: Array<PictureOut>;
     pace_fixed?: boolean;
     edit_shape?: string | null;
@@ -650,6 +651,22 @@ export type StyleDefaults = {
     shadow?: string | null;
     shadow_blur?: number | null;
     highlight?: string | null;
+};
+
+/**
+ * The price list, so the Studio and the pricing page show the numbers that are charged.
+ */
+export type TariffOut = {
+    included_minutes: number;
+    listen_per_minute: number;
+    translate_per_minute: number;
+    voice_per_minute: number;
+    export_minimum: number;
+    export_per_minute: number;
+    find_moments: number;
+    write_script: number;
+    draft: number;
+    scene_finish: number;
 };
 
 /**
@@ -1213,6 +1230,7 @@ export type AssetsReadAssetData = {
     body?: never;
     headers?: {
         range?: string | null;
+        origin?: string | null;
         authorization?: string | null;
         'x-lumina-user'?: string | null;
     };
@@ -2882,6 +2900,22 @@ export type CreditsBalanceResponses = {
 };
 
 export type CreditsBalanceResponse = CreditsBalanceResponses[keyof CreditsBalanceResponses];
+
+export type CreditsTariffData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/credits/tariff';
+};
+
+export type CreditsTariffResponses = {
+    /**
+     * Successful Response
+     */
+    200: TariffOut;
+};
+
+export type CreditsTariffResponse = CreditsTariffResponses[keyof CreditsTariffResponses];
 
 export type CreditsHistoryData = {
     body?: never;

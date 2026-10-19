@@ -1487,6 +1487,8 @@ export function useLiveStudio() {
     sourceVideo: sourceLink?.url ?? null,
     //: The footage was deleted after a long time unused: exports still download, nothing new.
     footageGone: plan.data?.footage_gone ?? false,
+    //: One shape of the export, priced by the finished video's length — as the server holds it.
+    exportCredits: plan.data?.export_credits ?? 2,
     //: How long the finished video will be, and whether the source comes back whole. Both
     //: from the server: summing the scenes is wrong for subtitling, whose scenes cover only
     //: the captioned moments while its output is the whole video.

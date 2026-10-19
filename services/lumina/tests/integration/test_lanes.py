@@ -3449,3 +3449,113 @@ async def test_an_export_is_never_an_expired_original(api, user_id, maker):
     await _age(maker, pid, 90)
     async with maker() as s:
         assert asset.id not in {a.id for a in await retention.expired(s, 30)}
+
+
+# --------------------------------------------------------------------------- per-minute prices
+
+
+@pytest.fixture
+async def five_minutes(tmp_path: Path) -> Path:
+    """A real five-minute video, tiny on disk: one frame a second at 64x36."""
+    out = tmp_path / "five.mp4"
+    await asyncio.to_thread(
+        subprocess.run,
+        ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+         "-f", "lavfi", "-i", "color=c=blue:s=64x36:r=1",
+         "-f", "lavfi", "-i", "sine=frequency=300:sample_rate=8000",
+         "-t", "300", "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", "-b:a", "16k",
+         "-metadata", f"comment={uuid.uuid4()}", str(out)],
+        check=True,
+    )  # fmt: skip
+    return out
+
+
+async def _upload(api, user_id, path: Path) -> dict:
+    with path.open("rb") as fh:
+        r = await api.post(
+            "/uploads", headers=auth(user_id), files={"file": (path.name, fh, "video/mp4")}
+        )
+    assert r.status_code == 201, r.text
+    return r.json()
+
+
+async def _spent(api, user_id) -> int:
+    b = (await api.get("/credits", headers=auth(user_id))).json()
+    return 2000 - b["available"]
+
+
+@pytest.mark.anyio
+async def test_a_long_video_pays_by_the_minute_and_a_short_one_does_not(
+    api, user_id, clip, five_minutes, hears, monkeypatch
+):
+    from lumina.intelligence import translate
+
+    async def fake_translate(segments, **_):
+        return [type(x)(f"[ja] {x.text}", x.start_ms, x.duration_ms) for x in segments]
+
+    monkeypatch.setattr(translate, "translate_segments", fake_translate)
+    hears("One.", "Two.", "Three.", "Four.", "Five.")
+    short = await _upload(api, user_id, clip)
+    r = await api.post(
+        "/projects",
+        headers=auth(user_id),
+        json={"brief": "s", "recipe": "subtitle_only", "source_asset_id": short["asset_id"]},
+    )
+    assert r.status_code == 201, r.text
+    assert await _spent(api, user_id) == 0, "a short is free to prepare, as it always was"
+
+    long = await _upload(api, user_id, five_minutes)
+    r = await api.post(
+        "/projects",
+        headers=auth(user_id),
+        json={"brief": "l", "recipe": "subtitle_only", "source_asset_id": long["asset_id"]},
+    )
+    assert r.status_code == 201, r.text
+    assert await _spent(api, user_id) == 3, "five minutes heard: three past the included two"
+    plan = r.json()
+    assert plan["export_credits"] == 2 + 3, "an export of it: the minimum, then per minute"
+
+    held = await api.post(
+        f"/renders/project/{plan['project_id']}",
+        headers=auth(user_id),
+        json={"aspects": ["9:16", "1:1"]},
+    )
+    assert held.status_code == 200, held.text
+    assert await _spent(api, user_id) == 3 + 2 * 5, "each shape holds its own price"
+
+    tr = await api.post(f"/projects/{plan['project_id']}/tracks/ja", headers=auth(user_id))
+    assert tr.status_code == 200, tr.text
+    once = await _spent(api, user_id)
+    assert once > 3 + 10, "a translated language is charged"
+    again = await api.post(f"/projects/{plan['project_id']}/tracks/ja", headers=auth(user_id))
+    assert again.status_code == 200
+    assert await _spent(api, user_id) == once, "and never twice for the same language"
+
+
+@pytest.mark.anyio
+async def test_a_balance_that_cannot_pay_is_refused_before_anything_is_heard(
+    api, maker, five_minutes, hears, monkeypatch
+):
+    from lumina.execution import transcribe as tr
+
+    async with maker() as s:
+        u = User(email=f"{uuid.uuid4()}@example.com")
+        s.add(u)
+        await s.flush()
+        s.add(Channel(user_id=u.id, name="Poor", language="en", identity={}))
+        await Ledger(s).grant(u.id, Cents(1))
+        await s.commit()
+        poor = u.id
+    heard = []
+    hears("Never.")
+    real = tr.transcriber
+    monkeypatch.setattr(tr, "transcriber", lambda *a, **k: heard.append(1) or real(*a, **k))
+    up = await _upload(api, poor, five_minutes)
+    r = await api.post(
+        "/projects",
+        headers=auth(poor),
+        json={"brief": "x", "recipe": "subtitle_only", "source_asset_id": up["asset_id"]},
+    )
+    assert r.status_code == 402, r.text
+    assert r.json()["detail"]["short_by"] == 2
+    assert not heard, "refused before the speech engine was asked"

@@ -25,6 +25,7 @@ import {
   useProjects,
   useQuote,
   useRecipes,
+  useTariff,
   useUpload,
 } from '../../api/queries'
 import { RECIPES } from '../data'
@@ -209,6 +210,29 @@ function Ask({ s, spec }: { s: Studio; spec: (typeof RECIPES)[number] }) {
 
   //: Narrate needs only its script: pictures are matched to the lines when given, and a
   //: styled background stands in when not.
+  //: What pressing the button will cost, before it is pressed — from the file's own length,
+  //: read here, and the server's price list. A range when the language is still to be heard.
+  const tariff = useTariff()
+  const length = useFileLength(file)
+  const cost = useMemo(() => {
+    const t = tariff.data
+    if (!t) return ''
+    const over = (ms: number) =>
+      Math.max(0, Math.ceil((ms - t.included_minutes * 60_000) / 60_000))
+    let sure = 0
+    let maybe = 0
+    if (spec.id === 'narrate') sure += t.write_script
+    if (takes.required && !scripted && file && length !== null) {
+      if (!words) sure += over(length) * t.listen_per_minute
+      if (spec.id === 'clip_long_video') sure += t.find_moments
+      const translating = over(length) * t.translate_per_minute
+      if (spoken === AUTO) maybe += translating
+      else if (spoken !== into) sure += translating
+    }
+    if (!sure && !maybe) return ''
+    return maybe ? ` · ${sure}–${sure + maybe} credits` : ` · ${sure} credits`
+  }, [tariff.data, spec.id, takes.required, scripted, file, length, words, spoken, into])
+
   const ready = takes.required
     ? scripted
       ? Boolean(text.trim())
@@ -310,7 +334,7 @@ function Ask({ s, spec }: { s: Studio; spec: (typeof RECIPES)[number] }) {
             disabled={!ready || working}
           >
             <IconSpark size={19} />
-            {working ? 'Working it out…' : ready ? spec.name : waiting}
+            {working ? 'Working it out…' : ready ? `${spec.name}${cost}` : waiting}
           </button>
         )
       }
@@ -1313,4 +1337,22 @@ function UploadBar({ sent, total }: { sent: number; total: number }) {
       </span>
     </div>
   )
+}
+
+/** How long a picked video runs, read from the file on this device — null until known. */
+function useFileLength(file: File | null): number | null {
+  const [ms, setMs] = useState<number | null>(null)
+  useEffect(() => {
+    setMs(null)
+    if (!file || !file.type.startsWith('video/')) return
+    const url = URL.createObjectURL(file)
+    const probe = document.createElement('video')
+    probe.preload = 'metadata'
+    probe.onloadedmetadata = () => {
+      if (Number.isFinite(probe.duration)) setMs(Math.round(probe.duration * 1000))
+    }
+    probe.src = url
+    return () => URL.revokeObjectURL(url)
+  }, [file])
+  return ms
 }

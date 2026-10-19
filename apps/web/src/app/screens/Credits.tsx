@@ -4,19 +4,27 @@
  * The brief's rule is that any button which spends credits says what it will spend. This is
  * the other half: what things cost, stated plainly, away from the moment of spending.
  */
-import type { LedgerEntryOut } from '@lumina/client'
+import type { LedgerEntryOut, TariffOut } from '@lumina/client'
 
-import { useHistory } from '../../api/queries'
+import { useHistory, useTariff } from '../../api/queries'
 import { PACKS } from '../data'
 import { Head, View } from '../Shell'
 
-const PRICES: [string, string, boolean][] = [
-  ['See a draft of the whole video', '4', true],
-  ['Finish one scene properly', '15', false],
-  ['Save it for one platform', '2', false],
-  ['Narrate or dub, per minute of speech', '10', false],
-  ['Try a scene again', 'Free', true],
-]
+/** The price list, in the words a creator uses — from the server's own numbers. */
+function prices(t: TariffOut): [string, string, boolean][] {
+  return [
+    [`First ${t.included_minutes} minutes of every video`, 'Included', true],
+    ['Subtitle or dub: listening, per minute after that', `${t.listen_per_minute}`, false],
+    ['Each extra subtitle language, per minute', `${t.translate_per_minute}`, false],
+    ['Dub or narration voice, per minute of speech', `${t.voice_per_minute}`, false],
+    ['Export, per shape', `${t.export_minimum} + ${t.export_per_minute}/min`, false],
+    ['Clip: finding the moments in a long video', `${t.find_moments}`, false],
+    ['Narrate: writing and picturing the script', `${t.write_script}`, false],
+    ['Generate: a draft of the whole video', `${t.draft}`, false],
+    ['Generate: finish one scene properly', `${t.scene_finish}`, false],
+    ['Try a scene again', 'Free', true],
+  ]
+}
 
 /**
  * What one ledger entry means, in words.
@@ -26,13 +34,26 @@ const PRICES: [string, string, boolean][] = [
  * between "this cost you 15" and "this failed and you got it back", which is exactly what
  * someone checking their balance after a bad run needs to see.
  */
+/** What a charge was for, from the reason the server wrote on it. */
+function spentOn(reason: string): string | null {
+  if (reason === 'listen') return 'Listening to your video'
+  if (reason === 'find moments') return 'Finding the moments'
+  if (reason === 'write script') return 'Writing the narration'
+  if (reason.startsWith('translate')) {
+    const code = reason.split(' ')[1]
+    return code ? `Translating into ${code.toUpperCase()}` : 'Translating'
+  }
+  return null
+}
+
 function describe(entry: LedgerEntryOut): { what: string; delta: number } {
   const reason = entry.reason ?? ''
   switch (entry.kind) {
     case 'grant':
       return { what: reason === 'welcome' ? 'Welcome credits' : 'Credits added', delta: entry.amount }
     case 'reserve':
-      return { what: 'Set aside for work', delta: -entry.amount }
+      //: Work charged as it happened says what it was; a hold for work still running does not.
+      return { what: spentOn(reason) ?? 'Set aside for work', delta: -entry.amount }
     case 'refund':
       return {
         what: reason === 'policy_rejection' ? 'Refunded — request refused' : 'Refunded',
@@ -56,6 +77,7 @@ function when(iso: string): string {
 
 export function Credits({ balance, onBuy }: { balance: number; onBuy: (n: number) => void }) {
   const history = useHistory()
+  const tariff = useTariff()
 
   return (
     <View mid>
@@ -109,11 +131,11 @@ export function Credits({ balance, onBuy }: { balance: number; onBuy: (n: number
         <section>
           <div className="label">What things cost</div>
           <div className="card">
-            {PRICES.map(([what, cost, good]) => (
+            {(tariff.data ? prices(tariff.data) : []).map(([what, cost, good]) => (
               <div className="rowline" key={what}>
                 <span>{what}</span>
                 <span className={`tag ${good ? 'good' : ''}`}>
-                  {cost === 'Free' ? 'Free' : `${cost} CR`}
+                  {cost === 'Free' || cost === 'Included' ? cost : `${cost} CR`}
                 </span>
               </div>
             ))}

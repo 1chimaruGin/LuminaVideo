@@ -17,22 +17,61 @@ from dataclasses import dataclass
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from lumina.db.models import Scene
+from lumina.db.models import Asset, Project, Scene
 from lumina.domain.jobs import Stage, stages_for
 from lumina.domain.money import ZERO, Cents
-from lumina.domain.plan import VOICED_ON_REQUEST, Recipe, Tier
+from lumina.domain.plan import KEEPS_WHOLE_SOURCE, VOICED_ON_REQUEST, Recipe, Tier
 from lumina.execution.providers import GenJob, Provider
 from lumina.intelligence.estimator import SCENE_MODALITY, cheapest
 
-#: The tariff. Flat per step, in credits (cents), and the same numbers the pricing page
-#: shows — "cost before every action" only means something if the number is the one that
-#: was promised. Set from cost-of-goods times roughly three and rounded; every job still
-#: records what it actually cost (`actual_cents`), which is what to watch when a provider
+#: The tariff, in credits (1 credit = 1 US cent). The same numbers the pricing page and the
+#: Studio show — "cost before every action" only means something if the number shown is the
+#: one charged.
+#:
+#: How they were set, so the next change starts from the same arithmetic:
+#:
+#:   Fixed, per month: the server (~$35 with backups), the domain (~$1.20), object storage
+#:   (~$2-5 in beta); Cloudflare Pages, DNS and e-mail are free. About $40.
+#:   Variable, per minute of video: listening ~0.25¢ (Gemini audio), a translation ~0.1¢,
+#:   speech ~1.5¢ (OpenAI, or Gemini for Burmese), render time and storage ~0.3¢. Planning
+#:   with Claude Sonnet ~3¢ a video; picture matching and moment ranking under 1¢.
+#:   Target: 3-7x the variable cost, which leaves ~75% gross margin to pay the fixed costs and
+#:   the ~5% a payment provider will take once packs are sold.
+#:
+#: The first two minutes of every video are included — a short costs only its export, as it
+#: always has — so a creator posting shorts pays what they did, and only long videos pay by
+#: the minute. Every job still records what it actually cost; watch that when a provider
 #: reprices.
-DRAFT = Cents(4)  #: the whole storyboard, drafted cheaply, once
-SCENE_FINISH = Cents(15)  #: one scene finished at a paid tier
-EXPORT = Cents(2)  #: one finished video, in one shape
-VOICE_PER_MINUTE = Cents(10)  #: narration or dub, per started minute of speech
+INCLUDED_MS = 2 * 60_000  #: of every video, before anything is charged by the minute
+LISTEN_PER_MINUTE = Cents(1)  #: hearing what was said: Subtitle, Dub, Clip's source
+TRANSLATE_PER_MINUTE = Cents(1)  #: each subtitle language beyond the one spoken
+VOICE_PER_MINUTE = Cents(12)  #: narration or dub, per started minute of speech
+EXPORT = Cents(2)  #: one finished video, in one shape — the least an export costs
+EXPORT_PER_MINUTE = Cents(1)  #: and per minute of it past the included two
+FIND_MOMENTS = Cents(3)  #: Clip: reading a long video for the moments worth posting
+WRITE_SCRIPT = Cents(3)  #: Narrate: splitting, filling out and picturing the script
+DRAFT = Cents(5)  #: Generate: the whole storyboard, planned and drafted cheaply, once
+SCENE_FINISH = Cents(15)  #: Generate: one scene finished at a paid tier
+
+
+def beyond_included(ms: int) -> int:
+    """Started minutes past the included two — what the per-minute prices are multiplied by."""
+    return max(0, -(-(max(0, ms) - INCLUDED_MS) // 60_000))
+
+
+def listen_price(ms: int) -> Cents:
+    """Hearing `ms` of video: nothing for the first two minutes, then per started minute."""
+    return Cents(beyond_included(ms) * int(LISTEN_PER_MINUTE))
+
+
+def translate_price(ms: int) -> Cents:
+    """One more subtitle language for `ms` of video, on the same terms as listening."""
+    return Cents(beyond_included(ms) * int(TRANSLATE_PER_MINUTE))
+
+
+def export_price(ms: int) -> Cents:
+    """One shape of a finished video `ms` long: the minimum, plus each minute past two."""
+    return Cents(int(EXPORT) + beyond_included(ms) * int(EXPORT_PER_MINUTE))
 
 
 def voice_price(total_ms: int) -> Cents:
@@ -125,3 +164,20 @@ def voice_at_draft(recipe: str, total_ms: int) -> Cents:
     if Stage.VOICE not in stages_for(recipe) or Recipe(recipe) in VOICED_ON_REQUEST:
         return Cents(0)
     return voice_price(total_ms)
+
+
+async def finished_ms(session: AsyncSession, project: Project, scenes: list[Scene]) -> int:
+    """How long the finished video is — what an export is priced on.
+
+    The edit, if it has one; the whole upload, for the lanes that hand it back whole;
+    otherwise its lines end to end. One function, so the price the Studio shows on the Export
+    button is the price the export holds.
+    """
+    clips = (project.sequence or {}).get("clips") or []
+    if clips:
+        return sum(max(0, int(c["out_ms"]) - int(c["in_ms"])) for c in clips)
+    if Recipe(project.recipe) in KEEPS_WHOLE_SOURCE and project.source_asset_id:
+        source = await session.get(Asset, project.source_asset_id)
+        if source is not None and source.duration_ms:
+            return int(source.duration_ms)
+    return sum(s.duration_ms for s in scenes)

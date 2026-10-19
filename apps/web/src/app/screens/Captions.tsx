@@ -1287,7 +1287,7 @@ export function Captions({ s }: { s: Studio }) {
                       </span>
                     )}
                     {held ? null : (
-                      <small>2 credits</small>
+                      <small>{s.exportCredits} credits</small>
                     )}
                   </button>
                 </>,

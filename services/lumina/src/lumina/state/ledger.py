@@ -63,6 +63,24 @@ class Ledger:
             raise InsufficientCreditError(amount, available)
         return await self._add(user_id, EntryKind.RESERVE, amount, job_id=job_id)
 
+    async def charge(self, user_id: uuid.UUID, amount: Cents, reason: str) -> LedgerEntry | None:
+        """Take credits for work done here and now — listening, translating, finding moments.
+
+        A hold and its commit together, so it reads in the history like any other spend and
+        a balance that cannot cover it is refused before the work starts. Nothing for zero.
+        """
+        if int(amount) <= 0:
+            return None
+        held = await self.reserve(user_id, amount)
+        held.reason = reason
+        return await self._add(
+            user_id,
+            EntryKind.COMMIT,
+            amount,
+            reserve_entry_id=held.id,
+            reason=reason,
+        )
+
     async def commit(self, reserve: LedgerEntry, actual: Cents) -> LedgerEntry:
         """Work finished. Releases the hold and books what it really cost."""
         return await self._add(
