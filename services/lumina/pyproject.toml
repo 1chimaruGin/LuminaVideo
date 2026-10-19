@@ -3,6 +3,8 @@ name = "lumina"
 version = "0.1.0"
 description = "Lumina — orchestration layer over third-party generative models"
 requires-python = ">=3.12"
+license = { text = "Proprietary — all rights reserved; see LICENSE at the repository root" }
+classifiers = ["License :: Other/Proprietary License", "Private :: Do Not Upload"]
 dependencies = [
     "fastapi>=0.115",
     "uvicorn[standard]>=0.32",
