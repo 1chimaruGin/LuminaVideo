@@ -72,9 +72,9 @@ import {
   projectsSetBlurs,
   projectsGetSequence,
   projectsSetSequence,
+  projectsChooseMoments,
   projectsCaptionLayout,
   projectsChoosePicture,
-  projectsCutMoment,
   projectsJoinClip,
   projectsEditLines,
   projectsTextStyles,
@@ -637,6 +637,30 @@ export function useSetSequence(projectId: string | null) {
   })
 }
 
+/**
+ * Make the clip of these moments, each named by where it starts. The server rebuilds the edit
+ * from them, so both the plan (which moments are ticked) and the sequence change.
+ */
+export function useChooseMoments(projectId: string | null) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (chosen: number[]) =>
+      as<PlanOut>(
+        (
+          await projectsChooseMoments({
+            path: { project_id: projectId! },
+            body: { chosen },
+            throwOnError: true,
+          })
+        ).data,
+      ),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: keys.plan(projectId ?? '') })
+      void qc.invalidateQueries({ queryKey: ['sequence', projectId ?? ''] })
+    },
+  })
+}
+
 /** Join an upload onto the end of the video; its lines arrive in the plan. */
 /** Put a different one of the narration's pictures under one line. Answers with the plan. */
 export function useChoosePicture(projectId: string | null) {
@@ -654,30 +678,6 @@ export function useChoosePicture(projectId: string | null) {
       ),
     onSuccess: (plan) => {
       if (projectId) qc.setQueryData(keys.plan(projectId), plan)
-    },
-  })
-}
-
-/**
- * Cut the clip from another moment, or trim the one it is cut from. Answers with the new
- * plan, which replaces the cached one — the moments, the cut and the scenes all change.
- */
-export function useCutMoment(projectId: string | null) {
-  const qc = useQueryClient()
-  return useMutation({
-    mutationFn: async (body: { index: number; start_ms?: number; end_ms?: number }) =>
-      as<PlanOut>(
-        (
-          await projectsCutMoment({
-            path: { project_id: projectId! },
-            body,
-            throwOnError: true,
-          })
-        ).data,
-      ),
-    onSuccess: (plan) => {
-      if (projectId) qc.setQueryData(keys.plan(projectId), plan)
-      void qc.invalidateQueries({ queryKey: keys.quote(projectId ?? '') })
     },
   })
 }
@@ -726,6 +726,9 @@ export function useCaptionLayout(
     shadow_blur?: number
     stroke?: string
     stroke_width?: number
+    ring?: string
+    ring_width?: number
+    highlight?: string
   },
   version: string,
 ) {
@@ -1205,7 +1208,10 @@ export function useRenders(projectId: string | null) {
        * saying "not made yet" until something else happened to invalidate it.
        */
       const rows = query.state.data as RenderOut[] | undefined
-      return rows?.some((r) => r.status !== 'ready') ? WHILE_WORKING : false
+      //: A failed render is finished too: polling it would never end.
+      return rows?.some((r) => r.status !== 'ready' && r.status !== 'failed')
+        ? WHILE_WORKING
+        : false
     },
   })
 }

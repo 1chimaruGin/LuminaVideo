@@ -72,49 +72,6 @@ export function clampSize(size: number): number {
   return Math.round(Math.min(SIZE_MAX, Math.max(SIZE_MIN, size)) * 1000) / 1000
 }
 
-export const CAPTION_STYLES = [
-  {
-    id: 'pop',
-    name: 'Bold pop',
-    css: 'background:var(--accent);color:#1d1204;padding:6px 12px;border-radius:8px;font:700 15px/1 var(--display)',
-  },
-  {
-    id: 'line',
-    name: 'Clean line',
-    css: 'background:#0b0e18;color:#fff;padding:6px 12px;border-radius:6px;font:600 15px/1 var(--ui)',
-  },
-  {
-    id: 'glow',
-    name: 'Soft glow',
-    css: 'color:#fff;font:600 15px/1 var(--ui);text-shadow:0 0 14px rgba(160,200,255,.9)',
-  },
-  {
-    id: 'outline',
-    name: 'Outline',
-    css: 'color:#fff;font:800 15px/1 var(--ui);-webkit-text-stroke:0.8px #05070f;paint-order:stroke fill',
-  },
-  {
-    id: 'news',
-    name: 'Lower third',
-    css: 'background:rgba(6,8,16,.9);color:#f2f5ff;padding:5px 11px;border-left:3px solid var(--accent);font:550 15px/1 var(--ui)',
-  },
-  {
-    id: 'spot',
-    name: 'Word spot',
-    css: 'color:#fff;font:800 15px/1 var(--ui);text-shadow:0 1px 5px #000',
-  },
-  {
-    id: 'paper',
-    name: 'Paper',
-    css: 'background:rgba(248,248,245,.94);color:#14161c;padding:5px 10px;border-radius:7px;font:700 15px/1 var(--ui)',
-  },
-  {
-    id: 'gold',
-    name: 'Gold outline',
-    css: 'color:#f7a600;font:800 15px/1 var(--ui);-webkit-text-stroke:0.8px #fff;paint-order:stroke fill',
-  },
-]
-
 /**
  * Every shape a video can be exported in, in the ratio menu's order and groups: the
  * footage's own shape, then the wide ones, then the tall ones. Mirrors `ffmpeg.SHAPES`.
@@ -348,9 +305,10 @@ const FUNNELS: Record<string, readonly Screen[]> = {
   // which is exactly what the caption editor is. Narrate differs only in where those timings
   // came from — the narration made them rather than inheriting them from footage.
   narrate: ['start', 'recipe', 'captions', 'deliver'],
-  // A clip is cut from the creator's own footage, so there is nothing to draw and no
-  // storyboard: the Moments screen is where it is chosen, previewed and trimmed.
-  clip_long_video: ['start', 'recipe', 'clips', 'deliver'],
+  // The moments first — which parts of the long video the clip is made of — then the same
+  // editor Subtitle and Dub use, on the edit those moments became. It went to the storyboard,
+  // a screen for generated pictures that a clip of the creator's own footage has none of.
+  clip_long_video: ['start', 'recipe', 'clips', 'captions', 'deliver'],
 }
 
 const DEFAULT_FUNNEL = ['start', 'recipe', 'script', 'board', 'deliver'] as const

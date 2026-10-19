@@ -358,3 +358,5 @@ class Render(Base, TimestampMixin):
     #: caption look, the mark — hashed. Compared with the project as it is now, so a file made
     #: before the latest edits is shown as out of date rather than as the video.
     fingerprint: Mapped[str | None] = mapped_column(String(64))
+    #: How far along it is, 0 to 100, written by the workers as they go; None until one starts.
+    progress: Mapped[int | None] = mapped_column(Integer)

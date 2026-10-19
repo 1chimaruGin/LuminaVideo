@@ -103,3 +103,30 @@ def test_a_stack_starts_with_its_own_script_and_falls_through_the_rest() -> None
 
 def test_an_unknown_typeface_is_sans_rather_than_an_error() -> None:
     assert fonts.stack("en", "comic") == fonts.stack("en", "sans")
+
+
+@pytest.mark.parametrize("face", sorted(fonts.SCRIPT_FACES))
+def test_every_burmese_face_is_offered_fetched_and_falls_back(face: str) -> None:
+    """A face in the picker that `make fonts` does not fetch could never render, and one with
+    no fallback draws boxes for every letter it lacks."""
+    script = fonts.SCRIPT_FACES[face]
+    assert fonts.TYPEFACES[face] == script.name
+    assert script.family in fonts.CATALOGUE
+    assert f"{script.language} {face}" in fonts.wanted()
+    #: Its own script first; whatever it has no letters for, from the language's own sans.
+    assert fonts.stack("my", face)[0] == script.family
+    assert fonts.stack("my", face)[1:] == [
+        f for f in fonts.stack("my", "sans") if f != script.family
+    ]
+    assert "Noto Sans" in fonts.stack("en", face)
+    #: Centred by its own measurement on Burmese, and by the pack's elsewhere.
+    assert fonts.ink_shift("my", face) == script.ink_shift
+    assert fonts.ink_shift("en", face) == fonts.ink_shift("en", "sans")
+
+
+def test_the_pack_s_own_faces_keep_their_centring() -> None:
+    from lumina.intelligence.languages import get_pack
+
+    my = get_pack("my").typography
+    assert fonts.ink_shift("my", "sans") == my.ink_shift
+    assert fonts.ink_shift("my", "serif") == my.serif_ink_shift

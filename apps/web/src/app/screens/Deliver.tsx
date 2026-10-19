@@ -36,6 +36,20 @@ function whyNot(err: unknown): string | null {
   return null
 }
 
+/**
+ * What a render is doing at this much progress — the stages' shares in `stages.py`
+ * (`CAPTIONS_PROGRESS`, `PREPARE_PROGRESS`, `ENCODE_PROGRESS`). It used to read the pipeline
+ * strip, which marks both stages as running for the whole render, so it said "Putting the video
+ * together" while the captions were still being drawn.
+ */
+function stepOf(done: number | null): string {
+  if (done == null) return 'Waiting for its turn'
+  if (done < 10) return 'Drawing the captions'
+  if (done < 15) return 'Getting the footage ready'
+  if (done < 100) return 'Putting the video together'
+  return 'Finishing up'
+}
+
 export function Deliver({ s }: { s: Studio }) {
   const { formats } = s
 
@@ -63,10 +77,11 @@ export function Deliver({ s }: { s: Studio }) {
   const listed = SHAPES.filter(
     (f) => (formats[f.id] ?? 'idle') !== 'idle' || f.id === shape,
   )
-  //: Shapes there is something to make for: never made, or made before the latest edits.
-  const idle = listed.filter(
-    (f) => (formats[f.id] ?? 'idle') === 'idle' || formats[f.id] === 'stale',
-  )
+  //: Shapes there is something to make for: never made, made before the latest edits, or
+  //: the last try did not finish.
+  const remake = (id: string) =>
+    (formats[id] ?? 'idle') === 'idle' || formats[id] === 'stale' || formats[id] === 'failed'
+  const idle = listed.filter((f) => remake(f.id))
   //: Whether the creator has chosen a shape themselves. Once they have, nothing moves them —
   //: and an export counts as choosing.
   const [chose, setChose] = useState(() => Boolean(s.exportShape))
@@ -102,6 +117,10 @@ export function Deliver({ s }: { s: Studio }) {
 
   const state = formats[shape] ?? 'idle'
   const file = fileFor(shape)
+  //: How far the newest render of a shape is, 0-100; null while it waits for a worker.
+  const progressOf = (aspect: string) =>
+    s.renders.find((r) => r.aspect === aspect)?.progress ?? null
+  const done = progressOf(shape)
   //: A file exists but it predates the latest edits: the editor shows something it does not.
   const stale = state === 'stale'
 
@@ -118,7 +137,6 @@ export function Deliver({ s }: { s: Studio }) {
   const [picked, setPicked] = useState<ReadonlySet<string>>(() => new Set([shape]))
   useEffect(() => {
     setPicked((was) => {
-      const remake = (id: string) => formats[id] === 'idle' || formats[id] === 'stale'
       const next = new Set([...was].filter(remake))
       if (!next.size && remake(shape)) next.add(shape)
       return next
@@ -180,19 +198,23 @@ export function Deliver({ s }: { s: Studio }) {
                       <b>{f.name}</b>
                       <small>
                         {st === 'working'
-                          ? 'rendering'
+                          ? progressOf(f.id) != null
+                            ? `rendering ${progressOf(f.id)}%`
+                            : 'rendering'
                           : st === 'idle'
                             ? 'not made'
                             : st === 'stale'
                               ? 'out of date'
-                              : 'ready'}
+                              : st === 'failed'
+                                ? 'did not finish'
+                                : 'ready'}
                       </small>
                     </span>
                   </button>
 
                   {/* Only where there is something to make: a finished shape has nothing to
                       tick, and a box that does nothing is worse than no box. */}
-                  {st === 'idle' || st === 'stale' ? (
+                  {remake(f.id) ? (
                     <label className="out-check" title={`Make the ${shapeWord(f.id)} video`}>
                       <input
                         type="checkbox"
@@ -237,16 +259,23 @@ export function Deliver({ s }: { s: Studio }) {
               ) : state === 'working' ? (
                 <div className="out-waiting">
                   <IconRefresh size={22} />
-                  <b>Rendering the {shapeWord(meta.id)} video</b>
-                  <small>
-                    {/* What is actually happening, from the pipeline. Minutes with no sign of
-                        life is the state people close the tab during. */}
-                    {s.progress.compose === 'now'
-                      ? 'Putting the video together'
-                      : s.progress.captions === 'now'
-                        ? 'Drawing the captions'
-                        : 'Working through it'}
-                  </small>
+                  <b>
+                    Rendering the {shapeWord(meta.id)} video
+                    {done != null ? ` · ${done}%` : ''}
+                  </b>
+                  {/* How far along, from the workers. Minutes with no sign of life is the
+                      state people close the tab during. */}
+                  <span
+                    className="out-bar"
+                    role="progressbar"
+                    aria-label="Export progress"
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={done ?? 0}
+                  >
+                    <i style={{ width: `${done ?? 0}%` }} />
+                  </span>
+                  <small>{stepOf(done)}</small>
                 </div>
               ) : (
                 /*
@@ -266,10 +295,19 @@ export function Deliver({ s }: { s: Studio }) {
                       aria-hidden="true"
                     />
                   ) : null}
-                  <b>Not made yet</b>
-                  <small>
-                    {meta.name} · {s.scenes.length} captions burnt in
-                  </small>
+                  {state === 'failed' ? (
+                    <>
+                      <b>That render did not finish</b>
+                      <small>Something went wrong on our side. Make it again below.</small>
+                    </>
+                  ) : (
+                    <>
+                      <b>Not made yet</b>
+                      <small>
+                        {meta.name} · {s.scenes.length} captions burnt in
+                      </small>
+                    </>
+                  )}
                 </div>
               )}
             </div>

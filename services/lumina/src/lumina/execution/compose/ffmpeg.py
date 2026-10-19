@@ -20,6 +20,7 @@ import asyncio
 import json
 import re
 import shutil
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -407,8 +408,18 @@ def available() -> bool:
     return shutil.which("ffmpeg") is not None
 
 
-async def run(*args: str) -> None:
-    """Run ffmpeg, quietly, and surface only the tail of stderr on failure."""
+#: Told how far an encode has got, as a share of its output from 0 to 1.
+Progress = Callable[[float], Awaitable[None]]
+
+
+async def run(*args: str, total_ms: int | None = None, on_progress: Progress | None = None) -> None:
+    """Run ffmpeg, quietly, and surface only the tail of stderr on failure.
+
+    With `on_progress` and the output's length, ffmpeg reports how much it has written
+    (`-progress pipe:1`), and each whole percent more is passed on — the export's progress is
+    almost entirely this one encode, so this is what makes the number move.
+    """
+    report = on_progress is not None and bool(total_ms)
     proc = await asyncio.create_subprocess_exec(
         "ffmpeg",
         "-hide_banner",
@@ -416,6 +427,7 @@ async def run(*args: str) -> None:
         "error",
         "-nostdin",
         "-y",
+        *(["-progress", "pipe:1", "-nostats"] if report else []),
         *args,
         # DEVNULL, not inherited: under a test runner or a daemonised worker, stdin may be a
         # closed or captured pipe, and ffmpeg will block on it forever rather than exiting.
@@ -424,7 +436,27 @@ async def run(*args: str) -> None:
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
     )
-    _, err = await proc.communicate()
+    if not report:
+        _, err = await proc.communicate()
+    else:
+        assert proc.stdout is not None and proc.stderr is not None
+        assert on_progress is not None and total_ms
+
+        async def follow(stdout: asyncio.StreamReader) -> None:
+            told = -1
+            async for raw in stdout:
+                key, _, value = raw.decode("ascii", "replace").strip().partition("=")
+                #: Microseconds, whatever the `_ms` in the older key's name says.
+                if key != "out_time_us" or not value.isdigit():
+                    continue
+                share = min(1.0, int(value) / 1000 / total_ms)
+                if int(share * 100) > told:
+                    told = int(share * 100)
+                    await on_progress(share)
+
+        #: Both pipes at once: a stderr left unread can fill and stall ffmpeg mid-encode.
+        _, err = await asyncio.gather(follow(proc.stdout), proc.stderr.read())
+        await proc.wait()
     if proc.returncode != 0:
         raise FfmpegError(list(args), err.decode("utf-8", "replace"))
 
@@ -622,8 +654,12 @@ async def stitch(
     volume: float = 1.0,
     music: MusicBed | None = None,
     has_sound: bool = True,
+    total_ms: int | None = None,
+    on_progress: Progress | None = None,
 ) -> Path:
     """Concatenate the clips, burn in the captions, and mux the narration over them.
+
+    `on_progress`, with the finished video's length, is told how far the encode has got.
 
     With `keep_under`, the narration is a dub: the clips' own sound stays, silenced only in
     those windows (`dub_under`), instead of being replaced by it. With `music`, background
@@ -738,7 +774,7 @@ async def stitch(
 
     args += ["-movflags", "+faststart", str(out)]
 
-    await run(*args)
+    await run(*args, total_ms=total_ms, on_progress=on_progress)
     log.info(
         "compose.stitch",
         clips=len(clips),

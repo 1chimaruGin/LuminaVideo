@@ -846,7 +846,9 @@ function Confirm({ s, onNext }: { s: Studio; onNext: () => void }) {
         kicker={spec.name}
         title={s.summary || `${s.scenes.length} scenes, about ${seconds} seconds`}
         lede={
-          s.keepsWholeSource
+          //: A clip is its moments, so it is always cut — the same summary as an edited
+          //: Subtitle, rather than the scene count of a lane that makes its pictures.
+          s.keepsWholeSource || (s.recipe === 'clip_long_video' && cutTo !== null)
             ? cutTo !== null
               ? //: Once it has been edited, "comes back whole" is no longer true.
                 `${s.scenes.length} lines · cut to ${cutTo.clips} ${cutTo.clips === 1 ? 'clip' : 'clips'}, ${Math.round(cutTo.ms / 1000)}s · ${quote.data?.credits ?? 0} credits`

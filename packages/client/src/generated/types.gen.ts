@@ -107,15 +107,6 @@ export type ChannelOut = {
 };
 
 /**
- * Which moment the short is cut from, and where — possibly trimmed from the moment.
- */
-export type ClipCut = {
-    moment: number;
-    start_ms: number;
-    end_ms: number;
-};
-
-/**
  * One stretch of one upload in the edit.
  */
 export type ClipIn = {
@@ -178,6 +169,9 @@ export type FontLanguageOut = {
     ]>;
     stacks: {
         [key: string]: Array<string>;
+    };
+    ink_shifts: {
+        [key: string]: number;
     };
 };
 
@@ -250,6 +244,8 @@ export type LanguageOut = {
     can_render: boolean;
     line_height?: number;
     cps?: number;
+    ink_shift?: number;
+    serif_ink_shift?: number;
     common_source?: boolean;
     common_target?: boolean;
     can_speak?: boolean;
@@ -301,17 +297,16 @@ export type Moment = {
     end_ms: number;
     score: number;
     line: string;
+    reason?: string | null;
     title?: string;
-    why?: string;
+    chosen?: boolean;
 };
 
 /**
- * Cut the short from another moment, or trim this one. Times default to the moment's.
+ * Which moments the clip is made of, each named by where it starts.
  */
-export type MomentPick = {
-    index: number;
-    start_ms?: number | null;
-    end_ms?: number | null;
+export type MomentsIn = {
+    chosen: Array<number>;
 };
 
 /**
@@ -366,6 +361,9 @@ export type NewRender = {
     caption_background_opacity?: number | null;
     caption_shadow?: string | null;
     caption_shadow_blur?: number | null;
+    caption_ring?: string | null;
+    caption_ring_width?: number | null;
+    caption_highlight?: string | null;
 };
 
 /**
@@ -414,7 +412,6 @@ export type PlanOut = {
     written_by_us?: Array<number>;
     source_asset_id?: string | null;
     moments?: Array<Moment>;
-    clip?: ClipCut | null;
     pictures?: Array<PictureOut>;
     pace_fixed?: boolean;
     edit_shape?: string | null;
@@ -515,6 +512,7 @@ export type RenderOut = {
     status: string;
     asset_id: string | null;
     stale?: boolean;
+    progress?: number | null;
 };
 
 export type RewriteIn = {
@@ -629,6 +627,21 @@ export type Spot = {
 };
 
 /**
+ * A preset's own fill, outline, plate and shadow — `captions.style_defaults`. None where
+ * the preset has none. What the Format menu shows until the creator sets their own.
+ */
+export type StyleDefaults = {
+    color?: string | null;
+    stroke?: string | null;
+    stroke_width?: number | null;
+    background?: string | null;
+    background_opacity?: number | null;
+    shadow?: string | null;
+    shadow_blur?: number | null;
+    highlight?: string | null;
+};
+
+/**
  * One line of text over the video — as many as the creator wants, like subtitles.
  *
  * Shown from `start_ms` to `end_ms` (null: to the end). `at` is where it sits per export
@@ -637,7 +650,7 @@ export type Spot = {
 export type TextLayerIn = {
     id: string;
     text?: string;
-    style?: 'title' | 'pop' | 'line' | 'glow' | 'outline' | 'news' | 'spot' | 'paper' | 'gold';
+    style?: 'title' | 'pop' | 'line' | 'glow' | 'outline' | 'news' | 'spot' | 'paper' | 'gold' | 'tag' | 'halo';
     size?: number;
     color?: string | null;
     bold?: boolean;
@@ -648,6 +661,8 @@ export type TextLayerIn = {
     background_opacity?: number | null;
     shadow?: string | null;
     shadow_blur?: number | null;
+    ring?: string | null;
+    ring_width?: number | null;
     typeface?: string;
     start_ms?: number;
     end_ms?: number | null;
@@ -657,12 +672,13 @@ export type TextLayerIn = {
 };
 
 /**
- * A text layer look, with the exact CSS the renderer draws it with.
+ * A caption or text layer look, with the exact CSS the renderer draws it with.
  */
 export type TextStyleOut = {
     id: string;
     name: string;
     css: string;
+    defaults?: StyleDefaults;
 };
 
 /**
@@ -1227,37 +1243,6 @@ export type ProjectsChoosePictureResponses = {
 
 export type ProjectsChoosePictureResponse = ProjectsChoosePictureResponses[keyof ProjectsChoosePictureResponses];
 
-export type ProjectsCutMomentData = {
-    body: MomentPick;
-    headers?: {
-        authorization?: string | null;
-        'x-lumina-user'?: string | null;
-    };
-    path: {
-        project_id: string;
-    };
-    query?: never;
-    url: '/projects/{project_id}/moment';
-};
-
-export type ProjectsCutMomentErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type ProjectsCutMomentError = ProjectsCutMomentErrors[keyof ProjectsCutMomentErrors];
-
-export type ProjectsCutMomentResponses = {
-    /**
-     * Successful Response
-     */
-    200: PlanOut;
-};
-
-export type ProjectsCutMomentResponse = ProjectsCutMomentResponses[keyof ProjectsCutMomentResponses];
-
 export type ProjectsGetPlanData = {
     body?: never;
     path: {
@@ -1538,6 +1523,37 @@ export type ProjectsSetSequenceResponses = {
 
 export type ProjectsSetSequenceResponse = ProjectsSetSequenceResponses[keyof ProjectsSetSequenceResponses];
 
+export type ProjectsChooseMomentsData = {
+    body: MomentsIn;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        project_id: string;
+    };
+    query?: never;
+    url: '/projects/{project_id}/moments';
+};
+
+export type ProjectsChooseMomentsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ProjectsChooseMomentsError = ProjectsChooseMomentsErrors[keyof ProjectsChooseMomentsErrors];
+
+export type ProjectsChooseMomentsResponses = {
+    /**
+     * Successful Response
+     */
+    200: PlanOut;
+};
+
+export type ProjectsChooseMomentsResponse = ProjectsChooseMomentsResponses[keyof ProjectsChooseMomentsResponses];
+
 export type ProjectsJoinClipData = {
     body: NewClip;
     headers?: {
@@ -1593,6 +1609,9 @@ export type ProjectsCaptionLayoutData = {
         shadow_blur?: number | null;
         stroke?: string | null;
         stroke_width?: number | null;
+        ring?: string | null;
+        ring_width?: number | null;
+        highlight?: string | null;
         tracks?: string | null;
     };
     url: '/projects/{project_id}/caption-layout';
@@ -2795,5 +2814,5 @@ export type FontsFontFileResponses = {
 };
 
 export type ClientOptions = {
-    baseUrl: 'http://127.0.0.1:8000' | (string & {});
+    baseUrl: `${string}://${string}` | (string & {});
 };

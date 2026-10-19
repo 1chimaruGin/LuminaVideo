@@ -22,6 +22,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 
+from lumina.execution.lines import seen
 from lumina.intelligence.languages import get_pack
 
 #: Never leave two cues touching. A caption that swaps at the exact frame the next begins
@@ -81,9 +82,14 @@ def needed_ms(text: str, language: str) -> int:
 
     From the pack's `cps`, which is the only place reading speed is allowed to live — it is a
     property of the script, not of the renderer or the screen asking the question.
+
+    Counted as a reader sees letters, without combining marks. `len()` counted every vowel
+    sign, medial, asat and tone mark as a letter of its own: a Burmese line of 19 letters
+    measured 44, so "Fix the pace" gave it more than twice the time it needed — 67 seconds
+    added to a 3:38 video, where counting letters adds 20.
     """
     pack = get_pack(language)
-    units = len(pack.normalize(text).strip())
+    units = seen(pack.normalize(text).strip())
     return max(FLOOR_MS, round(units / pack.typography.cps * 1000))
 
 
@@ -110,16 +116,28 @@ def fit(cues: list[Cue], language: str) -> list[Cue]:
     and it is wrong: a cue that had already grown forwards was then reached back into by the
     one after it, and the pair overlapped. On a video with tight lines that produced captions
     stacked two-deep on screen.
+
+    Only the cues `check` flags as tight are touched. Every other cue keeps its window exactly,
+    including one a few percent short of its reading time: the editor counts the flagged lines
+    and offers to fix *those*, and topping up lines it never flagged moved captions the creator
+    had no reason to think would move.
     """
     if not cues:
         return []
 
     ordered = sorted(cues, key=lambda c: c.start_ms)
     wants = [needed_ms(c.text, language) for c in ordered]
+    flagged = {
+        c.id for c, want in zip(ordered, wants, strict=True) if c.duration_ms * TOLERANCE < want
+    }
     out: list[Cue] = []
     settled_end = 0
 
     for i, cue in enumerate(ordered):
+        if cue.id not in flagged:
+            settled_end = cue.end_ms
+            out.append(cue)
+            continue
         want = wants[i]
         floor = settled_end + GAP_MS if i > 0 else 0
         ceiling = ordered[i + 1].start_ms - GAP_MS if i + 1 < len(ordered) else None
@@ -138,10 +156,10 @@ def fit(cues: list[Cue], language: str) -> list[Cue]:
         settled_end = end
         out.append(replace(cue, start_ms=start, duration_ms=max(1, end - start)))
 
-    return _stitched(out)
+    return _stitched(out, flagged)
 
 
-def _stitched(cues: list[Cue]) -> list[Cue]:
+def _stitched(cues: list[Cue], flagged: set[str]) -> list[Cue]:
     """Close the gaps too small to read as gaps.
 
     Run after fitting rather than inside it because it is a different question. Fitting asks
@@ -150,10 +168,13 @@ def _stitched(cues: list[Cue]) -> list[Cue]:
     second between two sentences reads as a glitch in the render.
 
     Only ever extends the *earlier* cue, so nothing moves earlier than the speech it belongs
-    to, and never past the gap the next line needs to stay separate.
+    to, and never past the gap the next line needs to stay separate. And only a flagged cue —
+    the gap after a line nobody asked to fix is left as it was.
     """
     out = list(cues)
     for i in range(len(out) - 1):
+        if out[i].id not in flagged:
+            continue
         gap = out[i + 1].start_ms - out[i].end_ms
         if 0 < gap <= STITCH_MS:
             grown = out[i + 1].start_ms - GAP_MS

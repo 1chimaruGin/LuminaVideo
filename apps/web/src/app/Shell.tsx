@@ -307,7 +307,7 @@ function Screen({ s }: { s: Studio }) {
     case 'scene':
       return <SceneDetail s={s} />
     case 'clips':
-      return <Clips s={s} onNext={() => s.go('deliver')} />
+      return <Clips s={s} onNext={() => s.go('captions')} />
     case 'captions':
       return <Captions s={s} />
     case 'deliver':

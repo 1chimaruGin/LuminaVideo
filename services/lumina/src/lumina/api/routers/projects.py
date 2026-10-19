@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import asyncio
 import copy
-import itertools
 import tempfile
 import uuid
 from collections.abc import Awaitable, Sequence
@@ -31,7 +30,6 @@ from lumina.api.schemas import (
     CaptionAlsoOut,
     CaptionLayoutOut,
     CaptionLineOut,
-    ClipCut,
     ClipIn,
     DubAudio,
     FramingIn,
@@ -39,7 +37,7 @@ from lumina.api.schemas import (
     LinesIn,
     LinesOut,
     Moment,
-    MomentPick,
+    MomentsIn,
     NewClip,
     NewProject,
     PictureIn,
@@ -51,6 +49,7 @@ from lumina.api.schemas import (
     SceneOut,
     SequenceIn,
     SequenceOut,
+    StyleDefaults,
     TextsIn,
     TextStyleOut,
     TracksIn,
@@ -66,6 +65,7 @@ from lumina.domain.money import Cents
 from lumina.domain.plan import (
     KEEPS_WHOLE_SOURCE,
     NEEDS_SOURCE,
+    PLAYS_EDIT,
     TIMED_BY_NARRATION,
     VOICE_EDITABLE,
     VOICED_ON_REQUEST,
@@ -251,7 +251,15 @@ async def text_styles() -> list[TextStyleOut]:
     """The looks a text layer can take, with the CSS the renderer uses — so the editor's preview
     is drawn with the same rules as the export rather than a copy that drifts."""
     return [
-        TextStyleOut(id=key, name=name, css=css)
+        TextStyleOut(
+            id=key,
+            name=name,
+            css=css,
+            defaults=StyleDefaults(
+                **captions_mod.style_defaults(css),
+                highlight=captions_mod.highlight_colour(key),
+            ),
+        )
         for key, (name, css) in captions_mod.LAYER_STYLES.items()
     ]
 
@@ -281,6 +289,8 @@ async def languages() -> list[LanguageOut]:
             can_render=fonts.installed(pack.code),
             line_height=pack.typography.line_height,
             cps=pack.typography.cps,
+            ink_shift=pack.typography.ink_shift,
+            serif_ink_shift=pack.typography.serif_ink_shift,
             common_source=pack.code in COMMON_SOURCES,
             common_target=pack.code in COMMON_TARGETS,
             can_speak=speak.can_speak(pack.code),
@@ -544,6 +554,12 @@ async def create_project(
 
     await _place_windows(session, uuid.UUID(out["plan_id"]), source)
 
+    if source.moments and project.source_asset_id is not None:
+        #: Clip, as first cut: the chosen moments are the project's edit — the same sequence
+        #: Subtitle and Dub are trimmed with, so the clip is edited the same way and rendered
+        #: through the same path, every line captioned where it lands in it.
+        project.sequence = _moment_edit(source.moments, project.source_asset_id)
+
     await session.commit()
     return await _plan(session, uuid.UUID(out["plan_id"]))
 
@@ -612,14 +628,7 @@ async def _place_windows(session: Session, plan_id: uuid.UUID, source: Source) -
         if row is not None:
             # Reassignment, not mutation: SQLAlchemy does not track in-place edits to a JSONB
             # dict, so appending to it would update the object and write nothing.
-            row.content = {
-                **row.content,
-                "moments": source.moments,
-                #: The whole transcript and the cut that was made, so a different moment —
-                #: or the same one trimmed — can be cut again without listening again.
-                "transcript": source.transcript,
-                "clip": source.clip,
-            }
+            row.content = {**row.content, "moments": source.moments}
 
     if source.windows:
         # Point each scene at its place in the source, and take its length from there too.
@@ -666,10 +675,6 @@ class Source:
     #: Letting the planner set it from reading speed produced a two-second subtitle track for
     #: an eight-second video: correct arithmetic, wrong question.
     windows: list[tuple[int, int]] = field(default_factory=list)
-    #: Clip only: every line heard, and which moment was cut and where. Kept on the plan so
-    #: choosing another moment re-cuts from the transcript instead of listening again.
-    transcript: list[dict[str, Any]] = field(default_factory=list)
-    clip: dict[str, Any] = field(default_factory=dict)
 
 
 async def _with_languages(session: Session, scenes: Sequence[Scene]) -> list[SceneOut]:
@@ -870,61 +875,88 @@ async def _from_source(
             windows=[(int(x["start_ms"]), int(x["duration_ms"])) for x in lines],
         )
 
-    # Clip: the whole point is that most of the video is not worth posting. The moments are
-    # found first, and the best one is cut — from the transcript's own lines, so the captions
-    # are what was said rather than a summary of it.
+    # Clip: the whole point is that most of the video is not worth posting. Ranking happens
+    # before planning so the plan covers the moments that survived, not the transcript.
+    target_ms = min(body.target_ms, duration or body.target_ms)
     found = await stages.analyze(
-        ctx, {"lines": lines, "window_ms": body.target_ms, "language": spoken}
+        ctx,
+        {"lines": lines, "target_ms": target_ms, "language": spoken, "duration_ms": duration},
     )
-    if not found["moments"]:
+    moments = found["moments"]
+    if not moments:
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT,
             "nothing in that video looked worth cutting out",
         )
-    return clip_source(lines, found["moments"], chosen=0)
+    #: The clip as first cut: the best moments that fit the length asked for. The rest stay as
+    #: candidates the creator can tick in on the Moments screen.
+    chosen = _choose(moments, target_ms)
+    for m in moments:
+        m["chosen"] = int(m["start_ms"]) in chosen
 
-
-def clip_source(
-    lines: list[dict[str, Any]],
-    moments: list[dict[str, Any]],
-    *,
-    chosen: int,
-    start_ms: int | None = None,
-    end_ms: int | None = None,
-) -> Source:
-    """One short cut from one moment: its lines verbatim, its scenes edge to edge.
-
-    `start_ms`/`end_ms` trim the moment. A line belongs to the cut when its middle falls
-    inside it — so a trim that grazes a word keeps or drops the whole line, never half of it.
-    The scenes tile the cut with no gaps: the first starts at the cut, each runs until the
-    next begins, the last until the cut ends. A gap would be a frame of the source with no
-    scene to show it — a stutter in the middle of a sentence.
-    """
-    moment = moments[chosen]
-    start = int(moment["start_ms"] if start_ms is None else start_ms)
-    end = int(moment["end_ms"] if end_ms is None else end_ms)
-    if end - start < 1_000:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "a clip has to be at least a second")
-    picked = [
+    #: Every line said in or near a moment, with its own timing — as Subtitle plans every line.
+    #: A moment is several lines, and each is captioned when it is said rather than its first
+    #: line held over the whole moment. "Near": a moment trimmed outwards a little in the editor
+    #: still has its captions. The rest of a long video is not planned, or translated.
+    near = [
+        (int(m["start_ms"]) - MOMENT_MARGIN_MS, int(m["end_ms"]) + MOMENT_MARGIN_MS)
+        for m in moments
+    ]
+    kept = [
         x
         for x in lines
         if str(x["text"]).strip()
-        and start <= int(x["start_ms"]) + int(x["duration_ms"]) // 2 <= end
-    ]
-    if not picked:
-        raise HTTPException(
-            status.HTTP_400_BAD_REQUEST, "nothing is said between those points — widen the cut"
+        and any(
+            int(x["start_ms"]) < b and int(x["start_ms"]) + int(x["duration_ms"]) > a
+            for a, b in near
         )
-    starts = [start] + [int(x["start_ms"]) for x in picked[1:]] + [end]
+    ]
+    # Kept on the project so the plan can carry them: the Moments screen shows the ranking,
+    # and recomputing it later would give a different answer than the one the plan was cut on.
     return Source(
-        brief=" ".join(str(x["text"]).strip() for x in picked),
-        target_ms=end - start,
-        lines=[str(x["text"]).strip() for x in picked],
-        windows=[(at, max(1, nxt - at)) for at, nxt in itertools.pairwise(starts)],
+        brief=" ".join(str(m["line"]) for m in moments if m["chosen"]),
+        target_ms=target_ms,
         moments=moments,
-        transcript=lines,
-        clip={"moment": chosen, "start_ms": start, "end_ms": end},
+        #: Given, not written, as Subtitle's lines are: one scene per line. Handed over as a
+        #: brief, the planner split it again — on full stops when offline, so Burmese moments
+        #: (which end in "။") came back as one scene and the plan failed.
+        lines=[str(x["text"]) for x in kept],
+        windows=[(int(x["start_ms"]), int(x["duration_ms"])) for x in kept],
     )
+
+
+#: How far around a moment its lines are planned, so trimming it outwards keeps its captions.
+MOMENT_MARGIN_MS = 10_000
+
+
+def _choose(moments: list[dict[str, Any]], target_ms: int) -> set[int]:
+    """The best moments, by score, while they fit in the clip's length — at least one. By their
+    starts, which no two moments share: they never overlap."""
+    out: set[int] = set()
+    total = 0
+    for m in sorted(moments, key=lambda m: -int(m["score"])):
+        length = int(m["end_ms"]) - int(m["start_ms"])
+        if out and total + length > target_ms:
+            continue
+        out.add(int(m["start_ms"]))
+        total += length
+    return out
+
+
+def _moment_edit(moments: list[dict[str, Any]], asset_id: uuid.UUID) -> dict[str, Any]:
+    """The chosen moments as the project's edit: one clip each, in the order they were said."""
+    picked = sorted((m for m in moments if m.get("chosen")), key=lambda m: int(m["start_ms"]))
+    return {
+        "clips": [
+            {
+                "id": f"m{i}",
+                "asset_id": str(asset_id),
+                "in_ms": int(m["start_ms"]),
+                "out_ms": int(m["end_ms"]),
+            }
+            for i, m in enumerate(picked)
+        ]
+    }
 
 
 async def _pictures(session: AsyncSession, ids: list[str]) -> list[PictureOut]:
@@ -965,73 +997,6 @@ async def choose_picture(
     scene.state = SceneState.PREVIEW_READY.value
     await session.commit()
     return await _plan(session, project.current_plan_id)
-
-
-@router.post("/{project_id}/moment", response_model=PlanOut)
-async def cut_moment(
-    project_id: uuid.UUID, body: MomentPick, session: Session, channel: CurrentChannel
-) -> PlanOut:
-    """Cut the short from another moment, or trim the one it is cut from.
-
-    From the transcript kept on the plan — nothing is listened to again — into a new plan
-    version, so the cut before stays readable. Lines already translated keep their
-    translation; only lines new to the cut are sent to be translated.
-    """
-    project = await session.get(Project, project_id)
-    if project is None or project.channel_id != channel.id:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "no such project")
-    if Recipe(project.recipe) is not Recipe.CLIP_LONG_VIDEO or project.current_plan_id is None:
-        raise HTTPException(status.HTTP_409_CONFLICT, "only a clip is cut from moments")
-    row = await session.get(PlanRowModel, project.current_plan_id)
-    moments = list((row.content if row else {}).get("moments") or [])
-    transcript = list((row.content if row else {}).get("transcript") or [])
-    if not transcript:
-        raise HTTPException(
-            status.HTTP_409_CONFLICT,
-            "this clip was made before moments could be re-cut — upload the video again",
-        )
-    if body.index >= len(moments):
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "no such moment")
-
-    source = clip_source(
-        transcript, moments, chosen=body.index, start_ms=body.start_ms, end_ms=body.end_ms
-    )
-    #: What each line already reads as in the target language, by its words.
-    known: dict[str, dict[str, str]] = {}
-    for scene in await session.scalars(
-        select(Scene).where(Scene.plan_id == project.current_plan_id)
-    ):
-        if scene.translations:
-            known.setdefault(scene.script_line, dict(scene.translations))
-
-    ctx = stages.Ctx(
-        session=session,
-        router=Router(providers=[FakeProvider()]),
-        assets=AssetStore(session),
-        ledger=Ledger(session),
-    )
-    out = await stages.plan(
-        ctx,
-        {
-            "project_id": str(project.id),
-            "brief": source.brief,
-            "recipe": project.recipe,
-            "language": project.language,
-            "keep_title": True,
-            "target_ms": source.target_ms,
-            "lines": source.lines,
-            "written_by_us": [],
-        },
-    )
-    plan_id = uuid.UUID(out["plan_id"])
-    for scene in await session.scalars(select(Scene).where(Scene.plan_id == plan_id)):
-        if scene.script_line in known:
-            scene.translations = known[scene.script_line]
-    await _translate_plan(session, project, channel, plan_id)
-    await _place_windows(session, plan_id, source)
-    await session.commit()
-    log.info("clip.cut", project=str(project.id), moment=body.index, ms=source.target_ms)
-    return await _plan(session, plan_id)
 
 
 @router.get("/{project_id}/plan", response_model=PlanOut)
@@ -1339,10 +1304,10 @@ async def _owned(session: AsyncSession, project_id: uuid.UUID, channel: Channel)
     project = await session.get(Project, project_id)
     if project is None or project.channel_id != channel.id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "no such project")
-    if Recipe(project.recipe) not in KEEPS_WHOLE_SOURCE:
+    if Recipe(project.recipe) not in PLAYS_EDIT:
         raise HTTPException(
             status.HTTP_409_CONFLICT,
-            "editing the video is for projects made from your own footage — Subtitle and Dub",
+            "editing the video is for projects made from your own footage — Subtitle, Dub and Clip",
         )
     return project
 
@@ -1389,6 +1354,40 @@ async def set_sequence(
     project.sequence = {"clips": [c.model_dump(mode="json") for c in body.clips]}
     await session.commit()
     return await _sequence_out(session, project)
+
+
+@router.put("/{project_id}/moments", response_model=PlanOut)
+async def choose_moments(
+    project_id: uuid.UUID, body: MomentsIn, session: Session, channel: CurrentChannel
+) -> PlanOut:
+    """Make the clip of these moments, each named by where it starts.
+
+    The edit is rebuilt from them — one clip a moment, in the order they were said — so any
+    trimming done in the editor since is replaced; the Moments screen says so before it asks.
+    The ranking was a suggestion, and this is the creator's answer to it.
+    """
+    project = await _owned(session, project_id, channel)
+    if (
+        Recipe(project.recipe) is not Recipe.CLIP_LONG_VIDEO
+        or project.current_plan_id is None
+        or project.source_asset_id is None
+    ):
+        raise HTTPException(status.HTTP_409_CONFLICT, "only a clip is cut from its moments")
+    row = await session.get(PlanRowModel, project.current_plan_id)
+    moments = list((row.content.get("moments") if row is not None else None) or [])
+    wanted = set(body.chosen)
+    unknown = wanted - {int(m["start_ms"]) for m in moments}
+    if row is None or unknown:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            f"no moment starts at {', '.join(str(x) for x in sorted(unknown))} ms",
+        )
+    moments = [{**m, "chosen": int(m["start_ms"]) in wanted} for m in moments]
+    #: Reassignment, not mutation: SQLAlchemy does not see in-place edits to a JSONB dict.
+    row.content = {**row.content, "moments": moments}
+    project.sequence = _moment_edit(moments, project.source_asset_id)
+    await session.commit()
+    return await _plan(session, project.current_plan_id)
 
 
 @router.post("/{project_id}/clips", response_model=SequenceOut)
@@ -1504,7 +1503,10 @@ async def caption_layout(
     shadow: str | None = Query(default=None, pattern=r"^(#[0-9a-fA-F]{6}|none)$"),
     shadow_blur: float | None = Query(default=None, ge=0, le=1),
     stroke: str | None = Query(default=None, pattern=r"^(#[0-9a-fA-F]{6}|none)$"),
-    stroke_width: float | None = Query(default=None, ge=0.02, le=0.2),
+    stroke_width: float | None = Query(default=None, ge=0.02, le=0.4),
+    ring: str | None = Query(default=None, pattern=r"^#[0-9a-fA-F]{6}$"),
+    ring_width: float | None = Query(default=None, ge=0.02, le=0.3),
+    highlight: str | None = Query(default=None, pattern=r"^#[0-9a-fA-F]{6}$"),
     tracks: str | None = Query(default=None, pattern=r"^[a-z]{2,3}(,[a-z]{2,3}){0,2}$"),
 ) -> CaptionLayoutOut:
     """The captions as the renderer will draw them, for the editor to draw the same way.
@@ -1554,6 +1556,9 @@ async def caption_layout(
         shadow_blur=shadow_blur,
         stroke=stroke,
         stroke_width=stroke_width,
+        ring=ring,
+        ring_width=ring_width,
+        highlight=highlight,
     )
     pack = get_pack(primary)
     scenes = (
@@ -1958,10 +1963,10 @@ async def download_subtitles(
         )
     )
     lines: list[subtitles.Line] = []
-    if Recipe(project.recipe) in KEEPS_WHOLE_SOURCE and project.source_asset_id is not None:
-        #: The video comes back whole, edited as the creator edited it: each line goes where
-        #: its stretch of its upload lands — clipped at a cut, gone if cut away, twice if used
-        #: twice.
+    if Recipe(project.recipe) in PLAYS_EDIT and project.source_asset_id is not None:
+        #: The footage, edited as the creator edited it — or, for Clip, as the moments cut it:
+        #: each line goes where its stretch of its upload lands — clipped at a cut, gone if cut
+        #: away, twice if used twice.
         source = await session.get(Asset, project.source_asset_id)
         cut = edit.Sequence.of(
             project.sequence, project.source_asset_id, source.duration_ms if source else None
@@ -1975,7 +1980,7 @@ async def download_subtitles(
             for start_ms, end_ms in cut.place(upload, scene.source_start_ms, end):
                 lines.append(subtitles.Line(text, start_ms, end_ms))
     else:
-        #: The video is made of its lines, one after another — Narrate, Explainer, Clip.
+        #: The video is made of its lines, one after another — Narrate, Explainer.
         at = 0
         for scene in scenes:
             lines.append(
@@ -2468,13 +2473,19 @@ async def _plan(session: Session, plan_id: uuid.UUID) -> PlanOut:
     project = await session.get(Project, plan.project_id)
 
     # How long the result will actually be. Summing the scenes is right for every lane that
-    # lays them end to end, and wrong for the one that does not: subtitling returns the source
-    # whole, so its length is the source's, while its scenes only cover the captioned moments.
+    # lays them end to end, and wrong for the ones that play the footage through an edit: their
+    # scenes only cover the captioned lines, and the video is as long as the edit — the whole
+    # upload until Subtitle or Dub is cut, the chosen moments for Clip. It was the whole
+    # upload's length even after a cut, and on a Clip that would be the entire long video.
     whole = project is not None and Recipe(project.recipe) in KEEPS_WHOLE_SOURCE
     duration = sum(scene.duration_ms for scene in plan.scenes)
-    if whole and project is not None and project.source_asset_id is not None:
+    edited = project is not None and Recipe(project.recipe) in PLAYS_EDIT
+    if edited and project is not None and project.source_asset_id is not None:
         source = await session.get(Asset, project.source_asset_id)
-        duration = (source.duration_ms if source else None) or duration
+        cut = edit.Sequence.of(
+            project.sequence, project.source_asset_id, source.duration_ms if source else None
+        )
+        duration = cut.total_ms or duration
 
     voice_state = (
         await dubtrack.state(session, project, plan.scenes)
@@ -2501,7 +2512,6 @@ async def _plan(session: Session, plan_id: uuid.UUID) -> PlanOut:
         summary=str(plan.content.get("summary", "")),
         scenes=await _with_languages(session, plan.scenes),
         moments=[Moment.model_validate(m) for m in raw],
-        clip=ClipCut.model_validate(plan.content["clip"]) if plan.content.get("clip") else None,
         pictures=await _pictures(session, plan.content.get("pictures") or []),
         pace_fixed=bool(plan.content.get("pace_undo")),
         edit_shape=project.edit_shape if project else None,

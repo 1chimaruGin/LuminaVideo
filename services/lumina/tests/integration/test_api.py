@@ -18,6 +18,7 @@ from lumina.api.main import app
 from lumina.db.base import get_session
 from lumina.db.models import Channel, User
 from lumina.domain.money import Cents
+from lumina.execution.compose import fonts
 from lumina.state.ledger import Ledger
 
 DB = os.environ.get("TEST_DATABASE_URL")
@@ -269,16 +270,19 @@ async def test_text_layers_are_a_list_like_subtitles(client):
 
 async def test_text_styles_carry_the_renderers_css(client):
     styles = (await client.get("/projects/text-styles")).json()
-    assert {"title", "pop", "outline"} <= {x["id"] for x in styles}
+    assert {"title", "pop", "outline", "tag", "halo"} <= {x["id"] for x in styles}
     assert all(x["css"] for x in styles)
 
 
 async def test_fonts_are_served_to_the_editor(api):
     """Public — a web font carries no account data — and only catalogue names are served."""
     listing = (await api.get("/fonts")).json()
-    assert {t["id"] for t in listing["typefaces"]} == {"sans", "serif"}
+    assert {t["id"] for t in listing["typefaces"]} == {"sans", "serif", *fonts.SCRIPT_FACES}
     my = next(x for x in listing["languages"] if x["code"] == "my")
     assert my["stacks"]["serif"][0] == "Noto Serif Myanmar"
+    #: A Burmese face leads a Burmese line, with its own centring for the preview.
+    assert my["stacks"]["khyay"][0] == "Myanmar Khyay"
+    assert my["ink_shifts"]["khyay"] == fonts.SCRIPT_FACES["khyay"].ink_shift
     assert (await api.get("/fonts/..%2F..%2Fpyproject.toml")).status_code == 404
     assert (await api.get("/fonts/NotARealFace-Bold.ttf")).status_code == 404
 

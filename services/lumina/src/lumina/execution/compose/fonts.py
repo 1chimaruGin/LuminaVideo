@@ -38,6 +38,23 @@ DIR = ROOT / "fonts"
 _NOTO = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/main/fonts"
 _CJK = "https://raw.githubusercontent.com/notofonts/noto-cjk/main/Sans/SubsetOTF"
 _CJK_SERIF = "https://raw.githubusercontent.com/notofonts/noto-cjk/main/Serif/SubsetOTF"
+_GOOGLE = "https://raw.githubusercontent.com/google/fonts/main/ofl"
+_KHMERTYPE = "https://raw.githubusercontent.com/khmertype"
+
+#: Danh Hong's Burmese display faces, as their repositories name them. Ponenyet is left out:
+#: its Latin letters are drawn on top of one another, and a Burmese title carries Latin
+#: ("PART 92") often enough that a face must draw both.
+_DANH_HONG = (
+    "Angoun",
+    "Gantgaw",
+    "Khyay",
+    "Nayone",
+    "Pauklay",
+    "Phetsot",
+    "Sabae",
+    "Tagu",
+    "Waso",
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -52,10 +69,16 @@ class Face:
     family: str
     #: Filename stem on disk and upstream.
     stem: str
-    #: Where the weights live. `{stem}` and `{weight}` are filled in.
+    #: Where the weights live. `{stem}` and `{weight}` are filled in — or neither, for a family
+    #: published as a single file under its own name.
     url: str
     ext: str = "ttf"
+    #: A display face drawn in one weight is fetched as that one. Nothing synthesizes a bold
+    #: for it: the caption and layer pages turn weight synthesis off (`font-synthesis-weight`).
     weights: tuple[str, ...] = ("Regular", "Bold")
+    #: The licence text to keep beside the face, fetched by `make fonts`, where the family's
+    #: licence asks for its notice to travel with it.
+    licence: str | None = None
 
     def files(self) -> list[tuple[str, str]]:
         """(filename, url) for each weight."""
@@ -142,11 +165,76 @@ CATALOGUE: dict[str, Face] = {
         url=f"{_CJK_SERIF}/KR/{{stem}}-{{weight}}.{{ext}}",
         ext="otf",
     ),
+    #: Burmese faces beyond the pack's own sans and serif — `SCRIPT_FACES`. SIL's Padauk
+    #: (OFL), and Danh Hong's display faces: OFL 1.1 in their repositories, Apache 2.0 in the
+    #: fonts' own name tables — either allows bundling. One weight each, but for Padauk.
+    "Padauk": Face(
+        family="Padauk",
+        stem="Padauk",
+        url=f"{_GOOGLE}/padauk/{{stem}}-{{weight}}.{{ext}}",
+        licence=f"{_GOOGLE}/padauk/OFL.txt",
+    ),
+    **{
+        f"Myanmar {name}": Face(
+            family=f"Myanmar {name}",
+            stem=f"Myanmar{name}",
+            url=f"{_KHMERTYPE}/{name}/master/Release/Myanmar{name}.ttf",
+            weights=("Regular",),
+            licence=f"{_KHMERTYPE}/{name}/master/OFL.txt",
+        )
+        for name in _DANH_HONG
+    },
 }
 
-#: The typefaces a text layer can be set in. Each language pack says which family each one
-#: means for its script, so "Serif" on a Burmese line and on an English one are both serif.
-TYPEFACES: dict[str, str] = {"sans": "Sans", "serif": "Serif"}
+
+@dataclass(frozen=True, slots=True)
+class ScriptFace:
+    """A typeface that is one family for one script, rather than a role every pack fills.
+
+    "Sans" and "Serif" mean something in every language. "Khyay" is a Burmese face: a Burmese
+    line is set in it, and anything it has no letters for falls through to the language's own
+    sans, character by character — so picking it for an English video draws its Latin where
+    it has them and never draws boxes.
+    """
+
+    id: str
+    #: As the font picker shows it.
+    name: str
+    #: A `CATALOGUE` family.
+    family: str
+    #: The language it is drawn for.
+    language: str
+    #: How far (em) its words move down to sit in the middle of their line — the pack's
+    #: `ink_shift`, measured for this face the same way, at the pack's line height.
+    ink_shift: float = 0.0
+
+
+#: Measured in Chromium with `measureText` on a line of Burmese at line-height 1.75 (ink centre
+#: minus box centre), the method that gives Noto Sans Myanmar its .005. All of them sit within
+#: a hundredth of an em of the middle.
+SCRIPT_FACES: dict[str, ScriptFace] = {
+    face.id: face
+    for face in (
+        ScriptFace("padauk", "Padauk", "Padauk", "my", -0.005),
+        ScriptFace("angoun", "Angoun", "Myanmar Angoun", "my", 0.005),
+        ScriptFace("gantgaw", "Gantgaw", "Myanmar Gantgaw", "my", 0.0),
+        ScriptFace("khyay", "Khyay", "Myanmar Khyay", "my", 0.005),
+        ScriptFace("nayone", "Nayone", "Myanmar Nayone", "my", -0.005),
+        ScriptFace("pauklay", "Pauklay", "Myanmar Pauklay", "my", 0.0),
+        ScriptFace("phetsot", "Phetsot", "Myanmar Phetsot", "my", 0.005),
+        ScriptFace("sabae", "Sabae", "Myanmar Sabae", "my", 0.0),
+        ScriptFace("tagu", "Tagu", "Myanmar Tagu", "my", 0.01),
+        ScriptFace("waso", "Waso", "Myanmar Waso", "my", 0.005),
+    )
+}
+
+#: The typefaces text can be set in: the two roles every language pack fills — "Serif" on a
+#: Burmese line and on an English one are both serif — then the faces drawn for one script.
+TYPEFACES: dict[str, str] = {
+    "sans": "Sans",
+    "serif": "Serif",
+    **{face.id: face.name for face in SCRIPT_FACES.values()},
+}
 _GENERIC = {"sans": "sans-serif", "serif": "serif"}
 
 
@@ -164,12 +252,26 @@ def stack(language: str, typeface: str = "sans") -> list[str]:
     because a browser falls through the list per character.
     """
     typeface = typeface if typeface in TYPEFACES else "sans"
+    if (face := SCRIPT_FACES.get(typeface)) is not None:
+        #: The face first, then the language's sans for whatever the face has no letters for.
+        return [face.family, *(f for f in stack(language, "sans") if f != face.family)]
     generic = _GENERIC[typeface]
     out: list[str] = []
     for family in [*_own(get_pack(language), typeface), *(_own(p, typeface)[0] for p in packs())]:
         if family != generic and family not in out:
             out.append(family)
     return [*out, generic]
+
+
+def ink_shift(language: str, typeface: str = "sans") -> float:
+    """How far (em) a line moves down so its ink sits in the middle of its line — and of its
+    plate. A script face's own measurement on its own script; otherwise the pack's, for serif
+    or for sans."""
+    face = SCRIPT_FACES.get(typeface)
+    if face is not None and face.language == language:
+        return face.ink_shift
+    t = get_pack(language).typography
+    return t.serif_ink_shift if typeface == "serif" else t.ink_shift
 
 
 def wanted() -> dict[str, Face]:
@@ -191,6 +293,14 @@ def wanted() -> dict[str, Face]:
                 "says where to get it. Add an entry."
             )
         out[f"{pack.code} serif"] = face
+    for script_face in SCRIPT_FACES.values():
+        found = CATALOGUE.get(script_face.family)
+        if found is None:
+            raise UncataloguedFaceError(
+                f"the {script_face.id!r} typeface is {script_face.family!r} and nothing in "
+                "fonts.CATALOGUE says where to get it. Add an entry."
+            )
+        out[f"{script_face.language} {script_face.id}"] = found
     return out
 
 
@@ -260,6 +370,15 @@ def installed(language: str) -> bool:
 
 def require(language: str, typeface: str = "sans") -> None:
     """Refuse to rasterize a script we have no face for."""
+    if (script_face := SCRIPT_FACES.get(typeface)) is not None:
+        drawn = CATALOGUE[script_face.family]
+        if not has(drawn):
+            raise MissingFontError(
+                f"no {drawn.family} on this server, so text set in {script_face.name} would "
+                f"fall back to another face. Run `make fonts` to fetch it into {DIR}."
+            )
+        #: And the language's own sans, which draws whatever the face has no letters for.
+        typeface = "sans"
     if typeface == "serif":
         family = get_pack(language).typography.serif_stack[0]
         face = CATALOGUE.get(family)

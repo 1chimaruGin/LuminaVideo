@@ -15,9 +15,9 @@
  */
 import type { ProjectOut } from '@lumina/client'
 
-import { useLanguages, useProjects } from '../../api/queries'
+import { useLanguages, useProjects, useTextStyles } from '../../api/queries'
 import { Cover } from '../Cover'
-import { CAPTION_STYLES, RECIPES } from '../data'
+import { RECIPES } from '../data'
 import type { Studio } from '../live'
 import { Head, View } from '../Shell'
 import { IconChevron, IconMic, IconPlus, IconSpark } from '../icons'
@@ -38,6 +38,7 @@ type Open = (id: string, recipe: string, exported: boolean) => void
 export function Home({ s, onOpen, onNew }: { s: Studio; onOpen: Open; onNew: () => void }) {
   const projects = useProjects()
   const languages = useLanguages()
+  const styles = useTextStyles()
 
   if (projects.isSuccess && !projects.data.length) {
     return <Start s={s} onNext={() => s.go('recipe')} />
@@ -60,7 +61,7 @@ export function Home({ s, onOpen, onNew }: { s: Studio; onOpen: Open; onNew: () 
   }
 
   const channel = s.channel?.name?.trim() || 'Your channel'
-  const style = CAPTION_STYLES.find((c) => c.id === s.captionStyle)?.name ?? s.captionStyle
+  const style = styles.data?.find((c) => c.id === s.captionStyle)?.name ?? s.captionStyle
   const language = languages.data?.find((l) => l.code === s.language)?.name ?? s.language
   const identity = [
     s.voiceReady ? 'Your voice' : null,

@@ -55,6 +55,9 @@ def _look_of(channel: Channel | None) -> dict[str, Any]:
         "shadow_blur": identity.get("caption_shadow_blur"),
         "stroke": identity.get("caption_stroke") or None,
         "stroke_width": identity.get("caption_stroke_width") or None,
+        "ring": identity.get("caption_ring") or None,
+        "ring_width": identity.get("caption_ring_width") or None,
+        "highlight": identity.get("caption_highlight") or None,
     }
 
 
@@ -110,10 +113,19 @@ async def fingerprint(session: Any, project: Project, aspect: str, look: dict[st
                 if look.get("stroke_width")
                 else {}
             ),
-            #: The same rule: background and shadow count only once they are set.
+            #: The same rule: background and shadow count only once they are set, and so do
+            #: the second outline and the spoken word's colour.
             **{
                 k: look[k]
-                for k in ("background", "background_opacity", "shadow", "shadow_blur")
+                for k in (
+                    "background",
+                    "background_opacity",
+                    "shadow",
+                    "shadow_blur",
+                    "ring",
+                    "ring_width",
+                    "highlight",
+                )
                 if look.get(k) is not None
             },
         },
@@ -189,6 +201,16 @@ async def start_render(
     if unknown:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, f"unknown aspect(s): {', '.join(unknown)}")
 
+    #: A clip is its moments. With no edit stored, the edit reads as the whole upload — right
+    #: for Subtitle, and for a Clip the entire long video it exists to cut down. Refused rather
+    #: than rendered.
+    if Recipe(project.recipe) is Recipe.CLIP_LONG_VIDEO and not (project.sequence or {}).get(
+        "clips"
+    ):
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "choose the moments for this clip before exporting it"
+        )
+
     scenes = list(
         await session.scalars(select(Scene).where(Scene.plan_id == project.current_plan_id))
     )
@@ -260,6 +282,9 @@ async def start_render(
         "shadow_blur": body.caption_shadow_blur,
         "stroke": body.caption_stroke,
         "stroke_width": body.caption_stroke_width,
+        "ring": body.caption_ring,
+        "ring_width": body.caption_ring_width,
+        "highlight": body.caption_highlight,
     }
     for aspect in body.aspects:
         render = Render(
@@ -294,6 +319,9 @@ async def start_render(
                 "caption_shadow_blur": body.caption_shadow_blur,
                 "caption_stroke": body.caption_stroke,
                 "caption_stroke_width": body.caption_stroke_width,
+                "caption_ring": body.caption_ring,
+                "caption_ring_width": body.caption_ring_width,
+                "caption_highlight": body.caption_highlight,
                 "render_id": str(render.id),
                 #: This shape's framing as it stands now. Snapshotted into the job rather than
                 #: read at compose time, so the render is the one that was asked for.
