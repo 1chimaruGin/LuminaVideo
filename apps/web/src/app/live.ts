@@ -764,7 +764,11 @@ export function useLiveStudio() {
    * footage have one — the others make their pictures. A clip's starts as its chosen moments
    * (`domain.plan.PLAYS_EDIT`).
    */
-  const editable = recipe === 'subtitle_only' || recipe === 'dub' || recipe === 'clip_long_video'
+  const editable =
+    recipe === 'subtitle_only' ||
+    recipe === 'dub' ||
+    recipe === 'recap' ||
+    recipe === 'clip_long_video'
   const sequenceQuery = useSequence(projectId, editable)
   const setSequenceMut = useSetSequence(projectId)
   const setSequence = useCallback(
@@ -1134,7 +1138,7 @@ export function useLiveStudio() {
    */
   const voiceFollowed = useRef<string | null>(null)
   const voiceNeedsPlacing =
-    (recipe === 'dub' || recipe === 'narrate') &&
+    (recipe === 'dub' || recipe === 'recap' || recipe === 'narrate') &&
     plan.data?.voice_state === 'stale' &&
     (plan.data?.voice_unspoken ?? 0) === 0
   //: Everything placing depends on — the timings and the pace — so a new speed is a new

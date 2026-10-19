@@ -474,7 +474,9 @@ function PostCopy({ s }: { s: Studio }) {
   const kind =
     s.recipe === 'dub'
       ? `dubbed into ${nameOf(s.planLanguage)}${s.sourceLanguage && s.sourceLanguage !== s.planLanguage ? ` from ${nameOf(s.sourceLanguage)}` : ''}`
-      : s.recipe === 'subtitle_only'
+      : s.recipe === 'recap'
+        ? `the creator's own video, with a recap spoken over it in ${nameOf(s.planLanguage)}`
+        : s.recipe === 'subtitle_only'
         ? `the creator's own video, subtitled in ${nameOf(shown)}`
         : s.recipe === 'narrate'
           ? 'pictures and clips narrated by a voice-over'

@@ -307,12 +307,53 @@ async def unspoken(session: AsyncSession, project: Project, scenes: Sequence[Sce
         )
     if not keys:
         return 0
+    return len(keys - await _stored(session, keys))
+
+
+async def unspoken_ms(
+    session: AsyncSession, project: Project, scenes: Sequence[Scene], upload: uuid.UUID | None
+) -> int:
+    """How much speech generating these lines' voice would make: the length of every line
+    with no speech stored yet, each counted once however often it is said.
+
+    What generating the voice is charged on. Charging the whole track instead billed every
+    re-placing — which the editor does by itself, each time a subtitle is dragged — as though
+    all of it had been spoken again: on an hour-long recap, a nudged line cost an hour of voice.
+    A line's length is its window; a narrated line has no window until it is said, so its
+    current span stands in — the estimate from planning, or how long it took last time.
+    """
+    if not project.voice_id:
+        return 0
+    if _narrated(project):
+        language = narration_language(project)
+        timed = [
+            (line_key(s.script_line, voice=project.voice_id, language=language), s.duration_ms)
+            for s in scenes
+        ]
+    else:
+        cues, _ = await lines_of(session, project, scenes, upload)
+        timed = [
+            (line_key(c.text, voice=project.voice_id, language=project.language), c.duration_ms)
+            for c in cues
+        ]
+    have = await _stored(session, {key for key, _ in timed})
+    owed: dict[str, int] = {}
+    for key, ms in timed:
+        if key not in have:
+            owed.setdefault(key, max(0, ms))
+    return sum(owed.values())
+
+
+async def _stored(session: AsyncSession, keys: set[str]) -> set[str]:
+    """Which of these line keys already have speech stored."""
+    if not keys:
+        return set()
     have: set[str] = set()
     for found in await session.scalars(
         select(Asset).where(Asset.kind == AssetKind.AUDIO.value, _matching("dub_line", list(keys)))
     ):
         have |= _keys(found, "dub_line")
-    return len(keys - have)
+    return have & keys
 
 
 #: Fingerprints an audio file is known by besides its first: kept to the most recent few, since

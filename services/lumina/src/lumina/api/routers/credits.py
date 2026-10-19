@@ -39,6 +39,7 @@ async def tariff() -> TariffOut:
         export_per_minute=int(pricing.EXPORT_PER_MINUTE),
         find_moments=int(pricing.FIND_MOMENTS),
         write_script=int(pricing.WRITE_SCRIPT),
+        recap_per_minute=int(pricing.RECAP_PER_MINUTE),
         draft=int(pricing.DRAFT),
         scene_finish=int(pricing.SCENE_FINISH),
     )

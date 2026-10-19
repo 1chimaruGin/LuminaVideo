@@ -386,7 +386,10 @@ export function Captions({ s }: { s: Studio }) {
   const resetTiming = useResetTiming(s.projectId ?? '')
   const pacing = fixTiming.isPending || resetTiming.isPending
 
-  const dubbing = s.recipe === 'dub'
+  //: A recap is a dub whose words were written rather than heard: the same voice on the same
+  //: windows over the same whole video, so it gets every one of the dub's controls.
+  const recapping = s.recipe === 'recap'
+  const dubbing = s.recipe === 'dub' || recapping
   const narrating = s.recipe === 'narrate'
   //: Narrate: the line whose picture is being chosen, and each line's beat by scene id.
   const [choosing, setChoosing] = useState<string | null>(null)
@@ -412,7 +415,11 @@ export function Captions({ s }: { s: Studio }) {
   //: A dub's voice is heard as soon as it is generated — that is what the creator asked for —
   //: and from then on with the voice bar's own switch.
   useEffect(() => {
-    if ((s.recipe === 'dub' || s.recipe === 'narrate') && s.voiceState === 'ready') setHearDub(true)
+    if (
+      (s.recipe === 'dub' || s.recipe === 'recap' || s.recipe === 'narrate') &&
+      s.voiceState === 'ready'
+    )
+      setHearDub(true)
   }, [s.recipe, s.voiceState])
   const speech = useRef<HTMLAudioElement>(null)
   /*
@@ -1216,10 +1223,18 @@ export function Captions({ s }: { s: Studio }) {
     : edited
       ? `Your video comes back as you cut it — ${placed?.length ?? 0} ${
           placed?.length === 1 ? 'clip' : 'clips'
-        }, ${clock(duration)}.${dubbing ? ' The original speech is replaced.' : ''}`
-      : dubbing
-        ? DUB_WHY
-        : SUBTITLE_WHY
+        }, ${clock(duration)}.${
+          recapping
+            ? ' A recap is spoken over it.'
+            : dubbing
+              ? ' The original speech is replaced.'
+              : ''
+        }`
+      : recapping
+        ? RECAP_WHY
+        : dubbing
+          ? DUB_WHY
+          : SUBTITLE_WHY
 
 
   /*
@@ -5420,6 +5435,8 @@ function clock(ms: number, tenths = false): string {
 
 const DUB_WHY =
   'Your video comes back whole, in the voice you picked. The original speech is replaced.'
+const RECAP_WHY =
+  'Your video comes back whole, with a recap spoken over it from start to end. Read the lines and correct them before the voice is made.'
 const NARRATE_WHY =
   'Your pictures, cut to the script and read aloud. One picture per line, in the order you added them.'
 const SUBTITLE_WHY =

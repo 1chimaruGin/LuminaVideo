@@ -102,6 +102,21 @@ export const ArtDub = (p: Props) => (
   </Frame>
 )
 
+export const ArtRecap = (p: Props) => (
+  <Frame {...p}>
+    {/* the whole timeline kept, with a voice running along all of it */}
+    <rect x="8" y="16" width="44" height="12" rx="3" fill="rgba(160,180,235,.14)" />
+    <g stroke="var(--ink-3)" strokeWidth="1.5" strokeLinecap="round">
+      <path d="M15 19v6M26 19v6M37 19v6M46 19v6" />
+    </g>
+    <g stroke="var(--accent)" strokeWidth="2" strokeLinecap="round">
+      <path d="M11 40v-4M16 42v-8M21 39v-2M26 43v-10M31 40v-4M36 42v-7M41 39v-2M46 41v-6" />
+    </g>
+    <Arrow />
+    <Phone play cap />
+  </Frame>
+)
+
 export const ArtClip = (p: Props) => (
   <Frame {...p}>
     {/* one long timeline, with the good parts lit, becoming several short ones */}
@@ -168,6 +183,7 @@ export const RECIPE_ART: Record<string, (p: Props) => ReactElement> = {
   explainer: ArtExplainer,
   narrate: ArtNarrate,
   dub: ArtDub,
+  recap: ArtRecap,
   clip_long_video: ArtClip,
   subtitle_only: ArtSubtitles,
 }
