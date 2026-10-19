@@ -31,6 +31,7 @@ from lumina.execution import dubtrack
 from lumina.execution.compose import ffmpeg
 from lumina.intelligence.pricing import EXPORT
 from lumina.queue import Queue
+from lumina.state import retention
 from lumina.state.ledger import Ledger
 
 router = APIRouter(prefix="/renders", tags=["renders"])
@@ -196,6 +197,9 @@ async def start_render(
     project = await session.get(Project, project_id)
     if project is None or project.current_plan_id is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "no plan yet")
+    #: Refused before any credit is held: nothing can be made from footage that is gone.
+    if await retention.footage_gone(session, project):
+        raise HTTPException(status.HTTP_409_CONFLICT, retention.ORIGINAL_GONE)
 
     unknown = [a for a in body.aspects if a not in ffmpeg.SHAPES]
     if unknown:

@@ -8981,3 +8981,20 @@ button.pipe-go:focus-visible {
   cursor: progress;
   font-variant-numeric: tabular-nums;
 }
+
+/* A project whose footage was deleted for disuse. */
+.gone-note {
+  position: relative;
+  z-index: 2;
+  margin: 8px var(--pad) 0;
+  padding: 10px 14px;
+  border: 1px solid var(--accent-line);
+  border-radius: 12px;
+  background: var(--accent-soft);
+  color: var(--ink-2);
+  font: 400 13.5px/1.45 var(--ui);
+}
+.gone-note b {
+  color: var(--ink);
+  font-weight: 600;
+}

@@ -7,6 +7,7 @@ the client said it was.
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import os
 import re
@@ -3315,3 +3316,129 @@ async def test_an_upload_goes_to_r2_in_pieces_and_plays_back_from_it(
         from lumina.state.assets import S3Blobs
 
         S3Blobs().drop(asset.storage_key)
+
+
+# --------------------------------------------------------------------------- retention
+
+
+async def _age(maker, project_id: str, days: int) -> None:
+    """Make a project look untouched for `days` days — its row, plans, lines and renders."""
+    from datetime import UTC, datetime, timedelta
+
+    from sqlalchemy import update
+
+    from lumina.db.models import Plan, Project, Render, Scene
+
+    then = datetime.now(UTC) - timedelta(days=days)
+    pid = uuid.UUID(project_id)
+    async with maker() as s:
+        await s.execute(update(Project).where(Project.id == pid).values(updated_at=then))
+        await s.execute(update(Plan).where(Plan.project_id == pid).values(updated_at=then))
+        plans = select(Plan.id).where(Plan.project_id == pid)
+        await s.execute(update(Scene).where(Scene.plan_id.in_(plans)).values(updated_at=then))
+        await s.execute(update(Render).where(Render.project_id == pid).values(updated_at=then))
+        await s.commit()
+
+
+@pytest.mark.anyio
+async def test_an_unused_original_is_deleted_and_the_project_says_so(
+    api, user_id, clip, hears, maker
+):
+    """Only footage nobody has touched for the whole period goes; a project still in use keeps
+    it alive; and once it is gone the files say so and nothing new is made from it."""
+    from lumina.state import retention
+
+    hears("One line.", "Two lines.")
+    #: Its own bytes: the shared fixture is the source of every other test's projects, and
+    #: those — correctly — keep it alive.
+    own = clip.with_name("own.mp4")
+    await asyncio.to_thread(
+        subprocess.run,
+        ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(clip), "-c", "copy",
+         "-metadata", f"comment={uuid.uuid4()}", str(own)],
+        check=True,
+    )  # fmt: skip
+    with own.open("rb") as fh:
+        up = (
+            await api.post(
+                "/uploads", headers=auth(user_id), files={"file": ("a.mp4", fh, "video/mp4")}
+            )
+        ).json()
+    made = []
+    for _ in range(2):  # two projects from the same upload
+        r = await api.post(
+            "/projects",
+            headers=auth(user_id),
+            json={"brief": "x", "recipe": "subtitle_only", "source_asset_id": up["asset_id"]},
+        )
+        assert r.status_code == 201, r.text
+        made.append(r.json()["project_id"])
+
+    await _age(maker, made[0], 40)
+    async with maker() as s:
+        found = {a.id for a in await retention.expired(s, 30)}
+    assert uuid.UUID(up["asset_id"]) not in found, "the second project was used just now"
+
+    await _age(maker, made[1], 40)
+    async with maker() as s:
+        found = await retention.expired(s, 30)
+        assert uuid.UUID(up["asset_id"]) in {a.id for a in found}
+        await retention.purge(s, [a for a in found if str(a.id) == up["asset_id"]], 30)
+
+    gone = await api.get(f"/assets/{up['asset_id']}", headers=auth(user_id))
+    assert gone.status_code == 410 and "upload the video again" in gone.json()["detail"]
+    plan = (await api.get(f"/projects/{made[0]}/plan", headers=auth(user_id))).json()
+    assert plan["footage_gone"] is True
+    refused = await api.post(
+        f"/renders/project/{made[0]}", headers=auth(user_id), json={"aspects": ["9:16"]}
+    )
+    assert refused.status_code == 409 and "upload the video again" in refused.json()["detail"]
+    async with maker() as s:
+        again = {a.id for a in await retention.expired(s, 30)}
+    assert uuid.UUID(up["asset_id"]) not in again, "deleted once, not reported again"
+
+
+@pytest.mark.anyio
+async def test_an_export_is_never_an_expired_original(api, user_id, maker):
+    """Even if a finished video were somehow attached as a source, it is never deleted."""
+    from lumina.db.models import Asset, Plan, Project, Render
+    from lumina.state import retention
+
+    async with maker() as s:
+        asset = Asset(
+            sha256=uuid.uuid4().hex * 2,
+            kind="video",
+            storage_key="video/x.mp4",
+            bytes=10,
+            mime="video/mp4",
+            provenance={},
+        )
+        s.add(asset)
+        await s.flush()
+        channel = await s.scalar(select(Channel).where(Channel.user_id == user_id))
+        project = Project(
+            channel_id=channel.id,
+            title="t",
+            recipe="subtitle_only",
+            language="en",
+            source_asset_id=asset.id,
+        )
+        s.add(project)
+        await s.flush()
+        plan = Plan(project_id=project.id, version=1, content={})
+        s.add(plan)
+        await s.flush()
+        s.add(
+            Render(
+                project_id=project.id,
+                plan_id=plan.id,
+                aspect="9:16",
+                status="ready",
+                asset_id=asset.id,
+            )
+        )
+        await s.commit()
+        pid = str(project.id)
+    await _age(maker, pid, 90)
+    async with maker() as s:
+        assert asset.id not in {a.id for a in await retention.expired(s, 30)}

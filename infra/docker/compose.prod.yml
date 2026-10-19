@@ -67,6 +67,19 @@ services:
     # ffmpeg and Chromium: give it the cores, and a shm Chromium can live in.
     shm_size: '1g'
 
+  # Deletes uploaded originals nobody has touched for ORIGINALS_KEEP_DAYS (0 = never; see
+  # services/lumina/src/lumina/state/retention.py). Exports are never deleted.
+  retention:
+    build: { context: ../.., dockerfile: infra/docker/api.Dockerfile }
+    restart: unless-stopped
+    env_file: ../../.env.production
+    environment:
+      DATABASE_URL: 'postgresql+asyncpg://lumina:${POSTGRES_PASSWORD}@postgres:5432/lumina'
+      LOCAL_MEDIA_ROOT: /data/media
+    volumes: ['media:/data/media']
+    command: ['sh', '-c', 'while true; do python -m lumina.state.retention --apply; sleep 21600; done']
+    depends_on: { migrate: { condition: service_completed_successfully } }
+
   caddy:
     image: caddy:2-alpine
     restart: unless-stopped

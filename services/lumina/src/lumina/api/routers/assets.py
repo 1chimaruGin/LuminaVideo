@@ -29,6 +29,7 @@ from lumina.api.schemas import MediaLinkOut
 from lumina.config import get_settings
 from lumina.db.models import Asset
 from lumina.state.assets import LINK_SECONDS, LocalBlobs, blobs
+from lumina.state.retention import ORIGINAL_GONE, purged
 
 router = APIRouter(prefix="/assets", tags=["assets"])
 
@@ -65,6 +66,8 @@ async def asset_link(
     asset = await session.get(Asset, asset_id)
     if asset is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "no such asset")
+    if purged(asset):
+        raise HTTPException(status.HTTP_410_GONE, ORIGINAL_GONE)
     store = blobs()
     signed = store.link(asset.storage_key, download=_disposition(asset, download), mime=asset.mime)
     if signed is None:
@@ -102,6 +105,8 @@ async def read_asset(
     asset = await session.get(Asset, asset_id)
     if asset is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "no such asset")
+    if purged(asset):
+        raise HTTPException(status.HTTP_410_GONE, ORIGINAL_GONE)
 
     store = blobs()
     if not isinstance(store, LocalBlobs):

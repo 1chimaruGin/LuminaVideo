@@ -94,6 +94,7 @@ from lumina.intelligence.languages import (
 )
 from lumina.intelligence.pricing import price_plan, voice_price
 from lumina.queue import Queue
+from lumina.state import retention
 from lumina.state.assets import AssetStore
 from lumina.state.ledger import Ledger
 
@@ -2513,6 +2514,7 @@ async def _plan(session: Session, plan_id: uuid.UUID) -> PlanOut:
         scenes=await _with_languages(session, plan.scenes),
         moments=[Moment.model_validate(m) for m in raw],
         pictures=await _pictures(session, plan.content.get("pictures") or []),
+        footage_gone=project is not None and await retention.footage_gone(session, project),
         pace_fixed=bool(plan.content.get("pace_undo")),
         edit_shape=project.edit_shape if project else None,
         dub_audio=DubAudio.of(project.dub_audio if project else None),

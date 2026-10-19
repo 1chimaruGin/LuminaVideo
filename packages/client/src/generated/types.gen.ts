@@ -422,6 +422,7 @@ export type PlanOut = {
     written_by_us?: Array<number>;
     source_asset_id?: string | null;
     moments?: Array<Moment>;
+    footage_gone?: boolean;
     pictures?: Array<PictureOut>;
     pace_fixed?: boolean;
     edit_shape?: string | null;

@@ -45,6 +45,10 @@ class Settings(BaseSettings):
     storage: str = Field(default="local", alias="STORAGE")
     local_media_root: str = Field(default=".data/media", alias="LOCAL_MEDIA_ROOT")
 
+    #: Delete uploaded originals once every project using them has been untouched this many
+    #: days — see `state/retention.py`. Exports are never deleted. 0 keeps them forever.
+    originals_keep_days: int = Field(default=0, alias="ORIGINALS_KEEP_DAYS")
+
     #: Upload ceiling. A phone shooting 4K makes ~350 MB/minute, so a long video a creator
     #: wants clipped is realistically a couple of gigabytes. Enforced by counting bytes as
     #: they stream in, never by trusting Content-Length.

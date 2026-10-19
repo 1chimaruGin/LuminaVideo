@@ -181,6 +181,16 @@ export function App() {
         <div />
       )}
 
+      {/* Said once, at the top of every screen of the project, rather than as an error from
+          whichever button is pressed first. */}
+      {s.footageGone && s.projectId && inFunnel ? (
+        <p className="gone-note" role="status">
+          <b>The original video was removed after a long time without use.</b> Your finished
+          videos are still here to download. To edit or export this one again, start a new
+          video from the same file.
+        </p>
+      ) : null}
+
       <TopbarSlot.Provider value={slot}>
         <Screen s={s} />
       </TopbarSlot.Provider>

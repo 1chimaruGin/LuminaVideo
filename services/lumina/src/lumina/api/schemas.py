@@ -189,6 +189,9 @@ class PlanOut(BaseModel):
     #: Only the Clip lane has these; every other recipe writes its scenes rather than finding
     #: them, so there is no ranking to show.
     moments: list[Moment] = Field(default_factory=list)
+    #: Some footage this video is made from was deleted after a long time unused (see
+    #: `state/retention.py`). Its exports still download; nothing new can be made from it.
+    footage_gone: bool = False
     #: Narrate: the pictures a line can be shown over — the creator's uploads, or the
     #: backgrounds a narration without footage was given. Empty on every other lane.
     pictures: list[PictureOut] = Field(default_factory=list)
