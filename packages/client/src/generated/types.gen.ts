@@ -286,6 +286,16 @@ export type LinesOut = {
 };
 
 /**
+ * Where to fetch an asset from. `direct` is object storage — fetched anonymously, near the
+ * viewer; otherwise it is this API, fetched with the session cookie.
+ */
+export type MediaLinkOut = {
+    url: string;
+    direct: boolean;
+    expires_in?: number;
+};
+
+/**
  * One stretch of a long video that the ranker thought was worth posting.
  *
  * The score travels with it because the ranking is a judgement, not a measurement. A
@@ -719,6 +729,13 @@ export type TypefaceOut = {
 };
 
 /**
+ * For pieces sent straight to object storage: the receipt (ETag) each one came back with.
+ */
+export type UploadCompleteIn = {
+    etags?: Array<string>;
+};
+
+/**
  * What a file turned out to be, measured rather than claimed.
  *
  * The Start screen decides which lanes to offer from these numbers: a file with no audio
@@ -754,6 +771,7 @@ export type UploadSessionOut = {
     chunk_bytes: number;
     chunks: number;
     received?: Array<number>;
+    part_urls?: Array<string>;
 };
 
 export type ValidationError = {
@@ -1127,7 +1145,7 @@ export type UploadsPutChunkResponses = {
 export type UploadsPutChunkResponse = UploadsPutChunkResponses[keyof UploadsPutChunkResponses];
 
 export type UploadsCompleteUploadData = {
-    body?: never;
+    body?: UploadCompleteIn | null;
     headers?: {
         authorization?: string | null;
         'x-lumina-user'?: string | null;
@@ -1156,6 +1174,39 @@ export type UploadsCompleteUploadResponses = {
 };
 
 export type UploadsCompleteUploadResponse = UploadsCompleteUploadResponses[keyof UploadsCompleteUploadResponses];
+
+export type AssetsAssetLinkData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        asset_id: string;
+    };
+    query?: {
+        download?: string | null;
+    };
+    url: '/assets/{asset_id}/link';
+};
+
+export type AssetsAssetLinkErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type AssetsAssetLinkError = AssetsAssetLinkErrors[keyof AssetsAssetLinkErrors];
+
+export type AssetsAssetLinkResponses = {
+    /**
+     * Successful Response
+     */
+    200: MediaLinkOut;
+};
+
+export type AssetsAssetLinkResponse = AssetsAssetLinkResponses[keyof AssetsAssetLinkResponses];
 
 export type AssetsReadAssetData = {
     body?: never;

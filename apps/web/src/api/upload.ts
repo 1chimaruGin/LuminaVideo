@@ -28,20 +28,28 @@ function headers(): Record<string, string> {
   return token ? { Authorization: `Bearer ${token}` } : {}
 }
 
-/** One request with upload progress — `fetch` cannot report it, `XMLHttpRequest` can. */
+/**
+ * One request with upload progress — `fetch` cannot report it, `XMLHttpRequest` can.
+ *
+ * `signed` is a piece going straight to object storage: the URL carries its own signature,
+ * so it is sent with no session and no Authorization header — a second credential on a signed
+ * URL is refused as two ways of signing one request.
+ */
 function send(
   method: string,
   url: string,
   body: Blob | FormData,
   onSent: (bytes: number) => void,
-): Promise<{ status: number; text: string }> {
+  signed = false,
+): Promise<{ status: number; text: string; etag: string | null }> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest()
     xhr.open(method, url)
-    xhr.withCredentials = true
-    for (const [k, v] of Object.entries(headers())) xhr.setRequestHeader(k, v)
+    xhr.withCredentials = !signed
+    if (!signed) for (const [k, v] of Object.entries(headers())) xhr.setRequestHeader(k, v)
     xhr.upload.onprogress = (e) => onSent(e.loaded)
-    xhr.onload = () => resolve({ status: xhr.status, text: xhr.responseText })
+    xhr.onload = () =>
+      resolve({ status: xhr.status, text: xhr.responseText, etag: xhr.getResponseHeader('ETag') })
     xhr.onerror = () => reject(new UploadError('The connection dropped.'))
     xhr.ontimeout = () => reject(new UploadError('The connection timed out.'))
     xhr.send(body)
@@ -87,12 +95,17 @@ export async function uploadFile(file: File, onProgress?: Progress): Promise<Upl
     return JSON.parse(r.text) as UploadOut
   }
 
-  const begun = await json<{ upload_id: string; chunk_bytes: number; chunks: number }>(
-    'POST',
-    '/uploads/sessions',
-    { filename: file.name, size: total, mime: file.type },
-  )
+  const begun = await json<{
+    upload_id: string
+    chunk_bytes: number
+    chunks: number
+    part_urls?: string[]
+  }>('POST', '/uploads/sessions', { filename: file.name, size: total, mime: file.type })
   const { upload_id: id, chunk_bytes: step, chunks } = begun
+  //: Straight to object storage, when the server says so: each piece to its own signed URL,
+  //: and its receipt (ETag) kept, because the storage joins the pieces by those receipts.
+  const direct = begun.part_urls ?? []
+  const etags = new Array<string>(chunks).fill('')
 
   //: Bytes sent so far by each piece — a piece's share goes back to zero when it is retried.
   const sent = new Array<number>(chunks).fill(0)
@@ -109,11 +122,19 @@ export async function uploadFile(file: File, onProgress?: Progress): Promise<Upl
     const blob = file.slice(i * step, Math.min(total, (i + 1) * step))
     for (let attempt = 1; ; attempt++) {
       try {
-        const r = await send('PUT', `${API_BASE}/uploads/sessions/${id}/chunks/${i}`, blob, (b) => {
-          sent[i] = b
-          report()
-        })
-        if (r.status === 204) {
+        const url = direct[i] ?? `${API_BASE}/uploads/sessions/${id}/chunks/${i}`
+        const r = await send(
+          'PUT',
+          url,
+          blob,
+          (b) => {
+            sent[i] = b
+            report()
+          },
+          Boolean(direct[i]),
+        )
+        if (direct[i] && r.status === 200 && r.etag) etags[i] = r.etag
+        if (r.status === 204 || (direct[i] && r.status === 200 && r.etag)) {
           sent[i] = blob.size
           report()
           return
@@ -138,5 +159,9 @@ export async function uploadFile(file: File, onProgress?: Progress): Promise<Upl
   }
   await Promise.all(Array.from({ length: Math.min(PARALLEL, chunks) }, worker))
   onProgress?.(total, total)
-  return json<UploadOut>('POST', `/uploads/sessions/${id}/complete`)
+  return json<UploadOut>(
+    'POST',
+    `/uploads/sessions/${id}/complete`,
+    direct.length ? { etags } : undefined,
+  )
 }

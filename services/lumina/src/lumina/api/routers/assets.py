@@ -25,9 +25,10 @@ from fastapi import APIRouter, Header, HTTPException, Response, status
 from fastapi.responses import RedirectResponse, StreamingResponse
 
 from lumina.api.deps import CurrentUser, Session
+from lumina.api.schemas import MediaLinkOut
 from lumina.config import get_settings
 from lumina.db.models import Asset
-from lumina.state.assets import LocalBlobs, blobs
+from lumina.state.assets import LINK_SECONDS, LocalBlobs, blobs
 
 router = APIRouter(prefix="/assets", tags=["assets"])
 
@@ -44,6 +45,33 @@ _RANGE = re.compile(r"bytes=(\d*)-(\d*)")
 #: queued behind them, a black preview with no error. A slice finishes, the connection is free
 #: again, and the player asks for the next one: what every media server does.
 _PLAY_SLICE = 2 << 20
+
+
+@router.get("/{asset_id}/link", response_model=MediaLinkOut)
+async def asset_link(
+    asset_id: uuid.UUID,
+    session: Session,
+    _user: CurrentUser,
+    download: str | None = None,
+) -> MediaLinkOut:
+    """Where the browser can fetch this asset itself, and whether that needs the session.
+
+    For the players that read the frames — the editor's, whose sound and blur go through the
+    page — and for the parallel download. A redirect from `/assets` cannot serve them: after a
+    cross-origin redirect a credentialed request carries `Origin: null`, which object storage
+    will not accept. So they ask for the link first and fetch it directly, anonymously.
+    On local storage the answer is this API's own address, fetched with the session cookie.
+    """
+    asset = await session.get(Asset, asset_id)
+    if asset is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no such asset")
+    store = blobs()
+    signed = store.link(asset.storage_key, download=_disposition(asset, download), mime=asset.mime)
+    if signed is None:
+        base = get_settings().public_base_url.rstrip("/")
+        query = f"?download={quote(download)}" if download else ""
+        return MediaLinkOut(url=f"{base}/assets/{asset_id}{query}", direct=False)
+    return MediaLinkOut(url=signed, direct=True, expires_in=LINK_SECONDS)
 
 
 @router.get("/{asset_id}")
@@ -77,9 +105,16 @@ async def read_asset(
 
     store = blobs()
     if not isinstance(store, LocalBlobs):
-        # Object storage signs its own URLs and serves them from the edge. Proxying those
-        # bytes through the API would pay egress twice and add a hop for no benefit.
-        return RedirectResponse(store.url(asset.storage_key), status_code=status.HTTP_302_FOUND)
+        # Object storage serves the bytes itself, from near the viewer, through a short-lived
+        # signed link. Proxying them through this server would send every byte the long way
+        # round twice. The name and disposition travel in the link, so a download is still
+        # saved under the video's title.
+        signed = store.link(
+            asset.storage_key, download=_disposition(asset, download), mime=asset.mime
+        )
+        return RedirectResponse(
+            signed or store.url(asset.storage_key), status_code=status.HTTP_302_FOUND
+        )
 
     path = Path(get_settings().local_media_root) / asset.storage_key
     if not path.is_file():

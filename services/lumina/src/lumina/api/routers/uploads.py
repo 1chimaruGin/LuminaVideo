@@ -30,11 +30,11 @@ import structlog
 from fastapi import APIRouter, File, HTTPException, Request, UploadFile, status
 
 from lumina.api.deps import CurrentUser, Session
-from lumina.api.schemas import UploadOut, UploadSessionIn, UploadSessionOut
+from lumina.api.schemas import UploadCompleteIn, UploadOut, UploadSessionIn, UploadSessionOut
 from lumina.config import get_settings
 from lumina.domain.assets import AssetKind
 from lumina.execution.compose import ffmpeg
-from lumina.state.assets import AssetStore
+from lumina.state.assets import AssetStore, S3Blobs, blobs
 
 log = structlog.get_logger(__name__)
 
@@ -261,16 +261,31 @@ async def start_upload(body: UploadSessionIn, user: CurrentUser) -> UploadSessio
     upload_id = uuid.uuid4()
     where = _uploads_root() / str(upload_id)
     where.mkdir()
-    meta = {
+    meta: dict[str, Any] = {
         "user": str(user.id),
         "filename": body.filename,
         "size": body.size,
         "kind": kind.value,
         "mime": declared,
     }
+    links: list[str] = []
+    store = blobs()
+    if isinstance(store, S3Blobs):
+        #: Straight to object storage: the browser sends each piece to the nearest edge, and
+        #: none of it crosses to this server until it is complete.
+        key = f"incoming/{upload_id}"
+        meta["key"] = key
+        meta["multipart"] = await asyncio.to_thread(store.begin_upload, key, declared)
+        links = await asyncio.to_thread(
+            store.part_links, key, meta["multipart"], _chunks(body.size)
+        )
     (where / "meta.json").write_text(json.dumps(meta))
     return UploadSessionOut(
-        upload_id=upload_id, chunk_bytes=CHUNK_BYTES, chunks=_chunks(body.size), received=[]
+        upload_id=upload_id,
+        chunk_bytes=CHUNK_BYTES,
+        chunks=_chunks(body.size),
+        received=[],
+        part_urls=links,
     )
 
 
@@ -319,10 +334,17 @@ async def put_chunk(upload_id: uuid.UUID, index: int, request: Request, user: Cu
 
 
 @router.post("/sessions/{upload_id}/complete", response_model=UploadOut)
-async def complete_upload(upload_id: uuid.UUID, session: Session, user: CurrentUser) -> UploadOut:
+async def complete_upload(
+    upload_id: uuid.UUID,
+    session: Session,
+    user: CurrentUser,
+    body: UploadCompleteIn | None = None,
+) -> UploadOut:
     """Join the pieces, then measure and keep the file exactly as a single upload is kept."""
     where, meta = _session_dir(upload_id, user)
     size = int(meta["size"])
+    if meta.get("multipart"):
+        return await _complete_direct(session, user, where, meta, body)
     missing = sorted(set(range(_chunks(size))) - set(_received(where, size)))
     if missing:
         raise HTTPException(
@@ -351,3 +373,63 @@ async def complete_upload(upload_id: uuid.UUID, session: Session, user: CurrentU
         )
     finally:
         await asyncio.to_thread(shutil.rmtree, where, True)
+
+
+async def _complete_direct(
+    session: Any,
+    user: Any,
+    where: Path,
+    meta: dict[str, Any],
+    body: UploadCompleteIn | None,
+) -> UploadOut:
+    """An upload whose pieces went straight to object storage.
+
+    The pieces are joined there, by the storage itself. This server then fetches the file
+    once — it has to measure it and, next, transcribe it — and the object is moved to its
+    content-addressed name inside the bucket.
+    """
+    store = blobs()
+    assert isinstance(store, S3Blobs)
+    key, multipart, size = str(meta["key"]), str(meta["multipart"]), int(meta["size"])
+    etags = body.etags if body else []
+    if len(etags) != _chunks(size) or not all(etags):
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            f"{_chunks(size) - len([e for e in etags if e])} pieces have not arrived yet",
+        )
+    try:
+        await asyncio.to_thread(store.finish_upload, key, multipart, etags)
+        target = where / "upload"
+        await asyncio.to_thread(store.download, key, target)
+        if target.stat().st_size != size:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "the upload arrived the wrong size")
+        kind = AssetKind(meta["kind"])
+        media = await _describe(target, kind)
+        asset = await AssetStore(session, store).adopt(
+            target,
+            key,
+            kind=kind,
+            mime=str(meta["mime"]),
+            duration_ms=media.duration_ms or None,
+            width=media.width or None,
+            height=media.height or None,
+        )
+        await session.commit()
+    except HTTPException:
+        await asyncio.to_thread(store.drop, key)
+        raise
+    finally:
+        await asyncio.to_thread(shutil.rmtree, where, True)
+    log.info("upload.direct", user=str(user.id), bytes=size, asset=str(asset.id))
+    return UploadOut(
+        asset_id=asset.id,
+        kind=kind.value,
+        mime=str(meta["mime"]),
+        bytes=size,
+        filename=str(meta["filename"]) or "upload",
+        duration_ms=media.duration_ms,
+        width=media.width,
+        height=media.height,
+        has_audio=media.has_audio,
+        aspect=media.aspect,
+    )

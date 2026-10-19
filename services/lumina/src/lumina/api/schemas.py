@@ -72,6 +72,15 @@ class SceneOut(BaseModel):
     spoken_language: str | None = None
 
 
+class MediaLinkOut(BaseModel):
+    """Where to fetch an asset from. `direct` is object storage — fetched anonymously, near the
+    viewer; otherwise it is this API, fetched with the session cookie."""
+
+    url: str
+    direct: bool
+    expires_in: int = 0
+
+
 class UploadSessionIn(BaseModel):
     """A resumable upload about to begin: what the file is called, its type, and its size."""
 
@@ -87,6 +96,15 @@ class UploadSessionOut(BaseModel):
     chunk_bytes: int
     chunks: int
     received: list[int] = Field(default_factory=list)
+    #: One signed link per piece, in order, when the pieces go straight to object storage.
+    #: Empty when they come to this API instead.
+    part_urls: list[str] = Field(default_factory=list)
+
+
+class UploadCompleteIn(BaseModel):
+    """For pieces sent straight to object storage: the receipt (ETag) each one came back with."""
+
+    etags: list[str] = Field(default_factory=list, max_length=10_000)
 
 
 class Moment(BaseModel):

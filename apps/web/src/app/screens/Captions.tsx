@@ -25,6 +25,7 @@ import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRe
 import { createPortal } from 'react-dom'
 
 import { assetUrl, fetchDubPreview } from '../../api/client'
+import { useMediaLink } from '../../api/media'
 import type {
   BlurIn,
   CaptionLayoutOut,
@@ -422,7 +423,10 @@ export function Captions({ s }: { s: Studio }) {
    */
   const [clipIndex, setClipIndex] = useState(0)
   const clipNow = placed ? (placed[Math.min(clipIndex, placed.length - 1)] ?? null) : null
-  const playingSrc = clipNow ? assetUrl(clipNow.asset_id) : s.sourceVideo
+  //: Fetched from where it is stored — object storage near the viewer, or the API — in the
+  //: mode that storage needs (see `api/media.ts`).
+  const playingLink = useMediaLink(clipNow ? clipNow.asset_id : s.sourceAssetId)
+  const playingSrc = playingLink?.url ?? null
 
   /*
    * Whether the video has actually arrived — so a frame that is still empty says so.
@@ -1513,9 +1517,8 @@ export function Captions({ s }: { s: Studio }) {
                       tree that owns it and its state can be seen from outside this file. */}
                   <audio ref={speech} hidden />
                   {/* The background music, played under the dub — see `useMusicTrack`. */}
-                  <audio ref={musicEl} hidden preload="auto" //: `use-credentials`, not `anonymous`: media is behind a session now, carried by the
-          //: `/assets` cookie, and an anonymous CORS request leaves the cookie at home.
-          crossOrigin="use-credentials" />
+                  {/* Its fetch mode is set with its source, in `useMusicTrack`. */}
+                  <audio ref={musicEl} hidden preload="auto" />
 
                   {narrating ? (
                     <div
@@ -1587,9 +1590,9 @@ export function Captions({ s }: { s: Studio }) {
                       ref={video}
                       src={playingSrc ?? undefined}
                       //: So its sound can go through a gain node — how the original is made
-                      //: louder than the element allows (see `useOriginalLevel`). The API
-                      //: answers it with CORS headers, range requests included.
-                      crossOrigin="use-credentials"
+                      //: louder than the element allows (see `useOriginalLevel`). With the
+                      //: session from the API; anonymously from object storage's signed link.
+                      crossOrigin={playingLink?.cors ?? 'use-credentials'}
                       playsInline
                       onLoadedMetadata={(e) => {
                         const el = e.currentTarget
@@ -5620,7 +5623,9 @@ function useMusicTrack(
 ) {
   const settings = useRef({ music, total, windows })
   settings.current = { music, total, windows }
-  const src = music ? assetUrl(music.asset_id) : null
+  const link = useMediaLink(music?.asset_id)
+  const src = link?.url ?? null
+  const cors = link?.cors ?? 'use-credentials'
 
   useEffect(() => {
     const audio = player.current
@@ -5630,6 +5635,8 @@ function useMusicTrack(
       audio.removeAttribute('src')
       return
     }
+    //: Before the source: the mode is read when the fetch starts.
+    audio.crossOrigin = cors
     audio.src = src
     let frame = 0
     const tick = () => {

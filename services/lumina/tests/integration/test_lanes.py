@@ -14,6 +14,7 @@ import subprocess
 import uuid
 from pathlib import Path
 
+import httpx
 import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
@@ -3209,3 +3210,108 @@ async def test_a_resumable_upload_refuses_what_is_too_big_or_not_media(api, user
         json={"filename": "x.exe", "size": 10, "mime": "application/x-msdownload"},
     )
     assert odd.status_code == 415
+
+
+# --------------------------------------------------------------------------- R2, for real
+#
+# Skipped unless REAL_R2=1: what matters can only be shown against the real bucket — that a
+# browser can send pieces to signed part URLs, that R2 joins them, and that the links it hands
+# back can be read from the app's origin. Run with the bucket's keys in `.env`.
+
+
+@pytest.fixture
+def r2(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Point storage at the real bucket for one test — the suite blanks it otherwise."""
+    from dotenv import dotenv_values
+
+    from lumina.config import get_settings
+
+    env = dotenv_values(Path(__file__).parents[4] / ".env")
+    settings = get_settings()
+    monkeypatch.setattr(settings, "storage", "s3")
+    monkeypatch.setattr(settings, "local_media_root", str(tmp_path / "media"))
+    for field, name in (
+        ("s3_endpoint_url", "S3_ENDPOINT_URL"),
+        ("s3_bucket", "S3_BUCKET"),
+        ("s3_access_key_id", "S3_ACCESS_KEY_ID"),
+        ("s3_secret_access_key", "S3_SECRET_ACCESS_KEY"),
+    ):
+        monkeypatch.setattr(settings, field, env[name])
+
+
+@pytest.fixture
+def eleven_mb(tmp_path: Path) -> Path:
+    out = tmp_path / "eleven.mp4"
+    subprocess.run(
+        [
+            "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+            "-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=25",
+            "-f", "lavfi", "-i", "sine=frequency=440",
+            "-t", "6", "-c:v", "libx264", "-preset", "ultrafast", "-b:v", "14M",
+            "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", str(out),
+        ],
+        check=True,
+    )  # fmt: skip
+    return out
+
+
+@pytest.mark.anyio
+@pytest.mark.skipif(
+    not os.environ.get("REAL_R2"), reason="REAL_R2 not set: it uses the real bucket"
+)
+@pytest.mark.usefixtures("r2")
+async def test_an_upload_goes_to_r2_in_pieces_and_plays_back_from_it(
+    api, user_id, eleven_mb, monkeypatch, tmp_path
+):
+    from lumina.api.routers import uploads
+
+    monkeypatch.setattr(uploads, "CHUNK_BYTES", 5 * 1024 * 1024)  # R2's smallest part
+    data = eleven_mb.read_bytes()
+    begun = await api.post(
+        "/uploads/sessions",
+        headers=auth(user_id),
+        json={"filename": "r2.mp4", "size": len(data), "mime": "video/mp4"},
+    )
+    assert begun.status_code == 201, begun.text
+    s = begun.json()
+    assert len(s["part_urls"]) == s["chunks"] >= 2
+    step, origin = s["chunk_bytes"], {"Origin": "https://app.lumina-video.app"}
+
+    etags = []
+    async with httpx.AsyncClient(timeout=120) as web:
+        for i, url in enumerate(s["part_urls"]):
+            put = await web.put(url, content=data[i * step : (i + 1) * step], headers=origin)
+            assert put.status_code == 200, put.text
+            assert put.headers.get("access-control-expose-headers", "").lower().count("etag")
+            etags.append(put.headers["etag"])
+
+        done = await api.post(
+            f"/uploads/sessions/{s['upload_id']}/complete",
+            headers=auth(user_id),
+            json={"etags": etags},
+        )
+        assert done.status_code == 200, done.text
+        out = done.json()
+        assert out["kind"] == "video" and out["bytes"] == len(data) and out["duration_ms"] > 5_000
+
+        moved = await api.get(f"/assets/{out['asset_id']}", headers=auth(user_id))
+        assert moved.status_code == 302 and ".r2.cloudflarestorage.com" in moved.headers["location"]
+
+        link = (await api.get(f"/assets/{out['asset_id']}/link", headers=auth(user_id))).json()
+        assert link["direct"] is True
+        part = await web.get(link["url"], headers={**origin, "Range": "bytes=0-1023"})
+        assert part.status_code == 206 and len(part.content) == 1024
+        assert part.headers["access-control-allow-origin"] == origin["Origin"]
+        assert part.headers["content-range"].endswith(f"/{len(data)}")
+
+    from lumina.db.base import sessionmaker_for
+    from lumina.db.models import Asset
+    from lumina.state.assets import AssetStore
+
+    async with sessionmaker_for()() as session:
+        asset = await session.get(Asset, out["asset_id"])
+        copy = await AssetStore(session).save_to(asset.id, tmp_path / "back.mp4")
+        assert copy.read_bytes() == data, "streamed back from the cache, byte for byte"
+        from lumina.state.assets import S3Blobs
+
+        S3Blobs().drop(asset.storage_key)

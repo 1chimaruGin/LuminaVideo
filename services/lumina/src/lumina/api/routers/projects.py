@@ -745,7 +745,7 @@ async def _stills(store: AssetStore, pool: list[Asset]) -> list[bytes]:
     async def one(asset: Asset) -> bytes:
         with tempfile.TemporaryDirectory(prefix="lumina-still-") as tmp:
             src = Path(tmp) / "source"
-            src.write_bytes(await store.read(asset.id))
+            await store.save_to(asset.id, src)
             at = min(1_000, (asset.duration_ms or 0) // 2) if asset.kind == "video" else 0
             out = await ffmpeg.thumbnail(src, Path(tmp) / "still.jpg", at_ms=at)
             return await asyncio.to_thread(out.read_bytes)

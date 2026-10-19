@@ -10,6 +10,7 @@
  * a file too large to hold in memory — falls back to the plain link, which always works.
  */
 import { currentToken } from './client'
+import type { MediaLink } from './media'
 
 /** Parts in flight at once. Past about six the gain flattens and the server does the work. */
 const PARTS = 6
@@ -23,11 +24,15 @@ function auth(): Record<string, string> {
   return token ? { Authorization: `Bearer ${token}` } : {}
 }
 
-async function range(url: string, from: number, to: number, onBytes: (n: number) => void) {
-  const r = await fetch(url, {
-    credentials: 'include',
-    headers: { ...auth(), Range: `bytes=${from}-${to}` },
-  })
+/** How to ask: a signed link carries its own permission, and must not carry the session too. */
+function asking(link: MediaLink, range: string): RequestInit {
+  return link.direct
+    ? { credentials: 'omit', headers: { Range: range } }
+    : { credentials: 'include', headers: { ...auth(), Range: range } }
+}
+
+async function range(link: MediaLink, from: number, to: number, onBytes: (n: number) => void) {
+  const r = await fetch(link.url, asking(link, `bytes=${from}-${to}`))
   if (r.status !== 206 || !r.body) throw new NotFaster(`range answered ${r.status}`)
   const reader = r.body.getReader()
   const chunks: BlobPart[] = []
@@ -41,15 +46,12 @@ async function range(url: string, from: number, to: number, onBytes: (n: number)
 }
 
 export async function fastDownload(
-  url: string,
+  link: MediaLink,
   filename: string,
   onProgress?: (received: number, total: number) => void,
 ): Promise<void> {
   //: The first megabyte, which also says how big the whole file is.
-  const head = await fetch(url, {
-    credentials: 'include',
-    headers: { ...auth(), Range: 'bytes=0-1048575' },
-  })
+  const head = await fetch(link.url, asking(link, 'bytes=0-1048575'))
   const total = Number(/\/(\d+)$/.exec(head.headers.get('Content-Range') ?? '')?.[1] ?? NaN)
   if (head.status !== 206 || !Number.isFinite(total) || total > LARGEST)
     throw new NotFaster('no usable range answer')
@@ -64,7 +66,7 @@ export async function fastDownload(
 
   const parts = await Promise.all(
     spans.map(([a, b]) =>
-      range(url, a, b, (n) => {
+      range(link, a, b, (n) => {
         received += n
         onProgress?.(received, total)
       }),
@@ -73,11 +75,11 @@ export async function fastDownload(
   const blob = new Blob([first, ...parts], { type: 'video/mp4' })
   if (blob.size !== total) throw new NotFaster('parts did not add up')
 
-  const link = document.createElement('a')
-  link.href = URL.createObjectURL(blob)
-  link.download = filename
-  document.body.appendChild(link)
-  link.click()
-  link.remove()
-  window.setTimeout(() => URL.revokeObjectURL(link.href), 60_000)
+  const anchor = document.createElement('a')
+  anchor.href = URL.createObjectURL(blob)
+  anchor.download = filename
+  document.body.appendChild(anchor)
+  anchor.click()
+  anchor.remove()
+  window.setTimeout(() => URL.revokeObjectURL(anchor.href), 60_000)
 }

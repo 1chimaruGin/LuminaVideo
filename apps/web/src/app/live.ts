@@ -31,6 +31,7 @@ import type {
 } from '@lumina/client'
 
 import { assetUrl, setToken, forgetMediaCookie } from '../api/client'
+import { useMediaLink } from '../api/media'
 import { messageOf } from '../api/errors'
 import { shortfallOf, type Shortfall } from '../api/errors'
 import {
@@ -416,6 +417,8 @@ export function useLiveStudio() {
   }, [projectId, recipe, screen, wordsChecked])
   const credits = useCredits()
   const renders = useRenders(projectId)
+  //: The upload, from wherever it is stored — near the viewer when that is object storage.
+  const sourceLink = useMediaLink(plan.data?.source_asset_id)
   //: An export settles its credits when it finishes — committed if it was made, refunded if
   //: it failed — so the balance is asked again whenever the number still being made drops.
   const unfinished = (renders.data ?? []).filter(
@@ -1481,7 +1484,7 @@ export function useLiveStudio() {
      * The player shows this until a render exists — without it, someone uploads a video and
      * then cannot watch the video they uploaded.
      */
-    sourceVideo: plan.data?.source_asset_id ? assetUrl(plan.data.source_asset_id) : null,
+    sourceVideo: sourceLink?.url ?? null,
     //: How long the finished video will be, and whether the source comes back whole. Both
     //: from the server: summing the scenes is wrong for subtitling, whose scenes cover only
     //: the captioned moments while its output is the whole video.

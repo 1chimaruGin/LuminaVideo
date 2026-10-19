@@ -325,7 +325,7 @@ async def transcribe(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
         with tempfile.TemporaryDirectory(prefix="lumina-asr-") as tmp:
             work = Path(tmp)
             source = work / "source"
-            source.write_bytes(await ctx.assets.read(asset_id))
+            await ctx.assets.save_to(asset_id, source)
             audio = await ffmpeg.extract_audio(source, work / "speech.wav")
             segments = await engine.transcribe(audio, language=language, duration_ms=duration)
             # Every engine's edges onto the voice and spaced like subtitles — Whisper's whole
@@ -1023,8 +1023,7 @@ async def compose(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
             narrated or any(s.source_start_ms is not None for s in scenes)
         ):
             source = work / "source.mp4"
-            source.write_bytes(await ctx.assets.read(source_id))
-
+            await ctx.assets.save_to(source_id, source)
         #: Regions of the footage to blur, measured against the footage itself: they are
         #: placed on the source picture, so the chain needs its real size in pixels.
         blurs = [
@@ -1168,13 +1167,13 @@ async def compose(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
                     path = files.get(piece.asset_id)
                     if path is None:
                         path = work / f"upload-{len(files)}.mp4"
-                        path.write_bytes(await ctx.assets.read(piece.asset_id))
+                        await ctx.assets.save_to(piece.asset_id, path)
                         files[piece.asset_id] = path
                     #: A dub's voice for this upload, cut at the same points as the picture.
                     voice_track = dubbed.get(piece.asset_id)
                     if piece.asset_id in dubbed and voice_track is None:
                         voice_track = work / f"dub-{len(files)}-{i}.wav"
-                        voice_track.write_bytes(await ctx.assets.read(dub_of[piece.asset_id]))
+                        await ctx.assets.save_to(dub_of[piece.asset_id], voice_track)
                         dubbed[piece.asset_id] = voice_track
                     clips.append(
                         await ffmpeg.cut(
@@ -1241,7 +1240,7 @@ async def compose(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
             moving = picture is not None and picture.kind == AssetKind.VIDEO.value
             if framed_pictures:
                 shown = work / (f"shot-{i:03d}.mp4" if moving else f"frame-{i:03d}.png")
-                shown.write_bytes(await ctx.assets.read(asset_id))
+                await ctx.assets.save_to(asset_id, shown)
                 p = await probed(shown)
                 placed_as = (
                     framing
@@ -1267,7 +1266,7 @@ async def compose(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
                 continue
             if moving:
                 shot = work / f"shot-{i:03d}.mp4"
-                shot.write_bytes(await ctx.assets.read(asset_id))
+                await ctx.assets.save_to(asset_id, shot)
                 clips.append(
                     await ffmpeg.bed(
                         shot, work / f"clip-{i:03d}.mp4", ms=scene.duration_ms, size=size
@@ -1276,7 +1275,7 @@ async def compose(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
                 continue
 
             frame = work / f"frame-{i:03d}.png"
-            frame.write_bytes(await ctx.assets.read(asset_id))
+            await ctx.assets.save_to(asset_id, frame)
             clips.append(
                 await ffmpeg.ken_burns(
                     frame,
@@ -1290,8 +1289,7 @@ async def compose(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
         audio: Path | None = None
         if narration is not None:
             audio = work / "narration.m4a"
-            audio.write_bytes(await ctx.assets.read(narration))
-
+            await ctx.assets.save_to(narration, audio)
         mark = await _watermark(ctx, project, work)
         #: How long the finished video runs, measured off the clips rather than added up from
         #: the plan: the timed tracks are padded to it so nothing lingers past its window.
@@ -1317,7 +1315,7 @@ async def compose(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
         scored = project is not None and Recipe(project.recipe) in VOICE_EDITABLE
         if scored and music and edit_ms > 0:
             track = work / "music"
-            track.write_bytes(await ctx.assets.read(uuid.UUID(str(music["asset_id"]))))
+            await ctx.assets.save_to(uuid.UUID(str(music["asset_id"])), track)
             bed = ffmpeg.MusicBed(
                 path=track,
                 total_ms=edit_ms,
@@ -1417,7 +1415,7 @@ async def _watermark(ctx: Ctx, project: Project | None, work: Path) -> Path | No
     if choice == "own" and channel.logo_asset_id is not None:
         logo = work / "logo.png"
         try:
-            logo.write_bytes(await ctx.assets.read(channel.logo_asset_id))
+            await ctx.assets.save_to(channel.logo_asset_id, logo)
         except Exception:
             log.warning("compose.logo_missing", channel=str(channel.id))
             return ffmpeg.own_logo()
@@ -1514,7 +1512,7 @@ async def _caption_overlay(
     states: list[captions_mod.CaptionState] = []
     for i, (asset_id, (start_ms, end_ms)) in enumerate(zip(ids, windows, strict=True)):
         png = work / f"cap-{i:04d}.png"
-        png.write_bytes(await ctx.assets.read(uuid.UUID(str(asset_id))))
+        await ctx.assets.save_to(uuid.UUID(str(asset_id)), png)
         states.append(
             captions_mod.CaptionState(png=png, start_ms=int(start_ms), end_ms=int(end_ms))
         )

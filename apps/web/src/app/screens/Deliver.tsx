@@ -19,6 +19,7 @@ import { useEffect, useState, type CSSProperties, type MouseEvent, type ReactNod
 
 import { assetUrl, downloadUrl } from '../../api/client'
 import { fastDownload } from '../../api/download'
+import { mediaLink, useMediaLink } from '../../api/media'
 import { usePostCopy, useLanguages } from '../../api/queries'
 import { DESTINATIONS, SHAPES, shapeWord } from '../data'
 import type { Studio } from '../live'
@@ -109,6 +110,7 @@ export function Deliver({ s }: { s: Studio }) {
     //: other. "lumina-5baadf" is what the creator finds in their downloads folder otherwise.
     const name = aspect === 'original' ? s.project : `${s.project} ${aspect.replace(':', 'x')}`
     return {
+      id: row.asset_id,
       watch: assetUrl(row.asset_id),
       save: downloadUrl(row.asset_id, name),
       name: `${name}.mp4`,
@@ -117,6 +119,10 @@ export function Deliver({ s }: { s: Studio }) {
 
   const state = formats[shape] ?? 'idle'
   const file = fileFor(shape)
+  //: The finished video from where it is stored — near the viewer, when that is object
+  //: storage — so seeking it does not first go the long way to the API for a redirect.
+  const watchLink = useMediaLink(file?.id)
+  const watch = watchLink?.url ?? file?.watch
   //: How far the newest render of a shape is, 0-100; null while it waits for a worker.
   const progressOf = (aspect: string) =>
     s.renders.find((r) => r.aspect === aspect)?.progress ?? null
@@ -240,8 +246,8 @@ export function Deliver({ s }: { s: Studio }) {
                 // switch and the browser goes on playing the old file.
                 <>
                   <video
-                    key={file.watch}
-                    src={file.watch}
+                    key={file.id}
+                    src={watch}
                     controls
                     playsInline
                     preload="metadata"
@@ -589,7 +595,7 @@ function SaveButton({
   title,
   children,
 }: {
-  file: { watch: string; save: string; name: string }
+  file: { id: string; watch: string; save: string; name: string }
   primary?: boolean
   title?: string
   children: ReactNode
@@ -603,7 +609,10 @@ function SaveButton({
     }
     e.preventDefault()
     setGot(0)
-    fastDownload(file.watch, file.name, (n, total) => setGot(Math.floor((n / total) * 100)))
+    mediaLink(file.id)
+      .then((link) =>
+        fastDownload(link, file.name, (n, total) => setGot(Math.floor((n / total) * 100))),
+      )
       .catch(() => {
         //: The browser's own download, as the link would have done.
         window.location.assign(file.save)

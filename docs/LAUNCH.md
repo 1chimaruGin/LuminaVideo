@@ -96,7 +96,7 @@ These are not polish. Each one is a way to lose money or data on day one.
 LUMINA_ENV=production
 LUMINA_SECRET_KEY=<48+ bytes>
 DATABASE_URL=postgresql+asyncpg://lumina:<pw>@127.0.0.1:5432/lumina
-STORAGE=local                                       # compose mounts the `media` volume
+STORAGE=s3                                          # R2; see step 2. `local` = the `media` volume
 PUBLIC_BASE_URL=https://api.<yourdomain>
 WEB_BASE_URL=https://app.<yourdomain>
 CORS_ALLOWED_ORIGINS=https://app.<yourdomain>,https://<yourdomain>
@@ -117,10 +117,20 @@ set to `https://app.<yourdomain>` or every "Start free" button on the landing pa
 1. **DNS on Cloudflare** (free): `<yourdomain>` → Pages (landing), `app.` → Pages (Studio),
    `api.` → an `A` record to the server's IP, **DNS only (grey cloud)**. Proxied, Cloudflare's
    free plan refuses uploads over 100 MB; Caddy does TLS for `api.` itself.
-2. **Media** stays on the server's disk (the `media` volume). Not R2 yet: R2 serves media by
-   a 302 to its own domain, and the editor's `<video>` is a credentialed CORS request — after
-   a cross-origin redirect the browser sends `Origin: null`, and the video fails to load.
-   Moving to R2 needs signed same-site URLs or a proxy; until then, watch `df -h`.
+2. **Media on R2** (`STORAGE=s3`). Bucket `lumina-media`, location hint **APAC**, an
+   Account API token with Object Read & Write on that bucket, and this CORS policy:
+   `AllowedOrigins` the app's origin, `AllowedMethods` GET/PUT/HEAD, `AllowedHeaders` `*`,
+   `ExposeHeaders` ETag, Content-Range, Content-Length, Accept-Ranges. Add a lifecycle rule
+   aborting incomplete multipart uploads after 1 day.
+   - Uploads go from the browser straight to R2 in 16 MB parts (signed part URLs); the
+     server fetches the finished file once, to measure and transcribe it, into a local cache
+     on the `media` volume (`.cache`, 40 GB, least recently used first).
+   - Players and downloads fetch signed R2 links directly (`GET /assets/{id}/link`);
+     `/assets/{id}` redirects to one for everything else.
+   - Switching an existing install: copy what is on disk first, then flip the setting —
+     `docker compose … exec api python -m lumina.state.to_r2`, then `STORAGE=s3` and
+     `up -d`. Keys are the same in both places, so no database change.
+   - `make test` never touches the bucket; `REAL_R2=1` runs the one test that does.
 3. **Server**: Ubuntu 24.04, Docker: `apt install docker.io docker-compose-v2`. Clone the repo.
 4. **Config**: `cp .env.production.example .env.production` and fill it in — the secret
    key, Postgres password, the four addresses, the R2 keys, the provider keys, the OAuth
