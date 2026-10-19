@@ -108,7 +108,6 @@ def auth(user_id: uuid.UUID) -> dict[str, str]:
 # --------------------------------------------------------------------------- uploads
 
 
-@pytest.mark.anyio
 async def test_upload_measures_the_file_rather_than_trusting_the_client(api, user_id, clip):
     """Duration and dimensions are probed, not read from the request.
 
@@ -129,7 +128,6 @@ async def test_upload_measures_the_file_rather_than_trusting_the_client(api, use
     assert body["aspect"] == "16:9"
 
 
-@pytest.mark.anyio
 async def test_upload_refuses_a_type_no_stage_can_consume(api, user_id):
     """A spreadsheet is not something any stage knows how to open."""
     r = await api.post(
@@ -141,7 +139,6 @@ async def test_upload_refuses_a_type_no_stage_can_consume(api, user_id):
     assert "subtitle" in r.json()["detail"], "the refusal lists what would have worked"
 
 
-@pytest.mark.anyio
 async def test_upload_takes_timed_text_because_reading_beats_listening(api, user_id):
     """Subtitle and Clip are about what was said. When the creator already has that written
     down, reading it is exact, free, and works on a server with no speech engine — which is
@@ -155,7 +152,6 @@ async def test_upload_takes_timed_text_because_reading_beats_listening(api, user
     assert r.json()["kind"] == "text"
 
 
-@pytest.mark.anyio
 async def test_upload_takes_an_srt_the_browser_could_not_name(api, user_id):
     """`.srt` arrives as `application/x-subrip`, `application/octet-stream`, or nothing at
     all depending on the platform. Refusing on the type would refuse a working subtitle file
@@ -169,7 +165,6 @@ async def test_upload_takes_an_srt_the_browser_could_not_name(api, user_id):
     assert r.json()["kind"] == "text"
 
 
-@pytest.mark.anyio
 async def test_upload_refuses_something_that_is_not_media(api, user_id):
     """A file ffprobe cannot open is not media whatever it claimed. Rejecting here rather
     than storing it means the failure lands on the request at fault, not four stages later
@@ -182,7 +177,6 @@ async def test_upload_refuses_something_that_is_not_media(api, user_id):
     assert r.status_code == 422
 
 
-@pytest.mark.anyio
 async def test_upload_refuses_an_empty_file(api, user_id):
     r = await api.post(
         "/uploads", headers=auth(user_id), files={"file": ("empty.mp4", b"", "video/mp4")}
@@ -190,7 +184,6 @@ async def test_upload_refuses_an_empty_file(api, user_id):
     assert r.status_code == 400
 
 
-@pytest.mark.anyio
 async def test_upload_enforces_its_limit_by_counting_bytes(api, user_id, monkeypatch, clip):
     """The limit is enforced against what actually arrived.
 
@@ -209,7 +202,6 @@ async def test_upload_enforces_its_limit_by_counting_bytes(api, user_id, monkeyp
     assert r.status_code == 413
 
 
-@pytest.mark.anyio
 async def test_identical_uploads_are_one_asset(api, user_id, clip):
     """Content-addressed: the same bytes are the same asset. This is the dedup that makes
     regeneration a cache hit rather than a second charge."""
@@ -226,7 +218,6 @@ async def test_identical_uploads_are_one_asset(api, user_id, clip):
 # --------------------------------------------------------------------------- assets
 
 
-@pytest.mark.anyio
 async def test_asset_serves_a_range_so_a_player_can_seek(api, user_id, clip):
     """A `<video>` element seeks by asking for byte windows. An endpoint that only ever
     returns 200 with the whole body gives you a player that cannot scrub."""
@@ -254,7 +245,6 @@ async def test_asset_serves_a_range_so_a_player_can_seek(api, user_id, clip):
     assert tail.content == whole.content[-500:]
 
 
-@pytest.mark.anyio
 async def test_a_player_gets_a_video_in_slices_and_a_download_gets_it_whole(
     api, user_id, clip, monkeypatch
 ):
@@ -295,7 +285,6 @@ async def test_a_player_gets_a_video_in_slices_and_a_download_gets_it_whole(
     assert len(saved.content) == total
 
 
-@pytest.mark.anyio
 async def test_asset_ignores_an_unsatisfiable_range_rather_than_erroring(api, user_id, clip):
     """A player handed a 416 will not retry. Sending the bytes it asked about is better."""
     with clip.open("rb") as fh:
@@ -309,7 +298,6 @@ async def test_asset_ignores_an_unsatisfiable_range_rather_than_erroring(api, us
     assert r.status_code == 200
 
 
-@pytest.mark.anyio
 async def test_an_asset_needs_a_session_and_takes_it_from_the_media_cookie(api, user_id, clip):
     """A `<video src>` cannot send a bearer header, so sign-in sets the same token as a cookie
     scoped to `/assets`; without either, a leaked link is nobody's video."""
@@ -332,7 +320,6 @@ async def test_an_asset_needs_a_session_and_takes_it_from_the_media_cookie(api, 
     ).status_code == 200
 
 
-@pytest.mark.anyio
 async def test_an_export_holds_its_price_per_shape_and_refuses_without_it(
     api, user_id, clip, hears
 ):
@@ -371,7 +358,6 @@ async def test_an_export_holds_its_price_per_shape_and_refuses_without_it(
     assert before["available"] - after["available"] == 2 * int(EXPORT)
 
 
-@pytest.mark.anyio
 async def test_unknown_asset_is_a_404(api, user_id):
     assert (await api.get(f"/assets/{uuid.uuid4()}", headers=auth(user_id))).status_code == 404
 
@@ -393,7 +379,6 @@ async def _plan(api, user_id, **over):
     return r.json()
 
 
-@pytest.mark.anyio
 async def test_move_reorders_without_breaking_the_dense_index(api, user_id, maker):
     """`index` is dense and unique per plan, so a move necessarily shifts its neighbours.
 
@@ -415,7 +400,6 @@ async def test_move_reorders_without_breaking_the_dense_index(api, user_id, make
     assert {s["id"] for s in after} == {s["id"] for s in scenes}, "nothing was lost"
 
 
-@pytest.mark.anyio
 async def test_move_past_the_end_clamps(api, user_id):
     plan = await _plan(api, user_id)
     first = plan["scenes"][0]
@@ -424,7 +408,6 @@ async def test_move_past_the_end_clamps(api, user_id):
     assert r.json()[-1]["id"] == first["id"]
 
 
-@pytest.mark.anyio
 async def test_upgrade_refuses_a_preview_tier(api, user_id):
     """Upgrading to a preview tier is a category error — that is what regenerate is for."""
     plan = await _plan(api, user_id)
@@ -435,7 +418,6 @@ async def test_upgrade_refuses_a_preview_tier(api, user_id):
     assert r.status_code == 400
 
 
-@pytest.mark.anyio
 async def test_upgrade_from_draft_is_a_conflict_not_a_crash(api, user_id):
     """A scene with no preview yet cannot be upgraded. The request was well-formed, so it is
     a 409 — usually the client simply did not know a job had not landed."""
@@ -445,7 +427,6 @@ async def test_upgrade_from_draft_is_a_conflict_not_a_crash(api, user_id):
     assert r.status_code == 409
 
 
-@pytest.mark.anyio
 async def test_revert_returns_to_the_preview_that_was_never_overwritten(api, user_id, maker):
     """A final never overwrote the preview — both assets are on the row. That is what makes
     an upgrade the user dislikes recoverable rather than a purchase they are stuck with."""
@@ -475,7 +456,6 @@ async def test_revert_returns_to_the_preview_that_was_never_overwritten(api, use
     assert body["state"] == "preview_ready"
 
 
-@pytest.mark.anyio
 async def test_revert_with_nothing_to_revert_is_a_conflict(api, user_id):
     plan = await _plan(api, user_id)
     r = await api.post(f"/scenes/{plan['scenes'][0]['id']}/revert", headers=auth(user_id))
@@ -485,7 +465,6 @@ async def test_revert_with_nothing_to_revert_is_a_conflict(api, user_id):
 # --------------------------------------------------------------------------- recipes
 
 
-@pytest.mark.anyio
 async def test_every_recipe_is_advertised_with_the_stages_it_runs(api):
     """The storyboard draws its pipeline from this, so a lane that skips generation shows
     four steps rather than a greyed-out fifth."""
@@ -519,7 +498,6 @@ async def test_every_recipe_is_advertised_with_the_stages_it_runs(api):
     ), "the narration is what decides how long each caption is on screen"
 
 
-@pytest.mark.anyio
 async def test_a_source_lane_without_a_source_is_refused_with_a_next_step(api, user_id):
     r = await api.post(
         "/projects",
@@ -530,7 +508,6 @@ async def test_a_source_lane_without_a_source_is_refused_with_a_next_step(api, u
     assert "/uploads" in r.json()["detail"], "the error says what to do next"
 
 
-@pytest.mark.anyio
 async def test_subtitle_lane_plans_from_the_transcript_not_the_brief(api, user_id, clip, hears):
     """Otherwise "subtitle this video" is planned as though the brief were the script, and
     the captions summarise the video instead of transcribing it."""
@@ -559,7 +536,6 @@ async def test_subtitle_lane_plans_from_the_transcript_not_the_brief(api, user_i
     )
 
 
-@pytest.mark.anyio
 async def test_draft_queues_only_the_stages_the_recipe_runs(api, user_id, clip, hears):
     """Queueing generate and voice for a subtitle job would charge for work whose output is
     thrown away, and leave the storyboard waiting on jobs with nothing to do."""
@@ -591,7 +567,6 @@ async def test_draft_queues_only_the_stages_the_recipe_runs(api, user_id, clip, 
 # --------------------------------------------------------------------------- renders
 
 
-@pytest.mark.anyio
 async def test_render_refuses_a_storyboard_with_holes_and_says_which(api, user_id):
     """ "Generate the draft first" is actionable; "compose failed" is not."""
     plan = await _plan(api, user_id)
@@ -606,7 +581,6 @@ async def test_render_refuses_a_storyboard_with_holes_and_says_which(api, user_i
     assert len(plan["scenes"]) >= 1
 
 
-@pytest.mark.anyio
 async def test_render_rejects_an_unknown_aspect(api, user_id):
     plan = await _plan(api, user_id)
     project = (await api.get("/projects", headers=auth(user_id))).json()[0]
@@ -617,7 +591,6 @@ async def test_render_rejects_an_unknown_aspect(api, user_id):
     assert len(plan["scenes"]) >= 1
 
 
-@pytest.mark.anyio
 async def test_render_makes_one_row_per_aspect_and_queues_captions_first(api, user_id, maker):
     """One row per aspect: they finish at different times and any one can fail alone.
 
@@ -673,7 +646,6 @@ def _creds(name: str = "") -> dict[str, str]:
     return {"email": f"{name or uuid.uuid4()}@example.com", "password": "a-real-password"}
 
 
-@pytest.mark.anyio
 async def test_signing_up_creates_the_account_its_channel_and_its_balance(api):
     body = _creds()
     r = await api.post("/auth/signup", json={**body, "display_name": "Ada"})
@@ -686,7 +658,6 @@ async def test_signing_up_creates_the_account_its_channel_and_its_balance(api):
     assert out["credits"] >= 100, "the free tier must be genuinely usable, not a taste"
 
 
-@pytest.mark.anyio
 async def test_signing_up_twice_is_refused_and_says_why(api):
     """The person needs to know they already have an account so they can sign in instead."""
     body = _creds()
@@ -697,7 +668,6 @@ async def test_signing_up_twice_is_refused_and_says_why(api):
     assert "already" in again.json()["detail"].lower()
 
 
-@pytest.mark.anyio
 async def test_the_welcome_grant_happens_once(api):
     """Getting this wrong turns a sign-in button into a money printer."""
     body = _creds()
@@ -708,7 +678,6 @@ async def test_the_welcome_grant_happens_once(api):
     assert again["credits"] == first["credits"]
 
 
-@pytest.mark.anyio
 async def test_signing_in_needs_the_right_password(api):
     """The whole point. Before this, typing any address signed you in as its owner."""
     body = _creds()
@@ -722,7 +691,6 @@ async def test_signing_in_needs_the_right_password(api):
     assert bad.status_code == 401
 
 
-@pytest.mark.anyio
 async def test_a_wrong_password_and_an_unknown_account_are_indistinguishable(api):
     """Different messages would turn this endpoint into an oracle for which addresses are
     registered — which is exactly what an attacker enumerating accounts wants."""
@@ -736,7 +704,6 @@ async def test_a_wrong_password_and_an_unknown_account_are_indistinguishable(api
     assert wrong.json()["detail"] == unknown.json()["detail"]
 
 
-@pytest.mark.anyio
 async def test_a_weak_password_is_refused_at_signup(api):
     r = await api.post(
         "/auth/signup", json={"email": f"{uuid.uuid4()}@example.com", "password": "short"}
@@ -744,7 +711,6 @@ async def test_a_weak_password_is_refused_at_signup(api):
     assert r.status_code in (400, 422)
 
 
-@pytest.mark.anyio
 async def test_an_address_that_cannot_receive_mail_is_not_an_account(api):
     r = await api.post(
         "/auth/signup", json={"email": "not-an-email", "password": "a-real-password"}
@@ -752,7 +718,6 @@ async def test_an_address_that_cannot_receive_mail_is_not_an_account(api):
     assert r.status_code == 422
 
 
-@pytest.mark.anyio
 async def test_email_case_and_space_do_not_make_a_second_account(api):
     """Otherwise `Ada@example.com` and `ada@example.com` are two accounts, two welcome grants,
     and a person who cannot sign in to the one they made."""
@@ -770,7 +735,6 @@ async def test_email_case_and_space_do_not_make_a_second_account(api):
     assert back.json()["user_id"] == made["user_id"]
 
 
-@pytest.mark.anyio
 async def test_the_token_is_what_authorises_a_request(api):
     body = _creds()
     token = (await api.post("/auth/signup", json=body)).json()["token"]
@@ -780,7 +744,6 @@ async def test_the_token_is_what_authorises_a_request(api):
     assert me.json()["email"] == body["email"].lower()
 
 
-@pytest.mark.anyio
 async def test_a_tampered_or_missing_token_is_refused(api):
     body = _creds()
     token = (await api.post("/auth/signup", json=body)).json()["token"]
@@ -794,7 +757,6 @@ async def test_a_tampered_or_missing_token_is_refused(api):
     )
 
 
-@pytest.mark.anyio
 async def test_an_expired_token_is_refused(api, monkeypatch):
     """A session that never expires is a credential that can never be revoked."""
     from datetime import timedelta
@@ -810,7 +772,6 @@ async def test_an_expired_token_is_refused(api, monkeypatch):
     assert r.status_code == 401
 
 
-@pytest.mark.anyio
 async def test_a_token_signed_with_another_secret_is_refused(api):
     """Pinning the algorithm and the secret is what stops a token asserting its own terms."""
     import jwt
@@ -829,7 +790,6 @@ async def test_a_token_signed_with_another_secret_is_refused(api):
 # --------------------------------------------------------------------------- identity kit
 
 
-@pytest.mark.anyio
 async def test_identity_merges_so_one_setting_does_not_drop_another(api, user_id):
     """A whole-document PUT loses the caption style the first time two settings screens are
     open at once. The merge is the whole reason this is a PATCH."""
@@ -840,7 +800,6 @@ async def test_identity_merges_so_one_setting_does_not_drop_another(api, user_id
     assert kit["identity"] == {"caption_style": "pop", "palette": ["#ffc36b"]}
 
 
-@pytest.mark.anyio
 async def test_identity_edit_leaves_absent_fields_alone(api, user_id):
     before = (await api.get("/channel", headers=auth(user_id))).json()
     await api.patch("/channel", headers=auth(user_id), json={"name": "Renamed"})
@@ -849,7 +808,6 @@ async def test_identity_edit_leaves_absent_fields_alone(api, user_id):
     assert after["language"] == before["language"]
 
 
-@pytest.mark.anyio
 async def test_adding_a_scene_keeps_the_index_dense(api, user_id):
     """The plan is user-editable, not hidden reasoning: the user adds the shot the planner
     did not think of. Inserting shifts everything after it, which is where the unique index
@@ -872,7 +830,6 @@ async def test_adding_a_scene_keeps_the_index_dense(api, user_id):
     assert fresh["scenes"][1]["script_line"] == "An inserted line."
 
 
-@pytest.mark.anyio
 async def test_adding_without_an_index_appends(api, user_id):
     plan = await _plan(api, user_id)
     r = await api.post(
@@ -882,7 +839,6 @@ async def test_adding_without_an_index_appends(api, user_id):
     assert r.json()["index"] == len(plan["scenes"])
 
 
-@pytest.mark.anyio
 async def test_deleting_a_scene_closes_the_gap(api, user_id):
     plan = await _plan(api, user_id)
     victim = plan["scenes"][0]
@@ -896,7 +852,6 @@ async def test_deleting_a_scene_closes_the_gap(api, user_id):
     assert victim["id"] not in {s["id"] for s in fresh["scenes"]}
 
 
-@pytest.mark.anyio
 async def test_the_last_scene_cannot_be_deleted(api, user_id):
     """A plan with no scenes cannot be rendered, and the storyboard becomes an empty screen
     with no way back to a video."""
@@ -935,7 +890,6 @@ def _frontend_recipe_ids() -> set[str] | None:
     return set(re.findall(r"id: '([a-z_]+)'", table))
 
 
-@pytest.mark.anyio
 async def test_the_frontends_recipe_ids_are_the_api_s_recipe_ids(api):
     """The web app sends `recipe` verbatim to POST /projects, so a display slug that is not an
     API value is a 400 the user cannot act on — and it fails silently at build time, because
@@ -958,7 +912,6 @@ async def test_the_frontends_recipe_ids_are_the_api_s_recipe_ids(api):
 # --------------------------------------------------------------------------- source footage
 
 
-@pytest.mark.anyio
 async def test_a_subtitled_video_is_as_long_as_the_video(api, user_id, clip, maker, hears):
     """Scene durations come from the transcript, not from reading speed.
 
@@ -1005,7 +958,6 @@ async def test_a_subtitled_video_is_as_long_as_the_video(api, user_id, clip, mak
     )
 
 
-@pytest.mark.anyio
 async def test_a_source_lane_renders_without_generating_a_frame(api, user_id, clip, maker, hears):
     """The picture for these lanes *is* the footage, so the render gate must not demand a
     generated asset. It used to, which made the cheapest thing the product sells impossible
@@ -1035,7 +987,6 @@ async def test_a_source_lane_renders_without_generating_a_frame(api, user_id, cl
     assert r.json()[0]["status"] == "queued"
 
 
-@pytest.mark.anyio
 async def test_the_planner_never_invents_lines_for_a_transcribed_lane(api, user_id, clip, hears):
     """Padding a short script to three beats is fine where the lines are being *written*. On a
     lane that transcribes, an invented line is a subtitle for something nobody said — and it
@@ -1074,7 +1025,6 @@ async def test_the_planner_never_invents_lines_for_a_transcribed_lane(api, user_
 # --------------------------------------------------------------------------- credits
 
 
-@pytest.mark.anyio
 @pytest.mark.parametrize("recipe", ["explainer"])
 async def test_the_quote_is_exactly_what_gets_held(api, user_id, recipe):
     """The number shown and the number taken must be the same number.
@@ -1097,7 +1047,6 @@ async def test_the_quote_is_exactly_what_gets_held(api, user_id, recipe):
     assert len(quoted["per_scene"]) == len(plan["scenes"])
 
 
-@pytest.mark.anyio
 async def test_a_lane_that_generates_nothing_is_quoted_nothing(api, user_id, clip, hears):
     """Subtitles keeps the creator's footage: no frame is drawn and no provider is called.
 
@@ -1127,7 +1076,6 @@ async def test_a_lane_that_generates_nothing_is_quoted_nothing(api, user_id, cli
     assert all(c == 0 for c in quoted["per_scene"])
 
 
-@pytest.mark.anyio
 async def test_drafting_twice_does_not_hold_the_money_twice(api, user_id, maker):
     """Enqueuing is idempotent; reserving is not.
 
@@ -1160,7 +1108,6 @@ async def test_drafting_twice_does_not_hold_the_money_twice(api, user_id, maker)
     assert after["reserved"] == before["reserved"], "the re-draft held credits nothing releases"
 
 
-@pytest.mark.anyio
 async def test_regenerating_without_the_credits_is_refused_not_queued(api, user_id, maker):
     """A refusal the user can act on, rather than a job that dies in a worker."""
     from sqlalchemy import delete
@@ -1183,7 +1130,6 @@ async def test_regenerating_without_the_credits_is_refused_not_queued(api, user_
 # --------------------------------------------------------------------------- cors
 
 
-@pytest.mark.anyio
 @pytest.mark.parametrize(
     "origin",
     [
@@ -1215,7 +1161,6 @@ async def test_development_accepts_a_browser_that_is_not_on_this_machine(api, or
     assert r.headers.get("access-control-allow-origin"), f"no allow-origin for {origin}"
 
 
-@pytest.mark.anyio
 async def test_development_cors_allows_credentials_but_never_with_a_wildcard(api):
     """The media cookie set at sign-in is stored only if the response allows credentials.
     That is safe exactly as long as the allowed origin is the one asking, echoed back, and
@@ -1229,7 +1174,6 @@ async def test_development_cors_allows_credentials_but_never_with_a_wildcard(api
     assert r.headers.get("access-control-allow-origin") == origin
 
 
-@pytest.mark.anyio
 async def test_the_plan_says_which_video_it_was_made_from(api, user_id, clip, hears):
     """Otherwise the player has nothing to show until a render exists.
 
@@ -1262,7 +1206,6 @@ async def test_the_plan_says_which_video_it_was_made_from(api, user_id, clip, he
     )
 
 
-@pytest.mark.anyio
 async def test_a_generated_lane_has_no_source_to_play(api, user_id):
     """The lanes that draw their own frames have no footage, and must not claim to."""
     plan = await _plan(api, user_id)
@@ -1273,7 +1216,6 @@ async def test_a_generated_lane_has_no_source_to_play(api, user_id):
 # --------------------------------------------------------------------------- wrong input
 
 
-@pytest.mark.anyio
 @pytest.mark.parametrize("recipe", ["explainer"])
 async def test_a_generating_lane_refuses_footage(api, user_id, clip, recipe):
     """Explainer draws its own frames; someone else's video has no part to play.
@@ -1298,7 +1240,6 @@ async def test_a_generating_lane_refuses_footage(api, user_id, clip, recipe):
     assert "footage" in r.json()["detail"]
 
 
-@pytest.mark.anyio
 async def test_a_video_can_be_generated_from_a_picture(api, user_id, tmp_path):
     """ "Make a video from this image" is the most ordinary thing to ask of a video tool, and
     it was refused outright.
@@ -1358,7 +1299,6 @@ async def test_a_video_can_be_generated_from_a_picture(api, user_id, tmp_path):
     assert started.status_code == 200, started.text
 
 
-@pytest.mark.anyio
 async def test_the_source_lanes_need_something_with_a_picture_in_it(api, user_id, tmp_path):
     """Cutting an audio-only file does not fail — it produces a 0x0 MP4.
 
@@ -1458,7 +1398,6 @@ def _takes() -> dict[str, dict[str, str]]:
     return out
 
 
-@pytest.mark.anyio
 async def test_the_browser_asks_for_exactly_the_files_the_server_accepts(api):
     """A file picker that offers a type the server refuses is a 400 the creator could not
     have predicted — it offered them the choice.
@@ -1497,7 +1436,6 @@ def test_the_browser_and_the_server_name_the_same_tasks() -> None:
     assert ids == {x.value for x in Recipe}
 
 
-@pytest.mark.anyio
 async def test_the_browser_can_draw_every_stage_the_server_runs(api):
     """`transcribe` shipped on the server and was never added to the strip's table, which
     filtered by it — so Subtitle drew three steps for four and nothing lit up for the whole
@@ -1512,7 +1450,6 @@ async def test_the_browser_can_draw_every_stage_the_server_runs(api):
     assert runs <= drawn, f"no icon or label for {sorted(runs - drawn)}"
 
 
-@pytest.mark.anyio
 async def test_the_project_list_carries_a_frame_and_a_date_to_recognise_it_by(api, user_id, maker):
     """The sequel picker shows four past projects at once. Their lane is the same word on
     every one, and their titles are near-identical by design — episodes of a series. A frame
@@ -1550,7 +1487,6 @@ async def test_the_project_list_carries_a_frame_and_a_date_to_recognise_it_by(ap
     assert row["poster_asset_id"] == str(drawn), "the opening frame is the poster"
 
 
-@pytest.mark.anyio
 async def test_an_added_video_is_named_by_when_it_was_made(api, user_id, clip, hears):
     """Named by the day and minute — "1016-0056", then "1016-0056(1)" — not after its filename,
     and not after its first line of speech: a transcript's opening words are rarely what anyone
@@ -1585,7 +1521,6 @@ async def test_an_added_video_is_named_by_when_it_was_made(api, user_id, clip, h
     assert first.json()["title"] == names[0], "the plan reports the project's name, not a line"
 
 
-@pytest.mark.anyio
 async def test_a_video_is_renamed_everywhere_at_once(api, user_id, clip, hears):
     hears("Light is fast.")
     up = await api.post(
@@ -1619,7 +1554,6 @@ async def test_a_video_is_renamed_everywhere_at_once(api, user_id, clip, hears):
 # ------------------------------------------------- subtitles from a file, and other languages
 
 
-@pytest.mark.anyio
 async def test_subtitle_lane_works_with_no_speech_engine_when_a_file_is_attached(
     api, user_id, clip
 ):
@@ -1667,7 +1601,6 @@ async def test_subtitle_lane_works_with_no_speech_engine_when_a_file_is_attached
     assert scenes[1]["duration_ms"] == 1_400
 
 
-@pytest.mark.anyio
 async def test_a_supplied_transcript_beats_the_engine_rather_than_supplementing_it(
     api, user_id, clip, hears
 ):
@@ -1697,7 +1630,6 @@ async def test_a_supplied_transcript_beats_the_engine_rather_than_supplementing_
     assert lines == ["What was really said."]
 
 
-@pytest.mark.anyio
 async def test_refusing_to_listen_points_at_the_subtitle_file_as_the_way_out(api, user_id, clip):
     """The error the creator actually met. It named an environment variable they cannot set
     and offered them nothing to do — while the thing that would have worked was a file they
@@ -1719,7 +1651,6 @@ async def test_refusing_to_listen_points_at_the_subtitle_file_as_the_way_out(api
     assert ".srt" in detail, "the message offers the way out, not just the diagnosis"
 
 
-@pytest.mark.anyio
 async def test_a_subtitle_file_is_refused_for_a_lane_that_writes_its_own_script(api, user_id):
     up = await api.post(
         "/uploads",
@@ -1739,7 +1670,6 @@ async def test_a_subtitle_file_is_refused_for_a_lane_that_writes_its_own_script(
     assert "writes its own script" in r.json()["detail"]
 
 
-@pytest.mark.anyio
 async def test_a_language_with_no_pack_is_refused_before_anything_is_charged(api, user_id):
     """A project planned into a language nothing can render fails at the last stage, after
     the creator has paid for every scene in it."""
@@ -1752,7 +1682,6 @@ async def test_a_language_with_no_pack_is_refused_before_anything_is_charged(api
     assert "language pack" in r.json()["detail"]
 
 
-@pytest.mark.anyio
 async def test_translating_without_an_engine_says_so_instead_of_returning_the_source(
     api, user_id, clip
 ):
@@ -1782,7 +1711,6 @@ async def test_translating_without_an_engine_says_so_instead_of_returning_the_so
     assert "not available right now" in r.json()["detail"]
 
 
-@pytest.mark.anyio
 async def test_languages_separates_what_can_be_heard_from_what_can_be_written(api):
     """Conflating these is what made Subtitle look broken: this server renders captions in
     six languages perfectly and cannot listen to anything at all."""
@@ -1797,7 +1725,6 @@ async def test_languages_separates_what_can_be_heard_from_what_can_be_written(ap
     assert all(x["can_render"] for x in langs.values()), "make fonts has run"
 
 
-@pytest.mark.anyio
 async def test_languages_lead_with_the_common_answer_for_each_side(api):
     """What people film in is not what they subtitle into — Chinese and Korean are common
     sources and rare targets, Burmese and Thai the reverse. One alphabetical list would put
@@ -1820,7 +1747,6 @@ async def test_languages_lead_with_the_common_answer_for_each_side(api):
     assert common == list(range(len(common))), [x["code"] for x in rows]
 
 
-@pytest.mark.anyio
 async def test_every_subtitle_line_keeps_its_own_moment(api, user_id, clip):
     """The planner must not re-derive cue boundaries.
 
@@ -1876,7 +1802,6 @@ async def test_every_subtitle_line_keeps_its_own_moment(api, user_id, clip):
         assert scene["duration_ms"] == length
 
 
-@pytest.mark.anyio
 async def test_a_second_caption_track_shares_the_first_track_s_timings(
     api, user_id, clip, monkeypatch
 ):
@@ -1928,7 +1853,6 @@ async def test_a_second_caption_track_shares_the_first_track_s_timings(
     assert [s["translations"]["my"] for s in after] == ["[my] First.", "[my] Second."]
 
 
-@pytest.mark.anyio
 async def test_adding_a_track_twice_does_not_translate_it_twice(api, user_id, clip, monkeypatch):
     """Translation costs money. Asking for a track that is already there returns the plan."""
     from lumina.intelligence import translate
@@ -1966,7 +1890,6 @@ async def test_adding_a_track_twice_does_not_translate_it_twice(api, user_id, cl
     assert calls["n"] == 1, "the second ask reused what was already translated"
 
 
-@pytest.mark.anyio
 async def test_a_video_cannot_end_up_with_no_caption_track(api, user_id, clip):
     """Removing the last one would render a subtitle job with no subtitles."""
     srt = b"1\n00:00:00,100 --> 00:00:00,900\nOnly line.\n"
@@ -1991,7 +1914,6 @@ async def test_a_video_cannot_end_up_with_no_caption_track(api, user_id, clip):
     assert "at least one" in r.json()["detail"]
 
 
-@pytest.mark.anyio
 async def test_deleting_a_project_gives_back_what_it_was_holding(api, user_id, maker):
     """The credits would otherwise be held for ever.
 
@@ -2025,7 +1947,6 @@ async def test_deleting_a_project_gives_back_what_it_was_holding(api, user_id, m
     assert all(row["id"] != project_id for row in listed)
 
 
-@pytest.mark.anyio
 async def test_deleting_a_project_keeps_the_record_of_what_was_spent(api, user_id, maker):
     """A spend does not stop having happened because the thing it paid for was deleted.
 
@@ -2051,7 +1972,6 @@ async def test_deleting_a_project_keeps_the_record_of_what_was_spent(api, user_i
     )
 
 
-@pytest.mark.anyio
 async def test_a_project_on_another_channel_cannot_be_deleted(api, user_id, maker):
     from lumina.db.models import Channel, User
 
@@ -2072,7 +1992,6 @@ async def test_a_project_on_another_channel_cannot_be_deleted(api, user_id, make
     assert (await api.get(f"/projects/{project_id}/plan", headers=auth(theirs))).status_code == 200
 
 
-@pytest.mark.anyio
 async def test_a_translation_can_be_corrected_by_hand(api, user_id, clip, hears):
     """A machine translation is a draft.
 
@@ -2122,7 +2041,6 @@ async def test_a_translation_can_be_corrected_by_hand(api, user_id, clip, hears)
     assert got["script_line"] == scene["script_line"]
 
 
-@pytest.mark.anyio
 async def test_a_translated_video_burns_in_the_translation(api, user_id, clip, hears, monkeypatch):
     """The captions that reach the video are the ones the creator asked for.
 
@@ -2207,7 +2125,6 @@ def test_a_download_name_cannot_forge_a_header_or_escape_the_folder() -> None:
     assert "\r" not in got and "\n" not in got and "/" not in got
 
 
-@pytest.mark.anyio
 async def test_a_name_the_creator_typed_is_never_overwritten(api, user_id, clip, hears):
     """Naming a video used to do nothing.
 
@@ -2239,7 +2156,6 @@ async def test_a_name_the_creator_typed_is_never_overwritten(api, user_id, clip,
     assert row["title"] == "Rengoku edit", f"the plan overwrote it: {row['title']!r}"
 
 
-@pytest.mark.anyio
 async def test_a_speakable_language_offers_voices_and_says_why_when_one_is_not_usable(api, user_id):
     """The picker's whole job is answering "how will this sound", so it has to be honest
     about the option it cannot deliver as well as the ones it can."""
@@ -2276,7 +2192,6 @@ def test_the_browser_routes_dub_past_the_storyboard() -> None:
     assert steps[-1] == "deliver" and "captions" in steps, steps
 
 
-@pytest.mark.anyio
 async def test_choosing_a_voice_survives_the_request_that_chose_it(api, user_id, clip, hears):
     """A write that answers with the new value and then rolls back is the worst shape of bug:
     the screen updates, the creator believes it, and the render uses the old value.
@@ -2316,7 +2231,6 @@ async def test_choosing_a_voice_survives_the_request_that_chose_it(api, user_id,
     assert cleared.json()["voice_id"] is None, "the picker cannot deselect"
 
 
-@pytest.mark.anyio
 async def test_a_voice_that_does_not_exist_is_refused(api, user_id, clip, hears):
     """The id is sent by the browser and stored verbatim, so it is worth checking here rather
     than discovering at render time that nothing can say the words."""
@@ -2344,7 +2258,6 @@ async def test_a_voice_that_does_not_exist_is_refused(api, user_id, clip, hears)
     assert bad.status_code == 400, bad.text
 
 
-@pytest.mark.anyio
 async def test_a_plan_says_which_lane_it_belongs_to(api, user_id, clip, hears):
     """The editor renders a plan, and it has to know the lane to render it correctly.
 
@@ -2407,7 +2320,6 @@ async def _tight_subtitle_project(api, user_id, clip) -> tuple[str, list[dict]]:
     return made.json()["project_id"], made.json()["scenes"]
 
 
-@pytest.mark.anyio
 async def test_fixing_the_pace_on_timing_only_keeps_every_word(api, user_id, clip, monkeypatch):
     """Timing only widens into silence and never rewrites — not even the line still too fast.
 
@@ -2434,7 +2346,6 @@ async def test_fixing_the_pace_on_timing_only_keeps_every_word(api, user_id, cli
     assert after[1]["duration_ms"] < 2000, "the line with no room is left short, not rewritten"
 
 
-@pytest.mark.anyio
 async def test_fixing_the_pace_rewrites_only_what_widening_could_not_fix(
     api, user_id, clip, monkeypatch
 ):
@@ -2457,7 +2368,6 @@ async def test_fixing_the_pace_rewrites_only_what_widening_could_not_fix(
     assert after[1]["caption"] == "Too long."
 
 
-@pytest.mark.anyio
 async def test_resetting_the_pace_puts_back_the_timings_and_words(api, user_id, clip, monkeypatch):
     from lumina.intelligence import translate
 
@@ -2488,7 +2398,6 @@ async def test_resetting_the_pace_puts_back_the_timings_and_words(api, user_id, 
     assert again.status_code == 409, "nothing left to put back"
 
 
-@pytest.mark.anyio
 async def test_resetting_the_pace_keeps_what_was_changed_by_hand(api, user_id, clip, monkeypatch):
     """A line retyped after the fix is the creator's decision, not the fix's to take back."""
     from lumina.intelligence import translate
@@ -2515,7 +2424,6 @@ async def test_resetting_the_pace_keeps_what_was_changed_by_hand(api, user_id, c
     assert after[0]["duration_ms"] == before[0]["duration_ms"]
 
 
-@pytest.mark.anyio
 async def test_the_editor_s_shape_is_kept_with_the_project(api, user_id, clip, hears):
     """Original when the video is new; after that, whatever was picked last."""
     hears("Light is fast.")
@@ -2561,7 +2469,6 @@ def test_a_download_is_named_after_the_video_in_any_script() -> None:
     assert unquote(utf8) == "မြန်မာ 1016.mp4"
 
 
-@pytest.mark.anyio
 async def test_a_dub_is_voiced_when_asked_and_knows_when_its_voice_is_out_of_date(
     api, user_id, clip, hears, monkeypatch
 ):
@@ -2678,7 +2585,6 @@ async def test_a_dub_is_voiced_when_asked_and_knows_when_its_voice_is_out_of_dat
     assert shipped.status_code == 200, shipped.text
 
 
-@pytest.mark.anyio
 async def test_how_a_dub_sits_over_the_original_is_kept_with_the_project(api, user_id, clip, hears):
     hears("Ancient China.")
     up = await api.post(
@@ -2754,7 +2660,6 @@ async def test_how_a_dub_sits_over_the_original_is_kept_with_the_project(api, us
     assert wrong.status_code == 422
 
 
-@pytest.mark.anyio
 async def test_shift_all_can_be_reset_exactly_even_past_the_start(api, user_id, clip):
     """Shifting earlier than the video starts stops the first line at 0:00, so taking the shift
     back by its total would land that line in the wrong place. Reset puts every line back
@@ -2801,7 +2706,6 @@ async def test_shift_all_can_be_reset_exactly_even_past_the_start(api, user_id, 
     assert await starts() == ([100, 2500], 0)
 
 
-@pytest.mark.anyio
 async def test_subtitles_download_timed_to_the_edited_video(api, user_id, clip):
     """The file goes next to the exported video, so it is timed to the *finished* video: a
     line straddling a cut keeps the half that remains, moved to where it now plays."""
@@ -2888,7 +2792,6 @@ def _fake_translator(monkeypatch) -> dict[str, int]:
     return calls
 
 
-@pytest.mark.anyio
 async def test_setting_the_tracks_translates_new_ones_and_keeps_their_order(
     api, user_id, clip, monkeypatch
 ):
@@ -2914,7 +2817,6 @@ async def test_setting_the_tracks_translates_new_ones_and_keeps_their_order(
     assert calls["n"] == 1
 
 
-@pytest.mark.anyio
 async def test_the_main_subtitle_language_cannot_be_removed(api, user_id, clip, monkeypatch):
     """Only moved: put another language first, and then the old main is an ordinary track."""
     _fake_translator(monkeypatch)
@@ -2939,7 +2841,6 @@ async def test_the_main_subtitle_language_cannot_be_removed(api, user_id, clip, 
     assert moved.json()["caption_languages"] == ["th"]
 
 
-@pytest.mark.anyio
 async def test_no_more_than_three_languages_are_burnt_on(api, user_id, clip, monkeypatch):
     _fake_translator(monkeypatch)
     project_id = await _subtitled(api, user_id, clip)
@@ -2951,7 +2852,6 @@ async def test_no_more_than_three_languages_are_burnt_on(api, user_id, clip, mon
     assert put.status_code == 422
 
 
-@pytest.mark.anyio
 async def test_the_preview_draws_the_track_order_it_is_given(api, user_id, clip, monkeypatch):
     """A reorder shows the moment it is made: the editor sends the order it is showing, so a
     layout fetched before the reorder is saved still draws the new stack, not the old one."""
@@ -2992,7 +2892,6 @@ CLIP_SRT = "".join(
 ).encode()
 
 
-@pytest.mark.anyio
 async def test_a_clip_is_cut_to_its_moments_and_the_creator_chooses_them(
     api, user_id, maker, tmp_path, monkeypatch
 ):
@@ -3101,7 +3000,6 @@ async def test_a_clip_is_cut_to_its_moments_and_the_creator_chooses_them(
     assert "moments" in refused.json()["detail"]
 
 
-@pytest.mark.anyio
 async def test_narrate_without_footage_goes_on_a_background_and_a_line_can_change_it(api, user_id):
     """A creator with a script and nothing filmed still gets a video, and can put any of the
     video's own pictures under any line — and nothing that is not one of them."""
@@ -3138,7 +3036,6 @@ async def test_narrate_without_footage_goes_on_a_background_and_a_line_can_chang
     assert foreign.status_code == 400
 
 
-@pytest.mark.anyio
 async def test_a_large_file_arrives_in_pieces_that_can_be_retried_and_resumed(
     api, user_id, clip, monkeypatch
 ):
@@ -3194,7 +3091,6 @@ async def test_a_large_file_arrives_in_pieces_that_can_be_retried_and_resumed(
     assert gone.status_code == 404, "the pieces are cleared once the file is kept"
 
 
-@pytest.mark.anyio
 async def test_a_resumable_upload_refuses_what_is_too_big_or_not_media(api, user_id, monkeypatch):
     from lumina.config import get_settings
 
@@ -3256,7 +3152,6 @@ def eleven_mb(tmp_path: Path) -> Path:
     return out
 
 
-@pytest.mark.anyio
 @pytest.mark.skipif(
     not os.environ.get("REAL_R2"), reason="REAL_R2 not set: it uses the real bucket"
 )
@@ -3347,7 +3242,6 @@ async def _age(maker, project_id: str, days: int) -> None:
         await s.commit()
 
 
-@pytest.mark.anyio
 async def test_an_unused_original_is_deleted_and_the_project_says_so(
     api, user_id, clip, hears, maker
 ):
@@ -3405,7 +3299,6 @@ async def test_an_unused_original_is_deleted_and_the_project_says_so(
     assert uuid.UUID(up["asset_id"]) not in again, "deleted once, not reported again"
 
 
-@pytest.mark.anyio
 async def test_an_export_is_never_an_expired_original(api, user_id, maker):
     """Even if a finished video were somehow attached as a source, it is never deleted."""
     from lumina.db.models import Asset, Plan, Project, Render
@@ -3484,7 +3377,6 @@ async def _spent(api, user_id) -> int:
     return 2000 - b["available"]
 
 
-@pytest.mark.anyio
 async def test_a_long_video_pays_by_the_minute_and_a_short_one_does_not(
     api, user_id, clip, five_minutes, hears, monkeypatch
 ):
@@ -3532,7 +3424,6 @@ async def test_a_long_video_pays_by_the_minute_and_a_short_one_does_not(
     assert await _spent(api, user_id) == once, "and never twice for the same language"
 
 
-@pytest.mark.anyio
 async def test_a_balance_that_cannot_pay_is_refused_before_anything_is_heard(
     api, maker, five_minutes, hears, monkeypatch
 ):
@@ -3561,7 +3452,6 @@ async def test_a_balance_that_cannot_pay_is_refused_before_anything_is_heard(
     assert not heard, "refused before the speech engine was asked"
 
 
-@pytest.mark.anyio
 async def test_a_local_media_link_is_a_path_the_app_joins_to_its_own_api_address(
     api, user_id, clip
 ):

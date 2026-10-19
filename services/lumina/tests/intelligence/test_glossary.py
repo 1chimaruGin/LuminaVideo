@@ -54,7 +54,6 @@ def test_a_retry_names_only_what_actually_went_missing() -> None:
     assert 'dropped "API"' not in block
 
 
-@pytest.mark.anyio
 async def test_a_dropped_term_is_re_asked_rather_than_shipped(monkeypatch) -> None:
     """The whole point of checking. A model that translates "Computer" into the target on the
     first pass gets one more chance, with the term named."""
@@ -80,7 +79,6 @@ async def test_a_dropped_term_is_re_asked_rather_than_shipped(monkeypatch) -> No
     assert out == ["Use a Computer.", "No term here."]
 
 
-@pytest.mark.anyio
 async def test_nothing_is_re_asked_when_every_term_survived(monkeypatch) -> None:
     tries: list[object] = []
 
@@ -95,7 +93,6 @@ async def test_nothing_is_re_asked_when_every_term_survived(monkeypatch) -> None
     assert tries == [None], "one call, no retry"
 
 
-@pytest.mark.anyio
 async def test_a_term_the_source_never_used_is_not_demanded_of_the_output(monkeypatch) -> None:
     """Otherwise every line would be re-asked for every term in a long glossary."""
     tries: list[object] = []
@@ -117,7 +114,6 @@ def test_a_name_is_given_its_saved_spelling_in_the_prompt() -> None:
     assert "Leave these exactly as written" not in block, "a name is not a kept term"
 
 
-@pytest.mark.anyio
 async def test_a_name_spelled_another_way_is_re_asked(monkeypatch) -> None:
     """The episode-two problem: the model transliterates the name again, differently. The
     saved spelling is checked for, not the source term, and only that line is asked again."""
@@ -141,7 +137,6 @@ async def test_a_name_spelled_another_way_is_re_asked(monkeypatch) -> None:
     assert tries[1][0] == ["Kyaw Kyaw is here."] and tries[1][1] == ["Kyaw Kyaw"]
 
 
-@pytest.mark.anyio
 async def test_a_name_in_its_saved_spelling_is_not_re_asked(monkeypatch) -> None:
     tries: list[object] = []
 
@@ -196,7 +191,6 @@ def _answering(monkeypatch, term: str) -> None:
     monkeypatch.setattr(translate.gemini, "client", lambda: fake)
 
 
-@pytest.mark.anyio
 @pytest.mark.parametrize(
     ("answer", "found"),
     [

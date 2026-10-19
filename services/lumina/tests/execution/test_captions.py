@@ -227,7 +227,6 @@ def test_overlay_filter_with_no_captions_still_reframes(tmp_path) -> None:
     assert graph == "[0:v]scale=1080:1920[vout]"
 
 
-@pytest.mark.anyio
 async def test_rasterize_makes_one_png_per_state_with_transparency() -> None:
     """One state per highlighted word: the picture only changes when the highlight moves."""
     playwright = pytest.importorskip("playwright.async_api")
@@ -260,7 +259,6 @@ def test_a_typed_line_break_is_kept_while_highlighting_still_steps_by_word() -> 
     assert c.word_timings("\nedges\n", 0, 1_000, get_pack("en")).breaks == {}
 
 
-@pytest.mark.anyio
 async def test_a_typed_line_break_renders_as_a_second_line(tmp_path) -> None:
     """The same words, with and without Enter between them: the broken one is taller."""
     pytest.importorskip("playwright.async_api")

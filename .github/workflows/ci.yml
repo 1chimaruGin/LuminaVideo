@@ -73,8 +73,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+      # No uv cache here: its end-of-job prune waits on the API still running in the background
+      # (started by `uv run`), and after five minutes failed a job whose check had passed.
       - uses: astral-sh/setup-uv@v6
-        with: { enable-cache: true }
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v5
         with: { node-version: 22, cache: pnpm }
