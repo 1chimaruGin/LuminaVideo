@@ -44,10 +44,11 @@ from __future__ import annotations
 
 import asyncio
 import re
-from typing import Protocol, runtime_checkable
+from typing import Any, Protocol, runtime_checkable
 
+import httpx
 import structlog
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 
 from lumina.config import get_settings
 from lumina.execution.lines import Segment, seen
@@ -361,34 +362,51 @@ class GeminiTranslator(_Checked):
 
         settings = get_settings()
         pack = get_pack(target)
-        client = gemini.client()
-
-        response = await client.aio.models.generate_content(
-            model=settings.gemini_model,
-            contents=_ask_text(
-                lines,
-                source=source,
-                target=target,
-                keep=keep,
-                insist=insist,
-                whole=whole,
-                names=names,
-            ),
-            config=types.GenerateContentConfig(
-                system_instruction=[_SYSTEM, pack.llm_profile.system_suffix],
-                response_mime_type="application/json",
-                response_schema=_Lines,
-                # Translation is not a task that benefits from sampling: there is a right
-                # answer and a set of worse ones. It also makes a bench repeatable.
-                temperature=0.0,
-                # No tools are in play, and leaving the automatic loop on makes the SDK warn
-                # about it on every single call — which at eighty lines a batch is a lot of
-                # noise in the worker logs for a feature this never uses.
-                automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
-            ),
+        contents = _ask_text(
+            lines,
+            source=source,
+            target=target,
+            keep=keep,
+            insist=insist,
+            whole=whole,
+            names=names,
         )
-        out = response.parsed
-        if not isinstance(out, _Lines):
+        config = types.GenerateContentConfig(
+            system_instruction=[_SYSTEM, pack.llm_profile.system_suffix],
+            response_mime_type="application/json",
+            response_schema=_Lines,
+            # Translation is not a task that benefits from sampling: there is a right
+            # answer and a set of worse ones. It also makes a bench repeatable.
+            temperature=0.0,
+            # No tools are in play, and leaving the automatic loop on makes the SDK warn
+            # about it on every single call — which at eighty lines a batch is a lot of
+            # noise in the worker logs for a feature this never uses.
+            automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
+        )
+
+        text, version = "", None
+        for attempt in range(1, STREAM_ATTEMPTS + 1):
+            try:
+                text, version = await _streamed(settings.gemini_model, contents, config)
+                break
+            except httpx.TransportError as exc:
+                log.warning(
+                    "translate.stalled",
+                    engine=self.name,
+                    attempt=attempt,
+                    lines=len(lines),
+                    target=target,
+                    error=type(exc).__name__,
+                )
+                if attempt == STREAM_ATTEMPTS:
+                    raise TranslationUnavailableError(
+                        "Translation is taking too long right now. Try again in a minute."
+                    ) from exc
+        try:
+            out = _Lines.model_validate_json(text) if text.strip() else None
+        except ValidationError:
+            out = None
+        if out is None:
             # A blocked response parses to nothing. Say which, because "translation failed"
             # sends an operator looking at the network and a safety block is not that.
             raise TranslationUnavailableError(
@@ -400,12 +418,40 @@ class GeminiTranslator(_Checked):
             engine=self.name,
             # Which version actually answered — the model setting is an alias by default, so
             # without this a quality change between deploys would have no record anywhere.
-            model=getattr(response, "model_version", settings.gemini_model),
+            model=version or settings.gemini_model,
             source=source,
             target=target,
             lines=len(lines),
         )
         return _checked_lines(out.lines, len(lines), source=source, target=target)
+
+
+#: How long to wait for each piece of a streamed answer. Gemini thinks before it writes, and
+#: on a long batch carrying saved names that took 40-50 s with nothing sent; two minutes is
+#: well past that and well short of the five that a stall used to cost.
+STREAM_TIMEOUT_S = 120
+#: One retry: a stall is rare, and the same request usually goes through the second time.
+STREAM_ATTEMPTS = 2
+
+
+async def _streamed(model: str, contents: str, config: Any) -> tuple[str, str | None]:
+    """Ask Gemini and collect its answer as it is written. Returns the text and the model
+    version that answered.
+
+    Streamed, not asked for whole: asked for whole, a request whose answer took more than about
+    forty seconds of silent thinking never came back at all — 52 lines with one saved name
+    stalled every time until the five-minute deadline, while the same request streamed
+    finished in under a minute.
+    """
+    parts: list[str] = []
+    version: str | None = None
+    stream = await gemini.client(STREAM_TIMEOUT_S).aio.models.generate_content_stream(
+        model=model, contents=contents, config=config
+    )
+    async for chunk in stream:
+        parts.append(chunk.text or "")
+        version = getattr(chunk, "model_version", None) or version
+    return "".join(parts), version
 
 
 def _ask_text(
