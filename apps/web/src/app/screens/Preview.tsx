@@ -316,6 +316,13 @@ function SceneEditor({ s, scene, n }: { s: Studio; scene: Scene; n: number }) {
           </button>
         </div>
       </div>
+      {/* Said, with "New picture" above as the way to try again — not a preview card that
+          looks like one still waiting its turn. */}
+      {scene.failed ? (
+        <p className="scene-failed" role="status">
+          Did not finish{scene.error ? ` — ${scene.error}` : ''}. New picture makes it again.
+        </p>
+      ) : null}
 
       <label className="field">
         <span>What is said</span>

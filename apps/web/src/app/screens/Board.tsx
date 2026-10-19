@@ -164,7 +164,7 @@ function Frame({
       style={scene.loaded ? { backgroundImage: scene.media } : undefined}
       onClick={final ? undefined : onPick}
       aria-pressed={scene.selected}
-      aria-label={`Scene ${n}: ${scene.line}`}
+      aria-label={`Scene ${n}: ${scene.line}${scene.failed ? ' (did not finish)' : ''}`}
     >
       <span className="idx">{String(n).padStart(2, '0')}</span>
       <span className="mark">
@@ -206,6 +206,12 @@ function Frame({
       </span>
 
       {scene.busy ? <span className="working">Working</span> : null}
+      {/* A picture that did not finish says so on its card; the ↻ above makes it again. */}
+      {scene.failed && !scene.busy ? (
+        <span className="failed">
+          Did not finish{scene.error ? ` — ${scene.error}` : ''}. Try it again with ↻.
+        </span>
+      ) : null}
     </button>
   )
 }

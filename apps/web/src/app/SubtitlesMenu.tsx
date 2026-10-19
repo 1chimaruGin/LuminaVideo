@@ -9,6 +9,7 @@
 import { useEffect, useRef, useState } from 'react'
 
 import { downloadSubtitles } from '../api/client'
+import { messageOf } from '../api/errors'
 import { useLanguages } from '../api/queries'
 import { IconDownload } from './icons'
 
@@ -56,7 +57,7 @@ export function SubtitlesMenu({
     try {
       await downloadSubtitles(projectId, format, language, `${title} ${language}`)
     } catch (e) {
-      setProblem(e instanceof Error ? e.message : 'The subtitles could not be made.')
+      setProblem(messageOf(e, 'The subtitles could not be made.'))
     } finally {
       setBusy(null)
     }

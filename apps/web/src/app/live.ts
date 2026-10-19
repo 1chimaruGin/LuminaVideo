@@ -32,8 +32,9 @@ import type {
 
 import { assetUrl, currentToken, setToken, forgetMediaCookie } from '../api/client'
 import { useMediaLink } from '../api/media'
-import { messageOf } from '../api/errors'
+import { isSignedOut, messageOf } from '../api/errors'
 import { shortfallOf, type Shortfall } from '../api/errors'
+import { useSessionEnded } from '../api/signals'
 import {
   useAddScene,
   useCredits,
@@ -70,6 +71,7 @@ import {
   useUpgrade,
 } from '../api/queries'
 import { clampSize, screenFor, SHAPES, stepsFor } from './data'
+import { toastError } from './toasts'
 import { transition } from './transition'
 import type { Beat, Scene, SceneStatus, Screen } from './data'
 
@@ -210,6 +212,10 @@ function toScene(row: SceneOut, selected: boolean): Scene {
     // Both in-flight states, so the card spins for an upgrade exactly as it does for a
     // first draft. The user does not distinguish them; they are both "this one is working".
     busy: row.state === 'previewing' || row.state === 'upgrading',
+    //: The picture did not finish. It was drawn as an ordinary preview with the reason
+    //: dropped, so a scene that had failed looked like one still waiting for its turn.
+    failed: row.state === 'failed',
+    error: row.state === 'failed' ? (row.error ?? null) : null,
     loaded: Boolean(asset),
   }
 }
@@ -367,6 +373,11 @@ export function useLiveStudio() {
 
   const qc = useQueryClient()
   const session = useSession()
+  //: The server ended the session; signed out at once, before the cache has caught up.
+  const ended = useSessionEnded()
+  //: Read by the failure handlers, which are created once and must see the screen as it is.
+  const screenRef = useRef(screen)
+  screenRef.current = screen
   const projects = useProjects()
   //: Loaded before the lane is worked out, because it is what answers that question.
   const plan = usePlan(projectId)
@@ -476,7 +487,14 @@ export function useLiveStudio() {
    */
   const setLogo = useCallback(
     async (file: File) => {
-      const asset = await uploadAsset.mutateAsync(file)
+      //: Never rejects: the screen fires and forgets, so the failure is said here.
+      let asset
+      try {
+        asset = await uploadAsset.mutateAsync(file)
+      } catch (err) {
+        toastError(err, 'That logo could not be uploaded. Try again.')
+        return
+      }
       editChannel.mutate({ logo_asset_id: asset.asset_id, identity: { watermark: 'own' } })
     },
     [uploadAsset, editChannel],
@@ -784,8 +802,10 @@ export function useLiveStudio() {
   const uploadMut = useUpload()
   //: Narrate: which of the video's pictures shows under a line.
   const choosePictureMut = useChoosePicture(projectId)
+  //: Fired and forgotten by the picker, so `mutate`: a failure is the cache's toast rather
+  //: than a rejected promise nothing is waiting on.
   const choosePicture = useCallback(
-    (sceneId: string, assetId: string) => choosePictureMut.mutateAsync({ sceneId, assetId }),
+    (sceneId: string, assetId: string) => choosePictureMut.mutate({ sceneId, assetId }),
     [choosePictureMut],
   )
   const joinMut = useJoinClip(projectId)
@@ -851,6 +871,21 @@ export function useLiveStudio() {
    * re-rendering never re-enqueues. The enqueue is idempotent server-side too, but relying on
    * that alone would send a request per render.
    */
+  /*
+   * Why a paid action was refused.
+   *
+   * A shortfall is kept for the storyboard, whose action bar says how far short and offers
+   * the credits screen. Everywhere else — the scene page, the preview, the editor where the
+   * draft starts by itself — nothing would show it, so it is also a toast with the same way
+   * out. Any other failure is a toast: these used to fail without a word.
+   */
+  const refused = useCallback((err: unknown) => {
+    const short = shortfallOf(err)
+    setShortfall(short)
+    if (short && screenRef.current === 'board') return
+    toastError(err, 'That did not work. Try again.')
+  }, [])
+
   const drafted = useRef<string | null>(null)
   const currentPlan = plan.data
   useEffect(() => {
@@ -860,8 +895,8 @@ export function useLiveStudio() {
     )
     if (!untouched) return
     drafted.current = currentPlan.id
-    draft.mutate(undefined, { onError: (err) => setShortfall(shortfallOf(err)) })
-  }, [currentPlan, draft])
+    draft.mutate(undefined, { onError: refused })
+  }, [currentPlan, draft, refused])
 
   /**
    * Seed the beats from the plan, once.
@@ -1017,24 +1052,18 @@ export function useLiveStudio() {
    */
   const regen = useCallback(
     (id: string) => {
-      regenerate.mutate(
-        { sceneId: id },
-        { onError: (err) => setShortfall(shortfallOf(err)) },
-      )
+      regenerate.mutate({ sceneId: id }, { onError: refused })
     },
-    [regenerate],
+    [regenerate, refused],
   )
 
   /** Promote the marked scenes to real video generation. The upsell, per scene. */
   const upgrade = useCallback(() => {
     for (const id of picked) {
-      upgradeScene.mutate(
-        { sceneId: id, tier: UPGRADE_TIER },
-        { onError: (err) => setShortfall(shortfallOf(err)) },
-      )
+      upgradeScene.mutate({ sceneId: id, tier: UPGRADE_TIER }, { onError: refused })
     }
     setPicked(new Set())
-  }, [picked, upgradeScene])
+  }, [picked, upgradeScene, refused])
 
   /**
    * Render one shape, or several.
@@ -1190,11 +1219,13 @@ export function useLiveStudio() {
   //: The settings as they are when the upload lands, not as they were when it started.
   const dubAudioNow = useRef(dubAudio)
   dubAudioNow.current = dubAudio
+  //: Its own upload, so adding music does not make the clip track say it is joining a video.
+  const musicUpload = useUpload()
   const addMusic = useCallback(
     async (file: File) => {
       setAddingMusic(true)
       try {
-        const up = await uploadMut.mutateAsync(file)
+        const up = await musicUpload.mutateAsync(file)
         setDubAudio({
           ...dubAudioNow.current,
           music: {
@@ -1207,11 +1238,14 @@ export function useLiveStudio() {
             fade_out: true,
           },
         })
+      } catch (err) {
+        //: Never rejects: the panel fires and forgets, so the failure is said here.
+        toastError(err, 'That music could not be added. Try again.')
       } finally {
         setAddingMusic(false)
       }
     },
-    [uploadMut, setDubAudio],
+    [musicUpload, setDubAudio],
   )
 
   const editShapeMut = useSetEditShape(projectId)
@@ -1338,15 +1372,20 @@ export function useLiveStudio() {
    * dragging its start changes both, and sending them separately makes the list flicker
    * through a state the creator never asked for.
    */
+  //: `onFail` lets a row that is showing the new timing ahead of the save put the saved
+  //: one back when the save is refused, instead of showing a time that never landed.
   const setCueTime = useCallback(
-    (id: string, startMs: number, durationMs: number) =>
-      editScene.mutate({
-        sceneId: id,
-        patch: {
-          source_start_ms: Math.max(0, Math.round(startMs)),
-          duration_ms: Math.max(200, Math.round(durationMs)),
+    (id: string, startMs: number, durationMs: number, onFail?: () => void) =>
+      editScene.mutate(
+        {
+          sceneId: id,
+          patch: {
+            source_start_ms: Math.max(0, Math.round(startMs)),
+            duration_ms: Math.max(200, Math.round(durationMs)),
+          },
         },
-      }),
+        { onError: () => onFail?.() },
+      ),
     [editScene],
   )
   /**
@@ -1441,15 +1480,38 @@ export function useLiveStudio() {
     back,
     //: Home is the root; everywhere else has somewhere to go back to.
     canGoBack: screen !== 'home',
-    signedIn: session.isSuccess,
+    /*
+     * Signed in while there is an answer and the server has not said otherwise.
+     *
+     * Not `isSuccess`: a refetch that failed — offline, a 502 while the API restarted — turns
+     * that false while the last answer still stands, and dropped a creator onto the sign-in
+     * form in the middle of their work. Only a 401 saying so ends the session.
+     */
+    signedIn:
+      !ended &&
+      session.data !== undefined &&
+      !(session.isError && isSignedOut(session.error)),
     //: Still asking whether a saved session is good. The sign-in screen used to show here for
     //: a few hundred milliseconds on every reload, then vanish — so it waits for the answer.
     checking: session.isPending && Boolean(currentToken()),
+    //: A saved session that could not be checked at all — the server could not be reached.
+    //: Not the sign-in form: the session may be fine, and asking for a password says it is not.
+    unreachable:
+      !ended &&
+      session.data === undefined &&
+      session.isError &&
+      !isSignedOut(session.error) &&
+      Boolean(currentToken()),
+    sessionError: session.error,
+    retrySession: () => void session.refetch(),
 
     // Surfaced so screens can be honest about a slow or failed load instead of drawing an
     // empty storyboard that looks like a project with no scenes in it.
     loading: plan.isLoading || projects.isLoading,
-    error: (plan.error ?? projects.error ?? credits.error) as Error | null,
+    //: The open project's plan, when it could not be loaded and there is none to show — the
+    //: shell says so over every step, rather than an editor of "Untitled" with nothing in it.
+    error: projectId && plan.isError && !plan.data ? (plan.error as unknown) : null,
+    retryLoad: () => void plan.refetch(),
 
     // Set when the API refused something for want of credits. Its own field rather than an
     // error, because it is not a failure the user should read as one — it is a price they
@@ -1532,6 +1594,9 @@ export function useLiveStudio() {
     setRecipe,
     scenes,
     balance: credits.data?.available ?? 0,
+    //: Whether `balance` is a real number. Never asked successfully, it is not 0 — it is
+    //: unknown, and a pill saying 0 tells a creator their credits have gone.
+    balanceKnown: credits.data !== undefined,
     beats,
     setBeats,
     saveBeats,
@@ -1697,6 +1762,9 @@ export function useLiveStudio() {
     renderError: startRender.isError
       ? messageOf(startRender.error, 'That did not work.')
       : null,
+    //: Whether that refusal was a price not met, so the screen can offer the way to credits.
+    renderShort: shortfallOf(startRender.error) !== null,
+    voiceShort: shortfallOf(generateVoiceMut.error) !== null,
     draft,
     startRender,
     // The Credits screen's purchase button. Real payments are the Platform plane's job; until

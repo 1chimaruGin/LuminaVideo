@@ -34,7 +34,7 @@ export function Menu({ s, onClose }: { s: Studio; onClose: () => void }) {
   const after: Record<string, string> = {
     projects: made ? String(made) : '',
     voice: s.channel?.voice_profile_asset_id ? 'Ready' : 'Not set up',
-    credits: String(s.balance),
+    credits: s.balanceKnown ? String(s.balance) : '—',
     profile: who,
   }
 
@@ -93,7 +93,7 @@ export function Menu({ s, onClose }: { s: Studio; onClose: () => void }) {
             <span className="tag">Free plan</span>
           </div>
           <p className="muted" style={{ margin: '10px 0 0', font: '400 14px/1.5 var(--ui)' }}>
-            {made === 1 ? '1 video' : `${made} videos`} · {s.balance} credits
+            {made === 1 ? '1 video' : `${made} videos`} · {s.balanceKnown ? s.balance : '—'} credits
           </p>
         </button>
       </aside>

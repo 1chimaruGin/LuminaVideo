@@ -1178,11 +1178,11 @@ export const rendersGetRender = <ThrowOnError extends boolean = false>(options: 
 
 /**
  * List Jobs
- * Recent jobs, newest first.
+ * Recent jobs, newest first: the signed-in user's, optionally one project's.
  *
- * Scoped by project when one is given. Unscoped it is every job in the system, which is
- * honest about what this is right now — the queue has no owner column, and inventing one
- * from the payload would be a filter that looks like authorisation without being it.
+ * Unscoped this used to be every job in the system — every account's errors and payloads to
+ * anyone signed in. The queue has no owner column, so ownership is the project the job
+ * belongs to, directly or through its scene, the same thing every other route checks.
  */
 export const jobsListJobs = <ThrowOnError extends boolean = false>(options?: Options<JobsListJobsData, ThrowOnError>) => {
     return (options?.client ?? _heyApiClient).get<JobsListJobsResponse, JobsListJobsError, ThrowOnError>({

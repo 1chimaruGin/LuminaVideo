@@ -13,6 +13,7 @@ import { useEffect, useState } from 'react'
 import { API_BASE, setToken } from '../../api/client'
 import { messageOf } from '../../api/errors'
 import { useProviders, useSignIn, useSignUp } from '../../api/queries'
+import { useSessionEnded } from '../../api/signals'
 import markUrl from '../../assets/lumina-disc.png'
 import { Beta } from '../Beta'
 import { View } from '../Shell'
@@ -35,6 +36,9 @@ export function Auth({ onDone }: { onDone: () => void }) {
   const signIn = useSignIn()
   const providers = useProviders()
   const busy = signUp.isPending || signIn.isPending
+  //: The server ended the session (it expired, or was revoked): said, rather than leaving
+  //: someone wondering why the Studio forgot them mid-edit.
+  const ended = useSessionEnded()
 
   /**
    * Pick up the result of a provider sign-in.
@@ -257,6 +261,12 @@ export function Auth({ onDone }: { onDone: () => void }) {
             ) : null}
           </label>
         </form>
+
+        {ended && !problem ? (
+          <p className="fineprint" role="status">
+            Your session ended. Sign in again.
+          </p>
+        ) : null}
 
         {fromProvider ? (
           <p className="fineprint" role="alert" data-bad>
