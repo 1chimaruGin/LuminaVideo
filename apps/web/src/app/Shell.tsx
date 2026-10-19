@@ -49,7 +49,7 @@ export function App() {
 
   // The tab says which screen it is, so several open Studio tabs can be told apart.
   const tabTitle =
-    s.signedIn && s.screen !== 'auth'
+    s.signedIn && s.screen !== 'auth' && s.screen !== 'home'
       ? `${TITLES[s.screen]} · Lumina Creator Studio`
       : 'Lumina Creator Studio'
   useEffect(() => {
@@ -181,16 +181,22 @@ export function App() {
           * task clears it, but reading the screen comes first, and until then the header was
           * naming something you had already moved on from.
           */}
-        <div className="who">
-          {inFunnel && s.projectId && s.screen !== 'start' ? (
-            <ProjectName key={s.projectId} name={s.project} onRename={s.renameProject} />
-          ) : (
-            <b>{TITLES[s.screen]}</b>
-          )}
-          <span className={inFunnel ? 'who-step' : 'who-brand'}>
-            {inFunnel ? `Step ${step + 1} of ${steps.length}` : 'Creator Studio'}
-          </span>
-        </div>
+        {/* Nothing on Home: the brand is beside it and the channel's name is the heading
+            below, so "Studio" in the middle of the bar only repeated them. */}
+        {s.screen === 'home' ? (
+          <div className="who" aria-hidden="true" />
+        ) : (
+          <div className="who">
+            {inFunnel && s.projectId && s.screen !== 'start' ? (
+              <ProjectName key={s.projectId} name={s.project} onRename={s.renameProject} />
+            ) : (
+              <b>{TITLES[s.screen]}</b>
+            )}
+            <span className={inFunnel ? 'who-step' : 'who-brand'}>
+              {inFunnel ? `Step ${step + 1} of ${steps.length}` : 'Creator Studio'}
+            </span>
+          </div>
+        )}
 
         <div className="topbar-slot" ref={setSlot} />
 
