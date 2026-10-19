@@ -184,6 +184,13 @@ class _Pick(BaseModel):
     index: int = Field(description="The number of the candidate, as given.")
     score: int = Field(description="How likely it is to work as a short on its own, 1 to 99.")
     reason: str = Field(description="Why, in one short sentence, in English.")
+    title: str = Field(
+        default="",
+        description=(
+            "The hook a creator would put on this clip: under eight words, in the same "
+            "language as the candidate's own words."
+        ),
+    )
 
 
 class _Picks(BaseModel):
@@ -197,8 +204,9 @@ ones a viewer would stop scrolling for — a strong opinion, a surprising fact, 
 a story with a turn, an emotional peak — and that make sense on their own, without the rest of
 the video. Skip greetings, sign-offs, housekeeping and anything that needs earlier context.
 
-Score each pick from 1 to 99 and give the reason in one short sentence, in English. Use only
-the numbers given."""
+Score each pick from 1 to 99 and give the reason in one short sentence, in English. Give each a
+title: the hook a creator would put on it, under eight words, written in the same language as
+that candidate's words — never translated. Use only the numbers given."""
 
 
 async def ranked_by_model(candidates: Sequence[Span], language: str) -> list[dict[str, Any]] | None:
@@ -242,7 +250,9 @@ async def ranked_by_model(candidates: Sequence[Span], language: str) -> list[dic
         if not 0 <= i < len(candidates) or i in taken:
             continue
         taken.add(i)
-        out.append(_moment(candidates[i], pick.score, pick.reason.strip()[:200] or None))
+        out.append(
+            _moment(candidates[i], pick.score, pick.reason.strip()[:200] or None, pick.title)
+        )
     if not out:
         log.warning("moments.model_picked_nothing", language=language)
         return None
@@ -285,9 +295,11 @@ async def _ask_claude(prompt: str, suffix: str) -> _Picks | None:
     return response.parsed_output
 
 
-def _moment(span: Span, score: int, reason: str | None) -> dict[str, Any]:
+def _moment(span: Span, score: int, reason: str | None, title: str = "") -> dict[str, Any]:
     text = span.text
     return {
+        #: A hook to list it by. Only a model writes one; measured moments go by their words.
+        "title": title.strip()[:80],
         "start_ms": span.start_ms,
         "end_ms": span.end_ms,
         "score": max(1, min(99, int(score))),
