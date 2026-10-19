@@ -3465,7 +3465,6 @@ async def test_a_local_media_link_is_a_path_the_app_joins_to_its_own_api_address
 # ------------------------------------------------------- Subtitle and Dub: one project, two lanes
 
 
-@pytest.mark.anyio
 async def test_a_subtitled_video_becomes_a_dub_and_back_keeping_everything(api, user_id, clip):
     """A dub is the subtitle with a voice on it, so the switch is in place: the same lines,
     timing and edit, the voice tools on or off. No other lane switches."""
@@ -3508,3 +3507,55 @@ async def test_a_subtitled_video_becomes_a_dub_and_back_keeping_everything(api, 
     for lane, status in (("narrate", 409), ("clip_long_video", 409), ("karaoke", 400)):
         refused = await api.put(f"/projects/{project_id}/lane/{lane}", headers=auth(user_id))
         assert refused.status_code == status, (lane, refused.text)
+
+
+async def test_removing_the_voice_makes_the_spoken_export_out_of_date(maker):
+    """Back to subtitles, the lines keep their voice but the export drops it — so the export
+    made as a dub is not the video any more, and Deliver must say so rather than offer it."""
+    from lumina.api.routers.renders import _look_of, fingerprint
+    from lumina.db.models import Plan, Project, Scene
+    from lumina.domain.assets import AssetKind
+    from lumina.state.assets import AssetStore
+
+    async with maker() as s:
+        user = User(email=f"{uuid.uuid4()}@example.com")
+        s.add(user)
+        await s.flush()
+        channel = Channel(user_id=user.id, name="T", language="en", identity={})
+        s.add(channel)
+        await s.flush()
+        project = Project(channel_id=channel.id, title="T", recipe="dub", language="my")
+        s.add(project)
+        await s.flush()
+        plan = Plan(project_id=project.id, version=1, content={})
+        s.add(plan)
+        await s.flush()
+        project.current_plan_id = plan.id
+        voice = await AssetStore(s).put_bytes(
+            b"RIFF" + uuid.uuid4().bytes, kind=AssetKind.AUDIO, mime="audio/wav"
+        )
+        s.add(
+            Scene(
+                plan_id=plan.id,
+                index=0,
+                prompt="",
+                script_line="Line.",
+                caption="Line",
+                duration_ms=1000,
+                source_start_ms=0,
+                vo_asset_id=voice.id,
+                tier="stock",
+                state="draft",
+                ref_asset_ids=[],
+            )
+        )
+        await s.flush()
+
+        spoken = await fingerprint(s, project, "9:16", _look_of(channel))
+        project.recipe = Recipe.SUBTITLE_ONLY.value
+        assert await fingerprint(s, project, "9:16", _look_of(channel)) != spoken
+        project.recipe = Recipe.DUB.value
+        assert await fingerprint(s, project, "9:16", _look_of(channel)) == spoken, (
+            "adding the voice back makes the dub export current again"
+        )
+        await s.rollback()

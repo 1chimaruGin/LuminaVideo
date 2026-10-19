@@ -24,7 +24,7 @@ from lumina.api.deps import CurrentUser, Session, owned_project
 from lumina.api.schemas import DubAudio, NewRender, RenderOut
 from lumina.db.models import Asset, Channel, Project, Render, Scene, User
 from lumina.domain import sequence as edit
-from lumina.domain.jobs import Stage
+from lumina.domain.jobs import Stage, stages_for
 from lumina.domain.money import Cents
 from lumina.domain.plan import VOICE_EDITABLE, Recipe
 from lumina.execution import dubtrack
@@ -158,6 +158,12 @@ async def fingerprint(session: Any, project: Project, aspect: str, look: dict[st
             for s in scenes
         ],
     }
+    #: A dub turned back into a subtitled video keeps its voice on the lines but exports
+    #: without it (`stages.compose` speaks only on a lane that speaks), so the same lines are
+    #: a different video. Marked only then, so every other fingerprint — and every export
+    #: already made — is unchanged.
+    if Stage.VOICE not in stages_for(project.recipe) and any(s.vo_asset_id for s in scenes):
+        state["unspoken"] = True
     blob = json.dumps(state, sort_keys=True, default=str, ensure_ascii=False)
     return hashlib.sha256(blob.encode()).hexdigest()
 
