@@ -44,6 +44,7 @@ import {
   useSetFraming,
   useSetEditShape,
   useGenerateVoice,
+  useSwitchLane,
   useSetDubAudio,
   useRenameProject,
   useSetTexts,
@@ -1149,6 +1150,16 @@ export function useLiveStudio() {
     if (projectId) generateVoiceMut.mutate(undefined, { onError: (err) => setShortfall(shortfallOf(err)) })
   }, [projectId, generateVoiceMut])
 
+  //: A subtitled video becomes a dub — the voice tools appear — or a dub goes back to being
+  //: subtitled. In place: the lines, edit and look are the project's, not the lane's.
+  const switchLaneMut = useSwitchLane(projectId)
+  const switchLane = useCallback(
+    (to: 'dub' | 'subtitle_only') => {
+      if (projectId) switchLaneMut.mutate(to)
+    },
+    [projectId, switchLaneMut],
+  )
+
   /*
    * The voice follows the subtitles' timing by itself.
    *
@@ -1671,6 +1682,8 @@ export function useLiveStudio() {
     addingMusic,
     generateVoice,
     generatingVoice: generateVoiceMut.isPending,
+    switchLane,
+    switchingLane: switchLaneMut.isPending,
     voiceProblem: generateVoiceMut.error ? messageOf(generateVoiceMut.error) : null,
     //: "Words" opens the script so far — the lines as heard or written, with "Check the words"
     //: below them — for a project that has a plan to show.

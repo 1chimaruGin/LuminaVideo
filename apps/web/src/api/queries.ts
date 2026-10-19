@@ -70,6 +70,7 @@ import {
   projectsSetFraming,
   projectsSetEditShape,
   projectsGenerateVoice,
+  projectsSwitchLane,
   projectsSetDubAudio,
   projectsRenameProject,
   projectsSetTexts,
@@ -438,6 +439,29 @@ export function useGenerateVoice(projectId: string | null) {
     },
     //: Under the voice bar, as `voiceProblem`.
     meta: INLINE,
+  })
+}
+
+/**
+ * Make a subtitled video a dub, or a dub a subtitled video again — in place, everything else
+ * kept. The plan carries the lane, and the project list shows it.
+ */
+export function useSwitchLane(projectId: string | null) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (recipe: 'dub' | 'subtitle_only') =>
+      as<PlanOut>(
+        (
+          await projectsSwitchLane({
+            path: { project_id: projectId!, recipe },
+            throwOnError: true,
+          })
+        ).data,
+      ),
+    onSuccess: (plan) => {
+      if (projectId) qc.setQueryData(keys.plan(projectId), plan)
+      void qc.invalidateQueries({ queryKey: keys.projects })
+    },
   })
 }
 

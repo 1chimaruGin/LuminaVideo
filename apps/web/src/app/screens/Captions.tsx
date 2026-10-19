@@ -1846,11 +1846,45 @@ export function Captions({ s }: { s: Studio }) {
                * it is a different kind of decision — those adjust how the words *look*, this
                * decides what the video *sounds* like, which is the whole product on this lane.
                */}
+              {/*
+               * A subtitled video is a dub without its voice: the same lines, timing and edit.
+               * So it becomes one here, in place, rather than by starting a new project and
+               * doing the words again — and the Voice section below takes over.
+               */}
+              {s.recipe === 'subtitle_only' ? (
+                //: Laid out as the Text section is: what it is, and "+ Add" at the end.
+                <section className="ed-layers" aria-label="Voice">
+                  <header>
+                    <b>Voice</b>
+                    <small>Speak these subtitles in a new voice</small>
+                    <button
+                      type="button"
+                      disabled={s.switchingLane}
+                      title="Makes this video a dub. Your captions, edits and look stay as they are."
+                      onClick={() => s.switchLane('dub')}
+                    >
+                      {s.switchingLane ? 'Adding…' : '+ Add voice'}
+                    </button>
+                  </header>
+                </section>
+              ) : null}
               {dubbing || narrating ? (
                 <section className="ed-layers ed-dub" aria-label="Voice">
                   <header>
                     <b>Voice</b>
                     <small>{narrating ? 'Who reads your script' : 'Who says it in the new language'}</small>
+                    {/* Back to a subtitled video: the original sound, the captions kept. */}
+                    {dubbing ? (
+                      <button
+                        type="button"
+                        className="linky ed-remove-voice"
+                        disabled={s.switchingLane}
+                        title="Go back to subtitles only, with the video's own sound. The voice is kept in case you add it again."
+                        onClick={() => s.switchLane('subtitle_only')}
+                      >
+                        Remove voice
+                      </button>
+                    ) : null}
                   </header>
                   {/*
                    * `planLanguage`, not `language`. The second is the *channel's* language — what

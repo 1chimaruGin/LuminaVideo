@@ -66,6 +66,7 @@ from lumina.domain.plan import (
     KEEPS_WHOLE_SOURCE,
     NEEDS_SOURCE,
     PLAYS_EDIT,
+    SWITCHABLE_LANES,
     TIMED_BY_NARRATION,
     VOICE_EDITABLE,
     VOICED_ON_REQUEST,
@@ -1259,6 +1260,38 @@ async def choose_voice(
     #: the render would have used the old one too.
     await session.commit()
     return ProjectOut.model_validate(project)
+
+
+@router.put("/{project_id}/lane/{recipe}", response_model=PlanOut)
+async def switch_lane(
+    project_id: uuid.UUID, recipe: str, session: Session, channel: CurrentChannel
+) -> PlanOut:
+    """Make a subtitled video a dub, or a dub a subtitled video again.
+
+    Only between those two (`SWITCHABLE_LANES`): a dub is the subtitle with a voice speaking
+    its lines, so everything the creator did — the words, their timing, the edit, the look —
+    carries over untouched. Becoming a dub adds the voice tools; the voice is chosen and
+    generated there, as on any dub. Going back keeps the voice on the lines, unused — the
+    export is the original sound (`stages.compose` speaks only on a lane that speaks) — so
+    adding it again does not pay for it twice.
+    """
+    project = await session.get(Project, project_id)
+    if project is None or project.channel_id != channel.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no such project")
+    try:
+        wanted = Recipe(recipe)
+    except ValueError:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, f"no lane {recipe!r}") from None
+    if Recipe(project.recipe) not in SWITCHABLE_LANES or wanted not in SWITCHABLE_LANES:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "only a subtitled video and a dub can become each other"
+        )
+    if project.current_plan_id is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "nothing transcribed yet")
+    project.recipe = wanted.value
+    await session.commit()
+    log.info("project.lane", project=str(project_id), recipe=wanted.value)
+    return await _plan(session, project.current_plan_id)
 
 
 @router.patch("/{project_id}", response_model=ProjectOut)
