@@ -15,9 +15,10 @@
  * video, and it genuinely differs per destination. On a wide screen it sits beside the player
  * rather than under it, where it was previously below the fold.
  */
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
 
 import { assetUrl, downloadUrl } from '../../api/client'
+import { fastDownload } from '../../api/download'
 import { usePostCopy, useLanguages } from '../../api/queries'
 import { DESTINATIONS, SHAPES, shapeWord } from '../data'
 import type { Studio } from '../live'
@@ -103,15 +104,14 @@ export function Deliver({ s }: { s: Studio }) {
     //: offering the one before it was presenting an older video as the export in progress.
     const row = s.renders.find((r) => r.aspect === aspect)
     if (!row || row.status !== 'ready' || !row.asset_id) return null
+    //: Named after the video — its title, as in the header — and, for any shape but the
+    //: footage's own, the shape too, so a 9:16 and a 16:9 export do not save over each
+    //: other. "lumina-5baadf" is what the creator finds in their downloads folder otherwise.
+    const name = aspect === 'original' ? s.project : `${s.project} ${aspect.replace(':', 'x')}`
     return {
       watch: assetUrl(row.asset_id),
-      //: Named after the video — its title, as in the header — and, for any shape but the
-      //: footage's own, the shape too, so a 9:16 and a 16:9 export do not save over each
-      //: other. "lumina-5baadf" is what the creator finds in their downloads folder otherwise.
-      save: downloadUrl(
-        row.asset_id,
-        aspect === 'original' ? s.project : `${s.project} ${aspect.replace(':', 'x')}`,
-      ),
+      save: downloadUrl(row.asset_id, name),
+      name: `${name}.mp4`,
     }
   }
 
@@ -331,10 +331,12 @@ export function Deliver({ s }: { s: Studio }) {
                       <IconSpark size={19} />
                       Make it again · 2 credits
                     </button>
-                    <a className="btn" href={file.save} title="The older file, made before your latest edits">
-                      <IconDownload size={19} />
+                    <SaveButton
+                      file={file}
+                      title="The older file, made before your latest edits"
+                    >
                       Download
-                    </a>
+                    </SaveButton>
                   </span>
                 </>
               ) : file ? (
@@ -357,10 +359,9 @@ export function Deliver({ s }: { s: Studio }) {
                   {/* Under the middle of the video it downloads. The words as a file are on
                       the Words page, where they are checked. */}
                   <span className="dl-buttons">
-                    <a className="btn primary" href={file.save}>
-                      <IconDownload size={19} />
+                    <SaveButton file={file} primary>
                       Download the {shapeWord(meta.id)} video
-                    </a>
+                    </SaveButton>
                   </span>
                 </>
               ) : (
@@ -572,5 +573,53 @@ function PostCopy({ s }: { s: Studio }) {
         </div>
       </div>
     </div>
+  )
+}
+
+/**
+ * Download, faster: the file in parallel parts, with how far it has got.
+ *
+ * Still a real link underneath — a long-press, a right-click "save link", or anything the
+ * fast path cannot handle goes through the browser's own download, which always works. Only a
+ * plain click takes the fast path, and only when it can; on any failure it hands over.
+ */
+function SaveButton({
+  file,
+  primary = false,
+  title,
+  children,
+}: {
+  file: { watch: string; save: string; name: string }
+  primary?: boolean
+  title?: string
+  children: ReactNode
+}) {
+  const [got, setGot] = useState<number | null>(null)
+  const click = (e: MouseEvent<HTMLAnchorElement>) => {
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+    if (got !== null) {
+      e.preventDefault()
+      return
+    }
+    e.preventDefault()
+    setGot(0)
+    fastDownload(file.watch, file.name, (n, total) => setGot(Math.floor((n / total) * 100)))
+      .catch(() => {
+        //: The browser's own download, as the link would have done.
+        window.location.assign(file.save)
+      })
+      .finally(() => setGot(null))
+  }
+  return (
+    <a
+      className={`btn${primary ? ' primary' : ''}${got !== null ? ' saving' : ''}`}
+      href={file.save}
+      title={title}
+      onClick={click}
+      style={got !== null ? ({ '--got': `${got}%` } as CSSProperties) : undefined}
+    >
+      <IconDownload size={19} />
+      {got !== null ? `Downloading ${got}%` : children}
+    </a>
   )
 }

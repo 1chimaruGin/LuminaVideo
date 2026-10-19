@@ -63,6 +63,12 @@ def _writing_service_failed(request: Request, exc: Exception) -> JSONResponse:
     return JSONResponse({"detail": detail}, status_code=502)
 
 
+#: Headers the app's own scripts may read on a cross-origin response. Content-Range is how a
+#: download learns the file's full size from its first part, so it can fetch the rest in
+#: parallel pieces — several connections over a long route are several times faster than one.
+EXPOSED = ["Content-Range", "Content-Disposition", "Accept-Ranges"]
+
+
 def create_app() -> FastAPI:
     settings = get_settings()
     app = FastAPI(
@@ -95,6 +101,7 @@ def create_app() -> FastAPI:
             allow_credentials=True,
             allow_methods=["*"],
             allow_headers=["*"],
+            expose_headers=EXPOSED,
         )
     else:
         # Credentials on: the media cookie set at sign-in has to be stored from a fetch the
@@ -106,6 +113,7 @@ def create_app() -> FastAPI:
             allow_credentials=True,
             allow_methods=["*"],
             allow_headers=["*"],
+            expose_headers=EXPOSED,
         )
 
     app.add_exception_handler(APIStatusError, _writing_service_failed)

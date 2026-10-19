@@ -3,7 +3,7 @@
  *
  * A phone video is often gigabytes, and one request carrying all of it fails whole on a single
  * dropped connection — the creator watches 80% go by and starts again. So anything past a few
- * megabytes is sent as 16 MB pieces, three at a time, each retried on its own with a growing
+ * megabytes is sent as 16 MB pieces, six at a time, each retried on its own with a growing
  * pause; the file is joined on the server once every piece is there. Progress is counted in
  * bytes actually sent, piece by piece, so the bar moves smoothly rather than in 16 MB steps.
  */
@@ -13,8 +13,9 @@ import { API_BASE, currentToken } from './client'
 
 /** Below this, one request is quicker than starting a session. */
 const IN_ONE_GO = 8 * 1024 * 1024
-/** Pieces in flight at once — enough to fill a slow uplink, few enough not to fight. */
-const PARALLEL = 3
+/** Pieces in flight at once. Over a long route each connection is held back by round trips,
+ * so six move several times what one does — measured, not guessed. */
+const PARALLEL = 6
 /** Tries per piece before the upload gives up and says so. */
 const TRIES = 5
 

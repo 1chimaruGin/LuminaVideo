@@ -8970,3 +8970,14 @@ button.pipe-go:focus-visible {
     transform: none;
   }
 }
+
+/* A download in progress: the button fills as the parts arrive. */
+.btn.saving {
+  background-image: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.22) var(--got, 0%),
+    transparent var(--got, 0%)
+  );
+  cursor: progress;
+  font-variant-numeric: tabular-nums;
+}
