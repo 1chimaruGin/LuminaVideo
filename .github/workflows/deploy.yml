@@ -106,8 +106,10 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with: { ref: '${{ needs.preflight.outputs.sha }}' }
+      #: No install here, so no cache: setup-node v5 caches by default when package.json names a
+      #: package manager, and went looking for a pnpm this job does not have.
       - uses: actions/setup-node@v5
-        with: { node-version: 22 }
+        with: { node-version: 22, package-manager-cache: false }
       - name: Publish to Cloudflare Pages
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
