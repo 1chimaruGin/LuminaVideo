@@ -25,7 +25,8 @@ import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRe
 import { createPortal } from 'react-dom'
 
 import { assetUrl, fetchDubPreview } from '../../api/client'
-import { useMediaLink } from '../../api/media'
+import { messageOf } from '../../api/errors'
+import { useMediaLinkState } from '../../api/media'
 import type {
   BlurIn,
   CaptionLayoutOut,
@@ -350,12 +351,12 @@ export function Captions({ s }: { s: Studio }) {
   const toSource = (cue: Cue, ms: number) =>
     cue.clip ? clamp(cue.clip.in_ms + (ms - cue.clip.at), cue.clip.in_ms, cue.clip.out_ms) : ms
   /** Retime a line given finished-video times — stored in the time it was said. */
-  const retimeCue = (id: string, startMs: number, durationMs: number) => {
+  const retimeCue = (id: string, startMs: number, durationMs: number, onFail?: () => void) => {
     const cue = cues.find((c) => c.id === id)
     if (!cue) return
     const a = toSource(cue, startMs)
     const b = toSource(cue, startMs + durationMs)
-    s.setCueTime(cue.sceneId, a, Math.max(200, b - a))
+    s.setCueTime(cue.sceneId, a, Math.max(200, b - a), onFail)
   }
   const retime = useRef(retimeCue)
   retime.current = retimeCue
@@ -425,7 +426,8 @@ export function Captions({ s }: { s: Studio }) {
   const clipNow = placed ? (placed[Math.min(clipIndex, placed.length - 1)] ?? null) : null
   //: Fetched from where it is stored — object storage near the viewer, or the API — in the
   //: mode that storage needs (see `api/media.ts`).
-  const playingLink = useMediaLink(clipNow ? clipNow.asset_id : s.sourceAssetId)
+  const playing$ = useMediaLinkState(clipNow ? clipNow.asset_id : s.sourceAssetId)
+  const playingLink = playing$.link
   const playingSrc = playingLink?.url ?? null
 
   /*
@@ -439,6 +441,12 @@ export function Captions({ s }: { s: Studio }) {
    */
   const [vidState, setVidState] = useState<'loading' | 'ready' | 'failed'>('loading')
   const tries = useRef(0)
+  //: No link to load from at all — the request for it failed, after its own retries. Said
+  //: as a failure, not as "Loading the video…" for as long as the tab stays open.
+  const linkFailed = !playingSrc && Boolean(playing$.error)
+  useEffect(() => {
+    if (linkFailed) setVidState('failed')
+  }, [linkFailed])
   useEffect(() => {
     setVidState('loading')
     tries.current = 0
@@ -458,9 +466,18 @@ export function Captions({ s }: { s: Studio }) {
     timer = window.setTimeout(check, 5000)
     return () => window.clearTimeout(timer)
   }, [playingSrc])
+  /*
+   * A fresh link, not the same one again.
+   *
+   * The commonest reason a video stops loading after a while is that its signed link has
+   * expired, and reloading the element only asks for the expired address a third time. The
+   * link is asked for anew; a new address reloads the element by itself, and the same one is
+   * loaded again once it has arrived.
+   */
   const reloadVideo = () => {
     tries.current = 0
     setVidState('loading')
+    playing$.retry()
     video.current?.load()
   }
   const placedRef = useRef(placed)
@@ -595,7 +612,7 @@ export function Captions({ s }: { s: Studio }) {
     return out
   }, [voiced, cues, s.scenes])
   const musicEl = useRef<HTMLAudioElement>(null)
-  useMusicTrack(musicEl, {
+  const musicProblem = useMusicTrack(musicEl, {
     music: voiced ? s.dubAudio.music : null,
     clock: musicClock,
     total: duration,
@@ -1100,7 +1117,9 @@ export function Captions({ s }: { s: Studio }) {
       if (el.paused) {
         //: From the start again once the end has been reached.
         if (placedRef.current?.length && at >= durationRef.current - 50) seek(0)
-        void el.play()
+        //: Refused while the source is still arriving, or by autoplay rules: the play button
+        //: simply stays a play button, which says as much.
+        void el.play().catch(() => {})
       } else el.pause()
       return
     }
@@ -1583,7 +1602,9 @@ export function Captions({ s }: { s: Studio }) {
                         />
                       ) : null}
                     </div>
-                  ) : s.sourceVideo ? (
+                  ) : s.sourceVideo || s.sourceAssetId ? (
+                    //: On the upload, not on its link: a link that failed to arrive said "The
+                    //: video is still uploading", which it was not.
                     <>
                     {blurring ? <canvas ref={backdrop} className="ed-backdrop" aria-hidden /> : null}
                     <video
@@ -1925,6 +1946,15 @@ export function Captions({ s }: { s: Studio }) {
                                 : narrating
                                     ? 'Check your script first — the voice reads it as it is, and its timing follows.'
                                     : 'Check the subtitles first — the voice says them as they are.'}
+                      {/* A price not met has one way forward, so it is offered beside it. */}
+                      {s.voiceProblem && s.voiceShort ? (
+                        <>
+                          {' '}
+                          <button type="button" className="linky" onClick={() => s.go('credits')}>
+                            Get credits
+                          </button>
+                        </>
+                      ) : null}
                     </small>
                   ) : null}
                   {voiced ? (
@@ -2039,7 +2069,9 @@ export function Captions({ s }: { s: Studio }) {
               {voiced ? (
                 <MusicPanel
                   music={s.dubAudio.music}
+                  problem={musicProblem}
                   adding={s.addingMusic}
+                  //: Never rejects: a failed upload is said in a toast by `addMusic` itself.
                   onAdd={(file) => void s.addMusic(file)}
                   onChange={(music) => s.setDubAudio({ ...s.dubAudio, music })}
                 />
@@ -2222,8 +2254,8 @@ export function Captions({ s }: { s: Studio }) {
                     glossary={s.glossary}
                     names={s.names}
                     onText={(text) => rowActs.current.text(cue.sceneId, text)}
-                    onTime={(startMs, endMs) =>
-                      rowActs.current.retime(cue.id, startMs, endMs - startMs)
+                    onTime={(startMs, endMs, onFail) =>
+                      rowActs.current.retime(cue.id, startMs, endMs - startMs, onFail)
                     }
                     onKeep={(term) => rowActs.current.keep(term)}
                     onName={(term, code, spelled) => rowActs.current.name(term, code, spelled)}
@@ -2246,7 +2278,7 @@ export function Captions({ s }: { s: Studio }) {
                         current={beatOf.get(choosing)?.pictureUrl ?? null}
                         pictures={s.pictures}
                         onPick={(id) => {
-                          void s.choosePicture(choosing, id)
+                          s.choosePicture(choosing, id)
                           setChoosing(null)
                         }}
                         onClose={() => setChoosing(null)}
@@ -2354,7 +2386,8 @@ function RowView({
   /** Put the preview at a moment, to show what a timing change did. */
   onPeek: (ms: number) => void
   onText: (text: string) => void
-  onTime: (startMs: number, endMs: number) => void
+  /** `onFail` runs if the save is refused, so the row can drop the time it was showing. */
+  onTime: (startMs: number, endMs: number, onFail: () => void) => void
   onKeep: (term: string) => void
   /** Always translate `term` into `code` as `spelled` — in this video and every later one. */
   onName: (term: string, code: string, spelled: string) => void
@@ -2457,8 +2490,11 @@ function RowView({
   const startMs = pending?.start ?? cue.startMs
   const endMs = pending?.end ?? cue.endMs
   const retime = (start: number, end: number, show: number) => {
-    setPending({ start, end })
-    onTime(start, end)
+    const asked = { start, end }
+    setPending(asked)
+    //: Refused: back to the saved timing — the toast says why — rather than showing, for
+    //: good, a time the server never took. Only this attempt's, so a later one stands.
+    onTime(start, end, () => setPending((now) => (now === asked ? null : now)))
     onPeek(show)
   }
   const shown = endMs - startMs
@@ -3671,7 +3707,7 @@ function ClipStrip({
       setHistory((h) => [...h.slice(-30), sequence.clips])
       await onAdd(video, transcript)
     } catch (e) {
-      setProblem(e instanceof Error ? e.message : 'That video could not be added.')
+      setProblem(messageOf(e, 'That video could not be added.'))
     }
   }
 
@@ -5657,17 +5693,35 @@ function useMusicTrack(
 ) {
   const settings = useRef({ music, total, windows })
   settings.current = { music, total, windows }
-  const link = useMediaLink(music?.asset_id)
+  const media = useMediaLinkState(music?.asset_id)
+  const link = media.link
   const src = link?.url ?? null
   const cors = link?.cors ?? 'use-credentials'
+  /*
+   * Music that will not play: a fresh link once, by itself — a signed one left open for hours
+   * has expired — and after that a sentence in the music panel. It was silence, which is
+   * exactly what music that is working but turned down sounds like.
+   */
+  const retry = useRef(media.retry)
+  retry.current = media.retry
+  const [failedSrc, setFailedSrc] = useState<string | null>(null)
+  const retried = useRef<string | null>(null)
 
   useEffect(() => {
     const audio = player.current
     if (!audio) return
     if (!src) {
+      audio.onerror = null
       audio.pause()
       audio.removeAttribute('src')
       return
+    }
+    audio.onerror = () => {
+      const asset = settings.current.music?.asset_id ?? null
+      if (asset && retried.current !== asset) {
+        retried.current = asset
+        retry.current()
+      } else setFailedSrc(src)
     }
     //: Before the source: the mode is read when the fetch starts.
     audio.crossOrigin = cors
@@ -5704,9 +5758,15 @@ function useMusicTrack(
     frame = requestAnimationFrame(tick)
     return () => {
       cancelAnimationFrame(frame)
+      audio.onerror = null
       audio.pause()
     }
   }, [player, src, clock])
+
+  //: Why there is no music to hear, for the music panel; null while it plays or there is none.
+  return music
+    ? (media.error ?? (failedSrc && failedSrc === src ? 'The music did not load.' : null))
+    : null
 }
 
 /**
@@ -5769,11 +5829,14 @@ function MusicBar({
  */
 function MusicPanel({
   music,
+  problem,
   adding,
   onAdd,
   onChange,
 }: {
   music: DubMusic | null
+  /** Why the music is not playing in the preview, when it is not. */
+  problem: string | null
   adding: boolean
   onAdd: (file: File) => void
   onChange: (music: DubMusic | null) => void
@@ -5782,7 +5845,13 @@ function MusicPanel({
     <section className="ed-layers ed-music" aria-label="Music">
       <header>
         <b>Music</b>
-        <small>{music ? music.name || 'Background music' : 'Plays under the voice'}</small>
+        {problem ? (
+          <small role="alert" data-bad>
+            {problem}
+          </small>
+        ) : (
+          <small>{music ? music.name || 'Background music' : 'Plays under the voice'}</small>
+        )}
         {music ? (
           <button type="button" onClick={() => onChange(null)}>
             Remove
@@ -6086,7 +6155,7 @@ function useDubTrack(
         //: The video is audible again rather than left silent behind a dub that never came.
         cancelAnimationFrame(frame)
         if (el) duckOriginal(el, 1)
-        setProblem(why instanceof Error ? why.message : 'The voice could not be prepared.')
+        setProblem(messageOf(why, 'The voice could not be prepared.'))
       })
 
     /*

@@ -525,6 +525,7 @@ export type RenderOut = {
     asset_id: string | null;
     stale?: boolean;
     progress?: number | null;
+    error?: string | null;
 };
 
 export type RewriteIn = {
@@ -1457,6 +1458,10 @@ export type ProjectsChoosePictureResponse = ProjectsChoosePictureResponses[keyof
 
 export type ProjectsGetPlanData = {
     body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
     path: {
         project_id: string;
     };
@@ -2261,6 +2266,10 @@ export type ProjectsSetTracksResponse = ProjectsSetTracksResponses[keyof Project
 
 export type ScenesAddSceneData = {
     body: NewScene;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
     path: {
         plan_id: string;
     };
@@ -2288,6 +2297,10 @@ export type ScenesAddSceneResponse = ScenesAddSceneResponses[keyof ScenesAddScen
 
 export type ScenesDeleteSceneData = {
     body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
     path: {
         scene_id: string;
     };
@@ -2315,6 +2328,10 @@ export type ScenesDeleteSceneResponse = ScenesDeleteSceneResponses[keyof ScenesD
 
 export type ScenesGetSceneData = {
     body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
     path: {
         scene_id: string;
     };
@@ -2342,6 +2359,10 @@ export type ScenesGetSceneResponse = ScenesGetSceneResponses[keyof ScenesGetScen
 
 export type ScenesEditSceneData = {
     body: SceneEdit;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
     path: {
         scene_id: string;
     };
@@ -2369,6 +2390,10 @@ export type ScenesEditSceneResponse = ScenesEditSceneResponses[keyof ScenesEditS
 
 export type ScenesNameSourceData = {
     body: NameSourceAsk;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
     path: {
         scene_id: string;
     };
@@ -2396,6 +2421,10 @@ export type ScenesNameSourceResponse = ScenesNameSourceResponses[keyof ScenesNam
 
 export type ScenesShiftData = {
     body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
     path: {
         plan_id: string;
     };
@@ -2425,6 +2454,10 @@ export type ScenesShiftResponse = ScenesShiftResponses[keyof ScenesShiftResponse
 
 export type ScenesResetShiftData = {
     body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
     path: {
         plan_id: string;
     };
@@ -2522,6 +2555,10 @@ export type ScenesUpgradeResponse = ScenesUpgradeResponses[keyof ScenesUpgradeRe
 
 export type ScenesRevertData = {
     body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
     path: {
         scene_id: string;
     };
@@ -2549,6 +2586,10 @@ export type ScenesRevertResponse = ScenesRevertResponses[keyof ScenesRevertRespo
 
 export type ScenesMoveData = {
     body: SceneMove;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
     path: {
         scene_id: string;
     };
@@ -2731,6 +2772,10 @@ export type ScriptRewritesResponse = ScriptRewritesResponses[keyof ScriptRewrite
 
 export type RendersListRendersData = {
     body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
     path: {
         project_id: string;
     };
@@ -2789,6 +2834,10 @@ export type RendersStartRenderResponse = RendersStartRenderResponses[keyof Rende
 
 export type RendersGetRenderData = {
     body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
     path: {
         render_id: string;
     };
@@ -2848,6 +2897,10 @@ export type JobsListJobsResponse = JobsListJobsResponses[keyof JobsListJobsRespo
 
 export type JobsGetJobData = {
     body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
     path: {
         job_id: string;
     };
@@ -2982,6 +3035,10 @@ export type CreditsHistoryResponse = CreditsHistoryResponses[keyof CreditsHistor
 
 export type CreditsQuoteData = {
     body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
     path: {
         project_id: string;
     };
@@ -3009,6 +3066,10 @@ export type CreditsQuoteResponse = CreditsQuoteResponses[keyof CreditsQuoteRespo
 
 export type EventsPlanEventsData = {
     body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
     path: {
         plan_id: string;
     };

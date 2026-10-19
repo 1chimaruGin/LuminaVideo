@@ -547,6 +547,11 @@ async def captions(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
     # compose would claim its job and find no captions to burn in. Chaining here means the
     # dependency is expressed once, by the stage that satisfies it.
     if payload.get("render_id"):
+        #: Tied to its project like every other job, so deleting the project finds the export
+        #: hold that moves onto it below, and the project's job list shows it.
+        project_id = await ctx.session.scalar(
+            select(PlanRow.project_id).where(PlanRow.id == uuid.UUID(str(payload["plan_id"])))
+        )
         compose_job = await Queue(ctx.session).enqueue(
             Stage.COMPOSE,
             {
@@ -563,6 +568,7 @@ async def captions(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
                 "sequence": payload.get("sequence"),
                 "dub_audio": payload.get("dub_audio"),
             },
+            project=project_id,
         )
         #: The export's credits were held against *this* job, because it is the one the API
         #: could name. The work that can fail expensively is compose, so the hold moves with
@@ -894,6 +900,10 @@ async def _voice(ctx: Ctx, payload: dict[str, Any], scenes: Any) -> dict[str, An
         # the creator's audio on it, and laying silence over that would take away a working
         # video to stand in for one we cannot make: leave `vo_asset_id` unset and compose
         # copies the original track through.
+        #: Nothing was spoken, so nothing is paid for: the narration held at approval goes
+        #: back. Settled as a success, it charged for a voice-over nobody heard.
+        if (hold := await _held(ctx, payload)) is not None:
+            await ctx.ledger.refund(hold, "nothing_voiced")
         if project is not None and Recipe(project.recipe) in KEEPS_WHOLE_SOURCE:
             log.info("stage.voice.kept_source", scenes=len(scenes), language=speaking)
             return {"asset_id": None, "kept_source_audio": True}

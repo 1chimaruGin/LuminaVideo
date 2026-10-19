@@ -7,6 +7,9 @@
  */
 import { client } from '@lumina/client'
 
+import { messageOf } from './errors'
+import { clearSessionEnded } from './signals'
+
 /**
  * Where the API is.
  *
@@ -73,6 +76,8 @@ export function setToken(token: string | null): void {
   } catch {
     /* storage unavailable; the header goes unset and the API answers 401 */
   }
+  //: A new session: whatever ended the last one is no longer news.
+  if (token) clearSessionEnded()
   applyIdentity()
 }
 
@@ -156,17 +161,15 @@ export async function downloadSubtitles(
   language: string,
   name: string,
 ): Promise<void> {
-  const token = localStorage.getItem(TOKEN_KEY)
+  const token = currentToken()
   const res = await fetch(
     `${BASE}/projects/${projectId}/subtitles?format=${format}&language=${encodeURIComponent(language)}`,
     { headers: token ? { Authorization: `Bearer ${token}` } : {} },
   )
   if (!res.ok) {
-    const said = await res
-      .json()
-      .then((body: { detail?: string }) => body.detail)
-      .catch(() => undefined)
-    throw new Error(said || 'The subtitles could not be made.')
+    const fallback = 'The subtitles could not be made.'
+    const body: unknown = await res.json().catch(() => null)
+    throw new Error(messageOf(body, fallback) ?? fallback)
   }
   const url = URL.createObjectURL(await res.blob())
   const a = document.createElement('a')
@@ -183,7 +186,7 @@ export async function fetchDubPreview(
   voice: string,
   upload?: string | null,
 ): Promise<string> {
-  const token = localStorage.getItem(TOKEN_KEY)
+  const token = currentToken()
   //: One upload's dub, in its own time — a joined video has its own track.
   const which = upload ? `&upload=${encodeURIComponent(upload)}` : ''
   const res = await fetch(
@@ -200,12 +203,11 @@ export async function fetchDubPreview(
      * to try another voice when the real answer is "your key's speech quota ran out, it
      * refills every minute" sends them round a loop that cannot work.
      */
-    const said = await res
-      .clone()
-      .json()
-      .then((body: { detail?: string }) => body.detail)
-      .catch(() => null)
-    throw new Error(said || `The voice could not be prepared (${res.status}).`)
+    //: Through `messageOf`, so a 402's three numbers come out as a sentence, not as
+    //: "[object Object]".
+    const fallback = `The voice could not be prepared (${res.status}).`
+    const body: unknown = await res.json().catch(() => null)
+    throw new Error(messageOf(body, fallback) ?? fallback)
   }
   return URL.createObjectURL(await res.blob())
 }

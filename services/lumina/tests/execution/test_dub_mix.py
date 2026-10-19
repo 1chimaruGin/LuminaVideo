@@ -106,7 +106,6 @@ async def _loudness(path: Path, start_s: float, length_s: float) -> float:
 
 
 @needs_ffmpeg
-@pytest.mark.anyio
 async def test_a_cut_clip_keeps_its_sound_except_under_the_voice(tmp_path: Path) -> None:
     source, dub = await _source(tmp_path), await _silent_dub(tmp_path)
     out = await ffmpeg.cut(
@@ -124,7 +123,6 @@ async def test_a_cut_clip_keeps_its_sound_except_under_the_voice(tmp_path: Path)
 
 
 @needs_ffmpeg
-@pytest.mark.anyio
 async def test_a_clip_from_mid_upload_mutes_at_the_upload_s_own_times(tmp_path: Path) -> None:
     """The windows are in the upload's time; a clip starting 1.5s in has to shift them."""
     source, dub = await _source(tmp_path), await _silent_dub(tmp_path)
@@ -142,7 +140,6 @@ async def test_a_clip_from_mid_upload_mutes_at_the_upload_s_own_times(tmp_path: 
 
 
 @needs_ffmpeg
-@pytest.mark.anyio
 async def test_an_untouched_video_keeps_its_sound_except_under_the_voice(tmp_path: Path) -> None:
     source, dub = await _source(tmp_path), await _silent_dub(tmp_path)
     out = await ffmpeg.stitch(
@@ -154,7 +151,6 @@ async def test_an_untouched_video_keeps_its_sound_except_under_the_voice(tmp_pat
 
 
 @needs_ffmpeg
-@pytest.mark.anyio
 async def test_the_original_fades_rather_than_cutting_out(tmp_path: Path) -> None:
     """Over the tenth of a second before a line it falls away — not full, not yet silent."""
     source, dub = await _source(tmp_path), await _silent_dub(tmp_path)
@@ -173,7 +169,6 @@ async def test_the_original_fades_rather_than_cutting_out(tmp_path: Path) -> Non
 
 
 @needs_ffmpeg
-@pytest.mark.anyio
 async def test_with_the_fade_off_the_original_switches_at_the_line(tmp_path: Path) -> None:
     """The creator's choice: no ramp — full right up to the line, silent from its first frame."""
     source, dub = await _source(tmp_path), await _silent_dub(tmp_path)
@@ -193,7 +188,6 @@ async def test_with_the_fade_off_the_original_switches_at_the_line(tmp_path: Pat
 
 
 @needs_ffmpeg
-@pytest.mark.anyio
 async def test_the_original_can_be_turned_down_and_up(tmp_path: Path) -> None:
     """Half is about 6 dB quieter, double about 6 dB louder — between lines, where it is heard."""
     source, dub = await _source(tmp_path), await _silent_dub(tmp_path)
@@ -218,7 +212,6 @@ async def test_the_original_can_be_turned_down_and_up(tmp_path: Path) -> None:
 
 
 @needs_ffmpeg
-@pytest.mark.anyio
 async def test_the_voice_speaks_at_the_pace_chosen(tmp_path: Path) -> None:
     """Twice as fast takes half the time — applied to speech already made, so it costs none."""
     import math
@@ -248,7 +241,6 @@ async def test_the_voice_speaks_at_the_pace_chosen(tmp_path: Path) -> None:
 
 
 @needs_ffmpeg
-@pytest.mark.anyio
 async def test_paces_far_from_natural_still_come_out_the_length_asked() -> None:
     """Below half, one `atempo` refuses; far above 4x it returned nothing at all for a short
     line, and the line then played at its old pace. Both are chained now."""
@@ -269,7 +261,6 @@ async def test_paces_far_from_natural_still_come_out_the_length_asked() -> None:
 
 
 @needs_ffmpeg
-@pytest.mark.anyio
 async def test_the_voice_is_as_loud_as_set_and_never_wraps() -> None:
     """Half and double the level, the track the same length — and turned up past full scale it
     saturates, where wrapping round would turn the loudest syllables into noise."""
@@ -331,7 +322,6 @@ async def _silent_video(tmp: Path) -> Path:
 
 
 @needs_ffmpeg
-@pytest.mark.anyio
 async def test_music_plays_under_the_voice_and_dips_while_it_speaks(tmp_path: Path) -> None:
     video, dub = await _silent_video(tmp_path), await _silent_dub(tmp_path)
     bed = ffmpeg.MusicBed(
@@ -352,7 +342,6 @@ async def test_music_plays_under_the_voice_and_dips_while_it_speaks(tmp_path: Pa
 
 
 @needs_ffmpeg
-@pytest.mark.anyio
 async def test_short_music_loops_and_the_video_keeps_its_length(tmp_path: Path) -> None:
     video, dub = await _silent_video(tmp_path), await _silent_dub(tmp_path)
     looped = await ffmpeg.stitch(
@@ -380,7 +369,6 @@ async def test_short_music_loops_and_the_video_keeps_its_length(tmp_path: Path) 
 
 
 @needs_ffmpeg
-@pytest.mark.anyio
 async def test_music_fades_out_at_the_end(tmp_path: Path) -> None:
     video, dub = await ffmpeg_video_seconds(tmp_path, 6), await _silent_dub(tmp_path, 6)
     out = await ffmpeg.stitch(

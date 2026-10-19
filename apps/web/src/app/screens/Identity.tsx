@@ -180,6 +180,7 @@ export function Identity({ s }: { s: Studio }) {
                 const file = e.target.files?.[0]
                 //: Cleared so choosing the same file twice still fires a change event.
                 e.target.value = ''
+                //: Never rejects: a failed upload is said in a toast by `setLogo` itself.
                 if (file) void s.setLogo(file)
               }}
             />

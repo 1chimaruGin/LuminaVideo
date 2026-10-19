@@ -71,7 +71,6 @@ def test_split_beats_on_empty_input_is_empty_not_an_error() -> None:
     assert studio.split_beats("   ") == []
 
 
-@pytest.mark.anyio
 async def test_rewrite_rejects_an_unknown_operation() -> None:
     """The client gets its operation list from the API, so an unknown one is a bug worth
     surfacing rather than silently passing through to a model."""
@@ -79,7 +78,6 @@ async def test_rewrite_rejects_an_unknown_operation() -> None:
         await studio.rewrite("A line.", "make-it-blue")
 
 
-@pytest.mark.anyio
 async def test_offline_rewrite_actually_edits() -> None:
     """Without a key the length operations still do real work. A no-op would make the Script
     Studio screen impossible to judge."""
@@ -89,7 +87,6 @@ async def test_offline_rewrite_actually_edits() -> None:
     assert "basically" not in out and "really" not in out
 
 
-@pytest.mark.anyio
 async def test_offline_hooks_are_grammatical_and_distinctly_patterned() -> None:
     """Each hook must use a different pattern — that labelling is the feature, not decoration.
 

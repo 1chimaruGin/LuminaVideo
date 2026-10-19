@@ -50,12 +50,16 @@ def test_no_key_refuses_in_words_an_operator_can_act_on(monkeypatch) -> None:
     assert isinstance(translator(), NoTranslator)
 
 
-@pytest.mark.anyio
-async def test_the_refusal_names_both_keys() -> None:
-    with pytest.raises(TranslationUnavailableError) as caught:
+async def test_the_refusal_names_both_keys_to_the_operator_not_the_creator() -> None:
+    """The creator reads the refusal and cannot set a server's key; the log names them."""
+    from structlog.testing import capture_logs
+
+    with capture_logs() as logged, pytest.raises(TranslationUnavailableError) as caught:
         await NoTranslator().translate(["hi"], source="en", target="my")
-    assert "GEMINI_API_KEY" in str(caught.value)
-    assert "ANTHROPIC_API_KEY" in str(caught.value)
+    hint = " ".join(str(e.get("hint", "")) for e in logged)
+    assert "GEMINI_API_KEY" in hint and "ANTHROPIC_API_KEY" in hint
+    assert "API_KEY" not in str(caught.value)
+    assert "not available right now" in str(caught.value)
 
 
 class _Fake(_Checked):
@@ -72,7 +76,6 @@ class _Fake(_Checked):
         return self.replies.pop(0)
 
 
-@pytest.mark.anyio
 async def test_a_new_engine_inherits_the_leak_check() -> None:
     """The point of the base class: an engine written tomorrow is checked today."""
     engine = _Fake([["မပြောさなかった"], ["ဘယ်သူ့ကိုမှ မပြောခဲ့ဘူး။"]])
@@ -82,7 +85,6 @@ async def test_a_new_engine_inherits_the_leak_check() -> None:
     assert engine.asked == [False, True]
 
 
-@pytest.mark.anyio
 async def test_a_clean_translation_is_not_re_asked() -> None:
     engine = _Fake([["ဘယ်သူ့ကိုမှ မပြောခဲ့ဘူး။"]])
     await engine.translate(["He never told anyone."], source="en", target="my")
@@ -102,7 +104,6 @@ class _Counting(_Checked):
         return [f"MY:{line}" for line in lines]
 
 
-@pytest.mark.anyio
 async def test_a_long_track_is_split_into_batches() -> None:
     """A thousand-line subtitle track in one request truncates and loses the lot."""
     from lumina.intelligence.translate import BATCH
@@ -116,7 +117,6 @@ async def test_a_long_track_is_split_into_batches() -> None:
     assert all(len(b) <= BATCH for b in engine.batches)
 
 
-@pytest.mark.anyio
 async def test_a_repeated_line_is_translated_once() -> None:
     """Subtitle tracks repeat heavily, and a line translated without context has no reason
     to come back differently the second time."""
@@ -128,7 +128,6 @@ async def test_a_repeated_line_is_translated_once() -> None:
     assert engine.batches == [["[Music]", "Hello.", "Goodbye."]]  # three sent, not five
 
 
-@pytest.mark.anyio
 async def test_order_survives_batching() -> None:
     """Batches complete out of order; the track must not."""
     engine = _Counting()
@@ -138,7 +137,6 @@ async def test_order_survives_batching() -> None:
     ]
 
 
-@pytest.mark.anyio
 async def test_an_empty_track_asks_nothing() -> None:
     engine = _Counting()
     assert await engine.translate([], source="en", target="my") == []

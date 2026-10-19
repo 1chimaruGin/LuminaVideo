@@ -31,6 +31,8 @@ import { SceneDetail } from './screens/Scene'
 import { Clips } from './screens/Clips'
 import { Captions } from './screens/Captions'
 import { Jobs } from './screens/Jobs'
+import { Toasts } from './toasts'
+import { ConnectionBanner, ErrorBoundary, LoadError } from './Trouble'
 import { IconBack, IconCoin, IconGrid, IconHome, IconMenu, IconPlus, IconRefresh } from './icons'
 import './app.css'
 
@@ -76,11 +78,30 @@ export function App() {
     )
   }
 
+  //: A saved session the server could not be asked about. Said as that, with a way to ask
+  //: again — the sign-in form here would claim the session had gone when it may be fine.
+  if (s.unreachable) {
+    return (
+      <div className="shell">
+        <Cosmos />
+        <ConnectionBanner />
+        <View center mid>
+          <LoadError
+            error={s.sessionError}
+            onRetry={s.retrySession}
+            what="Could not reach Lumina. Check your connection and try again."
+          />
+        </View>
+      </div>
+    )
+  }
+
   if (!s.signedIn) {
     return (
       <div className="shell">
         <Cosmos />
         <div />
+        <ConnectionBanner />
         <Auth onDone={s.signIn} />
       </div>
     )
@@ -184,7 +205,8 @@ export function App() {
         </button>
         <button className="pill" onClick={() => s.go('credits')} title="Credits">
           <IconCoin size={16} />
-          <Balance value={s.balance} />
+          {/* A dash, not 0, when the balance has never arrived: 0 says the credits are gone. */}
+          {s.balanceKnown ? <Balance value={s.balance} /> : <span className="balance">—</span>}
         </button>
         <button className="iconbtn" onClick={() => setMenu(true)} aria-label="Menu">
           <IconMenu size={20} />
@@ -203,6 +225,14 @@ export function App() {
         <div />
       )}
 
+      <ConnectionBanner />
+
+      {/* The open project could not be loaded: said over every step of it, so the editor's
+          empty "Untitled" is not mistaken for a project with nothing in it. */}
+      {s.error && inFunnel ? (
+        <LoadError error={s.error} onRetry={s.retryLoad} what="This video could not be loaded." />
+      ) : null}
+
       {/* Said once, at the top of every screen of the project, rather than as an error from
           whichever button is pressed first. */}
       {s.footageGone && s.projectId && inFunnel ? (
@@ -213,9 +243,15 @@ export function App() {
         </p>
       ) : null}
 
+      {/* Around the screen and not the header, so a screen that throws leaves the way
+          out — the mark, the nav, the menu — still on screen. */}
       <TopbarSlot.Provider value={slot}>
-        <Screen s={s} />
+        <ErrorBoundary resetKey={s.screen}>
+          <Screen s={s} />
+        </ErrorBoundary>
       </TopbarSlot.Provider>
+
+      <Toasts onCredits={() => s.go('credits')} />
 
       {menu ? <Menu s={s} onClose={() => setMenu(false)} /> : null}
       {jobs ? <Jobs onClose={() => setJobs(false)} projectId={s.projectId} /> : null}
@@ -354,7 +390,7 @@ function Screen({ s }: { s: Studio }) {
     case 'identity':
       return <Identity s={s} />
     case 'credits':
-      return <Credits balance={s.balance} onBuy={s.buy} />
+      return <Credits balance={s.balanceKnown ? s.balance : null} onBuy={s.buy} />
     case 'voice':
       return <Voice s={s} />
     case 'auth':

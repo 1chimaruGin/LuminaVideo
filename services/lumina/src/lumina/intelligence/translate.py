@@ -113,10 +113,12 @@ class NoTranslator:
         keep: tuple[str, ...] = (),
         names: dict[str, str] | None = None,
     ) -> list[str]:
+        #: Which keys would fix it is for whoever runs the server, in the log; the creator
+        #: is told what they can do, which is wait.
+        log.error("translate.no_engine", hint="set GEMINI_API_KEY (preferred) or ANTHROPIC_API_KEY")
         raise TranslationUnavailableError(
-            f"translating {_name(source)} to {_name(target)} "
-            "needs a translation engine, and none is set up on this server. Ask whoever "
-            "runs it to set GEMINI_API_KEY (preferred) or ANTHROPIC_API_KEY."
+            f"Translating {_name(source)} to {_name(target)} is not available right now. "
+            "Try again later."
         )
 
 
@@ -460,8 +462,7 @@ def _checked_lines(got: list[str], wanted: int, *, source: str, target: str) -> 
     """
     if len(got) != wanted:
         raise TranslationUnavailableError(
-            f"the translator returned {len(got)} lines for {wanted}. "
-            "Try again, or shorten the source."
+            "The translation came back with lines missing. Try again, or shorten the text."
         )
     return [_rows(line, target) for line in got]
 
