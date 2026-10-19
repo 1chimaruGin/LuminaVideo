@@ -20,7 +20,7 @@ from fastapi import APIRouter
 from sqlalchemy import select
 from sse_starlette.sse import EventSourceResponse
 
-from lumina.api.deps import Session
+from lumina.api.deps import CurrentUser, Session, owned_plan
 from lumina.db.models import Scene
 
 router = APIRouter(prefix="/events", tags=["events"])
@@ -31,7 +31,11 @@ POLL_S = 1.0
 
 
 @router.get("/plan/{plan_id}")
-async def plan_events(plan_id: uuid.UUID, session: Session) -> EventSourceResponse:
+async def plan_events(
+    plan_id: uuid.UUID, session: Session, user: CurrentUser
+) -> EventSourceResponse:
+    await owned_plan(session, plan_id, user)
+
     async def stream() -> AsyncIterator[dict[str, str]]:
         seen: dict[str, str] = {}
         while True:

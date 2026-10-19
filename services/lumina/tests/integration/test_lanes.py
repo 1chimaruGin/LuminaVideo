@@ -1779,7 +1779,7 @@ async def test_translating_without_an_engine_says_so_instead_of_returning_the_so
         },
     )
     assert r.status_code == 422
-    assert "translation engine" in r.json()["detail"]
+    assert "not available right now" in r.json()["detail"]
 
 
 @pytest.mark.anyio

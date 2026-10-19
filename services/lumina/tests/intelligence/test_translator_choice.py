@@ -51,11 +51,16 @@ def test_no_key_refuses_in_words_an_operator_can_act_on(monkeypatch) -> None:
 
 
 @pytest.mark.anyio
-async def test_the_refusal_names_both_keys() -> None:
-    with pytest.raises(TranslationUnavailableError) as caught:
+async def test_the_refusal_names_both_keys_to_the_operator_not_the_creator() -> None:
+    """The creator reads the refusal and cannot set a server's key; the log names them."""
+    from structlog.testing import capture_logs
+
+    with capture_logs() as logged, pytest.raises(TranslationUnavailableError) as caught:
         await NoTranslator().translate(["hi"], source="en", target="my")
-    assert "GEMINI_API_KEY" in str(caught.value)
-    assert "ANTHROPIC_API_KEY" in str(caught.value)
+    hint = " ".join(str(e.get("hint", "")) for e in logged)
+    assert "GEMINI_API_KEY" in hint and "ANTHROPIC_API_KEY" in hint
+    assert "API_KEY" not in str(caught.value)
+    assert "not available right now" in str(caught.value)
 
 
 class _Fake(_Checked):

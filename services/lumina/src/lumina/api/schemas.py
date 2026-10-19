@@ -824,6 +824,8 @@ class RenderOut(BaseModel):
     stale: bool = False
     #: How far along it is, 0 to 100; None while it waits for a worker.
     progress: int | None = None
+    #: Why it did not finish, when it failed — a sentence to show as it is.
+    error: str | None = None
 
 
 class ChannelOut(BaseModel):

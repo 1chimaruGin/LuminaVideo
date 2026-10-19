@@ -518,3 +518,69 @@ async def test_a_render_made_before_an_edit_is_marked_out_of_date(client, engine
     # So are the captions' own colour and weight.
     await client.patch("/channel", json={"identity": {"caption_color": "#ff3366"}})
     assert all(stale((await client.get(f"/renders/project/{project_id}")).json()).values())
+
+
+async def test_someone_elses_project_is_answered_as_if_it_did_not_exist(client, engine):
+    """Every route that takes a project, plan, scene, render or job id checks whose it is.
+
+    Several did not: the scene routes, the plan, its quote, its exports, its event stream and
+    every job took any id from anyone — and `GET /jobs` listed every account's jobs. 404, not
+    403, so an id that leaked does not even confirm the thing exists.
+    """
+    plan = (await client.post("/projects", json={"brief": "One. Two. Three."})).json()
+    project_id = (await client.get("/projects")).json()[0]["id"]
+    scene_id, plan_id = plan["scenes"][0]["id"], plan["id"]
+    queued = await client.post(f"/projects/{project_id}/draft")
+    assert queued.status_code == 202
+    mine = (await client.get("/jobs", params={"project_id": project_id})).json()
+    assert mine, "the owner sees their own jobs"
+    job_id = mine[0]["id"]
+
+    maker = async_sessionmaker(engine, expire_on_commit=False)
+    async with maker() as s:
+        other = User(email=f"{uuid.uuid4()}@example.com")
+        s.add(other)
+        await s.flush()
+        s.add(Channel(user_id=other.id, name="Other", language="en", identity={}))
+        await Ledger(s).grant(other.id, Cents(500))
+        await s.commit()
+        stranger = str(other.id)
+
+    tries = [
+        ("GET", f"/projects/{project_id}/plan"),
+        ("POST", f"/projects/{project_id}/draft"),
+        ("GET", f"/credits/quote/{project_id}"),
+        ("GET", f"/renders/project/{project_id}"),
+        ("POST", f"/renders/project/{project_id}"),
+        ("GET", f"/events/plan/{plan_id}"),
+        ("GET", f"/scenes/{scene_id}"),
+        ("PATCH", f"/scenes/{scene_id}"),
+        ("DELETE", f"/scenes/{scene_id}"),
+        ("POST", f"/scenes/{scene_id}/name-source"),
+        ("POST", f"/scenes/{scene_id}/revert"),
+        ("POST", f"/scenes/{scene_id}/move"),
+        ("POST", f"/scenes/{scene_id}/regenerate"),
+        ("POST", f"/scenes/plan/{plan_id}"),
+        ("POST", f"/scenes/plan/{plan_id}/shift"),
+        ("POST", f"/scenes/plan/{plan_id}/shift/reset"),
+        ("GET", f"/jobs/{job_id}"),
+        ("POST", f"/jobs/{job_id}/retry"),
+        ("GET", f"/jobs?project_id={project_id}"),
+    ]
+    bodies = {
+        "PATCH": {"prompt": "taken over"},
+        "POST": {"spelled": "x", "line": "x", "index": 0, "prompt": "x", "aspects": ["9:16"]},
+    }
+    for method, path in tries:
+        r = await client.request(
+            method,
+            path,
+            headers={"X-Lumina-User": stranger},
+            json=bodies.get(method),
+        )
+        assert r.status_code == 404, (method, path, r.status_code, r.text[:200])
+
+    everything = (await client.get("/jobs", headers={"X-Lumina-User": stranger})).json()
+    assert everything == [], "an unscoped job list is the asker's own jobs, not everyone's"
+    still = (await client.get(f"/scenes/{scene_id}")).json()
+    assert still["prompt"] != "taken over"

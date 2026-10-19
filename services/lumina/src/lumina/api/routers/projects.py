@@ -23,7 +23,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from lumina.api.deps import CurrentChannel, CurrentUser, Session
+from lumina.api.deps import CurrentChannel, CurrentUser, Session, owned_project
 from lumina.api.routers.assets import attachment
 from lumina.api.schemas import (
     BlursIn,
@@ -701,10 +701,10 @@ async def _place_windows(session: Session, plan_id: uuid.UUID, source: Source) -
         # caption after the merge drawn at the wrong moment. Truncating silently is the one
         # behaviour that cannot be allowed here.
         if len(planned) != len(source.windows):
+            log.error("plan.lines_mismatch", planned=len(planned), lines=len(source.windows))
             raise HTTPException(
-                status.HTTP_500_INTERNAL_SERVER_ERROR,
-                f"planned {len(planned)} scenes for {len(source.windows)} transcript lines; "
-                "refusing to guess which line belongs to which moment",
+                status.HTTP_502_BAD_GATEWAY,
+                "The lines came back out of step with the video. Try again.",
             )
         for scene, (at, length) in zip(planned, source.windows, strict=True):
             scene.source_start_ms = at
@@ -907,8 +907,7 @@ async def _from_source(
             detail = (
                 "Reading speech from a video needs a speech-to-text engine, and none is set "
                 "up on this server. Attach the video's subtitle file (.srt or .vtt) or its "
-                "script instead, and I will use that — or ask whoever runs the server to set "
-                "ASR_ENGINE."
+                "script instead, and I will use that."
             )
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail)
 
@@ -1055,9 +1054,9 @@ async def choose_picture(
 
 
 @router.get("/{project_id}/plan", response_model=PlanOut)
-async def get_plan(project_id: uuid.UUID, session: Session) -> PlanOut:
-    project = await session.get(Project, project_id)
-    if project is None or project.current_plan_id is None:
+async def get_plan(project_id: uuid.UUID, session: Session, user: CurrentUser) -> PlanOut:
+    project = await owned_project(session, project_id, user)
+    if project.current_plan_id is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "no plan yet")
     return await _plan(session, project.current_plan_id)
 
@@ -1078,8 +1077,8 @@ async def draft(project_id: uuid.UUID, session: Session, user: CurrentUser) -> d
     co-commit is the entire reason the queue lives in Postgres: a reserve without its job is
     money held against work that will never run.
     """
-    project = await session.get(Project, project_id)
-    if project is None or project.current_plan_id is None:
+    project = await owned_project(session, project_id, user)
+    if project.current_plan_id is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "no plan yet")
 
     scenes = list(
