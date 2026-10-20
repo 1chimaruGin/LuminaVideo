@@ -270,9 +270,12 @@ h1.big b {
 /* ------------------------------------------------------------------ surfaces
    Frosted glass with a rim of light that catches at the top-left. */
 .card,
-.tile,
-.sheet {
+.tile {
   position: relative;
+  isolation: isolate;
+}
+/* A sheet keeps app.css's fixed position; it only takes the glass. */
+.sheet {
   isolation: isolate;
 }
 .card::before,

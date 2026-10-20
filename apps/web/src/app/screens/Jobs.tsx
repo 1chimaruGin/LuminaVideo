@@ -1,5 +1,5 @@
 /**
- * Work in progress.
+ * Work in progress — the Activity sheet.
  *
  * Jobs run for minutes and outlive the tab, so there has to be somewhere to see what is still
  * running and what finished while you were away. Without this the app has no answer to "I
@@ -7,14 +7,15 @@
  *
  * There is no percentage here, and that is deliberate. A stage either has not started, is
  * running, or is done; inventing a progress bar out of elapsed time would be a number the
- * system does not actually know, and a bar that stalls at 80% is worse than no bar.
+ * system does not actually know, and a bar that stalls at 80% is worse than no bar. The bar
+ * that is shown moves without a figure, which says "working" and nothing more.
  */
 import { useEffect } from 'react'
 
 import type { JobOut } from '@lumina/client'
 
 import { useJobs, useRetryJob } from '../../api/queries'
-import { IconCheck, IconClose, IconRefresh } from '../icons'
+import { IconBack, IconCheck, IconClose, IconRefresh } from '../icons'
 import { LoadError } from '../Trouble'
 
 /** What each stage is called in the interface. The API's names are for the API. */
@@ -29,7 +30,16 @@ const STAGE_LABEL: Record<string, string> = {
   compose: 'Putting it together',
 }
 
-export function Jobs({ onClose, projectId }: { onClose: () => void; projectId: string | null }) {
+export function Jobs({
+  onClose,
+  onBack,
+  projectId,
+}: {
+  onClose: () => void
+  /** Present when the sheet was opened from the menu: a way back to it. */
+  onBack?: () => void
+  projectId: string | null
+}) {
   const jobs = useJobs(projectId)
   const retry = useRetryJob(projectId)
 
@@ -40,17 +50,28 @@ export function Jobs({ onClose, projectId }: { onClose: () => void; projectId: s
   }, [onClose])
 
   const rows = jobs.data ?? []
-  const running = rows.filter((j) => j.status === 'running' || j.status === 'queued')
+  const working = rows.filter((j) => j.status === 'running' || j.status === 'queued')
+  const needs = rows.filter((j) => j.status === 'failed')
+  //: Finished, and stopped: both are over and neither needs anything from you.
+  const done = rows.filter((j) => j.status === 'succeeded' || j.status === 'cancelled')
   //: Never answered: "nothing is running" would be a guess, and often a wrong one.
   const failed = jobs.isError && !jobs.data
 
   return (
     <>
       <div className="scrim" onClick={onClose} />
-      <aside className="sheet" role="dialog" aria-label="Work in progress">
+      <aside className="sheet act-sheet" role="dialog" aria-label="Activity">
         <div className="grab" />
-        <div className="spread" style={{ marginBottom: 18 }}>
-          <b style={{ font: '600 19px/1 var(--display)' }}>Work in progress</b>
+        <div className="act-top">
+          {onBack ? (
+            <button className="iconbtn" onClick={onBack} aria-label="Back to the menu">
+              <IconBack size={18} />
+            </button>
+          ) : null}
+          <span className="act-title">
+            <b>Activity</b>
+            <span>Everything carries on with the tab closed</span>
+          </span>
           <button className="iconbtn" onClick={onClose} aria-label="Close">
             <IconClose size={18} />
           </button>
@@ -62,69 +83,119 @@ export function Jobs({ onClose, projectId }: { onClose: () => void; projectId: s
             onRetry={() => jobs.refetch()}
             what="The work in progress could not be loaded."
           />
-        ) : (
-          <p className="muted" style={{ margin: '0 0 18px', font: '400 14px/1.55 var(--ui)' }}>
-            {running.length
-              ? 'You can close this tab. We will let you know when each one lands.'
-              : jobs.isSuccess
-                ? 'Nothing is running right now.'
-                : null}
-          </p>
-        )}
+        ) : null}
 
-        <div>
-          {rows.map((job) => (
-            <Row
-              key={job.id}
-              job={job}
-              onRetry={() => retry.mutate(job.id)}
-              //: One press is one retry: a second while the first is on its way queues the
-              //: same work twice.
-              retrying={retry.isPending && retry.variables === job.id}
-            />
-          ))}
-          {jobs.isLoading ? <p className="muted">Looking…</p> : null}
-        </div>
+        {jobs.isLoading ? (
+          <div className="act-group" aria-busy="true">
+            <span className="act-label">Looking…</span>
+            <div className="act-job act-ghost" />
+            <div className="act-job act-ghost" />
+          </div>
+        ) : null}
+
+        {jobs.isSuccess && !rows.length ? (
+          <div className="act-empty">
+            <span className="act-empty-icon">
+              <IconCheck size={18} />
+            </span>
+            <b>Nothing is running right now.</b>
+            <span>Work you start shows up here, and keeps going if you close the tab.</span>
+          </div>
+        ) : null}
+
+        {working.length ? (
+          <div className="act-group">
+            <span className="act-label">Working now</span>
+            {working.map((job) => (
+              <Working key={job.id} job={job} />
+            ))}
+          </div>
+        ) : null}
+
+        {needs.length ? (
+          <div className="act-group">
+            <span className="act-label">Needs you</span>
+            {needs.map((job) => (
+              <Failed
+                key={job.id}
+                job={job}
+                onRetry={() => retry.mutate(job.id)}
+                //: One press is one retry: a second while the first is on its way queues the
+                //: same work twice.
+                retrying={retry.isPending && retry.variables === job.id}
+              />
+            ))}
+          </div>
+        ) : null}
+
+        {done.length ? (
+          <div className="act-group">
+            {/* "Done", not "Done today": the jobs carry no finish time to say which day. */}
+            <span className="act-label">Done</span>
+            {done.map((job) => (
+              <div className="act-job act-done" key={job.id}>
+                <span className={`act-dot${job.status === 'cancelled' ? ' off' : ''}`} />
+                <span className="act-name">{STAGE_LABEL[job.stage] ?? job.stage}</span>
+                <span className="act-state">
+                  {job.status === 'cancelled' ? 'Stopped' : 'Ready'}
+                </span>
+              </div>
+            ))}
+          </div>
+        ) : null}
       </aside>
     </>
   )
 }
 
-function Row({ job, onRetry, retrying }: { job: JobOut; onRetry: () => void; retrying: boolean }) {
-  const label = STAGE_LABEL[job.stage] ?? job.stage
-  const done = job.status === 'succeeded'
-  const failed = job.status === 'failed'
-
+function Working({ job }: { job: JobOut }) {
+  const queued = job.status === 'queued'
   return (
-    <div className="job">
-      <span className="grow">
-        <b>{label}</b>
-        <span>{failed ? (job.error ?? 'Failed') : done ? 'Ready' : 'Working'}</span>
-        {/* Indeterminate while it runs: the system knows the stage has started and not that
-            it is 62% through it. */}
-        {job.status === 'running' || job.status === 'queued' ? (
-          <span className="meter" style={{ display: 'block', marginTop: 8 }}>
-            <i style={{ width: job.status === 'running' ? '55%' : '12%' }} />
+    <div className="act-job">
+      <div className="act-row">
+        <span className="act-text">
+          <span className="act-name">{STAGE_LABEL[job.stage] ?? job.stage}</span>
+          <span className="act-state">
+            {queued ? 'Waiting for a free worker' : 'Working'}
+            {job.attempts > 1 ? ` · try ${job.attempts}` : ''}
           </span>
-        ) : null}
-      </span>
-      {done ? (
-        <span className="tag good">
-          <IconCheck size={13} />
-          Done
         </span>
-      ) : null}
-      {failed ? (
+      </div>
+      {/* Indeterminate while it runs: the system knows the stage has started and not that
+          it is 62% through it. */}
+      <span className={`act-bar${queued ? ' queued' : ''}`} aria-hidden="true">
+        <i />
+      </span>
+    </div>
+  )
+}
+
+function Failed({
+  job,
+  onRetry,
+  retrying,
+}: {
+  job: JobOut
+  onRetry: () => void
+  retrying: boolean
+}) {
+  return (
+    <div className="act-job act-failed">
+      <div className="act-row">
+        <span className="act-text">
+          <span className="act-name">{STAGE_LABEL[job.stage] ?? job.stage}</span>
+          <span className="act-state">{job.error ?? 'This step did not finish.'}</span>
+        </span>
         <button
           className="btn sm"
           onClick={onRetry}
           disabled={retrying}
           title="Try this one again"
-          aria-label="Try this one again"
         >
-          <IconRefresh size={15} />
+          <IconRefresh size={14} />
+          {retrying ? 'Trying…' : 'Try again'}
         </button>
-      ) : null}
+      </div>
     </div>
   )
 }
