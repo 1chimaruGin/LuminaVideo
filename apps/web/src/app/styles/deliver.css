@@ -1,0 +1,1131 @@
+/* deliver screens — the redesign. Loaded after app.css (see Shell.tsx), so these rules win. */
+
+/*
+ * Export, as the redesign drew it.
+ *
+ *   ┌──────────── the video ────────────┬─ where it stands ─┐
+ *   │                                   │ shapes, as cards  │
+ *   │          the finished file        │ caption to post   │
+ *   │   download · make it again        │ make another →    │
+ *   └───────────────────────────────────┴───────────────────┘
+ *
+ * The player owns the window's height; the column beside it scrolls by itself. On a phone the
+ * two stack and the page scrolls as one.
+ */
+.xp {
+  --xp-side: clamp(380px, 32vw, 460px);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--xp-side);
+  height: 100%;
+  min-height: 0;
+}
+
+/* ------------------------------------------------------------------ the video */
+.xp-stage {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 22px;
+  min-width: 0;
+  min-height: 0;
+  padding: 36px var(--pad) 30px;
+}
+
+/* Measured on both axes, so the frame is as large as its shape allows and never larger than
+   the redesign's calm size: a vertical video at full height crowded the buttons under it. */
+.xp-fit {
+  container-type: size;
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 0;
+}
+
+.xp-frame {
+  position: relative;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  aspect-ratio: var(--ratio, 16 / 9);
+  width: min(100cqw, calc(min(100cqh, 640px) * var(--ratio, 16 / 9)));
+  border-radius: 20px;
+  background: #05060b;
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.07);
+}
+
+.xp-frame > video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+/* The creator's own first frame, cropped as the export will be, under every state that has no
+   file yet. Dimmed: it is the input, not the output. */
+.xp-frame > .xp-ghost {
+  position: absolute;
+  inset: 0;
+  object-fit: cover;
+  opacity: 0.3;
+  filter: saturate(0.7);
+  pointer-events: none;
+}
+
+/* Whatever stands in for the video: frosted over the ghost frame, the words centred. */
+.xp-over {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 10px;
+  padding: 28px;
+  text-align: center;
+  background: rgba(7, 8, 13, 0.55);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+.xp-over[data-tone='failed'] {
+  background: rgba(7, 8, 13, 0.72);
+}
+.xp-over b {
+  font: 590 15px/1.35 var(--ui);
+  letter-spacing: -0.006em;
+  color: var(--ink);
+  text-wrap: balance;
+}
+.xp-over small {
+  max-width: 34ch;
+  font: 420 13px/1.5 var(--ui);
+  color: var(--ink-3);
+  text-wrap: pretty;
+}
+.xp-over > .btn {
+  margin-top: 4px;
+}
+
+/* How far a render is: the number large, a warm bar under it, the step it is on. */
+.xp-pct {
+  font: 500 40px/1 var(--mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+.xp-bar {
+  width: min(180px, 70%);
+  height: 4px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+}
+.xp-bar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #c98f3a, #f2b65a);
+  transition: width 0.6s var(--ease);
+}
+/* No number yet — waiting for a worker: a slow shimmer says it is alive. */
+.xp-bar[data-waiting='true'] i {
+  width: 35% !important;
+  animation: xp-wait 1.6s var(--ease) infinite;
+}
+@keyframes xp-wait {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(300%);
+  }
+}
+.xp-spin {
+  color: var(--ink-2);
+  animation: xp-spin 1.4s linear infinite;
+}
+@keyframes xp-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.xp-bang {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: rgba(242, 139, 139, 0.14);
+  color: #f28b8b;
+  font: 600 20px/1 var(--ui);
+}
+
+/* Over an old file, top left, so nobody mistakes it for the one they edited. */
+.xp-stale {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid var(--accent-line);
+  border-radius: 999px;
+  background: rgba(7, 8, 13, 0.72);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: var(--accent);
+  font: 520 12.5px/1 var(--ui);
+  pointer-events: none;
+}
+.xp-stale i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+/* Under the video: the buttons centred, a quiet line under them. */
+.xp-under {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.xp-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 12px 14px;
+}
+.xp-under .btn.primary {
+  height: 52px;
+  padding: 0 26px;
+  font-size: 15.5px;
+}
+.xp-under a.btn {
+  text-decoration: none;
+}
+.xp-spec {
+  font: 420 13px/1.4 var(--ui);
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+.xp-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: center;
+  gap: 4px 14px;
+  margin: 0;
+  font: 420 13px/1.5 var(--ui);
+  color: var(--ink-3);
+  text-align: center;
+}
+
+/* A refusal — no credits, nothing to show — said under the buttons, with the way forward. */
+.xp-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px 14px;
+  max-width: 560px;
+  margin: 0;
+  padding: 10px 12px 10px 16px;
+  border: 1px solid rgba(242, 139, 139, 0.3);
+  border-radius: 14px;
+  background: rgba(242, 139, 139, 0.08);
+  color: #ffc2b8;
+  font: 420 13.5px/1.45 var(--ui);
+  text-align: center;
+}
+
+/* ------------------------------------------------------------------ the column */
+.xp-side {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 30px 28px 32px;
+  border-inline-start: 1px solid var(--line);
+  /* Nearly opaque, as the editor's columns are: text over the starfield is hard to read. */
+  background: rgba(10, 11, 18, 0.78);
+  backdrop-filter: blur(20px) saturate(150%);
+  -webkit-backdrop-filter: blur(20px) saturate(150%);
+}
+.xp-side::-webkit-scrollbar {
+  width: 8px;
+}
+.xp-side::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+}
+
+.xp-head {
+  display: grid;
+  gap: 6px;
+}
+.xp-head h1 {
+  margin: 0;
+  font: 600 23px/1.25 var(--display);
+  letter-spacing: -0.02em;
+  color: var(--ink);
+  text-wrap: balance;
+}
+.xp-head p {
+  margin: 0;
+  font: 420 13.5px/1.55 var(--ui);
+  color: var(--ink-3);
+  text-wrap: pretty;
+}
+
+/* The shapes: one glass card each. */
+.xp-shapes {
+  display: grid;
+  gap: 10px;
+}
+.xp-shapes > [role='tablist'] {
+  display: grid;
+  gap: 10px;
+}
+.xp-shape {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 66px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 16px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.02));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  transition: border-color 0.2s var(--ease), background 0.2s var(--ease);
+}
+.xp-shape:hover {
+  border-color: rgba(255, 255, 255, 0.2);
+}
+/* The one in the player is the selection, so it is the one in gold. */
+.xp-shape[data-current='true'] {
+  border-color: var(--accent-line);
+  background: linear-gradient(180deg, rgba(242, 182, 90, 0.09), rgba(242, 182, 90, 0.025));
+}
+
+/* The whole card previews; only the tick, on the right, signs up to make it. */
+.xp-shape-hit {
+  flex: 1;
+  min-width: 0;
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 10px 12px 16px;
+  border: 0;
+  border-radius: inherit;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.xp-shape-hit:focus-visible {
+  outline: none;
+  box-shadow: inset var(--ring);
+}
+
+.xp-glyph {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+}
+.xp-glyph i {
+  display: block;
+  max-width: 40px;
+  max-height: 40px;
+  border: 1.5px solid var(--ink-4);
+  border-radius: 4px;
+}
+.xp-shape[data-current='true'] .xp-glyph i,
+.xp-shape[data-state='ready'] .xp-glyph i {
+  border-color: var(--ink-2);
+}
+
+.xp-shape-name {
+  display: grid;
+  gap: 3px;
+  flex: 1;
+  min-width: 0;
+}
+.xp-shape-name b {
+  font: 590 14px/1.3 var(--ui);
+  letter-spacing: -0.006em;
+  color: var(--ink);
+}
+.xp-shape-name small {
+  font: 460 12.5px/1.3 var(--ui);
+  color: var(--ink-4);
+}
+
+/* Where the shape stands, as a small pill: green when it is done, red when it stopped, gold
+   when it is older than the edits (the same gold as the warning over the player). */
+.xp-state {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--ink-2);
+  font: 520 12px/1 var(--ui);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.xp-state[data-state='ready'] {
+  border-color: rgba(95, 211, 160, 0.35);
+  background: rgba(95, 211, 160, 0.1);
+  color: var(--good);
+}
+.xp-state[data-state='stale'] {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.xp-state[data-state='failed'] {
+  border-color: rgba(242, 139, 139, 0.35);
+  background: rgba(242, 139, 139, 0.1);
+  color: #f28b8b;
+}
+.xp-state[data-state='working'] i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: xp-pulse 1.4s ease-in-out infinite;
+}
+@keyframes xp-pulse {
+  50% {
+    opacity: 0.3;
+  }
+}
+
+/* A rendering shape's progress, as a hairline along the card's foot. */
+.xp-shape-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: rgba(255, 255, 255, 0.06);
+  pointer-events: none;
+}
+.xp-shape-bar i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #c98f3a, #f2b65a);
+  transition: width 0.6s var(--ease);
+}
+
+/* "Make · 2": a tick, drawn as a small glass pill so it reads as a choice, not a button that
+   charges at once. Ticked, it takes the gold of a selection. */
+.xp-make {
+  flex: none;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 34px;
+  margin-inline-end: 14px;
+  padding: 0 13px 0 9px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.025));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  color: var(--ink);
+  font: 540 13px/1 var(--ui);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 0.12s var(--ease), background 0.12s var(--ease), color 0.12s var(--ease);
+}
+.xp-make:hover {
+  border-color: rgba(255, 255, 255, 0.22);
+}
+.xp-make input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.xp-make:has(input:focus-visible) {
+  box-shadow: var(--ring);
+}
+.xp-tick {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border: 1.5px solid rgba(255, 255, 255, 0.3);
+  border-radius: 5px;
+  color: #07080d;
+}
+.xp-make:has(input:checked) {
+  border-color: var(--accent-line);
+  background: linear-gradient(180deg, rgba(242, 182, 90, 0.2), rgba(242, 182, 90, 0.08));
+  color: #ffd48e;
+}
+.xp-make:has(input:checked) .xp-tick {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+.xp-num {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.xp-more,
+.xp-another {
+  justify-self: start;
+  align-self: flex-start;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--ink-3);
+  font: 520 13.5px/1.3 var(--ui);
+  cursor: pointer;
+  transition: color 0.12s var(--ease);
+}
+.xp-more:hover,
+.xp-another:hover {
+  color: var(--ink);
+}
+.xp-another {
+  margin-top: auto;
+  color: var(--ink-2);
+}
+
+/* ------------------------------------------------------------------ caption to post */
+.xp-post {
+  display: grid;
+  gap: 14px;
+  padding: 20px;
+  border-radius: 18px;
+}
+.xp-post-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 12px;
+}
+.xp-post-head h2 {
+  margin: 0;
+  font: 590 15px/1.35 var(--ui);
+  letter-spacing: -0.006em;
+  color: var(--ink);
+}
+
+/* The three places as one segmented control: one question, three answers. */
+.xp-seg {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.04);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+.xp-seg button {
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--ink-3);
+  font: 520 12.5px/1 var(--ui);
+  cursor: pointer;
+  transition: color 0.12s var(--ease), background 0.12s var(--ease);
+}
+.xp-seg button:hover {
+  color: var(--ink);
+}
+.xp-seg button[aria-pressed='true'] {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.07));
+  color: var(--ink);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 3px 10px rgba(0, 0, 0, 0.45);
+}
+
+.xp-post-text {
+  margin: 0;
+  font: 420 14px/1.75 var(--ui);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+.xp-post-wait {
+  color: var(--ink-3);
+}
+.xp-hashtags {
+  color: var(--accent);
+}
+
+.xp-post-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.xp-len {
+  font: 460 12.5px/1.4 var(--ui);
+  color: var(--ink-4);
+}
+.xp-len[data-tone='good'] {
+  color: var(--good);
+}
+.xp-len .xp-num {
+  color: var(--ink-3);
+}
+.xp-post-buttons {
+  display: flex;
+  gap: 8px;
+  margin-inline-start: auto;
+}
+
+/* ------------------------------------------------------------------ narrower */
+@media (max-width: 940px) {
+  /* Stacked, the player first with a height of its own, and the page scrolls as one. */
+  .xp {
+    grid-template-columns: minmax(0, 1fr);
+    /* max-content, not auto: the two have `min-height: 0` for the wide layout, and auto rows
+       then shrank to fit the window instead of letting the page scroll. The column runs
+       to the foot of the window when there is room to spare. */
+    grid-template-rows: max-content minmax(max-content, 1fr);
+    align-content: start;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  /* Rows of their own height: with no height to share, a fraction row gave the player less
+     than it asked for and the buttons under it rode up over the video. */
+  .xp-stage {
+    grid-template-rows: max-content max-content;
+    padding: 20px var(--pad) 22px;
+  }
+  /* As tall as the frame needs at the column's width, up to a share of the screen: a wide
+     video gets a short box, not a tall one with the video floating in it. */
+  .xp-fit {
+    height: min(56vh, 520px, calc((100vw - 2 * var(--pad)) / var(--ratio, 1.7778)));
+  }
+  .xp-side {
+    overflow: visible;
+    padding: 24px var(--pad) 40px;
+    border-inline-start: 0;
+    border-top: 1px solid var(--line);
+  }
+}
+
+@media (max-width: 560px) {
+  .xp-fit {
+    height: min(52vh, 440px, calc((100vw - 2 * var(--pad)) / var(--ratio, 1.7778)));
+  }
+  .xp-frame {
+    border-radius: 16px;
+  }
+  .xp-buttons {
+    width: 100%;
+  }
+  /* The main button takes the whole line and its label may wrap, rather than run off. */
+  .xp-buttons > .btn,
+  .xp-buttons > .dl-save,
+  .xp-under > .btn {
+    flex: 1 1 100%;
+    white-space: normal;
+    text-align: center;
+    justify-content: center;
+  }
+  /* The longest label, "Make the original-shape video · 2 credits", fits one line once the
+     sparkle goes: a label broken over two lines reads as two buttons. */
+  .xp-under .btn.primary {
+    padding: 0 18px;
+    font-size: 15px;
+  }
+  .xp-under button.btn.primary > svg:first-child {
+    display: none;
+  }
+  /* The download's own wrapper is a column, so the link inside fills it across, not down. */
+  .xp-buttons > .dl-save > .btn {
+    width: 100%;
+    justify-content: center;
+  }
+  .xp-head h1 {
+    font-size: 21px;
+  }
+  .xp-side {
+    gap: 22px;
+  }
+  .xp-make {
+    margin-inline-end: 10px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .xp-bar i,
+  .xp-shape-bar i {
+    transition: none;
+  }
+  .xp-bar[data-waiting='true'] i,
+  .xp-spin,
+  .xp-state[data-state='working'] i {
+    animation: none;
+  }
+}
+
+/*
+ * Moments — the Clip lane's first step, as the redesign drew it: the player on the left, the
+ * moments as a list beside it, ticked ones in gold, and the way on to the editor at the foot
+ * of the list where the choosing happens.
+ */
+.mm {
+  --mm-side: clamp(380px, 36vw, 520px);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--mm-side);
+  height: 100%;
+  min-height: 0;
+}
+
+/* ------------------------------------------------------------------ the player */
+.mm-stage {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  min-width: 0;
+  min-height: 0;
+  padding: 36px var(--pad) 30px;
+}
+.mm-fit {
+  container-type: size;
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 0;
+}
+.mm-player {
+  position: relative;
+  overflow: hidden;
+  aspect-ratio: var(--ratio, 16 / 9);
+  width: min(100cqw, calc(min(100cqh, 620px) * var(--ratio, 16 / 9)));
+  border-radius: 16px;
+  background: #05060b;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.07);
+}
+.mm-player[data-empty='true'] {
+  display: grid;
+  place-items: center;
+  color: var(--ink-3);
+  font: 420 14px/1.4 var(--ui);
+}
+.mm-player video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  cursor: pointer;
+}
+
+/* Which moment is playing and how far, top left, over the picture. */
+.mm-where {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 999px;
+  background: rgba(7, 8, 13, 0.65);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: var(--ink);
+  font: 500 12.5px/1 var(--ui);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+/* The one round button in the middle: play the clip; while playing, it waits for a hover. */
+.mm-play {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  place-items: center;
+  width: 60px;
+  height: 60px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.92);
+  color: #07080d;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  transform: translate(-50%, -50%);
+  cursor: pointer;
+  transition: opacity 0.2s var(--ease), transform 0.32s var(--spring);
+}
+.mm-play svg {
+  fill: currentColor;
+}
+.mm-play:hover {
+  transform: translate(-50%, -50%) scale(1.05);
+}
+.mm-player[data-playing='true'] .mm-play {
+  opacity: 0;
+}
+.mm-player[data-playing='true']:hover .mm-play,
+.mm-play:focus-visible {
+  opacity: 1;
+}
+
+.mm-progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 4px;
+  background: rgba(255, 255, 255, 0.12);
+  pointer-events: none;
+}
+.mm-progress i {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transform-origin: left;
+}
+
+.mm-under {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px 14px;
+}
+.mm-note {
+  font: 420 13px/1.5 var(--ui);
+  color: var(--ink-3);
+}
+
+/* ------------------------------------------------------------------ the list */
+.mm-side {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border-inline-start: 1px solid var(--line);
+  background: rgba(10, 11, 18, 0.78);
+  backdrop-filter: blur(20px) saturate(150%);
+  -webkit-backdrop-filter: blur(20px) saturate(150%);
+}
+.mm-head {
+  display: grid;
+  gap: 5px;
+  padding: 26px 24px 14px;
+}
+.mm-head h1 {
+  margin: 0;
+  font: 600 21px/1.28 var(--display);
+  letter-spacing: -0.018em;
+  color: var(--ink);
+  text-wrap: balance;
+}
+.mm-head p {
+  margin: 0;
+  font: 420 13.5px/1.55 var(--ui);
+  color: var(--ink-3);
+  text-wrap: pretty;
+}
+
+.mm-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  margin: 0;
+  padding: 4px 24px 20px;
+  list-style: none;
+}
+.mm-list::-webkit-scrollbar {
+  width: 8px;
+}
+.mm-list::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+}
+
+/* One moment: the tick, what it is, the score. The whole card plays it; only the tick uses
+   it. The hit button lies under everything, the tick above it. */
+.mm-row {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 14px 16px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 14px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0.015));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  transition: border-color 0.2s var(--ease), background 0.2s var(--ease);
+}
+.mm-row:hover {
+  border-color: rgba(255, 255, 255, 0.18);
+}
+.mm-row.on {
+  border-color: rgba(242, 182, 90, 0.55);
+  background: linear-gradient(180deg, rgba(242, 182, 90, 0.08), rgba(242, 182, 90, 0.02));
+}
+/* Playing now: a soft light from the left edge, so the list shows what the player shows. */
+.mm-row.live {
+  box-shadow: inset 3px 0 0 var(--ink), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+.mm-hit {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  padding: 0;
+  border: 0;
+  border-radius: inherit;
+  background: none;
+  cursor: pointer;
+}
+.mm-hit:focus-visible {
+  outline: none;
+  box-shadow: var(--ring);
+}
+.mm-body,
+.mm-score {
+  position: relative;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.mm-tick {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  margin-top: 1px;
+  padding: 0;
+  border: 1.5px solid rgba(255, 255, 255, 0.28);
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.03);
+  color: #07080d;
+  cursor: pointer;
+  transition: background 0.12s var(--ease), border-color 0.12s var(--ease);
+}
+.mm-tick:hover:not(:disabled) {
+  border-color: rgba(255, 255, 255, 0.5);
+}
+.mm-tick[aria-checked='true'] {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+.mm-tick svg {
+  stroke-width: 3;
+}
+/* The last one ticked cannot be unticked: it stays gold, a little dimmer, and says why on
+   hover. */
+.mm-tick:disabled {
+  cursor: not-allowed;
+  opacity: 0.7;
+}
+.mm-tick:focus-visible {
+  outline: none;
+  box-shadow: var(--ring);
+}
+
+.mm-body {
+  display: grid;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+}
+.mm-title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.mm-title b {
+  font: 600 14.5px/1.45 var(--ui);
+  letter-spacing: -0.006em;
+  color: var(--ink);
+}
+.mm-rank {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  font: 500 11.5px/1 var(--mono);
+  color: var(--ink-4);
+  font-variant-numeric: tabular-nums;
+}
+.mm-row.live .mm-rank {
+  color: var(--ink);
+}
+.mm-why {
+  font: 420 13px/1.5 var(--ui);
+  color: var(--ink-2);
+}
+.mm-quote {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font: italic 420 12.5px/1.5 var(--ui);
+  color: var(--ink-3);
+}
+.mm-meta {
+  font: 460 12px/1.4 var(--mono);
+  color: var(--ink-4);
+  font-variant-numeric: tabular-nums;
+}
+.mm-score {
+  flex: none;
+  padding-top: 3px;
+  font: 500 13px/1 var(--mono);
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+.mm-score.hot {
+  color: var(--good);
+}
+
+/* The foot of the list: the trim warning, then how much is ticked and the way on. */
+.mm-foot {
+  display: grid;
+  gap: 12px;
+  padding: 14px 24px 20px;
+  border-top: 1px solid var(--line);
+  background: rgba(7, 8, 13, 0.5);
+}
+.mm-hint {
+  margin: 0;
+  font: 420 12.5px/1.5 var(--ui);
+  color: var(--ink-4);
+}
+.mm-go {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+}
+.mm-go > span {
+  font: 460 13px/1.4 var(--ui);
+  color: var(--ink-3);
+}
+.mm-go > span b {
+  color: var(--ink);
+  font-weight: 560;
+  font-variant-numeric: tabular-nums;
+}
+
+/* No moments yet: a sentence in the middle of the window. */
+.mm-empty {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 8px;
+  height: 100%;
+  padding: 24px var(--pad);
+  text-align: center;
+}
+.mm-empty h1 {
+  margin: 0;
+  font: 600 24px/1.25 var(--display);
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+.mm-empty p {
+  max-width: 44ch;
+  margin: 0;
+  font: 420 14px/1.55 var(--ui);
+  color: var(--ink-3);
+}
+
+@media (max-width: 940px) {
+  /* Stacked: the player with a height of its own, the list under it, the page scrolling as
+     one, and the way on pinned to the bottom of the window. */
+  .mm {
+    grid-template-columns: minmax(0, 1fr);
+    /* The list's panel runs to the foot of the window when there is room to spare. */
+    grid-template-rows: max-content minmax(max-content, 1fr);
+    align-content: start;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .mm-stage {
+    grid-template-rows: max-content max-content;
+    padding: 20px var(--pad) 22px;
+  }
+  .mm-fit {
+    height: min(46vh, 440px, calc((100vw - 2 * var(--pad)) / var(--ratio, 1.7778)));
+  }
+  .mm-side {
+    border-inline-start: 0;
+    border-top: 1px solid var(--line);
+  }
+  .mm-head {
+    padding: 22px var(--pad) 12px;
+  }
+  .mm-list {
+    overflow: visible;
+    padding: 4px var(--pad) 20px;
+  }
+  /* Only the count and the button stay pinned; the trim warning reads in its place under
+     the list, rather than covering the moments it is about. */
+  .mm-foot {
+    display: contents;
+  }
+  .mm-hint {
+    padding: 0 var(--pad) 16px;
+  }
+  .mm-go {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    padding: 12px var(--pad) 16px;
+    border-top: 1px solid var(--line);
+    background: rgba(7, 8, 13, 0.86);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+  }
+}
+
+@media (max-width: 560px) {
+  .mm-go .btn {
+    flex: 1 1 100%;
+    justify-content: center;
+  }
+  .mm-row {
+    gap: 12px;
+    padding: 12px 14px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mm-play {
+    transition: none;
+  }
+}
