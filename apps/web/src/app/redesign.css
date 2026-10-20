@@ -1,0 +1,410 @@
+/*
+ * Lumina, refined space — the redesign, laid over the app's own stylesheet.
+ *
+ * The design lives on the canvas (Lumina Studio Redesign). This file brings its system into the
+ * Studio without touching how any screen works: the tokens every rule in app.css already reads
+ * are re-pointed, and the shared pieces — buttons, cards, chips, fields, the top bar, sheets,
+ * the action bar — take the new glass. Screens are then reshaped one at a time on top of it.
+ *
+ * Imported after app.css, so the cascade does the rest. Nothing here may change layout that a
+ * screen depends on; sizes stay within a few pixels of what they replace.
+ */
+
+:root {
+  --bg: #07080d;
+  --bg-2: #0b0c14;
+  --panel: rgba(255, 255, 255, 0.045);
+  --panel-solid: #141621;
+  --line: rgba(255, 255, 255, 0.08);
+  --line-2: rgba(255, 255, 255, 0.15);
+
+  --ink: #f4f5f8;
+  --ink-2: #c4c8d6;
+  --ink-3: #a0a6b8;
+  --ink-4: #7d8397;
+
+  /* Gold is the one accent: what is selected, and credits. */
+  --accent: #f2b65a;
+  --accent-2: #c98f3a;
+  --accent-ink: #1a1206;
+  --accent-soft: rgba(242, 182, 90, 0.12);
+  --accent-line: rgba(242, 182, 90, 0.5);
+  --good: #5fd3a0;
+
+  --ui: 'Geist', 'Noto Sans Myanmar', 'Noto Sans JP', 'Noto Sans KR', 'Noto Sans SC', 'Noto Sans Thai',
+    system-ui, sans-serif;
+  --display: 'Geist', var(--ui);
+  --mono: 'Geist Mono', ui-monospace, 'SF Mono', monospace;
+
+  --r: 14px;
+  --r-lg: 20px;
+  --shadow: 0 1px 1px rgba(0, 0, 0, 0.25), 0 8px 24px -10px rgba(0, 0, 0, 0.55), 0 30px 70px -30px rgba(0, 0, 0, 0.75);
+
+  --glass-fill: linear-gradient(180deg, rgba(255, 255, 255, 0.075), rgba(255, 255, 255, 0.025));
+  --glass-blur: blur(24px) saturate(170%);
+  --glass-hi: inset 0 1px 0 rgba(255, 255, 255, 0.14), inset 0 -1px 0 rgba(255, 255, 255, 0.03);
+  --aurora: linear-gradient(90deg, #3ee6ff, #8b7bff, #ff5fd2, #8b7bff, #3ee6ff);
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --spring: linear(0, 0.157 4.2%, 0.512 9.6%, 0.86 15.6%, 1.04 21.4%, 1.1 26.7%, 1.07 33%, 1.01 41%, 0.99 52%, 1);
+  --ring: 0 0 0 3px rgba(242, 182, 90, 0.32);
+}
+
+body {
+  font-feature-settings: 'kern', 'liga', 'calt';
+}
+::selection {
+  background: rgba(242, 182, 90, 0.3);
+  color: #fff;
+}
+:focus-visible {
+  outline: none;
+  box-shadow: var(--ring);
+}
+
+/* ------------------------------------------------------------------ the sky
+   A faint starfield, one soft light from above and a little nebula, fine grain over all.
+   Never planets: the animated cosmos is retired for the calm sky the design settled on. */
+.shell {
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(ellipse 70% 45% at 50% -12%, rgba(124, 140, 255, 0.14), transparent 70%),
+    radial-gradient(ellipse 42% 38% at 88% 92%, rgba(139, 123, 255, 0.11), transparent 70%),
+    radial-gradient(ellipse 38% 32% at 6% 78%, rgba(62, 200, 255, 0.07), transparent 70%),
+    radial-gradient(1px 1px at 12% 22%, rgba(255, 255, 255, 0.4), transparent 60%),
+    radial-gradient(1px 1px at 78% 14%, rgba(255, 255, 255, 0.3), transparent 60%),
+    radial-gradient(1px 1px at 64% 72%, rgba(255, 255, 255, 0.26), transparent 60%),
+    radial-gradient(1px 1px at 32% 84%, rgba(255, 255, 255, 0.24), transparent 60%),
+    radial-gradient(1.5px 1.5px at 90% 58%, rgba(255, 255, 255, 0.34), transparent 60%),
+    radial-gradient(1px 1px at 46% 40%, rgba(255, 255, 255, 0.2), transparent 60%),
+    radial-gradient(1px 1px at 6% 66%, rgba(255, 255, 255, 0.26), transparent 60%);
+}
+.shell::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.55;
+  mix-blend-mode: overlay;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .5 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E"),
+    radial-gradient(ellipse 120% 90% at 50% 40%, transparent 55%, rgba(0, 0, 0, 0.45) 100%);
+}
+
+/* ------------------------------------------------------------------ type
+   Size carries hierarchy, not weight. Headlines are lit from above. */
+h1.big {
+  font: 580 clamp(30px, 5.2vw, 46px) / 1.08 var(--display);
+  letter-spacing: -0.032em;
+  background: linear-gradient(180deg, #ffffff 0%, #ffffff 40%, #c8ccd8 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+h1.big [style*='color'],
+h1.big em,
+h1.big b {
+  -webkit-text-fill-color: currentColor;
+}
+.lede {
+  font: 400 clamp(14.5px, 1.3vw, 16px) / 1.6 var(--ui);
+  color: var(--ink-3);
+}
+.kicker {
+  font: 560 11.5px/1 var(--ui);
+  letter-spacing: 0.12em;
+  color: #8f95aa;
+}
+.kicker::before {
+  display: none;
+}
+.label {
+  font: 560 11.5px/1 var(--ui);
+  letter-spacing: 0.1em;
+}
+.tc,
+.pill {
+  font-feature-settings: 'tnum', 'zero';
+}
+
+/* ------------------------------------------------------------------ buttons
+   One white pill per screen, lit like a lens, with a sheen that crosses it once on hover.
+   Everything else is clear glass. Press sinks to 97 %; release springs back. */
+.btn {
+  position: relative;
+  height: 48px;
+  padding: 0 22px;
+  border-radius: 999px;
+  font: 540 15px/1 var(--ui);
+  letter-spacing: -0.005em;
+  color: var(--ink);
+  background: var(--glass-fill);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(18px) saturate(180%);
+  -webkit-backdrop-filter: blur(18px) saturate(180%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 8px 22px -10px rgba(0, 0, 0, 0.7);
+  transition: background 0.12s var(--ease), border-color 0.12s var(--ease), box-shadow 0.2s var(--ease),
+    transform 0.32s var(--spring);
+}
+.btn:hover {
+  transform: translateY(-1px);
+  border-color: rgba(255, 255, 255, 0.2);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.05));
+}
+.btn:active {
+  transform: scale(0.97);
+  transition-duration: 0s;
+}
+.btn.sm {
+  height: 36px;
+  padding: 0 15px;
+  font-size: 13.5px;
+  border-radius: 999px;
+}
+.btn.primary {
+  overflow: hidden;
+  color: #07080d;
+  font-weight: 560;
+  border-color: transparent;
+  background: linear-gradient(180deg, #ffffff 0%, #f1f2f7 48%, #dfe2ea 100%);
+  box-shadow: inset 0 1px 0 #fff, inset 0 -2px 5px rgba(20, 24, 40, 0.12), 0 0 0 1px rgba(255, 255, 255, 0.35),
+    0 12px 32px -12px rgba(255, 255, 255, 0.5);
+}
+.btn.primary::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, 0.95) 50%, transparent 65%);
+  background-size: 260% 100%;
+  background-position: 130% 0;
+  mix-blend-mode: overlay;
+  opacity: 0;
+  transition: background-position 0.9s var(--ease), opacity 0.2s var(--ease);
+}
+.btn.primary:hover {
+  filter: none;
+  background: linear-gradient(180deg, #ffffff 0%, #f5f6fa 48%, #e4e7ee 100%);
+}
+.btn.primary:hover::before {
+  opacity: 1;
+  background-position: -30% 0;
+}
+.btn.primary:disabled {
+  color: var(--ink-4);
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: none;
+  transform: none;
+}
+.btn.quiet {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  color: var(--ink-3);
+}
+.btn.quiet:hover {
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.07);
+  transform: none;
+}
+/* Things the AI does for you wear the aurora rim. */
+.btn.ai {
+  color: #fff;
+  border: 1px solid transparent;
+  background: linear-gradient(180deg, rgba(30, 28, 48, 0.94), rgba(16, 16, 28, 0.94)) padding-box,
+    var(--aurora) border-box;
+  background-size: 100% 100%, 300% 100%;
+  animation: lu-aurora 7s linear infinite;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 0 26px -8px rgba(139, 123, 255, 0.65),
+    0 0 40px -18px rgba(62, 230, 255, 0.5);
+}
+@keyframes lu-aurora {
+  to {
+    background-position: 0 0, 300% 0;
+  }
+}
+
+.iconbtn,
+.pill {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.025));
+  border-color: rgba(255, 255, 255, 0.11);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+.pill {
+  color: var(--ink);
+  font: 540 13.5px/1 var(--mono);
+}
+.pill:hover {
+  border-color: rgba(255, 214, 150, 0.4);
+}
+
+/* ------------------------------------------------------------------ the top bar */
+.topbar {
+  background-image: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.08) 20%, rgba(255, 255, 255, 0.08) 80%, transparent);
+  background-size: 100% 1px;
+  background-position: bottom;
+  background-repeat: no-repeat;
+}
+.topnav {
+  background: rgba(255, 255, 255, 0.04);
+  border-color: rgba(255, 255, 255, 0.09);
+  backdrop-filter: blur(18px) saturate(170%);
+  -webkit-backdrop-filter: blur(18px) saturate(170%);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+.topnav button {
+  font: 520 13.5px/1 var(--ui);
+}
+.topnav button:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+.topnav button[aria-current='page'] {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.07));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 3px 10px rgba(0, 0, 0, 0.45);
+}
+
+/* ------------------------------------------------------------------ surfaces
+   Frosted glass with a rim of light that catches at the top-left. */
+.card,
+.tile,
+.sheet {
+  position: relative;
+  isolation: isolate;
+}
+.card::before,
+.tile::before {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  padding: 1px;
+  pointer-events: none;
+  z-index: 2;
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.3), rgba(255, 255, 255, 0.06) 28%, rgba(255, 255, 255, 0) 55%,
+    rgba(255, 255, 255, 0.05) 100%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+}
+.card {
+  background: var(--glass-fill);
+  border-color: rgba(255, 255, 255, 0.09);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-hi), var(--shadow);
+}
+.card.lit {
+  border-color: rgba(255, 214, 150, 0.36);
+  background: linear-gradient(150deg, rgba(242, 182, 90, 0.1), rgba(255, 255, 255, 0.03) 62%);
+}
+.tile {
+  background: var(--glass-fill);
+  border-color: rgba(255, 255, 255, 0.09);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  box-shadow: var(--glass-hi);
+  transition: border-color 0.15s var(--ease), transform 0.32s var(--spring), background 0.15s var(--ease);
+}
+.tile:hover {
+  transform: translateY(-2px);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.035));
+}
+.tile[aria-pressed='true'] {
+  border-color: rgba(255, 214, 150, 0.45);
+  background: linear-gradient(150deg, rgba(242, 182, 90, 0.12), rgba(255, 255, 255, 0.03) 70%);
+  box-shadow: var(--glass-hi), 0 0 24px -10px rgba(242, 182, 90, 0.55);
+}
+.sheet {
+  background: linear-gradient(180deg, rgba(30, 32, 46, 0.8), rgba(14, 15, 24, 0.9));
+  border-top-color: rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(28px) saturate(180%);
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 -30px 80px -20px rgba(0, 0, 0, 0.9);
+}
+.actionbar {
+  background: linear-gradient(180deg, rgba(7, 8, 13, 0.2), rgba(7, 8, 13, 0.78) 45%);
+  backdrop-filter: blur(22px) saturate(160%);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
+  border-top-color: rgba(255, 255, 255, 0.07);
+}
+
+/* ------------------------------------------------------------------ controls */
+.chip {
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  font: 500 13.5px/1 var(--ui);
+}
+.chip:hover {
+  border-color: rgba(255, 255, 255, 0.22);
+  color: var(--ink);
+}
+.chip[aria-pressed='true'] {
+  border-color: rgba(255, 214, 150, 0.45);
+  background: linear-gradient(180deg, rgba(242, 182, 90, 0.2), rgba(242, 182, 90, 0.08));
+  color: #ffd48e;
+  box-shadow: inset 0 1px 0 rgba(255, 236, 200, 0.18), 0 0 18px -8px rgba(242, 182, 90, 0.6);
+}
+.tag {
+  font: 560 11px/1 var(--ui);
+  letter-spacing: 0.04em;
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(10px);
+}
+.field span {
+  font: 520 12.5px/1 var(--ui);
+  letter-spacing: 0.01em;
+  text-transform: none;
+  color: var(--ink-3);
+}
+.field input,
+.field textarea,
+.field select {
+  background: rgba(255, 255, 255, 0.035);
+  border-color: rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.4), inset 0 -1px 0 rgba(255, 255, 255, 0.04);
+}
+.field input {
+  height: 48px;
+}
+.field input:hover,
+.field textarea:hover {
+  border-color: rgba(255, 255, 255, 0.2);
+}
+.field input:focus,
+.field textarea:focus {
+  border-color: var(--accent-line);
+  box-shadow: var(--ring);
+}
+
+/* Funnel progress: warm metal, not flat yellow. */
+.step i {
+  background: linear-gradient(90deg, #c98f3a, #f2b65a 60%, #ffe2a8);
+}
+
+.view::-webkit-scrollbar {
+  width: 8px;
+}
+.view::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn,
+  .tile {
+    transition: none;
+  }
+  .btn.ai {
+    animation: none;
+  }
+}

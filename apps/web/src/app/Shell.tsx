@@ -11,7 +11,6 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import { afterBrief, homeFor, stepsFor, type Screen } from './data'
 import { useLiveStudio, type Studio } from './live'
 import { Beta } from './Beta'
-import { Cosmos } from './Cosmos'
 import markUrl from '../assets/lumina-disc.png'
 import { Menu } from './screens/Menu'
 import { Home } from './screens/Home'
@@ -35,6 +34,7 @@ import { Toasts } from './toasts'
 import { ConnectionBanner, ErrorBoundary, LoadError } from './Trouble'
 import { IconBack, IconCoin, IconGrid, IconHome, IconMenu, IconPlus, IconRefresh } from './icons'
 import './app.css'
+import './redesign.css'
 
 export function App() {
   const s = useLiveStudio()
@@ -70,7 +70,6 @@ export function App() {
   if (s.checking) {
     return (
       <div className="shell">
-        <Cosmos />
         <div className="boot" aria-busy="true" aria-label="Opening Lumina">
           <img src="/icon-192.png" alt="" />
         </div>
@@ -83,7 +82,6 @@ export function App() {
   if (s.unreachable) {
     return (
       <div className="shell">
-        <Cosmos />
         <ConnectionBanner />
         <View center mid>
           <LoadError
@@ -99,7 +97,6 @@ export function App() {
   if (!s.signedIn) {
     return (
       <div className="shell">
-        <Cosmos />
         <div />
         <ConnectionBanner />
         <Auth onDone={s.signIn} />
@@ -109,8 +106,6 @@ export function App() {
 
   return (
     <div className={`shell${arrived ? '' : ' arriving'}`}>
-      <Cosmos />
-
       {/*
         * Slim whenever a screen puts something in the header's slot — the pipeline pages do
         * (Words, Edit, Exported) — and then the step bar under it is hidden, since the
