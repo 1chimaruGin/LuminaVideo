@@ -492,6 +492,12 @@ export function Captions({ s }: { s: Studio }) {
       ),
     [cues, cps, tracks],
   )
+  //: Lines on screen for less than any caption can be read in: a cut, or the video's end,
+  //: trims them. Fixing the pace cannot give them time — only moving the cut can.
+  const cutShort = useMemo(
+    () => cues.filter((c) => tooFast.has(c.id) && c.endMs - c.startMs < 700).length,
+    [cues, tooFast],
+  )
   const fixTiming = useFixTiming(s.projectId ?? '')
   const resetTiming = useResetTiming(s.projectId ?? '')
   const pacing = fixTiming.isPending || resetTiming.isPending
@@ -2732,10 +2738,52 @@ export function Captions({ s }: { s: Studio }) {
                             <p className="ed2-card-p">
                               {tooFast.size} {tooFast.size === 1 ? 'line goes' : 'lines go'} by faster than people can
                               read {tooFast.size === 1 ? 'it' : 'them'} in{' '}
-                              {languageName(langs.data?.find((l) => l.code === s.planLanguage), s.planLanguage)}.
+                              {/* The English name alone: a native script mid-sentence, at this size,
+                                  drew over the words beside it. */}
+                              {langs.data?.find((l) => l.code === s.planLanguage)?.english ?? s.planLanguage}.
                             </p>
                           ) : null}
+                          {/*
+                           * Which lines, as times to jump to — a count alone gave nothing to act on,
+                           * and after a fix it read as the button having done nothing.
+                           */}
                           {tooFast.size ? (
+                            <div className="ed2-pace-lines" role="list" aria-label="Lines too fast">
+                              {cues
+                                .filter((c) => tooFast.has(c.id))
+                                .map((c) => (
+                                  <button
+                                    key={c.id}
+                                    type="button"
+                                    role="listitem"
+                                    className="chip ed2-pace-chip"
+                                    title={burntIn(c, tracks[0])}
+                                    onClick={() => seek(c.startMs)}
+                                  >
+                                    {clock(c.startMs)}
+                                    {/* On screen for less than any caption can be read: the cut or
+                                        the end of the video is what makes it short, not the words. */}
+                                    {c.endMs - c.startMs < 700 ? <small>cut short</small> : null}
+                                  </button>
+                                ))}
+                            </div>
+                          ) : null}
+                          {tooFast.size && cutShort < tooFast.size && fixTiming.isSuccess && !pacing ? (
+                            <small className="ed2-card-note">
+                              Fixed what could be. {tooFast.size === 1 ? 'This line has' : 'These have'} no
+                              pause around {tooFast.size === 1 ? 'it' : 'them'} to borrow and{' '}
+                              {tooFast.size === 1 ? 'is' : 'are'} as short as the words allow — shorten the
+                              words by hand, or move the cut next to {tooFast.size === 1 ? 'it' : 'them'}.
+                            </small>
+                          ) : null}
+                          {tooFast.size && cutShort === tooFast.size ? (
+                            <small className="ed2-card-note">
+                              {tooFast.size === 1 ? 'It is' : 'They are'} on screen for under a second
+                              because a cut, or the end of the video, trims{' '}
+                              {tooFast.size === 1 ? 'it' : 'them'}. Move the cut, or delete the line.
+                            </small>
+                          ) : null}
+                          {tooFast.size && cutShort < tooFast.size ? (
                             <>
                               <button
                                 type="button"
@@ -7423,9 +7471,16 @@ function useDubTrack(
 function readableMs(text: string, cps: number): number {
   //: Letters as a reader sees them, as the server counts them (`lines.seen`): a combining
   //: mark is part of the letter it sits on, not a letter of its own.
-  const letters = text.trim().replace(/\p{M}/gu, '').length
-  return Math.max(700, Math.round((letters / cps) * 1000))
+  const letters = text.trim().replace(/\p{M}/gu, '')
+  //: Latin text — letters, digits, spaces, punctuation — is read at Latin speed in any
+  //: script: a brand name in a Burmese line reads as fast as in English (`timing.LATIN_CPS`).
+  const latin = (letters.match(/[\x20-\x7e]/g) ?? []).length
+  const ms = ((letters.length - latin) / cps + latin / Math.max(cps, LATIN_CPS)) * 1000
+  return Math.max(700, Math.round(ms))
 }
+
+/** `timing.LATIN_CPS` on the server: English's own reading rate. */
+const LATIN_CPS = 17
 
 /**
  * `timing.TOLERANCE` on the server. Kept in step deliberately.

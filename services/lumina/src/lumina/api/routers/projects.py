@@ -2329,15 +2329,27 @@ async def fix_timing(
     text_field = _text_field(shown, heard)
     was = {str(scene.id): _pace_state(scene, text_field) for scene in scenes}
 
-    cues = [
-        timing.Cue(
-            id=str(scene.id),
-            text=stages.line_for(scene, shown, heard),
-            start_ms=scene.source_start_ms or 0,
-            duration_ms=scene.duration_ms,
-        )
-        for scene in scenes
-    ]
+    #: Measured in the finished video, as the editor measures it. Where the creator has cut the
+    #: video, a line is read only while its clip is on screen: one trimmed by a cut, or by the
+    #: end, is shorter than its place in the upload says. Timing it by the upload passed lines
+    #: the editor rightly called too fast, and "Fix the pace" left them as they were.
+    bounds = await _shown_bounds(session, project, scenes)
+
+    def cues_of() -> list[timing.Cue]:
+        return [
+            timing.Cue(
+                id=str(scene.id),
+                text=stages.line_for(scene, shown, heard),
+                start_ms=scene.source_start_ms or 0,
+                duration_ms=scene.duration_ms,
+                **(bounds.get(str(scene.id)) or {}),
+            )
+            for scene in scenes
+            #: A line cut out entirely is not on screen, so there is nothing to read in time.
+            if not (str(scene.id) in bounds and bounds[str(scene.id)] is None)
+        ]
+
+    cues = cues_of()
     before = sum(1 for v in timing.check(cues, shown) if v.tight)
 
     #: Fitted per upload: two joined videos both start at 0:00 in their own time, and fitting
@@ -2361,8 +2373,7 @@ async def fix_timing(
         still = [v for v in timing.check(fitted, shown) if v.tight]
         if still:
             budgets = [
-                max(1, int(v.cue.duration_ms / 1000 * get_pack(shown).typography.cps))
-                for v in still
+                max(1, int(v.cue.visible_ms / 1000 * get_pack(shown).typography.cps)) for v in still
             ]
             shorter = await translate.condense([v.cue.text for v in still], budgets, language=shown)
             for verdict, new in zip(still, shorter, strict=True):
@@ -2392,22 +2403,7 @@ async def fix_timing(
 
     await session.commit()
 
-    after = sum(
-        1
-        for v in timing.check(
-            [
-                timing.Cue(
-                    id=str(scene.id),
-                    text=stages.line_for(scene, shown, heard),
-                    start_ms=scene.source_start_ms or 0,
-                    duration_ms=scene.duration_ms,
-                )
-                for scene in scenes
-            ],
-            shown,
-        )
-        if v.tight
-    )
+    after = sum(1 for v in timing.check(cues_of(), shown) if v.tight)
     log.info(
         "timing.fix",
         project=str(project_id),
@@ -2417,6 +2413,37 @@ async def fix_timing(
         rewritten=rewritten,
     )
     return await _plan(session, project.current_plan_id)
+
+
+async def _shown_bounds(
+    session: Session, project: Project, scenes: list[Scene]
+) -> dict[str, dict[str, int] | None]:
+    """Each line's bounds in its upload — the clip it is shown in — for a cut video.
+
+    Empty when nothing is cut, so every line keeps the whole video. `None` for a line whose
+    stretch was cut out entirely. A line in two clips — the creator used its stretch twice, or
+    kept both sides of a cut through it — is bounded by the clip that shows most of it.
+    """
+    if Recipe(project.recipe) not in PLAYS_EDIT or project.source_asset_id is None:
+        return {}
+    cut = await stages.sequence_of(session, project)
+    out: dict[str, dict[str, int] | None] = {}
+    for scene in scenes:
+        if scene.source_start_ms is None:
+            continue
+        upload = scene.source_asset_id or project.source_asset_id
+        start, end = scene.source_start_ms, scene.source_start_ms + scene.duration_ms
+        shown = [
+            (min(end, p.clip.out_ms) - max(start, p.clip.in_ms), p.clip)
+            for p in cut.placed
+            if p.clip.asset_id == upload and min(end, p.clip.out_ms) > max(start, p.clip.in_ms)
+        ]
+        if not shown:
+            out[str(scene.id)] = None
+            continue
+        clip = max(shown, key=lambda x: x[0])[1]
+        out[str(scene.id)] = {"lo_ms": clip.in_ms, "hi_ms": clip.out_ms}
+    return out
 
 
 @router.post("/{project_id}/timing/reset", response_model=PlanOut)

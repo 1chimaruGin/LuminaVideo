@@ -1,0 +1,37 @@
+"""How long a caption needs, judged on what is actually shown."""
+
+from __future__ import annotations
+
+from lumina.execution import timing
+from lumina.execution.lines import seen
+
+
+def test_latin_text_inside_another_script_is_read_at_latin_speed() -> None:
+    """A brand name in a Burmese line reads as fast as it does in English: counting it at
+    Burmese speed made the line look twice as long as it reads, and it could never be fixed."""
+    brand = "Total War: Three Kingdoms"
+    assert timing.needed_ms(brand, "my") == timing.needed_ms(brand, "en"), "read alike"
+    line = f"{brand} က ပံ့ပိုးထားပါတယ်"
+    at_burmese_speed = round(seen(line) / 9.0 * 1000)
+    assert timing.needed_ms(line, "my") < at_burmese_speed
+
+
+def test_a_line_trimmed_by_a_cut_is_judged_on_what_is_shown() -> None:
+    """Its window in the upload says 4s; the clip it plays in ends 1s in. Viewers get 1s."""
+    cue = timing.Cue(
+        id="a", text="a longer line that needs real time", start_ms=0, duration_ms=4000, hi_ms=1000
+    )
+    assert cue.visible_ms == 1000
+    assert timing.check([cue], "en")[0].tight
+
+
+def test_a_line_trimmed_by_a_cut_grows_back_into_the_pause_before_it_not_into_the_cut() -> None:
+    before = timing.Cue(id="a", text="hi", start_ms=0, duration_ms=800)
+    trimmed = timing.Cue(
+        id="b", text="a line that needs time", start_ms=5000, duration_ms=2000, lo_ms=0, hi_ms=5600
+    )
+    fitted = {c.id: c for c in timing.fit([before, trimmed], "en")}
+    b = fitted["b"]
+    assert b.end_ms <= 5600, "never into the part that was cut"
+    assert b.start_ms < 5000, "the pause before it is borrowed instead"
+    assert not timing.check([b], "en")[0].tight

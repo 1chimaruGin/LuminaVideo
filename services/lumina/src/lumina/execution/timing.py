@@ -20,6 +20,7 @@ this widens what it can and reports honestly on what it cannot.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, replace
 
 from lumina.execution.lines import seen
@@ -46,19 +47,38 @@ STITCH_MS = 340
 #: that are genuinely unreadable.
 TOLERANCE = 1.08
 
+#: How fast Latin text is read, wherever it appears — English's own rate. Letters, digits, and
+#: the spaces and punctuation between them: none of it is read at a slower script's pace.
+LATIN_CPS = 17.0
+_LATIN = re.compile(r"[\x20-\x7e]")
+
 
 @dataclass(frozen=True, slots=True)
 class Cue:
-    """One caption, and the window it currently occupies."""
+    """One caption, and the window it currently occupies.
+
+    `lo_ms` and `hi_ms` bound the part of the video that is actually shown around it — the clip
+    it plays in, when the creator has cut the video. A caption is only read while its clip is
+    on screen, so a line half in a stretch that was cut out has only its kept half to be read
+    in, and growing it into the cut part buys nothing. Unbounded, it is the whole video.
+    """
 
     id: str
     text: str
     start_ms: int
     duration_ms: int
+    lo_ms: int = 0
+    hi_ms: int | None = None
 
     @property
     def end_ms(self) -> int:
         return self.start_ms + self.duration_ms
+
+    @property
+    def visible_ms(self) -> int:
+        """How long it is on screen in the finished video: its window inside its bounds."""
+        hi = self.end_ms if self.hi_ms is None else min(self.end_ms, self.hi_ms)
+        return max(0, hi - max(self.start_ms, self.lo_ms))
 
 
 @dataclass(frozen=True, slots=True)
@@ -70,11 +90,11 @@ class Verdict:
 
     @property
     def tight(self) -> bool:
-        return self.cue.duration_ms * TOLERANCE < self.needed_ms
+        return self.cue.visible_ms * TOLERANCE < self.needed_ms
 
     @property
     def short_by_ms(self) -> int:
-        return max(0, self.needed_ms - self.cue.duration_ms)
+        return max(0, self.needed_ms - self.cue.visible_ms)
 
 
 def needed_ms(text: str, language: str) -> int:
@@ -87,10 +107,18 @@ def needed_ms(text: str, language: str) -> int:
     sign, medial, asat and tone mark as a letter of its own: a Burmese line of 19 letters
     measured 44, so "Fix the pace" gave it more than twice the time it needed — 67 seconds
     added to a 3:38 video, where counting letters adds 20.
+
+    Latin text inside another script is read at Latin speed. A Burmese line
+    naming "Total War: Three Kingdoms" was measured as if every one of those letters were read
+    at Burmese speed — half the rate — so it looked twice as long as it reads, could never be
+    fixed, and gave the rewriter nothing to cut: the brand name is the part that cannot change.
     """
     pack = get_pack(language)
-    units = seen(pack.normalize(text).strip())
-    return max(FLOOR_MS, round(units / pack.typography.cps * 1000))
+    shown = pack.normalize(text).strip()
+    latin = len(_LATIN.findall(shown))
+    others = seen(shown) - latin
+    latin_cps = max(pack.typography.cps, LATIN_CPS)
+    return max(FLOOR_MS, round((others / pack.typography.cps + latin / latin_cps) * 1000))
 
 
 def check(cues: list[Cue], language: str) -> list[Verdict]:
@@ -128,7 +156,7 @@ def fit(cues: list[Cue], language: str) -> list[Cue]:
     ordered = sorted(cues, key=lambda c: c.start_ms)
     wants = [needed_ms(c.text, language) for c in ordered]
     flagged = {
-        c.id for c, want in zip(ordered, wants, strict=True) if c.duration_ms * TOLERANCE < want
+        c.id for c, want in zip(ordered, wants, strict=True) if c.visible_ms * TOLERANCE < want
     }
     out: list[Cue] = []
     settled_end = 0
@@ -139,11 +167,17 @@ def fit(cues: list[Cue], language: str) -> list[Cue]:
             out.append(cue)
             continue
         want = wants[i]
-        floor = settled_end + GAP_MS if i > 0 else 0
+        floor = max(settled_end + GAP_MS if i > 0 else 0, cue.lo_ms)
         ceiling = ordered[i + 1].start_ms - GAP_MS if i + 1 < len(ordered) else None
+        if cue.hi_ms is not None:
+            ceiling = cue.hi_ms if ceiling is None else min(ceiling, cue.hi_ms)
 
+        #: Measured on the part that is shown: a line straddling a cut grows from its kept
+        #: edge, and only into time that is on screen.
         start = max(cue.start_ms, floor)
-        end = max(start + cue.duration_ms, cue.end_ms)
+        end = max(
+            start + cue.visible_ms, cue.end_ms if cue.hi_ms is None else min(cue.end_ms, cue.hi_ms)
+        )
         if end - start < want:
             end = end + (want - (end - start))
         if ceiling is not None:
