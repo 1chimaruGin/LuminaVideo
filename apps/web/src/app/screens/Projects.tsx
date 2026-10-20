@@ -4,17 +4,18 @@
  * Series memory is the point: episodes belong to a channel and inherit its look, so they are
  * shown as a run of episodes rather than a folder of files.
  */
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 
 import type { ProjectOut } from '@lumina/client'
 
-import { useDeleteProject, useProjects } from '../../api/queries'
+import { useDeleteProject, useLanguages, useProjects } from '../../api/queries'
 import { Cover } from '../Cover'
 import { RECIPES, SHAPES, shapeOf } from '../data'
 import { View } from '../Shell'
 import { IconPlus, IconTrash } from '../icons'
 import { LoadError } from '../Trouble'
 import { ago } from '../time'
+import { LANES } from './Start'
 
 /**
  * A plate per project.
@@ -37,6 +38,7 @@ export function Projects({
   onNew: () => void
 }) {
   const projects = useProjects()
+  const languages = useLanguages()
   const remove = useDeleteProject()
   const rows = projects.data ?? []
   //: The list could not be fetched — which is not the same as there being nothing in it.
@@ -50,24 +52,6 @@ export function Projects({
    */
   const [confirming, setConfirming] = useState<string | null>(null)
 
-  /**
-   * Which task's videos to show.
-   *
-   * Five lanes make five kinds of thing, and by the time there are more than a screenful the
-   * list is not one list — a creator looking for a subtitle job is not scanning past their
-   * explainers to find it. Counted from what is actually there, so a lane nobody has used
-   * does not offer an empty filter.
-   */
-  const [lane, setLane] = useState('all')
-  const tally = useMemo(() => {
-    const counts = new Map<string, number>()
-    for (const p of rows) counts.set(p.recipe, (counts.get(p.recipe) ?? 0) + 1)
-    return RECIPES.filter((r) => counts.has(r.id)).map((r) => ({
-      id: r.id,
-      name: r.name,
-      n: counts.get(r.id) ?? 0,
-    }))
-  }, [rows])
   /*
    * Where it is, and what it is called.
    *
@@ -78,26 +62,35 @@ export function Projects({
   const [status, setStatus] = useState<'all' | 'working' | 'exported'>('all')
   const [find, setFind] = useState('')
   const needle = find.trim().toLowerCase()
-  const shown = rows.filter(
-    (p) =>
-      (lane === 'all' || p.recipe === lane) &&
-      (!needle || (p.title || '').toLowerCase().includes(needle)),
-  )
+  //: Its language as a person names it — "Burmese", not "MY" — as Home's cards do.
+  const languageName = (code: string) =>
+    languages.data?.find((l) => l.code === code)?.english ?? code.toUpperCase()
   /*
-   * Two shelves: what is still being worked on, and what has been exported.
+   * What a search looks through: the name, and the task and language each card prints.
    *
-   * One list mixed a video posted last week with one abandoned half-way through, and the
-   * question a creator opens this screen with is one or the other. Exported means a finished
-   * file in at least one shape, newest export first.
+   * The task is in it because the design has no row of task filters, and a creator looking
+   * for their subtitle jobs types "subtitle" — the search box is where they already are.
    */
-  const working = shown.filter((p) => !p.exported?.length)
-  const exported = shown
-    .filter((p) => p.exported?.length)
-    .sort((a, b) => (b.exported_at ?? '').localeCompare(a.exported_at ?? ''))
+  const words = (p: ProjectOut) =>
+    [p.title || '', laneName(p.recipe), languageName(p.language)].join(' ').toLowerCase()
+  const shown = rows
+    .filter((p) => !needle || words(p).includes(needle))
+    .sort((a, b) => b.created_at.localeCompare(a.created_at))
+  /*
+   * One grid, newest first, as the design draws it; the switch above picks a status.
+   *
+   * Each card says on its picture whether it is exported, so the two kinds sit together and
+   * the switch, not a pair of shelves, is what separates them.
+   */
+  const isDone = (p: ProjectOut) => Boolean(p.exported?.length)
+  const working = shown.filter((p) => !isDone(p))
+  const exported = shown.filter(isDone)
+  const listed = status === 'working' ? working : status === 'exported' ? exported : shown
   const card = (p: ProjectOut) => (
     <Card
       key={p.id}
       project={p}
+      language={languageName(p.language)}
       confirming={confirming === p.id}
       busy={remove.isPending && remove.variables === p.id}
       onOpen={() => onOpen(p.id, p.recipe, Boolean(p.exported?.length))}
@@ -188,49 +181,19 @@ export function Projects({
           </button>
         ) : null}
 
-        {/* Only once there is more than one kind: a filter over a single lane is furniture. */}
-        {tally.length > 1 ? (
-          <div className="chips st-lane-chips" role="group" aria-label="Filter by task">
-            <button className="chip" aria-pressed={lane === 'all'} onClick={() => setLane('all')}>
-              Every task <small>{rows.length}</small>
-            </button>
-            {tally.map((t) => (
-              <button
-                key={t.id}
-                className="chip"
-                aria-pressed={lane === t.id}
-                onClick={() => setLane(t.id)}
-              >
-                {t.name} <small>{t.n}</small>
-              </button>
-            ))}
+        {listed.length ? (
+          <div className="st-shelf-grid">
+            {listed.map(card)}
           </div>
         ) : null}
 
-        {status !== 'exported' && working.length ? (
-          <section className="st-shelf" aria-label="In progress">
-            <h2>
-              In progress <small>{working.length}</small>
-            </h2>
-            <div className="st-shelf-grid">{working.map(card)}</div>
-          </section>
-        ) : null}
-
-        {status !== 'working' && exported.length ? (
-          <section className="st-shelf" aria-label="Exported">
-            <h2>
-              Exported <small>{exported.length}</small>
-            </h2>
-            <div className="st-shelf-grid">{exported.map(card)}</div>
-          </section>
-        ) : null}
-
-        {loaded &&
-        rows.length &&
-        !(status !== 'exported' && working.length) &&
-        !(status !== 'working' && exported.length) ? (
+        {loaded && rows.length && !listed.length ? (
           <p className="st-none">
-            {needle ? `Nothing called “${find.trim()}”.` : 'Nothing here with these filters.'}
+            {needle
+              ? `Nothing called “${find.trim()}”.`
+              : status === 'exported'
+                ? 'Nothing exported yet.'
+                : 'Nothing in progress.'}
           </p>
         ) : null}
       </div>
@@ -238,8 +201,14 @@ export function Projects({
   )
 }
 
+/** A task by the name Home and New video give it — "Clip", not "Clip video". */
+function laneName(id: string): string {
+  return LANES.find((l) => l.id === id)?.name ?? RECIPES.find((r) => r.id === id)?.name ?? id
+}
+
 function Card({
   project,
+  language,
   confirming,
   busy,
   onOpen,
@@ -247,16 +216,22 @@ function Card({
   onDelete,
 }: {
   project: ProjectOut
+  language: string
   confirming: boolean
   busy: boolean
   onOpen: () => void
   onAsk: () => void
   onDelete: () => void
 }) {
-  const lane = RECIPES.find((r) => r.id === project.recipe)
   const planned = Boolean(project.current_plan_id)
   const order = SHAPES.map((x) => x.id)
   const shapes = [...(project.exported ?? [])].sort((a, b) => order.indexOf(a) - order.indexOf(b))
+
+  //: Which shapes were exported, said on hover: the design's card is a picture, a name and one
+  //: line, and a second line of formats pushed every exported name out of step with its row.
+  const made = shapes
+    .map((x) => (x === 'original' ? 'Original' : (shapeOf(x).post ?? x)))
+    .join(' · ')
 
   return (
     // A div, not a button: it holds buttons, and a button inside a button is invalid markup
@@ -278,20 +253,17 @@ function Card({
       <span className="st-vid-what">
         <b>{project.title}</b>
         <small>
-          {lane?.name ?? project.recipe} · {project.language.toUpperCase()} ·{' '}
-          {ago(project.created_at)}
+          {laneName(project.recipe)} · {language} · {ago(project.created_at)}
         </small>
-        {shapes.length ? (
-          <small>
-            {shapes
-              .map((x) => (x === 'original' ? 'Original' : (shapeOf(x).post ?? x)))
-              .join(' · ')}
-          </small>
-        ) : null}
       </span>
 
       {/* Over the picture and the name both, so either opens it; the bin paints above it. */}
-      <button className="card-open" onClick={onOpen} aria-label={`Open ${project.title}`} />
+      <button
+        className="card-open"
+        onClick={onOpen}
+        aria-label={`Open ${project.title}`}
+        title={made ? `Exported as ${made}` : undefined}
+      />
 
       <button
         className="card-bin"

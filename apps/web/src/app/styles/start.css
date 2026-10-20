@@ -15,10 +15,11 @@
 }
 .st-title h1.big {
   margin: 0;
-  font-size: clamp(28px, 3.2vw, 36px);
+  font-size: clamp(26px, 3vw, 32px);
 }
 .st-title .lede {
   margin: 0;
+  font-size: 15px;
 }
 .st-title .kicker {
   margin-bottom: 2px;
@@ -179,10 +180,10 @@
 .st-home {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 44px;
+  gap: 48px;
   max-width: 1120px;
   margin: 0 auto;
-  padding: 36px 0 24px;
+  padding: 48px 0 24px;
 }
 .st-greet {
   display: grid;
@@ -191,11 +192,14 @@
 .st-greet h1.big {
   margin: 0;
   overflow-wrap: anywhere;
-  font-size: clamp(30px, 3.4vw, 38px);
+  font-size: clamp(28px, 3.4vw, 36px);
 }
 .st-greet .lede,
 .st-greet .skel {
   margin: 0;
+}
+.st-greet .lede {
+  font-size: 15px;
 }
 
 .st-home-lanes {
@@ -225,7 +229,7 @@
   gap: 4px;
 }
 .st-home-lane-what b {
-  font: 590 15.5px/1.25 var(--ui);
+  font: 590 15px/1.3 var(--ui);
   color: var(--ink);
 }
 .st-home-lane-what small {
@@ -281,21 +285,32 @@
 .st-section-head {
   display: flex;
   align-items: baseline;
+  justify-content: space-between;
   gap: 14px;
 }
 .st-section-head h2 {
   margin: 0;
-  font: 580 22px/1.2 var(--display);
+  font: 590 20px/1.28 var(--display);
   letter-spacing: -0.015em;
   color: var(--ink);
 }
-.st-count {
-  flex: 1;
-  font: 400 13px/1 var(--ui);
-  color: var(--ink-4);
+/* A word, not a button: the design's See all is small grey text that brightens on hover. */
+.st-see-all {
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--ink-3);
+  font: 420 13px/1.5 var(--ui);
+  cursor: pointer;
+  transition: color 0.15s var(--ease);
 }
-.st-section-head .btn {
-  align-self: center;
+.st-see-all:hover {
+  color: var(--ink);
+}
+.st-see-all:focus-visible {
+  outline: none;
+  border-radius: 6px;
+  box-shadow: var(--ring);
 }
 
 .st-shelf-row {
@@ -352,16 +367,46 @@
   }
 }
 @media (max-width: 720px) {
+  /* The design's phone board: tighter steps, smaller type, and a card is its picture and name. */
   .st-home {
-    gap: 30px;
-    padding-top: 18px;
+    gap: 26px;
+    padding-top: 4px;
+  }
+  .st-greet {
+    gap: 6px;
+  }
+  .st-greet .lede {
+    font-size: 13px;
   }
   .st-home-lanes {
-    gap: 10px;
+    gap: 8px;
   }
   .st-home-lane.card {
+    gap: 8px;
+    padding: 12px;
+  }
+  .st-home-lane .st-glyph {
+    width: 22px;
+    height: 24px;
+  }
+  .st-section {
     gap: 12px;
-    padding: 14px;
+  }
+  .st-section-head h2 {
+    font-size: 18px;
+  }
+  .st-home .st-shelf-row .st-still,
+  .st-home .st-vid-new {
+    aspect-ratio: 9 / 13;
+  }
+  .st-home .st-vid {
+    gap: 8px;
+  }
+  .st-home .st-vid-what b {
+    font-size: 13.5px;
+  }
+  .st-home .st-vid-what small {
+    display: none;
   }
   /* Three across on a phone: the name is enough, and the line under it would wrap to five. */
   .st-home-lane-what small {
@@ -383,12 +428,6 @@
   .st-home .st-shelf-row > :nth-child(n + 5) {
     display: none;
   }
-  .st-count {
-    display: none;
-  }
-  .st-section-head {
-    justify-content: space-between;
-  }
   .st-next,
   .st-voice {
     flex-wrap: wrap;
@@ -406,10 +445,10 @@
 
 .st-new {
   display: grid;
-  grid-template-columns: 400px minmax(0, 1fr);
+  grid-template-columns: 420px minmax(0, 1fr);
   gap: 56px;
   align-items: start;
-  max-width: 1060px;
+  max-width: 1040px;
   margin: 0 auto;
   padding: 32px 0 24px;
 }
@@ -477,17 +516,20 @@
 }
 .st-lane-what {
   display: grid;
-  gap: 3px;
+  gap: 2px;
   flex: 1;
   min-width: 0;
 }
 .st-lane-what b {
-  font: 590 15px/1.3 var(--ui);
+  font: 590 15px/1.35 var(--ui);
   color: var(--ink);
 }
 .st-lane-what small {
-  font: 400 13px/1.4 var(--ui);
+  font: 400 13px/1.5 var(--ui);
   color: var(--ink-3);
+}
+.st-lane-what .st-lane-short {
+  display: none;
 }
 .st-lane-from {
   flex: none;
@@ -515,13 +557,13 @@
 }
 .st-form-head h2 {
   margin: 0;
-  font: 590 22px/1.25 var(--display);
+  font: 590 20px/1.28 var(--display);
   letter-spacing: -0.015em;
   color: var(--ink);
 }
 .st-form-head p {
   margin: 0;
-  font: 400 13.5px/1.5 var(--ui);
+  font: 420 13px/1.5 var(--ui);
   color: var(--ink-3);
 }
 
@@ -791,46 +833,43 @@
   .st-new .st-preview {
     display: none;
   }
-  /*
-   * The form on a narrow screen: the tasks fold into one row of names to switch between, and
-   * the heading goes — the card's own title says what is being asked.
-   */
-  .st-new[data-form] .st-title {
-    display: none;
-  }
-  .st-new[data-form] .st-lanes {
-    display: flex;
-    gap: 8px;
-    margin: 0 calc(var(--pad) * -1);
-    padding: 2px var(--pad) 4px;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-  .st-new[data-form] .st-lanes::-webkit-scrollbar {
-    display: none;
-  }
-  .st-new[data-form] .st-lane {
-    flex: none;
-    gap: 0;
-    padding: 9px 14px;
-    border-radius: 999px;
-  }
-  .st-new[data-form] .st-radio,
-  .st-new[data-form] .st-lane-what small,
-  .st-new[data-form] .st-lane-from {
-    display: none;
-  }
-  .st-new[data-form] .st-lane-what b {
-    font-size: 14px;
-    white-space: nowrap;
-  }
 }
+/*
+ * The design's phone board: the heading without its lede, then the whole list, one chosen,
+ * each task said in its short words — and, once one is chosen, its fields under the list.
+ */
 @media (max-width: 560px) {
-  .st-lane {
-    padding: 12px 16px;
+  .st-new {
+    gap: 18px;
+    padding-top: 0;
   }
+  .st-pick {
+    gap: 18px;
+  }
+  .st-new .st-title .lede {
+    display: none;
+  }
+  .st-lanes {
+    gap: 8px;
+  }
+  .st-lane {
+    gap: 12px;
+    padding: 11px 16px;
+  }
+  .st-radio {
+    width: 16px;
+    height: 16px;
+  }
+  .st-lane[data-on] .st-radio::after {
+    width: 7px;
+    height: 7px;
+  }
+  .st-lane-what .st-lane-line,
   .st-lane-from {
     display: none;
+  }
+  .st-lane-what .st-lane-short {
+    display: block;
   }
   .st-form.card {
     gap: 18px;
@@ -1249,7 +1288,7 @@
   gap: 28px;
   max-width: 1120px;
   margin: 0 auto;
-  padding: 36px 0 24px;
+  padding: 40px 0 24px;
 }
 .st-videos-head {
   display: flex;
@@ -1325,30 +1364,10 @@
   border-color: var(--accent-line);
   box-shadow: var(--ring);
 }
-.st-lane-chips.chips {
-  margin: -8px 0 0;
-}
 .st-videos-first {
   justify-self: start;
 }
 
-.st-shelf {
-  display: grid;
-  gap: 16px;
-}
-.st-shelf h2 {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin: 0;
-  font: 580 20px/1.2 var(--display);
-  letter-spacing: -0.01em;
-  color: var(--ink);
-}
-.st-shelf h2 small {
-  font: 500 13px/1 var(--mono);
-  color: var(--ink-4);
-}
 .st-shelf-grid {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
@@ -1386,22 +1405,68 @@
     flex: 1 1 100%;
     width: auto;
   }
-  /* One row of task filters that scrolls, rather than two rows of pills above the videos. */
-  .st-lane-chips.chips {
-    flex-wrap: nowrap;
-    margin: -6px calc(var(--pad) * -1) 0;
-    padding: 2px var(--pad);
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-  .st-lane-chips.chips::-webkit-scrollbar {
-    display: none;
-  }
-  .st-lane-chips .chip {
-    flex: none;
-  }
   .st-shelf-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 16px 12px;
   }
+}
+
+/* ------------------------------------------------------------------ Welcome
+   The `wl-*` rules live in screens.css; these bring them to the design's board. Loaded after
+   it, so they win. */
+
+.wl {
+  width: min(680px, 100%);
+  margin: 0 auto;
+  gap: 28px;
+}
+.wl-dots i {
+  width: 22px;
+}
+.wl-step {
+  gap: 22px;
+}
+.wl-head {
+  display: grid;
+  gap: 8px;
+}
+.wl-head h1.big {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: clamp(28px, 3.4vw, 36px);
+}
+.wl-head .lede {
+  max-width: none;
+  margin: 0;
+  font-size: 15px;
+}
+/* Two across on a phone, where one name wraps: each choice keeps its words at the top. */
+.wl-grid .tile {
+  align-content: start;
+}
+/* A choice is lit the way a chosen task is on New video: a gold edge, no glow. */
+.wl-grid .tile[aria-pressed='true'] {
+  border-color: rgba(242, 182, 90, 0.6);
+  box-shadow: var(--glass-hi);
+}
+.wl .field > span {
+  font: 520 12.5px/1 var(--ui);
+  letter-spacing: 0.01em;
+  text-transform: none;
+  color: var(--ink-3);
+}
+.wl .field input {
+  height: 52px;
+  font-size: 16px;
+}
+.wl-first {
+  padding: 22px;
+  border-color: rgba(242, 182, 90, 0.5);
+}
+.wl-first-art {
+  width: 64px;
+  height: 88px;
+}
+.wl-first-t b {
+  font-size: 15px;
 }

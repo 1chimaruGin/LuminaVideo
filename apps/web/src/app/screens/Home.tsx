@@ -88,7 +88,6 @@ export function Home({ s, onOpen, onNew }: { s: Studio; onOpen: Open; onNew: () 
 
   const all = [...(projects.data ?? [])].sort((a, b) => b.created_at.localeCompare(a.created_at))
   const isDone = (p: ProjectOut) => Boolean(p.exported?.length)
-  const published = all.filter(isDone).length
   // The way back in goes first: the newest video still being worked on, then the rest.
   const current = all.find((p) => p.current_plan_id && !isDone(p))
   const shown = (current ? [current, ...all.filter((p) => p !== current)] : all).slice(0, SHOWN)
@@ -104,6 +103,9 @@ export function Home({ s, onOpen, onNew }: { s: Studio; onOpen: Open; onNew: () 
 
   const style = styles.data?.find((c) => c.id === s.captionStyle)?.name ?? s.captionStyle
   const language = languages.data?.find((l) => l.code === s.language)?.name ?? s.language
+  //: A card names its language as a person would — "Burmese", not "MY" — as Your videos does.
+  const languageName = (code: string) =>
+    languages.data?.find((l) => l.code === code)?.english ?? code.toUpperCase()
   const identity = [
     s.voiceReady ? 'Your voice' : null,
     `${style} captions`,
@@ -167,14 +169,11 @@ export function Home({ s, onOpen, onNew }: { s: Studio; onOpen: Open; onNew: () 
         </section>
 
         <section className="st-section" aria-label="Recent videos">
+          {/* A quiet word, as the design draws it: the count and the shelves are on Your videos. */}
           <div className="st-section-head">
             <h2>Recent</h2>
-            <span className="st-count">
-              {all.length === 1 ? '1 video' : `${all.length} videos`} · {published} published
-            </span>
-            <button className="btn quiet sm" onClick={() => s.go('projects')}>
+            <button className="st-see-all" onClick={() => s.go('projects')}>
               See all
-              <IconChevron size={16} />
             </button>
           </div>
           <div className="st-shelf-row">
@@ -182,7 +181,7 @@ export function Home({ s, onOpen, onNew }: { s: Studio; onOpen: Open; onNew: () 
               <Card
                 key={p.id}
                 project={p}
-                current={p === current}
+                language={languageName}
                 onOpen={() => onOpen(p.id, p.recipe, isDone(p))}
               />
             ))}
@@ -243,11 +242,11 @@ function greeting(): string {
  */
 function Card({
   project: p,
-  current,
+  language,
   onOpen,
 }: {
   project: ProjectOut
-  current: boolean
+  language: (code: string) => string
   onOpen: () => void
 }) {
   const lane =
@@ -259,13 +258,11 @@ function Card({
     <button className="st-vid" onClick={onOpen} aria-label={`Open ${p.title}`}>
       <span className="st-still" style={{ backgroundImage: plate(p.id) }}>
         <Cover project={p} />
+        {/* The video still being worked on already leads the row; its place says "pick up
+            here", so its badge says what it is, as every other card's does. */}
         {p.exported?.length ? (
           <span className="st-state" data-tone="good">
             Exported
-          </span>
-        ) : current ? (
-          <span className="st-state" data-tone="gold">
-            Pick up here
           </span>
         ) : (
           <span className="st-state" data-tone={p.current_plan_id ? 'gold' : undefined}>
@@ -278,7 +275,7 @@ function Card({
       <span className="st-vid-what">
         <b>{p.title}</b>
         <small>
-          {lane} · {p.language.toUpperCase()} · {ago(p.created_at)}
+          {lane} · {language(p.language)} · {ago(p.created_at)}
         </small>
       </span>
     </button>

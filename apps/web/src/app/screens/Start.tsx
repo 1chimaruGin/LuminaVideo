@@ -31,7 +31,7 @@ import { View } from '../Shell'
 export const LANES: {
   id: string
   name: string
-  /** For a card too narrow for `line`. */
+  /** For a card too narrow for `line`: Home's cards, and the list on a phone. */
   short: string
   line: string
   from: string
@@ -76,7 +76,7 @@ export const LANES: {
     id: 'explainer',
     name: 'Generate',
     short: 'From an idea, a link or a picture',
-    line: 'From an idea, a link or a picture',
+    line: 'From an idea, a link or an image',
     from: 'From an idea',
     beta: true,
   },
@@ -214,7 +214,9 @@ export function LaneList({
                 {l.name}
                 {l.beta ? <span className="st-beta">Beta</span> : null}
               </b>
-              <small>{l.line}</small>
+              {/* The phone's list says it in fewer words, as the design's phone board does. */}
+              <small className="st-lane-line">{l.line}</small>
+              <small className="st-lane-short">{l.short}</small>
             </span>
             <span className="st-lane-from">{l.from}</span>
           </button>
