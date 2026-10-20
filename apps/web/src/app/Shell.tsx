@@ -31,6 +31,7 @@ import { Clips } from './screens/Clips'
 import { Captions } from './screens/Captions'
 import { Jobs } from './screens/Jobs'
 import { Welcome } from './screens/Welcome'
+import { VoiceLibrary } from './screens/VoiceLibrary'
 import { useChannel, useProjects } from '../api/queries'
 import { Toasts } from './toasts'
 import { ConnectionBanner, ErrorBoundary, LoadError } from './Trouble'
@@ -328,6 +329,7 @@ const TITLES: Record<Screen, string> = {
   identity: 'Identity kit',
   credits: 'Credits',
   voice: 'Voice setup',
+  voices: 'Voices',
 }
 
 /**
@@ -461,6 +463,8 @@ function Screen({ s }: { s: Studio }) {
       return <Credits balance={s.balanceKnown ? s.balance : null} onBuy={s.buy} />
     case 'voice':
       return <Voice s={s} />
+    case 'voices':
+      return <VoiceLibrary s={s} />
     case 'auth':
       return <Auth onDone={s.signIn} />
     case 'profile':

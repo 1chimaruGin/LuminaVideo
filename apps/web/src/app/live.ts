@@ -148,7 +148,7 @@ function opening(): Screen {
  */
 const SCREENS = new Set<Screen>([
   'home', 'preview', 'profile', 'script', 'scene', 'clips', 'captions', 'start', 'recipe',
-  'board', 'deliver', 'projects', 'identity', 'credits', 'voice',
+  'board', 'deliver', 'projects', 'identity', 'credits', 'voice', 'voices',
 ])
 
 export function routeFor(screen: Screen, projectId: string | null): string {

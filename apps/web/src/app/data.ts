@@ -292,6 +292,7 @@ export type Screen =
   | 'identity'
   | 'credits'
   | 'voice'
+  | 'voices'
   | 'auth'
   | 'profile'
 

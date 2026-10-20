@@ -2447,6 +2447,16 @@ export function Captions({ s }: { s: Studio }) {
                     ) : null}
                   </Voices>
                   {voiced ? (
+                    <span className="ed2-voice-links">
+                      <button type="button" className="linky" onClick={() => s.go('voices')}>
+                        Browse every voice
+                      </button>
+                      <button type="button" className="linky" onClick={() => s.go('voice')}>
+                        Use your own voice
+                      </button>
+                    </span>
+                  ) : null}
+                  {voiced ? (
                     <small className="ed-hear-note">
                       {s.voiceProblem
                         ? s.voiceProblem
