@@ -41,7 +41,9 @@ async def engine():
 
 @pytest.fixture
 async def maker(engine):
-    return async_sessionmaker(engine, expire_on_commit=False)
+    #: Configured as the app's own sessions are (`db.base`). With autoflush on, a query sees
+    #: rows only added so far, and a test passed that the running server failed.
+    return async_sessionmaker(engine, expire_on_commit=False, autoflush=False)
 
 
 @pytest.fixture
@@ -2815,6 +2817,79 @@ async def test_setting_the_tracks_translates_new_ones_and_keeps_their_order(
     assert put.status_code == 200, put.text
     assert put.json()["caption_languages"] == ["th", "en"]
     assert calls["n"] == 1
+
+
+async def test_a_joined_video_is_captioned_in_every_language_after_the_first_ends(
+    api, user_id, clip, tmp_path, monkeypatch
+):
+    """Joining onto a translated video used to fail outright: its new lines had no
+    translations yet to add to. Now they get every caption language, not only the main one,
+    and they are shown once the first video has finished, not over it."""
+    from lumina.execution.compose import ffmpeg
+
+    _fake_translator(monkeypatch)
+
+    async def upload(name: str, data: bytes, mime: str) -> str:
+        r = await api.post("/uploads", headers=auth(user_id), files={"file": (name, data, mime)})
+        assert r.status_code == 201, r.text
+        return r.json()["asset_id"]
+
+    first = await upload("a.mp4", clip.read_bytes(), "video/mp4")
+    made = await api.post(
+        "/projects",
+        headers=auth(user_id),
+        json={
+            "brief": "a",
+            "recipe": "subtitle_only",
+            "language": "my",
+            "source_language": "zh",
+            "source_asset_id": first,
+            "transcript_asset_id": await upload(
+                "a.srt", "1\n00:00:00,100 --> 00:00:00,900\n大家好。\n".encode(), ""
+            ),
+        },
+    )
+    assert made.status_code == 201, made.text
+    project_id = made.json()["project_id"]
+    tracks = await api.put(
+        f"/projects/{project_id}/tracks", headers=auth(user_id), json={"languages": ["my", "en"]}
+    )
+    assert tracks.status_code == 200, tracks.text
+
+    #: A different video: the same bytes would be the same upload, and its lines would be
+    #: placed in both clips.
+    other = tmp_path / "second.mp4"
+    await ffmpeg.run(
+        "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=30:duration=2",
+        "-f", "lavfi", "-i", "sine=frequency=660:duration=2",
+        "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", "-shortest", str(other),
+    )  # fmt: skip
+    joined = await api.post(
+        f"/projects/{project_id}/clips",
+        headers=auth(user_id),
+        json={
+            "asset_id": await upload("b.mp4", other.read_bytes(), "video/mp4"),
+            "transcript_asset_id": await upload(
+                "b.srt", "1\n00:00:00,500 --> 00:00:01,500\n谢谢观看。\n".encode(), ""
+            ),
+        },
+    )
+    assert joined.status_code == 200, joined.text
+
+    plan = (await api.get(f"/projects/{project_id}/plan", headers=auth(user_id))).json()
+    new = next(s for s in plan["scenes"] if s["script_line"] == "谢谢观看。")
+    assert new["translations"] == {"my": "[my] 谢谢观看。", "en": "[en] 谢谢观看。"}
+
+    first_clip = joined.json()["clips"][0]
+    ends_ms = first_clip["out_ms"] - first_clip["in_ms"]
+    srt = await api.get(
+        f"/projects/{project_id}/subtitles?language=en&format=srt", headers=auth(user_id)
+    )
+    cue = next(c for c in srt.text.strip().split("\n\n") if "[en] 谢谢观看。" in c)
+    start = re.search(r"(\d\d):(\d\d):(\d\d),(\d\d\d) -->", cue)
+    assert start is not None, cue
+    h, m, s, ms = (int(x) for x in start.groups())
+    assert ((h * 60 + m) * 60 + s) * 1000 + ms == ends_ms + 500
 
 
 async def test_the_main_subtitle_language_cannot_be_removed(api, user_id, clip, monkeypatch):
