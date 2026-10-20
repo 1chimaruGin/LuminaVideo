@@ -33,6 +33,9 @@ DEFAULT_LEASE = timedelta(minutes=15)
 #: How many times a job may be claimed before a lapsed lease fails it rather than retrying.
 MAX_ATTEMPTS = 3
 
+#: What a job failed by the reaper says. For the creator, who reads it on the export.
+STOPPED = "This stopped several times before it could finish. Try again in a few minutes."
+
 
 #: Channel workers LISTEN on. One per pool so a render worker is not woken by planning work.
 def channel(pool: Pool) -> str:
@@ -192,7 +195,7 @@ class Queue:
                     UPDATE jobs
                        SET status = 'queued', error = :error, run_after = now() + :delay,
                            claimed_until = NULL, updated_at = now()
-                     WHERE id = :id
+                     WHERE id = :id AND status = 'running'
                     """
                 ),
                 {"id": job_id, "error": error, "delay": retry_in},
@@ -230,26 +233,65 @@ class Queue:
             {"id": job_id},
         )
 
+    async def heartbeat(self, job_ids: list[uuid.UUID], lease: timedelta = DEFAULT_LEASE) -> None:
+        """Extend the lease on jobs this worker is still running.
+
+        The lease is how a dead worker's job is noticed, not a limit on how long work may take.
+        Without this, an export of a long video or a paced narration of a long script outlived
+        its fifteen minutes while still running — and was handed to a second worker, which did
+        the paid work again, while the first one's success was dropped as not "running".
+        """
+        if not job_ids:
+            return
+        await self._session.execute(
+            text(
+                """
+                UPDATE jobs SET claimed_until = now() + :lease, updated_at = now()
+                 WHERE id = ANY(:ids) AND status = 'running'
+                """
+            ),
+            {"ids": list(job_ids), "lease": lease},
+        )
+
     async def reap_expired(self, max_attempts: int = MAX_ATTEMPTS) -> int:
-        """Return jobs whose lease expired to the queue. A worker died; the work did not.
+        """Return jobs whose lease expired to the queue; how many went back or were failed."""
+        dead, back = await self.reap(max_attempts)
+        return len(dead) + back
+
+    async def reap(self, max_attempts: int = MAX_ATTEMPTS) -> tuple[list[QueuedJob], int]:
+        """Jobs whose lease expired: back to the queue, or failed — and the failed ones.
 
         Up to `max_attempts` claims. A job that has killed its worker that many times is the
         likely cause rather than a victim — re-queued again it would take the next worker down
-        too — so it is failed instead, saying why.
+        too — so it is failed instead, saying why. It is returned so the caller can do what
+        any failure must: release the credits it held and mark the export or card it was
+        making. Failed here in SQL alone, it held the money for ever and its export said
+        "rendering" for ever.
         """
-        await self._session.execute(
+        rows = await self._session.execute(
             text(
                 """
                 UPDATE jobs
                    SET status = 'failed', claimed_until = NULL, updated_at = now(),
                        finished_at = now(),
-                       error = 'stopped ' || attempts || ' times without finishing — '
-                               || 'the worker running it died each time'
+                       error = :said
                  WHERE status = 'running' AND claimed_until < now() AND attempts >= :cap
+                RETURNING id, stage, pool, payload, attempts, idempotency_key
                 """
             ),
-            {"cap": max_attempts},
+            {"cap": max_attempts, "said": STOPPED},
         )
+        dead = [
+            QueuedJob(
+                id=r.id,
+                stage=Stage(r.stage),
+                pool=Pool(r.pool),
+                payload=r.payload,
+                attempts=r.attempts,
+                idempotency_key=r.idempotency_key,
+            )
+            for r in rows
+        ]
         result = await self._session.execute(
             text(
                 """
@@ -259,7 +301,7 @@ class Queue:
                 """
             )
         )
-        return cast(CursorResult[Any], result).rowcount or 0
+        return dead, cast(CursorResult[Any], result).rowcount or 0
 
 
 async def wait_for_notify(conn: AsyncConnection, pool: Pool, timeout_s: float) -> bool:

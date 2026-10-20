@@ -34,6 +34,7 @@ from lumina.intelligence.languages.base import (
     TTSConfig,
     Typography,
     Unit,
+    Voice,
     WordTiming,
 )
 
@@ -163,10 +164,26 @@ class BurmesePack:
     )
 
     tts = TTSConfig(
-        models={"gemini": "gemini-3.1-flash-tts-preview"},
-        alternates=("gemini-2.5-pro-preview-tts",),
+        #: 3.8 Flash for Basic: half the price of 3.1 a minute of speech, and judged by ear
+        #: on Burmese against it. 3.8 Flash-Lite is cheaper again and was not good enough.
+        models={"gemini": "gemini-3.8-flash-tts"},
+        alternates=("gemini-3.1-flash-tts-preview", "gemini-2.5-pro-preview-tts"),
         sample="ဒီအသံက သင့်ဗီဒီယိုထဲက စာကြောင်းတစ်ကြောင်းကို ဒီလိုဖတ်ပါတယ်။",
         speakable=True,
+        #: Native Burmese speakers from the ElevenLabs voice library, the only Burmese voices
+        #: there. Nine are male: a female dub has Moe Moe, until voices are designed for it.
+        eleven_voices=(
+            Voice("ClAtsC1ukzT6U0XgCO4c", "Warm, proud", "female", "Moe Moe"),
+            Voice("M9ZxXsceMdJnjsiiIWd0", "Calm storyteller", "male", "Zayar"),
+            Voice("tGgbDq1Z0OkBbTkRRJju", "Friendly, casual", "male", "Kyaw"),
+            Voice("mnph4rMdwrTVnPxDFk4A", "Calm explainer", "male", "Ye Min"),
+            Voice("Q7VG1YUIZNRR2EWjlodt", "Bright narrator", "male", "Kaung"),
+            Voice("XO3R2KQbkzy4QzhHYvH2", "Cheerful creator", "male", "Nanda"),
+            Voice("D623VvC8Lc4OWsMsyG2A", "Playful creator", "male", "Thura"),
+            Voice("SJln1elQbixPrcJtbY6L", "Confident", "male", "Aung"),
+            Voice("PEyJFwiwCKyMokfpa6LJ", "Upbeat", "male", "Zin Ko"),
+            Voice("FzT1SPFNDDIoBDwgjXxI", "Patient, calm", "male", "Htet"),
+        ),
     )
 
     llm_profile = PromptProfile(

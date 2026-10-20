@@ -109,7 +109,6 @@ def test_state_signed_with_another_secret_is_refused() -> None:
         oauth.read_state(forged, "google")
 
 
-@pytest.mark.anyio
 async def test_exchange_refuses_an_unconfigured_provider() -> None:
     with pytest.raises(oauth.OAuthError, match="not configured"):
         await oauth.exchange("github", "some-code")
@@ -175,7 +174,6 @@ async def _link(maker, identity: oauth.Identity) -> uuid.UUID:
 
 
 @needs_db
-@pytest.mark.anyio
 async def test_a_first_sign_in_creates_the_account_its_channel_and_its_grant(maker) -> None:
     email = f"{uuid.uuid4()}@example.com"
     user_id = await _link(
@@ -191,7 +189,6 @@ async def test_a_first_sign_in_creates_the_account_its_channel_and_its_grant(mak
 
 
 @needs_db
-@pytest.mark.anyio
 async def test_signing_in_twice_with_the_same_provider_account_is_one_user(maker) -> None:
     subject = f"sub-{uuid.uuid4()}"
     email = f"{uuid.uuid4()}@example.com"
@@ -210,7 +207,6 @@ async def test_signing_in_twice_with_the_same_provider_account_is_one_user(maker
 
 
 @needs_db
-@pytest.mark.anyio
 async def test_a_verified_address_adopts_the_existing_password_account(maker) -> None:
     """Someone who signed up with a password and later presses "Continue with Google" is the
     same person, and must land in the same account rather than a duplicate."""
@@ -228,7 +224,6 @@ async def test_a_verified_address_adopts_the_existing_password_account(maker) ->
 
 
 @needs_db
-@pytest.mark.anyio
 async def test_an_unverified_address_cannot_take_over_an_existing_account(maker) -> None:
     """The one that matters.
 
@@ -263,7 +258,6 @@ async def test_an_unverified_address_cannot_take_over_an_existing_account(maker)
 
 
 @needs_db
-@pytest.mark.anyio
 async def test_the_callback_tells_the_person_the_address_is_already_used(api, maker) -> None:
     """`#error=email_taken` and not a generic failure: the screen can say "sign in with your
     password instead", which is the only thing that actually helps."""
@@ -293,7 +287,6 @@ async def test_the_callback_tells_the_person_the_address_is_already_used(api, ma
 
 
 @needs_db
-@pytest.mark.anyio
 async def test_two_providers_one_verified_address_are_one_account(maker) -> None:
     email = f"{uuid.uuid4()}@example.com"
     via_google = await _link(maker, oauth.Identity("google", f"g-{uuid.uuid4()}", email, True, "A"))
@@ -308,7 +301,6 @@ async def test_two_providers_one_verified_address_are_one_account(maker) -> None
 
 
 @needs_db
-@pytest.mark.anyio
 async def test_start_is_503_when_the_provider_is_not_configured(api) -> None:
     """Not a 500 and not a redirect into a broken handshake: the server is telling the client
     that this button cannot work here, which is what `/auth/providers` also says."""
@@ -317,13 +309,11 @@ async def test_start_is_503_when_the_provider_is_not_configured(api) -> None:
 
 
 @needs_db
-@pytest.mark.anyio
 async def test_an_unknown_provider_is_a_404(api) -> None:
     assert (await api.get("/auth/oauth/myspace/start")).status_code == 404
 
 
 @needs_db
-@pytest.mark.anyio
 async def test_a_cancelled_sign_in_returns_to_the_app_not_a_json_error(api) -> None:
     """Pressing "cancel" at Google is not an error worth a page of its own — and stranding
     someone on a raw API response leaves them no way back into the app."""
@@ -335,7 +325,6 @@ async def test_a_cancelled_sign_in_returns_to_the_app_not_a_json_error(api) -> N
 
 
 @needs_db
-@pytest.mark.anyio
 async def test_a_callback_with_a_forged_state_does_not_sign_anyone_in(api) -> None:
     r = await api.get(
         "/auth/oauth/google/callback",

@@ -63,7 +63,7 @@ export function Profile({ s, onSignOut }: { s: Studio; onSignOut: () => void }) 
           <span>Published</span>
         </div>
         <div className="stat">
-          <b>{s.balance}</b>
+          <b>{s.balanceKnown ? s.balance : '—'}</b>
           <span>Credits</span>
         </div>
         <div className="stat">

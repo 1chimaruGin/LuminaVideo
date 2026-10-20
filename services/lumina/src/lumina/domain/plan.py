@@ -163,6 +163,12 @@ VOICED_ON_REQUEST = frozenset({Recipe.DUB})
 #: go stale the same way when those lines change.
 VOICE_EDITABLE = frozenset({Recipe.DUB, Recipe.NARRATE})
 
+#: Lanes a project can move between after it exists. A dub is a subtitle with a voice on it —
+#: the same lines, timing, edit and look, plus a voice that speaks them — so a subtitled video
+#: becomes a dub by adding the voice, and goes back by removing it, without starting again.
+#: No other pair is that close: every other lane differs in what its scenes *are*.
+SWITCHABLE_LANES = frozenset({Recipe.SUBTITLE_ONLY, Recipe.DUB})
+
 
 class Aspect(StrEnum):
     VERTICAL = "9:16"

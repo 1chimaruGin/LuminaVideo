@@ -13,6 +13,7 @@ import { Cover } from '../Cover'
 import { RECIPES, SHAPES, shapeOf } from '../data'
 import { Head, View } from '../Shell'
 import { IconPlus, IconTrash } from '../icons'
+import { LoadError } from '../Trouble'
 
 /**
  * A plate per project.
@@ -37,6 +38,8 @@ export function Projects({
   const projects = useProjects()
   const remove = useDeleteProject()
   const rows = projects.data ?? []
+  //: The list could not be fetched — which is not the same as there being nothing in it.
+  const failed = projects.isError && !projects.data
   /*
    * Deleting asks first, on the card itself.
    *
@@ -104,20 +107,28 @@ export function Projects({
         kicker="Your videos"
         //: Neither "the series" nor "nothing here" until the list has answered.
         title={
-          projects.isLoading
+          projects.isLoading || failed
             ? 'Your videos'
             : rows.length
               ? 'The series so far'
               : 'Nothing here yet'
         }
         lede={
-          projects.isLoading
+          projects.isLoading || failed
             ? undefined
             : rows.length
               ? 'Every new one inherits the voice, palette and caption style from these.'
               : 'Make your first video and it will show up here.'
         }
       />
+
+      {failed ? (
+        <LoadError
+          error={projects.error}
+          onRetry={() => projects.refetch()}
+          what="Your videos could not be loaded."
+        />
+      ) : null}
 
       {projects.isLoading ? (
         <div className="gallery" aria-busy="true" aria-label="Loading your videos">
@@ -236,7 +247,7 @@ function Card({
           <small>It and everything made for it go. Credits it is holding come back.</small>
           <span>
             <button onClick={onAsk}>Keep</button>
-            <button data-bad onClick={onDelete}>
+            <button data-bad onClick={onDelete} disabled={busy}>
               Delete
             </button>
           </span>

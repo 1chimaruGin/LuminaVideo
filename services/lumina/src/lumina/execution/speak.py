@@ -31,6 +31,8 @@ import httpx
 import structlog
 
 from lumina.config import get_settings
+from lumina.domain.voice import Quality, quality_of
+from lumina.domain.voice import eleven as eleven_of
 from lumina.intelligence.languages import get_pack
 from lumina.intelligence.languages.base import Voice
 from lumina.platform import gemini
@@ -127,6 +129,55 @@ def voices_for(language: str) -> tuple[Voice, ...]:
     return _voices_of(language, engine_for(language) or pack.tts.engines[0])
 
 
+def eleven_voices_for(language: str) -> tuple[Voice, ...]:
+    """The Standard and Premium voices for a language — ElevenLabs's — or nothing when this
+    server has no ElevenLabs key or the language is not one anything here can speak."""
+    tts = get_pack(language).tts
+    if not tts.speakable or not get_settings().elevenlabs_api_key:
+        return ()
+    return tts.eleven_voices
+
+
+#: What a creator is told when the month's ElevenLabs allowance is used up. Said the same way
+#: by the voice picker, a failed dub and the API's error handling.
+ELEVEN_SPENT = (
+    "Standard and Premium voices are unavailable until next month's allowance. Choose a Basic "
+    "voice to carry on."
+)
+
+#: Credits left this month, and when that was asked: `(asked_at, left)`.
+_ELEVEN_LEFT: list[Any] = [0.0, None]
+
+
+async def eleven_left() -> int | None:
+    """ElevenLabs credits left this month, or None when that cannot be told.
+
+    Asked at most every five minutes — the picker calls this on every open, and the answer
+    moves only as dubs are spoken. None (no key, the service unreachable) is read as "not
+    known to be spent": a picker that hides every natural voice because one status request
+    failed would be a worse mistake than a dub that fails with the reason.
+    """
+    key = get_settings().elevenlabs_api_key
+    if not key:
+        return None
+    now = time.monotonic()
+    if now - _ELEVEN_LEFT[0] < 300:
+        return _ELEVEN_LEFT[1]  # type: ignore[no-any-return]
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(10.0)) as client:
+            response = await client.get(
+                "https://api.elevenlabs.io/v1/user/subscription", headers={"xi-api-key": key}
+            )
+            response.raise_for_status()
+            body = response.json()
+        left: int | None = int(body["character_limit"]) - int(body["character_count"])
+    except Exception:
+        log.warning("speak.eleven_left_unknown", exc_info=True)
+        left = None
+    _ELEVEN_LEFT[:] = [now, left]
+    return left
+
+
 def can_speak(language: str) -> bool:
     """Whether a dub can actually be spoken in this language on this server.
 
@@ -148,6 +199,8 @@ def is_voice(language: str, voice: str) -> bool:
     tts = get_pack(language).tts
     if not tts.speakable:
         return False
+    if quality_of(voice) is not Quality.BASIC:
+        return voice.partition(":")[2] in {v.id for v in tts.eleven_voices}
     named = {v.id for v in tts.voices} | {v.id for v in tts.openai_voices}
     return voice.split(":", 1)[-1] in named
 
@@ -162,7 +215,12 @@ def speaker(language: str, voice: str) -> str:
 
     A voice from the other engine is carried across by kind — the n-th female voice becomes
     the n-th female voice — so a project keeps a voice that sounds like what was chosen.
+
+    An ElevenLabs voice is its own engine and is spoken as named: the creator paid for that
+    voice at that quality, and there is no other engine to carry it to.
     """
+    if quality_of(voice) is not Quality.BASIC:
+        return voice
     engine = engine_for(language) or "gemini"
     bare = voice.split(":", 1)[-1]
     tts = get_pack(language).tts
@@ -190,6 +248,9 @@ async def say(text: str, *, language: str, voice: str) -> bytes:
     them and every write to disk in between is a temp file to clean up and a decode to redo.
     """
     named = speaker(language, voice)
+    if (spec := eleven_of(named)) is not None:
+        model, voice_id = spec
+        return await _say_eleven(text, language=language, model=model, voice=voice_id)
     if named.startswith("openai:"):
         return await _say_openai(text, language=language, voice=named.split(":", 1)[1])
     voice = named
@@ -266,6 +327,45 @@ async def say(text: str, *, language: str, voice: str) -> bytes:
     raise EmptyResponseError(chain[0])
 
 
+async def _say_eleven(text: str, *, language: str, model: str, voice: str) -> bytes:
+    """One utterance from ElevenLabs, as raw PCM in the same shape Gemini returns.
+
+    `pcm_24000` is 24 kHz, 16-bit, mono — `RATE` and `WIDTH` — and measured at the same
+    loudness as Gemini (about -17 LUFS), so unlike OpenAI it needs no lift. The language is
+    named rather than detected: a Burmese line with "Like" and "Subscribe" in it must still
+    be read as Burmese.
+    """
+    settings = get_settings()
+    if not settings.elevenlabs_api_key:
+        raise NoVoiceError(language, configured=False)
+    async with httpx.AsyncClient(timeout=httpx.Timeout(60.0, connect=10.0)) as client:
+        response = await client.post(
+            f"https://api.elevenlabs.io/v1/text-to-speech/{voice}",
+            params={"output_format": "pcm_24000"},
+            headers={"xi-api-key": settings.elevenlabs_api_key},
+            json={
+                "text": get_pack(language).normalize(text),
+                "model_id": model,
+                "language_code": language,
+            },
+        )
+    if response.status_code == 200 and response.content:
+        return response.content
+    if response.status_code == 200:
+        raise EmptyResponseError(model)
+    body = response.text[:300]
+    if "quota_exceeded" in body:
+        #: The month's allowance, not a rate: waiting does not bring it back, so this is not
+        #: phrased as a 429 the retry loop would sit on.
+        _ELEVEN_LEFT[:] = [time.monotonic(), 0]
+        raise RuntimeError(ELEVEN_SPENT)
+    if response.status_code == 429:
+        #: Too many at once for the plan — gone in a moment. Worded so `_retry_after` reads
+        #: a short wait rather than a quota's half minute.
+        raise RuntimeError("ElevenLabs speech 429 busy; try again in 2s")
+    raise RuntimeError(f"ElevenLabs speech {response.status_code} {body}")
+
+
 async def _say_openai(text: str, *, language: str, voice: str) -> bytes:
     """One utterance from OpenAI, as raw PCM in the same shape Gemini returns.
 
@@ -332,7 +432,7 @@ async def narrate(
     if not lines:
         raise ValueError("nothing to narrate")
 
-    pace = _pace_for(language)
+    pace = _pace_for(language, voice)
 
     async def one(text: str) -> bytes:
         return await _with_retry(lambda: say(text, language=language, voice=voice), pace)
@@ -369,7 +469,7 @@ async def lines(texts: list[str], *, language: str, voice: str) -> list[bytes]:
     #: is three and a half times over the limit before the first minute is out. Running four
     #: at a time simply reached the wall sooner — the whole preview failed with "that voice
     #: could not be prepared", which reads as a broken voice rather than as a quota.
-    pace = _pace_for(language)
+    pace = _pace_for(language, voice)
 
     async def one(text: str) -> bytes:
         return await _with_retry(lambda: say(text, language=language, voice=voice), pace)
@@ -532,11 +632,13 @@ class _Pace:
             await asyncio.sleep(sleep_for)
 
 
-def _pace_for(language: str) -> _Pace:
-    """The allowance of whichever engine will speak — Gemini's free ten a minute, or OpenAI's
-    far larger one. Pacing OpenAI at Gemini's rate would make a forty-line dub take four
-    minutes for no reason."""
+def _pace_for(language: str, voice: str = "") -> _Pace:
+    """The allowance of whichever engine will speak — Gemini's free ten a minute, OpenAI's
+    far larger one, or ElevenLabs's. Pacing OpenAI at Gemini's rate would make a forty-line
+    dub take four minutes for no reason."""
     settings = get_settings()
+    if quality_of(voice) is not Quality.BASIC:
+        return _Pace(settings.elevenlabs_rpm)
     rpm = settings.openai_speech_rpm if engine_for(language) == "openai" else settings.speech_rpm
     return _Pace(rpm)
 

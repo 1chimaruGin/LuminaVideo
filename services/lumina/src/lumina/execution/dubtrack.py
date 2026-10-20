@@ -168,8 +168,10 @@ async def _lines(
         #: again rather than failing the dub.
         try:
             pcm[key] = (await assets.read(asset.id))[_WAV_HEADER:]
-        except (OSError, LookupError):
-            log.warning("dubtrack.line_unreadable", asset=str(asset.id))
+        except Exception:
+            #: Not only a missing file: on object storage a missing key is a `ClientError`,
+            #: which is neither, and it failed every dub that had one stale line.
+            log.warning("dubtrack.line_unreadable", asset=str(asset.id), exc_info=True)
 
     #: Each missing line once, however many times it is said.
     wanted: dict[str, str] = {}

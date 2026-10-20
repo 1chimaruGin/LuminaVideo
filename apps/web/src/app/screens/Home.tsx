@@ -20,6 +20,7 @@ import { Cover } from '../Cover'
 import { RECIPES } from '../data'
 import type { Studio } from '../live'
 import { Head, View } from '../Shell'
+import { LoadError } from '../Trouble'
 import { IconChevron, IconMic, IconPlus, IconSpark } from '../icons'
 import { ago } from '../time'
 import { plate } from './Projects'
@@ -45,6 +46,20 @@ export function Home({ s, onOpen, onNew }: { s: Studio; onOpen: Open; onNew: () 
   }
   //: While the list loads, its shape rather than its absence. Drawing the dashboard empty
   //: and then swapping it for Start — or filling it — was a jump on every first visit.
+  //: The list could not be fetched: said as that, not drawn as a dashboard with no videos —
+  //: or, worse, as the first-visit Start screen, which tells a creator their work is gone.
+  if (projects.isError && !projects.data) {
+    return (
+      <View wide>
+        <Head kicker="Studio" title="Your videos" />
+        <LoadError
+          error={projects.error}
+          onRetry={() => projects.refetch()}
+          what="Your videos could not be loaded."
+        />
+      </View>
+    )
+  }
   if (projects.isLoading) {
     return (
       <View>

@@ -14,11 +14,34 @@
  * with, and matches the language pickers one screen back — which are the same kind of
  * decision. The play button beside it is separate on purpose: auditioning a voice and
  * committing to it must not be the same click.
+ *
+ * Above it, how good the voice is — Basic, Standard or Premium — with what this video's voice
+ * costs at each. The quality is the first choice because it decides the price and which
+ * voices there are; Standard and Premium are the same people on two models, so moving between
+ * them keeps who is speaking.
  */
-import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+
+import type { VoiceOut } from '@lumina/client'
 
 import { voiceSampleUrl } from '../api/client'
-import { useChooseVoice, useVoices } from '../api/queries'
+import { useChooseVoice, useVoicePrice, useVoices } from '../api/queries'
+
+type Quality = NonNullable<VoiceOut['quality']>
+
+/** The qualities, cheapest first, with what each one is in a few words. */
+const QUALITIES: readonly { id: Quality; label: string; hint: string }[] = [
+  { id: 'basic', label: 'Basic', hint: 'Clear · lowest price' },
+  { id: 'standard', label: 'Standard', hint: 'Natural' },
+  { id: 'premium', label: 'Premium', hint: 'Most natural' },
+]
+
+/** A voice's quality, read from its name the way the server reads it (`domain.voice`). */
+function qualityOf(id: string | null): Quality {
+  if (id?.startsWith('eleven-turbo:')) return 'standard'
+  if (id?.startsWith('eleven:')) return 'premium'
+  return 'basic'
+}
 
 /** The groups the voices are listed under, in order. */
 const GENDERS = [
@@ -30,17 +53,24 @@ export function Voices({
   projectId,
   language,
   picked,
+  priceKey,
   children,
 }: {
   projectId: string
   /** The language being dubbed *into* — what the sample should read. */
   language: string
   picked: string | null
+  /** Changes when the lines do — when this video's voice price can change. */
+  priceKey: string
   /** More controls on the same row, after the sample button — the dub's Generate button. */
   children?: ReactNode
 }) {
   const voices = useVoices(language)
   const choose = useChooseVoice(projectId)
+  const prices = useVoicePrice(projectId || null, priceKey)
+  //: The quality being looked at: the picked voice's, or — before one is picked — what the
+  //: creator last pressed, starting from Standard where natural voices exist.
+  const [looking, setLooking] = useState<Quality | null>(null)
   const [playing, setPlaying] = useState(false)
   const audio = useRef<HTMLAudioElement | null>(null)
 
@@ -59,74 +89,125 @@ export function Voices({
     void el.play().catch(() => setPlaying(false))
   }, [picked, language])
 
-  if (!voices.data?.length) return null
+  const all = useMemo(() => voices.data ?? [], [voices.data])
+  const offered = (q: Quality) => all.some((v) => v.quality === q && !v.mine)
+  const open = (q: Quality) => all.some((v) => v.quality === q && !v.mine && !v.unavailable)
+  const quality: Quality = picked
+    ? qualityOf(picked)
+    : (looking ?? (open('standard') ? 'standard' : 'basic'))
 
-  const usable = voices.data.filter((v) => !v.unavailable)
-  const blocked = voices.data.filter((v) => v.unavailable)
+  if (!all.length) return null
+
+  /** Move to another quality, keeping the speaker when there is one to keep. */
+  const switchTo = (q: Quality) => {
+    setLooking(q)
+    if (!picked || q === quality) return
+    const bare = picked.split(':').pop()
+    const current = all.find((v) => v.id === picked)
+    const these = all.filter((v) => v.quality === q && !v.mine && !v.unavailable)
+    const same = these.find((v) => v.id.split(':').pop() === bare)
+    const alike = these.find((v) => v.gender === current?.gender)
+    const next = same ?? alike ?? these[0]
+    if (next) choose.mutate(next.id)
+  }
+
+  const shown = all.filter((v) => v.mine || v.quality === quality)
+  const usable = shown.filter((v) => !v.unavailable)
+  const blocked = shown.filter((v) => v.unavailable)
+  const rate = (q: Quality) => all.find((v) => v.quality === q)?.per_minute ?? 0
 
   return (
-    <label className="lang voices">
-      <span>Spoken by</span>
-      <span className="voices-pick">
-        <select
-          value={picked ?? ''}
-          disabled={choose.isPending}
-          onChange={(e) => choose.mutate(e.target.value || null)}
-        >
-          <option value="">Choose a voice…</option>
-          {/*
-           * Grouped and labelled by whether it is a female or a male voice — the first thing
-           * a dub has to match is the person on screen. In the label as well as the group, so
-           * the closed select still says it once one is picked: "Firm · Female".
-           */}
-          {GENDERS.map(([gender, heading]) => {
-            const these = usable.filter((v) => v.gender === gender)
-            return these.length ? (
-              <optgroup key={gender} label={heading}>
-                {these.map((v) => (
-                  <option key={v.id} value={v.id}>
-                    {v.character} · {gender === 'female' ? 'Female' : 'Male'}
+    <div className="voices-wrap">
+      {offered('standard') || offered('premium') ? (
+        <div className="voice-quality" role="radiogroup" aria-label="Voice quality">
+          {QUALITIES.filter((q) => offered(q.id)).map((q) => (
+            <button
+              key={q.id}
+              type="button"
+              role="radio"
+              aria-checked={q.id === quality}
+              disabled={choose.isPending || !open(q.id)}
+              title={
+                open(q.id)
+                  ? `${rate(q.id)} credits a minute of voice`
+                  : (all.find((v) => v.quality === q.id)?.unavailable ?? '')
+              }
+              onClick={() => switchTo(q.id)}
+            >
+              <b>{q.label}</b>
+              <small>{q.hint}</small>
+              {/* This video's price at that quality, once known; the rate until then. */}
+              <em>
+                {prices.data ? `${prices.data[q.id]} credits` : `${rate(q.id)} credits / min`}
+              </em>
+            </button>
+          ))}
+        </div>
+      ) : null}
+      <label className="lang voices">
+        <span>Spoken by</span>
+        <span className="voices-pick">
+          <select
+            value={picked ?? ''}
+            disabled={choose.isPending}
+            onChange={(e) => choose.mutate(e.target.value || null)}
+          >
+            <option value="">Choose a voice…</option>
+            {/*
+             * Grouped and labelled by whether it is a female or a male voice — the first thing
+             * a dub has to match is the person on screen. In the label as well as the group, so
+             * the closed select still says it once one is picked: "Firm · Female".
+             */}
+            {GENDERS.map(([gender, heading]) => {
+              const these = usable.filter((v) => v.gender === gender)
+              return these.length ? (
+                <optgroup key={gender} label={heading}>
+                  {these.map((v) => (
+                    <option key={v.id} value={v.id}>
+                      {v.name ? `${v.name} · ${v.character}` : v.character} ·{' '}
+                      {gender === 'female' ? 'Female' : 'Male'}
+                    </option>
+                  ))}
+                </optgroup>
+              ) : null
+            })}
+            {usable
+              .filter((v) => !v.gender)
+              .map((v) => (
+                <option key={v.id} value={v.id}>
+                  {v.character}
+                </option>
+              ))}
+            {/*
+             * Listed, and listed as unpickable with the reason attached. Someone who recorded
+             * sixty seconds of themselves for this product will come looking for it, and an
+             * option that is simply absent reads as a bug where one that says why reads as a
+             * roadmap.
+             */}
+            {blocked.length ? (
+              <optgroup label="Not available yet">
+                {blocked.map((v) => (
+                  <option key={v.id} value={v.id} disabled>
+                    {v.character} — {v.unavailable}
                   </option>
                 ))}
               </optgroup>
-            ) : null
-          })}
-          {usable
-            .filter((v) => !v.gender)
-            .map((v) => (
-              <option key={v.id} value={v.id}>
-                {v.character}
-              </option>
-            ))}
-          {/*
-           * Listed, and listed as unpickable with the reason attached. Someone who recorded
-           * sixty seconds of themselves for this product will come looking for it, and an
-           * option that is simply absent reads as a bug where one that says why reads as a
-           * roadmap.
-           */}
-          {blocked.length ? (
-            <optgroup label="Not available yet">
-              {blocked.map((v) => (
-                <option key={v.id} value={v.id} disabled>
-                  {v.character} — {v.unavailable}
-                </option>
-              ))}
-            </optgroup>
-          ) : null}
-        </select>
-        <button
-          type="button"
-          className="voice-play"
-          disabled={!picked}
-          aria-label="Hear a sample of this voice"
-          title={picked ? 'Hear this voice read a line' : 'Choose a voice first'}
-          data-on={playing}
-          onClick={play}
-        >
-          {playing ? '■' : '▶'}
-        </button>
-        {children}
-      </span>
-    </label>
+            ) : null}
+          </select>
+          <button
+            type="button"
+            className="voice-play"
+            disabled={!picked}
+            aria-label="Hear a sample of this voice"
+            title={picked ? 'Hear this voice read a line' : 'Choose a voice first'}
+            data-on={playing}
+            onClick={play}
+          >
+            {playing ? '■' : '▶'}
+          </button>
+          {children}
+        </span>
+      </label>
+    </div>
   )
 }

@@ -29,6 +29,7 @@ import structlog
 from fastapi import APIRouter, HTTPException, Request, status
 from fastapi.responses import RedirectResponse, Response
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 
 from lumina.api.deps import MEDIA_COOKIE, CurrentUser, Session
 from lumina.api.schemas import ProviderOut, SessionOut, SignIn, SignUp
@@ -72,7 +73,14 @@ async def sign_up(body: SignUp, session: Session, response: Response) -> Session
         locale=body.language,
     )
     session.add(user)
-    await session.flush()
+    try:
+        await session.flush()
+    except IntegrityError:
+        #: The same email in two sign-ups at once: the check above passed for both.
+        await session.rollback()
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "There is already an account with that email"
+        ) from None
 
     # Every user has a channel, always. The identity kit is what makes episode two inherit
     # from episode one, and a user without one would have nothing to inherit.
@@ -213,18 +221,28 @@ async def oauth_callback(
         # Logged in full, shown as one word. The detail is for us; the person needs a retry.
         log.warning("auth.oauth.failed", provider=provider, error=str(exc))
         return _back("#error=signin_failed")
+    except Exception:
+        #: The provider timed out, answered with something that is not JSON, or left out a
+        #: field it always sends. This is a page the browser navigated to, so a 500 here was a
+        #: raw error page with no way back into the app — the same way back as any failure.
+        log.exception("auth.oauth.crashed", provider=provider)
+        return _back("#error=signin_failed")
 
     if not identity.email:
         return _back("#error=no_email")
 
     try:
         user = await _link(session, identity)
+        await session.commit()
     except EmailTakenError:
         await session.rollback()
         # Named specifically so the screen can say "sign in with your password instead"
         # rather than "something went wrong", which would leave no way forward.
         return _back("#error=email_taken")
-    await session.commit()
+    except Exception:
+        await session.rollback()
+        log.exception("auth.oauth.link_failed", provider=provider)
+        return _back("#error=signin_failed")
     log.info("auth.oauth", provider=provider, user=str(user.id))
 
     token = auth.issue(user.id)

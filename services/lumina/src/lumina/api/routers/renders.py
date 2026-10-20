@@ -20,11 +20,11 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, status
 from sqlalchemy import select
 
-from lumina.api.deps import CurrentUser, Session
+from lumina.api.deps import CurrentUser, Session, owned_project
 from lumina.api.schemas import DubAudio, NewRender, RenderOut
-from lumina.db.models import Asset, Channel, Project, Render, Scene
+from lumina.db.models import Asset, Channel, Project, Render, Scene, User
 from lumina.domain import sequence as edit
-from lumina.domain.jobs import Stage
+from lumina.domain.jobs import Stage, stages_for
 from lumina.domain.money import Cents
 from lumina.domain.plan import VOICE_EDITABLE, Recipe
 from lumina.execution import dubtrack
@@ -37,14 +37,23 @@ from lumina.state.ledger import Ledger
 router = APIRouter(prefix="/renders", tags=["renders"])
 
 
+def _number(value: Any, default: float) -> float:
+    """A number from the identity kit, which is free-form: one bad value there made every
+    export list of that channel a 500."""
+    try:
+        return float(value) if value else default
+    except (TypeError, ValueError):
+        return default
+
+
 def _look_of(channel: Channel | None) -> dict[str, Any]:
     """The caption look the editor is showing: the channel's identity kit, defaults filled in
     exactly as the editor fills them."""
     identity = (channel.identity if channel is not None else None) or {}
     return {
         "style": str(identity.get("caption_style") or "pop"),
-        "bottom": round(float(identity.get("caption_bottom") or 0.16), 3),
-        "scale": round(float(identity.get("caption_scale") or 1.0), 2),
+        "bottom": round(_number(identity.get("caption_bottom"), 0.16), 3),
+        "scale": round(_number(identity.get("caption_scale"), 1.0), 2),
         "karaoke": identity.get("caption_karaoke") is not False,
         "typeface": str(identity.get("caption_typeface") or "sans"),
         "color": identity.get("caption_color") or None,
@@ -149,23 +158,29 @@ async def fingerprint(session: Any, project: Project, aspect: str, look: dict[st
             for s in scenes
         ],
     }
+    #: A dub turned back into a subtitled video keeps its voice on the lines but exports
+    #: without it (`stages.compose` speaks only on a lane that speaks), so the same lines are
+    #: a different video. Marked only then, so every other fingerprint — and every export
+    #: already made — is unchanged.
+    if Stage.VOICE not in stages_for(project.recipe) and any(s.vo_asset_id for s in scenes):
+        state["unspoken"] = True
     blob = json.dumps(state, sort_keys=True, default=str, ensure_ascii=False)
     return hashlib.sha256(blob.encode()).hexdigest()
 
 
 @router.get("/project/{project_id}", response_model=list[RenderOut])
-async def list_renders(project_id: uuid.UUID, session: Session) -> list[RenderOut]:
+async def list_renders(
+    project_id: uuid.UUID, session: Session, user: CurrentUser
+) -> list[RenderOut]:
     """Every render, newest first, each marked `stale` when it was made before the project's
     latest edits — so the delivery screen offers to make it again instead of presenting an
     older video as the one in the editor."""
+    project = await owned_project(session, project_id, user)
     rows = (
         await session.scalars(
             select(Render).where(Render.project_id == project_id).order_by(Render.created_at.desc())
         )
     ).all()
-    project = await session.get(Project, project_id)
-    if project is None:
-        return [RenderOut.model_validate(r) for r in rows]
     channel = await session.get(Channel, project.channel_id)
     look = _look_of(channel)
     now: dict[str, str] = {}
@@ -194,8 +209,8 @@ async def start_render(
     one runs Chromium and the other runs ffmpeg, and either will stall thousands of in-flight
     provider polls if it lands there.
     """
-    project = await session.get(Project, project_id)
-    if project is None or project.current_plan_id is None:
+    project = await owned_project(session, project_id, user)
+    if project.current_plan_id is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "no plan yet")
     #: Refused before any credit is held: nothing can be made from footage that is gone.
     if await retention.footage_gone(session, project):
@@ -353,9 +368,17 @@ async def start_render(
     return out
 
 
+async def _is_mine(session: Session, project_id: uuid.UUID, user: User) -> bool:
+    try:
+        await owned_project(session, project_id, user)
+    except HTTPException:
+        return False
+    return True
+
+
 @router.get("/{render_id}", response_model=RenderOut)
-async def get_render(render_id: uuid.UUID, session: Session) -> Render:
+async def get_render(render_id: uuid.UUID, session: Session, user: CurrentUser) -> Render:
     render = await session.get(Render, render_id)
-    if render is None:
+    if render is None or not await _is_mine(session, render.project_id, user):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "no such render")
     return render

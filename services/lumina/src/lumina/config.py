@@ -142,6 +142,10 @@ class Settings(BaseSettings):
     #: Its speech allowance is hundreds a minute even on the first tier; this only keeps a
     #: forty-line dub from arriving as forty simultaneous requests.
     openai_speech_rpm: int = Field(default=200, alias="OPENAI_SPEECH_RPM")
+    #: ElevenLabs, for the Standard and Premium voices. Its plans limit how many requests run
+    #: at once rather than per minute; spacing a dub's lines this far apart keeps a few in
+    #: flight at a time, and a "too many at once" answer is retried after a short wait.
+    elevenlabs_rpm: int = Field(default=120, alias="ELEVENLABS_RPM")
 
     #: Comma-separated. Only consulted in production; development allows any loopback origin.
     cors_allowed_origins: str = Field(default="", alias="CORS_ALLOWED_ORIGINS")

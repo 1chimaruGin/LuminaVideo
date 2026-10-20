@@ -83,6 +83,12 @@ export function SceneDetail({ s }: { s: Studio }) {
             <IconRefresh size={15} />
             Try this picture again · free
           </button>
+          {/* Why the picture is missing, with the button above as the way to make it again. */}
+          {scene.failed ? (
+            <p className="scene-failed" role="status">
+              Did not finish{scene.error ? ` — ${scene.error}` : ''}.
+            </p>
+          ) : null}
         </div>
 
         <div>

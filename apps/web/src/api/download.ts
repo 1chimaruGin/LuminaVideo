@@ -7,7 +7,8 @@
  * byte ranges together, put back in order, and saved under the name the server would give it.
  *
  * Only an improvement, never a requirement: anything unexpected — no range support, no size,
- * a file too large to hold in memory — falls back to the plain link, which always works.
+ * a file too large to hold in memory — makes it throw, and the caller falls back to the
+ * browser's own download of a fresh link (see `SaveButton` in Deliver).
  */
 import { currentToken } from './client'
 import type { MediaLink } from './media'
@@ -25,14 +26,28 @@ function auth(): Record<string, string> {
 }
 
 /** How to ask: a signed link carries its own permission, and must not carry the session too. */
-function asking(link: MediaLink, range: string): RequestInit {
+function asking(link: MediaLink, range: string, signal?: AbortSignal): RequestInit {
   return link.direct
-    ? { credentials: 'omit', headers: { Range: range } }
-    : { credentials: 'include', headers: { ...auth(), Range: range } }
+    ? { credentials: 'omit', headers: { Range: range }, signal }
+    : { credentials: 'include', headers: { ...auth(), Range: range }, signal }
 }
 
-async function range(link: MediaLink, from: number, to: number, onBytes: (n: number) => void) {
-  const r = await fetch(link.url, asking(link, `bytes=${from}-${to}`))
+/** Tries per part before the fast path gives up and hands over. */
+const TRIES = 3
+
+const pause = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+async function range(
+  link: MediaLink,
+  from: number,
+  to: number,
+  onBytes: (n: number) => void,
+  signal: AbortSignal,
+) {
+  const r = await fetch(link.url, asking(link, `bytes=${from}-${to}`, signal))
+  //: A busy or briefly failing server is worth asking again; anything else is an answer.
+  if (r.status >= 500 || r.status === 408 || r.status === 429)
+    throw new Error(`range answered ${r.status}`)
   if (r.status !== 206 || !r.body) throw new NotFaster(`range answered ${r.status}`)
   const reader = r.body.getReader()
   const chunks: BlobPart[] = []
@@ -43,6 +58,43 @@ async function range(link: MediaLink, from: number, to: number, onBytes: (n: num
     onBytes(value.byteLength)
   }
   return new Blob(chunks)
+}
+
+/**
+ * One part, asked for again when the connection drops part way.
+ *
+ * Over a long route one of six parts failing is ordinary, and without this a single dropped
+ * part threw away the other five and started the whole file again through the plain link.
+ * The bytes a failed try had counted are taken back off the bar, so it never runs past 100%.
+ */
+async function rangeAgain(
+  link: MediaLink,
+  from: number,
+  to: number,
+  onBytes: (n: number) => void,
+  signal: AbortSignal,
+): Promise<Blob> {
+  for (let attempt = 1; ; attempt++) {
+    let got = 0
+    try {
+      return await range(
+        link,
+        from,
+        to,
+        (n) => {
+          got += n
+          onBytes(n)
+        },
+        signal,
+      )
+    } catch (e) {
+      onBytes(-got)
+      //: A refusal — an expired link, no range support — is not a blip; asking again cannot
+      //: help. Nor once another part has failed for good and this one was called off.
+      if (e instanceof NotFaster || signal.aborted || attempt >= TRIES) throw e
+      await pause(500 * 2 ** (attempt - 1))
+    }
+  }
 }
 
 export async function fastDownload(
@@ -64,11 +116,23 @@ export async function fastDownload(
   const spans: [number, number][] = []
   for (let at = first.size; at < total; at += step) spans.push([at, Math.min(total, at + step) - 1])
 
+  //: One part failing for good calls the others off, rather than leaving five downloads
+  //: running for a file that is about to be fetched again another way.
+  const stop = new AbortController()
   const parts = await Promise.all(
     spans.map(([a, b]) =>
-      range(link, a, b, (n) => {
-        received += n
-        onProgress?.(received, total)
+      rangeAgain(
+        link,
+        a,
+        b,
+        (n) => {
+          received += n
+          onProgress?.(received, total)
+        },
+        stop.signal,
+      ).catch((e: unknown) => {
+        stop.abort()
+        throw e
       }),
     ),
   )

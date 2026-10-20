@@ -23,7 +23,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from lumina.api.deps import CurrentChannel, CurrentUser, Session
+from lumina.api.deps import CurrentChannel, CurrentUser, Session, owned_project
 from lumina.api.routers.assets import attachment
 from lumina.api.schemas import (
     BlursIn,
@@ -55,10 +55,12 @@ from lumina.api.schemas import (
     TracksIn,
     VideoOut,
     VoiceOut,
+    VoicePriceOut,
 )
 from lumina.db.models import Asset, Channel, Job, LedgerEntry, Plan, Project, Render, Scene
 from lumina.db.models import Plan as PlanRowModel
 from lumina.domain import sequence as edit
+from lumina.domain import voice as voice_names
 from lumina.domain.assets import AssetKind
 from lumina.domain.jobs import Stage, stages_for
 from lumina.domain.money import Cents
@@ -66,12 +68,14 @@ from lumina.domain.plan import (
     KEEPS_WHOLE_SOURCE,
     NEEDS_SOURCE,
     PLAYS_EDIT,
+    SWITCHABLE_LANES,
     TIMED_BY_NARRATION,
     VOICE_EDITABLE,
     VOICED_ON_REQUEST,
     Recipe,
     SceneState,
 )
+from lumina.domain.voice import Quality
 from lumina.execution import dubtrack, speak, stages, subtitles, timing
 from lumina.execution import transcribe as transcribe_mod
 from lumina.execution.compose import captions as captions_mod
@@ -92,7 +96,7 @@ from lumina.intelligence.languages import (
     split_sentences,
     supported,
 )
-from lumina.intelligence.pricing import price_plan, voice_price
+from lumina.intelligence.pricing import VOICE_PER_MINUTE, price_plan, voice_price
 from lumina.queue import Queue
 from lumina.state import retention
 from lumina.state.assets import AssetStore
@@ -182,10 +186,31 @@ async def voices(language: str, channel: CurrentChannel) -> list[VoiceOut]:
     it, and "not offered" reads as a bug where "needs a voice-cloning engine" reads as a
     fact.
     """
+    basic = int(VOICE_PER_MINUTE[Quality.BASIC])
     out = [
-        VoiceOut(id=v.id, character=v.character, gender=v.gender)
+        VoiceOut(id=v.id, character=v.character, gender=v.gender, per_minute=basic)
         for v in speak.voices_for(language)
     ]
+    #: Standard and Premium: the same ElevenLabs voices, once per quality, so the picker can
+    #: switch quality and keep who is speaking. Offered greyed out, with the reason, once the
+    #: month's allowance is nearly gone — a dub of a few minutes would not finish.
+    natural = speak.eleven_voices_for(language)
+    if natural:
+        left = await speak.eleven_left()
+        spent = speak.ELEVEN_SPENT if left is not None and left < ELEVEN_FLOOR else None
+        for quality in (Quality.STANDARD, Quality.PREMIUM):
+            out += [
+                VoiceOut(
+                    id=voice_names.named(v.id, quality),
+                    character=v.character,
+                    gender=v.gender,
+                    name=v.name,
+                    quality=quality.value,
+                    per_minute=int(VOICE_PER_MINUTE[quality]),
+                    unavailable=spent,
+                )
+                for v in natural
+            ]
 
     if channel.voice_profile_asset_id is not None:
         out.append(
@@ -221,7 +246,12 @@ async def voice_sample(voice_id: str, language: str) -> Response:
     pack, so the whole space is a few dozen files and every one of them is cached after the
     first request.
     """
-    if not any(v.id == voice_id for v in speak.voices_for(language)):
+    offered = {v.id for v in speak.voices_for(language)} | {
+        voice_names.named(v.id, q)
+        for v in speak.eleven_voices_for(language)
+        for q in (Quality.STANDARD, Quality.PREMIUM)
+    }
+    if voice_id not in offered:
         raise HTTPException(status.HTTP_404_NOT_FOUND, f"no voice {voice_id!r} for {language}")
 
     key = (voice_id, language)
@@ -241,6 +271,10 @@ async def voice_sample(voice_id: str, language: str) -> Response:
         headers={"Cache-Control": "public, max-age=604800, immutable"},
     )
 
+
+#: Credits below which the natural voices are shown as unavailable: about three minutes of
+#: Burmese speech, measured at roughly 310 credits a minute.
+ELEVEN_FLOOR = 1_000
 
 #: Rendered previews, keyed by (voice, language). Bounded by the pack list times the voice
 #: list — a few dozen short WAVs — so it needs no eviction.
@@ -701,10 +735,10 @@ async def _place_windows(session: Session, plan_id: uuid.UUID, source: Source) -
         # caption after the merge drawn at the wrong moment. Truncating silently is the one
         # behaviour that cannot be allowed here.
         if len(planned) != len(source.windows):
+            log.error("plan.lines_mismatch", planned=len(planned), lines=len(source.windows))
             raise HTTPException(
-                status.HTTP_500_INTERNAL_SERVER_ERROR,
-                f"planned {len(planned)} scenes for {len(source.windows)} transcript lines; "
-                "refusing to guess which line belongs to which moment",
+                status.HTTP_502_BAD_GATEWAY,
+                "The lines came back out of step with the video. Try again.",
             )
         for scene, (at, length) in zip(planned, source.windows, strict=True):
             scene.source_start_ms = at
@@ -907,8 +941,7 @@ async def _from_source(
             detail = (
                 "Reading speech from a video needs a speech-to-text engine, and none is set "
                 "up on this server. Attach the video's subtitle file (.srt or .vtt) or its "
-                "script instead, and I will use that — or ask whoever runs the server to set "
-                "ASR_ENGINE."
+                "script instead, and I will use that."
             )
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail)
 
@@ -1055,9 +1088,9 @@ async def choose_picture(
 
 
 @router.get("/{project_id}/plan", response_model=PlanOut)
-async def get_plan(project_id: uuid.UUID, session: Session) -> PlanOut:
-    project = await session.get(Project, project_id)
-    if project is None or project.current_plan_id is None:
+async def get_plan(project_id: uuid.UUID, session: Session, user: CurrentUser) -> PlanOut:
+    project = await owned_project(session, project_id, user)
+    if project.current_plan_id is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "no plan yet")
     return await _plan(session, project.current_plan_id)
 
@@ -1078,8 +1111,8 @@ async def draft(project_id: uuid.UUID, session: Session, user: CurrentUser) -> d
     co-commit is the entire reason the queue lives in Postgres: a reserve without its job is
     money held against work that will never run.
     """
-    project = await session.get(Project, project_id)
-    if project is None or project.current_plan_id is None:
+    project = await owned_project(session, project_id, user)
+    if project.current_plan_id is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "no plan yet")
 
     scenes = list(
@@ -1156,7 +1189,7 @@ async def draft(project_id: uuid.UUID, session: Session, user: CurrentUser) -> d
     #: and a voice is picked. Here, at the start, it had neither and kept the original audio.
     if Stage.VOICE in runs and Recipe(project.recipe) not in VOICED_ON_REQUEST:
         #: Narration is priced by the minute of speech, held against the job that speaks it.
-        spoken = voice_price(sum(s.duration_ms for s in scenes))
+        spoken = voice_price(sum(s.duration_ms for s in scenes), project.voice_id)
         available, _, _ = await ledger.balance(user.id)
         if spoken > available:
             raise HTTPException(
@@ -1260,6 +1293,38 @@ async def choose_voice(
     #: the render would have used the old one too.
     await session.commit()
     return ProjectOut.model_validate(project)
+
+
+@router.put("/{project_id}/lane/{recipe}", response_model=PlanOut)
+async def switch_lane(
+    project_id: uuid.UUID, recipe: str, session: Session, channel: CurrentChannel
+) -> PlanOut:
+    """Make a subtitled video a dub, or a dub a subtitled video again.
+
+    Only between those two (`SWITCHABLE_LANES`): a dub is the subtitle with a voice speaking
+    its lines, so everything the creator did — the words, their timing, the edit, the look —
+    carries over untouched. Becoming a dub adds the voice tools; the voice is chosen and
+    generated there, as on any dub. Going back keeps the voice on the lines, unused — the
+    export is the original sound (`stages.compose` speaks only on a lane that speaks) — so
+    adding it again does not pay for it twice.
+    """
+    project = await session.get(Project, project_id)
+    if project is None or project.channel_id != channel.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no such project")
+    try:
+        wanted = Recipe(recipe)
+    except ValueError:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, f"no lane {recipe!r}") from None
+    if Recipe(project.recipe) not in SWITCHABLE_LANES or wanted not in SWITCHABLE_LANES:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "only a subtitled video and a dub can become each other"
+        )
+    if project.current_plan_id is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "nothing transcribed yet")
+    project.recipe = wanted.value
+    await session.commit()
+    log.info("project.lane", project=str(project_id), recipe=wanted.value)
+    return await _plan(session, project.current_plan_id)
 
 
 @router.patch("/{project_id}", response_model=ProjectOut)
@@ -1852,13 +1917,15 @@ async def _spoken[T](call: Awaitable[T], *, lines: int) -> T:
         raise
 
 
-async def _hold_voice(session: Session, user_id: uuid.UUID, total_ms: int) -> LedgerEntry:
+async def _hold_voice(
+    session: Session, user_id: uuid.UUID, total_ms: int, voice: str | None
+) -> LedgerEntry:
     """Hold the price of speaking `total_ms`, or refuse with the shortfall.
 
     A voice is spoken in the request that asks for it, so it is charged in that request: held
     here, booked when the track exists, let go if it does not.
     """
-    price = voice_price(total_ms)
+    price = voice_price(total_ms, voice)
     ledger = Ledger(session)
     available, _, _ = await ledger.balance(user_id)
     if price > available:
@@ -1916,7 +1983,9 @@ async def generate_voice(
     if Recipe(project.recipe) in TIMED_BY_NARRATION:
         #: The voice is the clock: speaking it again re-times every line to how long it now
         #: takes — a faster pace, a reworded line — and the pictures and captions follow.
-        hold = await _hold_voice(session, channel.user_id, sum(s.duration_ms for s in scenes))
+        hold = await _hold_voice(
+            session, channel.user_id, sum(s.duration_ms for s in scenes), project.voice_id
+        )
         try:
             track, spans = await _spoken(
                 dubtrack.narration(session, store, project, scenes), lines=len(scenes)
@@ -1934,7 +2003,7 @@ async def generate_voice(
 
     for upload, group in dubtrack.uploads_of(project, scenes).items():
         cues, total = await dubtrack.lines_of(session, project, group, upload)
-        hold = await _hold_voice(session, channel.user_id, total)
+        hold = await _hold_voice(session, channel.user_id, total, project.voice_id)
         try:
             track = await _speak_dub(
                 session, store, cues, voice=project.voice_id, project=project, total=total
@@ -1948,6 +2017,46 @@ async def generate_voice(
     await session.commit()
     log.info("voice.generated", project=str(project_id), voice=project.voice_id)
     return await _plan(session, project.current_plan_id)
+
+
+async def _voiced_spans(session: Session, project: Project, scenes: list[Scene]) -> list[int]:
+    """The lengths a voice is charged on, as `generate_voice` charges them: the whole script
+    for a narration; each upload's own length for a dub, one price per upload."""
+    if Recipe(project.recipe) in TIMED_BY_NARRATION:
+        return [sum(s.duration_ms for s in scenes)]
+    spans = []
+    for upload, group in dubtrack.uploads_of(project, scenes).items():
+        _cues, total = await dubtrack.lines_of(session, project, group, upload)
+        spans.append(total)
+    return spans
+
+
+@router.get("/{project_id}/voice-price", response_model=VoicePriceOut)
+async def voice_price_of(
+    project_id: uuid.UUID, session: Session, channel: CurrentChannel
+) -> VoicePriceOut:
+    """What generating this video's voice costs at each quality, before anything is spoken.
+
+    From the same lengths the charge is taken on, so the price beside the button is the price
+    paid — a creator choosing between Basic and Premium is choosing between two numbers.
+    """
+    project = await session.get(Project, project_id)
+    if project is None or project.channel_id != channel.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no such project")
+    if Recipe(project.recipe) not in VOICE_EDITABLE or project.current_plan_id is None:
+        return VoicePriceOut(basic=0, standard=0, premium=0)
+    scenes = list(
+        await session.scalars(select(Scene).where(Scene.plan_id == project.current_plan_id))
+    )
+    spans = await _voiced_spans(session, project, scenes) if scenes else []
+
+    def at(quality: Quality) -> int:
+        sample = None if quality is Quality.BASIC else voice_names.named("x", quality)
+        return sum(int(voice_price(ms, sample)) for ms in spans)
+
+    return VoicePriceOut(
+        basic=at(Quality.BASIC), standard=at(Quality.STANDARD), premium=at(Quality.PREMIUM)
+    )
 
 
 @router.put("/{project_id}/dub-audio", response_model=PlanOut)

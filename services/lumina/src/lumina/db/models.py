@@ -360,3 +360,5 @@ class Render(Base, TimestampMixin):
     fingerprint: Mapped[str | None] = mapped_column(String(64))
     #: How far along it is, 0 to 100, written by the workers as they go; None until one starts.
     progress: Mapped[int | None] = mapped_column(Integer)
+    #: Why it failed, in a sentence for the creator; None unless it did.
+    error: Mapped[str | None] = mapped_column(String(500))

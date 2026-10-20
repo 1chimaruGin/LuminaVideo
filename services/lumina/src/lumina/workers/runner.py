@@ -9,9 +9,11 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import secrets
 import signal
 import uuid
 from collections.abc import Awaitable, Callable, Mapping
+from datetime import timedelta
 from typing import Any
 
 import structlog
@@ -23,7 +25,9 @@ from lumina.db.models import LedgerEntry, Render, Scene
 from lumina.domain.jobs import Pool, Stage
 from lumina.domain.money import Cents
 from lumina.domain.plan import SceneState
+from lumina.platform import failures
 from lumina.queue import Queue
+from lumina.queue.queue import MAX_ATTEMPTS, STOPPED
 from lumina.state.ledger import Ledger
 
 #: States a scene can legally move to FAILED from. A scene that already reached FINAL keeps
@@ -41,6 +45,16 @@ IDLE_TIMEOUT_S = 5.0
 #: How often a worker returns abandoned jobs to the queue.
 REAP_EVERY_S = 30.0
 
+#: How often a worker renews the lease on what it is running — well inside the lease, so a
+#: slow beat or two never lets a live job look dead.
+HEARTBEAT_S = 120.0
+
+
+def backoff(attempt: int) -> timedelta:
+    """How long a job that failed for a passing reason waits before it runs again: 30 s, then
+    2 min — long enough for a rate limit to refill or a provider to come back."""
+    return timedelta(seconds=30 * 4 ** max(0, attempt - 1))
+
 
 class Worker:
     def __init__(self, pool: Pool, handlers: Mapping[Stage, Handler], *, concurrency: int = 8):
@@ -50,6 +64,8 @@ class Worker:
         self._stop = asyncio.Event()
         #: What is running now, so a stop can hand it back rather than let it be killed.
         self._inflight: set[asyncio.Task[None]] = set()
+        #: The ids of those jobs, whose leases the heartbeat renews.
+        self._running: set[uuid.UUID] = set()
 
     def request_stop(self) -> None:
         """Stop claiming, and give the jobs in hand back to the queue straight away.
@@ -68,7 +84,29 @@ class Worker:
             "worker.start", pool=self.pool.value, stages=sorted(s.value for s in self.handlers)
         )
         sm = sessionmaker_for()
+        beating = asyncio.create_task(self._heartbeat())
+        try:
+            await self._loop(sm)
+        finally:
+            beating.cancel()
 
+    async def _heartbeat(self) -> None:
+        """Renew the lease on every job this worker is running, until it stops."""
+        sm = sessionmaker_for()
+        while True:
+            await asyncio.sleep(HEARTBEAT_S)
+            if not self._running:
+                continue
+            try:
+                async with sm() as session:
+                    await Queue(session).heartbeat(list(self._running))
+                    await session.commit()
+            except Exception:
+                #: A missed beat is not a failure: the next one renews, and the lease is
+                #: several beats long.
+                log.warning("worker.heartbeat_failed", pool=self.pool.value, exc_info=True)
+
+    async def _loop(self, sm: Any) -> None:
         reaped_at = 0.0
         while not self._stop.is_set():
             claimed = 0
@@ -80,8 +118,12 @@ class Worker:
                 now = asyncio.get_running_loop().time()
                 if now - reaped_at >= REAP_EVERY_S:
                     reaped_at = now
-                    if back := await queue.reap_expired():
-                        log.info("worker.reaped", pool=self.pool.value, jobs=back)
+                    dead, back = await queue.reap()
+                    for job in dead:
+                        #: Failed by the reaper: its money and its export, as for any failure.
+                        await self._aftermath(session, job, STOPPED)
+                    if dead or back:
+                        log.info("worker.reaped", pool=self.pool.value, back=back, failed=len(dead))
                 jobs = await queue.claim(self.pool, limit=self.concurrency)
                 await session.commit()
                 claimed = len(jobs)
@@ -103,6 +145,30 @@ class Worker:
             log.debug("worker.batch", pool=self.pool.value, claimed=claimed)
 
     async def _run_one(self, job: Any) -> None:
+        self._running.add(job.id)
+        try:
+            await self._attempt(job)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            #: Recording the outcome itself failed — the database blinked mid-commit, or a
+            #: failure handler raised. Gathered with `return_exceptions`, this vanished
+            #: without a line in the log and left the job "running" until its lease ran out.
+            log.exception("job.outcome_unrecorded", job_id=str(job.id), stage=job.stage.value)
+            await self._last_resort(job)
+        finally:
+            self._running.discard(job.id)
+
+    async def _last_resort(self, job: Any) -> None:
+        """Fail the job in a fresh session, so its money and its export are not left hanging."""
+        try:
+            async with sessionmaker_for()() as fresh:
+                await self._failed(fresh, job, "Something went wrong while making this. Try again.")
+                await fresh.commit()
+        except Exception:
+            log.exception("job.last_resort_failed", job_id=str(job.id))
+
+    async def _attempt(self, job: Any) -> None:
         handler = self.handlers.get(job.stage)
         sm = sessionmaker_for()
         async with sm() as session:
@@ -127,8 +193,24 @@ class Worker:
                 log.info("job.handed_back", job_id=str(job.id), stage=job.stage.value)
                 return
             except Exception as exc:
-                log.exception("job.failed", job_id=str(job.id), stage=job.stage.value)
-                await self._failed(session, job, str(exc))
+                #: The full error, with its traceback and a reference, for whoever reads the
+                #: log; a sentence for the creator, who reads the job, the card and the export.
+                ref = secrets.token_hex(3)
+                if failures.transient(exc) and job.attempts < MAX_ATTEMPTS:
+                    wait = backoff(job.attempts)
+                    log.warning(
+                        "job.retrying",
+                        job_id=str(job.id),
+                        stage=job.stage.value,
+                        attempt=job.attempts,
+                        in_s=wait.total_seconds(),
+                        ref=ref,
+                        error=f"{type(exc).__name__}: {str(exc)[:300]}",
+                    )
+                    await Queue(session).fail(job.id, failures.public(exc), retry_in=wait)
+                else:
+                    log.exception("job.failed", job_id=str(job.id), stage=job.stage.value, ref=ref)
+                    await self._failed(session, job, failures.public(exc))
             else:
                 await queue.succeed(job.id, result)
                 await self._settle(session, job)
@@ -150,9 +232,14 @@ class Worker:
         final failure must release its money.
         """
         await Queue(session).fail(job.id, error)
+        await self._aftermath(session, job, error)
+
+    async def _aftermath(self, session: AsyncSession, job: Any, error: str) -> None:
+        """What a final failure leaves behind, whoever failed it: its money handed back, and
+        the reason on the card and the export it was making."""
         await self._release(session, job)
         await self._mark_scene(session, job, error)
-        await self._mark_render(session, job)
+        await self._mark_render(session, job, error)
 
     async def _settle(self, session: AsyncSession, job: Any) -> None:
         """Book what a finished job still holds, at the amount held.
@@ -221,7 +308,7 @@ class Worker:
             scene.state = SceneState.FAILED.value
         scene.error = error[:500]
 
-    async def _mark_render(self, session: AsyncSession, job: Any) -> None:
+    async def _mark_render(self, session: AsyncSession, job: Any, error: str) -> None:
         """Fail the render a `captions` or `compose` job was making.
 
         Nothing did, so a render whose job died stayed `queued` for ever — and the delivery
@@ -233,6 +320,7 @@ class Worker:
         render = await session.get(Render, uuid.UUID(str(render_id)))
         if render is not None and render.status != "ready":
             render.status = "failed"
+            render.error = error[:500]
 
 
 async def serve(worker: Worker) -> None:

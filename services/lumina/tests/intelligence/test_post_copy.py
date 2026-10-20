@@ -9,8 +9,6 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
-import pytest
-
 from lumina.intelligence import script
 from lumina.intelligence.script import PLATFORMS, PostCopyDraft, PostCopySet
 
@@ -41,7 +39,6 @@ def _gemini_answering(monkeypatch, answer) -> list[dict]:
     return asked
 
 
-@pytest.mark.anyio
 async def test_gemini_writes_the_post_when_there_is_no_claude_key(monkeypatch) -> None:
     _keys(monkeypatch, gemini="g", anthropic="")
     asked = _gemini_answering(
@@ -65,7 +62,6 @@ async def test_gemini_writes_the_post_when_there_is_no_claude_key(monkeypatch) -
     assert len(posts[1].text) <= PLATFORMS["shorts"][0], "past the platform's own limit"
 
 
-@pytest.mark.anyio
 async def test_a_failed_gemini_answer_is_the_offline_draft_not_an_error(monkeypatch) -> None:
     _keys(monkeypatch, gemini="g", anthropic="")
     _gemini_answering(monkeypatch, RuntimeError("quota"))

@@ -156,7 +156,6 @@ def _stub(monkeypatch, payload: dict, seen: dict) -> None:
     monkeypatch.setattr(httpx, "AsyncClient", Client)
 
 
-@pytest.mark.anyio
 async def test_whisper_asks_for_the_language_rather_than_letting_it_guess(monkeypatch, wav, keys):
     """Whisper's own detection is a coin toss between Chinese and Japanese on a short clip,
     and guessing wrong produces fluent output in the wrong script rather than an error."""
@@ -174,7 +173,6 @@ async def test_whisper_asks_for_the_language_rather_than_letting_it_guess(monkey
     assert out == [lines.Segment(text="Hello there.", start_ms=500, duration_ms=1500)]
 
 
-@pytest.mark.anyio
 async def test_whisper_drops_the_empty_segments_it_emits_on_silence(monkeypatch, wav, keys):
     keys(groq="gsk-test")
     _stub(
@@ -191,7 +189,6 @@ async def test_whisper_drops_the_empty_segments_it_emits_on_silence(monkeypatch,
     assert [s.text for s in out] == ["Real words."]
 
 
-@pytest.mark.anyio
 async def test_scribe_groups_words_into_lines_on_the_pauses(monkeypatch, wav, keys):
     """Scribe times every word. One caption per word would be unreadable, so they are grouped
     where the speaker actually paused."""
@@ -217,7 +214,6 @@ async def test_scribe_groups_words_into_lines_on_the_pauses(monkeypatch, wav, ke
     assert out[1].start_ms == 2500
 
 
-@pytest.mark.anyio
 async def test_scribe_does_not_put_spaces_into_a_script_that_has_none(monkeypatch, wav, keys):
     """Joining Burmese words with spaces is a spelling error, not a formatting choice — the
     language is written continuously. The pack already knows; the adapter asks it."""
@@ -231,7 +227,6 @@ async def test_scribe_does_not_put_spaces_into_a_script_that_has_none(monkeypatc
     assert [s.text for s in out] == ["မြန်မာစာ"]
 
 
-@pytest.mark.anyio
 async def test_scribe_breaks_a_speaker_who_never_pauses(monkeypatch, wav, keys):
     """Otherwise one unbroken delivery becomes a single caption the length of the video."""
     keys(eleven="sk-test")

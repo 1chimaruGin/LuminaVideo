@@ -15,6 +15,7 @@ import type { JobOut } from '@lumina/client'
 
 import { useJobs, useRetryJob } from '../../api/queries'
 import { IconCheck, IconClose, IconRefresh } from '../icons'
+import { LoadError } from '../Trouble'
 
 /** What each stage is called in the interface. The API's names are for the API. */
 const STAGE_LABEL: Record<string, string> = {
@@ -40,6 +41,8 @@ export function Jobs({ onClose, projectId }: { onClose: () => void; projectId: s
 
   const rows = jobs.data ?? []
   const running = rows.filter((j) => j.status === 'running' || j.status === 'queued')
+  //: Never answered: "nothing is running" would be a guess, and often a wrong one.
+  const failed = jobs.isError && !jobs.data
 
   return (
     <>
@@ -53,15 +56,32 @@ export function Jobs({ onClose, projectId }: { onClose: () => void; projectId: s
           </button>
         </div>
 
-        <p className="muted" style={{ margin: '0 0 18px', font: '400 14px/1.55 var(--ui)' }}>
-          {running.length
-            ? 'You can close this tab. We will let you know when each one lands.'
-            : 'Nothing is running right now.'}
-        </p>
+        {failed ? (
+          <LoadError
+            error={jobs.error}
+            onRetry={() => jobs.refetch()}
+            what="The work in progress could not be loaded."
+          />
+        ) : (
+          <p className="muted" style={{ margin: '0 0 18px', font: '400 14px/1.55 var(--ui)' }}>
+            {running.length
+              ? 'You can close this tab. We will let you know when each one lands.'
+              : jobs.isSuccess
+                ? 'Nothing is running right now.'
+                : null}
+          </p>
+        )}
 
         <div>
           {rows.map((job) => (
-            <Row key={job.id} job={job} onRetry={() => retry.mutate(job.id)} />
+            <Row
+              key={job.id}
+              job={job}
+              onRetry={() => retry.mutate(job.id)}
+              //: One press is one retry: a second while the first is on its way queues the
+              //: same work twice.
+              retrying={retry.isPending && retry.variables === job.id}
+            />
           ))}
           {jobs.isLoading ? <p className="muted">Looking…</p> : null}
         </div>
@@ -70,7 +90,7 @@ export function Jobs({ onClose, projectId }: { onClose: () => void; projectId: s
   )
 }
 
-function Row({ job, onRetry }: { job: JobOut; onRetry: () => void }) {
+function Row({ job, onRetry, retrying }: { job: JobOut; onRetry: () => void; retrying: boolean }) {
   const label = STAGE_LABEL[job.stage] ?? job.stage
   const done = job.status === 'succeeded'
   const failed = job.status === 'failed'
@@ -95,7 +115,13 @@ function Row({ job, onRetry }: { job: JobOut; onRetry: () => void }) {
         </span>
       ) : null}
       {failed ? (
-        <button className="btn sm" onClick={onRetry} title="Try this one again">
+        <button
+          className="btn sm"
+          onClick={onRetry}
+          disabled={retrying}
+          title="Try this one again"
+          aria-label="Try this one again"
+        >
           <IconRefresh size={15} />
         </button>
       ) : null}

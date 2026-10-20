@@ -13,6 +13,8 @@
  */
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 
+import { messageOf } from '../api/errors'
+
 /** A line to search: its scene's id, and the words that will be burnt in. */
 export type FindLine = { id: string; text: string }
 export type LineEdit = { scene_id: string; text: string }
@@ -75,7 +77,7 @@ export function useFindReplace(
       setHistory((h) => [...h, { count, lines: edits.length, undo }])
       return true
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'That did not save.')
+      setError(messageOf(e, 'That did not save.'))
       return false
     } finally {
       setBusy(false)
@@ -121,7 +123,7 @@ export function useFindReplace(
       await apply(last.undo)
       setHistory((h) => h.slice(0, -1))
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'That did not save.')
+      setError(messageOf(e, 'That did not save.'))
     } finally {
       setBusy(false)
     }

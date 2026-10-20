@@ -48,7 +48,6 @@ def test_the_wait_is_capped_so_a_bad_number_cannot_hang_the_request() -> None:
     assert wait is not None and wait <= 65, wait
 
 
-@pytest.mark.anyio
 async def test_more_calls_than_the_allowance_are_held_back_rather_than_sent() -> None:
     """The point of the pacer: the eleventh call in a minute waits for room instead of being
     sent and refused."""
@@ -67,7 +66,6 @@ async def test_more_calls_than_the_allowance_are_held_back_rather_than_sent() ->
     held.cancel()
 
 
-@pytest.mark.anyio
 async def test_a_paced_call_that_is_refused_is_retried_and_succeeds() -> None:
     """End to end through the retry: the first attempt is refused, the second is allowed, and
     the caller never sees the refusal."""
@@ -86,7 +84,6 @@ async def test_a_paced_call_that_is_refused_is_retried_and_succeeds() -> None:
     assert attempts == 2
 
 
-@pytest.mark.anyio
 async def test_a_failure_that_is_not_quota_is_raised_immediately() -> None:
     attempts = 0
 
@@ -116,7 +113,6 @@ def test_a_transient_server_error_is_told_apart_from_a_quota_refusal() -> None:
     assert speak._server_wobble(_VendorError("400 INVALID_ARGUMENT")) is None
 
 
-@pytest.mark.anyio
 async def test_an_empty_answer_is_retried_rather_than_reported_as_a_failure() -> None:
     """Measured against the same model and the same Burmese line, an empty response succeeds
     on the next attempt three times out of three. Giving up on it abandons a line the engine
