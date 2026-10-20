@@ -262,6 +262,47 @@ export function App() {
         </ErrorBoundary>
       </TopbarSlot.Provider>
 
+      {/*
+        * On a phone the way around moves to the thumb: five tabs at the bottom, the new-video
+        * button raised in the middle. Not inside a video — the editor and its steps need the
+        * whole height, and their own bar says where you are.
+        */}
+      {inFunnel ? null : (
+        <nav className="tabbar" aria-label="Studio">
+          <button onClick={() => s.go('home')} aria-current={s.screen === 'home' ? 'page' : undefined}>
+            <IconHome size={20} />
+            <span>Home</span>
+          </button>
+          <button
+            onClick={() => s.go('projects')}
+            aria-current={s.screen === 'projects' ? 'page' : undefined}
+          >
+            <IconGrid size={20} />
+            <span>Videos</span>
+          </button>
+          <button className="tabbar-new" onClick={() => s.go('start')} aria-label="New video">
+            <IconPlus size={22} />
+          </button>
+          <button
+            onClick={() => s.go('credits')}
+            aria-current={s.screen === 'credits' ? 'page' : undefined}
+          >
+            <IconCoin size={20} />
+            <span>{s.balanceKnown ? s.balance.toLocaleString() : 'Credits'}</span>
+          </button>
+          <button
+            onClick={() => s.go('profile')}
+            aria-current={s.screen === 'profile' ? 'page' : undefined}
+          >
+            <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <circle cx="10" cy="7" r="3.5" stroke="currentColor" strokeWidth="1.5" />
+              <path d="M3.5 17a6.5 6.5 0 0113 0" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+            </svg>
+            <span>You</span>
+          </button>
+        </nav>
+      )}
+
       <Toasts onCredits={() => s.go('credits')} />
 
       {menu ? <Menu s={s} onClose={() => setMenu(false)} /> : null}
