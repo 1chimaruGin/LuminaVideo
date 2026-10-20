@@ -1391,6 +1391,37 @@ export type AssetsReadAssetResponses = {
     200: unknown;
 };
 
+export type AssetsReadStripData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        asset_id: string;
+    };
+    query?: {
+        frames?: number;
+    };
+    url: '/assets/{asset_id}/strip';
+};
+
+export type AssetsReadStripErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type AssetsReadStripError = AssetsReadStripErrors[keyof AssetsReadStripErrors];
+
+export type AssetsReadStripResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};
+
 export type ProjectsListProjectsData = {
     body?: never;
     headers?: {
