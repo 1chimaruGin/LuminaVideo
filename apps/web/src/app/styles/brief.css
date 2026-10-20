@@ -1,0 +1,1257 @@
+/* The setup form, processing and Check the words (Brief.tsx), matched to their boards. */
+
+/* ------------------------------------------------------------------ the form card
+   Start's card frame (`.st-form`) with the board's insides: the drop zone, two selects, the
+   task's own fields, then the price and Continue under a hairline. */
+
+.bf-form .st-form-head h2 {
+  font: 590 20px/1.28 var(--ui);
+  letter-spacing: -0.015em;
+}
+.bf-form .st-form-head p {
+  font: 420 13px/1.5 var(--ui);
+  color: var(--ink-2);
+}
+.bf-form .st-source {
+  gap: 10px;
+}
+.bf-form .st-drop {
+  gap: 10px;
+}
+.bf-form .st-drop svg {
+  margin-bottom: 0;
+}
+.bf-form .st-drop b {
+  font: 590 15px/1.35 var(--ui);
+}
+.bf-form .st-drop small {
+  color: var(--ink-2);
+}
+.bf-form .st-source > .btn.sm {
+  height: 32px;
+  padding: 0 14px;
+  font-size: 13px;
+}
+
+/* The video, once there is one, with its name as the box to rename it in. */
+.bf-attached.attached {
+  gap: 14px;
+}
+.bf-attached .thumb {
+  width: 56px;
+  height: 56px;
+}
+.bf-attached-what {
+  gap: 6px;
+}
+.bf-attached-what input {
+  width: 100%;
+  height: 34px;
+  padding: 0 10px;
+  margin-left: -10px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink);
+  font: 560 14.5px/1 var(--ui);
+  transition:
+    border-color 0.15s var(--ease),
+    background 0.15s var(--ease);
+}
+.bf-attached-what input::placeholder {
+  color: var(--ink);
+}
+.bf-attached-what input:hover {
+  border-color: rgba(255, 255, 255, 0.12);
+}
+.bf-attached-what input:focus {
+  outline: none;
+  border-color: var(--accent-line);
+  background: rgba(0, 0, 0, 0.25);
+}
+.bf-attached-what input:focus::placeholder {
+  color: var(--ink-4);
+}
+.bf-attached-what > span {
+  font: 500 12px/1.3 var(--mono);
+  color: var(--ink-4);
+}
+
+/* The two languages, drawn as the design's selects. */
+.bf-form .st-langs.langs {
+  margin: 0;
+}
+.bf-form .lang,
+.bf-gen .lang {
+  gap: 8px;
+}
+.bf-form .lang > span,
+.bf-gen .lang > span,
+.bf-gen .field > span {
+  font: 500 12.5px/1.4 var(--ui);
+  letter-spacing: 0.006em;
+  text-transform: none;
+  color: var(--ink-3);
+}
+.bf-form .lang select,
+.bf-gen .lang select {
+  height: 44px;
+  padding: 0 38px 0 14px;
+  border-radius: var(--r);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.035)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23b0b5c5' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+    no-repeat right 15px center / 10px 6px;
+  box-shadow:
+    inset 0 1px 3px rgba(0, 0, 0, 0.4),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.04);
+  appearance: none;
+  font: 420 14px/1.75 var(--ui);
+}
+.bf-form .lang select option,
+.bf-form .lang select optgroup,
+.bf-gen .lang select option,
+.bf-gen .lang select optgroup {
+  background: #141621;
+}
+
+/* Narrate: the script, the pictures in their order, and how it is read. */
+.bf-narrate {
+  display: grid;
+  gap: 12px;
+}
+.bf-narrate .st-field > span {
+  font: 500 12.5px/1.4 var(--ui);
+  color: var(--ink-3);
+}
+.bf-narrate .st-field textarea {
+  padding: 12px 14px;
+  font: 420 14.5px/1.55 var(--ui);
+}
+.bf-shots {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.bf-shot-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.bf-shot {
+  position: relative;
+  display: block;
+  width: 44px;
+  height: 44px;
+}
+.bf-shot .thumb {
+  width: 44px;
+  height: 44px;
+  border-radius: 8px;
+}
+.bf-shot-drop {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: #1e2230;
+  color: var(--ink-2);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.15s var(--ease);
+}
+.bf-shot:hover .bf-shot-drop,
+.bf-shot-drop:focus-visible,
+.bf-ref-pic:hover .bf-shot-drop {
+  opacity: 1;
+}
+.bf-shots-say {
+  flex: 1 1 160px;
+  font: 500 12.5px/1.4 var(--ui);
+  color: var(--ink-3);
+}
+.bf-shots .btn.sm {
+  height: 32px;
+  padding: 0 14px;
+  font-size: 13px;
+}
+.bf-small {
+  margin: 0;
+  font: 500 12.5px/1.4 var(--ui);
+  color: var(--ink-3);
+}
+.bf-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+}
+
+/* Generate on the form: what happens next, in a raised panel. */
+.bf-gen-note.raised {
+  display: grid;
+  gap: 6px;
+  padding: 16px 18px;
+  border-radius: var(--r);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.02));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+.bf-gen-note b {
+  font: 420 13px/1.5 var(--ui);
+  color: var(--ink);
+}
+.bf-gen-note span {
+  font: 500 12.5px/1.4 var(--ui);
+  color: var(--ink-3);
+}
+
+/* The words file: one checkbox line, as the design draws it. */
+.bf-srt {
+  display: grid;
+  gap: 6px;
+}
+.bf-srt label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  font: 420 13px/1.5 var(--ui);
+  color: var(--ink);
+}
+.bf-srt input[type='checkbox'] {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  border-radius: 4px;
+  border: 1.5px solid rgba(255, 255, 255, 0.24);
+  background: rgba(255, 255, 255, 0.04);
+  appearance: none;
+  cursor: pointer;
+}
+.bf-srt input[type='checkbox']:checked {
+  border-color: #f2b65a;
+  background: #f2b65a;
+}
+.bf-srt input[type='checkbox']:checked::after {
+  content: '';
+  width: 8px;
+  height: 4px;
+  margin-top: -2px;
+  border: solid #07080d;
+  border-width: 0 0 2px 2px;
+  transform: rotate(-45deg);
+}
+.bf-srt input[type='checkbox']:focus-visible {
+  outline: none;
+  box-shadow: var(--ring);
+}
+.bf-srt small {
+  padding-left: 26px;
+  font: 500 12px/1.4 var(--ui);
+  color: var(--ink-4);
+}
+.bf-srt[data-has='true'] small {
+  color: var(--good);
+}
+.bf-srt[data-needed='true'][data-has='false'] small {
+  color: var(--accent);
+}
+
+.bf-problem {
+  margin: 0;
+}
+
+/* The foot: the design's divider, then the price on the left and Continue on the right. */
+.bf-form .st-form-foot {
+  padding-top: 22px;
+  border-top: 0;
+  background-image: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 255, 255, 0.1) 18%,
+    rgba(255, 255, 255, 0.1) 82%,
+    transparent
+  );
+  background-size: 100% 1px;
+  background-repeat: no-repeat;
+}
+.bf-form .st-price {
+  font: 420 13px/1.5 var(--ui);
+  color: var(--ink-2);
+}
+.bf-form .st-form-foot .btn.primary {
+  min-width: 0;
+  height: 40px;
+  padding: 0 19px;
+  font-size: 14px;
+}
+
+@media (max-width: 560px) {
+  .bf-form .st-form-foot {
+    background: rgba(17, 18, 28, 0.97);
+  }
+  .bf-form .st-form-foot .btn.primary {
+    height: 48px;
+  }
+}
+
+/* ------------------------------------------------------------------ Generate's brief
+   The idea and its settings on the left; what happens next, its price and the one button
+   in a card on the right. */
+
+.bf-gen {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 44px;
+  align-items: start;
+  max-width: 1160px;
+  margin: 0 auto;
+  padding: 28px 0 24px;
+}
+.bf-gen-main {
+  display: grid;
+  gap: 20px;
+  align-content: start;
+  min-width: 0;
+}
+.bf-gen-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+}
+.bf-gen-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.bf-gen-title h1 {
+  margin: 0;
+  font: 580 30px/1.12 var(--display);
+  letter-spacing: -0.028em;
+  color: var(--ink);
+}
+.bf-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: rgba(255, 255, 255, 0.05);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  font: 500 11.5px/1 var(--ui);
+  color: var(--ink-2);
+}
+
+/* The design's segmented control: a glass track with the chosen one lit. */
+.bf-seg {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: rgba(255, 255, 255, 0.04);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+.bf-seg button {
+  height: 30px;
+  padding: 0 14px;
+  white-space: nowrap;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-3);
+  font: 520 13px/1 var(--ui);
+  cursor: pointer;
+  transition:
+    background 0.2s var(--ease),
+    color 0.15s var(--ease);
+}
+.bf-seg button:hover {
+  color: var(--ink);
+}
+.bf-seg button.on {
+  color: var(--ink);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.07));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    0 3px 10px rgba(0, 0, 0, 0.45);
+}
+.bf-gen .field .bf-seg {
+  height: 44px;
+  box-sizing: border-box;
+  align-items: center;
+  padding: 0 6px;
+}
+.bf-gen .field .bf-seg button {
+  flex: 1;
+  height: 34px;
+}
+
+.bf-gen-ask {
+  gap: 8px;
+}
+.bf-gen-ask textarea {
+  height: 112px;
+  padding: 14px 16px;
+  border-radius: var(--r);
+  font: 420 15.5px/1.55 var(--ui);
+  resize: none;
+}
+.bf-label {
+  font: 500 12.5px/1.4 var(--ui);
+  color: var(--ink-3);
+}
+.bf-gen-block {
+  display: grid;
+  gap: 10px;
+}
+.bf-refs {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+.bf-ref {
+  display: grid;
+  gap: 6px;
+  width: 92px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+.bf-ref-pic {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 92px;
+  height: 92px;
+  border-radius: 12px;
+}
+.bf-ref-pic .thumb {
+  width: 92px;
+  height: 92px;
+  border-radius: 12px;
+}
+.bf-ref b {
+  overflow: hidden;
+  font: 420 12.5px/1.4 var(--ui);
+  color: var(--ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bf-ref small {
+  font: 500 11px/1.3 var(--ui);
+  color: var(--ink-3);
+}
+.bf-ref-add {
+  cursor: pointer;
+  text-align: center;
+}
+.bf-ref-add .bf-ref-pic {
+  border: 1.5px dashed rgba(255, 255, 255, 0.12);
+  color: var(--ink-2);
+  transition:
+    border-color 0.2s var(--ease),
+    background 0.2s var(--ease);
+}
+.bf-ref-add:hover .bf-ref-pic,
+.bf-gen[data-over='true'] .bf-ref-add .bf-ref-pic {
+  border-color: rgba(242, 182, 90, 0.55);
+  background: rgba(242, 182, 90, 0.04);
+}
+.bf-ref-add b {
+  color: var(--ink-2);
+}
+.bf-ref-say {
+  align-self: center;
+  max-width: 260px;
+}
+.bf-gen-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+.bf-gen-row > .field {
+  gap: 8px;
+}
+
+.bf-gen-side {
+  display: grid;
+  gap: 16px;
+  align-content: start;
+}
+.bf-next.card {
+  display: grid;
+  gap: 14px;
+  padding: 20px;
+  border-radius: var(--r-lg);
+}
+.bf-next-title {
+  font: 590 15px/1.35 var(--ui);
+  color: var(--ink);
+}
+.bf-next ol {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.bf-next li {
+  display: flex;
+  gap: 12px;
+}
+.bf-next li i {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #1e2230;
+  font: 500 11px/1 var(--mono);
+  font-style: normal;
+  color: var(--ink);
+}
+.bf-next li span {
+  display: grid;
+  gap: 2px;
+}
+.bf-next li b {
+  font: 420 13px/1.5 var(--ui);
+  color: var(--ink);
+}
+.bf-next li small {
+  font: 500 12.5px/1.4 var(--ui);
+  color: var(--ink-3);
+}
+.bf-rule {
+  display: block;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 255, 255, 0.1) 18%,
+    rgba(255, 255, 255, 0.1) 82%,
+    transparent
+  );
+}
+.bf-next-total {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  font: 420 13px/1.5 var(--ui);
+  color: var(--ink-2);
+}
+.bf-next-total b {
+  font: 500 20px/1 var(--mono);
+  color: var(--accent);
+}
+.bf-side-note {
+  margin: 0;
+  padding: 0 4px;
+  font: 500 12.5px/1.4 var(--ui);
+  color: var(--ink-3);
+}
+.bf-series {
+  display: grid;
+  gap: 8px;
+}
+.bf-series-row.card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: var(--r-lg);
+  color: var(--ink-2);
+  font: 420 13px/1.5 var(--ui);
+  text-align: left;
+  cursor: pointer;
+}
+.bf-series-row span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bf-series-row small {
+  flex: none;
+  font: 500 11.5px/1 var(--mono);
+  color: var(--ink-4);
+}
+.bf-series-row:hover {
+  border-color: rgba(255, 255, 255, 0.12);
+  color: var(--ink);
+}
+.bf-series-row[data-on='true'] {
+  border-color: rgba(242, 182, 90, 0.6);
+  color: var(--ink);
+}
+.bf-series-row svg {
+  flex: none;
+  color: var(--accent);
+}
+
+@media (max-width: 1100px) {
+  .bf-gen-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 960px) {
+  .bf-gen {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+    max-width: 640px;
+    padding-top: 16px;
+  }
+}
+@media (max-width: 560px) {
+  .bf-gen-title h1 {
+    font-size: 26px;
+  }
+  .bf-gen-top .bf-seg {
+    width: 100%;
+  }
+  .bf-gen-top .bf-seg button {
+    flex: 1;
+    padding: 0 8px;
+  }
+  .bf-gen-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .bf-gen-row .bf-seg {
+    width: 100%;
+  }
+}
+
+/* ------------------------------------------------------------------ working
+   The file on the left; the heading, the steps up to the check, the price and the next
+   step on the right. */
+
+.bf-work {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+  gap: 48px;
+  align-items: center;
+  max-width: 960px;
+  /* Centred in the window under the header, as the board places it. */
+  min-height: calc(100dvh - 150px);
+  margin: 0 auto;
+  padding: 40px 0;
+}
+.bf-work[data-still='false'] {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 612px;
+}
+.bf-work-still {
+  position: relative;
+  overflow: hidden;
+  height: 420px;
+  border-radius: 20px;
+  background: linear-gradient(170deg, #4a3326 0%, #2a1d1a 50%, #13151d 100%);
+  box-shadow:
+    0 30px 70px -30px rgba(0, 0, 0, 0.8),
+    0 0 0 1px rgba(255, 255, 255, 0.06);
+}
+.bf-work-still .thumb {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+  object-fit: cover;
+}
+.bf-work-still .thumb-none {
+  background: transparent;
+}
+.bf-work-still::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(180deg, transparent 50%, rgba(7, 8, 13, 0.7));
+}
+.bf-work-file {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: 16px;
+  z-index: 1;
+  display: grid;
+  gap: 8px;
+}
+.bf-work-file b {
+  overflow: hidden;
+  font: 420 13px/1.5 var(--ui);
+  color: var(--ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bf-work-file small {
+  font: 500 12.5px/1.4 var(--mono);
+  color: var(--ink-3);
+}
+.bf-work-bar {
+  display: block;
+  height: 4px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.14);
+}
+.bf-work-bar[data-done='true'] {
+  background: var(--good);
+}
+.bf-work-file .upbar {
+  height: 44px;
+  border-radius: 12px;
+}
+.bf-work-file .upbar-text {
+  padding: 0 12px;
+  font-size: 11.5px;
+}
+.bf-work-file .upbar-text b {
+  font-size: 13px;
+}
+
+.bf-work-main {
+  display: grid;
+  gap: 22px;
+  min-width: 0;
+  animation: bf-rise 0.3s var(--ease) both;
+}
+@keyframes bf-rise {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+.bf-work-head {
+  display: grid;
+  gap: 8px;
+}
+.bf-work-head h1 {
+  margin: 0;
+  font: 580 32px/1.12 var(--display);
+  letter-spacing: -0.028em;
+  color: var(--ink);
+  text-wrap: balance;
+}
+.bf-work-head p {
+  margin: 0;
+  font: 400 15px/1.6 var(--ui);
+  color: var(--ink-2);
+}
+
+.bf-steps.card {
+  margin: 0;
+  padding: 6px 22px;
+  list-style: none;
+  border-radius: var(--r-lg);
+}
+.bf-step {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  gap: 14px;
+  align-items: center;
+  padding: 12px 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+}
+.bf-step:first-child {
+  border-top: 0;
+}
+.bf-step-mark {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.14);
+  box-sizing: border-box;
+}
+.bf-step[data-state='done'] .bf-step-mark {
+  border: 0;
+  background: rgba(95, 211, 160, 0.14);
+  color: var(--good);
+}
+.bf-step[data-state='now'] .bf-step-mark {
+  border: 2px solid rgba(242, 182, 90, 0.25);
+  border-top-color: var(--accent);
+  animation: bf-spin 0.9s linear infinite;
+}
+@keyframes bf-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.bf-step-what {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.bf-step-what b {
+  font: 420 13px/1.5 var(--ui);
+  color: var(--ink-3);
+}
+.bf-step[data-state='done'] .bf-step-what b,
+.bf-step[data-state='now'] .bf-step-what b {
+  color: var(--ink);
+}
+.bf-step-what small {
+  font: 500 12.5px/1.4 var(--ui);
+  color: var(--ink-3);
+}
+.bf-step-when {
+  font: 500 12.5px/1.4 var(--mono);
+  color: var(--ink-3);
+  font-feature-settings: 'tnum';
+}
+
+.bf-work-note {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+}
+.bf-held {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: rgba(255, 255, 255, 0.05);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  font: 500 12.5px/1 var(--ui);
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+.bf-held i {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff1cf, #f2b65a 55%, #c98f3a);
+}
+.bf-work-actions {
+  display: flex;
+  gap: 10px;
+}
+.bf-work-actions .btn.primary {
+  height: 40px;
+  padding: 0 19px;
+  font-size: 14px;
+}
+
+@media (max-width: 860px) {
+  .bf-work {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+    max-width: 560px;
+    min-height: 0;
+    padding: 16px 0 24px;
+  }
+  .bf-work-still {
+    height: 200px;
+  }
+  .bf-work-head h1 {
+    font-size: 26px;
+  }
+  .bf-steps.card {
+    padding: 4px 16px;
+  }
+  .bf-held {
+    height: auto;
+    min-height: 28px;
+    padding: 6px 11px;
+    white-space: normal;
+    line-height: 1.3;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bf-step[data-state='now'] .bf-step-mark {
+    animation: none;
+    border-color: var(--accent);
+  }
+  .bf-work-main {
+    animation: none;
+  }
+}
+
+/* ------------------------------------------------------------------ Check the words
+   The video in a 400-pixel column on the left; the heading row, the column names, the lines
+   and a foot on the right, each under a hairline. The page owns the window, so the lines
+   scroll and nothing else does. */
+
+.bf-words {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  height: 100%;
+  min-height: 0;
+}
+.bf-words[data-video='true'] {
+  grid-template-columns: 400px minmax(0, 1fr);
+}
+
+.bf-player {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  min-height: 0;
+  padding: 24px;
+  border-right: 1px solid var(--line);
+}
+.bf-frame {
+  position: relative;
+  overflow: hidden;
+  width: 240px;
+  max-width: 100%;
+  aspect-ratio: 9 / 16;
+  max-height: calc(100% - 120px);
+  border-radius: 16px;
+  background: linear-gradient(170deg, #4a3326 0%, #2a1d1a 50%, #13151d 100%);
+  box-shadow:
+    0 24px 60px rgba(0, 0, 0, 0.5),
+    0 0 0 1px rgba(255, 255, 255, 0.06);
+}
+.bf-frame[data-wide='true'] {
+  width: 352px;
+}
+.bf-frame video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #000;
+}
+.bf-frame-words {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 18%;
+  text-align: center;
+  font: 600 16px/1.6 var(--ui);
+  color: #fff;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.6);
+  pointer-events: none;
+}
+.bf-frame[data-wide='true'] .bf-frame-words {
+  bottom: 10%;
+  font-size: 14px;
+}
+.bf-player-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.bf-play.btn.sm {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+}
+.bf-time {
+  font: 420 13px/1.5 var(--mono);
+  color: var(--ink-2);
+  font-feature-settings: 'tnum';
+}
+.bf-time b {
+  font-weight: 420;
+  color: var(--ink);
+}
+.bf-player-say {
+  max-width: 280px;
+  text-align: center;
+}
+
+.bf-words-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.bf-words-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 18px 28px;
+  border-bottom: 1px solid var(--line);
+}
+.bf-words-title {
+  display: grid;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+.bf-words-title h1 {
+  margin: 0;
+  font: 590 20px/1.28 var(--ui);
+  letter-spacing: -0.015em;
+  color: var(--ink);
+}
+.bf-words-title span {
+  font: 420 13px/1.5 var(--ui);
+  color: var(--ink-2);
+}
+.bf-words-title small {
+  max-width: 70ch;
+  font: 420 12.5px/1.5 var(--ui);
+  color: var(--ink-3);
+}
+.bf-words-tools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.bf-words-tools .btn.sm,
+.bf-words-tools .subs-menu > .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 14px;
+  font-size: 13px;
+}
+.bf-words-tools .btn[aria-expanded='true'] {
+  border-color: var(--accent-line);
+  color: #ffd48e;
+}
+.bf-find {
+  padding: 12px 28px 0;
+}
+
+/* The columns: time, heard, what is used, length — the same grid as every line under it. */
+.bf-legend,
+.bf-line.cue {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) 44px;
+  gap: 16px;
+  align-items: start;
+}
+.bf-legend[data-compare='true'],
+.bf-lines[data-compare='true'] .bf-line.cue {
+  grid-template-columns: 64px minmax(0, 1fr) minmax(0, 1fr) 44px;
+}
+.bf-legend {
+  padding: 12px 44px 6px;
+  border-bottom: 1px solid var(--line);
+  font: 500 12.5px/1.4 var(--ui);
+  color: var(--ink-3);
+}
+.bf-lines.cues {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: grid;
+  gap: 2px;
+  align-content: start;
+  padding: 8px 28px;
+}
+.bf-line.cue {
+  padding: 14px 16px;
+  border-top: 0;
+  border-radius: 12px;
+  cursor: pointer;
+  transition: background 0.15s var(--ease);
+}
+.bf-line.cue:hover {
+  background: rgba(255, 255, 255, 0.03);
+}
+/* The line being checked, or the search's current match: the design's lit row. */
+.bf-line.cue[data-on],
+.bf-line.cue:focus-within,
+.bf-line.cue[data-match='current'] {
+  background: rgba(242, 182, 90, 0.07);
+  box-shadow: inset 0 0 0 1px rgba(242, 182, 90, 0.35);
+}
+.bf-line.cue[data-match='true'] {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+.bf-line.cue[data-match] {
+  padding-inline-start: 16px;
+}
+.bf-stamp.cue-n {
+  padding: 3px 0 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  font: 420 13px/1.5 var(--mono);
+  color: var(--ink-2);
+  font-feature-settings: 'tnum';
+}
+button.bf-stamp {
+  cursor: pointer;
+}
+button.bf-stamp:hover,
+.bf-line[data-on] .bf-stamp,
+.bf-line:focus-within .bf-stamp {
+  color: var(--accent);
+}
+.bf-line .cue-ref {
+  padding: 3px 0 0;
+  font: 420 13px/1.5 var(--ui);
+  color: var(--ink-2);
+}
+.bf-line .cue-target {
+  margin: 0 -7px;
+  width: calc(100% + 14px);
+  padding: 0 6px;
+  border-radius: 6px;
+  font: 400 15px/1.75 var(--ui);
+  color: var(--ink);
+  cursor: text;
+}
+.bf-line .cue-target:focus {
+  border-color: rgba(242, 182, 90, 0.5);
+  background: transparent;
+}
+.bf-line .cue-len {
+  padding-top: 3px;
+  text-align: left;
+  font: 500 12.5px/1.4 var(--mono);
+  color: var(--ink-3);
+}
+
+.bf-words-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 28px;
+  border-top: 1px solid var(--line);
+  font: 420 13px/1.5 var(--ui);
+  color: var(--ink-2);
+}
+.bf-words-foot b {
+  font: 500 13px/1.5 var(--mono);
+  color: var(--ink);
+}
+.bf-words-foot b[data-free] {
+  color: var(--good);
+}
+
+/*
+ * On a phone: the video as a strip across the top, then the lines one under another — time,
+ * what was heard, what is used — with the length and the column names left out.
+ */
+@media (max-width: 720px) {
+  .bf-words,
+  .bf-words[data-video='true'] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .bf-player {
+    height: 230px;
+    padding: 8px;
+    gap: 0;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .bf-frame {
+    width: 120px;
+    max-height: 213px;
+    border-radius: 12px;
+  }
+  .bf-frame[data-wide='true'] {
+    width: min(100%, 360px);
+  }
+  .bf-frame-words {
+    left: 6px;
+    right: 6px;
+    font-size: 10px;
+  }
+  .bf-player-bar,
+  .bf-player-say {
+    display: none;
+  }
+  .bf-words-head {
+    padding: 10px 16px;
+  }
+  .bf-words-title h1 {
+    display: none;
+  }
+  .bf-words-title span {
+    font-size: 12.5px;
+  }
+  .bf-words-tools .btn.sm > span {
+    display: none;
+  }
+  .bf-words-tools .btn.sm {
+    width: 32px;
+    padding: 0;
+    justify-content: center;
+  }
+  .bf-find {
+    padding: 10px 12px 0;
+  }
+  .bf-legend {
+    display: none;
+  }
+  .bf-lines.cues {
+    padding: 6px 12px;
+  }
+  .bf-line.cue,
+  .bf-lines[data-compare='true'] .bf-line.cue {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+    padding: 12px;
+  }
+  .bf-line .cue-n,
+  .bf-line .cue-ref,
+  .bf-line .cue-target {
+    grid-area: auto;
+  }
+  .bf-stamp.cue-n {
+    padding: 0;
+    font-size: 12.5px;
+    color: var(--ink-3);
+  }
+  .bf-line .cue-ref {
+    padding: 0;
+    font-size: 12.5px;
+    color: var(--ink-3);
+  }
+  .bf-line .cue-target {
+    font-size: 14.5px;
+  }
+  .bf-line .cue-len {
+    display: none;
+  }
+  .bf-words-foot {
+    padding: 10px 16px;
+    font-size: 12px;
+  }
+  .bf-words-foot > span:first-child {
+    display: none;
+  }
+}
+
+/* The editor's narrow-screen rule re-places these cells; here they always flow in order. */
+.bf-lines[data-compare='true'] .bf-line .cue-n,
+.bf-lines[data-compare='true'] .bf-line .cue-ref,
+.bf-lines[data-compare='true'] .bf-line .cue-target,
+.bf-lines[data-compare='true'] .bf-line .cue-len {
+  grid-area: auto;
+}

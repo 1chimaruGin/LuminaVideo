@@ -7,6 +7,7 @@
  * a sheet, so it stays a detour instead of becoming a rail.
  */
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 
 import { afterBrief, homeFor, stepsFor, type Screen } from './data'
 import { useLiveStudio, type Studio } from './live'
@@ -29,13 +30,12 @@ import { Preview } from './screens/Preview'
 import { SceneDetail } from './screens/Scene'
 import { Clips } from './screens/Clips'
 import { Captions } from './screens/Captions'
-import { Jobs } from './screens/Jobs'
 import { Welcome } from './screens/Welcome'
 import { VoiceLibrary } from './screens/VoiceLibrary'
-import { useChannel, useProjects } from '../api/queries'
+import { useChannel, useProjects, useSession } from '../api/queries'
 import { Toasts } from './toasts'
 import { ConnectionBanner, ErrorBoundary, LoadError } from './Trouble'
-import { IconBack, IconCoin, IconGrid, IconHome, IconMenu, IconPlus, IconRefresh } from './icons'
+import { IconBack, IconCoin, IconGrid, IconHome, IconPlus } from './icons'
 import './app.css'
 import './redesign.css'
 //: After app.css, so the editor's layout wins where both style the same pieces.
@@ -46,17 +46,28 @@ import './styles/account.css'
 import './styles/money.css'
 import './styles/deliver.css'
 import './styles/generate.css'
+import './styles/brief.css'
+import './styles/voice.css'
 
 export function App() {
   const s = useLiveStudio()
   const [menu, setMenu] = useState(false)
   const [slot, setSlot] = useState<HTMLElement | null>(null)
-  const [jobs, setJobs] = useState(false)
+  const [actionSlot, setActionSlot] = useState<HTMLElement | null>(null)
 
   // Per lane, because the lanes do not walk the same screens.
-  const steps = stepsFor(s.recipe)
-  const step = steps.indexOf(s.screen)
-  const inFunnel = step >= 0
+  const inFunnel = stepsFor(s.recipe).includes(s.screen)
+  //: Inside a video: one of its steps, or a page under one (a scene, the preview), once the
+  //: video exists. Picking a task (Start, and the brief before anything is uploaded) is not.
+  const inProject =
+    Boolean(s.projectId) &&
+    s.screen !== 'start' &&
+    (inFunnel || s.screen === 'scene' || s.screen === 'preview')
+  const topPage = TOP_PAGES.has(s.screen)
+  const session = useSession().data
+  const initial = (session?.display_name?.trim() || session?.email || s.channel?.name || '?')
+    .charAt(0)
+    .toUpperCase()
 
   // The tab says which screen it is, so several open Studio tabs can be told apart.
   const tabTitle =
@@ -118,124 +129,80 @@ export function App() {
   return (
     <div className={`shell${arrived ? '' : ' arriving'}`}>
       {/*
-        * Slim whenever a screen puts something in the header's slot — the pipeline pages do
-        * (Words, Edit, Exported) — and then the step bar under it is hidden, since the
-        * pipeline says the same thing. Decided in CSS (`:has`), not by a list of screens here.
+        * The header, in the design's three kinds:
+        *  - a top page (Home, Your videos, Credits, Account): the mark, then credits, New
+        *    video and your avatar, which opens the menu;
+        *  - a page of its own (New video, Identity kit…): back, the mark, and the page's name;
+        *  - inside a video: back, the video's name over what it is, and its steps in the
+        *    middle. The editor fills the middle with its own tools instead (`useTopbarSlot`).
         */}
-      <header className={inFunnel ? 'topbar funnel' : 'topbar'}>
-        {/*
-          * Back and the mark, not back OR the mark.
-          *
-          * The brand used to be swapped out for the back button, so it appeared on exactly
-          * one screen and vanished the moment anyone navigated — which reads as a different
-          * app rather than a page of the same one. The wordmark drops away on a narrow
-          * screen; the mark never does.
-          */}
-        <div className="lead">
-          {s.canGoBack ? (
-            <button className="iconbtn" onClick={s.back} aria-label="Back">
-              <IconBack size={20} />
-            </button>
-          ) : null}
-          {/* The badge beside the mark, not inside its button: a button cannot hold another. */}
-          <span className="brand-wrap">
-            <button
-              className="brand"
-              onClick={() => s.go('home')}
-              aria-label="Lumina Creator Studio — home"
-            >
-              <img src={markUrl} alt="" />
-              {/* Lumina is the company; this app is its Creator Studio. */}
-              <span className="brand-word">
-                <b>Lumina</b>
-                <small>Creator Studio</small>
-              </span>
-            </button>
-            <Beta />
-          </span>
-          {/*
-           * The way around, in view. The mark was the only way home and nothing said it was
-           * one; the menu held the rest behind a tap. Three destinations cover what anyone
-           * does between videos, so they sit in the bar — words on a desk, icons on a phone.
-           */}
-          <nav className="topnav" aria-label="Studio">
-            <button onClick={() => s.go('home')} aria-current={s.screen === 'home' ? 'page' : undefined} title="Home">
-              <IconHome size={17} />
-              <span>Home</span>
-            </button>
-            <button onClick={() => s.go('projects')} aria-current={s.screen === 'projects' ? 'page' : undefined} title="Your videos">
-              <IconGrid size={17} />
-              <span>Your videos</span>
-            </button>
-            <button onClick={() => s.go('start')} aria-current={s.screen === 'start' ? 'page' : undefined} title="New video">
-              <IconPlus size={17} />
-              <span>New video</span>
-            </button>
-          </nav>
-        </div>
-
-        {/*
-          * The project's name, once there is a project *and* you are working on it.
-          *
-          * Before that it said "Untitled" — the placeholder the studio falls back to — which
-          * put a meaningless word at the top of the first screen anyone sees. A screen with
-          * nothing to name says what it is instead.
-          *
-          * Not on Start, even when a project is remembered. Start is the first step of every
-          * funnel, so `inFunnel` is true there, and the id survives a reload — which put the
-          * *previous* video's title above the screen where you choose the next one. Picking a
-          * task clears it, but reading the screen comes first, and until then the header was
-          * naming something you had already moved on from.
-          */}
-        {/* Nothing on Home: the brand is beside it and the channel's name is the heading
-            below, so "Studio" in the middle of the bar only repeated them. */}
-        {s.screen === 'home' ? (
-          <div className="who" aria-hidden="true" />
-        ) : (
+      <header className={`topbar${inProject ? ' in-video' : ''}${topPage ? ' top-page' : ''}`}>
+        {topPage ? null : (
+          <button
+            className="iconbtn back"
+            onClick={s.canGoBack ? s.back : () => s.go('home')}
+            aria-label="Back"
+          >
+            <IconBack size={18} />
+          </button>
+        )}
+        {inProject && s.screen === 'scene' ? (
+          //: A scene is a page under the storyboard: it names itself, and the video above it.
           <div className="who">
-            {inFunnel && s.projectId && s.screen !== 'start' ? (
-              <ProjectName key={s.projectId} name={s.project} onRename={s.renameProject} />
-            ) : (
-              <b>{TITLES[s.screen]}</b>
-            )}
-            <span className={inFunnel ? 'who-step' : 'who-brand'}>
-              {inFunnel ? `Step ${step + 1} of ${steps.length}` : 'Creator Studio'}
-            </span>
+            <b>{sceneTitle(s)}</b>
+            <small className="who-meta">{s.project} · Storyboard</small>
           </div>
+        ) : inProject ? (
+          <div className="who">
+            <ProjectName key={s.projectId} name={s.project} onRename={s.renameProject} />
+            <small className="who-meta">{videoMeta(s)}</small>
+            {/* A phone has no room for the steps, so the line under the name counts them. */}
+            <small className="who-step">{stepLine(s)}</small>
+          </div>
+        ) : (
+          <>
+            {/* The badge beside the mark, not inside its button: a button cannot hold another. */}
+            <span className="brand-wrap">
+              <button
+                className="brand"
+                onClick={() => s.go('home')}
+                aria-label="Lumina Creator Studio — home"
+              >
+                <img src={markUrl} alt="" />
+                {/* Lumina is the company; this app is its Creator Studio. */}
+                <span className="brand-word">
+                  <b>Lumina</b>
+                  <small>Creator Studio</small>
+                </span>
+              </button>
+              <Beta />
+            </span>
+            {topPage ? null : <span className="page-name">{TITLES[s.screen]}</span>}
+          </>
         )}
 
-        <div className="topbar-slot" ref={setSlot} />
+        <div className="topbar-mid">
+          {inProject && s.screen !== 'captions' && s.screen !== 'scene' ? <Steps s={s} /> : null}
+          <div className="topbar-slot" ref={setSlot} />
+        </div>
 
-
-        <button
-          className="iconbtn"
-          onClick={() => setJobs(true)}
-          aria-label="Work in progress"
-          title="Work in progress"
-        >
-          <IconRefresh size={19} />
-        </button>
-        <button className="pill" onClick={() => s.go('credits')} title="Credits">
-          <IconCoin size={16} />
+        <button className="credits" onClick={() => s.go('credits')} title="Credits">
+          <i aria-hidden="true" />
           {/* A dash, not 0, when the balance has never arrived: 0 says the credits are gone. */}
           {s.balanceKnown ? <Balance value={s.balance} /> : <span className="balance">—</span>}
         </button>
-        <button className="iconbtn" onClick={() => setMenu(true)} aria-label="Menu">
-          <IconMenu size={20} />
+        {/* The screen's one primary action, where the design puts it (see `HeaderAction`). */}
+        <div className="topbar-action" ref={setActionSlot} />
+        {topPage ? (
+          <button className="btn primary sm new-video" onClick={() => s.go('start')}>
+            <IconPlus size={15} />
+            New video
+          </button>
+        ) : null}
+        <button className="avatar" onClick={() => setMenu(true)} aria-label="Account and menu">
+          {initial}
         </button>
       </header>
-
-      {inFunnel ? (
-        <div className="steps" aria-hidden="true">
-          {steps.map((id, i) => (
-            <span key={id} className={`step ${i < step ? 'done' : i === step ? 'now' : ''}`}>
-              <i />
-            </span>
-          ))}
-        </div>
-      ) : (
-        <div />
-      )}
 
       <ConnectionBanner />
 
@@ -258,9 +225,11 @@ export function App() {
       {/* Around the screen and not the header, so a screen that throws leaves the way
           out — the mark, the nav, the menu — still on screen. */}
       <TopbarSlot.Provider value={slot}>
-        <ErrorBoundary resetKey={s.screen}>
-          <Screen s={s} />
-        </ErrorBoundary>
+        <ActionSlot.Provider value={actionSlot}>
+          <ErrorBoundary resetKey={s.screen}>
+            <Screen s={s} />
+          </ErrorBoundary>
+        </ActionSlot.Provider>
       </TopbarSlot.Provider>
 
       {/*
@@ -268,7 +237,7 @@ export function App() {
         * button raised in the middle. Not inside a video — the editor and its steps need the
         * whole height, and their own bar says where you are.
         */}
-      {inFunnel ? null : (
+      {inProject || inFunnel ? null : (
         <nav className="tabbar" aria-label="Studio">
           <button onClick={() => s.go('home')} aria-current={s.screen === 'home' ? 'page' : undefined}>
             <IconHome size={20} />
@@ -289,7 +258,7 @@ export function App() {
             aria-current={s.screen === 'credits' ? 'page' : undefined}
           >
             <IconCoin size={20} />
-            <span>{s.balanceKnown ? s.balance.toLocaleString() : 'Credits'}</span>
+            <span>Credits</span>
           </button>
           <button
             onClick={() => s.go('profile')}
@@ -307,7 +276,6 @@ export function App() {
       <Toasts onCredits={() => s.go('credits')} />
 
       {menu ? <Menu s={s} onClose={() => setMenu(false)} /> : null}
-      {jobs ? <Jobs onClose={() => setJobs(false)} projectId={s.projectId} /> : null}
     </div>
   )
 }
@@ -320,16 +288,132 @@ const TITLES: Record<Screen, string> = {
   script: 'Script',
   scene: 'Scene',
   clips: 'Moments',
-  captions: 'Subtitles',
-  start: 'New short',
-  recipe: 'Your brief',
+  captions: 'Editor',
+  start: 'New video',
+  recipe: 'New video',
   board: 'Storyboard',
-  deliver: 'Deliver',
+  deliver: 'Export',
   projects: 'Your videos',
   identity: 'Identity kit',
   credits: 'Credits',
-  voice: 'Voice setup',
+  voice: 'Your voice',
   voices: 'Voices',
+}
+
+/** The pages you move between, rather than into: no back button, and New video is offered.
+ *  The identity kit is one: the boards draw it with Home's header, not a page's. */
+const TOP_PAGES: ReadonlySet<Screen> = new Set(['home', 'projects', 'credits', 'profile', 'identity'])
+
+/**
+ * Each task's steps, as the creator thinks of them — not the server's stages, which are the
+ * processing screen's business. Two steps can share a screen: Dub's voice and its edit are both
+ * the editor, opened on a different tab.
+ */
+const LANE_STEPS: Record<string, readonly (readonly [string, Screen])[]> = {
+  subtitle_only: [
+    ['Words', 'recipe'],
+    ['Edit', 'captions'],
+    ['Export', 'deliver'],
+  ],
+  dub: [
+    ['Words', 'recipe'],
+    ['Voice', 'captions'],
+    ['Edit', 'captions'],
+    ['Export', 'deliver'],
+  ],
+  clip_long_video: [
+    ['Moments', 'clips'],
+    ['Edit', 'captions'],
+    ['Export', 'deliver'],
+  ],
+  narrate: [
+    ['Script', 'recipe'],
+    ['Pictures & voice', 'captions'],
+    ['Export', 'deliver'],
+  ],
+  recap: [
+    ['Watched', 'recipe'],
+    ['Recap', 'captions'],
+    ['Voice', 'captions'],
+    ['Export', 'deliver'],
+  ],
+}
+const GENERATE_STEPS = [
+  ['Script', 'script'],
+  ['Storyboard', 'board'],
+  ['Preview', 'preview'],
+  ['Export', 'deliver'],
+] as const
+const LANE_NAMES: Record<string, string> = {
+  subtitle_only: 'Subtitle',
+  dub: 'Dub',
+  clip_long_video: 'Clip',
+  narrate: 'Narrate',
+  recap: 'Recap',
+}
+
+/** A video's steps, and which one is on screen. A scene belongs to the storyboard step. */
+function stepsHere(s: Studio) {
+  const steps = LANE_STEPS[s.recipe] ?? GENERATE_STEPS
+  const here = s.screen === 'scene' ? 'board' : s.screen
+  return { steps, now: steps.findIndex(([, screen]) => screen === here) }
+}
+
+/** "Scene 4 of 8", for the header over one scene. */
+function sceneTitle(s: Studio): string {
+  const n = s.scenes.findIndex((x) => x.id === s.openScene) + 1
+  return n > 0 ? `Scene ${n} of ${s.scenes.length}` : 'Scene'
+}
+
+/** "Step 1 of 4 · Words", for the phone's header. */
+function stepLine(s: Studio): string {
+  const { steps, now } = stepsHere(s)
+  //: The editor is two steps at once on some lanes; the phone board gives its length instead.
+  if (s.screen === 'captions') return videoMeta(s)
+  return now < 0 ? videoMeta(s) : `Step ${now + 1} of ${steps.length} · ${steps[now]![0]}`
+}
+
+/** The steps in the middle of a video's header. */
+function Steps({ s }: { s: Studio }) {
+  const { steps, now } = stepsHere(s)
+  return (
+    <nav className="lane-steps" aria-label="Steps">
+      {steps.map(([label, screen], i) => (
+        <span key={label} className="lane-step-wrap">
+          {i > 0 ? <i aria-hidden="true" /> : null}
+          <button
+            type="button"
+            className={i < now ? 'done' : i === now ? 'now' : undefined}
+            aria-current={i === now ? 'step' : undefined}
+            //: Only back to a step already reached: a later one has nothing in it yet.
+            disabled={i > now}
+            onClick={() => s.go(screen)}
+          >
+            <b>{i < now ? '✓' : i + 1}</b>
+            {label}
+          </button>
+        </span>
+      ))}
+    </nav>
+  )
+}
+
+/** What the video is, under its name: "Dub · English → Burmese · 0:48". */
+function videoMeta(s: Studio): string {
+  const name = (code: string | null | undefined) => {
+    if (!code) return ''
+    try {
+      return new Intl.DisplayNames(['en'], { type: 'language' }).of(code) ?? code
+    } catch {
+      return code
+    }
+  }
+  const target = name(s.planLanguage)
+  const source = name(s.sourceLanguage)
+  const languages = source && source !== target ? `${source} → ${target}` : target
+  const secs = Math.round(s.durationMs / 1000)
+  const length = secs > 0 ? `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}` : ''
+  return [LANE_NAMES[s.recipe] ?? 'Generate', languages, length].filter(Boolean).join(' · ')
 }
 
 /**
@@ -341,6 +425,17 @@ const TITLES: Record<Screen, string> = {
  */
 const TopbarSlot = createContext<HTMLElement | null>(null)
 export const useTopbarSlot = () => useContext(TopbarSlot)
+
+/**
+ * A screen's primary action, drawn at the header's right after the credits — where every
+ * board puts it ("Looks right · Next", "Export", "Preview") — instead of a bar across the
+ * bottom. On a phone it stays in the header too, as the boards show.
+ */
+const ActionSlot = createContext<HTMLElement | null>(null)
+export function HeaderAction({ children }: { children: ReactNode }) {
+  const slot = useContext(ActionSlot)
+  return slot ? createPortal(children, slot) : null
+}
 
 /**
  * The video's name, renamed where it is shown: click it, type, Enter. Escape puts it back,

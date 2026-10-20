@@ -9,9 +9,9 @@
  */
 import { useState } from 'react'
 
-import { useChannel, useEditChannel, useLanguages } from '../../api/queries'
+import { useChannel, useEditChannel, useLanguages, useSession } from '../../api/queries'
 import type { Studio } from '../live'
-import { View } from '../Shell'
+import { HeaderAction, View } from '../Shell'
 
 const MAKES = [
   ['food', 'Food and travel', 'Places, dishes, trips'],
@@ -24,6 +24,7 @@ const MAKES = [
 
 export function Welcome({ s, onDone }: { s: Studio; onDone: () => void }) {
   const channel = useChannel()
+  const session = useSession()
   const langs = useLanguages()
   const edit = useEditChannel({ inline: true })
   const [step, setStep] = useState(1)
@@ -32,6 +33,8 @@ export function Welcome({ s, onDone }: { s: Studio; onDone: () => void }) {
   const [language, setLanguage] = useState('')
 
   const shownName = name || channel.data?.name || ''
+  //: Greeted as Home greets them: a first name if they gave one, then the channel's.
+  const who = session.data?.display_name?.trim().split(/\s+/)[0] || channel.data?.name?.trim() || ''
   const shownLanguage = language || channel.data?.language || s.language || 'en'
   const finish = (go: () => void) => {
     edit.mutate(
@@ -48,7 +51,14 @@ export function Welcome({ s, onDone }: { s: Studio; onDone: () => void }) {
   }
 
   return (
-    <View center mid>
+    // Not the reading measure: the design's three choices across want a little more than it.
+    <View center>
+      {/* Top right, as drawn: the welcome owns the header while it is on screen. */}
+      <HeaderAction>
+        <button type="button" className="btn quiet sm wl-skip" onClick={skip}>
+          Skip for now
+        </button>
+      </HeaderAction>
       <div className="wl">
         <div className="wl-dots" aria-label={`Step ${step} of 3`}>
           {[1, 2, 3].map((i) => (
@@ -58,8 +68,10 @@ export function Welcome({ s, onDone }: { s: Studio; onDone: () => void }) {
 
         {step === 1 ? (
           <section className="wl-step" aria-label="What you make">
-            <h1 className="big">Welcome. What do you make?</h1>
-            <p className="lede">So Lumina can start you in the right place. Pick any that fit.</p>
+            <div className="wl-head">
+              <h1 className="big">{who ? `Welcome, ${who}.` : 'Welcome.'} What do you make?</h1>
+              <p className="lede">So Lumina can start you in the right place. Pick any that fit.</p>
+            </div>
             <div className="wl-grid">
               {MAKES.map(([id, title, line]) => (
                 <button
@@ -84,10 +96,12 @@ export function Welcome({ s, onDone }: { s: Studio; onDone: () => void }) {
           </section>
         ) : step === 2 ? (
           <section className="wl-step" aria-label="Your channel">
-            <h1 className="big">Your channel</h1>
-            <p className="lede">
-              Every video you make here belongs to it — the same voice, captions and look.
-            </p>
+            <div className="wl-head">
+              <h1 className="big">Your channel</h1>
+              <p className="lede">
+                Every video you make here belongs to it — same voice, same captions, same look.
+              </p>
+            </div>
             <label className="field">
               <span>Channel name</span>
               <input value={shownName} maxLength={120} onChange={(e) => setName(e.target.value)} />
@@ -105,17 +119,21 @@ export function Welcome({ s, onDone }: { s: Studio; onDone: () => void }) {
           </section>
         ) : (
           <section className="wl-step" aria-label="Your credits">
-            <h1 className="big">
-              You have <em className="wl-gold">{s.balanceKnown ? s.balance : 500}</em> credits
-            </h1>
-            <p className="lede">Enough to dub about twenty minutes in a Premium voice. A good first one:</p>
+            <div className="wl-head">
+              <h1 className="big">
+                You have <em className="wl-gold">{s.balanceKnown ? s.balance : 500}</em> credits
+              </h1>
+              <p className="lede">
+                Enough to dub about twenty minutes in a Premium voice. A good first one:
+              </p>
+            </div>
             <button type="button" className="card wl-first" onClick={() => finish(() => s.go('start'))}>
               <span className="wl-first-art" aria-hidden="true" />
               <span className="wl-first-t">
                 <b>Dub one of your videos</b>
                 <small>Drop in a video you already posted. It takes a few minutes.</small>
               </span>
-              <span className="btn primary sm">Start</span>
+              <span className="btn primary">Start</span>
             </button>
             <div className="wl-two">
               <button type="button" className="tile" onClick={() => finish(() => s.go('voice'))}>
@@ -136,9 +154,7 @@ export function Welcome({ s, onDone }: { s: Studio; onDone: () => void }) {
               Back
             </button>
           ) : (
-            <button type="button" className="btn quiet" onClick={skip}>
-              Skip for now
-            </button>
+            <span />
           )}
           {step < 3 ? (
             <button type="button" className="btn primary" onClick={() => setStep(step + 1)}>

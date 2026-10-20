@@ -249,24 +249,6 @@ h1.big b {
   background-position: bottom;
   background-repeat: no-repeat;
 }
-.topnav {
-  background: rgba(255, 255, 255, 0.04);
-  border-color: rgba(255, 255, 255, 0.09);
-  backdrop-filter: blur(18px) saturate(170%);
-  -webkit-backdrop-filter: blur(18px) saturate(170%);
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35);
-}
-.topnav button {
-  font: 520 13.5px/1 var(--ui);
-}
-.topnav button:hover {
-  background: rgba(255, 255, 255, 0.06);
-}
-.topnav button[aria-current='page'] {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.07));
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 3px 10px rgba(0, 0, 0, 0.45);
-}
-
 /* ------------------------------------------------------------------ surfaces
    Frosted glass with a rim of light that catches at the top-left. */
 .card,
@@ -460,30 +442,386 @@ h1.big b {
     background: linear-gradient(180deg, #ffffff 0%, #f1f2f7 48%, #dfe2ea 100%);
     box-shadow: inset 0 1px 0 #fff, 0 0 0 1px rgba(255, 255, 255, 0.35), 0 12px 28px -10px rgba(255, 255, 255, 0.45);
   }
-  /* The tabs carry Home, Videos, New and Credits now; the top bar keeps only what is not a
-     place — work in progress and the menu. */
-  .topbar:not(.funnel) .topnav,
-  .topbar:not(.funnel) .pill {
+}
+
+
+/* ------------------------------------------------------------------ the header, as drawn
+   One row, 60px: what you are looking at on the left, its steps (inside a video) in the
+   middle, and credits, New video and your avatar on the right. */
+.topbar {
+  gap: 14px;
+  min-height: 60px;
+  padding: 10px 24px;
+  padding-top: max(10px, env(safe-area-inset-top));
+}
+.topbar .iconbtn.back {
+  width: 34px;
+  height: 34px;
+}
+.topbar .page-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  font: 500 14px/1 var(--ui);
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+.topbar .page-name::before {
+  content: '';
+  width: 1px;
+  height: 22px;
+  background: rgba(255, 255, 255, 0.14);
+}
+.topbar .who {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 320px;
+  text-align: left;
+  display: grid;
+  gap: 3px;
+}
+.topbar .who b {
+  font: 590 15px/1.2 var(--ui);
+}
+.topbar .who .who-name {
+  padding: 1px 6px;
+  /* Pulled left so the text lines up with the line under it; the cap gives the 7px back, or
+     the name would be cut by exactly that much. */
+  margin-left: -7px;
+  max-width: calc(100% + 7px);
+}
+.topbar .who small {
+  font: 450 12px/1.2 var(--ui);
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--ink-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.topbar .who .who-step {
+  display: none;
+}
+.topbar-mid {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.topbar-mid .topbar-slot {
+  flex: 1;
+  min-width: 0;
+}
+
+/* The steps: numbered, the current one lit white, the ones behind ticked in green. */
+.lane-steps {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.lane-step-wrap {
+  display: contents;
+}
+.lane-steps i {
+  width: 16px;
+  height: 1px;
+  background: rgba(255, 255, 255, 0.14);
+}
+.lane-steps button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 12px 0 6px;
+  border-radius: 999px;
+  color: var(--ink-3);
+  font: 520 13px/1 var(--ui);
+  white-space: nowrap;
+  transition: color 0.16s ease, background 0.16s ease;
+}
+.lane-steps button:not(:disabled):hover {
+  color: var(--ink);
+}
+.lane-steps button:disabled {
+  cursor: default;
+}
+.lane-steps b {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font: 600 11px/1 var(--ui);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: var(--ink-3);
+}
+.lane-steps .done {
+  color: var(--ink-2);
+}
+.lane-steps .done b {
+  background: rgba(95, 211, 160, 0.12);
+  border-color: transparent;
+  color: var(--good, #5fd3a0);
+}
+.lane-steps .now {
+  color: var(--ink);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.13), rgba(255, 255, 255, 0.04));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 4px 14px -6px rgba(0, 0, 0, 0.6);
+}
+.lane-steps .now b {
+  background: linear-gradient(180deg, #ffffff, #dfe2ea);
+  border-color: transparent;
+  color: #07080d;
+  box-shadow: 0 0 12px -2px rgba(255, 255, 255, 0.5);
+}
+
+/* Credits and the avatar: small glass, the gold dot the only colour. */
+.topbar .credits,
+.topbar .avatar {
+  flex: none;
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.025));
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  color: var(--ink);
+}
+.topbar .credits {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 999px;
+  font: 520 13px/1 var(--ui);
+  font-variant-numeric: tabular-nums;
+  transition: border-color 0.16s ease;
+}
+.topbar .credits:hover {
+  border-color: rgba(242, 182, 90, 0.45);
+}
+.topbar .credits i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff1cf, #f2b65a 55%, #c98f3a);
+  box-shadow: 0 0 10px rgba(242, 182, 90, 0.6);
+}
+.topbar .avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font: 600 13px/1 var(--ui);
+}
+.topbar .avatar:hover {
+  border-color: rgba(255, 255, 255, 0.24);
+}
+.topbar .new-video {
+  flex: none;
+  gap: 6px;
+}
+
+/* A phone: the tab bar holds the places and New video; inside a video the header is only
+   back and the name, with the step counted under it. */
+@media (max-width: 760px) {
+  .topbar {
+    gap: 10px;
+    padding-inline: 14px;
+  }
+  .topbar .new-video,
+  .topbar .lane-steps {
     display: none;
+  }
+  .topbar:not(.top-page) .brand-wrap {
+    display: none;
+  }
+  .topbar .page-name::before {
+    display: none;
+  }
+  .topbar .page-name {
+    flex: 1;
+    color: var(--ink);
+    font-size: 15px;
+  }
+  .topbar.in-video .who {
+    flex: 1;
+    max-width: none;
+  }
+  .topbar.in-video .who-meta {
+    display: none;
+  }
+  .topbar.in-video .who .who-step {
+    display: block;
+  }
+  .topbar.in-video .credits,
+  .topbar.in-video .avatar {
+    display: none;
+  }
+  /* A page of its own on a phone: back, its name and credits, as PhoneNewVideo draws it. */
+  .topbar:not(.top-page):not(.in-video) .avatar {
+    display: none;
+  }
+  .topbar.top-page .topbar-mid {
+    display: none;
+  }
+  .topbar.top-page .brand-wrap {
+    flex: 1;
+  }
+  /* A top page on a phone has the row to itself, so the wordmark stays, smaller, with Beta
+     beside it as on PhoneHome — not tucked under the mark. */
+  .topbar.top-page .brand-word,
+  .topbar.top-page .brand b {
+    display: flex;
+  }
+  .topbar.top-page .brand {
+    gap: 9px;
+  }
+  .topbar.top-page .brand img {
+    width: 30px;
+    height: 30px;
+  }
+  .topbar.top-page .brand b {
+    font-size: 15px;
+  }
+  .topbar.top-page .brand small {
+    font-size: 8.5px;
+  }
+  .topbar.top-page .brand-wrap .beta-wrap {
+    position: static;
+    transform: none;
+  }
+  .topbar.top-page .brand-wrap .beta {
+    height: 16px;
+    font-size: 8px;
+    background: rgba(242, 182, 90, 0.1);
   }
 }
 
-/*
- * The header's brand is wider in this design than the one app.css measured its steps against,
- * so a six-step strip met the project's name at desktop widths. The labels go sooner (each step
- * keeps its name as a tooltip), and the name's cap follows: the six-step strip without labels
- * is ~145px either side of the centre, and the name starts ~381px in.
- */
-@container topbar (max-width: 1600px) {
-  .topbar-slot .pipe-step small {
-    display: none;
-  }
-  .topbar.funnel:has(> .topbar-slot:not(:empty)) .who {
-    max-width: min(240px, calc(50cqw - 145px - 381px + var(--pad)));
-  }
+/* A screen's primary action in the header. When one is there, it takes the avatar's place,
+   as on the boards: inside a video the way out is back, not the menu. */
+.topbar-action {
+  display: contents;
 }
-@container topbar (max-width: 1060px) {
-  .topbar.funnel:has(> .topbar-slot:not(:empty)) .who {
-    max-width: 240px;
-  }
+.topbar-action > .btn {
+  flex: none;
+}
+.topbar:has(.topbar-action:not(:empty)) .avatar {
+  display: none;
+}
+
+/* ------------------------------------------------------------------ shared states, as drawn
+   (States board). A message carries a dot for what it is — red for something that did not
+   happen, gold when credits are the way through — instead of a red edge on every one. */
+.toast {
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 14px;
+  padding: 12px 10px 12px 18px;
+  background: linear-gradient(180deg, rgba(30, 33, 48, 0.92), rgba(20, 22, 33, 0.92));
+  backdrop-filter: blur(20px) saturate(160%);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 18px 40px -16px rgba(0, 0, 0, 0.7);
+}
+.toast::before {
+  content: '';
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--bad, #f28b8b);
+}
+.toast:has(.toast-act)::before {
+  background: #f2b65a;
+}
+.toast-act {
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.03));
+  color: var(--ink);
+  font: 520 13px/1 var(--ui);
+}
+.toast-act:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+/* The connection: a small card under the top bar, not a band across it. */
+.conn-note {
+  width: fit-content;
+  max-width: calc(100% - 32px);
+  margin: 12px auto 0;
+  padding: 10px 18px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  background: rgba(20, 22, 33, 0.85);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+.conn-note:not(:has(.spinner)) {
+  border-color: rgba(242, 182, 90, 0.4);
+  background: rgba(242, 182, 90, 0.08);
+}
+.conn-note:not(:has(.spinner))::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #f2b65a;
+}
+
+/* A screen that broke: one glass card with the two ways on, as drawn — no mark, no kicker. */
+.broken {
+  padding: 48px 40px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 20px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.015));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+.broken img,
+.broken .kicker {
+  display: none;
+}
+.broken h1 {
+  margin-top: 0;
+  font: 600 24px/1.2 var(--ui);
+}
+.broken-actions {
+  margin-top: 22px;
+}
+
+/* The welcome has the header to itself: the mark, and Skip for now. */
+.topbar:has(.wl-skip) :is(.credits, .new-video, .avatar) {
+  display: none;
+}
+.topbar:has(.wl-skip) .topbar-mid {
+  flex: 1;
+}
+
+/* A page that draws its own steps in the header (Your voice) needs no name beside the mark. */
+.topbar:has(.topbar-slot:not(:empty)) .page-name {
+  display: none;
+}
+
+/* ------------------------------------------------------------------ native controls
+   A select's open list, a date picker and scrollbars are drawn by the browser, and without
+   this they come up in the system's light colours — a white sheet over the night sky. Saying
+   the page is dark makes the browser draw them dark; the options then take the theme's own
+   surface and ink, with the chosen one in the gold the rest of the Studio uses for it. */
+:root {
+  color-scheme: dark;
+}
+select option,
+select optgroup {
+  background-color: #11131c;
+  color: #f3f4f8;
+}
+select option:checked {
+  background-color: #2a2418;
+  color: #f2b65a;
+}
+select option:disabled {
+  color: #6b7085;
 }

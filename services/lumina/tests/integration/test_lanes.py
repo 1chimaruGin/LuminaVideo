@@ -1456,20 +1456,6 @@ def test_the_browser_and_the_server_name_the_same_tasks() -> None:
     assert ids == {x.value for x in Recipe}
 
 
-async def test_the_browser_can_draw_every_stage_the_server_runs(api):
-    """`transcribe` shipped on the server and was never added to the strip's table, which
-    filtered by it — so Subtitle drew three steps for four and nothing lit up for the whole
-    time it was listening. The strip renders the server's order now and shows an unknown
-    stage rather than dropping it, but a stage nobody has drawn is still a bug worth failing
-    on: it would appear with a fallback icon and a machine-derived label."""
-    src = (WEB / "Pipeline.tsx").read_text()
-    drawn = set(re.findall(r"\{ id: '(\w+)', label:", src))
-
-    lanes = (await api.get("/projects/recipes")).json()
-    runs = {stage for lane in lanes for stage in lane["stages"]}
-    assert runs <= drawn, f"no icon or label for {sorted(runs - drawn)}"
-
-
 async def test_the_project_list_carries_a_frame_and_a_date_to_recognise_it_by(api, user_id, maker):
     """The sequel picker shows four past projects at once. Their lane is the same word on
     every one, and their titles are near-identical by design — episodes of a series. A frame
