@@ -16,17 +16,20 @@
  * chips. Five chips under every line turned the script into a toolbar with words in it; the
  * lines are what is being read here, so the tools appear where the writing is.
  */
-import { useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
 
 import { messageOf } from '../../api/errors'
-import { useAskScript, useHooks, useRewrite, useTiming } from '../../api/queries'
+import { useAskScript, useHooks, useQuote, useRewrite, useTiming } from '../../api/queries'
 import { BEAT_SPEC, speakMs, type Beat, type BeatKind } from '../data'
 import type { Studio } from '../live'
-import { Head, View } from '../Shell'
+import { HeaderAction, View } from '../Shell'
 import { LoadError } from '../Trouble'
-import { IconPlus, IconRefresh, IconSpark, IconTrash } from '../icons'
+import { IconPlus, IconSpark, IconTrash } from '../icons'
 
 const TARGET_MS = 60_000
+
+/** `3.5 s`: seconds to one place, spaced from the unit as the boards write it. */
+const secs = (ms: number) => `${(ms / 1000).toFixed(1)} s`
 
 /** The rewrite operations, and what each does. Keys match the API's `operation` values. */
 const REWRITE_LABELS: [string, string][] = [
@@ -81,7 +84,12 @@ export function Script({ s }: { s: Studio }) {
   const local = s.beats.reduce((n, b) => n + speakMs(b.text, s.language), 0)
   const total = timing.data?.spoken_ms ?? local
   const over = total > TARGET_MS
-  const secs = (ms: number) => `${(ms / 1000).toFixed(1)}s`
+  // What "Make the storyboard" will still cost. The draft starts by itself once the plan
+  // exists, so by the time the script is here it is usually paid for and this is nothing —
+  // and then the button names no price rather than one already spent.
+  const quote = useQuote(s.projectId)
+  const toPay = quote.data?.credits ?? 0
+  const reading = useReadAloud(s.beats, s.language)
 
   const applyHook = (text: string) => {
     const hook = s.beats.find((b) => b.kind === 'hook')
@@ -128,54 +136,63 @@ export function Script({ s }: { s: Studio }) {
   }
 
   return (
-    <View
-      action={
-        <>
-          <div className="why">
-            <span>
-              {s.beats.length} beats · reads in {secs(total)}
-            </span>
-            <b>{s.scenes.length} scenes</b>
-          </div>
-          <button
-            className="btn primary block"
-            onClick={() => {
-              // Save before moving on. The storyboard generates from these lines, so an
-              // unsaved edit would be silently generated around.
-              s.saveBeats()
-              s.go('board')
-            }}
-          >
-            <IconSpark size={19} />
-            Make the storyboard
-          </button>
-        </>
-      }
-    >
+    <View>
+      <HeaderAction>
+        <button
+          className="btn primary sm"
+          onClick={() => {
+            // Save before moving on. The storyboard generates from these lines, so an
+            // unsaved edit would be silently generated around.
+            s.saveBeats()
+            s.go('board')
+          }}
+        >
+          {toPay ? `Make the storyboard · ${toPay}` : 'Make the storyboard'}
+        </button>
+      </HeaderAction>
+
       <div className="gx-script">
-        <Head
-          kicker="Script"
-          title="Say it out loud"
-          lede="The cheapest place to fix anything. Every picture and every second of voice follows from these lines."
-        />
+        <div className="gx-script-head">
+          <div>
+            <h1 className="gx-h1">Say it out loud</h1>
+            <p className="gx-lede">
+              The cheapest place to fix anything. Every picture and every second of voice follows
+              from these lines.
+            </p>
+          </div>
+          {/* The browser's own voice, not the video's: enough to hear where a line drags,
+              which is the point of reading it out loud, and it costs nothing. */}
+          <button
+            type="button"
+            className="btn ai sm"
+            onClick={reading.toggle}
+            disabled={!reading.can || !s.beats.length}
+            title={reading.can ? undefined : 'This browser cannot read text aloud'}
+            aria-pressed={reading.on}
+          >
+            {reading.on ? 'Stop reading' : 'Read it to me'}
+          </button>
+        </div>
 
         <div className={`card gx-budget${over ? ' over' : ''}`}>
           <div className="gx-budget-top">
             <span>
-              <b className="gx-num">{secs(total)}</b> of a {TARGET_MS / 1000}s target
+              <b className="gx-num">{secs(total)}</b> of a {secs(TARGET_MS).replace('.0', '')}{' '}
+              target
             </span>
             <span className="gx-quiet">
-              {s.beats.length} beat{s.beats.length === 1 ? '' : 's'} · reads at a natural pace
+              {over
+                ? `${secs(total - TARGET_MS)} over · trim a turn, or shorten the setup`
+                : `${s.beats.length} beat${s.beats.length === 1 ? '' : 's'} · reads at a natural pace`}
             </span>
           </div>
-          <div className="gx-meter" aria-hidden="true">
-            <i style={{ width: `${Math.min(100, (total / TARGET_MS) * 100)}%` }} />
+          {/* The bar fills to the target, marked at its end. */}
+          <div className="gx-budget-track" aria-hidden="true">
+            <span className="gx-meter">
+              <i style={{ width: `${Math.min(100, (total / TARGET_MS) * 100)}%` }} />
+            </span>
+            <b />
           </div>
-          <p className="gx-quiet gx-budget-note">
-            {over
-              ? `${secs(total - TARGET_MS)} over a 60-second target. Trim a turn, or shorten the setup.`
-              : `${secs(TARGET_MS - total)} of headroom at a 60-second target.`}
-          </p>
         </div>
 
         <div className="gx-beats">
@@ -260,7 +277,7 @@ export function Script({ s }: { s: Studio }) {
           />
           <button
             type="submit"
-            className="btn sm"
+            className="btn primary sm"
             disabled={!instruction.trim() || asking.isPending || !s.beats.length}
           >
             {asking.isPending ? 'Changing…' : 'Change'}
@@ -322,7 +339,7 @@ function BeatRow({
     <div className={`gx-beat ${beat.kind}${open ? ' on' : ''}`} onFocusCapture={onOpen}>
       <div className="gx-beat-kind">
         <b>{spec.label}</b>
-        <span className={`gx-num${over ? ' over' : ''}`}>{(ms / 1000).toFixed(1)}s</span>
+        <span className={`gx-num${over ? ' over' : ''}`}>{secs(ms)}</span>
       </div>
       <div className="gx-beat-body">
         <textarea
@@ -336,13 +353,8 @@ function BeatRow({
         {open ? (
           <div className="gx-beat-tools">
             {onHooks ? (
-              <button
-                type="button"
-                className="chip gx-ai"
-                aria-pressed={hooksOpen}
-                onClick={onHooks}
-              >
-                <IconRefresh size={13} /> Other hooks
+              <button type="button" className="chip" aria-pressed={hooksOpen} onClick={onHooks}>
+                Other hooks
               </button>
             ) : null}
             {/* One operation, one beat. Never "regenerate everything" — the same principle
@@ -351,7 +363,7 @@ function BeatRow({
               <button
                 key={op}
                 type="button"
-                className="chip gx-ai"
+                className="chip"
                 disabled={busy}
                 onClick={() => onRewrite(op)}
               >
@@ -384,4 +396,42 @@ function BeatRow({
       <span className="gx-beat-n gx-num">{String(n).padStart(2, '0')}</span>
     </div>
   )
+}
+
+/**
+ * The script read aloud by the browser, one beat after another.
+ *
+ * Its own voice, not the one the video will have — that is chosen later and costs money to
+ * make. What this is for is free: hearing where a line runs long or trips, which reading it
+ * silently hides. Stops when the screen goes, so it never talks over the next one.
+ */
+function useReadAloud(beats: Beat[], language: string) {
+  const can = typeof window !== 'undefined' && 'speechSynthesis' in window
+  const [on, setOn] = useState(false)
+
+  useEffect(() => {
+    if (!can) return
+    return () => window.speechSynthesis.cancel()
+  }, [can])
+
+  const toggle = () => {
+    if (!can) return
+    const synth = window.speechSynthesis
+    synth.cancel()
+    if (on) {
+      setOn(false)
+      return
+    }
+    const lines = beats.map((b) => b.text.trim()).filter(Boolean)
+    if (!lines.length) return
+    lines.forEach((text, i) => {
+      const say = new SpeechSynthesisUtterance(text)
+      say.lang = language
+      if (i === lines.length - 1) say.onend = () => setOn(false)
+      synth.speak(say)
+    })
+    setOn(true)
+  }
+
+  return { can, on, toggle }
 }
