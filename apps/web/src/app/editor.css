@@ -2278,3 +2278,21 @@
   font: 500 10.5px/1 var(--ui);
   color: var(--ink-3);
 }
+
+/* A lane name with nothing in its lane yet: quiet, but a button — a "+" says pressing it adds. */
+.ed2-lane-names > button {
+  cursor: pointer;
+  gap: 5px;
+}
+.ed2-lane-names > button[data-off]::after {
+  content: '+';
+  font: 500 13px/1 var(--ui);
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+.ed2-lane-names > button[data-off]:hover {
+  color: var(--ink-2);
+}
+.ed2-lane-names > button[data-off]:hover::after {
+  opacity: 1;
+}

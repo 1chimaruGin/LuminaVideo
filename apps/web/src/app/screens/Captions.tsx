@@ -3336,13 +3336,17 @@ export function Captions({ s }: { s: Studio }) {
                     id: 'voice',
                     label: 'Voice',
                     on: voiced && hearDub && voiceMade,
-                    off: !voiced,
+                    //: Quiet until there is a voice, but never inert: the name opens where one
+                    //: is added or made. Greyed and unpressable, it read as broken.
+                    off: !voiceMade,
                     title: voiceMade
                       ? hearDub
                         ? 'Playing the voice — press to hear the original instead'
                         : 'Playing the original — press to hear the voice'
-                      : undefined,
-                    onLabel: voiceMade ? () => setHearDub((was) => !was) : undefined,
+                      : voiced
+                        ? 'Make the voice'
+                        : 'Add a voice: speak these subtitles in a new voice',
+                    onLabel: voiceMade ? () => setHearDub((was) => !was) : () => openPane('voice'),
                     node: voiceMade ? (
                       <div className="ed2-voice-lane" data-off={!hearDub || undefined} data-working={dub.working || undefined}>
                         {cues.map((c) => (
@@ -3389,7 +3393,13 @@ export function Captions({ s }: { s: Studio }) {
                   {
                     id: 'music',
                     label: 'Music',
-                    off: !voiced,
+                    off: !(voiced && s.dubAudio.music),
+                    title: voiced
+                      ? 'Music under the voice'
+                      : 'Music plays under a voice — add a voice first',
+                    //: Music is mixed under a voice, so without one the name opens where a voice
+                    //: is added, rather than a music panel that could only say "add a voice".
+                    onLabel: () => openPane(voiced ? 'audio' : 'voice'),
                     node:
                       voiced && s.dubAudio.music ? (
                         <MusicLane music={s.dubAudio.music} total={duration} />
@@ -3402,7 +3412,16 @@ export function Captions({ s }: { s: Studio }) {
                         >
                           + Add music
                         </button>
-                      ) : null,
+                      ) : (
+                        <button
+                          type="button"
+                          className="ed2-lane-ask"
+                          onPointerDown={(e) => e.stopPropagation()}
+                          onClick={() => openPane('voice')}
+                        >
+                          Music goes under a voice — add a voice first
+                        </button>
+                      ),
                   },
                 ]}
               />
@@ -4145,7 +4164,9 @@ function Timeline({
               key={r.id}
               type="button"
               data-on={r.on || undefined}
-              aria-pressed={Boolean(r.on)}
+              data-off={r.off || undefined}
+              //: A switch only where there is something to switch: the made voice.
+              aria-pressed={r.off ? undefined : Boolean(r.on)}
               title={r.title}
               onClick={r.onLabel}
             >
