@@ -146,6 +146,11 @@ class Settings(BaseSettings):
     #: at once rather than per minute; spacing a dub's lines this far apart keeps a few in
     #: flight at a time, and a "too many at once" answer is retried after a short wait.
     elevenlabs_rpm: int = Field(default=120, alias="ELEVENLABS_RPM")
+    #: How many ElevenLabs requests may be in flight at once, across every dub on this
+    #: server. The plans cap concurrency (Creator: 5); going over is refused outright, so a
+    #: dub's lines queue for these slots rather than all asking at once. One slot short of
+    #: the plan's limit, so a voice preview is never refused behind a dub.
+    elevenlabs_concurrency: int = Field(default=4, alias="ELEVENLABS_CONCURRENCY")
 
     #: Comma-separated. Only consulted in production; development allows any loopback origin.
     cors_allowed_origins: str = Field(default="", alias="CORS_ALLOWED_ORIGINS")

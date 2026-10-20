@@ -19,6 +19,7 @@ says, and which voices suit it are all read off the language pack, never branche
 from __future__ import annotations
 
 import asyncio
+import random
 import re
 import struct
 import time
@@ -327,6 +328,27 @@ async def say(text: str, *, language: str, voice: str) -> bytes:
     raise EmptyResponseError(chain[0])
 
 
+#: ElevenLabs slots, per event loop: a semaphore belongs to the loop it was first used on, and
+#: the server has one loop while tests make many.
+_ELEVEN_SLOTS: dict[int, asyncio.Semaphore] = {}
+
+
+def _eleven_slot() -> asyncio.Semaphore:
+    """A place in the queue for ElevenLabs, shared by every request on this server.
+
+    Without it a dub asked for all its lines at once: sixty-four requests against a plan that
+    takes five, nearly all refused, every refusal retried at the same instant three seconds
+    later and refused again, until the dub failed having spoken almost nothing.
+    """
+    loop = id(asyncio.get_running_loop())
+    gate = _ELEVEN_SLOTS.get(loop)
+    if gate is None:
+        gate = _ELEVEN_SLOTS[loop] = asyncio.Semaphore(
+            max(1, get_settings().elevenlabs_concurrency)
+        )
+    return gate
+
+
 async def _say_eleven(text: str, *, language: str, model: str, voice: str) -> bytes:
     """One utterance from ElevenLabs, as raw PCM in the same shape Gemini returns.
 
@@ -338,7 +360,10 @@ async def _say_eleven(text: str, *, language: str, model: str, voice: str) -> by
     settings = get_settings()
     if not settings.elevenlabs_api_key:
         raise NoVoiceError(language, configured=False)
-    async with httpx.AsyncClient(timeout=httpx.Timeout(60.0, connect=10.0)) as client:
+    async with (
+        _eleven_slot(),
+        httpx.AsyncClient(timeout=httpx.Timeout(60.0, connect=10.0)) as client,
+    ):
         response = await client.post(
             f"https://api.elevenlabs.io/v1/text-to-speech/{voice}",
             params={"output_format": "pcm_24000"},
@@ -668,9 +693,19 @@ async def _with_retry(call: Callable[[], Awaitable[bytes]], pace: _Pace) -> byte
             after = _retry_after(exc) or _server_wobble(exc)
             if after is None or attempt == _RETRIES - 1:
                 raise
+            #: Spread out, not all at once: lines refused together and retried after the same
+            #: wait were refused together again. Up to half again, at random, and longer each
+            #: time.
+            after = min(70.0, after * (1 + attempt * 0.5) * random.uniform(1.0, 1.5))
             log.info("speak.throttled", wait_s=round(after, 1), attempt=attempt + 1)
             await asyncio.sleep(after)
     raise RuntimeError("unreachable")
+
+
+def is_busy(exc: BaseException) -> bool:
+    """Whether ElevenLabs turned this away for having too many requests at once — a moment's
+    wait, not an allowance used up."""
+    return str(exc).startswith("ElevenLabs speech 429")
 
 
 def is_quota(exc: BaseException) -> bool:

@@ -120,6 +120,12 @@ def _voice_trouble(exc: BaseException) -> tuple[int, str, str] | None:
             "The voice service is not available right now. We are on it — try again later.",
             "voice.no_credit",
         )
+    if message.startswith("ElevenLabs speech 429"):
+        return (
+            503,
+            "The voice service is busy right now. Nothing was charged — try again in a minute.",
+            "voice.busy",
+        )
     if message.startswith(("OpenAI speech", "ElevenLabs speech")) or isinstance(
         exc, EmptyResponseError
     ):

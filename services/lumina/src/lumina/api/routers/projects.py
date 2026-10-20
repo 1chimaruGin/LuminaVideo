@@ -2017,7 +2017,9 @@ async def _voice_failed(session: Session, hold: LedgerEntry | None, exc: Excepti
     if hold is not None:
         await Ledger(session).refund(hold, "voice_failed")
         await session.commit()
-    if speak.is_quota(exc):
+    #: Busy is not spent: "the allowance is used up" sent creators to wait a day for what a
+    #: minute fixes. The busy case is worded by the API's failure handling; this is Gemini's.
+    if speak.is_quota(exc) and not speak.is_busy(exc):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, stages.VOICE_ALLOWANCE) from exc
     raise exc
 

@@ -177,3 +177,48 @@ async def test_a_spent_allowance_says_so_and_a_busy_one_waits_a_moment(
         await speak.say("hi", language="en", voice="eleven:VOICE1")
     assert speak.is_quota(busy.value) and failures.transient(busy.value)
     assert speak._retry_after(busy.value) == 3.0, "a short wait, not a quota's half minute"
+
+
+async def test_a_long_dub_queues_for_elevenlabs_instead_of_asking_all_at_once(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The plan takes a handful of requests at once and refuses the rest. Sixty lines asked
+    for together used to be refused together, retried together, and fail; queued, they all
+    come back."""
+    import asyncio
+
+    monkeypatch.setattr(get_settings(), "elevenlabs_concurrency", 4)
+    in_flight = {"now": 0, "most": 0}
+    pcm = b"\x01\x00" * 2400
+
+    async def answer(request: httpx.Request) -> httpx.Response:
+        in_flight["now"] += 1
+        in_flight["most"] = max(in_flight["most"], in_flight["now"])
+        try:
+            if in_flight["now"] > 5:
+                return httpx.Response(429, json={"detail": "too_many_concurrent_requests"})
+            await asyncio.sleep(0.01)
+            return httpx.Response(200, content=pcm)
+        finally:
+            in_flight["now"] -= 1
+
+    def client(**kw: Any) -> httpx.AsyncClient:
+        return _REAL_CLIENT(transport=httpx.MockTransport(answer), **kw)
+
+    monkeypatch.setattr(get_settings(), "elevenlabs_api_key", "el-key")
+    monkeypatch.setattr(httpx, "AsyncClient", client)
+
+    clips = await speak.lines(
+        [f"Line {i}." for i in range(60)], language="en", voice="eleven-turbo:VOICE1"
+    )
+    assert len(clips) == 60 and all(c == pcm for c in clips)
+    assert in_flight["most"] <= 4, "never more in flight than the plan allows"
+
+
+def test_busy_is_not_an_allowance_used_up() -> None:
+    from lumina.platform import failures
+
+    busy = RuntimeError("ElevenLabs speech 429 busy; try again in 2s")
+    assert speak.is_busy(busy)
+    status, sentence, _ = failures.explain(busy)
+    assert status == 503 and "busy" in sentence and "allowance" not in sentence
