@@ -18,6 +18,7 @@ import { useHooks, useRewrite, useTiming } from '../../api/queries'
 import { BEAT_SPEC, speakMs, type Beat } from '../data'
 import type { Studio } from '../live'
 import { Head, View } from '../Shell'
+import { LoadError } from '../Trouble'
 import { IconPlus, IconRefresh, IconSpark, IconTrash } from '../icons'
 
 const TARGET_MS = 60_000
@@ -137,8 +138,21 @@ export function Script({ s }: { s: Studio }) {
       {hooksOpen ? (
         <section style={{ marginTop: 22 }}>
           <div className="label">
-            {hooks.isPending ? 'Writing some openings…' : 'Other hooks — pick one'}
+            {hooks.isPending
+              ? 'Writing some openings…'
+              : hooks.isError
+                ? 'Other hooks'
+                : 'Other hooks — pick one'}
           </div>
+          {/* Why there is nothing to pick, and a way to ask again — not a heading over an
+              empty list. */}
+          {hooks.isError ? (
+            <LoadError
+              error={hooks.error}
+              onRetry={() => hooks.mutateAsync({ text: script, language: s.language })}
+              what="Could not write other openings right now."
+            />
+          ) : null}
           <div className="hooks">
             {(hooks.data?.hooks ?? []).map((h) => (
               <button key={h.text} className="hookopt" onClick={() => applyHook(h.text)}>

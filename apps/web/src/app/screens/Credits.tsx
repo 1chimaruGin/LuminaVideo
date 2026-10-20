@@ -9,6 +9,7 @@ import type { LedgerEntryOut, TariffOut } from '@lumina/client'
 import { useHistory, useTariff } from '../../api/queries'
 import { PACKS } from '../data'
 import { Head, View } from '../Shell'
+import { LoadError } from '../Trouble'
 
 /** The price list, in the words a creator uses — from the server's own numbers. */
 function prices(t: TariffOut): [string, string, boolean][] {
@@ -16,7 +17,9 @@ function prices(t: TariffOut): [string, string, boolean][] {
     [`First ${t.included_minutes} minutes of every video`, 'Included', true],
     ['Subtitle or dub: listening, per minute after that', `${t.listen_per_minute}`, false],
     ['Each extra subtitle language, per minute', `${t.translate_per_minute}`, false],
-    ['Dub or narration voice, per minute of speech', `${t.voice_per_minute}`, false],
+    ['Voice, per minute of speech: Basic', `${t.voice_per_minute}`, false],
+    ['Voice, per minute of speech: Standard', `${t.voice_standard_per_minute}`, false],
+    ['Voice, per minute of speech: Premium', `${t.voice_premium_per_minute}`, false],
     ['Export, per shape', `${t.export_minimum} + ${t.export_per_minute}/min`, false],
     ['Clip: finding the moments in a long video', `${t.find_moments}`, false],
     ['Narrate: writing and picturing the script', `${t.write_script}`, false],
@@ -76,7 +79,14 @@ function when(iso: string): string {
   return `${Math.round(hours / 24)}d ago`
 }
 
-export function Credits({ balance, onBuy }: { balance: number; onBuy: (n: number) => void }) {
+export function Credits({
+  balance,
+  onBuy,
+}: {
+  /** Null when it has not arrived: a dash, not a 0 that says the credits are gone. */
+  balance: number | null
+  onBuy: (n: number) => void
+}) {
   const history = useHistory()
   const tariff = useTariff()
 
@@ -84,7 +94,7 @@ export function Credits({ balance, onBuy }: { balance: number; onBuy: (n: number
     <View mid>
       <Head
         kicker="Credits"
-        title={String(balance)}
+        title={balance === null ? '—' : String(balance)}
         //: No promise the server does not keep: there is no monthly grant, so nothing "arrives".
         lede="One credit is one cent. No subscription — credits are spent only on the steps you choose."
       />
@@ -132,6 +142,15 @@ export function Credits({ balance, onBuy }: { balance: number; onBuy: (n: number
         <section>
           <div className="label">What things cost</div>
           <div className="card">
+            {/* Not an empty card: a price list that did not load says so. */}
+            {tariff.isError && !tariff.data ? (
+              <LoadError
+                compact
+                error={tariff.error}
+                onRetry={() => tariff.refetch()}
+                what="The price list could not be loaded."
+              />
+            ) : null}
             {(tariff.data ? prices(tariff.data) : []).map(([what, cost, good]) => (
               <div className="rowline" key={what}>
                 <span>{what}</span>
@@ -167,7 +186,16 @@ export function Credits({ balance, onBuy }: { balance: number; onBuy: (n: number
                 </div>
               )
             })}
-            {!history.isLoading && !(history.data ?? []).length ? (
+            {history.isError && !history.data ? (
+              <LoadError
+                compact
+                error={history.error}
+                onRetry={() => history.refetch()}
+                what="Your recent credits could not be loaded."
+              />
+            ) : null}
+            {/* "Nothing spent yet" only when the list actually came back empty. */}
+            {history.isSuccess && !history.data.length ? (
               <div className="rowline">
                 <span className="muted">Nothing spent yet.</span>
               </div>

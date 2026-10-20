@@ -128,7 +128,6 @@ def test_an_answer_that_leaves_too_much_quiet_is_sent_back() -> None:
     assert recap._thin(one_empty, budgets) == ""
 
 
-@pytest.mark.anyio
 async def test_a_scene_is_shown_by_stills_spread_across_it(monkeypatch, tmp_path) -> None:
     """One still showed where a scene was; several show what happens in it."""
     asked: list[int] = []
@@ -150,7 +149,6 @@ async def test_a_scene_is_shown_by_stills_spread_across_it(monkeypatch, tmp_path
     assert seen[1].frames == (b"32500", b"37500", b"42500")
 
 
-@pytest.mark.anyio
 async def test_a_chunk_with_too_many_stills_gets_the_fewest_each(monkeypatch, tmp_path) -> None:
     asked: list[int] = []
 
@@ -187,7 +185,6 @@ def test_an_answer_in_the_video_s_language_is_refused() -> None:
     assert "not in en" in _problem(_Passages(passages=japanese), 3, "en")
 
 
-@pytest.mark.anyio
 @pytest.mark.parametrize("narrator", ["third", "first"])
 async def test_the_recap_is_told_by_the_narrator_chosen(monkeypatch, narrator) -> None:
     """Storytelling, in the person the creator picked: the writer is briefed as that narrator,
@@ -267,7 +264,6 @@ def test_gemini_writes_the_recap_where_claude_is_not_set_up(monkeypatch) -> None
     assert recap.engine() is None and not recap.writes()
 
 
-@pytest.mark.anyio
 async def test_a_passage_not_in_the_recap_s_language_is_translated_into_it(monkeypatch) -> None:
     """The voice speaks and the captions draw these, so both are in the language the recap was
     asked for — even where the writer fell back to the video's own words."""
@@ -287,7 +283,6 @@ async def test_a_passage_not_in_the_recap_s_language_is_translated_into_it(monke
     assert asked == [("zh", "my", ["那不一样。", "这话是能随便说的吗"])]
 
 
-@pytest.mark.anyio
 async def test_passages_already_in_the_recap_s_language_are_not_translated(monkeypatch) -> None:
     def refuse():
         raise AssertionError("nothing needed translating")
@@ -297,7 +292,6 @@ async def test_passages_already_in_the_recap_s_language_are_not_translated(monke
     assert await recap._in_language(texts, language="en") == texts
 
 
-@pytest.mark.anyio
 async def test_without_a_model_the_transcript_fills_its_scenes(monkeypatch) -> None:
     """Offline the recap is the transcript, so every stage after this still runs for real."""
     monkeypatch.setattr(recap, "writes", lambda: False)

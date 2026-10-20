@@ -10,11 +10,10 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 import structlog
-from anthropic import APIConnectionError, APIStatusError
-from fastapi import FastAPI, Request
+from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
 
+from lumina.api.failures import Failures
 from lumina.api.routers import (
     assets,
     auth,
@@ -41,28 +40,6 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 log = structlog.get_logger(__name__)
 
 
-def _writing_service_failed(request: Request, exc: Exception) -> JSONResponse:
-    """A provider refusing or dropping a request is the provider's state, not a server fault.
-
-    Left unhandled it became a bare 500 from the outermost middleware — outside CORS, so the
-    browser saw no `access-control-allow-origin` and reported it as a cross-origin block. The
-    creator then read "check your connection" for a server that answered fine and a key that
-    had simply expired, which sends them to the wrong fix. Answered from inside the stack,
-    the response carries its headers and its reason.
-    """
-    if isinstance(exc, APIStatusError):
-        refused = exc.status_code in (401, 403)
-        log.warning("writing.refused" if refused else "writing.failed", status=exc.status_code)
-        if refused:
-            detail = "The writing service rejected this server's key. Check ANTHROPIC_API_KEY."
-            return JSONResponse({"detail": detail}, status_code=503)
-        detail = f"The writing service is unavailable right now ({exc.status_code}). Try again."
-        return JSONResponse({"detail": detail}, status_code=502)
-    log.warning("writing.unreachable", error=str(exc)[:200])
-    detail = "The writing service could not be reached. Try again shortly."
-    return JSONResponse({"detail": detail}, status_code=502)
-
-
 #: Headers the app's own scripts may read on a cross-origin response. Content-Range is how a
 #: download learns the file's full size from its first part, so it can fetch the rest in
 #: parallel pieces — several connections over a long route are several times faster than one.
@@ -80,6 +57,10 @@ def create_app() -> FastAPI:
             f"{route.tags[0]}_{route.name}" if route.tags else route.name
         ),
     )
+
+    # Added before CORS, so it runs inside it: a failure nobody raised on purpose is answered
+    # with CORS headers and a sentence, not a bare 500 the browser blocks. See failures.py.
+    app.add_middleware(Failures)
 
     # Development accepts any origin; production accepts an explicit allowlist and nothing
     # else.
@@ -115,9 +96,6 @@ def create_app() -> FastAPI:
             allow_headers=["*"],
             expose_headers=EXPOSED,
         )
-
-    app.add_exception_handler(APIStatusError, _writing_service_failed)
-    app.add_exception_handler(APIConnectionError, _writing_service_failed)
 
     for router in (
         health,

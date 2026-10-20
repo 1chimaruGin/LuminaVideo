@@ -17,26 +17,16 @@
  */
 import { useEffect, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
 
-import { assetUrl, downloadUrl } from '../../api/client'
+import { assetUrl, currentToken, downloadUrl } from '../../api/client'
 import { fastDownload } from '../../api/download'
-import { mediaLink, useMediaLink } from '../../api/media'
+import { messageOf } from '../../api/errors'
+import { mediaLink, useMediaLinkState } from '../../api/media'
 import { usePostCopy, useLanguages } from '../../api/queries'
 import { DESTINATIONS, SHAPES, shapeWord } from '../data'
 import type { Studio } from '../live'
 import { HeaderPipeline } from '../Pipeline'
 import { View } from '../Shell'
 import { IconCheck, IconDownload, IconRefresh, IconSpark } from '../icons'
-
-/** The `detail` an API error carries, if it carries one; the generated client throws the body. */
-function whyNot(err: unknown): string | null {
-  if (err && typeof err === 'object') {
-    const detail = (err as { detail?: unknown }).detail
-    if (typeof detail === 'string' && detail) return detail
-    const message = (err as { message?: unknown }).message
-    if (typeof message === 'string' && message && !/^\d{3}\b/.test(message)) return message
-  }
-  return null
-}
 
 /**
  * What a render is doing at this much progress — the stages' shares in `stages.py`
@@ -121,8 +111,22 @@ export function Deliver({ s }: { s: Studio }) {
   const file = fileFor(shape)
   //: The finished video from where it is stored — near the viewer, when that is object
   //: storage — so seeking it does not first go the long way to the API for a redirect.
-  const watchLink = useMediaLink(file?.id)
-  const watch = watchLink?.url ?? file?.watch
+  const watchLink = useMediaLinkState(file?.id)
+  const watch = watchLink.link?.url ?? file?.watch
+  /*
+   * A player that failed: asked for a fresh link once by itself — a signed link left open in
+   * a tab for hours has simply expired — and after that said, with a button to try again.
+   * Counted per file, so switching shape starts over.
+   */
+  const [watchFails, setWatchFails] = useState<{ id: string; n: number } | null>(null)
+  const fails = watchFails && watchFails.id === file?.id ? watchFails.n : 0
+  const watchFailed = () => {
+    if (!file) return
+    if (fails === 0) watchLink.retry()
+    setWatchFails({ id: file.id, n: fails + 1 })
+  }
+  //: The ghost frame behind "not made yet" is decoration: if it will not load it goes away.
+  const [ghostGone, setGhostGone] = useState(false)
   //: How far the newest render of a shape is, 0-100; null while it waits for a worker.
   const progressOf = (aspect: string) =>
     s.renders.find((r) => r.aspect === aspect)?.progress ?? null
@@ -246,7 +250,9 @@ export function Deliver({ s }: { s: Studio }) {
                 // switch and the browser goes on playing the old file.
                 <>
                   <video
-                    key={file.id}
+                    //: And on the failures, so a retry is a new element that loads again
+                    //: even when the fresh link is the same address as the last.
+                    key={`${file.id}:${fails}`}
                     src={watch}
                     controls
                     playsInline
@@ -256,7 +262,25 @@ export function Deliver({ s }: { s: Studio }) {
                       const v = e.currentTarget
                       if (v.videoWidth && v.videoHeight) setNatural(v.videoWidth / v.videoHeight)
                     }}
+                    onError={watchFailed}
                   />
+                  {fails > 1 ? (
+                    <div className="out-waiting" role="alert">
+                      <b>The video did not load</b>
+                      <small>The file is still there to download.</small>
+                      <button
+                        type="button"
+                        className="btn sm"
+                        onClick={() => {
+                          setWatchFails({ id: file.id, n: 1 })
+                          watchLink.retry()
+                        }}
+                      >
+                        <IconRefresh size={15} />
+                        Reload video
+                      </button>
+                    </div>
+                  ) : null}
                   {stale ? (
                     //: Over the old file, so nobody mistakes it for the one they edited.
                     <span className="out-stale">Made before your latest edits</span>
@@ -291,7 +315,7 @@ export function Deliver({ s }: { s: Studio }) {
                  * the actual first frame, cropped exactly as the export will crop it.
                  */
                 <div className="out-waiting">
-                  {s.sourceVideo ? (
+                  {s.sourceVideo && !ghostGone ? (
                     <video
                       className="out-ghost"
                       src={`${s.sourceVideo}#t=0.1`}
@@ -299,12 +323,17 @@ export function Deliver({ s }: { s: Studio }) {
                       muted
                       playsInline
                       aria-hidden="true"
+                      onError={() => setGhostGone(true)}
                     />
                   ) : null}
                   {state === 'failed' ? (
                     <>
                       <b>That render did not finish</b>
-                      <small>Something went wrong on our side. Make it again below.</small>
+                      {/* The reason the worker left on it, when it left one. */}
+                      <small>
+                        {s.renders.find((r) => r.aspect === shape)?.error ??
+                          'Something went wrong on our side. Make it again below.'}
+                      </small>
                     </>
                   ) : (
                     <>
@@ -422,6 +451,15 @@ export function Deliver({ s }: { s: Studio }) {
             {s.renderError ? (
               <p className="ed-error" data-inline="true" role="alert">
                 {s.renderError}
+                {/* A price not met has one way forward, so it is offered beside the reason. */}
+                {s.renderShort ? (
+                  <>
+                    {' '}
+                    <button className="linky" onClick={() => s.go('credits')}>
+                      Get credits
+                    </button>
+                  </>
+                ) : null}
               </p>
             ) : null}
           </div>
@@ -536,7 +574,7 @@ function PostCopy({ s }: { s: Studio }) {
             : copy.isError
               ? //: The server's own sentence — "rejected this server's key", "unavailable" —
                 //: not a blank that reads as though there were nothing to say.
-                (whyNot(copy.error) ?? 'Could not write it right now. Try again shortly.')
+                messageOf(copy.error, 'Could not write it right now. Try again shortly.')
               : (post?.text ?? 'Nothing to write about yet.')}
         </p>
 
@@ -587,9 +625,14 @@ function PostCopy({ s }: { s: Studio }) {
 /**
  * Download, faster: the file in parallel parts, with how far it has got.
  *
- * Still a real link underneath — a long-press, a right-click "save link", or anything the
- * fast path cannot handle goes through the browser's own download, which always works. Only a
- * plain click takes the fast path, and only when it can; on any failure it hands over.
+ * Still a real link underneath — a long-press, a right-click "save link" goes through the
+ * browser's own download. A plain click takes the fast path when it can, and when it cannot
+ * hands over to the browser with a link asked for just now.
+ *
+ * Not the link the page was drawn with. That one is the API's, carried by a cookie, and once
+ * the session or the file had gone, sending the tab to it replaced the Studio with a page of
+ * JSON. A fresh link is checked before it is handed over; when even that cannot be had, the
+ * button says the download did not finish rather than doing something worse.
  */
 function SaveButton({
   file,
@@ -603,34 +646,64 @@ function SaveButton({
   children: ReactNode
 }) {
   const [got, setGot] = useState<number | null>(null)
+  const [failed, setFailed] = useState(false)
+
+  const save = async () => {
+    try {
+      const link = await mediaLink(file.id)
+      await fastDownload(link, file.name, (n, total) => setGot(Math.floor((n / total) * 100)))
+      return
+    } catch {
+      //: The fast path is only an improvement; the browser's own download is next.
+    }
+    try {
+      //: Named for saving, so the server answers with `content-disposition: attachment` and
+      //: the browser saves it where it is rather than opening it in this tab.
+      const fresh = await mediaLink(file.id, file.name.replace(/\.mp4$/i, ''))
+      if (!fresh.direct) {
+        //: The API's own file, behind the session: asked for one byte first, so a refusal is
+        //: said here instead of being what the tab navigates to.
+        const token = currentToken()
+        const probe = await fetch(fresh.url, {
+          credentials: 'include',
+          headers: { Range: 'bytes=0-0', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        })
+        void probe.body?.cancel()
+        if (!probe.ok) throw new Error(`answered ${probe.status}`)
+      }
+      const a = document.createElement('a')
+      a.href = fresh.url
+      a.download = file.name
+      a.rel = 'noopener'
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+    } catch {
+      setFailed(true)
+    }
+  }
+
   const click = (e: MouseEvent<HTMLAnchorElement>) => {
     if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
-    if (got !== null) {
-      e.preventDefault()
-      return
-    }
     e.preventDefault()
+    if (got !== null) return
+    setFailed(false)
     setGot(0)
-    mediaLink(file.id)
-      .then((link) =>
-        fastDownload(link, file.name, (n, total) => setGot(Math.floor((n / total) * 100))),
-      )
-      .catch(() => {
-        //: The browser's own download, as the link would have done.
-        window.location.assign(file.save)
-      })
-      .finally(() => setGot(null))
+    void save().finally(() => setGot(null))
   }
   return (
-    <a
-      className={`btn${primary ? ' primary' : ''}${got !== null ? ' saving' : ''}`}
-      href={file.save}
-      title={title}
-      onClick={click}
-      style={got !== null ? ({ '--got': `${got}%` } as CSSProperties) : undefined}
-    >
-      <IconDownload size={19} />
-      {got !== null ? `Downloading ${got}%` : children}
-    </a>
+    <span className="dl-save">
+      <a
+        className={`btn${primary ? ' primary' : ''}${got !== null ? ' saving' : ''}`}
+        href={file.save}
+        title={title}
+        onClick={click}
+        style={got !== null ? ({ '--got': `${got}%` } as CSSProperties) : undefined}
+      >
+        <IconDownload size={19} />
+        {got !== null ? `Downloading ${got}%` : children}
+      </a>
+      {failed ? <small role="alert">The download did not finish. Try again.</small> : null}
+    </span>
   )
 }

@@ -1,0 +1,119 @@
+name: Deploy
+
+# After CI passes on main — never on a pull request, never on a red build. "Run workflow" in
+# the Actions tab deploys main's latest commit by hand, for a re-run after a failed deploy.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+# One deploy at a time, in order: a second push waits for the first rather than racing it.
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  #: Wrangler run directly, pinned. `wrangler-action` installs it with the repository's
+  #: package manager, and pnpm refuses to add a package to a workspace root, so both Pages
+  #: jobs failed before publishing anything.
+  WRANGLER: 4.86.0
+
+jobs:
+  preflight:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.sha.outputs.sha }}
+      server: ${{ steps.secrets.outputs.server }}
+      pages: ${{ steps.secrets.outputs.pages }}
+    steps:
+      - id: sha
+        run: echo "sha=${{ github.event.workflow_run.head_sha || github.sha }}" >> "$GITHUB_OUTPUT"
+      # Secrets cannot be tested in a job's `if`, so they are tested here once. A part whose
+      # secrets are not set yet is skipped with a notice instead of failing every push.
+      - id: secrets
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          echo "server=$([ -n "$SSH_KEY" ] && echo yes || echo no)" >> "$GITHUB_OUTPUT"
+          echo "pages=$([ -n "$CF_TOKEN" ] && echo yes || echo no)" >> "$GITHUB_OUTPUT"
+          [ -n "$SSH_KEY" ] || echo "::notice::DEPLOY_SSH_KEY is not set; the server is not deployed."
+          [ -n "$CF_TOKEN" ] || echo "::notice::CLOUDFLARE_API_TOKEN is not set; the Studio and site are not published."
+
+  # The API and workers: pull, migrate, rebuild, health-check — infra/deploy/deploy.sh, which
+  # is the only thing the deploy key is allowed to run on the server.
+  server:
+    needs: preflight
+    if: needs.preflight.outputs.server == 'yes'
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Deploy ${{ needs.preflight.outputs.sha }}
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          HOST: ${{ vars.DEPLOY_HOST }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
+          #: Pinned, not learned on first contact: a server that answers with another key is
+          #: refused rather than trusted.
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          ssh -i ~/.ssh/deploy -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            -o ServerAliveInterval=30 "root@${HOST}" "${{ needs.preflight.outputs.sha }}"
+
+  # The Studio after the server, so it never goes out ahead of an API it depends on.
+  studio:
+    needs: [preflight, server]
+    if: >-
+      always() && needs.preflight.outputs.pages == 'yes' &&
+      (needs.server.result == 'success' || needs.server.result == 'skipped')
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v5
+        with: { ref: '${{ needs.preflight.outputs.sha }}' }
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @lumina/web build
+        env:
+          VITE_API_BASE_URL: https://api.lumina-video.app
+      - name: Publish to Cloudflare Pages
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: >-
+          npx --yes wrangler@${WRANGLER} pages deploy apps/web/dist --project-name=lumina-studio
+          --branch=main --commit-hash=${{ needs.preflight.outputs.sha }} --commit-dirty=true
+
+  # The landing page: static files, published as they are.
+  site:
+    needs: preflight
+    if: needs.preflight.outputs.pages == 'yes'
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v5
+        with: { ref: '${{ needs.preflight.outputs.sha }}' }
+      #: No install here, so no cache: setup-node v5 caches by default when package.json names a
+      #: package manager, and went looking for a pnpm this job does not have.
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, package-manager-cache: false }
+      - name: Publish to Cloudflare Pages
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: >-
+          npx --yes wrangler@${WRANGLER} pages deploy apps/marketing --project-name=lumina-site
+          --branch=main --commit-hash=${{ needs.preflight.outputs.sha }} --commit-dirty=true

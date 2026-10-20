@@ -399,6 +399,23 @@ async def _complete_direct(
         )
     try:
         await asyncio.to_thread(store.finish_upload, key, multipart, etags)
+    except Exception as exc:
+        from botocore.exceptions import ClientError
+
+        if not isinstance(exc, ClientError):
+            #: Storage did not answer. The pieces are still there and so is this session, so
+            #: pressing complete again can finish it — nothing is uploaded twice.
+            raise
+        #: Storage answered and refused: a piece is missing or not what was sent. The same
+        #: pieces will be refused again, so the upload is let go and started over.
+        log.warning("upload.refused_by_storage", user=str(user.id), error=str(exc)[:300])
+        await asyncio.to_thread(store.abandon_upload, key, multipart)
+        await asyncio.to_thread(shutil.rmtree, where, True)
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "Part of the file did not arrive intact. Upload it again.",
+        ) from None
+    try:
         target = where / "upload"
         await asyncio.to_thread(store.download, key, target)
         if target.stat().st_size != size:
@@ -415,7 +432,9 @@ async def _complete_direct(
             height=media.height or None,
         )
         await session.commit()
-    except HTTPException:
+    except Exception:
+        #: Joined but not adopted — refused, or storage failed while it was fetched. Either
+        #: way nothing will claim the object under its upload name, so it is not left there.
         await asyncio.to_thread(store.drop, key)
         raise
     finally:

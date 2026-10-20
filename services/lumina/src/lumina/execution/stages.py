@@ -28,7 +28,7 @@ from lumina.db.models import Asset, Channel, Job, LedgerEntry, Project, Render, 
 from lumina.db.models import Plan as PlanRow
 from lumina.domain import sequence as edit
 from lumina.domain.assets import AssetKind
-from lumina.domain.jobs import Stage, idempotency_key
+from lumina.domain.jobs import Stage, idempotency_key, stages_for
 from lumina.domain.ledger import EntryKind
 from lumina.domain.money import Cents
 from lumina.domain.plan import (
@@ -547,6 +547,11 @@ async def captions(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
     # compose would claim its job and find no captions to burn in. Chaining here means the
     # dependency is expressed once, by the stage that satisfies it.
     if payload.get("render_id"):
+        #: Tied to its project like every other job, so deleting the project finds the export
+        #: hold that moves onto it below, and the project's job list shows it.
+        project_id = await ctx.session.scalar(
+            select(PlanRow.project_id).where(PlanRow.id == uuid.UUID(str(payload["plan_id"])))
+        )
         compose_job = await Queue(ctx.session).enqueue(
             Stage.COMPOSE,
             {
@@ -563,6 +568,7 @@ async def captions(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
                 "sequence": payload.get("sequence"),
                 "dub_audio": payload.get("dub_audio"),
             },
+            project=project_id,
         )
         #: The export's credits were held against *this* job, because it is the one the API
         #: could name. The work that can fail expensively is compose, so the hold moves with
@@ -894,6 +900,10 @@ async def _voice(ctx: Ctx, payload: dict[str, Any], scenes: Any) -> dict[str, An
         # the creator's audio on it, and laying silence over that would take away a working
         # video to stand in for one we cannot make: leave `vo_asset_id` unset and compose
         # copies the original track through.
+        #: Nothing was spoken, so nothing is paid for: the narration held at approval goes
+        #: back. Settled as a success, it charged for a voice-over nobody heard.
+        if (hold := await _held(ctx, payload)) is not None:
+            await ctx.ledger.refund(hold, "nothing_voiced")
         if project is not None and Recipe(project.recipe) in KEEPS_WHOLE_SOURCE:
             log.info("stage.voice.kept_source", scenes=len(scenes), language=speaking)
             return {"asset_id": None, "kept_source_audio": True}
@@ -1068,7 +1078,12 @@ async def compose(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
         #: picture precisely so it can replace what is heard over it. Reading this after the
         #: blanking silently discarded the dubbed track — the video came back in its original
         #: voice, which is the one outcome that lane exists to prevent.
-        narration = next((s.vo_asset_id for s in scenes if s.vo_asset_id), None)
+        #:
+        #: Only on a lane that speaks. A Subtitle project can carry a voice — it was a dub
+        #: until the creator removed it (`switch_lane`) — and its lines keep that voice so
+        #: adding it back costs nothing; its export must still be the original sound.
+        speaks = project is None or Stage.VOICE in stages_for(project.recipe)
+        narration = next((s.vo_asset_id for s in scenes if s.vo_asset_id), None) if speaks else None
         #: Where a dub speaks, per upload, in that upload's own time. The creator's sound
         #: stays everywhere else — music, the room, a line left untranslated — and is
         #: silenced only under the voice that replaces it, exactly as the editor plays it.
@@ -1157,8 +1172,9 @@ async def compose(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
                 files: dict[uuid.UUID, Path] = {source_id: source} if source_id else {}
                 #: Which uploads have a dub, and its track: one per upload, in that upload's
                 #: own time (see `voice`), so each clip takes the matching slice of it.
+                #: None on a lane that does not speak, whatever voice its lines still carry.
                 dub_of: dict[uuid.UUID, uuid.UUID] = {}
-                for sc in all_scenes:
+                for sc in all_scenes if speaks else []:
                     upload = sc.source_asset_id or source_id
                     if sc.vo_asset_id is not None and upload is not None:
                         dub_of.setdefault(upload, sc.vo_asset_id)

@@ -51,6 +51,9 @@ export type Scene = {
   status: SceneStatus
   selected: boolean
   busy: boolean
+  /** The picture did not finish; `error` says why, in the server's words, when it said. */
+  failed: boolean
+  error: string | null
   loaded: boolean
   /** The image prompt. Editable, because "regenerate" without changing anything is a coin flip. */
   prompt: string

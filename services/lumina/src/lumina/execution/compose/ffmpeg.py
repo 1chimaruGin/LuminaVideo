@@ -17,6 +17,7 @@ Two details that matter and are easy to get wrong:
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import re
 import shutil
@@ -436,11 +437,30 @@ async def run(*args: str, total_ms: int | None = None, on_progress: Progress | N
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
     )
-    if not report:
+    try:
+        err = await _finish(proc, total_ms if report else None, on_progress)
+    except BaseException:
+        #: Cancelled — a worker stopping for a deploy hands its job back — or failed reading
+        #: progress. Left running, the encode carried on beside the one that replaced it: two
+        #: full-HD encodes of the same long video, which is how a render box runs out of memory.
+        if proc.returncode is None:
+            with contextlib.suppress(ProcessLookupError):
+                proc.kill()
+            with contextlib.suppress(Exception):
+                await asyncio.wait_for(proc.wait(), timeout=5)
+        raise
+    if proc.returncode != 0:
+        raise FfmpegError(list(args), err.decode("utf-8", "replace"))
+
+
+async def _finish(
+    proc: asyncio.subprocess.Process, total_ms: int | None, on_progress: Progress | None
+) -> bytes:
+    """Wait for ffmpeg, reporting progress when asked; its stderr."""
+    if total_ms is None or on_progress is None:
         _, err = await proc.communicate()
     else:
         assert proc.stdout is not None and proc.stderr is not None
-        assert on_progress is not None and total_ms
 
         async def follow(stdout: asyncio.StreamReader) -> None:
             told = -1
@@ -457,8 +477,7 @@ async def run(*args: str, total_ms: int | None = None, on_progress: Progress | N
         #: Both pipes at once: a stderr left unread can fill and stall ffmpeg mid-encode.
         _, err = await asyncio.gather(follow(proc.stdout), proc.stderr.read())
         await proc.wait()
-    if proc.returncode != 0:
-        raise FfmpegError(list(args), err.decode("utf-8", "replace"))
+    return err
 
 
 async def still(path: Path, size: Size, c0: str, c1: str) -> Path:

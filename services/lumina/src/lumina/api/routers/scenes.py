@@ -11,10 +11,11 @@ from __future__ import annotations
 
 import uuid
 
+import structlog
 from fastapi import APIRouter, HTTPException, status
 from sqlalchemy import select
 
-from lumina.api.deps import CurrentUser, Session
+from lumina.api.deps import CurrentUser, Session, owned_plan, owned_scene
 from lumina.api.schemas import (
     NameSourceAsk,
     NameSourceOut,
@@ -41,9 +42,13 @@ from lumina.state.ledger import Ledger
 
 router = APIRouter(prefix="/scenes", tags=["scenes"])
 
+log = structlog.get_logger(__name__)
+
 
 @router.post("/plan/{plan_id}", response_model=SceneOut, status_code=status.HTTP_201_CREATED)
-async def add_scene(plan_id: uuid.UUID, body: NewScene, session: Session) -> Scene:
+async def add_scene(
+    plan_id: uuid.UUID, body: NewScene, session: Session, user: CurrentUser
+) -> Scene:
     """Add a scene to a plan.
 
     The plan is a user-editable artifact, not hidden reasoning (invariant 5) — so the user
@@ -53,9 +58,7 @@ async def add_scene(plan_id: uuid.UUID, body: NewScene, session: Session) -> Sce
     dense and unique per plan, so making room for a new row means every row after it moves,
     and assigning the final values directly would collide mid-statement.
     """
-    plan = await session.get(PlanRow, plan_id)
-    if plan is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "no such plan")
+    await owned_plan(session, plan_id, user)
 
     siblings = list(
         await session.scalars(select(Scene).where(Scene.plan_id == plan_id).order_by(Scene.index))
@@ -84,13 +87,13 @@ async def add_scene(plan_id: uuid.UUID, body: NewScene, session: Session) -> Sce
 
 
 @router.delete("/{scene_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_scene(scene_id: uuid.UUID, session: Session) -> None:
+async def delete_scene(scene_id: uuid.UUID, session: Session, user: CurrentUser) -> None:
     """Remove a scene, and close the gap it leaves.
 
     Refuses the last one: a plan with no scenes cannot be rendered, and the storyboard would
     become an empty screen with no way back to a video.
     """
-    scene = await _scene(session, scene_id)
+    scene = await owned_scene(session, scene_id, user)
     siblings = list(
         await session.scalars(
             select(Scene).where(Scene.plan_id == scene.plan_id).order_by(Scene.index)
@@ -122,19 +125,21 @@ async def _renumber(session: Session, ordered: list[Scene]) -> None:
 
 
 @router.get("/{scene_id}", response_model=SceneOut)
-async def get_scene(scene_id: uuid.UUID, session: Session) -> Scene:
-    return await _scene(session, scene_id)
+async def get_scene(scene_id: uuid.UUID, session: Session, user: CurrentUser) -> Scene:
+    return await owned_scene(session, scene_id, user)
 
 
 @router.patch("/{scene_id}", response_model=SceneOut)
-async def edit_scene(scene_id: uuid.UUID, body: SceneEdit, session: Session) -> Scene:
+async def edit_scene(
+    scene_id: uuid.UUID, body: SceneEdit, session: Session, user: CurrentUser
+) -> Scene:
     """Change one scene's authored content.
 
     Only the fields present in the body move. A partial update rather than a replace means
     editing a prompt cannot silently revert a narration line, which matters because the
     storyboard is edited field by field while jobs are landing on the same rows.
     """
-    scene = await _scene(session, scene_id)
+    scene = await owned_scene(session, scene_id, user)
     patch = body.model_dump(exclude_none=True)
 
     # Merged, not assigned — and reassigned rather than mutated, because SQLAlchemy does not
@@ -150,19 +155,23 @@ async def edit_scene(scene_id: uuid.UUID, body: SceneEdit, session: Session) -> 
 
 
 @router.post("/{scene_id}/name-source", response_model=NameSourceOut)
-async def name_source(scene_id: uuid.UUID, body: NameSourceAsk, session: Session) -> NameSourceOut:
+async def name_source(
+    scene_id: uuid.UUID, body: NameSourceAsk, session: Session, user: CurrentUser
+) -> NameSourceOut:
     """Find, in this line's original, the name the creator picked in a translation of it.
 
     So a name can be saved for later episodes from the line the creator is actually reading.
     The scene's own text is the original — every other language lives in `translations`.
     """
-    scene = await _scene(session, scene_id)
+    scene = await owned_scene(session, scene_id, user)
     term = await translate.source_of(body.spelled, original=scene.script_line, translated=body.line)
     return NameSourceOut(term=term)
 
 
 @router.post("/plan/{plan_id}/shift", response_model=list[SceneOut])
-async def shift(plan_id: uuid.UUID, session: Session, by_ms: int = 0) -> list[Scene]:
+async def shift(
+    plan_id: uuid.UUID, session: Session, user: CurrentUser, by_ms: int = 0
+) -> list[Scene]:
     """Move every cue in the plan by the same amount.
 
     The single most common thing wrong with a subtitle file: the whole track is a second or
@@ -175,6 +184,7 @@ async def shift(plan_id: uuid.UUID, session: Session, by_ms: int = 0) -> list[Sc
     reasonable thing to attempt, and the answer is that the first cue lands at the beginning,
     not that the whole operation fails.
     """
+    plan = await owned_plan(session, plan_id, user)
     scenes = list(
         await session.scalars(select(Scene).where(Scene.plan_id == plan_id).order_by(Scene.index))
     )
@@ -184,8 +194,7 @@ async def shift(plan_id: uuid.UUID, session: Session, by_ms: int = 0) -> list[Sc
     #: What "Reset" puts back: each line's start before the first shift, and where the shifts
     #: since have put it. Kept per line rather than as a total because the clamp at zero makes
     #: a total wrong — a line stopped at 0:00 does not come back by the full amount.
-    plan = await session.get(PlanRow, plan_id)
-    record = dict((plan.content or {}).get("shift") or {}) if plan is not None else {}
+    record = dict((plan.content or {}).get("shift") or {})
     before = dict(record.get("before") or {})
     after = dict(record.get("after") or {})
     for scene in scenes:
@@ -196,26 +205,23 @@ async def shift(plan_id: uuid.UUID, session: Session, by_ms: int = 0) -> list[Sc
                 before[sid] = scene.source_start_ms
             scene.source_start_ms = max(0, scene.source_start_ms + by_ms)
             after[sid] = scene.source_start_ms
-    if plan is not None:
-        by = int(record.get("by") or 0) + by_ms
-        plan.content = {
-            **(plan.content or {}),
-            "shift": {"by": by, "before": before, "after": after} if by else {},
-        }
+    by = int(record.get("by") or 0) + by_ms
+    plan.content = {
+        **(plan.content or {}),
+        "shift": {"by": by, "before": before, "after": after} if by else {},
+    }
     await session.commit()
     return scenes
 
 
 @router.post("/plan/{plan_id}/shift/reset", response_model=list[SceneOut])
-async def reset_shift(plan_id: uuid.UUID, session: Session) -> list[Scene]:
+async def reset_shift(plan_id: uuid.UUID, session: Session, user: CurrentUser) -> list[Scene]:
     """Take every "Shift all" back: each line where it was before the first one.
 
     Only the lines still where the shifts left them — one retimed by hand since is the
     creator's decision, and resetting the track is not a reason to undo it.
     """
-    plan = await session.get(PlanRow, plan_id)
-    if plan is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "no such plan")
+    plan = await owned_plan(session, plan_id, user)
     record = (plan.content or {}).get("shift") or {}
     before, after = record.get("before") or {}, record.get("after") or {}
     scenes = list(
@@ -240,7 +246,7 @@ async def regenerate(
     returns the same artifact, and "regenerate" becomes a button that visibly does nothing —
     which is worse than an error, because the user cannot tell it failed.
     """
-    scene = await _scene(session, scene_id)
+    scene = await owned_scene(session, scene_id, user)
 
     if tier is not None:
         try:
@@ -267,7 +273,7 @@ async def upgrade(
     Per scene on purpose: a creator upgrades the two shots that carry the video and leaves the
     other ten as stills, which is the difference between a $25 video and a $3 one.
     """
-    scene = await _scene(session, scene_id)
+    scene = await owned_scene(session, scene_id, user)
     try:
         target_tier = Tier(tier)
     except ValueError:
@@ -289,7 +295,7 @@ async def upgrade(
 
 
 @router.post("/{scene_id}/revert", response_model=SceneOut)
-async def revert(scene_id: uuid.UUID, session: Session) -> Scene:
+async def revert(scene_id: uuid.UUID, session: Session, user: CurrentUser) -> Scene:
     """Go back to the preview.
 
     Possible at all because a final never overwrote the preview — both assets are still on the
@@ -297,7 +303,7 @@ async def revert(scene_id: uuid.UUID, session: Session) -> Scene:
     which is why an upgrade the user dislikes is a recoverable mistake rather than a purchase
     they are stuck with.
     """
-    scene = await _scene(session, scene_id)
+    scene = await owned_scene(session, scene_id, user)
     if scene.preview_asset_id is None:
         raise HTTPException(status.HTTP_409_CONFLICT, "no preview to go back to")
     if scene.final_asset_id is None:
@@ -312,7 +318,9 @@ async def revert(scene_id: uuid.UUID, session: Session) -> Scene:
 
 
 @router.post("/{scene_id}/move", response_model=list[SceneOut])
-async def move(scene_id: uuid.UUID, body: SceneMove, session: Session) -> list[Scene]:
+async def move(
+    scene_id: uuid.UUID, body: SceneMove, session: Session, user: CurrentUser
+) -> list[Scene]:
     """Reorder the storyboard.
 
     The one handler that touches more than one row, because `index` is dense and unique per
@@ -323,7 +331,7 @@ async def move(scene_id: uuid.UUID, body: SceneMove, session: Session) -> list[S
     fires mid-statement; parking the moved scene outside the range first keeps every
     intermediate state legal.
     """
-    scene = await _scene(session, scene_id)
+    scene = await owned_scene(session, scene_id, user)
     siblings = list(
         await session.scalars(
             select(Scene).where(Scene.plan_id == scene.plan_id).order_by(Scene.index)
@@ -398,13 +406,6 @@ async def _language_of(session: Session, scene: Scene) -> str:
     return language or "en"
 
 
-async def _scene(session: Session, scene_id: uuid.UUID) -> Scene:
-    scene = await session.get(Scene, scene_id)
-    if scene is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "no such scene")
-    return scene
-
-
 def _assert(scene: Scene, target: SceneState) -> None:
     """Reject an illegal transition as a conflict rather than a server error.
 
@@ -413,5 +414,11 @@ def _assert(scene: Scene, target: SceneState) -> None:
     """
     try:
         assert_transition(SceneState(scene.state), target)
-    except ValueError as exc:
-        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from None
+    except ValueError:
+        #: "scene cannot move draft -> upgrading" is the reason, for the log; the creator needs
+        #: to know it is a timing clash that a moment's wait resolves.
+        log.info("scene.transition_refused", scene=str(scene.id), state=scene.state, to=target)
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "This line is in the middle of another change. Wait a moment and try again.",
+        ) from None

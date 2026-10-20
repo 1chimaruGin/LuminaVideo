@@ -7,13 +7,15 @@ that caused it, so that the reservation and the work commit together.
 from __future__ import annotations
 
 import uuid
+from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, Query, status
 from sqlalchemy import select
 
-from lumina.api.deps import CurrentUser, LedgerDep, Session
+from lumina.api.deps import CurrentUser, LedgerDep, Session, owned_project
 from lumina.api.schemas import BalanceOut, LedgerEntryOut, QuoteOut, TariffOut
-from lumina.db.models import LedgerEntry, Project
+from lumina.db.models import LedgerEntry
+from lumina.domain.voice import Quality
 from lumina.execution.providers.fake import FakeProvider
 from lumina.intelligence import pricing
 from lumina.intelligence.pricing import price_plan
@@ -34,7 +36,9 @@ async def tariff() -> TariffOut:
         included_minutes=pricing.INCLUDED_MS // 60_000,
         listen_per_minute=int(pricing.LISTEN_PER_MINUTE),
         translate_per_minute=int(pricing.TRANSLATE_PER_MINUTE),
-        voice_per_minute=int(pricing.VOICE_PER_MINUTE),
+        voice_per_minute=int(pricing.VOICE_PER_MINUTE[Quality.BASIC]),
+        voice_standard_per_minute=int(pricing.VOICE_PER_MINUTE[Quality.STANDARD]),
+        voice_premium_per_minute=int(pricing.VOICE_PER_MINUTE[Quality.PREMIUM]),
         export_minimum=int(pricing.EXPORT),
         export_per_minute=int(pricing.EXPORT_PER_MINUTE),
         find_moments=int(pricing.FIND_MOMENTS),
@@ -46,7 +50,9 @@ async def tariff() -> TariffOut:
 
 
 @router.get("/history", response_model=list[LedgerEntryOut])
-async def history(session: Session, user: CurrentUser, limit: int = 50) -> list[LedgerEntry]:
+async def history(
+    session: Session, user: CurrentUser, limit: Annotated[int, Query(ge=1)] = 50
+) -> list[LedgerEntry]:
     """Every credit movement, newest first.
 
     Worth showing in full rather than as a net figure per day: a reserve that was refunded
@@ -63,7 +69,7 @@ async def history(session: Session, user: CurrentUser, limit: int = 50) -> list[
 
 
 @router.get("/quote/{project_id}", response_model=QuoteOut)
-async def quote(project_id: uuid.UUID, session: Session) -> QuoteOut:
+async def quote(project_id: uuid.UUID, session: Session, user: CurrentUser) -> QuoteOut:
     """What this plan costs at its current tiers, before anything runs.
 
     The same function the draft reserves against. If these were computed separately they would
@@ -74,8 +80,8 @@ async def quote(project_id: uuid.UUID, session: Session) -> QuoteOut:
     consulting provider health or capacity and without committing to anyone. Pricing a plan
     must never have a side effect.
     """
-    project = await session.get(Project, project_id)
-    if project is None or project.current_plan_id is None:
+    project = await owned_project(session, project_id, user)
+    if project.current_plan_id is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "no plan yet")
 
     priced = await price_plan(

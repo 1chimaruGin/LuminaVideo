@@ -35,6 +35,7 @@ import type {
   QuoteOut,
   LanguageOut,
   VoiceOut,
+  VoicePriceOut,
   NewProject,
   NewRender,
   RecipeOut,
@@ -70,6 +71,7 @@ import {
   projectsSetFraming,
   projectsSetEditShape,
   projectsGenerateVoice,
+  projectsSwitchLane,
   projectsSetDubAudio,
   projectsRenameProject,
   projectsSetTexts,
@@ -86,6 +88,7 @@ import {
   projectsFixTiming,
   projectsResetTiming,
   projectsVoices,
+  projectsVoicePriceOf,
   projectsRecipes,
   rendersGetRender,
   rendersListRenders,
@@ -108,7 +111,25 @@ import {
 } from '@lumina/client'
 
 import './client'
-import { setToken } from './client'
+import { currentToken, setToken } from './client'
+import { isNetworkError, isSignedOut } from './errors'
+import { markSessionEnded } from './signals'
+
+/*
+ * What a mutation can say about itself to the cache's error handler in `main.tsx`.
+ *
+ * `inline`: the screen that fired it shows its failure itself, next to the thing that was
+ * pressed — so the cache must not also raise a toast saying the same thing somewhere else.
+ * Every other mutation that fails says so in a toast; before, most of them failed silently
+ * and the edit simply did not stick.
+ */
+declare module '@tanstack/react-query' {
+  interface Register {
+    mutationMeta: { inline?: boolean }
+  }
+}
+
+const INLINE = { inline: true } as const
 
 /**
  * The generated SDK's response generic widens `.data` to a union of the payload's field
@@ -116,7 +137,7 @@ import { setToken } from './client'
  * The schema types themselves are correct, so each call is pinned to the one it returns.
  * This is the only place that knowledge lives; if the versions align later, these go away.
  */
-const as = <T,>(value: unknown): T => value as T
+const as = <T>(value: unknown): T => value as T
 
 export const keys = {
   session: ['session'] as const,
@@ -152,11 +173,37 @@ const UNSETTLED = new Set(['draft', 'previewing', 'upgrading'])
 
 // ---------------------------------------------------------------- identity
 
+/**
+ * Who is signed in.
+ *
+ * The one query allowed to decide that the session is over, and only on the server's word:
+ * a 401 that says so. Any other failure — offline, a 502 while the API restarts — leaves the
+ * last answer standing, so a creator is not dropped onto the sign-in form by a blip.
+ *
+ * The token is compared with the one the request was sent with before anything is cleared.
+ * Otherwise a check that left before a fresh sign-in, and came back refused after it, would
+ * throw away the session that had just been made.
+ */
 export function useSession() {
+  const qc = useQueryClient()
   return useQuery({
     queryKey: keys.session,
-    retry: false,
-    queryFn: async () => as<SessionOut>((await authWhoami({ throwOnError: true })).data),
+    //: Twice more, only when the server could not be reached: a refusal will not change.
+    retry: (n, e) => n < 2 && isNetworkError(e),
+    queryFn: async () => {
+      const sent = currentToken()
+      try {
+        return as<SessionOut>((await authWhoami({ throwOnError: true })).data)
+      } catch (e) {
+        if (sent && isSignedOut(e) && currentToken() === sent) {
+          setToken(null)
+          markSessionEnded()
+          //: After this query has settled, not from inside its own fetch.
+          setTimeout(() => qc.clear(), 0)
+        }
+        throw e
+      }
+    },
   })
 }
 
@@ -183,6 +230,8 @@ export function useSignUp() {
       language?: string
     }) => as<SessionOut>((await authSignUp({ body, throwOnError: true })).data),
     onSuccess: onSignedIn(qc),
+    //: Under the form, in the server's words — see `Auth`.
+    meta: INLINE,
   })
 }
 
@@ -192,6 +241,7 @@ export function useSignIn() {
     mutationFn: async (body: { email: string; password: string }) =>
       as<SessionOut>((await authSignIn({ body, throwOnError: true })).data),
     onSuccess: onSignedIn(qc),
+    meta: INLINE,
   })
 }
 
@@ -226,9 +276,11 @@ export function useChannel() {
   })
 }
 
-export function useEditChannel() {
+/** `inline` where the screen catches the save and says why itself (the voice recording). */
+export function useEditChannel({ inline = false }: { inline?: boolean } = {}) {
   const qc = useQueryClient()
   return useMutation({
+    meta: { inline },
     mutationFn: async (body: {
       name?: string
       language?: string
@@ -299,10 +351,28 @@ export function useVoices(language: string | null) {
   return useQuery({
     queryKey: keys.voices(language ?? ''),
     enabled: Boolean(language),
-    staleTime: Infinity,
+    //: Minutes, not for ever: whether the natural voices are available moves with the
+    //: month's allowance, and a picker that kept offering spent voices would fail the dub.
+    staleTime: 5 * 60_000,
     queryFn: async () =>
       as<VoiceOut[]>(
         (await projectsVoices({ query: { language: language ?? '' }, throwOnError: true })).data,
+      ),
+  })
+}
+
+/**
+ * What generating this video's voice costs at each quality, in credits — worked out by the
+ * server from the same lengths it charges on, so the number beside a quality is the number
+ * taken. `key` changes when the lines do, which is when the price can.
+ */
+export function useVoicePrice(projectId: string | null, key: string) {
+  return useQuery({
+    queryKey: ['voice-price', projectId ?? '', key] as const,
+    enabled: Boolean(projectId),
+    queryFn: async () =>
+      as<VoicePriceOut>(
+        (await projectsVoicePriceOf({ path: { project_id: projectId! }, throwOnError: true })).data,
       ),
   })
 }
@@ -326,7 +396,12 @@ export function useChooseVoice(projectId: string) {
           })
         ).data,
       ),
-    onSuccess: () => qc.invalidateQueries({ queryKey: keys.projects }),
+    //: The plan too: whether the voice on the timeline is still the one picked is read off
+    //: it, and a new voice — or the same one at another quality — needs generating again.
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: keys.projects })
+      void qc.invalidateQueries({ queryKey: keys.plan(projectId) })
+    },
   })
 }
 
@@ -386,6 +461,31 @@ export function useGenerateVoice(projectId: string | null) {
       ),
     onSuccess: (plan) => {
       if (projectId) qc.setQueryData(keys.plan(projectId), plan)
+    },
+    //: Under the voice bar, as `voiceProblem`.
+    meta: INLINE,
+  })
+}
+
+/**
+ * Make a subtitled video a dub, or a dub a subtitled video again — in place, everything else
+ * kept. The plan carries the lane, and the project list shows it.
+ */
+export function useSwitchLane(projectId: string | null) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (recipe: 'dub' | 'subtitle_only') =>
+      as<PlanOut>(
+        (
+          await projectsSwitchLane({
+            path: { project_id: projectId!, recipe },
+            throwOnError: true,
+          })
+        ).data,
+      ),
+    onSuccess: (plan) => {
+      if (projectId) qc.setQueryData(keys.plan(projectId), plan)
+      void qc.invalidateQueries({ queryKey: keys.projects })
     },
   })
 }
@@ -549,6 +649,8 @@ export function useEditLines(projectId: string | null) {
         })
       ).data,
     onSettled: () => qc.invalidateQueries({ queryKey: keys.plan(projectId ?? '') }),
+    //: Find-and-replace says itself when a replacement did not save.
+    meta: INLINE,
   })
 }
 
@@ -600,8 +702,7 @@ export function useSequence(projectId: string | null, enabled: boolean) {
     enabled: Boolean(projectId) && enabled,
     queryFn: async () =>
       as<SequenceOut>(
-        (await projectsGetSequence({ path: { project_id: projectId! }, throwOnError: true }))
-          .data,
+        (await projectsGetSequence({ path: { project_id: projectId! }, throwOnError: true })).data,
       ),
   })
 }
@@ -702,6 +803,8 @@ export function useJoinClip(projectId: string | null) {
       qc.setQueryData(['sequence', projectId ?? ''], seq)
       void qc.invalidateQueries({ queryKey: keys.plan(projectId ?? '') })
     },
+    //: The clip track says why a video could not be added.
+    meta: INLINE,
   })
 }
 
@@ -853,6 +956,8 @@ export function useCreateProject() {
     mutationFn: async (body: NewProject) =>
       as<PlanOut>((await projectsCreateProject({ body, throwOnError: true })).data),
     onSuccess: () => qc.invalidateQueries({ queryKey: keys.projects }),
+    //: The brief says why, beside its button.
+    meta: INLINE,
   })
 }
 
@@ -918,6 +1023,8 @@ export function useTracks(projectId: string | null) {
     onSuccess: () => {
       if (projectId) void qc.invalidateQueries({ queryKey: keys.plan(projectId) })
     },
+    //: Shown over the editor as `trackError`.
+    meta: INLINE,
   })
 }
 
@@ -960,6 +1067,8 @@ export function useSetTracks(projectId: string | null) {
     onSettled: () => {
       if (projectId) void qc.invalidateQueries({ queryKey: keys.plan(projectId) })
     },
+    //: Shown in the subtitles picker as `tracksProblem`.
+    meta: INLINE,
   })
 }
 
@@ -1002,8 +1111,7 @@ export function useCredits() {
 export function useHistory() {
   return useQuery({
     queryKey: keys.history,
-    queryFn: async () =>
-      as<LedgerEntryOut[]>((await creditsHistory({ throwOnError: true })).data),
+    queryFn: async () => as<LedgerEntryOut[]>((await creditsHistory({ throwOnError: true })).data),
   })
 }
 
@@ -1024,6 +1132,8 @@ export function useDraft(projectId: string | null) {
     mutationFn: async () =>
       (await projectsDraft({ path: { project_id: projectId! }, throwOnError: true })).data,
     onSuccess: () => qc.invalidateQueries({ queryKey: keys.plan(projectId ?? '') }),
+    //: `useLiveStudio` reads the failure: a shortfall for the storyboard, a toast otherwise.
+    meta: INLINE,
   })
 }
 
@@ -1033,11 +1143,12 @@ export function useDraft(projectId: string | null) {
 function useSceneMutation<A>(
   projectId: string | null,
   run: (args: A) => Promise<unknown>,
-  { costs = false }: { costs?: boolean } = {},
+  { costs = false, inline = false }: { costs?: boolean; inline?: boolean } = {},
 ) {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: run,
+    meta: { inline },
     // Refetch rather than patching the cache by hand: the server is the only thing that
     // knows whether a worker also changed this scene while the request was in flight.
     onSuccess: () => {
@@ -1108,7 +1219,8 @@ export function useRegenerate(projectId: string | null) {
           throwOnError: true,
         })
       ).data,
-    { costs: true },
+    //: Read by `useLiveStudio`: a shortfall goes to the storyboard, anything else to a toast.
+    { costs: true, inline: true },
   )
 }
 
@@ -1123,17 +1235,16 @@ export function useUpgrade(projectId: string | null) {
           throwOnError: true,
         })
       ).data,
-    { costs: true },
+    //: Read by `useLiveStudio`: a shortfall goes to the storyboard, anything else to a toast.
+    { costs: true, inline: true },
   )
 }
 
 export function useRevert(projectId: string | null) {
-  return useSceneMutation(
-    projectId,
-    async (args: { sceneId: string }) =>
-      as<SceneOut>(
-        (await scenesRevert({ path: { scene_id: args.sceneId }, throwOnError: true })).data,
-      ),
+  return useSceneMutation(projectId, async (args: { sceneId: string }) =>
+    as<SceneOut>(
+      (await scenesRevert({ path: { scene_id: args.sceneId }, throwOnError: true })).data,
+    ),
   )
 }
 
@@ -1185,18 +1296,16 @@ export function useDeleteScene(projectId: string | null) {
 }
 
 export function useMoveScene(projectId: string | null) {
-  return useSceneMutation(
-    projectId,
-    async (args: { sceneId: string; index: number }) =>
-      as<SceneOut[]>(
-        (
-          await scenesMove({
-            path: { scene_id: args.sceneId },
-            body: { index: args.index },
-            throwOnError: true,
-          })
-        ).data,
-      ),
+  return useSceneMutation(projectId, async (args: { sceneId: string; index: number }) =>
+    as<SceneOut[]>(
+      (
+        await scenesMove({
+          path: { scene_id: args.sceneId },
+          body: { index: args.index },
+          throwOnError: true,
+        })
+      ).data,
+    ),
   )
 }
 
@@ -1255,6 +1364,8 @@ export function useStartRender(projectId: string | null) {
         ).data,
       ),
     onSuccess: () => qc.invalidateQueries({ queryKey: keys.renders(projectId ?? '') }),
+    //: Deliver shows why, as `renderError`.
+    meta: INLINE,
   })
 }
 
@@ -1330,6 +1441,8 @@ export function useHooks() {
   return useMutation({
     mutationFn: async (body: { text: string; language?: string }) =>
       as<Hooks>((await scriptHooks({ body, throwOnError: true })).data),
+    //: The hooks panel says why there are none, with a way to ask again.
+    meta: INLINE,
   })
 }
 
@@ -1380,6 +1493,12 @@ export function useUpload() {
   //: Bytes sent of the file going up now — what the screen draws the bar from.
   const [progress, setProgress] = useState<{ sent: number; total: number } | null>(null)
   const mutation = useMutation({
+    /*
+     * Every caller says why an upload failed in its own place — the brief, the recording, the
+     * clip track — or in a toast worded for what was being added (a logo, the music). A
+     * generic "That change was not saved" from the cache on top would say it twice.
+     */
+    meta: INLINE,
     mutationFn: async (file: File) => {
       try {
         return await uploadFile(file, (sent, total) => setProgress({ sent, total }))

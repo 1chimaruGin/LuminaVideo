@@ -22,6 +22,7 @@ from typing import Annotated
 from urllib.parse import quote
 
 import anyio
+import structlog
 from fastapi import APIRouter, Header, HTTPException, Response, status
 from fastapi.responses import RedirectResponse, StreamingResponse
 
@@ -32,7 +33,22 @@ from lumina.db.models import Asset
 from lumina.state.assets import LINK_SECONDS, LocalBlobs, S3Blobs, blobs
 from lumina.state.retention import ORIGINAL_GONE, purged
 
+log = structlog.get_logger(__name__)
+
 router = APIRouter(prefix="/assets", tags=["assets"])
+
+#: The row is here and the bytes are not — storage and the database disagree. An operational
+#: fault, logged as one; for the creator, a file that has to be uploaded again.
+GONE = "This file is no longer stored. Upload it again."
+
+
+def _missing(exc: BaseException) -> bool:
+    """Whether object storage said the key is not there."""
+    from botocore.exceptions import ClientError
+
+    code = (getattr(exc, "response", None) or {}).get("Error", {}).get("Code", "")
+    return isinstance(exc, ClientError) and str(code) in {"404", "NoSuchKey", "NotFound"}
+
 
 #: Streaming window. Matches the order of magnitude a browser asks for when scrubbing.
 _CHUNK = 1 << 18
@@ -119,7 +135,13 @@ async def read_asset(
         #: which storage refuses, and the editor shows "the video did not load". Players that
         #: know better ask `/link` first; an open tab from before the switch does not. So
         #: these are answered here, from this server's cached copy of the object.
-        path = await asyncio.to_thread(store.local, asset.storage_key)
+        try:
+            path = await asyncio.to_thread(store.local, asset.storage_key)
+        except Exception as exc:
+            if not _missing(exc):
+                raise
+            log.warning("asset.bytes_missing", asset=str(asset_id))
+            raise HTTPException(status.HTTP_410_GONE, GONE) from None
     elif not isinstance(store, LocalBlobs):
         # Object storage serves the bytes itself, from near the viewer, through a short-lived
         # signed link. Proxying them through this server would send every byte the long way
@@ -138,7 +160,8 @@ async def read_asset(
         # The row exists but the object does not. Worth distinguishing from a 404 on the id:
         # it means the blob store and the database have diverged, which is an operational
         # problem, not a bad request.
-        raise HTTPException(status.HTTP_410_GONE, "asset row exists but its bytes are missing")
+        log.warning("asset.bytes_missing", asset=str(asset_id))
+        raise HTTPException(status.HTTP_410_GONE, GONE)
 
     size = path.stat().st_size
     headers = {

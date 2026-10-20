@@ -4,28 +4,64 @@ on:
   push: { branches: [main] }
   pull_request:
 
+# A newer push to the same branch or PR makes the older run moot.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   python:
     runs-on: ubuntu-latest
     defaults:
       run: { working-directory: services/lumina }
+    # The suite's integration half — the API, the lanes, the queue, the ledger — needs a real
+    # Postgres. Without one every one of those tests skipped, and CI was green while checking
+    # about a third of what `make test` does.
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: lumina
+          POSTGRES_PASSWORD: lumina
+          POSTGRES_DB: lumina_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U lumina" --health-interval 2s --health-timeout 5s
+          --health-retries 20
+    env:
+      TEST_DATABASE_URL: postgresql+asyncpg://lumina:lumina@127.0.0.1:5432/lumina_test
+      # Not only TEST_DATABASE_URL: code that builds its own session reads this one (see the
+      # Makefile's `test`).
+      DATABASE_URL: postgresql+asyncpg://lumina:lumina@127.0.0.1:5432/lumina_test
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v4
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
         with: { enable-cache: true }
-      - run: uv sync --extra dev
+      # ffmpeg composes, probes and mixes; tests of those failed with "No such file: ffmpeg".
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+      # `render` brings playwright, which the caption tests drive.
+      - run: uv sync --extra dev --extra render
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run mypy src
+      # The caption faces (several MB of CJK subsets from GitHub) change only with the catalogue.
+      - uses: actions/cache@v4
+        with:
+          path: services/lumina/var/fontroot
+          key: fonts-${{ hashFiles('services/lumina/src/lumina/execution/compose/fonts.py') }}
+      - run: uv run python scripts/fetch_fonts.py
+      # Chromium draws the captions; the playwright package does not bring it.
+      - run: uv run playwright install --with-deps chromium
+      - run: uv run alembic upgrade head
       - run: uv run pytest -q
 
   web:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 20, cache: pnpm }
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, cache: pnpm }
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @lumina/web exec tsc --noEmit
       - run: pnpm --filter @lumina/web build
@@ -36,15 +72,20 @@ jobs:
   client-freshness:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v4
+      - uses: actions/checkout@v5
+      # No uv cache here (v6 turns it on by default): its end-of-job prune waited on the API
+      # still running in the background, and after five minutes failed a job whose check passed.
+      - uses: astral-sh/setup-uv@v6
+        with: { enable-cache: false }
       - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 20, cache: pnpm }
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, cache: pnpm }
       - run: pnpm install --frozen-lockfile
       - run: cd services/lumina && uv sync --extra dev
       - name: Start API
-        run: cd services/lumina && uv run uvicorn lumina.api.main:app --port 8000 &
+        # From the virtualenv rather than through `uv run`, so no uv process is left holding
+        # the cache while the server runs in the background.
+        run: cd services/lumina && .venv/bin/uvicorn lumina.api.main:app --port 8000 &
       # `http-get` rather than `http`: wait-on probes with HEAD by default, and FastAPI answers
       # HEAD on a GET route with 405, so the API looked down forever. 127.0.0.1 rather than
       # localhost, which Node may resolve to ::1 where uvicorn is not listening. And a timeout,

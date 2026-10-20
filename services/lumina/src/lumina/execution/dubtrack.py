@@ -168,8 +168,10 @@ async def _lines(
         #: again rather than failing the dub.
         try:
             pcm[key] = (await assets.read(asset.id))[_WAV_HEADER:]
-        except (OSError, LookupError):
-            log.warning("dubtrack.line_unreadable", asset=str(asset.id))
+        except Exception:
+            #: Not only a missing file: on object storage a missing key is a `ClientError`,
+            #: which is neither, and it failed every dub that had one stale line.
+            log.warning("dubtrack.line_unreadable", asset=str(asset.id), exc_info=True)
 
     #: Each missing line once, however many times it is said.
     wanted: dict[str, str] = {}
@@ -311,7 +313,11 @@ async def unspoken(session: AsyncSession, project: Project, scenes: Sequence[Sce
 
 
 async def unspoken_ms(
-    session: AsyncSession, project: Project, scenes: Sequence[Scene], upload: uuid.UUID | None
+    session: AsyncSession,
+    project: Project,
+    scenes: Sequence[Scene],
+    upload: uuid.UUID | None,
+    voice: str | None = None,
 ) -> int:
     """How much speech generating these lines' voice would make: the length of every line
     with no speech stored yet, each counted once however often it is said.
@@ -321,20 +327,22 @@ async def unspoken_ms(
     all of it had been spoken again: on an hour-long recap, a nudged line cost an hour of voice.
     A line's length is its window; a narrated line has no window until it is said, so its
     current span stands in — the estimate from planning, or how long it took last time.
+
+    `voice` asks the same question of another voice than the project's — the price quoted for
+    switching quality, where nothing is stored yet in the new one.
     """
-    if not project.voice_id:
+    voice = voice or project.voice_id
+    if not voice:
         return 0
     if _narrated(project):
         language = narration_language(project)
         timed = [
-            (line_key(s.script_line, voice=project.voice_id, language=language), s.duration_ms)
-            for s in scenes
+            (line_key(s.script_line, voice=voice, language=language), s.duration_ms) for s in scenes
         ]
     else:
         cues, _ = await lines_of(session, project, scenes, upload)
         timed = [
-            (line_key(c.text, voice=project.voice_id, language=project.language), c.duration_ms)
-            for c in cues
+            (line_key(c.text, voice=voice, language=project.language), c.duration_ms) for c in cues
         ]
     have = await _stored(session, {key for key, _ in timed})
     owed: dict[str, int] = {}

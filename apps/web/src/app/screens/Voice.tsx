@@ -11,6 +11,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 
+import { messageOf } from '../../api/errors'
 import { useEditChannel, useUpload } from '../../api/queries'
 import { Recorder, TARGET_SECONDS, fileFor } from '../recorder'
 import type { Studio } from '../live'
@@ -29,7 +30,8 @@ export function Voice({ s }: { s: Studio }) {
 
   const recorder = useRef(new Recorder())
   const upload = useUpload()
-  const editChannel = useEditChannel()
+  //: Inline: this screen says why the recording did not save, below the button.
+  const editChannel = useEditChannel({ inline: true })
   const supported = Recorder.supported()
 
   /** Give the microphone back if this screen goes away mid-recording. */
@@ -52,8 +54,9 @@ export function Voice({ s }: { s: Studio }) {
       // Onto the channel, which is what makes it inherit into every later project.
       await editChannel.mutateAsync({ voice_profile_asset_id: asset.asset_id })
       setStage('done')
-    } catch {
-      setProblem('That recording could not be saved. Try again.')
+    } catch (err) {
+      //: The server's reason where it gave one — a file it would not take says which.
+      setProblem(messageOf(err, 'That recording could not be saved. Try again.'))
       setStage('idle')
       setSeconds(0)
     }

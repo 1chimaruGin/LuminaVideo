@@ -8,9 +8,14 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 
-import { MutationCache, QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
+import { currentToken } from './api/client'
+import { isNetworkError, isSignedOut } from './api/errors'
+import { noteReached, noteUnreachable } from './api/signals'
 import { App } from './app/Shell'
+import { toastError } from './app/toasts'
+import { ErrorBoundary } from './app/Trouble'
 
 /**
  * In development, evict any service worker that is still installed.
@@ -45,6 +50,31 @@ if (import.meta.env.DEV && 'serviceWorker' in navigator) {
 }
 
 /**
+ * What every failed request means beyond the screen that made it.
+ *
+ * Two things, whichever request it was:
+ *
+ *   - A 401 that says the session is over sends the session check again, with the token as
+ *     it is now. That check is the one that signs the creator out (see `useSession`) — not
+ *     this, because this cannot tell a refusal of the current token from the late answer to a
+ *     request sent with the one before it.
+ *   - A request that never reached Lumina counts towards the banner in the shell; any answer
+ *     at all resets it, and asks again for whatever failed while the way was closed.
+ */
+function failed(error: unknown, key?: readonly unknown[]) {
+  if (isNetworkError(error)) noteUnreachable()
+  if (isSignedOut(error) && currentToken() && key?.[0] !== 'session') {
+    void qc.invalidateQueries({ queryKey: ['session'] })
+  }
+}
+
+function answered() {
+  if (noteReached()) {
+    void qc.refetchQueries({ type: 'active', predicate: (q) => q.state.status === 'error' })
+  }
+}
+
+/**
  * Retry is off.
  *
  * Most failures here are a 401 before sign-in or a 409 the user needs to see — retrying
@@ -53,6 +83,10 @@ if (import.meta.env.DEV && 'serviceWorker' in navigator) {
  */
 const qc: QueryClient = new QueryClient({
   defaultOptions: { queries: { retry: false } },
+  queryCache: new QueryCache({
+    onError: (error, query) => failed(error, query.queryKey),
+    onSuccess: answered,
+  }),
   /*
    * The balance after every action that succeeds.
    *
@@ -65,15 +99,33 @@ const qc: QueryClient = new QueryClient({
   //: asked for the balance before the new token was stored — a 401, and a pill saying 0.
   mutationCache: new MutationCache({
     onSuccess: () => {
+      answered()
       setTimeout(() => void qc.invalidateQueries({ queryKey: ['credits'] }), 0)
+    },
+    /*
+     * A save that failed says so.
+     *
+     * Most of the Studio's edits save themselves as they are made, and most of those had no
+     * error handling at all: the change fell back, or stayed on screen unsaved, and nothing
+     * said either. Now every one that fails raises a toast — unless the screen shows that
+     * failure itself (`meta.inline`), or it is the session ending, which the sign-in screen
+     * says instead.
+     */
+    onError: (error, _variables, _context, mutation) => {
+      failed(error)
+      if (mutation.meta?.inline === true || isSignedOut(error)) return
+      toastError(error, 'That change was not saved. Try again.')
     },
   }),
 })
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
-    <QueryClientProvider client={qc}>
-      <App />
-    </QueryClientProvider>
+    {/* Outermost, so even a failure in the shell itself ends on a way back, not a black page. */}
+    <ErrorBoundary whole>
+      <QueryClientProvider client={qc}>
+        <App />
+      </QueryClientProvider>
+    </ErrorBoundary>
   </React.StrictMode>,
 )

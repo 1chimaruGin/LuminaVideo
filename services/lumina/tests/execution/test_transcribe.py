@@ -19,7 +19,6 @@ from lumina.execution.compose import ffmpeg
 needs_ffmpeg = pytest.mark.skipif(not ffmpeg.available(), reason="ffmpeg not installed")
 
 
-@pytest.mark.anyio
 async def test_even_split_weights_by_sentence_length() -> None:
     """An even split visibly lags on a long sentence, and a caption drifting out of sync with
     the voice is the first thing anyone notices."""
@@ -32,7 +31,6 @@ async def test_even_split_weights_by_sentence_length() -> None:
     assert out[1].start_ms == out[0].end_ms, "segments must be contiguous"
 
 
-@pytest.mark.anyio
 async def test_nothing_heard_is_nothing_returned() -> None:
     """Not a segment reading "No speech detected".
 
@@ -45,7 +43,6 @@ async def test_nothing_heard_is_nothing_returned() -> None:
     assert out == []
 
 
-@pytest.mark.anyio
 async def test_every_segment_has_a_positive_duration() -> None:
     """Zero-length segments become caption states with an empty `enable` window, which ffmpeg
     accepts and silently never shows."""
@@ -78,7 +75,6 @@ def test_both_engines_satisfy_the_protocol() -> None:
         assert engine.name
 
 
-@pytest.mark.anyio
 async def test_the_stage_reads_no_audio_for_the_split_engine(monkeypatch) -> None:
     """The asset here is the creator's whole upload. Fetching a gigabyte from storage only to
     ignore it would dominate the runtime of every development run — and it is what made the
@@ -105,7 +101,6 @@ async def test_the_stage_reads_no_audio_for_the_split_engine(monkeypatch) -> Non
 
 
 @needs_ffmpeg
-@pytest.mark.anyio
 async def test_a_container_with_no_duration_header_is_still_measured(tmp_path) -> None:
     """Every file a browser records is one of these.
 
@@ -135,7 +130,6 @@ async def test_a_container_with_no_duration_header_is_still_measured(tmp_path) -
 
 
 @needs_ffmpeg
-@pytest.mark.anyio
 async def test_a_normal_container_is_read_from_its_header(tmp_path) -> None:
     """The decode fallback is expensive, so it must only run when there is no other answer."""
     plain = tmp_path / "plain.mp4"
