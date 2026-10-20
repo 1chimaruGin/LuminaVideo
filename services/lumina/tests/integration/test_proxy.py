@@ -106,3 +106,35 @@ async def test_a_small_upload_plays_as_it_is(api, user_id, maker, tmp_path):
     async with maker() as s:
         jobs = (await s.scalars(select(Job).where(Job.stage == Stage.PROXY.value))).all()
         assert not any(j.payload.get("asset_id") == asset for j in jobs)
+
+
+async def test_the_timeline_gets_a_filmstrip_of_the_video(api, user_id, tmp_path):
+    """One image of evenly spaced frames in a row, each the video's shape at the strip's height,
+    made once and then served from the cache."""
+    asset = await _upload(api, user_id, await _video(tmp_path / "wide.mp4", "640x360"))
+    headers = {"X-Lumina-User": str(user_id)}
+
+    first = await api.get(f"/assets/{asset}/strip", params={"frames": 8}, headers=headers)
+    assert first.status_code == 200, first.text
+    assert first.headers["content-type"] == "image/jpeg"
+    assert "immutable" in first.headers["cache-control"]
+    # 16:9 at 90 tall is 160 wide, eight across.
+    out = tmp_path / "strip.jpg"
+    out.write_bytes(first.content)
+    probe = await ffmpeg.probe(out)
+    assert (probe.width, probe.height) == (8 * 160, 90)
+
+    again = await api.get(f"/assets/{asset}/strip", params={"frames": 8}, headers=headers)
+    assert again.content == first.content, "the second is the cached image"
+
+
+async def test_a_filmstrip_is_only_for_videos(api, user_id, maker):
+    async with maker() as s:
+        image = Asset(
+            kind="image", mime="image/png", bytes=1, sha256=uuid.uuid4().hex, storage_key="x.png"
+        )
+        s.add(image)
+        await s.commit()
+        image_id = image.id
+    r = await api.get(f"/assets/{image_id}/strip", headers={"X-Lumina-User": str(user_id)})
+    assert r.status_code == 404

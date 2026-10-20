@@ -25,7 +25,7 @@ import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRe
 import { createPortal } from 'react-dom'
 import { useIsMutating } from '@tanstack/react-query'
 
-import { assetUrl, fetchDubPreview } from '../../api/client'
+import { API_BASE, assetUrl, fetchDubPreview } from '../../api/client'
 import { messageOf } from '../../api/errors'
 import { useMediaLinkState } from '../../api/media'
 import type {
@@ -39,6 +39,7 @@ import type {
   TextLayerIn,
   TextStyleOut,
   TypefaceOut,
+  VideoOut,
 } from '@lumina/client'
 import {
   findNameSource,
@@ -4678,6 +4679,18 @@ function ClipLane({
   const [draft, setDraft] = useState<ClipIn[] | null>(null)
   //: A trim stays drawn as dropped until the saved list arrives; any new list replaces it.
   useEffect(() => setDraft(null), [sequence.clips])
+  //: The lane's size, for how many frames fit along each clip and how tall they are.
+  const [lane, setLane] = useState({ w: 0, h: 0 })
+  useEffect(() => {
+    const el = track.current
+    if (!el) return
+    const seen = new ResizeObserver(([entry]) => {
+      const r = entry!.contentRect
+      setLane((was) => (was.w === r.width && was.h === r.height ? was : { w: r.width, h: r.height }))
+    })
+    seen.observe(el)
+    return () => seen.disconnect()
+  }, [])
   const clips: ClipIn[] = draft ?? sequence.clips
   const shown = placedOf(clips)
   const total = shown.reduce((n, c) => n + c.out_ms - c.in_ms, 0) || 1
@@ -4746,11 +4759,68 @@ function ClipLane({
           onPointerDown={() => onChoose(c.id)}
           title={`Clip ${i + 1}: ${clock(c.in_ms, true)} – ${clock(c.out_ms, true)} of its video`}
         >
+          <Filmstrip
+            video={sequence.videos.find((v) => v.asset_id === c.asset_id)}
+            inMs={c.in_ms}
+            outMs={c.out_ms}
+            width={((c.out_ms - c.in_ms) / total) * lane.w}
+            height={lane.h}
+          />
           <i className="ed-clip-edge" data-side="in" onPointerDown={trim(c.id, 'in')} />
           <i className="ed-clip-edge" data-side="out" onPointerDown={trim(c.id, 'out')} />
         </div>
       ))}
     </div>
+  )
+}
+
+/**
+ * A clip's own frames, tiled along it: each tile is the frame from the moment under it, taken
+ * from the video's filmstrip (`GET /assets/{id}/strip`) — one small image per video, so the
+ * lane shows the footage and a trimmed clip shows the frames it kept.
+ */
+function Filmstrip({
+  video,
+  inMs,
+  outMs,
+  width,
+  height,
+}: {
+  video: VideoOut | undefined
+  inMs: number
+  outMs: number
+  /** The clip's width on screen, in pixels. */
+  width: number
+  height: number
+}) {
+  if (!video || width < 2 || height < 2) return null
+  //: About a frame every two seconds of the video, within the strip's limits.
+  const frames = Math.min(120, Math.max(8, Math.round(video.duration_ms / 2000)))
+  const aspect = video.width && video.height ? video.width / video.height : 16 / 9
+  const tileW = Math.max(8, height * aspect)
+  const count = Math.min(200, Math.ceil(width / tileW))
+  const span = Math.max(1, outMs - inMs)
+  const url = `${API_BASE}/assets/${video.asset_id}/strip?frames=${frames}`
+  return (
+    <span className="ed2-film" aria-hidden="true">
+      {Array.from({ length: count }, (_, k) => {
+        //: The moment under the middle of this tile, and the strip's frame nearest it.
+        const t = inMs + (((k + 0.5) * tileW) / width) * span
+        const frame = Math.min(frames - 1, Math.max(0, Math.floor((t / video.duration_ms) * frames)))
+        return (
+          <span
+            key={k}
+            style={{
+              left: k * tileW,
+              width: tileW,
+              backgroundImage: `url(${url})`,
+              backgroundSize: `${frames * tileW}px ${height}px`,
+              backgroundPosition: `${-frame * tileW}px 0`,
+            }}
+          />
+        )
+      })}
+    </span>
   )
 }
 

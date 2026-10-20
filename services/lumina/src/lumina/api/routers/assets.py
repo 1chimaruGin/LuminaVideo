@@ -23,14 +23,16 @@ from urllib.parse import quote
 
 import anyio
 import structlog
-from fastapi import APIRouter, Header, HTTPException, Response, status
-from fastapi.responses import RedirectResponse, StreamingResponse
+from fastapi import APIRouter, Header, HTTPException, Query, Response, status
+from fastapi.responses import FileResponse, RedirectResponse, StreamingResponse
 
 from lumina.api.deps import CurrentUser, Session
 from lumina.api.schemas import MediaLinkOut
 from lumina.config import get_settings
 from lumina.db.models import Asset
-from lumina.state.assets import LINK_SECONDS, LocalBlobs, S3Blobs, blobs
+from lumina.execution import strip
+from lumina.execution.compose import ffmpeg
+from lumina.state.assets import CACHE_DIR, LINK_SECONDS, LocalBlobs, S3Blobs, blobs
 from lumina.state.retention import ORIGINAL_GONE, purged
 
 log = structlog.get_logger(__name__)
@@ -191,6 +193,71 @@ async def read_asset(
             "content-length": str(end - start + 1),
         },
     )
+
+
+#: One maker per strip at a time: two timelines opening the same video share the first one's
+#: work rather than both decoding it.
+_STRIP_LOCKS: dict[str, asyncio.Lock] = {}
+
+
+@router.get("/{asset_id}/strip")
+async def read_strip(
+    asset_id: uuid.UUID,
+    session: Session,
+    _user: CurrentUser,
+    frames: int = Query(default=60, ge=strip.FRAMES_MIN, le=strip.FRAMES_MAX),
+) -> Response:
+    """A video's filmstrip — `frames` evenly spaced frames in one row — for the timeline.
+
+    Made from the light copy when there is one (a 540p decode, not the original's 4K), and
+    made once: the bytes never change, so the strip is cached beside the media and served
+    with the same immutable header as the asset.
+    """
+    asset = await session.get(Asset, asset_id)
+    if asset is None or not asset.mime.startswith("video/"):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no such video")
+    if purged(asset):
+        raise HTTPException(status.HTTP_410_GONE, ORIGINAL_GONE)
+
+    out = Path(get_settings().local_media_root) / CACHE_DIR / "strips" / f"{asset_id}-{frames}.jpg"
+    if not out.is_file():
+        lock = _STRIP_LOCKS.setdefault(out.name, asyncio.Lock())
+        async with lock:
+            if not out.is_file():
+                proxy = (asset.provenance or {}).get("proxy")
+                light = await session.get(Asset, uuid.UUID(str(proxy))) if proxy else None
+                source = await _local_bytes(light if light is not None else asset)
+                try:
+                    await strip.make(source, out, frames=frames, duration_ms=asset.duration_ms or 0)
+                except ffmpeg.FfmpegError as exc:
+                    log.warning("asset.strip_failed", asset=str(asset_id), error=str(exc))
+                    raise HTTPException(
+                        status.HTTP_422_UNPROCESSABLE_CONTENT, "no frames could be read"
+                    ) from None
+        _STRIP_LOCKS.pop(out.name, None)
+    return FileResponse(
+        out,
+        media_type="image/jpeg",
+        headers={"cache-control": "public, max-age=31536000, immutable"},
+    )
+
+
+async def _local_bytes(asset: Asset) -> Path:
+    """Where an asset's bytes are on this machine — fetched once into the cache from object
+    storage when that is where they live."""
+    store = blobs()
+    if isinstance(store, LocalBlobs):
+        path = Path(get_settings().local_media_root) / asset.storage_key
+    else:
+        try:
+            path = await asyncio.to_thread(store.local, asset.storage_key)
+        except Exception as exc:
+            if not _missing(exc):
+                raise
+            raise HTTPException(status.HTTP_410_GONE, GONE) from None
+    if not path.is_file():
+        raise HTTPException(status.HTTP_410_GONE, GONE)
+    return path
 
 
 #: Extension per mime type, for naming a file the creator did not name themselves.
