@@ -952,6 +952,59 @@ class SessionOut(BaseModel):
     credits: int
 
 
+class LinkedOut(BaseModel):
+    """A sign-in provider joined to this account."""
+
+    provider: str
+    email: str | None
+
+
+class AccountOut(BaseModel):
+    """What the Account page shows about how you sign in, and what you may do."""
+
+    email: str
+    display_name: str | None
+    #: False for an account made with Google or GitHub that never chose a password: it can set
+    #: one without giving a current one.
+    has_password: bool
+    linked: list[LinkedOut]
+    #: Providers this server can use that are not yet joined to the account.
+    linkable: list[ProviderOut]
+    is_admin: bool
+
+
+class PasswordIn(BaseModel):
+    #: Required when the account has a password; ignored when it has none yet.
+    current: str | None = Field(default=None, max_length=200)
+    new: str = Field(min_length=8, max_length=200)
+
+
+class LinkOut(BaseModel):
+    """Where to send the browser to join a provider to the signed-in account."""
+
+    url: str
+
+
+class DeleteAccountIn(BaseModel):
+    """Typed, not clicked: the account's email, and its password when it has one."""
+
+    email: str = Field(min_length=3, max_length=320)
+    password: str | None = Field(default=None, max_length=200)
+
+
+class GrantIn(BaseModel):
+    """Credits given by an admin, by the account's email."""
+
+    email: str = Field(min_length=3, max_length=320)
+    amount: int = Field(gt=0, le=1_000_000)
+    reason: str = Field(default="grant", min_length=1, max_length=80)
+
+
+class GrantOut(BaseModel):
+    email: str
+    balance: int
+
+
 class LedgerEntryOut(BaseModel):
     """One credit movement.
 

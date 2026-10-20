@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import asyncio
 import secrets
+import uuid
 from typing import Any
 from urllib.parse import quote
 
@@ -228,6 +229,9 @@ async def oauth_callback(
         log.exception("auth.oauth.crashed", provider=provider)
         return _back("#error=signin_failed")
 
+    if claims.get("link"):
+        return await _join(session, identity, str(claims["link"]), str(claims.get("next") or ""))
+
     if not identity.email:
         return _back("#error=no_email")
 
@@ -324,6 +328,44 @@ async def _link(session: Session, identity: oauth.Identity) -> User:
     )
     await session.flush()
     return user
+
+
+async def _join(
+    session: Session, identity: oauth.Identity, user_id: str, next_url: str
+) -> RedirectResponse:
+    """Join a provider to the account that asked, from Account → Signed in with.
+
+    The account comes from the signed state, never from the browser. An identity already
+    joined to a *different* account is refused rather than moved: moving it would let whoever
+    holds that provider login take over this account's sign-in, or lock its owner out of
+    theirs.
+    """
+    try:
+        user = await session.get(User, uuid.UUID(user_id))
+    except ValueError:
+        user = None
+    if user is None:
+        return _back("#/profile?linked=failed", next_url=next_url)
+    existing = await session.scalar(
+        select(OAuthIdentity).where(
+            OAuthIdentity.provider == identity.provider,
+            OAuthIdentity.subject == identity.subject,
+        )
+    )
+    if existing is not None and existing.user_id != user.id:
+        return _back("#/profile?linked=elsewhere", next_url=next_url)
+    if existing is None:
+        session.add(
+            OAuthIdentity(
+                user_id=user.id,
+                provider=identity.provider,
+                subject=identity.subject,
+                email=identity.email,
+            )
+        )
+        await session.commit()
+    log.info("auth.oauth.joined", provider=identity.provider, user=str(user.id))
+    return _back(f"#/profile?linked={identity.provider}", next_url=next_url)
 
 
 def _back(fragment: str, next_url: str = "") -> RedirectResponse:

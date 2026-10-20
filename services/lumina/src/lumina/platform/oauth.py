@@ -161,7 +161,12 @@ def safe_next(candidate: str | None) -> str:
     return configured
 
 
-def issue_state(provider_id: str, next_url: str | None = None) -> str:
+def issue_state(
+    provider_id: str, next_url: str | None = None, link_user: uuid.UUID | None = None
+) -> str:
+    """`link_user` marks a state minted for joining a provider to an account already signed
+    in. It travels inside the signed state, so the callback joins the identity to the account
+    that asked and to no other — never one named by the browser."""
     now = datetime.now(UTC)
     return jwt.encode(
         {
@@ -170,6 +175,7 @@ def issue_state(provider_id: str, next_url: str | None = None) -> str:
             "nonce": uuid.uuid4().hex,
             "iat": int(now.timestamp()),
             "exp": int((now + STATE_TTL).timestamp()),
+            **({"link": str(link_user)} if link_user else {}),
         },
         get_settings().secret_key,
         algorithm=_ALGORITHM,

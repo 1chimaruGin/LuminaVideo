@@ -15,6 +15,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from lumina.api.failures import Failures
 from lumina.api.routers import (
+    account,
     assets,
     auth,
     channels,
@@ -113,8 +114,10 @@ def create_app() -> FastAPI:
         events,
         fonts,
         voice,
+        account,
     ):
         app.include_router(router.router)
+    app.include_router(account.admin)
 
     return app
 

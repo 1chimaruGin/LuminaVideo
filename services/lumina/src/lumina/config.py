@@ -181,6 +181,12 @@ class Settings(BaseSettings):
     #: this value and nothing else.
     web_base_url: str = Field(default="http://127.0.0.1:5173", alias="WEB_BASE_URL")
 
+    #: Who may give credits from the Studio's Account page: email addresses, comma-separated.
+    #: Empty means nobody — payments are not connected, so this is the team's way to top up a
+    #: creator by hand, and an address only counts once it signs in with its own password or
+    #: provider.
+    admin_emails: str = Field(default="", alias="LUMINA_ADMIN_EMAILS")
+
     stripe_secret_key: str = Field(default="", alias="STRIPE_SECRET_KEY")
     stripe_webhook_secret: str = Field(default="", alias="STRIPE_WEBHOOK_SECRET")
     sentry_dsn: str = Field(default="", alias="SENTRY_DSN")
@@ -222,6 +228,10 @@ class Settings(BaseSettings):
             "apple": (self.apple_client_id, self.apple_client_secret),
         }
         return pairs.get(provider, ("", ""))
+
+    def is_admin(self, email: str) -> bool:
+        wanted = {e.strip().lower() for e in self.admin_emails.split(",") if e.strip()}
+        return email.strip().lower() in wanted
 
     @property
     def is_production(self) -> bool:
