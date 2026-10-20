@@ -66,6 +66,7 @@ import { useFindReplace } from '../FindReplace'
 import { useFit, usePopover } from '../popover'
 import { Voices } from '../Voices'
 import { HeaderAction, useTopbarSlot, View } from '../Shell'
+import { comboText, Keys } from '../Keys'
 import { IconCheck, IconClose, IconInfo, IconPlay, IconSpark } from '../icons'
 import { CommandBar, type Command } from '../CommandBar'
 import { kept, pauses, savedMs, spansFor, spokenWords, without, type Span, type Spoken } from '../cut'
@@ -1744,7 +1745,7 @@ export function Captions({ s }: { s: Studio }) {
           ...(cleanupSpans.length
             ? [{ id: 'clean', group: 'Edit', label: 'Remove fillers and long pauses', hint: `${(cleanupMs / 1000).toFixed(1)} s`, run: cleanup }]
             : []),
-          { id: 'dup', group: 'Edit', label: 'Duplicate the clip', keys: '⌘D', run: duplicateClip },
+          { id: 'dup', group: 'Edit', label: 'Duplicate the clip', keys: 'mod+D', run: duplicateClip },
           ...(clips && clips.length > 1
             ? [
                 { id: 'clip-del', group: 'Edit', label: 'Delete the clip', run: deleteClip },
@@ -1752,8 +1753,8 @@ export function Captions({ s }: { s: Studio }) {
                 { id: 'clip-on', group: 'Edit', label: 'Move the clip later', run: () => moveClip(1) },
               ]
             : []),
-          ...(cutHistory.length ? [{ id: 'undo', group: 'Edit', label: 'Undo the last cut', keys: '⌘Z', run: undoCut }] : []),
-          ...(cutFuture.length ? [{ id: 'redo', group: 'Edit', label: 'Redo', keys: '⇧⌘Z', run: redoCut }] : []),
+          ...(cutHistory.length ? [{ id: 'undo', group: 'Edit', label: 'Undo the last cut', keys: 'mod+Z', run: undoCut }] : []),
+          ...(cutFuture.length ? [{ id: 'redo', group: 'Edit', label: 'Redo', keys: 'shift+mod+Z', run: redoCut }] : []),
         ]
       : []),
     ...(tooFast.size ? [{ id: 'pace', group: 'Edit', label: 'Fix the pace', hint: `${tooFast.size} too fast`, run: () => fixTiming.mutate(true) }] : []),
@@ -1856,7 +1857,7 @@ export function Captions({ s }: { s: Studio }) {
                         <path d="M11 11l3.5 3.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
                       </svg>
                       <span>Do anything — split, cut pauses…</span>
-                      <kbd>⌘K</kbd>
+                      <Keys combo="mod+K" />
                     </button>
                   </span>
                   <button
@@ -1865,7 +1866,7 @@ export function Captions({ s }: { s: Studio }) {
                     onClick={undoCut}
                     disabled={!cutHistory.length}
                     aria-label="Undo"
-                    title="Undo  ⌘Z"
+                    title={`Undo  ${comboText('mod+Z')}`}
                   >
                     <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
                       <path d="M5 6h6a3 3 0 010 6H8M5 6l2.5-2.5M5 6l2.5 2.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
@@ -1877,7 +1878,7 @@ export function Captions({ s }: { s: Studio }) {
                     onClick={redoCut}
                     disabled={!cutFuture.length}
                     aria-label="Redo"
-                    title="Redo  ⇧⌘Z"
+                    title={`Redo  ${comboText('shift+mod+Z')}`}
                   >
                     <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
                       <path d="M11 6H5a3 3 0 000 6h3M11 6L8.5 3.5M11 6L8.5 8.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
@@ -2094,7 +2095,7 @@ export function Captions({ s }: { s: Studio }) {
                   onClick={() => zoomView(view - 0.25)}
                   disabled={view <= 1}
                   aria-label="Zoom out"
-                  title="Zoom out · Ctrl/⌘ + scroll"
+                  title={`Zoom out · ${comboText('mod')} + scroll`}
                 >
                   −
                 </button>
@@ -2104,7 +2105,7 @@ export function Captions({ s }: { s: Studio }) {
                   onClick={() => zoomView(view + 0.25)}
                   disabled={view >= 4}
                   aria-label="Zoom in"
-                  title="Zoom in · Ctrl/⌘ + scroll"
+                  title={`Zoom in · ${comboText('mod')} + scroll`}
                 >
                   +
                 </button>
@@ -3209,7 +3210,7 @@ export function Captions({ s }: { s: Studio }) {
                       Cut <kbd>⌫</kbd>
                     </button>
                     <button type="button" className="ed2-tl" onClick={duplicateClip} title="Play the chosen clip twice">
-                      Duplicate <kbd>⌘D</kbd>
+                      Duplicate <Keys combo="mod+D" />
                     </button>
                     <i className="ed2-sep" aria-hidden="true" />
                   </>
@@ -5817,9 +5818,18 @@ function CaptionPage({
   onScale: (v: number) => void
   hint: boolean
 }) {
-  const [dragging, setDragging] = useState(false)
-  //: Where it was dropped, shown until the saved value arrives — otherwise it jumps back to
-  //: the old place for the length of the save.
+  /*
+   * Where the box is while a handle is held — drawn by React from state, a frame at a time.
+   *
+   * It used to be written to the page's style directly, but the editor re-renders this every
+   * frame while the video plays (and once as a drag starts), and each render put the saved
+   * padding back: the box flickered between where the hand was and where it had been. Now
+   * every frame of a drag is the render, so there is only ever one place it can be.
+   */
+  type Box = { b: number; w: number; x: number; f: number }
+  const [live, setLive] = useState<(Box & { snapped?: boolean; moving?: boolean }) | null>(null)
+  //: Where it was let go, shown until the saved value arrives — otherwise it jumps back to the
+  //: old place for the length of the save.
   const [held, setHeld] = useState<number | null>(null)
   const [heldBox, setHeldBox] = useState<{ width: number; x: number } | null>(null)
   //: A size set by a corner, drawn as a stretch until the layout at that size arrives.
@@ -5827,30 +5837,40 @@ function CaptionPage({
   useEffect(() => setHeld(null), [bottom])
   useEffect(() => setHeldBox(null), [box.width, box.x])
   useEffect(() => setStretch(null), [layout.css])
-  const shown = held ?? bottom
-  const shownBox = heldBox ?? box
-  const [padLeft, padRight] = boxSides(layout.width, shownBox.width, shownBox.x)
-  const grab = useRef<HTMLDivElement>(null)
-  const pageRef = useRef<HTMLDivElement>(null)
-  //: The drag's offset is a transform until release; once the padding has the new place,
-  //: drop it in the same frame so the caption does not move twice.
-  useLayoutEffect(() => {
-    if (!dragging && grab.current) grab.current.style.transform = ''
-  }, [shown, shownBox.x, dragging])
+  const rest: Box = {
+    b: held ?? bottom,
+    w: (heldBox ?? box).width,
+    x: (heldBox ?? box).x,
+    f: stretch ?? 1,
+  }
+  //: A move is drawn as a shift from where it rests — cheap, the text is not laid out again —
+  //: and a resize as new padding, because the lines have to rewrap as the side moves.
+  const sized = live && !live.moving ? live : rest
+  const [padLeft, padRight] = boxSides(layout.width, sized.w, sized.x)
+  const [restLeft] = boxSides(layout.width, rest.w, rest.x)
+  const [liveLeft] = live?.moving ? boxSides(layout.width, live.w, live.x) : [restLeft]
+  const shift = live?.moving
+    ? `translate(${liveLeft - restLeft}px, ${Math.round((rest.b - live.b) * layout.height)}px)`
+    : undefined
+  const dragging = live != null
   const line = cue ? layout.lines[cue.sceneId] : undefined
   const units = line && line.units.length ? line.units : cue ? [cue.text] : []
   //: The unit lit now: the last one whose start has passed, as a share of the line.
   const share = cue ? (at - cue.startMs) / Math.max(1, cue.endMs - cue.startMs) : 0
   const lit = karaoke && line?.at.length ? line.at.filter((a) => a <= share + 1e-6).length - 1 : -1
 
-  /** Follow the pointer until it lets go, a frame at a time; `done` gets the last position. */
+  /**
+   * Follow the pointer until it lets go. `step` turns the distance moved — as shares of the
+   * frame, since the page is drawn at export size and shown scaled down — into where the box
+   * is, drawn once a frame; `done` gets where it ended.
+   */
   const follow = (
     e: React.PointerEvent<HTMLElement>,
-    step: (dx: number, dy: number) => void,
-    done: () => void,
+    step: (dx: number, dy: number) => Box & { snapped?: boolean; moving?: boolean },
+    done: (end: Box) => void,
   ) => {
     const page = e.currentTarget.closest('.ed-export')
-    if (!page || e.button !== 0) return null
+    if (!page || e.button !== 0) return
     e.stopPropagation()
     e.preventDefault()
     const el = e.currentTarget
@@ -5859,51 +5879,47 @@ function CaptionPage({
     const from = { x: e.clientX, y: e.clientY }
     let frame = 0
     let last = { dx: 0, dy: 0 }
-    setDragging(true)
+    setLive(step(0, 0))
     el.onpointermove = (m) => {
-      //: As shares of the frame: the page is drawn at export size and shown scaled down.
       last = { dx: (m.clientX - from.x) / rect.width, dy: (m.clientY - from.y) / rect.height }
       if (frame) return
       frame = requestAnimationFrame(() => {
         frame = 0
-        step(last.dx, last.dy)
+        setLive(step(last.dx, last.dy))
       })
     }
     el.onpointerup = el.onpointercancel = () => {
       el.onpointermove = null
       el.onpointerup = el.onpointercancel = null
       cancelAnimationFrame(frame)
-      step(last.dx, last.dy)
-      done()
-      setDragging(false)
+      //: Let go and settled in one render: the held place replaces the live one in the same
+      //: frame, so nothing jumps between them.
+      done(step(last.dx, last.dy))
+      setLive(null)
     }
-    return rect
   }
 
   //: The box itself: up and down sets the height, sideways where its middle sits — snapping
   //: to the centre, where most captions belong.
   const move = (e: React.PointerEvent<HTMLDivElement>) => {
-    const w = shownBox.width
-    const from = { b: shown, x: Math.min(1 - w / 2, Math.max(w / 2, shownBox.x)) }
-    let next = { b: from.b, x: from.x }
+    const w = rest.w
+    const x0 = Math.min(1 - w / 2, Math.max(w / 2, rest.x))
     follow(
       e,
       (dx, dy) => {
-        let x = Math.min(1 - w / 2, Math.max(w / 2, from.x + dx))
-        if (Math.abs(x - 0.5) < 0.02) x = 0.5
-        next = { b: clamp(from.b - dy, 0.02, 0.85), x }
-        if (grab.current) {
-          grab.current.style.transform = `translate(${(x - from.x) * layout.width}px, ${(from.b - next.b) * layout.height}px)`
-        }
+        let x = Math.min(1 - w / 2, Math.max(w / 2, x0 + dx))
+        const snapped = Math.abs(x - 0.5) < 0.012
+        if (snapped) x = 0.5
+        return { ...rest, b: clamp(rest.b - dy, 0.02, 0.85), x, moving: true, snapped }
       },
-      () => {
-        if (Math.abs(next.b - from.b) > 0.001) {
-          setHeld(next.b)
-          onMove(next.b)
+      (end) => {
+        if (Math.abs(end.b - rest.b) > 0.001) {
+          setHeld(end.b)
+          onMove(end.b)
         }
-        if (Math.abs(next.x - from.x) > 0.001) {
-          setHeldBox({ width: w, x: next.x })
-          onBox({ x: next.x })
+        if (Math.abs(end.x - x0) > 0.001) {
+          setHeldBox({ width: w, x: end.x })
+          onBox({ x: end.x })
         }
       },
     )
@@ -5912,26 +5928,21 @@ function CaptionPage({
   //: A side: that edge follows the pointer and the other stays put, so the lines rewrap as
   //: it moves — the box is the width the words may run.
   const resize = (side: 'l' | 'r') => (e: React.PointerEvent<HTMLSpanElement>) => {
-    const [l0, r0] = boxSides(1, shownBox.width, shownBox.x)
+    const [l0, r0] = boxSides(1, rest.w, rest.x)
     const edges = { l: l0, r: 1 - r0 }
-    let next = { ...edges }
     follow(
       e,
       (dx) => {
-        next =
+        const next =
           side === 'r'
             ? { l: edges.l, r: Math.min(1, edges.l + BOX_MAX, Math.max(edges.l + BOX_MIN, edges.r + dx)) }
             : { l: Math.max(0, edges.r - BOX_MAX, Math.min(edges.r - BOX_MIN, edges.l + dx)), r: edges.r }
-        if (pageRef.current) {
-          pageRef.current.style.paddingLeft = `${Math.round(next.l * layout.width)}px`
-          pageRef.current.style.paddingRight = `${Math.round((1 - next.r) * layout.width)}px`
-        }
+        return { ...rest, w: next.r - next.l, x: (next.l + next.r) / 2 }
       },
-      () => {
-        const changed = { width: next.r - next.l, x: (next.l + next.r) / 2 }
-        if (Math.abs(changed.width - shownBox.width) > 0.002 || Math.abs(changed.x - shownBox.x) > 0.002) {
-          setHeldBox(changed)
-          onBox(changed)
+      (end) => {
+        if (Math.abs(end.w - rest.w) > 0.002 || Math.abs(end.x - rest.x) > 0.002) {
+          setHeldBox({ width: end.w, x: end.x })
+          onBox({ width: end.w, x: end.x })
         }
       },
     )
@@ -5939,18 +5950,19 @@ function CaptionPage({
 
   //: A corner: the words grow or shrink with the box, as a picture's corner does.
   const grow = (outward: 1 | -1) => (e: React.PointerEvent<HTMLSpanElement>) => {
-    const from = scale
-    let next = from
     follow(
       e,
       (dx) => {
-        const f = (shownBox.width + 2 * outward * dx) / shownBox.width
-        next = Math.round(clamp(from * f, SIZE_MIN, SIZE_MAX) * 20) / 20
-        setStretch(next / from)
+        const want = scale * ((rest.w + 2 * outward * dx) / rest.w)
+        const next = Math.round(clamp(want, SIZE_MIN, SIZE_MAX) * 20) / 20
+        return { ...rest, f: next / scale }
       },
-      () => {
-        if (Math.abs(next - from) > 0.01) onScale(next)
-        else setStretch(null)
+      (end) => {
+        const next = Math.round(scale * end.f * 20) / 20
+        if (Math.abs(next - scale) > 0.01) {
+          setStretch(end.f)
+          onScale(next)
+        }
       },
     )
   }
@@ -5959,22 +5971,26 @@ function CaptionPage({
     <>
       <style>{layout.css}</style>
       <div
-        ref={pageRef}
         className="cappage"
-        style={{
-          paddingBottom: `${Math.round(layout.height * shown)}px`,
-          paddingLeft: `${padLeft}px`,
-          paddingRight: `${padRight}px`,
-        }}
+        style={
+          {
+            paddingBottom: `${Math.round(layout.height * rest.b)}px`,
+            paddingLeft: `${padLeft}px`,
+            paddingRight: `${padRight}px`,
+            //: Handle and guide sizes, as a share of the frame: drawn at export size.
+            '--cap-h': `${Math.round(layout.width * 0.045)}px`,
+          } as React.CSSProperties
+        }
       >
+        {/* The frame's middle, shown while a moved caption is snapped to it. */}
+        {live?.snapped ? <i className="ed-cap-guide" aria-hidden="true" /> : null}
         <div
-          ref={grab}
           className={`stack ed-cap-grab${lit < 0 ? ' still' : ''}`}
           data-dragging={dragging || undefined}
           style={
             {
-              '--cap-h': `${Math.round(layout.width * 0.045)}px`,
-              ...(stretch ? { '--cap-stretch': stretch } : {}),
+              ...((live ?? rest).f !== 1 ? { '--cap-stretch': (live ?? rest).f } : {}),
+              ...(shift ? { transform: shift } : {}),
             } as React.CSSProperties
           }
           onPointerDown={move}
@@ -5982,7 +5998,7 @@ function CaptionPage({
           aria-label="Caption position"
           aria-valuemin={2}
           aria-valuemax={85}
-          aria-valuenow={Math.round(shown * 100)}
+          aria-valuenow={Math.round(rest.b * 100)}
           tabIndex={0}
           onKeyDown={(e) => {
             if (e.key === 'ArrowUp') onMove(Math.min(0.85, bottom + 0.01))

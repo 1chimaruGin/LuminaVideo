@@ -7,6 +7,7 @@
  * is something the editor can already do; this only finds it.
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { Keys } from './Keys'
 
 export type Command = {
   id: string
@@ -117,7 +118,7 @@ export function CommandBar({ commands, onClose }: { commands: Command[]; onClose
                   >
                     <span>{c.label}</span>
                     {c.hint ? <small>{c.hint}</small> : null}
-                    {c.keys ? <kbd>{c.keys}</kbd> : null}
+                    {c.keys ? <Keys combo={c.keys} /> : null}
                   </button>
                 </div>
               )
