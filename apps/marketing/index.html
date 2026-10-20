@@ -8,7 +8,7 @@
       name="description"
       content="Describe the short you want to post. Lumina plans it, makes it and hands it back ready for TikTok, Reels and Shorts, with no timeline and no tools to learn."
     />
-    <meta name="theme-color" content="#05060f" />
+    <meta name="theme-color" content="#07080d" />
     <!--
       Where the app lives. Every "Sign in" and "Start free" link is built from this, so a
       deployment changes one line. Local development serves the app on Vite's port.
@@ -21,7 +21,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,300..700&family=Space+Grotesk:wght@300..700&family=JetBrains+Mono:wght@400..600&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Geist:wght@300..700&family=Geist+Mono:wght@400..600&family=Space+Grotesk:wght@300..700&family=JetBrains+Mono:wght@400..600&display=swap"
       rel="stylesheet"
     />
     <!-- Only the glyphs of the six language names, so the menu reads on any machine. -->
@@ -35,25 +35,29 @@
     -->
     <style>
       :root {
-        --bg: #050710;
-        --bg-2: #0b0f1c;
-        --panel: rgba(22, 28, 46, 0.72);
-        --panel-solid: #141a2c;
-        --line: rgba(160, 180, 235, 0.16);
-        --line-2: rgba(160, 180, 235, 0.3);
-        --ink: #f2f5ff;
-        --ink-2: #c3cbe6;
-        --ink-3: #8d97b8;
-        --ink-4: #7b86a9; /* 5.3:1 on the background; the 11px captions need 4.5 */
-        --accent: #ffc36b;
-        --accent-2: #ff8a3d;
-        --accent-ink: #1c1103;
-        --accent-soft: rgba(255, 195, 107, 0.14);
-        --accent-line: rgba(255, 195, 107, 0.45);
-        --good: #6ee7a8;
-        --ui: 'Inter', system-ui, sans-serif;
-        --display: 'Space Grotesk', var(--ui);
-        --mono: 'JetBrains Mono', ui-monospace, monospace;
+        /* The Studio's own tokens (apps/web/src/app/redesign.css), so the page and the app
+           read as one product: calm night, frosted glass, Geist, gold only as an accent. */
+        --bg: #07080d;
+        --bg-2: #0b0c14;
+        --panel: rgba(255, 255, 255, 0.045);
+        --panel-solid: #141621;
+        --line: rgba(255, 255, 255, 0.08);
+        --line-2: rgba(255, 255, 255, 0.15);
+        --ink: #f4f5f8;
+        --ink-2: #c4c8d6;
+        --ink-3: #a0a6b8;
+        --ink-4: #8a90a4; /* 5.4:1 on the background; the 11px captions need 4.5 */
+        --accent: #f2b65a;
+        --accent-2: #c98f3a;
+        --accent-ink: #1a1206;
+        --accent-soft: rgba(242, 182, 90, 0.12);
+        --accent-line: rgba(242, 182, 90, 0.5);
+        --good: #5fd3a0;
+        --ui: 'Geist', system-ui, sans-serif;
+        --display: 'Geist', var(--ui);
+        --mono: 'Geist Mono', ui-monospace, monospace;
+        --ease: cubic-bezier(0.22, 1, 0.36, 1);
+        --spring: linear(0, 0.157 4.2%, 0.512 9.6%, 0.86 15.6%, 1.04 21.4%, 1.1 26.7%, 1.07 33%, 1.01 41%, 0.99 52%, 1);
         --r: 16px;
         --r-lg: 22px;
         --gutter: clamp(16px, 4vw, 40px);
@@ -1586,6 +1590,191 @@
       html:not([lang='en']) .kicker, html:not([lang='en']) .who, html:not([lang='en']) .step-n, html:not([lang='en']) .lane small, html:not([lang='en']) .pack-name, html:not([lang='en']) .fine, html:not([lang='en']) .packs-fine, html:not([lang='en']) .beta { letter-spacing: 0.03em; }
       html[lang='my'] .btn.lg, html[lang='th'] .btn.lg { font-size: 15.5px; }
       html[lang='my'] h1, html[lang='th'] h1 { font-size: clamp(38px, 6.4vw, 72px); }
+
+      /* ---------------------------------------------------------------- the finish
+         The Studio's craft, on the page: a white pill that catches light, clear glass for
+         everything else, headlines lit from above, gold as metal, a little nebula behind the
+         stars so the glass has something to bend. Last in the sheet, so it wins. */
+      body {
+        background:
+          radial-gradient(ellipse 70% 45% at 50% -12%, rgba(124, 140, 255, 0.14), transparent 70%),
+          radial-gradient(ellipse 42% 38% at 88% 92%, rgba(139, 123, 255, 0.1), transparent 70%),
+          radial-gradient(ellipse 38% 32% at 6% 78%, rgba(62, 200, 255, 0.06), transparent 70%),
+          var(--bg);
+        background-attachment: fixed;
+        font-feature-settings: 'kern', 'liga', 'calt';
+      }
+      .btn {
+        position: relative;
+        border-radius: 999px;
+        font-weight: 540;
+        letter-spacing: -0.005em;
+        background: linear-gradient(180deg, rgba(255, 255, 255, 0.075), rgba(255, 255, 255, 0.025));
+        border-color: rgba(255, 255, 255, 0.12);
+        backdrop-filter: blur(18px) saturate(180%);
+        -webkit-backdrop-filter: blur(18px) saturate(180%);
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 8px 22px -10px rgba(0, 0, 0, 0.7);
+        transition: background 0.12s var(--ease), border-color 0.12s var(--ease), box-shadow 0.2s var(--ease),
+          transform 0.32s var(--spring);
+      }
+      .btn:hover {
+        transform: translateY(-1px);
+        border-color: rgba(255, 255, 255, 0.2);
+        background: linear-gradient(180deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.05));
+      }
+      .btn:active {
+        transform: scale(0.97);
+        transition-duration: 0s;
+      }
+      .btn.primary {
+        overflow: hidden;
+        color: #07080d;
+        font-weight: 560;
+        border-color: transparent;
+        background: linear-gradient(180deg, #ffffff 0%, #f1f2f7 48%, #dfe2ea 100%);
+        box-shadow: inset 0 1px 0 #fff, inset 0 -2px 5px rgba(20, 24, 40, 0.12), 0 0 0 1px rgba(255, 255, 255, 0.35),
+          0 12px 32px -12px rgba(255, 255, 255, 0.5);
+      }
+      .btn.primary::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        border-radius: inherit;
+        pointer-events: none;
+        background: linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, 0.95) 50%, transparent 65%);
+        background-size: 260% 100%;
+        background-position: 130% 0;
+        mix-blend-mode: overlay;
+        opacity: 0;
+        transition: background-position 0.9s var(--ease), opacity 0.2s var(--ease);
+      }
+      .btn.primary:hover {
+        background: linear-gradient(180deg, #ffffff 0%, #f5f6fa 48%, #e4e7ee 100%);
+        box-shadow: inset 0 1px 0 #fff, 0 0 0 1px rgba(255, 255, 255, 0.5), 0 14px 40px -12px rgba(255, 255, 255, 0.65);
+      }
+      .btn.primary:hover::before {
+        opacity: 1;
+        background-position: -30% 0;
+      }
+      .btn:focus-visible,
+      a:focus-visible {
+        outline: none;
+        box-shadow: 0 0 0 3px rgba(242, 182, 90, 0.32);
+      }
+      .kicker {
+        font: 560 11.5px/1 var(--ui);
+        letter-spacing: 0.12em;
+        color: #8f95aa;
+      }
+      .kicker::before {
+        display: none;
+      }
+      h1,
+      h2 {
+        letter-spacing: -0.03em;
+        background: linear-gradient(180deg, #ffffff 0%, #ffffff 40%, #c8ccd8 100%);
+        -webkit-background-clip: text;
+        background-clip: text;
+        -webkit-text-fill-color: transparent;
+      }
+      h1 {
+        font-weight: 580;
+      }
+      h2 {
+        font-weight: 590;
+      }
+      .hero h1 em {
+        background: linear-gradient(135deg, #ffe2a8 0%, #f2b65a 45%, #c98f3a 100%);
+        -webkit-background-clip: text;
+        background-clip: text;
+        -webkit-text-fill-color: transparent;
+      }
+      .beta {
+        border-color: rgba(242, 182, 90, 0.5);
+        background: rgba(242, 182, 90, 0.12);
+        color: #f2b65a;
+      }
+      header.nav {
+        background: rgba(9, 10, 17, 0.5);
+        backdrop-filter: blur(26px) saturate(180%);
+        -webkit-backdrop-filter: blur(26px) saturate(180%);
+        border-bottom-color: transparent;
+        box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.06);
+      }
+
+      /* The footer: what the product is, where to get help, the legal pages, and the language. */
+      footer {
+        border-top: 1px solid var(--line);
+        padding: 0;
+      }
+      footer .cols {
+        display: grid;
+        grid-template-columns: 1.4fr repeat(3, minmax(0, 1fr));
+        gap: 32px;
+        padding-block: 56px 36px;
+      }
+      footer .cols > div {
+        display: grid;
+        gap: 10px;
+        align-content: start;
+      }
+      footer .cols b {
+        font: 560 12px/1 var(--ui);
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--ink);
+      }
+      footer .cols a,
+      footer .cols span {
+        font: 420 14px/1.5 var(--ui);
+        color: var(--ink-3);
+        text-decoration: none;
+      }
+      footer .cols a:hover {
+        color: var(--ink);
+      }
+      footer .brandline {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+      }
+      footer .brandline img {
+        width: 28px;
+        height: 28px;
+        border-radius: 50%;
+        filter: drop-shadow(0 0 14px rgba(255, 178, 92, 0.45));
+      }
+      footer .brandline b {
+        font: 300 15px/1 'Space Grotesk', var(--ui);
+        letter-spacing: 0.3em;
+        text-transform: uppercase;
+      }
+      footer .base {
+        display: flex;
+        justify-content: space-between;
+        gap: 16px;
+        flex-wrap: wrap;
+        padding-block: 18px 28px;
+        border-top: 1px solid var(--line);
+        font: 420 13px/1.5 var(--ui);
+        color: var(--ink-4);
+      }
+      footer .base a {
+        color: var(--ink-4);
+      }
+      @media (max-width: 760px) {
+        footer .cols {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        footer .cols > div:first-child {
+          grid-column: 1 / -1;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .btn {
+          transition: none;
+        }
+      }
     </style>
   </head>
   <body>
@@ -2175,9 +2364,32 @@
     </main>
 
     <footer>
-      <div class="wrap">
+      <div class="wrap cols">
+        <div>
+          <span class="brandline"><img src="assets/lumina-disc-320.png" alt="" /><b>Lumina</b></span>
+          <span data-i18n="footer.9">Subtitles, dubbing and clips for short video. Burmese included.</span>
+        </div>
+        <div>
+          <b data-i18n="footer.6">Product</b>
+          <a href="#make" data-i18n="footer.1">What it makes</a>
+          <a href="#how" data-i18n="footer.11">How it works</a>
+          <a href="#pricing" data-i18n="footer.2">Pricing</a>
+        </div>
+        <div>
+          <b data-i18n="footer.7">Help</b>
+          <a href="#faq" data-i18n="footer.10">Questions</a>
+          <a href="mailto:support@lumina-video.app">support@lumina-video.app</a>
+          <a data-app="/login" href="#" data-i18n="footer.3">Sign in</a>
+        </div>
+        <div>
+          <b data-i18n="footer.8">Legal</b>
+          <a href="/privacy" data-i18n="footer.4">Privacy</a>
+          <a href="/terms" data-i18n="footer.5">Terms</a>
+        </div>
+      </div>
+      <div class="wrap base">
         <span>© <span id="year">2026</span> Lumina</span>
-        <span><a href="#make" data-i18n="footer.1">What it makes</a> · <a href="#pricing" data-i18n="footer.2">Pricing</a> · <a data-app="/login" href="#" data-i18n="footer.3">Sign in</a> · <a href="/privacy" data-i18n="footer.4">Privacy</a> · <a href="/terms" data-i18n="footer.5">Terms</a></span>
+        <span><a href="/privacy" data-i18n="footer.4">Privacy</a> · <a href="/terms" data-i18n="footer.5">Terms</a></span>
       </div>
     </footer>
 
