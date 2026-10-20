@@ -3553,6 +3553,12 @@ button.pipe-go:focus-visible {
   margin-top: 14px;
 }
 
+/* Holds the arrow's column in a row of two choices that are not a from-and-to, so they line
+   up with the languages above: Recap's "Told as" and "Written from". */
+.langs-arrow[data-spacer] {
+  visibility: hidden;
+}
+
 .langs-arrow {
   padding-bottom: 11px;
   color: var(--ink-4);

@@ -712,8 +712,8 @@ function Ask({ s, spec }: { s: Studio; spec: (typeof RECIPES)[number] }) {
               value={narrator}
               onChange={(e) => setNarrator(e.target.value === 'first' ? 'first' : 'third')}
             >
-              <option value="third">Third person — a storyteller</option>
-              <option value="first">First person — as the main character</option>
+              <option value="third">Third person · storyteller</option>
+              <option value="first">First person · main character</option>
             </select>
           </label>
           {/*
@@ -722,16 +722,20 @@ function Ask({ s, spec }: { s: Studio; spec: (typeof RECIPES)[number] }) {
            * server can watch, so nobody picks something that is then refused.
            */}
           {tariff.data?.can_watch ? (
+            <span className="langs-arrow" data-spacer aria-hidden="true">
+              →
+            </span>
+          ) : null}
+          {tariff.data?.can_watch ? (
             <label className="lang">
               <span>Written from</span>
               <select
                 value={look}
                 onChange={(e) => setLook(e.target.value === 'watch' ? 'watch' : 'frames')}
               >
-                <option value="frames">The dialogue and stills</option>
+                <option value="frames">Dialogue and stills</option>
                 <option value="watch">
-                  Watching the whole video — +{tariff.data.recap_watch_per_minute} credits a
-                  minute
+                  Watching the video · +{tariff.data.recap_watch_per_minute}/min
                 </option>
               </select>
             </label>
