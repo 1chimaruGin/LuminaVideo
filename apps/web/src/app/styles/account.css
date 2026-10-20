@@ -848,3 +848,58 @@
     display: inline-flex;
   }
 }
+
+/*
+ * "Continue with Google", as Google's sign-in branding guidelines draw it — the dark theme:
+ * #131314 fill, #8E918F outline, #E3E3E3 text in Roboto Medium, the four-colour G at 20px with
+ * 10px before the words. Kept to the letter, not to the Studio's glass, because the button is
+ * reviewed against the guidelines before Google sign-in is approved; the outline and type are
+ * what set it apart, and the pill shape is one the guidelines allow.
+ */
+.signin .btn[data-provider='google'] {
+  background: #131314;
+  border: 1px solid #8e918f;
+  box-shadow: none;
+  color: #e3e3e3;
+  font: 500 14px/20px 'Roboto', arial, sans-serif;
+  letter-spacing: 0.25px;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.signin .btn[data-provider='google']::before,
+.signin .btn[data-provider='google']::after {
+  display: none;
+}
+.signin .btn[data-provider='google'] .oauth-name,
+.signin .btn[data-provider='google'] {
+  gap: 10px;
+}
+.signin .btn[data-provider='google'] svg {
+  width: 20px;
+  height: 20px;
+}
+/* Its own hover, as the guidelines draw it: the text colour over the fill at 8%. */
+.signin .btn[data-provider='google']:not(:disabled):hover {
+  background: linear-gradient(rgba(227, 227, 227, 0.08), rgba(227, 227, 227, 0.08)), #131314;
+  border-color: #8e918f;
+  transform: none;
+}
+.signin .btn[data-provider='google']:disabled {
+  opacity: 1;
+  background: rgba(19, 19, 20, 0.38);
+  border-color: rgba(142, 145, 143, 0.12);
+  color: rgba(227, 227, 227, 0.38);
+}
+/* Signing up, the providers stack and say it in full, as when signing in: Google's own
+   rules want its words in full, and one button among half-width ones read as a misprint. */
+.signin[data-mode='up'] .signin-oauth {
+  grid-auto-flow: row;
+  grid-template-columns: 1fr;
+}
+.signin[data-mode='up'] .signin-long {
+  display: inline;
+}
+/* Google's size, over the sign-in screen's own larger type for its buttons. */
+.signin[data-mode] .signin-oauth .btn[data-provider='google'] {
+  font-size: 14px;
+}

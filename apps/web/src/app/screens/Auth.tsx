@@ -199,7 +199,12 @@ export function Auth({ onDone }: { onDone: () => void }) {
                   If your account uses a Google address, Google opens the same account with no
                   password needed.
                 </p>
-                <button type="button" className="btn block" onClick={() => startProvider('google')}>
+                <button
+                  type="button"
+                  className="btn block"
+                  data-provider="google"
+                  onClick={() => startProvider('google')}
+                >
                   <MarkGoogle />
                   Continue with Google
                 </button>
@@ -234,6 +239,7 @@ export function Auth({ onDone }: { onDone: () => void }) {
                     key={id}
                     type="button"
                     className="btn"
+                    data-provider={id}
                     // Sign-up shows the name only, three to a row; the full action is still
                     // what a screen reader hears.
                     aria-label={`Continue with ${NAMES[id]}${!enabled && known ? ' (not set up)' : ''}`}
@@ -250,7 +256,11 @@ export function Auth({ onDone }: { onDone: () => void }) {
                     <span className="oauth-name">
                       <Mark />
                       <span>
-                        <span className="signin-long">Continue with </span>
+                        {/* Google's button always says it in full: its branding rules allow
+                            "Continue with Google", never the name alone. */}
+                        <span className={id === 'google' ? undefined : 'signin-long'}>
+                          Continue with{' '}
+                        </span>
                         {NAMES[id]}
                       </span>
                     </span>
