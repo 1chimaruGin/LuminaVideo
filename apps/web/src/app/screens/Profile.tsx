@@ -8,10 +8,8 @@
 import type { ReactNode } from 'react'
 
 import { useProjects, useSession } from '../../api/queries'
-import type { Screen } from '../data'
 import type { Studio } from '../live'
 import { View } from '../Shell'
-import { IconChevron } from '../icons'
 
 /** The server's support address (`lumina.api.failures.SUPPORT`). */
 const SUPPORT = 'support@lumina-video.app'
@@ -39,7 +37,7 @@ export function Profile({ s, onSignOut }: { s: Studio; onSignOut: () => void }) 
   const balance = s.balanceKnown ? String(s.balance) : '—'
 
   return (
-    <View mid>
+    <View>
       <div className="acct">
         <div className="acct-head">
           <span className="avatar" aria-hidden="true">
@@ -47,7 +45,8 @@ export function Profile({ s, onSignOut }: { s: Studio; onSignOut: () => void }) 
           </span>
           <div className="acct-who">
             <h1>{name || 'Your account'}</h1>
-            <span>{email}</span>
+            {/* The beta has one plan, and every account is on it. */}
+            <span>{[email, 'free plan, open beta'].filter(Boolean).join(' · ')}</span>
           </div>
         </div>
 
@@ -59,13 +58,6 @@ export function Profile({ s, onSignOut }: { s: Studio; onSignOut: () => void }) 
           <Stat value={balance} label="Credits" coin onClick={() => s.go('credits')} />
         </div>
 
-        <Group title="Your studio">
-          {/* No numbers here: the tiles above already say them, once. */}
-          <Go label="Credits" to="credits" s={s} />
-          <Go label="Identity kit" value="Voice, look, captions" to="identity" s={s} />
-          <Go label="Your videos" to="projects" s={s} />
-        </Group>
-
         {/*
          * Not built yet, and drawn anyway.
          *
@@ -73,10 +65,17 @@ export function Profile({ s, onSignOut }: { s: Studio; onSignOut: () => void }) 
          * everyone expects reads as broken, and one whose rows silently do nothing teaches
          * people to stop trusting the rows that work.
          */}
-        <Group title="Account">
-          <Soon label="Connected accounts" detail="Sign in with Google, Apple or GitHub too">
+        <section className="card acct-card" aria-label="Sign-in and settings">
+          {/* The session does not say which way this account signed in, and linking another
+              provider from here is not built: the row is drawn, its button off. */}
+          <Soon label="Signed in with">
             <button type="button" className="btn sm quiet" disabled title="Not built yet">
-              Connect
+              Add GitHub
+            </button>
+          </Soon>
+          <Soon label="Password">
+            <button type="button" className="btn sm quiet" disabled title="Not built yet">
+              Change
             </button>
           </Soon>
           <Soon
@@ -92,15 +91,28 @@ export function Profile({ s, onSignOut }: { s: Studio; onSignOut: () => void }) 
               title="Not built yet"
             />
           </Soon>
-        </Group>
+          {/* The Studio speaks English only for now; the choice is drawn so it is plain that
+              it is coming, and cannot be changed to something that is not there. */}
+          <Soon label="Studio language" soon="English only for now">
+            <select
+              className="acct-select"
+              disabled
+              value="en"
+              aria-label="Studio language"
+              title="Not built yet"
+            >
+              <option value="en">English</option>
+            </select>
+          </Soon>
+        </section>
 
-        <Group title="Privacy and data">
+        <section className="card acct-card" aria-label="Privacy and data">
           <a className="acct-row" href={`${SITE}/privacy`} target="_blank" rel="noreferrer">
             <span className="acct-row-label">
               <span>Privacy and terms</span>
             </span>
-            <span className="acct-row-end">
-              <IconChevron size={16} />
+            <span className="acct-row-end" aria-hidden="true">
+              →
             </span>
           </a>
           <a className="acct-row" href={`mailto:${SUPPORT}`}>
@@ -119,7 +131,7 @@ export function Profile({ s, onSignOut }: { s: Studio; onSignOut: () => void }) 
               Delete…
             </button>
           </Soon>
-        </Group>
+        </section>
         {/* What the privacy policy already promises, so the two rows above are not a dead end. */}
         <p className="acct-note">
           Until those two are built, write to <a href={`mailto:${SUPPORT}`}>{SUPPORT}</a> from
@@ -159,51 +171,30 @@ function Stat({
   )
 }
 
-function Group({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="acct-group" aria-label={title}>
-      <h2>{title}</h2>
-      <div className="card acct-card">{children}</div>
-    </section>
-  )
-}
-
-/** A row that opens another screen of the Studio. */
-function Go({ label, value, to, s }: { label: string; value?: string; to: Screen; s: Studio }) {
-  return (
-    <button type="button" className="acct-row" onClick={() => s.go(to)}>
-      <span className="acct-row-label">
-        <span>{label}</span>
-      </span>
-      <span className="acct-row-end">
-        {value}
-        <IconChevron size={16} />
-      </span>
-    </button>
-  )
-}
-
 /** A row for something not built yet: its control, off, and the reason in plain words. */
 function Soon({
   label,
   detail,
+  soon = 'Not built yet',
   bad = false,
   children,
 }: {
   label: string
   detail?: string
+  /** The reason, when it is something more particular than not being built. */
+  soon?: string
   /** Destructive once it works; drawn in red now so the page does not change shape later. */
   bad?: boolean
   children: ReactNode
 }) {
   return (
-    <div className="acct-row" title="Not built yet" data-bad={bad || undefined}>
+    <div className="acct-row" title={soon} data-bad={bad || undefined}>
       <span className="acct-row-label">
         <span>{label}</span>
         {detail ? <small>{detail}</small> : null}
       </span>
       <span className="acct-row-end">
-        <span className="acct-soon">Not built yet</span>
+        <span className="acct-soon">{soon}</span>
         {children}
       </span>
     </div>

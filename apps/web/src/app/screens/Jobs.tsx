@@ -15,7 +15,7 @@ import { useEffect } from 'react'
 import type { JobOut } from '@lumina/client'
 
 import { useJobs, useRetryJob } from '../../api/queries'
-import { IconBack, IconCheck, IconClose, IconRefresh } from '../icons'
+import { IconBack, IconCheck, IconClose } from '../icons'
 import { LoadError } from '../Trouble'
 
 /** What each stage is called in the interface. The API's names are for the API. */
@@ -64,16 +64,20 @@ export function Jobs({
         <div className="grab" />
         <div className="act-top">
           {onBack ? (
-            <button className="iconbtn" onClick={onBack} aria-label="Back to the menu">
-              <IconBack size={18} />
+            <button
+              className="btn quiet sm mn-close"
+              onClick={onBack}
+              aria-label="Back to the menu"
+            >
+              <IconBack size={15} />
             </button>
           ) : null}
           <span className="act-title">
             <b>Activity</b>
             <span>Everything carries on with the tab closed</span>
           </span>
-          <button className="iconbtn" onClick={onClose} aria-label="Close">
-            <IconClose size={18} />
+          <button className="btn quiet sm mn-close" onClick={onClose} aria-label="Close">
+            <IconClose size={15} />
           </button>
         </div>
 
@@ -192,7 +196,6 @@ function Failed({
           disabled={retrying}
           title="Try this one again"
         >
-          <IconRefresh size={14} />
           {retrying ? 'Trying…' : 'Try again'}
         </button>
       </div>

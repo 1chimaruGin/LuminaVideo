@@ -12,7 +12,7 @@ import markUrl from '../../assets/lumina-disc.png'
 import { Beta } from '../Beta'
 import type { Screen } from '../data'
 import type { Studio } from '../live'
-import { IconClock, IconClose, IconCoin, IconGrid, IconHome, IconMic, IconUser, IconWand } from '../icons'
+import { IconClose, IconGrid, IconHome, IconMic, IconUser } from '../icons'
 import { Jobs } from './Jobs'
 
 /** Where help goes, and the pages the footer points at. */
@@ -32,12 +32,46 @@ const SITE = 'https://lumina-video.app'
 const ITEMS: { id: Screen | 'activity'; label: string; Icon: typeof IconHome }[] = [
   { id: 'home', label: 'Home', Icon: IconHome },
   { id: 'projects', label: 'Your videos', Icon: IconGrid },
-  { id: 'activity', label: 'Activity', Icon: IconClock },
-  { id: 'identity', label: 'Identity kit', Icon: IconWand },
+  { id: 'activity', label: 'Activity', Icon: IconPulse },
+  { id: 'identity', label: 'Identity kit', Icon: IconHalf },
   { id: 'voice', label: 'Your voice', Icon: IconMic },
-  { id: 'credits', label: 'Credits', Icon: IconCoin },
+  { id: 'credits', label: 'Credits', Icon: IconDot },
   { id: 'profile', label: 'Account', Icon: IconUser },
 ]
+
+/*
+ * Three marks drawn for this menu alone, as the board draws them: a pulse for work going on,
+ * a half-lit disc for the look a channel keeps, and a coin's ring for credits.
+ */
+function IconPulse({ size = 18 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="none" aria-hidden="true">
+      <path
+        d="M2 10h3l2-5 4 10 2-5h5"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  )
+}
+function IconHalf({ size = 18 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="none" aria-hidden="true">
+      <circle cx="10" cy="10" r="7" stroke="currentColor" strokeWidth="1.5" />
+      <path d="M10 3a7 7 0 000 14" fill="currentColor" opacity=".35" />
+    </svg>
+  )
+}
+function IconDot({ size = 18 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="none" aria-hidden="true">
+      <circle cx="10" cy="10" r="7" stroke="currentColor" strokeWidth="1.5" />
+      <circle cx="10" cy="10" r="2.5" fill="currentColor" />
+    </svg>
+  )
+}
 
 export function Menu({ s, onClose }: { s: Studio; onClose: () => void }) {
   const [view, setView] = useState<'menu' | 'activity'>('menu')
@@ -66,7 +100,7 @@ export function Menu({ s, onClose }: { s: Studio; onClose: () => void }) {
   const after = (id: string) => {
     switch (id) {
       case 'projects':
-        return made ? <span className="mn-after">{made}</span> : null
+        return made ? <span className="mn-after count">{made}</span> : null
       case 'activity':
         return working.length ? (
           <span className="mn-working">
@@ -105,8 +139,8 @@ export function Menu({ s, onClose }: { s: Studio; onClose: () => void }) {
             </span>
             <Beta />
           </span>
-          <button className="iconbtn" onClick={onClose} aria-label="Close">
-            <IconClose size={18} />
+          <button className="btn quiet sm mn-close" onClick={onClose} aria-label="Close menu">
+            <IconClose size={15} />
           </button>
         </div>
 

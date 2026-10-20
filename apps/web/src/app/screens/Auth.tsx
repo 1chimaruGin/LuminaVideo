@@ -103,6 +103,14 @@ export function Auth({ onDone }: { onDone: () => void }) {
   )
   const ready = email.trim().length > 0 && password.length >= MIN_PASSWORD
   const googleOn = providers.data?.find((p) => p.id === 'google')?.enabled ?? false
+  //: The board offers Google and GitHub. Apple joins them once this server has it set up,
+  //: rather than standing greyed out on every sign-in for a deployment that never will.
+  const appleOn = providers.data?.find((p) => p.id === 'apple')?.enabled ?? false
+
+  //: What the reset request says, with the address when one has been typed.
+  const resetBody = encodeURIComponent(
+    `Please help me back into my Lumina account${email.trim() ? `: ${email.trim()}` : ''}.`,
+  )
 
   const switchMode = () => {
     setMode(up ? 'in' : 'up')
@@ -115,18 +123,27 @@ export function Auth({ onDone }: { onDone: () => void }) {
     // No action bar: the button sits under the fields it submits, as the board draws it. In
     // the bar it was a screen's height away from the password box on a desktop.
     <View center>
-      <div className="signin" data-mode={mode}>
-        <div className="signin-head">
-          <img className="mark-hero" src={markUrl} alt="" />
-          <div className="signin-lockup">
-            {/* Lumina is the company; this app is its Creator Studio. */}
-            <span className="signin-word">
+      <div className="signin" data-mode={mode} data-forgot={forgot || undefined}>
+        {forgot ? (
+          // The board's reset page leads with the plain lockup, the mark beside the words.
+          <span className="signin-mini">
+            <img src={markUrl} alt="" />
+            <span>
               <b>Lumina</b>
               <small>Creator Studio</small>
             </span>
-            <Beta align="center" />
-          </div>
-          {forgot ? null : (
+          </span>
+        ) : (
+          <div className="signin-head">
+            <img className="mark-hero" src={markUrl} alt="" />
+            <div className="signin-lockup">
+              {/* Lumina is the company; this app is its Creator Studio. */}
+              <span className="signin-word">
+                <b>Lumina</b>
+                <small>Creator Studio</small>
+              </span>
+              <Beta align="center" />
+            </div>
             <div className="signin-title">
               <h1>{up ? 'Make your first short' : 'Sign in to Lumina'}</h1>
               {/* 500 is the server's WELCOME_CREDITS. It used to promise credits "every month",
@@ -135,8 +152,8 @@ export function Auth({ onDone }: { onDone: () => void }) {
                 {up ? '500 free credits to start. No card needed.' : 'Pick up where you left off.'}
               </p>
             </div>
-          )}
-        </div>
+          </div>
+        )}
 
         {forgot ? (
           /*
@@ -148,51 +165,58 @@ export function Auth({ onDone }: { onDone: () => void }) {
            * that actually work.
            */
           <section className="card signin-forgot" aria-labelledby="forgot-title">
-            <h2 id="forgot-title" ref={forgotHeading} tabIndex={-1}>
-              Forgot your password?
-            </h2>
-            <p>
-              Resetting it by email is coming. Lumina cannot send email yet, so there is no link
-              to send you.
-            </p>
+            <div className="signin-forgot-head">
+              <h2 id="forgot-title" ref={forgotHeading} tabIndex={-1}>
+                Forgot your password?
+              </h2>
+              <p>
+                Lumina cannot send email yet, so there is no reset link to send. Ask support
+                from the address you signed up with, and we will help you back in.
+              </p>
+            </div>
+            <label className="field">
+              <span>Email</span>
+              <input
+                type="email"
+                name="email"
+                autoComplete="email"
+                placeholder="you@example.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+              />
+            </label>
+            {/* Opens the person's own mail app with the request written, rather than a form
+                that would say "check your inbox" for a link nobody is sending. */}
+            <a
+              className="btn primary block"
+              href={`mailto:${SUPPORT}?subject=Password%20reset&body=${resetBody}`}
+            >
+              Ask support for a reset
+            </a>
             {googleOn ? (
               <>
-                <p>
-                  If your account uses a Google address, continue with Google. It opens the same
-                  account, with no password needed.
+                <p className="signin-forgot-or">
+                  If your account uses a Google address, Google opens the same account with no
+                  password needed.
                 </p>
-                <button
-                  type="button"
-                  className="btn primary block"
-                  onClick={() => startProvider('google')}
-                >
+                <button type="button" className="btn block" onClick={() => startProvider('google')}>
                   <MarkGoogle />
                   Continue with Google
                 </button>
               </>
             ) : null}
-            <p>
-              {googleOn ? 'Otherwise, write' : 'Write'} to{' '}
-              <a href={`mailto:${SUPPORT}`}>{SUPPORT}</a> from the address you signed up with,
-              and we will help you back in.
-            </p>
-            {googleOn ? null : (
-              <a className="btn primary block" href={`mailto:${SUPPORT}`}>
-                Write to support
-              </a>
-            )}
-            <button type="button" className="btn quiet block" onClick={() => setForgot(false)}>
+            <button type="button" className="signin-back" onClick={() => setForgot(false)}>
               Back to sign in
             </button>
           </section>
         ) : (
           <>
-            {/* Shown whether or not the server can use them.
+            {/* Google and GitHub are shown whether or not the server can use them.
                 A button that vanishes leaves someone wondering whether they misremembered; one
                 that is visibly off, with a reason, tells them — and tells whoever is deploying
                 this exactly what is missing. */}
             <div className="oauth signin-oauth">
-              {ORDER.map((id) => {
+              {ORDER.filter((id) => id !== 'apple' || appleOn).map((id) => {
                 const Mark = MARKS[id]
                 const provider = providers.data?.find((p) => p.id === id)
                 const enabled = provider?.enabled ?? false
@@ -355,7 +379,7 @@ export function Auth({ onDone }: { onDone: () => void }) {
         )}
 
         {/* The marketing site's own pages, so there is one wording of each. */}
-        <p className="signin-legal">
+        <p className="signin-legal" hidden={forgot}>
           By continuing you agree to the{' '}
           <a href={`${SITE}/terms`} target="_blank" rel="noreferrer">
             Terms

@@ -21,13 +21,13 @@ const SUPPORT = 'support@lumina-video.app'
 function prices(t: TariffOut): [string, string, boolean][] {
   return [
     [`First ${t.included_minutes} minutes of every video`, 'Included', true],
-    ['Subtitle or dub: listening, per minute after that', `${t.listen_per_minute}`, false],
+    ['Listening, per minute after that', `${t.listen_per_minute}`, false],
     ['Each extra subtitle language, per minute', `${t.translate_per_minute}`, false],
-    ['Voice, per minute of speech · Basic', `${t.voice_per_minute}`, false],
-    ['Voice, per minute of speech · Standard', `${t.voice_standard_per_minute}`, false],
-    ['Voice, per minute of speech · Premium', `${t.voice_premium_per_minute}`, false],
+    ['Voice, per minute · Basic', `${t.voice_per_minute}`, false],
+    ['Voice, per minute · Standard', `${t.voice_standard_per_minute}`, false],
+    ['Voice, per minute · Premium', `${t.voice_premium_per_minute}`, false],
     ['Export, per shape', `${t.export_minimum} + ${t.export_per_minute}/min`, false],
-    ['Clip · finding the moments in a long video', `${t.find_moments}`, false],
+    ['Clip · finding the moments', `${t.find_moments}`, false],
     ['Narrate · writing and picturing the script', `${t.write_script}`, false],
     ['Recap · writing it across the video, per minute', `${t.recap_per_minute}`, false],
     ['Generate · a draft of the whole video', `${t.draft}`, false],
@@ -126,28 +126,14 @@ const BUYS_HOW = 'Listening plus the Standard voice, per minute. Longer exports 
  * The ways to pay once payments open.
  *
  * Offered so the choice is visible ahead of time, but nothing here takes a payment: there is
- * no provider yet, so the card panel has no card fields and the wallets show no code. A form
- * that accepted a card number and went nowhere would be worse than no form at all.
+ * no provider yet. The card panel draws its fields switched off and the wallets draw an empty
+ * square where the code will go — the shape of what is coming, with nothing in it that could
+ * be mistaken for a payment that went through.
  */
 const METHODS = [
-  {
-    id: 'card',
-    name: 'Card',
-    line: 'Visa, Mastercard',
-    how: 'You will enter your card with the payment provider. Lumina never sees the number.',
-  },
-  {
-    id: 'kbzpay',
-    name: 'KBZPay',
-    line: 'Scan a code · Myanmar',
-    how: 'A code appears here; scan it in KBZPay and confirm. Credits arrive when it clears.',
-  },
-  {
-    id: 'wavepay',
-    name: 'WavePay',
-    line: 'Scan a code · Myanmar',
-    how: 'A code appears here; scan it in WavePay and confirm. Credits arrive when it clears.',
-  },
+  { id: 'card', name: 'Card', line: 'Visa, Mastercard' },
+  { id: 'kbzpay', name: 'KBZPay', line: 'Scan a code · Myanmar' },
+  { id: 'wavepay', name: 'WavePay', line: 'Scan a code · Myanmar' },
 ] as const
 
 export function Credits({
@@ -206,7 +192,7 @@ export function Credits({
                 "arrives". A refund is real — it is its own row in the ledger below. */}
             <p className="cr-small">
               One credit is one US cent. No subscription — credits are spent only on the steps you
-              choose, and a step that fails gives them back.
+              choose, and a failed step is refunded.
             </p>
           </div>
 
@@ -356,13 +342,16 @@ function Checkout({
     <div className="cr co">
       <section className="cr-main">
         <div className="cr-balance">
+          {/* The checkout is a section of Credits, not a route, so the header's back would
+              leave Credits altogether; this one steps back to the list. */}
           <button className="btn quiet sm co-back" onClick={onBack}>
             <IconBack size={16} />
             Credits
           </button>
           <h1 className="co-title">Add credits</h1>
           <p className="co-lede">
-            One credit is one US cent. Anything held for a step that fails comes back to you.
+            One credit is one cent. Credits never expire, and anything held for a video that
+            fails comes back.
           </p>
         </div>
 
@@ -383,7 +372,7 @@ function Checkout({
                 <span className="co-pack-num">{p.credits.toLocaleString()}</span>
                 <span className="cr-label co-unit">credits</span>
                 <span className="co-price">{p.price}</span>
-                <span className="cr-small co-gets" title={gets ? BUYS_HOW : undefined}>
+                <span className="cr-label co-gets" title={gets ? BUYS_HOW : undefined}>
                   {sentence([off > 0 ? `${off}% off` : null, gets].filter(Boolean).join(' · '))}
                 </span>
               </button>
@@ -391,7 +380,7 @@ function Checkout({
           })}
         </div>
 
-        <div className="cr-block">
+        <div className="co-block">
           <span className="cr-label">Pay with</span>
           <div className="co-ways" role="radiogroup" aria-label="Payment method">
             {METHODS.map((m) => (
@@ -405,15 +394,53 @@ function Checkout({
                 onClick={() => setMethod(m.id)}
               >
                 <b>{m.name}</b>
-                <span className="cr-small">{m.line}</span>
+                <span className="cr-label">{m.line}</span>
               </button>
             ))}
           </div>
-          <div className="card co-how">
-            <span className="tag">Not connected yet</span>
-            <p className="cr-small">{way.how}</p>
-          </div>
         </div>
+
+        {method === 'card' ? (
+          // A fieldset switched off as a whole: the fields show what will be asked, and none
+          // of them can take a number while there is nowhere for it to go.
+          <fieldset className="card co-how co-card" disabled aria-describedby="co-closed">
+            <legend className="co-off">
+              <span className="tag">Not connected yet</span>
+            </legend>
+            <label className="co-field">
+              <span className="cr-label">Card number</span>
+              <input placeholder="1234 1234 1234 1234" autoComplete="off" />
+            </label>
+            <div className="co-two">
+              <label className="co-field">
+                <span className="cr-label">Expires</span>
+                <input placeholder="MM / YY" autoComplete="off" />
+              </label>
+              <label className="co-field">
+                <span className="cr-label">Security code</span>
+                <input placeholder="CVC" autoComplete="off" />
+              </label>
+            </div>
+            <span className="cr-label">
+              Handled by the payment provider. Lumina never sees your card number.
+            </span>
+          </fieldset>
+        ) : (
+          <div className="card co-how co-wallet">
+            {/* An empty square, not a pattern that looks like a code: there is none to scan. */}
+            <span className="co-qr" aria-hidden="true">
+              No code yet
+            </span>
+            <span className="co-wallet-text">
+              <b>Scan with {way.name}</b>
+              <span className="cr-small">
+                Open the app, scan, and confirm. Your credits arrive here as soon as it goes
+                through.
+              </span>
+              <span className="tag">Not connected yet</span>
+            </span>
+          </div>
+        )}
       </section>
 
       <aside className="card co-sum" aria-label="Summary">
@@ -427,10 +454,6 @@ function Checkout({
           <span className="co-mono cr-gold">
             {balance === null ? '—' : (balance + pack.credits).toLocaleString()}
           </span>
-        </div>
-        <div className="co-line">
-          <span>Paying with</span>
-          <span>{way.name}</span>
         </div>
         <hr />
         <div className="co-line co-total">

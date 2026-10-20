@@ -10,20 +10,29 @@
  * them would look like a zoom.
  */
 .signin {
-  position: relative;
   width: 380px;
   max-width: 100%;
   margin: 0 auto;
   display: grid;
-  gap: 24px;
+  gap: 28px;
   padding: 12px 0 8px;
 }
+.signin[data-mode='up'] {
+  gap: 24px;
+}
+.signin[data-forgot] {
+  width: 400px;
+  justify-items: center;
+}
+/* Not positioned itself, so the fine print below is placed on the whole sky (the scrolling
+   view), as the board places it. The glow is fixed to the window: centred on the screen as
+   the board has it, and adding no scroll of its own on a short one. */
 .signin::before {
   content: '';
-  position: absolute;
+  position: fixed;
   z-index: -1;
   left: 50%;
-  top: 40%;
+  top: 50%;
   width: 900px;
   height: 900px;
   transform: translate(-50%, -50%);
@@ -41,8 +50,11 @@
 .signin-head {
   display: grid;
   justify-items: center;
-  gap: 16px;
+  gap: 18px;
   text-align: center;
+}
+.signin[data-mode='up'] .signin-head {
+  gap: 16px;
 }
 /* The real mark, at the board's size. It gives way first on a short screen. */
 .signin .mark-hero {
@@ -100,8 +112,8 @@
 }
 .signin-title p {
   margin: 0;
-  font: 400 14px/1.5 var(--ui);
-  color: var(--ink-3);
+  font: 420 13px/1.5 var(--ui);
+  color: var(--ink-2);
 }
 
 /*
@@ -130,8 +142,10 @@
   transform: translateY(-50%);
 }
 .signin[data-mode='up'] .signin-oauth {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
+  grid-template-columns: none;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 10px;
 }
 .signin[data-mode='up'] .signin-long {
   display: none;
@@ -233,13 +247,12 @@
 .signin-swap {
   margin: 0;
   text-align: center;
-  font: 400 14px/1.6 var(--ui);
-  color: var(--ink-3);
+  font: 420 13px/1.5 var(--ui);
+  color: var(--ink-2);
 }
 .signin-swap button {
   padding: 0;
   font: inherit;
-  font-weight: 520;
   color: var(--accent);
   transition: color 0.15s;
 }
@@ -248,31 +261,73 @@
 }
 
 .signin-legal {
-  margin: 12px 0 0;
+  margin: 0;
   text-align: center;
-  font: 400 12px/1.6 var(--ui);
-  color: var(--ink-4);
+  font: 500 12.5px/1.4 var(--ui);
+  color: var(--ink-3);
 }
 .signin-legal a {
-  color: var(--ink-3);
+  color: var(--ink-2);
   text-underline-offset: 3px;
+}
+/* On a desk tall enough, the fine print sits at the foot of the sky, out of the column. */
+@media (min-width: 561px) and (min-height: 800px) {
+  .signin-legal {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 28px;
+  }
 }
 .signin-legal a:hover {
   color: var(--ink);
 }
 
-/* The forgotten-password panel: a card in the column's place, and one plain step in. */
+/* The forgotten-password page: the plain lockup, then one card. */
+.signin-mini {
+  display: inline-flex;
+  align-items: center;
+  gap: 11px;
+}
+.signin-mini img {
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  filter: drop-shadow(0 0 16px rgba(255, 178, 92, 0.5)) drop-shadow(0 0 34px rgba(90, 140, 255, 0.35));
+}
+.signin-mini > span {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.signin-mini b {
+  font: 300 17px/1 var(--display);
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+.signin-mini small {
+  font: 500 9.5px/1 var(--mono);
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
 .signin-forgot {
+  width: 100%;
   display: grid;
-  gap: 16px;
+  gap: 18px;
   padding: 28px;
-  border-radius: var(--r-lg);
+  border-radius: 16px;
   animation: signin-in 0.25s var(--ease) both;
+}
+.signin-forgot-head {
+  display: grid;
+  gap: 6px;
 }
 .signin-forgot h2 {
   margin: 0;
-  font: 580 21px/1.2 var(--display);
-  letter-spacing: -0.02em;
+  font: 590 20px/1.28 var(--display);
+  letter-spacing: -0.018em;
   color: var(--ink);
 }
 .signin-forgot h2:focus {
@@ -280,25 +335,45 @@
 }
 .signin-forgot p {
   margin: 0;
-  font: 400 14px/1.6 var(--ui);
+  font: 420 13px/1.5 var(--ui);
+  color: var(--ink-2);
+}
+.signin-forgot .field {
+  margin: 0;
+}
+.signin-forgot .field > span {
+  display: block;
+  margin-bottom: 7px;
+  font: 520 12.5px/1 var(--ui);
+  letter-spacing: 0.01em;
   color: var(--ink-3);
 }
-.signin-forgot p a {
-  color: var(--accent);
-  text-decoration: none;
-  white-space: nowrap;
-}
-.signin-forgot p a:hover {
-  color: #ffd08a;
+.signin-forgot .field input {
+  height: 44px;
+  font-size: 14px;
 }
 .signin-forgot .btn {
   gap: 10px;
+  height: 48px;
 }
 .signin-forgot a.btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   text-decoration: none;
+}
+.signin-forgot .signin-forgot-or {
+  color: var(--ink-3);
+}
+.signin-back {
+  justify-self: center;
+  padding: 0;
+  font: 420 13px/1.5 var(--ui);
+  color: var(--ink-2);
+  transition: color 0.15s;
+}
+.signin-back:hover {
+  color: var(--ink);
 }
 @keyframes signin-in {
   from {
@@ -309,10 +384,45 @@
 
 @media (max-width: 520px) {
   .signin {
-    gap: 22px;
+    gap: 24px;
   }
   .signin-forgot {
     padding: 22px;
+  }
+  /*
+   * The phone board: the column fills the screen, the heading stands alone, and the way to
+   * make an account waits at the thumb's end of it with the fine print under it.
+   */
+  .view.center > .view-inner:has(> .signin[data-mode='in']:not([data-forgot])) {
+    flex: 1;
+    display: flex;
+    margin-block: 0;
+  }
+  .signin[data-mode='in']:not([data-forgot]) {
+    display: flex;
+    flex-direction: column;
+    padding: 40px 4px 0;
+  }
+  .signin[data-mode='in'] .signin-head {
+    gap: 14px;
+  }
+  .signin[data-mode='in'] .signin-title p {
+    display: none;
+  }
+  .signin[data-mode='in'] .signin .mark-hero,
+  .signin[data-mode='in'] .mark-hero {
+    width: 72px;
+    height: 72px;
+  }
+  .signin[data-mode='in'] .signin-title h1 {
+    font-size: 26px;
+  }
+  .signin[data-mode='in'] .signin-swap {
+    margin-top: auto;
+  }
+  .signin[data-mode='in'] .signin-legal {
+    margin-top: -12px;
+    font-size: 11.5px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -326,7 +436,7 @@
 .acct {
   max-width: 680px;
   margin: 0 auto;
-  padding-top: 28px;
+  padding-top: clamp(8px, 3vw, 44px);
   display: grid;
   gap: 24px;
 }
@@ -344,22 +454,22 @@
   font: 520 24px/1 var(--display);
   color: var(--ink);
   background: linear-gradient(135deg, #3a2a24, #24203a);
-  box-shadow: 0 0 0 1px rgba(242, 182, 90, 0.45), 0 10px 30px -12px rgba(0, 0, 0, 0.8);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12), 0 10px 30px -12px rgba(0, 0, 0, 0.8);
 }
 .acct-who {
   display: grid;
-  gap: 5px;
+  gap: 4px;
   min-width: 0;
 }
 .acct-who h1 {
   margin: 0;
-  font: 580 26px/1.15 var(--display);
-  letter-spacing: -0.025em;
+  font: 580 26px/1.12 var(--display);
+  letter-spacing: -0.028em;
   overflow-wrap: anywhere;
 }
 .acct-who span {
-  font: 400 14px/1.4 var(--ui);
-  color: var(--ink-3);
+  font: 420 13px/1.5 var(--ui);
+  color: var(--ink-2);
   overflow-wrap: anywhere;
 }
 
@@ -371,60 +481,50 @@
 }
 .acct-stat {
   display: grid;
-  gap: 6px;
+  gap: 4px;
   padding: 16px 18px;
-  border-radius: var(--r);
+  border-radius: 16px;
   text-align: left;
   color: inherit;
 }
 .acct-stat b {
   font: 500 24px/1 var(--mono);
-  font-feature-settings: 'tnum';
+  font-feature-settings: 'tnum', 'zero';
   color: var(--ink);
 }
 .acct-stat[data-coin] b {
   color: var(--accent);
 }
 .acct-stat span {
-  font: 500 12.5px/1 var(--ui);
+  font: 500 12.5px/1.4 var(--ui);
   color: var(--ink-3);
 }
 
-.acct-group {
-  display: grid;
-  gap: 10px;
-}
-.acct-group > h2 {
-  margin: 0 0 0 4px;
-  font: 520 12.5px/1 var(--ui);
-  letter-spacing: 0.01em;
-  color: var(--ink-4);
-}
 .acct-card {
-  border-radius: var(--r-lg);
+  border-radius: 16px;
 }
 /* Not `overflow: hidden` — that would clip the card's rim of light — so the end rows carry
    the corners for their own hover. */
 .acct-row:first-child {
-  border-radius: var(--r-lg) var(--r-lg) 0 0;
+  border-radius: 16px 16px 0 0;
 }
 .acct-row:last-child {
-  border-radius: 0 0 var(--r-lg) var(--r-lg);
+  border-radius: 0 0 16px 16px;
 }
 .acct-row:only-child {
-  border-radius: var(--r-lg);
+  border-radius: 16px;
 }
 .acct-row {
   display: flex;
   align-items: center;
   gap: 16px;
   width: 100%;
-  min-height: 56px;
-  padding: 13px 20px;
+  min-height: 0;
+  padding: 15px 20px;
   border-top: 1px solid rgba(255, 255, 255, 0.07);
   text-align: left;
   color: var(--ink);
-  font: 400 14.5px/1.4 var(--ui);
+  font: 420 13px/1.5 var(--ui);
   text-decoration: none;
 }
 .acct-row:first-child {
@@ -438,13 +538,13 @@
 }
 .acct-row-label {
   display: grid;
-  gap: 3px;
+  gap: 2px;
   flex: 1;
   min-width: 0;
 }
 .acct-row-label small {
-  font: 400 12.5px/1.4 var(--ui);
-  color: var(--ink-4);
+  font: 500 12.5px/1.4 var(--ui);
+  color: var(--ink-3);
 }
 .acct-row-end {
   display: flex;
@@ -452,13 +552,10 @@
   gap: 10px;
   flex: none;
   color: var(--ink-3);
-  font: 400 13.5px/1.3 var(--ui);
-}
-.acct-row-end svg {
-  color: var(--ink-4);
+  font: 500 12.5px/1.4 var(--ui);
 }
 .acct-row[data-bad] .acct-row-label > span {
-  color: #ff9c8f;
+  color: var(--bad, #f28b8b);
 }
 /* Not built yet: drawn, so the shape of the page is honest about where it is going, but
    plainly off — and the reason is said in words, not just by a dimmer colour. */
@@ -467,10 +564,12 @@
   color: var(--ink-4);
   white-space: nowrap;
 }
-/* Slim, so a row with a button is the height of one without. */
+/* The board's ghost buttons: no rim, 32 high, so a row with a button is no taller. */
 .acct-row .btn.sm {
-  height: 30px;
-  padding: 0 12px;
+  height: 32px;
+  padding: 0 14px;
+  font-size: 13px;
+  color: var(--ink-2);
 }
 .acct-row .btn.sm:disabled {
   opacity: 0.45;
@@ -478,7 +577,7 @@
   transform: none;
 }
 .acct-row .btn.sm[data-bad] {
-  color: #ff9c8f;
+  color: var(--bad, #f28b8b);
 }
 /* An "off" switch that cannot be turned on yet. */
 .acct-switch {
@@ -502,8 +601,26 @@
   border-radius: 50%;
   background: var(--ink-3);
 }
+.acct-select {
+  width: 160px;
+  height: 36px;
+  padding: 0 38px 0 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.035)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23b0b5c5' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+    no-repeat right 15px center / 10px 6px;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.4);
+  color: var(--ink);
+  font: 420 14px/1 var(--ui);
+  appearance: none;
+}
+.acct-select:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
 .acct-note {
-  margin: 0 4px;
+  margin: -8px 4px 0;
   font: 400 12.5px/1.6 var(--ui);
   color: var(--ink-4);
 }
@@ -517,6 +634,9 @@
 }
 .acct-out {
   justify-self: start;
+  height: 40px;
+  padding: 0 18px;
+  font-size: 14px;
   margin-bottom: 12px;
 }
 
@@ -543,11 +663,12 @@
     font-size: 21px;
   }
   .acct-row {
-    padding: 12px 16px;
+    padding: 13px 16px;
     gap: 12px;
   }
   /* The plain words of a disabled row take the room its button would. */
-  .acct-row .btn.sm:disabled {
+  .acct-row .btn.sm:disabled,
+  .acct-row .acct-select {
     display: none;
   }
 }
