@@ -1930,3 +1930,166 @@
 .ed2-voice-links .linky:first-child {
   color: var(--accent);
 }
+
+/* ------------------------------------------------------------------ the shapes, by where they go
+   The platform over each ratio, small: "TikTok / 9:16". */
+.ed2-shape .ed2-seg button:has(small) {
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  height: 38px;
+  padding: 0 14px;
+  border-radius: 14px;
+}
+.ed2-shape .ed2-seg {
+  border-radius: 17px;
+}
+.ed2-shape .ed2-seg button small {
+  font: 500 9.5px/1 var(--ui);
+  letter-spacing: 0.01em;
+  color: var(--ink-3);
+}
+.ed2-shape .ed2-seg button[aria-checked='true'] small {
+  color: var(--ink-2);
+}
+
+/* ------------------------------------------------------------------ caption look, in place
+   In the inspector the look opens inside its card at the card's width — presets, then the
+   basics — and the cards below move down, instead of a floating menu running past the edge. */
+.ed2-style-row {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 10px 12px;
+}
+.ed2-size-label {
+  font: 500 12px/1 var(--ui);
+  color: var(--ink-3);
+}
+.ed2-style-row .ed-size {
+  justify-self: start;
+}
+.ed2-style-row .look.fmt-inline,
+.ed-layer-tools .look.fmt-inline {
+  grid-column: 1 / -1;
+  order: -1;
+}
+.ed-layer-tools:has(.fmt-inline) {
+  flex-wrap: wrap;
+}
+.ed-layer-tools .look.fmt-inline {
+  flex: 1 1 100%;
+}
+.look.fmt-inline {
+  width: 100%;
+  min-width: 0;
+}
+.look.fmt-inline .look-now {
+  width: 100%;
+  height: 46px;
+  padding: 0 14px 0 8px;
+  gap: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.035);
+}
+.look.fmt-inline .look-now:hover {
+  border-color: rgba(255, 255, 255, 0.18);
+}
+.look.fmt-inline .look-now[aria-expanded='true'] {
+  border-color: rgba(242, 182, 90, 0.45);
+}
+.look.fmt-inline .look-now em {
+  min-width: 40px;
+  height: 28px;
+}
+.look.fmt-inline .look-now span {
+  flex: 1;
+  text-align: left;
+  font: 520 13.5px/1 var(--ui);
+  color: var(--ink);
+}
+.look.fmt-inline .look-now small {
+  font: 500 12px/1 var(--ui);
+  color: var(--ink-3);
+}
+.look.fmt-inline .look-now[aria-expanded='true']::after {
+  transform: translateY(1px) rotate(-135deg);
+}
+.look.fmt-inline .fmt-dot {
+  top: 8px;
+  right: 8px;
+}
+.look.fmt-inline .fmt-menu {
+  position: static;
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  box-sizing: border-box;
+  margin-top: 10px;
+  padding: 14px;
+  gap: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.025);
+  box-shadow: none;
+}
+/* As many preset tiles across as fit, none narrower than its name. */
+.look.fmt-inline .fmt-presets {
+  grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
+}
+.look.fmt-inline .fmt-menu .fmt-presets button {
+  padding: 10px 4px 8px;
+}
+.look.fmt-inline .fmt-effects {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.look.fmt-inline .fmt-row {
+  flex-wrap: wrap;
+  min-height: 34px;
+}
+.look.fmt-inline .fmt-row > span {
+  width: 80px;
+}
+.look.fmt-inline .fmt-row .ed-layer-font {
+  min-width: 0;
+  height: 34px;
+}
+.look.fmt-inline .fmt-menu .fmt-bold {
+  width: 34px;
+  height: 34px;
+}
+.look.fmt-inline .fmt-row input[type='range'] {
+  flex: 1 1 90px;
+}
+
+/* Narrow-panel fit: three preset tiles across, and each basic row on one line — label, then
+   its controls, the slider taking what is left — at the inspector's ~300px. */
+.look.fmt-inline .fmt-presets {
+  grid-template-columns: repeat(auto-fill, minmax(68px, 1fr));
+  gap: 6px;
+}
+.look.fmt-inline .fmt-menu .fmt-presets button {
+  padding: 8px 2px 6px;
+}
+.look.fmt-inline .fmt-row {
+  flex-wrap: nowrap;
+  gap: 6px;
+}
+.look.fmt-inline .fmt-row > span {
+  width: 62px;
+}
+.look.fmt-inline .fmt-row .fmt-size {
+  min-width: 54px;
+}
+.look.fmt-inline .fmt-menu .fmt-bold {
+  width: 32px;
+  flex: none;
+}
+.look.fmt-inline .fmt-row input[type='range'] {
+  flex: 1 1 40px;
+  min-width: 40px;
+}
+.look.fmt-inline .fmt-row small {
+  min-width: 34px;
+}

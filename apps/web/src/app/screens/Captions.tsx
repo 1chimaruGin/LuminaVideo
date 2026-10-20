@@ -2628,6 +2628,7 @@ export function Captions({ s }: { s: Studio }) {
                         </div>
                         <div className="ed2-style-row ed-layer-tools">
                           {/* Size as a text layer's is set: smaller and bigger, a tenth at a time. */}
+                          <span className="ed2-size-label">Size</span>
                           <span className="ed-size" role="group" aria-label="Caption size">
                             <button
                               type="button"
@@ -2649,6 +2650,7 @@ export function Captions({ s }: { s: Studio }) {
                           </span>
                           {/* Preset, font, fill, outline, plate and shadow — behind one button. */}
                           <FormatPicker
+                            inline
                             label="Caption format"
                             typefaces={fontData.data?.typefaces ?? []}
                             //: The renderer's own list and CSS — the one text layers use — so every
@@ -5053,6 +5055,7 @@ function FormatPicker({
   effect,
   sizes,
   onChange,
+  inline = false,
 }: {
   label: string
   value: Format
@@ -5064,6 +5067,12 @@ function FormatPicker({
   /** The smallest and largest multiplier this kind of text allows. */
   sizes: [number, number]
   onChange: (patch: Partial<Format>) => void
+  /**
+   * Open in place, at the card's full width, pushing what is below down — for the narrow
+   * inspector, where a floating menu sized for a wide row ran past its edge and over the next
+   * card.
+   */
+  inline?: boolean
 }) {
   const { open, setOpen, root } = usePopover()
   const fit = useFit(open)
@@ -5105,7 +5114,7 @@ function FormatPicker({
   }
 
   return (
-    <div className="look fmt" ref={root}>
+    <div className={inline ? 'look fmt fmt-inline' : 'look fmt'} ref={root}>
       <button
         type="button"
         className="look-now"
@@ -5120,11 +5129,12 @@ function FormatPicker({
           Aa
         </em>
         <span>{preset?.name ?? 'Format'}</span>
+        {inline ? <small>{open ? 'Done' : 'Change'}</small> : null}
         {own || value.bold || value.italic ? <i className="fmt-dot" aria-hidden /> : null}
       </button>
       {open ? (
         <div
-          ref={fit.menu}
+          ref={inline ? undefined : fit.menu}
           data-side={fit.side}
           className="look-menu fmt-menu"
           role="dialog"
@@ -5534,6 +5544,12 @@ function SubtitlesPicker({
 
 /** The three shapes people post in, one press away above the picture. */
 const QUICK_SHAPES = ['9:16', '1:1', '16:9'] as const
+/** Where each is posted, said over its ratio: a ratio alone asks people to know it by heart. */
+const QUICK_WHERE: Record<(typeof QUICK_SHAPES)[number], string> = {
+  '9:16': 'TikTok',
+  '1:1': 'Instagram',
+  '16:9': 'YouTube',
+}
 
 type FramingControls = {
   /** Cover the frame, or the whole picture over blurred footage or a colour. */
@@ -5575,6 +5591,7 @@ function ShapePicker({
             title={`${shapeOf(id).name} — ${shapeOf(id).where}`}
             onClick={() => onChange(id)}
           >
+            <small>{QUICK_WHERE[id]}</small>
             {id}
           </button>
         ))}
@@ -6189,6 +6206,7 @@ function TextLayers({
               <small className="ed-layer-size">{(l.size ?? 1).toFixed(1)}×</small>
             </span>
             <FormatPicker
+              inline
               label="Text format"
               typefaces={typefaces}
               looks={styles.map((x) => ({
