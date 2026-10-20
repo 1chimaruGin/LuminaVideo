@@ -482,6 +482,9 @@ async def captions(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
     # Where the creator dragged the caption to, as a share of the frame from the bottom.
     bottom = float(payload.get("caption_bottom", 0.16))
     scale = float(payload.get("caption_scale", 1.0))
+    #: The caption box's width and where its middle sits, as shares of the frame's width.
+    box = float(payload.get("caption_width", captions_mod.CAPTION_WIDTH))
+    box_x = float(payload.get("caption_x", captions_mod.CAPTION_X))
     #: Word-by-word highlighting, or the whole line held still. The first is the short-form
     #: convention; the second is what a documentary or anything read rather than skimmed
     #: wants — and it is the cheaper of the two by a factor of the words in a line.
@@ -573,6 +576,8 @@ async def captions(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
             language=primary,
             bottom=bottom,
             scale=scale,
+            box=box,
+            x=box_x,
             karaoke=karaoke,
             typeface=typeface,
             color=color,

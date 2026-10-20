@@ -426,6 +426,8 @@ export function Captions({ s }: { s: Studio }) {
       style: s.captionStyle,
       bottom: s.captionBottom,
       scale: s.captionScale,
+      width: s.captionWidth,
+      x: s.captionX,
       typeface: s.captionTypeface,
       ...(s.captionColor ? { color: s.captionColor } : {}),
       bold: s.captionBold,
@@ -2332,6 +2334,10 @@ export function Captions({ s }: { s: Studio }) {
                             karaoke={s.captionKaraoke}
                             bottom={s.captionBottom}
                             onMove={s.setCaptionBottom}
+                            box={{ width: s.captionWidth, x: s.captionX }}
+                            onBox={s.setCaptionBox}
+                            scale={s.captionScale}
+                            onScale={s.setCaptionScale}
                             hint={cues.length > 0}
                           />
                         ) : null}
@@ -5769,6 +5775,22 @@ function ExportFrame({
  * renderer's way, lighting the unit the caption stage lights at this moment. Dragged up and
  * down to move it, as before.
  */
+/** The narrowest and widest a caption box may be, as shares of the frame's width. */
+const BOX_MIN = 0.3
+const BOX_MAX = 0.96
+
+/**
+ * A caption box's left and right padding on a page `width` wide — `captions._sides` on the
+ * server, so the preview's box is the export's: moved back inside the frame where it would
+ * cross an edge.
+ */
+function boxSides(width: number, box: number, x: number): [number, number] {
+  const w = Math.min(BOX_MAX, Math.max(BOX_MIN, box))
+  const cx = Math.min(1, Math.max(0, x))
+  const left = Math.min(1 - w, Math.max(0, cx - w / 2))
+  return [Math.round(width * left), Math.round(width * (1 - w - left))]
+}
+
 function CaptionPage({
   layout,
   cue,
@@ -5776,6 +5798,10 @@ function CaptionPage({
   karaoke,
   bottom,
   onMove,
+  box,
+  onBox,
+  scale,
+  onScale,
   hint,
 }: {
   layout: CaptionLayoutOut
@@ -5784,71 +5810,174 @@ function CaptionPage({
   karaoke: boolean
   bottom: number
   onMove: (v: number) => void
+  /** How wide the caption runs before it wraps, and where its middle sits: frame shares. */
+  box: { width: number; x: number }
+  onBox: (box: { width?: number; x?: number }) => void
+  scale: number
+  onScale: (v: number) => void
   hint: boolean
 }) {
   const [dragging, setDragging] = useState(false)
   //: Where it was dropped, shown until the saved value arrives — otherwise it jumps back to
-  //: the old height for the length of the save.
+  //: the old place for the length of the save.
   const [held, setHeld] = useState<number | null>(null)
+  const [heldBox, setHeldBox] = useState<{ width: number; x: number } | null>(null)
+  //: A size set by a corner, drawn as a stretch until the layout at that size arrives.
+  const [stretch, setStretch] = useState<number | null>(null)
   useEffect(() => setHeld(null), [bottom])
+  useEffect(() => setHeldBox(null), [box.width, box.x])
+  useEffect(() => setStretch(null), [layout.css])
   const shown = held ?? bottom
+  const shownBox = heldBox ?? box
+  const [padLeft, padRight] = boxSides(layout.width, shownBox.width, shownBox.x)
   const grab = useRef<HTMLDivElement>(null)
-  //: The drag's offset is a transform until release; once the padding has the new height,
+  const pageRef = useRef<HTMLDivElement>(null)
+  //: The drag's offset is a transform until release; once the padding has the new place,
   //: drop it in the same frame so the caption does not move twice.
   useLayoutEffect(() => {
     if (!dragging && grab.current) grab.current.style.transform = ''
-  }, [shown, dragging])
+  }, [shown, shownBox.x, dragging])
   const line = cue ? layout.lines[cue.sceneId] : undefined
   const units = line && line.units.length ? line.units : cue ? [cue.text] : []
   //: The unit lit now: the last one whose start has passed, as a share of the line.
   const share = cue ? (at - cue.startMs) / Math.max(1, cue.endMs - cue.startMs) : 0
   const lit = karaoke && line?.at.length ? line.at.filter((a) => a <= share + 1e-6).length - 1 : -1
 
-  const start = (e: React.PointerEvent<HTMLDivElement>) => {
+  /** Follow the pointer until it lets go, a frame at a time; `done` gets the last position. */
+  const follow = (
+    e: React.PointerEvent<HTMLElement>,
+    step: (dx: number, dy: number) => void,
+    done: () => void,
+  ) => {
     const page = e.currentTarget.closest('.ed-export')
-    if (!page || e.button !== 0) return
+    if (!page || e.button !== 0) return null
     e.stopPropagation()
-    e.currentTarget.setPointerCapture(e.pointerId)
-    const rect = page.getBoundingClientRect()
-    const from = { y: e.clientY, b: shown }
-    let last = shown
-    let frame = 0
+    e.preventDefault()
     const el = e.currentTarget
+    el.setPointerCapture(e.pointerId)
+    const rect = page.getBoundingClientRect()
+    const from = { x: e.clientX, y: e.clientY }
+    let frame = 0
+    let last = { dx: 0, dy: 0 }
     setDragging(true)
-    //: Moved with a transform, written once a frame: changing the padding re-lays out the
-    //: whole export-size page and its text on every pointer event, which is what stuttered.
     el.onpointermove = (m) => {
-      last = clamp(from.b + (from.y - m.clientY) / rect.height, 0.02, 0.85)
+      //: As shares of the frame: the page is drawn at export size and shown scaled down.
+      last = { dx: (m.clientX - from.x) / rect.width, dy: (m.clientY - from.y) / rect.height }
       if (frame) return
       frame = requestAnimationFrame(() => {
         frame = 0
-        el.style.transform = `translateY(${(from.b - last) * layout.height}px)`
+        step(last.dx, last.dy)
       })
     }
     el.onpointerup = el.onpointercancel = () => {
       el.onpointermove = null
       el.onpointerup = el.onpointercancel = null
       cancelAnimationFrame(frame)
-      if (Math.abs(last - from.b) > 0.001) {
-        setHeld(last)
-        onMove(last)
-      }
+      step(last.dx, last.dy)
+      done()
       setDragging(false)
     }
+    return rect
+  }
+
+  //: The box itself: up and down sets the height, sideways where its middle sits — snapping
+  //: to the centre, where most captions belong.
+  const move = (e: React.PointerEvent<HTMLDivElement>) => {
+    const w = shownBox.width
+    const from = { b: shown, x: Math.min(1 - w / 2, Math.max(w / 2, shownBox.x)) }
+    let next = { b: from.b, x: from.x }
+    follow(
+      e,
+      (dx, dy) => {
+        let x = Math.min(1 - w / 2, Math.max(w / 2, from.x + dx))
+        if (Math.abs(x - 0.5) < 0.02) x = 0.5
+        next = { b: clamp(from.b - dy, 0.02, 0.85), x }
+        if (grab.current) {
+          grab.current.style.transform = `translate(${(x - from.x) * layout.width}px, ${(from.b - next.b) * layout.height}px)`
+        }
+      },
+      () => {
+        if (Math.abs(next.b - from.b) > 0.001) {
+          setHeld(next.b)
+          onMove(next.b)
+        }
+        if (Math.abs(next.x - from.x) > 0.001) {
+          setHeldBox({ width: w, x: next.x })
+          onBox({ x: next.x })
+        }
+      },
+    )
+  }
+
+  //: A side: that edge follows the pointer and the other stays put, so the lines rewrap as
+  //: it moves — the box is the width the words may run.
+  const resize = (side: 'l' | 'r') => (e: React.PointerEvent<HTMLSpanElement>) => {
+    const [l0, r0] = boxSides(1, shownBox.width, shownBox.x)
+    const edges = { l: l0, r: 1 - r0 }
+    let next = { ...edges }
+    follow(
+      e,
+      (dx) => {
+        next =
+          side === 'r'
+            ? { l: edges.l, r: Math.min(1, edges.l + BOX_MAX, Math.max(edges.l + BOX_MIN, edges.r + dx)) }
+            : { l: Math.max(0, edges.r - BOX_MAX, Math.min(edges.r - BOX_MIN, edges.l + dx)), r: edges.r }
+        if (pageRef.current) {
+          pageRef.current.style.paddingLeft = `${Math.round(next.l * layout.width)}px`
+          pageRef.current.style.paddingRight = `${Math.round((1 - next.r) * layout.width)}px`
+        }
+      },
+      () => {
+        const changed = { width: next.r - next.l, x: (next.l + next.r) / 2 }
+        if (Math.abs(changed.width - shownBox.width) > 0.002 || Math.abs(changed.x - shownBox.x) > 0.002) {
+          setHeldBox(changed)
+          onBox(changed)
+        }
+      },
+    )
+  }
+
+  //: A corner: the words grow or shrink with the box, as a picture's corner does.
+  const grow = (outward: 1 | -1) => (e: React.PointerEvent<HTMLSpanElement>) => {
+    const from = scale
+    let next = from
+    follow(
+      e,
+      (dx) => {
+        const f = (shownBox.width + 2 * outward * dx) / shownBox.width
+        next = Math.round(clamp(from * f, SIZE_MIN, SIZE_MAX) * 20) / 20
+        setStretch(next / from)
+      },
+      () => {
+        if (Math.abs(next - from) > 0.01) onScale(next)
+        else setStretch(null)
+      },
+    )
   }
 
   return (
     <>
       <style>{layout.css}</style>
       <div
+        ref={pageRef}
         className="cappage"
-        style={{ paddingBottom: `${Math.round(layout.height * shown)}px` }}
+        style={{
+          paddingBottom: `${Math.round(layout.height * shown)}px`,
+          paddingLeft: `${padLeft}px`,
+          paddingRight: `${padRight}px`,
+        }}
       >
         <div
           ref={grab}
           className={`stack ed-cap-grab${lit < 0 ? ' still' : ''}`}
           data-dragging={dragging || undefined}
-          onPointerDown={start}
+          style={
+            {
+              '--cap-h': `${Math.round(layout.width * 0.045)}px`,
+              ...(stretch ? { '--cap-stretch': stretch } : {}),
+            } as React.CSSProperties
+          }
+          onPointerDown={move}
           role="slider"
           aria-label="Caption position"
           aria-valuemin={2}
@@ -5858,6 +5987,8 @@ function CaptionPage({
           onKeyDown={(e) => {
             if (e.key === 'ArrowUp') onMove(Math.min(0.85, bottom + 0.01))
             else if (e.key === 'ArrowDown') onMove(Math.max(0.02, bottom - 0.01))
+            else if (e.key === 'ArrowLeft') onBox({ x: Math.max(0, box.x - 0.01) })
+            else if (e.key === 'ArrowRight') onBox({ x: Math.min(1, box.x + 0.01) })
             else return
             e.preventDefault()
           }}
@@ -5912,6 +6043,21 @@ function CaptionPage({
           ) : hint ? (
             <div className="ed-cap-ghost">Drag to move the captions</div>
           ) : null}
+          {/*
+           * The box's handles: a side sets how wide the lines may run, a corner how big the
+           * words are. Drawn at export size, so sized from the frame to stay grabbable.
+           */}
+          <span className="ed-cap-h" data-h="l" aria-hidden="true" onPointerDown={resize('l')} />
+          <span className="ed-cap-h" data-h="r" aria-hidden="true" onPointerDown={resize('r')} />
+          {(['tl', 'tr', 'bl', 'br'] as const).map((h) => (
+            <span
+              key={h}
+              className="ed-cap-h"
+              data-h={h}
+              aria-hidden="true"
+              onPointerDown={grow(h.endsWith('r') ? 1 : -1)}
+            />
+          ))}
         </div>
       </div>
     </>

@@ -834,6 +834,9 @@ export function useCaptionLayout(
     style: string
     bottom: number
     scale: number
+    /** The caption box: how wide its lines run, and where its middle sits — frame shares. */
+    width?: number
+    x?: number
     typeface: string
     color?: string
     bold: boolean

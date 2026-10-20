@@ -29,6 +29,7 @@ from lumina.domain.money import Cents
 from lumina.domain.plan import VOICE_EDITABLE, Recipe
 from lumina.execution import dubtrack
 from lumina.execution.compose import ffmpeg
+from lumina.execution.compose.captions import CAPTION_WIDTH, CAPTION_X
 from lumina.intelligence.pricing import export_price, finished_ms
 from lumina.queue import Queue
 from lumina.state import retention
@@ -68,7 +69,23 @@ def _look_of(channel: Channel | None) -> dict[str, Any]:
         "ring": identity.get("caption_ring") or None,
         "ring_width": identity.get("caption_ring_width") or None,
         "highlight": identity.get("caption_highlight") or None,
+        **_box(
+            _number(identity.get("caption_width"), CAPTION_WIDTH),
+            _number(identity.get("caption_x"), CAPTION_X),
+        ),
     }
+
+
+def _box(width: float, x: float) -> dict[str, float]:
+    """The caption box, for the look — only when it is not the one captions always had.
+
+    Left out at the default so every export made before the box could be resized keeps the
+    fingerprint it was made with, rather than all reading as out of date at once.
+    """
+    width, x = round(width, 3), round(x, 3)
+    if width == CAPTION_WIDTH and x == CAPTION_X:
+        return {}
+    return {"width": width, "x": x}
 
 
 async def fingerprint(session: Any, project: Project, aspect: str, look: dict[str, Any]) -> str:
@@ -307,6 +324,7 @@ async def start_render(
         "ring": body.caption_ring,
         "ring_width": body.caption_ring_width,
         "highlight": body.caption_highlight,
+        **_box(body.caption_width, body.caption_x),
     }
     for aspect in body.aspects:
         render = Render(
@@ -330,6 +348,8 @@ async def start_render(
                 "style": body.caption_style,
                 "caption_bottom": body.caption_bottom,
                 "caption_scale": body.caption_scale,
+                "caption_width": body.caption_width,
+                "caption_x": body.caption_x,
                 "caption_karaoke": body.caption_karaoke,
                 "caption_typeface": body.caption_typeface,
                 "caption_color": body.caption_color,

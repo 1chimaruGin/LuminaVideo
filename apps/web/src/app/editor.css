@@ -2093,3 +2093,79 @@
 .look.fmt-inline .fmt-row small {
   min-width: 34px;
 }
+
+/* ------------------------------------------------------------------ the caption box
+   The caption is a box as wide as its lines may run: drag it anywhere, pull a side to rewrap,
+   a corner to resize the words. Drawn at export size and shown scaled down, so every size
+   here comes from `--cap-h` — a share of the frame — and stays grabbable at any preview size. */
+.ed-cap-grab {
+  position: relative;
+  width: 100%;
+  box-sizing: border-box;
+  outline-width: calc(var(--cap-h, 48px) * 0.09);
+  outline-offset: calc(var(--cap-h, 48px) * 0.3);
+}
+.ed-cap-grab > .cap {
+  transform: scale(var(--cap-stretch, 1));
+  transform-origin: center bottom;
+}
+.ed-cap-grab[data-dragging] {
+  outline-color: rgba(255, 195, 107, 0.75);
+}
+.ed-cap-h {
+  --o: calc(var(--cap-h, 48px) * -0.5 - var(--cap-h, 48px) * 0.3);
+  position: absolute;
+  z-index: 2;
+  width: var(--cap-h, 48px);
+  height: var(--cap-h, 48px);
+  box-sizing: border-box;
+  border: calc(var(--cap-h, 48px) * 0.14) solid #f2b65a;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 calc(var(--cap-h, 48px) * 0.3) rgba(0, 0, 0, 0.5);
+  opacity: 0;
+  pointer-events: auto;
+  touch-action: none;
+  transition: opacity 0.15s ease;
+}
+.ed-cap-grab:hover .ed-cap-h,
+.ed-cap-grab:focus-within .ed-cap-h,
+.ed-cap-grab[data-dragging] .ed-cap-h {
+  opacity: 1;
+}
+/* Sides: tall pills, pulled sideways. */
+.ed-cap-h[data-h='l'],
+.ed-cap-h[data-h='r'] {
+  top: 50%;
+  width: calc(var(--cap-h, 48px) * 0.62);
+  height: calc(var(--cap-h, 48px) * 1.7);
+  border-radius: 999px;
+  transform: translateY(-50%);
+  cursor: ew-resize;
+}
+.ed-cap-h[data-h='l'] {
+  left: calc(var(--cap-h, 48px) * -0.31 - var(--cap-h, 48px) * 0.3);
+}
+.ed-cap-h[data-h='r'] {
+  right: calc(var(--cap-h, 48px) * -0.31 - var(--cap-h, 48px) * 0.3);
+}
+.ed-cap-h[data-h='tl'] {
+  top: var(--o);
+  left: var(--o);
+  cursor: nwse-resize;
+}
+.ed-cap-h[data-h='tr'] {
+  top: var(--o);
+  right: var(--o);
+  cursor: nesw-resize;
+}
+.ed-cap-h[data-h='bl'] {
+  bottom: var(--o);
+  left: var(--o);
+  cursor: nesw-resize;
+}
+.ed-cap-h[data-h='br'] {
+  bottom: var(--o);
+  right: var(--o);
+  cursor: nwse-resize;
+}

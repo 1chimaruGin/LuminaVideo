@@ -435,6 +435,8 @@ export type NewRender = {
     caption_style?: string;
     caption_bottom?: number;
     caption_scale?: number;
+    caption_width?: number;
+    caption_x?: number;
     caption_karaoke?: boolean;
     caption_typeface?: string;
     caption_color?: string | null;
@@ -1974,6 +1976,8 @@ export type ProjectsCaptionLayoutData = {
         style?: string;
         bottom?: number;
         scale?: number;
+        width?: number;
+        x?: number;
         typeface?: string;
         color?: string | null;
         bold?: boolean;

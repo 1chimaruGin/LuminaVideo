@@ -444,6 +444,14 @@ _RING_RULE = (
 )
 
 
+#: How wide a caption may run before it wraps, as a share of the frame's width, and where its
+#: middle sits. 0.84 centred is the 8% margin each side captions always had; the creator
+#: changes both by resizing and dragging the caption's box on the preview.
+CAPTION_WIDTH = 0.84
+CAPTION_WIDTH_MIN = 0.3
+CAPTION_WIDTH_MAX = 0.96
+CAPTION_X = 0.5
+
 #: How present the mark is. Legible on any footage, and not competing with the video: this is
 #: a signature, not a badge.
 MARK_OPACITY = 0.72
@@ -452,7 +460,7 @@ MARK_OPACITY = 0.72
 #: editor — which draws its preview from exactly these rules (`GET /caption-layout`), at
 #: export size, so the preview breaks lines where the render does.
 _PAGE_CSS = """.cappage{{width:{w}px;height:{h}px;display:flex;align-items:flex-end;
-justify-content:center;padding:0 {pad}px {bottom}px;box-sizing:border-box;
+justify-content:center;padding:0 {right}px {bottom}px {left}px;box-sizing:border-box;
 font-family:{family};-webkit-font-smoothing:antialiased}}
 .cappage .stack{{display:flex;flex-direction:column;align-items:center;gap:{stack_gap}px;
 max-width:100%}}
@@ -503,6 +511,8 @@ def caption_page(
     ring: str | None = None,
     ring_width: float | None = None,
     highlight: str | None = None,
+    box: float = CAPTION_WIDTH,
+    x: float = CAPTION_X,
 ) -> CaptionPage:
     """The rules a caption is drawn with — by the renderer, and by the editor's preview.
 
@@ -518,6 +528,11 @@ def caption_page(
     highlight, which is how it is still found in a line drawn in the creator's colour.
     `shadow` replaces the style's own shadow or glow. `ring` adds a second outline outside the
     first (`_ring_css`), and `highlight` colours the spoken word over the style's own.
+
+    `box` is how wide the caption may run before it wraps, as a share of the frame's width,
+    and `x` where its middle sits, as a share from the left — the box the creator drags and
+    resizes on the preview. A box that would run off an edge is moved back inside the frame,
+    so a caption can never be cut by it.
     """
     chosen = STYLES.get(style, STYLES["pop"])
     #: After the style's rules in the same block, so they win. A colour is checked here as
@@ -533,10 +548,12 @@ def caption_page(
     )
     type_ = get_pack(language).typography
     size = max(12, round(min(width, height) * 0.05 * scale))
+    left, right = _sides(width, box, x)
     css = _PAGE_CSS.format(
         w=width,
         h=height,
-        pad=round(width * 0.08),
+        left=left,
+        right=right,
         bottom=round(height * bottom),
         family=_family(language, typeface),
         size=size,
@@ -555,6 +572,15 @@ def caption_page(
         + (f";color:{highlight}" if highlight and _HEX.fullmatch(highlight) else ""),
     )
     return CaptionPage(css=css, joiner=" " if type_.space_between_units else "")
+
+
+def _sides(width: int, box: float, x: float) -> tuple[int, int]:
+    """The page's left and right padding for a caption box `box` wide centred at `x`, both
+    shares of `width` — moved back inside the frame where it would cross an edge."""
+    box = min(CAPTION_WIDTH_MAX, max(CAPTION_WIDTH_MIN, float(box)))
+    x = min(1.0, max(0.0, float(x)))
+    left = min(1.0 - box, max(0.0, x - box / 2))
+    return round(width * left), round(width * (1.0 - box - left))
 
 
 def caption_html(line: Line, lit: int, joiner: str, typeface: str = "sans") -> str:
@@ -671,6 +697,8 @@ async def rasterize(
     ring: str | None = None,
     ring_width: float | None = None,
     highlight: str | None = None,
+    box: float = CAPTION_WIDTH,
+    x: float = CAPTION_X,
     on_progress: Callable[[float], Awaitable[None]] | None = None,
 ) -> list[CaptionState]:
     """Render every caption state to a transparent PNG.
@@ -719,6 +747,8 @@ async def rasterize(
         ring=ring,
         ring_width=ring_width,
         highlight=highlight,
+        box=box,
+        x=x,
     )
     states: list[CaptionState] = []
 

@@ -813,6 +813,11 @@ class NewRender(BaseModel):
     #: edge, which holds the same physical size across every export; this is taste on top.
     #: The same range a text layer has; the editor offers 5 to 32, with 12 as the default.
     caption_scale: float = Field(default=1.0, ge=0.4, le=3.0)
+    #: How wide the caption may run before it wraps, and where its middle sits — both shares
+    #: of the frame's width, set by resizing and dragging the caption's box on the preview.
+    #: 0.84 centred is the margin captions always had.
+    caption_width: float = Field(default=0.84, ge=0.3, le=0.96)
+    caption_x: float = Field(default=0.5, ge=0.0, le=1.0)
     #: Whether the caption highlights word by word as it is spoken.
     #:
     #: True is the short-form convention and what this shipped with. False holds each line
