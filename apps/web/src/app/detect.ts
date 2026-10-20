@@ -54,9 +54,9 @@ export function detect(text: string, file: File | null): Detected {
     if (VIDEO.test(file.name)) {
       return {
         kind: 'video',
-        // A finished video can be captioned, dubbed or cut. It cannot be "planned" — the
-        // plan already exists, it is the video.
-        recipes: ['subtitle_only', 'dub', 'clip_long_video'],
+        // A finished video can be captioned, dubbed, recapped or cut. It cannot be "planned"
+        // — the plan already exists, it is the video.
+        recipes: ['subtitle_only', 'dub', 'recap', 'clip_long_video'],
       }
     }
     if (AUDIO.test(file.name)) {

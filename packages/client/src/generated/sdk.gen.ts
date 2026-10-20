@@ -734,8 +734,9 @@ export const projectsGenerateVoice = <ThrowOnError extends boolean = false>(opti
  * Voice Price Of
  * What generating this video's voice costs at each quality, before anything is spoken.
  *
- * From the same lengths the charge is taken on, so the price beside the button is the price
- * paid — a creator choosing between Basic and Premium is choosing between two numbers.
+ * Worked out the way the charge is taken — on the speech still to be made — so the price
+ * beside the button is the price paid, and "Generate again" after one reworded line quotes
+ * one line.
  */
 export const projectsVoicePriceOf = <ThrowOnError extends boolean = false>(options: Options<ProjectsVoicePriceOfData, ThrowOnError>) => {
     return (options.client ?? _heyApiClient).get<ProjectsVoicePriceOfResponse, ProjectsVoicePriceOfError, ThrowOnError>({

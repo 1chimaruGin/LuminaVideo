@@ -517,6 +517,30 @@ async def thumbnail(source: Path, out: Path, *, at_ms: int = 0, longest: int = 3
     return out
 
 
+async def frames(
+    source: Path, out_dir: Path, at_ms: list[int], *, longest: int = 384, parallel: int = 4
+) -> list[Path | None]:
+    """One `thumbnail` at each of `at_ms`, in order; None where a frame could not be taken.
+
+    A seek per frame rather than one pass with a `select` filter: a single pass decodes the
+    whole video to reach its last frame, which on a two-hour film is minutes of work for a
+    few hundred stills, while a seek lands on the nearest keyframe and decodes a moment.
+    """
+    gate = asyncio.Semaphore(parallel)
+
+    async def one(i: int, at: int) -> Path | None:
+        async with gate:
+            try:
+                return await thumbnail(
+                    source, out_dir / f"frame-{i:05d}.jpg", at_ms=at, longest=longest
+                )
+            except FfmpegError as exc:
+                log.warning("ffmpeg.frame_skipped", at_ms=at, error=str(exc)[:200])
+                return None
+
+    return list(await asyncio.gather(*(one(i, at) for i, at in enumerate(at_ms))))
+
+
 async def silence(path: Path, ms: int) -> Path:
     """A silent track of a known length. Real narration replaces this at the voice stage."""
     await run(

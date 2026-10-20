@@ -39,7 +39,9 @@ from lumina.state.ledger import Ledger
 SEED: list[tuple[str, Recipe]] = [
     ("Why the sky is blue, in ninety seconds", Recipe.EXPLAINER),
     ("How rainbows actually form", Recipe.EXPLAINER),
-    ("The Matrix, and why the first one still holds up", Recipe.RECAP),
+    #: An explainer, not a recap: a recap is written over an uploaded video, and a seed has
+    #: no upload to write over.
+    ("The Matrix, and why the first one still holds up", Recipe.EXPLAINER),
 ]
 
 #: The starting balance a demo account gets, in credits.

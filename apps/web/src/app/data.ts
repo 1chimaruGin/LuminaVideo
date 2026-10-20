@@ -160,6 +160,14 @@ export const RECIPES: Recipe[] = [
     competes: 'Pictory',
   },
   {
+    id: 'recap',
+    name: 'Recap',
+    blurb: 'A recap spoken over your whole video, in any language.',
+    needs: 'A finished video',
+    credits: 3,
+    competes: 'the faceless-channel stack',
+  },
+  {
     id: 'clip_long_video',
     name: 'Clip video',
     blurb: 'Find the moments worth posting in a long video.',
@@ -308,6 +316,9 @@ const FUNNELS: Record<string, readonly Screen[]> = {
   // which is exactly what the caption editor is. Narrate differs only in where those timings
   // came from — the narration made them rather than inheriting them from footage.
   narrate: ['start', 'recipe', 'captions', 'deliver'],
+  // A dub whose words are written rather than heard: the middle screen is where the creator
+  // reads the recap and corrects it before it is spoken.
+  recap: ['start', 'recipe', 'captions', 'deliver'],
   // The moments first — which parts of the long video the clip is made of — then the same
   // editor Subtitle and Dub use, on the edit those moments became. It went to the storyboard,
   // a screen for generated pictures that a clip of the creator's own footage has none of.

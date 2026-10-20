@@ -59,6 +59,12 @@ EXPORT = Cents(2)  #: one finished video, in one shape — the least an export c
 EXPORT_PER_MINUTE = Cents(1)  #: and per minute of it past the included two
 FIND_MOMENTS = Cents(3)  #: Clip: reading a long video for the moments worth posting
 WRITE_SCRIPT = Cents(3)  #: Narrate: splitting, filling out and picturing the script
+#: Recap: a model reading the whole video, frames and all, and writing over every minute of
+#: it. Charged from the first minute — unlike listening, the model's cost is real from the
+#: first frame. Estimated at about $0.026 a minute on Claude Sonnet (twelve small stills,
+#: the dialogue and notes in; notes and the recap out, Burmese being token-heavy), so this
+#: keeps about the margin the other tasks keep. The voice is charged on top, by quality.
+RECAP_PER_MINUTE = Cents(6)
 DRAFT = Cents(5)  #: Generate: the whole storyboard, planned and drafted cheaply, once
 SCENE_FINISH = Cents(15)  #: Generate: one scene finished at a paid tier
 
@@ -81,6 +87,12 @@ def translate_price(ms: int) -> Cents:
 def export_price(ms: int) -> Cents:
     """One shape of a finished video `ms` long: the minimum, plus each minute past two."""
     return Cents(int(EXPORT) + beyond_included(ms) * int(EXPORT_PER_MINUTE))
+
+
+def recap_price(ms: int) -> Cents:
+    """Writing a recap across `ms` of video: per started minute, never zero."""
+    minutes = max(1, -(-max(0, ms) // 60_000))
+    return Cents(minutes * int(RECAP_PER_MINUTE))
 
 
 def voice_price(total_ms: int, voice: str | None = None) -> Cents:

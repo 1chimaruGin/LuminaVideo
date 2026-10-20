@@ -23,6 +23,7 @@ function prices(t: TariffOut): [string, string, boolean][] {
     ['Export, per shape', `${t.export_minimum} + ${t.export_per_minute}/min`, false],
     ['Clip: finding the moments in a long video', `${t.find_moments}`, false],
     ['Narrate: writing and picturing the script', `${t.write_script}`, false],
+    ['Recap: writing it across the video, per minute', `${t.recap_per_minute}`, false],
     ['Generate: a draft of the whole video', `${t.draft}`, false],
     ['Generate: finish one scene properly', `${t.scene_finish}`, false],
     ['Try a scene again', 'Free', true],

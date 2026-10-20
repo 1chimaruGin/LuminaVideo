@@ -72,10 +72,11 @@ from lumina.domain.plan import (
     TIMED_BY_NARRATION,
     VOICE_EDITABLE,
     VOICED_ON_REQUEST,
+    WRITES_OVER_SOURCE,
     Recipe,
     SceneState,
 )
-from lumina.domain.voice import Quality
+from lumina.domain.voice import Quality, quality_of
 from lumina.execution import dubtrack, speak, stages, subtitles, timing
 from lumina.execution import transcribe as transcribe_mod
 from lumina.execution.compose import captions as captions_mod
@@ -84,7 +85,7 @@ from lumina.execution.lines import Segment
 from lumina.execution.providers.fake import FakeProvider
 from lumina.execution.router import Router
 from lumina.execution.transcribe import AUTO
-from lumina.intelligence import footage, pricing, translate
+from lumina.intelligence import footage, pricing, recap, translate
 from lumina.intelligence.languages import (
     COMMON_SOURCES,
     COMMON_TARGETS,
@@ -96,6 +97,7 @@ from lumina.intelligence.languages import (
     split_sentences,
     supported,
 )
+from lumina.intelligence.moments import said
 from lumina.intelligence.pricing import VOICE_PER_MINUTE, price_plan, voice_price
 from lumina.queue import Queue
 from lumina.state import retention
@@ -546,9 +548,16 @@ async def create_project(
                 bill.append((pricing.listen_price(length), "listen"))
             if recipe is Recipe.CLIP_LONG_VIDEO:
                 bill.append((pricing.FIND_MOMENTS, "find moments"))
+            if recipe in WRITES_OVER_SOURCE:
+                bill.append((pricing.recap_price(length), "write recap"))
             #: Translation is charged after, on what was actually translated; the estimate
-            #: here is its most, so the check is never short.
-            translating = bool(body.source_language) and body.source_language != body.language
+            #: here is its most, so the check is never short. A recap is written in its own
+            #: language rather than translated into it.
+            translating = (
+                bool(body.source_language)
+                and body.source_language != body.language
+                and recipe not in WRITES_OVER_SOURCE
+            )
             await _afford(
                 session,
                 user.id,
@@ -558,6 +567,18 @@ async def create_project(
                 ),
             )
             source = await _from_source(ctx, body, project, asset, transcript)
+            if recipe in WRITES_OVER_SOURCE:
+                #: Not a translation, though the video may be in another language: the recap
+                #: is *written* in the project's language, so its `script_line` is what is
+                #: spoken and burnt on, and the editor edits it as it edits an untranslated
+                #: dub. Left set, the lines were translated again from what they already were.
+                project.source_language = None
+                #: Every line is ours, and the editor marks them so.
+                grown = list(range(len(source.lines)))
+                #: The original sound is off until the creator asks for it under the voice:
+                #: a recap talks over nearly all of the video, and dialogue under commentary
+                #: is two people speaking at once.
+                project.dub_audio = {"original": "off"}
         elif asset.kind == AssetKind.IMAGE.value:
             # A picture to build the video out of. The script still comes from what was typed
             # — the image is the *subject*, not the words — and composition already knows how
@@ -929,6 +950,10 @@ async def _from_source(
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
 
     lines = heard["lines"]
+    if Recipe(project.recipe) in WRITES_OVER_SOURCE:
+        #: Before the "no speech" refusal: a recap is about what happens, and a video with no
+        #: one talking in it — a match, a nature film — still has a story to tell.
+        return await _recap_of(ctx, project, asset, lines, duration, spoken, body.narrator)
     if not any(str(line["text"]).strip() for line in lines):
         # Refused, not worked around. Both of these lanes are *about* what was said, so a plan
         # made without it is not a worse plan — it is a different, meaningless one. The three
@@ -1010,6 +1035,48 @@ async def _from_source(
         #: (which end in "။") came back as one scene and the plan failed.
         lines=[str(x["text"]) for x in kept],
         windows=[(int(x["start_ms"]), int(x["duration_ms"])) for x in kept],
+    )
+
+
+async def _recap_of(
+    ctx: stages.Ctx,
+    project: Project,
+    asset: Asset,
+    lines: list[dict[str, Any]],
+    duration: int,
+    heard: str,
+    narrator: recap.Narrator = "third",
+) -> Source:
+    """A recap told across the whole video, planned as a dub's lines are: one per window.
+
+    The scenes tile the video end to end (`intelligence.recap.slots`), so the recap runs
+    from its first second to its last; each sentence is a line with its own window, written in
+    the project's language. The video is fetched only when a model will look at it.
+    """
+    with tempfile.TemporaryDirectory(prefix="lumina-recap-") as tmp:
+        source: Path | None = None
+        if recap.writes():
+            source = Path(tmp) / "source"
+            await ctx.assets.save_to(asset.id, source)
+        written = await recap.write(
+            source,
+            said(lines),
+            duration_ms=duration,
+            language=project.language,
+            heard=heard,
+            narrator=narrator,
+        )
+    if not written:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "I could not find anything to say about that video. Try one that is longer, or "
+            "that has speech in it.",
+        )
+    return Source(
+        brief=" ".join(w.text for w in written),
+        target_ms=duration,
+        lines=[w.text for w in written],
+        windows=[(w.start_ms, w.duration_ms) for w in written],
     )
 
 
@@ -1919,12 +1986,16 @@ async def _spoken[T](call: Awaitable[T], *, lines: int) -> T:
 
 async def _hold_voice(
     session: Session, user_id: uuid.UUID, total_ms: int, voice: str | None
-) -> LedgerEntry:
-    """Hold the price of speaking `total_ms`, or refuse with the shortfall.
+) -> LedgerEntry | None:
+    """Hold the price of speaking `total_ms` in this voice, or refuse with the shortfall;
+    nothing at all when there is nothing to speak.
 
     A voice is spoken in the request that asks for it, so it is charged in that request: held
-    here, booked when the track exists, let go if it does not.
+    here, booked when the track exists, let go if it does not. `total_ms` is the speech that
+    will actually be made (`dubtrack.unspoken_ms`), so placing lines already spoken is free.
     """
+    if total_ms <= 0:
+        return None
     price = voice_price(total_ms, voice)
     ledger = Ledger(session)
     available, _, _ = await ledger.balance(user_id)
@@ -1941,10 +2012,11 @@ async def _hold_voice(
     return await ledger.reserve(user_id, price)
 
 
-async def _voice_failed(session: Session, hold: LedgerEntry, exc: Exception) -> None:
+async def _voice_failed(session: Session, hold: LedgerEntry | None, exc: Exception) -> None:
     """Let the hold go, then say why — as a limit when it was one."""
-    await Ledger(session).refund(hold, "voice_failed")
-    await session.commit()
+    if hold is not None:
+        await Ledger(session).refund(hold, "voice_failed")
+        await session.commit()
     if speak.is_quota(exc):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, stages.VOICE_ALLOWANCE) from exc
     raise exc
@@ -1983,16 +2055,16 @@ async def generate_voice(
     if Recipe(project.recipe) in TIMED_BY_NARRATION:
         #: The voice is the clock: speaking it again re-times every line to how long it now
         #: takes — a faster pace, a reworded line — and the pictures and captions follow.
-        hold = await _hold_voice(
-            session, channel.user_id, sum(s.duration_ms for s in scenes), project.voice_id
-        )
+        owed = await dubtrack.unspoken_ms(session, project, scenes, None)
+        hold = await _hold_voice(session, channel.user_id, owed, project.voice_id)
         try:
             track, spans = await _spoken(
                 dubtrack.narration(session, store, project, scenes), lines=len(scenes)
             )
         except Exception as exc:
             await _voice_failed(session, hold, exc)
-        await Ledger(session).commit(hold, Cents(hold.amount))
+        if hold is not None:
+            await Ledger(session).commit(hold, Cents(hold.amount))
         for scene, span in zip(sorted(scenes, key=lambda s: s.index), spans, strict=True):
             scene.duration_ms = span
             scene.source_start_ms = None
@@ -2003,14 +2075,18 @@ async def generate_voice(
 
     for upload, group in dubtrack.uploads_of(project, scenes).items():
         cues, total = await dubtrack.lines_of(session, project, group, upload)
-        hold = await _hold_voice(session, channel.user_id, total, project.voice_id)
+        #: Charged on the speech made, not the track's length: a re-placing — a subtitle
+        #: dragged, which the editor follows by itself — speaks nothing and costs nothing.
+        owed = await dubtrack.unspoken_ms(session, project, group, upload)
+        hold = await _hold_voice(session, channel.user_id, owed, project.voice_id)
         try:
             track = await _speak_dub(
                 session, store, cues, voice=project.voice_id, project=project, total=total
             )
         except Exception as exc:
             await _voice_failed(session, hold, exc)
-        await Ledger(session).commit(hold, Cents(hold.amount))
+        if hold is not None:
+            await Ledger(session).commit(hold, Cents(hold.amount))
         for scene in group:
             scene.vo_asset_id = track.id
 
@@ -2019,26 +2095,15 @@ async def generate_voice(
     return await _plan(session, project.current_plan_id)
 
 
-async def _voiced_spans(session: Session, project: Project, scenes: list[Scene]) -> list[int]:
-    """The lengths a voice is charged on, as `generate_voice` charges them: the whole script
-    for a narration; each upload's own length for a dub, one price per upload."""
-    if Recipe(project.recipe) in TIMED_BY_NARRATION:
-        return [sum(s.duration_ms for s in scenes)]
-    spans = []
-    for upload, group in dubtrack.uploads_of(project, scenes).items():
-        _cues, total = await dubtrack.lines_of(session, project, group, upload)
-        spans.append(total)
-    return spans
-
-
 @router.get("/{project_id}/voice-price", response_model=VoicePriceOut)
 async def voice_price_of(
     project_id: uuid.UUID, session: Session, channel: CurrentChannel
 ) -> VoicePriceOut:
     """What generating this video's voice costs at each quality, before anything is spoken.
 
-    From the same lengths the charge is taken on, so the price beside the button is the price
-    paid — a creator choosing between Basic and Premium is choosing between two numbers.
+    Worked out the way the charge is taken — on the speech still to be made — so the price
+    beside the button is the price paid, and "Generate again" after one reworded line quotes
+    one line.
     """
     project = await session.get(Project, project_id)
     if project is None or project.channel_id != channel.id:
@@ -2048,14 +2113,32 @@ async def voice_price_of(
     scenes = list(
         await session.scalars(select(Scene).where(Scene.plan_id == project.current_plan_id))
     )
-    spans = await _voiced_spans(session, project, scenes) if scenes else []
+    narrated = Recipe(project.recipe) in TIMED_BY_NARRATION
+    groups = [(None, scenes)] if narrated else list(dubtrack.uploads_of(project, scenes).items())
 
-    def at(quality: Quality) -> int:
-        sample = None if quality is Quality.BASIC else voice_names.named("x", quality)
-        return sum(int(voice_price(ms, sample)) for ms in spans)
+    async def at(quality: Quality) -> int:
+        """The speech this quality would make, charged as `generate_voice` charges it: the
+        project's own voice where it is this quality — lines it already spoke are free — and
+        otherwise all of it, since a voice of another quality has spoken nothing yet."""
+        current = (
+            project.voice_id
+            if project.voice_id and quality_of(project.voice_id) is quality
+            else None
+        )
+        asked = current or (
+            "quote:basic" if quality is Quality.BASIC else voice_names.named("quote", quality)
+        )
+        total = 0
+        for upload, group in groups:
+            owed = await dubtrack.unspoken_ms(session, project, group, upload, voice=asked)
+            if owed > 0:
+                total += int(voice_price(owed, asked))
+        return total
 
     return VoicePriceOut(
-        basic=at(Quality.BASIC), standard=at(Quality.STANDARD), premium=at(Quality.PREMIUM)
+        basic=await at(Quality.BASIC),
+        standard=await at(Quality.STANDARD),
+        premium=await at(Quality.PREMIUM),
     )
 
 

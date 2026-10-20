@@ -108,6 +108,13 @@ const TAKES: Record<string, Takes> = {
     invite: 'Choose your video',
     hint: 'The video you want dubbed.',
   },
+  //: Asked for exactly as a dub is: what changes is that the words are written, not heard.
+  recap: {
+    required: true,
+    accept: 'video/*',
+    invite: 'Choose your video',
+    hint: 'The video you want recapped, start to finish.',
+  },
   narrate: {
     required: true,
     accept: 'image/*,video/*',
@@ -173,6 +180,8 @@ function Ask({ s, spec }: { s: Studio; spec: (typeof RECIPES)[number] }) {
    */
   const [spoken, setSpoken] = useState(AUTO)
   const [into, setInto] = useState(s.language)
+  //: Recap only: whose voice tells it.
+  const [narrator, setNarrator] = useState<'third' | 'first'>('third')
   //: No speech engine on this server, so the words have to come from a file. Known before the
   //: creator uploads anything, which is the whole point of asking — the alternative is
   //: letting them wait through an upload for a 422 the screen could have predicted.
@@ -225,9 +234,14 @@ function Ask({ s, spec }: { s: Studio; spec: (typeof RECIPES)[number] }) {
     if (takes.required && !scripted && file && length !== null) {
       if (!words) sure += over(length) * t.listen_per_minute
       if (spec.id === 'clip_long_video') sure += t.find_moments
-      const translating = over(length) * t.translate_per_minute
-      if (spoken === AUTO) maybe += translating
-      else if (spoken !== into) sure += translating
+      if (spec.id === 'recap') {
+        //: Written in its own language, so never translated; charged from the first minute.
+        sure += Math.max(1, Math.ceil(length / 60_000)) * t.recap_per_minute
+      } else {
+        const translating = over(length) * t.translate_per_minute
+        if (spoken === AUTO) maybe += translating
+        else if (spoken !== into) sure += translating
+      }
     }
     if (!sure && !maybe) return ''
     return maybe ? ` · ${sure}–${sure + maybe} credits` : ` · ${sure} credits`
@@ -304,6 +318,7 @@ function Ask({ s, spec }: { s: Studio; spec: (typeof RECIPES)[number] }) {
         recipe: spec.id,
         language: takes.required ? into : s.language,
         source_language: takes.required && !scripted ? spoken : null,
+        ...(spec.id === 'recap' ? { narrator } : {}),
         source_asset_id: source?.asset_id ?? reused?.assetId ?? null,
         source_asset_ids: pool.length ? pool : reused ? [reused.assetId] : [],
         transcript_asset_id: script?.asset_id ?? null,
@@ -666,12 +681,37 @@ function Ask({ s, spec }: { s: Studio; spec: (typeof RECIPES)[number] }) {
             →
           </span>
           <Pick
-            label={spec.id === 'dub' ? 'Dubbed in' : 'Subtitles in'}
+            label={
+              spec.id === 'dub'
+                ? 'Dubbed in'
+                : spec.id === 'recap'
+                  ? 'Recap spoken in'
+                  : 'Subtitles in'
+            }
             value={into}
             options={langs.data.filter((l) => l.can_render)}
             common={(l) => l.common_target ?? false}
             onChange={(code) => setInto(code)}
           />
+        </div>
+      ) : null}
+
+      {/*
+       * Who tells a recap. A storyteller by default — the voice of recap channels — or the
+       * main character, which turns the same story into a confession.
+       */}
+      {spec.id === 'recap' ? (
+        <div className="langs">
+          <label className="lang">
+            <span>Told as</span>
+            <select
+              value={narrator}
+              onChange={(e) => setNarrator(e.target.value === 'first' ? 'first' : 'third')}
+            >
+              <option value="third">Third person — a storyteller</option>
+              <option value="first">First person — as the main character</option>
+            </select>
+          </label>
         </div>
       ) : null}
 
@@ -1142,6 +1182,7 @@ const TITLES: Record<string, string> = {
   explainer: 'What should it be about?',
   dub: 'Which video shall I dub?',
   narrate: 'What should it say?',
+  recap: 'Which video shall I recap?',
   clip_long_video: 'Which video shall I cut down?',
   subtitle_only: 'Which video shall I subtitle?',
 }
@@ -1151,6 +1192,7 @@ const ASKS: Record<string, string> = {
   explainer: 'Describe it, paste a link, or drop an image to build it around.',
   dub: 'Drop the video you want dubbed.',
   narrate: 'Paste your script. It will be read out, word for word.',
+  recap: 'Drop the video you want recapped. You read the recap before it is spoken.',
   clip_long_video: 'Drop the long video you want cut down.',
   subtitle_only: 'Drop the video you want subtitled.',
 }
@@ -1160,6 +1202,7 @@ const WAITING: Record<string, string> = {
   explainer: 'Describe it first',
   dub: 'Drop your video first',
   narrate: 'Write the script first',
+  recap: 'Drop your video first',
   clip_long_video: 'Drop your video first',
   subtitle_only: 'Drop your video first',
 }
@@ -1170,6 +1213,7 @@ const NEXT: Record<string, string> = {
   subtitle_only: 'Check the words',
   dub: 'Check the words',
   narrate: 'Check the words',
+  recap: 'Check the recap',
 }
 
 /**

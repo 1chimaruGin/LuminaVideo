@@ -474,7 +474,14 @@ async def test_every_recipe_is_advertised_with_the_stages_it_runs(api):
     assert r.status_code == 200
     lanes = {x["id"]: x for x in r.json()}
 
-    assert set(lanes) == {"explainer", "dub", "narrate", "clip_long_video", "subtitle_only"}
+    assert set(lanes) == {
+        "explainer",
+        "dub",
+        "narrate",
+        "recap",
+        "clip_long_video",
+        "subtitle_only",
+    }
     assert lanes["subtitle_only"]["stages"] == ["ingest", "transcribe", "captions", "compose"]
     assert "generate" not in lanes["subtitle_only"]["stages"], "subtitles never draws a frame"
     assert lanes["subtitle_only"]["needs_source"] is True
@@ -498,6 +505,17 @@ async def test_every_recipe_is_advertised_with_the_stages_it_runs(api):
     assert lanes["narrate"]["stages"].index("voice") < lanes["narrate"]["stages"].index(
         "captions"
     ), "the narration is what decides how long each caption is on screen"
+
+    # Recap is a dub whose words are written: heard and looked at, then voiced on its windows.
+    assert lanes["recap"]["stages"] == [
+        "ingest",
+        "transcribe",
+        "analyze",
+        "captions",
+        "voice",
+        "compose",
+    ]
+    assert lanes["recap"]["needs_source"] is True
 
 
 async def test_a_source_lane_without_a_source_is_refused_with_a_next_step(api, user_id):
@@ -3535,6 +3553,149 @@ async def test_a_local_media_link_is_a_path_the_app_joins_to_its_own_api_address
     up = await _upload(api, user_id, clip)
     link = (await api.get(f"/assets/{up['asset_id']}/link", headers=auth(user_id))).json()
     assert link == {"url": f"/assets/{up['asset_id']}", "direct": False, "expires_in": 0}
+
+
+def _long_clip(tmp_path: Path, seconds: int) -> Path:
+    """A real video long enough to need several recap slots."""
+    out = tmp_path / f"long-{seconds}.mp4"
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            f"testsrc=size=320x180:rate=15:duration={seconds}",
+            "-f",
+            "lavfi",
+            "-i",
+            f"sine=frequency=440:duration={seconds}",
+            "-c:v",
+            "libx264",
+            "-preset",
+            "ultrafast",
+            "-c:a",
+            "aac",
+            "-shortest",
+            str(out),
+        ],
+        check=True,
+    )
+    return out
+
+
+async def test_a_recap_is_written_over_the_whole_video_and_voiced_like_a_dub(
+    api, user_id, tmp_path, hears, monkeypatch
+):
+    """Heard, written across every stretch of the video, reviewed, then voiced on request —
+    and the export needs that voice, as a dub's does."""
+    from lumina.execution import speak
+    from lumina.intelligence.pricing import voice_price
+
+    spoken: list[str] = []
+
+    async def fake_say(text, *, language, voice):
+        spoken.append(text)
+        return hashlib.sha256(text.encode()).digest() * (speak.RATE // 16)
+
+    monkeypatch.setattr(speak, "say", fake_say)
+
+    run = uuid.uuid4().hex[:8]
+    hears(*(f"Part {i} of the story {run}." for i in range(6)))
+    video = _long_clip(tmp_path, 40)
+    up = await api.post(
+        "/uploads",
+        headers=auth(user_id),
+        files={"file": ("film.mp4", video.read_bytes(), "video/mp4")},
+    )
+    made = await api.post(
+        "/projects",
+        headers=auth(user_id),
+        json={
+            "brief": "recap it",
+            "recipe": "recap",
+            "language": "en",
+            "source_language": "auto",
+            "source_asset_id": up.json()["asset_id"],
+        },
+    )
+    assert made.status_code == 201, made.text
+    plan = made.json()
+    project_id = plan["project_id"]
+
+    scenes = sorted(plan["scenes"], key=lambda s: s["index"])
+    assert len(scenes) > 1, "a forty-second video is more than one stretch"
+    assert all(s["source_start_ms"] is not None for s in scenes), "every line has its window"
+    assert scenes[0]["source_start_ms"] == 0
+    last = scenes[-1]
+    assert last["source_start_ms"] + last["duration_ms"] == up.json()["duration_ms"], (
+        "the recap runs to the end of the video"
+    )
+    assert plan["source_language"] is None, "written in its own language, not translated"
+    assert plan["dub_audio"]["original"] == "off"
+    assert plan["written_by_us"] == list(range(len(scenes)))
+    assert plan["voice_state"] == "none"
+
+    await api.put(f"/projects/{project_id}/voice/Kore", headers=auth(user_id))
+    refused = await api.post(
+        f"/renders/project/{project_id}", headers=auth(user_id), json={"aspects": ["original"]}
+    )
+    assert refused.status_code == 409, "an export before the voice has nothing to say"
+
+    async def balance() -> int:
+        return int((await api.get("/credits", headers=auth(user_id))).json()["available"])
+
+    before = await balance()
+    voiced = await api.post(f"/projects/{project_id}/voice", headers=auth(user_id))
+    assert voiced.status_code == 200, voiced.text
+    assert voiced.json()["voice_state"] == "ready"
+    said_ms = sum(s["duration_ms"] for s in scenes)
+    assert before - await balance() == int(voice_price(said_ms)), "charged on what was said"
+    kept = sorted(voiced.json()["scenes"], key=lambda s: s["index"])
+    assert [s["source_start_ms"] for s in kept] == [s["source_start_ms"] for s in scenes], (
+        "voicing a recap keeps every line where it was placed"
+    )
+
+    #: Moved, not reworded: the editor places the voice again by itself, and that must be free
+    #: — it used to charge the whole track, every time a line was dragged.
+    second = kept[1]
+    moved = await api.patch(
+        f"/scenes/{second['id']}",
+        headers=auth(user_id),
+        json={"source_start_ms": second["source_start_ms"] + 300},
+    )
+    assert moved.status_code == 200, moved.text
+    plan = (await api.get(f"/projects/{project_id}/plan", headers=auth(user_id))).json()
+    assert (plan["voice_state"], plan["voice_unspoken"]) == ("stale", 0)
+    before = await balance()
+    placed = await api.post(f"/projects/{project_id}/voice", headers=auth(user_id))
+    assert placed.json()["voice_state"] == "ready"
+    assert await balance() == before, "placing lines already spoken costs nothing"
+
+    edited = await api.patch(
+        f"/scenes/{kept[0]['id']}",
+        headers=auth(user_id),
+        json={"script_line": f"It begins {run}.", "caption": f"It begins {run}."},
+    )
+    assert edited.status_code == 200, edited.text
+    plan = (await api.get(f"/projects/{project_id}/plan", headers=auth(user_id))).json()
+    assert (plan["voice_state"], plan["voice_unspoken"]) == ("stale", 1)
+
+    before = await balance()
+    again = await api.post(f"/projects/{project_id}/voice", headers=auth(user_id))
+    assert again.json()["voice_state"] == "ready"
+    assert spoken[-1] == f"It begins {run}.", "only the reworded line is spoken again"
+    assert before - await balance() == int(voice_price(kept[0]["duration_ms"])), (
+        "one reworded line is charged as one line, not as the whole track"
+    )
+
+    shipped = await api.post(
+        f"/renders/project/{project_id}", headers=auth(user_id), json={"aspects": ["original"]}
+    )
+    assert shipped.status_code == 200, shipped.text
 
 
 # ------------------------------------------------------- Subtitle and Dub: one project, two lanes

@@ -641,6 +641,9 @@ class NewProject(BaseModel):
     #: this is set nothing is transcribed: reading it is exact, free, and needs no speech
     #: engine. Listening is the fallback, not the default.
     transcript_asset_id: uuid.UUID | None = None
+    #: Recap only: who tells it — a storyteller in the third person, or the main character in
+    #: the first. Ignored by every other lane.
+    narrator: Literal["third", "first"] = "third"
 
 
 class NameSourceAsk(BaseModel):
@@ -707,6 +710,7 @@ class TariffOut(BaseModel):
     export_per_minute: int
     find_moments: int
     write_script: int
+    recap_per_minute: int
     draft: int
     scene_finish: int
 

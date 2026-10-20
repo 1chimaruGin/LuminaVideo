@@ -75,6 +75,13 @@ break them into lines someone can say over the footage, not to rewrite them.
 - A dubbed line has to fit the time the original took to say it. Prefer the shorter phrasing
   when two are equally faithful — a line that runs long desyncs everything after it.
 - Nothing is drawn for this recipe. The creator's frames are what the viewer sees.""",
+    Recipe.RECAP: """This is a RECAP spoken over the creator's whole video.
+
+The lines are written by `intelligence.recap`, one per stretch of the video, and arrive here
+already timed. Keep them exactly as given.
+
+- Each line is commentary on what happens on screen at that point, not a transcript.
+- Nothing is drawn for this recipe. The creator's frames are what the viewer sees.""",
     Recipe.CLIP_LONG_VIDEO: """This is a CLIP cut from the creator's own long video.
 
 The footage exists. You are choosing and framing, not writing.
@@ -275,6 +282,7 @@ async def _ask_claude(brief: str, recipe: Recipe, language: str, target_ms: int)
 _SUMMARY: dict[Recipe, str] = {
     Recipe.EXPLAINER: "A {secs}-second explainer in {n} scenes.",
     Recipe.DUB: "Your video dubbed across {n} lines, {secs} seconds.",
+    Recipe.RECAP: "A recap over {secs} seconds of video, in {n} {lines}.",
     Recipe.CLIP_LONG_VIDEO: "{n} {moments} cut from your video, {secs} seconds.",
     Recipe.SUBTITLE_ONLY: "Subtitles for {secs} seconds of video, in {n} {lines}.",
 }

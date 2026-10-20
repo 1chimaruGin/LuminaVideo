@@ -436,7 +436,7 @@ STREAM_TIMEOUT_S = 120
 STREAM_ATTEMPTS = 2
 
 
-async def _streamed(model: str, contents: str, config: Any) -> tuple[str, str | None]:
+async def _streamed(model: str, contents: Any, config: Any) -> tuple[str, str | None]:
     """Ask Gemini and collect its answer as it is written. Returns the text and the model
     version that answered.
 

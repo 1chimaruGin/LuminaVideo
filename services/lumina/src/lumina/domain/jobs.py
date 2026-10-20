@@ -120,6 +120,17 @@ RECIPE_STAGES: dict[str, tuple[Stage, ...]] = {
     # underneath. No TRANSCRIBE because there is no speech to hear yet — the speech is the
     # output. No GENERATE because the pictures are theirs already.
     "narrate": (Stage.PLAN, Stage.VOICE, Stage.CAPTIONS, Stage.COMPOSE),
+    # A dub with written words: the video is heard (TRANSCRIBE) and looked at (ANALYZE) so a
+    # recap can be written across the whole of it, then laid out, voiced on request and mixed
+    # exactly as a dub is.
+    "recap": (
+        Stage.INGEST,
+        Stage.TRANSCRIBE,
+        Stage.ANALYZE,
+        Stage.CAPTIONS,
+        Stage.VOICE,
+        Stage.COMPOSE,
+    ),
     # Starts from a file and keeps its footage: analyze picks the moments, and the source
     # frames are what gets cut, so there is no GENERATE and no VOICE.
     "clip_long_video": (

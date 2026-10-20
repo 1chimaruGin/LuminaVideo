@@ -109,13 +109,25 @@ class Recipe(StrEnum):
     EXPLAINER = "explainer"
     DUB = "dub"
     NARRATE = "narrate"
+    RECAP = "recap"
     CLIP_LONG_VIDEO = "clip_long_video"
     SUBTITLE_ONLY = "subtitle_only"
 
 
 #: Which recipes begin from a file the user already has, rather than from an idea. These are
 #: the ones that cannot be planned until something has been uploaded and probed.
-NEEDS_SOURCE = frozenset({Recipe.CLIP_LONG_VIDEO, Recipe.SUBTITLE_ONLY, Recipe.DUB, Recipe.NARRATE})
+NEEDS_SOURCE = frozenset(
+    {Recipe.CLIP_LONG_VIDEO, Recipe.SUBTITLE_ONLY, Recipe.DUB, Recipe.NARRATE, Recipe.RECAP}
+)
+
+#: Recipes whose lines are *written* about the creator's video rather than heard in it.
+#:
+#: A recap is a dub in every way but one: the words. A dub speaks what was said, translated; a
+#: recap speaks commentary on what happens, written from what was said and what is shown, and
+#: placed across the whole video so no stretch of it goes unexplained. Everything after the
+#: words — the windows on the source's clock, the voice fitted into them, the original sound
+#: under it, the edit, the export — is the dub's, unchanged.
+WRITES_OVER_SOURCE = frozenset({Recipe.RECAP})
 
 #: Recipes that hand back the creator's video whole, with something drawn on it.
 #:
@@ -126,7 +138,7 @@ NEEDS_SOURCE = frozenset({Recipe.CLIP_LONG_VIDEO, Recipe.SUBTITLE_ONLY, Recipe.D
 #: Without this the two lanes shared one code path and Subtitle inherited Clip's behaviour: a
 #: sixty-second video with two subtitle cues rendered as a five-second video containing only
 #: the two captioned moments, under a screen that said "your video is untouched".
-KEEPS_WHOLE_SOURCE = frozenset({Recipe.SUBTITLE_ONLY, Recipe.DUB})
+KEEPS_WHOLE_SOURCE = frozenset({Recipe.SUBTITLE_ONLY, Recipe.DUB, Recipe.RECAP})
 
 #: Recipes rendered from the creator's footage through the project's edit (`project.sequence`):
 #: the stretches kept, cut and joined, and every line captioned where it lands in them.
@@ -135,7 +147,7 @@ KEEPS_WHOLE_SOURCE = frozenset({Recipe.SUBTITLE_ONLY, Recipe.DUB})
 #: machinery is the same — the timeline strip, captions placed through the cuts, the render —
 #: and Clip had its own instead: a scene per moment, each the full target length, captioned
 #: with its first line only, so moments overlapped and every other line went uncaptioned.
-PLAYS_EDIT = frozenset({Recipe.SUBTITLE_ONLY, Recipe.DUB, Recipe.CLIP_LONG_VIDEO})
+PLAYS_EDIT = frozenset({Recipe.SUBTITLE_ONLY, Recipe.DUB, Recipe.RECAP, Recipe.CLIP_LONG_VIDEO})
 
 #: Recipes whose clock comes from the narration rather than from the footage.
 #:
@@ -154,14 +166,15 @@ TIMED_BY_NARRATION = frozenset({Recipe.NARRATE})
 #: to be made when the project started, before either the words or the voice were decided — it
 #: found no voice, kept the original audio, reported success and never ran again, so every
 #: export shipped the creator's own speech. Not Narrate: its voice *is* the clock, made with
-#: the plan, and the lines' timings come from it.
-VOICED_ON_REQUEST = frozenset({Recipe.DUB})
+#: the plan, and the lines' timings come from it. A recap is voiced the same way, for the same
+#: reason: its script is written for the creator to read and correct before anything is said.
+VOICED_ON_REQUEST = frozenset({Recipe.DUB, Recipe.RECAP})
 
 #: Recipes whose voice the editor shows and controls: generated and regenerated from the lines,
 #: its pace and volume, the voice bar, and music under it. Dub's voice follows the subtitles'
 #: timing; Narrate's makes it — but both are spoken from lines the creator can edit, and both
 #: go stale the same way when those lines change.
-VOICE_EDITABLE = frozenset({Recipe.DUB, Recipe.NARRATE})
+VOICE_EDITABLE = frozenset({Recipe.DUB, Recipe.NARRATE, Recipe.RECAP})
 
 #: Lanes a project can move between after it exists. A dub is a subtitle with a voice on it —
 #: the same lines, timing, edit and look, plus a voice that speaks them — so a subtitled video

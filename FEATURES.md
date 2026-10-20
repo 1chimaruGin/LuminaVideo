@@ -59,22 +59,32 @@ adding one is configuration plus prompts, not a new subsystem.
 | **Talking-head** | script + voice/avatar | plan, voice, captions, compose | HeyGen, Captions |
 | **Clip my long video** | a long upload | ingest, analyze, captions, compose | Opus Clip |
 | **Subtitle only** | a finished video | ingest, captions, compose | Submagic |
-| **Recap** *(new)* | a title + your take | all | the faceless-channel stack |
+| **Recap** | a finished video + the language to recap it in | ingest, transcribe, analyze, captions, voice, compose | the faceless-channel stack |
 
 ### Why Recap earns a slot
 
-It is one of the largest faceless-video categories, and it has a specific, well-documented
-failure mode that a product can design away:
+It is one of the largest faceless-video categories. As built, Recap is **a dub whose words are
+written rather than heard**: the creator uploads a video and picks the language, Lumina hears
+it and looks at it (`intelligence/recap.py`: the transcript plus one frame per few seconds),
+writes commentary over every stretch of it from start to end, the creator reads and corrects
+the lines, and only then is the voice generated. The video comes back whole, at its own length,
+with the recap spoken over it and the original sound off unless the creator keeps it under.
 
-- Creators use **actual film footage**, which is one Content ID strike from channel deletion.
-  The safe path is fully generated visuals — every frame original.
-- The defensible posture is **transformative commentary**: critique, motivation, plot
-  analysis. Not retelling.
+- **Timing is measured, never written by the model.** The video is tiled into slots cut at
+  pauses in the original speech; the model writes one line per slot to a character budget.
+- **A long video is covered to its end.** It is written in five-minute chunks after one pass
+  over the whole transcript for the plot and the names, so a film is recapped rather than
+  summarised from its opening.
+- **Commentary, not retelling.** The prompt asks for what happens and why it matters, not the
+  dialogue word for word — the defensible, transformative posture.
 
-Both are product decisions we can enforce rather than leave to the user: the Recap recipe
-generates original visuals only, and its planner prompt is built around commentary structure.
-That is a real reason to pick us over a stack of general tools, and it lands squarely in the
-Safety plane that `DEVELOPMENT.md` already requires.
+The original plan generated every frame to avoid Content ID. The built lane recaps the creator's
+own upload, so the copyright position of the footage is the creator's; recapping footage they do
+not own carries that risk.
+
+Next: a second analyzer that has a model watch the video itself (`Analyzer` in
+`intelligence/recap.py`), chosen by the creator; length and detail options beyond "the whole
+video"; rewriting one line or one chunk from the stored evidence.
 
 ---
 
@@ -205,8 +215,8 @@ Slots into the existing order in `DEVELOPMENT.md` after Milestone 2:
 3. **Caption surface** — editable word timing, platform post copy per destination
 4. **Subtitle-only and Clip recipes** — the two lanes that need no visual generation at all,
    so they are cheap to ship and immediately competitive with Submagic and Opus Clip
-5. **Recap recipe** — original-visuals-only, commentary-structured planner, provenance
-   stamping. Needs the Safety plane in place first.
+5. **Recap recipe** — shipped as a dub with written words over the creator's own upload (see
+   "Why Recap earns a slot"). Still to do: provenance stamping, a video-watching analyzer.
 
 Recipes 4 ship before 5 deliberately: they exercise `ingest` and `analyze` end-to-end on real
 user media, which is the riskiest untested part of the pipeline.

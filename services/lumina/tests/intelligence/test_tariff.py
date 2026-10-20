@@ -9,6 +9,7 @@ from lumina.intelligence.pricing import (
     FIND_MOMENTS,
     INCLUDED_MS,
     LISTEN_PER_MINUTE,
+    RECAP_PER_MINUTE,
     SCENE_FINISH,
     TRANSLATE_PER_MINUTE,
     VOICE_PER_MINUTE,
@@ -16,6 +17,7 @@ from lumina.intelligence.pricing import (
     beyond_included,
     export_price,
     listen_price,
+    recap_price,
     translate_price,
     voice_at_draft,
     voice_price,
@@ -77,6 +79,20 @@ def test_a_voice_name_says_which_engine_and_model_speak_it() -> None:
     assert eleven("Kore") is None and eleven("openai:ash") is None
     assert named("abc", Quality.PREMIUM) == "eleven:abc"
     assert quality_of(named("abc", Quality.STANDARD)) is Quality.STANDARD
+
+
+def test_a_recap_is_charged_from_its_first_minute() -> None:
+    """A model reads every minute of it, frames and all — unlike listening, there is no
+    included stretch the model does not cost on."""
+    assert int(RECAP_PER_MINUTE) == 6
+    assert int(recap_price(0)) == 6
+    assert int(recap_price(60_000)) == 6
+    assert int(recap_price(60_001)) == 12
+    assert int(recap_price(120 * 60_000)) == 720
+
+
+def test_a_recap_is_voiced_when_asked_so_its_draft_quotes_no_voice() -> None:
+    assert int(voice_at_draft("recap", 61_000)) == 0
 
 
 def test_only_lanes_that_speak_at_draft_carry_narration_in_the_quote() -> None:

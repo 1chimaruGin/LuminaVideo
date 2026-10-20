@@ -350,6 +350,7 @@ export type NewProject = {
     target_ms?: number;
     source_asset_id?: string | null;
     transcript_asset_id?: string | null;
+    narrator?: 'third' | 'first';
 };
 
 /**
@@ -668,6 +669,7 @@ export type TariffOut = {
     export_per_minute: number;
     find_moments: number;
     write_script: number;
+    recap_per_minute: number;
     draft: number;
     scene_finish: number;
 };
