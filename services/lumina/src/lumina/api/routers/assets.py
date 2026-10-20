@@ -246,7 +246,7 @@ async def _local_bytes(asset: Asset) -> Path:
     """Where an asset's bytes are on this machine — fetched once into the cache from object
     storage when that is where they live."""
     store = blobs()
-    if isinstance(store, LocalBlobs):
+    if not isinstance(store, S3Blobs):
         path = Path(get_settings().local_media_root) / asset.storage_key
     else:
         try:

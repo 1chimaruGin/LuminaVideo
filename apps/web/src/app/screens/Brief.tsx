@@ -1470,7 +1470,8 @@ const WORKING: Record<string, { head: string; lede: string }> = {
 /** How a recap looks at the video: stills, or watching the whole of it, sound and all. */
 const LOOKS: { id: 'frames' | 'watch'; name: string; hint: string }[] = [
   { id: 'frames', name: 'Dialogue and stills', hint: 'What is said, and stills from each scene' },
-  { id: 'watch', name: 'Watching the video', hint: 'Every second, with its sound' },
+  //: Said where it is chosen: this is the one step that sends the video itself to Google.
+  { id: 'watch', name: 'Watching the video', hint: 'Every second, with its sound, by Google Gemini' },
 ]
 
 /** Recap's two narrators, with the line that shows the difference. */
