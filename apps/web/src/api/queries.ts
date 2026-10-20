@@ -11,6 +11,7 @@ import { useState } from 'react'
 import { uploadFile } from './upload'
 
 import type {
+  AccountOut,
   BalanceOut,
   TariffOut,
   DubAudio,
@@ -114,6 +115,12 @@ import {
   scriptPostCopy,
   scriptReadTiming,
   scriptRewrite,
+  accountAccount,
+  accountChangePassword,
+  accountDeleteAccount,
+  accountLink,
+  accountUnlink,
+  adminGiveCredits,
 } from '@lumina/client'
 
 import './client'
@@ -1594,3 +1601,74 @@ export function useAskScript() {
     ),
   })
 }
+
+const accountKey = ['account'] as const
+
+/** How this account signs in, which providers could be added, and whether it is an admin. */
+export function useAccount() {
+  return useQuery({
+    queryKey: accountKey,
+    queryFn: async () => as<AccountOut>((await accountAccount({ throwOnError: true })).data),
+    staleTime: 60_000,
+  })
+}
+
+/** A new password. Inline: a wrong current password is said under the field, not as a toast. */
+export function useChangePassword() {
+  const qc = useQueryClient()
+  return useMutation({
+    meta: INLINE,
+    mutationFn: async (body: { current?: string; new: string }) => {
+      await accountChangePassword({ body, throwOnError: true })
+    },
+    onSuccess: () => void qc.invalidateQueries({ queryKey: accountKey }),
+  })
+}
+
+/** Join a provider: the server mints the signed state, then the browser goes there. */
+export function useLinkProvider() {
+  return useMutation({
+    meta: INLINE,
+    mutationFn: async (provider: string) => {
+      const next = `${window.location.origin}${window.location.pathname}`
+      const r = await accountLink({ path: { provider }, query: { next }, throwOnError: true })
+      window.location.assign(as<{ url: string }>(r.data).url)
+    },
+  })
+}
+
+export function useUnlinkProvider() {
+  const qc = useQueryClient()
+  return useMutation({
+    meta: INLINE,
+    mutationFn: async (provider: string) => {
+      await accountUnlink({ path: { provider }, throwOnError: true })
+    },
+    onSuccess: () => void qc.invalidateQueries({ queryKey: accountKey }),
+  })
+}
+
+/** Delete the account. The caller signs out on success: the session no longer has an owner. */
+export function useDeleteAccount() {
+  return useMutation({
+    meta: INLINE,
+    mutationFn: async (body: { email: string; password?: string }) => {
+      await accountDeleteAccount({ body, throwOnError: true })
+    },
+  })
+}
+
+/** An admin giving an account credits, by its email. */
+export function useGiveCredits() {
+  const qc = useQueryClient()
+  return useMutation({
+    meta: INLINE,
+    mutationFn: async (body: { email: string; amount: number; reason: string }) =>
+      as<{ email: string; balance: number }>((await adminGiveCredits({ body, throwOnError: true })).data),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: keys.session })
+      void qc.invalidateQueries({ queryKey: keys.credits })
+    },
+  })
+}
+

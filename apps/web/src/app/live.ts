@@ -157,7 +157,9 @@ export function routeFor(screen: Screen, projectId: string | null): string {
 }
 
 export function parseRoute(hash: string): { screen: Screen; projectId: string | null } | null {
-  const m = /^#\/(?:p\/([0-9a-f-]{36})\/)?([a-z]+)$/.exec(hash)
+  //: A query after the screen is the screen's own business (`#/profile?linked=github`, where
+  //: joining a provider comes back to); the route is read without it.
+  const m = /^#\/(?:p\/([0-9a-f-]{36})\/)?([a-z]+)(?:\?[^#]*)?$/.exec(hash)
   if (!m) return null
   const screen = m[2] as Screen
   if (!SCREENS.has(screen) || screen === 'auth') return null

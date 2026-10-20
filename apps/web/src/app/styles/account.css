@@ -672,3 +672,179 @@
     display: none;
   }
 }
+
+/* ------------------------------------------------------------------ working rows
+   Rows that open in place — a password, leaving — rather than a dialog over the page: the
+   question sits where it was asked, and Cancel puts the row back as it was. */
+.acct-row-tall {
+  align-items: flex-start;
+  flex-wrap: wrap;
+  row-gap: 12px;
+}
+.acct-row-label small.acct-error,
+.acct-form .acct-error,
+.acct-admin .acct-error {
+  color: var(--bad, #f28b8b);
+}
+.acct-ways {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.acct-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 12px;
+  font: 500 12.5px/1 var(--ui);
+}
+.acct-chip button {
+  color: var(--ink-3);
+  font-size: 15px;
+  line-height: 1;
+  padding: 0 2px;
+}
+.acct-chip button:hover {
+  color: var(--ink);
+}
+.acct-form {
+  flex: 1 1 320px;
+  max-width: 360px;
+  margin-left: auto;
+  display: grid;
+  gap: 10px;
+}
+.acct-form input,
+.acct-admin-form input {
+  height: 40px;
+  padding: 0 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.035);
+  color: var(--ink);
+  font: 450 14px/1 var(--ui);
+  outline: none;
+}
+.acct-form input:focus,
+.acct-admin-form input:focus {
+  border-color: rgba(242, 182, 90, 0.5);
+}
+.acct-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.btn.acct-danger {
+  border-color: rgba(242, 139, 139, 0.45);
+  background: rgba(242, 139, 139, 0.14);
+  color: #ffb4b4;
+}
+.btn.acct-danger:not(:disabled):hover {
+  background: rgba(242, 139, 139, 0.24);
+}
+
+/* The team's card: only an admin sees it. */
+.acct-admin {
+  padding: 18px 20px;
+  display: grid;
+  gap: 14px;
+}
+.acct-admin-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+.acct-admin-head b {
+  font: 590 15px/1.2 var(--ui);
+}
+.acct-admin-head small {
+  flex-basis: 100%;
+  color: var(--ink-3);
+  font: 450 12.5px/1.4 var(--ui);
+}
+.acct-admin-head .acct-chip {
+  color: #f2b65a;
+  border-color: rgba(242, 182, 90, 0.4);
+}
+.acct-admin-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) 110px minmax(0, 1fr) auto;
+  gap: 10px;
+}
+.acct-admin-done {
+  color: var(--good, #5fd3a0);
+  font: 450 13px/1.4 var(--ui);
+}
+@media (max-width: 760px) {
+  .acct-admin-form {
+    grid-template-columns: 1fr 1fr;
+  }
+  .acct-admin-form input:first-child,
+  .acct-admin-form button {
+    grid-column: 1 / -1;
+  }
+  .acct-form {
+    max-width: none;
+  }
+}
+
+/* The page's one column is the screen's width, not its longest line: a long address or a
+   five-digit balance wrapped or shrank inside it, rather than pushing the page sideways. */
+.acct {
+  grid-template-columns: minmax(0, 1fr);
+}
+@media (max-width: 560px) {
+  .acct-row {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+  .acct-row-end {
+    flex: 0 1 auto;
+    min-width: 0;
+    flex-wrap: wrap;
+    margin-left: auto;
+  }
+  /* An open form goes under its label, at full width, instead of squeezing the label. */
+  .acct-row-tall:has(.acct-form) .acct-row-label {
+    flex-basis: 100%;
+  }
+  .acct-stat {
+    padding: 14px;
+  }
+  .acct-stat b {
+    font-size: 20px;
+  }
+}
+
+/* Fields take their column's width, never their default size, so a narrow card fits them. */
+.acct-form input,
+.acct-admin-form input,
+.acct-admin-form button {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+.acct-form-actions {
+  flex-wrap: wrap;
+}
+@media (max-width: 760px) {
+  .acct-admin-form {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+@media (max-width: 560px) {
+  .acct-select {
+    max-width: 140px;
+  }
+}
+
+/* A form's own buttons stay on a phone while they wait to be ready ("Delete forever" until the
+   address is typed): the rule above replaces only a row's switched-off control with its reason. */
+@media (max-width: 560px) {
+  .acct-form .btn.sm:disabled,
+  .acct-admin-form .btn.sm:disabled {
+    display: inline-flex;
+  }
+}
