@@ -877,6 +877,33 @@ class ChannelEdit(BaseModel):
     identity: dict[str, object] | None = None
 
 
+class VoiceCloneIn(BaseModel):
+    """Make the channel's voice from a recording it uploaded, with both promises ticked."""
+
+    asset_id: uuid.UUID
+    #: "This is my own voice, and I am the one recording it."
+    own: bool
+    #: "I won't use it to pass as someone else, or to say things I wouldn't say."
+    honest: bool
+    name: str | None = Field(default=None, max_length=60)
+
+
+class VoiceCloneEdit(BaseModel):
+    name: str = Field(min_length=1, max_length=60)
+
+
+class VoiceCloneOut(BaseModel):
+    """The channel's own voice: what to choose it by, and what it costs to speak with."""
+
+    #: Its name wherever a voice is chosen — `eleven:<id>`, a Premium voice.
+    voice: str
+    name: str
+    created_at: str
+    #: How long the recording it was made from was.
+    seconds: float
+    per_minute: int
+
+
 class ProviderOut(BaseModel):
     """A sign-in provider, and whether this server can actually use it.
 

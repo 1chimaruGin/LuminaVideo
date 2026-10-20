@@ -213,3 +213,24 @@ export async function fetchDubPreview(
 }
 
 export { client }
+
+/**
+ * The creator's own voice reading some words, as a playable blob URL. Fetched, not linked: it
+ * needs the session, and each try is real speech on the paid engine. Says why when refused —
+ * the day's tries used up, or the engine busy.
+ */
+export async function tryMyVoice(language: string, text: string): Promise<{ url: string; left: number | null }> {
+  const token = currentToken()
+  const res = await fetch(
+    `${BASE}/channel/voice/try?language=${encodeURIComponent(language)}&text=${encodeURIComponent(text)}`,
+    { headers: token ? { Authorization: `Bearer ${token}` } : {} },
+  )
+  if (!res.ok) {
+    const fallback = 'Your voice could not be played just now. Try again in a moment.'
+    const body: unknown = await res.json().catch(() => null)
+    throw new Error(messageOf(body, fallback) ?? fallback)
+  }
+  const left = res.headers.get('X-Lumina-Tries-Left')
+  return { url: URL.createObjectURL(await res.blob()), left: left == null ? null : Number(left) }
+}
+

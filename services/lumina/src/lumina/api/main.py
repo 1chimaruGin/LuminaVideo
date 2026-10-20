@@ -28,6 +28,7 @@ from lumina.api.routers import (
     scenes,
     script,
     uploads,
+    voice,
 )
 from lumina.config import get_settings
 
@@ -43,7 +44,7 @@ log = structlog.get_logger(__name__)
 #: Headers the app's own scripts may read on a cross-origin response. Content-Range is how a
 #: download learns the file's full size from its first part, so it can fetch the rest in
 #: parallel pieces — several connections over a long route are several times faster than one.
-EXPOSED = ["Content-Range", "Content-Disposition", "Accept-Ranges"]
+EXPOSED = ["Content-Range", "Content-Disposition", "Accept-Ranges", "X-Lumina-Tries-Left"]
 
 
 def create_app() -> FastAPI:
@@ -111,6 +112,7 @@ def create_app() -> FastAPI:
         credits,
         events,
         fonts,
+        voice,
     ):
         app.include_router(router.router)
 

@@ -24,7 +24,7 @@ import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } fro
 
 import type { VoiceOut } from '@lumina/client'
 
-import { voiceSampleUrl } from '../api/client'
+import { tryMyVoice, voiceSampleUrl } from '../api/client'
 import { useChooseVoice, useVoicePrice, useVoices } from '../api/queries'
 
 type Quality = NonNullable<VoiceOut['quality']>
@@ -78,16 +78,29 @@ export function Voices({
   //: over the next screen, which is a startling way to leave a page.
   useEffect(() => () => audio.current?.pause(), [])
 
-  const play = useCallback(() => {
+  const play = useCallback(async () => {
     if (!picked) return
     audio.current?.pause()
-    const el = new Audio(voiceSampleUrl(picked, language))
+    //: The creator's own voice is private: its sample is fetched with the session rather than
+    //: linked like the library's.
+    const own = (voices.data ?? []).some((v) => v.mine && v.id === picked)
+    let src = voiceSampleUrl(picked, language)
+    if (own) {
+      setPlaying(true)
+      try {
+        src = (await tryMyVoice(language, '')).url
+      } catch {
+        setPlaying(false)
+        return
+      }
+    }
+    const el = new Audio(src)
     audio.current = el
     el.onended = () => setPlaying(false)
     el.onerror = () => setPlaying(false)
     setPlaying(true)
     void el.play().catch(() => setPlaying(false))
-  }, [picked, language])
+  }, [picked, language, voices.data])
 
   const all = useMemo(() => voices.data ?? [], [voices.data])
   const offered = (q: Quality) => all.some((v) => v.quality === q && !v.mine)
@@ -153,6 +166,17 @@ export function Voices({
             onChange={(e) => choose.mutate(e.target.value || null)}
           >
             <option value="">Choose a voice…</option>
+            {usable.some((v) => v.mine) ? (
+              <optgroup label="Your voice">
+                {usable
+                  .filter((v) => v.mine)
+                  .map((v) => (
+                    <option key={v.id} value={v.id}>
+                      {v.name || 'My voice'} · Your voice
+                    </option>
+                  ))}
+              </optgroup>
+            ) : null}
             {/*
              * Grouped and labelled by whether it is a female or a male voice — the first thing
              * a dub has to match is the person on screen. In the label as well as the group, so
@@ -172,7 +196,7 @@ export function Voices({
               ) : null
             })}
             {usable
-              .filter((v) => !v.gender)
+              .filter((v) => !v.gender && !v.mine)
               .map((v) => (
                 <option key={v.id} value={v.id}>
                   {v.character}
@@ -201,7 +225,7 @@ export function Voices({
             aria-label="Hear a sample of this voice"
             title={picked ? 'Hear this voice read a line' : 'Choose a voice first'}
             data-on={playing}
-            onClick={play}
+            onClick={() => void play()}
           >
             {playing ? '■' : '▶'}
           </button>

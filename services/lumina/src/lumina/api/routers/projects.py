@@ -24,6 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from lumina.api.deps import CurrentChannel, CurrentUser, Session, owned_project
+from lumina.api.routers import voice as voice_router
 from lumina.api.routers.assets import attachment
 from lumina.api.schemas import (
     BlursIn,
@@ -214,16 +215,28 @@ async def voices(language: str, channel: CurrentChannel) -> list[VoiceOut]:
                 for v in natural
             ]
 
-    if channel.voice_profile_asset_id is not None:
+    #: The creator's own voice, first in its own group: made in Lumina, it speaks every
+    #: language the engine does, at Premium quality and price.
+    made = voice_router.clone_of(channel)
+    if made is not None:
+        out.insert(
+            0,
+            VoiceOut(
+                id=voice_router.clone_name(channel) or "",
+                character="Your voice",
+                name=str(made.get("name") or "My voice"),
+                mine=True,
+                quality=Quality.PREMIUM.value,
+                per_minute=int(VOICE_PER_MINUTE[Quality.PREMIUM]),
+            ),
+        )
+    elif channel.voice_profile_asset_id is not None:
         out.append(
             VoiceOut(
                 id="mine",
                 character="Your voice",
                 mine=True,
-                #: Recorded, stored, and not yet usable: speaking *as* someone needs a
-                #: cloning engine, which is a different capability from text-to-speech and
-                #: is not configured here. Said plainly rather than greyed out silently.
-                unavailable="Needs a voice-cloning engine — not connected yet",
+                unavailable="Recorded, not made yet — finish it in Your voice",
             )
         )
     return out
@@ -1355,7 +1368,9 @@ async def choose_voice(
     if project is None or project.channel_id != channel.id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "no such project")
 
-    if voice_id != "-" and not speak.is_voice(project.language, voice_id):
+    if voice_id != "-" and not speak.is_voice(
+        project.language, voice_id, own=voice_router.clone_name(channel)
+    ):
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST,
             f"no voice {voice_id!r} for {project.language}",
@@ -1917,7 +1932,7 @@ async def dub_preview(
     picked = voice or project.voice_id
     if not picked:
         raise HTTPException(status.HTTP_409_CONFLICT, "no voice chosen")
-    if not speak.is_voice(project.language, picked):
+    if not speak.is_voice(project.language, picked, own=voice_router.clone_name(channel)):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, f"no voice {picked!r}")
 
     scenes = list(

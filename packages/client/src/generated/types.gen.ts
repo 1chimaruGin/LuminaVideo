@@ -822,6 +822,31 @@ export type VideoOut = {
     height?: number | null;
 };
 
+export type VoiceCloneEdit = {
+    name: string;
+};
+
+/**
+ * Make the channel's voice from a recording it uploaded, with both promises ticked.
+ */
+export type VoiceCloneIn = {
+    asset_id: string;
+    own: boolean;
+    honest: boolean;
+    name?: string | null;
+};
+
+/**
+ * The channel's own voice: what to choose it by, and what it costs to speak with.
+ */
+export type VoiceCloneOut = {
+    voice: string;
+    name: string;
+    created_at: string;
+    seconds: number;
+    per_minute: number;
+};
+
 /**
  * A voice a dub can be spoken in.
  *
@@ -3180,6 +3205,152 @@ export type FontsFontFileErrors = {
 export type FontsFontFileError = FontsFontFileErrors[keyof FontsFontFileErrors];
 
 export type FontsFontFileResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};
+
+export type ChannelDeleteVoiceData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/channel/voice';
+};
+
+export type ChannelDeleteVoiceErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ChannelDeleteVoiceError = ChannelDeleteVoiceErrors[keyof ChannelDeleteVoiceErrors];
+
+export type ChannelDeleteVoiceResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type ChannelDeleteVoiceResponse = ChannelDeleteVoiceResponses[keyof ChannelDeleteVoiceResponses];
+
+export type ChannelGetVoiceData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/channel/voice';
+};
+
+export type ChannelGetVoiceErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ChannelGetVoiceError = ChannelGetVoiceErrors[keyof ChannelGetVoiceErrors];
+
+export type ChannelGetVoiceResponses = {
+    /**
+     * Successful Response
+     */
+    200: VoiceCloneOut | null;
+};
+
+export type ChannelGetVoiceResponse = ChannelGetVoiceResponses[keyof ChannelGetVoiceResponses];
+
+export type ChannelRenameVoiceData = {
+    body: VoiceCloneEdit;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/channel/voice';
+};
+
+export type ChannelRenameVoiceErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ChannelRenameVoiceError = ChannelRenameVoiceErrors[keyof ChannelRenameVoiceErrors];
+
+export type ChannelRenameVoiceResponses = {
+    /**
+     * Successful Response
+     */
+    200: VoiceCloneOut;
+};
+
+export type ChannelRenameVoiceResponse = ChannelRenameVoiceResponses[keyof ChannelRenameVoiceResponses];
+
+export type ChannelMakeVoiceData = {
+    body: VoiceCloneIn;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/channel/voice';
+};
+
+export type ChannelMakeVoiceErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ChannelMakeVoiceError = ChannelMakeVoiceErrors[keyof ChannelMakeVoiceErrors];
+
+export type ChannelMakeVoiceResponses = {
+    /**
+     * Successful Response
+     */
+    201: VoiceCloneOut;
+};
+
+export type ChannelMakeVoiceResponse = ChannelMakeVoiceResponses[keyof ChannelMakeVoiceResponses];
+
+export type ChannelTryVoiceData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path?: never;
+    query: {
+        language: string;
+        text?: string;
+    };
+    url: '/channel/voice/try';
+};
+
+export type ChannelTryVoiceErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ChannelTryVoiceError = ChannelTryVoiceErrors[keyof ChannelTryVoiceErrors];
+
+export type ChannelTryVoiceResponses = {
     /**
      * Successful Response
      */

@@ -35,6 +35,7 @@ import type {
   QuoteOut,
   LanguageOut,
   VoiceOut,
+  VoiceCloneOut,
   VoicePriceOut,
   NewProject,
   NewRender,
@@ -50,8 +51,12 @@ import {
   authSignIn,
   authSignUp,
   authWhoami,
+  channelDeleteVoice,
   channelEditChannel,
   channelGetChannel,
+  channelGetVoice,
+  channelMakeVoice,
+  channelRenameVoice,
   creditsBalance,
   creditsTariff,
   creditsHistory,
@@ -152,6 +157,7 @@ export const keys = {
   quote: (id: string) => ['quote', id] as const,
   renders: (id: string) => ['renders', id] as const,
   jobs: (id: string | null) => ['jobs', id ?? 'all'] as const,
+  myVoice: ['channel', 'voice'] as const,
 }
 
 /**
@@ -1509,3 +1515,60 @@ export function useUpload() {
   })
   return Object.assign(mutation, { progress })
 }
+
+/*
+ * The creator's own voice: null until one is made.
+ */
+export function useMyVoice() {
+  return useQuery({
+    queryKey: keys.myVoice,
+    queryFn: async () => {
+      const r = await channelGetVoice({ throwOnError: true })
+      return (r.data ?? null) as VoiceCloneOut | null
+    },
+    staleTime: 60_000,
+  })
+}
+
+export function useMakeVoice() {
+  const qc = useQueryClient()
+  return useMutation({
+    meta: { inline: true },
+    mutationFn: async (body: { asset_id: string; own: boolean; honest: boolean; name?: string }) =>
+      as<VoiceCloneOut>((await channelMakeVoice({ body, throwOnError: true })).data),
+    onSuccess: (made) => {
+      qc.setQueryData(keys.myVoice, made)
+      void qc.invalidateQueries({ queryKey: keys.channel })
+      void qc.invalidateQueries({ queryKey: ['voices'] })
+    },
+  })
+}
+
+export function useRenameVoice() {
+  const qc = useQueryClient()
+  return useMutation({
+    meta: { inline: true },
+    mutationFn: async (name: string) =>
+      as<VoiceCloneOut>((await channelRenameVoice({ body: { name }, throwOnError: true })).data),
+    onSuccess: (made) => {
+      qc.setQueryData(keys.myVoice, made)
+      void qc.invalidateQueries({ queryKey: ['voices'] })
+    },
+  })
+}
+
+export function useDeleteVoice() {
+  const qc = useQueryClient()
+  return useMutation({
+    meta: { inline: true },
+    mutationFn: async () => {
+      await channelDeleteVoice({ throwOnError: true })
+    },
+    onSuccess: () => {
+      qc.setQueryData(keys.myVoice, null)
+      void qc.invalidateQueries({ queryKey: keys.channel })
+      void qc.invalidateQueries({ queryKey: ['voices'] })
+    },
+  })
+}
+
