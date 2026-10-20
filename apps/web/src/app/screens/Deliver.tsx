@@ -9,7 +9,7 @@
  *
  * So: the player is the screen, large on the left, and what to do with it sits under it —
  * download, make it again, try again. Beside it, the redesign's column: one sentence saying
- * where things stand, the shapes as cards (each with its own state, and a tick to make it),
+ * where things stand, the shapes as cards (each with its own state, and a button to make it),
  * and the caption to post with it. Pressing a shape puts it in the player, because switching
  * between them is how you decide whether the square crop actually works.
  *
@@ -25,9 +25,9 @@ import { mediaLink, useMediaLinkState } from '../../api/media'
 import { usePostCopy, useLanguages } from '../../api/queries'
 import { DESTINATIONS, SHAPES, shapeWord, type ShapeInfo } from '../data'
 import type { Studio } from '../live'
-import { HeaderPipeline } from '../Pipeline'
 import { View } from '../Shell'
-import { IconCheck, IconDownload, IconRefresh, IconSpark } from '../icons'
+import { IconCheck, IconDownload, IconRefresh } from '../icons'
+import { Jobs } from './Jobs'
 
 /**
  * What a render is doing at this much progress — the stages' shares in `stages.py`
@@ -66,6 +66,21 @@ function clock(seconds: number): string {
   return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`
 }
 
+/*
+ * The three shapes most videos go out in, always listed and in this order, as the redesign
+ * drew them; the other four are one press away under "more shapes".
+ */
+const COMMON = ['9:16', '1:1', '16:9']
+const rankOf = (f: ShapeInfo) => {
+  const i = COMMON.indexOf(f.id)
+  return i >= 0 ? i : COMMON.length + SHAPES.indexOf(f)
+}
+//: Where those go, in the redesign's words. The rest keep the editor's.
+const WHERE: Record<string, string> = {
+  '1:1': 'Instagram feed, Facebook',
+  '16:9': 'YouTube, the web',
+}
+
 export function Deliver({ s }: { s: Studio }) {
   const { formats } = s
   const price = s.exportCredits
@@ -73,70 +88,53 @@ export function Deliver({ s }: { s: Studio }) {
   /*
    * Which shape is on screen. Starts on the first one that is actually watchable, so arriving
    * here after a single render does not open on an empty frame with two finished videos one
-   * click away.
+   * click away; failing that, on one being made or that did not finish, since that is what
+   * the creator came back to see.
    */
   //: Shapes with a file to show, current or not — the page opens on one of those.
   const ready = SHAPES.filter((f) => formats[f.id] === 'ready' || formats[f.id] === 'stale')
+  //: Shapes being made, or whose last try stopped.
+  const busy = SHAPES.filter((f) => formats[f.id] === 'working' || formats[f.id] === 'failed')
   //: Arriving from Export: the shape that was exported, held while it is made.
   //: Otherwise the shape picked in the editor, when it has been made; then whatever has been;
-  //: then the editor's shape again, as the one to make.
+  //: then one being made; then the editor's shape again, as the one to make.
   const [shape, setShape] = useState(
     () =>
       s.exportShape ??
       (ready.some((f) => f.id === s.editShape) ? s.editShape : ready[0]?.id) ??
+      (busy.some((f) => f.id === s.editShape) ? s.editShape : busy[0]?.id) ??
       s.editShape,
   )
   //: Shapes there is something to make for: never made, made before the latest edits, or
   //: the last try did not finish.
   const remake = (id: string) =>
     (formats[id] ?? 'idle') === 'idle' || formats[id] === 'stale' || formats[id] === 'failed'
-  /**
-   * Which shapes the next Make will produce.
-   *
-   * A set rather than the one on screen: wanting two of the three is ordinary — a Short and a
-   * YouTube cut, but nothing square — and the alternatives were making one at a time or
-   * paying for all three.
-   *
-   * Starts on whatever is being previewed, and drops a shape once it exists, so the button
-   * never offers to remake something.
-   */
-  const [picked, setPicked] = useState<ReadonlySet<string>>(() => new Set([shape]))
-  useEffect(() => {
-    setPicked((was) => {
-      const next = new Set([...was].filter(remake))
-      if (!next.size && remake(shape)) next.add(shape)
-      return next
-    })
-  }, [formats, shape])
 
-  //: Shapes the creator has ticked or unticked on this visit: their cards stay put, so a
-  //: card does not vanish from under the pointer the moment its tick comes off.
-  const [touched, setTouched] = useState<ReadonlySet<string>>(() => new Set())
-  const toggle = (id: string) => {
-    setTouched((was) => new Set(was).add(id))
-    setPicked((was) => {
-      const next = new Set(was)
-      if (next.has(id)) next.delete(id)
-      else next.add(id)
-      return next
-    })
-  }
   /*
-   * The shapes worth a card: the ones made or being made, the one on screen, and any ticked
-   * to make — a ticked shape that dropped out of the list was a charge nobody could see.
-   * There are seven shapes and nobody wants seven cards of "not made"; the rest are one press
-   * away, under "more shapes", for the creator who wants a square cut as well.
+   * Make, one shape per press, as the redesign draws it: each card's own "Make · 2".
+   *
+   * A shape pressed is held as asked for until the renders list says it is being made — or
+   * the request is refused — so a second press in the moment between cannot pay twice.
+   */
+  const [asked, setAsked] = useState<ReadonlySet<string>>(() => new Set())
+  const formatsKey = SHAPES.map((f) => formats[f.id] ?? 'idle').join()
+  useEffect(() => setAsked(new Set()), [formatsKey, s.startRender.isError])
+  const canMake = (id: string) => !s.startRender.isPending && !asked.has(id)
+  const make = (id: string) => {
+    setAsked((was) => new Set(was).add(id))
+    s.render([id])
+  }
+
+  /*
+   * The shapes worth a card: the redesign's three, and any other made, being made or on
+   * screen. There are seven shapes and nobody wants seven cards of "not made"; the rest are
+   * one press away, under "more shapes", for the creator who wants a 4:3 cut as well.
    */
   const [more, setMore] = useState(false)
   const worth = SHAPES.filter(
-    (f) =>
-      (formats[f.id] ?? 'idle') !== 'idle' ||
-      f.id === shape ||
-      picked.has(f.id) ||
-      touched.has(f.id),
+    (f) => COMMON.includes(f.id) || (formats[f.id] ?? 'idle') !== 'idle' || f.id === shape,
   )
-  const listed = more ? SHAPES : worth
-  const idle = listed.filter((f) => remake(f.id))
+  const listed = [...(more ? SHAPES : worth)].sort((a, b) => rankOf(a) - rankOf(b))
   //: Whether the creator has chosen a shape themselves. Once they have, nothing moves them —
   //: and an export counts as choosing.
   const [chose, setChose] = useState(() => Boolean(s.exportShape))
@@ -148,9 +146,11 @@ export function Deliver({ s }: { s: Studio }) {
      * still rendering bounced the creator straight back to whichever shape had finished — and
      * the download button then offered "tall" while they were looking at the wide one.
      */
-    if (!chose && formats[shape] !== 'ready' && formats[shape] !== 'stale' && ready[0])
+    if (chose) return
+    if (formats[shape] !== 'ready' && formats[shape] !== 'stale' && ready[0])
       setShape(ready[0].id)
-  }, [ready.length, chose]) // eslint-disable-line react-hooks/exhaustive-deps
+    else if ((formats[shape] ?? 'idle') === 'idle' && busy[0]) setShape(busy[0].id)
+  }, [ready.length, busy.length, chose]) // eslint-disable-line react-hooks/exhaustive-deps
 
   /** The finished file for an aspect, if there is one: one URL to watch, one to save. */
   const fileFor = (aspect: string) => {
@@ -196,6 +196,9 @@ export function Deliver({ s }: { s: Studio }) {
   const done = progressOf(shape)
   //: A file exists but it predates the latest edits: the editor shows something it does not.
   const stale = state === 'stale'
+  //: "What happened", under a render that stopped: the Activity sheet, which has the reason.
+  const [activity, setActivity] = useState(false)
+  const draft = usePostDraft(s)
 
   const meta = SHAPES.find((f) => f.id === shape) ?? SHAPES[1]!
   const [natural, setNatural] = useState<number | null>(null)
@@ -204,33 +207,38 @@ export function Deliver({ s }: { s: Studio }) {
     null,
   )
   const size = measured && measured.id === file?.id ? measured : null
-  //: The one ticked shape, when exactly one is — so the button can name what it will make
-  //: rather than say "Make 1".
-  const only = SHAPES.find((f) => picked.has(f.id)) ?? meta
   //: The reason the worker left on a render that stopped, when it left one.
   const failure = s.renders.find((r) => r.aspect === shape)?.error
 
   /*
    * The column's first sentence says where the shape on screen stands, so the one thing to do
-   * next is never a matter of reading the buttons to find out.
+   * next is never a matter of reading the buttons to find out. The price is the server's for
+   * this video: the rule behind it is said while the video is short enough for the rule's
+   * floor to be the whole price.
    */
-  const each = `Each shape is ${price} credits.`
+  const each =
+    price === 2
+      ? 'Each shape is 2 credits, plus 1 a minute past two.'
+      : `Each shape is ${price} credits at this length.`
   const [heading, lede] =
     file && stale
       ? [
-          'Your edits are newer.',
+          'You changed it since.',
           'This file was made before your latest edits, so it does not show them. Make it again, or download it as it is.',
         ]
       : file
         ? ['It’s ready.', `Download it, or make the same video in another shape. ${each}`]
         : state === 'working'
           ? [
-              'Making it.',
+              'Making your video…',
               `The ${shapeWord(meta.id)} video is being put together. You can leave this page while it is.`,
             ]
           : state === 'failed'
-            ? ['That one did not finish.', `Make it again, or try another shape. ${each}`]
-            : ['Not made yet.', `Tick the shapes you want, then make them. ${each}`]
+            ? ['Not this time.', `Try it again, or make another shape. ${each}`]
+            : ['Not made yet.', `Make it in this shape, or pick another. ${each}`]
+  //: The page's state for the stylesheet: on a phone, a ready video trades the column's
+  //: heading and the download under it for the dock at the foot of the window.
+  const pageState = file ? (stale ? 'stale' : 'ready') : state
 
   /** What a shape's card says about it, beside its name. */
   const stateWord = (st: Format, id: string) => {
@@ -248,24 +256,18 @@ export function Deliver({ s }: { s: Studio }) {
             : 'Not made'
   }
 
-  /** The Make button's words: what it will make, and what that costs. */
-  const makeLabel =
-    picked.size === 1 && state === 'failed' && picked.has(shape)
-      ? `Try again · ${price} credits`
-      : picked.size === 1
-        ? `Make the ${shapeWord(only.id)} video · ${price} credits`
-        : `Make ${picked.size} · ${picked.size * price} credits`
+  //: A price on a button, as the redesign writes it: "· 2", the number in the mono face.
+  //: One element, so a button's gap stands before the dot and nothing trims the space after.
+  const cost = (
+    <span className="xp-cost">
+      ·{'\u00a0'}
+      <span className="xp-num">{price}</span>
+    </span>
+  )
 
   return (
     <View full>
-      {/*
-       * The same strip as the editor's, in the header where the editor has it — so going
-       * from editing to the exported video and back, it stays put. It is where the last
-       * stages run, so it reports live work here.
-       */}
-      <HeaderPipeline s={s} />
-
-      <div className="xp">
+      <div className="xp" data-state={pageState}>
         <section className="xp-stage" aria-label="Your video">
           {/* The shape's ratio on the box that measures the frame, so a phone can size the box
               to the frame rather than leave a wide video floating in a tall one. */}
@@ -374,9 +376,10 @@ export function Deliver({ s }: { s: Studio }) {
                         !
                       </span>
                       <b>That render did not finish</b>
-                      {/* The reason the worker left on it, when it left one. */}
+                      {/* The reason the worker left on it, when it left one; and that a render
+                          which stops is not charged for. */}
                       <small>
-                        {failure ?? 'Something went wrong on our side. Make it again below.'}
+                        {failure ?? 'The video service stopped part-way.'} Your credits came back.
                       </small>
                     </div>
                   ) : (
@@ -397,14 +400,21 @@ export function Deliver({ s }: { s: Studio }) {
             {file && stale ? (
               /* Make it again first: it is what the edits were for. The older file can still
                  be downloaded as it is, beside it. The shape on screen — the one whose old
-                 file is showing — not whatever was ticked before: it made the wide one while
-                 the tall one was out of date. */
+                 file is showing. */
               <div className="xp-buttons">
-                <button className="btn primary" onClick={() => s.render([shape])}>
-                  <IconSpark size={18} />
-                  Make it again · {price} credits
+                <button
+                  className="btn primary"
+                  disabled={!canMake(shape)}
+                  aria-label={`Make it again, ${price} credits`}
+                  onClick={() => make(shape)}
+                >
+                  Make it again{cost}
                 </button>
-                <SaveButton file={file} title="The older file, made before your latest edits">
+                <SaveButton
+                  file={file}
+                  icon={false}
+                  title="The older file, made before your latest edits"
+                >
                   Download the older one
                 </SaveButton>
               </div>
@@ -434,68 +444,45 @@ export function Deliver({ s }: { s: Studio }) {
                     ) : null}
                   </span>
                 </div>
-                {/* What is left, and the way to get it — a count on its own is an
-                    observation, not an offer. Ticking the cards is the other way. */}
-                {picked.size ? (
-                  <p className="xp-note">
-                    <button className="linky" onClick={() => s.render([...picked])}>
-                      Make {picked.size === 1 ? 'the other one' : `${picked.size} more`} ·{' '}
-                      {picked.size * price} credits
-                    </button>
-                  </p>
-                ) : null}
+                {/* On a phone the download is in the dock at the foot of the window, and this
+                    says what the file is in its place. */}
+                <span className="chip xp-ready-chip">
+                  Ready{size?.t ? ` · ${clock(size.t)}` : ''}
+                </span>
               </>
             ) : state === 'working' ? (
-              <>
-                <p className="xp-note">
-                  You can close this tab. We&rsquo;ll tell you when it&rsquo;s ready.
-                </p>
-                {/* Other shapes ticked while this one renders can start now; they do not wait
-                    on this one. */}
-                {picked.size ? (
-                  <button className="btn" onClick={() => s.render([...picked])}>
-                    <IconSpark size={18} />
-                    {makeLabel}
-                  </button>
-                ) : null}
-              </>
+              <p className="xp-note">
+                You can close this tab. We&rsquo;ll tell you when it&rsquo;s ready.
+              </p>
+            ) : state === 'failed' ? (
+              <div className="xp-buttons">
+                <button
+                  className="btn primary"
+                  disabled={!canMake(shape)}
+                  aria-label={`Try again, ${price} credits`}
+                  onClick={() => make(shape)}
+                >
+                  Try again{cost}
+                </button>
+                <button type="button" className="btn quiet" onClick={() => setActivity(true)}>
+                  What happened
+                </button>
+              </div>
             ) : (
               <>
-                {/*
-                 * What the button makes is what is ticked.
-                 *
-                 * It used to make every unmade shape whenever more than one was pending, so
-                 * a creator who had picked YouTube and wanted only that was charged for three.
-                 */}
                 <div className="xp-buttons">
                   <button
                     className="btn primary"
-                    disabled={!picked.size}
-                    onClick={() => s.render([...picked])}
+                    disabled={!canMake(shape)}
+                    aria-label={`Make the ${shapeWord(meta.id)} video, ${price} credits`}
+                    onClick={() => make(shape)}
                   >
-                    <IconSpark size={18} />
-                    {picked.size ? makeLabel : 'Tick a shape to make'}
+                    Make the {shapeWord(meta.id)} video{cost}
                   </button>
                 </div>
                 <p className="xp-note">
-                  <span>
-                    Close the tab once it starts if you like — we&rsquo;ll tell you when
-                    it&rsquo;s done.
-                  </span>
-                  {idle.length > 1 ? (
-                    <button
-                      className="linky"
-                      onClick={() =>
-                        setPicked(
-                          picked.size === idle.length
-                            ? new Set([shape])
-                            : new Set(idle.map((f) => f.id)),
-                        )
-                      }
-                    >
-                      {picked.size === idle.length ? 'Just this one' : `All ${idle.length}`}
-                    </button>
-                  ) : null}
+                  Close the tab once it starts if you like — we&rsquo;ll tell you when it&rsquo;s
+                  done.
                 </p>
               </>
             )}
@@ -534,10 +521,14 @@ export function Deliver({ s }: { s: Studio }) {
 
           {/*
            * Named by look and ratio — one file goes to several apps, so naming it after one of
-           * them was a guess. Each card carries its own state, so the list doubles as the
-           * render controls — there is no separate list to keep in sync with the player.
+           * them was a guess. Each card carries its own state and its own Make, so the list
+           * doubles as the render controls — there is no separate list to keep in sync.
            */}
           <section className="xp-shapes" aria-label="Shapes">
+            {/* The phone's heading for the list, which there leaves out the shape on screen. */}
+            <p className="xp-other">
+              Other shapes · {price} credits each
+            </p>
             <div role="tablist" aria-label="Shape" aria-orientation="vertical">
               {listed.map((f) => {
                 const st: Format = formats[f.id] ?? 'idle'
@@ -567,11 +558,11 @@ export function Deliver({ s }: { s: Studio }) {
                       }}
                     >
                       <span className="xp-glyph" aria-hidden="true">
-                        <i style={{ width: f.w * 1.15, height: f.h * 1.15 }} />
+                        <i style={{ width: f.w * 1.25, height: f.h * 1.25 }} />
                       </span>
                       <span className="xp-shape-name">
                         <b>{titleOf(f)}</b>
-                        <small>{f.where}</small>
+                        <small>{WHERE[f.id] ?? f.where}</small>
                       </span>
                       {st !== 'idle' ? (
                         <span className="xp-state" data-state={st}>
@@ -582,23 +573,17 @@ export function Deliver({ s }: { s: Studio }) {
                     </button>
 
                     {/* Only where there is something to make: a finished shape has nothing to
-                        tick, and a box that does nothing is worse than no box. */}
+                        make, and a button that does nothing is worse than no button. */}
                     {remake(f.id) ? (
-                      <label
-                        className="xp-make"
-                        title={`Tick to make the ${shapeWord(f.id)} video with the next Make`}
+                      <button
+                        type="button"
+                        className="btn sm xp-make"
+                        disabled={!canMake(f.id)}
+                        aria-label={`Make the ${shapeWord(f.id)} video, ${price} credits`}
+                        onClick={() => make(f.id)}
                       >
-                        <input
-                          type="checkbox"
-                          checked={picked.has(f.id)}
-                          onChange={() => toggle(f.id)}
-                          aria-label={`Make the ${shapeWord(f.id)} video`}
-                        />
-                        <span className="xp-tick" aria-hidden="true">
-                          {picked.has(f.id) ? <IconCheck size={11} /> : null}
-                        </span>
-                        Make · <span className="xp-num">{price}</span>
-                      </label>
+                        Make<span className="xp-make-price">{cost}</span>
+                      </button>
                     ) : null}
 
                     {st === 'working' ? (
@@ -617,26 +602,45 @@ export function Deliver({ s }: { s: Studio }) {
             ) : null}
           </section>
 
-          <PostCopy s={s} />
+          <PostCopy d={draft} />
 
           <button type="button" className="xp-another" onClick={() => s.go('start')}>
             Make another video →
           </button>
         </aside>
+
+        {/* A phone's foot, as the redesign drew it: the caption to copy and the video to save,
+            one thumb away whatever has been scrolled. */}
+        {file && !stale ? (
+          <div className="xp-dock">
+            <button
+              type="button"
+              className="btn"
+              disabled={!draft.post}
+              onClick={draft.copyNow}
+            >
+              {draft.copied ? <IconCheck size={15} /> : null}
+              {draft.copied ? 'Copied' : 'Copy caption'}
+            </button>
+            <SaveButton file={file} primary icon={false}>
+              Save video
+            </SaveButton>
+          </div>
+        ) : null}
       </div>
+
+      {activity ? <Jobs onClose={() => setActivity(false)} projectId={s.projectId} /> : null}
     </View>
   )
 }
 
 /**
- * The caption that goes in the upload box.
+ * The caption that goes in the upload box: which place it is for, the draft, and copying it.
  *
- * A different artefact from the captions burned into the video, and one that genuinely
- * differs per destination: TikTok's copy is searched, so it rewards length and keywords;
- * Reels weights three-second retention over description, so a long caption there is wasted
- * work. Writing one caption and pasting it three places is the mistake this prevents.
+ * Held by the page rather than by the card, because a phone copies it from the dock at the
+ * foot of the window as well as from the card, and both copy the same draft.
  */
-function PostCopy({ s }: { s: Studio }) {
+function usePostDraft(s: Studio) {
   const [dest, setDest] = useState(DESTINATIONS[0]!.id)
   const [copied, setCopied] = useState(false)
 
@@ -676,20 +680,60 @@ function PostCopy({ s }: { s: Studio }) {
   const post = posts.find((x) => x.platform === dest) ?? posts[0]
   const meta = DESTINATIONS.find((x) => x.id === dest) ?? DESTINATIONS[0]!
 
+  return {
+    dest,
+    pick: (id: string) => {
+      setDest(id)
+      setCopied(false)
+    },
+    script,
+    copy,
+    post,
+    meta,
+    copied,
+    another: () => {
+      setRound((r) => r + 1)
+      setCopied(false)
+    },
+    copyNow: () => {
+      if (!post) return
+      void navigator.clipboard?.writeText(`${post.text}\n\n${post.hashtags.join(' ')}`)
+      setCopied(true)
+    },
+  }
+}
+
+/**
+ * The caption that goes in the upload box.
+ *
+ * A different artefact from the captions burned into the video, and one that genuinely
+ * differs per destination: TikTok's copy is searched, so it rewards length and keywords;
+ * Reels weights three-second retention over description, so a long caption there is wasted
+ * work. Writing one caption and pasting it three places is the mistake this prevents.
+ */
+function PostCopy({ d }: { d: ReturnType<typeof usePostDraft> }) {
+  const { copy, post, meta } = d
+
   // Against the platform's own limit, which the API returns alongside the text — the ceiling
   // differs by an order of magnitude between Shorts and TikTok, and a hardcoded number here
   // would be wrong for two of the three.
   const len = post?.text.length ?? 0
   const limit = post?.limit ?? meta.limit
   const [lo, hi] = meta.ideal
-  const verdict =
-    len < lo ? 'Short for this platform' : len > hi ? 'Longer than ideal' : 'Good length'
+  //: A word beside the count, short enough to share a line with the buttons; the sentence is
+  //: on hover.
+  const [verdict, verdictLong] =
+    len < lo
+      ? ['short', `Short for ${meta.name}`]
+      : len > hi
+        ? ['long', `Longer than ideal for ${meta.name}`]
+        : ['good length', `A good length for ${meta.name}`]
   const tone = len < lo || len > hi ? '' : 'good'
 
   return (
     <section className="card xp-post" aria-label="Caption to post with it">
-      {/* The title and the three places on one line, as the redesign drew it; the places go
-          under the title when the column is too narrow for both. */}
+      {/* The title and the three places on one line, as the redesign drew it; on a phone the
+          places go under the title. */}
       <div className="xp-post-head">
         <h2>Caption to post with it</h2>
         <div className="xp-seg" role="group" aria-label="Where it goes">
@@ -697,15 +741,12 @@ function PostCopy({ s }: { s: Studio }) {
             <button
               key={x.id}
               type="button"
-              aria-pressed={x.id === dest}
+              aria-pressed={x.id === d.dest}
               //: The last word is the one people say — Reels, Shorts — and the full name is
               //: still what a screen reader hears.
               aria-label={x.name}
               title={x.name}
-              onClick={() => {
-                setDest(x.id)
-                setCopied(false)
-              }}
+              onClick={() => d.pick(x.id)}
             >
               {x.name.split(' ').pop()}
             </button>
@@ -737,9 +778,9 @@ function PostCopy({ s }: { s: Studio }) {
         )}
       </p>
 
-      {/* The length on one line; the buttons at the right, under it when there is no room. */}
+      {/* The length at the left, the buttons at the right, on one line. */}
       <div className="xp-post-foot">
-        <span className="xp-len" data-tone={tone || undefined}>
+        <span className="xp-len" data-tone={tone || undefined} title={verdictLong}>
           <span className="xp-num">
             {len} / {limit}
           </span>{' '}
@@ -749,11 +790,8 @@ function PostCopy({ s }: { s: Studio }) {
           {/* Another draft of the same video, when this one does not land. */}
           <button
             className="btn quiet sm"
-            disabled={copy.isFetching || !script.trim()}
-            onClick={() => {
-              setRound((r) => r + 1)
-              setCopied(false)
-            }}
+            disabled={copy.isFetching || !d.script.trim()}
+            onClick={d.another}
           >
             {copy.isFetching ? 'Writing…' : 'Write another'}
           </button>
@@ -761,14 +799,10 @@ function PostCopy({ s }: { s: Studio }) {
             className="btn sm"
             disabled={!post}
             title={`Copy the caption and hashtags for ${meta.name}`}
-            onClick={() => {
-              if (!post) return
-              void navigator.clipboard?.writeText(`${post.text}\n\n${post.hashtags.join(' ')}`)
-              setCopied(true)
-            }}
+            onClick={d.copyNow}
           >
-            {copied ? <IconCheck size={15} /> : null}
-            {copied ? 'Copied' : 'Copy'}
+            {d.copied ? <IconCheck size={15} /> : null}
+            {d.copied ? 'Copied' : 'Copy'}
           </button>
         </span>
       </div>
@@ -791,11 +825,14 @@ function PostCopy({ s }: { s: Studio }) {
 function SaveButton({
   file,
   primary = false,
+  icon = true,
   title,
   children,
 }: {
   file: { id: string; watch: string; save: string; name: string }
   primary?: boolean
+  /** The arrow before the words: off where the redesign draws the button bare. */
+  icon?: boolean
   title?: string
   children: ReactNode
 }) {
@@ -854,7 +891,7 @@ function SaveButton({
         onClick={click}
         style={got !== null ? ({ '--got': `${got}%` } as CSSProperties) : undefined}
       >
-        <IconDownload size={19} />
+        {icon ? <IconDownload size={19} /> : null}
         {got !== null ? `Downloading ${got}%` : children}
       </a>
       {failed ? <small role="alert">The download did not finish. Try again.</small> : null}

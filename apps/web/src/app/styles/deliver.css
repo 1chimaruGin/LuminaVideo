@@ -23,16 +23,20 @@
 /* ------------------------------------------------------------------ the video */
 .xp-stage {
   display: grid;
-  grid-template-rows: minmax(0, 1fr) auto;
+  /* The frame and what is under it as one group in the middle of the stage, as the redesign
+     drew it, rather than the frame in the middle and the buttons at the foot. The frame's row
+     is no taller than the redesign's calm size, and gives way first when the window is
+     short. */
+  grid-template-rows: minmax(0, 533px) auto;
   grid-template-columns: minmax(0, 1fr);
+  align-content: center;
   gap: 22px;
   min-width: 0;
   min-height: 0;
   padding: 36px var(--pad) 30px;
 }
 
-/* Measured on both axes, so the frame is as large as its shape allows and never larger than
-   the redesign's calm size: a vertical video at full height crowded the buttons under it. */
+/* Measured on both axes, so the frame is as large as its shape allows within its row. */
 .xp-fit {
   container-type: size;
   display: grid;
@@ -47,7 +51,7 @@
   place-items: center;
   overflow: hidden;
   aspect-ratio: var(--ratio, 16 / 9);
-  width: min(100cqw, calc(min(100cqh, 640px) * var(--ratio, 16 / 9)));
+  width: min(100cqw, calc(100cqh * var(--ratio, 16 / 9)));
   border-radius: 20px;
   background: #05060b;
   box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.07);
@@ -225,6 +229,21 @@
   text-align: center;
 }
 
+/* On a phone, in place of the download: that it is ready, and how long. */
+.xp-ready-chip {
+  display: none;
+  height: 28px;
+  border-color: rgba(95, 211, 160, 0.35);
+  background: rgba(95, 211, 160, 0.1);
+  color: var(--good);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The phone's foot: copy the caption, save the video. Only drawn there. */
+.xp-dock {
+  display: none;
+}
+
 /* A refusal — no credits, nothing to show — said under the buttons, with the way forward. */
 .xp-error {
   display: flex;
@@ -309,13 +328,19 @@
 .xp-shape:hover {
   border-color: rgba(255, 255, 255, 0.2);
 }
-/* The one in the player is the selection, so it is the one in gold. */
+/* A finished shape is edged in green, as the redesign drew it. The one in the player is the
+   selection: a little brighter, and edged in gold until it is finished. */
+.xp-shape[data-state='ready'] {
+  border-color: rgba(95, 211, 160, 0.35);
+}
 .xp-shape[data-current='true'] {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.085), rgba(255, 255, 255, 0.035));
+}
+.xp-shape[data-current='true']:not([data-state='ready']) {
   border-color: var(--accent-line);
-  background: linear-gradient(180deg, rgba(242, 182, 90, 0.09), rgba(242, 182, 90, 0.025));
 }
 
-/* The whole card previews; only the tick, on the right, signs up to make it. */
+/* The whole card previews; only the Make button, on the right, makes it. */
 .xp-shape-hit {
   flex: 1;
   min-width: 0;
@@ -348,7 +373,7 @@
   display: block;
   max-width: 40px;
   max-height: 40px;
-  border: 1.5px solid var(--ink-4);
+  border: 1.5px solid var(--ink-3);
   border-radius: 4px;
 }
 .xp-shape[data-current='true'] .xp-glyph i,
@@ -368,8 +393,11 @@
   color: var(--ink);
 }
 .xp-shape-name small {
+  overflow: hidden;
   font: 460 12.5px/1.3 var(--ui);
-  color: var(--ink-4);
+  color: var(--ink-3);
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 /* Where the shape stands, as a small pill: green when it is done, red when it stopped, gold
@@ -434,57 +462,20 @@
   transition: width 0.6s var(--ease);
 }
 
-/* "Make · 2": a tick, drawn as a small glass pill so it reads as a choice, not a button that
-   charges at once. Ticked, it takes the gold of a selection. */
+/* "Make · 2": the redesign's small secondary button, at the card's right. */
 .xp-make {
   flex: none;
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  height: 34px;
-  margin-inline-end: 14px;
-  padding: 0 13px 0 9px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 999px;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.025));
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
-  color: var(--ink);
-  font: 540 13px/1 var(--ui);
-  white-space: nowrap;
-  cursor: pointer;
-  transition: border-color 0.12s var(--ease), background 0.12s var(--ease), color 0.12s var(--ease);
+  margin-inline: 4px 14px;
 }
-.xp-make:hover {
-  border-color: rgba(255, 255, 255, 0.22);
+.xp-make + .xp-shape-bar {
+  z-index: 0;
 }
-.xp-make input {
-  position: absolute;
-  inset: 0;
+/* The phone's list says the price once, over it. */
+.xp-other {
+  display: none;
   margin: 0;
-  opacity: 0;
-  cursor: pointer;
-}
-.xp-make:has(input:focus-visible) {
-  box-shadow: var(--ring);
-}
-.xp-tick {
-  display: grid;
-  place-items: center;
-  width: 16px;
-  height: 16px;
-  border: 1.5px solid rgba(255, 255, 255, 0.3);
-  border-radius: 5px;
-  color: #07080d;
-}
-.xp-make:has(input:checked) {
-  border-color: var(--accent-line);
-  background: linear-gradient(180deg, rgba(242, 182, 90, 0.2), rgba(242, 182, 90, 0.08));
-  color: #ffd48e;
-}
-.xp-make:has(input:checked) .xp-tick {
-  border-color: var(--accent);
-  background: var(--accent);
+  font: 500 12.5px/1.4 var(--ui);
+  color: var(--ink-3);
 }
 .xp-num {
   font-family: var(--mono);
@@ -508,7 +499,6 @@
   color: var(--ink);
 }
 .xp-another {
-  margin-top: auto;
   color: var(--ink-2);
 }
 
@@ -521,12 +511,12 @@
 }
 .xp-post-head {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 10px 12px;
 }
 .xp-post-head h2 {
+  min-width: 0;
   margin: 0;
   font: 590 15px/1.35 var(--ui);
   letter-spacing: -0.006em;
@@ -535,6 +525,7 @@
 
 /* The three places as one segmented control: one question, three answers. */
 .xp-seg {
+  flex: none;
   display: inline-flex;
   gap: 2px;
   padding: 3px;
@@ -544,8 +535,8 @@
   box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35);
 }
 .xp-seg button {
-  height: 28px;
-  padding: 0 12px;
+  height: 30px;
+  padding: 0 13px;
   border: 0;
   border-radius: 999px;
   background: none;
@@ -579,14 +570,15 @@
 
 .xp-post-foot {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
 }
 .xp-len {
+  min-width: 0;
   font: 460 12.5px/1.4 var(--ui);
   color: var(--ink-4);
+  white-space: nowrap;
 }
 .xp-len[data-tone='good'] {
   color: var(--good);
@@ -608,7 +600,7 @@
     /* max-content, not auto: the two have `min-height: 0` for the wide layout, and auto rows
        then shrank to fit the window instead of letting the page scroll. The column runs
        to the foot of the window when there is room to spare. */
-    grid-template-rows: max-content minmax(max-content, 1fr);
+    grid-template-rows: max-content minmax(max-content, 1fr) max-content;
     align-content: start;
     overflow-y: auto;
     overscroll-behavior: contain;
@@ -633,11 +625,16 @@
 }
 
 @media (max-width: 560px) {
+  /* The phone board's size: a vertical video 200 wide, with room under it for the list. */
   .xp-fit {
-    height: min(52vh, 440px, calc((100vw - 2 * var(--pad)) / var(--ratio, 1.7778)));
+    height: min(42vh, 356px, calc((100vw - 2 * var(--pad)) / var(--ratio, 1.7778)));
   }
   .xp-frame {
     border-radius: 16px;
+  }
+  .xp-stage {
+    gap: 14px;
+    padding-bottom: 18px;
   }
   .xp-buttons {
     width: 100%;
@@ -651,28 +648,92 @@
     text-align: center;
     justify-content: center;
   }
-  /* The longest label, "Make the original-shape video · 2 credits", fits one line once the
-     sparkle goes: a label broken over two lines reads as two buttons. */
   .xp-under .btn.primary {
     padding: 0 18px;
     font-size: 15px;
-  }
-  .xp-under button.btn.primary > svg:first-child {
-    display: none;
   }
   /* The download's own wrapper is a column, so the link inside fills it across, not down. */
   .xp-buttons > .dl-save > .btn {
     width: 100%;
     justify-content: center;
   }
+
+  /*
+   * A ready video, as the phone board draws it: a green "Ready" under the frame, no heading,
+   * and the download in the dock at the foot of the window, beside the caption to copy.
+   */
+  .xp[data-state='ready'] .xp-under > .xp-buttons,
+  .xp[data-state='ready'] .xp-head {
+    display: none;
+  }
+  .xp[data-state='ready'] .xp-ready-chip {
+    display: inline-flex;
+  }
+  .xp-dock {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    display: flex;
+    gap: 10px;
+    padding: 14px 18px calc(18px + env(safe-area-inset-bottom, 0px));
+    border-top: 1px solid var(--line);
+    background: rgba(7, 8, 13, 0.86);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+  }
+  .xp-dock > .btn,
+  .xp-dock > .dl-save {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .xp-dock .btn {
+    width: 100%;
+    justify-content: center;
+    text-decoration: none;
+  }
+
   .xp-head h1 {
     font-size: 21px;
   }
   .xp-side {
     gap: 22px;
+    padding: 18px var(--pad) 28px;
+    border-top: 0;
+    background: transparent;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  /* The list is the other shapes: the one on screen is the frame above it. Compact cards, the
+     name alone, and the price said once over the list. */
+  .xp-other {
+    display: block;
+  }
+  .xp-shape[data-current='true'] {
+    display: none;
+  }
+  .xp-shape {
+    min-height: 56px;
+  }
+  .xp-shape-hit {
+    gap: 12px;
+    padding: 10px 8px 10px 14px;
+  }
+  .xp-shape-name small,
+  .xp-make-price {
+    display: none;
+  }
+  .xp-shape-name b {
+    font: 420 13px/1.5 var(--ui);
   }
   .xp-make {
-    margin-inline-end: 10px;
+    margin-inline-end: 12px;
+  }
+  .xp-post-head {
+    flex-wrap: wrap;
+  }
+  .xp-post-foot {
+    flex-wrap: wrap;
   }
 }
 
@@ -689,9 +750,9 @@
 }
 
 /*
- * Moments — the Clip lane's first step, as the redesign drew it: the player on the left, the
- * moments as a list beside it, ticked ones in gold, and the way on to the editor at the foot
- * of the list where the choosing happens.
+ * Moments — the Clip lane's first step, as the redesign drew it: the player on the left with
+ * "Play the clip" under it, the moments as a list beside it, ticked ones in gold, and the way
+ * on to the editor in the header.
  */
 .mm {
   --mm-side: clamp(380px, 36vw, 520px);
@@ -704,8 +765,11 @@
 /* ------------------------------------------------------------------ the player */
 .mm-stage {
   display: grid;
-  grid-template-rows: minmax(0, 1fr) auto;
+  /* The player and the button under it as one group in the middle, as on the board; the
+     player's row gives way first when the window is short. */
+  grid-template-rows: minmax(0, 520px) auto;
   grid-template-columns: minmax(0, 1fr);
+  align-content: center;
   gap: 18px;
   min-width: 0;
   min-height: 0;
@@ -722,7 +786,7 @@
   position: relative;
   overflow: hidden;
   aspect-ratio: var(--ratio, 16 / 9);
-  width: min(100cqw, calc(min(100cqh, 620px) * var(--ratio, 16 / 9)));
+  width: min(100cqw, 640px, calc(100cqh * var(--ratio, 16 / 9)));
   border-radius: 16px;
   background: #05060b;
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.07);
@@ -759,38 +823,6 @@
   font: 500 12.5px/1 var(--ui);
   font-variant-numeric: tabular-nums;
   pointer-events: none;
-}
-
-/* The one round button in the middle: play the clip; while playing, it waits for a hover. */
-.mm-play {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  display: grid;
-  place-items: center;
-  width: 60px;
-  height: 60px;
-  border: 0;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.92);
-  color: #07080d;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
-  transform: translate(-50%, -50%);
-  cursor: pointer;
-  transition: opacity 0.2s var(--ease), transform 0.32s var(--spring);
-}
-.mm-play svg {
-  fill: currentColor;
-}
-.mm-play:hover {
-  transform: translate(-50%, -50%) scale(1.05);
-}
-.mm-player[data-playing='true'] .mm-play {
-  opacity: 0;
-}
-.mm-player[data-playing='true']:hover .mm-play,
-.mm-play:focus-visible {
-  opacity: 1;
 }
 
 .mm-progress {
@@ -834,12 +866,12 @@
 }
 .mm-head {
   display: grid;
-  gap: 5px;
-  padding: 26px 24px 14px;
+  gap: 4px;
+  padding: 22px 24px 14px;
 }
 .mm-head h1 {
   margin: 0;
-  font: 600 21px/1.28 var(--display);
+  font: 600 20px/1.28 var(--display);
   letter-spacing: -0.018em;
   color: var(--ink);
   text-wrap: balance;
@@ -851,22 +883,25 @@
   text-wrap: pretty;
 }
 
-.mm-list {
+.mm-scroll {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
+  padding: 4px 24px 24px;
+}
+.mm-list {
   display: grid;
   align-content: start;
   gap: 8px;
   margin: 0;
-  padding: 4px 24px 20px;
+  padding: 0;
   list-style: none;
 }
-.mm-list::-webkit-scrollbar {
+.mm-scroll::-webkit-scrollbar {
   width: 8px;
 }
-.mm-list::-webkit-scrollbar-thumb {
+.mm-scroll::-webkit-scrollbar-thumb {
   background: rgba(255, 255, 255, 0.12);
   border-radius: 8px;
 }
@@ -962,42 +997,27 @@
   min-width: 0;
 }
 .mm-title {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-}
-.mm-title b {
-  font: 600 14.5px/1.45 var(--ui);
+  font: 600 14.5px/1.6 var(--ui);
   letter-spacing: -0.006em;
-  color: var(--ink);
-}
-.mm-rank {
-  flex: none;
-  display: inline-grid;
-  place-items: center;
-  min-width: 18px;
-  font: 500 11.5px/1 var(--mono);
-  color: var(--ink-4);
-  font-variant-numeric: tabular-nums;
-}
-.mm-row.live .mm-rank {
   color: var(--ink);
 }
 .mm-why {
   font: 420 13px/1.5 var(--ui);
   color: var(--ink-2);
 }
+/* What is said in it, which the board leaves out: one quiet line, so the card keeps the
+   board's height. */
 .mm-quote {
   display: -webkit-box;
   overflow: hidden;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 1;
   font: italic 420 12.5px/1.5 var(--ui);
   color: var(--ink-3);
 }
 .mm-meta {
-  font: 460 12px/1.4 var(--mono);
-  color: var(--ink-4);
+  font: 460 12.5px/1.4 var(--mono);
+  color: var(--ink-3);
   font-variant-numeric: tabular-nums;
 }
 .mm-score {
@@ -1008,36 +1028,17 @@
   font-variant-numeric: tabular-nums;
 }
 .mm-score.hot {
-  color: var(--good);
+  color: var(--accent);
 }
 
-/* The foot of the list: the trim warning, then how much is ticked and the way on. */
-.mm-foot {
-  display: grid;
-  gap: 12px;
-  padding: 14px 24px 20px;
-  border-top: 1px solid var(--line);
-  background: rgba(7, 8, 13, 0.5);
-}
+/* Under the list: what changing the ticks does to the editor's trims. */
 .mm-hint {
-  margin: 0;
+  margin: 14px 2px 0;
   font: 420 12.5px/1.5 var(--ui);
   color: var(--ink-4);
 }
-.mm-go {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px 14px;
-}
-.mm-go > span {
-  font: 460 13px/1.4 var(--ui);
-  color: var(--ink-3);
-}
-.mm-go > span b {
-  color: var(--ink);
-  font-weight: 560;
+.mm-num {
+  font-family: var(--mono);
   font-variant-numeric: tabular-nums;
 }
 
@@ -1065,8 +1066,8 @@
 }
 
 @media (max-width: 940px) {
-  /* Stacked: the player with a height of its own, the list under it, the page scrolling as
-     one, and the way on pinned to the bottom of the window. */
+  /* Stacked: the player with a height of its own, the list under it, and the page scrolling
+     as one. The way on stays in the header. */
   .mm {
     grid-template-columns: minmax(0, 1fr);
     /* The list's panel runs to the foot of the window when there is room to spare. */
@@ -1089,43 +1090,19 @@
   .mm-head {
     padding: 22px var(--pad) 12px;
   }
-  .mm-list {
+  .mm-scroll {
     overflow: visible;
-    padding: 4px var(--pad) 20px;
-  }
-  /* Only the count and the button stay pinned; the trim warning reads in its place under
-     the list, rather than covering the moments it is about. */
-  .mm-foot {
-    display: contents;
-  }
-  .mm-hint {
-    padding: 0 var(--pad) 16px;
-  }
-  .mm-go {
-    position: sticky;
-    bottom: 0;
-    z-index: 2;
-    padding: 12px var(--pad) 16px;
-    border-top: 1px solid var(--line);
-    background: rgba(7, 8, 13, 0.86);
-    backdrop-filter: blur(20px);
-    -webkit-backdrop-filter: blur(20px);
+    padding: 4px var(--pad) 24px;
   }
 }
 
 @media (max-width: 560px) {
-  .mm-go .btn {
+  .mm-under .btn {
     flex: 1 1 100%;
     justify-content: center;
   }
   .mm-row {
     gap: 12px;
     padding: 12px 14px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .mm-play {
-    transition: none;
   }
 }
