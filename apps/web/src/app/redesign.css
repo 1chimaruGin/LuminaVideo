@@ -825,3 +825,45 @@ select option:checked {
 select option:disabled {
   color: #6b7085;
 }
+
+/* The mark inside a video: the way home, beside the back arrow. */
+.topbar .home-mark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  transition: transform 0.15s ease;
+}
+.topbar .home-mark img {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  filter: drop-shadow(0 0 10px rgba(255, 178, 92, 0.45)) drop-shadow(0 0 20px rgba(90, 140, 255, 0.25));
+}
+.topbar .home-mark:hover {
+  transform: scale(1.08);
+}
+/* A phone's sub-page keeps the mark too — only the wordmark and Beta give way. */
+@media (max-width: 760px) {
+  .topbar:not(.top-page) .brand-wrap {
+    display: flex;
+  }
+  .topbar:not(.top-page) .brand-wrap .brand-word,
+  .topbar:not(.top-page) .brand-wrap .beta-wrap {
+    display: none;
+  }
+  .topbar:not(.top-page) .brand img {
+    width: 28px;
+    height: 28px;
+  }
+  .topbar .home-mark {
+    width: 30px;
+    height: 30px;
+  }
+  .topbar .home-mark img {
+    width: 24px;
+    height: 24px;
+  }
+}

@@ -146,6 +146,16 @@ export function App() {
             <IconBack size={18} />
           </button>
         )}
+        {/*
+          * Home from anywhere: inside a video the mark stands alone, before the video's name —
+          * the avatar's menu gives way to the screen's own action there, and the back arrow
+          * walks back through history, so without this there was no way straight home.
+          */}
+        {inProject ? (
+          <button className="home-mark" onClick={() => s.go('home')} aria-label="Home" title="Home">
+            <img src={markUrl} alt="" />
+          </button>
+        ) : null}
         {inProject && s.screen === 'scene' ? (
           //: A scene is a page under the storyboard: it names itself, and the video above it.
           <div className="who">
