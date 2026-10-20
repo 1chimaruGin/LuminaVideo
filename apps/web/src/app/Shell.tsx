@@ -30,6 +30,8 @@ import { SceneDetail } from './screens/Scene'
 import { Clips } from './screens/Clips'
 import { Captions } from './screens/Captions'
 import { Jobs } from './screens/Jobs'
+import { Welcome } from './screens/Welcome'
+import { useChannel, useProjects } from '../api/queries'
 import { Toasts } from './toasts'
 import { ConnectionBanner, ErrorBoundary, LoadError } from './Trouble'
 import { IconBack, IconCoin, IconGrid, IconHome, IconMenu, IconPlus, IconRefresh } from './icons'
@@ -38,6 +40,11 @@ import './redesign.css'
 //: After app.css, so the editor's layout wins where both style the same pieces.
 import './editor.css'
 import './screens.css'
+import './styles/start.css'
+import './styles/account.css'
+import './styles/money.css'
+import './styles/deliver.css'
+import './styles/generate.css'
 
 export function App() {
   const s = useLiveStudio()
@@ -356,6 +363,22 @@ function openProject(s: Studio, id: string, recipe: string, exported: boolean) {
 }
 
 function Screen({ s }: { s: Studio }) {
+  /*
+   * A new account is welcomed once, before its first home screen: no videos yet, and the
+   * channel not marked as welcomed. Skipping counts — the mark is set either way — so this is
+   * never shown twice, and an account that already has videos never sees it at all.
+   */
+  const channel = useChannel()
+  const projects = useProjects()
+  const [welcomed, setWelcomed] = useState(false)
+  const fresh =
+    s.screen === 'home' &&
+    !welcomed &&
+    channel.data != null &&
+    !(channel.data.identity as { welcomed?: boolean } | undefined)?.welcomed &&
+    projects.data != null &&
+    projects.data.length === 0
+  if (fresh) return <Welcome s={s} onDone={() => setWelcomed(true)} />
   switch (s.screen) {
     case 'home':
       return (
