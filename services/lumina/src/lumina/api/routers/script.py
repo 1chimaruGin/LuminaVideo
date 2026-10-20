@@ -44,6 +44,18 @@ class RewriteOut(BaseModel):
     line: str
 
 
+class AskBeatIn(BaseModel):
+    kind: str = Field(max_length=20)
+    text: str = Field(max_length=2_000)
+
+
+class AskIn(BaseModel):
+    beats: list[AskBeatIn] = Field(min_length=1, max_length=40)
+    instruction: str = Field(min_length=2, max_length=300)
+    language: str = "en"
+    target_ms: int = Field(default=60_000, ge=5_000, le=180_000)
+
+
 @router.post("/timing", response_model=studio.Timing)
 async def read_timing(body: ScriptIn) -> studio.Timing:
     """How long this takes to say, in this language.
@@ -82,6 +94,20 @@ async def rewrite(body: RewriteIn, user: CurrentUser) -> RewriteOut:
     except ValueError as exc:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from None
     return RewriteOut(line=line)
+
+
+@router.post("/ask", response_model=studio.Asked)
+async def ask(body: AskIn, user: CurrentUser) -> studio.Asked:
+    """The whole script, with one change asked for in words. Free, as every script step is."""
+    try:
+        return await studio.ask(
+            [(b.kind, b.text) for b in body.beats],
+            body.instruction,
+            language=body.language,
+            target_ms=body.target_ms,
+        )
+    except studio.AskUnavailableError as exc:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(exc)) from None
 
 
 class PostCopyIn(BaseModel):

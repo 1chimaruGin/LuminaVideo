@@ -261,6 +261,83 @@ async def rewrite(line: str, operation: str, *, language: str = "en") -> str:
     return out or line
 
 
+class AskedBeat(BaseModel):
+    kind: str
+    text: str
+
+
+class Asked(BaseModel):
+    """The script after a change asked for in words."""
+
+    beats: list[AskedBeat]
+    #: One sentence on what was changed, shown to the creator so they can judge it.
+    said: str = ""
+
+
+_ASK_SYSTEM = """You edit short-form video scripts. The creator asks for a change in their own
+words; make exactly that change and nothing else. Keep every beat you were not asked to touch
+word for word. Keep the beat kinds (hook, setup, turn, payoff, cta) and their order unless the
+request is about structure. Respect the target length: a script read at a natural pace should
+still fit it. Write in the script's own language. Then say in one short sentence what you
+changed."""
+
+
+class AskUnavailableError(RuntimeError):
+    """No writing model is configured on this server."""
+
+
+async def ask(
+    beats: list[tuple[str, str]],
+    instruction: str,
+    *,
+    language: str = "en",
+    target_ms: int = 60_000,
+) -> Asked:
+    """The script with one change made, asked for in words — "make the hook funnier", "cut it
+    to fifteen seconds". Free, like every other step before generation: changing words costs
+    nothing compared with drawing the wrong scenes."""
+    settings = get_settings()
+    if not settings.anthropic_api_key:
+        raise AskUnavailableError(
+            "Asking for a change needs the writing model, which is not set up."
+        )
+
+    from anthropic import AsyncAnthropic
+
+    pack = get_pack(language)
+    client = AsyncAnthropic(api_key=settings.anthropic_api_key)
+    listed = "\n".join(f"{i + 1}. [{kind}] {text}" for i, (kind, text) in enumerate(beats))
+    response = await client.messages.parse(
+        model=settings.planner_model,
+        max_tokens=4_000,
+        thinking={"type": "adaptive"},
+        system=[
+            {
+                "type": "text",
+                "text": f"{_ASK_SYSTEM}\n\n{pack.llm_profile.system_suffix}",
+                "cache_control": {"type": "ephemeral"},
+            }
+        ],
+        messages=[
+            {
+                "role": "user",
+                "content": (
+                    f"Target length: about {round(target_ms / 1000)} seconds.\n\n"
+                    f"Script:\n{listed}\n\nChange asked for: {instruction}"
+                ),
+            }
+        ],
+        output_format=Asked,
+    )
+    out = response.parsed_output
+    if out is None or not out.beats:
+        raise AskUnavailableError(
+            "That change could not be made just now. Try saying it another way."
+        )
+    log.info("script.ask", beats=len(out.beats))
+    return out
+
+
 def _offline_hooks(script: str, count: int) -> Hooks:
     """Deterministic hooks, for when no key is configured.
 
