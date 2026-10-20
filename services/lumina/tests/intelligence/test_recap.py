@@ -417,3 +417,90 @@ async def test_each_chunk_is_watched_from_its_own_stretch(monkeypatch, tmp_path)
     assert len(asked) == 4, "each chunk asked again once after a wrong count"
     assert len(uploaded) == 1 and uploaded[0].endswith("watch.mp4"), "the small copy, once"
     assert deleted == ["files/abc"]
+
+
+async def test_the_channel_s_keep_as_is_list_reaches_every_pass_that_writes_a_name(
+    monkeypatch,
+) -> None:
+    """A recap is written, not translated, so it used to skip the list: 顾怀安, saved as
+    ဂူဟွိုင်းအန်း in an earlier episode, came out ဂူဟွိုင်အန်."""
+    saved = {"顾怀安": "ဂူဟွိုင်းအန်း", "沈玉": "ရှန်ယွဲ့", "王叔": "ဦးလေးဝမ်"}
+    outlined: list[str] = []
+    understood: list[str] = []
+    told_with: list[str] = []
+    outline_names: list[list[str]] = []
+
+    async def fake_ask(parts, *, system, schema, fast):
+        if schema is recap._Outline:
+            outlined.append(parts[0])
+            return recap._Outline(outline="A soldier and his wife.", names=["ဂူဟွိုင်အန်"])
+        if schema is recap._Notes:
+            understood.append(parts[0])
+            n = sum(1 for p in parts if isinstance(p, str) and p.startswith("Scene "))
+            return recap._Notes(notes=[recap._Note(events="He buys her clothes.", meaning="")] * n)
+        told_with.append(parts[0])
+        outline_names.append([line for line in parts[0].split("\n") if line.startswith("Names:")])
+        n = parts[1].count("Scene ")
+        return recap._Passages(passages=["ဂူဟွိုင်းအန်း သူမအတွက် အဝတ်ဝယ်ပေးတယ်။ " * 8] * n)
+
+    monkeypatch.setattr(recap, "writes", lambda: True)
+    monkeypatch.setattr(recap, "_ask", fake_ask)
+    lines = [Said("顾怀安你给我站住。", 1_000, 3_000), Said("沈玉别闹。", 20_000, 22_000)]
+    written = await recap.write(
+        None,
+        lines,
+        duration_ms=40_000,
+        language="my",
+        heard="zh",
+        keep=["CBD"],
+        names=saved,
+    )
+
+    assert written
+    for asked in (outlined[0], understood[0], told_with[0]):
+        assert '"顾怀安" -> "ဂူဟွိုင်းအန်း"' in asked, "a name the video says, spelled as saved"
+        assert '"沈玉" -> "ရှန်ယွဲ့"' in asked
+        assert '"CBD"' in asked, "a kept term is left as written"
+        assert "misheard" in asked and '"王叔" -> "ဦးလေးဝမ်"' in asked, (
+            "a saved name the transcript does not say may still be in it, misheard"
+        )
+    #: The outline is where the recap spells its names first; the saved spellings lead its
+    #: list whatever it came back with, so every later pass spells them that way.
+    assert outline_names[0][0].startswith("Names: ဂူဟွိုင်းအန်း, ရှန်ယွဲ့")
+
+
+async def test_a_recap_with_nothing_kept_says_nothing_about_it(monkeypatch) -> None:
+    asked: list[str] = []
+
+    async def fake_ask(parts, *, system, schema, fast):
+        asked.extend(p for p in parts if isinstance(p, str))
+        if schema is recap._Outline:
+            return None
+        if schema is recap._Notes:
+            n = sum(1 for p in parts if isinstance(p, str) and p.startswith("Scene "))
+            return recap._Notes(notes=[recap._Note(events="Light is fast.", meaning="")] * n)
+        n = parts[1].count("Scene ")
+        return recap._Passages(passages=["Light is fast, but it is not instant. " * 8] * n)
+
+    monkeypatch.setattr(recap, "writes", lambda: True)
+    monkeypatch.setattr(recap, "_ask", fake_ask)
+    lines = [Said("Light is fast.", 0, 2_000)]
+    await recap.write(None, lines, duration_ms=30_000, language="en", heard="en")
+    assert not any("already have a translation" in p or "exactly as written" in p for p in asked)
+
+
+async def test_a_stray_passage_is_translated_with_the_saved_names(monkeypatch) -> None:
+    """A chunk that fell back to its transcript is translated, and with the same list."""
+    got: dict[str, object] = {}
+
+    class Fake:
+        name = "fake"
+
+        async def translate(self, lines, *, source, target, keep=(), names=None):
+            got.update(keep=keep, names=names)
+            return ["ဂူဟွိုင်းအန်း ရပ်လိုက်။" for _ in lines]
+
+    monkeypatch.setattr(recap.translate, "translator", lambda: Fake())
+    saved = {"顾怀安": "ဂူဟွိုင်းအန်း"}
+    await recap._in_language(["顾怀安站住。"], language="my", keep=["CBD"], names=saved)
+    assert got == {"keep": ("CBD",), "names": saved}

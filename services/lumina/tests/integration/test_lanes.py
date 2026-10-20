@@ -3932,3 +3932,74 @@ async def test_a_watched_recap_is_refused_without_gemini_and_charged_on_top_with
     status_watch, watched = await made("watch")
     assert (status_frames, status_watch) == (201, 201)
     assert watched - stills == int(recap_watch_price(up.json()["duration_ms"]))
+
+
+async def test_the_next_episode_gets_the_channel_s_keep_as_is_list(
+    api, user_id, clip, hears, monkeypatch
+):
+    """Saved once while editing an earlier episode, the list is the channel's: every lane that
+    translates a new video translates it with the list, a new recap is written with it, and a
+    subtitle language added later is translated with that language's spellings."""
+    from lumina.intelligence import recap, translate
+    from lumina.intelligence.recap import Written
+
+    saved = await api.patch(
+        "/channel",
+        headers=auth(user_id),
+        json={
+            "identity": {
+                "glossary": [
+                    "CBD",
+                    {"term": "顾怀安", "as": {"my": "ဂူဟွိုင်းအန်း", "th": "กู้ไหวอัน"}},
+                ],
+            }
+        },
+    )
+    assert saved.status_code == 200, saved.text
+
+    translated: list[dict[str, object]] = []
+
+    async def fake_translate(segments, **kwargs):
+        translated.append(kwargs)
+        return list(segments)
+
+    monkeypatch.setattr(translate, "translate_segments", fake_translate)
+    written: list[dict[str, object]] = []
+
+    async def fake_write(source, lines, **kwargs):
+        written.append(kwargs)
+        return [Written("ဂူဟွိုင်းအန်း ရောက်လာတယ်။", 0, 3_000)]
+
+    monkeypatch.setattr(recap, "write", fake_write)
+    hears("顾怀安来了。", "他去了CBD。")
+    up = await _upload(api, user_id, clip)
+
+    burmese = {"keep": ["CBD"], "names": {"顾怀安": "ဂူဟွိုင်းအန်း"}}
+    made: dict[str, str] = {}
+    for recipe in ("subtitle_only", "dub", "clip_long_video", "recap"):
+        translated.clear()
+        r = await api.post(
+            "/projects",
+            headers=auth(user_id),
+            json={
+                "brief": "episode two",
+                "recipe": recipe,
+                "language": "my",
+                "source_language": "zh",
+                "source_asset_id": up["asset_id"],
+            },
+        )
+        assert r.status_code == 201, (recipe, r.text)
+        made[recipe] = r.json()["project_id"]
+        if recipe == "recap":
+            assert written and {k: written[0][k] for k in burmese} == burmese
+            assert not translated, "a recap is written in its language, not translated"
+        else:
+            assert translated, f"{recipe} translated nothing"
+            assert {k: translated[0][k] for k in burmese} == burmese, recipe
+
+    translated.clear()
+    added = await api.post(f"/projects/{made['subtitle_only']}/tracks/th", headers=auth(user_id))
+    assert added.status_code == 200, added.text
+    assert translated and translated[0]["target"] == "th"
+    assert translated[0]["names"] == {"顾怀安": "กู้ไหวอัน"}, "the added language's spelling"

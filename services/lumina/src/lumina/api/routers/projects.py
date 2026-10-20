@@ -1065,7 +1065,14 @@ async def _recap_of(
     The scenes tile the video end to end (`intelligence.recap.slots`), so the recap runs
     from its first second to its last; each sentence is a line with its own window, written in
     the project's language. The video is fetched only when a model will look at it.
+
+    The channel's "Keep as-is" list goes in as it goes into a translation: a recap is written
+    rather than translated, so without it the names saved in earlier episodes were spelled
+    however the model guessed.
     """
+    channel = await ctx.session.get(Channel, project.channel_id)
+    keep = _glossary_of(channel) if channel else []
+    names = _names_of(channel, project.language) if channel else {}
     with tempfile.TemporaryDirectory(prefix="lumina-recap-") as tmp:
         source: Path | None = None
         if recap.writes():
@@ -1079,6 +1086,8 @@ async def _recap_of(
             heard=heard,
             narrator=narrator,
             look=look,
+            keep=keep,
+            names=names,
         )
     if not written:
         raise HTTPException(
