@@ -11,9 +11,10 @@ import type { ProjectOut } from '@lumina/client'
 import { useDeleteProject, useProjects } from '../../api/queries'
 import { Cover } from '../Cover'
 import { RECIPES, SHAPES, shapeOf } from '../data'
-import { Head, View } from '../Shell'
+import { View } from '../Shell'
 import { IconPlus, IconTrash } from '../icons'
 import { LoadError } from '../Trouble'
+import { ago } from '../time'
 
 /**
  * A plate per project.
@@ -67,13 +68,27 @@ export function Projects({
       n: counts.get(r.id) ?? 0,
     }))
   }, [rows])
-  const shown = lane === 'all' ? rows : rows.filter((p) => p.recipe === lane)
+  /*
+   * Where it is, and what it is called.
+   *
+   * Status first, because that is the question this screen is opened with — "where was I" or
+   * "where is that file" — and then the name, typed, for the creator who has more videos than
+   * fit on a screen and remembers the one they want by what they called it.
+   */
+  const [status, setStatus] = useState<'all' | 'working' | 'exported'>('all')
+  const [find, setFind] = useState('')
+  const needle = find.trim().toLowerCase()
+  const shown = rows.filter(
+    (p) =>
+      (lane === 'all' || p.recipe === lane) &&
+      (!needle || (p.title || '').toLowerCase().includes(needle)),
+  )
   /*
    * Two shelves: what is still being worked on, and what has been exported.
    *
    * One list mixed a video posted last week with one abandoned half-way through, and the
-   * question a creator opens this screen with is one or the other — "where was I" or "where
-   * is that file". Exported means a finished file in at least one shape, newest export first.
+   * question a creator opens this screen with is one or the other. Exported means a finished
+   * file in at least one shape, newest export first.
    */
   const working = shown.filter((p) => !p.exported?.length)
   const exported = shown
@@ -93,87 +108,132 @@ export function Projects({
       }}
     />
   )
+  const counts = {
+    all: shown.length,
+    working: working.length,
+    exported: exported.length,
+  }
+  const loaded = !projects.isLoading && !failed
 
   return (
-    <View
-      action={
-        <button className="btn primary block" onClick={onNew}>
-          <IconPlus size={19} />
-          New video
-        </button>
-      }
-    >
-      <Head
-        kicker="Your videos"
-        //: Neither "the series" nor "nothing here" until the list has answered.
-        title={
-          projects.isLoading || failed
-            ? 'Your videos'
-            : rows.length
-              ? 'The series so far'
-              : 'Nothing here yet'
-        }
-        lede={
-          projects.isLoading || failed
-            ? undefined
-            : rows.length
-              ? 'Every new one inherits the voice, palette and caption style from these.'
-              : 'Make your first video and it will show up here.'
-        }
-      />
+    // No action bar: New video is in the top bar on a desktop and the tab bar on a phone, and
+    // a second white pill under the shelves said the same thing louder.
+    <View wide>
+      <div className="st-videos">
+        <div className="st-videos-head">
+          <div className="st-title">
+            <h1 className="big">Your videos</h1>
+            {/* Neither "the series" nor "nothing here" until the list has answered. */}
+            {loaded ? (
+              <p className="lede">
+                {rows.length
+                  ? 'A new episode carries the voice, look and captions of the one before it.'
+                  : 'Make your first video and it will show up here.'}
+              </p>
+            ) : null}
+          </div>
 
-      {failed ? (
-        <LoadError
-          error={projects.error}
-          onRetry={() => projects.refetch()}
-          what="Your videos could not be loaded."
-        />
-      ) : null}
-
-      {projects.isLoading ? (
-        <div className="gallery" aria-busy="true" aria-label="Loading your videos">
-          {[0, 1, 2, 3, 4, 5].map((i) => (
-            <div key={i} className="skel skel-card" />
-          ))}
+          {loaded && rows.length ? (
+            <div className="st-videos-tools">
+              <div className="st-seg" role="group" aria-label="Show">
+                {(
+                  [
+                    ['all', 'All'],
+                    ['working', 'In progress'],
+                    ['exported', 'Exported'],
+                  ] as const
+                ).map(([id, name]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    aria-pressed={status === id}
+                    onClick={() => setStatus(id)}
+                  >
+                    {name} <small>{counts[id]}</small>
+                  </button>
+                ))}
+              </div>
+              <input
+                className="st-search"
+                type="search"
+                value={find}
+                placeholder="Search"
+                aria-label="Search your videos by name"
+                onChange={(e) => setFind(e.target.value)}
+              />
+            </div>
+          ) : null}
         </div>
-      ) : null}
 
-      {/* Only once there is more than one kind: a filter over a single lane is furniture. */}
-      {tally.length > 1 ? (
-        <div className="chips" role="group" aria-label="Filter by task">
-          <button className="chip" aria-pressed={lane === 'all'} onClick={() => setLane('all')}>
-            All <small>{rows.length}</small>
+        {failed ? (
+          <LoadError
+            error={projects.error}
+            onRetry={() => projects.refetch()}
+            what="Your videos could not be loaded."
+          />
+        ) : null}
+
+        {projects.isLoading ? (
+          <div className="st-shelf-grid" aria-busy="true" aria-label="Loading your videos">
+            {[0, 1, 2, 3, 4, 5].map((i) => (
+              <div key={i} className="skel st-skel-vid" />
+            ))}
+          </div>
+        ) : null}
+
+        {loaded && !rows.length ? (
+          <button className="btn primary st-videos-first" onClick={onNew}>
+            <IconPlus size={19} />
+            New video
           </button>
-          {tally.map((t) => (
-            <button
-              key={t.id}
-              className="chip"
-              aria-pressed={lane === t.id}
-              onClick={() => setLane(t.id)}
-            >
-              {t.name} <small>{t.n}</small>
+        ) : null}
+
+        {/* Only once there is more than one kind: a filter over a single lane is furniture. */}
+        {tally.length > 1 ? (
+          <div className="chips st-lane-chips" role="group" aria-label="Filter by task">
+            <button className="chip" aria-pressed={lane === 'all'} onClick={() => setLane('all')}>
+              Every task <small>{rows.length}</small>
             </button>
-          ))}
-        </div>
-      ) : null}
+            {tally.map((t) => (
+              <button
+                key={t.id}
+                className="chip"
+                aria-pressed={lane === t.id}
+                onClick={() => setLane(t.id)}
+              >
+                {t.name} <small>{t.n}</small>
+              </button>
+            ))}
+          </div>
+        ) : null}
 
-      {working.length ? (
-        <section className="shelf" aria-label="In progress">
-          <h2 className="label">
-            In progress <small>{working.length}</small>
-          </h2>
-          <div className="gallery">{working.map(card)}</div>
-        </section>
-      ) : null}
+        {status !== 'exported' && working.length ? (
+          <section className="st-shelf" aria-label="In progress">
+            <h2>
+              In progress <small>{working.length}</small>
+            </h2>
+            <div className="st-shelf-grid">{working.map(card)}</div>
+          </section>
+        ) : null}
 
-      {exported.length ? (
-        <section className="shelf" aria-label="Exported">
-          <h2 className="label">
-            Exported <small>{exported.length}</small>
-          </h2>
-          <div className="gallery">{exported.map(card)}</div>
-        </section>
-      ) : null}
+        {status !== 'working' && exported.length ? (
+          <section className="st-shelf" aria-label="Exported">
+            <h2>
+              Exported <small>{exported.length}</small>
+            </h2>
+            <div className="st-shelf-grid">{exported.map(card)}</div>
+          </section>
+        ) : null}
+
+        {loaded &&
+        rows.length &&
+        !(status !== 'exported' && working.length) &&
+        !(status !== 'working' && exported.length) ? (
+          <p className="st-none">
+            {needle ? `Nothing called “${find.trim()}”.` : 'Nothing here with these filters.'}
+          </p>
+        ) : null}
+      </div>
     </View>
   )
 }
@@ -201,36 +261,37 @@ function Card({
   return (
     // A div, not a button: it holds buttons, and a button inside a button is invalid markup
     // that browsers resolve by dropping one of them.
-    <div
-      className="frame card-project"
-      data-busy={busy}
-      style={{ backgroundImage: plate(project.id), aspectRatio: '4 / 5' }}
-    >
-      {/* First, so the open button, the title and the bin all paint over it. */}
-      <Cover project={project} />
-      <button className="card-open" onClick={onOpen} aria-label={`Open ${project.title}`} />
-
-      <span className="veil">
-        <p className="line">{project.title}</p>
-        <span className="tc">
-          {lane?.name ?? project.recipe} · {project.language.toUpperCase()}
-        </span>
+    <div className="st-vid card-project" data-busy={busy}>
+      <span className="st-still" style={{ backgroundImage: plate(project.id) }}>
+        <Cover project={project} />
         {shapes.length ? (
-          <span className="tc">
+          <span className="st-state" data-tone="good">
+            Exported
+          </span>
+        ) : (
+          <span className="st-state" data-tone={planned ? 'gold' : undefined}>
+            {planned ? 'In progress' : 'Draft'}
+          </span>
+        )}
+      </span>
+
+      <span className="st-vid-what">
+        <b>{project.title}</b>
+        <small>
+          {lane?.name ?? project.recipe} · {project.language.toUpperCase()} ·{' '}
+          {ago(project.created_at)}
+        </small>
+        {shapes.length ? (
+          <small>
             {shapes
               .map((x) => (x === 'original' ? 'Original' : (shapeOf(x).post ?? x)))
               .join(' · ')}
-          </span>
+          </small>
         ) : null}
       </span>
 
-      <span style={{ position: 'absolute', top: 10, left: 10 }}>
-        {shapes.length ? (
-          <span className="tag good">Exported</span>
-        ) : (
-          <span className="tag">{planned ? 'In progress' : 'Draft'}</span>
-        )}
-      </span>
+      {/* Over the picture and the name both, so either opens it; the bin paints above it. */}
+      <button className="card-open" onClick={onOpen} aria-label={`Open ${project.title}`} />
 
       <button
         className="card-bin"

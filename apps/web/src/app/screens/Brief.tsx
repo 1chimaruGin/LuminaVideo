@@ -12,7 +12,7 @@
  * "The system proposes an outcome in one plain sentence… Show the estimated credit cost here,
  * before anything runs."
  */
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { type DragEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 
 import { assetUrl } from '../../api/client'
@@ -33,8 +33,8 @@ import { RECIPE_ART } from '../RecipeArt'
 import { ago } from '../time'
 import type { Studio } from '../live'
 import { useFindReplace } from '../FindReplace'
-import { HeaderPipeline, Pipeline, type StageState } from '../Pipeline'
-import { Head, View } from '../Shell'
+import { HeaderPipeline, STAGES, type StageState } from '../Pipeline'
+import { View } from '../Shell'
 import {
   IconCheck,
   IconClose,
@@ -46,6 +46,7 @@ import {
   IconUpload,
 } from '../icons'
 import { SubtitlesMenu } from '../SubtitlesMenu'
+import { LaneList, startLane } from './Start'
 
 export function Brief({ s, onNext }: { s: Studio; onNext: () => void }) {
   const spec = RECIPES.find((r) => r.id === s.recipe) ?? RECIPES.find((r) => r.id === 'explainer')!
@@ -154,7 +155,6 @@ function Ask({ s, spec }: { s: Studio; spec: (typeof RECIPES)[number] }) {
   const langs = useLanguages()
   const working = upload.isPending || create.isPending
   const takes = TAKES[spec.id] ?? PICTURE
-  const Art = RECIPE_ART[spec.id] ?? RECIPE_ART.explainer!
   //: Asked for, never kept. A second copy of the stage list lived in `data.ts` and went stale
   //: without anything failing: three of the five were wrong, so Voice over drew a three-step
   //: pipeline for work that actually runs five.
@@ -223,11 +223,10 @@ function Ask({ s, spec }: { s: Studio; spec: (typeof RECIPES)[number] }) {
   //: read here, and the server's price list. A range when the language is still to be heard.
   const tariff = useTariff()
   const length = useFileLength(file)
-  const cost = useMemo(() => {
+  const price = useMemo(() => {
     const t = tariff.data
-    if (!t) return ''
-    const over = (ms: number) =>
-      Math.max(0, Math.ceil((ms - t.included_minutes * 60_000) / 60_000))
+    if (!t) return null
+    const over = (ms: number) => Math.max(0, Math.ceil((ms - t.included_minutes * 60_000) / 60_000))
     let sure = 0
     let maybe = 0
     if (spec.id === 'narrate') sure += t.write_script
@@ -243,9 +242,62 @@ function Ask({ s, spec }: { s: Studio; spec: (typeof RECIPES)[number] }) {
         else if (spoken !== into) sure += translating
       }
     }
-    if (!sure && !maybe) return ''
-    return maybe ? ` · ${sure}–${sure + maybe} credits` : ` · ${sure} credits`
+    return { sure, maybe }
   }, [tariff.data, spec.id, takes.required, scripted, file, length, words, spoken, into])
+  //: The estimate in words, a range when the language is still to be heard. Empty when there
+  //: is nothing to charge or not enough known to say.
+  const credits =
+    price && (price.sure || price.maybe)
+      ? price.maybe
+        ? `${price.sure}–${price.sure + price.maybe} credits`
+        : `${price.sure} credits`
+      : ''
+  /*
+   * The line beside the button: what pressing it costs, or why that is not known yet.
+   *
+   * A video already uploaded has no length on this device, and a file not yet chosen has none
+   * at all, so those say what the price will follow rather than showing a number that is not.
+   */
+  const priceLine = credits
+    ? `About ${credits} for this step`
+    : price && file && length !== null
+      ? 'Nothing to pay for this step'
+      : spec.id === 'explainer'
+        ? 'Planning is free'
+        : takes.required && !scripted
+          ? 'Priced from the length of your video'
+          : ''
+
+  /*
+   * Changing task with the form half filled.
+   *
+   * What was given is kept where the new task can use it — a video picked for Subtitle is the
+   * same video for Dub — and dropped where the server would refuse it: footage on a lane that
+   * generates its pictures, a subtitle file on one that writes its own words. Sending either
+   * would be a 400 the creator could not have seen coming from a form that still showed it.
+   */
+  const switchTo = (id: string) => {
+    const next = TAKES[id] ?? PICTURE
+    if (next.script && file) {
+      //: Narrate takes pictures and clips as a sequence, so the one file becomes the first.
+      if (accepts(file, next.accept)) setShots((was) => [file, ...was])
+      setFile(null)
+    } else if (file && !accepts(file, next.accept)) {
+      setFile(null)
+    }
+    if (picker.current) picker.current.value = ''
+    if (!next.required || next.script) {
+      setWords(null)
+      if (wordPicker.current) wordPicker.current.value = ''
+    }
+    if (!next.script) setShots([])
+    if (!next.required) setReused(null)
+    //: The box means something else on the other side — a name, a script, an idea — so what
+    //: was typed for one is not carried into another, where it would become the wrong thing.
+    if (boxFor(next) !== boxFor(takes)) setText('')
+    setFailed(null)
+    startLane(s, id)
+  }
 
   const ready = takes.required
     ? scripted
@@ -253,13 +305,14 @@ function Ask({ s, spec }: { s: Studio; spec: (typeof RECIPES)[number] }) {
       : hasVideo && (!needsWords || Boolean(words))
     : Boolean(text.trim() || file)
   //: What is still missing, in the order it is asked for.
-  const waiting = !hasVideo && !scripted
-    ? (WAITING[spec.id] ?? 'Add something')
-    : scripted && !text.trim()
-      ? 'Write the script'
-      : needsWords && !words
-        ? 'Add the subtitles or script'
-        : (WAITING[spec.id] ?? 'Add something')
+  const waiting =
+    !hasVideo && !scripted
+      ? (WAITING[spec.id] ?? 'Add something')
+      : scripted && !text.trim()
+        ? 'Write the script'
+        : needsWords && !words
+          ? 'Add the subtitles or script'
+          : (WAITING[spec.id] ?? 'Add something')
 
   /**
    * How far along, from what the browser can actually see.
@@ -335,409 +388,649 @@ function Ask({ s, spec }: { s: Studio; spec: (typeof RECIPES)[number] }) {
     }
   }
 
-  return (
-    <View
-      center
-      mid
-      action={
-        upload.progress && phase === 'sending' ? (
-          <UploadBar sent={upload.progress.sent} total={upload.progress.total} />
-        ) : (
-          <button
-            className="btn primary block"
-            onClick={() => void make()}
-            disabled={!ready || working}
-          >
-            <IconSpark size={19} />
-            {working ? 'Working it out…' : ready ? `${spec.name}${cost}` : waiting}
-          </button>
-        )
+  /*
+   * The whole card takes a dropped file, not a target inside it.
+   *
+   * Aiming a drag at a box is the hard part of dragging, and the card is the thing that is
+   * visibly asking for the file. On Narrate a drop adds to the pictures, in the order dropped.
+   */
+  const drop = {
+    onDragOver: (e: DragEvent) => {
+      e.preventDefault()
+      setOver(true)
+    },
+    onDragLeave: () => setOver(false),
+    onDrop: (e: DragEvent) => {
+      e.preventDefault()
+      setOver(false)
+      const dropped = Array.from(e.dataTransfer.files ?? [])
+      if (scripted) {
+        setShots((was) => [...was, ...dropped.filter((f) => accepts(f, takes.accept))])
+        setFailed(null)
+      } else {
+        attach(dropped[0])
       }
-    >
-      {/*
-       * The task, drawn, beside the question.
-       *
-       * The screen was a heading and two boxes stranded in the middle of a very wide page. The
-       * diagram is not decoration: it is the same picture that was pressed on the previous
-       * screen, so this one is visibly a continuation of that choice rather than a form that
-       * appeared from nowhere — and it says what comes out, in no language at all.
-       */}
-      <div className="brief-head">
-        <span className="brief-art">
-          <Art />
-        </span>
-        <Head kicker={spec.name} title={TITLES[spec.id] ?? 'What is it about?'} lede={spec.blurb} />
-      </div>
+    },
+  }
 
-      {/*
-       * No pipeline strip before anything has run.
-       *
-       * It draws five stages with progress styling on a screen where nothing has started, so
-       * it reports the state of work that does not exist — and it is the widest element on
-       * the screen, pulling the eye away from the two things the creator is actually here to
-       * do. It returns the moment there is a plan to track, on the confirm step below.
-       */}
-      {phase !== 'idle' && stages.length ? (
-        <div className="brief-steps">
-          <Pipeline used={stages} state={progress} />
-        </div>
-      ) : null}
+  if (phase !== 'idle') {
+    return (
+      <View>
+        <Working
+          spec={spec}
+          stages={stages}
+          progress={progress}
+          phase={phase}
+          file={file}
+          shots={shots}
+          reused={reused}
+          sent={upload.progress}
+          credits={credits}
+        />
+      </View>
+    )
+  }
 
+  return (
+    <View>
       {/*
-       * One box, not two.
+       * The list of tasks beside the form, as one screen.
        *
-       * The words and the picture were a textarea and a large dashed panel stacked on top of
-       * each other, which made an optional still look like a second required step and pushed
-       * the button off a phone screen. They are one composer now — write in it, attach to it —
-       * which is the shape every image-to-video tool has settled on, and it collapses two
-       * loud boxes into one.
+       * The list is what was pressed on Start, still there with the choice marked, so this is
+       * visibly a continuation of that choice rather than a form that appeared from nowhere —
+       * and changing task is one press on it rather than a trip back.
        */}
-      <div
-        className="composer"
-        data-over={over}
-        data-lead={takes.required}
-        data-sky={scripted}
-        onDragOver={(e) => {
-          e.preventDefault()
-          setOver(true)
-        }}
-        onDragLeave={() => setOver(false)}
-        onDrop={(e) => {
-          e.preventDefault()
-          setOver(false)
-          attach(e.dataTransfer.files?.[0])
-        }}
-      >
-        {/*
-         * File-first tasks lead with the file, because the file is the entire input.
-         *
-         * Narrate is not one of them. Its input is the script; the footage is a bed to run it
-         * over. Two cards the size of these outweigh the box the creator came here to type
-         * in, so this lane attaches from the composer's own footer instead — the pattern this
-         * file already states below: "attaching is a control on the composer, not a panel of
-         * its own".
-         */}
-        {takes.required && !scripted && !file && !reused ? (
-          <div className="source">
-            {/*
-             * Two ways in, given equal weight.
-             *
-             * Upload is the first time; picking one you have is the second and third, and the
-             * same footage is wanted more than once more often than not — subtitle it, then
-             * cut it. Neither is the special case, so neither is hidden behind the other.
-             */}
-            <button className="source-way" onClick={() => picker.current?.click()}>
-              <span className="composer-mark">
-                <IconUpload size={22} />
-              </span>
-              <b>{takes.invite}</b>
-              <small>Drop it here, or choose one</small>
-            </button>
+      <div className="st-new" data-form>
+        <section className="st-pick" aria-label="What are we making">
+          <div className="st-title">
+            <h1 className="big">What are we making?</h1>
+            <p className="lede">Pick one. Only what it needs is asked next.</p>
+          </div>
+          <LaneList chosen={spec.id} onPick={switchTo} />
+        </section>
 
-            {mine.length ? (
-              <button className="source-way" onClick={() => setBrowsing(true)}>
-                <span className="composer-mark">
-                  <IconFilm size={22} />
-                </span>
-                <b>From your videos</b>
-                <small>{mine.length} already uploaded</small>
+        <section className="card st-form" data-over={over} aria-label={spec.name} {...drop}>
+          <div className="st-form-head">
+            <h2>{TITLES[spec.id] ?? 'What is it about?'}</h2>
+            <p>{LEDES[spec.id] ?? spec.blurb}</p>
+          </div>
+
+          {/*
+           * File-first tasks lead with the file, because the file is the entire input.
+           *
+           * Two ways in. Upload is the first time; picking one you have is the second and third,
+           * and the same footage is wanted more than once more often than not — subtitle it,
+           * then cut it. So the library sits right under the drop zone, not behind a menu.
+           */}
+          {takes.required && !scripted && !file && !reused ? (
+            <div className="st-source">
+              <button type="button" className="st-drop" onClick={() => picker.current?.click()}>
+                <IconUpload size={26} />
+                <b>Drop your video here</b>
+                <small>
+                  or <span>browse</span> · {takes.hint}
+                </small>
               </button>
-            ) : null}
-          </div>
-        ) : null}
-
-        {browsing ? (
-          <Library
-            videos={mine}
-            onPick={(v) => {
-              setReused(v)
-              setBrowsing(false)
-              setFailed(null)
-            }}
-            onClose={() => setBrowsing(false)}
-          />
-        ) : null}
-
-        {/* One already uploaded, chosen instead of a new file. */}
-        {reused && !file ? (
-          <div className="attached">
-            <span className="attached-what">
-              <b>{reused.title}</b>
-              <span>Already uploaded · {reused.length}</span>
-            </span>
-            <button
-              className="iconbtn"
-              aria-label="Choose a different video"
-              title="Choose a different video"
-              onClick={() => setReused(null)}
-            >
-              <IconClose size={17} />
-            </button>
-          </div>
-        ) : null}
-
-        {file ? (
-          <div className="attached">
-            {/* The file itself, not its name in a chip. Seeing the frame you dropped is the
-                only way to know you dropped the right one. */}
-            <Thumb file={file} />
-            <span className="attached-what">
-              <b>{file.name}</b>
-              <span>{describe(file)}</span>
-            </span>
-            <button
-              className="iconbtn"
-              aria-label={`Remove ${file.name}`}
-              title="Remove"
-              onClick={() => {
-                setFile(null)
-                setFailed(null)
-                if (picker.current) picker.current.value = ''
-              }}
-            >
-              <IconClose size={17} />
-            </button>
-          </div>
-        ) : null}
-
-        {/*
-         * The words, if the creator already has them.
-         *
-         * Not an afterthought and not "advanced": on a server with no speech engine this is
-         * the *only* way these lanes work, and the creator almost certainly has the file —
-         * every download of a lecture, a podcast or an episode comes with one. Reading it is
-         * also exact where listening is a guess, so it stays the better path even once an
-         * engine exists.
-         */}
-        {takes.required && !scripted ? (
-          <div className="composer-words" data-has={Boolean(words)} data-needed={deaf}>
-            {words ? (
-              <>
-                <span className="composer-words-what">
-                  <b>{words.name}</b>
-                  <span>{deaf ? 'These words will be used' : 'Used instead of listening'}</span>
-                </span>
-                <button
-                  className="iconbtn"
-                  aria-label={`Remove ${words.name}`}
-                  title="Remove"
-                  onClick={() => {
-                    setWords(null)
-                    setFailed(null)
-                    if (wordPicker.current) wordPicker.current.value = ''
-                  }}
-                >
-                  <IconClose size={17} />
+              {mine.length ? (
+                <button type="button" className="btn sm" onClick={() => setBrowsing(true)}>
+                  <IconFilm size={16} />
+                  From your videos · {mine.length} uploaded
                 </button>
-              </>
+              ) : null}
+            </div>
+          ) : null}
+
+          {browsing ? (
+            <Library
+              videos={mine}
+              onPick={(v) => {
+                setReused(v)
+                setBrowsing(false)
+                setFailed(null)
+              }}
+              onClose={() => setBrowsing(false)}
+            />
+          ) : null}
+
+          {/* One already uploaded, chosen instead of a new file. */}
+          {reused && !file ? (
+            <div className="attached">
+              <span className="thumb thumb-none">
+                <IconFilm size={18} />
+              </span>
+              <span className="attached-what">
+                <b>{reused.title}</b>
+                <span>Already uploaded · {reused.length}</span>
+              </span>
+              <button
+                className="iconbtn"
+                aria-label="Choose a different video"
+                title="Choose a different video"
+                onClick={() => setReused(null)}
+              >
+                <IconClose size={17} />
+              </button>
+            </div>
+          ) : null}
+
+          {file ? (
+            <div className="attached">
+              {/* The file itself, not its name in a chip. Seeing the frame you dropped is the
+                  only way to know you dropped the right one. */}
+              <Thumb file={file} />
+              <span className="attached-what">
+                <b>{file.name}</b>
+                <span>
+                  {describe(file)}
+                  {length !== null ? ` · ${clock(length)}` : ''}
+                </span>
+              </span>
+              <button
+                className="iconbtn"
+                aria-label={`Remove ${file.name}`}
+                title="Remove"
+                onClick={() => {
+                  setFile(null)
+                  setFailed(null)
+                  if (picker.current) picker.current.value = ''
+                }}
+              >
+                <IconClose size={17} />
+              </button>
+            </div>
+          ) : null}
+
+          {/*
+           * The one box. What it holds depends on the task: a name on the lanes that start from
+           * a file, the script on Narrate, the idea on Generate — so its label says which.
+           */}
+          <label className="field st-field">
+            <span>
+              {takes.required && !scripted
+                ? 'Name · optional'
+                : scripted
+                  ? 'Script · read word for word'
+                  : 'Describe it'}
+              {scripted && text.trim() ? (
+                <small>
+                  {text.trim().split(/\s+/).length}{' '}
+                  {text.trim().split(/\s+/).length === 1 ? 'word' : 'words'}
+                </small>
+              ) : null}
+            </span>
+            {takes.required && !scripted ? (
+              <input
+                value={text}
+                placeholder="Give it a name"
+                onChange={(e) => setText(e.target.value)}
+              />
+            ) : (
+              <textarea
+                autoFocus
+                rows={scripted ? 8 : 4}
+                placeholder={ASKS[spec.id] ?? 'Tell me about it…'}
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+              />
+            )}
+          </label>
+
+          {/*
+           * The pictures, as a strip under the script.
+           *
+           * Shown rather than counted: the order is the edit — picture one plays under line one
+           * — so it has to be visible. A number ("3 files") tells the creator nothing about what
+           * their video will look like.
+           */}
+          {scripted && shots.length ? (
+            <div className="shots" role="list">
+              {shots.map((shot, i) => (
+                <span className="shot" role="listitem" key={`${shot.name}-${i}`}>
+                  <b>{i + 1}</b>
+                  <small>{shot.name}</small>
+                  <button
+                    className="shot-drop"
+                    aria-label={`Remove ${shot.name}`}
+                    onClick={() => setShots((was) => was.filter((_, at) => at !== i))}
+                  >
+                    <IconClose size={13} />
+                  </button>
+                </span>
+              ))}
+            </div>
+          ) : null}
+
+          {/* Attaching is a control under the box, not a panel of its own. */}
+          {scripted ? (
+            <div className="st-attach">
+              <button type="button" className="btn sm" onClick={() => picker.current?.click()}>
+                <IconPaperclip size={16} />
+                {shots.length ? 'Add more pictures' : takes.invite}
+              </button>
+              {mine.length ? (
+                <button type="button" className="btn sm quiet" onClick={() => setBrowsing(true)}>
+                  <IconFilm size={16} />
+                  From your videos
+                </button>
+              ) : null}
+              <small>
+                {shots.length
+                  ? `${shots.length} ${shots.length === 1 ? 'picture' : 'pictures'} · one shows per line, repeating if the script is longer`
+                  : takes.hint}
+              </small>
+            </div>
+          ) : takes.required ? null : (
+            <div className="st-attach">
+              <button
+                type="button"
+                className="btn sm"
+                onClick={() => picker.current?.click()}
+                disabled={Boolean(file)}
+              >
+                <IconPaperclip size={16} />
+                {takes.invite}
+              </button>
+              <small>{takes.hint}</small>
+            </div>
+          )}
+
+          {/*
+           * Spoken in → what comes out.
+           *
+           * One row, because they are one decision: leave it alone and you get the language of
+           * the video, which is what almost everyone wants. Change the right-hand one and it
+           * becomes a translation — the feature, stated as a choice rather than hidden behind a
+           * "translate" toggle nobody would find.
+           *
+           * Not on Narrate: the creator answered it by typing. Burmese is Burmese by codepoint,
+           * and the server reads the language off the script itself.
+           */}
+          {takes.required && !scripted && langs.data ? (
+            <div className="langs st-langs">
+              <Pick
+                label="Spoken in"
+                value={spoken}
+                options={langs.data}
+                common={(l) => l.common_source ?? false}
+                onChange={(code) => setSpoken(code)}
+                auto
+              />
+              <Pick
+                label={
+                  spec.id === 'dub'
+                    ? 'Dub into'
+                    : spec.id === 'recap'
+                      ? 'Recap spoken in'
+                      : spec.id === 'clip_long_video'
+                        ? 'Captions in'
+                        : 'Subtitles in'
+                }
+                value={into}
+                options={langs.data.filter((l) => l.can_render)}
+                common={(l) => l.common_target ?? false}
+                onChange={(code) => setInto(code)}
+              />
+            </div>
+          ) : null}
+
+          {/*
+           * Who tells a recap. A storyteller by default — the voice of recap channels — or the
+           * main character, which turns the same story into a confession. Two cards rather than
+           * a menu, because the example line under each is what makes the choice.
+           */}
+          {spec.id === 'recap' ? (
+            <div className="st-told">
+              <span className="st-told-label" id="told-as">
+                Told as
+              </span>
+              <div className="st-told-row" role="radiogroup" aria-labelledby="told-as">
+                {TELLERS.map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={narrator === t.id}
+                    className="st-teller"
+                    onClick={() => setNarrator(t.id)}
+                  >
+                    <b>{t.name}</b>
+                    <small>{t.hint}</small>
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : null}
+
+          {/*
+           * The words, if the creator already has them.
+           *
+           * Not "advanced": on a server with no speech engine this is the *only* way these lanes
+           * work, and the creator almost certainly has the file — every download of a lecture,
+           * a podcast or an episode comes with one. Reading it is also exact where listening is
+           * a guess, so it stays the better path even once an engine exists.
+           */}
+          {takes.required && !scripted ? (
+            <div
+              className="composer-words st-words-file"
+              data-has={Boolean(words)}
+              data-needed={deaf}
+            >
+              {words ? (
+                <>
+                  <span className="composer-words-what">
+                    <b>{words.name}</b>
+                    <span>{deaf ? 'These words will be used' : 'Used instead of listening'}</span>
+                  </span>
+                  <button
+                    className="iconbtn"
+                    aria-label={`Remove ${words.name}`}
+                    title="Remove"
+                    onClick={() => {
+                      setWords(null)
+                      setFailed(null)
+                      if (wordPicker.current) wordPicker.current.value = ''
+                    }}
+                  >
+                    <IconClose size={17} />
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    className="composer-attach"
+                    onClick={() => wordPicker.current?.click()}
+                  >
+                    <IconType size={16} />I have the subtitles or a script
+                  </button>
+                  <small>
+                    {deaf
+                      ? 'Needed — this server cannot listen to speech yet. .srt, .vtt or .txt.'
+                      : 'Optional — .srt, .vtt or .txt, used instead of listening. Exact, where listening is a guess.'}
+                  </small>
+                </>
+              )}
+              <input
+                ref={wordPicker}
+                type="file"
+                hidden
+                accept=".srt,.vtt,.txt,text/plain"
+                onChange={(e) => {
+                  setWords(e.target.files?.[0] ?? null)
+                  setFailed(null)
+                }}
+              />
+            </div>
+          ) : null}
+
+          {/* What Generate costs is decided later, scene by scene — said here, from the price
+              list, so the free first step does not read as a free video. */}
+          {spec.id === 'explainer' && tariff.data ? (
+            <p className="st-note">
+              A draft of the whole storyboard is {tariff.data.draft} credits once you approve the
+              plan, and you finish only the scenes you pick — from {tariff.data.scene_finish}{' '}
+              credits a scene.
+            </p>
+          ) : null}
+
+          {/*
+           * Carry on from something already made.
+           *
+           * `design-brief.md` calls series memory the thing that should "feel automatic, not
+           * configured" — episode two inheriting the voice, palette and caption style of
+           * episode one. The identity kit already does that half, because it lives on the
+           * channel. What was missing was any way to say *this one follows that one*.
+           *
+           * Generating a video is the only task a sequel means anything for. Subtitling or
+           * clipping a file has no previous episode — the video is the video.
+           */}
+          {spec.id === 'explainer' ? (
+            <Series picked={sequelOf(text)} onPick={(title) => setText(followUp(title, text))} />
+          ) : null}
+
+          {failed ? (
+            <p className="fineprint" data-bad role="alert">
+              {failed}
+            </p>
+          ) : null}
+
+          <div className="st-form-foot">
+            <span className="st-price">
+              {credits ? <IconCoin size={14} /> : null}
+              {priceLine}
+            </span>
+            <button
+              className="btn primary"
+              onClick={() => void make()}
+              disabled={!ready || working}
+            >
+              {ready ? 'Continue' : waiting}
+            </button>
+          </div>
+
+          <input
+            ref={picker}
+            type="file"
+            hidden
+            multiple={scripted}
+            accept={takes.accept}
+            onChange={(e) => {
+              const picked = Array.from(e.target.files ?? [])
+              if (scripted) {
+                //: Appended, not replaced. Choosing pictures is a thing people do in several
+                //: goes — a few from one folder, a few from another — and a picker that
+                //: forgets the first batch makes them start over.
+                setShots((was) => [...was, ...picked])
+                setFailed(null)
+              } else {
+                attach(picked[0])
+              }
+              if (picker.current) picker.current.value = ''
+            }}
+          />
+        </section>
+      </div>
+    </View>
+  )
+}
+
+/**
+ * While the first request runs: the upload, then the server's first stages.
+ *
+ * Creation is one request that listens, translates and plans before it answers, so this can
+ * only show what the browser can see — the upload as bytes, then the server's stages as the
+ * order it sends them, with the first marked done and the next one running. Each stage says
+ * in a few words what it is for; the ones after the check say when they happen, so a list of
+ * five does not read as five things the creator is waiting on now.
+ *
+ * It does not say the tab can be closed. This first step finishes inside the request that
+ * started it, so closing the tab here is the one moment in the product where work could be
+ * lost. Once the words are back the video is kept, and from then on it can.
+ */
+function Working({
+  spec,
+  stages,
+  progress,
+  phase,
+  file,
+  shots,
+  reused,
+  sent,
+  credits,
+}: {
+  spec: (typeof RECIPES)[number]
+  stages: readonly string[]
+  progress: Partial<Record<string, StageState>>
+  phase: 'sending' | 'working'
+  file: File | null
+  shots: File[]
+  reused: Reusable | null
+  sent: { sent: number; total: number } | null | undefined
+  credits: string
+}) {
+  const says = WORKING[spec.id] ?? WORKING.explainer!
+  const shown = file ?? shots[0] ?? null
+  const uploading = phase === 'sending' && sent
+
+  return (
+    <div className="st-work" data-still={Boolean(shown || reused)}>
+      {shown || reused ? (
+        <div className="st-work-still">
+          {shown ? <Thumb file={shown} /> : <span className="thumb thumb-none" />}
+          <span className="st-work-file">
+            <b>
+              {file
+                ? file.name
+                : shots.length
+                  ? `${shots.length} ${shots.length === 1 ? 'picture' : 'pictures'}`
+                  : reused!.title}
+            </b>
+            {uploading ? (
+              <UploadBar sent={sent.sent} total={sent.total} />
             ) : (
               <>
-                <button className="composer-attach" onClick={() => wordPicker.current?.click()}>
-                  <IconType size={16} />
-                  Add subtitles or a script
-                </button>
+                <i className="st-work-bar" data-done={phase === 'working' || !shown} />
                 <small>
-                  {deaf
-                    ? 'Needed — this server cannot listen to speech yet. .srt, .vtt or .txt.'
-                    : 'Optional — .srt, .vtt or .txt. Exact, where listening is a guess.'}
+                  {phase === 'working' || !shown
+                    ? reused && !file
+                      ? `Already uploaded · ${reused.length}`
+                      : `Uploaded · ${describe(shown!).split(' · ')[1]}`
+                    : 'Getting ready to upload…'}
                 </small>
               </>
             )}
-            <input
-              ref={wordPicker}
-              type="file"
-              hidden
-              accept=".srt,.vtt,.txt,text/plain"
-              onChange={(e) => {
-                setWords(e.target.files?.[0] ?? null)
-                setFailed(null)
-              }}
-            />
-          </div>
-        ) : null}
-
-
-        <textarea
-          className="composer-text"
-          autoFocus={!takes.required || scripted}
-          rows={takes.required && !scripted ? 2 : scripted ? 9 : 6}
-          placeholder={
-            takes.required && !scripted
-              ? 'Give it a name — optional.'
-              : (ASKS[spec.id] ?? 'Tell me about it…')
-          }
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-        />
-
-        {/*
-         * The pictures, as a strip along the bottom of the composer.
-         *
-         * Shown rather than counted: the order is the edit — picture one plays under line one
-         * — so it has to be visible and, later, draggable. A number ("3 files") tells the
-         * creator nothing about what their video will look like.
-         */}
-        {scripted && shots.length ? (
-          <div className="shots" role="list">
-            {shots.map((shot, i) => (
-              <span className="shot" role="listitem" key={`${shot.name}-${i}`}>
-                <b>{i + 1}</b>
-                <small>{shot.name}</small>
-                <button
-                  className="shot-drop"
-                  aria-label={`Remove ${shot.name}`}
-                  onClick={() => setShots((was) => was.filter((_, at) => at !== i))}
-                >
-                  <IconClose size={13} />
-                </button>
-              </span>
-            ))}
-          </div>
-        ) : null}
-
-        {/* Attaching is a control on the composer, not a panel of its own. */}
-        {scripted ? (
-          <div className="composer-foot">
-            <button className="composer-attach" onClick={() => picker.current?.click()}>
-              <IconPaperclip size={16} />
-              {shots.length ? 'Add more pictures' : takes.invite}
-            </button>
-            {mine.length ? (
-              <button className="composer-attach" onClick={() => setBrowsing(true)}>
-                <IconFilm size={16} />
-                From your videos
-              </button>
-            ) : null}
-            <small>
-              {shots.length
-                ? `${shots.length} ${shots.length === 1 ? 'picture' : 'pictures'} · one shows per line, repeating if the script is longer`
-                : takes.hint}
-            </small>
-          </div>
-        ) : takes.required ? null : (
-          <div className="composer-foot">
-            <button
-              className="composer-attach"
-              onClick={() => picker.current?.click()}
-              disabled={Boolean(file)}
-            >
-              <IconPaperclip size={16} />
-              {takes.invite}
-            </button>
-            <small>{takes.hint}</small>
-          </div>
-        )}
-
-        <input
-          ref={picker}
-          type="file"
-          hidden
-          multiple={scripted}
-          accept={takes.accept}
-          onChange={(e) => {
-            const picked = Array.from(e.target.files ?? [])
-            if (scripted) {
-              //: Appended, not replaced. Choosing pictures is a thing people do in several
-              //: goes — a few from one folder, a few from another — and a picker that
-              //: forgets the first batch makes them start over.
-              setShots((was) => [...was, ...picked])
-              setFailed(null)
-            } else {
-              attach(picked[0])
-            }
-            if (picker.current) picker.current.value = ''
-          }}
-        />
-      </div>
-
-      {/*
-       * Spoken in → subtitles in.
-       *
-       * One row, because they are one decision: leave it alone and you get subtitles in the
-       * language of the video, which is what almost everyone wants. Change the right-hand one
-       * and it becomes a translation — which is the feature, stated as a sentence rather than
-       * hidden behind a "translate" toggle nobody would find.
-       */}
-      {/*
-       * No language question on this lane.
-       *
-       * The creator answered it by typing. Burmese is Burmese by codepoint, and `detect`
-       * resolves every language Lumina renders off the script itself — so a picker here is a
-       * question whose answer is sitting in the box above it, and one more thing to get
-       * wrong: choose English, paste Burmese, and the script is split on a full stop that
-       * never appears.
-       */}
-      {takes.required && !scripted && langs.data ? (
-        <div className="langs">
-          <Pick
-            label="Spoken in"
-            value={spoken}
-            options={langs.data}
-            common={(l) => l.common_source ?? false}
-            onChange={(code) => setSpoken(code)}
-            auto
-          />
-          <span className="langs-arrow" aria-hidden="true">
-            →
           </span>
-          <Pick
-            label={
-              spec.id === 'dub'
-                ? 'Dubbed in'
-                : spec.id === 'recap'
-                  ? 'Recap spoken in'
-                  : 'Subtitles in'
-            }
-            value={into}
-            options={langs.data.filter((l) => l.can_render)}
-            common={(l) => l.common_target ?? false}
-            onChange={(code) => setInto(code)}
-          />
         </div>
       ) : null}
 
-      {/*
-       * Who tells a recap. A storyteller by default — the voice of recap channels — or the
-       * main character, which turns the same story into a confession.
-       */}
-      {spec.id === 'recap' ? (
-        <div className="langs">
-          <label className="lang">
-            <span>Told as</span>
-            <select
-              value={narrator}
-              onChange={(e) => setNarrator(e.target.value === 'first' ? 'first' : 'third')}
-            >
-              <option value="third">Third person — a storyteller</option>
-              <option value="first">First person — as the main character</option>
-            </select>
-          </label>
+      <div className="st-work-main">
+        <div className="st-title">
+          <div className="kicker">{spec.name}</div>
+          <h1 className="big">{says.head}</h1>
+          <p className="lede">{says.lede}</p>
         </div>
-      ) : null}
 
-      {failed ? (
-        <p className="fineprint" data-bad role="alert" style={{ marginTop: 12 }}>
-          {failed}
-        </p>
-      ) : null}
+        {stages.length ? (
+          <ol className="card st-stages" aria-label="Progress">
+            {stages.map((id) => {
+              const at = progress[id] ?? 'todo'
+              const [name, note] = STAGE_WORDS[id] ?? [stageLabel(id), '']
+              return (
+                <li key={id} className="st-stage" data-state={at}>
+                  <span className="st-stage-mark" aria-hidden="true">
+                    {at === 'done' ? <IconCheck size={13} /> : null}
+                  </span>
+                  <span className="st-stage-what">
+                    <b>{name}</b>
+                    {note ? <small>{note}</small> : null}
+                  </span>
+                  <span className="st-stage-when">
+                    {at === 'done' ? 'done' : at === 'now' ? <Since key={id} /> : ''}
+                  </span>
+                  <span className="sr-only">
+                    {at === 'done' ? 'Done' : at === 'now' ? 'Running now' : 'Waiting'}
+                  </span>
+                </li>
+              )
+            })}
+          </ol>
+        ) : null}
 
-      {/*
-       * Carry on from something already made.
-       *
-       * `design-brief.md` calls series memory the thing that should "feel automatic, not
-       * configured" — episode two inheriting the voice, palette and caption style of episode
-       * one. The identity kit already does that half, because it lives on the channel. What
-       * was missing was any way to say *this one follows that one*, so a sequel had to be
-       * described from scratch as though the first had never existed.
-       *
-       * Generating a video is the only task a sequel means anything for. Subtitling or
-       * clipping a file has no previous episode — the video is the video.
-       */}
-      {spec.id === 'explainer' ? (
-        <Series picked={sequelOf(text)} onPick={(title) => setText(followUp(title, text))} />
-      ) : null}
-    </View>
+        <div className="st-work-note">
+          <span className="st-held">
+            <i />
+            {credits
+              ? `About ${credits}, taken only once this step has worked`
+              : 'Nothing to pay for this step'}
+          </span>
+          <span>
+            {phase === 'sending'
+              ? 'Keep this tab open while it uploads.'
+              : 'Keep this tab open until the words are ready. After that your video is kept, and you can close it any time.'}
+          </span>
+        </div>
+      </div>
+    </div>
   )
+}
+
+/** A readable name for a stage this screen has no words for. */
+function stageLabel(id: string): string {
+  return STAGES.find((x) => x.id === id)?.label ?? id.charAt(0).toUpperCase() + id.slice(1)
+}
+
+/**
+ * Time on the running stage, counted rather than predicted.
+ *
+ * Not an estimate of what is left: the server does not say, and a guess that runs out before
+ * the work does is worse than a clock. Seeing it move is the point — it says the page is alive.
+ */
+function Since() {
+  const [began] = useState(() => Date.now())
+  const [now, setNow] = useState(began)
+  useEffect(() => {
+    const tick = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(tick)
+  }, [])
+  return <>{clock(now - began)}</>
+}
+
+/** What each server stage is, for the list on the working screen. */
+const STAGE_WORDS: Record<string, [string, string]> = {
+  ingest: ['Taking in your video', 'Reading its length, sound and picture'],
+  transcribe: ['Listening', 'Writing down every word, with its time'],
+  analyze: ['Reading it through', 'Finding what matters in what was said'],
+  plan: ['Planning', 'Splitting it into scenes'],
+  generate: ['Pictures', 'Drawn once you approve the plan'],
+  captions: ['The words', 'Timed into lines, translated if asked'],
+  voice: ['The voice', 'Spoken once you have checked the words'],
+  compose: ['The video', 'Put together when you export'],
+}
+
+/** The working screen's heading, by task. */
+const WORKING: Record<string, { head: string; lede: string }> = {
+  subtitle_only: {
+    head: 'Listening to every word',
+    lede: 'Lumina writes down what is said and times each line. You check it next.',
+  },
+  dub: {
+    head: 'Listening, then translating',
+    lede: 'The words come first. Nothing is voiced until you have read them.',
+  },
+  recap: {
+    head: 'Following the story',
+    lede: 'Lumina writes a recap from what is said. You read and fix it before it is spoken.',
+  },
+  clip_long_video: {
+    head: 'Finding the moments',
+    lede: 'Lumina listens to the whole video for the parts worth posting. You choose which.',
+  },
+  narrate: {
+    head: 'Reading your script',
+    lede: 'Each line becomes a scene, read word for word, with your pictures under it.',
+  },
+  explainer: {
+    head: 'Writing the plan',
+    lede: 'The script and the scenes come first. Nothing is drawn until you approve them.',
+  },
+}
+
+/** Recap's two narrators, with the line that shows the difference. */
+const TELLERS: { id: 'third' | 'first'; name: string; hint: string }[] = [
+  { id: 'third', name: 'A storyteller', hint: 'Third person — “then he finds the letter”' },
+  { id: 'first', name: 'The main character', hint: 'First person — “then I find the letter”' },
+]
+
+/** What the one text box holds on a task. */
+function boxFor(t: Takes): 'name' | 'script' | 'idea' {
+  return t.script ? 'script' : t.required ? 'name' : 'idea'
+}
+
+/** Whether a file is one the picker's `accept` would have offered. */
+function accepts(file: File, accept: string): boolean {
+  return accept
+    .split(',')
+    .some((a) => (a.endsWith('/*') ? file.type.startsWith(a.slice(0, -1)) : file.type === a))
 }
 
 /**
@@ -831,6 +1124,8 @@ function Confirm({ s, onNext }: { s: Studio; onNext: () => void }) {
    * with six. The tag at the start of each line is the control.
    */
   const [inEnglish, setInEnglish] = useState<ReadonlySet<string>>(() => new Set())
+  //: Find and replace, folded away until asked for: most visits fix a line by hand.
+  const [finding, setFinding] = useState(false)
 
   /*
    * Find and replace, as in the editor — this is the screen where a name the speech engine
@@ -889,15 +1184,27 @@ function Confirm({ s, onNext }: { s: Studio; onNext: () => void }) {
     (s.durationMs || s.scenes.reduce((n, x) => n + x.durationMs, 0)) / 1000,
   )
 
+  const credits = quote.data?.credits ?? 0
+  const lines = s.scenes.length
+  //: Where each line starts in the video, when it is cut from one; the order otherwise.
+  const timed = s.scenes.some((x) => x.sourceStartMs !== null)
+  const spokenName = s.sourceLanguage ? nameOf(langs.data, s.sourceLanguage) : 'Original'
+  const targetName = nameOf(langs.data, s.planLanguage)
+  //: Matches are marked only while the search is open: a highlight from a search the creator
+  //: has put away is a mark with no explanation.
+  const marked = (id: string) =>
+    finding ? (finder.current === id ? 'current' : finder.matches.has(id) || undefined) : undefined
+
   return (
     <View
+      wide
       action={
         <>
           <div className="why">
             <span>Nothing has been made yet. Change it here if it is not what you meant.</span>
             <span className="stat-chip hot">
               <IconCoin size={14} />
-              {quote.data?.credits ?? 0}
+              {credits}
             </span>
           </div>
           <button className="btn primary block" onClick={onNext}>
@@ -910,119 +1217,169 @@ function Confirm({ s, onNext }: { s: Studio; onNext: () => void }) {
       {/* The same strip as the editor and the exported page, in the header where they have it. */}
       <HeaderPipeline s={s} />
 
-      <Head
-        kicker={spec.name}
-        title={s.summary || `${s.scenes.length} scenes, about ${seconds} seconds`}
-        lede={
-          //: A clip is its moments, so it is always cut — the same summary as an edited
-          //: Subtitle, rather than the scene count of a lane that makes its pictures.
-          s.keepsWholeSource || (s.recipe === 'clip_long_video' && cutTo !== null)
-            ? cutTo !== null
-              ? //: Once it has been edited, "comes back whole" is no longer true.
-                `${s.scenes.length} lines · cut to ${cutTo.clips} ${cutTo.clips === 1 ? 'clip' : 'clips'}, ${Math.round(cutTo.ms / 1000)}s · ${quote.data?.credits ?? 0} credits`
-              : `${s.scenes.length} lines over ${seconds}s · your video comes back whole · ${quote.data?.credits ?? 0} credits`
-            : `${s.scenes.length} scenes · ${seconds}s · ${quote.data?.credits ?? 0} credits to make`
-        }
-      />
-
-      <div className="card pad">
-        <div className="cues-head">
-          <div className="label" style={{ marginTop: 0 }}>
-            The script so far
+      <div className="st-check">
+        <div className="st-check-head">
+          <div className="st-title">
+            <div className="kicker">{spec.name}</div>
+            <h1 className="big">{CHECK[spec.id] ?? 'Check the script'}</h1>
+            {/* The outcome in one plain sentence, as the plan states it, then the facts. */}
+            {s.summary ? <p className="lede">{s.summary}</p> : null}
+            <p className="st-check-facts">
+              {
+                //: A clip is its moments, so it is always cut — the same summary as an edited
+                //: Subtitle, rather than the scene count of a lane that makes its pictures.
+                s.keepsWholeSource || (s.recipe === 'clip_long_video' && cutTo !== null)
+                  ? cutTo !== null
+                    ? //: Once it has been edited, "comes back whole" is no longer true.
+                      `${lines} lines · cut to ${cutTo.clips} ${cutTo.clips === 1 ? 'clip' : 'clips'}, ${Math.round(cutTo.ms / 1000)}s · ${credits} credits`
+                    : `${lines} lines over ${seconds}s · your video comes back whole · ${credits} credits`
+                  : `${lines} scenes · ${seconds}s · ${credits} credits to make`
+              }
+            </p>
+          </div>
+          <div className="st-check-tools">
+            <button
+              type="button"
+              className="btn sm"
+              aria-expanded={finding}
+              onClick={() => setFinding((was) => !was)}
+            >
+              <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <circle cx="7" cy="7" r="4.5" stroke="currentColor" strokeWidth="1.5" />
+                <path
+                  d="M10.5 10.5L14 14"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                />
+              </svg>
+              Find and replace
+            </button>
+            {/* The words as a file, from the page where they are checked. */}
+            {s.projectId ? (
+              <SubtitlesMenu
+                projectId={s.projectId}
+                title={s.project}
+                languages={s.subtitleLanguages}
+              />
+            ) : null}
           </div>
         </div>
-        <div className="cues-find">{finder.ui}</div>
+
+        {finding ? <div className="cues-find st-find">{finder.ui}</div> : null}
 
         {/*
          * Two columns, because this screen's job is comparison.
          *
          * Stacked, the eye travels down and back for every pair and the two languages read as
-         * one paragraph in two scripts. Side by side they read as what they are: the same
-         * line, twice. The left is what was heard and is not editable; the right is what will
-         * be burnt in, and is.
+         * one paragraph in two scripts. Side by side they read as what they are: the same line,
+         * twice. The left is what was heard and is not editable; the right is what will be
+         * burnt in, and is.
          */}
-        {/* The words as a file, from the page where they are checked. */}
-        {s.projectId ? (
-          <div className="cues-tools">
-            <SubtitlesMenu projectId={s.projectId} title={s.project} languages={s.subtitleLanguages} />
-          </div>
-        ) : null}
-        <ol className="cues" data-compare={compare}>
-          {compare ? (
+        <div className="card st-lines">
+          <ol className="cues" data-compare={compare}>
             <li className="cue cue-legend" aria-hidden="true">
-              <span className="cue-n" />
-              <span>Original</span>
-              <span>{nameOf(langs.data, s.planLanguage)}</span>
-              <span className="cue-len" />
+              <span className="cue-n">{timed ? 'Time' : '#'}</span>
+              {compare ? <span>Heard · {spokenName}</span> : null}
+              <span>{compare ? `${targetName} · ${OUT[spec.id] ?? 'the line'}` : 'Line'}</span>
+              <span className="cue-len">Length</span>
             </li>
-          ) : null}
-          {s.scenes.map((scene, i) => {
-            //: The caption itself, in the language it is for. Falls back to the scene's own
-            //: line so a project that is not a translation reads normally.
-            const target = scene.translations?.[s.planLanguage] ?? scene.line
-            const flipped = inEnglish.has(scene.id)
-            //: What it is checked against: as spoken, or in English if this line was flipped.
-            const beside = flipped ? (scene.translations?.en ?? '') : scene.line
-            //: Only a line that is not already English has anything to switch to.
-            const canFlip = Boolean(scene.spokenLanguage && scene.spokenLanguage !== 'en')
-            return (
-              <li
-                className="cue"
-                key={scene.id}
-                data-scene={scene.id}
-                data-match={
-                  finder.current === scene.id ? 'current' : finder.matches.has(scene.id) || undefined
-                }
-              >
-                <span className="cue-n">{String(i + 1).padStart(2, '0')}</span>
-                {compare ? (
-                  <p
-                    className="cue-ref"
-                    lang={flipped ? 'en' : (scene.spokenLanguage ?? undefined)}
-                  >
-                    {/*
-                     * The tag is the switch.
-                     *
-                     * It says which language this line is showing in, and pressing it swaps
-                     * between as-spoken and English. Per line because that is where the need
-                     * is — six lines here are Japanese and the other thirty-five are already
-                     * readable.
-                     */}
-                    {canFlip ? (
-                      <button
-                        type="button"
-                        className="cue-lang"
-                        onClick={() => flip(scene.id)}
-                        aria-pressed={flipped}
-                        title={flipped ? 'Show it as spoken' : 'Show it in English'}
-                      >
-                        {flipped ? 'EN' : (scene.spokenLanguage ?? '').toUpperCase()}
-                      </button>
-                    ) : null}
-                    {beside || <span className="muted">translating…</span>}
-                  </p>
-                ) : null}
-                {/*
-                 * Editable, because this is the screen where the mistake is first visible.
-                 *
-                 * A machine translation is a draft, and the creator is the only person who can
-                 * tell that a line came out fluent and wrong. Saved on blur rather than per
-                 * keystroke: one edit is one intention.
-                 */}
-                <Editable
-                  className="cue-target"
-                  lang={s.planLanguage}
-                  value={target}
-                  onCommit={(text) => s.setCaptionText(scene.id, text)}
-                />
-                <span className="cue-len">{scene.time}</span>
-              </li>
-            )
-          })}
-        </ol>
+            {s.scenes.map((scene, i) => {
+              //: The caption itself, in the language it is for. Falls back to the scene's own
+              //: line so a project that is not a translation reads normally.
+              const target = scene.translations?.[s.planLanguage] ?? scene.line
+              const flipped = inEnglish.has(scene.id)
+              //: What it is checked against: as spoken, or in English if this line was flipped.
+              const beside = flipped ? (scene.translations?.en ?? '') : scene.line
+              //: Only a line that is not already English has anything to switch to.
+              const canFlip = Boolean(scene.spokenLanguage && scene.spokenLanguage !== 'en')
+              return (
+                <li
+                  className="cue"
+                  key={scene.id}
+                  data-scene={scene.id}
+                  data-match={marked(scene.id)}
+                >
+                  <span className="cue-n">
+                    {timed && scene.sourceStartMs !== null
+                      ? at(scene.sourceStartMs)
+                      : String(i + 1).padStart(2, '0')}
+                  </span>
+                  {compare ? (
+                    <p
+                      className="cue-ref"
+                      lang={flipped ? 'en' : (scene.spokenLanguage ?? undefined)}
+                    >
+                      {/*
+                       * The tag is the switch.
+                       *
+                       * It says which language this line is showing in, and pressing it swaps
+                       * between as-spoken and English. Per line because that is where the need
+                       * is — six lines here are Japanese and the other thirty-five are already
+                       * readable.
+                       */}
+                      {canFlip ? (
+                        <button
+                          type="button"
+                          className="cue-lang"
+                          onClick={() => flip(scene.id)}
+                          aria-pressed={flipped}
+                          title={flipped ? 'Show it as spoken' : 'Show it in English'}
+                        >
+                          {flipped ? 'EN' : (scene.spokenLanguage ?? '').toUpperCase()}
+                        </button>
+                      ) : null}
+                      {beside || <span className="muted">translating…</span>}
+                    </p>
+                  ) : null}
+                  {/*
+                   * Editable, because this is the screen where the mistake is first visible.
+                   *
+                   * A machine translation is a draft, and the creator is the only person who
+                   * can tell that a line came out fluent and wrong. Saved on blur rather than
+                   * per keystroke: one edit is one intention.
+                   */}
+                  <Editable
+                    className="cue-target"
+                    lang={s.planLanguage}
+                    value={target}
+                    onCommit={(text) => s.setCaptionText(scene.id, text)}
+                  />
+                  <span className="cue-len">{scene.time}</span>
+                </li>
+              )
+            })}
+          </ol>
+        </div>
       </div>
     </View>
   )
+}
+
+/** A line's start in the video, to the tenth: `0:04.6`. */
+function at(ms: number): string {
+  const tenths = Math.floor(ms / 100)
+  const s = Math.floor(tenths / 10)
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}.${tenths % 10}`
+}
+
+/** The Words page's heading, by task. */
+const CHECK: Record<string, string> = {
+  subtitle_only: 'Check the words',
+  dub: 'Check the words',
+  narrate: 'Check the words',
+  recap: 'Check the recap',
+  clip_long_video: 'Check the words',
+  explainer: 'Check the script',
+}
+
+/** What the right-hand column is, under its language. */
+const OUT: Record<string, string> = {
+  dub: 'what the voice says',
+  recap: 'what the voice says',
+  narrate: 'what the voice says',
+  subtitle_only: 'what goes on screen',
+  clip_long_video: 'what goes on screen',
 }
 
 /**
@@ -1177,14 +1534,24 @@ function clock(ms: number): string {
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`
 }
 
-/** The heading, once the task is known. */
+/** The card's heading, once the task is known: what it is asking for. */
 const TITLES: Record<string, string> = {
-  explainer: 'What should it be about?',
-  dub: 'Which video shall I dub?',
-  narrate: 'What should it say?',
-  recap: 'Which video shall I recap?',
-  clip_long_video: 'Which video shall I cut down?',
-  subtitle_only: 'Which video shall I subtitle?',
+  explainer: 'Your idea',
+  dub: 'The video to dub',
+  narrate: 'Your script',
+  recap: 'The video to recap',
+  clip_long_video: 'The long video',
+  subtitle_only: 'Your video',
+}
+
+/** Under it, what happens to what is given. */
+const LEDES: Record<string, string> = {
+  explainer: 'Describe it. Lumina writes, pictures and voices it.',
+  dub: 'Lumina listens, translates, then speaks it in the voice you pick.',
+  narrate: 'Write or paste it, then add the photos or clips to show under it.',
+  recap: 'Lumina listens, writes the story, and reads it over the picture.',
+  clip_long_video: 'Lumina finds the moments worth posting. You choose which.',
+  subtitle_only: 'Lumina listens, writes the captions, and you check them.',
 }
 
 /** What the box is for. */
@@ -1210,10 +1577,10 @@ const WAITING: Record<string, string> = {
 /** The button, once there is a plan. */
 const NEXT: Record<string, string> = {
   clip_long_video: 'See the moments',
-  subtitle_only: 'Check the words',
-  dub: 'Check the words',
-  narrate: 'Check the words',
-  recap: 'Check the recap',
+  subtitle_only: 'Looks right · Next',
+  dub: 'Looks right · Next',
+  narrate: 'Looks right · Next',
+  recap: 'Looks right · Next',
 }
 
 /**
