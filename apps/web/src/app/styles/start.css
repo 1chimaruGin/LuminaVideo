@@ -1,0 +1,1472 @@
+/* start screens — the redesign. Loaded after app.css (see Shell.tsx), so these rules win. */
+
+/*
+ * Home, New video (Start and the form on Brief), the working state, Check the words, and Your
+ * videos. Every class here is prefixed `st-` so nothing in it can reach another screen; where
+ * an existing class is restyled (`.cue`, `.attached`, `.lang`…) it is scoped under one of ours.
+ */
+
+/* ------------------------------------------------------------------ shared pieces */
+
+.st-title {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.st-title h1.big {
+  margin: 0;
+  font-size: clamp(26px, 3vw, 32px);
+}
+.st-title .lede {
+  margin: 0;
+  font-size: 15px;
+}
+.st-title .kicker {
+  margin-bottom: 2px;
+}
+
+.st-beta {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  margin-inline-start: 8px;
+  padding: 0 7px;
+  border-radius: 999px;
+  border: 1px solid var(--accent-line);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font: 600 9.5px/1 var(--mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  vertical-align: 2px;
+}
+
+/* A status on a picture: a dot and a word on dark glass, legible over any frame. */
+.st-state {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(7, 8, 13, 0.62);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: var(--ink);
+  font: 500 11.5px/1 var(--ui);
+  pointer-events: none;
+}
+.st-state::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ink-3);
+}
+.st-state[data-tone='good']::before {
+  background: var(--good);
+}
+.st-state[data-tone='gold']::before {
+  background: radial-gradient(circle at 35% 30%, #fff1cf, #f2b65a 55%, #c98f3a);
+}
+
+/* ------------------------------------------------------------------ a video card
+   The picture, then its name under it — not over it, so a busy frame never has to be read
+   through. Used by Home's recent shelf and by Your videos. */
+
+.st-vid {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition: transform 0.32s var(--spring);
+}
+.st-vid:hover {
+  transform: translateY(-2px);
+}
+.st-still {
+  position: relative;
+  display: block;
+  aspect-ratio: 9 / 14;
+  overflow: hidden;
+  border-radius: var(--r);
+  background-color: var(--bg-2);
+  background-size: cover;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07), 0 18px 40px -22px rgba(0, 0, 0, 0.8);
+}
+/* Lit from above and a little shade at the foot, as the design's stills are. */
+.st-still::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.05), transparent 30%, transparent 65%, rgba(0, 0, 0, 0.28));
+}
+.st-vid:focus-visible {
+  outline: none;
+}
+.st-vid:focus-visible .st-still {
+  box-shadow: var(--ring);
+}
+.st-vid-what {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.st-vid-what b {
+  font: 560 14px/1.35 var(--ui);
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.st-vid-what small {
+  font: 400 12.5px/1.4 var(--ui);
+  color: var(--ink-4);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* On Your videos the card is a div holding buttons; its open target covers picture and name.
+   No turning rim: the picture is the edge, and the rim drew a box around the name as well. */
+.st-vid.card-project {
+  cursor: default;
+}
+.st-vid.card-project::before {
+  display: none;
+}
+.st-vid .card-open {
+  z-index: 1;
+  border-radius: var(--r);
+}
+.st-vid .card-bin {
+  z-index: 2;
+}
+.st-vid .card-sure {
+  inset: 0 0 auto 0;
+  aspect-ratio: 9 / 14;
+  z-index: 3;
+  border-radius: var(--r);
+  background: rgba(7, 8, 13, 0.88);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+.st-vid .card-sure button {
+  border-radius: 999px;
+}
+@media (hover: none) {
+  /* No hover on a phone: the bin is always there, quietly. */
+  .st-vid .card-bin {
+    opacity: 1;
+  }
+}
+
+/* ------------------------------------------------------------------ Home */
+
+.st-home {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 48px;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 48px 0 24px;
+}
+.st-greet {
+  display: grid;
+  gap: 10px;
+}
+.st-greet h1.big {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: clamp(28px, 3.4vw, 36px);
+}
+.st-greet .lede,
+.st-greet .skel {
+  margin: 0;
+}
+.st-greet .lede {
+  font-size: 15px;
+}
+
+.st-home-lanes {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 12px;
+}
+.st-home-lane.card {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+  min-width: 0;
+  padding: 18px;
+  border-radius: var(--r-lg);
+  color: var(--ink-3);
+  text-align: start;
+  cursor: pointer;
+  transition: border-color 0.2s var(--ease), background 0.2s var(--ease), transform 0.32s var(--spring);
+}
+.st-home-lane.card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(255, 255, 255, 0.2);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.035));
+}
+.st-home-lane-what {
+  display: grid;
+  gap: 4px;
+}
+.st-home-lane-what b {
+  font: 590 15px/1.3 var(--ui);
+  color: var(--ink);
+}
+.st-home-lane-what small {
+  font: 400 13px/1.45 var(--ui);
+  color: var(--ink-3);
+}
+.st-skel-lane {
+  height: 142px;
+  border-radius: var(--r-lg);
+}
+
+/* The next episode, when there is a series: the most likely answer to "what shall I make". */
+.st-next {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 18px 16px 20px;
+  border-radius: var(--r-lg);
+}
+.st-next-icon,
+.st-voice-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.st-next-what,
+.st-voice-what {
+  display: grid;
+  gap: 3px;
+  flex: 1;
+  min-width: 0;
+}
+.st-next-what b,
+.st-voice-what b {
+  font: 590 14.5px/1.3 var(--ui);
+  color: var(--ink);
+}
+.st-next-what span,
+.st-voice-what span {
+  font: 400 13px/1.45 var(--ui);
+  color: var(--ink-3);
+}
+
+.st-section {
+  display: grid;
+  gap: 16px;
+}
+.st-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 14px;
+}
+.st-section-head h2 {
+  margin: 0;
+  font: 590 20px/1.28 var(--display);
+  letter-spacing: -0.015em;
+  color: var(--ink);
+}
+/* A word, not a button: the design's See all is small grey text that brightens on hover. */
+.st-see-all {
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--ink-3);
+  font: 420 13px/1.5 var(--ui);
+  cursor: pointer;
+  transition: color 0.15s var(--ease);
+}
+.st-see-all:hover {
+  color: var(--ink);
+}
+.st-see-all:focus-visible {
+  outline: none;
+  border-radius: 6px;
+  box-shadow: var(--ring);
+}
+
+.st-shelf-row {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 16px;
+}
+.st-vid-new {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 8px;
+  aspect-ratio: 9 / 14;
+  border-radius: var(--r);
+  border: 1px dashed rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.025);
+  color: var(--ink-3);
+  font: 400 13px/1 var(--ui);
+  cursor: pointer;
+  transition: border-color 0.2s var(--ease), color 0.2s var(--ease), background 0.2s var(--ease);
+}
+.st-vid-new:hover {
+  border-color: var(--accent-line);
+  color: var(--ink);
+  background: rgba(242, 182, 90, 0.04);
+}
+.st-skel-vid {
+  aspect-ratio: 9 / 14;
+  border-radius: var(--r);
+}
+
+.st-voice {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 18px 16px 20px;
+  border-radius: var(--r-lg);
+}
+.st-identity .rowline {
+  width: 100%;
+  border-radius: var(--r-lg);
+}
+
+@media (max-width: 1100px) {
+  .st-home-lanes {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .st-shelf-row {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  /* Four across: the fifth recent video and the new-video tile wait for See all. */
+  .st-home .st-shelf-row > :nth-child(n + 5) {
+    display: none;
+  }
+}
+@media (max-width: 720px) {
+  /* The design's phone board: tighter steps, smaller type, and a card is its picture and name. */
+  .st-home {
+    gap: 26px;
+    padding-top: 4px;
+  }
+  .st-greet {
+    gap: 6px;
+  }
+  .st-greet .lede {
+    font-size: 13px;
+  }
+  .st-home-lanes {
+    gap: 8px;
+  }
+  .st-home-lane.card {
+    gap: 8px;
+    padding: 12px;
+  }
+  .st-home-lane .st-glyph {
+    width: 22px;
+    height: 24px;
+  }
+  .st-section {
+    gap: 12px;
+  }
+  .st-section-head h2 {
+    font-size: 18px;
+  }
+  .st-home .st-shelf-row .st-still,
+  .st-home .st-vid-new {
+    aspect-ratio: 9 / 13;
+  }
+  .st-home .st-vid {
+    gap: 8px;
+  }
+  .st-home .st-vid-what b {
+    font-size: 13.5px;
+  }
+  .st-home .st-vid-what small {
+    display: none;
+  }
+  /* Three across on a phone: the name is enough, and the line under it would wrap to five. */
+  .st-home-lane-what small {
+    display: none;
+  }
+  .st-home-lane-what b {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+  .st-home-lane-what .st-beta {
+    margin: 0;
+  }
+  .st-shelf-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px 12px;
+  }
+  .st-home .st-shelf-row > :nth-child(n + 5) {
+    display: none;
+  }
+  .st-next,
+  .st-voice {
+    flex-wrap: wrap;
+  }
+  .st-next .btn,
+  .st-voice .btn {
+    width: 100%;
+  }
+}
+
+/* ------------------------------------------------------------------ New video
+   The list of tasks on the left, the chosen task's fields in a glass card on the right. Start
+   draws the list with a card that describes the task being pointed at; Brief draws the same
+   list with one chosen, and its form in the card. */
+
+.st-new {
+  display: grid;
+  grid-template-columns: 420px minmax(0, 1fr);
+  gap: 56px;
+  align-items: start;
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 32px 0 24px;
+}
+.st-pick {
+  display: grid;
+  gap: 22px;
+  align-content: start;
+  min-width: 0;
+}
+
+.st-lanes {
+  display: grid;
+  gap: 10px;
+}
+.st-lane {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  padding: 13px 18px;
+  border-radius: var(--r);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: var(--glass-fill);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  box-shadow: var(--glass-hi);
+  color: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition: border-color 0.2s var(--ease), background 0.2s var(--ease);
+}
+.st-lane:hover:not(:disabled) {
+  border-color: rgba(255, 255, 255, 0.2);
+}
+.st-lane[data-on],
+.st-lane[data-on]:hover:not(:disabled) {
+  border-color: rgba(242, 182, 90, 0.6);
+  background: linear-gradient(150deg, rgba(242, 182, 90, 0.1), rgba(255, 255, 255, 0.03) 70%);
+  box-shadow: var(--glass-hi), 0 0 24px -12px rgba(242, 182, 90, 0.55);
+  cursor: default;
+}
+.st-lane:focus-visible {
+  outline: none;
+  box-shadow: var(--ring);
+}
+.st-radio {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1.5px solid var(--line-2);
+}
+.st-lane[data-on] .st-radio {
+  border-color: var(--accent-line);
+}
+.st-lane[data-on] .st-radio::after {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.st-lane-what {
+  display: grid;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+.st-lane-what b {
+  font: 590 15px/1.35 var(--ui);
+  color: var(--ink);
+}
+.st-lane-what small {
+  font: 400 13px/1.5 var(--ui);
+  color: var(--ink-3);
+}
+.st-lane-what .st-lane-short {
+  display: none;
+}
+.st-lane-from {
+  flex: none;
+  font: 400 12.5px/1 var(--ui);
+  color: var(--ink-4);
+}
+
+/* The card: the chosen task's form, or on Start a description of the one pointed at. */
+.st-form.card {
+  display: grid;
+  gap: 22px;
+  align-content: start;
+  min-width: 0;
+  padding: 28px;
+  border-radius: var(--r-lg);
+  transition: border-color 0.2s var(--ease), box-shadow 0.2s var(--ease);
+}
+.st-form[data-over='true'] {
+  border-color: var(--accent-line);
+  box-shadow: var(--glass-hi), var(--shadow), 0 0 0 3px rgba(242, 182, 90, 0.18);
+}
+.st-form-head {
+  display: grid;
+  gap: 6px;
+}
+.st-form-head h2 {
+  margin: 0;
+  font: 590 20px/1.28 var(--display);
+  letter-spacing: -0.015em;
+  color: var(--ink);
+}
+.st-form-head p {
+  margin: 0;
+  font: 420 13px/1.5 var(--ui);
+  color: var(--ink-3);
+}
+
+/* Start's card. */
+.st-preview {
+  min-height: 300px;
+}
+.st-preview-art {
+  display: block;
+  width: 132px;
+  color: var(--ink-3);
+}
+.st-preview-needs {
+  margin: 0;
+  display: grid;
+  gap: 6px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+  font: 500 14.5px/1.4 var(--ui);
+  color: var(--ink);
+}
+.st-preview-needs span,
+.st-preview-groups span {
+  font: 400 12.5px/1 var(--ui);
+  color: var(--ink-4);
+}
+.st-preview-groups {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.st-preview-groups li {
+  display: grid;
+  gap: 6px;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+  font: 500 14.5px/1.4 var(--ui);
+  color: var(--ink);
+}
+
+/* The file: one dashed zone, with the library under it as the second way in. */
+.st-source {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+}
+.st-drop {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 30px 20px;
+  border-radius: var(--r-lg);
+  border: 1.5px dashed var(--line-2);
+  background: transparent;
+  color: var(--ink);
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 0.2s var(--ease), background 0.2s var(--ease);
+}
+.st-drop:hover,
+.st-form[data-over='true'] .st-drop {
+  border-color: rgba(242, 182, 90, 0.55);
+  background: rgba(242, 182, 90, 0.04);
+}
+.st-drop svg {
+  margin-bottom: 4px;
+  color: var(--ink-2);
+}
+.st-drop b {
+  font: 590 15.5px/1.3 var(--ui);
+}
+.st-drop small {
+  font: 400 13px/1.45 var(--ui);
+  color: var(--ink-3);
+}
+.st-drop small span {
+  color: var(--accent);
+}
+
+.st-form .attached {
+  padding: 12px;
+  border-radius: var(--r);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.02));
+  box-shadow: var(--glass-hi);
+}
+
+.st-field {
+  display: grid;
+  gap: 8px;
+}
+.st-field > span {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.st-field > span small {
+  font: 500 12px/1 var(--mono);
+  color: var(--ink-4);
+}
+.st-field input,
+.st-field textarea {
+  width: 100%;
+  border-radius: var(--r);
+  font: 420 15px/1.55 var(--ui);
+}
+.st-field textarea {
+  padding: 14px 16px;
+  resize: vertical;
+}
+
+.st-form .shots {
+  padding: 0;
+}
+
+.st-attach {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+}
+.st-attach small {
+  flex: 1 1 200px;
+  font: 400 12.5px/1.4 var(--ui);
+  color: var(--ink-4);
+}
+
+/* Languages: two selects side by side, labelled as the design's fields are. */
+.st-langs.langs {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin: 0;
+}
+.st-form .lang > span,
+.st-told-label {
+  font: 520 12.5px/1 var(--ui);
+  letter-spacing: 0.01em;
+  text-transform: none;
+  color: var(--ink-3);
+}
+.st-form .lang {
+  gap: 8px;
+}
+.st-form .lang select {
+  height: 46px;
+  padding: 0 14px;
+  border-radius: var(--r);
+  border-color: rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.035);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.4), inset 0 -1px 0 rgba(255, 255, 255, 0.04);
+}
+.st-form .lang select option,
+.st-form .lang select optgroup {
+  background: #141621;
+}
+
+/* Recap's narrator: two cards, each with the line that shows the difference. */
+.st-told {
+  display: grid;
+  gap: 10px;
+}
+.st-told-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.st-teller {
+  display: grid;
+  gap: 4px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: rgba(255, 255, 255, 0.03);
+  color: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition: border-color 0.2s var(--ease), background 0.2s var(--ease);
+}
+.st-teller:hover {
+  border-color: rgba(255, 255, 255, 0.2);
+}
+.st-teller[aria-checked='true'] {
+  border-color: rgba(242, 182, 90, 0.6);
+  background: linear-gradient(150deg, rgba(242, 182, 90, 0.1), rgba(255, 255, 255, 0.03) 70%);
+}
+.st-teller b {
+  font: 560 14px/1.3 var(--ui);
+  color: var(--ink);
+}
+.st-teller small {
+  font: 400 12.5px/1.4 var(--ui);
+  color: var(--ink-3);
+}
+
+/* The words file: a quiet row, unless the server cannot listen and it is the only way in. */
+.st-words-file.composer-words {
+  padding: 0;
+}
+.st-words-file[data-has='true'] {
+  padding: 10px 10px 10px 14px;
+  border-radius: var(--r);
+  border: 1px solid rgba(95, 211, 160, 0.3);
+  background: rgba(95, 211, 160, 0.06);
+}
+.st-words-file .composer-attach {
+  border-radius: 999px;
+}
+
+.st-note {
+  margin: 0;
+  padding: 14px 16px;
+  border-radius: var(--r);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.02));
+  font: 400 13px/1.55 var(--ui);
+  color: var(--ink-2);
+}
+
+.st-form .series .label {
+  margin-bottom: 10px;
+  font: 520 12.5px/1 var(--ui);
+  letter-spacing: 0.01em;
+  text-transform: none;
+  color: var(--ink-3);
+}
+
+.st-form .fineprint[data-bad] {
+  margin: 0;
+}
+
+.st-form-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+.st-price {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  font: 400 13px/1.4 var(--ui);
+  color: var(--ink-3);
+}
+.st-price svg {
+  flex: none;
+  color: var(--accent);
+}
+.st-form-foot .btn.primary {
+  flex: none;
+  min-width: 140px;
+}
+
+@media (max-width: 960px) {
+  .st-new {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+    max-width: 640px;
+    padding-top: 16px;
+  }
+  /* Start on a narrow screen is the list and nothing else; the description is for a pointer. */
+  .st-new .st-preview {
+    display: none;
+  }
+}
+/*
+ * The design's phone board: the heading without its lede, then the whole list, one chosen,
+ * each task said in its short words — and, once one is chosen, its fields under the list.
+ */
+@media (max-width: 560px) {
+  .st-new {
+    gap: 18px;
+    padding-top: 0;
+  }
+  .st-pick {
+    gap: 18px;
+  }
+  .st-new .st-title .lede {
+    display: none;
+  }
+  .st-lanes {
+    gap: 8px;
+  }
+  .st-lane {
+    gap: 12px;
+    padding: 11px 16px;
+  }
+  .st-radio {
+    width: 16px;
+    height: 16px;
+  }
+  .st-lane[data-on] .st-radio::after {
+    width: 7px;
+    height: 7px;
+  }
+  .st-lane-what .st-lane-line,
+  .st-lane-from {
+    display: none;
+  }
+  .st-lane-what .st-lane-short {
+    display: block;
+  }
+  .st-form.card {
+    gap: 18px;
+    padding: 20px 18px 18px;
+  }
+  .st-form-head h2 {
+    font-size: 20px;
+  }
+  .st-drop {
+    padding: 24px 16px;
+  }
+  .st-told-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /*
+   * The button in the thumb zone. The card is the content on a phone, so its footer holds to
+   * the bottom of the screen while the card is in view, rather than waiting below the fold.
+   */
+  .st-form-foot {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    margin: 0 -18px -18px;
+    padding: 14px 18px max(14px, env(safe-area-inset-bottom));
+    border-radius: 0 0 var(--r-lg) var(--r-lg);
+    border-top-color: rgba(255, 255, 255, 0.1);
+    background: rgba(17, 18, 28, 0.97);
+    backdrop-filter: blur(24px);
+    -webkit-backdrop-filter: blur(24px);
+    box-shadow: 0 -18px 30px -18px rgba(0, 0, 0, 0.8);
+  }
+  .st-price {
+    justify-content: center;
+  }
+  .st-form-foot .btn.primary {
+    width: 100%;
+  }
+}
+
+/* ------------------------------------------------------------------ working
+   The upload and the first stages: the file on the left, the stages on the right. */
+
+.st-work {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+  gap: 48px;
+  align-items: center;
+  max-width: 960px;
+  min-height: calc(100% - 40px);
+  margin: 0 auto;
+  padding: 40px 0;
+}
+.st-work[data-still='false'] {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 600px;
+}
+.st-work-still {
+  position: relative;
+  overflow: hidden;
+  height: 420px;
+  border-radius: 20px;
+  background: linear-gradient(170deg, #4a3326 0%, #2a1d1a 50%, #13151d 100%);
+  box-shadow: 0 30px 70px -30px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(255, 255, 255, 0.06);
+}
+.st-work-still .thumb {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+  object-fit: cover;
+}
+.st-work-still::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(180deg, transparent 45%, rgba(7, 8, 13, 0.82));
+}
+.st-work-file {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: 16px;
+  z-index: 1;
+  display: grid;
+  gap: 8px;
+}
+.st-work-file b {
+  font: 500 13.5px/1.35 var(--ui);
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.st-work-file small {
+  font: 500 12px/1 var(--mono);
+  color: var(--ink-3);
+}
+.st-work-bar {
+  display: block;
+  height: 4px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.14);
+}
+.st-work-bar[data-done='true'] {
+  background: var(--good);
+}
+.st-work-file .upbar {
+  height: 44px;
+  border-radius: 12px;
+}
+.st-work-file .upbar-text {
+  padding: 0 12px;
+  font-size: 11.5px;
+}
+.st-work-file .upbar-text b {
+  font-size: 13px;
+}
+
+.st-work-main {
+  display: grid;
+  gap: 22px;
+  min-width: 0;
+  animation: st-rise 0.3s var(--ease) both;
+}
+@keyframes st-rise {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+.st-stages.card {
+  margin: 0;
+  padding: 6px 22px;
+  list-style: none;
+  border-radius: var(--r-lg);
+}
+.st-stage {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  gap: 14px;
+  align-items: center;
+  padding: 12px 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+}
+.st-stage:first-child {
+  border-top: 0;
+}
+.st-stage-mark {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.14);
+}
+.st-stage[data-state='done'] .st-stage-mark {
+  border: 0;
+  background: rgba(95, 211, 160, 0.14);
+  color: var(--good);
+}
+.st-stage[data-state='now'] .st-stage-mark {
+  border: 2px solid rgba(242, 182, 90, 0.25);
+  border-top-color: var(--accent);
+  animation: st-spin 0.9s linear infinite;
+}
+@keyframes st-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.st-stage-what {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.st-stage-what b {
+  font: 500 14px/1.35 var(--ui);
+  color: var(--ink-4);
+}
+.st-stage[data-state='done'] .st-stage-what b,
+.st-stage[data-state='now'] .st-stage-what b {
+  color: var(--ink);
+}
+.st-stage-what small {
+  font: 400 12.5px/1.4 var(--ui);
+  color: var(--ink-4);
+}
+.st-stage-when {
+  font: 500 12px/1 var(--mono);
+  color: var(--ink-4);
+  font-feature-settings: 'tnum';
+}
+.st-stage[data-state='now'] .st-stage-when {
+  color: var(--ink-2);
+}
+
+.st-work-note {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 14px;
+  font: 400 13px/1.5 var(--ui);
+  color: var(--ink-3);
+}
+.st-held {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.05);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  font: 500 12.5px/1.3 var(--ui);
+  color: var(--ink-2);
+}
+.st-held i {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff1cf, #f2b65a 55%, #c98f3a);
+}
+
+@media (max-width: 860px) {
+  .st-work {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+    max-width: 560px;
+    min-height: 0;
+    padding: 16px 0 24px;
+  }
+  .st-work-still {
+    height: 200px;
+  }
+  .st-stages.card {
+    padding: 4px 16px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .st-stage[data-state='now'] .st-stage-mark {
+    animation: none;
+    border-color: var(--accent);
+  }
+  .st-work-main {
+    animation: none;
+  }
+}
+
+/* ------------------------------------------------------------------ Check the words */
+
+.st-check {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  padding: 16px 0 24px;
+}
+.st-check-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px 24px;
+  flex-wrap: wrap;
+}
+.st-check-head .lede {
+  max-width: 70ch;
+}
+.st-check-facts {
+  margin: 0;
+  font: 400 13px/1.4 var(--ui);
+  color: var(--ink-4);
+}
+.st-check-tools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.st-check-tools .subs-menu > .btn {
+  height: 36px;
+  padding: 0 15px;
+  font-size: 13.5px;
+}
+.st-check-tools .btn[aria-expanded='true'] {
+  border-color: var(--accent-line);
+  color: #ffd48e;
+}
+.st-find .ed-find {
+  padding: 12px 14px;
+  border-radius: var(--r);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.02));
+}
+
+.st-lines.card {
+  padding: 6px 12px 10px;
+  border-radius: var(--r-lg);
+}
+.st-lines .cue {
+  grid-template-columns: 64px minmax(0, 1fr) 48px;
+  gap: 4px 16px;
+  padding: 12px;
+  border-top: 0;
+  border-radius: 12px;
+  transition: background 0.15s var(--ease);
+}
+.st-lines .cues[data-compare='true'] .cue {
+  grid-template-columns: 64px minmax(0, 1fr) minmax(0, 1fr) 48px;
+}
+.st-lines .cue:not(.cue-legend):hover {
+  background: rgba(255, 255, 255, 0.03);
+}
+/* The line being edited, or the search's current match: the design's lit row. */
+.st-lines .cue:not(.cue-legend):focus-within,
+.st-lines .cue[data-match='current'] {
+  background: rgba(242, 182, 90, 0.07);
+  box-shadow: inset 0 0 0 1px rgba(242, 182, 90, 0.35);
+}
+.st-lines .cue[data-match='true'] {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+.st-lines .cue[data-match] {
+  padding-inline-start: 12px;
+}
+.st-lines .cue:focus-within .cue-n {
+  color: var(--accent);
+}
+.st-lines .cue-legend {
+  padding: 12px 12px 10px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  font: 400 12.5px/1 var(--ui);
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--ink-4);
+}
+.st-lines .cue-legend .cue-n,
+.st-lines .cue-legend .cue-len {
+  padding: 0;
+  font: inherit;
+}
+.st-lines .cue-n,
+.st-lines .cue-len {
+  padding-top: 6px;
+  font: 500 12.5px/1 var(--mono);
+  color: var(--ink-3);
+  font-feature-settings: 'tnum';
+}
+.st-lines .cue-ref {
+  padding: 3px 0;
+  font: 400 13.5px/1.55 var(--ui);
+  color: var(--ink-3);
+}
+.st-lines .cue-target {
+  padding: 2px 8px;
+  font: 400 15px/1.75 var(--ui);
+  color: var(--ink);
+}
+.st-lines .cue-target:focus {
+  border-color: rgba(242, 182, 90, 0.5);
+  background: rgba(7, 8, 13, 0.5);
+}
+
+@media (max-width: 780px) {
+  .st-check-head {
+    align-items: flex-start;
+  }
+  .st-lines.card {
+    padding: 4px;
+  }
+  /* Stacked on a phone, as the design's phone board has it: time, what was heard, then the line. */
+  .st-lines .cues[data-compare='true'] .cue,
+  .st-lines .cue {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px 10px;
+  }
+  .st-lines .cues[data-compare='true'] .cue-n,
+  .st-lines .cue-n {
+    grid-area: 1 / 1;
+    padding-top: 0;
+  }
+  .st-lines .cues[data-compare='true'] .cue-len,
+  .st-lines .cue-len {
+    grid-area: 1 / 2;
+    padding-top: 0;
+  }
+  .st-lines .cues[data-compare='true'] .cue-ref {
+    grid-area: 2 / 1 / 3 / 3;
+  }
+  .st-lines .cues[data-compare='true'] .cue-target {
+    grid-area: 3 / 1 / 4 / 3;
+  }
+  .st-lines .cues:not([data-compare='true']) .cue-target {
+    grid-area: 2 / 1 / 3 / 3;
+  }
+  .st-lines .cue-target {
+    padding: 2px 6px;
+    margin-inline-start: -6px;
+    width: calc(100% + 6px);
+  }
+}
+
+/* ------------------------------------------------------------------ Your videos */
+
+.st-videos {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 28px;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 40px 0 24px;
+}
+.st-videos-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 18px 24px;
+}
+.st-videos-tools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.st-seg {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: rgba(255, 255, 255, 0.04);
+  backdrop-filter: blur(18px) saturate(170%);
+  -webkit-backdrop-filter: blur(18px) saturate(170%);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+.st-seg button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-3);
+  font: 520 13px/1 var(--ui);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.2s var(--ease), color 0.15s var(--ease), box-shadow 0.2s var(--ease);
+}
+.st-seg button:hover {
+  color: var(--ink);
+}
+.st-seg button[aria-pressed='true'] {
+  color: var(--ink);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.07));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 3px 10px rgba(0, 0, 0, 0.45);
+}
+.st-seg small {
+  font: 500 12px/1 var(--mono);
+  color: var(--ink-4);
+}
+.st-search {
+  width: 200px;
+  height: 38px;
+  padding: 0 16px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.035);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.4), inset 0 -1px 0 rgba(255, 255, 255, 0.04);
+  color: var(--ink);
+  font: 420 14px/1 var(--ui);
+}
+.st-search::placeholder {
+  color: var(--ink-4);
+}
+.st-search:hover {
+  border-color: rgba(255, 255, 255, 0.2);
+}
+.st-search:focus {
+  outline: none;
+  border-color: var(--accent-line);
+  box-shadow: var(--ring);
+}
+.st-videos-first {
+  justify-self: start;
+}
+
+.st-shelf-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 18px 16px;
+}
+.st-none {
+  margin: 0;
+  font: 400 14px/1.5 var(--ui);
+  color: var(--ink-3);
+}
+
+@media (max-width: 1100px) {
+  .st-shelf-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@media (max-width: 720px) {
+  .st-videos {
+    gap: 22px;
+    padding-top: 18px;
+  }
+  .st-videos-tools {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+  .st-seg {
+    flex: 1 1 auto;
+  }
+  .st-seg button {
+    flex: 1;
+    justify-content: center;
+    padding: 0 10px;
+  }
+  .st-search {
+    flex: 1 1 100%;
+    width: auto;
+  }
+  .st-shelf-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px 12px;
+  }
+}
+
+/* ------------------------------------------------------------------ Welcome
+   The `wl-*` rules live in screens.css; these bring them to the design's board. Loaded after
+   it, so they win. */
+
+.wl {
+  width: min(680px, 100%);
+  margin: 0 auto;
+  gap: 28px;
+}
+.wl-dots i {
+  width: 22px;
+}
+.wl-step {
+  gap: 22px;
+}
+.wl-head {
+  display: grid;
+  gap: 8px;
+}
+.wl-head h1.big {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: clamp(28px, 3.4vw, 36px);
+}
+.wl-head .lede {
+  max-width: none;
+  margin: 0;
+  font-size: 15px;
+}
+/* Two across on a phone, where one name wraps: each choice keeps its words at the top. */
+.wl-grid .tile {
+  align-content: start;
+}
+/* A choice is lit the way a chosen task is on New video: a gold edge, no glow. */
+.wl-grid .tile[aria-pressed='true'] {
+  border-color: rgba(242, 182, 90, 0.6);
+  box-shadow: var(--glass-hi);
+}
+.wl .field > span {
+  font: 520 12.5px/1 var(--ui);
+  letter-spacing: 0.01em;
+  text-transform: none;
+  color: var(--ink-3);
+}
+.wl .field input {
+  height: 52px;
+  font-size: 16px;
+}
+.wl-first {
+  padding: 22px;
+  border-color: rgba(242, 182, 90, 0.5);
+}
+.wl-first-art {
+  width: 64px;
+  height: 88px;
+}
+.wl-first-t b {
+  font-size: 15px;
+}

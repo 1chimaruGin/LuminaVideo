@@ -3,12 +3,12 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>Lumina Creator Studio: describe it, post it</title>
+    <title>Lumina Creator Studio: your videos, in every language</title>
     <meta
       name="description"
-      content="Describe the short you want to post. Lumina plans it, makes it and hands it back ready for TikTok, Reels and Shorts, with no timeline and no tools to learn."
+      content="Subtitles, dubbing and clips for TikTok, Reels and Shorts, Burmese included. Upload a video, check the words, and post it in minutes."
     />
-    <meta name="theme-color" content="#05060f" />
+    <meta name="theme-color" content="#07080d" />
     <!--
       Where the app lives. Every "Sign in" and "Start free" link is built from this, so a
       deployment changes one line. Local development serves the app on Vite's port.
@@ -17,2174 +17,397 @@
     <link rel="icon" href="assets/favicon.png" sizes="32x32" type="image/png" />
     <link rel="apple-touch-icon" href="assets/apple-touch-icon.png" />
     <meta property="og:title" content="Lumina Creator Studio" />
-    <meta property="og:description" content="Describe it. Post it. Short-form video without a timeline." />
+    <meta property="og:description" content="Your videos, in every language. Subtitles, dubbing and clips for short video." />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,300..700&family=Space+Grotesk:wght@300..700&family=JetBrains+Mono:wght@400..600&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Geist:wght@300..700&family=Geist+Mono:wght@400..600&family=Noto+Sans+Myanmar:wght@400;500;600&family=Space+Grotesk:wght@300&family=JetBrains+Mono:wght@500;600&display=swap"
       rel="stylesheet"
     />
-    <!-- Only the glyphs of the six language names, so the menu reads on any machine. -->
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Myanmar:wght@500&family=Noto+Sans+Thai:wght@500&family=Noto+Sans+KR:wght@500&family=Noto+Sans+JP:wght@500&family=Noto+Sans+SC:wght@500&text=%E1%80%99%E1%80%BC%E1%80%94%E1%80%BA%E1%80%99%E1%80%AC%E6%97%A5%E6%9C%AC%E8%AA%9E%ED%95%9C%EA%B5%AD%EC%96%B4%E4%B8%AD%E6%96%87%E0%B9%84%E0%B8%97%E0%B8%A2&display=swap" />
+    <!-- Only the glyphs of the language names, so the language menu reads on any machine. -->
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@500&family=Noto+Sans+KR:wght@500&family=Noto+Sans+JP:wght@500&family=Noto+Sans+SC:wght@500&text=%E6%97%A5%E6%9C%AC%E8%AA%9E%ED%95%9C%EA%B5%AD%EC%96%B4%E4%B8%AD%E6%96%87%E0%B9%84%E0%B8%97%E0%B8%A2&display=swap" />
     <!--
       Static and self-contained, deliberately apart from apps/web: the app has no SEO value
-      (every screen is behind auth) and this page has no need for the app bundle. It shares the
-      app's tokens, faces and mark so the two read as one product. The pictures are drawn in
-      HTML rather than screenshots, so they stay sharp and show what each step is for, not a
-      test account's data.
+      (every screen is behind auth) and this page has no need for the app bundle. It uses the
+      design system's own sheet (assets/lumina.css, the same tokens and pieces the Studio is
+      drawn with) so the two read as one product; what is below is only this page's layout.
     -->
+    <link rel="stylesheet" href="assets/lumina.css" />
     <style>
-      :root {
-        --bg: #050710;
-        --bg-2: #0b0f1c;
-        --panel: rgba(22, 28, 46, 0.72);
-        --panel-solid: #141a2c;
-        --line: rgba(160, 180, 235, 0.16);
-        --line-2: rgba(160, 180, 235, 0.3);
-        --ink: #f2f5ff;
-        --ink-2: #c3cbe6;
-        --ink-3: #8d97b8;
-        --ink-4: #7b86a9; /* 5.3:1 on the background; the 11px captions need 4.5 */
-        --accent: #ffc36b;
-        --accent-2: #ff8a3d;
-        --accent-ink: #1c1103;
-        --accent-soft: rgba(255, 195, 107, 0.14);
-        --accent-line: rgba(255, 195, 107, 0.45);
-        --good: #6ee7a8;
-        --ui: 'Inter', system-ui, sans-serif;
-        --display: 'Space Grotesk', var(--ui);
-        --mono: 'JetBrains Mono', ui-monospace, monospace;
-        --r: 16px;
-        --r-lg: 22px;
-        --gutter: clamp(16px, 4vw, 40px);
-        color-scheme: dark;
-      }
-      * {
-        box-sizing: border-box;
-      }
-      html {
-        scroll-behavior: smooth;
-      }
-      body {
-        margin: 0;
-        background: var(--bg);
-        color: var(--ink);
-        font: 400 16px/1.6 var(--ui);
-        -webkit-font-smoothing: antialiased;
-        overflow-x: hidden;
-      }
-      a {
-        color: inherit;
-      }
-      img,
-      svg {
-        display: block;
-      }
-      :focus-visible {
-        outline: 2px solid var(--accent);
-        outline-offset: 3px;
-      }
+      html { scroll-behavior: smooth; scroll-padding-top: 72px; }
+      body { margin: 0; background: var(--bg); }
+      a { color: var(--gold); }
+      a:hover { color: var(--gold-2); }
+      .wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; box-sizing: border-box; }
+      .section { padding: 112px 0; border-top: 1px solid rgba(255, 255, 255, 0.06); }
+      /* The page's eyebrow is gold and sentence-case, unlike the Studio's grey caps label. */
+      .eyebrow { font: 500 13px/1 var(--sans); color: var(--gold); margin: 0 0 14px; }
+      .hole { animation: turn 60s linear infinite; }
+      @keyframes turn { to { transform: rotate(360deg); } }
+      @media (prefers-reduced-motion: reduce) { .hole { animation: none; } html { scroll-behavior: auto; } }
 
-      /* The same night sky the app sits on: a star canvas over two soft glows. */
-      .sky {
-        position: fixed;
-        inset: 0;
-        z-index: -1;
-        background:
-          radial-gradient(60vw 50vh at 12% 8%, rgba(90, 120, 255, 0.16), transparent 70%),
-          radial-gradient(50vw 50vh at 92% 30%, rgba(255, 150, 80, 0.1), transparent 70%),
-          var(--bg);
-      }
-      .sky canvas {
-        width: 100%;
-        height: 100%;
-      }
+      /* ------------------------------------------------------------ header */
+      .top { position: sticky; top: 0; z-index: 5; background: rgba(7, 8, 13, 0.72); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-bottom: 1px solid var(--line); }
+      .top .wrap { height: 64px; display: flex; align-items: center; gap: 24px; }
+      .top .grow { flex: 1; }
 
-      .wrap {
-        max-width: 1180px;
-        margin: 0 auto;
-        padding: 0 var(--gutter);
-      }
+      /* -------------------------------------------------------------- hero */
+      .hero { position: relative; overflow: hidden; }
+      .lu .space > .glow { position: absolute; left: 50%; top: 40px; width: 760px; height: 760px; transform: translateX(-50%); border-radius: 50%; background: radial-gradient(circle, rgba(242, 182, 90, 0.1), transparent 62%); pointer-events: none; }
+      .hero-head { padding-top: 96px; padding-bottom: 72px; display: grid; justify-items: center; text-align: center; gap: 26px; }
+      .hero-head .disc { width: 132px; height: 132px; }
+      .hero-title { font-size: 64px; max-width: 820px; }
+      .hero-lede { font-size: 18px; max-width: 600px; }
+      .ctas { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
 
-      /* ================================================================ nav */
-      .nav {
-        position: sticky;
-        top: 0;
-        z-index: 10;
-        backdrop-filter: blur(14px);
-        background: linear-gradient(180deg, rgba(5, 7, 16, 0.85), rgba(5, 7, 16, 0.55));
-        border-bottom: 1px solid var(--line);
-      }
-      .nav .wrap {
-        display: flex;
-        align-items: center;
-        gap: 24px;
-        height: 68px;
-      }
-      .brand {
-        display: flex;
-        align-items: center;
-        gap: 11px;
-        text-decoration: none;
-      }
-      /* The app's beta badge: the accent tag at a smaller size. It takes the auto margin that
-         pushes the links right, so it stays beside the mark. */
-      .beta {
-        display: inline-flex;
-        align-items: center;
-        height: 19px;
-        margin-right: auto;
-        margin-left: -12px;
-        padding: 0 7px;
-        border-radius: 999px;
-        border: 1px solid var(--accent-line);
-        background: var(--accent-soft);
-        color: var(--accent);
-        font: 600 9.5px/1 var(--mono);
-        letter-spacing: 0.12em;
-        text-transform: uppercase;
-        white-space: nowrap;
-        flex: none;
-        cursor: default;
-      }
-      /* A phone's nav holds the mark, the badge and two buttons; the wordmark gives way, as it
-         does in the app's header. */
-      @media (max-width: 480px) {
-        .nav .brand > span {
-          display: none;
-        }
-        .nav .wrap {
-          gap: 12px;
-        }
-        .beta {
-          margin-left: 0;
-        }
-      }
-      .beta-line {
-        display: inline-flex;
-        align-items: center;
-        gap: 10px;
-        margin: 18px 0 0;
-        font-size: 14.5px;
-        color: var(--ink-2);
-      }
-      .beta-line .beta {
-        margin: 0;
-      }
-      .brand img {
-        width: 34px;
-        height: 34px;
-        border-radius: 999px;
-        filter: drop-shadow(0 0 16px rgba(255, 178, 92, 0.5));
-        animation: spin 90s linear infinite;
-      }
-      .brand span {
-        display: grid;
-        gap: 5px;
-      }
-      .brand b {
-        font: 300 17px/1 var(--display);
-        letter-spacing: 0.3em;
-        text-transform: uppercase;
-      }
-      .brand small {
-        font: 500 9.5px/1 var(--mono);
-        letter-spacing: 0.22em;
-        text-transform: uppercase;
-        white-space: nowrap;
-        color: var(--ink-3);
-      }
-      /* Beside two buttons on a phone there is room for the wordmark, not the line under it. */
-      @media (max-width: 440px) {
-        .brand small {
-          display: none;
-        }
-      }
-      .nav-links {
-        display: flex;
-        gap: 22px;
-        font-size: 14.5px;
-        color: var(--ink-2);
-      }
-      .nav-links a {
-        text-decoration: none;
-      }
-      .nav-links a:hover {
-        color: var(--ink);
-      }
-      @media (max-width: 860px) {
-        .nav-links {
-          display: none;
-        }
-      }
-      @keyframes spin {
-        to {
-          transform: rotate(360deg);
-        }
-      }
+      /* The Studio, drawn rather than screenshotted: a picture, so nothing in it is a control. */
+      .demo-wrap { padding-bottom: 96px; }
+      .demo { border-radius: 20px; overflow: hidden; box-shadow: 0 40px 120px rgba(0, 0, 0, 0.6); }
+      .demo-bar { height: 40px; display: flex; align-items: center; gap: 8px; padding: 0 16px; border-bottom: 1px solid var(--line); }
+      .demo-bar i { width: 10px; height: 10px; border-radius: 50%; background: #2a2e3d; }
+      .demo-bar .label { margin-left: 12px; }
+      .demo-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 340px); min-height: 420px; }
+      .demo-stage { display: grid; place-items: center; padding: 32px; }
+      .demo-frame { width: 200px; height: 356px; border-radius: 16px; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5); }
+      .demo-cap { position: absolute; left: 12px; right: 12px; bottom: 70px; text-align: center; z-index: 1; }
+      .demo-cap span { font: 600 15px/1.6 var(--my); color: #fff; text-shadow: 0 2px 8px rgba(0, 0, 0, 0.6); }
+      .demo-cap b { color: var(--gold); font-weight: 600; }
+      .demo-side { background: var(--bg-2); border-left: 1px solid var(--line); padding: 20px; display: grid; gap: 14px; align-content: start; text-align: left; }
+      .demo-side .seg { width: 100%; box-sizing: border-box; }
+      .demo-side .seg span { flex: 1; height: 30px; display: grid; place-items: center; border-radius: 999px; color: var(--ink-3); font: 520 13px/1 var(--sans); }
+      .demo-side .seg span.on { color: var(--ink); background: linear-gradient(180deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.07)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 3px 10px rgba(0, 0, 0, 0.45); }
+      .demo-voice { padding: 12px 14px; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+      .demo-voice .small { color: var(--ink); }
+      .chip.sm { height: 22px; }
+      .demo-side .btn { pointer-events: none; }
 
-      /* ============================================================ buttons */
-      .btn {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        gap: 9px;
-        height: 46px;
-        padding: 0 20px;
-        border-radius: 14px;
-        border: 1px solid var(--line-2);
-        background: var(--panel);
-        color: var(--ink);
-        font: 500 15.5px/1 var(--ui);
-        text-decoration: none;
-        white-space: nowrap;
-        transition: transform 0.14s, border-color 0.14s, box-shadow 0.14s;
-      }
-      .btn:hover {
-        border-color: var(--accent-line);
-      }
-      .btn.primary {
-        border-color: transparent;
-        background: linear-gradient(135deg, var(--accent), var(--accent-2));
-        color: var(--accent-ink);
-        font-weight: 600;
-        box-shadow: 0 10px 30px -10px rgba(255, 138, 61, 0.6);
-      }
-      .btn.primary:hover {
-        transform: translateY(-1px);
-        box-shadow: 0 14px 36px -10px rgba(255, 138, 61, 0.75);
-      }
-      .btn.sm {
-        height: 38px;
-        padding: 0 14px;
-        font-size: 14px;
-        border-radius: 11px;
-      }
-      .btn.lg {
-        height: 54px;
-        padding: 0 26px;
-        font-size: 16.5px;
-        border-radius: 16px;
-      }
+      /* ---------------------------------------------------------- sections */
+      .stack { display: grid; gap: 48px; }
+      .intro { display: grid; gap: 4px; max-width: 640px; }
+      .intro .h1, .sec-title { font-size: 40px; }
+      .grid3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
+      .grid3.steps-row { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 32px; }
+      .grid3.tiers { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+      .lane { padding: 28px; display: grid; gap: 16px; align-content: start; }
+      .also b { color: var(--ink); font-weight: 420; }
+      .step { display: grid; gap: 12px; align-content: start; }
+      .step .n { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; border: 1px solid var(--line-2); color: var(--gold); font-size: 13px; }
+      .tier { padding: 28px; display: grid; gap: 12px; align-content: start; }
+      .tier.best { border-color: rgba(242, 182, 90, 0.45); }
+      .tier-head { display: flex; align-items: center; gap: 10px; }
+      .tier .price { font: 500 28px/1 var(--mono); margin-top: 8px; }
+      .tier .price .small { font-family: var(--sans); }
 
-      /* =============================================================== type */
-      .kicker {
-        display: flex;
-        align-items: center;
-        gap: 9px;
-        margin: 0 0 16px;
-        font: 500 12px/1 var(--mono);
-        letter-spacing: 0.16em;
-        text-transform: uppercase;
-        color: var(--accent);
-      }
-      .kicker::before {
-        content: '';
-        width: 20px;
-        height: 1px;
-        background: currentColor;
-      }
-      h1,
-      h2,
-      h3 {
-        font-family: var(--display);
-        margin: 0;
-        letter-spacing: -0.02em;
-      }
-      h2 {
-        font-size: clamp(30px, 4.4vw, 46px);
-        line-height: 1.08;
-        font-weight: 600;
-      }
-      .lede {
-        margin: 16px 0 0;
-        max-width: 560px;
-        font-size: clamp(16px, 1.6vw, 18px);
-        color: var(--ink-2);
-      }
-      section {
-        padding: clamp(64px, 10vw, 120px) 0 0;
-      }
-      /* A nav link lands a section's heading below the sticky nav, not underneath it. */
-      section[id] {
-        scroll-margin-top: calc(68px - clamp(64px, 10vw, 120px) + 24px);
-      }
-      .head {
-        max-width: 720px;
-        margin-bottom: 40px;
-      }
+      .pricing { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 48px; align-items: start; }
+      .pricing-copy { display: grid; gap: 14px; }
+      .pricing-copy .btn { justify-self: start; margin-top: 8px; }
+      .rates { padding: 8px 24px; }
+      .rate { display: flex; justify-content: space-between; gap: 16px; padding: 16px 0; border-bottom: 1px solid var(--line); }
+      .rate:last-child { border-bottom: 0; }
+      .rate .small { color: var(--ink); }
+      .rate .num { white-space: nowrap; }
 
-      /* =============================================================== hero */
-      .hero {
-        padding-top: clamp(40px, 7vw, 84px);
-      }
-      .hero .wrap {
-        display: grid;
-        grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
-        align-items: center;
-        gap: clamp(32px, 6vw, 80px);
-      }
-      @media (max-width: 860px) {
-        .hero .wrap {
-          grid-template-columns: minmax(0, 1fr);
-        }
-      }
-      .hero h1 {
-        font-size: clamp(46px, 8vw, 92px);
-        line-height: 0.98;
-        font-weight: 600;
-        letter-spacing: -0.035em;
-      }
-      .hero h1 em {
-        font-style: normal;
-        background: linear-gradient(120deg, var(--accent), var(--accent-2));
-        -webkit-background-clip: text;
-        background-clip: text;
-        color: transparent;
-      }
-      .hero .lede {
-        font-size: clamp(17px, 1.9vw, 20px);
-        margin-top: 22px;
-      }
-      .cta {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 12px;
-        margin-top: 32px;
-      }
-      .fine {
-        margin: 14px 0 0;
-        font: 500 12.5px/1.5 var(--mono);
-        color: var(--ink-3);
-      }
-      .nots {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 8px 18px;
-        margin: 34px 0 0;
-        padding: 0;
-        list-style: none;
-        font-size: 14.5px;
-        color: var(--ink-2);
-      }
-      .nots li {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-      }
-      .nots li::before {
-        content: '';
-        width: 16px;
-        height: 16px;
-        border-radius: 999px;
-        background: var(--accent-soft) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4.5 8.2l2.2 2.2 4.8-4.8' fill='none' stroke='%23ffc36b' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/16px no-repeat;
-        border: 1px solid var(--accent-line);
-      }
+      .faq { display: grid; gap: 32px; max-width: 800px; }
+      .faq details { border-top: 1px solid var(--line); padding: 22px 0; }
+      .faq details:last-child { border-bottom: 1px solid var(--line); }
+      .faq summary { cursor: pointer; list-style: none; font-size: 17px; }
+      .faq summary::-webkit-details-marker { display: none; }
+      .faq summary:focus-visible { outline: none; box-shadow: var(--ring); border-radius: 8px; }
+      .faq details .body { margin-top: 12px; }
 
-      /* The phone: a short playing, scenes changing under word-by-word captions. */
-      .phone {
-        position: relative;
-        width: min(330px, 78vw);
-        aspect-ratio: 9 / 19;
-        margin: 0 auto;
-        padding: 12px;
-        border-radius: 46px;
-        background: linear-gradient(160deg, #1b2236, #0a0d18);
-        border: 1px solid var(--line-2);
-        box-shadow:
-          0 40px 90px -30px rgba(0, 0, 0, 0.9),
-          0 0 0 1px rgba(255, 255, 255, 0.03) inset,
-          0 0 80px -20px rgba(90, 140, 255, 0.35);
-      }
-      .phone::after {
-        content: '';
-        position: absolute;
-        top: 22px;
-        left: 50%;
-        width: 84px;
-        height: 22px;
-        margin-left: -42px;
-        border-radius: 999px;
-        background: #000;
-      }
-      .screen {
-        position: relative;
-        height: 100%;
-        border-radius: 35px;
-        overflow: hidden;
-        background: #000;
-      }
-      .scene {
-        position: absolute;
-        inset: 0;
-        opacity: 0;
-        transition: opacity 0.9s ease;
-      }
-      .scene.on {
-        opacity: 1;
-      }
-      .scene.on .art {
-        animation: drift 4.6s ease-out forwards;
-      }
-      /* Sized, not inset: an absolutely placed <svg> keeps its own 9:16 shape and ignores the
-         insets, which left a black band under the scene on the taller phone screen. */
-      .scene .art {
-        position: absolute;
-        top: -6%;
-        left: -6%;
-        width: 112%;
-        height: 112%;
-      }
-      @keyframes drift {
-        from {
-          transform: scale(1.08) translateY(1.5%);
-        }
-        to {
-          transform: scale(1) translateY(0);
-        }
-      }
-      /* A fade under the captions, so white words stay legible over a pale sky or sun. */
-      .screen::after {
-        content: '';
-        position: absolute;
-        inset: 0;
-        z-index: 1;
-        background: linear-gradient(180deg, transparent 52%, rgba(4, 6, 14, 0.62) 78%, rgba(4, 6, 14, 0.4));
-        pointer-events: none;
-      }
-      .caption,
-      .mark {
-        z-index: 2;
-      }
-      .caption {
-        position: absolute;
-        left: 8%;
-        right: 8%;
-        bottom: 21%;
-        display: flex;
-        flex-wrap: wrap;
-        justify-content: center;
-        gap: 6px 7px;
-        font: 700 21px/1.15 var(--display);
-        text-align: center;
-        text-shadow: 0 2px 12px rgba(0, 0, 0, 0.55);
-      }
-      .caption span {
-        padding: 3px 7px;
-        border-radius: 8px;
-        color: #fff;
-        transition: background 0.15s, color 0.15s, transform 0.15s;
-      }
-      /* Bold pop, the app's default caption style: the spoken word lit in the accent. */
-      .caption span.now {
-        background: var(--accent);
-        color: #1d1204;
-        transform: scale(1.06);
-        text-shadow: none;
-      }
-      .mark {
-        position: absolute;
-        right: 14px;
-        bottom: 14px;
-        display: flex;
-        align-items: center;
-        gap: 6px;
-        font: 500 9px/1 var(--mono);
-        letter-spacing: 0.24em;
-        color: rgba(255, 255, 255, 0.7);
-      }
-      .mark img {
-        width: 16px;
-        height: 16px;
-        border-radius: 999px;
-      }
-      .phone-chip {
-        position: absolute;
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        padding: 9px 13px;
-        border-radius: 12px;
-        background: rgba(14, 18, 32, 0.88);
-        border: 1px solid var(--line-2);
-        backdrop-filter: blur(10px);
-        font: 500 12.5px/1.2 var(--ui);
-        color: var(--ink-2);
-        box-shadow: 0 18px 40px -16px rgba(0, 0, 0, 0.8);
-        white-space: nowrap;
-      }
-      .phone-chip b {
-        color: var(--ink);
-        font-weight: 600;
-      }
-      .phone-chip.a {
-        top: 16%;
-        left: -14%;
-      }
-      .phone-chip.b {
-        bottom: 9%;
-        right: -16%;
-      }
-      .dot {
-        width: 8px;
-        height: 8px;
-        border-radius: 999px;
-        background: var(--good);
-        box-shadow: 0 0 10px var(--good);
-      }
-      /* Below a wide desktop the phone has less room either side of it, and the chips pushed
-         past the edge of the page (520-1200px); they hug the phone instead. */
-      @media (max-width: 1240px) {
-        .phone-chip.a {
-          left: -4%;
-        }
-        .phone-chip.b {
-          right: -4%;
-        }
-      }
+      .closing { text-align: center; }
+      .closing .wrap { display: grid; justify-items: center; gap: 22px; }
+      .closing .disc { width: 84px; height: 84px; }
+      .closing .display { font-size: 44px; max-width: 720px; }
 
-      /* ============================================================== lanes */
-      .lanes {
-        display: grid;
-        grid-template-columns: repeat(5, minmax(0, 1fr));
-        gap: 14px;
-      }
-      @media (max-width: 1000px) {
-        .lanes {
-          grid-template-columns: repeat(2, minmax(0, 1fr));
-        }
-      }
-      @media (max-width: 520px) {
-        .lanes {
-          grid-template-columns: minmax(0, 1fr);
-        }
-      }
-      .lane {
-        display: grid;
-        align-content: start;
-        gap: 10px;
-        padding: 20px 18px 22px;
-        border-radius: var(--r-lg);
-        border: 1px solid var(--line);
-        background: var(--panel);
-        transition: border-color 0.16s, transform 0.16s;
-      }
-      .lane:hover {
-        border-color: var(--accent-line);
-        transform: translateY(-3px);
-      }
-      .lane svg {
-        width: 100%;
-        height: auto;
-        margin-bottom: 8px;
-      }
-      .lane h3 {
-        font-size: 18px;
-        font-weight: 600;
-      }
-      .lane p {
-        margin: 0;
-        font-size: 14.5px;
-        line-height: 1.5;
-        color: var(--ink-3);
-      }
-      .lane small {
-        margin-top: 4px;
-        font: 500 11px/1.3 var(--mono);
-        letter-spacing: 0.06em;
-        text-transform: uppercase;
-        color: var(--ink-4);
-      }
+      /* ------------------------------------------------------------ footer */
+      .foot { border-top: 1px solid var(--line); }
+      .foot-cols { padding-top: 56px; padding-bottom: 40px; display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 32px; }
+      .foot-col { display: grid; gap: 10px; align-content: start; }
+      .foot-col:first-child { gap: 14px; }
+      .foot-col .label { color: var(--ink); }
+      .foot-col a { text-decoration: none; }
+      .foot-col a.small { color: var(--ink-2); }
+      .foot-col a.small:hover { color: var(--ink); }
+      .foot .select { height: 38px; width: 100%; color: var(--ink); font: 500 14px/1 var(--sans); padding: 0 38px 0 12px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.1); }
+      .foot .select option { background: #161923; color: var(--ink); }
+      .foot .lang-names, .foot .select { font-family: var(--sans), 'Noto Sans Myanmar', 'Noto Sans Thai', 'Noto Sans JP', 'Noto Sans KR', 'Noto Sans SC', sans-serif; }
+      .foot-base { height: 64px; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; border-top: 1px solid var(--line); }
+      .foot-base a { color: var(--ink-3); text-decoration: none; }
+      .foot-base a:hover { color: var(--ink); }
 
-      /* ============================================================== steps */
-      .steps {
-        display: grid;
-        gap: 18px;
-      }
-      .step {
-        display: grid;
-        grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
-        align-items: center;
-        gap: clamp(24px, 5vw, 64px);
-        padding: clamp(22px, 3.4vw, 40px);
-        border-radius: 28px;
-        border: 1px solid var(--line);
-        background: linear-gradient(160deg, rgba(22, 28, 46, 0.8), rgba(11, 15, 28, 0.6));
-      }
-      @media (max-width: 860px) {
-        .step {
-          grid-template-columns: minmax(0, 1fr);
-        }
-      }
-      .step-n {
-        font: 500 12px/1 var(--mono);
-        letter-spacing: 0.16em;
-        color: var(--accent);
-      }
-      .step h3 {
-        margin-top: 14px;
-        font-size: clamp(24px, 2.8vw, 32px);
-        font-weight: 600;
-        line-height: 1.12;
-      }
-      .step p {
-        margin: 12px 0 0;
-        color: var(--ink-2);
-      }
-      .step .note {
-        margin-top: 16px;
-        display: inline-flex;
-        align-items: center;
-        gap: 8px;
-        padding: 8px 12px;
-        border-radius: 10px;
-        border: 1px solid var(--accent-line);
-        background: var(--accent-soft);
-        font: 500 13px/1.35 var(--ui);
-        color: var(--accent);
-      }
-      .mock {
-        border-radius: 20px;
-        border: 1px solid var(--line);
-        background: rgba(5, 7, 16, 0.55);
-        padding: 18px;
-      }
-
-      /* Step 1: the brief. */
-      .brief-box {
-        min-height: 128px;
-        padding: 16px 18px;
-        border-radius: 14px;
-        border: 1px solid var(--accent-line);
-        background: var(--panel-solid);
-        font-size: 16px;
-        line-height: 1.55;
-        color: var(--ink);
-      }
-      .brief-box .caret {
-        display: inline-block;
-        width: 2px;
-        height: 1.15em;
-        margin-left: 1px;
-        vertical-align: -0.2em;
-        background: var(--accent);
-        animation: blink 1s steps(1) infinite;
-      }
-      @keyframes blink {
-        50% {
-          opacity: 0;
-        }
-      }
-      .brief-row {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        justify-content: space-between;
-        gap: 10px;
-        margin-top: 12px;
-        font: 500 12px/1 var(--mono);
-        color: var(--ink-3);
-      }
-      .chip {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        padding: 6px 10px;
-        border-radius: 999px;
-        border: 1px solid var(--line-2);
-        font: 500 12px/1 var(--mono);
-        color: var(--ink-2);
-      }
-      .chip.hot {
-        border-color: var(--accent-line);
-        background: var(--accent-soft);
-        color: var(--accent);
-      }
-
-      /* Step 2: the storyboard. */
-      .board {
-        display: grid;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: 10px;
-      }
-      .frame {
-        position: relative;
-        aspect-ratio: 9 / 13;
-        border-radius: 12px;
-        overflow: hidden;
-        border: 1px solid var(--line);
-      }
-      .frame.done {
-        border-color: rgba(110, 231, 168, 0.55);
-      }
-      .frame.picked {
-        border-color: var(--accent);
-        box-shadow: 0 0 0 2px var(--accent);
-      }
-      .frame .art {
-        position: absolute;
-        inset: 0;
-        width: 100%;
-        height: 100%;
-      }
-      .frame.preview .art {
-        filter: saturate(0.55) blur(1.2px);
-        opacity: 0.8;
-      }
-      .frame .t {
-        position: absolute;
-        top: 7px;
-        left: 7px;
-        padding: 3px 7px;
-        border-radius: 999px;
-        background: rgba(5, 7, 16, 0.75);
-        font: 600 9.5px/1 var(--mono);
-        letter-spacing: 0.06em;
-        text-transform: uppercase;
-        color: var(--ink-2);
-      }
-      .frame.done .t {
-        color: var(--good);
-      }
-      .frame.picked .t {
-        color: var(--accent);
-      }
-      .frame .n {
-        position: absolute;
-        left: 8px;
-        bottom: 7px;
-        font: 500 10px/1 var(--mono);
-        color: rgba(255, 255, 255, 0.7);
-      }
-      .board-foot {
-        display: flex;
-        justify-content: space-between;
-        gap: 10px;
-        margin-top: 14px;
-        font: 400 13.5px/1.3 var(--ui);
-        color: var(--ink-3);
-      }
-      .board-foot b {
-        font: 600 14px/1 var(--mono);
-        color: var(--accent);
-      }
-
-      /* Step 3: delivery. */
-      .shapes {
-        display: grid;
-        grid-template-columns: repeat(4, minmax(0, 1fr));
-        gap: 10px;
-        align-items: end;
-      }
-      .shape {
-        display: grid;
-        justify-items: center;
-        gap: 10px;
-        padding: 16px 8px 12px;
-        border-radius: 14px;
-        border: 1px solid var(--line);
-        background: var(--panel);
-        font: 500 11.5px/1.3 var(--mono);
-        color: var(--ink-3);
-        text-align: center;
-      }
-      .shape.on {
-        border-color: var(--accent-line);
-        background: var(--accent-soft);
-        color: var(--accent);
-      }
-      .shape i {
-        display: block;
-        border-radius: 5px;
-        border: 1.5px solid currentColor;
-      }
-      .shape b {
-        display: block;
-        color: var(--ink);
-        font-weight: 600;
-      }
-      .platforms {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 8px;
-        margin-top: 14px;
-      }
-
-      /* =========================================================== pipeline */
-      /* Five stages in a row, joined by a line; who leads each is the small label on top. */
-      .pipeline {
-        position: relative;
-        display: grid;
-        grid-template-columns: repeat(5, minmax(0, 1fr));
-        gap: 12px;
-        margin: 0 0 18px;
-        padding: 0;
-        list-style: none;
-        counter-reset: stage;
-      }
-      .pipeline::before {
-        content: '';
-        position: absolute;
-        top: 46px;
-        left: 6%;
-        right: 6%;
-        height: 1px;
-        background: linear-gradient(90deg, transparent, var(--accent-line), var(--accent-line), transparent);
-      }
-      .pipeline li {
-        position: relative;
-        display: grid;
-        align-content: start;
-        gap: 8px;
-        padding: 16px 16px 18px;
-        border-radius: 18px;
-        border: 1px solid var(--line);
-        background: var(--panel-solid);
-        counter-increment: stage;
-      }
-      .pipeline b {
-        font: 600 18px/1.2 var(--display);
-      }
-      .pipeline b::before {
-        content: '0' counter(stage) '  ';
-        font: 500 11px/1 var(--mono);
-        letter-spacing: 0.1em;
-        color: var(--ink-4);
-        white-space: pre;
-      }
-      .pipeline li > span:last-child {
-        font-size: 14px;
-        line-height: 1.45;
-        color: var(--ink-3);
-      }
-      .who {
-        justify-self: start;
-        padding: 4px 8px;
-        border-radius: 999px;
-        font: 600 9.5px/1 var(--mono);
-        letter-spacing: 0.1em;
-        text-transform: uppercase;
-      }
-      .who.you {
-        color: var(--accent-ink);
-        background: linear-gradient(135deg, var(--accent), var(--accent-2));
-      }
-      .who.ai {
-        color: var(--ink-2);
-        border: 1px solid var(--line-2);
-        background: rgba(160, 180, 235, 0.08);
-      }
-      @media (max-width: 960px) {
-        .pipeline {
-          grid-template-columns: repeat(3, minmax(0, 1fr));
-        }
-        .pipeline::before {
-          display: none;
-        }
-      }
-      @media (max-width: 560px) {
-        .pipeline {
-          grid-template-columns: repeat(2, minmax(0, 1fr));
-        }
-        .pipeline li:last-child {
-          grid-column: 1 / -1;
-        }
-      }
-
-      /* ============================================================= studio */
-      .studio {
-        display: grid;
-        grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
-        align-items: start;
-        gap: clamp(20px, 3.4vw, 36px);
-      }
-      @media (max-width: 960px) {
-        .studio {
-          grid-template-columns: minmax(0, 1fr);
-        }
-      }
-
-      /* The editor, drawn: the frame with a word being changed, and the lines beside it. */
-      .editor-mock {
-        display: grid;
-        grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
-        gap: 16px;
-        padding: 18px;
-        border-radius: 26px;
-        border: 1px solid var(--line-2);
-        background: linear-gradient(160deg, rgba(20, 26, 44, 0.95), rgba(8, 11, 22, 0.9));
-        box-shadow: 0 40px 90px -40px rgba(0, 0, 0, 0.9);
-        position: sticky;
-        top: 92px;
-      }
-      @media (max-width: 960px) {
-        .editor-mock {
-          position: static;
-          max-width: 560px;
-        }
-      }
-      .em-frame {
-        position: relative;
-        aspect-ratio: 9 / 16;
-        border-radius: 14px;
-        overflow: hidden;
-        border: 1px solid var(--line);
-      }
-      .em-frame .art {
-        position: absolute;
-        inset: 0;
-        width: 100%;
-        height: 100%;
-      }
-      .em-frame::after {
-        content: '';
-        position: absolute;
-        inset: 0;
-        background: linear-gradient(180deg, transparent 50%, rgba(4, 6, 14, 0.6));
-      }
-      .em-title {
-        position: absolute;
-        z-index: 1;
-        top: 12%;
-        left: 50%;
-        transform: translateX(-50%);
-        padding: 4px 9px;
-        border-radius: 6px;
-        border: 1px dashed rgba(255, 255, 255, 0.55);
-        font: 600 10px/1.2 var(--display);
-        color: #fff;
-        white-space: nowrap;
-      }
-      .em-cap {
-        position: absolute;
-        z-index: 1;
-        left: 6%;
-        right: 6%;
-        bottom: 16%;
-        text-align: center;
-        font: 700 clamp(12px, 1.5vw, 15px)/1.35 var(--display);
-        color: #fff;
-        text-shadow: 0 2px 10px rgba(0, 0, 0, 0.6);
-      }
-      .em-edit {
-        position: relative;
-        display: inline-block;
-        padding: 1px 5px;
-        border-radius: 6px;
-        background: var(--accent);
-        color: #1d1204;
-        text-shadow: none;
-        box-shadow: 0 0 0 2px rgba(255, 195, 107, 0.35);
-      }
-      .em-edit i {
-        display: inline-block;
-        width: 1.5px;
-        height: 0.95em;
-        margin-left: 1px;
-        vertical-align: -0.12em;
-        background: #1d1204;
-        animation: blink 1s steps(1) infinite;
-      }
-      .em-side {
-        display: grid;
-        align-content: start;
-        gap: 8px;
-      }
-      .em-line {
-        display: grid;
-        gap: 4px;
-        padding: 10px 12px;
-        border-radius: 12px;
-        border: 1px solid var(--accent-line);
-        background: var(--accent-soft);
-        font-size: 13.5px;
-        line-height: 1.4;
-        color: var(--ink);
-      }
-      .em-line u {
-        text-decoration-color: var(--accent);
-        text-underline-offset: 3px;
-      }
-      .em-line.dim {
-        border-color: var(--line);
-        background: var(--panel);
-        color: var(--ink-3);
-      }
-      .em-time {
-        font: 500 10.5px/1 var(--mono);
-        color: var(--accent);
-      }
-      .em-line.dim .em-time {
-        color: var(--ink-4);
-      }
-      .em-tools {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 6px;
-        margin-top: 6px;
-      }
-
-      .features {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 14px;
-      }
-      @media (max-width: 620px) {
-        .features {
-          grid-template-columns: minmax(0, 1fr);
-        }
-      }
-      .feature {
-        display: grid;
-        align-content: start;
-        gap: 10px;
-        padding: 20px 20px 22px;
-        border-radius: var(--r-lg);
-        border: 1px solid var(--line);
-        background: var(--panel);
-      }
-      .f-icon {
-        width: 40px;
-        height: 40px;
-        display: grid;
-        place-items: center;
-        border-radius: 12px;
-        border: 1px solid var(--accent-line);
-        background: var(--accent-soft);
-        color: var(--accent);
-      }
-      .feature h3 {
-        font-size: 19px;
-        font-weight: 600;
-      }
-      .feature ul {
-        display: grid;
-        gap: 7px;
-        margin: 0;
-        padding: 0;
-        list-style: none;
-      }
-      .feature li {
-        position: relative;
-        padding-left: 16px;
-        font-size: 14.5px;
-        line-height: 1.5;
-        color: var(--ink-2);
-      }
-      .feature li::before {
-        content: '';
-        position: absolute;
-        left: 0;
-        top: 0.62em;
-        width: 6px;
-        height: 6px;
-        border-radius: 999px;
-        background: var(--accent);
-        opacity: 0.8;
-      }
-      .f-chips {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 6px;
-        margin-top: 2px;
-      }
-
-      /* ============================================================= series */
-      .series {
-        display: grid;
-        grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
-        align-items: center;
-        gap: clamp(28px, 6vw, 72px);
-      }
-      @media (max-width: 860px) {
-        .series {
-          grid-template-columns: minmax(0, 1fr);
-        }
-      }
-      .inherits {
-        display: grid;
-        gap: 10px;
-        margin: 26px 0 0;
-        padding: 0;
-        list-style: none;
-      }
-      .inherits li {
-        display: flex;
-        align-items: center;
-        gap: 12px;
-        padding: 12px 14px;
-        border-radius: 14px;
-        border: 1px solid var(--line);
-        background: var(--panel);
-        color: var(--ink-2);
-        font-size: 15px;
-      }
-      .inherits li b {
-        color: var(--ink);
-        font-weight: 500;
-        min-width: 116px;
-      }
-      .home-mock {
-        padding: 22px;
-        border-radius: 26px;
-        border: 1px solid var(--line-2);
-        background: linear-gradient(160deg, rgba(20, 26, 44, 0.95), rgba(8, 11, 22, 0.9));
-        box-shadow: 0 40px 90px -40px rgba(0, 0, 0, 0.9);
-      }
-      .home-mock .kicker {
-        margin-bottom: 8px;
-        font-size: 10.5px;
-      }
-      .home-mock h3 {
-        font-size: 26px;
-        font-weight: 600;
-      }
-      .home-mock .sub {
-        margin: 4px 0 18px;
-        font-size: 13.5px;
-        color: var(--ink-3);
-      }
-      .cards {
-        display: grid;
-        grid-template-columns: repeat(4, minmax(0, 1fr));
-        gap: 10px;
-      }
-      @media (max-width: 520px) {
-        .cards {
-          grid-template-columns: repeat(2, minmax(0, 1fr));
-        }
-      }
-      .card {
-        position: relative;
-        aspect-ratio: 4 / 5;
-        border-radius: 14px;
-        overflow: hidden;
-        border: 1px solid var(--line);
-      }
-      .card .art {
-        position: absolute;
-        inset: 0;
-        width: 100%;
-        height: 100%;
-      }
-      .card .tag {
-        position: absolute;
-        top: 8px;
-        left: 8px;
-        padding: 3px 7px;
-        border-radius: 999px;
-        background: rgba(5, 7, 16, 0.78);
-        border: 1px solid rgba(110, 231, 168, 0.4);
-        font: 600 8.5px/1 var(--mono);
-        letter-spacing: 0.06em;
-        text-transform: uppercase;
-        color: var(--good);
-      }
-      .card .tag.hot {
-        border-color: var(--accent-line);
-        color: var(--accent);
-      }
-      .card .veil {
-        position: absolute;
-        inset: auto 0 0 0;
-        padding: 30px 9px 9px;
-        background: linear-gradient(180deg, transparent, rgba(4, 6, 14, 0.92) 60%);
-        font: 500 12px/1.3 var(--ui);
-      }
-      .next {
-        margin-top: 16px;
-        padding-top: 14px;
-        border-top: 1px solid var(--line);
-      }
-      .next p {
-        margin: 0 0 10px;
-        font-size: 12.5px;
-        color: var(--ink-3);
-      }
-      .next .row {
-        display: flex;
-        gap: 8px;
-      }
-      .next .btn {
-        height: 40px;
-        font-size: 14px;
-        pointer-events: none;
-      }
-      .next .btn.primary {
-        flex: 1;
-      }
-
-      /* ============================================================== voice */
-      .voice {
-        display: grid;
-        grid-template-columns: auto minmax(0, 1fr) auto;
-        align-items: center;
-        gap: clamp(18px, 3vw, 32px);
-        padding: clamp(24px, 4vw, 44px);
-        border-radius: 28px;
-        border: 1px solid var(--accent-line);
-        background:
-          radial-gradient(400px 200px at 0% 50%, rgba(255, 195, 107, 0.16), transparent 70%),
-          linear-gradient(160deg, rgba(22, 28, 46, 0.85), rgba(11, 15, 28, 0.7));
-      }
-      @media (max-width: 760px) {
-        .voice {
-          grid-template-columns: minmax(0, 1fr);
-        }
-      }
-      .mic {
-        position: relative;
-        width: 84px;
-        height: 84px;
-        display: grid;
-        place-items: center;
-        border-radius: 999px;
-        background: linear-gradient(135deg, var(--accent), var(--accent-2));
-        color: var(--accent-ink);
-      }
-      .mic::before,
-      .mic::after {
-        content: '';
-        position: absolute;
-        inset: -10px;
-        border-radius: 999px;
-        border: 1px solid var(--accent-line);
-        animation: ring 2.6s ease-out infinite;
-      }
-      .mic::after {
-        animation-delay: 1.3s;
-      }
-      @keyframes ring {
-        from {
-          transform: scale(0.85);
-          opacity: 1;
-        }
-        to {
-          transform: scale(1.35);
-          opacity: 0;
-        }
-      }
-      .voice h2 {
-        font-size: clamp(26px, 3.4vw, 36px);
-      }
-      .voice p {
-        margin: 10px 0 0;
-        color: var(--ink-2);
-        max-width: 560px;
-      }
-      .wave {
-        display: flex;
-        align-items: center;
-        gap: 4px;
-        height: 54px;
-      }
-      .wave i {
-        width: 4px;
-        border-radius: 4px;
-        background: var(--accent);
-        animation: wave 1.2s ease-in-out infinite;
-      }
-      @keyframes wave {
-        0%,
-        100% {
-          height: 18%;
-        }
-        50% {
-          height: 100%;
-        }
-      }
-
-      /* ============================================================ pricing */
-      .pricing {
-        display: grid;
-        grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
-        gap: 18px;
-      }
-      @media (max-width: 860px) {
-        .pricing {
-          grid-template-columns: minmax(0, 1fr);
-        }
-      }
-      .welcome {
-        display: grid;
-        align-content: center;
-        gap: 6px;
-        padding: clamp(26px, 4vw, 44px);
-        border-radius: 28px;
-        border: 1px solid var(--accent-line);
-        background: radial-gradient(420px 260px at 20% 0%, rgba(255, 195, 107, 0.18), transparent 70%), var(--panel);
-      }
-      .welcome .big {
-        font: 600 clamp(64px, 9vw, 96px)/0.95 var(--mono);
-        letter-spacing: -0.04em;
-        color: var(--accent);
-      }
-      .welcome .what {
-        font: 600 20px/1.2 var(--display);
-      }
-      .welcome p {
-        margin: 6px 0 22px;
-        color: var(--ink-2);
-      }
-      .costs {
-        border-radius: 28px;
-        border: 1px solid var(--line);
-        background: var(--panel);
-        overflow: hidden;
-      }
-      .costs h3 {
-        padding: 22px 24px 14px;
-        font: 500 12px/1 var(--mono);
-        letter-spacing: 0.14em;
-        text-transform: uppercase;
-        color: var(--ink-3);
-      }
-      .cost {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        gap: 16px;
-        padding: 17px 24px;
-        border-top: 1px solid var(--line);
-      }
-      .cost span {
-        color: var(--ink-2);
-      }
-      .cost b {
-        font: 600 15px/1 var(--mono);
-        white-space: nowrap;
-      }
-      .cost b.free {
-        color: var(--good);
-      }
-      .costs .fine {
-        margin: 0;
-        padding: 16px 24px 22px;
-        border-top: 1px solid var(--line);
-      }
-
-      /* ================================================================ faq */
-      .faq {
-        max-width: 820px;
-        display: grid;
-        gap: 10px;
-      }
-      details {
-        border-radius: 18px;
-        border: 1px solid var(--line);
-        background: var(--panel);
-      }
-      details[open] {
-        border-color: var(--line-2);
-      }
-      summary {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        gap: 16px;
-        padding: 18px 22px;
-        cursor: pointer;
-        list-style: none;
-        font: 500 17px/1.35 var(--ui);
-      }
-      summary::-webkit-details-marker {
-        display: none;
-      }
-      summary::after {
-        content: '+';
-        flex: none;
-        font: 300 24px/1 var(--ui);
-        color: var(--accent);
-        transition: transform 0.2s;
-      }
-      details[open] summary::after {
-        transform: rotate(45deg);
-      }
-      details p {
-        margin: 0;
-        padding: 0 22px 20px;
-        color: var(--ink-2);
-      }
-
-      /* ============================================================ closing */
-      .closing {
-        position: relative;
-        margin-top: clamp(64px, 10vw, 120px);
-        padding: clamp(48px, 8vw, 96px) var(--gutter);
-        text-align: center;
-        overflow: hidden;
-        border-top: 1px solid var(--line);
-      }
-      .closing .disc {
-        width: clamp(110px, 16vw, 160px);
-        height: auto;
-        margin: 0 auto 28px;
-        border-radius: 999px;
-        filter: drop-shadow(0 0 40px rgba(255, 178, 92, 0.45)) drop-shadow(0 0 70px rgba(90, 140, 255, 0.35));
-        animation: spin 90s linear infinite;
-      }
-      .closing h2 {
-        font-size: clamp(36px, 6vw, 64px);
-      }
-      .closing .lede {
-        margin-left: auto;
-        margin-right: auto;
-      }
-      .closing .cta {
-        justify-content: center;
-      }
-      footer {
-        border-top: 1px solid var(--line);
-        padding: 26px 0 calc(26px + env(safe-area-inset-bottom));
-        font-size: 13.5px;
-        color: var(--ink-4);
-      }
-      footer .wrap {
-        display: flex;
-        flex-wrap: wrap;
-        justify-content: space-between;
-        gap: 12px;
-      }
-      footer a {
-        text-decoration: none;
-        color: var(--ink-3);
-      }
-      footer a:hover {
-        color: var(--ink);
-      }
-
-      /* Reveal on scroll; everything is visible without script or with reduced motion. */
-      .js .rise {
-        opacity: 0;
-        transform: translateY(18px);
-        transition: opacity 0.7s ease, transform 0.7s ease;
-      }
-      .js .rise.in {
-        opacity: 1;
-        transform: none;
-      }
-      @media (prefers-reduced-motion: reduce) {
-        *,
-        *::before,
-        *::after {
-          animation: none !important;
-          transition: none !important;
-        }
-        .js .rise {
-          opacity: 1;
-          transform: none;
-        }
-        html {
-          scroll-behavior: auto;
-        }
-      }
-    
-      /* ---------------------------------------------------- balance pass */
-      h1, h2 { text-wrap: balance; }
-      /* The hero pair shares one row at equal width: two buttons of different widths side by
-         side read as one big and one small decision, which is not what they are. */
-      .hero .cta .btn { flex: 1 1 200px; max-width: 330px; }
-      @media (max-width: 480px) {
-        .hero .cta { flex-direction: column; align-items: stretch; }
-        /* `flex: 0 0 auto`, not the row's `1 1 200px`: the basis runs along the main axis, and
-           in a column that axis is height — the 200px that shares a row became a 200px-tall
-           button. */
-        .hero .cta .btn { flex: 0 0 auto; max-width: none; }
-      }
-      /* Three proof points in three columns, whatever their length. */
-      /* A row of whole items, each on one line. Three equal columns forced every item to wrap
-         and centred its mark against three lines of text, so no two marks sat at the same
-         height. If an item ever does wrap, the mark stays with the first line. */
-      .nots { display: flex; flex-wrap: wrap; gap: 10px 22px; }
-      .nots li { align-items: flex-start; white-space: nowrap; }
-      .nots li::before { margin-top: 1px; }
-      @media (max-width: 640px) { .nots { flex-direction: column; gap: 10px; } .nots li { white-space: normal; } }
-      .closing .cta .btn { min-width: 190px; }
-      .next .row .btn { flex: 1 1 0; min-width: 0; }
-      .btn.block { width: 100%; }
-      .welcome { gap: 8px; }
-      .welcome .incl { margin: 14px 0 22px; padding: 0; list-style: none; display: grid; gap: 9px; font-size: 14.5px; color: var(--ink-2); }
-      .welcome .incl li { position: relative; padding-left: 26px; }
-      .welcome .incl li::before {
-        content: '';
-        position: absolute;
-        left: 0;
-        top: 1px;
-        width: 16px;
-        height: 16px;
-        border-radius: 999px;
-        border: 1px solid var(--accent-line);
-        background: var(--accent-soft) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4.5 8.4l2.3 2.3 4.7-4.9' fill='none' stroke='%23ffc36b' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 12px 12px no-repeat;
-      }
-      .packs { margin-top: 18px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
-      .pack { position: relative; display: grid; align-content: start; gap: 8px; padding: 24px 22px 20px; border-radius: 22px; border: 1px solid var(--line); background: var(--panel); }
-      .pack.hot { border-color: var(--accent-line); background: radial-gradient(360px 200px at 50% 0%, rgba(255, 195, 107, 0.14), transparent 70%), var(--panel); }
-      .pack-tag { position: absolute; top: -11px; left: 18px; padding: 5px 9px; border-radius: 999px; background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: var(--accent-ink); font: 600 10px/1 var(--mono); letter-spacing: 0.12em; text-transform: uppercase; }
-      .pack-name { font: 500 12px/1 var(--mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-3); }
-      /* Not 1: Myanmar, Thai and CJK faces carry marks above and below the Latin line, and a
-         one-line box clips them against the row beneath. */
-      .pack-credits { font: 600 30px/1.15 var(--display); letter-spacing: -0.02em; }
-      .pack-credits small { margin-left: 7px; font: 500 12px/1 var(--mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-3); }
-      .pack-price { font: 600 22px/1.15 var(--mono); color: var(--accent); }
-      .pack-note { font-size: 13.5px; color: var(--ink-2); }
-      .packs-fine { grid-column: 1 / -1; margin: 4px 0 0; font: 500 12.5px/1.55 var(--mono); color: var(--ink-3); }
-      @media (max-width: 760px) { .packs { grid-template-columns: 1fr; } }
-
-      /* ------------------------------------------------- language control */
-      /* A real list, not a <select>: the native menu is drawn by the OS, white on this dark
-         page, and cannot show which language is current in any way but a tick nobody styled. */
-      .lang { position: relative; flex: none; }
-      .lang-btn { display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 12px; border-radius: 11px; border: 1px solid var(--line-2); background: var(--panel); color: var(--ink-2); font: 500 13.5px/1 var(--ui); cursor: pointer; transition: border-color 0.14s, color 0.14s; }
-      .lang-btn svg { width: 15px; height: 15px; flex: none; opacity: 0.8; }
-      .lang-caret { width: 6px; height: 6px; margin-left: 2px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: translateY(-2px) rotate(45deg); opacity: 0.7; transition: transform 0.14s; }
-      .lang-btn:hover, .lang-btn[aria-expanded='true'] { border-color: var(--accent-line); color: var(--ink); }
-      .lang-btn[aria-expanded='true'] .lang-caret { transform: translateY(1px) rotate(225deg); }
-      .lang-list { position: absolute; top: calc(100% + 8px); right: 0; z-index: 30; min-width: 196px; margin: 0; padding: 6px; list-style: none; border-radius: 14px; border: 1px solid var(--line-2); background: var(--panel-solid); box-shadow: 0 18px 50px -14px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(0, 0, 0, 0.3); animation: lang-in 0.14s ease-out; }
-      @keyframes lang-in { from { opacity: 0; transform: translateY(-4px); } }
-      .lang-list li { display: flex; align-items: center; justify-content: space-between; gap: 18px; height: 40px; padding: 0 12px 0 34px; border-radius: 9px; color: var(--ink-2); font: 500 14px/1 var(--ui); cursor: pointer; position: relative; }
-      .lang-list li:hover, .lang-list li:focus-visible { background: rgba(160, 180, 235, 0.08); color: var(--ink); outline: none; }
-      .lang-list li[aria-selected='true'] { color: var(--ink); }
-      .lang-list li[aria-selected='true']::before { content: ''; position: absolute; left: 12px; top: 50%; width: 12px; height: 12px; transform: translateY(-50%); background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 8.5l3 3 7-7' fill='none' stroke='%23ffc36b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat; }
-      .lang-code { font: 500 10.5px/1 var(--mono); letter-spacing: 0.1em; color: var(--ink-4); }
-      /* Each name in its own script, whatever the page is set to. */
-      .lang-name { font-family: 'Noto Sans Myanmar', 'Noto Sans Thai', 'Noto Sans JP', 'Noto Sans KR', 'Noto Sans SC', 'Inter', system-ui, sans-serif; }
-      @media (max-width: 480px) { .nav .beta { display: none; } .lang-btn svg { display: none; } .lang-btn { padding-left: 10px; } }
-      @media (max-width: 860px) { .lang-list { left: 0; right: auto; } }
-      /* Fingers, not pointers: 44px is the floor for anything tapped. */
-      @media (max-width: 860px) {
-        .nav .btn.sm, .lang-btn { height: 44px; border-radius: 12px; }
-        footer a { display: inline-block; padding: 12px 4px; }
+      /* ------------------------------------------------------------- phone */
+      @media (max-width: 720px) {
+        .section { padding: 72px 0; }
+        .wrap { padding: 0 20px; }
+        .hero-title { font-size: 40px; }
+        .intro .h1, .sec-title { font-size: 32px; }
+        .closing .display { font-size: 34px; }
+        .navlinks { display: none !important; }
+        .top .btn-sm { height: 40px; }
+        .top .wrap { gap: 12px; }
+        .hero-head { padding-top: 56px; padding-bottom: 48px; gap: 22px; }
+        .hero-head .disc { width: 104px; height: 104px; }
+        .demo-wrap { padding-bottom: 64px; }
+        .demo-body { grid-template-columns: minmax(0, 1fr); min-height: 0; }
+        .demo-stage { padding: 24px; }
+        .demo-frame { width: 170px; height: 302px; }
+        .demo-side { border-left: 0; border-top: 1px solid var(--line); }
+        .grid3, .grid3.steps-row, .grid3.tiers, .pricing { grid-template-columns: minmax(0, 1fr); }
+        .pricing { gap: 32px; }
+        .rates { padding: 4px 18px; }
+        .foot-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .foot-col:first-child { grid-column: 1 / -1; }
+        .foot-base { height: auto; padding-top: 18px; padding-bottom: 24px; }
+        /* Fingers, not pointers: 44px is the floor for anything tapped. */
+        .foot-col a.small { padding: 6px 0; }
+        .foot .select { height: 44px; }
+      }
+      @media (max-width: 420px) {
+        .top .beta { display: none; }
+        .ctas .btn { width: 100%; }
       }
 
       /* ----------------------------------------------- scripts and faces */
-      /* Each language puts its own face before the Latin ones, so digits and the wordmark keep
-         their shape and the script gets a face that has its glyphs. The mono face has no
-         Myanmar, Thai or CJK glyphs at all; without a fallback those labels render as boxes. */
-      html[lang='my'] { --ui: 'Noto Sans Myanmar', 'Inter', system-ui, sans-serif; --display: 'Noto Sans Myanmar', 'Space Grotesk', sans-serif; --mono: 'JetBrains Mono', 'Noto Sans Myanmar', ui-monospace, monospace; }
-      html[lang='th'] { --ui: 'Noto Sans Thai', 'Inter', system-ui, sans-serif; --display: 'Noto Sans Thai', 'Space Grotesk', sans-serif; --mono: 'JetBrains Mono', 'Noto Sans Thai', ui-monospace, monospace; }
-      html[lang='ja'] { --ui: 'Noto Sans JP', 'Inter', system-ui, sans-serif; --display: 'Noto Sans JP', 'Space Grotesk', sans-serif; --mono: 'JetBrains Mono', 'Noto Sans JP', ui-monospace, monospace; }
-      html[lang='ko'] { --ui: 'Noto Sans KR', 'Inter', system-ui, sans-serif; --display: 'Noto Sans KR', 'Space Grotesk', sans-serif; --mono: 'JetBrains Mono', 'Noto Sans KR', ui-monospace, monospace; }
-      html[lang='zh'] { --ui: 'Noto Sans SC', 'Inter', system-ui, sans-serif; --display: 'Noto Sans SC', 'Space Grotesk', sans-serif; --mono: 'JetBrains Mono', 'Noto Sans SC', ui-monospace, monospace; }
-      /* Stacked marks need air: Myanmar and Thai vowels sit above and below the line. */
-      html[lang='my'] body, html[lang='th'] body { line-height: 1.7; }
-      /* Myanmar stacks marks above and below the body; at display size 1.22 put the second
-         line's upper marks into the first line's lower ones. */
-      html[lang='my'] h1 { line-height: 1.5; }
-      html[lang='th'] h1 { line-height: 1.35; }
-      html[lang='my'] h2 { line-height: 1.45; }
-      html[lang='th'] h2 { line-height: 1.3; }
-      html[lang='my'] h3, html[lang='th'] h3 { line-height: 1.4; }
-      html[lang='my'] .pack-credits, html[lang='th'] .pack-credits { line-height: 1.45; }
-      html[lang='ja'] h1, html[lang='ko'] h1, html[lang='zh'] h1 { line-height: 1.18; letter-spacing: 0; }
-      /* Smaller for Japanese and Korean only: their opening line is seven characters, and at
-         the full size it cannot fit the column, so the balance pass split it mid-phrase. The
-         Chinese line is four characters and fits at full size. */
-      html[lang='ja'] h1, html[lang='ko'] h1 { font-size: clamp(40px, 6.2vw, 72px); }
-      html[lang='ja'] h2, html[lang='ko'] h2, html[lang='zh'] h2 { line-height: 1.28; letter-spacing: 0; }
-      /* Tracking that reads as "label" on Latin caps pulls combining marks apart elsewhere. */
-      html:not([lang='en']) .kicker, html:not([lang='en']) .who, html:not([lang='en']) .step-n, html:not([lang='en']) .lane small, html:not([lang='en']) .pack-name, html:not([lang='en']) .fine, html:not([lang='en']) .packs-fine, html:not([lang='en']) .beta { letter-spacing: 0.03em; }
-      html[lang='my'] .btn.lg, html[lang='th'] .btn.lg { font-size: 15.5px; }
-      html[lang='my'] h1, html[lang='th'] h1 { font-size: clamp(38px, 6.4vw, 72px); }
+      /* Each language puts its own face after Geist, so digits and Latin words keep their shape
+         and the script gets a face that has its glyphs. The mono face has no Myanmar, Thai or
+         CJK glyphs at all; without a fallback those labels render as boxes. */
+      html[lang='my'] { --sans: 'Geist', 'Noto Sans Myanmar', system-ui, sans-serif; --mono: 'Geist Mono', 'Noto Sans Myanmar', ui-monospace, monospace; }
+      html[lang='th'] { --sans: 'Geist', 'Noto Sans Thai', system-ui, sans-serif; --mono: 'Geist Mono', 'Noto Sans Thai', ui-monospace, monospace; }
+      html[lang='ja'] { --sans: 'Geist', 'Noto Sans JP', system-ui, sans-serif; --mono: 'Geist Mono', 'Noto Sans JP', ui-monospace, monospace; }
+      html[lang='ko'] { --sans: 'Geist', 'Noto Sans KR', system-ui, sans-serif; --mono: 'Geist Mono', 'Noto Sans KR', ui-monospace, monospace; }
+      html[lang='zh'] { --sans: 'Geist', 'Noto Sans SC', system-ui, sans-serif; --mono: 'Geist Mono', 'Noto Sans SC', ui-monospace, monospace; }
+      /* Stacked marks need air: Myanmar and Thai vowels sit above and below the line, and at
+         display size the Latin line height puts one line's lower marks into the next line's. */
+      html[lang='my'] .display, html[lang='my'] .h1 { line-height: 1.5; }
+      html[lang='th'] .display, html[lang='th'] .h1 { line-height: 1.3; }
+      html[lang='my'] .h2, html[lang='my'] .h3, html[lang='th'] .h2, html[lang='th'] .h3 { line-height: 1.5; }
+      html[lang='my'] .body, html[lang='my'] .small, html[lang='th'] .body, html[lang='th'] .small { line-height: 1.75; }
+      html[lang='my'] .hero-title { font-size: 48px; }
+      html[lang='my'] .intro .h1, html[lang='my'] .sec-title { font-size: 32px; }
+      html[lang='my'] .closing .display { font-size: 36px; max-width: 860px; }
+      html[lang='ja'] .display, html[lang='ko'] .display, html[lang='zh'] .display,
+      html[lang='ja'] .h1, html[lang='ko'] .h1, html[lang='zh'] .h1 { line-height: 1.22; letter-spacing: 0; }
+      html[lang='ja'] .hero-title, html[lang='ko'] .hero-title, html[lang='zh'] .hero-title { font-size: 56px; }
+      /* Korean breaks between syllables by default, which splits words mid-way; it spaces words. */
+      html[lang='ko'] body { word-break: keep-all; overflow-wrap: anywhere; }
+      /* Tracking that reads as a label on Latin caps pulls combining marks apart elsewhere. */
+      html:not([lang='en']) .beta { letter-spacing: 0.03em; }
+      @media (max-width: 720px) {
+        html[lang='my'] .hero-title { font-size: 32px; }
+        html[lang='my'] .intro .h1, html[lang='my'] .sec-title { font-size: 26px; }
+        html[lang='my'] .closing .display { font-size: 28px; }
+        html[lang='ja'] .hero-title, html[lang='ko'] .hero-title, html[lang='zh'] .hero-title { font-size: 36px; }
+      }
     </style>
   </head>
-  <body>
-    <div class="sky" aria-hidden="true"><canvas id="stars"></canvas></div>
-
-    <!-- The scene art, drawn once and reused by the phone, the storyboard and the series. -->
-    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
-      <defs>
-        <linearGradient id="g-dawn" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stop-color="#2a3d8f" />
-          <stop offset="0.55" stop-color="#e2795a" />
-          <stop offset="1" stop-color="#ffc36b" />
-        </linearGradient>
-        <linearGradient id="g-rain" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stop-color="#1a2440" />
-          <stop offset="1" stop-color="#4a6c9b" />
-        </linearGradient>
-        <linearGradient id="g-day" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stop-color="#2f6fe0" />
-          <stop offset="1" stop-color="#a9d2ff" />
-        </linearGradient>
-        <linearGradient id="g-dusk" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stop-color="#3b1d5e" />
-          <stop offset="0.6" stop-color="#c2415a" />
-          <stop offset="1" stop-color="#ff9a52" />
-        </linearGradient>
-        <linearGradient id="g-storm" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stop-color="#0d1124" />
-          <stop offset="1" stop-color="#2c3355" />
-        </linearGradient>
-        <symbol id="s-rainbow" viewBox="0 0 90 160" preserveAspectRatio="xMidYMid slice">
-          <rect width="90" height="160" fill="url(#g-rain)" />
-          <g fill="none" stroke-width="5" opacity="0.92">
-            <path d="M-6 132a51 51 0 0 1 102 0" stroke="#ff5a5a" />
-            <path d="M-1 132a46 46 0 0 1 92 0" stroke="#ffa94d" />
-            <path d="M4 132a41 41 0 0 1 82 0" stroke="#ffe066" />
-            <path d="M9 132a36 36 0 0 1 72 0" stroke="#69db7c" />
-            <path d="M14 132a31 31 0 0 1 62 0" stroke="#4dabf7" />
-            <path d="M19 132a26 26 0 0 1 52 0" stroke="#9775fa" />
-          </g>
-          <g fill="#cfe3ff" opacity="0.5">
-            <rect x="12" y="10" width="1.2" height="9" rx="0.6" />
-            <rect x="30" y="26" width="1.2" height="9" rx="0.6" />
-            <rect x="58" y="14" width="1.2" height="9" rx="0.6" />
-            <rect x="76" y="34" width="1.2" height="9" rx="0.6" />
-            <rect x="44" y="44" width="1.2" height="9" rx="0.6" />
-          </g>
-        </symbol>
-        <symbol id="s-sun" viewBox="0 0 90 160" preserveAspectRatio="xMidYMid slice">
-          <rect width="90" height="160" fill="url(#g-dawn)" />
-          <circle cx="45" cy="112" r="20" fill="#fff4d6" />
-          <circle cx="45" cy="112" r="34" fill="#fff4d6" opacity="0.18" />
-          <path d="M0 132h90v28H0z" fill="#1a1630" opacity="0.85" />
-        </symbol>
-        <symbol id="s-drop" viewBox="0 0 90 160" preserveAspectRatio="xMidYMid slice">
-          <rect width="90" height="160" fill="#0e1430" />
-          <path d="M45 34c14 22 22 36 22 50a22 22 0 0 1-44 0c0-14 8-28 22-50z" fill="#9cc6ff" opacity="0.35" stroke="#cfe3ff" stroke-width="1.4" />
-          <path d="M10 70l35 18" stroke="#fff" stroke-width="2.2" opacity="0.9" />
-          <g stroke-width="2.2" opacity="0.95">
-            <path d="M48 92l40 10" stroke="#ff5a5a" />
-            <path d="M48 93l40 16" stroke="#ffe066" />
-            <path d="M48 94l40 22" stroke="#69db7c" />
-            <path d="M48 95l40 28" stroke="#4dabf7" />
-            <path d="M48 96l40 34" stroke="#9775fa" />
-          </g>
-        </symbol>
-        <symbol id="s-sky" viewBox="0 0 90 160" preserveAspectRatio="xMidYMid slice">
-          <rect width="90" height="160" fill="url(#g-day)" />
-          <g fill="#fff" opacity="0.85">
-            <ellipse cx="28" cy="58" rx="18" ry="7" />
-            <ellipse cx="38" cy="53" rx="12" ry="8" />
-            <ellipse cx="66" cy="90" rx="16" ry="6" />
-          </g>
-        </symbol>
-        <symbol id="s-dusk" viewBox="0 0 90 160" preserveAspectRatio="xMidYMid slice">
-          <rect width="90" height="160" fill="url(#g-dusk)" />
-          <circle cx="45" cy="118" r="16" fill="#ffd27a" />
-          <path d="M0 126c18-8 30-6 45 0s30 6 45-2v36H0z" fill="#25123d" />
-        </symbol>
-        <symbol id="s-bolt" viewBox="0 0 90 160" preserveAspectRatio="xMidYMid slice">
-          <rect width="90" height="160" fill="url(#g-storm)" />
-          <g fill="#3b4470">
-            <ellipse cx="30" cy="34" rx="30" ry="12" />
-            <ellipse cx="62" cy="30" rx="28" ry="13" />
-          </g>
-          <path d="M50 40l-14 40h12l-8 40 26-52H52l10-28z" fill="#ffe9a8" />
-        </symbol>
-      </defs>
-    </svg>
-
-    <header class="nav">
+  <body class="lu">
+    <header class="top">
       <div class="wrap">
-        <a class="brand" href="#top" aria-label="Lumina Creator Studio">
+        <a class="lockup" href="#top" aria-label="Lumina — top of the page">
           <img src="assets/lumina-disc-320.png" alt="" width="34" height="34" />
-          <span><b>Lumina</b><small>Creator Studio</small></span>
+          <span class="lockup-word"><b>Lumina</b><small>Creator Studio</small></span>
         </a>
-        <span class="beta" title="Lumina is in open beta" data-i18n="header.1">Beta</span>
-        <nav class="nav-links" aria-label="Sections">
-          <a href="#make" data-i18n="nav.1">What it makes</a>
-          <a href="#how" data-i18n="nav.2">How it works</a>
-          <a href="#studio" data-i18n="nav.3">Studio</a>
-          <a href="#series" data-i18n="nav.4">Series</a>
-          <a href="#pricing" data-i18n="nav.5">Pricing</a>
+        <span class="beta" title="Lumina is in open beta" data-i18n="header.beta">Beta</span>
+        <nav class="nav navlinks" aria-label="Sections">
+          <a href="#make" data-i18n="nav.make">What it makes</a>
+          <a href="#voices" data-i18n="nav.voices">Voices</a>
+          <a href="#pricing" data-i18n="nav.pricing">Pricing</a>
+          <a href="#faq" data-i18n="nav.faq">Questions</a>
         </nav>
-        <div class="lang" id="langmenu">
-          <button type="button" class="lang-btn" id="lang" aria-haspopup="listbox" aria-expanded="false" aria-controls="lang-list" aria-label="Language">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c2.6 2.6 3.9 5.6 3.9 9s-1.3 6.4-3.9 9c-2.6-2.6-3.9-5.6-3.9-9S9.4 5.6 12 3z" /></svg>
-            <span class="lang-now">English</span>
-            <span class="lang-caret" aria-hidden="true"></span>
-          </button>
-          <ul class="lang-list" id="lang-list" role="listbox" aria-label="Language" hidden>
-            <li role="option" id="lang-en" data-lang="en" aria-selected="true" tabindex="-1"><span class="lang-name">English</span><span class="lang-code">EN</span></li>
-            <li role="option" id="lang-my" data-lang="my" aria-selected="false" tabindex="-1"><span class="lang-name">မြန်မာ</span><span class="lang-code">MY</span></li>
-            <li role="option" id="lang-ja" data-lang="ja" aria-selected="false" tabindex="-1"><span class="lang-name">日本語</span><span class="lang-code">JA</span></li>
-            <li role="option" id="lang-ko" data-lang="ko" aria-selected="false" tabindex="-1"><span class="lang-name">한국어</span><span class="lang-code">KO</span></li>
-            <li role="option" id="lang-zh" data-lang="zh" aria-selected="false" tabindex="-1"><span class="lang-name">中文</span><span class="lang-code">ZH</span></li>
-            <li role="option" id="lang-th" data-lang="th" aria-selected="false" tabindex="-1"><span class="lang-name">ไทย</span><span class="lang-code">TH</span></li>
-          </ul>
-        </div>
-        <a class="btn sm" data-app="/login" href="#" data-i18n="header.2">Sign in</a>
-        <a class="btn sm primary" data-app="/signup" href="#" data-i18n="header.3">Start free</a>
+        <div class="grow"></div>
+        <a class="btn btn-ghost btn-sm" data-app="/login" href="#" data-i18n="header.signin">Sign in</a>
+        <a class="btn btn-primary btn-sm" data-app="/signup" href="#" data-i18n="header.start">Start free</a>
       </div>
     </header>
 
-    <main id="top">
+    <main>
       <!-- ============================================================= hero -->
-      <section class="hero">
-        <div class="wrap">
-          <div>
-            <p class="kicker" data-i18n="hero.1">Lumina Creator Studio</p>
-            <h1 data-i18n="hero.2" data-i18n-html>Describe it.<br /><em>Post it.</em></h1>
-            <p class="lede" data-i18n="hero.3">
-              Say what you want to post. Lumina writes it, draws it, voices it and captions it,
-            ready for TikTok, Reels and Shorts in minutes.
-            </p>
-            <div class="cta">
-              <a class="btn lg primary" data-app="/signup" href="#" data-i18n="hero.4">Start free with 500 credits</a>
-              <a class="btn lg" href="#how" data-i18n="hero.5">See how it works</a>
-            </div>
-            <p class="beta-line" data-i18n="hero.6" data-i18n-html><span class="beta">Open beta</span>Lumina is new, and growing with the creators who use it.</p>
-            <ul class="nots">
-              <li data-i18n="hero.7">No timeline</li>
-            <li data-i18n="hero.8">Six languages, Burmese included</li>
-            <li data-i18n="hero.9">Ready in minutes</li>
-            </ul>
-          </div>
-
-          <div style="position: relative">
-            <div class="phone" role="img" aria-label="A short about how rainbows form, playing with word-by-word captions">
-              <div class="screen">
-                <div class="scene on"><svg class="art" viewBox="0 0 90 160" preserveAspectRatio="xMidYMid slice"><use href="#s-sun" /></svg></div>
-                <div class="scene"><svg class="art" viewBox="0 0 90 160" preserveAspectRatio="xMidYMid slice"><use href="#s-drop" /></svg></div>
-                <div class="scene"><svg class="art" viewBox="0 0 90 160" preserveAspectRatio="xMidYMid slice"><use href="#s-rainbow" /></svg></div>
-                <div class="caption" id="caption"></div>
-                <div class="mark"><img src="assets/lumina-disc-320.png" alt="" />LUMINA</div>
-              </div>
-            </div>
-            <div class="phone-chip a" data-i18n="hero.10" data-i18n-html><span class="dot"></span><b>Episode 4</b> · Sky Science</div>
-            <div class="phone-chip b" data-i18n="hero.11" data-i18n-html>Ready for <b>TikTok · Reels · Shorts</b></div>
-          </div>
-        </div>
-      </section>
-
-      <!-- ============================================================ lanes -->
-      <section id="make">
-        <div class="wrap">
-          <div class="head rise">
-            <p class="kicker" data-i18n="make.1">What are we making?</p>
-            <h2 data-i18n="make.2">Start from what you have.</h2>
-            <p class="lede" data-i18n="make.3">
-              An idea, a script or footage you already shot. Pick the job, and Lumina takes it
-              from there.
-            </p>
-          </div>
-          <div class="lanes">
-            <article class="lane rise">
-              <svg viewBox="0 0 132 60" fill="none" aria-hidden="true"><rect x="16" y="10" width="26" height="40" rx="5" fill="rgba(160,180,235,.1)" stroke="var(--ink-3)" stroke-width="1.5"></rect><path d="M26 25l7 5-7 5z" fill="var(--ink-3)"></path><g stroke="var(--ink-4)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M58 30h14"></path><path d="M68 26l4 4-4 4"></path></g><g><rect x="86" y="10" width="26" height="40" rx="5" fill="rgba(255,195,107,.12)" stroke="var(--accent)" stroke-width="1.5"></rect><g fill="var(--accent)"><rect x="91" y="36" width="16" height="3.5" rx="1.75"></rect><rect x="94" y="42" width="10" height="3.5" rx="1.75"></rect></g></g></svg>
-              <h3 data-i18n="make.4">Subtitle</h3>
-              <p data-i18n="make.5">Animated captions on a video you already have.</p>
-              <small data-i18n="make.6">You bring: a finished video</small>
-            </article>
-            <article class="lane rise">
-              <svg viewBox="0 0 132 60" fill="none" aria-hidden="true"><rect x="8" y="14" width="44" height="24" rx="4" fill="rgba(160,180,235,.14)"></rect><path d="M25 21l10 5-10 5z" fill="var(--ink-3)"></path><g stroke="var(--accent)" stroke-width="2" stroke-linecap="round"><path d="M14 46v-5M20 48v-9M26 45v-3M32 49v-11M38 46v-5M44 47v-7"></path></g><g stroke="var(--ink-4)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M58 30h14"></path><path d="M68 26l4 4-4 4"></path></g><g><rect x="86" y="10" width="26" height="40" rx="5" fill="rgba(255,195,107,.12)" stroke="var(--accent)" stroke-width="1.5"></rect><path d="M96 25l7 5-7 5z" fill="var(--accent)"></path></g></svg>
-              <h3 data-i18n="make.7">Dub</h3>
-              <p data-i18n="make.8">Your video, speaking another language.</p>
-              <small data-i18n="make.9">You bring: a finished video</small>
-            </article>
-            <article class="lane rise">
-              <svg viewBox="0 0 132 60" fill="none" aria-hidden="true"><g stroke="var(--ink-3)" stroke-width="1.5" stroke-linecap="round"><path d="M12 18h20M12 24h20M12 30h13"></path></g><g stroke="var(--accent)" stroke-width="2" stroke-linecap="round"><path d="M14 44v-4M19 46v-8M24 43v-2M29 47v-10M34 44v-4"></path></g><g stroke="var(--ink-4)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M58 30h14"></path><path d="M68 26l4 4-4 4"></path></g><g><rect x="86" y="10" width="26" height="40" rx="5" fill="rgba(255,195,107,.12)" stroke="var(--accent)" stroke-width="1.5"></rect><path d="M96 25l7 5-7 5z" fill="var(--accent)"></path></g></svg>
-              <h3 data-i18n="make.10">Narrate</h3>
-              <p data-i18n="make.11">Your script, spoken over footage you pick.</p>
-              <small data-i18n="make.12">You bring: a script and a video</small>
-            </article>
-            <article class="lane rise">
-              <svg viewBox="0 0 132 60" fill="none" aria-hidden="true"><rect x="8" y="24" width="44" height="12" rx="3" fill="rgba(160,180,235,.14)"></rect><rect x="13" y="24" width="9" height="12" rx="3" fill="var(--accent)"></rect><rect x="29" y="24" width="7" height="12" rx="3" fill="var(--accent)"></rect><rect x="42" y="24" width="6" height="12" rx="3" fill="var(--accent)"></rect><g stroke="var(--ink-4)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M58 30h14"></path><path d="M68 26l4 4-4 4"></path></g><g><rect x="80" y="16" width="12" height="28" rx="3" fill="rgba(255,195,107,.14)" stroke="var(--accent)" stroke-width="1.4"></rect><rect x="95" y="16" width="12" height="28" rx="3" fill="rgba(255,195,107,.14)" stroke="var(--accent)" stroke-width="1.4"></rect><rect x="110" y="16" width="12" height="28" rx="3" fill="rgba(255,195,107,.14)" stroke="var(--accent)" stroke-width="1.4"></rect></g></svg>
-              <h3 data-i18n="make.13">Clip video</h3>
-              <p data-i18n="make.14">Find the moments worth posting in a long video.</p>
-              <small data-i18n="make.15">You bring: a long video</small>
-            </article>
-            <article class="lane rise">
-              <svg viewBox="0 0 132 60" fill="none" aria-hidden="true"><g stroke="var(--ink-3)" stroke-width="1.5" stroke-linecap="round"><rect x="14" y="12" width="30" height="36" rx="4"></rect><path d="M20 22h18M20 28h18M20 34h11"></path></g><g stroke="var(--ink-4)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M58 30h14"></path><path d="M68 26l4 4-4 4"></path></g><g><rect x="86" y="10" width="26" height="40" rx="5" fill="rgba(255,195,107,.12)" stroke="var(--accent)" stroke-width="1.5"></rect><path d="M96 25l7 5-7 5z" fill="var(--accent)"></path></g></svg>
-              <h3 data-i18n="make.16">Generate video</h3>
-              <p data-i18n="make.17">From an image, a link, or just describe it.</p>
-              <small data-i18n="make.18">You bring: a link or an idea</small>
-            </article>
-          </div>
-        </div>
-      </section>
-
-      <!-- ============================================================ steps -->
-      <section id="how">
-        <div class="wrap">
-          <div class="head rise">
-            <p class="kicker" data-i18n="how.1">How it works</p>
-            <h2 data-i18n="how.2">Three steps. You stay in charge of each.</h2>
-          </div>
-
-          <!-- The whole pipeline in one row, and who leads each stage: the drafting is done for
-               you, the deciding is yours. -->
-          <ol class="pipeline rise" aria-label="The pipeline, from brief to post">
-            <li>
-              <span class="who you" data-i18n="how.3">You</span>
-              <b data-i18n="how.4">Brief</b>
-              <span data-i18n="how.5">Say what it's about, in a sentence or a link.</span>
-            </li>
-            <li>
-              <span class="who ai" data-i18n="how.6">Drafted</span>
-              <b data-i18n="how.7">Script</b>
-              <span data-i18n="how.8">Written in beats and timed to be read aloud.</span>
-            </li>
-            <li>
-              <span class="who ai" data-i18n="how.9">Drafted</span>
-              <b data-i18n="how.10">Storyboard</b>
-              <span data-i18n="how.11">Every scene, quickly and cheaply, before any is final.</span>
-            </li>
-            <li>
-              <span class="who you" data-i18n="how.12">You</span>
-              <b data-i18n="how.13">Edit</b>
-              <span data-i18n="how.14">Change any word, scene or frame in the Studio.</span>
-            </li>
-            <li>
-              <span class="who ai" data-i18n="how.15">Done for you</span>
-              <b data-i18n="how.16">Deliver</b>
-              <span data-i18n="how.17">Reframed and written up for each platform.</span>
-            </li>
-          </ol>
-
-          <div class="steps">
-            <article class="step rise">
-              <div>
-                <span class="step-n" data-i18n="how.18">01 · BRIEF</span>
-                <h3 data-i18n="how.19">Say what it's about.</h3>
-                <p data-i18n="how.20">
-                  A sentence, a link or a picture. Lumina turns it into a plan with scenes, a
-                  script timed to be read aloud, and captions, before anything is generated.
-                </p>
-              </div>
-              <div class="mock" aria-hidden="true">
-                <div class="brief-box"><span id="typed"></span><span class="caret"></span></div>
-                <div class="brief-row">
-                  <span class="chip">Generate video · 30s</span>
-                  <span class="chip hot">Follows "How rainbows form"</span>
-                </div>
-              </div>
-            </article>
-
-            <article class="step rise">
-              <div>
-                <span class="step-n" data-i18n="how.21">02 · STORYBOARD</span>
-                <h3 data-i18n="how.22">See every scene first.</h3>
-                <p data-i18n="how.23">
-                  A quick draft of the whole video comes back as a storyboard. Finish only the
-                  scenes worth it, and redo any that miss.
-                </p>
-                <span class="note" data-i18n="how.24">A draft costs 4 credits. Trying a scene again is free.</span>
-              </div>
-              <div class="mock" aria-hidden="true">
-                <div class="board">
-                  <div class="frame done"><svg class="art" viewBox="0 0 90 160" preserveAspectRatio="xMidYMid slice"><use href="#s-sun" /></svg><span class="t">Finished</span><span class="n">01</span></div>
-                  <div class="frame picked"><svg class="art" viewBox="0 0 90 160" preserveAspectRatio="xMidYMid slice"><use href="#s-drop" /></svg><span class="t">Finishing</span><span class="n">02</span></div>
-                  <div class="frame preview"><svg class="art" viewBox="0 0 90 160" preserveAspectRatio="xMidYMid slice"><use href="#s-rainbow" /></svg><span class="t">Draft</span><span class="n">03</span></div>
-                  <div class="frame preview"><svg class="art" viewBox="0 0 90 160" preserveAspectRatio="xMidYMid slice"><use href="#s-sky" /></svg><span class="t">Draft</span><span class="n">04</span></div>
-                  <div class="frame preview"><svg class="art" viewBox="0 0 90 160" preserveAspectRatio="xMidYMid slice"><use href="#s-dusk" /></svg><span class="t">Draft</span><span class="n">05</span></div>
-                  <div class="frame done"><svg class="art" viewBox="0 0 90 160" preserveAspectRatio="xMidYMid slice"><use href="#s-rainbow" /></svg><span class="t">Finished</span><span class="n">06</span></div>
-                </div>
-                <div class="board-foot"><span>1 scene to finish</span><b>15 credits</b></div>
-              </div>
-            </article>
-
-            <article class="step rise">
-              <div>
-                <span class="step-n" data-i18n="how.25">03 · DELIVER</span>
-                <h3 data-i18n="how.26">Take it everywhere.</h3>
-                <p data-i18n="how.27">
-                  One video, reframed for each platform, with a description written for each.
-                  Close the tab while it renders; it keeps going without you.
-                </p>
-              </div>
-              <div class="mock" aria-hidden="true">
-                <div class="shapes">
-                  <div class="shape on"><i style="width: 17px; height: 30px"></i><b>9:16</b>TikTok, Reels, Shorts</div>
-                  <div class="shape"><i style="width: 30px; height: 17px"></i><b>16:9</b>YouTube</div>
-                  <div class="shape"><i style="width: 22px; height: 22px"></i><b>1:1</b>Instagram</div>
-                  <div class="shape"><i style="width: 26px; height: 20px"></i><b>4:3</b>LinkedIn</div>
-                </div>
-                <div class="platforms">
-                  <span class="chip hot">TikTok</span>
-                  <span class="chip">Instagram Reels</span>
-                  <span class="chip">YouTube Shorts</span>
-                  <span class="chip">Subtitles file</span>
-                </div>
-              </div>
-            </article>
-          </div>
-        </div>
-      </section>
-
-      <!-- =========================================================== studio -->
-      <!-- Every line here is something the app does today (apps/web/src): hooks and beat
-           rewrites in Script, scene redo and finish in the storyboard, the caption editor's
-           timing, styles, find and replace, text layers, blur regions, framing and clip
-           joining, the voice profile and the Dub lane. Keep it that way. -->
-      <section id="studio">
-        <div class="wrap">
-          <div class="head rise">
-            <p class="kicker" data-i18n="studio.1">The Studio</p>
-            <h2 data-i18n="studio.2">The AI drafts it. You make it yours.</h2>
-            <p class="lede" data-i18n="studio.3">
-              Nothing is final until you say so. Change one word, one scene or one frame, and
-              only that part is redone. The rest of your video stays exactly as you left it.
-            </p>
-          </div>
-
-          <div class="studio">
-            <div class="editor-mock rise" aria-hidden="true">
-              <div class="em-frame">
-                <svg class="art" viewBox="0 0 90 160" preserveAspectRatio="xMidYMid slice"><use href="#s-rainbow" /></svg>
-                <span class="em-title">Sky Science · Ep. 5</span>
-                <span class="em-cap">Every raindrop is a tiny <span class="em-edit">prism<i></i></span></span>
-              </div>
-              <div class="em-side">
-                <div class="em-line">
-                  <span class="em-time">00:03.2</span>
-                  <span>Every raindrop is a tiny <u>prism</u></span>
-                </div>
-                <div class="em-line dim">
-                  <span class="em-time">00:05.8</span>
-                  <span>Sunlight bends as it goes in</span>
-                </div>
-                <div class="em-line dim">
-                  <span class="em-time">00:08.1</span>
-                  <span>And splits into every colour</span>
-                </div>
-                <div class="em-tools">
-                  <span class="chip hot">Style</span>
-                  <span class="chip">Size</span>
-                  <span class="chip">+ Text</span>
-                  <span class="chip">Blur</span>
-                  <span class="chip">Frame</span>
-                </div>
-              </div>
-            </div>
-
-            <div class="features">
-              <article class="feature rise">
-                <span class="f-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z" /><path d="M13.5 6.5l4 4" /></svg></span>
-                <h3 data-i18n="studio.4">Write</h3>
-                <ul>
-                  <li data-i18n="studio.5">Get several openings for your first three seconds, and pick one.</li>
-                  <li data-i18n="studio.6">Rewrite one beat and leave the rest alone.</li>
-                  <li data-i18n="studio.7">See how long it reads, while you write it.</li>
-                </ul>
-                <div class="f-chips"><span class="chip" data-i18n="studio.8">Tighter</span><span class="chip" data-i18n="studio.9">Simpler</span><span class="chip" data-i18n="studio.10">Punchier</span><span class="chip" data-i18n="studio.11">Shorter</span></div>
-              </article>
-              <article class="feature rise">
-                <span class="f-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z" /><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z" /></svg></span>
-                <h3 data-i18n="studio.12">Generate</h3>
-                <ul>
-                  <li data-i18n="studio.13">Scenes made from your script, drafted cheaply before you finish any.</li>
-                  <li data-i18n="studio.14">Not right? Try that scene again, free.</li>
-                  <li data-i18n="studio.15">Finish only the scenes worth finishing.</li>
-                </ul>
-              </article>
-              <article class="feature rise">
-                <span class="f-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2.5" /><path d="M7 15h6M7 11h10" /></svg></span>
-                <h3 data-i18n="studio.16">Edit</h3>
-                <ul>
-                  <li data-i18n="studio.17">Fix any word, and exactly when it appears.</li>
-                  <li data-i18n="studio.18">Caption style and size, and titles or labels on top.</li>
-                  <li data-i18n="studio.19">Fix a misheard name everywhere at once.</li>
-                  <li data-i18n="studio.20">Blur an old subtitle, a logo or a username.</li>
-                  <li data-i18n="studio.21">Frame it for each shape, and join clips into one video.</li>
-                </ul>
-              </article>
-              <article class="feature rise">
-                <span class="f-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" /></svg></span>
-                <h3 data-i18n="studio.22">Voice &amp; language</h3>
-                <ul>
-                  <li data-i18n="studio.23">Narrate every video in your own voice.</li>
-                  <li data-i18n="studio.24">Dub a video you already have into another language.</li>
-                  <li data-i18n="studio.25">Download a subtitles file to post alongside it.</li>
-                </ul>
-              </article>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <!-- =========================================================== series -->
-      <section id="series">
-        <div class="wrap series">
-          <div class="rise">
-            <p class="kicker" data-i18n="series.1">Series memory</p>
-            <h2 data-i18n="series.2">Episode two already knows your style.</h2>
-            <p class="lede" data-i18n="series.3">
-              Your channel remembers how its videos look and sound. The next episode starts
-              where the last one left off, so a series looks like one, not like five strangers.
-            </p>
-            <ul class="inherits">
-              <li data-i18n="series.4" data-i18n-html><b>Voice</b>The same narrator every time</li>
-              <li data-i18n="series.5" data-i18n-html><b>Captions</b>Your style, your colours, your typeface</li>
-              <li data-i18n="series.6" data-i18n-html><b>Look</b>Your mark or logo in the corner</li>
-              <li data-i18n="series.7" data-i18n-html><b>Names</b>Spelled the way you spell them</li>
-            </ul>
-          </div>
-          <div class="home-mock rise" aria-hidden="true">
-            <p class="kicker">Your channel</p>
-            <h3>Sky Science</h3>
-            <p class="sub">4 videos · 3 published</p>
-            <div class="cards">
-              <div class="card"><svg class="art" viewBox="0 0 90 160" preserveAspectRatio="xMidYMid slice"><use href="#s-bolt" /></svg><span class="tag hot">Pick up here</span><span class="veil">How lightning forms</span></div>
-              <div class="card"><svg class="art" viewBox="0 0 90 160" preserveAspectRatio="xMidYMid slice"><use href="#s-dusk" /></svg><span class="tag">Exported</span><span class="veil">Why sunsets are red</span></div>
-              <div class="card"><svg class="art" viewBox="0 0 90 160" preserveAspectRatio="xMidYMid slice"><use href="#s-sky" /></svg><span class="tag">Exported</span><span class="veil">Why the sky is blue</span></div>
-              <div class="card"><svg class="art" viewBox="0 0 90 160" preserveAspectRatio="xMidYMid slice"><use href="#s-rainbow" /></svg><span class="tag">Exported</span><span class="veil">How rainbows form</span></div>
-            </div>
-            <div class="next">
-              <p>Follows "How lightning forms", with the same voice, captions and look.</p>
-              <div class="row">
-                <span class="btn">New video</span>
-                <span class="btn primary">Next episode</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <!-- ============================================================ voice -->
-      <section>
-        <div class="wrap">
-          <div class="voice rise">
-            <div class="mic" aria-hidden="true">
-              <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" /></svg>
-            </div>
-            <div>
-              <p class="kicker" data-i18n="section.1">Your voice</p>
-              <h2 data-i18n="section.2">Narrated by you, without recording every video.</h2>
-              <p data-i18n="section.3">
-                Read one short passage, once. From then on every video can be narrated in your
-                own voice, and only you can use it.
-              </p>
-            </div>
-            <div class="wave" aria-hidden="true">
-              <i style="animation-delay: 0s"></i><i style="animation-delay: 0.15s"></i><i style="animation-delay: 0.3s"></i><i style="animation-delay: 0.45s"></i><i style="animation-delay: 0.6s"></i><i style="animation-delay: 0.75s"></i><i style="animation-delay: 0.9s"></i><i style="animation-delay: 0.45s"></i><i style="animation-delay: 0.2s"></i>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <!-- ========================================================== pricing -->
-      <section id="pricing">
-      <div class="wrap">
-        <div class="head rise">
-          <p class="kicker" data-i18n="pricing.1">Pricing</p>
-          <h2 data-i18n="pricing.2">Start free. Pay only for what you finish.</h2>
-          <p class="lede" data-i18n="pricing.3">
-            Everything runs on credits, and every step shows its price before you take it. A
-            draft you don't finish costs nothing more, and if a step fails, the credits come back.
+      <section id="top" class="hero space">
+        <div class="glow" aria-hidden="true"></div>
+        <div class="wrap hero-head">
+          <img class="disc hole" src="assets/lumina-disc-320.png" alt="" width="132" height="132" />
+          <span class="chip"><i class="dot gold"></i><span data-i18n="hero.chip">Open beta · Burmese included</span></span>
+          <h1 class="display hero-title" data-i18n="hero.title">Your videos, in every language.</h1>
+          <p class="body hero-lede" data-i18n="hero.lede">
+            Subtitles, dubbing and clips for TikTok, Reels and Shorts. Upload a video, check the
+            words, and post it in minutes.
           </p>
+          <div class="ctas">
+            <a class="btn btn-primary btn-lg" data-app="/signup" href="#" data-i18n="hero.start">Start free · 500 credits</a>
+            <a class="btn btn-secondary btn-lg" href="#make" data-i18n="hero.see">See what it makes</a>
+          </div>
+          <p class="label" data-i18n="hero.fine">No card. No timeline to learn.</p>
         </div>
-        <div class="pricing">
-          <div class="welcome rise">
-            <span class="big">500</span>
-            <span class="what" data-i18n="pricing.4">free credits to start</span>
-            <p data-i18n="pricing.5">Enough for about four hours of subtitles, or half an hour of dubbing. No card needed.</p>
-            <ul class="incl">
-              <li data-i18n="pricing.6">Every lane: Subtitle, Dub, Narrate, Clip and Generate</li>
-              <li data-i18n="pricing.7">Captions in six languages</li>
-              <li data-i18n="pricing.8">Exports carry a small Lumina mark until you buy a pack</li>
-            </ul>
-            <a class="btn lg primary block" data-app="/signup" href="#" data-i18n="pricing.9">Start free</a>
-          </div>
-          <div class="costs rise">
-            <h3 data-i18n="pricing.10">What things cost</h3>
-            <div class="cost"><span data-i18n="pricing.11">Subtitle or clip a short, up to 2 minutes</span><b data-i18n="pricing.12">2 credits</b></div>
-            <div class="cost"><span data-i18n="pricing.13">Longer videos, each minute after the first two</span><b data-i18n="pricing.14">2 credits, +1 per extra language</b></div>
-            <div class="cost"><span data-i18n="pricing.15">Narrate or dub, per minute of voice</span><b data-i18n="pricing.16">5–20 credits</b></div>
-            <div class="cost"><span data-i18n="pricing.17">See a draft of a generated video</span><b data-i18n="pricing.18">5 credits</b></div>
-            <div class="cost"><span data-i18n="pricing.19">The first 2 minutes of every video</span><b class="free" data-i18n="pricing.20">Included</b></div>
-            <p class="fine" data-i18n="pricing.21">One credit is one cent. No subscription, no monthly fee.</p>
-          </div>
+
+        <div class="wrap demo-wrap">
+          <figure class="card demo" style="margin: 0" aria-label="The Lumina Studio: a Burmese caption on a vertical video, and a choice of voices">
+            <div class="demo-bar" aria-hidden="true"><i></i><i></i><i></i><span class="label">app.lumina-video.app</span></div>
+            <div class="demo-body">
+              <div class="space demo-stage">
+                <div class="still warm demo-frame">
+                  <div class="demo-cap" lang="my"><span>ဒီမုန့်ဟင်းခါးက <b>အရသာ</b> အရှိဆုံးပဲ</span></div>
+                </div>
+              </div>
+              <div class="demo-side">
+                <div class="seg"><span class="on" data-i18n="demo.voice">Voice</span><span data-i18n="demo.captions">Captions</span><span data-i18n="demo.audio">Audio</span></div>
+                <span class="label" data-i18n="demo.by">Spoken by</span>
+                <div class="raised demo-voice"><span class="small" data-i18n="demo.v1">Zayar · Calm storyteller</span><span class="chip on sm" data-i18n="voices.premium">Premium</span></div>
+                <div class="raised demo-voice"><span class="small" data-i18n="demo.v2">Moe Moe · Warm, proud</span><span class="chip sm" data-i18n="voices.standard">Standard</span></div>
+                <span class="btn btn-primary btn-block" aria-hidden="true" data-i18n="demo.generate">Generate voice · 20 credits</span>
+              </div>
+            </div>
+          </figure>
         </div>
-        <div class="packs rise">
-          <div class="pack">
-            <span class="pack-name" data-i18n="pricing.22">Starter</span>
-            <span class="pack-credits" data-i18n="pricing.23" data-i18n-html>1,000<small>credits</small></span>
-            <span class="pack-price">$10</span>
-            <span class="pack-note" data-i18n="pricing.24">About 8 hours of subtitles, or an hour of dubbing</span>
+      </section>
+
+      <!-- ===================================================== what it makes -->
+      <section id="make" class="section">
+        <div class="wrap stack">
+          <div class="intro">
+            <p class="eyebrow" data-i18n="make.eyebrow">What it makes</p>
+            <h2 class="h1" data-i18n="make.title">Start from the video you already have.</h2>
+            <p class="body" data-i18n="make.lede">Lumina listens to it, writes the words, and you check them before anything is spent on.</p>
           </div>
-          <div class="pack hot">
-            <span class="pack-tag" data-i18n="pricing.25">Most popular</span>
-            <span class="pack-name" data-i18n="pricing.26">Creator</span>
-            <span class="pack-credits" data-i18n="pricing.27" data-i18n-html>5,000<small>credits</small></span>
-            <span class="pack-price">$45</span>
-            <span class="pack-note" data-i18n="pricing.28">About 40 hours of subtitles. Save 10%</span>
+          <div class="grid3">
+            <div class="card lane">
+              <svg width="32" height="32" viewBox="0 0 28 28" fill="none" aria-hidden="true"><rect x="7" y="3" width="14" height="22" rx="3" stroke="#aab0c2" stroke-width="1.4" /><path d="M10 19h8" stroke="#f2b65a" stroke-width="1.8" stroke-linecap="round" /></svg>
+              <h3 class="h2" data-i18n="make.subtitle">Subtitle</h3>
+              <p class="body" data-i18n="make.subtitle.body">Animated captions that land on the word, in Burmese, Thai, Japanese, Korean, Chinese or English — and a second language under the first.</p>
+            </div>
+            <div class="card lane">
+              <svg width="32" height="32" viewBox="0 0 28 28" fill="none" aria-hidden="true"><path d="M6 11v6M10 8v12M14 12v4M18 9v10M22 12v4" stroke="#aab0c2" stroke-width="1.5" stroke-linecap="round" /><circle cx="22" cy="6" r="2.5" fill="#f2b65a" /></svg>
+              <h3 class="h2" data-i18n="make.dub">Dub</h3>
+              <p class="body" data-i18n="make.dub.body">Your video speaking another language, in a natural voice, timed to the picture. The original sound stays where no one is talking.</p>
+            </div>
+            <div class="card lane">
+              <svg width="32" height="32" viewBox="0 0 28 28" fill="none" aria-hidden="true"><rect x="3" y="8" width="22" height="12" rx="2.5" stroke="#aab0c2" stroke-width="1.4" /><rect x="10" y="8" width="7" height="12" fill="rgba(242,182,90,.25)" stroke="#f2b65a" stroke-width="1.4" /></svg>
+              <h3 class="h2" data-i18n="make.clip">Clip</h3>
+              <p class="body" data-i18n="make.clip.body">Give it a long video and it finds the moments worth posting. Watch each one, keep the best, and export them as shorts.</p>
+            </div>
           </div>
-          <div class="pack">
-            <span class="pack-name" data-i18n="pricing.29">Studio</span>
-            <span class="pack-credits" data-i18n="pricing.30" data-i18n-html>20,000<small>credits</small></span>
-            <span class="pack-price">$160</span>
-            <span class="pack-note" data-i18n="pricing.31">About 160 hours of subtitles. Save 20%</span>
-          </div>
-          <p class="packs-fine" data-i18n="pricing.32">Buy any pack and the Lumina mark comes off your exports. Credits are spent only on the steps you choose.</p>
-          <p class="packs-fine" data-i18n="pricing.33">Packs open after the beta. Every beta account starts with 500 credits, on us.</p>
+          <p class="small also" data-i18n="make.also" data-i18n-html>Also: <b>Narrate</b> your script over your own footage, or <b>Generate</b> a video from an idea (beta).</p>
         </div>
-      </div>
-    </section>
-    <!-- ============================================================== faq -->
-      <section id="faq">
-        <div class="wrap">
-          <div class="head rise">
-            <p class="kicker" data-i18n="faq.1">Questions</p>
-            <h2 data-i18n="faq.2">Good to know.</h2>
+      </section>
+
+      <!-- ====================================================== how it works -->
+      <section id="how" class="section">
+        <div class="wrap stack">
+          <div class="intro">
+            <p class="eyebrow" data-i18n="how.eyebrow">How it works</p>
+            <h2 class="h1" data-i18n="how.title">Three steps. No timeline to learn.</h2>
           </div>
-          <div class="faq">
-            <details class="rise">
-              <summary data-i18n="faq.3">Do I need to know how to edit video?</summary>
-              <p data-i18n="faq.4">
-                No. There's no timeline and nothing to drag around. You describe what you want,
-                look at the storyboard, and say which scenes to finish or redo. Lumina does the
-                cutting, timing and captions.
-              </p>
-            </details>
-            <details class="rise">
-              <summary data-i18n="faq.5">Where can I post what it makes?</summary>
-              <p data-i18n="faq.6">
-                Anywhere short video goes. Every video can be reframed for TikTok, Instagram
-                Reels and YouTube Shorts (9:16), and for 16:9, 1:1 and 4:3 too, each with a
-                description sized for that platform. You can also download a subtitles file.
-              </p>
-            </details>
-            <details class="rise">
-              <summary data-i18n="faq.7">Which languages does it work in?</summary>
-              <p data-i18n="faq.8">
-                Captions work in many languages, including scripts like Burmese, Japanese,
-                Korean, Chinese and Thai, and Dub turns a video you already have into another
-                language.
-              </p>
-            </details>
-            <details class="rise">
-              <summary data-i18n="faq.9">What if a scene isn't right?</summary>
-              <p data-i18n="faq.10">
-                Try it again. Redoing a scene is free, and changing one part of a scene re-runs
-                only that part, so you never pay to rebuild the whole video.
-              </p>
-            </details>
-            <details class="rise">
-              <summary data-i18n="faq.11">Can I close the tab while it's working?</summary>
-              <p data-i18n="faq.12">
-                Yes. Rendering takes minutes and runs on our side, so it carries on with the tab
-                closed. Come back whenever you like and it will be there.
-              </p>
-            </details>
+          <div class="grid3 steps-row">
+            <div class="step"><span class="num n">1</span><h3 class="h2" data-i18n="how.1.title">Upload</h3><p class="body" data-i18n="how.1.body">A phone video or a long recording, up to 4 GB. Lumina listens to every word.</p></div>
+            <div class="step"><span class="num n">2</span><h3 class="h2" data-i18n="how.2.title">Check the words</h3><p class="body" data-i18n="how.2.body">Fix a name, retime a line, pick a voice and hear it over your picture.</p></div>
+            <div class="step"><span class="num n">3</span><h3 class="h2" data-i18n="how.3.title">Export and post</h3><p class="body" data-i18n="how.3.body">Vertical, square or wide, with a caption written for TikTok, Reels or Shorts.</p></div>
           </div>
         </div>
       </section>
 
-      <!-- ========================================================== closing -->
-      <section class="closing">
-        <img class="disc" src="assets/lumina-disc-320.png" alt="" width="160" height="160" />
-        <h2 data-i18n="closing.1">Your next short is a sentence away.</h2>
-        <p class="lede" data-i18n="closing.2">Start with 500 free credits. No card, no timeline, no tools to learn.</p>
-        <div class="cta">
-          <a class="btn lg primary" data-app="/signup" href="#" data-i18n="closing.3">Start free</a>
-          <a class="btn lg" data-app="/login" href="#" data-i18n="closing.4">Sign in</a>
+      <!-- ============================================================ voices -->
+      <section id="voices" class="section">
+        <div class="wrap stack">
+          <div class="intro">
+            <p class="eyebrow" data-i18n="voices.eyebrow">Voices</p>
+            <h2 class="h1" data-i18n="voices.title">Voices that sound like home.</h2>
+            <p class="body" data-i18n="voices.lede">Native Burmese speakers for natural dubs, and a clear, low-cost voice for everyday videos. You choose, per video.</p>
+          </div>
+          <div class="grid3 tiers">
+            <div class="card tier"><span class="h2" data-i18n="voices.basic">Basic</span><span class="body" data-i18n="voices.basic.body">Clear and quick, at the lowest price.</span><span class="num price">5<span class="small" data-i18n="voices.unit"> credits / min</span></span></div>
+            <div class="card tier"><span class="h2" data-i18n="voices.standard">Standard</span><span class="body" data-i18n="voices.standard.body">Natural voices, including ten native Burmese speakers.</span><span class="num price">10<span class="small" data-i18n="voices.unit"> credits / min</span></span></div>
+            <div class="card tier best"><span class="tier-head"><span class="h2" data-i18n="voices.premium">Premium</span><span class="chip on sm" data-i18n="voices.premium.tag">Most natural</span></span><span class="body" data-i18n="voices.premium.body">The same voices, with the most life in them.</span><span class="num price">20<span class="small" data-i18n="voices.unit"> credits / min</span></span></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- =========================================================== pricing -->
+      <!-- The same tariff the Studio charges (services/lumina/.../intelligence/pricing.py). -->
+      <section id="pricing" class="section">
+        <div class="wrap pricing">
+          <div class="pricing-copy">
+            <p class="eyebrow" data-i18n="pricing.eyebrow">Pricing</p>
+            <h2 class="h1 sec-title" data-i18n="pricing.title">Pay for what you make.</h2>
+            <p class="body" data-i18n="pricing.lede">No subscription. Start with 500 free credits; one credit is one US cent. The first two minutes of every video are included.</p>
+            <a class="btn btn-primary btn-lg" data-app="/signup" href="#" data-i18n="hero.start">Start free · 500 credits</a>
+          </div>
+          <div class="card rates">
+            <div class="rate"><span class="small" data-i18n="pricing.listen">Listening, per minute past two</span><span class="num small">1</span></div>
+            <div class="rate"><span class="small" data-i18n="pricing.translate">Each extra subtitle language, per minute</span><span class="num small">1</span></div>
+            <div class="rate"><span class="small" data-i18n="pricing.voice">Narrate or dub, per minute of voice</span><span class="num small">5–20</span></div>
+            <div class="rate"><span class="small" data-i18n="pricing.export">Export, per shape</span><span class="num small" data-i18n="pricing.export.n">2 + 1/min</span></div>
+            <div class="rate"><span class="small" data-i18n="pricing.clip">Clip · finding the moments</span><span class="num small">3</span></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- =============================================================== faq -->
+      <section id="faq" class="section">
+        <div class="wrap faq">
+          <h2 class="h1 sec-title" data-i18n="faq.title">Questions</h2>
+          <div>
+            <details><summary class="h3" data-i18n="faq.1.q">Does it really work in Burmese?</summary><p class="body" data-i18n="faq.1.a">Yes. Listening, translation, captions and voices are all built and tested for Burmese, in Unicode.</p></details>
+            <details><summary class="h3" data-i18n="faq.2.q">What if it hears a word wrong?</summary><p class="body" data-i18n="faq.2.a">You check every line before anything is voiced or exported, and fix it in place.</p></details>
+            <details><summary class="h3" data-i18n="faq.3.q">Can I close the tab while it works?</summary><p class="body" data-i18n="faq.3.a">Yes. Exports run on our side and are waiting when you come back.</p></details>
+            <details><summary class="h3" data-i18n="faq.4.q">Who owns the videos?</summary><p class="body" data-i18n="faq.4.a">You do. Your footage and your voice are yours, and only you can use them.</p></details>
+          </div>
+        </div>
+      </section>
+
+      <!-- =========================================================== closing -->
+      <section class="section space closing">
+        <div class="wrap">
+          <img class="disc hole" src="assets/lumina-disc-320.png" alt="" width="84" height="84" />
+          <h2 class="display" data-i18n="closing.title">Your next short is one upload away.</h2>
+          <a class="btn btn-primary btn-lg" data-app="/signup" href="#" data-i18n="hero.start">Start free · 500 credits</a>
         </div>
       </section>
     </main>
 
-    <footer>
-      <div class="wrap">
-        <span>© <span id="year">2026</span> Lumina</span>
-        <span><a href="#make" data-i18n="footer.1">What it makes</a> · <a href="#pricing" data-i18n="footer.2">Pricing</a> · <a data-app="/login" href="#" data-i18n="footer.3">Sign in</a> · <a href="/privacy" data-i18n="footer.4">Privacy</a> · <a href="/terms" data-i18n="footer.5">Terms</a></span>
+    <footer class="foot">
+      <div class="wrap foot-cols">
+        <div class="foot-col">
+          <span class="lockup"><img src="assets/lumina-disc-320.png" alt="" width="34" height="34" /><span class="lockup-word"><b>Lumina</b><small>Creator Studio</small></span></span>
+          <span class="small" data-i18n="footer.blurb">Subtitles, dubbing and clips for short video. Burmese included.</span>
+        </div>
+        <nav class="foot-col" aria-labelledby="f-product">
+          <span class="label" id="f-product" data-i18n="footer.product">Product</span>
+          <a class="small" href="#make" data-i18n="make.subtitle">Subtitle</a>
+          <a class="small" href="#make" data-i18n="make.dub">Dub</a>
+          <a class="small" href="#make" data-i18n="make.clip">Clip</a>
+          <a class="small" href="#voices" data-i18n="nav.voices">Voices</a>
+          <a class="small" href="#pricing" data-i18n="nav.pricing">Pricing</a>
+        </nav>
+        <nav class="foot-col" aria-labelledby="f-help">
+          <span class="label" id="f-help" data-i18n="footer.help">Help</span>
+          <a class="small" href="#faq" data-i18n="nav.faq">Questions</a>
+          <a class="small" href="mailto:support@lumina-video.app">support@lumina-video.app</a>
+          <a class="small" data-app="/login" href="#" data-i18n="header.signin">Sign in</a>
+        </nav>
+        <nav class="foot-col" aria-labelledby="f-legal">
+          <span class="label" id="f-legal" data-i18n="footer.legal">Legal</span>
+          <a class="small" href="/privacy" data-i18n="footer.privacy">Privacy</a>
+          <a class="small" href="/terms" data-i18n="footer.terms">Terms</a>
+        </nav>
+        <div class="foot-col">
+          <label class="label" for="lang" data-i18n="footer.language">Language</label>
+          <select class="input select" id="lang">
+            <option value="en">English</option>
+            <option value="my">မြန်မာ</option>
+            <option value="th">ไทย</option>
+            <option value="ja">日本語</option>
+            <option value="ko">한국어</option>
+            <option value="zh">中文</option>
+          </select>
+        </div>
+      </div>
+      <div class="wrap foot-base">
+        <span class="label">© <span id="year">2026</span> Lumina</span>
+        <span class="label"><a href="#pricing" data-i18n="nav.pricing">Pricing</a> · <a href="#faq" data-i18n="nav.faq">Questions</a> · <a href="/privacy" data-i18n="footer.privacy">Privacy</a> · <a href="/terms" data-i18n="footer.terms">Terms</a></span>
       </div>
     </footer>
 
     <script>
-      document.documentElement.classList.add('js')
-      const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-
       // Every app link from the one URL in <meta name="lumina-app">.
       // The app's address: the meta tag when it names a real host, otherwise the convention —
       // `app.` on this page's own domain — so a deploy that forgot the tag still sends people
@@ -2197,104 +420,6 @@
         : 'https://app.' + here.replace(/^(www|app|studio)\./, '')
       for (const a of document.querySelectorAll('[data-app]')) a.href = app + a.dataset.app
       document.getElementById('year').textContent = new Date().getFullYear()
-
-      // The night sky: a few hundred stars, some of them twinkling, redrawn on resize.
-      const canvas = document.getElementById('stars')
-      const ctx = canvas.getContext('2d')
-      let stars = []
-      function size() {
-        const dpr = Math.min(2, window.devicePixelRatio || 1)
-        canvas.width = innerWidth * dpr
-        canvas.height = innerHeight * dpr
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-        const n = Math.round((innerWidth * innerHeight) / 5200)
-        stars = Array.from({ length: n }, () => ({
-          x: Math.random() * innerWidth,
-          y: Math.random() * innerHeight,
-          r: Math.random() * 1.1 + 0.2,
-          a: Math.random() * 0.6 + 0.2,
-          s: Math.random() * 0.002 + 0.0005,
-          p: Math.random() * Math.PI * 2,
-        }))
-      }
-      function sky(t) {
-        ctx.clearRect(0, 0, innerWidth, innerHeight)
-        for (const s of stars) {
-          const a = still ? s.a : s.a * (0.65 + 0.35 * Math.sin(t * s.s + s.p))
-          ctx.globalAlpha = a
-          ctx.fillStyle = '#dfe6ff'
-          ctx.beginPath()
-          ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2)
-          ctx.fill()
-        }
-        if (!still) requestAnimationFrame(sky)
-      }
-      size()
-      addEventListener('resize', () => {
-        size()
-        if (still) sky(0)
-      })
-      requestAnimationFrame(sky)
-
-      // The phone: three scenes, each with one caption line lit word by word.
-      const lines = [
-        'Every raindrop is a tiny prism.',
-        'Sunlight bends as it goes in.',
-        'And splits into every colour.',
-      ]
-      const scenes = document.querySelectorAll('.scene')
-      const caption = document.getElementById('caption')
-      let at = 0
-      function play() {
-        scenes.forEach((s, i) => s.classList.toggle('on', i === at))
-        const words = lines[at].split(' ')
-        caption.innerHTML = words.map((w) => `<span>${w}</span>`).join('')
-        const spans = caption.querySelectorAll('span')
-        if (still) {
-          spans[0].classList.add('now')
-        } else {
-          words.forEach((_, i) =>
-            setTimeout(() => spans.forEach((s, j) => s.classList.toggle('now', j === i)), 380 + i * 430),
-          )
-        }
-        const hold = still ? 6000 : 700 + words.length * 430 + 900
-        at = (at + 1) % lines.length
-        setTimeout(play, hold)
-      }
-      play()
-
-      // The brief, typed out once it scrolls into view.
-      const typed = document.getElementById('typed')
-      const brief = 'Why do rainbows always curve? 30 seconds, for curious teens, upbeat.'
-      let typing = false
-      function type() {
-        if (typing) return
-        typing = true
-        if (still) {
-          typed.textContent = brief
-          return
-        }
-        let i = 0
-        const tick = () => {
-          typed.textContent = brief.slice(0, ++i)
-          if (i < brief.length) setTimeout(tick, 34 + Math.random() * 40)
-        }
-        tick()
-      }
-
-      // Reveal sections as they arrive.
-      const seen = new IntersectionObserver(
-        (entries) => {
-          for (const e of entries) {
-            if (!e.isIntersecting) continue
-            e.target.classList.add('in')
-            if (e.target.contains(typed)) type()
-            seen.unobserve(e.target)
-          }
-        },
-        { threshold: 0.18 },
-      )
-      document.querySelectorAll('.rise').forEach((el) => seen.observe(el))
 
       // ---------------------------------------------------------------- language
       // English is the page; the others are fetched when chosen, so the default page carries
@@ -2309,8 +434,7 @@
         zh: 'Noto+Sans+SC:wght@400;500;600;700',
       }
       const picker = document.getElementById('lang')
-      const menu = document.getElementById('lang-list')
-      const options = [...menu.querySelectorAll('[role="option"]')]
+      const codes = [...picker.options].map((o) => o.value)
       const base = {}
       for (const el of document.querySelectorAll('[data-i18n]')) {
         base[el.dataset.i18n] = el.hasAttribute('data-i18n-html') ? el.innerHTML : el.textContent
@@ -2325,11 +449,6 @@
         link.href = 'https://fonts.googleapis.com/css2?family=' + FACES[code] + '&display=swap'
         document.head.appendChild(link)
       }
-      function mark(code) {
-        for (const o of options) o.setAttribute('aria-selected', String(o.dataset.lang === code))
-        const now = options.find((o) => o.dataset.lang === code)
-        picker.querySelector('.lang-now').textContent = now ? now.querySelector('.lang-name').textContent : code
-      }
       function apply(code, strings) {
         for (const el of document.querySelectorAll('[data-i18n]')) {
           const key = el.dataset.i18n
@@ -2340,7 +459,7 @@
         document.title = strings._title ?? base._title
         document.querySelector('meta[name="description"]').content = strings._description ?? base._description
         document.documentElement.lang = code
-        mark(code)
+        picker.value = code
       }
       async function setLang(code, remember) {
         if (remember) { try { localStorage.setItem('lumina.lang', code) } catch {} }
@@ -2355,37 +474,11 @@
           apply('en', {})
         }
       }
-      // The menu itself: opens on click or arrow, closes on choice, Escape, or a click
-      // elsewhere; arrows move, Enter and Space choose, Home and End jump.
-      function open() {
-        menu.hidden = false
-        picker.setAttribute('aria-expanded', 'true')
-        ;(options.find((o) => o.getAttribute('aria-selected') === 'true') || options[0]).focus()
-      }
-      function close(refocus) {
-        menu.hidden = true
-        picker.setAttribute('aria-expanded', 'false')
-        if (refocus) picker.focus()
-      }
-      picker.addEventListener('click', () => (menu.hidden ? open() : close(false)))
-      picker.addEventListener('keydown', (e) => {
-        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); open() }
-      })
-      menu.addEventListener('keydown', (e) => {
-        const i = options.indexOf(document.activeElement)
-        if (e.key === 'ArrowDown') { e.preventDefault(); options[(i + 1) % options.length].focus() }
-        else if (e.key === 'ArrowUp') { e.preventDefault(); options[(i - 1 + options.length) % options.length].focus() }
-        else if (e.key === 'Home') { e.preventDefault(); options[0].focus() }
-        else if (e.key === 'End') { e.preventDefault(); options[options.length - 1].focus() }
-        else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (i >= 0) { setLang(options[i].dataset.lang, true); close(true) } }
-        else if (e.key === 'Escape') { e.preventDefault(); close(true) }
-        else if (e.key === 'Tab') close(false)
-      })
-      for (const o of options) o.addEventListener('click', () => { setLang(o.dataset.lang, true); close(true) })
-      document.addEventListener('pointerdown', (e) => { if (!menu.hidden && !e.target.closest('#langmenu')) close(false) })
+      picker.addEventListener('change', () => setLang(picker.value, true))
       let kept = 'en'
       try { kept = localStorage.getItem('lumina.lang') || 'en' } catch {}
-      if (kept !== 'en' && options.some((o) => o.dataset.lang === kept)) setLang(kept, false)
+      if (kept !== 'en' && codes.includes(kept)) setLang(kept, false)
+      else picker.value = 'en'
     </script>
   </body>
 </html>

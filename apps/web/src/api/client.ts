@@ -213,3 +213,46 @@ export async function fetchDubPreview(
 }
 
 export { client }
+
+/**
+ * The creator's own voice reading some words, as a playable blob URL. Fetched, not linked: it
+ * needs the session, and each try is real speech on the paid engine. Says why when refused —
+ * the day's tries used up, or the engine busy.
+ */
+/**
+ * Save a copy of the account's data as a file. A plain link cannot carry the session, so it is
+ * fetched with it and handed to the browser as a download.
+ */
+export async function downloadMyData(): Promise<void> {
+  const token = currentToken()
+  const res = await fetch(`${BASE}/account/export`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  })
+  if (!res.ok) {
+    const fallback = 'Your data could not be gathered just now. Try again in a moment.'
+    const body: unknown = await res.json().catch(() => null)
+    throw new Error(messageOf(body, fallback) ?? fallback)
+  }
+  const url = URL.createObjectURL(await res.blob())
+  const a = document.createElement('a')
+  a.href = url
+  a.download = 'lumina-my-data.json'
+  a.click()
+  window.setTimeout(() => URL.revokeObjectURL(url), 10_000)
+}
+
+export async function tryMyVoice(language: string, text: string): Promise<{ url: string; left: number | null }> {
+  const token = currentToken()
+  const res = await fetch(
+    `${BASE}/channel/voice/try?language=${encodeURIComponent(language)}&text=${encodeURIComponent(text)}`,
+    { headers: token ? { Authorization: `Bearer ${token}` } : {} },
+  )
+  if (!res.ok) {
+    const fallback = 'Your voice could not be played just now. Try again in a moment.'
+    const body: unknown = await res.json().catch(() => null)
+    throw new Error(messageOf(body, fallback) ?? fallback)
+  }
+  const left = res.headers.get('X-Lumina-Tries-Left')
+  return { url: URL.createObjectURL(await res.blob()), left: left == null ? null : Number(left) }
+}
+

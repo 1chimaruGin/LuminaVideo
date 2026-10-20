@@ -24,6 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from lumina.api.deps import CurrentChannel, CurrentUser, Session, owned_project
+from lumina.api.routers import voice as voice_router
 from lumina.api.routers.assets import attachment
 from lumina.api.schemas import (
     BlursIn,
@@ -214,16 +215,28 @@ async def voices(language: str, channel: CurrentChannel) -> list[VoiceOut]:
                 for v in natural
             ]
 
-    if channel.voice_profile_asset_id is not None:
+    #: The creator's own voice, first in its own group: made in Lumina, it speaks every
+    #: language the engine does, at Premium quality and price.
+    made = voice_router.clone_of(channel)
+    if made is not None:
+        out.insert(
+            0,
+            VoiceOut(
+                id=voice_router.clone_name(channel) or "",
+                character="Your voice",
+                name=str(made.get("name") or "My voice"),
+                mine=True,
+                quality=Quality.PREMIUM.value,
+                per_minute=int(VOICE_PER_MINUTE[Quality.PREMIUM]),
+            ),
+        )
+    elif channel.voice_profile_asset_id is not None:
         out.append(
             VoiceOut(
                 id="mine",
                 character="Your voice",
                 mine=True,
-                #: Recorded, stored, and not yet usable: speaking *as* someone needs a
-                #: cloning engine, which is a different capability from text-to-speech and
-                #: is not configured here. Said plainly rather than greyed out silently.
-                unavailable="Needs a voice-cloning engine — not connected yet",
+                unavailable="Recorded, not made yet — finish it in Your voice",
             )
         )
     return out
@@ -485,6 +498,8 @@ async def create_project(
     #: What this creation costs, taken only once it has worked — see `pricing`. Checked against
     #: the balance before any of the work starts, so a short balance is refused, not half-used.
     bill: list[tuple[Cents, str]] = []
+    #: Recap's watching, held out of the bill until it is known to have happened.
+    watching: Cents | None = None
     if recipe is Recipe.NARRATE:
         bill.append((pricing.WRITE_SCRIPT, "write script"))
 
@@ -550,6 +565,17 @@ async def create_project(
                 bill.append((pricing.FIND_MOMENTS, "find moments"))
             if recipe in WRITES_OVER_SOURCE:
                 bill.append((pricing.recap_price(length), "write recap"))
+                if body.look == "watch":
+                    #: Refused rather than quietly looked at in stills: the creator chose,
+                    #: and would be charged for, something this server cannot do.
+                    if not recap.can_watch():
+                        raise HTTPException(
+                            status.HTTP_400_BAD_REQUEST,
+                            "Watching the video needs Gemini, and it is not set up on this "
+                            "server. Choose stills instead.",
+                        )
+                    #: Afforded now, charged after — only if the video was really watched.
+                    watching = pricing.recap_watch_price(length)
             #: Translation is charged after, on what was actually translated; the estimate
             #: here is its most, so the check is never short. A recap is written in its own
             #: language rather than translated into it.
@@ -564,9 +590,12 @@ async def create_project(
                 Cents(
                     sum(int(c) for c, _ in bill)
                     + (int(pricing.translate_price(length)) if translating else 0)
+                    + (int(watching) if watching else 0)
                 ),
             )
             source = await _from_source(ctx, body, project, asset, transcript)
+            if watching and source.watched:
+                bill.append((watching, "watch video"))
             if recipe in WRITES_OVER_SOURCE:
                 #: Not a translation, though the video may be in another language: the recap
                 #: is *written* in the project's language, so its `script_line` is what is
@@ -761,9 +790,11 @@ async def _place_windows(session: Session, plan_id: uuid.UUID, source: Source) -
                 status.HTTP_502_BAD_GATEWAY,
                 "The lines came back out of step with the video. Try again.",
             )
-        for scene, (at, length) in zip(planned, source.windows, strict=True):
+        heard = source.words if len(source.words) == len(planned) else [[] for _ in planned]
+        for scene, (at, length), words in zip(planned, source.windows, heard, strict=True):
             scene.source_start_ms = at
             scene.duration_ms = max(1, length)
+            scene.words = words
 
 
 @dataclass(frozen=True, slots=True)
@@ -785,6 +816,12 @@ class Source:
     #: Letting the planner set it from reading speed produced a two-second subtitle track for
     #: an eight-second video: correct arithmetic, wrong question.
     windows: list[tuple[int, int]] = field(default_factory=list)
+    #: Each window's words as they were heard — `[text, start_ms, end_ms]` — parallel to
+    #: `windows`, or empty when the lines were not heard word by word. See `Scene.words`.
+    words: list[list[list[Any]]] = field(default_factory=list)
+    #: Recap: whether a model actually watched the video. Charged on this, not on the choice:
+    #: a watch that failed fell back to stills, and the creator did not get what it costs.
+    watched: bool = False
 
 
 async def _with_languages(session: Session, scenes: Sequence[Scene]) -> list[SceneOut]:
@@ -953,7 +990,9 @@ async def _from_source(
     if Recipe(project.recipe) in WRITES_OVER_SOURCE:
         #: Before the "no speech" refusal: a recap is about what happens, and a video with no
         #: one talking in it — a match, a nature film — still has a story to tell.
-        return await _recap_of(ctx, project, asset, lines, duration, spoken, body.narrator)
+        return await _recap_of(
+            ctx, project, asset, lines, duration, spoken, body.narrator, body.look
+        )
     if not any(str(line["text"]).strip() for line in lines):
         # Refused, not worked around. Both of these lanes are *about* what was said, so a plan
         # made without it is not a worse plan — it is a different, meaningless one. The three
@@ -986,6 +1025,7 @@ async def _from_source(
             target_ms=duration or body.target_ms,
             lines=[str(line["text"]) for line in lines],
             windows=[(int(x["start_ms"]), int(x["duration_ms"])) for x in lines],
+            words=[list(x.get("words") or []) for x in lines],
         )
 
     # Clip: the whole point is that most of the video is not worth posting. Ranking happens
@@ -1035,6 +1075,7 @@ async def _from_source(
         #: (which end in "။") came back as one scene and the plan failed.
         lines=[str(x["text"]) for x in kept],
         windows=[(int(x["start_ms"]), int(x["duration_ms"])) for x in kept],
+        words=[list(x.get("words") or []) for x in kept],
     )
 
 
@@ -1046,13 +1087,22 @@ async def _recap_of(
     duration: int,
     heard: str,
     narrator: recap.Narrator = "third",
+    look: recap.Look = "frames",
 ) -> Source:
     """A recap told across the whole video, planned as a dub's lines are: one per window.
 
     The scenes tile the video end to end (`intelligence.recap.slots`), so the recap runs
     from its first second to its last; each sentence is a line with its own window, written in
     the project's language. The video is fetched only when a model will look at it.
+
+    The channel's "Keep as-is" list goes in as it goes into a translation: a recap is written
+    rather than translated, so without it the names saved in earlier episodes were spelled
+    however the model guessed.
     """
+    channel = await ctx.session.get(Channel, project.channel_id)
+    keep = _glossary_of(channel) if channel else []
+    names = _names_of(channel, project.language) if channel else {}
+    looked: list[recap.Look | None] = []
     with tempfile.TemporaryDirectory(prefix="lumina-recap-") as tmp:
         source: Path | None = None
         if recap.writes():
@@ -1065,6 +1115,10 @@ async def _recap_of(
             language=project.language,
             heard=heard,
             narrator=narrator,
+            look=look,
+            keep=keep,
+            names=names,
+            on_look=looked.append,
         )
     if not written:
         raise HTTPException(
@@ -1077,6 +1131,7 @@ async def _recap_of(
         target_ms=duration,
         lines=[w.text for w in written],
         windows=[(w.start_ms, w.duration_ms) for w in written],
+        watched="watch" in looked,
     )
 
 
@@ -1348,7 +1403,9 @@ async def choose_voice(
     if project is None or project.channel_id != channel.id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "no such project")
 
-    if voice_id != "-" and not speak.is_voice(project.language, voice_id):
+    if voice_id != "-" and not speak.is_voice(
+        project.language, voice_id, own=voice_router.clone_name(channel)
+    ):
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST,
             f"no voice {voice_id!r} for {project.language}",
@@ -1480,6 +1537,7 @@ async def _sequence_out(session: AsyncSession, project: Project) -> SequenceOut:
                 duration_ms=a.duration_ms or 0,
                 width=a.width,
                 height=a.height,
+                proxy_asset_id=(a.provenance or {}).get("proxy"),
             )
             for a in rows
         ],
@@ -1687,6 +1745,8 @@ async def caption_layout(
     style: str = "pop",
     bottom: float = Query(default=0.16, ge=0.02, le=0.85),
     scale: float = Query(default=1.0, ge=0.4, le=3.0),
+    width: float = Query(default=0.84, ge=0.3, le=0.96),
+    x: float = Query(default=0.5, ge=0.0, le=1.0),
     typeface: str = "sans",
     color: str | None = Query(default=None, pattern=r"^#[0-9a-fA-F]{6}$"),
     bold: bool = False,
@@ -1739,6 +1799,8 @@ async def caption_layout(
         language=primary,
         bottom=bottom,
         scale=scale,
+        box=width,
+        x=x,
         typeface=typeface,
         color=color,
         bold=bold,
@@ -1910,7 +1972,7 @@ async def dub_preview(
     picked = voice or project.voice_id
     if not picked:
         raise HTTPException(status.HTTP_409_CONFLICT, "no voice chosen")
-    if not speak.is_voice(project.language, picked):
+    if not speak.is_voice(project.language, picked, own=voice_router.clone_name(channel)):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, f"no voice {picked!r}")
 
     scenes = list(
@@ -2302,15 +2364,27 @@ async def fix_timing(
     text_field = _text_field(shown, heard)
     was = {str(scene.id): _pace_state(scene, text_field) for scene in scenes}
 
-    cues = [
-        timing.Cue(
-            id=str(scene.id),
-            text=stages.line_for(scene, shown, heard),
-            start_ms=scene.source_start_ms or 0,
-            duration_ms=scene.duration_ms,
-        )
-        for scene in scenes
-    ]
+    #: Measured in the finished video, as the editor measures it. Where the creator has cut the
+    #: video, a line is read only while its clip is on screen: one trimmed by a cut, or by the
+    #: end, is shorter than its place in the upload says. Timing it by the upload passed lines
+    #: the editor rightly called too fast, and "Fix the pace" left them as they were.
+    bounds = await _shown_bounds(session, project, scenes)
+
+    def cues_of() -> list[timing.Cue]:
+        return [
+            timing.Cue(
+                id=str(scene.id),
+                text=stages.line_for(scene, shown, heard),
+                start_ms=scene.source_start_ms or 0,
+                duration_ms=scene.duration_ms,
+                **(bounds.get(str(scene.id)) or {}),
+            )
+            for scene in scenes
+            #: A line cut out entirely is not on screen, so there is nothing to read in time.
+            if not (str(scene.id) in bounds and bounds[str(scene.id)] is None)
+        ]
+
+    cues = cues_of()
     before = sum(1 for v in timing.check(cues, shown) if v.tight)
 
     #: Fitted per upload: two joined videos both start at 0:00 in their own time, and fitting
@@ -2334,8 +2408,7 @@ async def fix_timing(
         still = [v for v in timing.check(fitted, shown) if v.tight]
         if still:
             budgets = [
-                max(1, int(v.cue.duration_ms / 1000 * get_pack(shown).typography.cps))
-                for v in still
+                max(1, int(v.cue.visible_ms / 1000 * get_pack(shown).typography.cps)) for v in still
             ]
             shorter = await translate.condense([v.cue.text for v in still], budgets, language=shown)
             for verdict, new in zip(still, shorter, strict=True):
@@ -2365,22 +2438,7 @@ async def fix_timing(
 
     await session.commit()
 
-    after = sum(
-        1
-        for v in timing.check(
-            [
-                timing.Cue(
-                    id=str(scene.id),
-                    text=stages.line_for(scene, shown, heard),
-                    start_ms=scene.source_start_ms or 0,
-                    duration_ms=scene.duration_ms,
-                )
-                for scene in scenes
-            ],
-            shown,
-        )
-        if v.tight
-    )
+    after = sum(1 for v in timing.check(cues_of(), shown) if v.tight)
     log.info(
         "timing.fix",
         project=str(project_id),
@@ -2390,6 +2448,37 @@ async def fix_timing(
         rewritten=rewritten,
     )
     return await _plan(session, project.current_plan_id)
+
+
+async def _shown_bounds(
+    session: Session, project: Project, scenes: list[Scene]
+) -> dict[str, dict[str, int] | None]:
+    """Each line's bounds in its upload — the clip it is shown in — for a cut video.
+
+    Empty when nothing is cut, so every line keeps the whole video. `None` for a line whose
+    stretch was cut out entirely. A line in two clips — the creator used its stretch twice, or
+    kept both sides of a cut through it — is bounded by the clip that shows most of it.
+    """
+    if Recipe(project.recipe) not in PLAYS_EDIT or project.source_asset_id is None:
+        return {}
+    cut = await stages.sequence_of(session, project)
+    out: dict[str, dict[str, int] | None] = {}
+    for scene in scenes:
+        if scene.source_start_ms is None:
+            continue
+        upload = scene.source_asset_id or project.source_asset_id
+        start, end = scene.source_start_ms, scene.source_start_ms + scene.duration_ms
+        shown = [
+            (min(end, p.clip.out_ms) - max(start, p.clip.in_ms), p.clip)
+            for p in cut.placed
+            if p.clip.asset_id == upload and min(end, p.clip.out_ms) > max(start, p.clip.in_ms)
+        ]
+        if not shown:
+            out[str(scene.id)] = None
+            continue
+        clip = max(shown, key=lambda x: x[0])[1]
+        out[str(scene.id)] = {"lo_ms": clip.in_ms, "hi_ms": clip.out_ms}
+    return out
 
 
 @router.post("/{project_id}/timing/reset", response_model=PlanOut)

@@ -11,6 +11,7 @@ import { useState } from 'react'
 import { uploadFile } from './upload'
 
 import type {
+  AccountOut,
   BalanceOut,
   TariffOut,
   DubAudio,
@@ -35,6 +36,7 @@ import type {
   QuoteOut,
   LanguageOut,
   VoiceOut,
+  VoiceCloneOut,
   VoicePriceOut,
   NewProject,
   NewRender,
@@ -50,8 +52,12 @@ import {
   authSignIn,
   authSignUp,
   authWhoami,
+  channelDeleteVoice,
   channelEditChannel,
   channelGetChannel,
+  channelGetVoice,
+  channelMakeVoice,
+  channelRenameVoice,
   creditsBalance,
   creditsTariff,
   creditsHistory,
@@ -103,11 +109,18 @@ import {
   scenesRegenerate,
   scenesRevert,
   scenesUpgrade,
+  scriptAsk,
   scriptBeats,
   scriptHooks,
   scriptPostCopy,
   scriptReadTiming,
   scriptRewrite,
+  accountAccount,
+  accountChangePassword,
+  accountDeleteAccount,
+  accountLink,
+  accountUnlink,
+  adminGiveCredits,
 } from '@lumina/client'
 
 import './client'
@@ -152,6 +165,7 @@ export const keys = {
   quote: (id: string) => ['quote', id] as const,
   renders: (id: string) => ['renders', id] as const,
   jobs: (id: string | null) => ['jobs', id ?? 'all'] as const,
+  myVoice: ['channel', 'voice'] as const,
 }
 
 /**
@@ -820,6 +834,9 @@ export function useCaptionLayout(
     style: string
     bottom: number
     scale: number
+    /** The caption box: how wide its lines run, and where its middle sits — frame shares. */
+    width?: number
+    x?: number
     typeface: string
     color?: string
     bold: boolean
@@ -1509,3 +1526,152 @@ export function useUpload() {
   })
   return Object.assign(mutation, { progress })
 }
+
+/*
+ * The creator's own voice: null until one is made.
+ */
+export function useMyVoice() {
+  return useQuery({
+    queryKey: keys.myVoice,
+    queryFn: async () => {
+      const r = await channelGetVoice({ throwOnError: true })
+      return (r.data ?? null) as VoiceCloneOut | null
+    },
+    staleTime: 60_000,
+  })
+}
+
+export function useMakeVoice() {
+  const qc = useQueryClient()
+  return useMutation({
+    meta: { inline: true },
+    mutationFn: async (body: { asset_id: string; own: boolean; honest: boolean; name?: string }) =>
+      as<VoiceCloneOut>((await channelMakeVoice({ body, throwOnError: true })).data),
+    onSuccess: (made) => {
+      qc.setQueryData(keys.myVoice, made)
+      void qc.invalidateQueries({ queryKey: keys.channel })
+      void qc.invalidateQueries({ queryKey: ['voices'] })
+    },
+  })
+}
+
+export function useRenameVoice() {
+  const qc = useQueryClient()
+  return useMutation({
+    meta: { inline: true },
+    mutationFn: async (name: string) =>
+      as<VoiceCloneOut>((await channelRenameVoice({ body: { name }, throwOnError: true })).data),
+    onSuccess: (made) => {
+      qc.setQueryData(keys.myVoice, made)
+      void qc.invalidateQueries({ queryKey: ['voices'] })
+    },
+  })
+}
+
+export function useDeleteVoice() {
+  const qc = useQueryClient()
+  return useMutation({
+    meta: { inline: true },
+    mutationFn: async () => {
+      await channelDeleteVoice({ throwOnError: true })
+    },
+    onSuccess: () => {
+      qc.setQueryData(keys.myVoice, null)
+      void qc.invalidateQueries({ queryKey: keys.channel })
+      void qc.invalidateQueries({ queryKey: ['voices'] })
+    },
+  })
+}
+
+
+/**
+ * A change to the whole script, asked for in the creator's own words.
+ *
+ * Free, and it touches nothing on the server: the answer is the script as it would read, for
+ * the Script screen to put in place (and take back). Inline, because the reason it fails —
+ * the writing model is not configured — is a sentence for under the box, not a toast.
+ */
+export function useAskScript() {
+  return useMutation({
+    meta: INLINE,
+    mutationFn: async (body: {
+      beats: { kind: string; text: string }[]
+      instruction: string
+      language?: string
+      target_ms?: number
+    }) => as<{ beats: { kind: string; text: string }[]; said?: string }>(
+      (await scriptAsk({ body, throwOnError: true })).data,
+    ),
+  })
+}
+
+const accountKey = ['account'] as const
+
+/** How this account signs in, which providers could be added, and whether it is an admin. */
+export function useAccount() {
+  return useQuery({
+    queryKey: accountKey,
+    queryFn: async () => as<AccountOut>((await accountAccount({ throwOnError: true })).data),
+    staleTime: 60_000,
+  })
+}
+
+/** A new password. Inline: a wrong current password is said under the field, not as a toast. */
+export function useChangePassword() {
+  const qc = useQueryClient()
+  return useMutation({
+    meta: INLINE,
+    mutationFn: async (body: { current?: string; new: string }) => {
+      await accountChangePassword({ body, throwOnError: true })
+    },
+    onSuccess: () => void qc.invalidateQueries({ queryKey: accountKey }),
+  })
+}
+
+/** Join a provider: the server mints the signed state, then the browser goes there. */
+export function useLinkProvider() {
+  return useMutation({
+    meta: INLINE,
+    mutationFn: async (provider: string) => {
+      const next = `${window.location.origin}${window.location.pathname}`
+      const r = await accountLink({ path: { provider }, query: { next }, throwOnError: true })
+      window.location.assign(as<{ url: string }>(r.data).url)
+    },
+  })
+}
+
+export function useUnlinkProvider() {
+  const qc = useQueryClient()
+  return useMutation({
+    meta: INLINE,
+    mutationFn: async (provider: string) => {
+      await accountUnlink({ path: { provider }, throwOnError: true })
+    },
+    onSuccess: () => void qc.invalidateQueries({ queryKey: accountKey }),
+  })
+}
+
+/** Delete the account. The caller signs out on success: the session no longer has an owner. */
+export function useDeleteAccount() {
+  return useMutation({
+    meta: INLINE,
+    mutationFn: async (body: { email: string; password?: string }) => {
+      await accountDeleteAccount({ body, throwOnError: true })
+    },
+  })
+}
+
+/** An admin giving an account credits, by its email. */
+export function useGiveCredits() {
+  const qc = useQueryClient()
+  return useMutation({
+    meta: INLINE,
+    mutationFn: async (body: { email: string; amount: number; reason: string }) =>
+      as<{ email: string; balance: number }>((await adminGiveCredits({ body, throwOnError: true })).data),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: keys.session })
+      void qc.invalidateQueries({ queryKey: keys.credits })
+    },
+  })
+}
+

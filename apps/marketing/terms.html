@@ -5,111 +5,137 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Terms of Service · Lumina</title>
     <meta name="description" content="The terms for using Lumina during its beta." />
-    <meta name="theme-color" content="#05060f" />
+    <meta name="theme-color" content="#07080d" />
     <link rel="icon" href="assets/favicon.png" sizes="32x32" type="image/png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..600&family=Space+Grotesk:wght@500..600&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=Geist:wght@300..700&family=Geist+Mono:wght@400..600&family=Space+Grotesk:wght@300&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="assets/lumina.css" />
     <link rel="stylesheet" href="assets/legal.css" />
   </head>
-  <body>
-    <header>
-      <a class="brand" href="/"><img src="assets/lumina-disc-320.png" alt="" />Lumina</a>
-      <a class="back" href="/">← Back to Lumina</a>
+  <body class="lu">
+    <header class="top">
+      <div class="wrap">
+        <a class="lockup" href="/" aria-label="Lumina — home"><img src="assets/lumina-disc-320.png" alt="" width="34" height="34" /><span class="lockup-word"><b>Lumina</b><small>Creator Studio</small></span></a>
+        <span class="beta">Beta</span>
+        <span class="grow"></span>
+        <a class="btn btn-ghost btn-sm" href="/">Back to Lumina</a>
+      </div>
     </header>
-    <main>
-      <h1>Terms of Service</h1>
-      <p class="updated">Last updated 19 October 2026</p>
-      <p class="lede">
-        These terms apply when you use Lumina (<a href="https://lumina-video.app">lumina-video.app</a>).
-        By creating an account you agree to them. They are written to be read; if anything is
-        unclear, ask us at <a href="mailto:support@lumina-video.app">support@lumina-video.app</a>.
-      </p>
+    <main class="wrap page">
+      <div class="page-head">
+        <nav class="seg" aria-label="Document"><a href="/privacy">Privacy</a><a href="/terms" class="on" aria-current="page">Terms</a></nav>
+        <h1 class="display">Terms of Service</h1>
+        <p class="label">Last updated 19 October 2026</p>
+      </div>
+      <div class="cols">
+        <nav class="toc" aria-label="On this page">
+          <a href="#lumina-is-in-beta">Lumina is in beta</a>
+          <a href="#your-account">Your account</a>
+          <a href="#credits">Credits</a>
+          <a href="#your-content">Your content</a>
+          <a href="#what-you-may-not-do">What you may not do</a>
+          <a href="#ending-your-use">Ending your use</a>
+          <a href="#no-warranty">No warranty</a>
+          <a href="#limitation-of-liability">Limitation of liability</a>
+          <a href="#changes">Changes</a>
+          <a href="#contact">Contact</a>
+        </nav>
+        <article class="art">
+          <p class="lede">
+            These terms apply when you use Lumina (<a href="https://lumina-video.app">lumina-video.app</a>).
+            By creating an account you agree to them. They are written to be read; if anything is
+            unclear, ask us at <a href="mailto:support@lumina-video.app">support@lumina-video.app</a>.
+          </p>
 
-      <h2>1. Lumina is in beta</h2>
-      <p>
-        Lumina is an early version. Features may change, break or be removed, and the service may
-        be unavailable at times. Keep your own copies of anything important; do not rely on
-        Lumina as the only place your videos are stored.
-      </p>
+          <h2 id="lumina-is-in-beta">1. Lumina is in beta</h2>
+          <p>
+            Lumina is an early version. Features may change, break or be removed, and the service may
+            be unavailable at times. Keep your own copies of anything important; do not rely on
+            Lumina as the only place your videos are stored.
+          </p>
 
-      <h2>2. Your account</h2>
-      <ul>
-        <li>You must be at least 13 years old, and old enough in your country to agree to these terms.</li>
-        <li>Give accurate information, and keep your password to yourself. You are responsible for what happens under your account.</li>
-        <li>One account per person. Creating extra accounts to collect free credits is not allowed.</li>
-      </ul>
+          <h2 id="your-account">2. Your account</h2>
+          <ul>
+            <li>You must be at least 13 years old, and old enough in your country to agree to these terms.</li>
+            <li>Give accurate information, and keep your password to yourself. You are responsible for what happens under your account.</li>
+            <li>One account per person. Creating extra accounts to collect free credits is not allowed.</li>
+          </ul>
 
-      <h2>3. Credits</h2>
-      <ul>
-        <li>New accounts receive free credits. Each step shows its cost in credits before it runs.</li>
-        <li>Credits have no cash value, cannot be transferred or exchanged for money, and may be adjusted or reset during the beta.</li>
-        <li>There are no paid purchases during the beta. If that changes, prices and terms will be shown before you pay.</li>
-        <li>During the beta, exported videos carry the Lumina mark.</li>
-      </ul>
+          <h2 id="credits">3. Credits</h2>
+          <ul>
+            <li>New accounts receive free credits. Each step shows its cost in credits before it runs.</li>
+            <li>Credits have no cash value, cannot be transferred or exchanged for money, and may be adjusted or reset during the beta.</li>
+            <li>There are no paid purchases during the beta. If that changes, prices and terms will be shown before you pay.</li>
+            <li>During the beta, exported videos carry the Lumina mark.</li>
+          </ul>
 
-      <h2>4. Your content</h2>
-      <ul>
-        <li>
-          <strong>You own what you upload and the videos you make with Lumina.</strong> You give us
-          permission to store, process and send that content to the services listed in our
-          <a href="/privacy">Privacy Policy</a>, only as needed to run Lumina for you.
-        </li>
-        <li>
-          You must have the rights to everything you upload — footage, music, voices, logos and
-          the people who appear in it.
-        </li>
-        <li>
-          AI output can be wrong, can resemble other content, and can be similar to what others
-          receive. Review every video before you publish it; you are responsible for what you post.
-        </li>
-      </ul>
+          <h2 id="your-content">4. Your content</h2>
+          <ul>
+            <li>
+              <strong>You own what you upload and the videos you make with Lumina.</strong> You give us
+              permission to store, process and send that content to the services listed in our
+              <a href="/privacy">Privacy Policy</a>, only as needed to run Lumina for you.
+            </li>
+            <li>
+              You must have the rights to everything you upload — footage, music, voices, logos and
+              the people who appear in it.
+            </li>
+            <li>
+              AI output can be wrong, can resemble other content, and can be similar to what others
+              receive. Review every video before you publish it; you are responsible for what you post.
+            </li>
+          </ul>
 
-      <h2>5. What you may not do</h2>
-      <ul>
-        <li>Upload or create anything illegal, or that infringes someone else’s rights.</li>
-        <li>Impersonate real people, or make deceptive content about them, without their consent.</li>
-        <li>Create sexual content involving minors, or content that harasses, threatens or promotes hatred against people.</li>
-        <li>Use Lumina for spam, scams or misleading political content.</li>
-        <li>Attack, overload, scrape or try to get around the limits of the service.</li>
-      </ul>
-      <p>We may remove content or suspend accounts that break these rules.</p>
+          <h2 id="what-you-may-not-do">5. What you may not do</h2>
+          <ul>
+            <li>Upload or create anything illegal, or that infringes someone else’s rights.</li>
+            <li>Impersonate real people, or make deceptive content about them, without their consent.</li>
+            <li>Create sexual content involving minors, or content that harasses, threatens or promotes hatred against people.</li>
+            <li>Use Lumina for spam, scams or misleading political content.</li>
+            <li>Attack, overload, scrape or try to get around the limits of the service.</li>
+          </ul>
+          <p>We may remove content or suspend accounts that break these rules.</p>
 
-      <h2>6. Ending your use</h2>
-      <p>
-        You can stop using Lumina at any time and ask us to delete your account. We may suspend
-        or close accounts that break these terms, or end the beta, and will give notice where we
-        reasonably can so you can download your videos.
-      </p>
+          <h2 id="ending-your-use">6. Ending your use</h2>
+          <p>
+            You can stop using Lumina at any time and ask us to delete your account. We may suspend
+            or close accounts that break these terms, or end the beta, and will give notice where we
+            reasonably can so you can download your videos.
+          </p>
 
-      <h2>7. No warranty</h2>
-      <p>
-        Lumina is provided “as is”, without warranties of any kind, to the extent the law allows.
-        We do not promise that it will be uninterrupted, error-free, or that output will be fit
-        for a particular purpose.
-      </p>
+          <h2 id="no-warranty">7. No warranty</h2>
+          <p>
+            Lumina is provided “as is”, without warranties of any kind, to the extent the law allows.
+            We do not promise that it will be uninterrupted, error-free, or that output will be fit
+            for a particular purpose.
+          </p>
 
-      <h2>8. Limitation of liability</h2>
-      <p>
-        To the extent the law allows, Lumina is not liable for indirect or consequential losses,
-        or for lost profits, data or content. Our total liability to you is limited to the amount
-        you paid us in the twelve months before the claim — which during the free beta is zero.
-        Nothing here limits liability that cannot be limited by law.
-      </p>
+          <h2 id="limitation-of-liability">8. Limitation of liability</h2>
+          <p>
+            To the extent the law allows, Lumina is not liable for indirect or consequential losses,
+            or for lost profits, data or content. Our total liability to you is limited to the amount
+            you paid us in the twelve months before the claim — which during the free beta is zero.
+            Nothing here limits liability that cannot be limited by law.
+          </p>
 
-      <h2>9. Changes</h2>
-      <p>
-        We may update these terms. We will change the date at the top and, for significant
-        changes, email you before they take effect. Continuing to use Lumina after that means you
-        accept the new terms.
-      </p>
+          <h2 id="changes">9. Changes</h2>
+          <p>
+            We may update these terms. We will change the date at the top and, for significant
+            changes, email you before they take effect. Continuing to use Lumina after that means you
+            accept the new terms.
+          </p>
 
-      <h2>10. Contact</h2>
-      <p><a href="mailto:support@lumina-video.app">support@lumina-video.app</a></p>
+          <h2 id="contact">10. Contact</h2>
+          <p><a href="mailto:support@lumina-video.app">support@lumina-video.app</a></p>
+        </article>
+      </div>
     </main>
-    <footer>
-      <span>© 2026 Lumina</span>
-      <span><a href="/">Home</a> · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a> · <a href="mailto:support@lumina-video.app">support@lumina-video.app</a></span>
+    <footer class="foot">
+      <div class="wrap">
+        <span class="label">© 2026 Lumina</span>
+        <a class="label" href="mailto:support@lumina-video.app">support@lumina-video.app</a>
+      </div>
     </footer>
   </body>
 </html>

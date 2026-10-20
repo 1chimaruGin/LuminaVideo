@@ -1,0 +1,905 @@
+/* account screens — the redesign. Loaded after app.css (see Shell.tsx), so these rules win. */
+
+/* ================================================================  sign in, sign up */
+
+/*
+ * One narrow column, centred on the sky, with a single warm glow behind it.
+ *
+ * A set width rather than one that follows its content: sign-in's short lines and sign-up's
+ * longer ones would otherwise give the two modes different widths, and switching between
+ * them would look like a zoom.
+ */
+.signin {
+  width: 380px;
+  max-width: 100%;
+  margin: 0 auto;
+  display: grid;
+  gap: 28px;
+  padding: 12px 0 8px;
+}
+.signin[data-mode='up'] {
+  gap: 24px;
+}
+.signin[data-forgot] {
+  width: 400px;
+  justify-items: center;
+}
+/* Not positioned itself, so the fine print below is placed on the whole sky (the scrolling
+   view), as the board places it. The glow is fixed to the window: centred on the screen as
+   the board has it, and adding no scroll of its own on a short one. */
+.signin::before {
+  content: '';
+  position: fixed;
+  z-index: -1;
+  left: 50%;
+  top: 50%;
+  width: 900px;
+  height: 900px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  pointer-events: none;
+  background: radial-gradient(circle, rgba(242, 182, 90, 0.07), transparent 60%);
+}
+/* Sign-up can scroll where sign-in does not; a scrollbar appearing would nudge the column
+   sideways. The gutter is held open on both edges, so it stays centred either way. */
+.view:has(> .view-inner > .signin) {
+  scrollbar-gutter: stable both-edges;
+  overflow-x: hidden;
+}
+
+.signin-head {
+  display: grid;
+  justify-items: center;
+  gap: 18px;
+  text-align: center;
+}
+.signin[data-mode='up'] .signin-head {
+  gap: 16px;
+}
+/* The real mark, at the board's size. It gives way first on a short screen. */
+.signin .mark-hero {
+  width: 84px;
+  height: 84px;
+  margin: 0;
+}
+@media (max-height: 760px) {
+  .signin .mark-hero {
+    width: 60px;
+    height: 60px;
+  }
+}
+
+/* The wordmark as the top bar sets it, centred under the mark. */
+.signin-lockup {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+.signin-word {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.signin-word b {
+  /* The trailing letter-space would push the word off centre; this pulls it back. */
+  margin-right: -0.3em;
+  font: 300 17px/1 var(--display);
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+.signin-word small {
+  margin-right: -0.22em;
+  font: 500 9.5px/1 var(--mono);
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+
+.signin-title {
+  display: grid;
+  gap: 6px;
+}
+.signin-title h1 {
+  margin: 0;
+  font: 580 28px/1.15 var(--display);
+  letter-spacing: -0.025em;
+  background: linear-gradient(180deg, #ffffff 0%, #ffffff 40%, #c8ccd8 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+.signin-title p {
+  margin: 0;
+  font: 420 13px/1.5 var(--ui);
+  color: var(--ink-2);
+}
+
+/*
+ * The providers.
+ *
+ * Signing in, they stack, each saying what it does: it is the quickest way back, and the
+ * board leads with them. Signing up, they share a row, because the name field needs the room
+ * and the heading has already said what this page is.
+ */
+.signin .signin-oauth {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+}
+.signin[data-mode='in'] .signin-oauth .btn {
+  flex-direction: row;
+  justify-content: center;
+  height: 48px;
+  padding: 0 22px;
+  font-size: 15px;
+}
+.signin[data-mode='in'] .signin-oauth .off {
+  position: absolute;
+  right: 18px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+.signin[data-mode='up'] .signin-oauth {
+  grid-template-columns: none;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+.signin[data-mode='up'] .signin-long {
+  display: none;
+}
+.signin[data-mode='up'] .signin-oauth .btn {
+  height: 48px;
+}
+.signin .oauth-name {
+  gap: 9px;
+}
+.signin .signin-oauth .btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  transform: none;
+}
+.signin .signin-oauth .off {
+  font: 500 10px/1 var(--ui);
+  letter-spacing: 0.02em;
+  text-transform: none;
+  color: var(--ink-4);
+}
+
+/* "or with email", between two hairlines that fade out at their ends. */
+.signin-or {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font: 500 12.5px/1 var(--ui);
+  color: var(--ink-4);
+}
+.signin-or::before,
+.signin-or::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.1));
+}
+.signin-or::after {
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.1), transparent);
+}
+
+.signin-form {
+  display: grid;
+  gap: 14px;
+}
+.signin-form .field {
+  margin: 0;
+}
+.signin-form .field > span:first-child,
+.signin-pwhead label {
+  display: block;
+  margin-bottom: 8px;
+  font: 520 12.5px/1 var(--ui);
+  letter-spacing: 0.01em;
+  color: var(--ink-3);
+}
+.signin-form .field input {
+  height: 46px;
+  font-size: 15px;
+}
+.signin-pwhead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+.signin-pwhead label {
+  cursor: pointer;
+}
+.signin-pwhead button {
+  margin-bottom: 8px;
+  padding: 0;
+  font: 520 12.5px/1 var(--ui);
+  color: var(--ink-2);
+  transition: color 0.15s;
+}
+.signin-pwhead button:hover {
+  color: var(--accent);
+}
+.signin-form .hint[data-good] {
+  color: var(--good);
+}
+.signin-form .fineprint {
+  margin: 0;
+  max-width: none;
+  text-align: center;
+}
+.signin-form .btn.primary {
+  margin-top: 6px;
+}
+/* Until the fields are filled the pill waits, but stays legible as the way on: the shared
+   disabled state nearly vanished against the sky. */
+.signin-form .btn.primary:disabled {
+  color: var(--ink-3);
+  background: rgba(255, 255, 255, 0.07);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+  cursor: not-allowed;
+}
+
+.signin-swap {
+  margin: 0;
+  text-align: center;
+  font: 420 13px/1.5 var(--ui);
+  color: var(--ink-2);
+}
+.signin-swap button {
+  padding: 0;
+  font: inherit;
+  color: var(--accent);
+  transition: color 0.15s;
+}
+.signin-swap button:hover {
+  color: #ffd08a;
+}
+
+.signin-legal {
+  margin: 0;
+  text-align: center;
+  font: 500 12.5px/1.4 var(--ui);
+  color: var(--ink-3);
+}
+.signin-legal a {
+  color: var(--ink-2);
+  text-underline-offset: 3px;
+}
+/* On a desk tall enough, the fine print sits at the foot of the sky, out of the column. */
+@media (min-width: 561px) and (min-height: 800px) {
+  .signin-legal {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 28px;
+  }
+}
+.signin-legal a:hover {
+  color: var(--ink);
+}
+
+/* The forgotten-password page: the plain lockup, then one card. */
+.signin-mini {
+  display: inline-flex;
+  align-items: center;
+  gap: 11px;
+}
+.signin-mini img {
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  filter: drop-shadow(0 0 16px rgba(255, 178, 92, 0.5)) drop-shadow(0 0 34px rgba(90, 140, 255, 0.35));
+}
+.signin-mini > span {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.signin-mini b {
+  font: 300 17px/1 var(--display);
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+.signin-mini small {
+  font: 500 9.5px/1 var(--mono);
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.signin-forgot {
+  width: 100%;
+  display: grid;
+  gap: 18px;
+  padding: 28px;
+  border-radius: 16px;
+  animation: signin-in 0.25s var(--ease) both;
+}
+.signin-forgot-head {
+  display: grid;
+  gap: 6px;
+}
+.signin-forgot h2 {
+  margin: 0;
+  font: 590 20px/1.28 var(--display);
+  letter-spacing: -0.018em;
+  color: var(--ink);
+}
+.signin-forgot h2:focus {
+  box-shadow: none;
+}
+.signin-forgot p {
+  margin: 0;
+  font: 420 13px/1.5 var(--ui);
+  color: var(--ink-2);
+}
+.signin-forgot .field {
+  margin: 0;
+}
+.signin-forgot .field > span {
+  display: block;
+  margin-bottom: 7px;
+  font: 520 12.5px/1 var(--ui);
+  letter-spacing: 0.01em;
+  color: var(--ink-3);
+}
+.signin-forgot .field input {
+  height: 44px;
+  font-size: 14px;
+}
+.signin-forgot .btn {
+  gap: 10px;
+  height: 48px;
+}
+.signin-forgot a.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
+.signin-forgot .signin-forgot-or {
+  color: var(--ink-3);
+}
+.signin-back {
+  justify-self: center;
+  padding: 0;
+  font: 420 13px/1.5 var(--ui);
+  color: var(--ink-2);
+  transition: color 0.15s;
+}
+.signin-back:hover {
+  color: var(--ink);
+}
+@keyframes signin-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@media (max-width: 520px) {
+  .signin {
+    gap: 24px;
+  }
+  .signin-forgot {
+    padding: 22px;
+  }
+  /*
+   * The phone board: the column fills the screen, the heading stands alone, and the way to
+   * make an account waits at the thumb's end of it with the fine print under it.
+   */
+  .view.center > .view-inner:has(> .signin[data-mode='in']:not([data-forgot])) {
+    flex: 1;
+    display: flex;
+    margin-block: 0;
+  }
+  .signin[data-mode='in']:not([data-forgot]) {
+    display: flex;
+    flex-direction: column;
+    padding: 40px 4px 0;
+  }
+  .signin[data-mode='in'] .signin-head {
+    gap: 14px;
+  }
+  .signin[data-mode='in'] .signin-title p {
+    display: none;
+  }
+  .signin[data-mode='in'] .signin .mark-hero,
+  .signin[data-mode='in'] .mark-hero {
+    width: 72px;
+    height: 72px;
+  }
+  .signin[data-mode='in'] .signin-title h1 {
+    font-size: 26px;
+  }
+  .signin[data-mode='in'] .signin-swap {
+    margin-top: auto;
+  }
+  .signin[data-mode='in'] .signin-legal {
+    margin-top: -12px;
+    font-size: 11.5px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .signin-forgot {
+    animation: none;
+  }
+}
+
+/* ================================================================  account */
+
+.acct {
+  max-width: 680px;
+  margin: 0 auto;
+  padding-top: clamp(8px, 3vw, 44px);
+  display: grid;
+  gap: 24px;
+}
+.acct-head {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  min-width: 0;
+}
+/* Quieter than the old warm disc: initials on a dusk gradient, rimmed in the gold of the
+   avatar in the top bar. */
+.acct .avatar {
+  width: 64px;
+  height: 64px;
+  font: 520 24px/1 var(--display);
+  color: var(--ink);
+  background: linear-gradient(135deg, #3a2a24, #24203a);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12), 0 10px 30px -12px rgba(0, 0, 0, 0.8);
+}
+.acct-who {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.acct-who h1 {
+  margin: 0;
+  font: 580 26px/1.12 var(--display);
+  letter-spacing: -0.028em;
+  overflow-wrap: anywhere;
+}
+.acct-who span {
+  font: 420 13px/1.5 var(--ui);
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+
+/* Three numbers, each a way into the screen that holds them. */
+.acct-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.acct-stat {
+  display: grid;
+  gap: 4px;
+  padding: 16px 18px;
+  border-radius: 16px;
+  text-align: left;
+  color: inherit;
+}
+.acct-stat b {
+  font: 500 24px/1 var(--mono);
+  font-feature-settings: 'tnum', 'zero';
+  color: var(--ink);
+}
+.acct-stat[data-coin] b {
+  color: var(--accent);
+}
+.acct-stat span {
+  font: 500 12.5px/1.4 var(--ui);
+  color: var(--ink-3);
+}
+
+.acct-card {
+  border-radius: 16px;
+}
+/* Not `overflow: hidden` — that would clip the card's rim of light — so the end rows carry
+   the corners for their own hover. */
+.acct-row:first-child {
+  border-radius: 16px 16px 0 0;
+}
+.acct-row:last-child {
+  border-radius: 0 0 16px 16px;
+}
+.acct-row:only-child {
+  border-radius: 16px;
+}
+.acct-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  min-height: 0;
+  padding: 15px 20px;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  text-align: left;
+  color: var(--ink);
+  font: 420 13px/1.5 var(--ui);
+  text-decoration: none;
+}
+.acct-row:first-child {
+  border-top: 0;
+}
+:is(button, a).acct-row {
+  transition: background 0.15s var(--ease);
+}
+:is(button, a).acct-row:hover {
+  background: rgba(255, 255, 255, 0.04);
+}
+.acct-row-label {
+  display: grid;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+.acct-row-label small {
+  font: 500 12.5px/1.4 var(--ui);
+  color: var(--ink-3);
+}
+.acct-row-end {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+  color: var(--ink-3);
+  font: 500 12.5px/1.4 var(--ui);
+}
+.acct-row[data-bad] .acct-row-label > span {
+  color: var(--bad, #f28b8b);
+}
+/* Not built yet: drawn, so the shape of the page is honest about where it is going, but
+   plainly off — and the reason is said in words, not just by a dimmer colour. */
+.acct-soon {
+  font: 500 11.5px/1 var(--ui);
+  color: var(--ink-4);
+  white-space: nowrap;
+}
+/* The board's ghost buttons: no rim, 32 high, so a row with a button is no taller. */
+.acct-row .btn.sm {
+  height: 32px;
+  padding: 0 14px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.acct-row .btn.sm:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  transform: none;
+}
+.acct-row .btn.sm[data-bad] {
+  color: var(--bad, #f28b8b);
+}
+/* An "off" switch that cannot be turned on yet. */
+.acct-switch {
+  position: relative;
+  flex: none;
+  width: 40px;
+  height: 24px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.4);
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.acct-switch::after {
+  content: '';
+  position: absolute;
+  left: 3px;
+  top: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--ink-3);
+}
+.acct-select {
+  width: 160px;
+  height: 36px;
+  padding: 0 38px 0 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.035)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23b0b5c5' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+    no-repeat right 15px center / 10px 6px;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.4);
+  color: var(--ink);
+  font: 420 14px/1 var(--ui);
+  appearance: none;
+}
+.acct-select:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.acct-note {
+  margin: -8px 4px 0;
+  font: 400 12.5px/1.6 var(--ui);
+  color: var(--ink-4);
+}
+.acct-note a {
+  color: var(--ink-2);
+  text-underline-offset: 3px;
+  white-space: nowrap;
+}
+.acct-note a:hover {
+  color: var(--accent);
+}
+.acct-out {
+  justify-self: start;
+  height: 40px;
+  padding: 0 18px;
+  font-size: 14px;
+  margin-bottom: 12px;
+}
+
+@media (max-width: 560px) {
+  .acct {
+    padding-top: 12px;
+    gap: 20px;
+  }
+  .acct .avatar {
+    width: 54px;
+    height: 54px;
+    font-size: 20px;
+  }
+  .acct-who h1 {
+    font-size: 22px;
+  }
+  .acct-stats {
+    gap: 8px;
+  }
+  .acct-stat {
+    padding: 14px;
+  }
+  .acct-stat b {
+    font-size: 21px;
+  }
+  .acct-row {
+    padding: 13px 16px;
+    gap: 12px;
+  }
+  /* The plain words of a disabled row take the room its button would. */
+  .acct-row .btn.sm:disabled,
+  .acct-row .acct-select {
+    display: none;
+  }
+}
+
+/* ------------------------------------------------------------------ working rows
+   Rows that open in place — a password, leaving — rather than a dialog over the page: the
+   question sits where it was asked, and Cancel puts the row back as it was. */
+.acct-row-tall {
+  align-items: flex-start;
+  flex-wrap: wrap;
+  row-gap: 12px;
+}
+.acct-row-label small.acct-error,
+.acct-form .acct-error,
+.acct-admin .acct-error {
+  color: var(--bad, #f28b8b);
+}
+.acct-ways {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.acct-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 12px;
+  font: 500 12.5px/1 var(--ui);
+}
+.acct-chip button {
+  color: var(--ink-3);
+  font-size: 15px;
+  line-height: 1;
+  padding: 0 2px;
+}
+.acct-chip button:hover {
+  color: var(--ink);
+}
+.acct-form {
+  flex: 1 1 320px;
+  max-width: 360px;
+  margin-left: auto;
+  display: grid;
+  gap: 10px;
+}
+.acct-form input,
+.acct-admin-form input {
+  height: 40px;
+  padding: 0 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.035);
+  color: var(--ink);
+  font: 450 14px/1 var(--ui);
+  outline: none;
+}
+.acct-form input:focus,
+.acct-admin-form input:focus {
+  border-color: rgba(242, 182, 90, 0.5);
+}
+.acct-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.btn.acct-danger {
+  border-color: rgba(242, 139, 139, 0.45);
+  background: rgba(242, 139, 139, 0.14);
+  color: #ffb4b4;
+}
+.btn.acct-danger:not(:disabled):hover {
+  background: rgba(242, 139, 139, 0.24);
+}
+
+/* The team's card: only an admin sees it. */
+.acct-admin {
+  padding: 18px 20px;
+  display: grid;
+  gap: 14px;
+}
+.acct-admin-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+.acct-admin-head b {
+  font: 590 15px/1.2 var(--ui);
+}
+.acct-admin-head small {
+  flex-basis: 100%;
+  color: var(--ink-3);
+  font: 450 12.5px/1.4 var(--ui);
+}
+.acct-admin-head .acct-chip {
+  color: #f2b65a;
+  border-color: rgba(242, 182, 90, 0.4);
+}
+.acct-admin-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) 110px minmax(0, 1fr) auto;
+  gap: 10px;
+}
+.acct-admin-done {
+  color: var(--good, #5fd3a0);
+  font: 450 13px/1.4 var(--ui);
+}
+@media (max-width: 760px) {
+  .acct-admin-form {
+    grid-template-columns: 1fr 1fr;
+  }
+  .acct-admin-form input:first-child,
+  .acct-admin-form button {
+    grid-column: 1 / -1;
+  }
+  .acct-form {
+    max-width: none;
+  }
+}
+
+/* The page's one column is the screen's width, not its longest line: a long address or a
+   five-digit balance wrapped or shrank inside it, rather than pushing the page sideways. */
+.acct {
+  grid-template-columns: minmax(0, 1fr);
+}
+@media (max-width: 560px) {
+  .acct-row {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+  .acct-row-end {
+    flex: 0 1 auto;
+    min-width: 0;
+    flex-wrap: wrap;
+    margin-left: auto;
+  }
+  /* An open form goes under its label, at full width, instead of squeezing the label. */
+  .acct-row-tall:has(.acct-form) .acct-row-label {
+    flex-basis: 100%;
+  }
+  .acct-stat {
+    padding: 14px;
+  }
+  .acct-stat b {
+    font-size: 20px;
+  }
+}
+
+/* Fields take their column's width, never their default size, so a narrow card fits them. */
+.acct-form input,
+.acct-admin-form input,
+.acct-admin-form button {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+.acct-form-actions {
+  flex-wrap: wrap;
+}
+@media (max-width: 760px) {
+  .acct-admin-form {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+@media (max-width: 560px) {
+  .acct-select {
+    max-width: 140px;
+  }
+}
+
+/* A form's own buttons stay on a phone while they wait to be ready ("Delete forever" until the
+   address is typed): the rule above replaces only a row's switched-off control with its reason. */
+@media (max-width: 560px) {
+  .acct-form .btn.sm:disabled,
+  .acct-admin-form .btn.sm:disabled {
+    display: inline-flex;
+  }
+}
+
+/*
+ * "Continue with Google", as Google's sign-in branding guidelines draw it — the dark theme:
+ * #131314 fill, #8E918F outline, #E3E3E3 text in Roboto Medium, the four-colour G at 20px with
+ * 10px before the words. Kept to the letter, not to the Studio's glass, because the button is
+ * reviewed against the guidelines before Google sign-in is approved; the outline and type are
+ * what set it apart, and the pill shape is one the guidelines allow.
+ */
+.signin .btn[data-provider='google'] {
+  background: #131314;
+  border: 1px solid #8e918f;
+  box-shadow: none;
+  color: #e3e3e3;
+  font: 500 14px/20px 'Roboto', arial, sans-serif;
+  letter-spacing: 0.25px;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.signin .btn[data-provider='google']::before,
+.signin .btn[data-provider='google']::after {
+  display: none;
+}
+.signin .btn[data-provider='google'] .oauth-name,
+.signin .btn[data-provider='google'] {
+  gap: 10px;
+}
+.signin .btn[data-provider='google'] svg {
+  width: 20px;
+  height: 20px;
+}
+/* Its own hover, as the guidelines draw it: the text colour over the fill at 8%. */
+.signin .btn[data-provider='google']:not(:disabled):hover {
+  background: linear-gradient(rgba(227, 227, 227, 0.08), rgba(227, 227, 227, 0.08)), #131314;
+  border-color: #8e918f;
+  transform: none;
+}
+.signin .btn[data-provider='google']:disabled {
+  opacity: 1;
+  background: rgba(19, 19, 20, 0.38);
+  border-color: rgba(142, 145, 143, 0.12);
+  color: rgba(227, 227, 227, 0.38);
+}
+/* Signing up, the providers stack and say it in full, as when signing in: Google's own
+   rules want its words in full, and one button among half-width ones read as a misprint. */
+.signin[data-mode='up'] .signin-oauth {
+  grid-auto-flow: row;
+  grid-template-columns: 1fr;
+}
+.signin[data-mode='up'] .signin-long {
+  display: inline;
+}
+/* Google's size, over the sign-in screen's own larger type for its buttons. */
+.signin[data-mode] .signin-oauth .btn[data-provider='google'] {
+  font-size: 14px;
+}

@@ -34,6 +34,12 @@ export type Scene = {
   sourceStartMs: number | null
   /** Which upload `sourceStartMs` is in. Null: the project's own. */
   sourceAssetId: string | null
+  /**
+   * The words as they were said, each `[text, startMs, endMs]` on the upload's clock — what
+   * the editor cuts the video by. Empty when the line was not heard word by word (read from a
+   * file, written, or made before words were kept); the editor then estimates them.
+   */
+  words: readonly (readonly [string, number, number])[]
   /** The same line in the other burnt-in languages, keyed by BCP-47 tag. */
   translations: Record<string, string>
   /**
@@ -286,6 +292,7 @@ export type Screen =
   | 'identity'
   | 'credits'
   | 'voice'
+  | 'voices'
   | 'auth'
   | 'profile'
 

@@ -190,7 +190,7 @@ def can_speak(language: str) -> bool:
     return engine_for(language) is not None
 
 
-def is_voice(language: str, voice: str) -> bool:
+def is_voice(language: str, voice: str, own: str | None = None) -> bool:
     """Whether `voice` names a voice of any engine this language lists.
 
     Wider than `voices_for` on purpose: a project saved with a Gemini voice before its
@@ -200,6 +200,9 @@ def is_voice(language: str, voice: str) -> bool:
     tts = get_pack(language).tts
     if not tts.speakable:
         return False
+    #: The creator's own voice, made in Lumina — any language the engine speaks.
+    if own is not None and voice == own:
+        return True
     if quality_of(voice) is not Quality.BASIC:
         return voice.partition(":")[2] in {v.id for v in tts.eleven_voices}
     named = {v.id for v in tts.voices} | {v.id for v in tts.openai_voices}

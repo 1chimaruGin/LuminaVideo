@@ -148,7 +148,7 @@ function opening(): Screen {
  */
 const SCREENS = new Set<Screen>([
   'home', 'preview', 'profile', 'script', 'scene', 'clips', 'captions', 'start', 'recipe',
-  'board', 'deliver', 'projects', 'identity', 'credits', 'voice',
+  'board', 'deliver', 'projects', 'identity', 'credits', 'voice', 'voices',
 ])
 
 export function routeFor(screen: Screen, projectId: string | null): string {
@@ -157,7 +157,9 @@ export function routeFor(screen: Screen, projectId: string | null): string {
 }
 
 export function parseRoute(hash: string): { screen: Screen; projectId: string | null } | null {
-  const m = /^#\/(?:p\/([0-9a-f-]{36})\/)?([a-z]+)$/.exec(hash)
+  //: A query after the screen is the screen's own business (`#/profile?linked=github`, where
+  //: joining a provider comes back to); the route is read without it.
+  const m = /^#\/(?:p\/([0-9a-f-]{36})\/)?([a-z]+)(?:\?[^#]*)?$/.exec(hash)
   if (!m) return null
   const screen = m[2] as Screen
   if (!SCREENS.has(screen) || screen === 'auth') return null
@@ -200,6 +202,7 @@ function toScene(row: SceneOut, selected: boolean): Scene {
     sourceStartMs: row.source_start_ms ?? null,
     //: Which upload the line was said in — a project can join several. Null: its own.
     sourceAssetId: row.source_asset_id ?? null,
+    words: row.words ?? [],
     media: asset ? `url("${assetUrl(asset)}")` : PENDING,
     //: What this beat's picture actually is. A still is drawn, a clip is played — and the
     //: asset URL says nothing either way, so the server tells us.
@@ -583,6 +586,10 @@ export function useLiveStudio() {
   )
 
   const captionBottom = Number(channel.data?.identity?.caption_bottom ?? 0.16)
+  //: The caption box: how wide it runs before it wraps, and where its middle sits — shares of
+  //: the frame's width. 0.84 centred is the margin captions always had.
+  const captionWidth = Number(channel.data?.identity?.caption_width ?? 0.84)
+  const captionX = Number(channel.data?.identity?.caption_x ?? 0.5)
   //: Caption size as a multiplier on the default (5% of the frame's short edge).
   const captionScale = Number(channel.data?.identity?.caption_scale ?? 1)
   /*
@@ -709,6 +716,22 @@ export function useLiveStudio() {
     (v: number) =>
       editChannel.mutate({
         identity: { caption_scale: clampSize(v) },
+      }),
+    [editChannel],
+  )
+  /*
+   * Resizing and moving the box sideways, saved together: a handle dragged on the left edge
+   * changes both the width and the middle, and two saves would draw a half-step between them.
+   */
+  const setCaptionBox = useCallback(
+    (box: { width?: number; x?: number }) =>
+      editChannel.mutate({
+        identity: {
+          ...(box.width != null
+            ? { caption_width: Math.min(0.96, Math.max(0.3, Number(box.width.toFixed(3)))) }
+            : {}),
+          ...(box.x != null ? { caption_x: Math.min(1, Math.max(0, Number(box.x.toFixed(3)))) } : {}),
+        },
       }),
     [editChannel],
   )
@@ -1085,6 +1108,8 @@ export function useLiveStudio() {
         caption_style: captionStyle,
         caption_bottom: captionBottom,
         caption_scale: captionScale,
+        caption_width: captionWidth,
+        caption_x: captionX,
         caption_karaoke: captionKaraoke,
         caption_typeface: captionTypeface,
         caption_color: captionColor,
@@ -1109,6 +1134,8 @@ export function useLiveStudio() {
       captionStyle,
       captionBottom,
       captionScale,
+      captionWidth,
+      captionX,
       captionKaraoke,
       captionTypeface,
       captionColor,
@@ -1665,6 +1692,9 @@ export function useLiveStudio() {
     setCaptionFormat,
     captionBottom,
     setCaptionBottom,
+    captionWidth,
+    captionX,
+    setCaptionBox,
     captionScale,
     setCaptionScale,
     framing,

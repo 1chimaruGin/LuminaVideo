@@ -1,0 +1,2298 @@
+/*
+ * The editor, laid out as the design board draws it.
+ *
+ *   ┌ what was said ┬────────── the picture ──────────┬ inspector ┐
+ *   │ lines + words │ shape · safe area               │ the line  │
+ *   │ (cut by them) │ frame · transport               │ on screen │
+ *   ├───────────────┴─ toolbar · captions · voice · video · music ┤
+ *
+ * The transcript is where the work is — fixing words and cutting by them — so it is a column
+ * of its own. The inspector is about the line on screen; every other setting opens from it,
+ * from the timeline's toolbar or from ⌘K, and goes back to it. The timeline runs the full
+ * width, one lane per track on one clock.
+ */
+
+.ed2 {
+  --ed2-words: clamp(330px, 26.4vw, 400px);
+  --ed2-inspect: clamp(300px, 22.2vw, 340px);
+  --ed2-time: 236px;
+  --ed2-gold: #f2b65a;
+  --ed2-surface: #1e2230;
+  --ed2-panel: rgba(11, 12, 20, 0.86);
+  position: relative;
+}
+
+.ed2-grid {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: var(--ed2-words) minmax(0, 1fr) var(--ed2-inspect);
+  grid-template-rows: minmax(0, 1fr) var(--ed2-time);
+  grid-template-areas:
+    'words center inspect'
+    'time time time';
+}
+
+.ed2 kbd,
+.ed2-top kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  box-sizing: border-box;
+  border-radius: 5px;
+  font: 500 10.5px/1 var(--mono);
+  color: var(--ink-2);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.05));
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 1px 0 rgba(0, 0, 0, 0.5);
+  vertical-align: 1px;
+}
+.ed2-num {
+  font-family: var(--mono);
+  font-feature-settings: 'tnum', 'zero';
+}
+.ed2-eyebrow {
+  font: 560 11.5px/1 var(--ui);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.ed2-link {
+  justify-self: start;
+  padding: 0;
+  font: 500 12.5px/1.4 var(--ui);
+  color: var(--ed2-gold);
+  text-align: start;
+}
+.ed2-link:hover {
+  color: #ffd08a;
+}
+.ed2-link[aria-pressed='true'] {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* A quiet square button: undo, redo, the transport's skips. */
+.ed2-icon {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  color: var(--ink-2);
+  transition: background 0.12s var(--ease), color 0.12s var(--ease);
+}
+.ed2-icon.sm {
+  width: 28px;
+  height: 28px;
+}
+.ed2-icon:hover:not(:disabled) {
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.07);
+}
+.ed2-icon:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.ed2-icon[aria-pressed='true'] {
+  color: var(--ed2-gold);
+  background: rgba(242, 182, 90, 0.1);
+}
+.ed2-ring {
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.02));
+}
+
+/* ------------------------------------------------------------------ the header's middle */
+.ed2-top {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.ed2-saved {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  margin-inline-end: 8px;
+  font: 500 12.5px/1 var(--ui);
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+.ed2-saved i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--good);
+}
+.ed2-saved[data-busy] i {
+  background: var(--ed2-gold);
+  animation: ed2-pulse 1s ease-in-out infinite;
+}
+@keyframes ed2-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+.ed2-top-mid {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  justify-content: center;
+}
+/* "Do anything" wears the aurora: it is where the AI-ish shortcuts live. */
+.ed2-cmd {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: min(360px, 100%);
+  height: 34px;
+  padding: 0 8px 0 14px;
+  border-radius: 999px;
+  font: 420 13px/1 var(--ui);
+  color: var(--ink-3);
+  border: 1px solid transparent;
+  background: linear-gradient(180deg, rgba(30, 28, 48, 0.94), rgba(16, 16, 28, 0.94)) padding-box,
+    var(--aurora) border-box;
+  background-size: 100% 100%, 300% 100%;
+  animation: lu-aurora 9s linear infinite;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 0 22px -10px rgba(139, 123, 255, 0.6);
+  cursor: pointer;
+}
+.ed2-cmd:hover {
+  color: var(--ink-2);
+}
+.ed2-cmd > span {
+  flex: 1;
+  min-width: 0;
+  text-align: start;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ed2-cmd kbd {
+  min-width: 26px;
+  height: 20px;
+}
+.ed2-redo {
+  margin-inline-end: 6px;
+}
+.ed2-export {
+  white-space: nowrap;
+}
+
+/* ------------------------------------------------------------------ what was said */
+.ed2-words {
+  grid-area: words;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-inline-end: 1px solid var(--line);
+  background: var(--ed2-panel);
+  backdrop-filter: blur(20px) saturate(150%);
+  -webkit-backdrop-filter: blur(20px) saturate(150%);
+}
+.ed2-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 18px 10px;
+}
+.ed2-head > b {
+  font: 560 11.5px/1 var(--ui);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.ed2-head-end {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.ed2-head-end small {
+  font: 500 12.5px/1 var(--mono);
+  color: var(--ink-3);
+}
+.ed2-head-big {
+  display: grid;
+  gap: 8px;
+}
+.ed2-head-big h2 {
+  margin: 0;
+  font: 580 26px/1.15 var(--display);
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+.ed2-head-big p {
+  margin: 0;
+  font: 420 13px/1.5 var(--ui);
+  color: var(--ink-3);
+}
+
+.ed2-clean {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 18px 10px;
+  padding: 10px 10px 10px 14px;
+  border-radius: 12px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.02));
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+.ed2-clean > svg {
+  color: var(--ed2-gold);
+  flex: none;
+}
+.ed2-clean > span {
+  flex: 1;
+  font: 420 13px/1.35 var(--ui);
+  color: var(--ink);
+}
+.ed2-clean .btn.sm {
+  height: 32px;
+  padding: 0 14px;
+  font-size: 13px;
+}
+.ed2-find {
+  padding: 0 4px 6px;
+}
+
+.ed2-words .ed-rows {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 6px 12px;
+}
+/* A line: when it is said, then the words, then what burns in under them. */
+.ed2-words .ed-cue {
+  grid-template-columns: 44px minmax(0, 1fr);
+  gap: 10px;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 12px;
+  transition: background 0.15s var(--ease);
+}
+.ed2-words .ed-cue:hover {
+  background: rgba(255, 255, 255, 0.02);
+}
+.ed2-words .ed-cue[data-live='true'] {
+  border: 0;
+  background: rgba(255, 255, 255, 0.035);
+}
+.ed2-words .ed-n {
+  padding-top: 4px;
+  font: 500 11.5px/1 var(--mono);
+  color: var(--ink-3);
+}
+.ed2-words .ed-cue[data-live='true'] .ed-n {
+  color: var(--ed2-gold);
+}
+.ed2-words .ed-cue-time {
+  grid-column: 2;
+  padding-top: 2px;
+}
+/* Timing is set in the inspector, for the line on screen; the list is for reading. */
+.ed2-words .ed-cue .ed-cue-time {
+  display: none;
+}
+.ed2-words .ed-insert {
+  height: 8px;
+}
+.ed2-words .ed-drop {
+  top: 8px;
+}
+.ed2-said-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+.ed2-said-row .ed2-said {
+  flex: 1;
+  min-width: 0;
+}
+.ed2-edit {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  margin: 0 18px 0 0;
+  border-radius: 8px;
+  color: var(--ink-4);
+  opacity: 0;
+  transition: opacity 0.12s var(--ease), color 0.12s var(--ease), background 0.12s var(--ease);
+}
+.ed-cue:hover .ed2-edit,
+.ed-cue:focus-within .ed2-edit {
+  opacity: 1;
+}
+.ed2-edit:hover {
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.07);
+}
+
+/* The words as they were said: each one a target. */
+.ed2-said {
+  margin: 0;
+  font: 420 15px/1.65 var(--ui);
+  color: var(--ink);
+  text-wrap: pretty;
+  user-select: none;
+}
+.ed2-said[data-guessed] {
+  color: var(--ink-2);
+}
+.ed2-w {
+  padding: 2px 1px;
+  margin: 0 -1px;
+  border-radius: 4px;
+  cursor: text;
+  transition: background 0.12s var(--ease), color 0.12s var(--ease);
+}
+.ed2-w:hover {
+  background: rgba(255, 255, 255, 0.07);
+}
+.ed2-w[data-filler] {
+  color: #868ca1;
+  text-decoration: underline dotted rgba(242, 182, 90, 0.6);
+  text-underline-offset: 4px;
+}
+.ed2-w[data-picked] {
+  background: rgba(242, 182, 90, 0.28);
+  color: #fff;
+  text-decoration: none;
+}
+.ed2-w[data-cut] {
+  cursor: default;
+  color: #4d5266;
+  text-decoration: line-through;
+  text-decoration-color: rgba(242, 139, 139, 0.7);
+}
+.ed2-w[data-cut]:hover {
+  background: none;
+}
+.ed2-cutline {
+  opacity: 0.8;
+}
+.ed2-cutline small {
+  font: 500 11.5px/1 var(--ui);
+  color: #f28b8b;
+}
+/* What burns in, under what was said: read here, edited in the inspector. */
+.ed2-tr {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font: 420 13px/1.7 var(--ui);
+  color: var(--ink-3);
+  cursor: text;
+}
+
+.ed2-hint {
+  flex: none;
+  margin: 0;
+  padding: 10px 18px;
+  border-top: 1px solid var(--line);
+  font: 420 12.5px/1.6 var(--ui);
+  color: var(--ink-3);
+}
+
+/* ------------------------------------------------------------------ the picture */
+.ed2-center {
+  grid-area: center;
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-bottom: 14px;
+}
+.ed2-tools {
+  position: relative;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 14px 16px 0;
+}
+.ed2-tools-end {
+  margin-inline-start: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.ed2-tool {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 0 9px;
+  border-radius: 8px;
+  font: 520 12.5px/1 var(--ui);
+  color: #aab0c2;
+  transition: background 0.12s var(--ease), color 0.12s var(--ease);
+}
+.ed2-tool:hover {
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.06);
+}
+.ed2-tool[aria-pressed='true'] {
+  color: var(--ed2-gold);
+  background: rgba(242, 182, 90, 0.1);
+}
+
+/* A segmented control, as the design system draws one. */
+.ed2-seg {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+.ed2-seg button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 14px;
+  border-radius: 999px;
+  font: 520 13px/1 var(--ui);
+  color: var(--ink-3);
+  white-space: nowrap;
+  transition: background 0.2s var(--ease), color 0.12s var(--ease);
+}
+.ed2-seg button:hover {
+  color: var(--ink);
+}
+.ed2-seg button[aria-checked='true'],
+.ed2-seg button[data-on] {
+  color: var(--ink);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.07));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 3px 10px rgba(0, 0, 0, 0.45);
+}
+.ed2-shape {
+  position: relative;
+}
+.ed2-shape-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  z-index: 30;
+  width: 300px;
+  padding: 8px;
+  display: grid;
+  gap: 2px;
+  border-radius: 16px;
+  background: linear-gradient(180deg, rgba(40, 42, 60, 0.92), rgba(18, 20, 30, 0.96));
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(28px) saturate(180%);
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 30px 80px -20px rgba(0, 0, 0, 0.8);
+}
+.ed2-shape-menu[data-side='left'] {
+  left: 0;
+}
+.ed2-shape-menu[data-side='right'] {
+  right: 0;
+}
+.ed2-shape-menu > button {
+  display: grid;
+  grid-template-columns: 22px auto 1fr;
+  align-items: center;
+  gap: 10px;
+  height: 38px;
+  padding: 0 10px;
+  border-radius: 10px;
+  text-align: start;
+  font: 500 13px/1 var(--ui);
+  color: var(--ink);
+}
+.ed2-shape-menu > button:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+.ed2-shape-menu > button[aria-checked='true'] {
+  color: var(--ed2-gold);
+  background: rgba(242, 182, 90, 0.1);
+}
+.ed2-shape-menu > button .ratio-icon {
+  justify-self: center;
+}
+.ed2-shape-menu > button small {
+  justify-self: end;
+  font: 450 12px/1 var(--ui);
+  color: var(--ink-3);
+}
+.ed2-shape-fit {
+  display: grid;
+  gap: 10px;
+  margin-top: 6px;
+  padding: 10px 4px 2px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+.ed2-shape-fit .ed2-seg {
+  display: flex;
+}
+.ed2-shape-fit .ed2-seg button {
+  flex: 1;
+  justify-content: center;
+  padding: 0 8px;
+}
+.ed2-shape-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.ed2-shape-row small,
+.ed2-shape-note {
+  font: 450 12px/1.4 var(--ui);
+  color: var(--ink-3);
+}
+.ed2-shape-row input[type='range'] {
+  flex: 1;
+  accent-color: var(--ed2-gold);
+}
+
+.ed2-view {
+  flex: 1;
+  min-height: 0;
+  grid-template-rows: minmax(0, 1fr);
+  row-gap: 0;
+  padding-top: 0;
+  padding-bottom: 0;
+  background: none;
+}
+.ed2-view .ed-video {
+  border-radius: 18px;
+  border-color: rgba(255, 255, 255, 0.06);
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55);
+}
+/* The preview's magnifier: there when the picture is hovered or magnified, out of sight otherwise. */
+.ed2-view .ed-viewzoom {
+  top: auto;
+  bottom: 6px;
+  opacity: 0;
+  transition: opacity 0.15s var(--ease);
+}
+.ed2-view:hover .ed-viewzoom,
+.ed2-view .ed-viewzoom:focus-within,
+.ed2-view:has(.ed-fit[style*='--view: 1.']) .ed-viewzoom,
+.ed2-view:has(.ed-fit[style*='--view: 2']) .ed-viewzoom,
+.ed2-view:has(.ed-fit[style*='--view: 3']) .ed-viewzoom,
+.ed2-view:has(.ed-fit[style*='--view: 4']) .ed-viewzoom {
+  opacity: 1;
+}
+
+.ed2-transport {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+.ed2-play.btn {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.ed2-clock {
+  margin-inline-start: 6px;
+  font: 500 13px/1 var(--mono);
+  font-feature-settings: 'tnum', 'zero';
+  color: var(--ink-2);
+}
+.ed2-clock b {
+  font-weight: 500;
+  color: var(--ink);
+}
+
+/* TikTok covers the right edge with its buttons and the foot with the name and caption. */
+.ed2-safe {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+}
+.ed2-safe > span {
+  position: absolute;
+  background: repeating-linear-gradient(135deg, rgba(242, 139, 139, 0.22) 0 6px, transparent 6px 12px);
+}
+.ed2-safe-side {
+  right: 0;
+  top: 34%;
+  bottom: 20%;
+  width: 20%;
+  border-inline-start: 1px dashed rgba(242, 139, 139, 0.6);
+}
+.ed2-safe-foot {
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 17%;
+  border-top: 1px dashed rgba(242, 139, 139, 0.6);
+}
+.ed2-safe i {
+  position: absolute;
+  top: -16px;
+  right: 6px;
+  font: 500 10px/1 var(--ui);
+  font-style: normal;
+  color: #f28b8b;
+  white-space: nowrap;
+}
+.ed2-safe-foot i {
+  top: -15px;
+  right: auto;
+  left: 8px;
+}
+
+/* ------------------------------------------------------------------ inspector */
+.ed2-inspect {
+  grid-area: inspect;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-inline-start: 1px solid var(--line);
+  background: var(--ed2-panel);
+  backdrop-filter: blur(20px) saturate(150%);
+  -webkit-backdrop-filter: blur(20px) saturate(150%);
+}
+.ed2-line {
+  display: grid;
+  gap: 18px;
+  align-content: start;
+  padding: 18px;
+}
+.ed2-line-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+.ed2-line-head .ed2-num {
+  font-size: 12.5px;
+  color: var(--ink-3);
+}
+.ed2-field {
+  display: grid;
+  gap: 8px;
+}
+.ed2-field > span,
+.ed2-lab {
+  font: 500 12.5px/1.4 var(--ui);
+  color: var(--ink-3);
+}
+.ed2-field textarea {
+  width: 100%;
+  min-height: 90px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.035);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.4), inset 0 -1px 0 rgba(255, 255, 255, 0.04);
+  color: var(--ink);
+  font: 420 14px/1.6 var(--ui);
+  resize: vertical;
+  field-sizing: content;
+}
+.ed2-field textarea:hover {
+  border-color: rgba(255, 255, 255, 0.2);
+}
+.ed2-field textarea:focus {
+  outline: none;
+  border-color: var(--accent-line);
+  box-shadow: var(--ring);
+}
+.ed2-also-line {
+  margin: -8px 0 0;
+  font: 420 13px/1.6 var(--ui);
+  color: var(--ink-3);
+}
+.ed2-voice,
+.ed2-group {
+  display: grid;
+  gap: 10px;
+}
+.ed2-group {
+  gap: 8px;
+}
+.ed2-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font: 420 13px/1.5 var(--ui);
+  color: var(--ink);
+}
+.ed2-voice small,
+.ed2-note {
+  margin: 0;
+  font: 420 12.5px/1.5 var(--ui);
+  color: var(--ink-3);
+}
+.ed2-note {
+  padding: 4px 18px 18px;
+}
+.ed2-rule {
+  height: 1px;
+  margin: 0;
+  border: 0;
+  background: var(--line);
+}
+.ed2-inout {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.ed2-tc {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.02));
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+.ed2-tc > span {
+  font: 500 12.5px/1 var(--ui);
+  color: var(--ink-3);
+}
+.ed2-tc .ed-clockfield {
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  font: 500 13px/1 var(--mono);
+  color: var(--ink);
+}
+.ed2-tc .ed-clockfield:focus-within {
+  box-shadow: none;
+}
+.ed2-tc .ed-clockfield .ed-seg {
+  padding: 3px 1px;
+  border: 0;
+  overflow: visible;
+}
+.ed2-read {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font: 500 12.5px/1.4 var(--ui);
+  color: var(--ink-3);
+}
+.ed2-read i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--good);
+}
+.ed2-read[data-warn] {
+  color: #ffb4a8;
+}
+.ed2-read[data-warn] i {
+  background: #f28b8b;
+}
+.ed2-looks {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+.ed2-looks button {
+  display: grid;
+  place-items: center;
+  height: 44px;
+  overflow: hidden;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.02));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  transition: border-color 0.12s var(--ease);
+}
+.ed2-looks button:hover {
+  border-color: rgba(255, 255, 255, 0.22);
+}
+.ed2-looks button[aria-checked='true'] {
+  border-color: var(--accent-line);
+}
+.ed2-looks em {
+  font-style: normal;
+  white-space: nowrap;
+}
+
+/* What is selected in the transcript, and what can be done with it. */
+.ed2-sel {
+  display: grid;
+  gap: 12px;
+  padding: 18px;
+  animation: ed2-in 0.24s var(--ease) both;
+}
+.ed2-sel p {
+  margin: 0;
+  font: 420 16px/1.5 var(--ui);
+  color: var(--ink);
+}
+.ed2-sel .btn {
+  width: 100%;
+  justify-content: center;
+}
+.ed2-sel small {
+  font: 450 12.5px/1.5 var(--ui);
+  color: var(--ink-3);
+}
+.ed2-sel .btn.primary kbd {
+  background: rgba(0, 0, 0, 0.08);
+  color: #333;
+  border-color: rgba(0, 0, 0, 0.15);
+  box-shadow: none;
+}
+.ed2-name {
+  display: flex;
+  gap: 8px;
+}
+.ed2-name input {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.035);
+  color: var(--ink);
+  font: 420 13.5px/1 var(--ui);
+}
+.ed2-name input:focus {
+  outline: none;
+  border-color: var(--accent-line);
+}
+.ed2-name .btn {
+  width: auto;
+}
+@keyframes ed2-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+/* A panel opened from the line: its name, and the way back. */
+.ed2-pane {
+  padding-bottom: 16px;
+}
+.ed2-pane-head {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 14px 10px 10px;
+  background: linear-gradient(180deg, rgba(11, 12, 20, 0.98) 70%, rgba(11, 12, 20, 0));
+}
+.ed2-pane-head b {
+  font: 560 11.5px/1 var(--ui);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.ed2-shift {
+  padding: 10px 16px;
+}
+.ed2-shift .ed-shift {
+  flex-wrap: wrap;
+}
+
+/* The captions' settings, one card each, as the design's editor tools draw them. */
+.ed2-card {
+  display: grid;
+  gap: 12px;
+  margin: 0 12px 10px;
+  padding: 16px;
+  border-radius: 18px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.015));
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+.ed2-card > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.ed2-card > header b {
+  font: 590 14px/1.2 var(--ui);
+  color: var(--ink);
+}
+.ed2-card > header small {
+  font: 500 12px/1 var(--ui);
+  color: var(--ink-3);
+}
+.ed2-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(242, 139, 139, 0.35);
+  background: rgba(242, 139, 139, 0.1);
+  font: 520 11.5px/1 var(--ui);
+  color: #ffb4a8;
+}
+.ed2-badge::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #f28b8b;
+}
+.ed2-card-p,
+.ed2-card-note {
+  margin: 0;
+  font: 420 12.5px/1.5 var(--ui);
+  color: var(--ink-3);
+}
+.ed2-card-p {
+  color: var(--ink-2);
+}
+.ed2-card .btn.sm {
+  width: 100%;
+  justify-content: center;
+}
+.ed2-seg.ed2-wide {
+  display: flex;
+}
+.ed2-seg.ed2-wide button {
+  flex: 1;
+  justify-content: center;
+}
+.ed2-style-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.ed2-subs .subs-menu {
+  display: grid;
+  gap: 8px;
+}
+.ed2-gloss {
+  display: block;
+}
+.ed2-gloss > div {
+  display: grid;
+  gap: 10px;
+}
+.ed2-gloss p {
+  margin: 0;
+  font: 420 12.5px/1.5 var(--ui);
+  color: var(--ink-3);
+}
+/* Words, then the box to add one, then the names spelled the same way every episode. */
+.ed2-gloss .ed-gloss-add {
+  order: 2;
+}
+.ed2-gloss p:nth-of-type(2) {
+  order: 3;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.ed2-gloss .ed-gloss-names {
+  order: 4;
+}
+
+/* ------------------------------------------------------------------ timeline */
+.ed2-time {
+  grid-area: time;
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--line);
+  background: var(--ed2-panel);
+  backdrop-filter: blur(20px) saturate(150%);
+  -webkit-backdrop-filter: blur(20px) saturate(150%);
+}
+.ed2-time-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 42px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--line);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.ed2-tl {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex: none;
+  height: 30px;
+  padding: 0 9px;
+  border-radius: 8px;
+  font: 520 12.5px/1 var(--ui);
+  color: #aab0c2;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.12s var(--ease), color 0.12s var(--ease);
+}
+.ed2-tl:hover:not(:disabled) {
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.06);
+}
+.ed2-tl:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.ed2-tl[aria-pressed='true'] {
+  color: var(--ed2-gold);
+  background: rgba(242, 182, 90, 0.1);
+}
+.ed2-tl[data-busy] {
+  opacity: 0.6;
+  cursor: progress;
+}
+.ed2-sep {
+  flex: none;
+  width: 1px;
+  height: 18px;
+  margin: 0 6px;
+  background: var(--line-2);
+}
+.ed2-fill {
+  flex: 1;
+}
+.ed2-keys {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  margin-inline-end: 12px;
+  font: 500 12.5px/1 var(--ui);
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+.ed2-zoom {
+  flex: none;
+  width: 110px;
+  accent-color: var(--ed2-gold);
+}
+.ed2-problem {
+  margin: 4px 16px 0;
+  font: 450 12.5px/1.4 var(--ui);
+  color: #ffb4a8;
+}
+
+.ed2-lanes {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr);
+}
+.ed2-lane-names {
+  display: flex;
+  flex-direction: column;
+  padding-top: 6px;
+  border-inline-end: 1px solid var(--line);
+}
+.ed2-lane-names > * {
+  display: flex;
+  align-items: center;
+  padding-inline-start: 16px;
+  font: 500 12.5px/1 var(--ui);
+  color: var(--ink-3);
+  text-align: start;
+}
+.ed2-lane-names > :nth-child(1) {
+  height: 22px;
+}
+.ed2-lane-names > :nth-child(2) {
+  height: 34px;
+}
+.ed2-lane-names > [data-on] {
+  color: var(--ed2-gold);
+}
+.ed2-lane-names > [data-off] {
+  color: #4d5266;
+}
+.ed2-lane-names > button:hover {
+  color: var(--ink);
+}
+.ed2-scroll {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 0 16px;
+}
+.ed2-track {
+  position: relative;
+  min-width: 100%;
+  min-height: 100%;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  padding: 6px 0 0;
+  cursor: ew-resize;
+  touch-action: none;
+}
+/* The lane heights, shared with the names column beside them. */
+.ed2-lane,
+.ed2-lane-names > * {
+  flex: none;
+  height: 34px;
+}
+.ed2-lane-names > [data-lane='video'],
+.ed2-lane[data-lane='video'] {
+  height: 46px;
+}
+.ed2-lane-names > [data-lane='music'],
+.ed2-lane[data-lane='music'] {
+  height: 26px;
+}
+.ed2-lane {
+  position: relative;
+}
+.ed2-ruler {
+  position: relative;
+  flex: none;
+  height: 22px;
+  pointer-events: none;
+}
+.ed2-ruler i {
+  position: absolute;
+  bottom: 6px;
+  font: 500 10.5px/1 var(--mono);
+  font-style: normal;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+
+/* Captions: the words that burn in, one block a line. */
+.ed2-lane .ed-block {
+  top: 3px;
+  bottom: 3px;
+  padding: 0 8px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: var(--ed2-surface);
+  box-sizing: border-box;
+}
+.ed2-lane .ed-block em {
+  opacity: 1;
+  font: 500 11px/1 var(--ui);
+  color: var(--ink-2);
+}
+.ed2-lane .ed-block:hover {
+  background: #262a3a;
+}
+.ed2-lane .ed-block[data-live='true'] {
+  border-color: rgba(242, 182, 90, 0.6);
+  background: var(--ed2-surface);
+}
+.ed2-lane .ed-block[data-live='true'] em,
+.ed2-lane .ed-block[data-dragging='true'] em {
+  color: var(--ink);
+}
+.ed2-lane .ed-block[data-dragging='true'] {
+  border-color: var(--ed2-gold);
+  background: #2a2a34;
+}
+
+/* Voice: each spoken line as a ribbon of sound. */
+.ed2-voice-lane {
+  position: absolute;
+  inset: 0;
+}
+.ed2-voice-lane .ed-voice-line {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  cursor: inherit;
+}
+.ed2-voice-lane[data-off] .ed-voice-line {
+  opacity: 0.35;
+}
+.ed2-voice-lane[data-working] {
+  animation: ed2-pulse 1.2s ease-in-out infinite;
+}
+.ed2-lane-ask {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  transform: translateY(-50%);
+  padding: 4px 8px;
+  border-radius: 6px;
+  font: 500 11.5px/1 var(--ui);
+  color: var(--ink-3);
+  cursor: pointer;
+}
+.ed2-lane-ask:hover {
+  color: var(--ed2-gold);
+  background: rgba(242, 182, 90, 0.08);
+}
+
+/* Video: the clips, tinted by which upload each comes from. */
+.ed2-clips {
+  position: absolute;
+  inset: 3px 0;
+}
+.ed2-clip {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  min-width: 6px;
+  box-sizing: border-box;
+  border-radius: 7px;
+  overflow: hidden;
+  background: linear-gradient(170deg, #4a3326 0%, #2a1d1a 50%, #13151d 100%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  cursor: inherit;
+}
+.ed2-clip::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(90deg, transparent 0 46px, rgba(0, 0, 0, 0.35) 46px 47px);
+  pointer-events: none;
+}
+.ed2-clip[data-upload='1'] {
+  background: linear-gradient(170deg, #3b2742 0%, #24203a 50%, #11121b 100%);
+}
+.ed2-clip[data-upload='2'] {
+  background: linear-gradient(170deg, #1d2c3f 0%, #182133 50%, #0f1219 100%);
+}
+.ed2-clip[data-upload='3'] {
+  background: linear-gradient(170deg, #22392f 0%, #18261f 50%, #0f1412 100%);
+}
+.ed2-clip[data-chosen] {
+  box-shadow: inset 0 0 0 1.5px rgba(242, 182, 90, 0.7);
+}
+.ed2-clip .ed-clip-edge {
+  z-index: 1;
+  width: 7px;
+  background: transparent;
+}
+.ed2-clip:hover .ed-clip-edge,
+.ed2-clip[data-chosen] .ed-clip-edge {
+  background: rgba(255, 255, 255, 0.14);
+}
+.ed2-clip .ed-clip-edge:hover {
+  background: var(--ed2-gold);
+}
+
+/* Music: its coverage, lowered under the voice. */
+.ed2-music {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  box-sizing: border-box;
+  padding: 0 8px;
+  border-radius: 7px;
+  border: 1px solid rgba(95, 211, 160, 0.35);
+  background: rgba(95, 211, 160, 0.14);
+  font: 500 10.5px/18px var(--ui);
+  color: #5fd3a0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ed2-music + .ed2-music {
+  border-left-style: dashed;
+}
+
+.ed2-playhead {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 6;
+  width: 2px;
+  margin-inline-start: -1px;
+  background: var(--ink);
+  box-shadow: 0 0 10px rgba(255, 255, 255, 0.45);
+  pointer-events: none;
+}
+.ed2-playhead b {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 5px;
+  background: var(--ink);
+  color: #07080d;
+  font: 600 10.5px/18px var(--mono);
+  white-space: nowrap;
+}
+.ed2-mini-clock {
+  display: none;
+}
+
+/* On the phone only: the sheet's tabs, the floating Cut, and the quick looks. */
+.ed2-sheet-tabs,
+.ed2-selbar,
+.ed2-quick {
+  display: none;
+}
+.ed2-quick {
+  gap: 14px;
+  padding: 16px;
+}
+.ed2-switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font: 420 13px/1.5 var(--ui);
+  color: var(--ink);
+}
+.ed2-switch input {
+  appearance: none;
+  position: relative;
+  flex: none;
+  width: 36px;
+  height: 22px;
+  margin: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  cursor: pointer;
+  transition: background 0.2s var(--ease);
+}
+.ed2-switch input::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: linear-gradient(180deg, #fff, #dcdfe8);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+  transition: transform 0.3s var(--spring);
+}
+.ed2-switch input:checked {
+  background: var(--ed2-gold);
+  border-color: transparent;
+}
+.ed2-switch input:checked::after {
+  transform: translateX(14px);
+}
+
+/* ------------------------------------------------------------------ the cut toast */
+.ed2-toast {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--ed2-time) + 16px);
+  z-index: 40;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  height: 44px;
+  padding: 0 8px 0 16px;
+  border-radius: 999px;
+  font: 500 13.5px/1 var(--ui);
+  color: var(--ink);
+  background: linear-gradient(180deg, rgba(40, 42, 60, 0.85), rgba(22, 24, 36, 0.85));
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 24px 60px -16px rgba(0, 0, 0, 0.8);
+  animation: ed2-up 0.32s var(--ease) both;
+}
+.ed2-toast .btn {
+  height: 32px;
+}
+@keyframes ed2-up {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 10px);
+  }
+}
+
+/* ------------------------------------------------------------------ recap and narration
+   The board puts the picture first, the lines in the middle and the voice on the right, with
+   no full-width timeline: the lines are the work, and the lanes sit under the picture. */
+.ed2[data-lane='recap'] .ed2-grid,
+.ed2[data-lane='narrate'] .ed2-grid {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 500px) var(--ed2-inspect);
+  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-areas:
+    'center words inspect'
+    'time words inspect';
+}
+.ed2[data-lane='narrate'] .ed2-grid {
+  grid-template-columns: minmax(0, 420px) minmax(0, 1fr) var(--ed2-inspect);
+}
+.ed2[data-lane='recap'] .ed2-words,
+.ed2[data-lane='narrate'] .ed2-words {
+  border-inline-start: 1px solid var(--line);
+}
+.ed2[data-lane='recap'] .ed2-head,
+.ed2[data-lane='narrate'] .ed2-head {
+  align-items: flex-end;
+  padding: 24px 24px 12px;
+}
+.ed2[data-lane='recap'] .ed2-keys,
+.ed2[data-lane='narrate'] .ed2-keys {
+  display: none;
+}
+.ed2[data-lane='recap'] .ed2-head .ed2-link,
+.ed2[data-lane='narrate'] .ed2-head .ed2-link {
+  white-space: nowrap;
+}
+@media (min-width: 761px) {
+  .ed2[data-lane='recap'] .ed2-time,
+  .ed2[data-lane='narrate'] .ed2-time {
+    border-top: 0;
+    background: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    height: 200px;
+  }
+  /* A narration's line: its number, its picture, then its words — as the board lists them. */
+  .ed2[data-lane='narrate'] .ed2-words .ed-cue {
+    grid-template-columns: 112px minmax(0, 1fr);
+    align-items: center;
+  }
+  .ed2[data-lane='narrate'] .ed-n-col {
+    grid-auto-flow: column;
+    justify-content: start;
+    align-items: center;
+    gap: 14px;
+  }
+  .ed2[data-lane='narrate'] .ed-pic {
+    width: 64px;
+    height: 64px;
+    border-radius: 12px;
+  }
+}
+
+/* ------------------------------------------------------------------ smaller windows
+   Below a laptop's width the inspector goes under the picture; on a phone everything stacks
+   into the board's phone editor: the picture, a strip of clips, and a sheet with tabs. */
+@media (max-width: 1180px) {
+  .ed2 {
+    --ed2-words: 300px;
+    --ed2-inspect: 280px;
+  }
+  .ed2-tc kbd {
+    display: none;
+  }
+  .ed2-keys {
+    display: none;
+  }
+  .ed2-top .ed2-saved {
+    display: none;
+  }
+}
+
+@media (max-width: 960px) {
+  .ed2 {
+    --ed2-words: clamp(280px, 36vw, 340px);
+  }
+  .ed2-grid,
+  .ed2[data-lane='recap'] .ed2-grid,
+  .ed2[data-lane='narrate'] .ed2-grid {
+    grid-template-columns: var(--ed2-words) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) minmax(0, 0.8fr) var(--ed2-time);
+    grid-template-areas:
+      'words center'
+      'words inspect'
+      'time time';
+  }
+  .ed2-inspect {
+    border-inline-start: 0;
+    border-top: 1px solid var(--line);
+  }
+}
+
+@media (max-width: 760px) {
+  .ed2 {
+    --ed2-time: auto;
+  }
+  .ed2-grid,
+  .ed2[data-lane='recap'] .ed2-grid,
+  .ed2[data-lane='narrate'] .ed2-grid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto auto minmax(0, 1fr);
+    grid-template-areas:
+      'center'
+      'time'
+      'tabs'
+      'sheet';
+  }
+  /* The header keeps undo and Export; ⌘K and redo are for a keyboard. */
+  .ed2-top-mid,
+  .ed2-redo {
+    display: none;
+  }
+  .ed2-top {
+    justify-content: flex-end;
+  }
+
+  .ed2-center {
+    height: 300px;
+    padding: 0;
+    gap: 0;
+  }
+  .ed2-tools {
+    display: none;
+  }
+  .ed2-view .ed-viewzoom {
+    display: none;
+  }
+  .ed2-view {
+    display: block;
+    height: 100%;
+    padding: 0;
+  }
+  .ed2-view .ed-fit {
+    --out-h: 100000px;
+    height: 100%;
+    box-sizing: border-box;
+    padding: 14px 0;
+  }
+  .ed2-view .ed-video {
+    border-radius: 14px;
+  }
+  /* The play button sits on the picture; the skips and the clock give way to the strip below. */
+  .ed2-transport {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+  .ed2-transport > :not(.ed2-play) {
+    display: none;
+  }
+  .ed2-play.btn {
+    pointer-events: auto;
+    width: 32px;
+    height: 32px;
+  }
+  .ed2[data-playing] .ed2-play {
+    opacity: 0;
+  }
+
+  /* The timeline is one strip: the clips, or the captions when there are none, and the clock. */
+  .ed2-time {
+    flex-direction: row;
+    align-items: center;
+    gap: 10px;
+    height: 48px;
+    padding: 0 16px;
+    background: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  .ed2-time-bar,
+  .ed2-lane-names,
+  .ed2-ruler,
+  .ed2-problem,
+  .ed2-playhead b {
+    display: none;
+  }
+  .ed2-lanes {
+    display: block;
+    flex: 1;
+    height: 26px;
+  }
+  .ed2-scroll {
+    height: 100%;
+  }
+  .ed2-track {
+    padding: 0;
+    height: 100%;
+    width: 100% !important;
+  }
+  .ed2-lane {
+    display: none;
+  }
+  .ed2-track:has(.ed2-lane[data-lane='video']) .ed2-lane[data-lane='video'],
+  .ed2-track:not(:has(.ed2-lane[data-lane='video'])) .ed2-lane[data-lane='captions'] {
+    display: block;
+    height: 100%;
+  }
+  .ed2-lane .ed-block em {
+    display: none;
+  }
+  .ed2-clips {
+    inset: 0;
+  }
+  .ed2-clip {
+    border-radius: 5px;
+  }
+  .ed2-playhead {
+    margin-inline-start: -1px;
+    top: -2px;
+    bottom: -2px;
+    border-radius: 2px;
+  }
+  .ed2-mini-clock {
+    display: block;
+    flex: none;
+    font: 500 12px/1 var(--mono);
+    color: var(--ink-2);
+  }
+
+  /* The sheet: its tabs, then the words or a panel. */
+  .ed2-sheet-tabs {
+    grid-area: tabs;
+    display: flex;
+    gap: 2px;
+    margin: 0;
+    padding: 18px 16px 0;
+    border-radius: 20px 20px 0 0;
+    border-top: 1px solid var(--line);
+    background: var(--bg-2);
+    position: relative;
+  }
+  .ed2-sheet-tabs::before {
+    content: '';
+    position: absolute;
+    top: 7px;
+    left: 50%;
+    width: 36px;
+    height: 4px;
+    margin-left: -18px;
+    border-radius: 4px;
+    background: var(--line-2);
+  }
+  .ed2-sheet-tabs button {
+    flex: 1;
+    height: 32px;
+    border-radius: 999px;
+    font: 520 13px/1 var(--ui);
+    color: var(--ink-3);
+    background: rgba(255, 255, 255, 0.04);
+  }
+  .ed2-sheet-tabs button:first-child {
+    border-radius: 999px 0 0 999px;
+  }
+  .ed2-sheet-tabs button:last-child {
+    border-radius: 0 999px 999px 0;
+  }
+  .ed2-sheet-tabs button[aria-selected='true'] {
+    color: var(--ink);
+    border-radius: 999px;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.07));
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 3px 10px rgba(0, 0, 0, 0.45);
+  }
+  .ed2-words,
+  .ed2-inspect {
+    grid-area: sheet;
+    border: 0;
+    background: var(--bg-2);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  .ed2[data-sheet='words'] .ed2-inspect,
+  .ed2:not([data-sheet='words']) .ed2-words {
+    display: none;
+  }
+  .ed2-head {
+    display: none;
+  }
+  .ed2-clean {
+    margin: 14px 16px 4px;
+  }
+  .ed2-words .ed-rows {
+    padding: 4px 4px 90px;
+  }
+  .ed2-words .ed-cue {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 3px;
+    padding: 8px 12px;
+  }
+  .ed2-words .ed-cue[data-live='true'] {
+    background: none;
+  }
+  .ed2-words .ed-n-col {
+    justify-items: start;
+  }
+  .ed2-said {
+    font-size: 15.5px;
+    line-height: 1.75;
+  }
+  .ed2-hint {
+    display: none;
+  }
+  .ed2-pane-head {
+    background: var(--bg-2);
+  }
+  /* The tabs name the panel; the way back is the Words tab. */
+  .ed2-pane-head,
+  .ed2-also {
+    display: none;
+  }
+  .ed2-quick {
+    display: grid;
+  }
+
+  .ed2-selbar {
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    bottom: 16px;
+    z-index: 45;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 8px 8px 16px;
+    border-radius: 999px;
+    font: 420 13px/1.4 var(--ui);
+    color: var(--ink);
+    background: linear-gradient(180deg, rgba(40, 42, 60, 0.85), rgba(22, 24, 36, 0.9));
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    backdrop-filter: blur(28px) saturate(180%);
+    -webkit-backdrop-filter: blur(28px) saturate(180%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 30px 80px -20px rgba(0, 0, 0, 0.8);
+  }
+  .ed2-selbar > span {
+    flex: 1;
+  }
+  .ed2-toast {
+    position: fixed;
+    bottom: 18px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ed2-cmd,
+  .ed2-saved[data-busy] i,
+  .ed2-voice-lane[data-working] {
+    animation: none;
+  }
+}
+
+/* ------------------------------------------------------------------ ⌘K */
+.cmdk-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgba(4, 5, 9, 0.45);
+}
+.cmdk {
+  position: absolute;
+  left: 50%;
+  top: 12vh;
+  width: min(620px, calc(100vw - 32px));
+  transform: translateX(-50%);
+  padding: 8px;
+  border-radius: 18px;
+  background: linear-gradient(180deg, rgba(40, 42, 60, 0.7), rgba(18, 20, 30, 0.82));
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(28px) saturate(180%);
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 40px 100px -20px rgba(0, 0, 0, 0.85);
+  animation: cmdk-in 0.18s var(--ease) both;
+}
+@keyframes cmdk-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -6px) scale(0.985);
+  }
+}
+.cmdk-in {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 50px;
+  padding: 0 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  color: var(--ink-3);
+}
+.cmdk-in input:focus-visible {
+  box-shadow: none;
+}
+.cmdk-in input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: 420 16px/1 var(--ui);
+  outline: none;
+}
+.cmdk-list {
+  max-height: min(56vh, 460px);
+  overflow-y: auto;
+  padding: 6px 0;
+}
+.cmdk-group {
+  padding: 10px 12px 4px;
+  font: 560 11px/1 var(--ui);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink-4);
+}
+.cmdk-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 40px;
+  padding: 0 12px;
+  border-radius: 10px;
+  text-align: start;
+  font: 480 14px/1 var(--ui);
+  color: var(--ink);
+}
+.cmdk-item span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.cmdk-item small {
+  font: 500 12px/1 var(--mono);
+  color: var(--ink-3);
+}
+.cmdk-item[aria-selected='true'] {
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+.cmdk-none {
+  margin: 0;
+  padding: 18px 12px;
+  color: var(--ink-3);
+}
+.cmdk-foot {
+  display: flex;
+  gap: 16px;
+  padding: 10px 12px 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  font: 450 12px/1 var(--ui);
+  color: var(--ink-4);
+}
+.cmdk kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 6px;
+  font: 500 11px/1 var(--mono);
+  color: var(--ink-2);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.05));
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+/* ------------------------------------------------------------------ the voice, as sound
+   Each spoken line drawn as a ribbon of sound in the voice's colours — cyan, violet, pink —
+   the same sweep the voice samples use everywhere else, never a flat block. */
+.ed-voice-line {
+  border: 0;
+  background: linear-gradient(90deg, #3ee6ff, #8b7bff 55%, #ff5fd2);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='20' viewBox='0 0 48 20'%3E%3Cpath d='M0 10 C3 6 5 4 8 7 C10 9 12 2 15 3 C18 4 19 8 22 6 C25 4 27 1 30 4 C33 7 35 5 38 3 C41 1 44 6 48 10 C44 14 41 19 38 17 C35 15 33 13 30 16 C27 19 25 16 22 14 C19 12 18 16 15 17 C12 18 10 11 8 13 C5 16 3 14 0 10Z' fill='%23000'/%3E%3C/svg%3E")
+    repeat-x center / 48px 100%;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='20' viewBox='0 0 48 20'%3E%3Cpath d='M0 10 C3 6 5 4 8 7 C10 9 12 2 15 3 C18 4 19 8 22 6 C25 4 27 1 30 4 C33 7 35 5 38 3 C41 1 44 6 48 10 C44 14 41 19 38 17 C35 15 33 13 30 16 C27 19 25 16 22 14 C19 12 18 16 15 17 C12 18 10 11 8 13 C5 16 3 14 0 10Z' fill='%23000'/%3E%3C/svg%3E")
+    repeat-x center / 48px 100%;
+  transition: opacity 0.15s var(--ease), filter 0.15s var(--ease);
+}
+.ed-voice-line:hover {
+  filter: brightness(1.2);
+}
+/* Out of date: the same ribbon, drained of colour, until it is generated again. */
+.ed-voice-line[data-stale] {
+  background: linear-gradient(90deg, #8a7a5a, #b08a4a);
+  filter: saturate(0.6);
+}
+.ed-music-pass {
+  border-color: rgba(139, 123, 255, 0.45);
+  background: linear-gradient(90deg, rgba(139, 123, 255, 0.22), rgba(255, 95, 210, 0.14));
+}
+
+.ed2-voice-links {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 2px 0 6px;
+}
+.ed2-voice-links .linky {
+  font: 520 12.5px/1 var(--ui);
+}
+.ed2-voice-links .linky:first-child {
+  color: var(--accent);
+}
+
+/* ------------------------------------------------------------------ the shapes, by where they go
+   The platform over each ratio, small: "TikTok / 9:16". */
+.ed2-shape .ed2-seg button:has(small) {
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  height: 38px;
+  padding: 0 14px;
+  border-radius: 14px;
+}
+.ed2-shape .ed2-seg {
+  border-radius: 17px;
+}
+.ed2-shape .ed2-seg button small {
+  font: 500 9.5px/1 var(--ui);
+  letter-spacing: 0.01em;
+  color: var(--ink-3);
+}
+.ed2-shape .ed2-seg button[aria-checked='true'] small {
+  color: var(--ink-2);
+}
+
+/* ------------------------------------------------------------------ caption look, in place
+   In the inspector the look opens inside its card at the card's width — presets, then the
+   basics — and the cards below move down, instead of a floating menu running past the edge. */
+.ed2-style-row {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 10px 12px;
+}
+.ed2-size-label {
+  font: 500 12px/1 var(--ui);
+  color: var(--ink-3);
+}
+.ed2-style-row .ed-size {
+  justify-self: start;
+}
+.ed2-style-row .look.fmt-inline,
+.ed-layer-tools .look.fmt-inline {
+  grid-column: 1 / -1;
+  order: -1;
+}
+.ed-layer-tools:has(.fmt-inline) {
+  flex-wrap: wrap;
+}
+.ed-layer-tools .look.fmt-inline {
+  flex: 1 1 100%;
+}
+.look.fmt-inline {
+  width: 100%;
+  min-width: 0;
+}
+.look.fmt-inline .look-now {
+  width: 100%;
+  height: 46px;
+  padding: 0 14px 0 8px;
+  gap: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.035);
+}
+.look.fmt-inline .look-now:hover {
+  border-color: rgba(255, 255, 255, 0.18);
+}
+.look.fmt-inline .look-now[aria-expanded='true'] {
+  border-color: rgba(242, 182, 90, 0.45);
+}
+.look.fmt-inline .look-now em {
+  min-width: 40px;
+  height: 28px;
+}
+.look.fmt-inline .look-now span {
+  flex: 1;
+  text-align: left;
+  font: 520 13.5px/1 var(--ui);
+  color: var(--ink);
+}
+.look.fmt-inline .look-now small {
+  font: 500 12px/1 var(--ui);
+  color: var(--ink-3);
+}
+.look.fmt-inline .look-now[aria-expanded='true']::after {
+  transform: translateY(1px) rotate(-135deg);
+}
+.look.fmt-inline .fmt-dot {
+  top: 8px;
+  right: 8px;
+}
+.look.fmt-inline .fmt-menu {
+  position: static;
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  box-sizing: border-box;
+  margin-top: 10px;
+  padding: 14px;
+  gap: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.025);
+  box-shadow: none;
+}
+/* As many preset tiles across as fit, none narrower than its name. */
+.look.fmt-inline .fmt-presets {
+  grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
+}
+.look.fmt-inline .fmt-menu .fmt-presets button {
+  padding: 10px 4px 8px;
+}
+.look.fmt-inline .fmt-effects {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.look.fmt-inline .fmt-row {
+  flex-wrap: wrap;
+  min-height: 34px;
+}
+.look.fmt-inline .fmt-row > span {
+  width: 80px;
+}
+.look.fmt-inline .fmt-row .ed-layer-font {
+  min-width: 0;
+  height: 34px;
+}
+.look.fmt-inline .fmt-menu .fmt-bold {
+  width: 34px;
+  height: 34px;
+}
+.look.fmt-inline .fmt-row input[type='range'] {
+  flex: 1 1 90px;
+}
+
+/* Narrow-panel fit: three preset tiles across, and each basic row on one line — label, then
+   its controls, the slider taking what is left — at the inspector's ~300px. */
+.look.fmt-inline .fmt-presets {
+  grid-template-columns: repeat(auto-fill, minmax(68px, 1fr));
+  gap: 6px;
+}
+.look.fmt-inline .fmt-menu .fmt-presets button {
+  padding: 8px 2px 6px;
+}
+.look.fmt-inline .fmt-row {
+  flex-wrap: nowrap;
+  gap: 6px;
+}
+.look.fmt-inline .fmt-row > span {
+  width: 62px;
+}
+.look.fmt-inline .fmt-row .fmt-size {
+  min-width: 54px;
+}
+.look.fmt-inline .fmt-menu .fmt-bold {
+  width: 32px;
+  flex: none;
+}
+.look.fmt-inline .fmt-row input[type='range'] {
+  flex: 1 1 40px;
+  min-width: 40px;
+}
+.look.fmt-inline .fmt-row small {
+  min-width: 34px;
+}
+
+/* ------------------------------------------------------------------ the caption box
+   The caption is a box as wide as its lines may run: drag it anywhere, pull a side to rewrap,
+   a corner to resize the words. Drawn at export size and shown scaled down, so every size
+   here comes from `--cap-h` — a share of the frame — and stays grabbable at any preview size. */
+.ed-cap-grab {
+  position: relative;
+  width: 100%;
+  box-sizing: border-box;
+  outline-width: calc(var(--cap-h, 48px) * 0.09);
+  outline-offset: calc(var(--cap-h, 48px) * 0.3);
+}
+.ed-cap-grab > .cap {
+  transform: scale(var(--cap-stretch, 1));
+  transform-origin: center bottom;
+}
+.ed-cap-grab[data-dragging] {
+  outline-color: rgba(255, 195, 107, 0.75);
+}
+.ed-cap-h {
+  --o: calc(var(--cap-h, 48px) * -0.5 - var(--cap-h, 48px) * 0.3);
+  position: absolute;
+  z-index: 2;
+  width: var(--cap-h, 48px);
+  height: var(--cap-h, 48px);
+  box-sizing: border-box;
+  border: calc(var(--cap-h, 48px) * 0.14) solid #f2b65a;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 calc(var(--cap-h, 48px) * 0.3) rgba(0, 0, 0, 0.5);
+  opacity: 0;
+  pointer-events: auto;
+  touch-action: none;
+  transition: opacity 0.15s ease;
+}
+.ed-cap-grab:hover .ed-cap-h,
+.ed-cap-grab:focus-within .ed-cap-h,
+.ed-cap-grab[data-dragging] .ed-cap-h {
+  opacity: 1;
+}
+/* Sides: tall pills, pulled sideways. */
+.ed-cap-h[data-h='l'],
+.ed-cap-h[data-h='r'] {
+  top: 50%;
+  width: calc(var(--cap-h, 48px) * 0.62);
+  height: calc(var(--cap-h, 48px) * 1.7);
+  border-radius: 999px;
+  transform: translateY(-50%);
+  cursor: ew-resize;
+}
+.ed-cap-h[data-h='l'] {
+  left: calc(var(--cap-h, 48px) * -0.31 - var(--cap-h, 48px) * 0.3);
+}
+.ed-cap-h[data-h='r'] {
+  right: calc(var(--cap-h, 48px) * -0.31 - var(--cap-h, 48px) * 0.3);
+}
+.ed-cap-h[data-h='tl'] {
+  top: var(--o);
+  left: var(--o);
+  cursor: nwse-resize;
+}
+.ed-cap-h[data-h='tr'] {
+  top: var(--o);
+  right: var(--o);
+  cursor: nesw-resize;
+}
+.ed-cap-h[data-h='bl'] {
+  bottom: var(--o);
+  left: var(--o);
+  cursor: nesw-resize;
+}
+.ed-cap-h[data-h='br'] {
+  bottom: var(--o);
+  right: var(--o);
+  cursor: nwse-resize;
+}
+
+/* ------------------------------------------------------------------ key caps
+   A shortcut is its keys, each its own cap — [Ctrl] [K], or [⌘] [K] on a Mac — set in the UI
+   face: the monospace one drew ⌘ as a boxy glyph and squeezed "Ctrl" into a chip. */
+.keys {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  vertical-align: 1px;
+}
+.ed2 kbd,
+.ed2-top kbd,
+.cmdk kbd {
+  min-width: 19px;
+  height: 19px;
+  padding: 0 5px;
+  border-radius: 5px;
+  font: 560 10.5px/1 var(--ui);
+  letter-spacing: 0.01em;
+  color: var(--ink-2);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.04));
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-bottom-color: rgba(0, 0, 0, 0.45);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+.ed2-cmd .keys kbd {
+  min-width: 20px;
+  height: 20px;
+}
+
+/* The frame's middle, while a moved caption is snapped to it. */
+.ed-cap-guide {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 0;
+  border-left: calc(var(--cap-h, 48px) * 0.16) dashed rgba(242, 182, 90, 0.9);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.ed-export .cappage {
+  --cap-h: 48px;
+}
+/* Moved on the compositor while held; handles a touch bigger under the pointer. */
+.ed-cap-grab[data-dragging] {
+  will-change: transform;
+}
+.ed-cap-h {
+  transition:
+    opacity 0.15s ease,
+    scale 0.12s ease;
+}
+.ed-cap-h:hover {
+  scale: 1.25;
+}
+/* A dark edge, so the guide reads over bright footage as well as dark. */
+.ed-cap-guide {
+  filter: drop-shadow(0 0 calc(var(--cap-h, 48px) * 0.1) rgba(0, 0, 0, 0.85));
+}
+
+/* ------------------------------------------------------------------ the video lane's frames
+   Each clip shows its own footage. Under the frames — only while the strip loads — a neutral
+   dark, not the warm brown the boards used to stand in for footage. */
+.ed2-clip,
+.ed2-clip[data-upload='1'],
+.ed2-clip[data-upload='2'],
+.ed2-clip[data-upload='3'] {
+  background: linear-gradient(180deg, #1c1f2b, #12141c);
+}
+.ed2-clip::after {
+  background: none;
+}
+.ed2-film {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.ed2-film > span {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background-repeat: no-repeat;
+  box-shadow: inset -1px 0 0 rgba(0, 0, 0, 0.45);
+}
+/* The chosen clip's gold rim stays above its frames. */
+.ed2-clip[data-chosen]::after {
+  box-shadow: inset 0 0 0 1.5px rgba(242, 182, 90, 0.85);
+  border-radius: inherit;
+}
+
+/* The lines still too fast, as times to jump to. */
+.ed2-pace-lines {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ed2-pace-chip {
+  height: 26px;
+  padding: 0 10px;
+  gap: 6px;
+  font: 500 12px/1 var(--mono);
+  font-variant-numeric: tabular-nums;
+  border-color: rgba(242, 139, 139, 0.35);
+}
+.ed2-pace-chip small {
+  font: 500 10.5px/1 var(--ui);
+  color: var(--ink-3);
+}
+
+/* A lane name with nothing in its lane yet: quiet, but a button — a "+" says pressing it adds. */
+.ed2-lane-names > button {
+  cursor: pointer;
+  gap: 5px;
+}
+.ed2-lane-names > button[data-off]::after {
+  content: '+';
+  font: 500 13px/1 var(--ui);
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+.ed2-lane-names > button[data-off]:hover {
+  color: var(--ink-2);
+}
+.ed2-lane-names > button[data-off]:hover::after {
+  opacity: 1;
+}

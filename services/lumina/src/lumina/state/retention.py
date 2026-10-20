@@ -140,7 +140,7 @@ async def expired(session: AsyncSession, days: int, now: datetime | None = None)
     return out
 
 
-def _delete_bytes(key: str) -> None:
+def delete_bytes(key: str) -> None:
     store = blobs()
     root = Path(get_settings().local_media_root)
     if isinstance(store, S3Blobs):
@@ -156,7 +156,7 @@ async def purge(session: AsyncSession, assets: list[Asset], days: int) -> int:
     """Delete their bytes and mark the rows. Committed per asset, so a crash half way leaves
     every row telling the truth about its bytes."""
     for asset in assets:
-        await asyncio.to_thread(_delete_bytes, asset.storage_key)
+        await asyncio.to_thread(delete_bytes, asset.storage_key)
         asset.provenance = {
             **(asset.provenance or {}),
             "purged_at": datetime.now(UTC).isoformat(),

@@ -5,10 +5,11 @@
  * splitting them into separate destinations would only cost the user a navigation to
  * discover they were in the wrong one.
  *
- * The mark runs at full size here because this is the first thing anyone sees, and often the
- * only place the product gets to introduce itself.
+ * The mark leads here because this is the first thing anyone sees, and often the only place
+ * the product gets to introduce itself. It is the real mark and the real wordmark, exactly as
+ * the top bar draws them once someone is in.
  */
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { API_BASE, setToken } from '../../api/client'
 import { messageOf } from '../../api/errors'
@@ -18,7 +19,7 @@ import markUrl from '../../assets/lumina-disc.png'
 import { Beta } from '../Beta'
 import { View } from '../Shell'
 import { MarkApple, MarkGitHub, MarkGoogle } from '../brand-icons'
-import { IconChevron, IconEye, IconEyeOff } from '../icons'
+import { IconEye, IconEyeOff } from '../icons'
 
 export function Auth({ onDone }: { onDone: () => void }) {
   // `/signup` opens on the create-account form: it is where the marketing site's "Start free"
@@ -30,6 +31,8 @@ export function Auth({ onDone }: { onDone: () => void }) {
   const [name, setName] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
+  //: The "Forgot?" panel. Sign-in only: someone making an account has no password to forget.
+  const [forgot, setForgot] = useState(false)
   const up = mode === 'up'
 
   const signUp = useSignUp()
@@ -64,6 +67,13 @@ export function Auth({ onDone }: { onDone: () => void }) {
     }
   }, [onDone])
 
+  // Opening the panel replaces the form under the pointer, so focus goes to its heading:
+  // otherwise a screen reader is left on a button that no longer exists.
+  const forgotHeading = useRef<HTMLHeadingElement>(null)
+  useEffect(() => {
+    if (forgot) forgotHeading.current?.focus()
+  }, [forgot])
+
   /**
    * Two operations, not one.
    *
@@ -92,219 +102,333 @@ export function Auth({ onDone }: { onDone: () => void }) {
     'Could not reach Lumina. Check your connection and try again.',
   )
   const ready = email.trim().length > 0 && password.length >= MIN_PASSWORD
+  const googleOn = providers.data?.find((p) => p.id === 'google')?.enabled ?? false
+  //: The board offers Google and GitHub. Apple joins them once this server has it set up,
+  //: rather than standing greyed out on every sign-in for a deployment that never will.
+  const appleOn = providers.data?.find((p) => p.id === 'apple')?.enabled ?? false
+
+  //: What the reset request says, with the address when one has been typed.
+  const resetBody = encodeURIComponent(
+    `Please help me back into my Lumina account${email.trim() ? `: ${email.trim()}` : ''}.`,
+  )
+
+  const switchMode = () => {
+    setMode(up ? 'in' : 'up')
+    setForgot(false)
+    signUp.reset()
+    signIn.reset()
+  }
 
   return (
-    // Centred, with both modes the same height: sign-up is a field and a line taller, and when
-    // each was centred on its own height the mark and heading sat somewhere different in each,
-    // so switching jumped. Sign-in holds that room open at the bottom (`data-mode` in app.css).
-    <View
-      center
-      mid
-      action={
-        <button className="btn primary block" onClick={submit} disabled={!ready || busy}>
-          {busy ? 'One moment…' : up ? 'Create account' : 'Sign in'}
-          <IconChevron size={18} />
-        </button>
-      }
-    >
-      <div className="auth" data-mode={mode}>
-        <img className="mark-hero" src={markUrl} alt="Lumina" />
-        <p className="kicker">
-          Lumina Creator Studio
-          <Beta align="center" />
-        </p>
-        {/* The last word lit, as the marketing hero's "Post it." is: this is the page that
-            follows it, and it should read as the same voice. One line in both modes, so
-            switching between them moves nothing below — the size is set in `app.css` to fit
-            the longer of the two. */}
-        {up ? (
-          <h1>
-            Make your first <em>short.</em>
-          </h1>
+    // No action bar: the button sits under the fields it submits, as the board draws it. In
+    // the bar it was a screen's height away from the password box on a desktop.
+    <View center>
+      <div className="signin" data-mode={mode} data-forgot={forgot || undefined}>
+        {forgot ? (
+          // The board's reset page leads with the plain lockup, the mark beside the words.
+          <span className="signin-mini">
+            <img src={markUrl} alt="" />
+            <span>
+              <b>Lumina</b>
+              <small>Creator Studio</small>
+            </span>
+          </span>
         ) : (
-          <h1>
-            Welcome <em>back.</em>
-          </h1>
+          <div className="signin-head">
+            <img className="mark-hero" src={markUrl} alt="" />
+            <div className="signin-lockup">
+              {/* Lumina is the company; this app is its Creator Studio. */}
+              <span className="signin-word">
+                <b>Lumina</b>
+                <small>Creator Studio</small>
+              </span>
+              <Beta align="center" />
+            </div>
+            <div className="signin-title">
+              <h1>{up ? 'Make your first short' : 'Sign in to Lumina'}</h1>
+              {/* 500 is the server's WELCOME_CREDITS. It used to promise credits "every month",
+                  which nothing grants. */}
+              <p>
+                {up ? '500 free credits to start. No card needed.' : 'Pick up where you left off.'}
+              </p>
+            </div>
+          </div>
         )}
-        <p className="lede">
-          {up
-            ? 'Describe what you want to post. Lumina plans it, makes it and hands it back.'
-            : 'Pick up where you left off.'}
-        </p>
 
-        {/* Shown whether or not the server can use them.
-            A button that vanishes leaves someone wondering whether they misremembered; one
-            that is visibly off, with a reason, tells them — and tells whoever is deploying
-            this exactly what is missing. */}
-        <div className="oauth">
-          {ORDER.map((id) => {
-            const Mark = MARKS[id]
-            const provider = providers.data?.find((p) => p.id === id)
-            const enabled = provider?.enabled ?? false
-            /*
-             * A button goes dim for two unrelated reasons, and naming the wrong one sends
-             * someone to the wrong fix. Unconfigured is a deployment question; unreachable is
-             * "the API is not running" — and until the list has actually arrived we know
-             * neither, because `enabled` falls back to false for both. Saying "not set up on
-             * this server" during an outage sends someone to check credentials that were
-             * never the problem.
-             */
-            const known = providers.isSuccess
-            return (
-              <button
-                key={id}
-                className="btn"
-                // The face shows the name only, three to a row; the full action is still what
-                // a screen reader hears.
-                aria-label={`Continue with ${NAMES[id]}${!enabled && known ? ' (not set up)' : ''}`}
-                disabled={!enabled || busy}
-                title={
-                  enabled
-                    ? undefined
-                    : known
-                      ? `${NAMES[id]} sign-in is not set up on this server`
-                      : 'Cannot reach the server — check that the API is running'
-                }
-                onClick={() => {
-                  // A full navigation, not fetch: the provider's consent screen has to be
-                  // rendered by the browser, and it refuses to be framed or XHR'd.
-                  //
-                  // `next` is this page's own origin, so the callback returns to wherever the
-                  // app was actually opened. Without it the server sends everyone to one
-                  // configured address — and `localhost` and `127.0.0.1` are different
-                  // origins to a browser, so the token would be stored under one and read
-                  // under the other, completing the handshake and still looking signed out.
-                  const back = encodeURIComponent(window.location.origin)
-                  window.location.href = `${API_BASE}/auth/oauth/${id}/start?next=${back}`
-                }}
-              >
-                <span className="oauth-name">
-                  <Mark />
-                  {NAMES[id]}
-                </span>
-                {!enabled && known ? <em className="off">not set up</em> : null}
-              </button>
-            )
-          })}
-        </div>
-
-        <div className="divider">or</div>
-
-        <form
-          onSubmit={(e) => {
-            e.preventDefault()
-            // The visible button goes disabled while a request is out; Enter must not get
-            // round that and send a second one.
-            if (!busy) submit()
-          }}
-        >
-          {/* Makes Enter submit. The real button lives in the action bar, outside this form,
-              and a browser only submits on Enter from a form with a submit button of its own —
-              so Enter in the email or password box did nothing at all. Invisible and out of
-              the tab order, since the action-bar button is the one people see and reach. */}
-          <button type="submit" className="sr-only" tabIndex={-1} aria-hidden="true" />
-          {up ? (
+        {forgot ? (
+          /*
+           * What a forgotten password can do today.
+           *
+           * The board draws a reset-by-email flow, and the server has neither the reset nor any
+           * way to send email. A form that took an address and said "check your inbox" would
+           * be a lie someone waits on; this says what is true and offers the two ways back in
+           * that actually work.
+           */
+          <section className="card signin-forgot" aria-labelledby="forgot-title">
+            <div className="signin-forgot-head">
+              <h2 id="forgot-title" ref={forgotHeading} tabIndex={-1}>
+                Forgot your password?
+              </h2>
+              <p>
+                Lumina cannot send email yet, so there is no reset link to send. Ask support
+                from the address you signed up with, and we will help you back in.
+              </p>
+            </div>
             <label className="field">
-              <span>Name</span>
+              <span>Email</span>
               <input
-                type="text"
-                name="name"
-                autoComplete="name"
-                placeholder="Sam Rivera"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
+                type="email"
+                name="email"
+                autoComplete="email"
+                placeholder="you@example.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
               />
             </label>
-          ) : null}
-          <label className="field">
-            <span>Email</span>
-            <input
-              type="email"
-              name="email"
-              autoComplete="email"
-              placeholder="you@example.com"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-            />
-          </label>
-          <label className="field">
-            <span>Password</span>
-            {/* Shown on request, so a typo can be caught before it becomes the password —
-                there is no confirm field to catch it on sign-up. */}
-            <span className="pw">
-              <input
-                type={showPassword ? 'text' : 'password'}
-                name="password"
-                autoComplete={up ? 'new-password' : 'current-password'}
-                placeholder="••••••••"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                minLength={MIN_PASSWORD}
-              />
-              <button
-                type="button"
-                className="pw-toggle"
-                aria-label={showPassword ? 'Hide password' : 'Show password'}
-                aria-pressed={showPassword}
-                title={showPassword ? 'Hide password' : 'Show password'}
-                // Keeps the caret in the box: pressing the eye should not end the typing.
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => setShowPassword((v) => !v)}
-              >
-                {showPassword ? <IconEyeOff size={19} /> : <IconEye size={19} />}
-              </button>
-            </span>
-            {/* Only while signing up. Telling someone signing in that their password is too
-                short is telling them about the password they just typed, not about ours. */}
-            {up && password.length > 0 && password.length < MIN_PASSWORD ? (
-              <small className="hint">At least {MIN_PASSWORD} characters.</small>
+            {/* Opens the person's own mail app with the request written, rather than a form
+                that would say "check your inbox" for a link nobody is sending. */}
+            <a
+              className="btn primary block"
+              href={`mailto:${SUPPORT}?subject=Password%20reset&body=${resetBody}`}
+            >
+              Ask support for a reset
+            </a>
+            {googleOn ? (
+              <>
+                <p className="signin-forgot-or">
+                  If your account uses a Google address, Google opens the same account with no
+                  password needed.
+                </p>
+                <button
+                  type="button"
+                  className="btn block"
+                  data-provider="google"
+                  onClick={() => startProvider('google')}
+                >
+                  <MarkGoogle />
+                  Continue with Google
+                </button>
+              </>
             ) : null}
-          </label>
-        </form>
+            <button type="button" className="signin-back" onClick={() => setForgot(false)}>
+              Back to sign in
+            </button>
+          </section>
+        ) : (
+          <>
+            {/* Google and GitHub are shown whether or not the server can use them.
+                A button that vanishes leaves someone wondering whether they misremembered; one
+                that is visibly off, with a reason, tells them — and tells whoever is deploying
+                this exactly what is missing. */}
+            <div className="oauth signin-oauth">
+              {ORDER.filter((id) => id !== 'apple' || appleOn).map((id) => {
+                const Mark = MARKS[id]
+                const provider = providers.data?.find((p) => p.id === id)
+                const enabled = provider?.enabled ?? false
+                /*
+                 * A button goes dim for two unrelated reasons, and naming the wrong one sends
+                 * someone to the wrong fix. Unconfigured is a deployment question; unreachable
+                 * is "the API is not running" — and until the list has actually arrived we
+                 * know neither, because `enabled` falls back to false for both. Saying "not set
+                 * up on this server" during an outage sends someone to check credentials that
+                 * were never the problem.
+                 */
+                const known = providers.isSuccess
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    className="btn"
+                    data-provider={id}
+                    // Sign-up shows the name only, three to a row; the full action is still
+                    // what a screen reader hears.
+                    aria-label={`Continue with ${NAMES[id]}${!enabled && known ? ' (not set up)' : ''}`}
+                    disabled={!enabled || busy}
+                    title={
+                      enabled
+                        ? undefined
+                        : known
+                          ? `${NAMES[id]} sign-in is not set up on this server`
+                          : 'Cannot reach the server — check that the API is running'
+                    }
+                    onClick={() => startProvider(id)}
+                  >
+                    <span className="oauth-name">
+                      <Mark />
+                      <span>
+                        {/* Google's button always says it in full: its branding rules allow
+                            "Continue with Google", never the name alone. */}
+                        <span className={id === 'google' ? undefined : 'signin-long'}>
+                          Continue with{' '}
+                        </span>
+                        {NAMES[id]}
+                      </span>
+                    </span>
+                    {!enabled && known ? <em className="off">not set up</em> : null}
+                  </button>
+                )
+              })}
+            </div>
 
-        {ended && !problem ? (
-          <p className="fineprint" role="status">
-            Your session ended. Sign in again.
-          </p>
-        ) : null}
+            <div className="signin-or">or with email</div>
 
-        {fromProvider ? (
-          <p className="fineprint" role="alert" data-bad>
-            {PROVIDER_ERRORS[fromProvider] ?? 'That sign-in did not complete. Try again.'}
-          </p>
-        ) : null}
+            <form
+              className="signin-form"
+              onSubmit={(e) => {
+                e.preventDefault()
+                // The button goes disabled while a request is out; Enter must not get round
+                // that and send a second one.
+                if (!busy) submit()
+              }}
+            >
+              {up ? (
+                <label className="field">
+                  <span>Your name</span>
+                  <input
+                    type="text"
+                    name="name"
+                    autoComplete="name"
+                    placeholder="As your channel shows it"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                  />
+                </label>
+              ) : null}
+              <label className="field">
+                <span>Email</span>
+                <input
+                  type="email"
+                  name="email"
+                  autoComplete="email"
+                  placeholder="you@example.com"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                />
+              </label>
+              {/* A div, not a label: "Forgot?" is a button, and a button inside a label
+                  becomes the thing the label clicks — tapping the word "Password" would open
+                  the panel instead of putting the caret in the box. */}
+              <div className="field">
+                <div className="signin-pwhead">
+                  <label htmlFor="signin-password">Password</label>
+                  {up ? null : (
+                    <button type="button" onClick={() => setForgot(true)}>
+                      Forgot?
+                    </button>
+                  )}
+                </div>
+                {/* Shown on request, so a typo can be caught before it becomes the password —
+                    there is no confirm field to catch it on sign-up. */}
+                <span className="pw">
+                  <input
+                    id="signin-password"
+                    type={showPassword ? 'text' : 'password'}
+                    name="password"
+                    autoComplete={up ? 'new-password' : 'current-password'}
+                    placeholder={`At least ${MIN_PASSWORD} characters`}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    minLength={MIN_PASSWORD}
+                  />
+                  <button
+                    type="button"
+                    className="pw-toggle"
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    aria-pressed={showPassword}
+                    title={showPassword ? 'Hide password' : 'Show password'}
+                    // Keeps the caret in the box: pressing the eye should not end the typing.
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => setShowPassword((v) => !v)}
+                  >
+                    {showPassword ? <IconEyeOff size={19} /> : <IconEye size={19} />}
+                  </button>
+                </span>
+                {/* Only while signing up. Telling someone signing in that their password is
+                    too short is telling them about the password they just typed, not about
+                    ours. Length is all that is checked, so "long enough" is all it says. */}
+                {up && password.length > 0 ? (
+                  <small className="hint" data-good={password.length >= MIN_PASSWORD || undefined}>
+                    {password.length < MIN_PASSWORD
+                      ? `At least ${MIN_PASSWORD} characters.`
+                      : 'Long enough.'}
+                  </small>
+                ) : null}
+              </div>
 
-        {problem ? (
-          <p className="fineprint" role="alert" data-bad>
-            {problem}
-          </p>
-        ) : null}
+              {ended && !problem ? (
+                <p className="fineprint" role="status">
+                  Your session ended. Sign in again.
+                </p>
+              ) : null}
 
-        <p className="swap">
-          {up ? 'Already have an account? ' : 'New here? '}
-          <button
-            onClick={() => {
-              setMode(up ? 'in' : 'up')
-              signUp.reset()
-              signIn.reset()
-            }}
-          >
-            {up ? 'Sign in' : 'Create an account'}
-          </button>
+              {fromProvider ? (
+                <p className="fineprint" role="alert" data-bad>
+                  {PROVIDER_ERRORS[fromProvider] ?? 'That sign-in did not complete. Try again.'}
+                </p>
+              ) : null}
+
+              {problem ? (
+                <p className="fineprint" role="alert" data-bad>
+                  {problem}
+                </p>
+              ) : null}
+
+              <button type="submit" className="btn primary block" disabled={!ready || busy}>
+                {busy ? 'One moment…' : up ? 'Create account' : 'Sign in'}
+              </button>
+            </form>
+
+            <p className="signin-swap">
+              {up ? 'Already have an account? ' : 'New here? '}
+              <button type="button" onClick={switchMode}>
+                {up ? 'Sign in' : 'Create an account'}
+              </button>
+              {up ? null : ' — 500 credits free.'}
+            </p>
+          </>
+        )}
+
+        {/* The marketing site's own pages, so there is one wording of each. */}
+        <p className="signin-legal" hidden={forgot}>
+          By continuing you agree to the{' '}
+          <a href={`${SITE}/terms`} target="_blank" rel="noreferrer">
+            Terms
+          </a>{' '}
+          and{' '}
+          <a href={`${SITE}/privacy`} target="_blank" rel="noreferrer">
+            Privacy policy
+          </a>
+          .
         </p>
-
-        {/* 500 is the server's WELCOME_CREDITS. It used to promise credits "every month",
-            which nothing grants. */}
-        {up ? (
-          <p className="fineprint">500 free credits to start. No card needed.</p>
-        ) : null}
       </div>
     </View>
   )
 }
 
+/**
+ * Hand the browser to a provider.
+ *
+ * A full navigation, not fetch: the provider's consent screen has to be rendered by the
+ * browser, and it refuses to be framed or XHR'd.
+ *
+ * `next` is this page's own origin, so the callback returns to wherever the app was actually
+ * opened. Without it the server sends everyone to one configured address — and `localhost` and
+ * `127.0.0.1` are different origins to a browser, so the token would be stored under one and
+ * read under the other, completing the handshake and still looking signed out.
+ */
+function startProvider(id: (typeof ORDER)[number]) {
+  const back = encodeURIComponent(window.location.origin)
+  window.location.href = `${API_BASE}/auth/oauth/${id}/start?next=${back}`
+}
+
 /** Matches the server. Enforced there too — this only saves a round trip. */
 const MIN_PASSWORD = 8
+
+/** The server's support address (`lumina.api.failures.SUPPORT`). */
+const SUPPORT = 'support@lumina-video.app'
+
+/** The marketing site, where the Terms and the Privacy policy live. */
+const SITE = 'https://lumina-video.app'
 
 /** The order the buttons appear in. Google first: it is what most creators actually have. */
 const ORDER = ['google', 'apple', 'github'] as const

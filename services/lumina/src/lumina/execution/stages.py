@@ -281,6 +281,56 @@ async def ingest(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
     return {"asset_id": str(asset.id), "storage_key": asset.storage_key, "duration_ms": duration}
 
 
+#: The preview copy's short side, in pixels. Sharp enough to judge a caption by on a laptop,
+#: and a fraction of a 4K upload's bytes — which is what makes play and scrub instant.
+PROXY_SHORT_SIDE = 540
+
+
+async def proxy(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
+    """A light copy of an upload, for the editor to play.
+
+    The creator's file plays as they filmed it — often 1080p or 4K at a high bitrate with a
+    keyframe every few seconds — so the editor waited to start, stuttered while scrubbing and
+    landed seeks late. The copy is 540p with a keyframe every second and the index at the
+    front, so playing starts at once and every seek lands on a nearby frame. Exports never
+    use it: they render from the original.
+
+    The copy's id is kept on the original's provenance, which is what the edit's video list
+    reads to tell the editor which file to play.
+    """
+    asset_id = uuid.UUID(str(payload["asset_id"]))
+    source_row = await ctx.session.get(Asset, asset_id)
+    if source_row is None:
+        return {"skipped": "gone"}
+    if (source_row.provenance or {}).get("proxy"):
+        return {"proxy": source_row.provenance["proxy"]}
+    with tempfile.TemporaryDirectory(prefix="lumina-proxy-") as tmp:
+        work = Path(tmp)
+        source = await ctx.assets.save_to(asset_id, work / "source")
+        out = work / "proxy.mp4"
+        side = PROXY_SHORT_SIDE
+        proc = await asyncio.create_subprocess_exec(
+            "ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(source),
+            "-vf", f"scale='if(gt(iw,ih),-2,{side})':'if(gt(iw,ih),{side},-2)'",
+            "-c:v", "libx264", "-preset", "veryfast", "-crf", "28", "-g", "30",
+            "-keyint_min", "30", "-sc_threshold", "0", "-pix_fmt", "yuv420p",
+            "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart", str(out),
+            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
+        )  # fmt: skip
+        _, err = await proc.communicate()
+        if proc.returncode != 0 or not out.exists():
+            raise RuntimeError(f"proxy encode failed: {err.decode('utf-8', 'replace')[-300:]}")
+        made = await ctx.assets.put_path(
+            out,
+            kind=AssetKind.VIDEO,
+            mime="video/mp4",
+            duration_ms=source_row.duration_ms,
+        )
+    source_row.provenance = {**(source_row.provenance or {}), "proxy": str(made.id)}
+    log.info("stage.proxy", source=str(asset_id), proxy=str(made.id))
+    return {"proxy": str(made.id)}
+
+
 async def transcribe(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
     """Speech to timed text.
 
@@ -338,7 +388,14 @@ async def transcribe(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
             segments = lines_mod.fit(segments, voice)
 
     lines = [
-        {"text": s.text, "start_ms": s.start_ms, "duration_ms": s.duration_ms} for s in segments
+        {
+            "text": s.text,
+            "start_ms": s.start_ms,
+            "duration_ms": s.duration_ms,
+            #: Only when the engine timed them; see `Scene.words`.
+            **({"words": [[w.text, w.start_ms, w.end_ms] for w in s.words]} if s.words else {}),
+        }
+        for s in segments
     ]
     log.info("stage.transcribe", asset=str(asset_id), lines=len(lines), engine=engine.name)
     return {"lines": lines, "engine": engine.name, "timed": True}
@@ -425,6 +482,9 @@ async def captions(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
     # Where the creator dragged the caption to, as a share of the frame from the bottom.
     bottom = float(payload.get("caption_bottom", 0.16))
     scale = float(payload.get("caption_scale", 1.0))
+    #: The caption box's width and where its middle sits, as shares of the frame's width.
+    box = float(payload.get("caption_width", captions_mod.CAPTION_WIDTH))
+    box_x = float(payload.get("caption_x", captions_mod.CAPTION_X))
     #: Word-by-word highlighting, or the whole line held still. The first is the short-form
     #: convention; the second is what a documentary or anything read rather than skimmed
     #: wants — and it is the cheaper of the two by a factor of the words in a line.
@@ -516,6 +576,8 @@ async def captions(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
             language=primary,
             bottom=bottom,
             scale=scale,
+            box=box,
+            x=box_x,
             karaoke=karaoke,
             typeface=typeface,
             color=color,

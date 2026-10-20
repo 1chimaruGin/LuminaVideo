@@ -61,3 +61,12 @@ def test_two_scripts_cannot_collide_by_moving_a_boundary() -> None:
     assert dubtrack.fingerprint(one, voice="Kore", language="my") != dubtrack.fingerprint(
         two, voice="Kore", language="my"
     )
+
+
+def test_the_caption_box_joins_the_look_only_when_moved() -> None:
+    """Exports made before the box could be resized keep their fingerprint: the box is left out
+    of the look at its default, and in it as soon as it differs."""
+    from lumina.api.routers.renders import _box
+
+    assert _box(0.84, 0.5) == {}
+    assert _box(0.6, 0.5) == {"width": 0.6, "x": 0.5}

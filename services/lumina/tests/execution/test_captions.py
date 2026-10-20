@@ -465,3 +465,29 @@ def test_the_spoken_word_takes_the_creator_s_colour() -> None:
     junk = c.caption_page(1080, 1920, style="pop", highlight="red}x{").css
     assert junk == c.caption_page(1080, 1920, style="pop").css
     assert c.highlight_colour("tag") == "#ffe14a"
+
+
+def _padding(css: str) -> tuple[int, int]:
+    """The page's (left, right) padding, from its `padding:0 R B L` rule."""
+    m = re.search(r"padding:0 (\d+)px \d+px (\d+)px", css)
+    assert m, css
+    return int(m.group(2)), int(m.group(1))
+
+
+def test_the_caption_box_left_alone_keeps_the_margin_captions_always_had() -> None:
+    """8% each side, as before the box could be resized — so nothing moves for anyone."""
+    assert _padding(c.caption_page(1080, 1920).css) == (86, 86)
+
+
+def test_a_narrower_box_wraps_sooner_and_sits_where_it_was_dragged() -> None:
+    left, right = _padding(c.caption_page(1080, 1920, box=0.5, x=0.3).css)
+    assert 1080 - left - right == 540, "half the frame wide"
+    assert left == round(1080 * 0.05), "its middle at 30% from the left"
+
+
+def test_a_box_dragged_past_an_edge_is_kept_inside_the_frame() -> None:
+    """A caption that runs off the frame is cut in the export: the box is moved back instead."""
+    left, right = _padding(c.caption_page(1080, 1920, box=0.6, x=0.95).css)
+    assert right == 0 and 1080 - left - right == round(1080 * 0.6)
+    left, _ = _padding(c.caption_page(1080, 1920, box=0.6, x=0.0).css)
+    assert left == 0

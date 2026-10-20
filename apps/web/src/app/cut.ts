@@ -1,0 +1,191 @@
+/**
+ * Editing a video by its transcript.
+ *
+ * Every heard word carries the moment it was said, on its upload's clock (`Scene.words`).
+ * Deleting words from the transcript is then a question about the edit and nothing else: take
+ * those stretches out of the clips that play them. The voice, the captions and the timeline
+ * all follow, because they all place themselves from the clips — nothing is re-rendered and
+ * nothing is spent.
+ *
+ * Kept free of React so the arithmetic can be read in one place, the way `placedOf` and its
+ * neighbours keep the edit's arithmetic in one place in the editor.
+ */
+import type { ClipIn } from '@lumina/client'
+
+import type { Scene } from './data'
+
+/** One word as the editor sees it: where it was said, and whether that was measured. */
+export type Spoken = {
+  /** Stable within a project: the scene and the word's place in it. */
+  id: string
+  sceneId: string
+  asset: string
+  text: string
+  startMs: number
+  endMs: number
+  /** False when the times are spread across the line rather than heard word by word. */
+  timed: boolean
+  /** "um", "uh"… — a word that says nothing. */
+  filler: boolean
+}
+
+/** A stretch of one upload to take out of the edit. */
+export type Span = { asset: string; startMs: number; endMs: number }
+
+/*
+ * Hesitations, per language, as an engine writes them down. Lower-cased and stripped of
+ * punctuation before matching. Only words that carry no meaning in any context: "like" and
+ * "so" are often fillers and as often not, and cutting a meaningful word is worse than
+ * leaving a filler in.
+ */
+const FILLERS: Record<string, ReadonlySet<string>> = {
+  en: new Set(['um', 'umm', 'uh', 'uhh', 'uhm', 'erm', 'er', 'ah', 'hmm', 'mm', 'mhm']),
+  my: new Set(['အဲ', 'အမ်', 'အင်း', 'အာ']),
+  th: new Set(['เอ่อ', 'อ่า', 'อืม']),
+  ja: new Set(['えー', 'えっと', 'あの', 'えーと', 'うーん']),
+  ko: new Set(['음', '어', '그', '저기']),
+  zh: new Set(['嗯', '呃', '那个', '额']),
+}
+
+const bare = (text: string) =>
+  text
+    .toLowerCase()
+    .replace(/[\p{P}\p{S}]+/gu, '')
+    .trim()
+
+export function isFiller(text: string, language: string | null): boolean {
+  const word = bare(text)
+  if (!word) return false
+  const list = FILLERS[language ?? ''] ?? FILLERS.en!
+  return list.has(word) || FILLERS.en!.has(word)
+}
+
+/**
+ * The words of every line, measured where the engine timed them and estimated where it did
+ * not — spread across the line by length, which is close enough to cut a whole phrase and
+ * honest about being a guess (`timed: false`).
+ */
+export function spokenWords(
+  scenes: readonly Scene[],
+  ownAsset: string | null,
+  language: string | null,
+): Spoken[] {
+  const out: Spoken[] = []
+  for (const scene of scenes) {
+    const asset = scene.sourceAssetId ?? ownAsset
+    if (scene.sourceStartMs == null || !asset) continue
+    const lang = scene.spokenLanguage ?? language
+    if (scene.words.length) {
+      scene.words.forEach(([text, startMs, endMs], i) =>
+        out.push({
+          id: `${scene.id}:${i}`,
+          sceneId: scene.id,
+          asset,
+          text,
+          startMs,
+          endMs: Math.max(endMs, startMs + 40),
+          timed: true,
+          filler: isFiller(text, lang),
+        }),
+      )
+      continue
+    }
+    const parts = scene.line.split(/\s+/).filter(Boolean)
+    const weight = parts.reduce((n, p) => n + p.length + 1, 0) || 1
+    let at = scene.sourceStartMs
+    parts.forEach((text, i) => {
+      const length = (scene.durationMs * (text.length + 1)) / weight
+      out.push({
+        id: `${scene.id}:${i}`,
+        sceneId: scene.id,
+        asset,
+        text,
+        startMs: Math.round(at),
+        endMs: Math.round(at + length),
+        timed: false,
+        filler: isFiller(text, lang),
+      })
+      at += length
+    })
+  }
+  return out
+}
+
+/** Whether a word still plays: its middle is inside some clip of its upload. */
+export function kept(word: Spoken, clips: readonly ClipIn[]): boolean {
+  const mid = (word.startMs + word.endMs) / 2
+  return clips.some((c) => c.asset_id === word.asset && mid >= c.in_ms && mid < c.out_ms)
+}
+
+/**
+ * The stretches to take out for a set of words.
+ *
+ * Neighbouring words go as one stretch, and each stretch runs on into the silence after it up
+ * to the next word that stays — so cutting "um," leaves "So this is" rather than "So   this is"
+ * with a gap where the um was. A word at the end of a line keeps a breath after it.
+ */
+export function spansFor(words: readonly Spoken[], cut: ReadonlySet<string>): Span[] {
+  const out: Span[] = []
+  const BREATH = 60
+  for (let i = 0; i < words.length; i++) {
+    const w = words[i]!
+    if (!cut.has(w.id)) continue
+    let j = i
+    while (j + 1 < words.length && cut.has(words[j + 1]!.id) && words[j + 1]!.asset === w.asset) j++
+    const last = words[j]!
+    const next = words[j + 1]
+    const sameRun = next && next.asset === w.asset && next.sceneId === last.sceneId
+    const end = sameRun ? next.startMs : last.endMs + BREATH
+    out.push({ asset: w.asset, startMs: w.startMs, endMs: Math.max(end, last.endMs) })
+    i = j
+  }
+  return out
+}
+
+/**
+ * Long silences between words, as stretches to take out — all but a short breath at each
+ * side, so speech that had room keeps a little of it.
+ */
+export function pauses(words: readonly Spoken[], longerThanMs = 900, keepMs = 220): Span[] {
+  const out: Span[] = []
+  for (let i = 1; i < words.length; i++) {
+    const a = words[i - 1]!
+    const b = words[i]!
+    if (a.asset !== b.asset || !a.timed || !b.timed) continue
+    const gap = b.startMs - a.endMs
+    if (gap > longerThanMs) out.push({ asset: a.asset, startMs: a.endMs + keepMs, endMs: b.startMs - keepMs })
+  }
+  return out
+}
+
+const MIN_CLIP_MS = 100
+const newId = () => Math.random().toString(36).slice(2, 10)
+
+/**
+ * The edit with some stretches taken out. A clip a stretch falls inside becomes the parts on
+ * either side of it; a clip it covers goes. Order is kept, so the video still runs in the
+ * order it was cut — the gaps close up by themselves.
+ */
+export function without(clips: readonly ClipIn[], spans: readonly Span[]): ClipIn[] {
+  let out: ClipIn[] = clips.map((c) => ({ id: c.id, asset_id: c.asset_id, in_ms: c.in_ms, out_ms: c.out_ms }))
+  for (const span of spans) {
+    const next: ClipIn[] = []
+    for (const c of out) {
+      if (c.asset_id !== span.asset || span.endMs <= c.in_ms || span.startMs >= c.out_ms) {
+        next.push(c)
+        continue
+      }
+      if (span.startMs - c.in_ms >= MIN_CLIP_MS) next.push({ ...c, out_ms: span.startMs })
+      if (c.out_ms - span.endMs >= MIN_CLIP_MS)
+        next.push({ ...c, id: span.startMs - c.in_ms >= MIN_CLIP_MS ? newId() : c.id, in_ms: span.endMs })
+    }
+    out = next
+  }
+  return out
+}
+
+/** How much shorter the video gets, in milliseconds, if these stretches go. */
+export function savedMs(clips: readonly ClipIn[], spans: readonly Span[]): number {
+  const length = (cs: readonly ClipIn[]) => cs.reduce((n, c) => n + c.out_ms - c.in_ms, 0)
+  return length(clips) - length(without(clips, spans))
+}

@@ -20,6 +20,7 @@ async def main() -> None:
         # compose runs ffmpeg. Neither belongs anywhere near the light pool's event loop.
         Stage.CAPTIONS: stage_handler(stages.captions),
         Stage.COMPOSE: stage_handler(stages.compose),
+        Stage.PROXY: stage_handler(stages.proxy),
     }
     #: One at a time. Each compose is a full-HD encode that already uses every core, so a
     #: second alongside it buys no speed — and two of them at once took the machine's memory

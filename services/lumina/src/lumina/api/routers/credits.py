@@ -17,7 +17,7 @@ from lumina.api.schemas import BalanceOut, LedgerEntryOut, QuoteOut, TariffOut
 from lumina.db.models import LedgerEntry
 from lumina.domain.voice import Quality
 from lumina.execution.providers.fake import FakeProvider
-from lumina.intelligence import pricing
+from lumina.intelligence import pricing, recap
 from lumina.intelligence.pricing import price_plan
 
 router = APIRouter(prefix="/credits", tags=["credits"])
@@ -44,6 +44,8 @@ async def tariff() -> TariffOut:
         find_moments=int(pricing.FIND_MOMENTS),
         write_script=int(pricing.WRITE_SCRIPT),
         recap_per_minute=int(pricing.RECAP_PER_MINUTE),
+        recap_watch_per_minute=int(pricing.RECAP_WATCH_PER_MINUTE),
+        can_watch=recap.can_watch(),
         draft=int(pricing.DRAFT),
         scene_finish=int(pricing.SCENE_FINISH),
     )

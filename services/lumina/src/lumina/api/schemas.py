@@ -45,6 +45,9 @@ class SceneOut(BaseModel):
     source_start_ms: int | None
     #: Which upload `source_start_ms` is in. Null: the project's own.
     source_asset_id: uuid.UUID | None = None
+    #: The words as they were said, each `[text, start_ms, end_ms]` on the source's clock —
+    #: what the editor cuts by. Empty for a line that was not heard word by word.
+    words: list[tuple[str, int, int]] = Field(default_factory=list)
     tier: str
     state: str
     error: str | None
@@ -456,6 +459,9 @@ class VideoOut(BaseModel):
     duration_ms: int
     width: int | None = None
     height: int | None = None
+    #: A light copy to play in the editor, once one has been made — same length, same moments.
+    #: Null until then (and for small uploads, which play well as they are).
+    proxy_asset_id: uuid.UUID | None = None
 
 
 class SequenceOut(BaseModel):
@@ -644,6 +650,9 @@ class NewProject(BaseModel):
     #: Recap only: who tells it — a storyteller in the third person, or the main character in
     #: the first. Ignored by every other lane.
     narrator: Literal["third", "first"] = "third"
+    #: Recap only: how the video is looked at — stills from across each scene, or watched
+    #: whole by a model, sound and all, which costs more. Ignored by every other lane.
+    look: Literal["frames", "watch"] = "frames"
 
 
 class NameSourceAsk(BaseModel):
@@ -711,6 +720,10 @@ class TariffOut(BaseModel):
     find_moments: int
     write_script: int
     recap_per_minute: int
+    #: On top of `recap_per_minute`, when a model watches the video rather than its stills.
+    recap_watch_per_minute: int
+    #: Whether this server can watch a video at all: it takes a Gemini key.
+    can_watch: bool
     draft: int
     scene_finish: int
 
@@ -807,6 +820,11 @@ class NewRender(BaseModel):
     #: edge, which holds the same physical size across every export; this is taste on top.
     #: The same range a text layer has; the editor offers 5 to 32, with 12 as the default.
     caption_scale: float = Field(default=1.0, ge=0.4, le=3.0)
+    #: How wide the caption may run before it wraps, and where its middle sits — both shares
+    #: of the frame's width, set by resizing and dragging the caption's box on the preview.
+    #: 0.84 centred is the margin captions always had.
+    caption_width: float = Field(default=0.84, ge=0.3, le=0.96)
+    caption_x: float = Field(default=0.5, ge=0.0, le=1.0)
     #: Whether the caption highlights word by word as it is spoken.
     #:
     #: True is the short-form convention and what this shipped with. False holds each line
@@ -874,6 +892,33 @@ class ChannelEdit(BaseModel):
     identity: dict[str, object] | None = None
 
 
+class VoiceCloneIn(BaseModel):
+    """Make the channel's voice from a recording it uploaded, with both promises ticked."""
+
+    asset_id: uuid.UUID
+    #: "This is my own voice, and I am the one recording it."
+    own: bool
+    #: "I won't use it to pass as someone else, or to say things I wouldn't say."
+    honest: bool
+    name: str | None = Field(default=None, max_length=60)
+
+
+class VoiceCloneEdit(BaseModel):
+    name: str = Field(min_length=1, max_length=60)
+
+
+class VoiceCloneOut(BaseModel):
+    """The channel's own voice: what to choose it by, and what it costs to speak with."""
+
+    #: Its name wherever a voice is chosen — `eleven:<id>`, a Premium voice.
+    voice: str
+    name: str
+    created_at: str
+    #: How long the recording it was made from was.
+    seconds: float
+    per_minute: int
+
+
 class ProviderOut(BaseModel):
     """A sign-in provider, and whether this server can actually use it.
 
@@ -917,6 +962,59 @@ class SessionOut(BaseModel):
     channel_id: uuid.UUID
     language: str
     credits: int
+
+
+class LinkedOut(BaseModel):
+    """A sign-in provider joined to this account."""
+
+    provider: str
+    email: str | None
+
+
+class AccountOut(BaseModel):
+    """What the Account page shows about how you sign in, and what you may do."""
+
+    email: str
+    display_name: str | None
+    #: False for an account made with Google or GitHub that never chose a password: it can set
+    #: one without giving a current one.
+    has_password: bool
+    linked: list[LinkedOut]
+    #: Providers this server can use that are not yet joined to the account.
+    linkable: list[ProviderOut]
+    is_admin: bool
+
+
+class PasswordIn(BaseModel):
+    #: Required when the account has a password; ignored when it has none yet.
+    current: str | None = Field(default=None, max_length=200)
+    new: str = Field(min_length=8, max_length=200)
+
+
+class LinkOut(BaseModel):
+    """Where to send the browser to join a provider to the signed-in account."""
+
+    url: str
+
+
+class DeleteAccountIn(BaseModel):
+    """Typed, not clicked: the account's email, and its password when it has one."""
+
+    email: str = Field(min_length=3, max_length=320)
+    password: str | None = Field(default=None, max_length=200)
+
+
+class GrantIn(BaseModel):
+    """Credits given by an admin, by the account's email."""
+
+    email: str = Field(min_length=3, max_length=320)
+    amount: int = Field(gt=0, le=1_000_000)
+    reason: str = Field(default="grant", min_length=1, max_length=80)
+
+
+class GrantOut(BaseModel):
+    email: str
+    balance: int
 
 
 class LedgerEntryOut(BaseModel):

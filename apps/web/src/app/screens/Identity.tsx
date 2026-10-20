@@ -4,18 +4,14 @@
  * Set once, inherited by everything after. The voice leads because the brief calls it the
  * strongest retention hook; the rest is cheap to change and sits below it.
  */
-import { useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { assetUrl } from '../../api/client'
-import { useLanguages, useTextStyles } from '../../api/queries'
+import { useFonts, useLanguages, useTextStyles } from '../../api/queries'
+import markUrl from '../../assets/lumina-disc.png'
 import type { Studio } from '../live'
-import { Head, View } from '../Shell'
-import { IconCheck, IconMic, IconPlay, IconRefresh } from '../icons'
-
-const LOOK: [string, string][] = [
-  ['Type', 'Space Grotesk · IBM Plex Sans'],
-  ['Intro / outro', '2s sting · subscribe card'],
-]
+import { View } from '../Shell'
+import { IconCheck, IconMic, IconPlay, IconRefresh, IconUpload } from '../icons'
 
 /**
  * Whose mark goes on the finished video.
@@ -29,108 +25,141 @@ const MARKS: { id: 'lumina' | 'own' | 'none'; name: string; note: string }[] = [
   { id: 'own', name: 'Your logo', note: 'Upload a PNG with transparency' },
   { id: 'none', name: 'None', note: 'Nothing burnt in' },
 ]
-const SWATCHES = ['#f2f5ff', '#5b8cff', '#9a7bff', '#ffc36b']
+
+/** The spoken word's colour: the board's five, the same gold-first order. */
+const HIGHLIGHTS = ['#f2b65a', '#6e8bff', '#5fd3a0', '#ff7a9c', '#f4f5f8']
 
 export function Identity({ s }: { s: Studio }) {
   const languages = useLanguages()
   //: The presets from the renderer, the same list the editor offers captions and text.
   const styles = useTextStyles()
+  const fonts = useFonts()
   const logo = useRef<HTMLInputElement>(null)
-  return (
-    <View mid>
-      <Head
-        kicker="Identity kit"
-        title="Set this once"
-        lede="Every video inherits it — voice, look, captions and language."
-      />
+  const caption = styles.data?.find((c) => c.id === s.captionStyle) ?? styles.data?.[0]
+  const highlight = s.captionHighlight?.toLowerCase() ?? null
 
-      <div className="stack">
-        <div className="card lit pad">
-          <div className="spread">
-            <span style={{ display: 'flex', alignItems: 'center', gap: 13 }}>
-              <span
-                style={{
-                  width: 42,
-                  height: 42,
-                  display: 'grid',
-                  placeItems: 'center',
-                  borderRadius: 13,
-                  background: 'var(--accent-soft)',
-                  color: 'var(--accent)',
-                }}
-              >
-                <IconMic size={21} />
-              </span>
+  return (
+    <View>
+      <div className="idk">
+        <section className="idk-main">
+          <div className="idk-head">
+            <h1>Identity kit</h1>
+            <p>
+              Set this once. Every new video starts with it, so your channel always looks and
+              sounds like you.
+            </p>
+          </div>
+
+          <div className={`card idk-voice${s.voiceReady ? ' ready' : ''}`}>
+            <span className="idk-voice-icon">
+              <IconMic size={17} />
+            </span>
+            <span className="idk-voice-text">
+              <b>Your voice</b>
               <span>
-                <b style={{ display: 'block', font: '600 16.5px/1.3 var(--ui)' }}>Your voice</b>
-                <span className="muted" style={{ font: '400 13.5px/1.3 var(--ui)' }}>
-                  {s.voiceReady
-                    ? 'Used in every video you make'
-                    : 'Record 60 seconds once and every video uses it'}
-                </span>
+                {s.voiceReady
+                  ? 'Used in every video you make'
+                  : 'Not recorded yet · a minute of reading, once'}
               </span>
             </span>
-            {/* Honest about whether a voice has actually been recorded. Claiming "Ready"
-                before one exists makes the first video that uses it a surprise. */}
+            {/* Honest about whether a voice has actually been recorded: the line above says
+                "not recorded yet" until one exists, and "Ready" is shown only once it does. */}
             {s.voiceReady ? (
               <span className="tag good">
                 <IconCheck size={13} />
                 Ready
               </span>
-            ) : (
-              <span className="tag">Not recorded</span>
-            )}
-          </div>
-          <div style={{ display: 'flex', gap: 8, marginTop: 16 }}>
-            {s.voiceReady ? (
-              <>
-                <button className="btn sm" disabled title="Playback is not connected yet">
-                  <IconPlay size={15} />
-                  Hear it
-                </button>
+            ) : null}
+            <span className="idk-voice-actions">
+              {s.voiceReady ? (
+                <>
+                  <button className="btn sm" disabled title="Playback is not connected yet">
+                    <IconPlay size={15} />
+                    Hear it
+                  </button>
+                  <button className="btn sm" onClick={() => s.go('voice')}>
+                    <IconRefresh size={15} />
+                    Re-record
+                  </button>
+                </>
+              ) : (
                 <button className="btn sm" onClick={() => s.go('voice')}>
-                  <IconRefresh size={15} />
-                  Re-record
+                  Record
                 </button>
-              </>
-            ) : (
-              <button className="btn sm" onClick={() => s.go('voice')}>
-                <IconMic size={15} />
-                Record it now
-              </button>
-            )}
+              )}
+            </span>
           </div>
-        </div>
 
-        <section>
-          <div className="label">Look</div>
-          <div className="card">
-            <div className="rowline">
-              <span>Palette</span>
-              <span style={{ display: 'flex', gap: 6 }}>
-                {SWATCHES.map((c) => (
-                  <i
+          <div className="idk-block">
+            <h2>Captions</h2>
+            {/* The sample alone, as the board draws it; the name is what the tile is called
+                to a screen reader and on hover. */}
+            <div className="idk-presets">
+              {(styles.data ?? []).map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  className="card idk-preset"
+                  aria-pressed={s.captionStyle === c.id}
+                  aria-label={c.name}
+                  onClick={() => s.setCaptionStyle(c.id)}
+                  title={c.name}
+                >
+                  <span style={cssToObject(c.css)}>Aa</span>
+                </button>
+              ))}
+              {styles.isLoading ? <p className="idk-muted">Loading the styles…</p> : null}
+            </div>
+            <div className="idk-tune">
+              <span className="idk-tune-part" role="group" aria-label="Highlight">
+                <span className="idk-label">Highlight</span>
+                {HIGHLIGHTS.map((c) => (
+                  <button
                     key={c}
-                    style={{
-                      width: 20,
-                      height: 20,
-                      borderRadius: 6,
-                      background: c,
-                      border: '1px solid var(--line-2)',
-                    }}
+                    type="button"
+                    className="idk-swatch"
+                    style={{ background: c }}
+                    aria-pressed={highlight === c}
+                    aria-label={c}
+                    title={
+                      highlight === c
+                        ? 'The style’s own colour again'
+                        : 'The colour of the word being spoken'
+                    }
+                    //: Pressing the chosen one again hands the colour back to the style.
+                    onClick={() => s.setCaptionFormat({ highlight: highlight === c ? null : c })}
                   />
                 ))}
               </span>
+              <label className="idk-tune-part">
+                <span className="idk-label">Typeface</span>
+                <select
+                  className="idk-select idk-face"
+                  value={s.captionTypeface}
+                  onChange={(e) => s.setCaptionTypeface(e.target.value)}
+                >
+                  {(fonts.data?.typefaces ?? [{ id: s.captionTypeface, name: 'Sans' }]).map(
+                    (f) => (
+                      <option key={f.id} value={f.id}>
+                        {f.name}
+                      </option>
+                    ),
+                  )}
+                </select>
+              </label>
             </div>
+          </div>
+
+          <div className="idk-block">
+            <h2>Watermark</h2>
             {/*
              * The watermark, which is a real setting rather than a line of copy.
              *
-             * It sits at the top of the look because it is the only part of this card that
+             * It sits above the rest of the look because it is the only part of it that
              * changes what leaves the product.
              */}
-            <div className="rowline mark-row">
-              <span>Watermark</span>
-              <span className="ref-pick" role="group" aria-label="Watermark">
+            <div className="idk-mark">
+              <span className="idk-seg" role="group" aria-label="Watermark">
                 {MARKS.map((m) => (
                   <button
                     key={m.id}
@@ -148,27 +177,24 @@ export function Identity({ s }: { s: Studio }) {
                   </button>
                 ))}
               </span>
+              {s.watermark === 'own' ? (
+                <span className="idk-logo">
+                  {s.logoAssetId ? (
+                    <img className="mark-swatch" src={assetUrl(s.logoAssetId)} alt="Your logo" />
+                  ) : null}
+                  <button className="btn sm" onClick={() => logo.current?.click()}>
+                    <IconUpload size={15} />
+                    {s.logoAssetId ? 'Replace logo' : 'Upload your logo'}
+                  </button>
+                </span>
+              ) : null}
             </div>
-
             {/* The server keeps the mark on until an account has bought credits; the control
                 still records the preference so nothing is lost when that day comes. */}
             {s.watermark !== 'lumina' ? (
-              <p className="hint" style={{ margin: '6px 0 0' }}>
+              <p className="idk-muted">
                 Kept for later: during the beta every export carries the Lumina mark.
               </p>
-            ) : null}
-            {s.watermark === 'own' ? (
-              <div className="rowline">
-                <span className="muted">Your logo</span>
-                <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  {s.logoAssetId ? (
-                    <img className="mark-swatch" src={assetUrl(s.logoAssetId)} alt="" />
-                  ) : null}
-                  <button className="btn ghost" onClick={() => logo.current?.click()}>
-                    {s.logoAssetId ? 'Replace' : 'Upload'}
-                  </button>
-                </span>
-              </div>
             ) : null}
 
             <input
@@ -184,111 +210,109 @@ export function Identity({ s }: { s: Studio }) {
                 if (file) void s.setLogo(file)
               }}
             />
-
-            {LOOK.map(([k, v]) => (
-              <div className="rowline" key={k}>
-                <span>{k}</span>
-                <span className="muted">{v}</span>
-              </div>
-            ))}
           </div>
-        </section>
 
-        <section>
-          <div className="label">Caption style</div>
-          <div className="tiles">
-            {(styles.data ?? []).map((c) => (
-              <button
-                key={c.id}
-                className="tile"
-                aria-pressed={s.captionStyle === c.id}
-                onClick={() => s.setCaptionStyle(c.id)}
+          <div className="idk-fields">
+            <label className="idk-field">
+              <span className="idk-label">Your channel speaks</span>
+              {/*
+               * From the server, not from a list in the app. This offered Japanese, Korean,
+               * Chinese, Vietnamese and Tagalog — none of which had a language pack, so
+               * choosing any of them made every project fail with a 400 the picker itself had
+               * invited. A language is available exactly when something can render it.
+               */}
+              <select
+                className="idk-select"
+                value={s.language}
+                onChange={(e) => s.setLanguage(e.target.value)}
               >
-                <span style={cssToObject(c.css)}>Light is fast</span>
-                <em>{c.name}</em>
-              </button>
-            ))}
-          </div>
-        </section>
-
-        <section>
-          <div className="label">Video language</div>
-          {/*
-           * From the server, not from a list in the app. This offered Japanese, Korean,
-           * Chinese, Vietnamese and Tagalog — none of which have a language pack, so choosing
-           * any of them made every project fail with a 400 the picker itself had invited.
-           * A language is available exactly when something can render it.
-           */}
-          <div className="chips">
-            {(languages.data ?? []).map((l) => (
-              <button
-                key={l.code}
-                className="chip"
-                aria-pressed={s.language === l.code}
-                onClick={() => s.setLanguage(l.code)}
-                title={l.english}
-                style={
-                  s.language === l.code
-                    ? {
-                        borderColor: 'var(--accent)',
-                        color: 'var(--accent)',
-                        background: 'var(--accent-soft)',
-                      }
-                    : undefined
-                }
-              >
-                {l.name}
-              </button>
-            ))}
+                {(languages.data ?? [{ code: s.language, name: s.language, english: '' }]).map(
+                  (l) => (
+                    <option key={l.code} value={l.code}>
+                      {l.english && l.english !== l.name ? `${l.name} · ${l.english}` : l.name}
+                    </option>
+                  ),
+                )}
+              </select>
+            </label>
+            <Names terms={s.glossary} onSave={s.setGlossary} />
           </div>
           {languages.data && !languages.data.some((l) => l.can_listen) ? (
-            <p className="fineprint" style={{ marginTop: 10 }}>
+            <p className="idk-muted">
               This server cannot read speech from a video yet. Subtitle and Clip still work —
               attach the video&rsquo;s .srt or its script and they will use that.
             </p>
           ) : null}
         </section>
 
-        <div className="card pad">
-          <div className="spread">
-            <span>
-              <b style={{ display: 'block', font: '500 15.5px/1.4 var(--ui)' }}>Series memory</b>
-              <span className="muted" style={{ font: '400 13.5px/1.4 var(--ui)' }}>
-                Keep the next video looking like this one
+        {/*
+         * The kit, applied. Drawn from the same choices the controls hold — the caption
+         * preset's own CSS and the chosen mark — so it can only show what a video would get.
+         */}
+        <aside className="idk-preview" aria-label="Preview">
+          <div className="idk-still">
+            {caption ? (
+              <span className="idk-still-caption">
+                <span style={cssToObject(caption.css)}>Light is fast</span>
               </span>
-            </span>
-            <button
-              role="switch"
-              aria-checked={s.seriesMemory}
-              onClick={() => s.setSeriesMemory(!s.seriesMemory)}
-              style={{
-                width: 50,
-                height: 29,
-                flex: 'none',
-                padding: 3,
-                borderRadius: 999,
-                display: 'flex',
-                justifyContent: s.seriesMemory ? 'flex-end' : 'flex-start',
-                border: '1px solid var(--line-2)',
-                background: s.seriesMemory
-                  ? 'linear-gradient(135deg,var(--accent),var(--accent-2))'
-                  : 'var(--panel-solid)',
-                transition: 'background .18s',
-              }}
-            >
-              <span
-                style={{
-                  width: 21,
-                  height: 21,
-                  borderRadius: 999,
-                  background: s.seriesMemory ? '#2a1206' : 'var(--ink-3)',
-                }}
-              />
-            </button>
+            ) : null}
+            {s.watermark === 'lumina' || (s.watermark === 'own' && !s.logoAssetId) ? (
+              <span className="idk-still-mark">
+                <img src={markUrl} alt="" />
+                Lumina
+              </span>
+            ) : s.watermark === 'own' && s.logoAssetId ? (
+              <span className="idk-still-mark">
+                <img className="own" src={assetUrl(s.logoAssetId)} alt="" />
+              </span>
+            ) : null}
           </div>
-        </div>
+          <span className="idk-muted">How your next video starts</span>
+        </aside>
       </div>
     </View>
+  )
+}
+
+/**
+ * The words every translation keeps exactly as written, as one comma-separated line.
+ *
+ * The same list the editor adds to when a word is kept there. Saved when the box is left, not
+ * on each key: a half-typed name saved mid-word would go into the next translation as it was.
+ */
+function Names({ terms, onSave }: { terms: string[]; onSave: (terms: string[]) => void }) {
+  const joined = terms.join(', ')
+  const [draft, setDraft] = useState(joined)
+  //: A save that comes back, or a word kept in the editor, shows here when not mid-edit.
+  const editing = useRef(false)
+  useEffect(() => {
+    if (!editing.current) setDraft(joined)
+  }, [joined])
+
+  const save = () => {
+    editing.current = false
+    const next = draft
+      .split(',')
+      .map((t) => t.trim())
+      .filter(Boolean)
+    if (next.join(', ') !== joined) onSave(next)
+  }
+
+  return (
+    <label className="idk-field">
+      <span className="idk-label">Names to always spell your way</span>
+      <input
+        className="idk-select idk-input"
+        value={draft}
+        placeholder="Names, places, brands — separated by commas"
+        onFocus={() => (editing.current = true)}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={save}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') e.currentTarget.blur()
+        }}
+      />
+    </label>
   )
 }
 

@@ -17,9 +17,8 @@
 import { useRef, useState } from 'react'
 
 import type { Studio } from '../live'
-import { HeaderPipeline } from '../Pipeline'
-import { Head, View } from '../Shell'
-import { IconCheck, IconPause, IconPlay, IconSpark } from '../icons'
+import { HeaderAction, View } from '../Shell'
+import { IconCheck, IconPause, IconPlay } from '../icons'
 
 type Moment = Studio['moments'][number]
 
@@ -29,9 +28,9 @@ function at(ms: number): string {
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`
 }
 
-/** Seconds, for a length. */
+/** Seconds, for a length: "18 s", as the redesign writes it. */
 function secs(ms: number): string {
-  return `${Math.round(ms / 1000)}s`
+  return `${Math.round(ms / 1000)} s`
 }
 
 type Playing = { start: number; end: number; all: boolean; of: number; n: number }
@@ -102,53 +101,44 @@ export function Clips({ s, onNext }: { s: Studio; onNext: () => void }) {
     ? Math.min(1, Math.max(0, (now - playing.start) / Math.max(1, playing.end - playing.start)))
     : 0
 
+  //: What the chip over the player says: which moment, and how far into it.
+  const which = playing?.all ? `Moment ${playing.of} of ${playing.n}` : null
+  const where = playing
+    ? `${which ?? `Moment at ${at(playing.start)}`} · ${at(now - playing.start)} / ${at(playing.end - playing.start)}`
+    : null
+
+  if (!found)
+    return (
+      <View full>
+        {/* Nothing to list yet: one sentence about where the moments come from. */}
+        <div className="mm-empty">
+          <h1>Looking for moments</h1>
+          <p>This lane starts from a long video. Upload one and the moments show up here.</p>
+        </div>
+      </View>
+    )
+
   return (
-    <View
-      wide
-      action={
-        <>
-          <div className="why">
-            <span>
-              {found
-                ? `${chosen.length} of ${found} moment${found > 1 ? 's' : ''} in the clip`
-                : 'Nothing found yet.'}
-            </span>
-            {found ? <b>{secs(length)}</b> : null}
-          </div>
-          <button className="btn primary block" onClick={onNext} disabled={!chosen.length}>
-            <IconSpark size={19} />
-            {chosen.length ? 'Edit the clip' : 'Nothing to cut'}
-          </button>
-        </>
-      }
-    >
-      {/* The strip the editor and the other steps have, so the Moments, the Words and the
-          editor are each one click from here. */}
-      <HeaderPipeline s={s} />
+    <View full>
+      {/* The way on, at the header's right where the redesign puts it: the ticks are the
+          choosing, and the count on the button is what they come to. */}
+      <HeaderAction>
+        <button className="btn primary sm" onClick={onNext} disabled={!chosen.length}>
+          {chosen.length ? (
+            <>
+              Edit the clip · <span className="mm-num">{chosen.length}</span>
+            </>
+          ) : (
+            'Nothing to cut'
+          )}
+        </button>
+      </HeaderAction>
 
-      <Head
-        kicker="Moments"
-        title={
-          found ? `${found} moment${found > 1 ? 's' : ''} worth posting` : 'Looking for moments'
-        }
-        lede={
-          found
-            ? 'Found by listening to the whole thing. Watch them, tick the ones you want, and trim them in the editor.'
-            : 'This lane starts from a long video. Upload one and the moments show up here.'
-        }
-      />
-
-      {found ? (
-        <div className="mo-layout">
-          <div className="mo-stage">
-            {s.sourceVideo ? (
-              <div
-                className="mo-player"
-                style={{
-                  aspectRatio: String(ratio),
-                  width: `min(100%, calc(56vh * ${ratio.toFixed(4)}))`,
-                }}
-              >
+      <div className="mm">
+        <section className="mm-stage" aria-label="Player">
+          {s.sourceVideo ? (
+            <div className="mm-fit" style={{ ['--ratio' as string]: ratio }}>
+              <div className="mm-player" data-playing={Boolean(playing)}>
                 <video
                   ref={video}
                   src={s.sourceVideo}
@@ -166,97 +156,113 @@ export function Clips({ s, onNext }: { s: Studio; onNext: () => void }) {
                   }}
                   onClick={() => (playing ? stop() : chosen[0] && playOne(chosen[0]))}
                 />
-                {playing ? (
-                  <div className="mo-time">
-                    {playing.all ? `${playing.of} / ${playing.n} · ` : ''}
-                    {at(now - playing.start)} / {at(playing.end - playing.start)}
-                  </div>
-                ) : null}
-                <button
-                  className={`mo-play${playing ? ' playing' : ''}`}
-                  onClick={playing ? stop : playClip}
-                  aria-label={playing ? 'Pause' : 'Play the clip'}
-                >
-                  {playing ? <IconPause size={22} /> : <IconPlay size={22} />}
-                </button>
-                <div className="mo-progress" aria-hidden>
+                {where ? <span className="mm-where">{where}</span> : null}
+                <div className="mm-progress" aria-hidden>
                   <i style={{ transform: `scaleX(${progress})` }} />
                 </div>
               </div>
-            ) : (
-              <div className="mo-player empty">The video is still arriving…</div>
-            )}
-            <div className="mo-clipbar">
-              <span>
-                {playing
-                  ? playing.all
-                    ? `Playing the clip · moment ${playing.of} of ${playing.n}`
-                    : `Playing the moment at ${at(playing.start)}`
-                  : 'Press a moment to watch it.'}
-              </span>
-              <button
-                type="button"
-                className="btn sm"
-                onClick={playClip}
-                disabled={!chosen.length || !s.sourceVideo}
-              >
-                {playing?.all ? <IconPause size={14} /> : <IconPlay size={14} />}
-                {playing?.all ? 'Stop' : `Play the clip · ${secs(length)}`}
-              </button>
             </div>
-            <p className="mo-hint">
+          ) : (
+            <div className="mm-fit">
+              <div className="mm-player" data-empty="true">
+                The video is still arriving…
+              </div>
+            </div>
+          )}
+          <div className="mm-under">
+            <button
+              type="button"
+              className="btn primary"
+              onClick={playClip}
+              disabled={!chosen.length || !s.sourceVideo}
+            >
+              {playing?.all ? <IconPause size={14} /> : <IconPlay size={14} />}
+              {playing?.all ? (
+                'Stop'
+              ) : (
+                <>
+                  Play the clip · <span className="mm-num">{secs(length)}</span>
+                </>
+              )}
+            </button>
+            <span className="mm-note">
+              {playing
+                ? playing.all
+                  ? `Playing the clip · moment ${playing.of} of ${playing.n}`
+                  : `Playing the moment at ${at(playing.start)}`
+                : 'Plays the ticked moments back to back.'}
+            </span>
+          </div>
+        </section>
+
+        <aside className="mm-side" aria-label="Moments">
+          <div className="mm-head">
+            <h1>
+              {found} moment{found > 1 ? 's' : ''} worth posting
+            </h1>
+            <p>
+              Found by listening to the whole thing. Press one to watch it; tick the ones you want.
+            </p>
+          </div>
+
+          {/* The list and the line under it scroll together, under the heading. */}
+          <div className="mm-scroll">
+            <ol className="mm-list" aria-label="Moments">
+              {moments.map((m) => {
+                const on = Boolean(m.chosen)
+                const live = playing?.start === m.start_ms
+                //: The last one stays: a clip of no moments is nothing to edit or export.
+                const last = on && chosen.length === 1
+                return (
+                  <li key={m.start_ms}>
+                    <div className={`mm-row${on ? ' on' : ''}${live ? ' live' : ''}`}>
+                      <button
+                        type="button"
+                        className="mm-hit"
+                        onClick={() => playOne(m)}
+                        aria-label={`Watch the moment at ${at(m.start_ms)}`}
+                      />
+                      <button
+                        type="button"
+                        className="mm-tick"
+                        role="checkbox"
+                        aria-checked={on}
+                        aria-label={`${on ? 'Remove' : 'Use'} the moment at ${at(m.start_ms)}`}
+                        title={last ? 'The clip needs at least one moment' : undefined}
+                        disabled={s.choosingMoments || last}
+                        onClick={() => toggle(m.start_ms)}
+                      >
+                        {on ? <IconCheck size={13} /> : null}
+                      </button>
+                      <span className="mm-body">
+                        <b className="mm-title">{m.title || m.line}</b>
+                        {m.reason ? <span className="mm-why">{m.reason}</span> : null}
+                        {m.title ? <span className="mm-quote">“{m.line}”</span> : null}
+                        <span className="mm-meta">
+                          {at(m.start_ms)} – {at(m.end_ms)} · {secs(m.end_ms - m.start_ms)}
+                        </span>
+                      </span>
+                      <span
+                        className={`mm-score${m.score >= 85 ? ' hot' : ''}`}
+                        title="How likely it holds a stranger to the end — a guess"
+                      >
+                        {m.score}
+                      </span>
+                    </div>
+                  </li>
+                )
+              })}
+            </ol>
+
+            {/* What changing the ticks costs, said once under the list rather than pinned over
+                it: the way on is in the header now. */}
+            <p className="mm-hint">
               Changing which moments are ticked rebuilds the clip, and undoes any trimming you did
               to it in the editor.
             </p>
           </div>
-
-          <ol className="mo-list" aria-label="Moments">
-            {moments.map((m, i) => {
-              const on = Boolean(m.chosen)
-              const live = playing?.start === m.start_ms
-              return (
-                <li key={m.start_ms}>
-                  <div className={`mo${on ? ' on' : ''}${live ? ' live' : ''}`}>
-                    <button
-                      type="button"
-                      className="mo-hit"
-                      onClick={() => playOne(m)}
-                      aria-label={`Watch the moment at ${at(m.start_ms)}`}
-                    />
-                    <span className="mo-rank">{live ? <IconPause size={13} /> : i + 1}</span>
-                    <span className="mo-body">
-                      <b className="mo-title">{m.title || m.line}</b>
-                      {m.reason ? <span className="mo-why">{m.reason}</span> : null}
-                      {m.title ? <span className="mo-quote">“{m.line}”</span> : null}
-                      <span className="mo-meta">
-                        {at(m.start_ms)} – {at(m.end_ms)} · {secs(m.end_ms - m.start_ms)}
-                        <span
-                          className={`mo-score${m.score >= 85 ? ' hot' : ''}`}
-                          title="How likely it holds a stranger to the end — a guess"
-                        >
-                          {m.score}
-                        </span>
-                      </span>
-                    </span>
-                    <button
-                      type="button"
-                      className={`mo-check${on ? ' on' : ''}`}
-                      role="checkbox"
-                      aria-checked={on}
-                      aria-label={`${on ? 'Remove' : 'Use'} the moment at ${at(m.start_ms)}`}
-                      //: The last one stays: a clip of no moments is nothing to edit or export.
-                      disabled={s.choosingMoments || (on && chosen.length === 1)}
-                      onClick={() => toggle(m.start_ms)}
-                    >
-                      {on ? <IconCheck size={15} /> : null}
-                    </button>
-                  </div>
-                </li>
-              )
-            })}
-          </ol>
-        </div>
-      ) : null}
+        </aside>
+      </div>
     </View>
   )
 }

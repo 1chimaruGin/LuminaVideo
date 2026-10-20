@@ -28,6 +28,9 @@ class Stage(StrEnum):
     VOICE = "voice"
     CAPTIONS = "captions"
     COMPOSE = "compose"
+    #: A light copy of an upload for the editor to play — see `stages.proxy`. Not part of any
+    #: recipe: it runs beside the work, once per upload, and nothing waits on it.
+    PROXY = "proxy"
 
 
 #: Which worker pool runs each stage. Mixing these is the classic mistake that triples cost.
@@ -48,6 +51,7 @@ STAGE_POOL: dict[Stage, Pool] = {
     Stage.VOICE: Pool.LIGHT,
     Stage.CAPTIONS: Pool.CPU_RENDER,  # chromium rasterization
     Stage.COMPOSE: Pool.CPU_RENDER,  # ffmpeg
+    Stage.PROXY: Pool.CPU_RENDER,  # ffmpeg
 }
 
 
