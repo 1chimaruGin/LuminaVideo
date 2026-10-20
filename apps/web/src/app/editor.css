@@ -681,3 +681,28 @@
     animation: none;
   }
 }
+
+/* ------------------------------------------------------------------ the voice, as sound
+   Each spoken line drawn as a ribbon of sound in the voice's colours — cyan, violet, pink —
+   the same sweep the voice samples use everywhere else, never a flat block. */
+.ed-voice-line {
+  border: 0;
+  background: linear-gradient(90deg, #3ee6ff, #8b7bff 55%, #ff5fd2);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='20' viewBox='0 0 48 20'%3E%3Cpath d='M0 10 C3 6 5 4 8 7 C10 9 12 2 15 3 C18 4 19 8 22 6 C25 4 27 1 30 4 C33 7 35 5 38 3 C41 1 44 6 48 10 C44 14 41 19 38 17 C35 15 33 13 30 16 C27 19 25 16 22 14 C19 12 18 16 15 17 C12 18 10 11 8 13 C5 16 3 14 0 10Z' fill='%23000'/%3E%3C/svg%3E")
+    repeat-x center / 48px 100%;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='20' viewBox='0 0 48 20'%3E%3Cpath d='M0 10 C3 6 5 4 8 7 C10 9 12 2 15 3 C18 4 19 8 22 6 C25 4 27 1 30 4 C33 7 35 5 38 3 C41 1 44 6 48 10 C44 14 41 19 38 17 C35 15 33 13 30 16 C27 19 25 16 22 14 C19 12 18 16 15 17 C12 18 10 11 8 13 C5 16 3 14 0 10Z' fill='%23000'/%3E%3C/svg%3E")
+    repeat-x center / 48px 100%;
+  transition: opacity 0.15s var(--ease), filter 0.15s var(--ease);
+}
+.ed-voice-line:hover {
+  filter: brightness(1.2);
+}
+/* Out of date: the same ribbon, drained of colour, until it is generated again. */
+.ed-voice-line[data-stale] {
+  background: linear-gradient(90deg, #8a7a5a, #b08a4a);
+  filter: saturate(0.6);
+}
+.ed-music-pass {
+  border-color: rgba(139, 123, 255, 0.45);
+  background: linear-gradient(90deg, rgba(139, 123, 255, 0.22), rgba(255, 95, 210, 0.14));
+}

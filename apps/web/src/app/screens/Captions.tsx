@@ -69,7 +69,6 @@ import { useTopbarSlot, View } from '../Shell'
 import { IconCheck, IconClose, IconInfo, IconPlay, IconSpark } from '../icons'
 import { CommandBar, type Command } from '../CommandBar'
 import { kept, pauses, savedMs, spansFor, spokenWords, without, type Span, type Spoken } from '../cut'
-import '../editor.css'
 
 
 /** Where the picture sits inside an export shape. Mirrors `ffmpeg.Framing` on the server. */

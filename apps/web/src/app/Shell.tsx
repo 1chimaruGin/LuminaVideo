@@ -35,6 +35,8 @@ import { ConnectionBanner, ErrorBoundary, LoadError } from './Trouble'
 import { IconBack, IconCoin, IconGrid, IconHome, IconMenu, IconPlus, IconRefresh } from './icons'
 import './app.css'
 import './redesign.css'
+//: After app.css, so the editor's layout wins where both style the same pieces.
+import './editor.css'
 
 export function App() {
   const s = useLiveStudio()
