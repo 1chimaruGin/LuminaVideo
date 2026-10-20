@@ -515,7 +515,12 @@ export function Captions({ s }: { s: Studio }) {
   const clipNow = placed ? (placed[Math.min(clipIndex, placed.length - 1)] ?? null) : null
   //: Fetched from where it is stored — object storage near the viewer, or the API — in the
   //: mode that storage needs (see `api/media.ts`).
-  const playing$ = useMediaLinkState(clipNow ? clipNow.asset_id : s.sourceAssetId)
+  //: The light copy where one has been made (`stages.proxy`): the same moments in a fraction of
+  //: the bytes, with a keyframe every second, so play starts at once and seeks land where asked.
+  //: Exports never use it.
+  const playable = (id: string | null) =>
+    (id && s.sequence?.videos.find((v) => v.asset_id === id)?.proxy_asset_id) || id
+  const playing$ = useMediaLinkState(playable(clipNow ? clipNow.asset_id : s.sourceAssetId))
   const playingLink = playing$.link
   const playingSrc = playingLink?.url ?? null
 

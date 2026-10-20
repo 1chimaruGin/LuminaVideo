@@ -1502,6 +1502,7 @@ async def _sequence_out(session: AsyncSession, project: Project) -> SequenceOut:
                 duration_ms=a.duration_ms or 0,
                 width=a.width,
                 height=a.height,
+                proxy_asset_id=(a.provenance or {}).get("proxy"),
             )
             for a in rows
         ],

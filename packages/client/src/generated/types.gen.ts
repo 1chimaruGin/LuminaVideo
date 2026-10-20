@@ -820,6 +820,7 @@ export type VideoOut = {
     duration_ms: number;
     width?: number | null;
     height?: number | null;
+    proxy_asset_id?: string | null;
 };
 
 export type VoiceCloneEdit = {

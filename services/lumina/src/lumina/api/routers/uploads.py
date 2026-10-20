@@ -33,7 +33,9 @@ from lumina.api.deps import CurrentUser, Session
 from lumina.api.schemas import UploadCompleteIn, UploadOut, UploadSessionIn, UploadSessionOut
 from lumina.config import get_settings
 from lumina.domain.assets import AssetKind
+from lumina.domain.jobs import Stage
 from lumina.execution.compose import ffmpeg
+from lumina.queue import Queue
 from lumina.state.assets import AssetStore, S3Blobs, blobs
 
 log = structlog.get_logger(__name__)
@@ -119,6 +121,7 @@ async def _store(
         width=media.width or None,
         height=media.height or None,
     )
+    await _want_proxy(session, asset, kind, media)
     await session.commit()
 
     log.info(
@@ -141,6 +144,21 @@ async def _store(
         has_audio=media.has_audio,
         aspect=media.aspect,
     )
+
+
+#: Uploads with a short side above this get a light copy for the editor; smaller ones already
+#: play well as they are.
+PROXY_ABOVE = 720
+
+
+async def _want_proxy(session: Any, asset: Any, kind: AssetKind, media: ffmpeg.Probe) -> None:
+    """Ask for the editor's light copy of a video upload — see `stages.proxy`. Queued with the
+    upload's own commit, so a file is never stored without its copy being asked for."""
+    if kind is not AssetKind.VIDEO or (asset.provenance or {}).get("proxy"):
+        return
+    if min(media.width or 0, media.height or 0) <= PROXY_ABOVE:
+        return
+    await Queue(session).enqueue(Stage.PROXY, {"asset_id": str(asset.id)})
 
 
 async def _spill(file: UploadFile, target: Path, limit: int) -> int:
@@ -431,6 +449,7 @@ async def _complete_direct(
             width=media.width or None,
             height=media.height or None,
         )
+        await _want_proxy(session, asset, kind, media)
         await session.commit()
     except Exception:
         #: Joined but not adopted — refused, or storage failed while it was fetched. Either

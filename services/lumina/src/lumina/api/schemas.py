@@ -459,6 +459,9 @@ class VideoOut(BaseModel):
     duration_ms: int
     width: int | None = None
     height: int | None = None
+    #: A light copy to play in the editor, once one has been made — same length, same moments.
+    #: Null until then (and for small uploads, which play well as they are).
+    proxy_asset_id: uuid.UUID | None = None
 
 
 class SequenceOut(BaseModel):
