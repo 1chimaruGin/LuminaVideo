@@ -3899,3 +3899,148 @@ async def test_a_heard_line_comes_back_with_the_words_it_was_said_in(
     assert r.status_code == 201, r.text
     scenes = r.json()["scenes"]
     assert scenes[0]["words"] == [[w.text, w.start_ms, w.end_ms] for w in said]
+
+
+async def test_a_watched_recap_is_refused_without_gemini_and_charged_on_top_with_it(
+    api, user_id, tmp_path, hears, monkeypatch
+):
+    """Watching is the creator's choice and costs more; a server that cannot watch says so
+    rather than quietly using stills it then charges for as watching."""
+    from lumina.intelligence import recap
+    from lumina.intelligence.pricing import recap_watch_price
+
+    hears(*(f"Line {i} {uuid.uuid4().hex[:6]}." for i in range(4)))
+    video = _long_clip(tmp_path, 40)
+    up = await api.post(
+        "/uploads",
+        headers=auth(user_id),
+        files={"file": ("film.mp4", video.read_bytes(), "video/mp4")},
+    )
+
+    async def balance() -> int:
+        return int((await api.get("/credits", headers=auth(user_id))).json()["available"])
+
+    async def made(look: str) -> tuple[int, int]:
+        before = await balance()
+        r = await api.post(
+            "/projects",
+            headers=auth(user_id),
+            json={
+                "brief": "recap it",
+                "recipe": "recap",
+                "language": "en",
+                "source_language": "auto",
+                "source_asset_id": up.json()["asset_id"],
+                "look": look,
+            },
+        )
+        return r.status_code, before - await balance()
+
+    refused = await api.post(
+        "/projects",
+        headers=auth(user_id),
+        json={
+            "brief": "recap it",
+            "recipe": "recap",
+            "language": "en",
+            "source_asset_id": up.json()["asset_id"],
+            "look": "watch",
+        },
+    )
+    assert refused.status_code == 400 and "Gemini" in refused.json()["detail"]
+    tariff = (await api.get("/credits/tariff")).json()
+    assert tariff["can_watch"] is False
+
+    monkeypatch.setattr(recap, "can_watch", lambda: True)
+    real_write = recap.write
+    watch_works = {"ok": True}
+
+    async def write(*args, look="frames", on_look=None, **kw):
+        #: The recap reports how it really looked: watched when the watch worked, stills when
+        #: it fell back.
+        if on_look is not None:
+            on_look("watch" if look == "watch" and watch_works["ok"] else "frames")
+        return await real_write(*args, **kw)
+
+    monkeypatch.setattr(recap, "write", write)
+    status_frames, stills = await made("frames")
+    status_watch, watched = await made("watch")
+    assert (status_frames, status_watch) == (201, 201)
+    assert watched - stills == int(recap_watch_price(up.json()["duration_ms"]))
+
+    #: A watch that failed and fell back to stills is not charged as watching.
+    watch_works["ok"] = False
+    status_fell_back, fell_back = await made("watch")
+    assert status_fell_back == 201
+    assert fell_back == stills, "charged for watching that did not happen"
+
+
+async def test_the_next_episode_gets_the_channel_s_keep_as_is_list(
+    api, user_id, clip, hears, monkeypatch
+):
+    """Saved once while editing an earlier episode, the list is the channel's: every lane that
+    translates a new video translates it with the list, a new recap is written with it, and a
+    subtitle language added later is translated with that language's spellings."""
+    from lumina.intelligence import recap, translate
+    from lumina.intelligence.recap import Written
+
+    saved = await api.patch(
+        "/channel",
+        headers=auth(user_id),
+        json={
+            "identity": {
+                "glossary": [
+                    "CBD",
+                    {"term": "顾怀安", "as": {"my": "ဂူဟွိုင်းအန်း", "th": "กู้ไหวอัน"}},
+                ],
+            }
+        },
+    )
+    assert saved.status_code == 200, saved.text
+
+    translated: list[dict[str, object]] = []
+
+    async def fake_translate(segments, **kwargs):
+        translated.append(kwargs)
+        return list(segments)
+
+    monkeypatch.setattr(translate, "translate_segments", fake_translate)
+    written: list[dict[str, object]] = []
+
+    async def fake_write(source, lines, **kwargs):
+        written.append(kwargs)
+        return [Written("ဂူဟွိုင်းအန်း ရောက်လာတယ်။", 0, 3_000)]
+
+    monkeypatch.setattr(recap, "write", fake_write)
+    hears("顾怀安来了。", "他去了CBD。")
+    up = await _upload(api, user_id, clip)
+
+    burmese = {"keep": ["CBD"], "names": {"顾怀安": "ဂူဟွိုင်းအန်း"}}
+    made: dict[str, str] = {}
+    for recipe in ("subtitle_only", "dub", "clip_long_video", "recap"):
+        translated.clear()
+        r = await api.post(
+            "/projects",
+            headers=auth(user_id),
+            json={
+                "brief": "episode two",
+                "recipe": recipe,
+                "language": "my",
+                "source_language": "zh",
+                "source_asset_id": up["asset_id"],
+            },
+        )
+        assert r.status_code == 201, (recipe, r.text)
+        made[recipe] = r.json()["project_id"]
+        if recipe == "recap":
+            assert written and {k: written[0][k] for k in burmese} == burmese
+            assert not translated, "a recap is written in its language, not translated"
+        else:
+            assert translated, f"{recipe} translated nothing"
+            assert {k: translated[0][k] for k in burmese} == burmese, recipe
+
+    translated.clear()
+    added = await api.post(f"/projects/{made['subtitle_only']}/tracks/th", headers=auth(user_id))
+    assert added.status_code == 200, added.text
+    assert translated and translated[0]["target"] == "th"
+    assert translated[0]["names"] == {"顾怀安": "กู้ไหวอัน"}, "the added language's spelling"

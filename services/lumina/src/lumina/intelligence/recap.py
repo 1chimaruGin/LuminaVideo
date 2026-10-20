@@ -16,9 +16,9 @@ against the dialogue said in those eight seconds, the model paraphrased each exc
 line — a translation with extra words. Given a whole scene it tells what the scene *means*:
 an argument becomes "he threatens her, and she laughs in his face".
 
-**What the video shows** comes from an `Analyzer`. The first one reads the transcript and looks
-at stills spread across each scene; one that has a model watch the video itself plugs in behind
-the same interface.
+**What the video shows** comes from an `Analyzer`, chosen by the creator. The default reads the
+transcript and looks at stills spread across each scene; `Watching` has a model watch the video
+itself, sound and all, and describe each scene.
 
 **What to say** is the judgement: one passage per scene, sized to the time it has, told in the
 first or third person, in the register of recap channels in that language (`STYLES`). Each
@@ -36,11 +36,11 @@ from __future__ import annotations
 import asyncio
 import base64
 import tempfile
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from itertools import pairwise
 from pathlib import Path
-from typing import Literal, Protocol
+from typing import Any, Literal, Protocol
 
 import httpx
 import structlog
@@ -282,9 +282,75 @@ class TranscriptAndFrames:
             return [Seen(frames=tuple(f)) for f in taken]
 
 
-def analyzer() -> Analyzer:
-    """The analyzer this deployment uses. One today; the choice will be the creator's."""
-    return TranscriptAndFrames()
+class Watching:
+    """A model watches the video itself — every second of it, with its sound — and says what
+    happens in each scene.
+
+    Stills show where people are; watching shows what they do between them, and hears how
+    things are said: a slap, a chase, a voice breaking. Gemini only, because it is the engine
+    here that takes video. The description goes to the analyst beside the transcript, so the
+    two passes after it are the same whichever analyzer looked.
+
+    The video is shrunk, uploaded once and watched a chunk at a time — the same chunks the
+    recap is written in — so each answer covers ten scenes or so rather than the whole film.
+    """
+
+    name = "watch"
+
+    async def evidence(self, source: Path, slots: Sequence[Slot]) -> list[Seen]:
+        from lumina.platform import gemini
+
+        client = gemini.client(gemini.LONG_TIMEOUT_S)
+        with tempfile.TemporaryDirectory(prefix="lumina-watch-") as tmp:
+            small = await ffmpeg.watchable(source, Path(tmp) / "watch.mp4")
+            handle = await client.aio.files.upload(
+                file=str(small), config={"mime_type": "video/mp4"}
+            )
+        try:
+            handle = await _ready(client, handle)
+            gate = asyncio.Semaphore(PARALLEL)
+
+            async def one(k: int, group: list[int]) -> list[str]:
+                async with gate:
+                    try:
+                        return await _watched(handle, [slots[i] for i in group])
+                    except Exception as exc:  # the transcript still covers this chunk
+                        log.warning("recap.watch_failed", chunk=k, error=str(exc)[:200])
+                        return [""] * len(group)
+
+            groups = chunks(slots)
+            seen = await asyncio.gather(*(one(k, g) for k, g in enumerate(groups)))
+        finally:
+            #: Uploads expire on their own after 48 hours; deleted now because it is the
+            #: creator's film sitting on someone else's server.
+            try:
+                await client.aio.files.delete(name=handle.name or "")
+            except Exception as exc:
+                log.warning("recap.watch_not_deleted", error=str(exc)[:200])
+        out = [Seen() for _ in slots]
+        for group, said in zip(groups, seen, strict=True):
+            for i, description in zip(group, said, strict=True):
+                out[i] = Seen(description=description)
+        return out
+
+
+#: How the video is looked at: stills from it, or the whole of it, watched.
+Look = Literal["frames", "watch"]
+#: Analyzers by the name a creator picks them by.
+ANALYZERS: dict[Look, Callable[[], Analyzer]] = {
+    "frames": TranscriptAndFrames,
+    "watch": Watching,
+}
+
+
+def analyzer(look: Look = "frames") -> Analyzer:
+    """The analyzer the creator chose."""
+    return ANALYZERS[look]()
+
+
+def can_watch() -> bool:
+    """Whether this server can have a model watch a video: only Gemini takes one."""
+    return bool(get_settings().gemini_api_key)
 
 
 def engine() -> str | None:
@@ -317,29 +383,48 @@ async def write(
     language: str,
     heard: str,
     narrator: Narrator = "third",
+    look: Look = "frames",
+    keep: Sequence[str] = (),
+    names: dict[str, str] | None = None,
+    on_look: Callable[[Look | None], None] | None = None,
 ) -> list[Written]:
     """A recap of the whole video, in `language`, told by `narrator`, as timed sentences.
 
     `heard` is what the video is in, so the model is told it is reading one language and
     writing another. Sentences come back with the window they are spoken in; scenes the model
     left quiet do not come back at all. `source` is the video file, looked at only when a model
-    writes the recap.
+    writes the recap — in stills, or watched whole when `look` is "watch".
+
+    `keep` and `names` are the channel's "Keep as-is" list: terms left as written, and names
+    spelled in `language` as the creator saved them in earlier episodes.
+
+    `on_look` is told how the video was actually looked at — "watch", "frames", or None when
+    not at all — which is what the creator is charged for.
     """
     scenes = slots(lines, duration_ms)
     if not scenes:
         return []
+    names = names or {}
     seen: list[Seen] = [Seen() for _ in scenes]
     passages: list[str]
     if writes():
         if source is not None:
-            try:
-                seen = await analyzer().evidence(source, scenes)
-            except Exception as exc:  # pictures are an improvement; the transcript stands
-                log.warning("recap.frames_failed", error=str(exc)[:200])
-        passages = await _written(scenes, seen, language=language, heard=heard, narrator=narrator)
+            seen, used = await _looked(source, scenes, look)
+            if on_look is not None:
+                on_look(used)
+        kept, spellings = _kept(scenes, keep, names)
+        passages = await _written(
+            scenes,
+            seen,
+            language=language,
+            heard=heard,
+            narrator=narrator,
+            kept=kept,
+            spellings=spellings,
+        )
     else:
         passages = _offline(scenes)
-    passages = await _in_language(passages, language=language)
+    passages = await _in_language(passages, language=language, keep=keep, names=names)
     passages = await _fitted(scenes, passages, language)
     out = [
         sentence
@@ -352,12 +437,57 @@ async def write(
     return out
 
 
+async def _looked(
+    source: Path, scenes: Sequence[Slot], look: Look
+) -> tuple[list[Seen], Look | None]:
+    """What the video shows, by the analyzer chosen — or by stills when watching fails, and by
+    nothing when they fail too: pictures are an improvement, and the transcript stands.
+
+    Also which analyzer it came from, so watching is charged only when it happened. A watch
+    whose every chunk came back empty did not happen: it is tried in stills instead, rather
+    than billed as watched and written from the transcript alone."""
+    tried: tuple[Look, ...] = (look, "frames") if look != "frames" else ("frames",)
+    for name in tried:
+        try:
+            seen = await analyzer(name).evidence(source, scenes)
+        except Exception as exc:
+            log.warning("recap.look_failed", analyzer=name, error=str(exc)[:200])
+            continue
+        if name == "watch" and not any(x.description for x in seen):
+            log.warning("recap.watch_empty", scenes=len(scenes))
+            continue
+        return seen, name
+    return [Seen() for _ in scenes], None
+
+
 def _offline(scenes: Sequence[Slot]) -> list[str]:
     """The transcript in its scenes: not a recap, but the right shape — see the module note."""
     return [scene.said for scene in scenes]
 
 
-async def _in_language(texts: list[str], *, language: str) -> list[str]:
+def _kept(
+    scenes: Sequence[Slot], keep: Sequence[str], names: dict[str, str]
+) -> tuple[str, list[str]]:
+    """The channel's "Keep as-is" list as prompt text, worded exactly as translation words it,
+    and the saved spellings of the names the video says.
+
+    The names the video says exactly as saved are given as fixed spellings; the channel's other
+    names go as ones the transcript may have misheard. A recap is written, not translated, so
+    without this a name saved in episode one was spelled however the model guessed in each
+    recap — 顾怀安 saved as ဂူဟွိုင်းအန်း came out ဂူဟွိုင်အန်.
+    """
+    said, misheard = translate._split(names, [scene.said for scene in scenes])
+    text = translate._glossary(tuple(keep), None, said, misheard).strip()
+    return text, list(dict.fromkeys(said.values()))
+
+
+async def _in_language(
+    texts: list[str],
+    *,
+    language: str,
+    keep: Sequence[str] = (),
+    names: dict[str, str] | None = None,
+) -> list[str]:
     """Every passage in the recap's language, whatever wrote it.
 
     The voice speaks these and the captions draw them, so a passage in any other language is
@@ -378,7 +508,7 @@ async def _in_language(texts: list[str], *, language: str) -> list[str]:
     for code, at in stray.items():
         try:
             done = await translate.translator().translate(
-                [texts[i] for i in at], source=code, target=language
+                [texts[i] for i in at], source=code, target=language, keep=tuple(keep), names=names
             )
         except Exception as exc:  # untranslated is still a recap; the creator can edit it
             log.warning("recap.untranslated", source=code, lines=len(at), error=str(exc)[:200])
@@ -503,8 +633,8 @@ All in the recap's language:
 
 UNDERSTAND = """You are a story analyst preparing notes for a recap narrator, who will never see
 the dialogue — only your notes. You are given one part of a video, scene by scene: everything
-said in it (in the video's own language, one line per line) and stills from across it, with the
-outline of the whole story.
+said in it (in the video's own language, one line per line) and stills from across it or a
+description by someone who watched it, with the outline of the whole story.
 
 For every scene, in English:
 - events: what happens, concretely — who does what, to whom, and the gist of what they argue
@@ -552,9 +682,12 @@ async def _written(
     language: str,
     heard: str,
     narrator: Narrator,
+    kept: str = "",
+    spellings: Sequence[str] = (),
 ) -> list[str]:
     """Every scene's passage, written chunk by chunk in two passes: the chunk is understood
-    from its dialogue and stills, then told from that understanding alone.
+    from its dialogue and stills, then told from that understanding alone. `kept` is the
+    channel's "Keep as-is" list, given to every pass that writes a name.
 
     Two passes because a writer who sees the dialogue retells it. Shown every line of an
     argument, the model narrated it line by line — he threatens, she laughs, he says — which
@@ -562,7 +695,9 @@ async def _written(
     tell a story. A chunk that fails falls back to its transcript, and the rest still stands.
     """
     groups = chunks(scenes)
-    outline = await _outline(scenes, groups, language=language, heard=heard)
+    outline = _with_saved(
+        await _outline(scenes, groups, language=language, heard=heard, kept=kept), spellings
+    )
     gate = asyncio.Semaphore(PARALLEL)
     system = [SYSTEM, VOICES[narrator], style_for(language)]
 
@@ -572,10 +707,21 @@ async def _written(
         async with gate:
             try:
                 notes = await _understand(
-                    mine, [seen[i] for i in group], heard=heard, outline=outline, part=part
+                    mine,
+                    [seen[i] for i in group],
+                    heard=heard,
+                    outline=outline,
+                    part=part,
+                    kept=kept,
                 )
                 return await _tell(
-                    mine, notes, language=language, outline=outline, part=part, system=system
+                    mine,
+                    notes,
+                    language=language,
+                    outline=outline,
+                    part=part,
+                    system=system,
+                    kept=kept,
                 )
             except Exception as exc:  # one chunk must not lose the recap
                 log.warning("recap.chunk_failed", chunk=k, error=str(exc)[:200])
@@ -586,10 +732,19 @@ async def _written(
 
 
 async def _outline(
-    scenes: Sequence[Slot], groups: Sequence[Sequence[int]], *, language: str, heard: str
+    scenes: Sequence[Slot],
+    groups: Sequence[Sequence[int]],
+    *,
+    language: str,
+    heard: str,
+    kept: str = "",
 ) -> _Outline | None:
     """The plot, the people and what happens in each part, so each chunk is written knowing
-    the whole story — what came before it, and what is coming."""
+    the whole story — what came before it, and what is coming.
+
+    This is where the recap's names are first spelled, so the channel's saved spellings are
+    given here, and the ones the video says are put on its name list whatever came back:
+    every later pass is told to spell names as the outline does."""
     marked: list[str] = []
     for k, group in enumerate(groups):
         first, last = scenes[group[0]], scenes[group[-1]]
@@ -605,7 +760,7 @@ async def _outline(
     transcript = "\n".join(marked)[:OUTLINE_CHARS]
     asked = (
         f"The video is in {_named(heard)}. The recap is in {_named(language)}. "
-        f"There are {len(groups)} parts.\n\n{transcript}"
+        f"There are {len(groups)} parts.\n\n" + (f"{kept}\n\n" if kept else "") + transcript
     )
     try:
         out = await _ask([asked], system=[OUTLINE], schema=_Outline, fast=True)
@@ -616,6 +771,14 @@ async def _outline(
         #: Summaries that do not line up with the parts would tell a chunk the wrong "so far".
         out = out.model_copy(update={"parts": []})
     return out
+
+
+def _with_saved(outline: _Outline | None, spellings: Sequence[str]) -> _Outline | None:
+    """The outline's name list with the channel's saved spellings on it, first."""
+    if outline is None or not spellings:
+        return outline
+    rest = [n for n in outline.names if n not in spellings]
+    return outline.model_copy(update={"names": [*spellings, *rest]})
 
 
 def _context(outline: _Outline | None, part: tuple[int, int]) -> list[str]:
@@ -647,6 +810,7 @@ async def _understand(
     heard: str,
     outline: _Outline | None,
     part: tuple[int, int],
+    kept: str = "",
 ) -> list[_Note]:
     """The first pass: what each scene of a chunk is, as a story, from its dialogue and stills.
 
@@ -654,6 +818,8 @@ async def _understand(
     is still told — less well, but in the recap's language and on its scenes.
     """
     header = [f"The video is in {_named(heard)}.", *_context(outline, part)]
+    if kept:
+        header.append(kept)
     header.append(f"This is part {part[0]} of {part[1]}.")
     parts: list[str | bytes] = ["\n\n".join(header)]
     for i, (scene, look) in enumerate(zip(scenes, seen, strict=True)):
@@ -689,11 +855,14 @@ async def _tell(
     outline: _Outline | None,
     part: tuple[int, int],
     system: list[str],
+    kept: str = "",
 ) -> list[str]:
     """The second pass: a chunk's passages, told from its notes alone — no dialogue, no stills
     — retried once with the reason when the answer does not fit."""
     header = [f"Tell the recap in {_named(language)}, and only in {_named(language)}."]
     header.extend(_context(outline, part))
+    if kept:
+        header.append(kept)
     header.append(
         f"This is part {part[0]} of {part[1]}."
         + (" Open with a hook that makes the viewer stay." if part[0] == 1 else "")
@@ -808,6 +977,92 @@ async def _ask[T: BaseModel](
         return schema.model_validate_json(text) if text.strip() else None
     except ValidationError:
         return None
+
+
+class _Watched(BaseModel):
+    scenes: list[str]
+
+
+WATCH = """You watch one part of a video, with its sound, for a story analyst who has its
+transcript but cannot see it. The part is cut into scenes, given in order with their times.
+
+For every scene, in English, under 80 words: what happens on screen — who is there, what they
+do, to whom, how they look and move; what the sound says that words do not — a voice raised or
+breaking, a laugh, a crash, the music turning; where it is, when that changes. Never transcribe
+the dialogue: the analyst has it. Name no one you cannot tell from the picture; say "the woman
+in red" instead.
+
+Return exactly one description per scene, in order."""
+
+#: Frames a second the model watches at. Its own default, written down: a recap scene is
+#: half a minute, and what matters in it is longer than a second.
+WATCH_FPS = 1.0
+#: How long an upload may take to be ready to watch before the stills are used instead.
+WATCH_READY_S = 300
+
+
+async def _ready(client: Any, handle: Any) -> Any:
+    """The upload once Gemini has processed it: a video cannot be asked about before then."""
+    waited = 0.0
+    while getattr(handle.state, "name", "ACTIVE") == "PROCESSING":
+        if waited >= WATCH_READY_S:
+            raise TimeoutError("the video was not ready to watch")
+        await asyncio.sleep(2)
+        waited += 2
+        handle = await client.aio.files.get(name=handle.name)
+    if getattr(handle.state, "name", "ACTIVE") != "ACTIVE":
+        raise RuntimeError(f"the upload could not be watched: {handle.state}")
+    return handle
+
+
+async def _watched(handle: Any, scenes: Sequence[Slot]) -> list[str]:
+    """One description per scene of a chunk, from watching just that stretch of the upload —
+    asked again once when the count is wrong, and empty when it is wrong twice."""
+    from google.genai import types
+
+    first, last = scenes[0], scenes[-1]
+    clip = types.Part(
+        file_data=types.FileData(file_uri=handle.uri, mime_type=handle.mime_type),
+        video_metadata=types.VideoMetadata(
+            start_offset=f"{first.start_ms / 1000:.1f}s",
+            end_offset=f"{last.end_ms / 1000:.1f}s",
+            fps=WATCH_FPS,
+        ),
+    )
+    listed = "\n".join(
+        f"Scene {i + 1}: {_clock(s.start_ms)} to {_clock(s.end_ms)} ({round(s.length / 1000)} s)"
+        for i, s in enumerate(scenes)
+    )
+    asked = (
+        f"This part runs from {_clock(first.start_ms)} to {_clock(last.end_ms)} of the video, "
+        f"in {len(scenes)} scenes:\n{listed}\n\nDescribe the {len(scenes)} scenes."
+    )
+    config = types.GenerateContentConfig(
+        system_instruction=WATCH,
+        response_mime_type="application/json",
+        response_schema=_Watched,
+        temperature=0.2,
+        automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
+    )
+    contents: list[Any] = [clip, types.Part.from_text(text=asked)]
+    for _ in range(2):
+        text, _version = await translate._streamed(get_settings().gemini_model, contents, config)
+        try:
+            out = _Watched.model_validate_json(text) if text.strip() else None
+        except ValidationError:
+            out = None
+        if out is not None and len(out.scenes) == len(scenes):
+            return list(out.scenes)
+        got = len(out.scenes) if out is not None else 0
+        log.warning("recap.watch_unusable", got=got, expected=len(scenes))
+        contents = [
+            *contents,
+            types.Part.from_text(
+                text=f"That answer had {got} descriptions for {len(scenes)} scenes. "
+                "Return exactly one per scene."
+            ),
+        ]
+    return [""] * len(scenes)
 
 
 def _problem(out: _Passages | None, expected: int, language: str) -> str:

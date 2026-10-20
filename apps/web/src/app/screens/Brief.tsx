@@ -196,6 +196,8 @@ function Ask({ s, spec }: { s: Studio; spec: (typeof RECIPES)[number] }) {
   const [into, setInto] = useState(s.language)
   //: Recap only: whose voice tells it.
   const [narrator, setNarrator] = useState<'third' | 'first'>('third')
+  //: Recap only: how the video is looked at — stills, or watched whole by a model.
+  const [look, setLook] = useState<'frames' | 'watch'>('frames')
   //: No speech engine on this server, so the words have to come from a file. Known before the
   //: creator uploads anything, which is the whole point of asking — the alternative is
   //: letting them wait through an upload for a 422 the screen could have predicted.
@@ -249,7 +251,9 @@ function Ask({ s, spec }: { s: Studio; spec: (typeof RECIPES)[number] }) {
       if (spec.id === 'clip_long_video') sure += t.find_moments
       if (spec.id === 'recap') {
         //: Written in its own language, so never translated; charged from the first minute.
-        sure += Math.max(1, Math.ceil(length / 60_000)) * t.recap_per_minute
+        sure +=
+          Math.max(1, Math.ceil(length / 60_000)) *
+          (t.recap_per_minute + (look === 'watch' ? t.recap_watch_per_minute : 0))
       } else {
         const translating = over(length) * t.translate_per_minute
         if (spoken === AUTO) maybe += translating
@@ -257,7 +261,7 @@ function Ask({ s, spec }: { s: Studio; spec: (typeof RECIPES)[number] }) {
       }
     }
     return { sure, maybe }
-  }, [tariff.data, spec.id, takes.required, scripted, file, length, words, spoken, into])
+  }, [tariff.data, spec.id, takes.required, scripted, file, length, words, spoken, into, look])
   //: The estimate in words, a range when the language is still to be heard. Empty when there
   //: is nothing to charge or not enough known to say.
   const credits =
@@ -367,7 +371,7 @@ function Ask({ s, spec }: { s: Studio; spec: (typeof RECIPES)[number] }) {
         //: Narrate's language is read off the script; every other lane says what comes out.
         language: scripted ? s.language : into,
         source_language: takes.required && !scripted ? spoken : null,
-        ...(spec.id === 'recap' ? { narrator } : {}),
+        ...(spec.id === 'recap' ? { narrator, look } : {}),
         ...(spec.id === 'explainer' ? { target_ms: targetMs } : {}),
         source_asset_id: source?.asset_id ?? reused?.assetId ?? null,
         source_asset_ids: pool.length ? pool : reused ? [reused.assetId] : [],
@@ -766,6 +770,38 @@ function Ask({ s, spec }: { s: Studio; spec: (typeof RECIPES)[number] }) {
                   >
                     <b>{t.name}</b>
                     <small>{t.hint}</small>
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : null}
+
+          {/*
+           * How the video is looked at. Stills show where people are; watching shows what they
+           * do between them and hears how things are said. Offered only where the server can
+           * watch, so nobody picks something that is then refused.
+           */}
+          {spec.id === 'recap' && tariff.data?.can_watch ? (
+            <div className="st-told">
+              <span className="st-told-label" id="written-from">
+                Written from
+              </span>
+              <div className="st-told-row" role="radiogroup" aria-labelledby="written-from">
+                {LOOKS.map((x) => (
+                  <button
+                    key={x.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={look === x.id}
+                    className="st-teller"
+                    onClick={() => setLook(x.id)}
+                  >
+                    <b>{x.name}</b>
+                    <small>
+                      {x.id === 'watch'
+                        ? `${x.hint} · +${tariff.data?.recap_watch_per_minute ?? 2} credits a minute`
+                        : x.hint}
+                    </small>
                   </button>
                 ))}
               </div>
@@ -1430,6 +1466,12 @@ const WORKING: Record<string, { head: string; lede: string }> = {
     lede: 'The script and its scenes come first. Nothing is drawn until you approve them.',
   },
 }
+
+/** How a recap looks at the video: stills, or watching the whole of it, sound and all. */
+const LOOKS: { id: 'frames' | 'watch'; name: string; hint: string }[] = [
+  { id: 'frames', name: 'Dialogue and stills', hint: 'What is said, and stills from each scene' },
+  { id: 'watch', name: 'Watching the video', hint: 'Every second, with its sound' },
+]
 
 /** Recap's two narrators, with the line that shows the difference. */
 const TELLERS: { id: 'third' | 'first'; name: string; hint: string }[] = [

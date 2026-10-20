@@ -77,14 +77,19 @@ with the recap spoken over it and the original sound off unless the creator keep
   summarised from its opening.
 - **Commentary, not retelling.** The prompt asks for what happens and why it matters, not the
   dialogue word for word — the defensible, transformative posture.
+- **Stills, or the whole video watched.** By default the analyst sees stills spread across each
+  scene. The creator can instead have Gemini watch the video itself, sound and all ("Written
+  from" on the brief, +2 credits a minute): it describes what happens between the stills and
+  how things are said, and the analyst reads that beside the transcript. Only the analyst gets
+  it — the storyteller still writes from notes alone, so it cannot retell the dialogue. Offered
+  only where a Gemini key is set; a failed watch falls back to stills.
 
 The original plan generated every frame to avoid Content ID. The built lane recaps the creator's
 own upload, so the copyright position of the footage is the creator's; recapping footage they do
 not own carries that risk.
 
-Next: a second analyzer that has a model watch the video itself (`Analyzer` in
-`intelligence/recap.py`), chosen by the creator; length and detail options beyond "the whole
-video"; rewriting one line or one chunk from the stored evidence.
+Next: length and detail options beyond "the whole video"; rewriting one line or one chunk from
+the stored evidence; measuring what watching really costs a minute (the +2 is an estimate).
 
 ---
 
@@ -216,7 +221,7 @@ Slots into the existing order in `DEVELOPMENT.md` after Milestone 2:
 4. **Subtitle-only and Clip recipes** — the two lanes that need no visual generation at all,
    so they are cheap to ship and immediately competitive with Submagic and Opus Clip
 5. **Recap recipe** — shipped as a dub with written words over the creator's own upload (see
-   "Why Recap earns a slot"). Still to do: provenance stamping, a video-watching analyzer.
+   "Why Recap earns a slot"). Still to do: provenance stamping.
 
 Recipes 4 ship before 5 deliberately: they exercise `ingest` and `analyze` end-to-end on real
 user media, which is the riskiest untested part of the pipeline.

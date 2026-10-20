@@ -976,6 +976,37 @@ async def extract_audio(source: Path, out: Path) -> Path:
     return out
 
 
+async def watchable(source: Path, out: Path, *, short_side: int = 360, fps: int = 2) -> Path:
+    """A small copy of a video for a model to watch: low resolution, few frames a second,
+    mono speech.
+
+    A model samples about one frame a second at a few hundred pixels whatever it is sent, so
+    the full upload only costs time crossing the network — an hour of 1080p is gigabytes, and
+    the Files API takes two at most. The sound stays, because tone of voice is half of what
+    watching adds over stills.
+    """
+    await run(
+        "-i",
+        str(source),
+        "-vf",
+        f"scale='if(gt(iw,ih),-2,{short_side})':'if(gt(iw,ih),{short_side},-2)',fps={fps}",
+        "-c:v",
+        "libx264",
+        "-preset",
+        "veryfast",
+        "-crf",
+        "32",
+        "-c:a",
+        "aac",
+        "-ac",
+        "1",
+        "-b:a",
+        "48k",
+        str(out),
+    )
+    return out
+
+
 def fill_zoom(width: int, height: int, size: Size) -> float:
     """The zoom, measured from fit, at which a `width`x`height` picture covers `size`."""
     if not (width and height and size.w and size.h):

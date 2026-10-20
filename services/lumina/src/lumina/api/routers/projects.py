@@ -498,6 +498,8 @@ async def create_project(
     #: What this creation costs, taken only once it has worked — see `pricing`. Checked against
     #: the balance before any of the work starts, so a short balance is refused, not half-used.
     bill: list[tuple[Cents, str]] = []
+    #: Recap's watching, held out of the bill until it is known to have happened.
+    watching: Cents | None = None
     if recipe is Recipe.NARRATE:
         bill.append((pricing.WRITE_SCRIPT, "write script"))
 
@@ -563,6 +565,17 @@ async def create_project(
                 bill.append((pricing.FIND_MOMENTS, "find moments"))
             if recipe in WRITES_OVER_SOURCE:
                 bill.append((pricing.recap_price(length), "write recap"))
+                if body.look == "watch":
+                    #: Refused rather than quietly looked at in stills: the creator chose,
+                    #: and would be charged for, something this server cannot do.
+                    if not recap.can_watch():
+                        raise HTTPException(
+                            status.HTTP_400_BAD_REQUEST,
+                            "Watching the video needs Gemini, and it is not set up on this "
+                            "server. Choose stills instead.",
+                        )
+                    #: Afforded now, charged after — only if the video was really watched.
+                    watching = pricing.recap_watch_price(length)
             #: Translation is charged after, on what was actually translated; the estimate
             #: here is its most, so the check is never short. A recap is written in its own
             #: language rather than translated into it.
@@ -577,9 +590,12 @@ async def create_project(
                 Cents(
                     sum(int(c) for c, _ in bill)
                     + (int(pricing.translate_price(length)) if translating else 0)
+                    + (int(watching) if watching else 0)
                 ),
             )
             source = await _from_source(ctx, body, project, asset, transcript)
+            if watching and source.watched:
+                bill.append((watching, "watch video"))
             if recipe in WRITES_OVER_SOURCE:
                 #: Not a translation, though the video may be in another language: the recap
                 #: is *written* in the project's language, so its `script_line` is what is
@@ -803,6 +819,9 @@ class Source:
     #: Each window's words as they were heard — `[text, start_ms, end_ms]` — parallel to
     #: `windows`, or empty when the lines were not heard word by word. See `Scene.words`.
     words: list[list[list[Any]]] = field(default_factory=list)
+    #: Recap: whether a model actually watched the video. Charged on this, not on the choice:
+    #: a watch that failed fell back to stills, and the creator did not get what it costs.
+    watched: bool = False
 
 
 async def _with_languages(session: Session, scenes: Sequence[Scene]) -> list[SceneOut]:
@@ -971,7 +990,9 @@ async def _from_source(
     if Recipe(project.recipe) in WRITES_OVER_SOURCE:
         #: Before the "no speech" refusal: a recap is about what happens, and a video with no
         #: one talking in it — a match, a nature film — still has a story to tell.
-        return await _recap_of(ctx, project, asset, lines, duration, spoken, body.narrator)
+        return await _recap_of(
+            ctx, project, asset, lines, duration, spoken, body.narrator, body.look
+        )
     if not any(str(line["text"]).strip() for line in lines):
         # Refused, not worked around. Both of these lanes are *about* what was said, so a plan
         # made without it is not a worse plan — it is a different, meaningless one. The three
@@ -1066,13 +1087,22 @@ async def _recap_of(
     duration: int,
     heard: str,
     narrator: recap.Narrator = "third",
+    look: recap.Look = "frames",
 ) -> Source:
     """A recap told across the whole video, planned as a dub's lines are: one per window.
 
     The scenes tile the video end to end (`intelligence.recap.slots`), so the recap runs
     from its first second to its last; each sentence is a line with its own window, written in
     the project's language. The video is fetched only when a model will look at it.
+
+    The channel's "Keep as-is" list goes in as it goes into a translation: a recap is written
+    rather than translated, so without it the names saved in earlier episodes were spelled
+    however the model guessed.
     """
+    channel = await ctx.session.get(Channel, project.channel_id)
+    keep = _glossary_of(channel) if channel else []
+    names = _names_of(channel, project.language) if channel else {}
+    looked: list[recap.Look | None] = []
     with tempfile.TemporaryDirectory(prefix="lumina-recap-") as tmp:
         source: Path | None = None
         if recap.writes():
@@ -1085,6 +1115,10 @@ async def _recap_of(
             language=project.language,
             heard=heard,
             narrator=narrator,
+            look=look,
+            keep=keep,
+            names=names,
+            on_look=looked.append,
         )
     if not written:
         raise HTTPException(
@@ -1097,6 +1131,7 @@ async def _recap_of(
         target_ms=duration,
         lines=[w.text for w in written],
         windows=[(w.start_ms, w.duration_ms) for w in written],
+        watched="watch" in looked,
     )
 
 
