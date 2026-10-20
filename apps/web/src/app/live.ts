@@ -200,6 +200,7 @@ function toScene(row: SceneOut, selected: boolean): Scene {
     sourceStartMs: row.source_start_ms ?? null,
     //: Which upload the line was said in — a project can join several. Null: its own.
     sourceAssetId: row.source_asset_id ?? null,
+    words: row.words ?? [],
     media: asset ? `url("${assetUrl(asset)}")` : PENDING,
     //: What this beat's picture actually is. A still is drawn, a clip is played — and the
     //: asset URL says nothing either way, so the server tells us.

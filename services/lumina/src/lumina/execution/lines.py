@@ -70,6 +70,10 @@ class Segment:
     text: str
     start_ms: int
     duration_ms: int
+    #: The timed words it was grouped from, when the engine timed words. The editor cuts the
+    #: video by them — deleting "um" from the transcript removes those 300 ms from the edit —
+    #: so they are kept on the source's clock, untouched by the line's own edges moving.
+    words: tuple[Word, ...] = ()
 
     @property
     def end_ms(self) -> int:
@@ -151,7 +155,7 @@ def group(words: Sequence[Word], pack: LanguagePack | None) -> list[Segment]:
         if not said or looks_hallucinated(said):
             continue
         start = run[0].start_ms
-        out.append(Segment(said, start, max(200, run[-1].end_ms - start)))
+        out.append(Segment(said, start, max(200, run[-1].end_ms - start), tuple(run)))
     return out
 
 
@@ -201,7 +205,7 @@ def _onto_speech(lines: list[Segment], frames: np.ndarray) -> list[Segment]:
             b = behind if behind is not None else b
         end = min(max((b + 1) * WINDOW_MS, start + 200), max(ceiling, start + 200))
 
-        out.append(Segment(line.text, start, end - start))
+        out.append(Segment(line.text, start, end - start, line.words))
     return out
 
 
@@ -217,7 +221,7 @@ def _spaced(lines: list[Segment]) -> list[Segment]:
                 end = nxt - GAP_MS
             # Never over the next one — two subtitles on screen at once read as one.
             end = max(min(end, nxt - GAP_MS), start + 200)
-        out.append(Segment(line.text, start, end - start))
+        out.append(Segment(line.text, start, end - start, line.words))
     return out
 
 

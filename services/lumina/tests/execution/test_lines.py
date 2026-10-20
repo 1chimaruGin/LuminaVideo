@@ -170,3 +170,33 @@ def test_a_held_line_never_runs_over_the_next() -> None:
     out = lines.fit([Segment("Yes.", 1_000, 200), Segment("No.", 1_400, 900)], None)
     assert out[0].end_ms == 1_400 - lines.GAP_MS
     assert out[1].start_ms == 1_400
+
+
+# ── The words a line was made of ────────────────────────────────────────────────────────────
+
+
+def test_a_line_keeps_the_timed_words_it_was_grouped_from() -> None:
+    """The editor cuts by them: deleting "um" from the transcript removes exactly the stretch
+    the engine timed for it, so each line has to remember its own words and their times."""
+    heard = [
+        Word("Um,", 0, 300),
+        Word("this", 500, 700),
+        Word("is", 720, 850),
+        Word("it.", 870, 1_200),
+    ]
+    out = lines.group(heard, get_pack("en"))
+    assert len(out) == 1
+    assert out[0].words == tuple(heard)
+
+
+def test_words_stay_on_the_source_clock_when_a_line_moves_onto_the_voice() -> None:
+    """Meeting the voice moves a line's edges. Its words are where they were said — moving them
+    with the edges would cut the wrong few hundred milliseconds out of the video."""
+    said = [Word("hello", 1_100, 1_500), Word("there", 1_600, 2_500)]
+    out = lines.fit([Segment("hello there", 1_100, 1_400, tuple(said))], voice((1_040, 2_460)))
+    assert out[0].start_ms == 1_040
+    assert out[0].words == tuple(said)
+
+
+def test_a_line_read_from_a_file_has_no_words() -> None:
+    assert Segment("Yes.", 0, 900).words == ()

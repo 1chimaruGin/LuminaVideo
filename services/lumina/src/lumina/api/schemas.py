@@ -45,6 +45,9 @@ class SceneOut(BaseModel):
     source_start_ms: int | None
     #: Which upload `source_start_ms` is in. Null: the project's own.
     source_asset_id: uuid.UUID | None = None
+    #: The words as they were said, each `[text, start_ms, end_ms]` on the source's clock —
+    #: what the editor cuts by. Empty for a line that was not heard word by word.
+    words: list[tuple[str, int, int]] = Field(default_factory=list)
     tier: str
     state: str
     error: str | None

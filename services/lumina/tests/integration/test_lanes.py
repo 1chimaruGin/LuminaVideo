@@ -3875,3 +3875,41 @@ def _returns(value):
         return value
 
     return give
+
+
+async def test_a_heard_line_comes_back_with_the_words_it_was_said_in(
+    api, user_id, clip, monkeypatch
+):
+    """The editor cuts the video by its transcript, so every heard line carries its words and
+    the moment each was said — on the source's clock, whatever happens to the line's edges."""
+    from lumina.execution import transcribe as tr
+    from lumina.execution.lines import Word
+
+    said = (
+        Word("Um,", 100, 400),
+        Word("light", 600, 900),
+        Word("is", 950, 1_050),
+        Word("fast.", 1_100, 1_600),
+    )
+
+    class Heard:
+        name = "test-engine"
+
+        async def transcribe(self, audio, *, language, duration_ms):
+            return [tr.Segment("Um, light is fast.", 100, 1_500, said)]
+
+    monkeypatch.setattr(tr, "transcriber", lambda known_text="", language="en": Heard())
+    with clip.open("rb") as fh:
+        up = (
+            await api.post(
+                "/uploads", headers=auth(user_id), files={"file": ("a.mp4", fh, "video/mp4")}
+            )
+        ).json()
+    r = await api.post(
+        "/projects",
+        headers=auth(user_id),
+        json={"brief": "Subtitles", "recipe": "subtitle_only", "source_asset_id": up["asset_id"]},
+    )
+    assert r.status_code == 201, r.text
+    scenes = r.json()["scenes"]
+    assert scenes[0]["words"] == [[w.text, w.start_ms, w.end_ms] for w in said]

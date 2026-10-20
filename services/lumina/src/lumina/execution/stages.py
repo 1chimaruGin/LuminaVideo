@@ -338,7 +338,14 @@ async def transcribe(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
             segments = lines_mod.fit(segments, voice)
 
     lines = [
-        {"text": s.text, "start_ms": s.start_ms, "duration_ms": s.duration_ms} for s in segments
+        {
+            "text": s.text,
+            "start_ms": s.start_ms,
+            "duration_ms": s.duration_ms,
+            #: Only when the engine timed them; see `Scene.words`.
+            **({"words": [[w.text, w.start_ms, w.end_ms] for w in s.words]} if s.words else {}),
+        }
+        for s in segments
     ]
     log.info("stage.transcribe", asset=str(asset_id), lines=len(lines), engine=engine.name)
     return {"lines": lines, "engine": engine.name, "timed": True}

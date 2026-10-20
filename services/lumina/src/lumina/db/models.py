@@ -251,6 +251,14 @@ class Scene(Base, TimestampMixin):
     #: Which upload `source_start_ms` is in, now that a project can join several. Null is the
     #: project's own `source_asset_id` — every scene made before joining existed.
     source_asset_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("assets.id"))
+    #: The words as they were said, each `[text, start_ms, end_ms]` on the source's clock —
+    #: what the editor cuts by when a creator deletes words from the transcript. Only for a
+    #: line that was heard by an engine that times words; empty for one that was read from a
+    #: file, written, or typed. Never rewritten when the line's text is edited: they are what
+    #: was said, and the line is what is shown.
+    words: Mapped[list[Any]] = mapped_column(
+        JSONB, default=list, server_default=text("'[]'::jsonb"), nullable=False
+    )
 
     tier: Mapped[str] = mapped_column(String(24), nullable=False)
     state: Mapped[str] = mapped_column(String(24), nullable=False, index=True)

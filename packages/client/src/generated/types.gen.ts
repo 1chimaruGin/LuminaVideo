@@ -572,6 +572,11 @@ export type SceneOut = {
     duration_ms: number;
     source_start_ms: number | null;
     source_asset_id?: string | null;
+    words?: Array<[
+        string,
+        number,
+        number
+    ]>;
     tier: string;
     state: string;
     error: string | null;

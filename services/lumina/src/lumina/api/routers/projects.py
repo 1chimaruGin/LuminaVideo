@@ -761,9 +761,11 @@ async def _place_windows(session: Session, plan_id: uuid.UUID, source: Source) -
                 status.HTTP_502_BAD_GATEWAY,
                 "The lines came back out of step with the video. Try again.",
             )
-        for scene, (at, length) in zip(planned, source.windows, strict=True):
+        heard = source.words if len(source.words) == len(planned) else [[] for _ in planned]
+        for scene, (at, length), words in zip(planned, source.windows, heard, strict=True):
             scene.source_start_ms = at
             scene.duration_ms = max(1, length)
+            scene.words = words
 
 
 @dataclass(frozen=True, slots=True)
@@ -785,6 +787,9 @@ class Source:
     #: Letting the planner set it from reading speed produced a two-second subtitle track for
     #: an eight-second video: correct arithmetic, wrong question.
     windows: list[tuple[int, int]] = field(default_factory=list)
+    #: Each window's words as they were heard — `[text, start_ms, end_ms]` — parallel to
+    #: `windows`, or empty when the lines were not heard word by word. See `Scene.words`.
+    words: list[list[list[Any]]] = field(default_factory=list)
 
 
 async def _with_languages(session: Session, scenes: Sequence[Scene]) -> list[SceneOut]:
@@ -986,6 +991,7 @@ async def _from_source(
             target_ms=duration or body.target_ms,
             lines=[str(line["text"]) for line in lines],
             windows=[(int(x["start_ms"]), int(x["duration_ms"])) for x in lines],
+            words=[list(x.get("words") or []) for x in lines],
         )
 
     # Clip: the whole point is that most of the video is not worth posting. Ranking happens
@@ -1035,6 +1041,7 @@ async def _from_source(
         #: (which end in "။") came back as one scene and the plan failed.
         lines=[str(x["text"]) for x in kept],
         windows=[(int(x["start_ms"]), int(x["duration_ms"])) for x in kept],
+        words=[list(x.get("words") or []) for x in kept],
     )
 
 
