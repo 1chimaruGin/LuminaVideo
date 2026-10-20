@@ -351,6 +351,7 @@ export type NewProject = {
     source_asset_id?: string | null;
     transcript_asset_id?: string | null;
     narrator?: 'third' | 'first';
+    look?: 'frames' | 'watch';
 };
 
 /**
@@ -670,6 +671,8 @@ export type TariffOut = {
     find_moments: number;
     write_script: number;
     recap_per_minute: number;
+    recap_watch_per_minute: number;
+    can_watch: boolean;
     draft: number;
     scene_finish: number;
 };

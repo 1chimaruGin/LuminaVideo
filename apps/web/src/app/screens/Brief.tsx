@@ -182,6 +182,8 @@ function Ask({ s, spec }: { s: Studio; spec: (typeof RECIPES)[number] }) {
   const [into, setInto] = useState(s.language)
   //: Recap only: whose voice tells it.
   const [narrator, setNarrator] = useState<'third' | 'first'>('third')
+  //: Recap only: how the video is looked at — stills, or watched whole by a model.
+  const [look, setLook] = useState<'frames' | 'watch'>('frames')
   //: No speech engine on this server, so the words have to come from a file. Known before the
   //: creator uploads anything, which is the whole point of asking — the alternative is
   //: letting them wait through an upload for a 422 the screen could have predicted.
@@ -236,7 +238,9 @@ function Ask({ s, spec }: { s: Studio; spec: (typeof RECIPES)[number] }) {
       if (spec.id === 'clip_long_video') sure += t.find_moments
       if (spec.id === 'recap') {
         //: Written in its own language, so never translated; charged from the first minute.
-        sure += Math.max(1, Math.ceil(length / 60_000)) * t.recap_per_minute
+        sure +=
+          Math.max(1, Math.ceil(length / 60_000)) *
+          (t.recap_per_minute + (look === 'watch' ? t.recap_watch_per_minute : 0))
       } else {
         const translating = over(length) * t.translate_per_minute
         if (spoken === AUTO) maybe += translating
@@ -245,7 +249,7 @@ function Ask({ s, spec }: { s: Studio; spec: (typeof RECIPES)[number] }) {
     }
     if (!sure && !maybe) return ''
     return maybe ? ` · ${sure}–${sure + maybe} credits` : ` · ${sure} credits`
-  }, [tariff.data, spec.id, takes.required, scripted, file, length, words, spoken, into])
+  }, [tariff.data, spec.id, takes.required, scripted, file, length, words, spoken, into, look])
 
   const ready = takes.required
     ? scripted
@@ -318,7 +322,7 @@ function Ask({ s, spec }: { s: Studio; spec: (typeof RECIPES)[number] }) {
         recipe: spec.id,
         language: takes.required ? into : s.language,
         source_language: takes.required && !scripted ? spoken : null,
-        ...(spec.id === 'recap' ? { narrator } : {}),
+        ...(spec.id === 'recap' ? { narrator, look } : {}),
         source_asset_id: source?.asset_id ?? reused?.assetId ?? null,
         source_asset_ids: pool.length ? pool : reused ? [reused.assetId] : [],
         transcript_asset_id: script?.asset_id ?? null,
@@ -712,6 +716,26 @@ function Ask({ s, spec }: { s: Studio; spec: (typeof RECIPES)[number] }) {
               <option value="first">First person — as the main character</option>
             </select>
           </label>
+          {/*
+           * How the video is looked at. Stills show where people are; watching shows what
+           * they do between them and hears how things are said. Only offered where the
+           * server can watch, so nobody picks something that is then refused.
+           */}
+          {tariff.data?.can_watch ? (
+            <label className="lang">
+              <span>Written from</span>
+              <select
+                value={look}
+                onChange={(e) => setLook(e.target.value === 'watch' ? 'watch' : 'frames')}
+              >
+                <option value="frames">The dialogue and stills</option>
+                <option value="watch">
+                  Watching the whole video — +{tariff.data.recap_watch_per_minute} credits a
+                  minute
+                </option>
+              </select>
+            </label>
+          ) : null}
         </div>
       ) : null}
 

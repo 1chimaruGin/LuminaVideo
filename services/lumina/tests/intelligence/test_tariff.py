@@ -10,6 +10,7 @@ from lumina.intelligence.pricing import (
     INCLUDED_MS,
     LISTEN_PER_MINUTE,
     RECAP_PER_MINUTE,
+    RECAP_WATCH_PER_MINUTE,
     SCENE_FINISH,
     TRANSLATE_PER_MINUTE,
     VOICE_PER_MINUTE,
@@ -18,6 +19,7 @@ from lumina.intelligence.pricing import (
     export_price,
     listen_price,
     recap_price,
+    recap_watch_price,
     translate_price,
     voice_at_draft,
     voice_price,
@@ -100,3 +102,9 @@ def test_only_lanes_that_speak_at_draft_carry_narration_in_the_quote() -> None:
     assert int(voice_at_draft("explainer", 61_000)) == 10
     assert int(voice_at_draft("dub", 61_000)) == 0
     assert int(voice_at_draft("subtitle_only", 61_000)) == 0
+
+
+def test_watching_a_recap_is_charged_on_top_from_its_first_minute() -> None:
+    assert int(RECAP_WATCH_PER_MINUTE) == 2
+    assert int(recap_watch_price(0)) == 2
+    assert int(recap_watch_price(60_001)) == 4

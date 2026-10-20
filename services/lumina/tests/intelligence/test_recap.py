@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from itertools import pairwise
+from pathlib import Path
 
 import pytest
 
@@ -299,3 +300,120 @@ async def test_without_a_model_the_transcript_fills_its_scenes(monkeypatch) -> N
     written = await recap.write(None, lines, duration_ms=30_000, language="en", heard="en")
     assert [w.text for w in written] == ["Light is fast.", "It is not instant."]
     _tiled([(w.start_ms, w.start_ms + w.duration_ms) for w in written], 0, 30_000)
+
+
+def test_watching_needs_gemini(monkeypatch) -> None:
+    """Only Gemini takes video, so a server with Claude alone cannot watch."""
+    from lumina.config import get_settings
+
+    settings = get_settings()
+    monkeypatch.setattr(settings, "anthropic_api_key", "set")
+    monkeypatch.setattr(settings, "gemini_api_key", "")
+    assert not recap.can_watch()
+    monkeypatch.setattr(settings, "gemini_api_key", "set")
+    assert recap.can_watch()
+    assert isinstance(recap.analyzer("watch"), recap.Watching)
+    assert isinstance(recap.analyzer(), recap.TranscriptAndFrames)
+
+
+async def test_a_failed_watch_falls_back_to_stills(monkeypatch, tmp_path) -> None:
+    """Watching is an improvement; stills are what the recap was written from before it."""
+
+    async def broken(self, source, slots):
+        raise RuntimeError("upload refused")
+
+    async def stills(self, source, slots):
+        return [recap.Seen(frames=(b"jpeg",)) for _ in slots]
+
+    monkeypatch.setattr(recap.Watching, "evidence", broken)
+    monkeypatch.setattr(recap.TranscriptAndFrames, "evidence", stills)
+    scenes = [Slot(0, 30_000), Slot(30_000, 60_000)]
+    seen = await recap._looked(tmp_path / "v.mp4", scenes, "watch")
+    assert [s.frames for s in seen] == [(b"jpeg",), (b"jpeg",)]
+
+
+async def test_a_watched_scene_reaches_the_analyst_as_what_it_shows(monkeypatch) -> None:
+    understood: list[list[str | bytes]] = []
+
+    async def watched(self, source, slots):
+        return [recap.Seen(description=f"She slaps him, scene {i}.") for i in range(len(slots))]
+
+    async def fake_ask(parts, *, system, schema, fast):
+        if schema is recap._Outline:
+            return None
+        if schema is recap._Notes:
+            understood.append(list(parts))
+            n = sum(1 for p in parts if isinstance(p, str) and p.startswith("Scene "))
+            return recap._Notes(notes=[recap._Note(events="She slaps him.", meaning="")] * n)
+        n = parts[1].count("Scene ")
+        return recap._Passages(passages=["She slaps him hard, and he does not move. " * 6] * n)
+
+    monkeypatch.setattr(recap, "writes", lambda: True)
+    monkeypatch.setattr(recap, "_ask", fake_ask)
+    monkeypatch.setattr(recap.Watching, "evidence", watched)
+    lines = [Said("How dare you.", 1_000, 3_000), Said("Get out.", 40_000, 42_000)]
+    written = await recap.write(
+        Path("v.mp4"), lines, duration_ms=60_000, language="en", heard="en", look="watch"
+    )
+    assert written
+    text = [p for p in understood[0] if isinstance(p, str)]
+    assert any("shows: She slaps him, scene 0." in p for p in text)
+    assert not any(isinstance(p, bytes) for p in understood[0]), "no stills when watched"
+
+
+async def test_each_chunk_is_watched_from_its_own_stretch(monkeypatch, tmp_path) -> None:
+    """One upload, watched a chunk at a time; a wrong count is asked again; the upload is
+    deleted afterwards."""
+    from types import SimpleNamespace
+
+    from lumina.platform import gemini
+
+    deleted: list[str] = []
+    asked: list[tuple[str, str, int]] = []
+
+    uploaded: list[str] = []
+
+    async def upload(*, file, config):
+        uploaded.append(file)
+        return SimpleNamespace(
+            name="files/abc",
+            uri="https://x/files/abc",
+            mime_type="video/mp4",
+            state=SimpleNamespace(name="ACTIVE"),
+        )
+
+    async def delete(*, name):
+        deleted.append(name)
+
+    files = SimpleNamespace(upload=upload, delete=delete)
+    client = SimpleNamespace(aio=SimpleNamespace(files=files))
+    monkeypatch.setattr(gemini, "client", lambda *_: client)
+
+    async def watchable(source, out, **_):
+        out.write_bytes(b"mp4")
+        return out
+
+    monkeypatch.setattr(recap.ffmpeg, "watchable", watchable)
+    wrong_once: set[str] = set()
+
+    async def streamed(model, contents, config):
+        meta = contents[0].video_metadata
+        n = contents[1].text.count("\nScene ")
+        asked.append((meta.start_offset, meta.end_offset, n))
+        if meta.start_offset not in wrong_once:
+            wrong_once.add(meta.start_offset)
+            return recap._Watched(scenes=["too few"]).model_dump_json(), None
+        return recap._Watched(scenes=[f"at {meta.start_offset}"] * n).model_dump_json(), None
+
+    monkeypatch.setattr(recap.translate, "_streamed", streamed)
+    scenes = slots([], 600_000)
+    seen = await recap.Watching().evidence(tmp_path / "film.mp4", scenes)
+
+    groups = chunks(scenes)
+    assert len(groups) == 2
+    assert len(seen) == len(scenes) and all(s.description.startswith("at ") for s in seen)
+    starts = sorted({a for a, _, _ in asked})
+    assert starts == ["0.0s", f"{scenes[groups[1][0]].start_ms / 1000:.1f}s"]
+    assert len(asked) == 4, "each chunk asked again once after a wrong count"
+    assert len(uploaded) == 1 and uploaded[0].endswith("watch.mp4"), "the small copy, once"
+    assert deleted == ["files/abc"]

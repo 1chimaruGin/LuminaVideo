@@ -644,6 +644,9 @@ class NewProject(BaseModel):
     #: Recap only: who tells it — a storyteller in the third person, or the main character in
     #: the first. Ignored by every other lane.
     narrator: Literal["third", "first"] = "third"
+    #: Recap only: how the video is looked at — stills from across each scene, or watched
+    #: whole by a model, sound and all, which costs more. Ignored by every other lane.
+    look: Literal["frames", "watch"] = "frames"
 
 
 class NameSourceAsk(BaseModel):
@@ -711,6 +714,10 @@ class TariffOut(BaseModel):
     find_moments: int
     write_script: int
     recap_per_minute: int
+    #: On top of `recap_per_minute`, when a model watches the video rather than its stills.
+    recap_watch_per_minute: int
+    #: Whether this server can watch a video at all: it takes a Gemini key.
+    can_watch: bool
     draft: int
     scene_finish: int
 

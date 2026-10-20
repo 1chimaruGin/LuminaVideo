@@ -65,6 +65,10 @@ WRITE_SCRIPT = Cents(3)  #: Narrate: splitting, filling out and picturing the sc
 #: the dialogue and notes in; notes and the recap out, Burmese being token-heavy), so this
 #: keeps about the margin the other tasks keep. The voice is charged on top, by quality.
 RECAP_PER_MINUTE = Cents(6)
+#: Recap, watched: Gemini watching every minute, sound and all, on top of the recap's own
+#: price. About 300 tokens a second of video at one frame a second — some $0.01 a minute on
+#: Gemini Flash, a description per scene out — so this keeps the same margin.
+RECAP_WATCH_PER_MINUTE = Cents(2)
 DRAFT = Cents(5)  #: Generate: the whole storyboard, planned and drafted cheaply, once
 SCENE_FINISH = Cents(15)  #: Generate: one scene finished at a paid tier
 
@@ -93,6 +97,12 @@ def recap_price(ms: int) -> Cents:
     """Writing a recap across `ms` of video: per started minute, never zero."""
     minutes = max(1, -(-max(0, ms) // 60_000))
     return Cents(minutes * int(RECAP_PER_MINUTE))
+
+
+def recap_watch_price(ms: int) -> Cents:
+    """Having a model watch `ms` of video for a recap: per started minute, never zero."""
+    minutes = max(1, -(-max(0, ms) // 60_000))
+    return Cents(minutes * int(RECAP_WATCH_PER_MINUTE))
 
 
 def voice_price(total_ms: int, voice: str | None = None) -> Cents:

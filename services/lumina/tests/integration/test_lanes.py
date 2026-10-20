@@ -3875,3 +3875,60 @@ def _returns(value):
         return value
 
     return give
+
+
+async def test_a_watched_recap_is_refused_without_gemini_and_charged_on_top_with_it(
+    api, user_id, tmp_path, hears, monkeypatch
+):
+    """Watching is the creator's choice and costs more; a server that cannot watch says so
+    rather than quietly using stills it then charges for as watching."""
+    from lumina.intelligence import recap
+    from lumina.intelligence.pricing import recap_watch_price
+
+    hears(*(f"Line {i} {uuid.uuid4().hex[:6]}." for i in range(4)))
+    video = _long_clip(tmp_path, 40)
+    up = await api.post(
+        "/uploads",
+        headers=auth(user_id),
+        files={"file": ("film.mp4", video.read_bytes(), "video/mp4")},
+    )
+
+    async def balance() -> int:
+        return int((await api.get("/credits", headers=auth(user_id))).json()["available"])
+
+    async def made(look: str) -> tuple[int, int]:
+        before = await balance()
+        r = await api.post(
+            "/projects",
+            headers=auth(user_id),
+            json={
+                "brief": "recap it",
+                "recipe": "recap",
+                "language": "en",
+                "source_language": "auto",
+                "source_asset_id": up.json()["asset_id"],
+                "look": look,
+            },
+        )
+        return r.status_code, before - await balance()
+
+    refused = await api.post(
+        "/projects",
+        headers=auth(user_id),
+        json={
+            "brief": "recap it",
+            "recipe": "recap",
+            "language": "en",
+            "source_asset_id": up.json()["asset_id"],
+            "look": "watch",
+        },
+    )
+    assert refused.status_code == 400 and "Gemini" in refused.json()["detail"]
+    tariff = (await api.get("/credits/tariff")).json()
+    assert tariff["can_watch"] is False
+
+    monkeypatch.setattr(recap, "can_watch", lambda: True)
+    status_frames, stills = await made("frames")
+    status_watch, watched = await made("watch")
+    assert (status_frames, status_watch) == (201, 201)
+    assert watched - stills == int(recap_watch_price(up.json()["duration_ms"]))

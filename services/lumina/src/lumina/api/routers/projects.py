@@ -550,6 +550,16 @@ async def create_project(
                 bill.append((pricing.FIND_MOMENTS, "find moments"))
             if recipe in WRITES_OVER_SOURCE:
                 bill.append((pricing.recap_price(length), "write recap"))
+                if body.look == "watch":
+                    #: Refused rather than quietly looked at in stills: the creator chose,
+                    #: and would be charged for, something this server cannot do.
+                    if not recap.can_watch():
+                        raise HTTPException(
+                            status.HTTP_400_BAD_REQUEST,
+                            "Watching the video needs Gemini, and it is not set up on this "
+                            "server. Choose stills instead.",
+                        )
+                    bill.append((pricing.recap_watch_price(length), "watch video"))
             #: Translation is charged after, on what was actually translated; the estimate
             #: here is its most, so the check is never short. A recap is written in its own
             #: language rather than translated into it.
@@ -953,7 +963,9 @@ async def _from_source(
     if Recipe(project.recipe) in WRITES_OVER_SOURCE:
         #: Before the "no speech" refusal: a recap is about what happens, and a video with no
         #: one talking in it — a match, a nature film — still has a story to tell.
-        return await _recap_of(ctx, project, asset, lines, duration, spoken, body.narrator)
+        return await _recap_of(
+            ctx, project, asset, lines, duration, spoken, body.narrator, body.look
+        )
     if not any(str(line["text"]).strip() for line in lines):
         # Refused, not worked around. Both of these lanes are *about* what was said, so a plan
         # made without it is not a worse plan — it is a different, meaningless one. The three
@@ -1046,6 +1058,7 @@ async def _recap_of(
     duration: int,
     heard: str,
     narrator: recap.Narrator = "third",
+    look: recap.Look = "frames",
 ) -> Source:
     """A recap told across the whole video, planned as a dub's lines are: one per window.
 
@@ -1065,6 +1078,7 @@ async def _recap_of(
             language=project.language,
             heard=heard,
             narrator=narrator,
+            look=look,
         )
     if not written:
         raise HTTPException(
