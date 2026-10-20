@@ -23,6 +23,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { assetUrl } from '../../api/client'
+import { useTextStyles } from '../../api/queries'
 import type { Scene } from '../data'
 import type { Studio } from '../live'
 import { View } from '../Shell'
@@ -51,6 +52,8 @@ export function Preview({ s }: { s: Studio }) {
   const [at, setAt] = useState(0)
   const [playing, setPlaying] = useState(false)
   const video = useRef<HTMLVideoElement>(null)
+  // The caption preset's name, for "Before you render" — the renderer's own list.
+  const styles = useTextStyles()
 
   /** The finished vertical cut, once there is one. */
   const rendered = useMemo(() => {
@@ -148,6 +151,10 @@ export function Preview({ s }: { s: Studio }) {
     )
   }
 
+  const finished = scenes.filter((x) => x.status === 'final').length
+  const voiced = scenes.some((x) => x.hasVoice)
+  const captions = styles.data?.find((c) => c.id === s.captionStyle)?.name
+
   return (
     <View
       action={
@@ -164,15 +171,10 @@ export function Preview({ s }: { s: Studio }) {
               {clock(starts[at] ?? 0)} / {clock(total)}
             </b>
           </div>
-          <div style={{ display: 'flex', gap: 10 }}>
-            <button className="btn" onClick={() => s.go('board')}>
-              Storyboard
-            </button>
-            <button className="btn primary" style={{ flex: 1 }} onClick={() => s.go('deliver')}>
-              <IconSpark size={18} />
-              {rendered ? 'Deliver' : 'Render it'}
-            </button>
-          </div>
+          <button className="btn primary block" onClick={() => s.go('deliver')}>
+            <IconSpark size={18} />
+            {rendered ? 'Deliver' : 'Render it'}
+          </button>
         </>
       }
     >
@@ -180,95 +182,133 @@ export function Preview({ s }: { s: Studio }) {
           title would repeat the topbar and push the player down the page. */}
       <h1 className="sr-only">{s.project} — preview</h1>
 
-      <div className="player">
-        {/* The stage. A real video once one exists, the storyboard playing itself before. */}
-        <div className="stage" data-empty={!film && !current?.loaded}>
-          {film ? (
-            <video
-              ref={video}
-              src={film}
-              className="stage-video"
-              playsInline
-              controls={false}
-              onTimeUpdate={onTime}
-              onPlay={() => setPlaying(true)}
-              onPause={() => setPlaying(false)}
-              onEnded={() => setPlaying(false)}
-            />
-          ) : (
-            <>
-              <div
-                className="stage-still"
-                style={current?.loaded ? { backgroundImage: current.media } : undefined}
+      <div className="gx-preview">
+        <div className="gx-preview-main">
+          {/* The stage. A real video once one exists, the storyboard playing itself before. */}
+          <div className="gx-stage" data-empty={!film && !current?.loaded}>
+            {film ? (
+              <video
+                ref={video}
+                src={film}
+                className="gx-stage-video"
+                playsInline
+                controls={false}
+                onTimeUpdate={onTime}
+                onPlay={() => setPlaying(true)}
+                onPause={() => setPlaying(false)}
+                onEnded={() => setPlaying(false)}
               />
-              {/* The caption, drawn where the render will burn it in — so what you read here
-                  is where you will read it on the phone. */}
-              {current?.caption ? <span className="stage-caption">{current.caption}</span> : null}
-              {current?.busy ? <span className="working">Working</span> : null}
-            </>
-          )}
+            ) : (
+              <>
+                <div
+                  className="gx-stage-still"
+                  style={current?.loaded ? { backgroundImage: current.media } : undefined}
+                />
+                {/* The caption, drawn where the render will burn it in — so what you read
+                    here is where you will read it on the phone. */}
+                {current?.caption ? (
+                  <span className="gx-stage-caption">{current.caption}</span>
+                ) : null}
+                {current?.busy ? <span className="gx-portrait-busy">Working</span> : null}
+              </>
+            )}
+          </div>
+
+          <div className="gx-preview-side">
+            {/* What the render will be made of, read back before anything is spent on it. */}
+            <section className="card gx-before" aria-labelledby="gx-before">
+              <h2 id="gx-before">Before you render</h2>
+              <p className="gx-quiet">
+                {rendered
+                  ? 'This is the finished cut. Change a scene and render again to update it.'
+                  : 'This is the real pacing. Nothing is spent until you render.'}
+              </p>
+              <dl>
+                <div>
+                  <dt>Scenes</dt>
+                  <dd className="gx-num">
+                    {scenes.length} · {finished} finished
+                  </dd>
+                </div>
+                <div>
+                  <dt>Voice</dt>
+                  <dd>{voiced ? 'Narrated' : 'Not connected yet'}</dd>
+                </div>
+                <div>
+                  <dt>Captions</dt>
+                  <dd>{captions ?? '—'}</dd>
+                </div>
+                <div>
+                  <dt>Shape</dt>
+                  <dd>Vertical 9:16</dd>
+                </div>
+              </dl>
+              <button type="button" className="btn sm" onClick={() => s.go('board')}>
+                Back to the storyboard
+              </button>
+            </section>
+
+            {current ? <SceneEditor s={s} scene={current} n={at + 1} /> : null}
+          </div>
         </div>
 
-        <div className="transport">
-          <button
-            className="btn sm icon"
-            onClick={toggle}
-            aria-label={playing ? 'Pause' : 'Play'}
-            title={playing ? 'Pause' : 'Play'}
-          >
-            {playing ? <PauseMark /> : <IconPlay size={16} />}
-          </button>
-          <span className="tc">
-            {clock(starts[at] ?? 0)} / {clock(total)}
-          </span>
-          <span className="grow" />
-          <span className="tc">
-            Scene {at + 1} of {scenes.length}
-          </span>
-        </div>
-      </div>
-
-      {/*
-       * The scene strip.
-       *
-       * One cell per scene, not per second, each wider the longer it runs — the one thing a
-       * timeline told you that is worth keeping.
-       *
-       * The proportion is CLAMPED, and that matters more than it sounds. Raw proportion is
-       * fine while scenes are seconds apart and falls apart completely when they are not: a
-       * 300-second scene beside a 1.6-second one made the short ones slivers a few pixels
-       * wide, unreadable and unclickable. A cell is at most four times another, and the
-       * duration is written on it for the real number.
-       */}
-      <div className="strip" role="tablist" aria-label="Scenes">
-        {scenes.map((scene, i) => (
-          <button
-            key={scene.id}
-            role="tab"
-            aria-selected={i === at}
-            className="strip-cell"
-            style={{ flexGrow: weightOf(scene.durationMs, scenes) }}
-            onClick={() => jump(i)}
-            title={scene.line}
-          >
-            <span
-              className="strip-thumb"
-              style={scene.loaded ? { backgroundImage: scene.media } : undefined}
-            />
-            <span className="strip-meta">
-              <b>{String(i + 1).padStart(2, '0')}</b>
-              <span>{scene.time}</span>
+        <section className="gx-preview-strip" aria-label="Scenes">
+          <div className="gx-transport">
+            <button
+              type="button"
+              className="btn sm gx-round"
+              onClick={toggle}
+              aria-label={playing ? 'Pause' : 'Play'}
+              title={playing ? 'Pause' : 'Play'}
+            >
+              {playing ? <PauseMark /> : <IconPlay size={16} />}
+            </button>
+            <span className="gx-num">
+              <b>{clock(starts[at] ?? 0)}</b> / {clock(total)} · scene {at + 1} of {scenes.length}
             </span>
-            {scene.status === 'final' ? (
-              <span className="strip-flag">
-                <IconCheck size={11} />
-              </span>
-            ) : null}
-          </button>
-        ))}
-      </div>
+          </div>
 
-      {current ? <SceneEditor s={s} scene={current} n={at + 1} /> : null}
+          {/*
+           * The scene strip.
+           *
+           * One cell per scene, not per second, each wider the longer it runs — the one thing a
+           * timeline told you that is worth keeping.
+           *
+           * The proportion is CLAMPED, and that matters more than it sounds. Raw proportion is
+           * fine while scenes are seconds apart and falls apart completely when they are not: a
+           * 300-second scene beside a 1.6-second one made the short ones slivers a few pixels
+           * wide, unreadable and unclickable. A cell is at most four times another, and the
+           * duration is written on it for the real number.
+           */}
+          <div className="gx-strip" role="tablist" aria-label="Scenes">
+            {scenes.map((scene, i) => (
+              <button
+                key={scene.id}
+                role="tab"
+                aria-selected={i === at}
+                className="gx-strip-cell"
+                style={{ flexGrow: weightOf(scene.durationMs, scenes) }}
+                onClick={() => jump(i)}
+                title={scene.line}
+              >
+                <span
+                  className="gx-strip-thumb"
+                  style={scene.loaded ? { backgroundImage: scene.media } : undefined}
+                >
+                  {scene.status === 'final' ? (
+                    <span className="gx-strip-flag" aria-label="Finished">
+                      <IconCheck size={10} />
+                    </span>
+                  ) : null}
+                </span>
+                <span className="gx-strip-meta gx-num">
+                  {String(i + 1).padStart(2, '0')} · {scene.time}
+                </span>
+              </button>
+            ))}
+          </div>
+        </section>
+      </div>
     </View>
   )
 }
@@ -290,23 +330,23 @@ function SceneEditor({ s, scene, n }: { s: Studio; scene: Scene; n: number }) {
   const changed = line.trim() !== scene.line.trim()
 
   return (
-    <div className="editor">
-      <div className="spread" style={{ marginBottom: 12 }}>
-        <div className="label" style={{ margin: 0 }}>
-          Scene {String(n).padStart(2, '0')}
-        </div>
-        <div className="row">
+    <section className="card gx-inline" aria-label={`Scene ${n}`}>
+      <div className="gx-inline-head">
+        <span className="label">Scene {String(n).padStart(2, '0')}</span>
+        <span className="gx-row">
           <button
+            type="button"
             className="btn sm"
             onClick={() => s.regen(scene.id)}
             disabled={scene.busy}
             title="Draw this picture again"
           >
-            <IconRefresh size={15} />
+            <IconRefresh size={14} />
             {scene.busy ? 'Working' : 'New picture'}
           </button>
           <button
-            className="btn sm"
+            type="button"
+            className="btn sm quiet"
             onClick={() => {
               s.setOpenScene(scene.id)
               s.go('scene')
@@ -314,7 +354,7 @@ function SceneEditor({ s, scene, n }: { s: Studio; scene: Scene; n: number }) {
           >
             More
           </button>
-        </div>
+        </span>
       </div>
       {/* Said, with "New picture" above as the way to try again — not a preview card that
           looks like one still waiting its turn. */}
@@ -337,12 +377,12 @@ function SceneEditor({ s, scene, n }: { s: Studio; scene: Scene; n: number }) {
           }}
         />
       </label>
-      <p className="hint">
+      <p className="gx-hint">
         {changed
           ? 'Not saved yet — tap outside the box to keep it.'
           : 'This is narrated, and becomes the caption. Its length sets how long the scene runs.'}
       </p>
-    </div>
+    </section>
   )
 }
 

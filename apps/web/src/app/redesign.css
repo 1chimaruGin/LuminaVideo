@@ -467,3 +467,23 @@ h1.big b {
     display: none;
   }
 }
+
+/*
+ * The header's brand is wider in this design than the one app.css measured its steps against,
+ * so a six-step strip met the project's name at desktop widths. The labels go sooner (each step
+ * keeps its name as a tooltip), and the name's cap follows: the six-step strip without labels
+ * is ~145px either side of the centre, and the name starts ~381px in.
+ */
+@container topbar (max-width: 1600px) {
+  .topbar-slot .pipe-step small {
+    display: none;
+  }
+  .topbar.funnel:has(> .topbar-slot:not(:empty)) .who {
+    max-width: min(240px, calc(50cqw - 145px - 381px + var(--pad)));
+  }
+}
+@container topbar (max-width: 1060px) {
+  .topbar.funnel:has(> .topbar-slot:not(:empty)) .who {
+    max-width: 240px;
+  }
+}

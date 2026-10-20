@@ -1,0 +1,1248 @@
+/* generate screens — the redesign. Loaded after app.css (see Shell.tsx), so these rules win. */
+
+/*
+ * The Generate lane: Script, Storyboard, Scene and Preview.
+ *
+ * Every class here is `gx-` prefixed and new. The old screens' classes (.frame, .beat, .stage,
+ * .pane …) carry years of rules in app.css — spinning rims, uppercase mono labels, hover
+ * tools — and re-skinning them meant fighting each one. New names start from nothing, and the
+ * shared pieces (.btn, .card, .chip, .field) still come from redesign.css.
+ */
+
+/* ------------------------------------------------------------------ shared */
+.gx-num {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum', 'zero';
+  letter-spacing: -0.01em;
+}
+.gx-quiet {
+  margin: 0;
+  font: 420 13.5px/1.5 var(--ui);
+  color: var(--ink-3);
+}
+.gx-hint {
+  margin: 0;
+  font: 420 12.5px/1.5 var(--ui);
+  color: var(--ink-4);
+}
+.gx-dim {
+  color: var(--ink-4);
+  -webkit-text-fill-color: currentColor;
+}
+.gx-h1 {
+  margin: 6px 0 6px;
+  font: 580 clamp(24px, 2.6vw, 30px) / 1.12 var(--display);
+  letter-spacing: -0.028em;
+  background: linear-gradient(180deg, #ffffff 0%, #ffffff 40%, #c8ccd8 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  text-wrap: balance;
+}
+.gx-grow {
+  flex: 1;
+}
+.gx-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.gx-bar {
+  display: flex;
+  gap: 10px;
+}
+.gx-meter {
+  display: block;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+.gx-meter i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--accent-2), var(--accent));
+  transition: width 0.45s var(--ease);
+}
+
+/* A small dark plate over a picture: a state, or a small action on it. */
+.gx-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(7, 8, 13, 0.62);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: var(--ink);
+  font: 520 10.5px/1 var(--ui);
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+.gx-badge.good {
+  color: var(--good);
+  border-color: rgba(95, 211, 160, 0.35);
+}
+.gx-badge.working {
+  color: var(--accent);
+}
+.gx-badge.working::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: gx-pulse 1.2s ease-in-out infinite;
+}
+button.gx-badge {
+  cursor: pointer;
+  transition: background 0.15s var(--ease), border-color 0.15s var(--ease);
+}
+button.gx-badge:hover:not(:disabled) {
+  background: rgba(7, 8, 13, 0.88);
+  border-color: rgba(255, 255, 255, 0.28);
+}
+button.gx-badge:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+@keyframes gx-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+@keyframes gx-shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+@keyframes gx-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes gx-land {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+
+/* An action the AI does for you, as a chip: the aurora rim, as on `.btn.ai`. */
+.chip.gx-ai {
+  color: #fff;
+  border: 1px solid transparent;
+  background: linear-gradient(180deg, rgba(30, 28, 48, 0.94), rgba(16, 16, 28, 0.94)) padding-box,
+    var(--aurora) border-box;
+  background-size: 100% 100%, 300% 100%;
+  animation: lu-aurora 9s linear infinite;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 0 18px -8px rgba(139, 123, 255, 0.6);
+}
+.chip.gx-ai:hover:not(:disabled) {
+  color: #fff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 0 24px -6px rgba(139, 123, 255, 0.8);
+}
+.chip.gx-ai[aria-pressed='true'] {
+  color: #fff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 0 26px -4px rgba(139, 123, 255, 0.9);
+}
+.chip:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.chip.gx-warn:hover {
+  color: var(--bad);
+  border-color: var(--bad-line);
+}
+
+/* ------------------------------------------------------------------ script */
+.gx-script {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 12px 0 24px;
+  display: grid;
+  gap: 22px;
+}
+.gx-script .hd {
+  margin: 0;
+}
+.gx-script .lede {
+  max-width: 62ch;
+}
+
+.gx-budget {
+  display: grid;
+  gap: 10px;
+  padding: 14px 18px;
+  border-radius: 16px;
+}
+.gx-budget-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+  font: 440 13.5px/1.3 var(--ui);
+  color: var(--ink-2);
+}
+.gx-budget-top b {
+  margin-right: 4px;
+  font-size: 18px;
+  font-weight: 500;
+  color: var(--accent);
+}
+.gx-budget-top .gx-quiet {
+  font-size: 12.5px;
+  color: var(--ink-4);
+}
+.gx-budget .gx-meter {
+  height: 6px;
+}
+.gx-budget-note {
+  font-size: 12.5px;
+}
+.gx-budget.over b,
+.gx-budget.over .gx-budget-note {
+  color: var(--bad);
+}
+.gx-budget.over .gx-meter i {
+  background: linear-gradient(90deg, #c96a5a, var(--bad));
+}
+
+.gx-beats {
+  display: grid;
+  gap: 4px;
+}
+.gx-beat {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr) 40px;
+  gap: 18px;
+  align-items: start;
+  padding: 16px 18px;
+  border-radius: 14px;
+  border: 1px solid transparent;
+  transition: background 0.15s var(--ease), border-color 0.15s var(--ease);
+}
+.gx-beat:hover {
+  background: rgba(255, 255, 255, 0.025);
+}
+.gx-beat.on {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.02));
+  border-color: rgba(242, 182, 90, 0.45);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 14px 40px -24px rgba(0, 0, 0, 0.8);
+}
+.gx-beat-kind {
+  display: grid;
+  gap: 4px;
+  padding-top: 3px;
+}
+.gx-beat-kind b {
+  font: 520 12.5px/1.3 var(--ui);
+  color: var(--ink-3);
+}
+.gx-beat.hook .gx-beat-kind b,
+.gx-beat.on .gx-beat-kind b {
+  color: var(--accent);
+}
+.gx-beat-kind span {
+  font-size: 12px;
+  color: var(--ink-4);
+}
+.gx-beat-kind span.over {
+  color: var(--bad);
+}
+.gx-beat-body {
+  min-width: 0;
+}
+.gx-beat textarea {
+  display: block;
+  width: 100%;
+  min-height: 1.5em;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: 400 16px/1.5 var(--ui);
+  resize: none;
+  field-sizing: content;
+  outline: none;
+  box-shadow: none;
+}
+.gx-beat textarea::placeholder {
+  color: var(--ink-4);
+}
+.gx-beat.on textarea {
+  font-size: 17px;
+  font-weight: 500;
+}
+.gx-beat-n {
+  padding-top: 3px;
+  text-align: right;
+  font-size: 12px;
+  color: var(--ink-4);
+}
+.gx-beat-over {
+  margin: 8px 0 0;
+  font: 420 12.5px/1.45 var(--ui);
+  color: var(--bad);
+}
+.gx-beat-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 12px;
+}
+.gx-beat-tools .chip {
+  height: 28px;
+  padding: 0 11px;
+  gap: 5px;
+  font: 500 12px/1 var(--ui);
+}
+
+.gx-hooks .hooks {
+  margin-top: 10px;
+}
+
+/* The ask bar: a change to the whole script in words. An AI action, so the aurora rim. */
+.gx-ask {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 48px;
+  margin: 0;
+  padding: 0 6px 0 16px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: linear-gradient(180deg, rgba(30, 28, 48, 0.88), rgba(16, 16, 28, 0.88)) padding-box,
+    var(--aurora) border-box;
+  background-size: 100% 100%, 300% 100%;
+  animation: lu-aurora 9s linear infinite;
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 0 30px -10px rgba(139, 123, 255, 0.55),
+    0 18px 44px -14px rgba(0, 0, 0, 0.7);
+  color: #b9a6ff;
+  transition: box-shadow 0.2s var(--ease);
+}
+.gx-ask:focus-within {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 0 40px -6px rgba(139, 123, 255, 0.8),
+    0 18px 44px -14px rgba(0, 0, 0, 0.7);
+}
+.gx-ask[aria-busy='true'] {
+  animation-duration: 2.4s;
+}
+.gx-ask svg {
+  flex: none;
+}
+.gx-ask input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: 420 14.5px/1 var(--ui);
+  outline: none;
+  box-shadow: none;
+}
+.gx-ask input:focus-visible {
+  box-shadow: none;
+}
+.gx-ask input::placeholder {
+  color: var(--ink-3);
+}
+.gx-ask .btn {
+  height: 36px;
+  flex: none;
+}
+.gx-ask-note {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: -10px 0 0;
+  padding: 0 16px;
+  font: 420 13px/1.45 var(--ui);
+  color: var(--ink-2);
+}
+.gx-ask-note.bad {
+  color: var(--bad);
+}
+.gx-ask-note .btn {
+  height: 30px;
+  padding: 0 12px;
+}
+
+/* ------------------------------------------------------------------ storyboard */
+.gx-board {
+  max-width: 1240px;
+  margin: 0 auto;
+  padding-top: 12px;
+}
+.gx-board-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 20px;
+  flex-wrap: wrap;
+  margin-bottom: 22px;
+}
+.gx-board-title {
+  min-width: 0;
+  max-width: 62ch;
+}
+.gx-facts {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--ink-4);
+}
+
+/* The running cost, and the one button that spends it. */
+.gx-pick {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 6px 6px 6px 18px;
+  border-radius: 999px;
+  font: 440 13.5px/1 var(--ui);
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+.gx-pick b {
+  font-weight: 500;
+  color: var(--ink);
+}
+.gx-pick .btn {
+  height: 34px;
+}
+.gx-board:not(.working) .gx-pick:has(.btn:not(:disabled)) {
+  border-color: rgba(255, 214, 150, 0.36);
+}
+.gx-pick:has(.btn:not(:disabled)) b {
+  color: var(--accent);
+}
+
+.gx-board-body {
+  display: grid;
+  gap: 40px;
+}
+.gx-board.working .gx-board-body {
+  grid-template-columns: 300px minmax(0, 1fr);
+  align-items: start;
+}
+.gx-frames {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: 18px 14px;
+}
+.gx-frame {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+  min-width: 0;
+  animation: gx-land 0.5s var(--ease) both;
+}
+.gx-shot {
+  position: relative;
+  aspect-ratio: 9 / 16;
+  border-radius: 12px;
+  transition: transform 0.32s var(--spring), box-shadow 0.2s var(--ease);
+}
+.gx-frame:not(.pending) .gx-shot:hover {
+  transform: translateY(-2px);
+}
+.gx-frame.sel .gx-shot {
+  box-shadow: 0 0 0 2px var(--accent), 0 0 28px -8px rgba(242, 182, 90, 0.55);
+}
+.gx-still {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  background: linear-gradient(170deg, #1d2c3f 0%, #182133 50%, #0f1219 100%);
+  background-size: cover;
+  background-position: center;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  cursor: pointer;
+  text-align: left;
+}
+.gx-frame.final .gx-still {
+  cursor: default;
+}
+/* Legibility over imagery: a faint shade top and bottom, never raw text on the picture. */
+.gx-still::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.32), transparent 22%, transparent 70%, rgba(0, 0, 0, 0.45));
+}
+.gx-frame.pending .gx-still {
+  cursor: default;
+  background: linear-gradient(90deg, #141724 0%, #1d2130 50%, #141724 100%);
+  background-size: 200% 100%;
+  animation: gx-shimmer 1.6s ease-in-out infinite;
+}
+.gx-frame.pending .gx-still::after {
+  display: none;
+}
+.gx-idx {
+  position: absolute;
+  z-index: 1;
+  left: 9px;
+  top: 9px;
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.82);
+}
+.gx-tick {
+  position: absolute;
+  z-index: 1;
+  right: 8px;
+  top: 8px;
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.6);
+  background: rgba(7, 8, 13, 0.45);
+  color: #07080d;
+  transition: background 0.15s var(--ease), border-color 0.15s var(--ease);
+}
+.gx-still:hover .gx-tick {
+  border-color: #fff;
+}
+.gx-frame.sel .gx-tick {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.gx-frame.final .gx-tick {
+  background: var(--good);
+  border-color: var(--good);
+  color: #06301c;
+}
+.gx-shot-foot {
+  position: absolute;
+  z-index: 2;
+  left: 6px;
+  right: 6px;
+  bottom: 6px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  pointer-events: none;
+}
+.gx-shot-foot > * {
+  pointer-events: auto;
+}
+.gx-shot-foot .gx-grow {
+  pointer-events: none;
+}
+.gx-regen {
+  position: absolute;
+  z-index: 2;
+  right: 8px;
+  top: 36px;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  justify-content: center;
+  opacity: 0;
+  transition: opacity 0.15s var(--ease), background 0.15s var(--ease);
+}
+.gx-shot:hover .gx-regen,
+.gx-shot:focus-within .gx-regen,
+.gx-frame.failed .gx-regen {
+  opacity: 1;
+}
+@media (hover: none) {
+  .gx-regen {
+    opacity: 1;
+  }
+}
+.gx-shot > .gx-badge.working {
+  position: absolute;
+  z-index: 2;
+  left: 6px;
+  bottom: 6px;
+}
+.gx-frame:has(.gx-badge.working) .gx-shot-foot {
+  left: auto;
+}
+.gx-failed {
+  position: absolute;
+  z-index: 2;
+  inset: 64px 6px auto;
+  padding: 7px 9px;
+  border: 1px solid var(--bad-line);
+  border-radius: 10px;
+  background: rgba(20, 10, 12, 0.84);
+  color: var(--bad);
+  font: 420 11.5px/1.4 var(--ui);
+  pointer-events: none;
+}
+.gx-frame-line {
+  margin: 0;
+  font: 440 12.5px/1.4 var(--ui);
+  color: var(--ink);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.gx-frame.pending .gx-frame-line {
+  color: var(--ink-4);
+}
+.gx-frame-len {
+  font-size: 11.5px;
+  color: var(--ink-4);
+}
+.gx-addframe {
+  aspect-ratio: 9 / 16;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 8px;
+  border-radius: 12px;
+  border: 1px dashed rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.015);
+  color: var(--ink-3);
+  font: 500 13px/1 var(--ui);
+  cursor: pointer;
+  transition: border-color 0.15s var(--ease), color 0.15s var(--ease), background 0.15s var(--ease);
+}
+.gx-addframe:hover {
+  border-color: var(--accent-line);
+  color: var(--accent);
+  background: rgba(242, 182, 90, 0.04);
+}
+.gx-board-foot {
+  margin-top: 26px;
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--ink-4);
+}
+
+/* While the drafts are drawn: where it has got to, and that the tab can be closed. */
+.gx-progress {
+  display: grid;
+  gap: 22px;
+  align-content: start;
+}
+.gx-progress ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 16px;
+}
+.gx-progress li {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  font: 440 13.5px/1.4 var(--ui);
+  color: var(--ink-3);
+}
+.gx-progress li > i {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 1.5px solid var(--line-2);
+}
+.gx-progress li.done > i {
+  border: 0;
+  background: var(--good);
+  color: #07080d;
+}
+.gx-progress li.now > i {
+  border: 2px solid rgba(255, 255, 255, 0.1);
+  border-top-color: var(--accent);
+  animation: gx-spin 1s linear infinite;
+}
+.gx-progress li > span {
+  display: grid;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+}
+.gx-progress li.done > span,
+.gx-progress li.now > span {
+  color: var(--ink);
+}
+.gx-progress li small {
+  font-size: 12px;
+  color: var(--ink-4);
+}
+.gx-progress li b {
+  font-weight: 500;
+}
+.gx-progress .gx-meter {
+  height: 4px;
+}
+.gx-closable {
+  display: grid;
+  gap: 4px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  font: 460 13.5px/1.4 var(--ui);
+  color: var(--ink);
+}
+.gx-closable small {
+  font: 420 12.5px/1.45 var(--ui);
+  color: var(--ink-3);
+}
+
+/* ------------------------------------------------------------------ scene */
+.gx-scene {
+  max-width: 1240px;
+  margin: 0 auto;
+  padding-top: 12px;
+}
+.gx-scene-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 22px;
+}
+.gx-scene-nav {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.gx-scene-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 460px;
+  gap: 40px;
+  align-items: start;
+}
+.gx-scene-stage {
+  display: grid;
+  justify-items: center;
+  gap: 18px;
+  position: sticky;
+  top: 8px;
+}
+.gx-portrait {
+  position: relative;
+  /* Short enough that the takes under it stay above the action bar on a laptop. */
+  height: clamp(320px, calc(100vh - 480px), 533px);
+  max-width: 100%;
+  aspect-ratio: 9 / 16;
+  border-radius: 18px;
+  overflow: hidden;
+  background: linear-gradient(170deg, #1d2c3f 0%, #182133 50%, #0f1219 100%);
+  background-size: cover;
+  background-position: center;
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.06);
+}
+.gx-portrait > .gx-badge {
+  position: absolute;
+  left: 12px;
+  top: 12px;
+  height: 26px;
+  padding: 0 10px;
+  font-size: 11.5px;
+}
+/* Same position and plate as the render's caption (see `.stage-caption`). */
+.gx-portrait-cap,
+.gx-stage-caption {
+  position: absolute;
+  left: 8%;
+  right: 8%;
+  bottom: 14%;
+  text-align: center;
+  background: var(--accent);
+  color: #1d1204;
+  padding: 0.28em 0.5em;
+  border-radius: 0.22em;
+  font: 800 17px/1.35 var(--ui);
+  letter-spacing: -0.01em;
+}
+.gx-portrait-busy {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(5, 7, 16, 0.55);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+  font: 500 12px/1 var(--ui);
+  letter-spacing: 0.04em;
+  color: var(--accent);
+}
+.gx-scene-stage .scene-failed {
+  max-width: 300px;
+  margin: 0;
+  text-align: center;
+}
+.gx-takes {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+}
+.gx-takes .label {
+  color: var(--ink-3);
+  letter-spacing: 0.01em;
+}
+.gx-takes-row {
+  display: flex;
+  gap: 10px;
+}
+.gx-take {
+  position: relative;
+  width: 54px;
+  height: 96px;
+  padding: 0;
+  border-radius: 10px;
+  border: 2px solid transparent;
+  background: #141724;
+  background-size: cover;
+  background-position: center;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  cursor: pointer;
+  transition: border-color 0.15s var(--ease);
+}
+.gx-take:hover {
+  border-color: rgba(255, 255, 255, 0.3);
+}
+.gx-take[aria-pressed='true'] {
+  border-color: var(--accent);
+}
+.gx-take span {
+  position: absolute;
+  left: 5px;
+  bottom: 5px;
+  padding: 3px 5px;
+  border-radius: 5px;
+  background: rgba(7, 8, 13, 0.62);
+  color: #fff;
+  font-size: 10.5px;
+}
+.gx-revert {
+  display: grid;
+  gap: 10px;
+  max-width: 320px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--bad-line);
+  background: rgba(40, 14, 16, 0.5);
+}
+.gx-revert p {
+  margin: 0;
+  font: 420 12.5px/1.45 var(--ui);
+  color: var(--ink-2);
+}
+.gx-revert .btn {
+  flex: 1;
+}
+
+.gx-scene-side {
+  display: grid;
+  gap: 16px;
+  padding: 22px;
+  border-radius: 20px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: var(--glass-fill);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-hi), var(--shadow);
+}
+.gx-scene-side .field,
+.gx-inline .field {
+  margin: 0;
+}
+.gx-scene-side .field span em,
+.gx-inline .field span em {
+  font-style: normal;
+  color: var(--ink-4);
+}
+.gx-scene-side .field textarea,
+.gx-inline .field textarea {
+  min-height: 0;
+  padding: 12px 14px;
+  font-size: 15px;
+  line-height: 1.5;
+  resize: vertical;
+  field-sizing: content;
+}
+.gx-scene-side .field + .gx-hint {
+  margin-top: -8px;
+}
+.gx-pane {
+  display: grid;
+  gap: 10px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.gx-pane h3 {
+  margin: 0;
+  font: 590 14.5px/1.3 var(--ui);
+  letter-spacing: -0.006em;
+  color: var(--ink);
+}
+.gx-pace {
+  display: grid;
+  gap: 8px;
+}
+.gx-pace > span {
+  display: flex;
+  justify-content: space-between;
+  font: 440 13px/1 var(--ui);
+  color: var(--ink-3);
+}
+.gx-pace .slider:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.gx-pane .chip {
+  height: 30px;
+  padding: 0 12px;
+  gap: 6px;
+  font-size: 12.5px;
+}
+.gx-words {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.gx-word {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 6px 9px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.035);
+  font: 460 13.5px/1.2 var(--ui);
+  color: var(--ink);
+}
+.gx-word small {
+  font-size: 10.5px;
+  color: var(--ink-4);
+}
+.gx-confirmed {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 2px 0 0;
+  font: 440 13px/1.3 var(--ui);
+  color: var(--good);
+}
+.gx-later {
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+/* ------------------------------------------------------------------ preview */
+.gx-preview {
+  max-width: 1240px;
+  margin: 0 auto;
+  padding-top: 8px;
+  display: grid;
+  gap: 18px;
+}
+.gx-preview-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  gap: 48px;
+  align-items: start;
+}
+.gx-stage {
+  position: relative;
+  justify-self: center;
+  /* A definite height, and the width follows from the ratio — see `.stage` in app.css. */
+  height: clamp(320px, calc(100vh - 500px), 533px);
+  aspect-ratio: 9 / 16;
+  border-radius: 18px;
+  overflow: hidden;
+  background: #06080f;
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.06);
+}
+.gx-stage-video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #06080f;
+}
+.gx-stage-still {
+  position: absolute;
+  inset: 0;
+  background-size: cover;
+  background-position: center;
+}
+.gx-stage[data-empty='true'] .gx-stage-still {
+  background: linear-gradient(170deg, #1d2c3f 0%, #182133 50%, #0f1219 100%);
+}
+.gx-preview-side {
+  display: grid;
+  gap: 14px;
+}
+.gx-before {
+  display: grid;
+  gap: 10px;
+  padding: 18px 20px;
+  border-radius: 20px;
+}
+.gx-before h2 {
+  margin: 0;
+  font: 590 15px/1.35 var(--ui);
+  letter-spacing: -0.006em;
+  color: var(--ink);
+}
+.gx-before dl {
+  display: grid;
+  gap: 10px;
+  margin: 2px 0;
+  padding: 12px 0;
+  border-block: 1px solid var(--line);
+}
+.gx-before dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font: 420 13px/1.4 var(--ui);
+}
+.gx-before dt {
+  color: var(--ink-3);
+}
+.gx-before dd {
+  margin: 0;
+  color: var(--ink);
+  text-align: right;
+}
+.gx-before .btn {
+  justify-self: start;
+}
+.gx-inline {
+  display: grid;
+  gap: 10px;
+  padding: 16px 18px;
+  border-radius: 20px;
+}
+.gx-inline-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.gx-inline-head .label {
+  color: var(--ink-3);
+}
+.gx-inline .scene-failed {
+  margin: 0;
+}
+
+.gx-preview-strip {
+  display: grid;
+  gap: 10px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.gx-transport {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 12.5px;
+  color: var(--ink-3);
+}
+.gx-transport b {
+  font-weight: 500;
+  color: var(--ink);
+}
+.btn.gx-round {
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+}
+.gx-strip {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 3px 3px 6px;
+  scrollbar-width: thin;
+}
+.gx-strip-cell {
+  flex: 1 1 0;
+  min-width: 64px;
+  display: grid;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.gx-strip-thumb {
+  position: relative;
+  display: block;
+  height: 64px;
+  border-radius: 8px;
+  background: linear-gradient(170deg, #1d2c3f 0%, #182133 50%, #0f1219 100%);
+  background-size: cover;
+  background-position: center;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07);
+  transition: box-shadow 0.2s var(--ease);
+}
+.gx-strip-cell:hover .gx-strip-thumb {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22);
+}
+.gx-strip-cell[aria-selected='true'] .gx-strip-thumb {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+.gx-strip-meta {
+  font-size: 11px;
+  color: var(--ink-4);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.gx-strip-cell[aria-selected='true'] .gx-strip-meta {
+  color: var(--accent);
+}
+.gx-strip-flag {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 16px;
+  height: 16px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--good);
+  color: #05210f;
+}
+
+/* ------------------------------------------------------------------ narrower */
+@media (max-width: 1020px) {
+  .gx-scene-grid,
+  .gx-preview-main {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+  }
+  .gx-scene-stage {
+    position: static;
+  }
+  .gx-board.working .gx-board-body {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+  }
+  /* One column: the strip goes straight under the player it drives, before the cards. */
+  .gx-preview-main {
+    display: contents;
+  }
+  .gx-stage {
+    order: 1;
+  }
+  .gx-preview-strip {
+    order: 2;
+  }
+  .gx-preview-side {
+    order: 3;
+  }
+}
+
+@media (max-width: 640px) {
+  .gx-beat {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+    padding: 14px;
+  }
+  .gx-beat-kind {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    padding: 0;
+  }
+  .gx-beat-n {
+    display: none;
+  }
+  .gx-ask {
+    height: 44px;
+  }
+  .gx-ask input {
+    font-size: 13.5px;
+  }
+
+  /*
+   * The pill stays in reach while the frames scroll under it. Sticky only holds within its
+   * parent, so on a phone the head stops being a box and the pill belongs to the whole board.
+   */
+  .gx-board-head {
+    display: contents;
+  }
+  .gx-pick {
+    position: sticky;
+    top: 6px;
+    z-index: 5;
+    width: 100%;
+    margin: 16px 0;
+    justify-content: space-between;
+  }
+  .gx-frames {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px 12px;
+  }
+
+  .gx-scene-nav .btn.quiet {
+    padding: 0 10px;
+  }
+  .gx-portrait {
+    height: min(52vh, 420px);
+  }
+  .gx-hide-phone {
+    display: none;
+  }
+  .actionbar .gx-bar {
+    flex-direction: row;
+  }
+  .actionbar .gx-bar .btn {
+    flex: 1;
+    padding: 0 14px;
+  }
+  .gx-scene-side {
+    padding: 16px;
+  }
+
+  .gx-stage {
+    height: min(50vh, 420px);
+  }
+  .gx-strip-cell {
+    min-width: 72px;
+  }
+  .gx-strip-thumb {
+    height: 60px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gx-ask,
+  .chip.gx-ai,
+  .gx-frame,
+  .gx-frame.pending .gx-still,
+  .gx-progress li.now > i,
+  .gx-badge.working::before {
+    animation: none;
+  }
+}

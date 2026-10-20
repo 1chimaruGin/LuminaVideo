@@ -108,6 +108,7 @@ import {
   scenesRegenerate,
   scenesRevert,
   scenesUpgrade,
+  scriptAsk,
   scriptBeats,
   scriptHooks,
   scriptPostCopy,
@@ -1572,3 +1573,24 @@ export function useDeleteVoice() {
   })
 }
 
+
+/**
+ * A change to the whole script, asked for in the creator's own words.
+ *
+ * Free, and it touches nothing on the server: the answer is the script as it would read, for
+ * the Script screen to put in place (and take back). Inline, because the reason it fails —
+ * the writing model is not configured — is a sentence for under the box, not a toast.
+ */
+export function useAskScript() {
+  return useMutation({
+    meta: INLINE,
+    mutationFn: async (body: {
+      beats: { kind: string; text: string }[]
+      instruction: string
+      language?: string
+      target_ms?: number
+    }) => as<{ beats: { kind: string; text: string }[]; said?: string }>(
+      (await scriptAsk({ body, throwOnError: true })).data,
+    ),
+  })
+}
