@@ -4696,7 +4696,7 @@ function BlurPanel({
           onFocusCapture={() => onChoose(b.id)}
           onPointerDown={() => onChoose(b.id)}
         >
-          <div className="ed-layer-tools">
+          <div className="ed-layer-tools ed-blur-tools">
             <b className="ed-blur-n">Blur {i + 1}</b>
             <BlurShapePicker value={b.shape ?? 'rect'} onChange={(shape) => onPatch(b.id, { shape })} />
             <label title="How strong the blur is">
@@ -4933,8 +4933,9 @@ type BlurShape = (typeof BLUR_SHAPES)[number]['id']
 
 /**
  * A blur region's shape, as one control the way a look or a ratio is chosen: the current
- * shape drawn with its name, opening the list. Three buttons across the row said the same
- * thing and took most of it.
+ * shape drawn, opening the list of shapes with their names. Three buttons across the row said
+ * the same thing and took most of it; the name beside the shape pushed the remove button onto
+ * a row of its own.
  */
 function BlurShapePicker({
   value,
@@ -4954,12 +4955,12 @@ function BlurShapePicker({
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label={`Shape: ${now.name}`}
+        title={`Shape: ${now.name}`}
         onClick={() => setOpen((o) => !o)}
       >
         <em>
           <i className="blur-shape" data-shape={now.id} />
         </em>
-        <span>{now.name}</span>
       </button>
       {open ? (
         <div ref={fit.menu} data-side={fit.side} className="look-menu" role="menu" aria-label="Shape">
