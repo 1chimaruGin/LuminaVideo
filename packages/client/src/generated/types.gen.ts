@@ -311,6 +311,16 @@ export type Hooks = {
     hooks: Array<Hook>;
 };
 
+/**
+ * AI image: a description, a style, a shape, and how many to choose from.
+ */
+export type ImageIn = {
+    prompt: string;
+    style?: 'photo' | 'anime' | 'watercolour' | 'old_film';
+    aspect?: '9:16' | '1:1' | '16:9';
+    count?: 1 | 2 | 4;
+};
+
 export type JobOut = {
     id: string;
     stage: string;
@@ -3962,6 +3972,63 @@ export type GenerateComicVideoResponses = {
 };
 
 export type GenerateComicVideoResponse = GenerateComicVideoResponses[keyof GenerateComicVideoResponses];
+
+export type GenerateImagePriceOfData = {
+    body?: never;
+    path?: never;
+    query?: {
+        count?: number;
+        aspect?: string;
+    };
+    url: '/generate/image/price';
+};
+
+export type GenerateImagePriceOfErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GenerateImagePriceOfError = GenerateImagePriceOfErrors[keyof GenerateImagePriceOfErrors];
+
+export type GenerateImagePriceOfResponses = {
+    /**
+     * Successful Response
+     */
+    200: AdPriceOut;
+};
+
+export type GenerateImagePriceOfResponse = GenerateImagePriceOfResponses[keyof GenerateImagePriceOfResponses];
+
+export type GenerateAiImageData = {
+    body: ImageIn;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/generate/image';
+};
+
+export type GenerateAiImageErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GenerateAiImageError = GenerateAiImageErrors[keyof GenerateAiImageErrors];
+
+export type GenerateAiImageResponses = {
+    /**
+     * Successful Response
+     */
+    202: CreationOut;
+};
+
+export type GenerateAiImageResponse = GenerateAiImageResponses[keyof GenerateAiImageResponses];
 
 export type AdminGiveCreditsData = {
     body: GrantIn;

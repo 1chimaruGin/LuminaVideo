@@ -27,6 +27,15 @@ LOOKS: dict[str, str] = {
 }
 
 
+#: The AI image tool's styles, said the way the picture model reads them.
+IMAGE_STYLES: dict[str, str] = {
+    "photo": "realistic photograph, natural light, detailed, sharp focus",
+    "anime": LOOKS["anime"],
+    "watercolour": "soft watercolour painting, gentle washes of colour, paper texture",
+    "old_film": LOOKS["old_film"],
+}
+
+
 class _Prompts(BaseModel):
     prompts: list[str]
 

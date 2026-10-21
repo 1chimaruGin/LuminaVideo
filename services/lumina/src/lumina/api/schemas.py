@@ -1086,6 +1086,15 @@ class ShopAdIn(BaseModel):
     seconds: Literal[15, 30] = 15
 
 
+class ImageIn(BaseModel):
+    """AI image: a description, a style, a shape, and how many to choose from."""
+
+    prompt: str = Field(min_length=1, max_length=600)
+    style: Literal["photo", "anime", "watercolour", "old_film"] = "photo"
+    aspect: Literal["9:16", "1:1", "16:9"] = "9:16"
+    count: Literal[1, 2, 4] = 2
+
+
 class ComicVideoIn(BaseModel):
     """Comic to video: pages in reading order, each becoming a narrated scene."""
 

@@ -74,6 +74,8 @@ DRAFT = Cents(5)  #: Generate: the whole storyboard, planned and drafted cheaply
 SCENE_FINISH = Cents(15)  #: Generate: one scene finished at a paid tier
 #: Generate: one scene finished at the premium tier (Kling on fal, ~21¢ for five seconds).
 SCENE_FINISH_PREMIUM = Cents(45)
+#: Generate: one picture from a description (FLUX schnell on fal, under a cent).
+IMAGE = Cents(2)
 #: Generate: one still redrawn from the creator's own picture — their product set in a scene,
 #: a page recoloured (FLUX Kontext on fal, 4¢ an image).
 RESTYLE = Cents(6)
@@ -152,6 +154,20 @@ def price_scene(providers: list[Provider], scene: Scene, language: str) -> Cents
     cost = provider_cost(providers, scene, language)
     tariff = SCENE_FINISH_PREMIUM if Tier(scene.tier) is Tier.PREMIUM_VIDEO else SCENE_FINISH
     return Cents(max(int(tariff), math.ceil(int(cost) * COST_FLOOR)))
+
+
+def image_price(providers: list[Provider], aspect: Aspect) -> Cents:
+    """One picture from a description: the tariff, or more if the vendor has repriced."""
+    job = GenJob(
+        scene_id=uuid.uuid4(),  # type: ignore[arg-type]
+        modality=Modality.TEXT_TO_IMAGE,
+        tier=Tier.IMAGE_MOTION,
+        prompt="",
+        language="",
+        aspect=aspect,
+    )
+    cost = cheapest(providers, job)[1]
+    return Cents(max(int(IMAGE), math.ceil(int(cost) * COST_FLOOR)))
 
 
 def restyle_price(providers: list[Provider], aspect: Aspect = Aspect.VERTICAL) -> Cents:

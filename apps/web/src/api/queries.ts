@@ -50,6 +50,7 @@ import type {
   PhotoVideoIn,
   AdPriceOut,
   ComicVideoIn,
+  ImageIn,
   ScriptQuoteOut,
   ShopAdIn,
   ScriptVideoIn,
@@ -132,6 +133,8 @@ import {
   generateAdPrice,
   generateComicPrice,
   generateComicVideo,
+  generateAiImage,
+  generateImagePriceOf,
   generateScriptQuote,
   generateShopAd,
   generateScriptVideo,
@@ -1837,6 +1840,56 @@ export function useComicVideo() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: keys.credits })
       qc.invalidateQueries({ queryKey: keys.projects })
+    },
+  })
+}
+
+/** What this many pictures cost in this shape. */
+export function useImagePrice(count: number, aspect: string) {
+  return useQuery({
+    queryKey: ['generate', 'image-price', count, aspect],
+    staleTime: 10 * 60_000,
+    placeholderData: (previous) => previous,
+    queryFn: async () =>
+      as<AdPriceOut>(
+        (await generateImagePriceOf({ query: { count, aspect }, throwOnError: true })).data,
+      ),
+  })
+}
+
+export function useAiImage() {
+  const qc = useQueryClient()
+  return useMutation({
+    meta: INLINE,
+    mutationFn: async (body: ImageIn) =>
+      as<CreationOut>((await generateAiImage({ body, throwOnError: true })).data),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: keys.credits })
+      qc.invalidateQueries({ queryKey: keys.projects })
+    },
+  })
+}
+
+/** A Generate project's pictures as they land: polled until every one is drawn or failed. */
+export function usePictures(projectId: string | null) {
+  const qc = useQueryClient()
+  return useQuery({
+    queryKey: ['pictures', projectId ?? ''],
+    enabled: Boolean(projectId),
+    queryFn: async () => {
+      const plan = as<PlanOut>(
+        (await projectsGetPlan({ path: { project_id: projectId! }, throwOnError: true })).data,
+      )
+      if (plan.scenes.some((x) => x.state === 'failed')) {
+        qc.invalidateQueries({ queryKey: keys.credits })
+      }
+      return plan.scenes
+    },
+    refetchInterval: (query) => {
+      const scenes = query.state.data ?? []
+      const done =
+        scenes.length > 0 && scenes.every((x) => x.preview_asset_id || x.state === 'failed')
+      return done ? false : WHILE_WORKING
     },
   })
 }

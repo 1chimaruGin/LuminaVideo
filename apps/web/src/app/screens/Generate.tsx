@@ -15,12 +15,15 @@ import { assetUrl, downloadUrl } from '../../api/client'
 import { messageOf, shortfallOf, shortfallSentence } from '../../api/errors'
 import {
   useAdPrice,
+  useAiImage,
   useChannel,
   useComicPrice,
   useComicVideo,
   useCreation,
   useGeneratePhoto,
   useGenerateScript,
+  useImagePrice,
+  usePictures,
   useScriptQuote,
   useShopAd,
   useTariff,
@@ -81,7 +84,7 @@ const TOOLS: { id: Tool; name: string; line: string; pic: string; pos?: string; 
       name: 'AI image',
       line: 'A picture from a sentence.',
       pic: 'ad_thanaka',
-      ready: false,
+      ready: true,
     },
   ]
 
@@ -93,6 +96,8 @@ function toolFromHash(): Tool | null {
 
 export function Generate({ s }: { s: Studio }) {
   const [tool, setTool] = useState<Tool | null>(toolFromHash)
+  //: A picture made here, carried into Photo to video by "Make it move".
+  const [handoff, setHandoff] = useState<Picked | null>(null)
 
   //: The browser's back from a tool returns to the Generate home, not out of Generate.
   useEffect(() => {
@@ -102,6 +107,7 @@ export function Generate({ s }: { s: Studio }) {
   }, [])
 
   const open = (next: Tool | null) => {
+    if (next === null) setHandoff(null)
     setTool(next)
     const hash = next ? `#/generate?tool=${next}` : '#/generate'
     try {
@@ -111,10 +117,21 @@ export function Generate({ s }: { s: Studio }) {
     }
   }
 
-  if (tool === 'photo') return <PhotoToVideo s={s} onHome={() => open(null)} />
+  if (tool === 'photo') return <PhotoToVideo s={s} onHome={() => open(null)} initial={handoff} />
   if (tool === 'script') return <ScriptToVideo s={s} onHome={() => open(null)} />
   if (tool === 'ad') return <ShopAd s={s} onHome={() => open(null)} />
   if (tool === 'comic') return <ComicToVideo s={s} onHome={() => open(null)} />
+  if (tool === 'image')
+    return (
+      <AiImage
+        s={s}
+        onHome={() => open(null)}
+        onMove={(picked) => {
+          setHandoff(picked)
+          open('photo')
+        }}
+      />
+    )
   return <GenerateHome s={s} onOpen={open} />
 }
 
@@ -314,11 +331,21 @@ const MOVES = [
 type Move = (typeof MOVES)[number][0]
 type Shape = '9:16' | '1:1' | '16:9'
 
-function PhotoToVideo({ s, onHome }: { s: Studio; onHome: () => void }) {
+type Picked = { id: string; url: string; name: string }
+
+function PhotoToVideo({
+  s,
+  onHome,
+  initial,
+}: {
+  s: Studio
+  onHome: () => void
+  initial?: Picked | null
+}) {
   const upload = useUpload()
   const make = useGeneratePhoto()
   const tariff = useTariff()
-  const [photo, setPhoto] = useState<{ id: string; url: string; name: string } | null>(null)
+  const [photo, setPhoto] = useState<Picked | null>(initial ?? null)
   const [move, setMove] = useState<Move>('push_in')
   const [prompt, setPrompt] = useState('')
   const [quality, setQuality] = useState<'standard' | 'premium'>('standard')
@@ -1207,5 +1234,260 @@ function ComicToVideo({ s, onHome }: { s: Studio; onHome: () => void }) {
         </>
       }
     />
+  )
+}
+
+// ------------------------------------------------------------------------------ AI image
+
+const IMAGE_STYLES = [
+  ['photo', 'Photo', 'market'],
+  ['anime', 'Anime', 'anime_girl'],
+  ['watercolour', 'Watercolour', 'watercolour'],
+  ['old_film', 'Old film', 'old_family'],
+] as const
+type ImageStyle = (typeof IMAGE_STYLES)[number][0]
+
+function AiImage({
+  s,
+  onHome,
+  onMove,
+}: {
+  s: Studio
+  onHome: () => void
+  onMove: (picked: Picked) => void
+}) {
+  const make = useAiImage()
+  const [prompt, setPrompt] = useState('')
+  const [style, setStyle] = useState<ImageStyle>('photo')
+  const [aspect, setAspect] = useState<Shape>('9:16')
+  const [count, setCount] = useState<1 | 2 | 4>(2)
+  const [made, setMade] = useState<string | null>(null)
+  const price = useImagePrice(count, aspect)
+  const short = shortfallOf(make.error)
+
+  const start = async () => {
+    const out = await make.mutateAsync({ prompt: prompt.trim(), style, aspect, count })
+    setMade(out.project_id)
+  }
+
+  if (made) {
+    return (
+      <Pictures
+        projectId={made}
+        aspect={aspect}
+        prompt={prompt}
+        onAgain={() => {
+          setMade(null)
+          void start()
+        }}
+        onEdit={() => setMade(null)}
+        onMove={onMove}
+        onHome={onHome}
+      />
+    )
+  }
+
+  const look = IMAGE_STYLES.find((x) => x[0] === style)!
+  return (
+    <ToolPage
+      title="AI image"
+      line="Describe a picture. Lumina draws it."
+      onHome={onHome}
+      steps={
+        <>
+          <Step n={1} title="Describe it" done={prompt.trim().length > 0}>
+            <textarea
+              className="mk-input mk-text"
+              rows={4}
+              value={prompt}
+              maxLength={600}
+              onChange={(e) => setPrompt(e.target.value)}
+              placeholder="e.g. a tea shop in Yangon at dawn, steam rising from the cups"
+              aria-label="Describe the picture"
+            />
+          </Step>
+          <Step n={2} title="Style">
+            <div className="mk-looks" role="radiogroup" aria-label="Style">
+              {IMAGE_STYLES.map(([id, name, pic]) => (
+                <button
+                  key={id}
+                  role="radio"
+                  aria-checked={style === id}
+                  className={style === id ? 'on' : ''}
+                  onClick={() => setStyle(id)}
+                >
+                  <span className="mk-look-pic">
+                    <img src={`${PICS}/${pic}.jpg`} alt="" />
+                    {style === id ? (
+                      <span className="mk-tick">
+                        <IconCheck size={12} />
+                      </span>
+                    ) : null}
+                  </span>
+                  {name}
+                </button>
+              ))}
+            </div>
+          </Step>
+          <Step n={3} title="Shape and how many">
+            <div className="mk-row">
+              <Seg
+                label="Shape"
+                value={aspect}
+                onChange={setAspect}
+                options={
+                  [
+                    ['9:16', '9:16'],
+                    ['1:1', '1:1'],
+                    ['16:9', '16:9'],
+                  ] as const
+                }
+              />
+              <Seg
+                label="How many"
+                value={String(count) as '1' | '2' | '4'}
+                onChange={(v) => setCount(Number(v) as 1 | 2 | 4)}
+                options={
+                  [
+                    ['1', '1'],
+                    ['2', '2'],
+                    ['4', '4'],
+                  ] as const
+                }
+              />
+            </div>
+          </Step>
+        </>
+      }
+      foot={
+        <>
+          <span className="mk-cost">
+            <b>
+              <i aria-hidden="true" />
+              {price.data ? `${price.data.price} credits` : '…'}
+            </b>
+            <small>
+              {short
+                ? shortfallSentence(short)
+                : `${count === 1 ? 'One picture' : `${count} pictures to choose from`} · a failed one is refunded`}
+            </small>
+          </span>
+          {short ? (
+            <button className="btn" onClick={() => s.go('credits')}>
+              Add credits
+            </button>
+          ) : null}
+          <button
+            className="btn primary"
+            disabled={!prompt.trim() || make.isPending}
+            onClick={() => void start()}
+          >
+            {make.isPending ? 'Starting…' : 'Make images'}
+          </button>
+          {make.error && !short ? <p className="mk-err">{messageOf(make.error)}</p> : null}
+        </>
+      }
+      example={
+        <>
+          <span className="mk-tag">Example</span>
+          <div className={`mk-phone shape-${aspect.replace(':', 'x')}`}>
+            <img src={`${PICS}/${look[2]}.jpg`} alt="" />
+          </div>
+          <span className="mk-under">A picture like this, in the shape you choose</span>
+        </>
+      }
+    />
+  )
+}
+
+function Pictures({
+  projectId,
+  aspect,
+  prompt,
+  onAgain,
+  onEdit,
+  onMove,
+  onHome,
+}: {
+  projectId: string
+  aspect: Shape
+  prompt: string
+  onAgain: () => void
+  onEdit: () => void
+  onMove: (picked: Picked) => void
+  onHome: () => void
+}) {
+  const pictures = usePictures(projectId)
+  const scenes = pictures.data ?? []
+  const drawn = scenes.filter((x) => x.preview_asset_id).length
+  const waiting =
+    scenes.length === 0 || scenes.some((x) => !x.preview_asset_id && x.state !== 'failed')
+  return (
+    <View>
+      <div className="mk-pics">
+        <header className="mk-pics-head">
+          <nav className="mk-crumb" aria-label="Breadcrumb">
+            <button onClick={onHome}>Generate</button>
+            <span>/</span>
+            <button onClick={onEdit}>AI image</button>
+          </nav>
+          <h1 className="mk-title">{waiting ? 'Drawing your pictures…' : 'Your pictures'}</h1>
+          <p className="mk-line">{prompt}</p>
+        </header>
+        <div className={`mk-grid n${scenes.length || 2}`}>
+          {(scenes.length ? scenes : [null, null]).map((x, i) => (
+            <figure key={x?.id ?? i} className={`mk-pic shape-${aspect.replace(':', 'x')}`}>
+              {x?.preview_asset_id ? (
+                <>
+                  <img src={assetUrl(x.preview_asset_id)} alt={`Picture ${i + 1}`} />
+                  <figcaption>
+                    <a
+                      className="btn sm mk-icon"
+                      href={downloadUrl(x.preview_asset_id, `lumina-picture-${i + 1}`)}
+                      aria-label={`Download picture ${i + 1}`}
+                      title="Download"
+                    >
+                      <IconDownload size={15} />
+                    </a>
+                    <button
+                      className="btn sm primary"
+                      onClick={() =>
+                        onMove({
+                          id: x.preview_asset_id!,
+                          url: assetUrl(x.preview_asset_id!),
+                          name: `Picture ${i + 1}`,
+                        })
+                      }
+                    >
+                      Make it move
+                    </button>
+                  </figcaption>
+                </>
+              ) : x?.state === 'failed' ? (
+                <span className="mk-wait">
+                  <b>That one did not work</b>
+                  <small>Its credits are back.</small>
+                </span>
+              ) : (
+                <span className="mk-wait" role="status">
+                  <span className="mk-spin" aria-hidden="true" />
+                </span>
+              )}
+            </figure>
+          ))}
+        </div>
+        <div className="mk-pics-foot">
+          <span className="mk-hint">
+            {waiting ? `${drawn} of ${scenes.length || '…'} drawn` : 'Kept in Your videos'}
+          </span>
+          <button className="btn" onClick={onEdit}>
+            Change the words
+          </button>
+          <button className="btn" onClick={onAgain} disabled={waiting}>
+            <IconRefresh size={14} /> Make more
+          </button>
+        </div>
+      </div>
+    </View>
   )
 }

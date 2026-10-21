@@ -282,3 +282,19 @@ async def test_narration_is_quoted_at_the_chosen_voices_own_rate(client):
         )
     ).json()
     assert premium["price"] > basic["price"]
+
+
+async def test_ai_images_are_one_held_job_each_and_priced_as_quoted(client):
+    quoted = (await client.get("/generate/image/price", params={"count": 4})).json()
+    r = await client.post(
+        "/generate/image", json={"prompt": "a tea shop at dawn", "style": "anime", "count": 4}
+    )
+    assert r.status_code == 202, r.text
+    out = r.json()
+    assert out["price"] == quoted["price"] >= 4 * 2 and out["scene_id"]
+    async with client.maker() as s:
+        jobs = (
+            await s.scalars(select(Job).where(Job.project_id == uuid.UUID(out["project_id"])))
+        ).all()
+        assert len(jobs) == 4 and len({j.payload["seed"] for j in jobs}) == 4
+        assert await Ledger(s).balance(client.uid) == (100 - out["price"], out["price"], 0)
