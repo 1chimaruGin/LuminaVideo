@@ -24,6 +24,7 @@ import { Identity } from './screens/Identity'
 import { Credits } from './screens/Credits'
 import { Voice } from './screens/Voice'
 import { Auth } from './screens/Auth'
+import { Generate } from './screens/Generate'
 import { Profile } from './screens/Profile'
 import { Script } from './screens/Script'
 import { Preview } from './screens/Preview'
@@ -48,6 +49,7 @@ import './styles/deliver.css'
 import './styles/generate.css'
 import './styles/brief.css'
 import './styles/voice.css'
+import './styles/make.css'
 
 export function App() {
   const s = useLiveStudio()
@@ -308,6 +310,7 @@ const TITLES: Record<Screen, string> = {
   credits: 'Credits',
   voice: 'Your voice',
   voices: 'Voices',
+  generate: 'Generate',
 }
 
 /** The pages you move between, rather than into: no back button, and New video is offered.
@@ -576,6 +579,8 @@ function Screen({ s }: { s: Studio }) {
       return <Auth onDone={s.signIn} />
     case 'profile':
       return <Profile s={s} onSignOut={s.signOut} />
+    case 'generate':
+      return <Generate s={s} />
     default:
       return <Board s={s} />
   }

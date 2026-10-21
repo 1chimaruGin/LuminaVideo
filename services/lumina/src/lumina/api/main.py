@@ -22,6 +22,7 @@ from lumina.api.routers import (
     credits,
     events,
     fonts,
+    generate,
     health,
     jobs,
     projects,
@@ -115,6 +116,7 @@ def create_app() -> FastAPI:
         fonts,
         voice,
         account,
+        generate,
     ):
         app.include_router(router.router)
     app.include_router(account.admin)

@@ -824,6 +824,20 @@ async def _materialise(ctx: Ctx, result: Any, scene: Scene) -> Any:
     c0, c1 = _PALETTE[scene.index % len(_PALETTE)]
     with tempfile.TemporaryDirectory(prefix="lumina-still-") as tmp:
         frame = await ffmpeg.still(Path(tmp) / "frame.png", ffmpeg.ASPECTS["9:16"], c0, c1)
+        if result.kind is AssetKind.CLIP:
+            #: A clip was asked for, so a clip comes back — a short real video, not a frame.
+            #: Otherwise a screen that plays the result shows a broken player in development.
+            clip = await ffmpeg.held(
+                frame, Path(tmp) / "clip.mp4", ms=2000, size=ffmpeg.ASPECTS["9:16"]
+            )
+            return await ctx.assets.put_path(
+                clip,
+                kind=AssetKind.CLIP,
+                mime="video/mp4",
+                width=1080,
+                height=1920,
+                duration_ms=2000,
+            )
         return await ctx.assets.put_path(
             frame, kind=AssetKind.IMAGE, mime="image/png", width=1080, height=1920
         )

@@ -115,6 +115,11 @@ export function Start({ s, onNext }: { s: Studio; onNext: () => void }) {
               twice to say one thing. */}
           <LaneList
             onPick={(id) => {
+              //: Generate is its own place now — goals and tools, not one lane's form.
+              if (id === 'explainer') {
+                s.go('generate')
+                return
+              }
               startLane(s, id)
               onNext()
             }}

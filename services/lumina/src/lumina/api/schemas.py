@@ -1045,3 +1045,35 @@ class PostCopy(BaseModel):
     text: str
     hashtags: list[str]
     limit: int = Field(description="The platform's caption limit, so the UI can count down")
+
+
+#: The camera moves Photo to video offers, by the name the Studio sends.
+CameraMove = Literal["push_in", "pull_back", "pan", "orbit", "rise", "handheld"]
+
+
+class PhotoVideoIn(BaseModel):
+    """Photo to video: one photo, one camera move, a few seconds of motion."""
+
+    photo_asset_id: uuid.UUID
+    move: CameraMove = "push_in"
+    #: Anything else that should move — "balloons drift slowly". Optional.
+    prompt: str = Field(default="", max_length=400)
+    #: Standard is the Studio's usual finish; premium is steadier with people and can run ten
+    #: seconds. Ten seconds is premium only: the standard model holds at five.
+    quality: Literal["standard", "premium"] = "standard"
+    seconds: Literal[5, 10] = 5
+    aspect: Literal["9:16", "1:1", "16:9"] = "9:16"
+
+
+class CreationOut(BaseModel):
+    """A Generate tool's answer: what was started, where to watch it, and what it holds.
+
+    `scene_id` is set when the tool makes one clip the Studio can show as soon as it lands;
+    the storyboard tools leave it unset and the creator continues on the project instead.
+    """
+
+    project_id: uuid.UUID
+    scene_id: uuid.UUID | None = None
+    job_id: uuid.UUID | None = None
+    #: Credits held for this, in credits (1 credit = 1 US cent).
+    price: int

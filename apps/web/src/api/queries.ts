@@ -46,6 +46,8 @@ import type {
   SceneOut,
   SessionOut,
   Timing,
+  CreationOut,
+  PhotoVideoIn,
 } from '@lumina/client'
 import {
   authProviders,
@@ -121,6 +123,7 @@ import {
   accountLink,
   accountUnlink,
   adminGiveCredits,
+  generatePhotoVideo,
 } from '@lumina/client'
 
 import './client'
@@ -1675,3 +1678,48 @@ export function useGiveCredits() {
   })
 }
 
+
+// ---------------------------------------------------------------- generate
+
+/** Photo to video: one photo, one camera move. Answers with what is now being made. */
+export function useGeneratePhoto() {
+  const qc = useQueryClient()
+  return useMutation({
+    //: Said on the tool itself — a short balance in particular, next to the price it missed.
+    meta: INLINE,
+    mutationFn: async (body: PhotoVideoIn) =>
+      as<CreationOut>((await generatePhotoVideo({ body, throwOnError: true })).data),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: keys.credits })
+      qc.invalidateQueries({ queryKey: keys.projects })
+    },
+  })
+}
+
+/**
+ * One generated clip, watched until it lands.
+ *
+ * Its own poll rather than `usePlan`'s: a clip waiting for a worker sits in `preview_ready`,
+ * which the storyboard rightly counts as settled, so that poll would stop before the clip had
+ * even started. This one stops only when the scene is final or has failed.
+ */
+export function useCreation(projectId: string | null, sceneId: string | null) {
+  const qc = useQueryClient()
+  return useQuery({
+    queryKey: ['creation', projectId ?? '', sceneId ?? ''],
+    enabled: Boolean(projectId && sceneId),
+    queryFn: async () => {
+      const plan = as<PlanOut>(
+        (await projectsGetPlan({ path: { project_id: projectId! }, throwOnError: true })).data,
+      )
+      const scene = plan.scenes.find((x) => x.id === sceneId) ?? null
+      //: A clip that failed was refunded; the balance on screen should say so at once.
+      if (scene?.state === 'failed') qc.invalidateQueries({ queryKey: keys.credits })
+      return { plan, scene }
+    },
+    refetchInterval: (query) => {
+      const state = query.state.data?.scene?.state
+      return state === 'final' || state === 'failed' ? false : WHILE_WORKING
+    },
+  })
+}

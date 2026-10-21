@@ -154,6 +154,19 @@ export type ClipIn = {
 };
 
 /**
+ * A Generate tool's answer: what was started, where to watch it, and what it holds.
+ *
+ * `scene_id` is set when the tool makes one clip the Studio can show as soon as it lands;
+ * the storyboard tools leave it unset and the creator continues on the project instead.
+ */
+export type CreationOut = {
+    project_id: string;
+    scene_id?: string | null;
+    job_id?: string | null;
+    price: number;
+};
+
+/**
  * Typed, not clicked: the account's email, and its password when it has one.
  */
 export type DeleteAccountIn = {
@@ -474,6 +487,18 @@ export type NewScene = {
 export type PasswordIn = {
     current?: string | null;
     new: string;
+};
+
+/**
+ * Photo to video: one photo, one camera move, a few seconds of motion.
+ */
+export type PhotoVideoIn = {
+    photo_asset_id: string;
+    move?: 'push_in' | 'pull_back' | 'pan' | 'orbit' | 'rise' | 'handheld';
+    prompt?: string;
+    quality?: 'standard' | 'premium';
+    seconds?: 5 | 10;
+    aspect?: '9:16' | '1:1' | '16:9';
 };
 
 /**
@@ -3681,6 +3706,35 @@ export type AccountExportResponses = {
      */
     200: unknown;
 };
+
+export type GeneratePhotoVideoData = {
+    body: PhotoVideoIn;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/generate/photo-video';
+};
+
+export type GeneratePhotoVideoErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GeneratePhotoVideoError = GeneratePhotoVideoErrors[keyof GeneratePhotoVideoErrors];
+
+export type GeneratePhotoVideoResponses = {
+    /**
+     * Successful Response
+     */
+    202: CreationOut;
+};
+
+export type GeneratePhotoVideoResponse = GeneratePhotoVideoResponses[keyof GeneratePhotoVideoResponses];
 
 export type AdminGiveCreditsData = {
     body: GrantIn;

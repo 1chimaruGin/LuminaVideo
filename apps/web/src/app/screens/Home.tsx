@@ -152,6 +152,11 @@ export function Home({ s, onOpen, onNew }: { s: Studio; onOpen: Open; onNew: () 
                 key={l.id}
                 className="card st-home-lane"
                 onClick={() => {
+                  //: Generate is its own place now — goals and tools, not one lane's form.
+                  if (l.id === 'explainer') {
+                    s.go('generate')
+                    return
+                  }
                   startLane(s, l.id)
                   s.go('recipe')
                 }}

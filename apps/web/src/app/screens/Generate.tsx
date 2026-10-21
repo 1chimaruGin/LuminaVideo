@@ -1,0 +1,615 @@
+/**
+ * Generate: make something new, rather than work on a video someone filmed.
+ *
+ * One screen, three faces: the Generate home (a question, the ask bar, six goals), a tool,
+ * and what that tool is making. Which tool is in the address — `#/generate?tool=photo` — so a
+ * reload, a link or the browser's back button lands on the same one.
+ *
+ * Every tool has the same shape on purpose: up to four numbered steps on the left, an example
+ * of what you will get on the right, and the price on the one button that spends it. Someone
+ * who has used one tool already knows how to use the next.
+ */
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
+
+import { assetUrl, downloadUrl } from '../../api/client'
+import { messageOf, shortfallOf, shortfallSentence } from '../../api/errors'
+import { useCreation, useGeneratePhoto, useTariff, useUpload } from '../../api/queries'
+import { IconCheck, IconDownload, IconPlus, IconRefresh } from '../icons'
+import type { Studio } from '../live'
+import { View } from '../Shell'
+
+type Tool = 'photo' | 'script' | 'ad' | 'talk' | 'comic' | 'image'
+
+const PICS = '/generate'
+
+/** The goals, in the order the home shows them. `ready` is false until the tool is built. */
+const TOOLS: { id: Tool; name: string; line: string; pic: string; pos?: string; ready: boolean }[] =
+  [
+    {
+      id: 'ad',
+      name: 'Shop ad',
+      line: 'A product photo becomes a 15-second ad.',
+      pic: 'ad_tea',
+      ready: false,
+    },
+    {
+      id: 'script',
+      name: 'Video from a script',
+      line: 'Your script becomes a TikTok or YouTube video.',
+      pic: 'inle',
+      pos: '50% 30%',
+      ready: false,
+    },
+    {
+      id: 'talk',
+      name: 'Talking avatar',
+      line: 'A presenter reads your words in Burmese.',
+      pic: 'presenter',
+      pos: '50% 22%',
+      ready: false,
+    },
+    {
+      id: 'photo',
+      name: 'Photo to video',
+      line: 'Bring any photo to life.',
+      pic: 'bagan',
+      ready: true,
+    },
+    {
+      id: 'comic',
+      name: 'Comic to video',
+      line: 'Manga and drawings, animated.',
+      pic: 'anime_girl',
+      pos: '50% 25%',
+      ready: false,
+    },
+    {
+      id: 'image',
+      name: 'AI image',
+      line: 'A picture from a sentence.',
+      pic: 'ad_thanaka',
+      ready: false,
+    },
+  ]
+
+function toolFromHash(): Tool | null {
+  const m = /[?&]tool=([a-z]+)/.exec(window.location.hash)
+  const id = m?.[1] as Tool | undefined
+  return id && TOOLS.some((t) => t.id === id) ? id : null
+}
+
+export function Generate({ s }: { s: Studio }) {
+  const [tool, setTool] = useState<Tool | null>(toolFromHash)
+
+  //: The browser's back from a tool returns to the Generate home, not out of Generate.
+  useEffect(() => {
+    const onPop = () => setTool(toolFromHash())
+    window.addEventListener('popstate', onPop)
+    return () => window.removeEventListener('popstate', onPop)
+  }, [])
+
+  const open = (next: Tool | null) => {
+    setTool(next)
+    const hash = next ? `#/generate?tool=${next}` : '#/generate'
+    try {
+      window.history.pushState({ screen: 'generate', projectId: null }, '', hash)
+    } catch {
+      /* a sandboxed frame can refuse; the screen still changes */
+    }
+  }
+
+  if (tool === 'photo') return <PhotoToVideo s={s} onHome={() => open(null)} />
+  return <GenerateHome s={s} onOpen={open} />
+}
+
+// ------------------------------------------------------------------ home
+
+function GenerateHome({ s, onOpen }: { s: Studio; onOpen: (t: Tool) => void }) {
+  const [ask, setAsk] = useState('')
+  //: Until Ask Lumina plans across tools, the words pick the tool they most plainly mean.
+  const guess = (text: string): Tool => {
+    const t = text.toLowerCase()
+    if (/(ad|advert|sale|shop|product|ကြော်ငြာ)/.test(t)) return 'ad'
+    if (/(script|story|tiktok|youtube|ဇာတ်လမ်း)/.test(t)) return 'script'
+    if (/(talk|say|speak|presenter|avatar)/.test(t)) return 'talk'
+    if (/(comic|manga|drawing|anime)/.test(t)) return 'comic'
+    if (/(image|picture|poster|thumbnail)/.test(t)) return 'image'
+    return 'photo'
+  }
+  const go = () => {
+    const picked = guess(ask)
+    onOpen(TOOLS.find((x) => x.id === picked)?.ready ? picked : 'photo')
+  }
+
+  return (
+    <View>
+      <div className="mk-home">
+        <h1 className="mk-q">What do you want to make?</h1>
+        <form
+          className="mk-ask"
+          onSubmit={(e) => {
+            e.preventDefault()
+            go()
+          }}
+        >
+          <svg
+            className="mk-spark"
+            width="18"
+            height="18"
+            viewBox="0 0 20 20"
+            fill="none"
+            aria-hidden="true"
+          >
+            <path
+              d="M10 2.8l1.6 4.4 4.4 1.6-4.4 1.6L10 14.8l-1.6-4.4L4 8.8l4.4-1.6z"
+              stroke="currentColor"
+              strokeWidth="1.6"
+              strokeLinejoin="round"
+            />
+          </svg>
+          <input
+            value={ask}
+            onChange={(e) => setAsk(e.target.value)}
+            placeholder="Or just describe it — “a 15-second ad for my tea shop”"
+            aria-label="Describe what you want to make"
+          />
+          <button className="btn primary sm" type="submit">
+            Go
+          </button>
+        </form>
+
+        <div className="mk-tiles">
+          {TOOLS.map((t) => (
+            <button
+              key={t.id}
+              className="mk-tile"
+              onClick={() => (t.ready ? onOpen(t.id) : undefined)}
+              aria-disabled={!t.ready}
+            >
+              <span className="mk-tile-pic">
+                <img
+                  src={`${PICS}/${t.pic}.jpg`}
+                  alt=""
+                  style={t.pos ? { objectPosition: t.pos } : undefined}
+                />
+                {t.ready ? null : <span className="mk-soon">Soon</span>}
+              </span>
+              <b>{t.name}</b>
+              <small>{t.line}</small>
+            </button>
+          ))}
+        </div>
+
+        <nav className="mk-lib" aria-label="Your library">
+          <button onClick={() => s.go('projects')}>Your videos</button>
+          <button onClick={() => s.go('voices')}>Voices</button>
+          <button onClick={() => s.go('credits')}>Credits</button>
+        </nav>
+      </div>
+    </View>
+  )
+}
+
+// ------------------------------------------------------------------ the shared tool shape
+
+function ToolPage({
+  title,
+  line,
+  onHome,
+  steps,
+  example,
+  foot,
+}: {
+  title: string
+  line: string
+  onHome: () => void
+  steps: ReactNode
+  example: ReactNode
+  foot: ReactNode
+}) {
+  return (
+    <View wide>
+      <div className="mk-tool">
+        <section className="mk-form">
+          <nav className="mk-crumb" aria-label="Breadcrumb">
+            <button onClick={onHome}>Generate</button>
+            <span aria-hidden="true">/</span>
+            <b>{title}</b>
+          </nav>
+          <h1 className="mk-title">{title}</h1>
+          <p className="mk-line">{line}</p>
+          <ol className="mk-steps">{steps}</ol>
+          <div className="mk-foot">{foot}</div>
+        </section>
+        <section className="mk-example" aria-label="What you will get">
+          {example}
+        </section>
+      </div>
+    </View>
+  )
+}
+
+function Step({
+  n,
+  title,
+  done,
+  aside,
+  children,
+}: {
+  n: number
+  title: string
+  done?: boolean
+  aside?: string
+  children: ReactNode
+}) {
+  return (
+    <li className={`mk-step${done ? ' done' : ''}`}>
+      <span className="mk-n">{done ? <IconCheck size={13} /> : n}</span>
+      <div className="mk-step-body">
+        <span className="mk-step-title">
+          {title}
+          {aside ? <small>{aside}</small> : null}
+        </span>
+        {children}
+      </div>
+    </li>
+  )
+}
+
+function Seg<T extends string>({
+  value,
+  options,
+  onChange,
+  label,
+}: {
+  value: T
+  options: readonly (readonly [T, string, boolean?])[]
+  onChange: (v: T) => void
+  label: string
+}) {
+  return (
+    <div className="mk-seg" role="radiogroup" aria-label={label}>
+      {options.map(([v, name, disabled]) => (
+        <button
+          key={v}
+          role="radio"
+          aria-checked={v === value}
+          className={v === value ? 'on' : ''}
+          disabled={disabled}
+          onClick={() => onChange(v)}
+        >
+          {name}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+// ------------------------------------------------------------------ Photo to video
+
+const MOVES = [
+  ['push_in', 'Push in', 'Moves in slowly'],
+  ['pull_back', 'Pull back', 'Opens out'],
+  ['pan', 'Pan', 'Glides across'],
+  ['orbit', 'Orbit', 'Circles a little'],
+  ['rise', 'Rise', 'Lifts up'],
+  ['handheld', 'Handheld', 'A slight, natural shake'],
+] as const
+type Move = (typeof MOVES)[number][0]
+type Shape = '9:16' | '1:1' | '16:9'
+
+function PhotoToVideo({ s, onHome }: { s: Studio; onHome: () => void }) {
+  const upload = useUpload()
+  const make = useGeneratePhoto()
+  const tariff = useTariff()
+  const [photo, setPhoto] = useState<{ id: string; url: string; name: string } | null>(null)
+  const [move, setMove] = useState<Move>('push_in')
+  const [prompt, setPrompt] = useState('')
+  const [quality, setQuality] = useState<'standard' | 'premium'>('standard')
+  const [seconds, setSeconds] = useState<5 | 10>(5)
+  const [aspect, setAspect] = useState<Shape>('9:16')
+  const [made, setMade] = useState<{ projectId: string; sceneId: string } | null>(null)
+
+  const price = quality === 'premium' ? 45 : (tariff.data?.scene_finish ?? 15)
+  const moveLine = MOVES.find((m) => m[0] === move)?.[2] ?? ''
+
+  const pick = async (file: File | undefined) => {
+    if (!file) return
+    const local = URL.createObjectURL(file)
+    try {
+      const out = await upload.mutateAsync(file)
+      setPhoto({ id: out.asset_id, url: local, name: file.name })
+    } catch {
+      URL.revokeObjectURL(local)
+    }
+  }
+
+  const start = async () => {
+    if (!photo) return
+    const out = await make.mutateAsync({
+      photo_asset_id: photo.id,
+      move,
+      prompt,
+      quality,
+      seconds: quality === 'premium' ? seconds : 5,
+      aspect,
+    })
+    if (out.scene_id) setMade({ projectId: out.project_id, sceneId: out.scene_id })
+  }
+
+  if (made && photo) {
+    return (
+      <Made
+        s={s}
+        projectId={made.projectId}
+        sceneId={made.sceneId}
+        still={photo.url}
+        aspect={aspect}
+        what={`Photo to video · ${MOVES.find((m) => m[0] === move)?.[1]} · ${quality === 'premium' ? seconds : 5} s`}
+        onAgain={() => setMade(null)}
+        onHome={onHome}
+        tool="Photo to video"
+      />
+    )
+  }
+
+  const short = shortfallOf(make.error)
+
+  return (
+    <ToolPage
+      title="Photo to video"
+      line="Any photo comes to life with a camera move."
+      onHome={onHome}
+      steps={
+        <>
+          <Step n={1} title="Your photo" done={Boolean(photo)}>
+            {photo ? (
+              <div className="mk-picked">
+                <img src={photo.url} alt="" />
+                <span>
+                  <b>{photo.name}</b>
+                  <label className="mk-replace">
+                    Replace
+                    <input
+                      type="file"
+                      accept="image/*"
+                      hidden
+                      onChange={(e) => void pick(e.target.files?.[0])}
+                    />
+                  </label>
+                </span>
+              </div>
+            ) : (
+              <label className="mk-drop">
+                <IconPlus size={18} />
+                <span>{upload.isPending ? 'Adding your photo…' : 'Add a photo'}</span>
+                <small>JPG or PNG · one clear subject works best</small>
+                <input
+                  type="file"
+                  accept="image/*"
+                  hidden
+                  onChange={(e) => void pick(e.target.files?.[0])}
+                />
+              </label>
+            )}
+            {upload.error ? <p className="mk-err">{messageOf(upload.error)}</p> : null}
+          </Step>
+          <Step n={2} title="Camera move" aside={moveLine}>
+            <div className="mk-moves" role="radiogroup" aria-label="Camera move">
+              {MOVES.map(([id, name]) => (
+                <button
+                  key={id}
+                  role="radio"
+                  aria-checked={move === id}
+                  className={move === id ? 'on' : ''}
+                  onClick={() => setMove(id)}
+                >
+                  {/* Only the chosen move moves: six thumbnails in motion at once is noise. */}
+                  <span className="mk-move-pic">
+                    <img
+                      className={move === id ? `mv-${id}` : undefined}
+                      src={photo?.url ?? `${PICS}/bagan.jpg`}
+                      alt=""
+                    />
+                  </span>
+                  {name}
+                </button>
+              ))}
+            </div>
+          </Step>
+          <Step n={3} title="Anything that should move?" aside="optional">
+            <input
+              className="mk-input"
+              value={prompt}
+              maxLength={400}
+              onChange={(e) => setPrompt(e.target.value)}
+              placeholder="e.g. balloons drift slowly, mist moves"
+            />
+          </Step>
+          <Step n={4} title="Quality, length and shape">
+            <div className="mk-row">
+              <Seg
+                label="Quality"
+                value={quality}
+                onChange={(q) => {
+                  setQuality(q)
+                  if (q === 'standard') setSeconds(5)
+                }}
+                options={
+                  [
+                    ['standard', 'Standard'],
+                    ['premium', 'Premium'],
+                  ] as const
+                }
+              />
+              <Seg
+                label="Length"
+                value={String(seconds) as '5' | '10'}
+                onChange={(v) => setSeconds(Number(v) as 5 | 10)}
+                options={
+                  [
+                    ['5', '5 s'],
+                    ['10', '10 s', quality !== 'premium'],
+                  ] as const
+                }
+              />
+              <Seg
+                label="Shape"
+                value={aspect}
+                onChange={setAspect}
+                options={
+                  [
+                    ['9:16', '9:16'],
+                    ['1:1', '1:1'],
+                    ['16:9', '16:9'],
+                  ] as const
+                }
+              />
+            </div>
+          </Step>
+        </>
+      }
+      foot={
+        <>
+          <span className="mk-cost">
+            <b>
+              <i aria-hidden="true" />
+              {price} credits
+            </b>
+            <small>
+              {short ? shortfallSentence(short) : 'About a minute · a failed one is refunded'}
+            </small>
+          </span>
+          {short ? (
+            <button className="btn" onClick={() => s.go('credits')}>
+              Add credits
+            </button>
+          ) : null}
+          <button
+            className="btn primary"
+            disabled={!photo || make.isPending || upload.isPending}
+            onClick={() => void start()}
+          >
+            {make.isPending ? 'Starting…' : 'Generate'}
+          </button>
+          {make.error && !short ? <p className="mk-err">{messageOf(make.error)}</p> : null}
+        </>
+      }
+      example={
+        <>
+          <span className="mk-tag">{photo ? 'Your photo, moving' : 'Example'}</span>
+          <div className={`mk-phone shape-${aspect.replace(':', 'x')}`}>
+            <img className={`mv-${move}`} src={photo?.url ?? `${PICS}/bagan.jpg`} alt="" />
+          </div>
+          <span className="mk-under">
+            {MOVES.find((m) => m[0] === move)?.[1]} · slow and smooth
+          </span>
+        </>
+      }
+    />
+  )
+}
+
+// ------------------------------------------------------------------ making it, then ready
+
+function Made({
+  s,
+  projectId,
+  sceneId,
+  still,
+  aspect,
+  what,
+  tool,
+  onAgain,
+  onHome,
+}: {
+  s: Studio
+  projectId: string
+  sceneId: string
+  still: string
+  aspect: Shape
+  what: string
+  tool: string
+  onAgain: () => void
+  onHome: () => void
+}) {
+  const creation = useCreation(projectId, sceneId)
+  const scene = creation.data?.scene ?? null
+  const state = scene?.state ?? 'preview_ready'
+  const clip = state === 'final' ? scene?.final_asset_id : null
+  const failed = state === 'failed'
+  const title = useMemo(() => `${tool} ${new Date().toISOString().slice(0, 10)}`, [tool])
+
+  return (
+    <View wide>
+      <div className="mk-made">
+        <section className="mk-stage">
+          <div
+            className={`mk-phone big shape-${aspect.replace(':', 'x')}${clip ? '' : ' waiting'}`}
+          >
+            {clip ? (
+              <video src={assetUrl(clip)} autoPlay loop muted playsInline controls />
+            ) : (
+              <>
+                <img src={still} alt="" />
+                {failed ? null : (
+                  <span className="mk-wait" role="status">
+                    <span className="mk-spin" aria-hidden="true" />
+                    Making your video…
+                    <small>About a minute. You can leave — it will be in Your videos.</small>
+                  </span>
+                )}
+              </>
+            )}
+          </div>
+        </section>
+        <aside className="mk-side">
+          <nav className="mk-crumb" aria-label="Breadcrumb">
+            <button onClick={onHome}>Generate</button>
+            <span aria-hidden="true">/</span>
+            <button onClick={onAgain}>{tool}</button>
+          </nav>
+          {clip ? (
+            <span className="mk-ready">
+              <IconCheck size={14} /> Ready to post
+            </span>
+          ) : failed ? (
+            <span className="mk-failed">That one did not work — your credits are back.</span>
+          ) : (
+            <span className="mk-making">Making it</span>
+          )}
+          <h1 className="mk-title">{what}</h1>
+          {failed && scene?.error ? <p className="mk-line">{scene.error}</p> : null}
+
+          {clip ? (
+            <>
+              <a className="btn primary block" href={downloadUrl(clip, title)}>
+                <IconDownload size={16} /> Download
+              </a>
+              <div className="mk-two">
+                <button
+                  className="btn"
+                  onClick={() => {
+                    s.setProjectId(projectId)
+                    s.go('board')
+                  }}
+                >
+                  Edit in Studio
+                </button>
+                <button className="btn" onClick={onAgain}>
+                  <IconRefresh size={15} /> Make another
+                </button>
+              </div>
+            </>
+          ) : failed ? (
+            <button className="btn primary block" onClick={onAgain}>
+              Try again
+            </button>
+          ) : (
+            <p className="mk-line">The page updates by itself when it is ready.</p>
+          )}
+        </aside>
+      </div>
+    </View>
+  )
+}

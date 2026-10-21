@@ -295,6 +295,7 @@ export type Screen =
   | 'voices'
   | 'auth'
   | 'profile'
+  | 'generate'
 
 /**
  * The funnel. Progress through these is the app's only navigation.

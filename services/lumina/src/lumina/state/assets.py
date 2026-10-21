@@ -61,6 +61,9 @@ class LocalBlobs:
         p.parent.mkdir(parents=True, exist_ok=True)
         return p
 
+    def present(self, key: str) -> bool:
+        return (self.root / key).is_file()
+
     def put(self, key: str, data: bytes) -> str:
         self._path(key).write_bytes(data)
         return key
@@ -321,14 +324,20 @@ class AssetStore:
             #: Reused only if its bytes are where the store will look. A row from before the
             #: move to object storage can have them only on the old disk: then these bytes,
             #: which are the same bytes, are what fills the gap.
+            #: The same holds for a disk that is not the one the row was written to.
             store = self._blobs
-            if isinstance(store, S3Blobs) and not await asyncio.to_thread(
+            if isinstance(store, S3Blobs | LocalBlobs) and not await asyncio.to_thread(
                 store.present, existing.storage_key
             ):
                 if data is not None:
                     await asyncio.to_thread(store.put, existing.storage_key, data)
                 elif path is not None:
                     await asyncio.to_thread(store.put_file, existing.storage_key, path)
+            #: Measurements a first copy came without — an upload whose size was never read —
+            #: are taken from this one, so the same bytes never lose their dimensions.
+            for field in ("width", "height", "duration_ms"):
+                if getattr(existing, field) is None and meta.get(field) is not None:
+                    setattr(existing, field, meta[field])
             return existing
 
         key = storage_key(sha, kind)
