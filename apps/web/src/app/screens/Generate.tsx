@@ -9,7 +9,15 @@
  * of what you will get on the right, and the price on the one button that spends it. Someone
  * who has used one tool already knows how to use the next.
  */
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 
 import { assetUrl, downloadUrl } from '../../api/client'
 import { messageOf, shortfallOf, shortfallSentence } from '../../api/errors'
@@ -42,55 +50,49 @@ type Tool = 'photo' | 'script' | 'ad' | 'talk' | 'comic' | 'image'
 
 const PICS = '/generate'
 
-/** The goals, in the order the home shows them. `ready` is false until the tool is built. */
-const TOOLS: { id: Tool; name: string; line: string; pic: string; pos?: string; ready: boolean }[] =
-  [
-    {
-      id: 'ad',
-      name: 'Shop ad',
-      line: 'A product photo becomes a 15-second ad.',
-      pic: 'ad_tea',
-      ready: true,
-    },
-    {
-      id: 'script',
-      name: 'Video from a script',
-      line: 'Your script becomes a TikTok or YouTube video.',
-      pic: 'inle',
-      pos: '50% 30%',
-      ready: false,
-    },
-    {
-      id: 'talk',
-      name: 'Talking avatar',
-      line: 'A presenter reads your words in Burmese.',
-      pic: 'presenter',
-      pos: '50% 22%',
-      ready: true,
-    },
-    {
-      id: 'photo',
-      name: 'Photo to video',
-      line: 'Bring any photo to life.',
-      pic: 'bagan',
-      ready: true,
-    },
-    {
-      id: 'comic',
-      name: 'Comic to video',
-      line: 'Manga and drawings, animated.',
-      pic: 'anime_girl',
-      pos: '50% 25%',
-      ready: true,
-    },
-    {
-      id: 'image',
-      name: 'AI image',
-      line: 'A picture from a sentence.',
-      pic: 'ad_thanaka',
-      ready: true,
-    },
-  ]
+/** The goals, in the order the home shows them. */
+const TOOLS: { id: Tool; name: string; line: string; pic: string; pos?: string }[] = [
+  {
+    id: 'ad',
+    name: 'Shop ad',
+    line: 'A product photo becomes a 15-second ad.',
+    pic: 'ad_tea',
+  },
+  {
+    id: 'script',
+    name: 'Video from a script',
+    line: 'Your script becomes a TikTok or YouTube video.',
+    pic: 'inle',
+    pos: '50% 30%',
+  },
+  {
+    id: 'talk',
+    name: 'Talking avatar',
+    line: 'A presenter reads your words in Burmese.',
+    pic: 'presenter',
+    pos: '50% 22%',
+  },
+  {
+    id: 'photo',
+    name: 'Photo to video',
+    line: 'Bring any photo to life.',
+    pic: 'bagan',
+  },
+  {
+    id: 'comic',
+    name: 'Comic to video',
+    line: 'Manga and drawings, animated.',
+    pic: 'anime_girl',
+    pos: '50% 25%',
+  },
+  {
+    id: 'image',
+    name: 'AI image',
+    line: 'A picture from a sentence.',
+    pic: 'watercolour',
+    pos: '50% 60%',
+  },
+]
 
 function toolFromHash(): Tool | null {
   const m = /[?&]tool=([a-z]+)/.exec(window.location.hash)
@@ -205,7 +207,12 @@ function GenerateHome({
           <input
             value={ask}
             onChange={(e) => setAsk(e.target.value)}
-            placeholder="Or just describe it — “a 15-second ad for my tea shop”"
+            placeholder={
+              // A phone's bar fits the ask, not the example after it.
+              window.matchMedia('(max-width: 520px)').matches
+                ? 'Describe what you want'
+                : 'Describe it — “a 15-second ad for my tea shop”'
+            }
             aria-label="Describe what you want to make"
           />
           <button className="btn primary sm" type="submit" disabled={reading.isPending}>
@@ -214,24 +221,19 @@ function GenerateHome({
         </form>
         {reading.error ? <p className="mk-err">{messageOf(reading.error)}</p> : null}
 
+        <p className="mk-or">or start with a tool</p>
         <div className="mk-tiles">
           {TOOLS.map((t) => (
-            <button
-              key={t.id}
-              className="mk-tile"
-              onClick={() => (t.ready ? onOpen(t.id) : undefined)}
-              aria-disabled={!t.ready}
-            >
-              <span className="mk-tile-pic">
-                <img
-                  src={`${PICS}/${t.pic}.jpg`}
-                  alt=""
-                  style={t.pos ? { objectPosition: t.pos } : undefined}
-                />
-                {t.ready ? null : <span className="mk-soon">Soon</span>}
+            <button key={t.id} className="mk-tile" onClick={() => onOpen(t.id)}>
+              <img
+                src={`${PICS}/${t.pic}.jpg`}
+                alt=""
+                style={t.pos ? { objectPosition: t.pos } : undefined}
+              />
+              <span className="mk-tile-text">
+                <b>{t.name}</b>
+                <small>{t.line}</small>
               </span>
-              <b>{t.name}</b>
-              <small>{t.line}</small>
             </button>
           ))}
         </div>
@@ -247,6 +249,60 @@ function GenerateHome({
 }
 
 // ------------------------------------------------------------------ the shared tool shape
+
+/**
+ * The bar every tool ends with, kept in view at the bottom: what it costs on the left, the
+ * one button on the right. When the button cannot be pressed yet, the line under the price
+ * says what is missing rather than leaving a grey button to explain itself.
+ */
+function Foot({
+  s,
+  price,
+  note,
+  missing,
+  short,
+  error,
+  busy,
+  label,
+  busyLabel,
+  onGo,
+}: {
+  s: Studio
+  price: string
+  note: string
+  missing: string | null
+  short: ReturnType<typeof shortfallOf>
+  error: unknown
+  busy: boolean
+  label: string
+  busyLabel: string
+  onGo: () => void
+}) {
+  return (
+    <>
+      <span className="mk-cost">
+        <b>
+          <i aria-hidden="true" />
+          {price}
+        </b>
+        <small className={missing && !short ? 'need' : undefined}>
+          {short ? shortfallSentence(short) : (missing ?? note)}
+        </small>
+      </span>
+      <span className="mk-acts">
+        {short ? (
+          <button className="btn" onClick={() => s.go('credits')}>
+            Add credits
+          </button>
+        ) : null}
+        <button className="btn primary" disabled={Boolean(missing) || busy} onClick={onGo}>
+          {busy ? busyLabel : label}
+        </button>
+      </span>
+      {error && !short ? <p className="mk-err">{messageOf(error)}</p> : null}
+    </>
+  )
+}
 
 function ToolPage({
   title,
@@ -264,6 +320,18 @@ function ToolPage({
   foot: ReactNode
 }) {
   const note = useContext(AskedCtx)?.note
+  //: The action bar is drawn over the steps only while it is pinned there; resting at the end
+  //: of the form it is just a line and a row, not a dark slab. A marker just past it says
+  //: which: out of view means the bar is standing in for its place.
+  const end = useRef<HTMLSpanElement>(null)
+  const [pinned, setPinned] = useState(false)
+  useEffect(() => {
+    const el = end.current
+    if (!el || typeof IntersectionObserver === 'undefined') return
+    const seen = new IntersectionObserver(([entry]) => setPinned(!entry?.isIntersecting))
+    seen.observe(el)
+    return () => seen.disconnect()
+  }, [])
   return (
     <View wide>
       <div className="mk-tool">
@@ -282,7 +350,8 @@ function ToolPage({
             </p>
           ) : null}
           <ol className="mk-steps">{steps}</ol>
-          <div className="mk-foot">{foot}</div>
+          <div className={`mk-foot${pinned ? ' pinned' : ''}`}>{foot}</div>
+          <span ref={end} className="mk-foot-end" aria-hidden="true" />
         </section>
         <section className="mk-example" aria-label="What you will get">
           {example}
@@ -544,30 +613,18 @@ function PhotoToVideo({
         </>
       }
       foot={
-        <>
-          <span className="mk-cost">
-            <b>
-              <i aria-hidden="true" />
-              {price} credits
-            </b>
-            <small>
-              {short ? shortfallSentence(short) : 'About a minute · a failed one is refunded'}
-            </small>
-          </span>
-          {short ? (
-            <button className="btn" onClick={() => s.go('credits')}>
-              Add credits
-            </button>
-          ) : null}
-          <button
-            className="btn primary"
-            disabled={!photo || make.isPending || upload.isPending}
-            onClick={() => void start()}
-          >
-            {make.isPending ? 'Starting…' : 'Generate'}
-          </button>
-          {make.error && !short ? <p className="mk-err">{messageOf(make.error)}</p> : null}
-        </>
+        <Foot
+          s={s}
+          price={`${price} credits`}
+          note="About a minute · a failed one is refunded"
+          missing={photo ? null : 'Add a photo to start'}
+          short={short}
+          error={make.error}
+          busy={make.isPending || upload.isPending}
+          label="Generate"
+          busyLabel="Starting…"
+          onGo={() => void start()}
+        />
       }
       example={
         <>
@@ -815,32 +872,20 @@ function ScriptToVideo({ s, onHome }: { s: Studio; onHome: () => void }) {
         </>
       }
       foot={
-        <>
-          <span className="mk-cost">
-            <b>
-              <i aria-hidden="true" />
-              {ready && quote.data ? `${quote.data.price} credits` : 'Priced as you write'}
-            </b>
-            <small>
-              {short
-                ? shortfallSentence(short)
-                : 'The storyboard and its voice. Moving scenes are priced on the storyboard, before you pay.'}
-            </small>
-          </span>
-          {short ? (
-            <button className="btn" onClick={() => s.go('credits')}>
-              Add credits
-            </button>
-          ) : null}
-          <button
-            className="btn primary"
-            disabled={!ready || make.isPending}
-            onClick={() => void start()}
-          >
-            {make.isPending ? 'Making the scenes…' : 'Make my video'}
-          </button>
-          {make.error && !short ? <p className="mk-err">{messageOf(make.error)}</p> : null}
-        </>
+        <Foot
+          s={s}
+          price={ready && quote.data ? `${quote.data.price} credits` : 'Priced as you write'}
+          note="The storyboard and its voice. You check every scene before paying for motion."
+          missing={
+            script.trim() ? (ready ? null : 'Reading your script…') : 'Paste your script to start'
+          }
+          short={short}
+          error={make.error}
+          busy={make.isPending}
+          label="Make my video"
+          busyLabel="Making the scenes…"
+          onGo={() => void start()}
+        />
       }
       example={
         <>
@@ -893,7 +938,6 @@ function ShopAd({ s, onHome }: { s: Studio; onHome: () => void }) {
   const chosen = voice ?? choices[0]?.id ?? null
   const price = useAdPrice(seconds, chosen)
   const short = shortfallOf(make.error)
-  const ready = photos.length > 0 && product.trim().length > 0
 
   const add = async (files: FileList | null) => {
     for (const file of Array.from(files ?? []).slice(0, 4 - photos.length)) {
@@ -966,7 +1010,7 @@ function ShopAd({ s, onHome }: { s: Studio; onHome: () => void }) {
                 value={product}
                 maxLength={120}
                 onChange={(e) => setProduct(e.target.value)}
-                placeholder="Product, e.g. Shwe Lahpet tea leaf salad"
+                placeholder="Product, e.g. Shwe Lahpet"
                 aria-label="Product"
               />
               <input
@@ -1029,32 +1073,24 @@ function ShopAd({ s, onHome }: { s: Studio; onHome: () => void }) {
         </>
       }
       foot={
-        <>
-          <span className="mk-cost">
-            <b>
-              <i aria-hidden="true" />
-              {price.data ? `${price.data.price} credits` : '…'}
-            </b>
-            <small>
-              {short
-                ? shortfallSentence(short)
-                : `${price.data?.shots ?? 5} shots of your product, the words and the voice. Motion is priced on the storyboard.`}
-            </small>
-          </span>
-          {short ? (
-            <button className="btn" onClick={() => s.go('credits')}>
-              Add credits
-            </button>
-          ) : null}
-          <button
-            className="btn primary"
-            disabled={!ready || make.isPending || upload.isPending}
-            onClick={() => void start()}
-          >
-            {make.isPending ? 'Writing your ad…' : 'Make my ad'}
-          </button>
-          {make.error && !short ? <p className="mk-err">{messageOf(make.error)}</p> : null}
-        </>
+        <Foot
+          s={s}
+          price={price.data ? `${price.data.price} credits` : '…'}
+          note={`${price.data?.shots ?? 5} shots of your product, the words and the voice. Motion is priced later.`}
+          missing={
+            !photos.length
+              ? 'Add a product photo to start'
+              : !product.trim()
+                ? 'Name the product'
+                : null
+          }
+          short={short}
+          error={make.error}
+          busy={make.isPending || upload.isPending}
+          label="Make my ad"
+          busyLabel="Writing your ad…"
+          onGo={() => void start()}
+        />
       }
       example={
         <>
@@ -1221,34 +1257,22 @@ function ComicToVideo({ s, onHome }: { s: Studio; onHome: () => void }) {
         </>
       }
       foot={
-        <>
-          <span className="mk-cost">
-            <b>
-              <i aria-hidden="true" />
-              {pages.length && price.data ? `${price.data.price} credits` : 'Priced by the page'}
-            </b>
-            <small>
-              {short
-                ? shortfallSentence(short)
-                : style === 'keep'
-                  ? 'The narration. Your pages are the pictures; motion is priced on the storyboard.'
-                  : 'Each page redrawn, and the narration. Motion is priced on the storyboard.'}
-            </small>
-          </span>
-          {short ? (
-            <button className="btn" onClick={() => s.go('credits')}>
-              Add credits
-            </button>
-          ) : null}
-          <button
-            className="btn primary"
-            disabled={!pages.length || make.isPending || upload.isPending}
-            onClick={() => void start()}
-          >
-            {make.isPending ? 'Reading your pages…' : 'Make my video'}
-          </button>
-          {make.error && !short ? <p className="mk-err">{messageOf(make.error)}</p> : null}
-        </>
+        <Foot
+          s={s}
+          price={pages.length && price.data ? `${price.data.price} credits` : 'Priced by the page'}
+          note={
+            style === 'keep'
+              ? 'The narration. Motion is priced on the storyboard.'
+              : 'Each page redrawn, and the narration. Motion is priced later.'
+          }
+          missing={pages.length ? null : 'Add your pages to start'}
+          short={short}
+          error={make.error}
+          busy={make.isPending || upload.isPending}
+          label="Make my video"
+          busyLabel="Reading your pages…"
+          onGo={() => void start()}
+        />
       }
       example={
         <>
@@ -1401,32 +1425,18 @@ function AiImage({
         </>
       }
       foot={
-        <>
-          <span className="mk-cost">
-            <b>
-              <i aria-hidden="true" />
-              {price.data ? `${price.data.price} credits` : '…'}
-            </b>
-            <small>
-              {short
-                ? shortfallSentence(short)
-                : `${count === 1 ? 'One picture' : `${count} pictures to choose from`} · a failed one is refunded`}
-            </small>
-          </span>
-          {short ? (
-            <button className="btn" onClick={() => s.go('credits')}>
-              Add credits
-            </button>
-          ) : null}
-          <button
-            className="btn primary"
-            disabled={!prompt.trim() || make.isPending}
-            onClick={() => void start()}
-          >
-            {make.isPending ? 'Starting…' : 'Make images'}
-          </button>
-          {make.error && !short ? <p className="mk-err">{messageOf(make.error)}</p> : null}
-        </>
+        <Foot
+          s={s}
+          price={price.data ? `${price.data.price} credits` : '…'}
+          note={`${count === 1 ? 'One picture' : `${count} pictures to choose from`} · a failed one is refunded`}
+          missing={prompt.trim() ? null : 'Describe the picture to start'}
+          short={short}
+          error={make.error}
+          busy={make.isPending}
+          label="Make images"
+          busyLabel="Starting…"
+          onGo={() => void start()}
+        />
       }
       example={
         <>
@@ -1717,32 +1727,30 @@ function TalkingAvatar({ s, onHome }: { s: Studio; onHome: () => void }) {
         </>
       }
       foot={
-        <>
-          <span className="mk-cost">
-            <b>
-              <i aria-hidden="true" />
-              {quote.data && words.trim() ? `${quote.data.price} credits` : 'Priced by the second'}
-            </b>
-            <small>
-              {short
-                ? shortfallSentence(short)
-                : 'The voice and the lip-sync · a failed one is refunded'}
-            </small>
-          </span>
-          {short ? (
-            <button className="btn" onClick={() => s.go('credits')}>
-              Add credits
-            </button>
-          ) : null}
-          <button
-            className="btn primary"
-            disabled={!ready || make.isPending || upload.isPending}
-            onClick={() => void start()}
-          >
-            {make.isPending ? 'Starting…' : 'Generate'}
-          </button>
-          {make.error && !short ? <p className="mk-err">{messageOf(make.error)}</p> : null}
-        </>
+        <Foot
+          s={s}
+          price={
+            quote.data && words.trim() ? `${quote.data.price} credits` : 'Priced by the second'
+          }
+          note="The voice and the lip-sync · a failed one is refunded"
+          missing={
+            who === 'you' && !own
+              ? 'Add your photo'
+              : who === 'you' && !consent
+                ? 'Tick the permission box'
+                : !words.trim()
+                  ? 'Write what they say'
+                  : ready
+                    ? null
+                    : 'Pricing your words…'
+          }
+          short={short}
+          error={make.error}
+          busy={make.isPending || upload.isPending}
+          label="Generate"
+          busyLabel="Starting…"
+          onGo={() => void start()}
+        />
       }
       example={
         <>
