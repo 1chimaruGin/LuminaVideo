@@ -43,6 +43,31 @@ export const MarkApple = ({ size = 18, ...rest }: Props) => (
   </svg>
 )
 
+/*
+ * Where a shape is posted, as the small glyph under a ratio. Monochrome, in `currentColor`,
+ * unlike the sign-in marks above: here they label a size, not an identity to pick, and sit in
+ * the interface's own ink as the ratio does.
+ */
+export const MarkTikTok = ({ size = 12, ...rest }: Props) => (
+  <svg {...box(size)} fill="currentColor" {...rest}>
+    <path d="M16.6 2.5c.35 2.3 1.85 3.85 4.15 4.05v3.2a7.4 7.4 0 0 1-4.1-1.25v6.3a6.3 6.3 0 1 1-6.3-6.3c.22 0 .43.01.65.04v3.24a3.1 3.1 0 1 0 2.45 3.02V2.5z" />
+  </svg>
+)
+
+export const MarkYouTube = ({ size = 12, ...rest }: Props) => (
+  <svg {...box(size)} fill="currentColor" fillRule="evenodd" {...rest}>
+    <path d="M6.5 4.5h11A4.5 4.5 0 0 1 22 9v6a4.5 4.5 0 0 1-4.5 4.5h-11A4.5 4.5 0 0 1 2 15V9a4.5 4.5 0 0 1 4.5-4.5zM10 8.6v6.8l5.8-3.4z" />
+  </svg>
+)
+
+export const MarkInstagram = ({ size = 12, ...rest }: Props) => (
+  <svg {...box(size)} fill="none" stroke="currentColor" strokeWidth="2.2" {...rest}>
+    <rect x="3" y="3" width="18" height="18" rx="5.5" />
+    <circle cx="12" cy="12" r="4.2" />
+    <circle cx="17.4" cy="6.6" r="1" fill="currentColor" stroke="none" />
+  </svg>
+)
+
 export const MarkGitHub = ({ size = 18, ...rest }: Props) => (
   <svg {...box(size)} fill="#fff" {...rest}>
     <path d="M12 .5C5.37.5 0 5.87 0 12.5c0 5.3 3.44 9.8 8.21 11.39.6.11.82-.26.82-.58 0-.29-.01-1.05-.02-2.06-3.34.73-4.04-1.61-4.04-1.61-.55-1.39-1.34-1.76-1.34-1.76-1.09-.75.08-.73.08-.73 1.21.09 1.84 1.24 1.84 1.24 1.07 1.83 2.81 1.3 3.5.99.11-.78.42-1.31.76-1.61-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.12-.3-.54-1.52.12-3.18 0 0 1.01-.32 3.3 1.23a11.5 11.5 0 0 1 6.01 0c2.29-1.55 3.3-1.23 3.3-1.23.66 1.66.24 2.88.12 3.18.77.84 1.24 1.91 1.24 3.22 0 4.61-2.81 5.62-5.49 5.92.43.37.81 1.1.81 2.22 0 1.6-.01 2.89-.01 3.29 0 .32.22.7.83.58A12.01 12.01 0 0 0 24 12.5C24 5.87 18.63.5 12 .5z" />

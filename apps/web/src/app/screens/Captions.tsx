@@ -68,9 +68,34 @@ import { useFit, usePopover } from '../popover'
 import { Voices } from '../Voices'
 import { HeaderAction, useTopbarSlot, View } from '../Shell'
 import { comboText, Keys } from '../Keys'
-import { IconCheck, IconClose, IconInfo, IconPlay, IconSpark } from '../icons'
+import {
+  IconBackground,
+  IconBlur,
+  IconCaptions,
+  IconCheck,
+  IconClose,
+  IconInfo,
+  IconKeep,
+  IconLines,
+  IconMusic,
+  IconPlay,
+  IconSpark,
+  IconSpeak,
+  IconType,
+} from '../icons'
+import { MarkInstagram, MarkTikTok, MarkYouTube } from '../brand-icons'
 import { CommandBar, type Command } from '../CommandBar'
-import { kept, pauses, savedMs, spansFor, spokenWords, without, type Span, type Spoken } from '../cut'
+import {
+  kept,
+  pauses,
+  savedMs,
+  spansFor,
+  spokenWords,
+  UNSPACED,
+  without,
+  type Span,
+  type Spoken,
+} from '../cut'
 
 
 /** Where the picture sits inside an export shape. Mirrors `ffmpeg.Framing` on the server. */
@@ -82,6 +107,8 @@ type Framing = {
   background: 'black' | 'blur' | 'color'
   /** The fill when `background` is 'color'. */
   color: string
+  /** How blurred the backdrop is when `background` is 'blur', 0–100; 40 is the old fixed one. */
+  blur: number
 }
 const FITTED: Framing = {
   x: 0.5,
@@ -89,6 +116,7 @@ const FITTED: Framing = {
   zoom: 1,
   background: 'black',
   color: '#000000',
+  blur: 40,
 }
 const MAX_ZOOM = 10
 
@@ -163,7 +191,7 @@ function clipAt(placed: Placed[], ms: number): { index: number; src: number } | 
 }
 
 /** What the inspector shows — the line on screen, or one of the panels opened from it. */
-type Pane = 'line' | 'voice' | 'audio' | 'look' | 'text' | 'blur'
+type Pane = 'line' | 'voice' | 'audio' | 'look' | 'text' | 'blur' | 'background' | 'keep'
 const PANE_NAMES: Record<Pane, string> = {
   line: 'Line',
   voice: 'Voice',
@@ -171,7 +199,33 @@ const PANE_NAMES: Record<Pane, string> = {
   look: 'Captions',
   text: 'Text on the video',
   blur: 'Blur',
+  background: 'Background',
+  keep: 'Words to keep',
 }
+/** Whether the settings panel and the words list are out, remembered in this browser. */
+const INSPECT_KEY = 'lumina.editor.inspect'
+const WORDS_KEY = 'lumina.editor.words'
+/** Whether a translation's lines show what was said above them — "Show original". */
+const ORIGINAL_KEY = 'lumina.editor.original'
+
+function panelOut(key: string): boolean {
+  try {
+    return localStorage.getItem(key) !== 'closed'
+  } catch {
+    // Private windows and blocked site data both throw: everything starts out.
+    return true
+  }
+}
+
+function rememberPanel(key: string, open: boolean) {
+  try {
+    if (open) localStorage.removeItem(key)
+    else localStorage.setItem(key, 'closed')
+  } catch {
+    // Not remembered; nothing else depends on it.
+  }
+}
+
 /** On a phone, which part of the sheet under the picture is open. */
 type Sheet = 'words' | 'voice' | 'look' | 'audio' | 'other'
 /** One frame at 30 fps — what the arrow keys step. */
@@ -253,9 +307,6 @@ function SaidLine({
   )
 }
 
-/** Scripts written without spaces between words: Thai, Myanmar, Japanese and Chinese. */
-const UNSPACED = /[\u0E00-\u0E7F\u1000-\u109F\u3040-\u30FF\u3400-\u9FFF]/
-
 /** A line whose every word was cut: kept in its place, struck through, so it can be found. */
 function CutLine({ words }: { words: Token[] }) {
   return (
@@ -315,8 +366,12 @@ export function Captions({ s }: { s: Studio }) {
    * changed language part way through there is no single "compare against" language. Which
    * *language* a particular line is shown in is decided on that line — see the tag in `Row`.
    */
-  const showSource = Boolean(s.sourceLanguage && s.sourceLanguage !== s.planLanguage)
-  const [reference, setReference] = useState(true)
+  //: Not on a recap or a narration: their lines are written, not translated from what was
+  //: said, so the "original" over each was the same line again in the same language.
+  const written = s.recipe === 'recap' || s.recipe === 'narrate'
+  const showSource = Boolean(!written && s.sourceLanguage && s.sourceLanguage !== s.planLanguage)
+  const [reference, setReference] = useState(() => panelOut(ORIGINAL_KEY))
+  useEffect(() => rememberPanel(ORIGINAL_KEY, reference), [reference])
 
   /**
    * Lines the creator has asked to see in English.
@@ -695,7 +750,8 @@ export function Captions({ s }: { s: Studio }) {
     }
     return out
   }, [dubbing, clipNow?.asset_id, own, s.scenes, s.dubAudio.original])
-  useOriginalLevel(video, dubbing ? s.dubAudio.volume : 1)
+  //: The video's own sound at the level set — on any lane with one: a narration has none.
+  useOriginalLevel(video, narrating ? 1 : s.dubAudio.volume, playingSrc)
 
   /*
    * The edit's clock, for the music: where the finished video is, and whether it is playing.
@@ -740,7 +796,8 @@ export function Captions({ s }: { s: Studio }) {
   }, [voiced, cues, s.scenes])
   const musicEl = useRef<HTMLAudioElement>(null)
   const musicProblem = useMusicTrack(musicEl, {
-    music: voiced ? s.dubAudio.music : null,
+    //: Any lane's: under a voice, or under the video's own sound.
+    music: s.dubAudio.music,
     clock: musicClock,
     total: duration,
     windows: voicedWindows,
@@ -838,6 +895,28 @@ export function Captions({ s }: { s: Studio }) {
     settle.current = window.setTimeout(() => save.current(aspect, next), 350)
   }, [])
   useEffect(() => () => window.clearTimeout(settle.current), [])
+
+  //: How the picture sits in this shape and what fills around it — the Background panel's
+  //: controls. Absent until there is a picture whose own shape is known.
+  const framingControls: FramingControls | null = framable
+    ? {
+        fit: frame.zoom === 1,
+        fill: isFill,
+        covered: isFill || frame.zoom > filled,
+        //: Black was a third choice once; it is the colour black, which it still is.
+        background: frame.background === 'blur' ? 'blur' : 'color',
+        colour: bandColour,
+        blur: frame.blur,
+        zoom: frame.zoom,
+        onFit: () => nudge({ ...frame, zoom: 1, x: 0.5, y: 0.5 }),
+        onFill: () => nudge({ ...frame, zoom: filled, x: 0.5, y: 0.5 }),
+        onBackground: (b) =>
+          nudge(b === 'blur' ? { ...frame, background: 'blur' } : { ...frame, background: 'color', color: bandColour }),
+        onColour: (color) => nudge({ ...frame, background: 'color', color }),
+        onBlur: (blur) => nudge({ ...frame, background: 'blur', blur }),
+        onZoom: (zoom) => nudge({ ...frame, zoom }),
+      }
+    : null
 
   /**
    * Drag the picture. It follows the hand: moving right moves it right — along the room left
@@ -945,6 +1024,8 @@ export function Captions({ s }: { s: Studio }) {
    */
   const backdrop = useRef<HTMLCanvasElement>(null)
   const blurring = Boolean(box) && frame.background === 'blur'
+  //: The chosen strength, scaled as the export scales its sigma: 40 is the blur there was.
+  const backdropBlur = (2 * frame.blur) / 40
   useEffect(() => {
     const canvas = backdrop.current
     //: The footage, or the narration's picture on screen — its clip, or the still as loaded.
@@ -965,14 +1046,14 @@ export function Captions({ s }: { s: Studio }) {
         const scale = Math.max(canvas.width / natural, canvas.height / 1)
         const w = natural * scale
         const h = scale
-        ctx.filter = 'blur(2px) brightness(0.88)'
+        ctx.filter = `blur(${backdropBlur.toFixed(2)}px) brightness(0.88)`
         ctx.drawImage(el, (canvas.width - w) / 2, (canvas.height - h) / 2, w, h)
       }
       raf = requestAnimationFrame(draw)
     }
     draw()
     return () => cancelAnimationFrame(raf)
-  }, [blurring, natural, ratio, narrating, beat?.pictureUrl, beat?.pictureIsClip])
+  }, [blurring, backdropBlur, natural, ratio, narrating, beat?.pictureUrl, beat?.pictureIsClip])
 
   /*
    * Text layers — as many as the creator wants, like subtitles: each its own words, look, size,
@@ -1512,7 +1593,7 @@ export function Captions({ s }: { s: Studio }) {
    * in any editor that edits by the transcript. Only then: a caption in another language, or
    * one the creator has reworded, is theirs, and is left as they wrote it.
    */
-  const sameLanguage = !showSource
+  const sameLanguage = !(s.sourceLanguage && s.sourceLanguage !== s.planLanguage)
   const flat = (t: string) => t.replace(/\s+/g, ' ').trim()
   const captionsAfter = (next: ClipIn[]): { edits: [string, string][]; undo: [string, string][] } => {
     const edits: [string, string][] = []
@@ -1669,16 +1750,77 @@ export function Captions({ s }: { s: Studio }) {
   const [pane, setPane] = useState<Pane>(recapping || narrating ? 'voice' : 'line')
   //: On a phone the words and the inspector share one sheet under the picture, behind tabs.
   const [sheet, setSheet] = useState<Sheet>('words')
+  //: The settings panel and the words list can each be put away for a bigger picture, and stay
+  //: put away in this browser until brought back.
+  const [inspectOpen, setInspectOpen] = useState(() => panelOut(INSPECT_KEY))
+  const [wordsOpen, setWordsOpen] = useState(() => panelOut(WORDS_KEY))
+  //: Brings the settings panel back too: ⌘K and the timeline's row labels open panels by this,
+  //: and with the panel put away they changed a pane nobody could see.
   const openPane = (p: Pane) => {
+    setInspectOpen(true)
     setPane(p)
     setSheet(p === 'line' ? 'words' : p === 'voice' || p === 'look' || p === 'audio' ? p : 'other')
   }
-  //: Clicking something on the picture opens its settings, as clicking it in a list would.
-  //: A word selection is cleared, because it hides every tab; the tab is only switched when
-  //: it is not already open, so dragging a box does not redraw the inspector each time.
-  const pickOnPicture = (p: 'text' | 'blur') => {
+  useEffect(() => rememberPanel(INSPECT_KEY, inspectOpen), [inspectOpen])
+  useEffect(() => rememberPanel(WORDS_KEY, wordsOpen), [wordsOpen])
+  //: A word selection's actions live in the settings panel, so selecting words brings it back.
+  useEffect(() => {
+    if (picked.size) setInspectOpen(true)
+  }, [picked.size])
+  //: Opens a panel from anywhere, bringing the settings panel back if it was put away. A word
+  //: selection is cleared, because it hides every panel; the panel is only switched when it is
+  //: not already open, so dragging a box on the picture does not redraw the inspector each time.
+  const goTo = (p: Pane) => {
+    setInspectOpen(true)
     if (picked.size) setPickedWords(new Set())
     if (pane !== p) openPane(p)
+  }
+  const closeInspect = (
+    <button
+      type="button"
+      className="ed2-icon sm ed2-close"
+      aria-label="Close the panel"
+      title="Close the panel"
+      onClick={() => setInspectOpen(false)}
+    >
+      <IconClose size={14} />
+    </button>
+  )
+  //: The panels down the right edge, each where it applies: Voice where a voice is or can be
+  //: added, Audio where there is a voice to mix it under.
+  const rail: { id: Pane; label: string; icon: React.ReactNode }[] = [
+    { id: 'line', label: 'Line', icon: <IconLines size={19} /> },
+    { id: 'look', label: 'Captions', icon: <IconCaptions size={19} /> },
+    { id: 'keep', label: 'Keep', icon: <IconKeep size={19} /> },
+    { id: 'text', label: 'Text', icon: <IconType size={19} /> },
+    { id: 'blur', label: 'Blur', icon: <IconBlur size={19} /> },
+    { id: 'background', label: 'Background', icon: <IconBackground size={19} /> },
+    ...(voiced || s.recipe === 'subtitle_only'
+      ? [{ id: 'voice' as const, label: 'Voice', icon: <IconSpeak size={19} /> }]
+      : []),
+    //: Every video has sound to set and can have music under it.
+    { id: 'audio', label: 'Audio', icon: <IconMusic size={19} /> },
+  ]
+  //: Clicking something on the picture opens its settings, as clicking it in a list would.
+  //: The caption chosen on the picture — its outline and corners out — as `chosenLayer` and
+  //: `chosenBlur` are a text's and a blur's. One thing is chosen at a time.
+  const [capChosen, setCapChosen] = useState(false)
+  //: Its settings put away or swapped for another panel's, the caption is no longer chosen.
+  useEffect(() => {
+    if (pane !== 'look' || !inspectOpen) setCapChosen(false)
+  }, [pane, inspectOpen])
+  //: A press on the picture's empty space — not on a text, a blur or the caption, which keep
+  //: their presses to themselves — chooses nothing: no outline, no handles.
+  const clearPicks = () => {
+    setChosenLayer(null)
+    setChosenBlur(null)
+    setCapChosen(false)
+  }
+  const pickOnPicture = (p: 'text' | 'blur' | 'look') => {
+    if (p !== 'text') setChosenLayer(null)
+    if (p !== 'blur') setChosenBlur(null)
+    setCapChosen(p === 'look')
+    goTo(p)
     requestAnimationFrame(() =>
       document
         .querySelector('.ed2-inspect .ed-layer[data-chosen="true"]')
@@ -1777,9 +1919,11 @@ export function Captions({ s }: { s: Studio }) {
         ]
       : []),
     ...(tooFast.size ? [{ id: 'pace', group: 'Edit', label: 'Fix the pace', hint: `${tooFast.size} too fast`, run: () => fixTiming.mutate(true) }] : []),
-    { id: 'find', group: 'Edit', label: 'Find and replace', run: () => (setFinding(true), openPane('line')) },
+    { id: 'find', group: 'Edit', label: 'Find and replace', run: () => (setWordsOpen(true), setFinding(true), openPane('line')) },
     { id: 'look', group: 'Panels', label: 'Caption style and languages', run: () => openPane('look') },
-    { id: 'voice', group: 'Panels', label: voiced ? 'Voice, original sound and music' : 'Add a voice', run: () => openPane('voice') },
+    { id: 'keep', group: 'Panels', label: 'Words to keep untranslated', run: () => openPane('keep') },
+    { id: 'voice', group: 'Panels', label: voiced ? 'Voice' : 'Add a voice', run: () => openPane('voice') },
+    { id: 'audio', group: 'Panels', label: 'Original sound and music', run: () => openPane('audio') },
     { id: 'text', group: 'Panels', label: 'Add text on the video', run: () => openPane('text') },
     { id: 'blur', group: 'Panels', label: 'Blur a face, plate or logo', run: () => openPane('blur') },
     ...[-500, -100, 100, 500].map((by) => ({
@@ -1809,14 +1953,22 @@ export function Captions({ s }: { s: Studio }) {
   const focusRushed = Boolean(focus && focusText.trim() && rushedAt(focusText, cps, focus.endMs - focus.startMs))
   //: The language the words are translated into, if any — where a name's spelling is kept.
   const intoCode = tracks.find((code) => code !== (s.sourceLanguage ?? s.planLanguage)) ?? null
-  const pickedText = pickedWords.map((w) => w.text).join(' ')
+  //: Joined as the line is written: "沈艺", not "沈 艺" — this is what Keep and the names save.
+  //: Words from different lines keep a space between them.
+  const pickedText = pickedWords
+    .map((w, i) => {
+      const before = pickedWords[i - 1]
+      const joined = before && before.sceneId === w.sceneId && UNSPACED.test(w.text)
+      return (i && !joined ? ' ' : '') + w.text
+    })
+    .join('')
+    //: "沈艺", not "沈艺，": the comma rides on the word before it, and is no part of a name.
+    //: Not "." "!" "?": they belong to "U.S." and "Yahoo!" as often as they end a sentence.
+    .replace(/^[\s,;:，、。；：！？…—–"'“”‘’()（）「」『』《》【】]+|[\s,;:，、。；：！？…—–"'“”‘’()（）「」『』《》【】]+$/gu, '')
   const voiceNow = voiceList.data?.find((v) => v.id === s.voiceId) ?? null
-  const looks = (() => {
-    const all = textStyles.data ?? []
-    const four = all.slice(0, 4)
-    const current = all.find((x) => x.id === s.captionStyle)
-    return current && !four.includes(current) ? [...four.slice(0, 3), current] : four
-  })()
+  //: Every caption look, as a grid of "Aa"s drawn in each: all of them a press away, not the
+  //: first four with the rest behind a link.
+  const looks = textStyles.data ?? []
   /** Play one line from its start, in the voice when there is one. */
   const hearLine = (c: Cue) => {
     seek(inside(c.startMs, c.endMs))
@@ -1848,19 +2000,75 @@ export function Captions({ s }: { s: Studio }) {
     ['audio', 'Audio'],
   ]
 
+  //: Words left as written when translated, and names spelled one way across a series — the
+  //: Words to keep panel, and on a phone the foot of the Captions tab.
+  const keepCard = (
+    <section className="ed2-card" aria-label="Words to keep">
+      <header>
+        <b>Words to keep</b>
+        <small>For the whole series</small>
+      </header>
+      <Glossary inline terms={s.glossary} onChange={s.setGlossary} names={s.names} onNames={s.setNames} />
+    </section>
+  )
+
+  //: Back a second, play, forward a second, and where the playhead is. In the middle of the
+  //: timeline's toolbar, so the picture has the room it used to take under it; on a phone,
+  //: which has no toolbar, the play button sits on the picture instead.
+  const transport = (
+    <div className="ed2-transport">
+      <button
+        type="button"
+        className="ed2-icon"
+        onClick={() => seek(Math.max(0, at - 1000))}
+        aria-label="Back one second"
+        title="J"
+      >
+        <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+          <path d="M7 3L2 7l5 4zM12 3L7 7l5 4z" fill="currentColor" />
+        </svg>
+      </button>
+      <button
+        type="button"
+        className="btn primary ed2-play"
+        onClick={toggle}
+        aria-label={playing ? 'Pause' : 'Play'}
+        title="Space"
+      >
+        {playing ? <Pause /> : <IconPlay size={16} />}
+      </button>
+      <button
+        type="button"
+        className="ed2-icon"
+        onClick={() => seek(Math.min(duration, at + 1000))}
+        aria-label="Forward one second"
+        title="L"
+      >
+        <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+          <path d="M7 3l5 4-5 4zM2 3l5 4-5 4z" fill="currentColor" />
+        </svg>
+      </button>
+      <span className="ed2-clock">
+        <b>{stamp(at)}</b> / {clock(duration)}
+      </span>
+    </div>
+  )
+
   return (
     <View full>
         <div
           className="ed ed2"
           data-lane={recapping ? 'recap' : narrating ? 'narrate' : 'edit'}
           data-sheet={sheet}
+          data-inspect={inspectOpen ? undefined : 'closed'}
+          data-words={wordsOpen ? undefined : 'closed'}
           data-playing={playing || undefined}
         >
           {/*
-           * The editor's part of the app's header, as the design draws it: whether everything
-           * is saved, the ⌘K bar in the middle, and undo and redo — with the one white button,
-           * Export, in the header's own place for a screen's primary action. No step strip:
-           * this is a working surface, and the header says which video it is.
+           * The editor's part of the app's header: whether everything is saved, the project's
+           * steps in the middle — as on every other screen of it, so Words, Voice and Export
+           * are one press away — then ⌘K, undo and redo, with the one white button, Export, in
+           * the header's own place for a screen's primary action.
            */}
           {slot
             ? createPortal(
@@ -1869,16 +2077,21 @@ export function Captions({ s }: { s: Studio }) {
                     <i aria-hidden="true" />
                     {saving ? 'Saving…' : 'Saved'}
                   </span>
-                  <span className="ed2-top-mid">
-                    <button type="button" className="ed2-cmd" onClick={() => setPalette(true)}>
-                      <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                        <circle cx="7" cy="7" r="5" stroke="currentColor" strokeWidth="1.5" />
-                        <path d="M11 11l3.5 3.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-                      </svg>
-                      <span>Do anything — split, cut pauses…</span>
-                      <Keys combo="mod+K" />
-                    </button>
-                  </span>
+                  {/* The steps are the header's own, centred over this: room kept for them. */}
+                  <span className="ed2-top-mid" />
+                  {/* "Do anything": the ⌘K palette, as an icon now the steps have the middle. */}
+                  <button
+                    type="button"
+                    className="ed2-icon ed2-cmd-icon"
+                    onClick={() => setPalette(true)}
+                    aria-label="Do anything"
+                    title={`Do anything — split, cut pauses…  ${comboText('mod+K')}`}
+                  >
+                    <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                      <circle cx="7" cy="7" r="5" stroke="currentColor" strokeWidth="1.5" />
+                      <path d="M11 11l3.5 3.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+                    </svg>
+                  </button>
                   <button
                     type="button"
                     className="ed2-icon"
@@ -1932,6 +2145,19 @@ export function Captions({ s }: { s: Studio }) {
 
           <div className="ed2-grid">
             <aside className="ed2-words" aria-label={narrating ? 'Lines' : recapping ? 'The recap' : 'What was said'}>
+              {/*
+               * Put away, the list is a tab down the edge, named as the list is, to bring it
+               * back. Both are always drawn and the stylesheet shows one: a phone has no edge,
+               * and always shows the list in its sheet.
+               */}
+              <button
+                type="button"
+                className="ed2-words-tab"
+                title="Show the words"
+                onClick={() => setWordsOpen(true)}
+              >
+                {narrating ? 'Lines' : recapping ? 'The recap' : 'What was said'}
+              </button>
               <header className="ed2-head">
                 {recapping || narrating ? (
                   <div className="ed2-head-big">
@@ -1945,30 +2171,34 @@ export function Captions({ s }: { s: Studio }) {
                 ) : (
                   <b>What was said</b>
                 )}
+                {/* The same tools on every lane: the length, find and replace, put away. */}
                 <span className="ed2-head-end">
-                  {recapping || narrating ? null : (
-                    <small>
-                      {fullMs && Math.abs(fullMs - duration) > 400
-                        ? `${clock(fullMs)} → ${clock(duration)}`
-                        : clock(duration)}
-                    </small>
-                  )}
+                  <small>
+                    {fullMs && Math.abs(fullMs - duration) > 400
+                      ? `${clock(fullMs)} → ${clock(duration)}`
+                      : clock(duration)}
+                  </small>
                   <button
                     type="button"
-                    className={recapping || narrating ? 'ed2-link' : 'ed2-icon sm'}
+                    className="ed2-icon sm"
                     aria-pressed={finding}
                     onClick={() => setFinding((v) => !v)}
                     title="Find and replace"
                     aria-label="Find and replace"
                   >
-                    {recapping || narrating ? (
-                      'Find & replace'
-                    ) : (
-                      <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                        <circle cx="7" cy="7" r="5" stroke="currentColor" strokeWidth="1.5" />
-                        <path d="M11 11l3.5 3.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-                      </svg>
-                    )}
+                    <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                      <circle cx="7" cy="7" r="5" stroke="currentColor" strokeWidth="1.5" />
+                      <path d="M11 11l3.5 3.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+                    </svg>
+                  </button>
+                  <button
+                    type="button"
+                    className="ed2-icon sm ed2-close"
+                    aria-label="Hide the words"
+                    title="Hide the words"
+                    onClick={() => setWordsOpen(false)}
+                  >
+                    <IconClose size={14} />
                   </button>
                 </span>
               </header>
@@ -2000,7 +2230,7 @@ export function Captions({ s }: { s: Studio }) {
                     index={n}
                     spoken={s.sourceLanguage}
                     tracks={tracks}
-                    reference={reference}
+                    reference={reference && !written}
                     inEnglish={inEnglish.has(cue.id)}
                     cps={cps}
                     burnt={burntIn(cue, tracks[0])}
@@ -2031,6 +2261,9 @@ export function Captions({ s }: { s: Studio }) {
                         }
                       : {})}
                     said={tokens.get(cue.sceneId)}
+                    //: "Show original" off, on a translation: the words as said are hidden and
+                    //: the line is its subtitles alone. Only hidden — nothing else changes.
+                    saidHidden={written || (showSource && !reference)}
                     onWord={(id, range) => wordActs.current.pick(id, range)}
                     onHear={(id) => wordActs.current.seekWord(id)}
                   />
@@ -2054,7 +2287,8 @@ export function Captions({ s }: { s: Studio }) {
                     )
                   : null}
               </div>
-              {canCut ? (
+              {/* Only while there are words to select: not with them hidden. */}
+              {canCut && !written && !(showSource && !reference) ? (
                 <p className="ed2-hint">
                   Select words and press <kbd>⌫</kbd> to cut them from the video. Nothing re-renders.
                 </p>
@@ -2066,28 +2300,6 @@ export function Captions({ s }: { s: Studio }) {
                 <ShapePicker
                   value={shape}
                   onChange={setShape}
-                  framing={
-                    framable
-                      ? {
-                          mode: isFill || frame.zoom > filled ? 'fill' : frame.background === 'blur' ? 'blur' : 'color',
-                          colour: bandColour,
-                          zoom: frame.zoom,
-                          onMode: (m) =>
-                            m === 'fill'
-                              ? nudge({ ...frame, zoom: filled, x: 0.5, y: 0.5 })
-                              : nudge({
-                                  ...frame,
-                                  zoom: 1,
-                                  x: 0.5,
-                                  y: 0.5,
-                                  background: m === 'blur' ? 'blur' : 'color',
-                                  ...(m === 'color' ? { color: bandColour } : {}),
-                                }),
-                          onColour: (color) => nudge({ ...frame, background: 'color', color }),
-                          onZoom: (zoom) => nudge({ ...frame, zoom }),
-                        }
-                      : null
-                  }
                 />
                 <span className="ed2-tools-end">
                   {shape === '9:16' ? (
@@ -2102,7 +2314,8 @@ export function Captions({ s }: { s: Studio }) {
                         <rect x="3" y="1" width="8" height="12" rx="2" stroke="currentColor" strokeWidth="1.3" />
                         <path d="M9 4v4" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
                       </svg>
-                      TikTok safe area
+                      {/* Named in full where there is room beside the picture; the icon alone where not. */}
+                      <span className="ed2-tool-name">TikTok safe area</span>
                     </button>
                   ) : null}
                 </span>
@@ -2132,7 +2345,13 @@ export function Captions({ s }: { s: Studio }) {
                   Fit
                 </button>
               </div>
-              <div className="ed-fit" ref={fit} style={{ ['--view' as string]: view }}>
+              <div
+                className="ed-fit"
+                ref={fit}
+                style={{ ['--view' as string]: view }}
+                //: Reached only by presses the layers on the picture did not take: empty space.
+                onPointerDown={clearPicks}
+              >
                 <div
                   ref={stage}
                   className="ed-video"
@@ -2353,6 +2572,7 @@ export function Captions({ s }: { s: Studio }) {
                               pickOnPicture('text')
                             }}
                             onMove={(spot) => moveLayer(l.id, spot)}
+                            onSize={(size) => patchLayer(l.id, { size })}
                           />
                         ))}
                         {layout ? (
@@ -2368,6 +2588,9 @@ export function Captions({ s }: { s: Studio }) {
                             scale={s.captionScale}
                             onScale={s.setCaptionScale}
                             hint={cues.length > 0}
+                            //: Chosen when pressed, as a text or a blur is; empty space un-chooses it.
+                            chosen={capChosen}
+                            onPick={() => pickOnPicture('look')}
                           />
                         ) : null}
                       </>
@@ -2377,42 +2600,7 @@ export function Captions({ s }: { s: Studio }) {
                 </div>
               </div>
               </div>
-              <div className="ed2-transport">
-                <button
-                  type="button"
-                  className="ed2-icon"
-                  onClick={() => seek(Math.max(0, at - 1000))}
-                  aria-label="Back one second"
-                  title="J"
-                >
-                  <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
-                    <path d="M7 3L2 7l5 4zM12 3L7 7l5 4z" fill="currentColor" />
-                  </svg>
-                </button>
-                <button
-                  type="button"
-                  className="btn primary ed2-play"
-                  onClick={toggle}
-                  aria-label={playing ? 'Pause' : 'Play'}
-                  title="Space"
-                >
-                  {playing ? <Pause /> : <IconPlay size={16} />}
-                </button>
-                <button
-                  type="button"
-                  className="ed2-icon"
-                  onClick={() => seek(Math.min(duration, at + 1000))}
-                  aria-label="Forward one second"
-                  title="L"
-                >
-                  <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
-                    <path d="M7 3l5 4-5 4zM2 3l5 4-5 4z" fill="currentColor" />
-                  </svg>
-                </button>
-                <span className="ed2-clock">
-                  <b>{stamp(at)}</b> / {clock(duration)}
-                </span>
-              </div>
+              {transport}
             </section>
 
             {/* On a phone the words and the inspector share a sheet; these are its tabs. */}
@@ -2443,7 +2631,8 @@ export function Captions({ s }: { s: Studio }) {
                   <button type="button" className="btn primary sm" onClick={cutPicked}>
                     Cut from the video <kbd>⌫</kbd>
                   </button>
-                  {intoCode ? (
+                  {/* Not for a stop or a dash on its own: nothing would be left to keep. */}
+                  {intoCode && pickedText ? (
                     <>
                       <button
                         type="button"
@@ -2479,6 +2668,7 @@ export function Captions({ s }: { s: Studio }) {
                       <span className="ed2-num">
                         {stamp(focus.startMs, 1)} – {stamp(focus.endMs, 1)}
                       </span>
+                      {closeInspect}
                     </header>
                     <label className="ed2-field">
                       <span>On screen and spoken</span>
@@ -2534,27 +2724,32 @@ export function Captions({ s }: { s: Studio }) {
                     <div className="ed2-group">
                       <span className="ed2-lab">Timing</span>
                       <div className="ed2-inout">
-                        <div className="ed2-tc">
+                        {/*
+                         * Each edge typed, or stepped with − and +: a tenth of a second a press,
+                         * a second with Shift. After a step the preview goes to the edge that
+                         * moved. [ and ] set them from the playhead while it plays.
+                         */}
+                        <div className="ed2-tc" title="Or press [ while it plays to start the line there">
                           <span>In</span>
-                          <Timecode
+                          <TimeStep
                             ms={focus.startMs}
                             min={cues[focusAt - 1]?.endMs ?? 0}
                             max={focus.endMs - 200}
                             label={`Line ${focusAt + 1} starts`}
                             onChange={(v) => retimeCue(focus.id, v, focus.endMs - v)}
+                            onStep={(v) => seek(inside(v, focus.endMs))}
                           />
-                          <kbd title="Press [ while it plays to start the line there">[</kbd>
                         </div>
-                        <div className="ed2-tc">
+                        <div className="ed2-tc" title="Or press ] while it plays to end the line there">
                           <span>Out</span>
-                          <Timecode
+                          <TimeStep
                             ms={focus.endMs}
                             min={focus.startMs + 200}
                             max={cues[focusAt + 1]?.startMs ?? duration}
                             label={`Line ${focusAt + 1} ends`}
                             onChange={(v) => retimeCue(focus.id, focus.startMs, v - focus.startMs)}
+                            onStep={(v) => seek(Math.max(focus.startMs, v - 400))}
                           />
-                          <kbd title="Press ] while it plays to end the line there">]</kbd>
                         </div>
                       </div>
                       <span className="ed2-read" data-warn={focusRushed || undefined}>
@@ -2581,7 +2776,7 @@ export function Captions({ s }: { s: Studio }) {
                         ))}
                       </div>
                       <button type="button" className="ed2-link" onClick={() => openPane('look')}>
-                        More styles, fonts and colours
+                        Fonts, colours and more
                       </button>
                     </div>
                   </div>
@@ -2595,16 +2790,44 @@ export function Captions({ s }: { s: Studio }) {
                 )
               ) : (
                 <div className="ed2-pane">
+                  {/* Named, with no way back: the rail's Line is the way back. */}
                   <header className="ed2-pane-head">
-                    <button type="button" className="ed2-icon sm" onClick={() => openPane('line')} aria-label="Back to the line">
-                      <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
-                        <path d="M10 3L5 8l5 5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-                      </svg>
-                    </button>
                     <b>{PANE_NAMES[pane]}</b>
+                    {closeInspect}
                   </header>
                   {pane === 'look' ? (
                     <>
+                      {/*
+                       * Every line moved together, earlier or later — at the top, where it is
+                       * found first: captions out of step with the speech is the commonest fix.
+                       */}
+                      <div className="ed2-shift">
+                        <span className="ed-shift" role="group" aria-label="Move every line">
+                          <small>Shift all</small>
+                          {[-500, -100, 100, 500].map((by) => (
+                            <button key={by} onClick={() => s.shiftCues(by)}>
+                              {by > 0 ? '+' : '−'}
+                              {Math.abs(by) / 1000}s
+                            </button>
+                          ))}
+                          <button
+                            type="button"
+                            className="ed-shift-reset"
+                            disabled={!s.shiftedMs}
+                            title={s.shiftedMs ? 'Put every line back where it was before shifting' : 'Nothing shifted'}
+                            onClick={s.resetShift}
+                          >
+                            Reset
+                            {s.shiftedMs ? (
+                              <i>
+                                {' '}
+                                {s.shiftedMs > 0 ? '+' : '−'}
+                                {Math.abs(s.shiftedMs) / 1000}s
+                              </i>
+                            ) : null}
+                          </button>
+                        </span>
+                      </div>
                       {/* The phone's Captions tab opens on the quick choices, as its board draws it. */}
                       <div className="ed2-quick">
                         <div className="ed2-looks" role="radiogroup" aria-label="Caption look">
@@ -2646,20 +2869,14 @@ export function Captions({ s }: { s: Studio }) {
                         {/*
                          * How the caption moves. Word by word is the short-form convention; still
                          * is what anything read rather than skimmed wants, and the cheaper render.
+                         * A list rather than two buttons: more effects are coming.
                          */}
-                        <div className="ed2-seg ed2-wide" role="radiogroup" aria-label="Effect">
-                          {EFFECTS.map((x) => (
-                            <button
-                              key={x.id}
-                              type="button"
-                              role="radio"
-                              aria-checked={(x.id === 'karaoke') === s.captionKaraoke}
-                              title={x.hint}
-                              onClick={() => s.setCaptionKaraoke(x.id === 'karaoke')}
-                            >
-                              {x.name}
-                            </button>
-                          ))}
+                        <div className="ed2-style-row ed-layer-tools">
+                          <span className="ed2-size-label">Effect</span>
+                          <EffectPicker
+                            value={s.captionKaraoke ? 'karaoke' : 'still'}
+                            onChange={(id) => s.setCaptionKaraoke(id === 'karaoke')}
+                          />
                         </div>
                         <div className="ed2-style-row ed-layer-tools">
                           {/* Size as a text layer's is set: smaller and bigger, a tenth at a time. */}
@@ -2683,6 +2900,12 @@ export function Captions({ s }: { s: Studio }) {
                             </button>
                             <small className="ed-layer-size">{s.captionScale.toFixed(1)}×</small>
                           </span>
+                          {/*
+                           * How wide the lines may run before they wrap, as a share of the frame —
+                           * set here rather than by handles on an invisible box over the picture.
+                           */}
+                          <span className="ed2-size-label">Width</span>
+                          <CaptionWidth value={s.captionWidth} onCommit={(width) => s.setCaptionBox({ width })} />
                           {/* Preset, font, fill, outline, plate and shadow — behind one button. */}
                           <FormatPicker
                             inline
@@ -2846,48 +3069,15 @@ export function Captions({ s }: { s: Studio }) {
                           </small>
                         </section>
                       ) : null}
-                      <section className="ed2-card" aria-label="Words to keep">
-                        <header>
-                          <b>Words to keep</b>
-                          <small>For the whole series</small>
-                        </header>
-                        <Glossary
-                          inline
-                          terms={s.glossary}
-                          onChange={s.setGlossary}
-                          names={s.names}
-                          onNames={s.setNames}
-                        />
-                      </section>
-                      <div className="ed2-shift">
-                        <span className="ed-shift" role="group" aria-label="Move every line">
-                          <small>Shift all</small>
-                          {[-500, -100, 100, 500].map((by) => (
-                            <button key={by} onClick={() => s.shiftCues(by)}>
-                              {by > 0 ? '+' : '−'}
-                              {Math.abs(by) / 1000}s
-                            </button>
-                          ))}
-                          <button
-                            type="button"
-                            className="ed-shift-reset"
-                            disabled={!s.shiftedMs}
-                            title={s.shiftedMs ? 'Put every line back where it was before shifting' : 'Nothing shifted'}
-                            onClick={s.resetShift}
-                          >
-                            Reset
-                            {s.shiftedMs ? (
-                              <i>
-                                {' '}
-                                {s.shiftedMs > 0 ? '+' : '−'}
-                                {Math.abs(s.shiftedMs) / 1000}s
-                              </i>
-                            ) : null}
-                          </button>
-                        </span>
-                      </div>
+                      {/* A phone has no rail to open Words to keep from: there it stays here. */}
+                      <div className="ed2-phone-only">{keepCard}</div>
                     </>
                   ) : null}
+                  {/*
+                   * Words left as written when translated, and names spelled one way across a
+                   * series: their own panel, being the channel's rather than this video's look.
+                   */}
+                  {pane === 'keep' ? keepCard : null}
                   {pane === 'voice' ? (
                     <>
                     {s.recipe === 'subtitle_only' ? (
@@ -3044,117 +3234,30 @@ export function Captions({ s }: { s: Studio }) {
                 </section>
               ) : null}
 
-                      {/* Beside the voice on a wide screen; its own tab on a phone. */}
-                      <div className="ed2-also">
-              {/*
-               * The video's own sound, as a track of its own beside Voice and Music — each
-               * with its heading, its settings, and its volume in the same place. Dub only: a
-               * narration has no sound of its own under the voice.
-               *
-               * Kept between lines by default — the music and the room are part of the video —
-               * or muted throughout, for footage whose only sound is the speech being replaced.
-               * Its volume is the same setting as the slider on the clips' timeline row.
-               */}
-              {dubbing && voiced ? (
-                <section className="ed-layers ed-original" aria-label="Original audio">
-                  <header>
-                    <b>Original audio</b>
-                    <small>The video’s own sound, under the voice</small>
-                  </header>
-                  <div className="ed-dubmix">
-                    <div className="ed-dubmix-row">
-                      <div className="ed-dubmix-voice">
-                        <label className="lang">
-                          <span>When the voice speaks</span>
-                          <select
-                            value={s.dubAudio.original}
-                            onChange={(e) =>
-                              s.setDubAudio({
-                                ...s.dubAudio,
-                                original: e.target.value === 'off' ? 'off' : 'under',
-                              })
-                            }
-                          >
-                            <option value="under">Muted under the voice</option>
-                            <option value="off">Muted throughout</option>
-                          </select>
-                        </label>
-                        <label
-                          className="ed-dubmix-fade"
-                          data-off={s.dubAudio.original === 'off' || undefined}
-                        >
-                          <input
-                            type="checkbox"
-                            checked={s.dubAudio.fade}
-                            disabled={s.dubAudio.original === 'off'}
-                            onChange={(e) => s.setDubAudio({ ...s.dubAudio, fade: e.target.checked })}
-                          />
-                          Fade around each line
-                        </label>
-                      </div>
-                      {/* Nothing to set while it is muted throughout: shown, but out of play. */}
-                      <div
-                        className="ed-original-level"
-                        data-off={s.dubAudio.original === 'off' || undefined}
-                        aria-disabled={s.dubAudio.original === 'off' || undefined}
-                        title={
-                          s.dubAudio.original === 'off'
-                            ? 'Muted throughout — choose “Muted under the voice” to hear it'
-                            : undefined
-                        }
-                      >
-                        <SliderField
-                          label="Volume"
-                          name="Original volume"
-                          unit="%"
-                          value={Math.round(s.dubAudio.volume * 100)}
-                          min={0}
-                          max={200}
-                          barMin={0}
-                          barMax={200}
-                          step={5}
-                          ticks={[0, 50, 100, 150, 200]}
-                          onChange={(pct) => s.setDubAudio({ ...s.dubAudio, volume: pct / 100 })}
-                        />
-                      </div>
-                    </div>
-                  </div>
-                </section>
-              ) : null}
-
-              {voiced ? (
-                <MusicPanel
-                  music={s.dubAudio.music}
-                  problem={musicProblem}
-                  adding={s.addingMusic}
-                  //: Never rejects: a failed upload is said in a toast by `addMusic` itself.
-                  onAdd={(file) => void s.addMusic(file)}
-                  onChange={(music) => s.setDubAudio({ ...s.dubAudio, music })}
-                />
-              ) : null}
-                      </div>
+                      {/* The original sound and the music are the Audio panel's, not repeated here. */}
                     </>
                   ) : null}
                   {pane === 'audio' ? (
-                    voiced ? (
                       <>
               {/*
                * The video's own sound, as a track of its own beside Voice and Music — each
-               * with its heading, its settings, and its volume in the same place. Dub only: a
-               * narration has no sound of its own under the voice.
+               * with its heading, its settings, and its volume in the same place. Every lane
+               * but a narration, which has no sound of its own.
                *
-               * Kept between lines by default — the music and the room are part of the video —
-               * or muted throughout, for footage whose only sound is the speech being replaced.
-               * Its volume is the same setting as the slider on the clips' timeline row.
+               * Under a dub it is kept between lines by default — the music and the room are
+               * part of the video — or muted throughout, for footage whose only sound is the
+               * speech being replaced. With no voice there is only its level. Its volume is the
+               * same setting as the slider on the clips' timeline row.
                */}
-              {dubbing && voiced ? (
+              {!narrating ? (
                 <section className="ed-layers ed-original" aria-label="Original audio">
                   <header>
                     <b>Original audio</b>
-                    <small>The video’s own sound, under the voice</small>
+                    <small>{dubbing ? 'The video’s own sound, under the voice' : 'The video’s own sound'}</small>
                   </header>
                   <div className="ed-dubmix">
                     <div className="ed-dubmix-row">
+                      {dubbing ? (
                       <div className="ed-dubmix-voice">
                         <label className="lang">
                           <span>When the voice speaks</span>
@@ -3184,13 +3287,14 @@ export function Captions({ s }: { s: Studio }) {
                           Fade around each line
                         </label>
                       </div>
+                      ) : null}
                       {/* Nothing to set while it is muted throughout: shown, but out of play. */}
                       <div
                         className="ed-original-level"
-                        data-off={s.dubAudio.original === 'off' || undefined}
-                        aria-disabled={s.dubAudio.original === 'off' || undefined}
+                        data-off={(dubbing && s.dubAudio.original === 'off') || undefined}
+                        aria-disabled={(dubbing && s.dubAudio.original === 'off') || undefined}
                         title={
-                          s.dubAudio.original === 'off'
+                          dubbing && s.dubAudio.original === 'off'
                             ? 'Muted throughout — choose “Muted under the voice” to hear it'
                             : undefined
                         }
@@ -3214,23 +3318,17 @@ export function Captions({ s }: { s: Studio }) {
                 </section>
               ) : null}
 
-              {voiced ? (
-                <MusicPanel
-                  music={s.dubAudio.music}
-                  problem={musicProblem}
-                  adding={s.addingMusic}
-                  //: Never rejects: a failed upload is said in a toast by `addMusic` itself.
-                  onAdd={(file) => void s.addMusic(file)}
-                  onChange={(music) => s.setDubAudio({ ...s.dubAudio, music })}
-                />
-              ) : null}
+              {/* Music on any lane: under a voice, or under the video's own sound. */}
+              <MusicPanel
+                music={s.dubAudio.music}
+                problem={musicProblem}
+                adding={s.addingMusic}
+                voiced={voiced}
+                //: Never rejects: a failed upload is said in a toast by `addMusic` itself.
+                onAdd={(file) => void s.addMusic(file)}
+                onChange={(music) => s.setDubAudio({ ...s.dubAudio, music })}
+              />
                       </>
-                    ) : (
-                      <p className="ed2-note">
-                        The original sound plays as it is. Add a voice to lower it under the voice and put music
-                        under both.
-                      </p>
-                    )
                   ) : null}
                   {pane === 'text' ? (
                     <TextLayers
@@ -3259,15 +3357,47 @@ export function Captions({ s }: { s: Studio }) {
                       onRemove={(id) => editBlurs(blurs.filter((b) => b.id !== id))}
                     />
                   ) : null}
+                  {pane === 'background' ? (
+                    <BackgroundPanel
+                      shape={shape}
+                      framing={framingControls}
+                      exact={Math.abs(filled - 1) < 0.01}
+                    />
+                  ) : null}
                 </div>
               )}
             </aside>
 
+            {/*
+             * Every panel, down the right edge: one press to any of them, and the one open is
+             * lit; pressing it again puts the panel away. While words are selected their panel
+             * is showing, so none is.
+             */}
+            <nav className="ed2-rail" aria-label="Panels">
+              {rail.map((r) => {
+                const lit = inspectOpen && !picked.size && pane === r.id
+                return (
+                <button
+                  key={r.id}
+                  type="button"
+                  aria-pressed={lit}
+                  title={lit ? `Close ${PANE_NAMES[r.id]}` : PANE_NAMES[r.id]}
+                  //: The lit one again puts the panel away, as a tab bar does.
+                  onClick={() => (lit ? setInspectOpen(false) : goTo(r.id))}
+                >
+                  {r.icon}
+                  <span>{r.label}</span>
+                </button>
+                )
+              })}
+            </nav>
+
             <section className="ed2-time" aria-label="Timeline">
               <div className="ed2-time-bar">
+                <div className="ed2-bar-side">
                 {canCut ? (
                   <>
-                    <button type="button" className="ed2-tl" onClick={splitHere} title="Split the clip at the playhead">
+                    <button type="button" className="ed2-tl" onClick={splitHere} title="Split the clip at the playhead (S)">
                       Split <kbd>S</kbd>
                     </button>
                     <button
@@ -3275,34 +3405,21 @@ export function Captions({ s }: { s: Studio }) {
                       className="ed2-tl"
                       onClick={cutSelection}
                       disabled={!picked.size && !(clips && clips.length > 1)}
-                      title={picked.size ? 'Cut the selected words' : 'Cut the chosen clip'}
+                      title={`${picked.size ? 'Cut the selected words' : 'Cut the chosen clip'} (⌫)`}
                     >
                       Cut <kbd>⌫</kbd>
                     </button>
-                    <button type="button" className="ed2-tl" onClick={duplicateClip} title="Play the chosen clip twice">
+                    <button
+                      type="button"
+                      className="ed2-tl"
+                      onClick={duplicateClip}
+                      title={`Play the chosen clip twice (${comboText('mod+D')})`}
+                    >
                       Duplicate <Keys combo="mod+D" />
                     </button>
                     <i className="ed2-sep" aria-hidden="true" />
                   </>
                 ) : null}
-                <button
-                  type="button"
-                  className="ed2-tl"
-                  aria-pressed={pane === 'text'}
-                  onClick={() => openPane('text')}
-                  title="Words on the video"
-                >
-                  Text
-                </button>
-                <button
-                  type="button"
-                  className="ed2-tl"
-                  aria-pressed={pane === 'blur'}
-                  onClick={() => openPane('blur')}
-                  title="Hide a face, a plate or a logo"
-                >
-                  Blur
-                </button>
                 {canCut ? (
                   <label className="ed2-tl" data-busy={s.joining || undefined} title="Another video after this one">
                     {s.joining ? 'Adding…' : '+ Video'}
@@ -3319,7 +3436,9 @@ export function Captions({ s }: { s: Studio }) {
                     />
                   </label>
                 ) : null}
-                <span className="ed2-fill" />
+                </div>
+                {transport}
+                <div className="ed2-bar-side ed2-bar-end">
                 <span className="ed2-keys">
                   <span>
                     <kbd>J</kbd> <kbd>K</kbd> <kbd>L</kbd> shuttle
@@ -3341,6 +3460,7 @@ export function Captions({ s }: { s: Studio }) {
                   onChange={(e) => setTlZoom(Number(e.target.value))}
                   aria-label="Zoom the timeline"
                 />
+                </div>
               </div>
               {joinProblem ? <p className="ed2-problem">{joinProblem}</p> : null}
               <Timeline
@@ -3414,35 +3534,21 @@ export function Captions({ s }: { s: Studio }) {
                   {
                     id: 'music',
                     label: 'Music',
-                    off: !(voiced && s.dubAudio.music),
-                    title: voiced
-                      ? 'Music under the voice'
-                      : 'Music plays under a voice — add a voice first',
-                    //: Music is mixed under a voice, so without one the name opens where a voice
-                    //: is added, rather than a music panel that could only say "add a voice".
-                    onLabel: () => openPane(voiced ? 'audio' : 'voice'),
-                    node:
-                      voiced && s.dubAudio.music ? (
-                        <MusicLane music={s.dubAudio.music} total={duration} />
-                      ) : voiced ? (
-                        <button
-                          type="button"
-                          className="ed2-lane-ask"
-                          onPointerDown={(e) => e.stopPropagation()}
-                          onClick={() => openPane('audio')}
-                        >
-                          + Add music
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          className="ed2-lane-ask"
-                          onPointerDown={(e) => e.stopPropagation()}
-                          onClick={() => openPane('voice')}
-                        >
-                          Music goes under a voice — add a voice first
-                        </button>
-                      ),
+                    off: !s.dubAudio.music,
+                    title: voiced ? 'Music under the voice' : 'Music under the video’s own sound',
+                    onLabel: () => openPane('audio'),
+                    node: s.dubAudio.music ? (
+                      <MusicLane music={s.dubAudio.music} total={duration} voiced={voiced} />
+                    ) : (
+                      <button
+                        type="button"
+                        className="ed2-lane-ask"
+                        onPointerDown={(e) => e.stopPropagation()}
+                        onClick={() => goTo('audio')}
+                      >
+                        + Add music
+                      </button>
+                    ),
                   },
                 ]}
               />
@@ -3543,6 +3649,7 @@ function RowView({
   onPicture,
   match = false,
   said,
+  saidHidden = false,
   onWord,
   onHear,
 }: {
@@ -3589,6 +3696,8 @@ function RowView({
   onPicture?: () => void
   /** What was said, word by word, where the video can be cut by it. Absent on a narration. */
   said?: Token[]
+  /** "Show original" is off: `said` is not drawn, though the row is laid out as with it. */
+  saidHidden?: boolean
   /** Select a word to cut; `range` from the last one picked. */
   onWord?: (id: string, range: boolean) => void
   /** Put the preview where this word is said. */
@@ -3782,8 +3891,12 @@ function RowView({
 
         <div className="ed-cue-lines">
           {said?.length ? (
-            <div className="ed2-said-row" onDoubleClick={() => setEditing(true)}>
-              <SaidLine words={said} onWord={onWord} onHear={onHear} />
+            <div
+              className="ed2-said-row"
+              data-hidden={saidHidden || undefined}
+              onDoubleClick={() => setEditing(true)}
+            >
+              {saidHidden ? null : <SaidLine words={said} onWord={onWord} onHear={onHear} />}
               {!editing ? (
                 <button
                   type="button"
@@ -4714,9 +4827,11 @@ function BlurPanel({
               ×
             </button>
           </div>
-          <div className="ed-layer-time">
+          <div className="ed-layer-time ed-time-tight">
+            {/* The arrow is held to the end, so a range that breaks reads start, then "→ end". */}
             <span>
-              {clock(b.start_ms ?? 0, true)} → {b.end_ms == null ? 'end' : clock(b.end_ms, true)}
+              {clock(b.start_ms ?? 0, true)} →{' '}
+              {b.end_ms == null ? 'end' : clock(b.end_ms, true)}
             </span>
             <button
               type="button"
@@ -4980,6 +5095,110 @@ function BlurShapePicker({
               </em>
               <span>{x.name}</span>
               {x.id === value ? <IconCheck size={15} /> : null}
+            </button>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+/**
+ * The captions' effect, as one control: the effect now, drawn doing it with its name, opening
+ * every effect with what each does. Picking one closes the list. A list rather than a row of
+ * buttons so another effect is a line in `EFFECTS`, not a redesign.
+ */
+function EffectPicker({ value, onChange }: { value: string; onChange: (id: string) => void }) {
+  const { open, setOpen, root } = usePopover()
+  const fit = useFit(open)
+  const now = EFFECTS.find((x) => x.id === value) ?? EFFECTS[0]!
+  return (
+    <div className="look ed2-effect" ref={root}>
+      <button
+        type="button"
+        className="look-now"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={`Effect: ${now.name}`}
+        title={now.hint}
+        onClick={() => setOpen((o) => !o)}
+      >
+        <EffectDemo id={now.id} />
+        <span>{now.name}</span>
+      </button>
+      {open ? (
+        <div ref={fit.menu} data-side={fit.side} className="look-menu" role="menu" aria-label="Effect">
+          {EFFECTS.map((x) => (
+            <button
+              key={x.id}
+              type="button"
+              role="menuitemradio"
+              aria-checked={x.id === value}
+              onClick={() => {
+                onChange(x.id)
+                setOpen(false)
+              }}
+            >
+              <EffectDemo id={x.id} />
+              <span>
+                {x.name}
+                <small>{x.hint}</small>
+              </span>
+              {x.id === value ? <IconCheck size={15} /> : null}
+            </button>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+/**
+ * "+ Add language": a menu drawn like the editor's other pickers. A native select opened the
+ * browser's own list, light grey on white, in the middle of a dark panel.
+ */
+function LanguageAdd({
+  label,
+  disabled,
+  languages,
+  onAdd,
+}: {
+  label: string
+  disabled: boolean
+  languages: LanguageOut[]
+  onAdd: (code: string) => void
+}) {
+  const { open, setOpen, root } = usePopover()
+  const fit = useFit(open)
+  //: The list sits in the panel's flow, often below its fold: brought up to be seen.
+  useEffect(() => {
+    if (open) fit.menu.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  }, [open, fit.menu])
+  return (
+    <div className="look subs-add" ref={root}>
+      <button
+        type="button"
+        className="look-now"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        disabled={disabled}
+        onClick={() => setOpen((o) => !o)}
+      >
+        <span>{label}</span>
+      </button>
+      {open && !disabled ? (
+        <div ref={fit.menu} data-side={fit.side} className="look-menu" role="menu" aria-label="Add a language">
+          {languages.map((l) => (
+            <button
+              key={l.code}
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                onAdd(l.code)
+                setOpen(false)
+              }}
+            >
+              <span>{languageName(l, l.code)}</span>
             </button>
           ))}
         </div>
@@ -5663,24 +5882,12 @@ function SubtitlesPicker({
               </li>
             ))}
           </ol>
-          <select
-            className="ed-layer-font subs-add"
-            aria-label="Add a language"
-            value=""
+          <LanguageAdd
+            label={tracks.length >= MAX_TRACKS ? `${MAX_TRACKS} languages at most` : '+ Add language'}
             disabled={busy || tracks.length >= MAX_TRACKS || addable.length === 0}
-            onChange={(e) => {
-              if (e.target.value) onChange([...tracks, e.target.value])
-            }}
-          >
-            <option value="">
-              {tracks.length >= MAX_TRACKS ? `${MAX_TRACKS} languages at most` : '+ Add language'}
-            </option>
-            {addable.map((l) => (
-              <option key={l.code} value={l.code}>
-                {languageName(l, l.code)}
-              </option>
-            ))}
-          </select>
+            languages={addable}
+            onAdd={(code) => onChange([...tracks, code])}
+          />
           {busy ? <small className="subs-note">Translating the captions…</small> : null}
           {problem ? <small className="subs-note subs-problem">{problem}</small> : null}
           {original ? (
@@ -5710,73 +5917,71 @@ function SubtitlesPicker({
   )
 }
 
-/** The three shapes people post in, one press away above the picture. */
-const QUICK_SHAPES = ['9:16', '1:1', '16:9'] as const
-/** Where each is posted, said over its ratio: a ratio alone asks people to know it by heart. */
-const QUICK_WHERE: Record<(typeof QUICK_SHAPES)[number], string> = {
-  '9:16': 'TikTok',
-  '1:1': 'Instagram',
-  '16:9': 'YouTube',
-}
-
+/**
+ * The Background panel's controls, as the editor had them before its redesign: two choices that
+ * do not touch each other — Fit or Fill sets the zoom; Blur or Colour sets what fills around a
+ * fitted picture — then the colour and the zoom itself.
+ */
 type FramingControls = {
-  /** Cover the frame, or the whole picture over blurred footage or a colour. */
-  mode: 'fill' | 'blur' | 'color'
+  /** The whole picture shows (zoom 1). */
+  fit: boolean
+  /** The picture just covers the frame. Between fit and fill, neither is lit. */
+  fill: boolean
+  /** Nothing shows around the picture — filled or zoomed past it — so the background is moot. */
+  covered: boolean
+  background: 'blur' | 'color'
   colour: string
+  /** How blurred the backdrop is, 0–100. */
+  blur: number
   zoom: number
-  onMode: (mode: 'fill' | 'blur' | 'color') => void
+  onFit: () => void
+  onFill: () => void
+  onBackground: (background: 'blur' | 'color') => void
   onColour: (colour: string) => void
+  onBlur: (blur: number) => void
   onZoom: (zoom: number) => void
 }
 
+/** The small glyph under a ratio, for the shapes known by where they are posted. */
+const SHAPE_MARK: Record<string, (p: { size?: number }) => React.ReactNode> = {
+  '9:16': MarkTikTok,
+  '1:1': MarkInstagram,
+  '16:9': MarkYouTube,
+}
+
 /**
- * The export's shape: the three everyone posts in as a segmented control, and every other
- * shape — with how the picture sits in it — in the menu behind the last button. The picture
- * itself is dragged to move it and scrolled to zoom it; the menu has the same in words.
+ * The export's shape, as CapCut draws its ratio button: a small tile with the shape outlined,
+ * the ratio under it — "Original" over a dashed outline while it is the footage's own — and, for a
+ * shape known by where it is posted, that platform's glyph. Small, so it fits the corner beside
+ * the picture it floats over; it opens every shape with where each is posted. How the picture
+ * sits in the shape, and what fills around it, is the Background panel's.
  */
-function ShapePicker({
-  value,
-  onChange,
-  framing,
-}: {
-  value: string
-  onChange: (id: string) => void
-  /** Absent until the picture's own shape is known. */
-  framing: FramingControls | null
-}) {
+function ShapePicker({ value, onChange }: { value: string; onChange: (id: string) => void }) {
   const { open, setOpen, root } = usePopover()
   const fit = useFit(open)
-  const quick = (QUICK_SHAPES as readonly string[]).includes(value)
+  const now = shapeOf(value)
+  const original = now.ratio === null
+  const Mark = SHAPE_MARK[value]
   return (
     <div className="ed2-shape" ref={root}>
-      <div className="ed2-seg" role="radiogroup" aria-label="Shape">
-        {QUICK_SHAPES.map((id) => (
-          <button
-            key={id}
-            type="button"
-            role="radio"
-            aria-checked={value === id}
-            title={`${shapeOf(id).name} — ${shapeOf(id).where}`}
-            onClick={() => onChange(id)}
-          >
-            <small>{QUICK_WHERE[id]}</small>
-            {id}
-          </button>
-        ))}
-        <button
-          type="button"
-          aria-haspopup="menu"
-          aria-expanded={open}
-          data-on={!quick || undefined}
-          title="Every shape, and how the picture sits in it"
-          onClick={() => setOpen((o) => !o)}
-        >
-          {quick ? 'More' : value === 'original' ? 'Original' : value}
-          <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
-            <path d="M2.5 4l2.5 2.5L7.5 4" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
-          </svg>
-        </button>
-      </div>
+      <button
+        type="button"
+        className="ed2-ratio"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={`Shape: ${original ? 'original' : value}`}
+        title={original ? 'Shape: as it was filmed' : `Shape: ${value} — ${now.where}`}
+        onClick={() => setOpen((o) => !o)}
+      >
+        {/* The outline sized from the shape's own drawing, so it is the same in every tile. */}
+        <i
+          className="ratio-icon"
+          data-original={original || undefined}
+          style={original ? { width: 14, height: 14 } : { width: now.w * 0.55, height: now.h * 0.55 }}
+        />
+        <span>{original ? 'Original' : value}</span>
+        {Mark ? <Mark size={11} /> : null}
+      </button>
       {open ? (
         <div ref={fit.menu} data-side={fit.side} className="ed2-shape-menu" role="menu" aria-label="Shape">
           {SHAPES.map((x) => (
@@ -5785,59 +5990,167 @@ function ShapePicker({
               type="button"
               role="menuitemradio"
               aria-checked={x.id === value}
-              onClick={() => onChange(x.id)}
+              onClick={() => {
+                onChange(x.id)
+                setOpen(false)
+              }}
             >
               <i className="ratio-icon" data-original={x.ratio === null || undefined} style={{ width: x.w * 0.6, height: x.h * 0.6 }} />
               <b>{x.ratio === null ? 'Original' : x.name}</b>
               <small>{x.where}</small>
             </button>
           ))}
-          {framing ? (
-            <div className="ed2-shape-fit">
-              <div className="ed2-seg" role="radiogroup" aria-label="How the picture sits">
-                {(
-                  [
-                    ['fill', 'Fill'],
-                    ['blur', 'Fit · blur'],
-                    ['color', 'Fit · colour'],
-                  ] as const
-                ).map(([id, name]) => (
-                  <button
-                    key={id}
-                    type="button"
-                    role="radio"
-                    aria-checked={framing.mode === id}
-                    onClick={() => framing.onMode(id)}
-                  >
-                    {name}
-                  </button>
-                ))}
-              </div>
-              <div className="ed2-shape-row">
-                <ColorPick
-                  label="Background colour"
-                  align="left"
-                  disabled={framing.mode === 'fill'}
-                  value={framing.colour}
-                  onChange={framing.onColour}
-                />
-                <small>Zoom</small>
-                <input
-                  type="range"
-                  min={1}
-                  max={MAX_ZOOM}
-                  step={0.05}
-                  value={framing.zoom}
-                  aria-label="Zoom the picture"
-                  onChange={(e) => framing.onZoom(Number(e.target.value))}
-                />
-              </div>
-              <small className="ed2-shape-note">Drag the picture to move it; scroll over it to zoom.</small>
-            </div>
-          ) : null}
         </div>
       ) : null}
     </div>
+  )
+}
+
+/**
+ * What surrounds the picture in the shape being exported, and how the picture sits in it:
+ * covering the frame, or the whole picture over blurred footage or a colour. Saved per shape,
+ * so it says which shape it is for. In the original shape — or any shape the picture already
+ * is — the picture is its own frame, so there is nothing around it to set.
+ */
+function BackgroundPanel({
+  shape,
+  framing,
+  exact,
+}: {
+  shape: string
+  framing: FramingControls | null
+  /** The picture is already this shape. */
+  exact: boolean
+}) {
+  const own = shapeOf(shape)
+  if (!framing) {
+    return (
+      <section className="ed2-shape-fit" aria-label="Background">
+        <small className="ed2-shape-note">The background goes around the picture, so it needs a picture first.</small>
+      </section>
+    )
+  }
+  //: In its original shape — or one it already is — the picture fills the frame at zoom 1:
+  //: nothing shows around it, but it can still be zoomed in, moved and cropped.
+  const ownFrame = own.ratio === null || exact
+  return (
+    <section className="ed2-shape-fit" aria-label="Background">
+      <small className="ed2-shape-note">
+        For <b>{own.ratio === null ? 'Original' : own.name}</b> · {own.ratio === null ? 'as it was filmed' : own.where}
+      </small>
+      {/*
+       * Zoom, with its two marks: Fit shows the whole picture with a background around it,
+       * Fill covers the frame. Between them, neither is lit.
+       */}
+      <div className="ed2-bg-part">
+        <b className="ed2-bg-head">Zoom</b>
+        <div className="ed2-seg" role="radiogroup" aria-label="How the picture sits">
+          <button
+            type="button"
+            role="radio"
+            aria-checked={framing.fit}
+            title="The whole picture, with a background around it"
+            onClick={framing.onFit}
+          >
+            Fit
+          </button>
+          <button
+            type="button"
+            role="radio"
+            aria-checked={framing.fill}
+            title="Cover the frame — the edges are cropped"
+            onClick={framing.onFill}
+          >
+            Fill
+          </button>
+        </div>
+        <div className="ed2-shape-row">
+          <input
+            type="range"
+            min={1}
+            max={MAX_ZOOM}
+            step={0.05}
+            value={framing.zoom}
+            aria-label="Zoom the picture"
+            onChange={(e) => framing.onZoom(Number(e.target.value))}
+          />
+          <small className="ed2-bg-num">{framing.zoom.toFixed(1)}×</small>
+        </div>
+        <small className="ed2-shape-note">Drag the picture to move it; scroll over it to zoom.</small>
+      </div>
+      {/*
+       * What fills around a fitted picture, as two tabs: blurred footage, as blurred as chosen,
+       * or a colour — black unless another is picked. The tab open is the background used, and
+       * choosing one leaves the zoom alone. Nothing to choose while the picture covers the
+       * frame.
+       */}
+      <div className="ed2-bg-part" data-off={framing.covered || undefined}>
+        <b className="ed2-bg-head">Background</b>
+        <div className="ed2-seg ed2-bg-tabs" role="tablist" aria-label="Background">
+          {(
+            [
+              ['blur', 'Blur'],
+              ['color', 'Colour'],
+            ] as const
+          ).map(([id, name]) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              id={`bg-tab-${id}`}
+              aria-selected={framing.background === id}
+              aria-controls="bg-tab-panel"
+              disabled={framing.covered}
+              onClick={() => framing.onBackground(id)}
+            >
+              {name}
+            </button>
+          ))}
+        </div>
+        <div
+          className="ed2-shape-row"
+          role="tabpanel"
+          id="bg-tab-panel"
+          aria-labelledby={`bg-tab-${framing.background}`}
+        >
+          {framing.background === 'blur' ? (
+            <>
+              <small>Amount</small>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                step={1}
+                value={framing.blur}
+                disabled={framing.covered}
+                aria-label="How blurred the background is"
+                onChange={(e) => framing.onBlur(Number(e.target.value))}
+              />
+              <small className="ed2-bg-num">{Math.round(framing.blur)}</small>
+            </>
+          ) : (
+            <>
+              <small>Colour</small>
+              <ColorPick
+                label="Background colour"
+                align="left"
+                disabled={framing.covered}
+                value={framing.colour}
+                onChange={framing.onColour}
+              />
+              <small className="ed2-bg-num">{framing.colour.toUpperCase()}</small>
+            </>
+          )}
+        </div>
+        {framing.covered ? (
+          <small className="ed2-shape-note">
+            {ownFrame
+              ? 'The video is this shape already, so nothing shows around it. A background shows in a shape it is not — TikTok, Instagram or YouTube.'
+              : 'The picture covers the frame, so nothing shows around it.'}
+          </small>
+        ) : null}
+      </div>
+    </section>
   )
 }
 
@@ -5933,10 +6246,35 @@ function ExportFrame({
 }
 
 /**
- * The caption, drawn by the renderer's own rules (`captions.caption_page`) and split the
- * renderer's way, lighting the unit the caption stage lights at this moment. Dragged up and
- * down to move it, as before.
+ * How wide the caption's lines may run, as a slider: moved freely and saved once let go — the
+ * channel saves each change, and a save per pixel of a drag would queue dozens.
  */
+function CaptionWidth({ value, onCommit }: { value: number; onCommit: (width: number) => void }) {
+  const [draft, setDraft] = useState<number | null>(null)
+  useEffect(() => setDraft(null), [value])
+  const shown = draft ?? value
+  const commit = () => {
+    if (draft != null && Math.abs(draft - value) > 0.004) onCommit(draft)
+  }
+  return (
+    <span className="ed-size ed-cap-width">
+      <input
+        type="range"
+        min={BOX_MIN}
+        max={BOX_MAX}
+        step={0.01}
+        value={shown}
+        aria-label="How wide the caption may run before it wraps"
+        onChange={(e) => setDraft(Number(e.target.value))}
+        onPointerUp={commit}
+        onKeyUp={commit}
+        onBlur={commit}
+      />
+      <small className="ed-layer-size">{Math.round(shown * 100)}%</small>
+    </span>
+  )
+}
+
 /** The narrowest and widest a caption box may be, as shares of the frame's width. */
 const BOX_MIN = 0.3
 const BOX_MAX = 0.96
@@ -5953,6 +6291,11 @@ function boxSides(width: number, box: number, x: number): [number, number] {
   return [Math.round(width * left), Math.round(width * (1 - w - left))]
 }
 
+/**
+ * The caption, drawn by the renderer's own rules (`captions.caption_page`) and split the
+ * renderer's way, lighting the unit the caption stage lights at this moment. Dragged up and
+ * down to move it, as before.
+ */
 function CaptionPage({
   layout,
   cue,
@@ -5965,6 +6308,8 @@ function CaptionPage({
   scale,
   onScale,
   hint,
+  chosen,
+  onPick,
 }: {
   layout: CaptionLayoutOut
   cue: Cue | null
@@ -5978,6 +6323,10 @@ function CaptionPage({
   scale: number
   onScale: (v: number) => void
   hint: boolean
+  /** Chosen, as a blur or a text box is: its outline and handles stay out, not only on hover. */
+  chosen?: boolean
+  /** Pressed anywhere on it, handles included: choose it and open its settings. */
+  onPick?: () => void
 }) {
   /*
    * Where the box is while a handle is held — drawn by React from state, a frame at a time.
@@ -6086,35 +6435,22 @@ function CaptionPage({
     )
   }
 
-  //: A side: that edge follows the pointer and the other stays put, so the lines rewrap as
-  //: it moves — the box is the width the words may run.
-  const resize = (side: 'l' | 'r') => (e: React.PointerEvent<HTMLSpanElement>) => {
-    const [l0, r0] = boxSides(1, rest.w, rest.x)
-    const edges = { l: l0, r: 1 - r0 }
-    follow(
-      e,
-      (dx) => {
-        const next =
-          side === 'r'
-            ? { l: edges.l, r: Math.min(1, edges.l + BOX_MAX, Math.max(edges.l + BOX_MIN, edges.r + dx)) }
-            : { l: Math.max(0, edges.r - BOX_MAX, Math.min(edges.r - BOX_MIN, edges.l + dx)), r: edges.r }
-        return { ...rest, w: next.r - next.l, x: (next.l + next.r) / 2 }
-      },
-      (end) => {
-        if (Math.abs(end.w - rest.w) > 0.002 || Math.abs(end.x - rest.x) > 0.002) {
-          setHeldBox({ width: end.w, x: end.x })
-          onBox({ width: end.w, x: end.x })
-        }
-      },
-    )
-  }
+  //: The words themselves — what the outline and the corners sit on, as a text box's do.
+  const capRef = useRef<HTMLDivElement>(null)
 
-  //: A corner: the words grow or shrink with the box, as a picture's corner does.
+  //: A corner: the words grow or shrink with it, as a text box's corner does — measured from
+  //: the words' own width, so the corner stays under the hand.
   const grow = (outward: 1 | -1) => (e: React.PointerEvent<HTMLSpanElement>) => {
+    const page = e.currentTarget.closest('.ed-export')
+    const words = capRef.current
+    const wide =
+      page && words
+        ? words.getBoundingClientRect().width / page.getBoundingClientRect().width / (rest.f || 1)
+        : rest.w
     follow(
       e,
       (dx) => {
-        const want = scale * ((rest.w + 2 * outward * dx) / rest.w)
+        const want = scale * ((wide + 2 * outward * dx) / wide)
         const next = Math.round(clamp(want, SIZE_MIN, SIZE_MAX) * 20) / 20
         return { ...rest, f: next / scale }
       },
@@ -6148,6 +6484,12 @@ function CaptionPage({
         <div
           className={`stack ed-cap-grab${lit < 0 ? ' still' : ''}`}
           data-dragging={dragging || undefined}
+          data-chosen={chosen || undefined}
+          //: In the capture phase, so a press on a handle chooses it too before the handle
+          //: takes the drag.
+          onPointerDownCapture={(e) => {
+            if (e.button === 0) onPick?.()
+          }}
           style={
             {
               ...((live ?? rest).f !== 1 ? { '--cap-stretch': (live ?? rest).f } : {}),
@@ -6172,7 +6514,21 @@ function CaptionPage({
         >
           {cue ? (
             <>
-              <div className="cap">
+              <div className="cap" ref={capRef}>
+                {/*
+                 * Its corners, as a text box's: on the words themselves, a corner drag sizes
+                 * them. How wide the lines may run is the Captions panel's Width. Drawn at
+                 * export size, so sized from the frame to stay grabbable.
+                 */}
+                {(['tl', 'tr', 'bl', 'br'] as const).map((h) => (
+                  <span
+                    key={h}
+                    className="ed-cap-h"
+                    data-h={h}
+                    aria-hidden="true"
+                    onPointerDown={grow(h.endsWith('r') ? 1 : -1)}
+                  />
+                ))}
                 {/*
                  * The line twice, as `captions.caption_html` writes it: a copy behind that draws
                  * the second outline when there is one, and the words.
@@ -6220,21 +6576,6 @@ function CaptionPage({
           ) : hint ? (
             <div className="ed-cap-ghost">Drag to move the captions</div>
           ) : null}
-          {/*
-           * The box's handles: a side sets how wide the lines may run, a corner how big the
-           * words are. Drawn at export size, so sized from the frame to stay grabbable.
-           */}
-          <span className="ed-cap-h" data-h="l" aria-hidden="true" onPointerDown={resize('l')} />
-          <span className="ed-cap-h" data-h="r" aria-hidden="true" onPointerDown={resize('r')} />
-          {(['tl', 'tr', 'bl', 'br'] as const).map((h) => (
-            <span
-              key={h}
-              className="ed-cap-h"
-              data-h={h}
-              aria-hidden="true"
-              onPointerDown={grow(h.endsWith('r') ? 1 : -1)}
-            />
-          ))}
         </div>
       </div>
     </>
@@ -6271,6 +6612,7 @@ function LayerBox({
   chosen,
   onPick,
   onMove,
+  onSize,
   short,
 }: {
   layer: TextLayerIn
@@ -6287,9 +6629,53 @@ function LayerBox({
   chosen: boolean
   onPick: () => void
   onMove: (spot: { x: number; y: number }) => void
+  /** A corner let go: the text's new size, the multiplier A− and A+ step. */
+  onSize: (size: number) => void
 }) {
   const [dragging, setDragging] = useState(false)
   const self = useRef<HTMLDivElement>(null)
+  //: The size while a corner is held, and after it is let go until the saved one arrives.
+  const [sizing, setSizing] = useState<number | null>(null)
+  useEffect(() => setSizing(null), [layer.size])
+  const size = sizing ?? layer.size ?? 1
+
+  /**
+   * A corner, as a blur's are: drag it out to grow the text, in to shrink it. The text is
+   * placed by its middle, so both sides move — the width changes by twice the hand's travel —
+   * and the words scale rather than re-wrap, which is what a size is in the export.
+   */
+  const grow = (corner: 'nw' | 'ne' | 'sw' | 'se') => (e: React.PointerEvent<HTMLElement>) => {
+    const el = self.current
+    if (!el || e.button !== 0) return
+    e.stopPropagation()
+    onPick()
+    const handle = e.currentTarget
+    handle.setPointerCapture(e.pointerId)
+    const from = { x: e.clientX, w: el.getBoundingClientRect().width, size: layer.size ?? 1 }
+    const outward = corner === 'ne' || corner === 'se' ? 1 : -1
+    let last = from.size
+    let raf = 0
+    setDragging(true)
+    handle.onpointermove = (m) => {
+      const f = (from.w + 2 * outward * (m.clientX - from.x)) / from.w
+      last = clampSize(Math.round(from.size * Math.max(0.05, f) * 20) / 20)
+      if (raf) return
+      raf = requestAnimationFrame(() => {
+        raf = 0
+        setSizing(last)
+      })
+    }
+    handle.onpointerup = handle.onpointercancel = () => {
+      handle.onpointermove = null
+      handle.onpointerup = handle.onpointercancel = null
+      cancelAnimationFrame(raf)
+      setDragging(false)
+      if (last !== from.size) {
+        setSizing(last)
+        onSize(last)
+      } else setSizing(null)
+    }
+  }
   //: The drag is a transform until release; once `left`/`top` hold the new spot, drop it in
   //: the same frame so the layer does not move twice.
   useLayoutEffect(() => {
@@ -6350,7 +6736,9 @@ function LayerBox({
         left: `${spot.x * 100}%`,
         top: `${spot.y * 100}%`,
         //: `captions.LAYER_SIZE`, rounded as the renderer rounds it.
-        fontSize: `${Math.round(short * 0.05 * (layer.size ?? 1))}px`,
+        fontSize: `${Math.round(short * 0.05 * size)}px`,
+        //: The handles' size, as a share of the frame: it is drawn at export size.
+        ['--lh' as string]: `${Math.round(short * 0.04)}px`,
         ...(family ? { fontFamily: family } : {}),
         ...(leading ? { lineHeight: String(leading) } : {}),
         ...(layer.color ? { color: layer.color } : {}),
@@ -6382,6 +6770,11 @@ function LayerBox({
       <span style={{ top: `${shift}em` }} data-t={layer.text}>
         {layer.text}
       </span>
+      {chosen
+        ? (['nw', 'ne', 'sw', 'se'] as const).map((c) => (
+            <i key={c} className="ed-layer-h" data-corner={c} onPointerDown={grow(c)} />
+          ))
+        : null}
     </div>
   )
 }
@@ -6485,7 +6878,7 @@ function TextLayers({
           + Add text
         </button>
       </header>
-      {layers.map((l) => (
+      {layers.map((l, i) => (
         <div
           key={l.id}
           className="ed-layer"
@@ -6495,16 +6888,56 @@ function TextLayers({
           onFocusCapture={() => chooseSoon(l.id)}
           onPointerDown={() => chooseSoon(l.id)}
         >
+          {/*
+           * As a blur card: its name with remove at the top right, then what it says, when it
+           * shows, its size, and its look.
+           */}
+          <div className="ed-layer-tools">
+            <b className="ed-blur-n">Text {i + 1}</b>
+            <button
+              type="button"
+              className="ed-layer-del"
+              title="Remove"
+              onClick={() => onRemove(l.id)}
+            >
+              ×
+            </button>
+          </div>
           <LayerText
             text={l.text ?? ''}
             onText={(text) => onPatch(l.id, { text })}
           />
+          <div className="ed-layer-time ed-time-tight">
+            {/* The arrow is held to the end, so a range that breaks reads start, then "→ end". */}
+            <span>
+              {clock(l.start_ms ?? 0, true)} →{' '}
+              {l.end_ms == null ? 'end' : clock(l.end_ms, true)}
+            </span>
+            <button
+              type="button"
+              disabled={l.end_ms != null && at >= l.end_ms}
+              onClick={() => onPatch(l.id, { start_ms: Math.round(at) })}
+            >
+              Start here
+            </button>
+            <button
+              type="button"
+              disabled={at <= (l.start_ms ?? 0)}
+              onClick={() => onPatch(l.id, { end_ms: Math.round(Math.min(at, duration)) })}
+            >
+              End here
+            </button>
+            <button
+              type="button"
+              disabled={(l.start_ms ?? 0) === 0 && l.end_ms == null}
+              onClick={() => onPatch(l.id, { start_ms: 0, end_ms: null })}
+            >
+              Whole video
+            </button>
+          </div>
           <div className="ed-layer-tools">
-            {/*
-             * The look, chosen the way a caption's is: drawn in the style it selects — with
-             * the renderer's own CSS for it, so what is shown is the look that burns in.
-             */}
             {/* Size as the caption's is set: smaller and bigger, a tenth at a time. */}
+            <small className="ed-layer-label">Size</small>
             <span className="ed-size" role="group" aria-label="Text size">
               <button
                 type="button"
@@ -6528,6 +6961,12 @@ function TextLayers({
               </button>
               <small className="ed-layer-size">{(l.size ?? 1).toFixed(1)}×</small>
             </span>
+          </div>
+          <div className="ed-layer-tools">
+            {/*
+             * The look, chosen the way a caption's is: drawn in the style it selects — with
+             * the renderer's own CSS for it, so what is shown is the look that burns in.
+             */}
             <FormatPicker
               inline
               label="Text format"
@@ -6578,40 +7017,6 @@ function TextLayers({
                 })
               }
             />
-            <button
-              type="button"
-              className="ed-layer-del"
-              title="Remove"
-              onClick={() => onRemove(l.id)}
-            >
-              ×
-            </button>
-          </div>
-          <div className="ed-layer-time">
-            <span>
-              {clock(l.start_ms ?? 0, true)} → {l.end_ms == null ? 'end' : clock(l.end_ms, true)}
-            </span>
-            <button
-              type="button"
-              disabled={l.end_ms != null && at >= l.end_ms}
-              onClick={() => onPatch(l.id, { start_ms: Math.round(at) })}
-            >
-              Start here
-            </button>
-            <button
-              type="button"
-              disabled={at <= (l.start_ms ?? 0)}
-              onClick={() => onPatch(l.id, { end_ms: Math.round(Math.min(at, duration)) })}
-            >
-              End here
-            </button>
-            <button
-              type="button"
-              disabled={(l.start_ms ?? 0) === 0 && l.end_ms == null}
-              onClick={() => onPatch(l.id, { start_ms: 0, end_ms: null })}
-            >
-              Whole video
-            </button>
           </div>
         </div>
       ))}
@@ -6620,22 +7025,71 @@ function TextLayers({
 }
 
 /**
- * A timecode you set the way you set a clock.
- *
- * Editable — but not a text box. A free text field asks for a whole formatted string, accepts
- * anything, and validates afterwards; `0:12.8` is three separate quantities and typing it
- * means retyping the two you did not want to change. This is what a native time input and
- * every editing suite's timecode field do instead: minutes, seconds and tenths as their own
- * segments, each one a spinner.
- *
- *   - **arrows** step the focused segment, which is the common edit — a caption is usually a
- *     tenth early, not at the wrong minute;
- *   - **digits** type into it and move on when it is full;
- *   - **left/right** walk between segments, so a whole timecode is enterable from the keyboard
- *     without ever selecting text.
- *
- * Every route clamps against the neighbouring cues, because burnt-in captions cannot overlap.
+ * A line's start or end, typed, with − and + either side: a tenth of a second a press, a second
+ * with Shift, kept between the lines around it. `onStep` is told where a step landed, so the
+ * preview can go to the frame that changed.
  */
+function TimeStep({
+  ms,
+  min,
+  max,
+  label,
+  onChange,
+  onStep,
+}: {
+  ms: number
+  min: number
+  max: number
+  label: string
+  onChange: (ms: number) => void
+  onStep: (ms: number) => void
+}) {
+  //: Where the presses have got to, ahead of the saved time: a line's time comes back only
+  //: once the save has, so three quick presses each stepped from the same place and moved
+  //: the line once. Let go when the saved time arrives at it.
+  const [ahead, setAhead] = useState<number | null>(null)
+  useEffect(() => {
+    if (ahead !== null && ms === ahead) setAhead(null)
+  }, [ms, ahead])
+  //: A save that fails or lands elsewhere must not leave the field stuck on the guess.
+  useEffect(() => {
+    if (ahead === null) return
+    const t = window.setTimeout(() => setAhead(null), 4000)
+    return () => window.clearTimeout(t)
+  }, [ahead])
+  const now = ahead ?? ms
+  const step = (dir: 1 | -1) => (e: React.MouseEvent) => {
+    const next = Math.round(Math.min(Math.max(now + dir * (e.shiftKey ? 1000 : 100), min), max))
+    if (next === now) return
+    setAhead(next)
+    onChange(next)
+    onStep(next)
+  }
+  return (
+    <span className="ed2-tc-step">
+      <button
+        type="button"
+        aria-label={`${label} earlier`}
+        title="0.1s earlier — Shift for a second"
+        disabled={now <= min}
+        onClick={step(-1)}
+      >
+        −
+      </button>
+      <Timecode ms={now} min={min} max={max} label={label} onChange={onChange} />
+      <button
+        type="button"
+        aria-label={`${label} later`}
+        title="0.1s later — Shift for a second"
+        disabled={now >= max}
+        onClick={step(1)}
+      >
+        +
+      </button>
+    </span>
+  )
+}
+
 /**
  * A timecode with a − and a + above it, for the adjustment that is nearly always a
  * tenth or two: a caption a beat early or late. Shift steps a whole second. Clamped exactly as
@@ -6686,6 +7140,23 @@ function Nudge({
   )
 }
 
+/**
+ * A timecode you set the way you set a clock.
+ *
+ * Editable — but not a text box. A free text field asks for a whole formatted string, accepts
+ * anything, and validates afterwards; `0:12.8` is three separate quantities and typing it
+ * means retyping the two you did not want to change. This is what a native time input and
+ * every editing suite's timecode field do instead: minutes, seconds and tenths as their own
+ * segments, each one a spinner.
+ *
+ *   - **arrows** step the focused segment, which is the common edit — a caption is usually a
+ *     tenth early, not at the wrong minute;
+ *   - **digits** type into it and move on when it is full;
+ *   - **left/right** walk between segments, so a whole timecode is enterable from the keyboard
+ *     without ever selecting text.
+ *
+ * Every route clamps against the neighbouring cues, because burnt-in captions cannot overlap.
+ */
 function Timecode({
   ms,
   min,
@@ -6928,7 +7399,12 @@ function levelGraph(el: HTMLMediaElement): Level | null {
   }
 }
 
-function useOriginalLevel(video: React.RefObject<HTMLVideoElement | null>, level: number) {
+function useOriginalLevel(
+  video: React.RefObject<HTMLVideoElement | null>,
+  level: number,
+  /** What the element plays: it can mount after the level is known, and is set again then. */
+  src: string | null,
+) {
   useEffect(() => {
     const el = video.current
     if (!el || (!LEVELS.has(el) && level === 1)) return
@@ -6941,7 +7417,7 @@ function useOriginalLevel(video: React.RefObject<HTMLVideoElement | null>, level
     graph.level = level
     applyLevel(graph)
     void graph.ctx.resume()
-  }, [video, level])
+  }, [video, level, src])
   //: Suspended, not closed, when the editor goes: the element may come back (React remounts
   //: in development), and its one source node with it.
   useEffect(() => {
@@ -7075,7 +7551,7 @@ function useMusicTrack(
  * The background music as the timeline's music lane: its coverage of the video — each pass
  * when it loops, once when it does not. Changed and taken off in the music panel.
  */
-function MusicLane({ music, total }: { music: DubMusic; total: number }) {
+function MusicLane({ music, total, voiced }: { music: DubMusic; total: number; voiced: boolean }) {
   const span = Math.max(total, 1)
   const length = music.duration_ms || span
   const passes =
@@ -7095,7 +7571,7 @@ function MusicLane({ music, total }: { music: DubMusic; total: number }) {
           title={music.name || 'Music'}
         >
           {music.name}
-          {music.duck !== false ? ' · lowered under the voice' : ''}
+          {voiced && music.duck !== false ? ' · lowered under the voice' : ''}
         </span>
       ))}
     </>
@@ -7111,6 +7587,7 @@ function MusicPanel({
   music,
   problem,
   adding,
+  voiced,
   onAdd,
   onChange,
 }: {
@@ -7118,6 +7595,8 @@ function MusicPanel({
   /** Why the music is not playing in the preview, when it is not. */
   problem: string | null
   adding: boolean
+  /** A voice speaks over this video: only then is there anything for the music to dip under. */
+  voiced: boolean
   onAdd: (file: File) => void
   onChange: (music: DubMusic | null) => void
 }) {
@@ -7171,7 +7650,7 @@ function MusicPanel({
           <div className="ed-dubmix-voice ed-music-checks">
             {(
               [
-                ['duck', 'Lower while the voice speaks'],
+                ...(voiced ? ([['duck', 'Lower while the voice speaks']] as const) : []),
                 ['loop', 'Loop to the end of the video'],
                 ['fade_out', 'Fade out at the end'],
               ] as const

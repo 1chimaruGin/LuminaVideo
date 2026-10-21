@@ -238,6 +238,7 @@ export type FramingIn = {
     zoom?: number;
     background?: 'black' | 'blur' | 'color';
     color?: string;
+    blur?: number;
 };
 
 /**

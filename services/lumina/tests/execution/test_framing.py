@@ -36,6 +36,23 @@ def test_a_bad_value_degrades_to_the_default_rather_than_breaking_the_render() -
     assert Framing.of({"x": -3, "y": 7, "zoom": 0.2}) == Framing(0.0, 1.0, 1.0)
 
 
+def test_the_backdrop_blur_is_chosen_and_kept_in_range() -> None:
+    """Older projects stored no blur, and get the one blur there was."""
+    assert Framing.of({"background": "blur"}).blur == 40
+    assert Framing.of({"background": "blur", "blur": 75}).blur == 75
+    assert Framing.of({"blur": 400}).blur == 100
+    assert Framing.of({"blur": "lots"}).blur == 40
+
+
+def test_the_backdrop_blur_scales_the_exports_blur() -> None:
+    def sigma(f: Framing) -> str:
+        return ffmpeg.place(OUT, f).split("gblur=sigma=")[1].split(",")[0]
+
+    assert sigma(Framing(background="blur")) == "6.00", "the default is the blur there was"
+    assert sigma(Framing(background="blur", blur=80)) == "12.00"
+    assert float(sigma(Framing(background="blur", blur=0))) > 0, "gblur refuses a sigma of 0"
+
+
 async def _split_source(path: Path) -> Path:
     """Left half red, right half blue."""
     half = Size(SOURCE.w // 2, SOURCE.h)
@@ -114,6 +131,8 @@ async def test_the_export_is_always_exactly_the_shape_asked_for(tmp_path: Path) 
         Framing(1.0, 0.0, 7.3),
         Framing(0.2, 0.8, 2.0, "blur"),
         Framing(0.5, 0.5, 1.0, "blur"),
+        Framing(background="blur", blur=0),
+        Framing(background="blur", blur=100),
     ]
     for i, f in enumerate(cases):
         out = await _cut(source, tmp_path / f"o{i}.mp4", f)

@@ -294,6 +294,8 @@ class FramingIn(BaseModel):
     background: Literal["black", "blur", "color"] = "black"
     #: The fill when `background` is "color".
     color: str = Field(default="#000000", pattern=r"^#[0-9a-fA-F]{6}$")
+    #: How blurred the backdrop is when `background` is "blur": 0 to 100, 40 the old fixed one.
+    blur: float = Field(default=40.0, ge=0.0, le=100.0)
 
 
 class Spot(BaseModel):

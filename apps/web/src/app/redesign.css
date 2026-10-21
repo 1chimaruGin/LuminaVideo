@@ -514,11 +514,20 @@ h1.big b {
   min-width: 0;
 }
 
-/* The steps: numbered, the current one lit white, the ones behind ticked in green. */
+/* The steps: numbered, the current one lit white, the ones behind ticked in green. Centred on
+   the header bar itself rather than in the room left between its two sides, so they are in
+   the same place on every page of a video — the editor's tools either side do not move them. */
 .lane-steps {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+}
+.topbar .lane-steps {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 1;
+  transform: translate(-50%, -50%);
 }
 .lane-step-wrap {
   display: contents;
