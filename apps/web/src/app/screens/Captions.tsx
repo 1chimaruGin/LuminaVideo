@@ -74,13 +74,18 @@ import {
   IconCaptions,
   IconCheck,
   IconClose,
+  IconEar,
+  IconFilmPlus,
   IconInfo,
   IconKeep,
+  IconLayers,
   IconLines,
   IconMusic,
   IconPlay,
+  IconScissors,
   IconSpark,
   IconSpeak,
+  IconTrash,
   IconType,
 } from '../icons'
 import { MarkInstagram, MarkTikTok, MarkYouTube } from '../brand-icons'
@@ -208,6 +213,10 @@ const WORDS_KEY = 'lumina.editor.words'
 /** Whether a translation's lines show what was said above them — "Show original". */
 const ORIGINAL_KEY = 'lumina.editor.original'
 
+/** The phone layout's width — `editor.css`'s `max-width: 760px`. Asked when a panel closes:
+ *  on a phone that is the sheet going, not the desktop's panel being put away for good. */
+const onPhone = () => window.matchMedia('(max-width: 760px)').matches
+
 function panelOut(key: string): boolean {
   try {
     return localStorage.getItem(key) !== 'closed'
@@ -226,8 +235,11 @@ function rememberPanel(key: string, open: boolean) {
   }
 }
 
-/** On a phone, which part of the sheet under the picture is open. */
-type Sheet = 'words' | 'voice' | 'look' | 'audio' | 'other'
+/**
+ * On a phone, what the sheet under the picture holds: the words, the open panel, or nothing —
+ * the timeline and the tools showing instead. Ignored on a wider screen, where all are out.
+ */
+type Sheet = 'words' | 'pane' | null
 /** One frame at 30 fps — what the arrow keys step. */
 const FRAME_MS = 1000 / 30
 
@@ -1749,7 +1761,7 @@ export function Captions({ s }: { s: Studio }) {
    */
   const [pane, setPane] = useState<Pane>(recapping || narrating ? 'voice' : 'line')
   //: On a phone the words and the inspector share one sheet under the picture, behind tabs.
-  const [sheet, setSheet] = useState<Sheet>('words')
+  const [sheet, setSheet] = useState<Sheet>(null)
   //: The settings panel and the words list can each be put away for a bigger picture, and stay
   //: put away in this browser until brought back.
   const [inspectOpen, setInspectOpen] = useState(() => panelOut(INSPECT_KEY))
@@ -1759,7 +1771,7 @@ export function Captions({ s }: { s: Studio }) {
   const openPane = (p: Pane) => {
     setInspectOpen(true)
     setPane(p)
-    setSheet(p === 'line' ? 'words' : p === 'voice' || p === 'look' || p === 'audio' ? p : 'other')
+    setSheet('pane')
   }
   useEffect(() => rememberPanel(INSPECT_KEY, inspectOpen), [inspectOpen])
   useEffect(() => rememberPanel(WORDS_KEY, wordsOpen), [wordsOpen])
@@ -1772,6 +1784,7 @@ export function Captions({ s }: { s: Studio }) {
   //: not already open, so dragging a box on the picture does not redraw the inspector each time.
   const goTo = (p: Pane) => {
     setInspectOpen(true)
+    setSheet('pane')
     if (picked.size) setPickedWords(new Set())
     if (pane !== p) openPane(p)
   }
@@ -1781,7 +1794,11 @@ export function Captions({ s }: { s: Studio }) {
       className="ed2-icon sm ed2-close"
       aria-label="Close the panel"
       title="Close the panel"
-      onClick={() => setInspectOpen(false)}
+      //: Put away on a wider screen; on a phone, the sheet goes and the timeline comes back.
+      onClick={() => {
+        setSheet(null)
+        if (!onPhone()) setInspectOpen(false)
+      }}
     >
       <IconClose size={14} />
     </button>
@@ -1815,6 +1832,18 @@ export function Captions({ s }: { s: Studio }) {
     setChosenLayer(null)
     setChosenBlur(null)
     setCapChosen(false)
+  }
+  //: On a phone a tap on the picture plays and pauses it, as a phone's player does. A tap,
+  //: not a drag: dragging a zoomed picture moves it, and must not set it playing as well.
+  const tapToPlay = (e: React.PointerEvent) => {
+    if (!onPhone() || e.button !== 0) return
+    const from = { x: e.clientX, y: e.clientY, t: e.timeStamp }
+    const up = (u: PointerEvent) => {
+      window.removeEventListener('pointerup', up)
+      const still = Math.hypot(u.clientX - from.x, u.clientY - from.y) < 8
+      if (still && u.timeStamp - from.t < 400) toggle()
+    }
+    window.addEventListener('pointerup', up)
   }
   const pickOnPicture = (p: 'text' | 'blur' | 'look') => {
     if (p !== 'text') setChosenLayer(null)
@@ -1993,11 +2022,31 @@ export function Captions({ s }: { s: Studio }) {
     }
   }
   const voiceMade = voiced && (s.voiceState === 'ready' || s.voiceState === 'stale')
-  const sheetTabs: [Sheet, string][] = [
-    ['words', narrating ? 'Lines' : 'Words'],
-    ['voice', 'Voice'],
-    ['look', 'Captions'],
-    ['audio', 'Audio'],
+  //: The phone's tools, in a row under the timeline: the words, then every panel the rail has.
+  //: A panel opens in the sheet; pressing the open one puts it away. The edits are the play
+  //: bar's, beside play (`phoneEdits`).
+  const phoneTools: {
+    id: string
+    label: string
+    icon: React.ReactNode
+    on?: boolean
+    disabled?: boolean
+    run: () => void
+  }[] = [
+    {
+      id: 'words',
+      label: narrating ? 'Lines' : recapping ? 'Recap' : 'Words',
+      icon: <IconEar size={20} />,
+      on: sheet === 'words',
+      run: () => setSheet(sheet === 'words' ? null : 'words'),
+    },
+    ...rail.map((r) => ({
+      id: r.id,
+      label: r.label,
+      icon: r.icon,
+      on: sheet === 'pane' && !picked.size && pane === r.id,
+      run: () => (sheet === 'pane' && !picked.size && pane === r.id ? setSheet(null) : goTo(r.id)),
+    })),
   ]
 
   //: Words left as written when translated, and names spelled one way across a series — the
@@ -2196,7 +2245,7 @@ export function Captions({ s }: { s: Studio }) {
                     className="ed2-icon sm ed2-close"
                     aria-label="Hide the words"
                     title="Hide the words"
-                    onClick={() => setWordsOpen(false)}
+                    onClick={() => (onPhone() ? setSheet(null) : setWordsOpen(false))}
                   >
                     <IconClose size={14} />
                   </button>
@@ -2350,7 +2399,10 @@ export function Captions({ s }: { s: Studio }) {
                 ref={fit}
                 style={{ ['--view' as string]: view }}
                 //: Reached only by presses the layers on the picture did not take: empty space.
-                onPointerDown={clearPicks}
+                onPointerDown={(e) => {
+                  clearPicks()
+                  tapToPlay(e)
+                }}
               >
                 <div
                   ref={stage}
@@ -2603,23 +2655,21 @@ export function Captions({ s }: { s: Studio }) {
               {transport}
             </section>
 
-            {/* On a phone the words and the inspector share a sheet; these are its tabs. */}
-            <div className="ed2-sheet-tabs" role="tablist" aria-label="Panels">
-              {sheetTabs.map(([id, name]) => (
+            {/* A phone's tools, as a phone editor lays them out: a row that scrolls sideways. */}
+            <nav className="ed2-phone-tools" aria-label="Tools">
+              {phoneTools.map((t) => (
                 <button
-                  key={id}
+                  key={t.id}
                   type="button"
-                  role="tab"
-                  aria-selected={sheet === id}
-                  onClick={() => {
-                    setSheet(id)
-                    setPane(id === 'words' || id === 'other' ? 'line' : id)
-                  }}
+                  aria-pressed={t.on ?? undefined}
+                  disabled={t.disabled}
+                  onClick={t.run}
                 >
-                  {name}
+                  {t.icon}
+                  <span>{t.label}</span>
                 </button>
               ))}
-            </div>
+            </nav>
 
             <aside className="ed2-inspect" aria-label="Inspector" data-pane={pane}>
               {picked.size ? (
@@ -2827,32 +2877,6 @@ export function Captions({ s }: { s: Studio }) {
                             ) : null}
                           </button>
                         </span>
-                      </div>
-                      {/* The phone's Captions tab opens on the quick choices, as its board draws it. */}
-                      <div className="ed2-quick">
-                        <div className="ed2-looks" role="radiogroup" aria-label="Caption look">
-                          {looks.map((x) => (
-                            <button
-                              key={x.id}
-                              type="button"
-                              role="radio"
-                              aria-checked={x.id === s.captionStyle}
-                              title={x.name}
-                              onClick={() => s.setCaptionFormat({ style: x.id, ...STYLE_DEFAULTS })}
-                            >
-                              <em style={{ ...cssObject(x.css), fontSize: '13px', lineHeight: 1 }}>Aa</em>
-                            </button>
-                          ))}
-                        </div>
-                        <label className="ed2-switch">
-                          Highlight each word as it is said
-                          <input
-                            type="checkbox"
-                            role="switch"
-                            checked={s.captionKaraoke}
-                            onChange={(e) => s.setCaptionKaraoke(e.target.checked)}
-                          />
-                        </label>
                       </div>
                       {/*
                        * The captions' settings as the design's editor tools lay them out: one card
@@ -3069,8 +3093,6 @@ export function Captions({ s }: { s: Studio }) {
                           </small>
                         </section>
                       ) : null}
-                      {/* A phone has no rail to open Words to keep from: there it stays here. */}
-                      <div className="ed2-phone-only">{keepCard}</div>
                     </>
                   ) : null}
                   {/*
@@ -3422,7 +3444,7 @@ export function Captions({ s }: { s: Studio }) {
                 ) : null}
                 {canCut ? (
                   <label className="ed2-tl" data-busy={s.joining || undefined} title="Another video after this one">
-                    {s.joining ? 'Adding…' : '+ Video'}
+                    {s.joining ? 'Adding…' : 'Add Video'}
                     <input
                       type="file"
                       accept="video/*,.srt,.vtt"
@@ -3437,6 +3459,45 @@ export function Captions({ s }: { s: Studio }) {
                   </label>
                 ) : null}
                 </div>
+                {/* A phone's edits: icons, on the play bar's left, where the toolbar is not. */}
+                {canCut ? (
+                  <span className="ed2-phone-edits">
+                    <button type="button" aria-label="Split" title="Split the clip at the playhead" onClick={splitHere}>
+                      <IconScissors size={18} />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Delete"
+                      title={picked.size ? 'Cut the selected words' : 'Delete the chosen clip'}
+                      disabled={!picked.size && !(clips && clips.length > 1)}
+                      onClick={cutSelection}
+                    >
+                      <IconTrash size={18} />
+                    </button>
+                    <button type="button" aria-label="Duplicate" title="Play the chosen clip twice" onClick={duplicateClip}>
+                      <IconLayers size={18} />
+                    </button>
+                    {/* Another video after this one, as the toolbar's "Add Video". */}
+                    <label
+                      aria-label="Add a video"
+                      title="Another video after this one"
+                      data-busy={s.joining || undefined}
+                    >
+                      <IconFilmPlus size={18} />
+                      <input
+                        type="file"
+                        accept="video/*,.srt,.vtt"
+                        multiple
+                        hidden
+                        disabled={s.joining}
+                        onChange={(e) => {
+                          void addVideo(e.target.files)
+                          e.target.value = ''
+                        }}
+                      />
+                    </label>
+                  </span>
+                ) : null}
                 {transport}
                 <div className="ed2-bar-side ed2-bar-end">
                 <span className="ed2-keys">

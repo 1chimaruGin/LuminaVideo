@@ -93,6 +93,14 @@ export const IconSpeak = (p: Props) => (
   </Icon>
 )
 
+/** Another video after this one: a clip with a plus — the editor's "Add Video". */
+export const IconFilmPlus = (p: Props) => (
+  <Icon {...p}>
+    <rect x="2.5" y="5" width="13" height="14" rx="2.5" />
+    <path d="M6.5 5v14M2.5 9h4M2.5 15h4M19 9v6M16 12h6" />
+  </Icon>
+)
+
 export const IconPlus = (p: Props) => (
   <Icon {...p}>
     <path d="M12 5v14M5 12h14" />
