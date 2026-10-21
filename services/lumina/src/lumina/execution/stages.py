@@ -35,7 +35,6 @@ from lumina.domain.plan import (
     KEEPS_WHOLE_SOURCE,
     PLAYS_EDIT,
     TIMED_BY_NARRATION,
-    VOICE_EDITABLE,
     VOICED_ON_REQUEST,
     Recipe,
     SceneState,
@@ -1385,13 +1384,13 @@ async def compose(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
             and (await probed(source)).has_audio
             else None
         )
-        #: Music under the dub, when the creator added some. Snapshotted with the render like
-        #: everything else in `dub_audio`, and only on the lane that keeps the footage whole,
-        #: where the finished video's length and the voice's windows are known.
+        #: Music, when the creator added some — on any lane: under a dub or a narration, or
+        #: under a subtitled video's or a clip's own sound. Snapshotted with the render like
+        #: everything else in `dub_audio`, wherever the finished video's length is known; it
+        #: dips only where a voice speaks, so with none it plays at its level throughout.
         bed: ffmpeg.MusicBed | None = None
         music = mix.get("music") or None
-        scored = project is not None and Recipe(project.recipe) in VOICE_EDITABLE
-        if scored and music and edit_ms > 0:
+        if music and edit_ms > 0:
             track = work / "music"
             await ctx.assets.save_to(uuid.UUID(str(music["asset_id"])), track)
             bed = ffmpeg.MusicBed(
@@ -1416,6 +1415,9 @@ async def compose(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
             #: Cut clips always carry a track, silent if their upload had none.
             has_sound=not (clips == [source] and source is not None)
             or (await probed(source)).has_audio,
+            #: The untouched upload's own sound at the creator's level, where no voice goes
+            #: over it. Cut clips were leveled as each was cut (`ffmpeg.cut`), so not twice.
+            level=original_volume if clips == [source] and source is not None else 1.0,
             #: The final encode is most of the render's time, so most of its progress bar.
             total_ms=span_ms,
             on_progress=_progress(payload.get("render_id"), *ENCODE_PROGRESS),

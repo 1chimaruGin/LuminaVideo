@@ -213,6 +213,7 @@ async def test_framing_is_kept_per_export_shape(client):
             "zoom": 1.6,
             "background": "black",
             "color": "#000000",
+            "blur": 40.0,
         }
     }
 

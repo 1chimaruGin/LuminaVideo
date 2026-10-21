@@ -1159,6 +1159,79 @@ async def test_music_under_an_edited_dub_dips_where_the_voice_speaks_after_the_c
     assert before - under > 6 and after - under > 6, (before, under, after)
 
 
+async def test_a_subtitled_video_can_have_music_and_its_sound_turned_down(ctx, session, tmp_path):
+    """Music and the original's level are every lane's: a subtitled video — no voice — keeps
+    its own sound at the level set, with the music under it, through the real caption pass."""
+    from lumina.db.models import Channel, Plan, Project, Scene, User
+    from lumina.domain.assets import AssetKind
+    from lumina.domain.plan import SceneState, Tier
+
+    source = tmp_path / "talk.mp4"
+    await ffmpeg.run(
+        "-f", "lavfi", "-i", "testsrc=size=320x240:rate=30:duration=4",
+        "-f", "lavfi", "-i", "sine=frequency=440:duration=4",
+        "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", "-shortest", str(source),
+    )  # fmt: skip
+    footage = await ctx.assets.put_path(
+        source, kind=AssetKind.VIDEO, mime="video/mp4", duration_ms=4000
+    )
+    music_file = tmp_path / "music.m4a"
+    await ffmpeg.run("-f", "lavfi", "-i", "sine=frequency=660:duration=4", str(music_file))
+    music = await ctx.assets.put_path(
+        music_file, kind=AssetKind.AUDIO, mime="audio/mp4", duration_ms=4000
+    )
+
+    user = User(email=f"{uuid.uuid4()}@example.com")
+    session.add(user)
+    await session.flush()
+    channel = Channel(user_id=user.id, name="T", language="en", identity={})
+    session.add(channel)
+    await session.flush()
+    project = Project(
+        channel_id=channel.id,
+        title="Subtitled",
+        recipe="subtitle_only",
+        language="en",
+        source_language="en",
+        caption_languages=["en"],
+        source_asset_id=footage.id,
+    )
+    session.add(project)
+    await session.flush()
+    plan = Plan(project_id=project.id, version=1, content={"title": "Subtitled"})
+    session.add(plan)
+    await session.flush()
+    session.add(
+        Scene(
+            plan_id=plan.id,
+            index=0,
+            prompt="",
+            script_line="Hello there.",
+            caption="Hello there.",
+            duration_ms=1500,
+            source_start_ms=500,
+            tier=Tier.STOCK.value,
+            state=SceneState.DRAFT.value,
+            ref_asset_ids=[],
+        )
+    )
+    await session.flush()
+
+    async def render(mix: dict) -> Path:
+        out = await stages.compose(
+            ctx, {"plan_id": str(plan.id), "aspect": "original", "dub_audio": mix}
+        )
+        return tmp_path / out["storage_key"]
+
+    plain = await render({})
+    half = await render({"volume": 0.5})
+    scored = await render({"music": {"asset_id": str(music.id), "volume": 0.5, "fade_out": False}})
+    loud = await _loudness_at(plain, 2.5, 1.0)
+    assert 4 < loud - await _loudness_at(half, 2.5, 1.0) < 8, "the original turned down"
+    assert await _loudness_at(scored, 2.5, 1.0) > loud + 0.5, "music under the original"
+    assert 3800 <= (await ffmpeg.probe(scored)).duration_ms <= 4200
+
+
 async def test_a_narration_follows_its_pace_and_speaks_only_what_changed(ctx, session, monkeypatch):
     """The voice is Narrate's clock. Its pace re-times every line without a word spoken again;
     a reworded line is the only one spoken, and the lines after it move to make room."""

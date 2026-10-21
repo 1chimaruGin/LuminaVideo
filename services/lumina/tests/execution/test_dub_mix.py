@@ -396,3 +396,65 @@ async def ffmpeg_video_seconds(tmp: Path, seconds: int) -> Path:
         str(out),
     )
     return out
+
+
+# ------------------------------------------------------------------ no voice: subtitle and clip
+# Music and the original's level are every lane's, not only a voiced one's: a subtitled video or
+# a clip can have music under its own sound, and that sound turned down or up.
+
+
+@needs_ffmpeg
+async def test_a_cut_clip_with_no_voice_takes_the_original_s_level(tmp_path: Path) -> None:
+    source = await _source(tmp_path)
+
+    async def at(volume: float) -> float:
+        out = await ffmpeg.cut(
+            source,
+            tmp_path / f"plain-{volume}.mp4",
+            start_ms=0,
+            end_ms=3000,
+            size=Size(320, 240),
+            volume=volume,
+        )
+        return await _loudness(out, 0.5, 1.5)
+
+    as_recorded, half, double = await at(1.0), await at(0.5), await at(2.0)
+    assert 4 < as_recorded - half < 8, (as_recorded, half)
+    assert 4 < double - as_recorded < 8, (as_recorded, double)
+
+
+@needs_ffmpeg
+async def test_an_untouched_video_with_no_voice_takes_the_original_s_level(tmp_path: Path) -> None:
+    source = await _source(tmp_path)
+    plain = await ffmpeg.stitch([source], None, tmp_path / "plain.mp4", tmp_path)
+    half = await ffmpeg.stitch([source], None, tmp_path / "half.mp4", tmp_path, level=0.5)
+    assert 4 < await _loudness(plain, 0.5, 1.5) - await _loudness(half, 0.5, 1.5) < 8
+
+
+@needs_ffmpeg
+async def test_music_goes_under_a_video_s_own_sound_with_no_voice(tmp_path: Path) -> None:
+    """A subtitled video with music: its own sound stays, and the music is mixed under it at a
+    steady level — no voice, so nothing for it to dip under."""
+    source = await _source(tmp_path)
+    bed = ffmpeg.MusicBed(path=await _music(tmp_path, 3), total_ms=3000, volume=0.5, fade_out=False)
+    alone = await ffmpeg.stitch([source], None, tmp_path / "alone.mp4", tmp_path)
+    scored = await ffmpeg.stitch([source], None, tmp_path / "scored.mp4", tmp_path, music=bed)
+    #: A tone at half level under one at full adds about 1 dB to the mix.
+    assert await _loudness(scored, 0.5, 0.5) > await _loudness(alone, 0.5, 0.5) + 0.5, "music added"
+    early, late = await _loudness(scored, 0.4, 0.4), await _loudness(scored, 1.6, 0.4)
+    assert abs(early - late) < 1.5, "no dip"
+    probe = await ffmpeg.probe(scored)
+    assert abs(probe.duration_ms - 3000) < 150
+
+
+@needs_ffmpeg
+async def test_music_and_a_turned_down_original_together(tmp_path: Path) -> None:
+    """The original muted right down under music: what is left is the music."""
+    source = await _source(tmp_path)
+    bed = ffmpeg.MusicBed(path=await _music(tmp_path, 3), total_ms=3000, volume=0.5, fade_out=False)
+    full = await ffmpeg.stitch([source], None, tmp_path / "full.mp4", tmp_path, music=bed)
+    quiet = await ffmpeg.stitch(
+        [source], None, tmp_path / "quiet.mp4", tmp_path, music=bed, level=0.0
+    )
+    assert await _loudness(quiet, 0.5, 1.5) < await _loudness(full, 0.5, 1.5) - 1
+    assert await _loudness(quiet, 0.5, 1.5) > LOUD, "the music is still there"

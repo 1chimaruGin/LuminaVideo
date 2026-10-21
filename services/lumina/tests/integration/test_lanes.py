@@ -3723,8 +3723,20 @@ async def test_a_subtitled_video_becomes_a_dub_and_back_keeping_everything(api, 
     unvoiced = await api.post(f"/projects/{project_id}/voice", headers=auth(user_id))
     assert unvoiced.status_code == 409 and "voice" in unvoiced.json()["detail"]
 
+    #: The original turned down to sit under the voice, and the fade switched off.
+    mixed = await api.put(
+        f"/projects/{project_id}/dub-audio",
+        headers=auth(user_id),
+        json={"volume": 0.3, "fade": False},
+    )
+    assert mixed.status_code == 200, mixed.text
+
     back = await api.put(f"/projects/{project_id}/lane/subtitle_only", headers=auth(user_id))
     assert back.status_code == 200 and back.json()["recipe"] == "subtitle_only"
+    #: With no voice the original is the whole soundtrack, so it is back at full; the rest of
+    #: the creator's mix stays as they left it.
+    assert back.json()["dub_audio"]["volume"] == 1.0
+    assert back.json()["dub_audio"]["fade"] is False
 
     for lane, status in (("narrate", 409), ("clip_long_video", 409), ("karaoke", 400)):
         refused = await api.put(f"/projects/{project_id}/lane/{lane}", headers=auth(user_id))
