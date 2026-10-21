@@ -162,6 +162,16 @@ export type ClipIn = {
 };
 
 /**
+ * Comic to video: pages in reading order, each becoming a narrated scene.
+ */
+export type ComicVideoIn = {
+    page_asset_ids: Array<string>;
+    style?: 'keep' | 'anime' | 'ghibli' | 'watercolour';
+    voice_id?: string | null;
+    aspect?: '9:16' | '16:9';
+};
+
+/**
  * A Generate tool's answer: what was started, where to watch it, and what it holds.
  *
  * `scene_id` is set when the tool makes one clip the Studio can show as soon as it lands;
@@ -710,6 +720,7 @@ export type ScriptIn = {
 
 export type ScriptQuoteIn = {
     script: string;
+    voice_id?: string | null;
 };
 
 /**
@@ -3842,6 +3853,7 @@ export type GenerateAdPriceData = {
     path?: never;
     query?: {
         seconds?: number;
+        voice?: string | null;
     };
     url: '/generate/ad/price';
 };
@@ -3892,6 +3904,64 @@ export type GenerateShopAdResponses = {
 };
 
 export type GenerateShopAdResponse = GenerateShopAdResponses[keyof GenerateShopAdResponses];
+
+export type GenerateComicPriceData = {
+    body?: never;
+    path?: never;
+    query?: {
+        pages?: number;
+        style?: string;
+        voice?: string | null;
+    };
+    url: '/generate/comic/price';
+};
+
+export type GenerateComicPriceErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GenerateComicPriceError = GenerateComicPriceErrors[keyof GenerateComicPriceErrors];
+
+export type GenerateComicPriceResponses = {
+    /**
+     * Successful Response
+     */
+    200: AdPriceOut;
+};
+
+export type GenerateComicPriceResponse = GenerateComicPriceResponses[keyof GenerateComicPriceResponses];
+
+export type GenerateComicVideoData = {
+    body: ComicVideoIn;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/generate/comic';
+};
+
+export type GenerateComicVideoErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GenerateComicVideoError = GenerateComicVideoErrors[keyof GenerateComicVideoErrors];
+
+export type GenerateComicVideoResponses = {
+    /**
+     * Successful Response
+     */
+    201: CreationOut;
+};
+
+export type GenerateComicVideoResponse = GenerateComicVideoResponses[keyof GenerateComicVideoResponses];
 
 export type AdminGiveCreditsData = {
     body: GrantIn;

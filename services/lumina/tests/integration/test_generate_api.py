@@ -234,3 +234,51 @@ async def test_an_ad_the_balance_cannot_cover_is_refused_before_anything_is_writ
     async with client.maker() as s:
         mine = select(Project).join(Channel).where(Channel.user_id == client.uid)
         assert not (await s.scalars(mine)).first()
+
+
+@pytest.mark.parametrize(("style", "drawn"), [("keep", False), ("anime", True)])
+async def test_comic_pages_become_narrated_scenes_kept_as_drawn_or_redrawn(
+    client, tmp_path, style, drawn
+):
+    pages = [await _photo(client, tmp_path) for _ in range(3)]
+    quoted = (
+        await client.get("/generate/comic/price", params={"pages": 3, "style": style})
+    ).json()["price"]
+    r = await client.post("/generate/comic", json={"page_asset_ids": pages, "style": style})
+    assert r.status_code == 201, r.text
+    out = r.json()
+    assert out["price"] == quoted
+
+    async with client.maker() as s:
+        plan = (await client.get(f"/projects/{out['project_id']}/plan")).json()
+        scenes = (
+            await s.scalars(
+                select(Scene).where(Scene.plan_id == uuid.UUID(plan["id"])).order_by(Scene.index)
+            )
+        ).all()
+        assert [x.ref_asset_ids[0] for x in scenes] == pages, "reading order is kept"
+        assert all(x.script_line for x in scenes), "every page has a line to narrate"
+        if drawn:
+            assert all(x.state == "draft" and "Redraw" in x.prompt for x in scenes)
+        else:
+            # Kept as drawn, the page is the picture: nothing to draw, only to say.
+            assert [str(x.preview_asset_id) for x in scenes] == pages
+
+    # Kept as drawn, the narration is already queued and held; drafting adds nothing to it.
+    drafted = await client.post(f"/projects/{out['project_id']}/draft")
+    assert drafted.status_code == 202, drafted.text
+    async with client.maker() as s:
+        assert await Ledger(s).balance(client.uid) == (100 - out["price"], out["price"], 0)
+        spoken = select(Job).where(Job.project_id == uuid.UUID(out["project_id"]))
+        assert "voice" in {j.stage for j in (await s.scalars(spoken)).all()}
+
+
+async def test_narration_is_quoted_at_the_chosen_voices_own_rate(client):
+    script = "One line. And another."
+    basic = (await client.post("/generate/script/quote", json={"script": script})).json()
+    premium = (
+        await client.post(
+            "/generate/script/quote", json={"script": script, "voice_id": "eleven:abc"}
+        )
+    ).json()
+    assert premium["price"] > basic["price"]

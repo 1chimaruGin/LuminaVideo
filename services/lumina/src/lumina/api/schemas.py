@@ -1086,6 +1086,16 @@ class ShopAdIn(BaseModel):
     seconds: Literal[15, 30] = 15
 
 
+class ComicVideoIn(BaseModel):
+    """Comic to video: pages in reading order, each becoming a narrated scene."""
+
+    page_asset_ids: list[uuid.UUID] = Field(min_length=1, max_length=10)
+    #: `keep` moves the pages as drawn; the others redraw each page's main moment first.
+    style: Literal["keep", "anime", "ghibli", "watercolour"] = "keep"
+    voice_id: str | None = None
+    aspect: Literal["9:16", "16:9"] = "9:16"
+
+
 class AdPriceOut(BaseModel):
     """What an ad of this length holds when its storyboard is drafted."""
 
@@ -1095,6 +1105,8 @@ class AdPriceOut(BaseModel):
 
 class ScriptQuoteIn(BaseModel):
     script: str = Field(min_length=1, max_length=8_000)
+    #: The voice priced: narration is charged at its quality's rate.
+    voice_id: str | None = None
 
 
 class ScriptQuoteOut(BaseModel):

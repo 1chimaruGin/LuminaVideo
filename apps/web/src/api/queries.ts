@@ -49,6 +49,7 @@ import type {
   CreationOut,
   PhotoVideoIn,
   AdPriceOut,
+  ComicVideoIn,
   ScriptQuoteOut,
   ShopAdIn,
   ScriptVideoIn,
@@ -129,6 +130,8 @@ import {
   adminGiveCredits,
   generatePhotoVideo,
   generateAdPrice,
+  generateComicPrice,
+  generateComicVideo,
   generateScriptQuote,
   generateShopAd,
   generateScriptVideo,
@@ -1756,7 +1759,7 @@ export function useGenerateScript() {
 
 /** What a script will cost and run to, asked once typing settles — the server splits and
  *  times it exactly as it will when the scenes are made, so the price shown is the price held. */
-export function useScriptQuote(script: string) {
+export function useScriptQuote(script: string, voice: string | null) {
   const [settled, setSettled] = useState(script)
   useEffect(() => {
     const t = setTimeout(() => setSettled(script), 400)
@@ -1764,24 +1767,28 @@ export function useScriptQuote(script: string) {
   }, [script])
   const text = settled.trim()
   return useQuery({
-    queryKey: ['generate', 'script-quote', text],
+    queryKey: ['generate', 'script-quote', text, voice],
     enabled: /[\p{L}\p{N}]/u.test(text),
     retry: false,
     placeholderData: (previous) => previous,
     queryFn: async () =>
       as<ScriptQuoteOut>(
-        (await generateScriptQuote({ body: { script: text }, throwOnError: true })).data,
+        (await generateScriptQuote({ body: { script: text, voice_id: voice }, throwOnError: true }))
+          .data,
       ),
   })
 }
 
 /** What an ad of this length holds when its storyboard is drafted, and how many shots. */
-export function useAdPrice(seconds: 15 | 30) {
+export function useAdPrice(seconds: 15 | 30, voice: string | null) {
   return useQuery({
-    queryKey: ['generate', 'ad-price', seconds],
+    queryKey: ['generate', 'ad-price', seconds, voice],
+    placeholderData: (previous) => previous,
     staleTime: 10 * 60_000,
     queryFn: async () =>
-      as<AdPriceOut>((await generateAdPrice({ query: { seconds }, throwOnError: true })).data),
+      as<AdPriceOut>(
+        (await generateAdPrice({ query: { seconds, voice }, throwOnError: true })).data,
+      ),
   })
 }
 
@@ -1793,6 +1800,38 @@ export function useShopAd() {
     mutationFn: async (body: ShopAdIn) => {
       const made = as<CreationOut>((await generateShopAd({ body, throwOnError: true })).data)
       await projectsDraft({ path: { project_id: made.project_id }, throwOnError: true })
+      return made
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: keys.credits })
+      qc.invalidateQueries({ queryKey: keys.projects })
+    },
+  })
+}
+
+/** What a comic of this many pages holds, in this style and voice. */
+export function useComicPrice(pages: number, style: string, voice: string | null) {
+  return useQuery({
+    queryKey: ['generate', 'comic-price', pages, style, voice],
+    enabled: pages > 0,
+    placeholderData: (previous) => previous,
+    queryFn: async () =>
+      as<AdPriceOut>(
+        (await generateComicPrice({ query: { pages, style, voice }, throwOnError: true })).data,
+      ),
+  })
+}
+
+/** Comic to video: the pages are read and narrated, then drafted — redrawn if restyled. */
+export function useComicVideo() {
+  const qc = useQueryClient()
+  return useMutation({
+    meta: INLINE,
+    mutationFn: async (body: ComicVideoIn) => {
+      const made = as<CreationOut>((await generateComicVideo({ body, throwOnError: true })).data)
+      if (body.style !== 'keep') {
+        await projectsDraft({ path: { project_id: made.project_id }, throwOnError: true })
+      }
       return made
     },
     onSuccess: () => {

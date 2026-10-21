@@ -8,6 +8,8 @@ usable, and testable, with no model at all.
 
 from __future__ import annotations
 
+import base64
+
 import structlog
 from pydantic import BaseModel
 
@@ -189,4 +191,84 @@ async def ad_lines(
     if len(lines) < count:
         log.warning("makers.ad.short", got=len(lines), wanted=count)
         lines += offline_ad(product, offer, language, count)[len(lines) :]
+    return lines
+
+
+# ------------------------------------------------------------------------------ comics
+
+#: How each comic style redraws a page. One picture per page — its main moment — because a
+#: whole page of panels moving at once reads as a slideshow of a slideshow. Speech bubbles go:
+#: the narration says them, and the captions show them, in the creator's language.
+COMIC_STYLES: dict[str, str] = {
+    "anime": "a vivid full-colour anime illustration — every part coloured, nothing left grey "
+    "— with clean line art and soft cel shading",
+    "ghibli": "a warm, hand-painted illustration in the style of Studio Ghibli",
+    "watercolour": "a soft watercolour painting with gentle washes of colour",
+}
+
+
+def comic_redraw(style: str) -> str:
+    """The edit asked of one page in `style`."""
+    look = COMIC_STYLES.get(style, COMIC_STYLES["anime"])
+    return (
+        f"Redraw the main moment of this comic page as one single picture: {look}, vertical "
+        "framing. Keep the same characters, their faces, clothes and poses. No panels, no "
+        "speech bubbles, no text."
+    )
+
+
+class _Pages(BaseModel):
+    lines: list[str]
+
+
+def offline_comic(count: int, language: str) -> list[str]:
+    word = "အပိုင်း" if language == "my" else "Part"
+    return [f"{word} {i + 1}" for i in range(count)]
+
+
+async def comic_lines(pages: list[bytes], language: str, max_chars: int = 60) -> list[str]:
+    """One narration line per page, in order: what happens on it, with its key words.
+
+    `pages` are small JPEGs, big enough to read the speech bubbles. Without a model each page
+    is only numbered — the storyboard is where the creator writes their own words then.
+    """
+    settings = get_settings()
+    if not settings.anthropic_api_key or not pages:
+        return offline_comic(len(pages), language)
+
+    from anthropic import AsyncAnthropic
+
+    content: list[dict[str, object]] = []
+    for i, page in enumerate(pages):
+        content.append({"type": "text", "text": f"Page {i + 1}:"})
+        content.append(
+            {
+                "type": "image",
+                "source": {
+                    "type": "base64",
+                    "media_type": "image/jpeg",
+                    "data": base64.b64encode(page).decode(),
+                },
+            }
+        )
+    content.append({"type": "text", "text": f"Narrate these {len(pages)} pages in {language}."})
+    client = AsyncAnthropic(api_key=settings.anthropic_api_key)
+    response = await client.messages.parse(
+        model=settings.fast_model,
+        max_tokens=4_000,
+        system=(
+            "You narrate comic and manga pages for a short vertical video. For each page, in "
+            "order, write exactly one line a narrator says while that page is on screen: what "
+            "happens, carrying the key words from its speech bubbles. Read the panels in the "
+            "page's own order (right to left for manga). Keep names consistent. Write in the "
+            f"language given, natural and spoken. Each line at most {max_chars} characters."
+        ),
+        messages=[{"role": "user", "content": content}],  # type: ignore[typeddict-item]
+        output_format=_Pages,
+    )
+    out = response.parsed_output
+    lines = [line.strip() for line in (out.lines if out else [])]
+    if len(lines) != len(pages) or not all(lines):
+        log.warning("makers.comic.mismatch", pages=len(pages), got=len(lines))
+        return offline_comic(len(pages), language)
     return lines
