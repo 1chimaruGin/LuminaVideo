@@ -28,6 +28,8 @@ class Modality(StrEnum):
     #: page recoloured. The reference is `ref_urls[0]`; the prompt says what to change.
     IMAGE_TO_IMAGE = "image_to_image"
     IMAGE_TO_VIDEO = "image_to_video"
+    #: A portrait speaking a recording: `ref_urls` is (the picture, the speech), lips in sync.
+    TALKING_HEAD = "talking_head"
     TEXT_TO_VIDEO = "text_to_video"
     TEXT_TO_SPEECH = "text_to_speech"
     VOICE_CLONE = "voice_clone"

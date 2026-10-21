@@ -298,3 +298,33 @@ async def test_ai_images_are_one_held_job_each_and_priced_as_quoted(client):
         ).all()
         assert len(jobs) == 4 and len({j.payload["seed"] for j in jobs}) == 4
         assert await Ledger(s).balance(client.uid) == (100 - out["price"], out["price"], 0)
+
+
+async def test_a_talking_avatar_needs_consent_and_holds_what_it_quoted(
+    client, tmp_path, monkeypatch
+):
+    from lumina.execution import speak
+
+    monkeypatch.setattr(speak, "can_speak", lambda language: True)
+    face = await _photo(client, tmp_path)
+    words = "Hello. New stock arrived at the shop this week."
+    asked = {"portrait_asset_id": face, "words": words, "voice_id": "Kore"}
+
+    refused = await client.post("/generate/talking", json=asked)
+    assert refused.status_code == 400 and "permission" in refused.text
+
+    async with client.maker() as s:
+        await Ledger(s).grant(client.uid, Cents(900))
+        await s.commit()
+    quote = (await client.post("/generate/talking/quote", json={"words": words})).json()
+    r = await client.post("/generate/talking", json={**asked, "consent": True})
+    assert r.status_code == 202, r.text
+    out = r.json()
+    assert out["price"] == quote["price"] and out["scene_id"]
+    async with client.maker() as s:
+        assert await Ledger(s).balance(client.uid) == (1000 - out["price"], out["price"], 0)
+
+
+async def test_talking_words_past_half_a_minute_are_refused(client):
+    r = await client.post("/generate/talking/quote", json={"words": "word " * 110})
+    assert r.status_code == 400

@@ -93,6 +93,8 @@ def fal(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> dict[str, Any]:
             done = seen["polls"] % 2 == 0  # each request is queued once before it finishes
             return httpx.Response(200, json={"status": "COMPLETED" if done else "IN_QUEUE"})
         if url.endswith("/out"):
+            if "ai-avatar" in url:
+                return httpx.Response(200, json={"video": {"url": "https://media.test/c.mp4"}})
             if "kontext" in url:
                 return httpx.Response(200, json={"images": [{"url": "https://media.test/k.jpg"}]})
             if "image-to-video" in url:
@@ -228,3 +230,44 @@ async def test_a_product_shot_is_redrawn_from_the_shops_photo_and_that_drawing_i
 
     # 4¢ for the redrawing, 10¢ for five seconds of motion.
     assert await ctx.ledger.balance(user.id) == (486, 0, 14)
+
+
+async def test_a_talking_head_is_spoken_first_then_lip_synced_to_that_speech(
+    session, tmp_path, fal, monkeypatch
+):
+    from lumina.execution import dubtrack, speak
+
+    ctx = stages.Ctx(
+        session=session,
+        router=Router(providers=[FalProvider(api_key="test")]),
+        assets=AssetStore(session, LocalBlobs(tmp_path / "blobs")),
+        ledger=Ledger(session),
+    )
+    user, scene = await _scene(session)
+    await ctx.ledger.grant(user.id, Cents(500))
+    face = await ctx.assets.put_bytes(fal["jpeg"], kind=AssetKind.IMAGE, mime="image/jpeg")
+    plan = await session.get(Plan, scene.plan_id)
+    plan.content = {**plan.content, "tool": "talking_avatar"}
+    project = await session.get(Project, plan.project_id)
+    project.voice_id = "Kore"
+    scene.tier, scene.state = Tier.MID_VIDEO.value, SceneState.PREVIEW_READY.value
+    scene.preview_asset_id, scene.ref_asset_ids = face.id, [str(face.id)]
+    scene.script_line = "Hello."
+
+    speech = b"RIFF-not-really-a-wav"
+
+    async def narration(_session, assets, _project, scenes):
+        asset = await assets.put_bytes(speech, kind=AssetKind.AUDIO, mime="audio/wav")
+        return asset, [7_200]
+
+    monkeypatch.setattr(speak, "can_speak", lambda language: True)
+    monkeypatch.setattr(dubtrack, "narration", narration)
+
+    await stages.generate(ctx, {"scene_id": str(scene.id), "user_id": str(user.id)})
+    url, body = fal["bodies"][0]
+    assert url.endswith("/fal-ai/kling-video/ai-avatar/v2/standard")
+    assert base64.b64decode(body["image_url"].split(",", 1)[1]) == fal["jpeg"]
+    assert base64.b64decode(body["audio_url"].split(",", 1)[1]) == speech
+    # Timed to what was said, and the speech kept as the scene's voice.
+    assert scene.duration_ms == 7_200 and scene.vo_asset_id is not None
+    assert scene.state == SceneState.FINAL.value

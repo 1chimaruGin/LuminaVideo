@@ -832,6 +832,22 @@ export type StyleDefaults = {
 };
 
 /**
+ * Talking avatar: a portrait reads the creator's words, lips in sync.
+ */
+export type TalkingIn = {
+    portrait_asset_id: string;
+    words: string;
+    voice_id: string;
+    aspect?: '9:16' | '16:9';
+    consent?: boolean;
+};
+
+export type TalkingQuoteIn = {
+    words: string;
+    voice_id?: string | null;
+};
+
+/**
  * The price list, so the Studio and the pricing page show the numbers that are charged.
  */
 export type TariffOut = {
@@ -4029,6 +4045,64 @@ export type GenerateAiImageResponses = {
 };
 
 export type GenerateAiImageResponse = GenerateAiImageResponses[keyof GenerateAiImageResponses];
+
+export type GenerateTalkingQuoteData = {
+    body: TalkingQuoteIn;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/generate/talking/quote';
+};
+
+export type GenerateTalkingQuoteErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GenerateTalkingQuoteError = GenerateTalkingQuoteErrors[keyof GenerateTalkingQuoteErrors];
+
+export type GenerateTalkingQuoteResponses = {
+    /**
+     * Successful Response
+     */
+    200: ScriptQuoteOut;
+};
+
+export type GenerateTalkingQuoteResponse = GenerateTalkingQuoteResponses[keyof GenerateTalkingQuoteResponses];
+
+export type GenerateTalkingAvatarData = {
+    body: TalkingIn;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/generate/talking';
+};
+
+export type GenerateTalkingAvatarErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GenerateTalkingAvatarError = GenerateTalkingAvatarErrors[keyof GenerateTalkingAvatarErrors];
+
+export type GenerateTalkingAvatarResponses = {
+    /**
+     * Successful Response
+     */
+    202: CreationOut;
+};
+
+export type GenerateTalkingAvatarResponse = GenerateTalkingAvatarResponses[keyof GenerateTalkingAvatarResponses];
 
 export type AdminGiveCreditsData = {
     body: GrantIn;

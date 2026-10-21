@@ -170,6 +170,20 @@ def image_price(providers: list[Provider], aspect: Aspect) -> Cents:
     return Cents(max(int(IMAGE), math.ceil(int(cost) * COST_FLOOR)))
 
 
+def talking_price(providers: list[Provider], ms: int, voice: str | None) -> Cents:
+    """A talking head `ms` long: the lip-sync above cost, and the line spoken in the voice."""
+    job = GenJob(
+        scene_id=uuid.uuid4(),  # type: ignore[arg-type]
+        modality=Modality.TALKING_HEAD,
+        tier=Tier.MID_VIDEO,
+        prompt="",
+        language="",
+        duration_ms=ms,
+    )
+    cost = cheapest(providers, job)[1]
+    return Cents(math.ceil(int(cost) * COST_FLOOR) + int(voice_price(ms, voice)))
+
+
 def restyle_price(providers: list[Provider], aspect: Aspect = Aspect.VERTICAL) -> Cents:
     """One still redrawn from a reference: the tariff, or more if the vendor has repriced."""
     job = GenJob(

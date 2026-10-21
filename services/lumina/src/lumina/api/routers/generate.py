@@ -27,6 +27,8 @@ from lumina.api.schemas import (
     ScriptQuoteOut,
     ScriptVideoIn,
     ShopAdIn,
+    TalkingIn,
+    TalkingQuoteIn,
 )
 from lumina.db.models import Asset, Project, Scene
 from lumina.db.models import Plan as PlanRow
@@ -34,6 +36,7 @@ from lumina.domain.assets import AssetKind
 from lumina.domain.jobs import Stage
 from lumina.domain.money import Cents
 from lumina.domain.plan import Aspect, Recipe, SceneState, Tier
+from lumina.execution import speak
 from lumina.execution.compose import ffmpeg
 from lumina.execution.providers.enabled import enabled
 from lumina.intelligence import makers
@@ -43,6 +46,7 @@ from lumina.intelligence.pricing import (
     image_price,
     price_scene,
     restyle_price,
+    talking_price,
     voice_at_draft,
 )
 from lumina.queue import Queue
@@ -494,3 +498,85 @@ async def ai_image(
     await session.commit()
     log.info("generate.image", project=str(project.id), count=body.count, style=body.style)
     return CreationOut(project_id=project.id, scene_id=first, price=price)
+
+
+# ------------------------------------------------------------------------- Talking avatar
+
+#: Longest a talking head runs: long enough for an announcement, short enough that the
+#: price, per second of lip-sync, stays one a small shop will pay.
+TALKING_MAX_MS = 30_000
+
+
+def _talking(words: str, fallback: str, voice: str | None) -> tuple[str, int, int]:
+    """Language, how long the words take to say, and what saying them on camera costs."""
+    language = detect(words) or fallback or "en"
+    ms = max(1_500, get_pack(language).caption_duration_ms(words.strip()))
+    if ms > TALKING_MAX_MS:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST, "keep it to about thirty seconds of speech"
+        )
+    return language, ms, int(talking_price(enabled(), ms, voice))
+
+
+@router.post("/talking/quote", response_model=ScriptQuoteOut)
+async def talking_quote(body: TalkingQuoteIn, channel: CurrentChannel) -> ScriptQuoteOut:
+    _, ms, price = _talking(body.words, channel.language, body.voice_id)
+    return ScriptQuoteOut(lines=1, seconds=round(ms / 1000), price=price)
+
+
+@router.post("/talking", response_model=CreationOut, status_code=status.HTTP_202_ACCEPTED)
+async def talking_avatar(
+    body: TalkingIn, session: Session, user: CurrentUser, channel: CurrentChannel
+) -> CreationOut:
+    """A portrait says the creator's words. One scene: the words are spoken in the chosen
+    voice, then the portrait is lip-synced to that speech — one job, one hold, so a failure
+    anywhere refunds the whole of it."""
+    if not body.consent:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST, "confirm this is you, or that you have permission"
+        )
+    portrait = await _picture(session, body.portrait_asset_id)
+    language, ms, price = _talking(body.words, channel.language, body.voice_id)
+    if not speak.can_speak(language):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "there is no voice for this language yet")
+    ledger = Ledger(session)
+    available, _, _ = await ledger.balance(user.id)
+    if price > available:
+        raise HTTPException(
+            status.HTTP_402_PAYMENT_REQUIRED,
+            {
+                "message": "not enough credits to make this",
+                "needed": price,
+                "available": int(available),
+                "short_by": price - int(available),
+            },
+        )
+
+    project, plan = await _project(
+        session, channel.id, body.words, language, body.aspect, "talking_avatar"
+    )
+    project.voice_id = body.voice_id
+    words = body.words.strip()
+    scene = Scene(
+        plan_id=plan.id,
+        index=0,
+        prompt="",
+        script_line=words,
+        caption=words,
+        duration_ms=ms,
+        tier=Tier.MID_VIDEO.value,
+        state=SceneState.PREVIEW_READY.value,
+        preview_asset_id=portrait.id,
+        ref_asset_ids=[str(portrait.id)],
+    )
+    session.add(scene)
+    await session.flush()
+    job_id = await Queue(session).enqueue(
+        Stage.GENERATE,
+        {"scene_id": str(scene.id), "user_id": str(user.id), "language": language},
+        project=project.id,
+    )
+    await ledger.reserve(user.id, Cents(price), job_id=job_id)
+    await session.commit()
+    log.info("generate.talking", project=str(project.id), ms=ms, price=price)
+    return CreationOut(project_id=project.id, scene_id=scene.id, job_id=job_id, price=price)

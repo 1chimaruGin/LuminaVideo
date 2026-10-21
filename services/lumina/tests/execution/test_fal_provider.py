@@ -211,3 +211,19 @@ async def test_nothing_is_sent_without_a_key(monkeypatch: pytest.MonkeyPatch) ->
     with pytest.raises(ProviderError, match="FAL_API_KEY"):
         await p.submit(job())
     assert not called
+
+
+def test_a_talking_head_sends_the_portrait_and_its_speech_and_bills_by_the_second() -> None:
+    p = FalProvider(api_key="k")
+    talk = job(
+        Modality.TALKING_HEAD,
+        Tier.MID_VIDEO,
+        duration_ms=12_300,
+        ref_urls=("data:image/jpeg;base64,AAAA", "data:audio/wav;base64,BBBB"),
+    )
+    assert p.capabilities.serves(talk)
+    assert p.estimate(talk) == 74  # 5.62¢ a second, thirteen seconds: 73.06, rounded up
+    body = p.body(talk)
+    assert body["image_url"].startswith("data:image") and body["audio_url"].startswith("data:audio")
+    with pytest.raises(ProviderError, match="portrait and its speech"):
+        p.body(job(Modality.TALKING_HEAD, Tier.MID_VIDEO, ref_urls=("data:image/jpeg;base64,A",)))

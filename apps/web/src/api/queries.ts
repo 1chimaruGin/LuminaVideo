@@ -51,6 +51,7 @@ import type {
   AdPriceOut,
   ComicVideoIn,
   ImageIn,
+  TalkingIn,
   ScriptQuoteOut,
   ShopAdIn,
   ScriptVideoIn,
@@ -134,6 +135,8 @@ import {
   generateComicPrice,
   generateComicVideo,
   generateAiImage,
+  generateTalkingAvatar,
+  generateTalkingQuote,
   generateImagePriceOf,
   generateScriptQuote,
   generateShopAd,
@@ -1890,6 +1893,40 @@ export function usePictures(projectId: string | null) {
       const done =
         scenes.length > 0 && scenes.every((x) => x.preview_asset_id || x.state === 'failed')
       return done ? false : WHILE_WORKING
+    },
+  })
+}
+
+/** What saying these words on camera costs, and how long they take — asked once typing settles. */
+export function useTalkingQuote(words: string, voice: string | null) {
+  const [settled, setSettled] = useState(words)
+  useEffect(() => {
+    const t = setTimeout(() => setSettled(words), 400)
+    return () => clearTimeout(t)
+  }, [words])
+  const text = settled.trim()
+  return useQuery({
+    queryKey: ['generate', 'talking-quote', text, voice],
+    enabled: /[\p{L}\p{N}]/u.test(text),
+    retry: false,
+    placeholderData: (previous) => previous,
+    queryFn: async () =>
+      as<ScriptQuoteOut>(
+        (await generateTalkingQuote({ body: { words: text, voice_id: voice }, throwOnError: true }))
+          .data,
+      ),
+  })
+}
+
+export function useTalkingAvatar() {
+  const qc = useQueryClient()
+  return useMutation({
+    meta: INLINE,
+    mutationFn: async (body: TalkingIn) =>
+      as<CreationOut>((await generateTalkingAvatar({ body, throwOnError: true })).data),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: keys.credits })
+      qc.invalidateQueries({ queryKey: keys.projects })
     },
   })
 }

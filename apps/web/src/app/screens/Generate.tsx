@@ -26,6 +26,8 @@ import {
   usePictures,
   useScriptQuote,
   useShopAd,
+  useTalkingAvatar,
+  useTalkingQuote,
   useTariff,
   useUpload,
   useVoices,
@@ -62,7 +64,7 @@ const TOOLS: { id: Tool; name: string; line: string; pic: string; pos?: string; 
       line: 'A presenter reads your words in Burmese.',
       pic: 'presenter',
       pos: '50% 22%',
-      ready: false,
+      ready: true,
     },
     {
       id: 'photo',
@@ -121,6 +123,7 @@ export function Generate({ s }: { s: Studio }) {
   if (tool === 'script') return <ScriptToVideo s={s} onHome={() => open(null)} />
   if (tool === 'ad') return <ShopAd s={s} onHome={() => open(null)} />
   if (tool === 'comic') return <ComicToVideo s={s} onHome={() => open(null)} />
+  if (tool === 'talk') return <TalkingAvatar s={s} onHome={() => open(null)} />
   if (tool === 'image')
     return (
       <AiImage
@@ -563,6 +566,7 @@ function Made({
   aspect,
   what,
   tool,
+  sound = false,
   onAgain,
   onHome,
 }: {
@@ -573,6 +577,8 @@ function Made({
   aspect: Shape
   what: string
   tool: string
+  /** Its sound is the point (a talking head): shown ready to play with sound, not muted. */
+  sound?: boolean
   onAgain: () => void
   onHome: () => void
 }) {
@@ -591,7 +597,11 @@ function Made({
             className={`mk-phone big shape-${aspect.replace(':', 'x')}${clip ? '' : ' waiting'}`}
           >
             {clip ? (
-              <video src={assetUrl(clip)} autoPlay loop muted playsInline controls />
+              sound ? (
+                <video src={assetUrl(clip)} poster={still} playsInline controls />
+              ) : (
+                <video src={assetUrl(clip)} autoPlay loop muted playsInline controls />
+              )
             ) : (
               <>
                 <img src={still} alt="" />
@@ -1489,5 +1499,235 @@ function Pictures({
         </div>
       </div>
     </View>
+  )
+}
+
+// ------------------------------------------------------------------------- Talking avatar
+
+const PRESENTERS = [
+  ['mya', 'Mya', 'presenter', '50% 18%'],
+  ['susu', 'Su Su', 'ugc', '50% 22%'],
+  ['kozaw', 'Ko Zaw', 'man', '50% 22%'],
+] as const
+
+function TalkingAvatar({ s, onHome }: { s: Studio; onHome: () => void }) {
+  const upload = useUpload()
+  const make = useTalkingAvatar()
+  const channel = useChannel()
+  const [who, setWho] = useState<string>('mya')
+  const [own, setOwn] = useState<Picked | null>(null)
+  const [consent, setConsent] = useState(false)
+  const [words, setWords] = useState('')
+  const [voice, setVoice] = useState<string | null>(null)
+  const [aspect, setAspect] = useState<'9:16' | '16:9'>('9:16')
+  const [made, setMade] = useState<{ projectId: string; sceneId: string } | null>(null)
+  const voices = useVoices(/[\u1000-\u109f]/.test(words) ? 'my' : channel.data?.language || 'my')
+  const choices = (voices.data ?? []).filter((v) => !v.unavailable).slice(0, 4)
+  const chosen = voice ?? choices[0]?.id ?? null
+  const quote = useTalkingQuote(words, chosen)
+  const short = shortfallOf(make.error)
+  const presenter = PRESENTERS.find((p) => p[0] === who)
+  const face = who === 'you' ? own?.url : presenter ? `${PICS}/${presenter[2]}.jpg` : undefined
+  const ready =
+    !!words.trim() &&
+    !!quote.data &&
+    !quote.isError &&
+    !!chosen &&
+    (who !== 'you' || (!!own && consent))
+
+  const pickOwn = async (file: File | undefined) => {
+    if (!file) return
+    const local = URL.createObjectURL(file)
+    try {
+      const out = await upload.mutateAsync(file)
+      setOwn({ id: out.asset_id, url: local, name: file.name })
+      setWho('you')
+    } catch {
+      URL.revokeObjectURL(local)
+    }
+  }
+
+  const start = async () => {
+    let portrait = own?.id
+    if (who !== 'you' && presenter) {
+      // Lumina's own presenters are pictures in the Studio; sent up like any photo, and
+      // stored once however many times they are used.
+      const blob = await (await fetch(`${PICS}/${presenter[2]}.jpg`)).blob()
+      portrait = (
+        await upload.mutateAsync(new File([blob], `${presenter[0]}.jpg`, { type: 'image/jpeg' }))
+      ).asset_id
+    }
+    if (!portrait || !chosen) return
+    const out = await make.mutateAsync({
+      portrait_asset_id: portrait,
+      words: words.trim(),
+      voice_id: chosen,
+      aspect,
+      consent: who !== 'you' || consent,
+    })
+    setMade({ projectId: out.project_id, sceneId: out.scene_id! })
+  }
+
+  if (made && face) {
+    return (
+      <Made
+        s={s}
+        projectId={made.projectId}
+        sceneId={made.sceneId}
+        still={face}
+        aspect={aspect}
+        what={`Talking avatar · ${quote.data?.seconds ?? ''} s`}
+        tool="Talking avatar"
+        sound
+        onAgain={() => setMade(null)}
+        onHome={onHome}
+      />
+    )
+  }
+
+  return (
+    <ToolPage
+      title="Talking avatar"
+      line="A presenter, or you, reads your words. Lips in sync."
+      onHome={onHome}
+      steps={
+        <>
+          <Step n={1} title="Who speaks" done={who !== 'you' || (!!own && consent)}>
+            <div className="mk-faces" role="radiogroup" aria-label="Who speaks">
+              {PRESENTERS.map(([id, name, pic, pos]) => (
+                <button
+                  key={id}
+                  role="radio"
+                  aria-checked={who === id}
+                  className={who === id ? 'on' : ''}
+                  onClick={() => setWho(id)}
+                >
+                  <span className="mk-face">
+                    <img src={`${PICS}/${pic}.jpg`} alt="" style={{ objectPosition: pos }} />
+                  </span>
+                  {name}
+                </button>
+              ))}
+              <label className={`mk-face-you${who === 'you' ? ' on' : ''}`}>
+                <span className="mk-face">
+                  {own ? (
+                    <img src={own.url} alt="" />
+                  ) : upload.isPending ? (
+                    <span className="mk-spin" />
+                  ) : (
+                    <IconPlus size={18} />
+                  )}
+                </span>
+                You
+                <input
+                  type="file"
+                  accept="image/*"
+                  hidden
+                  onChange={(e) => void pickOwn(e.target.files?.[0])}
+                  onClick={() => own && setWho('you')}
+                />
+              </label>
+            </div>
+            {who === 'you' ? (
+              <label className="mk-consent">
+                <input
+                  type="checkbox"
+                  checked={consent}
+                  onChange={(e) => setConsent(e.target.checked)}
+                />
+                <span>This is me, or I have permission from the person in this photo.</span>
+              </label>
+            ) : null}
+            {upload.error ? <p className="mk-err">{messageOf(upload.error)}</p> : null}
+          </Step>
+          <Step
+            n={2}
+            title="What they say"
+            done={!!words.trim() && !!quote.data}
+            aside={quote.data && words.trim() ? `about ${quote.data.seconds} s` : 'up to 30 s'}
+          >
+            <textarea
+              className="mk-input mk-text"
+              rows={3}
+              value={words}
+              maxLength={600}
+              onChange={(e) => setWords(e.target.value)}
+              placeholder="မင်္ဂလာပါ။ ဒီအပတ်မှာ ဆိုင်ကို ပစ္စည်းအသစ်တွေ ရောက်လာပါပြီ။"
+              aria-label="What they say"
+            />
+            {quote.isError && words.trim() ? (
+              <p className="mk-err">{messageOf(quote.error)}</p>
+            ) : null}
+          </Step>
+          <Step n={3} title="Voice and format">
+            <div className="mk-row">
+              {choices.length ? (
+                <Seg
+                  label="Voice"
+                  value={chosen ?? choices[0]!.id}
+                  onChange={setVoice}
+                  options={choices.map((v) => [v.id, v.name || v.character] as const)}
+                />
+              ) : null}
+              <Seg
+                label="Format"
+                value={aspect}
+                onChange={setAspect}
+                options={
+                  [
+                    ['9:16', '9:16'],
+                    ['16:9', '16:9'],
+                  ] as const
+                }
+              />
+            </div>
+          </Step>
+        </>
+      }
+      foot={
+        <>
+          <span className="mk-cost">
+            <b>
+              <i aria-hidden="true" />
+              {quote.data && words.trim() ? `${quote.data.price} credits` : 'Priced by the second'}
+            </b>
+            <small>
+              {short
+                ? shortfallSentence(short)
+                : 'The voice and the lip-sync · a failed one is refunded'}
+            </small>
+          </span>
+          {short ? (
+            <button className="btn" onClick={() => s.go('credits')}>
+              Add credits
+            </button>
+          ) : null}
+          <button
+            className="btn primary"
+            disabled={!ready || make.isPending || upload.isPending}
+            onClick={() => void start()}
+          >
+            {make.isPending ? 'Starting…' : 'Generate'}
+          </button>
+          {make.error && !short ? <p className="mk-err">{messageOf(make.error)}</p> : null}
+        </>
+      }
+      example={
+        <>
+          <span className="mk-tag">Example</span>
+          <div className={`mk-phone shape-${aspect.replace(':', 'x')}`}>
+            {face ? (
+              <img
+                src={face}
+                alt=""
+                style={presenter && who !== 'you' ? { objectPosition: presenter[3] } : undefined}
+              />
+            ) : null}
+            <span className="mk-cap">{words.trim().slice(0, 60) || 'မင်္ဂလာပါ။ ဒီအပတ်မှာ…'}</span>
+          </div>
+          <span className="mk-under">Lips move with the words</span>
+        </>
+      }
+    />
   )
 }

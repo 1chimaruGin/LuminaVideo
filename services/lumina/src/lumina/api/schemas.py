@@ -1086,6 +1086,23 @@ class ShopAdIn(BaseModel):
     seconds: Literal[15, 30] = 15
 
 
+class TalkingQuoteIn(BaseModel):
+    words: str = Field(min_length=1, max_length=600)
+    voice_id: str | None = None
+
+
+class TalkingIn(BaseModel):
+    """Talking avatar: a portrait reads the creator's words, lips in sync."""
+
+    portrait_asset_id: uuid.UUID
+    words: str = Field(min_length=1, max_length=600)
+    voice_id: str
+    aspect: Literal["9:16", "16:9"] = "9:16"
+    #: That the face is the creator's own, or that they have its owner's permission. A face is
+    #: not a stock picture: making someone say words they never said needs their say-so.
+    consent: bool = False
+
+
 class ImageIn(BaseModel):
     """AI image: a description, a style, a shape, and how many to choose from."""
 

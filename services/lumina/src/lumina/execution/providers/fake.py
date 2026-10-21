@@ -25,7 +25,9 @@ from lumina.execution.providers.base import (
 
 _KIND_FOR: dict[Modality, AssetKind] = {
     Modality.TEXT_TO_IMAGE: AssetKind.IMAGE,
+    Modality.IMAGE_TO_IMAGE: AssetKind.IMAGE,
     Modality.IMAGE_TO_VIDEO: AssetKind.CLIP,
+    Modality.TALKING_HEAD: AssetKind.CLIP,
     Modality.TEXT_TO_VIDEO: AssetKind.CLIP,
     Modality.TEXT_TO_SPEECH: AssetKind.AUDIO,
     Modality.VOICE_CLONE: AssetKind.AUDIO,

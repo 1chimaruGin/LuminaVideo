@@ -671,6 +671,74 @@
   margin-right: auto;
 }
 
+.mk-faces {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+.mk-faces > button,
+.mk-face-you {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-3);
+  font: 500 12.5px/1 var(--ui);
+  cursor: pointer;
+}
+.mk-faces > .on {
+  color: var(--ink);
+}
+.mk-face {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 0 0 1px var(--line-2);
+  color: var(--ink-2);
+}
+.mk-face-you .mk-face {
+  border: 1.5px dashed var(--line-2);
+  box-shadow: none;
+}
+.mk-faces > .on .mk-face {
+  box-shadow:
+    0 0 0 2px var(--accent),
+    0 0 0 5px var(--accent-soft);
+}
+.mk-face img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.mk-face-you .mk-spin {
+  width: 16px;
+  height: 16px;
+  border-width: 2px;
+}
+.mk-consent {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  font: 450 13px/1.45 var(--ui);
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.mk-consent input {
+  margin-top: 2px;
+  accent-color: var(--accent);
+}
+
+/* a link styled as a button reads as a button, not a link */
+.mk-made a.btn,
+.mk-pic a.btn {
+  text-decoration: none;
+}
+
 /* the example on the right */
 .mk-example,
 .mk-stage {

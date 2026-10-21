@@ -77,7 +77,15 @@ MODELS: dict[tuple[Modality, Tier], Model] = {
     (Modality.IMAGE_TO_VIDEO, Tier.PREMIUM_VIDEO): Model(
         "fal-ai/kling-video/v2.5-turbo/standard/image-to-video", 0.042, "seconds"
     ),
+    # Kling AI Avatar v2: a portrait speaks a recording, lips in sync — billed per second of
+    # the recording, about 5.6¢, so a twelve-second talking head costs us some 68¢.
+    (Modality.TALKING_HEAD, Tier.MID_VIDEO): Model(
+        "fal-ai/kling-video/ai-avatar/v2/standard", 0.0562, "seconds"
+    ),
 }
+
+#: A talking head runs as long as its recording; the Studio keeps one to half a minute.
+TALKING_MAX_MS = 60_000
 
 #: Still sizes per delivery shape. Under a megapixel each: FLUX bills by the megapixel, and
 #: composition scales the still to the export size anyway.
@@ -104,12 +112,23 @@ class FalCapabilities(Capabilities):
     offer fal a still at a video tier and the estimate would have no model to price it."""
 
     def serves(self, job: GenJob) -> bool:
-        return Capabilities.serves(self, job) and (job.modality, job.tier) in MODELS
+        if (job.modality, job.tier) not in MODELS:
+            return False
+        if job.modality is not Modality.TALKING_HEAD:
+            return Capabilities.serves(self, job)
+        # A portrait and its speech, as long as the speech runs.
+        return (
+            job.aspect in self.aspects
+            and job.duration_ms <= TALKING_MAX_MS
+            and len(job.ref_urls) <= 2
+        )
 
 
 def _seconds(job: GenJob, model: Model) -> int:
     """Seconds of video this job will be billed for at `model`."""
     asked = max(1, math.ceil(job.duration_ms / 1000))
+    if "ai-avatar" in model.endpoint:
+        return asked  # as long as the recording, to the second
     if "kling" in model.endpoint:
         return 5 if asked <= 5 else 10
     return min(asked, LTX_MAX_FRAMES // LTX_FPS)
@@ -128,7 +147,12 @@ class FalProvider:
     capabilities: Capabilities = field(
         default_factory=lambda: FalCapabilities(
             modalities=frozenset(
-                {Modality.TEXT_TO_IMAGE, Modality.IMAGE_TO_IMAGE, Modality.IMAGE_TO_VIDEO}
+                {
+                    Modality.TEXT_TO_IMAGE,
+                    Modality.IMAGE_TO_IMAGE,
+                    Modality.IMAGE_TO_VIDEO,
+                    Modality.TALKING_HEAD,
+                }
             ),
             tiers=frozenset(t for _, t in MODELS),
             aspects=frozenset(Aspect),
@@ -179,6 +203,17 @@ class FalProvider:
                 "image_size": {"width": w, "height": h},
                 "num_images": 1,
                 "output_format": "jpeg",
+                "enable_safety_checker": True,
+            }
+        elif job.modality is Modality.TALKING_HEAD:
+            if len(job.ref_urls) < 2:
+                raise ProviderError(
+                    self.name, "a talking head needs the portrait and its speech", retryable=False
+                )
+            out = {
+                "image_url": job.ref_urls[0],
+                "audio_url": job.ref_urls[1],
+                "prompt": job.prompt or ".",
                 "enable_safety_checker": True,
             }
         elif job.modality is Modality.IMAGE_TO_IMAGE:

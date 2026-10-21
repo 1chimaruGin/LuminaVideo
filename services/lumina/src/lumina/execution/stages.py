@@ -119,7 +119,18 @@ async def generate(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
         raise ValueError(f"scene {scene_id} is gone")
 
     tier = Tier(scene.tier)
-    modality = scene_modality(tier, bool(scene.ref_asset_ids))
+    talking = await _tool(ctx, scene) == "talking_avatar"
+    modality = Modality.TALKING_HEAD if talking else scene_modality(tier, bool(scene.ref_asset_ids))
+    if talking:
+        # Spoken first: the speech is half of what the model is given, and its length is the
+        # clip's — so the scene is timed to it before the job is priced or sent.
+        refs = await _still(ctx, scene) + await _spoken(ctx, scene)
+    elif modality is Modality.IMAGE_TO_VIDEO:
+        refs = await _still(ctx, scene)
+    elif modality is Modality.IMAGE_TO_IMAGE:
+        refs = await _ref(ctx, scene)
+    else:
+        refs = ()
     job = GenJob(
         scene_id=scene.id,  # type: ignore[arg-type]
         modality=modality,
@@ -128,13 +139,7 @@ async def generate(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
         language=payload.get("language", "en"),
         aspect=await _aspect(ctx, scene),
         duration_ms=scene.duration_ms,
-        ref_urls=(
-            await _still(ctx, scene)
-            if modality is Modality.IMAGE_TO_VIDEO
-            else await _ref(ctx, scene)
-            if modality is Modality.IMAGE_TO_IMAGE
-            else ()
-        ),
+        ref_urls=refs,
         seed=payload.get("seed"),
     )
 
@@ -797,6 +802,26 @@ async def _aspect(ctx: Ctx, scene: Scene) -> Aspect:
         return Aspect(shapes[0]) if shapes else Aspect.VERTICAL
     except ValueError:
         return Aspect.VERTICAL
+
+
+async def _tool(ctx: Ctx, scene: Scene) -> str | None:
+    """The Generate tool that made this scene's plan, if one did."""
+    plan = await ctx.session.get(PlanRow, scene.plan_id)
+    tool = (plan.content or {}).get("tool") if plan is not None else None
+    return str(tool) if tool else None
+
+
+async def _spoken(ctx: Ctx, scene: Scene) -> tuple[str, ...]:
+    """A talking head's line, said in its project's voice — from the narration cache, so a
+    retry speaks nothing again. The scene takes the speech's length, and the speech is kept
+    as the scene's voice, so the clip and anything composed from it agree on what was said."""
+    project = await ctx.session.get(Project, await _plan_project(ctx, scene.plan_id))
+    if project is None or not _voice_of(project) or not speak.can_speak(project.language):
+        raise ValueError("there is no voice to say this in")
+    asset, spans = await dubtrack.narration(ctx.session, ctx.assets, project, [scene])
+    scene.duration_ms = spans[0]
+    scene.vo_asset_id = asset.id
+    return (data_uri(await ctx.assets.read(asset.id), asset.mime),)
 
 
 async def _still(ctx: Ctx, scene: Scene) -> tuple[str, ...]:
