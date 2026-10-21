@@ -1470,3 +1470,63 @@
 .wl-first-t b {
   font-size: 15px;
 }
+
+/* ------------------------------------------------------------------ renaming on a card
+   The name, with a pencil beside it that renames in place. Above the card's open layer so the
+   pencil and the box take their own clicks; the name itself lets a click through to open. */
+.st-vid .vt {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  pointer-events: none;
+}
+.st-vid .vt b {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.st-vid .vt-edit {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  color: var(--ink-3);
+  opacity: 0;
+  pointer-events: auto;
+  transition: opacity 0.15s ease, color 0.15s ease, background 0.15s ease;
+}
+.st-vid:hover .vt-edit,
+.st-vid .vt-edit:focus-visible {
+  opacity: 1;
+}
+.st-vid .vt-edit:hover {
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.08);
+}
+@media (hover: none) {
+  /* No hover on a phone: the pencil is always there, quietly, as the bin is. */
+  .st-vid .vt-edit {
+    opacity: 0.7;
+  }
+}
+.st-vid .vt-input {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  box-sizing: border-box;
+  height: 30px;
+  margin: -4px 0 -2px -8px;
+  padding: 0 8px;
+  border: 1px solid rgba(242, 182, 90, 0.55);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--ink);
+  font: 590 14px/1 var(--ui);
+  outline: none;
+}

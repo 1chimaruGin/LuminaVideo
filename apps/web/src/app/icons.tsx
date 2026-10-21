@@ -248,3 +248,9 @@ export const IconScissors = (p: Props) => (
     <path d="M8.1 8.1 20 20M8.1 15.9 20 4" />
   </Icon>
 )
+
+export const IconPencil = (p: Props) => (
+  <Icon {...p}>
+    <path d="M14.5 5.5l4 4M4 20l1-4.5L15.8 4.7a1.4 1.4 0 0 1 2 0l1.5 1.5a1.4 1.4 0 0 1 0 2L8.5 19 4 20z" />
+  </Icon>
+)

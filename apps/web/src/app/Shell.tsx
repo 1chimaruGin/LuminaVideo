@@ -35,7 +35,7 @@ import { VoiceLibrary } from './screens/VoiceLibrary'
 import { useChannel, useProjects, useSession } from '../api/queries'
 import { Toasts } from './toasts'
 import { ConnectionBanner, ErrorBoundary, LoadError } from './Trouble'
-import { IconBack, IconCoin, IconGrid, IconHome, IconPlus } from './icons'
+import { IconBack, IconCoin, IconGrid, IconHome, IconPencil, IconPlus } from './icons'
 import './app.css'
 import './redesign.css'
 //: After app.css, so the editor's layout wins where both style the same pieces.
@@ -468,6 +468,8 @@ function ProjectName({ name, onRename }: { name: string; onRename: (title: strin
           title="Rename"
         >
           {name}
+          {/* Says the name can be changed: it read as a plain title before. */}
+          <IconPencil size={12} className="who-pencil" />
         </button>
       </b>
     )

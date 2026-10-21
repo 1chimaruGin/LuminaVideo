@@ -867,3 +867,20 @@ select option:disabled {
     height: 24px;
   }
 }
+
+/* The header's name, renamable: a pencil after it says so, brighter on hover. */
+.topbar .who .who-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: calc(100% + 7px);
+}
+.topbar .who-pencil {
+  flex: none;
+  color: var(--ink-3);
+  opacity: 0.55;
+  transition: opacity 0.15s ease;
+}
+.topbar .who button.who-name:hover .who-pencil {
+  opacity: 1;
+}
