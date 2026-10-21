@@ -1065,6 +1065,29 @@ class PhotoVideoIn(BaseModel):
     aspect: Literal["9:16", "1:1", "16:9"] = "9:16"
 
 
+class ScriptVideoIn(BaseModel):
+    """Video from a script: the creator's words, read as written, with a picture under each."""
+
+    script: str = Field(min_length=1, max_length=8_000)
+    look: Literal["cinematic", "anime", "documentary", "old_film"] = "cinematic"
+    #: A voice from `/projects/voices`; none means the language's default.
+    voice_id: str | None = None
+    aspect: Literal["9:16", "16:9"] = "9:16"
+
+
+class ScriptQuoteIn(BaseModel):
+    script: str = Field(min_length=1, max_length=8_000)
+
+
+class ScriptQuoteOut(BaseModel):
+    """What a script becomes before it is made: its scenes, its running time, its price."""
+
+    lines: int
+    seconds: int
+    #: Credits the storyboard draft will hold: the storyboard and its narration.
+    price: int
+
+
 class CreationOut(BaseModel):
     """A Generate tool's answer: what was started, where to watch it, and what it holds.
 

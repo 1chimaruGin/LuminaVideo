@@ -13,7 +13,15 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 
 import { assetUrl, downloadUrl } from '../../api/client'
 import { messageOf, shortfallOf, shortfallSentence } from '../../api/errors'
-import { useCreation, useGeneratePhoto, useTariff, useUpload } from '../../api/queries'
+import {
+  useCreation,
+  useGeneratePhoto,
+  useGenerateScript,
+  useScriptQuote,
+  useTariff,
+  useUpload,
+  useVoices,
+} from '../../api/queries'
 import { IconCheck, IconDownload, IconPlus, IconRefresh } from '../icons'
 import type { Studio } from '../live'
 import { View } from '../Shell'
@@ -99,6 +107,7 @@ export function Generate({ s }: { s: Studio }) {
   }
 
   if (tool === 'photo') return <PhotoToVideo s={s} onHome={() => open(null)} />
+  if (tool === 'script') return <ScriptToVideo s={s} onHome={() => open(null)} />
   return <GenerateHome s={s} onOpen={open} />
 }
 
@@ -611,5 +620,174 @@ function Made({
         </aside>
       </div>
     </View>
+  )
+}
+
+// ------------------------------------------------------------------ Video from a script
+
+const LOOKS = [
+  ['cinematic', 'Cinematic', 'inle', '50% 30%'],
+  ['anime', 'Anime', 'anime_inle', ''],
+  ['documentary', 'Documentary', 'shwedagon', ''],
+  ['old_film', 'Old film', 'old_family', ''],
+] as const
+type Look = (typeof LOOKS)[number][0]
+
+/** Burmese by its letters; anything else is read as English until more languages are offered. */
+function languageOf(text: string): string {
+  return /[\u1000-\u109f]/.test(text) ? 'my' : 'en'
+}
+
+function ScriptToVideo({ s, onHome }: { s: Studio; onHome: () => void }) {
+  const make = useGenerateScript()
+  const [script, setScript] = useState('')
+  const [look, setLook] = useState<Look>('cinematic')
+  const [aspect, setAspect] = useState<'9:16' | '16:9'>('9:16')
+  const [voice, setVoice] = useState<string | null>(null)
+  const language = languageOf(script)
+  const voices = useVoices(language)
+  const quote = useScriptQuote(script)
+  const ready = !!script.trim() && !!quote.data && !quote.isError
+  const choices = (voices.data ?? []).filter((v) => !v.unavailable).slice(0, 4)
+  const short = shortfallOf(make.error)
+
+  const start = async () => {
+    const out = await make.mutateAsync({
+      script,
+      look,
+      aspect,
+      voice_id: voice ?? choices[0]?.id ?? null,
+    })
+    s.setProjectId(out.project_id)
+    s.go('board')
+  }
+
+  return (
+    <ToolPage
+      title="Video from a script"
+      line="Paste your script. Lumina makes the scenes, the voice and the captions."
+      onHome={onHome}
+      steps={
+        <>
+          <Step
+            n={1}
+            title="Your script"
+            done={ready}
+            aside={
+              ready && quote.data
+                ? `${quote.data.lines} ${quote.data.lines === 1 ? 'scene' : 'scenes'} · about ${quote.data.seconds} s`
+                : undefined
+            }
+          >
+            <textarea
+              className="mk-input mk-text"
+              rows={6}
+              value={script}
+              onChange={(e) => setScript(e.target.value)}
+              placeholder="Paste or write your script. Each sentence becomes a scene."
+              aria-label="Your script"
+            />
+          </Step>
+          <Step n={2} title="Look">
+            <div className="mk-looks" role="radiogroup" aria-label="Look">
+              {LOOKS.map(([id, name, pic, pos]) => (
+                <button
+                  key={id}
+                  role="radio"
+                  aria-checked={look === id}
+                  className={look === id ? 'on' : ''}
+                  onClick={() => setLook(id)}
+                >
+                  <span className="mk-look-pic">
+                    <img
+                      src={`${PICS}/${pic}.jpg`}
+                      alt=""
+                      style={pos ? { objectPosition: pos } : undefined}
+                    />
+                    {look === id ? (
+                      <span className="mk-tick">
+                        <IconCheck size={12} />
+                      </span>
+                    ) : null}
+                  </span>
+                  {name}
+                </button>
+              ))}
+            </div>
+          </Step>
+          <Step n={3} title="Voice and format">
+            <div className="mk-row">
+              {choices.length ? (
+                <Seg
+                  label="Voice"
+                  value={voice ?? choices[0]!.id}
+                  onChange={setVoice}
+                  options={choices.map((v) => [v.id, v.name || v.character] as const)}
+                />
+              ) : null}
+              <Seg
+                label="Format"
+                value={aspect}
+                onChange={setAspect}
+                options={
+                  [
+                    ['9:16', 'TikTok 9:16'],
+                    ['16:9', 'YouTube 16:9'],
+                  ] as const
+                }
+              />
+            </div>
+          </Step>
+        </>
+      }
+      foot={
+        <>
+          <span className="mk-cost">
+            <b>
+              <i aria-hidden="true" />
+              {ready && quote.data ? `${quote.data.price} credits` : 'Priced as you write'}
+            </b>
+            <small>
+              {short
+                ? shortfallSentence(short)
+                : 'The storyboard and its voice. Moving scenes are priced on the storyboard, before you pay.'}
+            </small>
+          </span>
+          {short ? (
+            <button className="btn" onClick={() => s.go('credits')}>
+              Add credits
+            </button>
+          ) : null}
+          <button
+            className="btn primary"
+            disabled={!ready || make.isPending}
+            onClick={() => void start()}
+          >
+            {make.isPending ? 'Making the scenes…' : 'Make my video'}
+          </button>
+          {make.error && !short ? <p className="mk-err">{messageOf(make.error)}</p> : null}
+        </>
+      }
+      example={
+        <>
+          <span className="mk-tag">Example</span>
+          <div className={`mk-phone shape-${aspect.replace(':', 'x')}`}>
+            <img src={`${PICS}/${LOOKS.find((l) => l[0] === look)![2]}.jpg`} alt="" />
+            <span className="mk-cap">
+              {script.split(/(?<=[.!?\u104b])/)[0]?.trim() || 'လွန်ခဲ့တဲ့ နှစ်ပေါင်းများစွာက…'}
+            </span>
+          </div>
+          <div className="mk-scenes" aria-hidden="true">
+            {['inle', 'ubein', 'market', 'shwedagon', 'bagan'].map((p, i) => (
+              <span key={p}>
+                <img src={`${PICS}/${p}.jpg`} alt="" />
+                <b>{i + 1}</b>
+              </span>
+            ))}
+          </div>
+          <span className="mk-under">Your script becomes scenes like these</span>
+        </>
+      }
+    />
   )
 }

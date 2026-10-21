@@ -147,8 +147,23 @@ function opening(): Screen {
  * nothing has to rewrite URLs: `#/home`, `#/projects`, `#/p/<id>/captions`.
  */
 const SCREENS = new Set<Screen>([
-  'home', 'preview', 'profile', 'script', 'scene', 'clips', 'captions', 'start', 'recipe',
-  'board', 'deliver', 'projects', 'identity', 'credits', 'voice', 'voices', 'generate',
+  'home',
+  'preview',
+  'profile',
+  'script',
+  'scene',
+  'clips',
+  'captions',
+  'start',
+  'recipe',
+  'board',
+  'deliver',
+  'projects',
+  'identity',
+  'credits',
+  'voice',
+  'voices',
+  'generate',
 ])
 
 export function routeFor(screen: Screen, projectId: string | null): string {
@@ -328,8 +343,9 @@ function formatsOf(
   rows: RenderOut[] | undefined,
 ): Record<string, 'idle' | 'working' | 'ready' | 'stale' | 'failed'> {
   //: Every shape in `SHAPES`, idle until a render says otherwise.
-  const out: Record<string, 'idle' | 'working' | 'ready' | 'stale' | 'failed'> =
-    Object.fromEntries(SHAPES.map((x) => [x.id, 'idle' as const]))
+  const out: Record<string, 'idle' | 'working' | 'ready' | 'stale' | 'failed'> = Object.fromEntries(
+    SHAPES.map((x) => [x.id, 'idle' as const]),
+  )
   for (const row of rows ?? []) {
     // Newest first from the API, so an earlier row must not overwrite a later one.
     if ((out[row.aspect] ?? 'idle') === 'idle') {
@@ -578,7 +594,9 @@ export function useLiveStudio() {
       const found = names.find((n) => n.term.toLowerCase() === key)
       setNames(
         found
-          ? names.map((n) => (n === found ? { ...n, as: { ...n.as, [language]: spelled.trim() } } : n))
+          ? names.map((n) =>
+              n === found ? { ...n, as: { ...n.as, [language]: spelled.trim() } } : n,
+            )
           : [...names, { term: term.trim(), as: { [language]: spelled.trim() } }],
       )
     },
@@ -672,8 +690,7 @@ export function useLiveStudio() {
     }) => {
       const identity: Record<string, unknown> = {}
       if (patch.style !== undefined) identity.caption_style = patch.style
-      if (patch.size !== undefined)
-        identity.caption_scale = clampSize(patch.size)
+      if (patch.size !== undefined) identity.caption_scale = clampSize(patch.size)
       if (patch.typeface !== undefined) identity.caption_typeface = patch.typeface
       if (patch.bold !== undefined) identity.caption_bold = patch.bold
       if (patch.italic !== undefined) identity.caption_italic = patch.italic
@@ -707,7 +724,8 @@ export function useLiveStudio() {
     (w: number | null) =>
       editChannel.mutate({
         identity: {
-          caption_stroke_width: w === null ? null : Math.min(0.4, Math.max(0.02, Number(w.toFixed(3)))),
+          caption_stroke_width:
+            w === null ? null : Math.min(0.4, Math.max(0.02, Number(w.toFixed(3)))),
         },
       }),
     [editChannel],
@@ -730,7 +748,9 @@ export function useLiveStudio() {
           ...(box.width != null
             ? { caption_width: Math.min(0.96, Math.max(0.3, Number(box.width.toFixed(3)))) }
             : {}),
-          ...(box.x != null ? { caption_x: Math.min(1, Math.max(0, Number(box.x.toFixed(3)))) } : {}),
+          ...(box.x != null
+            ? { caption_x: Math.min(1, Math.max(0, Number(box.x.toFixed(3)))) }
+            : {}),
         },
       }),
     [editChannel],
@@ -772,8 +792,7 @@ export function useLiveStudio() {
           x: unit(f.x) ?? 0.5,
           y: unit(f.y) ?? 0.5,
           zoom: Math.min(10, Math.max(1, Number((f.zoom ?? 1).toFixed(3)))),
-          background:
-            f.background === 'blur' || f.background === 'color' ? f.background : 'black',
+          background: f.background === 'blur' || f.background === 'color' ? f.background : 'black',
           color: /^#[0-9a-fA-F]{6}$/.test(f.color ?? '') ? f.color : '#000000',
         },
       })
@@ -1050,10 +1069,13 @@ export function useLiveStudio() {
   useEffect(() => {
     try {
       const first = opening()
+      //: An address already naming this screen is kept whole: its query is the screen's
+      //: (`#/generate?tool=script`) and the screen reads it after sign-in, not before.
+      const kept = parseRoute(window.location.hash)?.screen === first
       window.history.replaceState(
         { screen: first, projectId: remembered(PROJECT_KEY) },
         '',
-        routeFor(first, remembered(PROJECT_KEY)),
+        kept ? window.location.hash : routeFor(first, remembered(PROJECT_KEY)),
       )
     } catch {
       /* a sandboxed frame can refuse */
@@ -1103,28 +1125,29 @@ export function useLiveStudio() {
    */
   const render = useCallback(
     (aspect: string | string[]) => {
-      startRender.mutate({
-        aspects: Array.isArray(aspect) ? aspect : [aspect],
-        caption_style: captionStyle,
-        caption_bottom: captionBottom,
-        caption_scale: captionScale,
-        caption_width: captionWidth,
-        caption_x: captionX,
-        caption_karaoke: captionKaraoke,
-        caption_typeface: captionTypeface,
-        caption_color: captionColor,
-        caption_bold: captionBold,
-        caption_italic: captionItalic,
-        caption_background: captionBackground,
-        caption_background_opacity: captionBackgroundOpacity,
-        caption_shadow: captionShadow,
-        caption_shadow_blur: captionShadowBlur,
-        caption_stroke: captionStroke,
-        caption_stroke_width: captionStrokeWidth,
-        caption_ring: captionRing,
-        caption_ring_width: captionRingWidth,
-        caption_highlight: captionHighlight,
-      },
+      startRender.mutate(
+        {
+          aspects: Array.isArray(aspect) ? aspect : [aspect],
+          caption_style: captionStyle,
+          caption_bottom: captionBottom,
+          caption_scale: captionScale,
+          caption_width: captionWidth,
+          caption_x: captionX,
+          caption_karaoke: captionKaraoke,
+          caption_typeface: captionTypeface,
+          caption_color: captionColor,
+          caption_bold: captionBold,
+          caption_italic: captionItalic,
+          caption_background: captionBackground,
+          caption_background_opacity: captionBackgroundOpacity,
+          caption_shadow: captionShadow,
+          caption_shadow_blur: captionShadowBlur,
+          caption_stroke: captionStroke,
+          caption_stroke_width: captionStrokeWidth,
+          caption_ring: captionRing,
+          caption_ring_width: captionRingWidth,
+          caption_highlight: captionHighlight,
+        },
         //: An export costs credits now; a refusal for want of them is a number, not a fault.
         { onError: (err) => setShortfall(shortfallOf(err)) },
       )
@@ -1178,7 +1201,8 @@ export function useLiveStudio() {
    */
   const generateVoiceMut = useGenerateVoice(projectId)
   const generateVoice = useCallback(() => {
-    if (projectId) generateVoiceMut.mutate(undefined, { onError: (err) => setShortfall(shortfallOf(err)) })
+    if (projectId)
+      generateVoiceMut.mutate(undefined, { onError: (err) => setShortfall(shortfallOf(err)) })
   }, [projectId, generateVoiceMut])
 
   //: A subtitled video becomes a dub — the voice tools appear — or a dub goes back to being
@@ -1218,7 +1242,8 @@ export function useLiveStudio() {
       ].join('|')
     : ''
   useEffect(() => {
-    if (!voiceNeedsPlacing || generateVoiceMut.isPending || voiceFollowed.current === timings) return
+    if (!voiceNeedsPlacing || generateVoiceMut.isPending || voiceFollowed.current === timings)
+      return
     const t = setTimeout(() => {
       voiceFollowed.current = timings
       generateVoice()
@@ -1497,8 +1522,7 @@ export function useLiveStudio() {
   }, [qc])
 
   const setBeat = useCallback(
-    (id: number, text: string) =>
-      setBeats((b) => b.map((x) => (x.id === id ? { ...x, text } : x))),
+    (id: number, text: string) => setBeats((b) => b.map((x) => (x.id === id ? { ...x, text } : x))),
     [],
   )
   const addBeat = useCallback(
@@ -1511,10 +1535,7 @@ export function useLiveStudio() {
       }),
     [],
   )
-  const removeBeat = useCallback(
-    (id: number) => setBeats((b) => b.filter((x) => x.id !== id)),
-    [],
-  )
+  const removeBeat = useCallback((id: number) => setBeats((b) => b.filter((x) => x.id !== id)), [])
 
   return {
     screen,
@@ -1530,9 +1551,7 @@ export function useLiveStudio() {
      * form in the middle of their work. Only a 401 saying so ends the session.
      */
     signedIn:
-      !ended &&
-      session.data !== undefined &&
-      !(session.isError && isSignedOut(session.error)),
+      !ended && session.data !== undefined && !(session.isError && isSignedOut(session.error)),
     //: Still asking whether a saved session is good. The sign-in screen used to show here for
     //: a few hundred milliseconds on every reload, then vanish — so it waits for the answer.
     checking: session.isPending && Boolean(currentToken()),
@@ -1571,9 +1590,7 @@ export function useLiveStudio() {
      * plan reports the same name; it is only the fallback while the list loads.
      */
     project:
-      projects.data?.find((p) => p.id === projectId)?.title ||
-      plan.data?.title ||
-      'Untitled',
+      projects.data?.find((p) => p.id === projectId)?.title || plan.data?.title || 'Untitled',
     moments: plan.data?.moments ?? [],
     chooseMoments,
     choosingMoments: chooseMomentsMut.isPending,
@@ -1806,9 +1823,7 @@ export function useLiveStudio() {
     //: Why the last render request was refused, in the server's own words. Surfaced because
     //: the button used to fire and ignore the answer: a refusal left the screen unchanged,
     //: which reads as a broken button rather than as a reason.
-    renderError: startRender.isError
-      ? messageOf(startRender.error, 'That did not work.')
-      : null,
+    renderError: startRender.isError ? messageOf(startRender.error, 'That did not work.') : null,
     //: Whether that refusal was a price not met, so the screen can offer the way to credits.
     renderShort: shortfallOf(startRender.error) !== null,
     voiceShort: shortfallOf(generateVoiceMut.error) !== null,

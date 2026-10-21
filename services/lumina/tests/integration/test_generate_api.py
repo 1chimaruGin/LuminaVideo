@@ -18,7 +18,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from lumina.api.main import app
 from lumina.db.base import get_session
-from lumina.db.models import Channel, Job, Scene, User
+from lumina.db.models import Channel, Job, Project, Scene, User
 from lumina.domain.money import Cents
 from lumina.state.ledger import Ledger
 
@@ -125,3 +125,61 @@ async def test_premium_is_priced_as_premium_and_only_premium_runs_ten_seconds(cl
     assert (await client.post("/generate/photo-video", json=ten)).status_code == 400
     r = await client.post("/generate/photo-video", json={**ten, "quality": "premium"})
     assert r.status_code == 202 and r.json()["price"] == 45
+
+
+async def test_a_script_becomes_one_scene_a_line_with_its_words_untouched(client):
+    script = "Before the sun, the lake belongs to the fishermen. They row standing up! Why?"
+    quote = (await client.post("/generate/script/quote", json={"script": script})).json()
+    assert quote["lines"] == 3 and quote["seconds"] > 0
+    r = await client.post("/generate/script", json={"script": script, "look": "anime"})
+    assert r.status_code == 201, r.text
+    out = r.json()
+    # The storyboard and the narration it speaks — not the storyboard alone.
+    assert out["price"] == quote["price"] > 5 and out["scene_id"] is None
+
+    plan = (await client.get(f"/projects/{out['project_id']}/plan")).json()
+    lines = [s["script_line"] for s in plan["scenes"]]
+    assert lines == [
+        "Before the sun, the lake belongs to the fishermen.",
+        "They row standing up!",
+        "Why?",
+    ]
+    async with client.maker() as s:
+        scenes = (
+            await s.scalars(select(Scene).where(Scene.plan_id == uuid.UUID(plan["id"])))
+        ).all()
+        assert all(x.state == "draft" and x.tier == "image_motion" for x in scenes)
+        assert all("anime" in x.prompt.lower() for x in scenes), "the look reaches every picture"
+        # Nothing is held until the creator drafts the storyboard.
+        assert await Ledger(s).balance(client.uid) == (100, 0, 0)
+
+    drafted = await client.post(f"/projects/{out['project_id']}/draft")
+    assert drafted.status_code == 202, drafted.text
+    async with client.maker() as s:
+        # What the Studio said before the click is what the draft holds.
+        assert await Ledger(s).balance(client.uid) == (100 - out["price"], out["price"], 0)
+
+    # The storyboard drafts again on opening while the first draft is still drawing: the same
+    # jobs come back, and nothing is held a second time.
+    again = await client.post(f"/projects/{out['project_id']}/draft")
+    assert again.status_code == 202 and again.json()["job_ids"] == drafted.json()["job_ids"]
+    async with client.maker() as s:
+        assert await Ledger(s).balance(client.uid) == (100 - out["price"], out["price"], 0)
+
+
+async def test_an_empty_script_is_refused(client):
+    r = await client.post("/generate/script", json={"script": "   ...  "})
+    assert r.status_code == 400
+    r = await client.post("/generate/script/quote", json={"script": "   ...  "})
+    assert r.status_code == 400
+
+
+async def test_a_script_the_balance_cannot_cover_makes_nothing(client):
+    async with client.maker() as s:
+        await Ledger(s).reserve(client.uid, Cents(98))
+        await s.commit()
+    r = await client.post("/generate/script", json={"script": "One line. And another."})
+    assert r.status_code == 402 and r.json()["detail"]["short_by"] > 0
+    async with client.maker() as s:
+        mine = select(Project).join(Channel).where(Channel.user_id == client.uid)
+        assert not (await s.scalars(mine)).first(), "no project was left behind"

@@ -1277,10 +1277,27 @@ async def draft(project_id: uuid.UUID, session: Session, user: CurrentUser) -> d
             project.language,
             project.recipe,
         )
+        # Enqueued first, held second. Enqueuing is idempotent, so drafting a storyboard that
+        # is still being drawn — the Studio opening on it, a second tab, a double tap — hands
+        # back the jobs already running; holding again against those charged the same
+        # storyboard twice. Only a job with no hold yet is priced and held.
+        jobs = {
+            scene.id: await queue.enqueue(
+                Stage.GENERATE,
+                {"scene_id": str(scene.id), "user_id": str(user.id)},
+                project=project.id,
+            )
+            for scene in todo
+        }
+        held = await _held(session, list(jobs.values()))
+        fresh = [s for s in todo if jobs[s.id] not in held]
+        voice_job = await _voice_job(queue, project, runs)
+        voice_due = voice_job is not None and voice_job not in await _held(session, [voice_job])
         # Priced for the whole plan, charged for what is actually being made — the scenes
         # still needing a picture, and the narration the draft will speak.
+        priced = dict(quote.lines)
         wanted = Cents(
-            sum(int(c) for sid, c in quote.lines if sid in {s.id for s in todo}) + int(quote.voice)
+            sum(int(priced[s.id]) for s in fresh) + (int(quote.voice) if voice_due else 0)
         )
         available, _, _ = await ledger.balance(user.id)
         if wanted > available:
@@ -1296,16 +1313,10 @@ async def draft(project_id: uuid.UUID, session: Session, user: CurrentUser) -> d
                 },
             )
 
-        priced = dict(quote.lines)
-        for scene in todo:
-            job_id = await queue.enqueue(
-                Stage.GENERATE,
-                {"scene_id": str(scene.id), "user_id": str(user.id)},
-                project=project.id,
-            )
+        for scene in fresh:
             # Tied to the job, so `generate` finds this hold instead of taking a second one.
-            await ledger.reserve(user.id, priced[scene.id], job_id=job_id)
-            ids.append(job_id)
+            await ledger.reserve(user.id, priced[scene.id], job_id=jobs[scene.id])
+        ids.extend(jobs.values())
 
     #: Not a dub: its voice is generated when the creator asks, once the subtitles are final
     #: and a voice is picked. Here, at the start, it had neither and kept the original audio.
@@ -1323,12 +1334,10 @@ async def draft(project_id: uuid.UUID, session: Session, user: CurrentUser) -> d
                     "short_by": int(spoken) - int(available),
                 },
             )
-        voice_job = await queue.enqueue(
-            Stage.VOICE,
-            {"plan_id": str(project.current_plan_id), "language": project.language},
-            project=project.id,
-        )
-        await ledger.reserve(user.id, spoken, job_id=voice_job)
+        voice_job = await _voice_job(queue, project, runs)
+        assert voice_job is not None
+        if voice_job not in await _held(session, [voice_job]):
+            await ledger.reserve(user.id, spoken, job_id=voice_job)
         ids.append(voice_job)
 
     await session.commit()
@@ -1337,6 +1346,30 @@ async def draft(project_id: uuid.UUID, session: Session, user: CurrentUser) -> d
         "job_ids": [str(i) for i in ids],
         "stages": [s.value for s in runs],
     }
+
+
+async def _held(session: AsyncSession, job_ids: list[uuid.UUID]) -> set[uuid.UUID]:
+    """Which of these jobs already have credits held (or spent) against them."""
+    if not job_ids:
+        return set()
+    rows = await session.scalars(
+        select(LedgerEntry.job_id).where(
+            LedgerEntry.kind == "reserve", LedgerEntry.job_id.in_(job_ids)
+        )
+    )
+    return {r for r in rows if r is not None}
+
+
+async def _voice_job(queue: Queue, project: Project, runs: tuple[Stage, ...]) -> uuid.UUID | None:
+    """The draft's narration job, for the lanes that speak at draft time — the same job on
+    every call, since enqueuing is idempotent."""
+    if Stage.VOICE not in runs or Recipe(project.recipe) in VOICED_ON_REQUEST:
+        return None
+    return await queue.enqueue(
+        Stage.VOICE,
+        {"plan_id": str(project.current_plan_id), "language": project.language},
+        project=project.id,
+    )
 
 
 @router.delete("/{project_id}", status_code=status.HTTP_204_NO_CONTENT)

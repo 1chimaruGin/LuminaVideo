@@ -398,6 +398,99 @@
   color: #f28b8b;
 }
 
+.mk-text {
+  height: auto;
+  min-height: 120px;
+  padding: 12px 14px;
+  line-height: 1.7;
+  resize: vertical;
+  font-family: var(--ui);
+}
+.mk-looks {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.mk-looks button {
+  display: grid;
+  min-width: 0;
+  gap: 7px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-3);
+  font: 500 12.5px/1.2 var(--ui);
+  text-align: left;
+  cursor: pointer;
+}
+.mk-looks button.on {
+  color: var(--ink);
+}
+.mk-look-pic {
+  position: relative;
+  display: block;
+  aspect-ratio: 1;
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 0 0 1px var(--line);
+}
+.mk-looks button.on .mk-look-pic {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+.mk-look-pic img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.mk-tick {
+  position: absolute;
+  right: 6px;
+  top: 6px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #1d1204;
+  display: grid;
+  place-items: center;
+}
+.mk-cap {
+  position: absolute;
+  left: 18px;
+  right: 18px;
+  bottom: 64px;
+  text-align: center;
+  font: 700 18px/1.5 var(--ui);
+  color: #fff;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.85);
+}
+.mk-scenes {
+  display: flex;
+  gap: 8px;
+}
+.mk-scenes span {
+  position: relative;
+  width: 58px;
+  height: 88px;
+  border-radius: 9px;
+  overflow: hidden;
+  box-shadow: 0 0 0 1px var(--line-2);
+}
+.mk-scenes img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.mk-scenes b {
+  position: absolute;
+  left: 5px;
+  bottom: 4px;
+  font: 600 10px/1 var(--mono);
+  color: #fff;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
+}
+
 /* the example on the right */
 .mk-example,
 .mk-stage {
@@ -610,6 +703,14 @@
 }
 
 /* ------------------------------------------------------------------ narrow screens */
+@media (max-width: 520px) {
+  .mk-looks {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .mk-look-pic {
+    aspect-ratio: 16 / 9;
+  }
+}
 @media (max-width: 900px) {
   .mk-q {
     font-size: 32px;

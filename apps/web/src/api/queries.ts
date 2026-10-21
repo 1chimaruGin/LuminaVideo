@@ -6,7 +6,7 @@
  * assume it knows the outcome, it can only invalidate and let the next read tell the truth.
  */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 
 import { uploadFile } from './upload'
 
@@ -48,6 +48,8 @@ import type {
   Timing,
   CreationOut,
   PhotoVideoIn,
+  ScriptQuoteOut,
+  ScriptVideoIn,
 } from '@lumina/client'
 import {
   authProviders,
@@ -124,6 +126,8 @@ import {
   accountUnlink,
   adminGiveCredits,
   generatePhotoVideo,
+  generateScriptQuote,
+  generateScriptVideo,
 } from '@lumina/client'
 
 import './client'
@@ -1586,7 +1590,6 @@ export function useDeleteVoice() {
   })
 }
 
-
 /**
  * A change to the whole script, asked for in the creator's own words.
  *
@@ -1602,9 +1605,10 @@ export function useAskScript() {
       instruction: string
       language?: string
       target_ms?: number
-    }) => as<{ beats: { kind: string; text: string }[]; said?: string }>(
-      (await scriptAsk({ body, throwOnError: true })).data,
-    ),
+    }) =>
+      as<{ beats: { kind: string; text: string }[]; said?: string }>(
+        (await scriptAsk({ body, throwOnError: true })).data,
+      ),
   })
 }
 
@@ -1670,14 +1674,15 @@ export function useGiveCredits() {
   return useMutation({
     meta: INLINE,
     mutationFn: async (body: { email: string; amount: number; reason: string }) =>
-      as<{ email: string; balance: number }>((await adminGiveCredits({ body, throwOnError: true })).data),
+      as<{ email: string; balance: number }>(
+        (await adminGiveCredits({ body, throwOnError: true })).data,
+      ),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: keys.session })
       void qc.invalidateQueries({ queryKey: keys.credits })
     },
   })
 }
-
 
 // ---------------------------------------------------------------- generate
 
@@ -1721,5 +1726,47 @@ export function useCreation(projectId: string | null, sceneId: string | null) {
       const state = query.state.data?.scene?.state
       return state === 'final' || state === 'failed' ? false : WHILE_WORKING
     },
+  })
+}
+
+/**
+ * Video from a script: the scenes are made from the words, then the storyboard's draft is
+ * started at once, so the creator lands on pictures arriving rather than on an empty board
+ * with a button to press. Answers with the project to open.
+ */
+export function useGenerateScript() {
+  const qc = useQueryClient()
+  return useMutation({
+    meta: INLINE,
+    mutationFn: async (body: ScriptVideoIn) => {
+      const made = as<CreationOut>((await generateScriptVideo({ body, throwOnError: true })).data)
+      await projectsDraft({ path: { project_id: made.project_id }, throwOnError: true })
+      return made
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: keys.credits })
+      qc.invalidateQueries({ queryKey: keys.projects })
+    },
+  })
+}
+
+/** What a script will cost and run to, asked once typing settles — the server splits and
+ *  times it exactly as it will when the scenes are made, so the price shown is the price held. */
+export function useScriptQuote(script: string) {
+  const [settled, setSettled] = useState(script)
+  useEffect(() => {
+    const t = setTimeout(() => setSettled(script), 400)
+    return () => clearTimeout(t)
+  }, [script])
+  const text = settled.trim()
+  return useQuery({
+    queryKey: ['generate', 'script-quote', text],
+    enabled: /[\p{L}\p{N}]/u.test(text),
+    retry: false,
+    placeholderData: (previous) => previous,
+    queryFn: async () =>
+      as<ScriptQuoteOut>(
+        (await generateScriptQuote({ body: { script: text }, throwOnError: true })).data,
+      ),
   })
 }

@@ -700,6 +700,29 @@ export type ScriptIn = {
     target_ms?: number;
 };
 
+export type ScriptQuoteIn = {
+    script: string;
+};
+
+/**
+ * What a script becomes before it is made: its scenes, its running time, its price.
+ */
+export type ScriptQuoteOut = {
+    lines: number;
+    seconds: number;
+    price: number;
+};
+
+/**
+ * Video from a script: the creator's words, read as written, with a picture under each.
+ */
+export type ScriptVideoIn = {
+    script: string;
+    look?: 'cinematic' | 'anime' | 'documentary' | 'old_film';
+    voice_id?: string | null;
+    aspect?: '9:16' | '16:9';
+};
+
 /**
  * The edit: clips in the order they play.
  */
@@ -3735,6 +3758,64 @@ export type GeneratePhotoVideoResponses = {
 };
 
 export type GeneratePhotoVideoResponse = GeneratePhotoVideoResponses[keyof GeneratePhotoVideoResponses];
+
+export type GenerateScriptQuoteData = {
+    body: ScriptQuoteIn;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/generate/script/quote';
+};
+
+export type GenerateScriptQuoteErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GenerateScriptQuoteError = GenerateScriptQuoteErrors[keyof GenerateScriptQuoteErrors];
+
+export type GenerateScriptQuoteResponses = {
+    /**
+     * Successful Response
+     */
+    200: ScriptQuoteOut;
+};
+
+export type GenerateScriptQuoteResponse = GenerateScriptQuoteResponses[keyof GenerateScriptQuoteResponses];
+
+export type GenerateScriptVideoData = {
+    body: ScriptVideoIn;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/generate/script';
+};
+
+export type GenerateScriptVideoErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GenerateScriptVideoError = GenerateScriptVideoErrors[keyof GenerateScriptVideoErrors];
+
+export type GenerateScriptVideoResponses = {
+    /**
+     * Successful Response
+     */
+    201: CreationOut;
+};
+
+export type GenerateScriptVideoResponse = GenerateScriptVideoResponses[keyof GenerateScriptVideoResponses];
 
 export type AdminGiveCreditsData = {
     body: GrantIn;

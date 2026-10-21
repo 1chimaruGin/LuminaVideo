@@ -15,13 +15,22 @@ from fastapi import APIRouter, HTTPException, status
 
 from lumina.api.deps import CurrentChannel, CurrentUser, Session
 from lumina.api.routers.scenes import _queue_and_hold
-from lumina.api.schemas import CreationOut, PhotoVideoIn
+from lumina.api.schemas import (
+    CreationOut,
+    PhotoVideoIn,
+    ScriptQuoteIn,
+    ScriptQuoteOut,
+    ScriptVideoIn,
+)
 from lumina.db.models import Asset, Project, Scene
 from lumina.db.models import Plan as PlanRow
 from lumina.domain.assets import AssetKind
 from lumina.domain.plan import Recipe, SceneState, Tier
 from lumina.execution.providers.enabled import enabled
-from lumina.intelligence.pricing import price_scene
+from lumina.intelligence import makers
+from lumina.intelligence.languages import LanguagePack, detect, get_pack, split_sentences
+from lumina.intelligence.pricing import DRAFT, price_scene, voice_at_draft
+from lumina.state.ledger import Ledger
 
 log = structlog.get_logger(__name__)
 
@@ -107,3 +116,121 @@ async def photo_video(
     await session.commit()
     log.info("generate.photo_video", project=str(project.id), move=body.move, price=int(price))
     return CreationOut(project_id=project.id, scene_id=scene.id, job_id=job_id, price=int(price))
+
+
+async def _project(
+    session: Session, channel_id: uuid.UUID, title: str, language: str, aspect: str, tool: str
+) -> tuple[Project, PlanRow]:
+    """A Generate project and its first plan, as the planner would have written them."""
+    project = Project(
+        channel_id=channel_id,
+        title=title[:80],
+        recipe=Recipe.EXPLAINER.value,
+        language=language,
+    )
+    session.add(project)
+    await session.flush()
+    plan = PlanRow(
+        project_id=project.id,
+        version=1,
+        content={
+            "title": project.title,
+            "summary": "",
+            "recipe": project.recipe,
+            "language": language,
+            "aspects": [aspect],
+            "tool": tool,
+        },
+    )
+    session.add(plan)
+    await session.flush()
+    project.current_plan_id = plan.id
+    return project, plan
+
+
+def _script(script: str, fallback: str) -> tuple[str, LanguagePack, list[tuple[str, int]]]:
+    """A script read the way it will be made: its language, and each line with how long it
+    stays on screen. One function, so the quote and the storyboard agree to the second."""
+    language = detect(script) or fallback or "en"
+    pack = get_pack(language)
+    #: A line with no letter or digit in it ("...", "—") says nothing and would only be a
+    #: silent scene. Burmese letters count: they are letters.
+    lines = [x for x in split_sentences(script, pack) if any(c.isalnum() for c in x)]
+    if not lines:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "there is no script to make into a video")
+    return (
+        language,
+        pack,
+        [(x, min(15_000, max(1_500, pack.caption_duration_ms(x)))) for x in lines],
+    )
+
+
+def _script_price(timed: list[tuple[str, int]]) -> int:
+    """What drafting this script holds: the storyboard's one price and the narration it speaks
+    — the same two lines `price_plan` quotes when the storyboard is drafted."""
+    total_ms = sum(ms for _, ms in timed)
+    return int(DRAFT) + int(voice_at_draft(Recipe.EXPLAINER.value, total_ms))
+
+
+@router.post("/script/quote", response_model=ScriptQuoteOut)
+async def script_quote(body: ScriptQuoteIn, channel: CurrentChannel) -> ScriptQuoteOut:
+    """What a script will cost and how long it runs, before anything is made. Free, and no
+    model is asked anything: it is the sentence split and the reading pace."""
+    _, _, timed = _script(body.script, channel.language)
+    return ScriptQuoteOut(
+        lines=len(timed),
+        seconds=round(sum(ms for _, ms in timed) / 1000),
+        price=_script_price(timed),
+    )
+
+
+@router.post("/script", response_model=CreationOut, status_code=status.HTTP_201_CREATED)
+async def script_video(
+    body: ScriptVideoIn, session: Session, user: CurrentUser, channel: CurrentChannel
+) -> CreationOut:
+    """Video from a script: one scene per sentence, the creator's words untouched.
+
+    Nothing is charged here and nothing is drawn yet: the creator lands on the storyboard,
+    sees the scenes their script became, and drafts them there. `price` is what that draft
+    will hold — the storyboard and its narration — so the Studio can say it before the click.
+    Only the pictures are written for them — one per line, in the look they chose.
+    """
+    language, _, timed = _script(body.script, channel.language)
+    price = _script_price(timed)
+    available, _, _ = await Ledger(session).balance(user.id)
+    if price > available:
+        # Refused before the project exists, so a short balance leaves nothing behind to
+        # clutter Your videos — the creator tops up and makes it from the same page.
+        raise HTTPException(
+            status.HTTP_402_PAYMENT_REQUIRED,
+            {
+                "message": "not enough credits to make this",
+                "needed": price,
+                "available": int(available),
+                "short_by": price - int(available),
+            },
+        )
+    lines = [x for x, _ in timed]
+    prompts = await makers.picture_prompts(lines, body.look, language)
+
+    project, plan = await _project(
+        session, channel.id, lines[0], language, body.aspect, "script_video"
+    )
+    project.voice_id = body.voice_id
+    for i, ((line, ms), prompt) in enumerate(zip(timed, prompts, strict=True)):
+        session.add(
+            Scene(
+                plan_id=plan.id,
+                index=i,
+                prompt=prompt,
+                script_line=line,
+                caption=line,
+                duration_ms=ms,
+                tier=Tier.IMAGE_MOTION.value,
+                state=SceneState.DRAFT.value,
+                ref_asset_ids=[],
+            )
+        )
+    await session.commit()
+    log.info("generate.script", project=str(project.id), scenes=len(lines), look=body.look)
+    return CreationOut(project_id=project.id, price=price)
