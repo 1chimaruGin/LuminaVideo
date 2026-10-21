@@ -11,6 +11,7 @@ availability, failure modes, and latency (20s to 10min).
 
 from __future__ import annotations
 
+import base64
 from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Protocol, runtime_checkable
@@ -97,6 +98,15 @@ class ProviderResult:
     #: What the vendor actually charged, when it tells us. Feeds ledger COMMIT.
     actual_cost: Cents | None = None
     error: str | None = None
+
+
+def data_uri(data: bytes, mime: str) -> str:
+    """Bytes as a `data:` URI, the way a reference image is handed to a provider.
+
+    Inline rather than a link: the creator's photo never has to sit in a public bucket for a
+    vendor to fetch it, and nothing has to remember to take it down afterwards.
+    """
+    return f"data:{mime};base64,{base64.b64encode(data).decode('ascii')}"
 
 
 class ProviderError(Exception):

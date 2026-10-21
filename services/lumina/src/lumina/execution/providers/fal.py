@@ -1,30 +1,275 @@
 """fal.ai adapter. Implements `Provider`; nothing above this file knows the vendor exists.
 
-Not implemented yet. Build order puts the ledger and estimator *before* any paid provider:
-never ship provider calls without reservation in place.
+fal runs every model behind one queue: POST the input to `queue.fal.run/<endpoint>`, poll the
+`status_url` it hands back until the request is COMPLETED, then GET the `response_url`. Those
+URLs are taken from the submit response rather than built here, because fal puts the status of
+a nested endpoint (`fal-ai/kling-video/v2.5-turbo/standard/image-to-video`) under its app
+(`fal-ai/kling-video`) — rebuilding them from the endpoint id is how polling 404s.
 
-fal supports webhooks — set `supports_webhook=True` in Capabilities once wired, so the
-orchestrator stops polling and waits for the callback instead.
+Outputs are public URLs that expire, so the generate stage downloads them into the asset store
+straight away; nothing keeps a fal URL.
+
+Prices are fal's own, read from `api.fal.ai/v1/models/pricing` when the table below was last
+set. They are what fal charges *us*; what the creator is charged is the tariff in
+`intelligence.pricing`, and the two are logged side by side so a vendor reprice shows up as a
+shrinking margin rather than a surprise.
 """
 
 from __future__ import annotations
 
+import json
+import math
+from dataclasses import dataclass, field
+from decimal import Decimal
+from typing import Any
+
+import httpx
+
+from lumina.config import get_settings
+from lumina.domain.assets import AssetKind
 from lumina.domain.money import Cents
-from lumina.execution.providers.base import Capabilities, GenJob, Handle, ProviderResult
+from lumina.domain.plan import Aspect, Tier
+from lumina.execution.providers.base import (
+    Capabilities,
+    GenJob,
+    Handle,
+    Modality,
+    ProviderError,
+    ProviderResult,
+    ProviderStatus,
+)
+
+QUEUE = "https://queue.fal.run"
 
 
+@dataclass(frozen=True, slots=True)
+class Model:
+    """One fal endpoint and what it costs us."""
+
+    endpoint: str
+    #: US dollars per `unit` — fal bills images by megapixel and video by second of output.
+    usd: float
+    unit: str
+
+
+#: Which endpoint makes what, by modality and tier. Video is always made *from* the scene's
+#: still (image-to-video): the storyboard the creator approved is the first frame, so a paid
+#: upgrade moves the picture they chose instead of inventing a different one.
+#:
+#: Prices from fal's pricing API, Oct 2026.
+MODELS: dict[tuple[Modality, Tier], Model] = {
+    (Modality.TEXT_TO_IMAGE, Tier.STOCK): Model("fal-ai/flux/schnell", 0.003, "megapixels"),
+    (Modality.TEXT_TO_IMAGE, Tier.IMAGE_MOTION): Model("fal-ai/flux/schnell", 0.003, "megapixels"),
+    # LTX 13B distilled: the cheapest image-to-video that still moves well — about 10¢ for 5 s.
+    # It is the Studio's standard finish, which keeps the published 15-credit scene in margin.
+    (Modality.IMAGE_TO_VIDEO, Tier.BUDGET_VIDEO): Model(
+        "fal-ai/ltxv-13b-098-distilled/image-to-video", 0.02, "seconds"
+    ),
+    (Modality.IMAGE_TO_VIDEO, Tier.MID_VIDEO): Model(
+        "fal-ai/ltxv-13b-098-distilled/image-to-video", 0.02, "seconds"
+    ),
+    # Kling 2.5 Turbo Standard: steadier people and faces — about 21¢ for 5 s, so it is the
+    # premium finish and priced as one (`intelligence.pricing.SCENE_FINISH_PREMIUM`).
+    (Modality.IMAGE_TO_VIDEO, Tier.PREMIUM_VIDEO): Model(
+        "fal-ai/kling-video/v2.5-turbo/standard/image-to-video", 0.042, "seconds"
+    ),
+}
+
+#: Still sizes per delivery shape. Under a megapixel each: FLUX bills by the megapixel, and
+#: composition scales the still to the export size anyway.
+IMAGE_SIZE: dict[Aspect, tuple[int, int]] = {
+    Aspect.VERTICAL: (720, 1280),
+    Aspect.SQUARE: (1024, 1024),
+    Aspect.WIDE: (1280, 720),
+}
+
+#: LTX makes 24 frames a second and its distilled model is tuned for its default 121 frames
+#: (five seconds); longer asks degrade, so a longer scene holds its last frame instead.
+LTX_FPS = 24
+LTX_MAX_FRAMES = 121
+
+#: Words fal uses when a request is refused on content grounds. Refusals are REJECTED — never
+#: retried (the same input refuses again, and every attempt is paid for) and always refunded.
+_POLICY = ("content", "policy", "nsfw", "safety", "moderation")
+
+
+@dataclass(frozen=True, slots=True)
+class FalCapabilities(Capabilities):
+    """fal serves a modality *at a tier* — stills at the still tiers, motion at the video
+    tiers — so the pair is checked, not each half on its own. Without this the router would
+    offer fal a still at a video tier and the estimate would have no model to price it."""
+
+    def serves(self, job: GenJob) -> bool:
+        return Capabilities.serves(self, job) and (job.modality, job.tier) in MODELS
+
+
+def _seconds(job: GenJob, model: Model) -> int:
+    """Seconds of video this job will be billed for at `model`."""
+    asked = max(1, math.ceil(job.duration_ms / 1000))
+    if "kling" in model.endpoint:
+        return 5 if asked <= 5 else 10
+    return min(asked, LTX_MAX_FRAMES // LTX_FPS)
+
+
+@dataclass
 class FalProvider:
-    name = "fal"
-    capabilities: Capabilities
+    """Implements `Provider` against fal's queue API."""
+
+    name: str = "fal"
+    api_key: str = ""
+    #: Swapped in tests so nothing ever reaches fal (or spends money) from the suite.
+    transport: httpx.AsyncBaseTransport | None = None
+    timeout_s: float = 60.0
+
+    capabilities: Capabilities = field(
+        default_factory=lambda: FalCapabilities(
+            modalities=frozenset({Modality.TEXT_TO_IMAGE, Modality.IMAGE_TO_VIDEO}),
+            tiers=frozenset(t for _, t in MODELS),
+            aspects=frozenset(Aspect),
+            languages=frozenset(),  # pictures and motion are language-agnostic
+            max_duration_ms=10_000,
+            max_refs=1,
+            supports_webhook=False,
+        )
+    )
+
+    def __post_init__(self) -> None:
+        if not self.api_key:
+            self.api_key = get_settings().fal_api_key
+
+    # -- pricing ---------------------------------------------------------------------------
+
+    def model(self, job: GenJob) -> Model:
+        found = MODELS.get((job.modality, job.tier))
+        if found is None:
+            raise ProviderError(self.name, f"no model for {job.modality.value} at {job.tier.value}")
+        return found
 
     def estimate(self, job: GenJob) -> Cents:
-        raise NotImplementedError("fal adapter not wired yet — build order step 4")
+        """What fal will charge us, in whole cents, rounded up. No I/O.
+
+        Decimal, not float: 0.042 x 5 seconds is 21.000000000000004 cents in binary, which
+        rounds *up* to 22 — a cent added to every clip for no reason but arithmetic."""
+        model = self.model(job)
+        rate = Decimal(str(model.usd)) * 100
+        if model.unit == "megapixels":
+            w, h = IMAGE_SIZE[job.aspect]
+            cents = rate * Decimal(w * h) / 1_000_000
+        else:
+            cents = rate * _seconds(job, model)
+        return Cents(max(1, math.ceil(cents)))
+
+    # -- requests --------------------------------------------------------------------------
+
+    def body(self, job: GenJob) -> dict[str, Any]:
+        """The vendor's input for this job. Kept separate so it can be asserted on."""
+        model = self.model(job)
+        if job.modality is Modality.TEXT_TO_IMAGE:
+            w, h = IMAGE_SIZE[job.aspect]
+            out: dict[str, Any] = {
+                "prompt": job.prompt,
+                "image_size": {"width": w, "height": h},
+                "num_images": 1,
+                "output_format": "jpeg",
+                "enable_safety_checker": True,
+            }
+        else:
+            if not job.ref_urls:
+                raise ProviderError(
+                    self.name, "image-to-video needs the scene's still", retryable=False
+                )
+            out = {
+                "prompt": job.prompt,
+                "image_url": job.ref_urls[0],
+                "enable_safety_checker": True,
+            }
+            if "kling" in model.endpoint:
+                out["duration"] = str(_seconds(job, model))
+            else:
+                out["aspect_ratio"] = job.aspect.value
+                out["num_frames"] = min(LTX_MAX_FRAMES, _seconds(job, model) * LTX_FPS + 1)
+        if job.seed is not None:
+            out["seed"] = job.seed
+        return out
+
+    def _client(self) -> httpx.AsyncClient:
+        return httpx.AsyncClient(
+            transport=self.transport,
+            timeout=self.timeout_s,
+            headers={"Authorization": f"Key {self.api_key}"},
+        )
+
+    def _raise_for(self, resp: httpx.Response, doing: str) -> None:
+        """Transport and auth failures become `ProviderError`; the router falls through on
+        those. A bad key is not worth retrying: it will be bad on the next attempt too."""
+        if resp.status_code < 400:
+            return
+        retryable = resp.status_code >= 500 or resp.status_code == 429
+        raise ProviderError(
+            self.name, f"{doing} {resp.status_code}: {resp.text[:300]}", retryable=retryable
+        )
 
     async def submit(self, job: GenJob) -> Handle:
-        raise NotImplementedError
+        if not self.api_key:
+            raise ProviderError(self.name, "FAL_API_KEY is not set", retryable=False)
+        model = self.model(job)
+        async with self._client() as client:
+            resp = await client.post(f"{QUEUE}/{model.endpoint}", json=self.body(job))
+        self._raise_for(resp, "submit")
+        data = resp.json()
+        ref = {
+            "request_id": data["request_id"],
+            "status_url": data["status_url"],
+            "response_url": data["response_url"],
+            "cancel_url": data.get("cancel_url"),
+            "modality": job.modality.value,
+            "cents": int(self.estimate(job)),
+        }
+        return Handle(provider=self.name, provider_ref=json.dumps(ref))
 
     async def poll(self, handle: Handle) -> ProviderResult:
-        raise NotImplementedError
+        ref = json.loads(handle.provider_ref)
+        async with self._client() as client:
+            resp = await client.get(ref["status_url"])
+            self._raise_for(resp, "status")
+            state = resp.json().get("status")
+            if state == "IN_QUEUE":
+                return ProviderResult(status=ProviderStatus.PENDING)
+            if state != "COMPLETED":
+                return ProviderResult(status=ProviderStatus.RUNNING)
+            out = await client.get(ref["response_url"])
+        return self._result(out, Modality(ref["modality"]), Cents(ref["cents"]))
+
+    def _result(self, resp: httpx.Response, modality: Modality, cents: Cents) -> ProviderResult:
+        """Read a finished request: the media URL, or why there is none."""
+        if resp.status_code >= 400:
+            detail = resp.text[:300]
+            refused = resp.status_code == 422 and any(w in detail.lower() for w in _POLICY)
+            if refused:
+                return ProviderResult(status=ProviderStatus.REJECTED, error=detail)
+            if resp.status_code in (401, 403):
+                raise ProviderError(self.name, f"result {resp.status_code}", retryable=False)
+            return ProviderResult(status=ProviderStatus.FAILED, error=detail)
+
+        data: dict[str, Any] = resp.json()
+        if modality is Modality.TEXT_TO_IMAGE:
+            if any(data.get("has_nsfw_concepts") or []):
+                return ProviderResult(status=ProviderStatus.REJECTED, error="content policy")
+            images = data.get("images") or []
+            url = images[0].get("url") if images else None
+            kind = AssetKind.IMAGE
+        else:
+            url = (data.get("video") or {}).get("url")
+            kind = AssetKind.CLIP
+        if not url:
+            return ProviderResult(status=ProviderStatus.FAILED, error="fal returned no media")
+        return ProviderResult(
+            status=ProviderStatus.SUCCEEDED, url=url, kind=kind, actual_cost=cents
+        )
 
     async def cancel(self, handle: Handle) -> None:
-        raise NotImplementedError
+        ref = json.loads(handle.provider_ref)
+        if not ref.get("cancel_url"):
+            return
+        async with self._client() as client:
+            await client.put(ref["cancel_url"])

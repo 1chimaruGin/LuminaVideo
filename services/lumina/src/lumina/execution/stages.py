@@ -19,6 +19,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
+import httpx
 import structlog
 from sqlalchemy import func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -37,6 +38,7 @@ from lumina.domain.plan import (
     TIMED_BY_NARRATION,
     VOICE_EDITABLE,
     VOICED_ON_REQUEST,
+    Aspect,
     Recipe,
     SceneState,
     Tier,
@@ -48,7 +50,7 @@ from lumina.execution import transcribe as transcribe_mod
 from lumina.execution.compose import captions as captions_mod
 from lumina.execution.compose import ffmpeg
 from lumina.execution.compose import fonts as fonts_mod
-from lumina.execution.providers import GenJob, Modality, ProviderStatus
+from lumina.execution.providers import GenJob, Modality, ProviderStatus, data_uri
 from lumina.execution.router import Router
 from lumina.intelligence import moments as moments_mod
 from lumina.intelligence import planner
@@ -117,13 +119,16 @@ async def generate(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
         raise ValueError(f"scene {scene_id} is gone")
 
     tier = Tier(scene.tier)
+    modality = SCENE_MODALITY[tier]
     job = GenJob(
         scene_id=scene.id,  # type: ignore[arg-type]
-        modality=SCENE_MODALITY[tier],
+        modality=modality,
         tier=tier,
         prompt=scene.prompt,
         language=payload.get("language", "en"),
+        aspect=await _aspect(ctx, scene),
         duration_ms=scene.duration_ms,
+        ref_urls=await _still(ctx, scene) if modality is Modality.IMAGE_TO_VIDEO else (),
         seed=payload.get("seed"),
     )
 
@@ -770,15 +775,51 @@ def line_for(scene: Scene, language: str, source_language: str) -> str:
     return scene.translations.get(language) or scene.caption or scene.script_line
 
 
+#: The largest output we will take in. A five-second clip is a few megabytes; anything near
+#: this is a vendor bug, and streaming it to disk unbounded is how a worker fills its volume.
+MAX_OUTPUT_BYTES = 200 * 1024 * 1024
+#: How long a submitted job may take before we stop waiting. Video vendors quote 20 s to
+#: 10 min; past this the job is failed (and its hold released) rather than held for ever.
+AWAIT_TIMEOUT_S = 15 * 60
+
+
+async def _aspect(ctx: Ctx, scene: Scene) -> Aspect:
+    """The shape this scene is made in: the plan's first delivery shape."""
+    plan = await ctx.session.get(PlanRow, scene.plan_id)
+    shapes = (plan.content or {}).get("aspects") if plan is not None else None
+    try:
+        return Aspect(shapes[0]) if shapes else Aspect.VERTICAL
+    except ValueError:
+        return Aspect.VERTICAL
+
+
+async def _still(ctx: Ctx, scene: Scene) -> tuple[str, ...]:
+    """The picture a video tier moves: the creator's own reference if they gave one, else the
+    still the storyboard drafted. Without one there is nothing to animate, and that is a plain
+    error rather than a silent switch to inventing footage."""
+    ref = scene.ref_asset_ids[0] if scene.ref_asset_ids else None
+    asset_id = uuid.UUID(str(ref)) if ref else scene.preview_asset_id
+    if asset_id is None:
+        raise ValueError("this scene has no still to move yet — draft it first")
+    asset = await ctx.session.get(Asset, asset_id)
+    if asset is None:
+        raise ValueError(f"the still {asset_id} is gone")
+    return (data_uri(await ctx.assets.read(asset_id), asset.mime),)
+
+
 async def _materialise(ctx: Ctx, result: Any, scene: Scene) -> Any:
     """Turn a provider result into stored bytes.
 
-    A real adapter downloads the vendor's output. The fake provider has nothing to download,
-    so a frame is synthesized instead — deliberately a real PNG rather than a placeholder
-    string, because composition downstream has to have something it can actually render.
+    A real adapter's output is a URL that expires, so it is downloaded now and kept as our own
+    content-addressed asset. The fake provider has nothing to download, so a frame is
+    synthesized instead — deliberately a real PNG rather than a placeholder string, because
+    composition downstream has to have something it can actually render.
     """
-    if not str(result.url or "").startswith("fake://"):
-        raise NotImplementedError("downloading real provider output lands with the adapters")
+    url = str(result.url or "")
+    if url.startswith(("https://", "http://")):
+        return await _download(ctx, url, result.kind or AssetKind.IMAGE)
+    if not url.startswith("fake://"):
+        raise ValueError(f"cannot store provider output at {url[:40]!r}")
 
     c0, c1 = _PALETTE[scene.index % len(_PALETTE)]
     with tempfile.TemporaryDirectory(prefix="lumina-still-") as tmp:
@@ -788,10 +829,57 @@ async def _materialise(ctx: Ctx, result: Any, scene: Scene) -> Any:
         )
 
 
+async def _download(ctx: Ctx, url: str, kind: AssetKind) -> Any:
+    """Fetch a provider's output to disk, measure it, and store it.
+
+    Streamed, and capped, so a large clip never sits in memory and a runaway one never fills
+    the disk. Measured with ffprobe rather than trusted from the vendor: every later step sizes
+    itself from these numbers.
+    """
+    with tempfile.TemporaryDirectory(prefix="lumina-out-") as tmp:
+        path = Path(tmp) / ("clip.mp4" if kind is AssetKind.CLIP else "still.jpg")
+        mime = "video/mp4" if kind is AssetKind.CLIP else "image/jpeg"
+        size = 0
+        async with (
+            httpx.AsyncClient(timeout=120, follow_redirects=True) as client,
+            client.stream("GET", url) as resp,
+        ):
+            resp.raise_for_status()
+            mime = resp.headers.get("content-type", mime).split(";")[0].strip() or mime
+            with path.open("wb") as out:
+                async for chunk in resp.aiter_bytes():
+                    size += len(chunk)
+                    if size > MAX_OUTPUT_BYTES:
+                        raise ValueError("provider output is larger than we accept")
+                    out.write(chunk)
+        info = await ffmpeg.probe(path)
+        meta: dict[str, int | None] = {"width": info.width or None, "height": info.height or None}
+        if kind is AssetKind.CLIP:
+            meta["duration_ms"] = info.duration_ms or None
+        return await ctx.assets.put_path(path, kind=kind, mime=mime, **meta)
+
+
 async def _await(ctx: Ctx, handle: Any) -> Any:
-    """Poll the provider that owns this handle until it settles."""
+    """Poll the provider that owns this handle until it settles.
+
+    Backs off from one second to five: images land in seconds, video in a minute or more, and
+    polling a queue every second for ten minutes is just noise. Gives up after
+    `AWAIT_TIMEOUT_S`, cancelling at the vendor so a forgotten job stops costing anything.
+    """
     provider = next(p for p in ctx.router.providers if p.name == handle.provider)
-    return await provider.poll(handle)
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + AWAIT_TIMEOUT_S
+    wait = 1.0
+    while True:
+        result = await provider.poll(handle)
+        if result.status not in (ProviderStatus.PENDING, ProviderStatus.RUNNING):
+            return result
+        if loop.time() > deadline:
+            await provider.cancel(handle)
+            minutes = AWAIT_TIMEOUT_S // 60
+            raise TimeoutError(f"{handle.provider} took longer than {minutes} minutes")
+        await asyncio.sleep(wait)
+        wait = min(5.0, wait * 1.5)
 
 
 async def voice(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
@@ -1313,9 +1401,13 @@ async def compose(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
             #:
             #: Ken Burns takes a frame, so a video handed to it would be decoded as a single
             #: image — the first frame, held silently for the whole beat. Cut to length and
-            #: looped if the beat outlasts it, which is what `bed` already does.
+            #: looped if the beat outlasts it, which is what `bed` already does. A clip a
+            #: provider made at a video tier moves for the same reason and is cut the same way.
             picture = await ctx.session.get(Asset, asset_id)
-            moving = picture is not None and picture.kind == AssetKind.VIDEO.value
+            moving = picture is not None and picture.kind in (
+                AssetKind.VIDEO.value,
+                AssetKind.CLIP.value,
+            )
             if framed_pictures:
                 shown = work / (f"shot-{i:03d}.mp4" if moving else f"frame-{i:03d}.png")
                 await ctx.assets.save_to(asset_id, shown)

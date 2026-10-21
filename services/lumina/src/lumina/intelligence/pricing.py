@@ -11,6 +11,7 @@ scenes as they are stored, and it never has a side effect.
 
 from __future__ import annotations
 
+import math
 import uuid
 from dataclasses import dataclass
 
@@ -71,6 +72,12 @@ RECAP_PER_MINUTE = Cents(6)
 RECAP_WATCH_PER_MINUTE = Cents(2)
 DRAFT = Cents(5)  #: Generate: the whole storyboard, planned and drafted cheaply, once
 SCENE_FINISH = Cents(15)  #: Generate: one scene finished at a paid tier
+#: Generate: one scene finished at the premium tier (Kling on fal, ~21¢ for five seconds).
+SCENE_FINISH_PREMIUM = Cents(45)
+#: No scene is ever priced below this multiple of what the cheapest provider charges us. The
+#: tariff is set from the vendor's price on the day; when a vendor reprices, this keeps a
+#: finished scene from quietly becoming one we pay the creator to make.
+COST_FLOOR = 1.5
 
 
 def beyond_included(ms: int) -> int:
@@ -139,8 +146,9 @@ def price_scene(providers: list[Provider], scene: Scene, language: str) -> Cents
     scene nobody can make is refused here, before any money moves — but what is charged is
     the flat scene price the page promises.
     """
-    provider_cost(providers, scene, language)
-    return SCENE_FINISH
+    cost = provider_cost(providers, scene, language)
+    tariff = SCENE_FINISH_PREMIUM if Tier(scene.tier) is Tier.PREMIUM_VIDEO else SCENE_FINISH
+    return Cents(max(int(tariff), math.ceil(int(cost) * COST_FLOOR)))
 
 
 def provider_cost(providers: list[Provider], scene: Scene, language: str) -> Cents:

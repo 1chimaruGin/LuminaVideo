@@ -10,11 +10,10 @@ import asyncio
 from collections.abc import Awaitable, Callable
 from typing import Any
 
-from lumina.config import get_settings
 from lumina.db.base import sessionmaker_for
 from lumina.domain.jobs import Pool, Stage
 from lumina.execution import stages
-from lumina.execution.providers.fake import FakeProvider
+from lumina.execution.providers.enabled import enabled
 from lumina.execution.router import Router
 from lumina.state.assets import AssetStore
 from lumina.state.ledger import Ledger
@@ -22,17 +21,8 @@ from lumina.workers.runner import Worker, serve
 
 
 def providers() -> list[Any]:
-    """Only what PROVIDERS_ENABLED names.
-
-    The fake provider is the default so that running the app, or the tests, never spends
-    money. Real adapters are opted into per environment.
-    """
-    enabled = get_settings().providers
-    out: list[Any] = []
-    if "fake" in enabled:
-        out.append(FakeProvider())
-    # fal / replicate land here in build-order step 4, once the ledger is proven.
-    return out
+    """Only what PROVIDERS_ENABLED names — the same list the routes price with."""
+    return list(enabled())
 
 
 StageFn = Callable[[stages.Ctx, dict[str, Any]], Awaitable[dict[str, Any]]]

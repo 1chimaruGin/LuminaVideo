@@ -16,13 +16,15 @@ from lumina.domain.money import Cents
 from lumina.domain.plan import Aspect, Plan, Tier
 from lumina.execution.providers import GenJob, Modality, Provider
 
-#: What each stage needs from a provider, per scene.
+#: What each stage needs from a provider, per scene. The video tiers move the scene's still
+#: rather than invent new footage: the storyboard the creator approved is the first frame, so
+#: paying for motion never swaps the picture they chose for a different one.
 SCENE_MODALITY: dict[Tier, Modality] = {
     Tier.STOCK: Modality.TEXT_TO_IMAGE,
     Tier.IMAGE_MOTION: Modality.TEXT_TO_IMAGE,
-    Tier.BUDGET_VIDEO: Modality.TEXT_TO_VIDEO,
-    Tier.MID_VIDEO: Modality.TEXT_TO_VIDEO,
-    Tier.PREMIUM_VIDEO: Modality.TEXT_TO_VIDEO,
+    Tier.BUDGET_VIDEO: Modality.IMAGE_TO_VIDEO,
+    Tier.MID_VIDEO: Modality.IMAGE_TO_VIDEO,
+    Tier.PREMIUM_VIDEO: Modality.IMAGE_TO_VIDEO,
 }
 
 

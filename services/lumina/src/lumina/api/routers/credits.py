@@ -16,7 +16,7 @@ from lumina.api.deps import CurrentUser, LedgerDep, Session, owned_project
 from lumina.api.schemas import BalanceOut, LedgerEntryOut, QuoteOut, TariffOut
 from lumina.db.models import LedgerEntry
 from lumina.domain.voice import Quality
-from lumina.execution.providers.fake import FakeProvider
+from lumina.execution.providers.enabled import enabled
 from lumina.intelligence import pricing, recap
 from lumina.intelligence.pricing import price_plan
 
@@ -88,7 +88,7 @@ async def quote(project_id: uuid.UUID, session: Session, user: CurrentUser) -> Q
 
     priced = await price_plan(
         session,
-        [FakeProvider()],
+        enabled(),
         project.current_plan_id,
         project.language,
         project.recipe,

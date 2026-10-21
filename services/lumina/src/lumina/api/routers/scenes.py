@@ -34,7 +34,7 @@ from lumina.domain.plan import (
     Tier,
     assert_transition,
 )
-from lumina.execution.providers.fake import FakeProvider
+from lumina.execution.providers.enabled import enabled
 from lumina.intelligence import translate
 from lumina.intelligence.pricing import price_scene
 from lumina.queue import Queue
@@ -361,7 +361,7 @@ async def _queue_and_hold(session: Session, scene: Scene, user: User) -> uuid.UU
     the same artifact, and "try again" becomes a button that visibly does nothing — which is
     worse than an error, because the user cannot tell it failed.
     """
-    price = price_scene([FakeProvider()], scene, await _language_of(session, scene))
+    price = price_scene(enabled(), scene, await _language_of(session, scene))
     ledger = Ledger(session)
     available, _, _ = await ledger.balance(user.id)
     if price > available:

@@ -83,7 +83,7 @@ from lumina.execution import transcribe as transcribe_mod
 from lumina.execution.compose import captions as captions_mod
 from lumina.execution.compose import ffmpeg, fonts
 from lumina.execution.lines import Segment
-from lumina.execution.providers.fake import FakeProvider
+from lumina.execution.providers.enabled import enabled
 from lumina.execution.router import Router
 from lumina.execution.transcribe import AUTO
 from lumina.intelligence import footage, pricing, recap, translate
@@ -454,7 +454,7 @@ async def create_project(
 
     ctx = stages.Ctx(
         session=session,
-        router=Router(providers=[FakeProvider()]),
+        router=Router(providers=enabled()),
         assets=AssetStore(session),
         ledger=Ledger(session),
     )
@@ -1272,7 +1272,7 @@ async def draft(project_id: uuid.UUID, session: Session, user: CurrentUser) -> d
 
         quote = await price_plan(
             session,
-            [FakeProvider()],
+            enabled(),
             project.current_plan_id,
             project.language,
             project.recipe,
@@ -1658,7 +1658,7 @@ async def join_clip(
     )
     ctx = stages.Ctx(
         session=session,
-        router=Router(providers=[FakeProvider()]),
+        router=Router(providers=enabled()),
         assets=AssetStore(session),
         ledger=Ledger(session),
     )

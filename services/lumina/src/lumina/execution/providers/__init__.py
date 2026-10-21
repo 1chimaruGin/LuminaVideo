@@ -6,6 +6,7 @@ from lumina.execution.providers.base import (
     Provider,
     ProviderError,
     ProviderStatus,
+    data_uri,
 )
 
 __all__ = [
@@ -16,4 +17,5 @@ __all__ = [
     "Provider",
     "ProviderError",
     "ProviderStatus",
+    "data_uri",
 ]
