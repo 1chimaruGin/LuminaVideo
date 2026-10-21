@@ -570,7 +570,6 @@ button.gx-badge:disabled {
     box-shadow 0.2s var(--ease);
 }
 .gx-frame:not(.pending) .gx-shot:hover {
-  transform: translateY(-2px);
 }
 .gx-frame.sel .gx-shot {
   box-shadow:

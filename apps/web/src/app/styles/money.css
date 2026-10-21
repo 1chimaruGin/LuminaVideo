@@ -109,7 +109,6 @@
 }
 .cr-pack:hover {
   border-color: rgba(255, 255, 255, 0.2);
-  transform: translateY(-2px);
 }
 .cr-pack.best {
   border-color: rgba(242, 182, 90, 0.45);

@@ -94,7 +94,6 @@
   transition: transform 0.32s var(--spring);
 }
 .st-vid:hover {
-  transform: translateY(-2px);
 }
 .st-still {
   position: relative;
@@ -220,7 +219,6 @@
   transition: border-color 0.2s var(--ease), background 0.2s var(--ease), transform 0.32s var(--spring);
 }
 .st-home-lane.card:hover {
-  transform: translateY(-2px);
   border-color: rgba(255, 255, 255, 0.2);
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.035));
 }

@@ -147,7 +147,6 @@ h1.big b {
     transform 0.32s var(--spring);
 }
 .btn:hover {
-  transform: translateY(-1px);
   border-color: rgba(255, 255, 255, 0.2);
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.05));
 }
@@ -295,7 +294,6 @@ h1.big b {
   transition: border-color 0.15s var(--ease), transform 0.32s var(--spring), background 0.15s var(--ease);
 }
 .tile:hover {
-  transform: translateY(-2px);
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.035));
 }
 .tile[aria-pressed='true'] {
@@ -883,4 +881,38 @@ select option:disabled {
 }
 .topbar .who button.who-name:hover .who-pencil {
   opacity: 1;
+}
+
+/*
+ * Hover lifts nothing.
+ *
+ * A hovered button or card used to rise 1–3px. With the pointer near its bottom edge the lift
+ * carried the element out from under it, the hover ended, it dropped back under the pointer and
+ * the hover began again — a flicker several times a second. Raised is now said by light, which
+ * moves nothing: a deeper shadow and a brighter surface. (Growing, as the record button does,
+ * is kept: a bigger target never leaves the pointer.)
+ */
+.btn:not(:disabled):hover {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 10px 24px -12px rgba(0, 0, 0, 0.75);
+}
+.btn.primary:not(:disabled):hover {
+  box-shadow: inset 0 1px 0 #fff, inset 0 -2px 5px rgba(20, 24, 40, 0.12), 0 0 0 1px rgba(255, 255, 255, 0.4),
+    0 14px 32px -12px rgba(255, 255, 255, 0.45);
+}
+.tile:hover,
+.st-vid:hover,
+.st-home-lane.card:hover,
+.cr-pack:hover,
+.gx-frame:not(.pending) .gx-shot:hover {
+  box-shadow: var(--glass-hi), 0 14px 32px -16px rgba(0, 0, 0, 0.8);
+}
+/* The older pieces' lifts, from app.css. */
+.frame:hover,
+.recipe:hover,
+.mo:hover,
+.recipe-card:hover,
+.task:hover,
+.pic-opt:hover,
+.composer[data-sky='true'] .composer-attach:hover:not(:disabled) {
+  transform: none;
 }
