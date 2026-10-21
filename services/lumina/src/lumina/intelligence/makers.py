@@ -9,6 +9,8 @@ usable, and testable, with no model at all.
 from __future__ import annotations
 
 import base64
+import re
+from typing import Any, Literal
 
 import structlog
 from pydantic import BaseModel
@@ -281,3 +283,93 @@ async def comic_lines(pages: list[bytes], language: str, max_chars: int = 60) ->
         log.warning("makers.comic.mismatch", pages=len(pages), got=len(lines))
         return offline_comic(len(pages), language)
     return lines
+
+
+# ------------------------------------------------------------------------------- Ask Lumina
+
+Tool = Literal["photo", "script", "ad", "talk", "comic", "image"]
+
+
+class ToolAsked(BaseModel):
+    """Which tool a request is for, and what of it can be filled in from the words alone.
+
+    Only what the creator actually said is filled — a script they wrote, a product they
+    named. Anything that needs a file (a photo, comic pages) is left for them to add."""
+
+    tool: Tool
+    #: Video from a script: the script, when they gave one or asked for one to be written.
+    script: str = ""
+    #: Shop ad: the product, and the offer if they named one.
+    product: str = ""
+    offer: str = ""
+    #: Talking avatar: what the presenter says.
+    words: str = ""
+    #: AI image, or what should move in Photo to video.
+    prompt: str = ""
+    #: One short sentence to the creator, in their language: what was set up and what to add.
+    note: str = ""
+
+
+_GUESS: tuple[tuple[str, Tool], ...] = (
+    (r"\b(ad|advert|sale|shop|product)\b|ကြော်ငြာ|ဆိုင်", "ad"),
+    (r"\b(script|story|tiktok|youtube)\b|ဇာတ်လမ်း", "script"),
+    (r"\b(talk|say|speak|presenter|avatar)\b|ပြော", "talk"),
+    (r"\b(comic|manga|drawing)s?\b|ကာတွန်း", "comic"),
+    (r"\b(image|picture|poster|thumbnail)s?\b|ပုံ", "image"),
+)
+
+
+def guess(text: str) -> ToolAsked:
+    """The tool the words most plainly mean, with nothing filled in — Ask without a model."""
+    lowered = text.lower()
+    for pattern, tool in _GUESS:
+        if re.search(pattern, lowered):
+            return ToolAsked(tool=tool, prompt=text if tool == "image" else "")
+    return ToolAsked(tool="photo")
+
+
+async def ask(text: str, language: str) -> ToolAsked:
+    """Read a request and set up the one tool that makes it."""
+    settings = get_settings()
+    if not settings.anthropic_api_key:
+        return guess(text)
+
+    from anthropic import AsyncAnthropic
+
+    client = AsyncAnthropic(api_key=settings.anthropic_api_key)
+    try:
+        response = await _ask_claude(client, settings.fast_model, text, language)
+    except Exception:
+        # Asking is a shortcut, never a wall: if the model is down, the words still open
+        # the tool they most plainly mean.
+        log.warning("makers.ask.failed", exc_info=True)
+        return guess(text)
+    return response.parsed_output or guess(text)
+
+
+async def _ask_claude(client: Any, model: str, text: str, language: str) -> Any:
+    return await client.messages.parse(
+        model=model,
+        max_tokens=3_000,
+        system=(
+            "You set up Lumina, a video studio for creators in Myanmar. Pick the ONE tool that "
+            "makes what the creator asks for, and fill in only what their words give you:\n"
+            "- photo: Photo to video — one photo of theirs comes to life with a camera move. "
+            "`prompt`: what should move, if they said.\n"
+            "- script: Video from a script — a script becomes a narrated video. `script`: the "
+            "script, word for word if they gave one; if they asked for a video about a topic, "
+            "write a short script (5 to 8 sentences) in their language.\n"
+            "- ad: Shop ad — product photos become an ad. `product`, and `offer` if named.\n"
+            "- talk: Talking avatar — a presenter says words on camera. `words`: what is said, "
+            "written in their language if they described it.\n"
+            "- comic: Comic to video — comic or manga pages become narrated scenes.\n"
+            "- image: AI image — a picture from a description. `prompt`: the picture, in "
+            "English, detailed.\n"
+            "`note`: one short, warm sentence in the creator's language saying what you set up "
+            "and the one thing left to do: add a photo (photo), product photos (ad), or the "
+            "pages (comic); for script, talk and image nothing needs adding, so say they can "
+            "check it and press Generate. Never promise a result."
+        ),
+        messages=[{"role": "user", "content": f"Language: {language}\nRequest: {text}"}],
+        output_format=ToolAsked,
+    )

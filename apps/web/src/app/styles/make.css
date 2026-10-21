@@ -739,6 +739,23 @@
   text-decoration: none;
 }
 
+.mk-note {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin: 12px 0 0;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+  box-shadow: 0 0 0 1px var(--line);
+  font: 450 13px/1.55 var(--ui);
+  color: var(--ink-2);
+}
+.mk-note .mk-spark {
+  flex: none;
+  margin-top: 1px;
+}
+
 /* the example on the right */
 .mk-example,
 .mk-stage {

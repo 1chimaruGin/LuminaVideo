@@ -9,13 +9,14 @@
  * of what you will get on the right, and the price on the one button that spends it. Someone
  * who has used one tool already knows how to use the next.
  */
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 
 import { assetUrl, downloadUrl } from '../../api/client'
 import { messageOf, shortfallOf, shortfallSentence } from '../../api/errors'
 import {
   useAdPrice,
   useAiImage,
+  useAsk,
   useChannel,
   useComicPrice,
   useComicVideo,
@@ -33,6 +34,7 @@ import {
   useVoices,
 } from '../../api/queries'
 import { IconCheck, IconDownload, IconPlus, IconRefresh } from '../icons'
+import type { ToolAsked as Asked } from '@lumina/client'
 import type { Studio } from '../live'
 import { View } from '../Shell'
 
@@ -96,8 +98,12 @@ function toolFromHash(): Tool | null {
   return id && TOOLS.some((t) => t.id === id) ? id : null
 }
 
+//: What Ask Lumina set up, read by the tool it opened: its starting words and its note.
+const AskedCtx = createContext<Asked | null>(null)
+
 export function Generate({ s }: { s: Studio }) {
   const [tool, setTool] = useState<Tool | null>(toolFromHash)
+  const [asked, setAsked] = useState<Asked | null>(null)
   //: A picture made here, carried into Photo to video by "Make it move".
   const [handoff, setHandoff] = useState<Picked | null>(null)
 
@@ -108,8 +114,9 @@ export function Generate({ s }: { s: Studio }) {
     return () => window.removeEventListener('popstate', onPop)
   }, [])
 
-  const open = (next: Tool | null) => {
+  const open = (next: Tool | null, from: Asked | null = null) => {
     if (next === null) setHandoff(null)
+    setAsked(from)
     setTool(next)
     const hash = next ? `#/generate?tool=${next}` : '#/generate'
     try {
@@ -119,42 +126,68 @@ export function Generate({ s }: { s: Studio }) {
     }
   }
 
-  if (tool === 'photo') return <PhotoToVideo s={s} onHome={() => open(null)} initial={handoff} />
-  if (tool === 'script') return <ScriptToVideo s={s} onHome={() => open(null)} />
-  if (tool === 'ad') return <ShopAd s={s} onHome={() => open(null)} />
-  if (tool === 'comic') return <ComicToVideo s={s} onHome={() => open(null)} />
-  if (tool === 'talk') return <TalkingAvatar s={s} onHome={() => open(null)} />
-  if (tool === 'image')
-    return (
-      <AiImage
-        s={s}
-        onHome={() => open(null)}
-        onMove={(picked) => {
-          setHandoff(picked)
-          open('photo')
-        }}
-      />
-    )
+  const page = (() => {
+    if (tool === 'photo') return <PhotoToVideo s={s} onHome={() => open(null)} initial={handoff} />
+    if (tool === 'script') return <ScriptToVideo s={s} onHome={() => open(null)} />
+    if (tool === 'ad') return <ShopAd s={s} onHome={() => open(null)} />
+    if (tool === 'comic') return <ComicToVideo s={s} onHome={() => open(null)} />
+    if (tool === 'talk') return <TalkingAvatar s={s} onHome={() => open(null)} />
+    if (tool === 'image')
+      return (
+        <AiImage
+          s={s}
+          onHome={() => open(null)}
+          onMove={(picked) => {
+            setHandoff(picked)
+            open('photo')
+          }}
+        />
+      )
+    return null
+  })()
+  if (page) return <AskedCtx.Provider value={asked}>{page}</AskedCtx.Provider>
   return <GenerateHome s={s} onOpen={open} />
 }
 
 // ------------------------------------------------------------------ home
 
-function GenerateHome({ s, onOpen }: { s: Studio; onOpen: (t: Tool) => void }) {
+/** Ask Lumina's mark: on the Ask bar, and beside what Ask set up. */
+function Spark() {
+  return (
+    <svg
+      className="mk-spark"
+      width="18"
+      height="18"
+      viewBox="0 0 20 20"
+      fill="none"
+      aria-hidden="true"
+    >
+      <path
+        d="M10 2.8l1.6 4.4 4.4 1.6-4.4 1.6L10 14.8l-1.6-4.4L4 8.8l4.4-1.6z"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinejoin="round"
+      />
+    </svg>
+  )
+}
+
+function GenerateHome({
+  s,
+  onOpen,
+}: {
+  s: Studio
+  onOpen: (t: Tool, from?: Asked | null) => void
+}) {
   const [ask, setAsk] = useState('')
-  //: Until Ask Lumina plans across tools, the words pick the tool they most plainly mean.
-  const guess = (text: string): Tool => {
-    const t = text.toLowerCase()
-    if (/(ad|advert|sale|shop|product|ကြော်ငြာ)/.test(t)) return 'ad'
-    if (/(script|story|tiktok|youtube|ဇာတ်လမ်း)/.test(t)) return 'script'
-    if (/(talk|say|speak|presenter|avatar)/.test(t)) return 'talk'
-    if (/(comic|manga|drawing|anime)/.test(t)) return 'comic'
-    if (/(image|picture|poster|thumbnail)/.test(t)) return 'image'
-    return 'photo'
-  }
-  const go = () => {
-    const picked = guess(ask)
-    onOpen(TOOLS.find((x) => x.id === picked)?.ready ? picked : 'photo')
+  const reading = useAsk()
+  //: Ask reads the words and opens the one tool that makes them, filled in. Nothing is
+  //: made or charged here: the tool shows its price, and the creator presses Generate.
+  const go = async () => {
+    const text = ask.trim()
+    if (!text) return
+    const asked = await reading.mutateAsync(text)
+    onOpen(asked.tool as Tool, asked)
   }
 
   return (
@@ -165,34 +198,21 @@ function GenerateHome({ s, onOpen }: { s: Studio; onOpen: (t: Tool) => void }) {
           className="mk-ask"
           onSubmit={(e) => {
             e.preventDefault()
-            go()
+            void go()
           }}
         >
-          <svg
-            className="mk-spark"
-            width="18"
-            height="18"
-            viewBox="0 0 20 20"
-            fill="none"
-            aria-hidden="true"
-          >
-            <path
-              d="M10 2.8l1.6 4.4 4.4 1.6-4.4 1.6L10 14.8l-1.6-4.4L4 8.8l4.4-1.6z"
-              stroke="currentColor"
-              strokeWidth="1.6"
-              strokeLinejoin="round"
-            />
-          </svg>
+          <Spark />
           <input
             value={ask}
             onChange={(e) => setAsk(e.target.value)}
             placeholder="Or just describe it — “a 15-second ad for my tea shop”"
             aria-label="Describe what you want to make"
           />
-          <button className="btn primary sm" type="submit">
-            Go
+          <button className="btn primary sm" type="submit" disabled={reading.isPending}>
+            {reading.isPending ? 'Reading…' : 'Go'}
           </button>
         </form>
+        {reading.error ? <p className="mk-err">{messageOf(reading.error)}</p> : null}
 
         <div className="mk-tiles">
           {TOOLS.map((t) => (
@@ -243,6 +263,7 @@ function ToolPage({
   example: ReactNode
   foot: ReactNode
 }) {
+  const note = useContext(AskedCtx)?.note
   return (
     <View wide>
       <div className="mk-tool">
@@ -254,6 +275,12 @@ function ToolPage({
           </nav>
           <h1 className="mk-title">{title}</h1>
           <p className="mk-line">{line}</p>
+          {note ? (
+            <p className="mk-note" role="status">
+              <Spark />
+              {note}
+            </p>
+          ) : null}
           <ol className="mk-steps">{steps}</ol>
           <div className="mk-foot">{foot}</div>
         </section>
@@ -350,7 +377,8 @@ function PhotoToVideo({
   const tariff = useTariff()
   const [photo, setPhoto] = useState<Picked | null>(initial ?? null)
   const [move, setMove] = useState<Move>('push_in')
-  const [prompt, setPrompt] = useState('')
+  const askedPrompt = useContext(AskedCtx)?.prompt ?? ''
+  const [prompt, setPrompt] = useState(askedPrompt)
   const [quality, setQuality] = useState<'standard' | 'premium'>('standard')
   const [seconds, setSeconds] = useState<5 | 10>(5)
   const [aspect, setAspect] = useState<Shape>('9:16')
@@ -684,7 +712,8 @@ function languageOf(text: string): string {
 
 function ScriptToVideo({ s, onHome }: { s: Studio; onHome: () => void }) {
   const make = useGenerateScript()
-  const [script, setScript] = useState('')
+  const asked = useContext(AskedCtx)
+  const [script, setScript] = useState(asked?.script ?? '')
   const [look, setLook] = useState<Look>('cinematic')
   const [aspect, setAspect] = useState<'9:16' | '16:9'>('9:16')
   const [voice, setVoice] = useState<string | null>(null)
@@ -854,8 +883,9 @@ function ShopAd({ s, onHome }: { s: Studio; onHome: () => void }) {
   const language = channel.data?.language || 'my'
   const voices = useVoices(language)
   const [photos, setPhotos] = useState<{ id: string; url: string }[]>([])
-  const [product, setProduct] = useState('')
-  const [offer, setOffer] = useState('')
+  const asked = useContext(AskedCtx)
+  const [product, setProduct] = useState(asked?.product ?? '')
+  const [offer, setOffer] = useState(asked?.offer ?? '')
   const [style, setStyle] = useState<AdStyle>('studio')
   const [voice, setVoice] = useState<string | null>(null)
   const [seconds, setSeconds] = useState<15 | 30>(15)
@@ -1267,7 +1297,8 @@ function AiImage({
   onMove: (picked: Picked) => void
 }) {
   const make = useAiImage()
-  const [prompt, setPrompt] = useState('')
+  const askedPrompt = useContext(AskedCtx)?.prompt ?? ''
+  const [prompt, setPrompt] = useState(askedPrompt)
   const [style, setStyle] = useState<ImageStyle>('photo')
   const [aspect, setAspect] = useState<Shape>('9:16')
   const [count, setCount] = useState<1 | 2 | 4>(2)
@@ -1517,7 +1548,8 @@ function TalkingAvatar({ s, onHome }: { s: Studio; onHome: () => void }) {
   const [who, setWho] = useState<string>('mya')
   const [own, setOwn] = useState<Picked | null>(null)
   const [consent, setConsent] = useState(false)
-  const [words, setWords] = useState('')
+  const asked = useContext(AskedCtx)
+  const [words, setWords] = useState(asked?.words ?? '')
   const [voice, setVoice] = useState<string | null>(null)
   const [aspect, setAspect] = useState<'9:16' | '16:9'>('9:16')
   const [made, setMade] = useState<{ projectId: string; sceneId: string } | null>(null)

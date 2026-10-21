@@ -49,6 +49,7 @@ import type {
   CreationOut,
   PhotoVideoIn,
   AdPriceOut,
+  ToolAsked,
   ComicVideoIn,
   ImageIn,
   TalkingIn,
@@ -135,6 +136,7 @@ import {
   generateComicPrice,
   generateComicVideo,
   generateAiImage,
+  generateAsk,
   generateTalkingAvatar,
   generateTalkingQuote,
   generateImagePriceOf,
@@ -1928,5 +1930,14 @@ export function useTalkingAvatar() {
       qc.invalidateQueries({ queryKey: keys.credits })
       qc.invalidateQueries({ queryKey: keys.projects })
     },
+  })
+}
+
+/** Ask Lumina: the request read, and one tool set up to make it. Free; changes nothing. */
+export function useAsk() {
+  return useMutation({
+    meta: INLINE,
+    mutationFn: async (text: string) =>
+      as<ToolAsked>((await generateAsk({ body: { text }, throwOnError: true })).data),
   })
 }

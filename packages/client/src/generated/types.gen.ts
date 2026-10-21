@@ -25,13 +25,6 @@ export type AskBeatIn = {
     text: string;
 };
 
-export type AskIn = {
-    beats: Array<AskBeatIn>;
-    instruction: string;
-    language?: string;
-    target_ms?: number;
-};
-
 /**
  * The script after a change asked for in words.
  */
@@ -932,6 +925,22 @@ export type Timing = {
 };
 
 /**
+ * Which tool a request is for, and what of it can be filled in from the words alone.
+ *
+ * Only what the creator actually said is filled — a script they wrote, a product they
+ * named. Anything that needs a file (a photo, comic pages) is left for them to add.
+ */
+export type ToolAsked = {
+    tool: 'photo' | 'script' | 'ad' | 'talk' | 'comic' | 'image';
+    script?: string;
+    product?: string;
+    offer?: string;
+    words?: string;
+    prompt?: string;
+    note?: string;
+};
+
+/**
  * Every language burnt onto the video, in order: the first is the main caption, drawn
  * large; the rest stack under it, smaller. Three at most — past that the stack covers more of
  * the picture than it explains.
@@ -1062,6 +1071,17 @@ export type VoicePriceOut = {
     basic: number;
     standard: number;
     premium: number;
+};
+
+export type LuminaApiRoutersScriptAskIn = {
+    beats: Array<AskBeatIn>;
+    instruction: string;
+    language?: string;
+    target_ms?: number;
+};
+
+export type LuminaApiSchemasAskIn = {
+    text: string;
 };
 
 export type HealthHealthData = {
@@ -3024,7 +3044,7 @@ export type ScriptRewriteResponses = {
 export type ScriptRewriteResponse = ScriptRewriteResponses[keyof ScriptRewriteResponses];
 
 export type ScriptAskData = {
-    body: AskIn;
+    body: LuminaApiRoutersScriptAskIn;
     headers?: {
         authorization?: string | null;
         'x-lumina-user'?: string | null;
@@ -4103,6 +4123,35 @@ export type GenerateTalkingAvatarResponses = {
 };
 
 export type GenerateTalkingAvatarResponse = GenerateTalkingAvatarResponses[keyof GenerateTalkingAvatarResponses];
+
+export type GenerateAskData = {
+    body: LuminaApiSchemasAskIn;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/generate/ask';
+};
+
+export type GenerateAskErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GenerateAskError = GenerateAskErrors[keyof GenerateAskErrors];
+
+export type GenerateAskResponses = {
+    /**
+     * Successful Response
+     */
+    200: ToolAsked;
+};
+
+export type GenerateAskResponse = GenerateAskResponses[keyof GenerateAskResponses];
 
 export type AdminGiveCreditsData = {
     body: GrantIn;

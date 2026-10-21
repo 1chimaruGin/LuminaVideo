@@ -19,6 +19,7 @@ from lumina.api.deps import AssetsDep, CurrentChannel, CurrentUser, Session
 from lumina.api.routers.scenes import _queue_and_hold
 from lumina.api.schemas import (
     AdPriceOut,
+    AskIn,
     ComicVideoIn,
     CreationOut,
     ImageIn,
@@ -580,3 +581,16 @@ async def talking_avatar(
     await session.commit()
     log.info("generate.talking", project=str(project.id), ms=ms, price=price)
     return CreationOut(project_id=project.id, scene_id=scene.id, job_id=job_id, price=price)
+
+
+# ------------------------------------------------------------------------------ Ask Lumina
+
+
+@router.post("/ask", response_model=makers.ToolAsked)
+async def ask(body: AskIn, channel: CurrentChannel) -> makers.ToolAsked:
+    """What the creator asked for, as one tool set up to make it. Free and changes nothing:
+    the tool opens filled in, and they see its price and press Generate themselves."""
+    language = detect(body.text) or channel.language or "en"
+    asked = await makers.ask(body.text.strip(), language)
+    log.info("generate.ask", tool=asked.tool)
+    return asked

@@ -1103,6 +1103,10 @@ class TalkingIn(BaseModel):
     consent: bool = False
 
 
+class AskIn(BaseModel):
+    text: str = Field(min_length=1, max_length=2_000)
+
+
 class ImageIn(BaseModel):
     """AI image: a description, a style, a shape, and how many to choose from."""
 
