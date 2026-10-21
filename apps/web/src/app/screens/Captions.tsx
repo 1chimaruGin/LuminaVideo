@@ -1673,6 +1673,18 @@ export function Captions({ s }: { s: Studio }) {
     setPane(p)
     setSheet(p === 'line' ? 'words' : p === 'voice' || p === 'look' || p === 'audio' ? p : 'other')
   }
+  //: Clicking something on the picture opens its settings, as clicking it in a list would.
+  //: A word selection is cleared, because it hides every tab; the tab is only switched when
+  //: it is not already open, so dragging a box does not redraw the inspector each time.
+  const pickOnPicture = (p: 'text' | 'blur') => {
+    if (picked.size) setPickedWords(new Set())
+    if (pane !== p) openPane(p)
+    requestAnimationFrame(() =>
+      document
+        .querySelector('.ed2-inspect .ed-layer[data-chosen="true"]')
+        ?.scrollIntoView({ block: 'nearest' }),
+    )
+  }
   //: Where TikTok's own buttons and caption cover the picture — only meaningful for 9:16.
   const [safe, setSafe] = useState(true)
   const [palette, setPalette] = useState(false)
@@ -2210,7 +2222,10 @@ export function Captions({ s }: { s: Studio }) {
                           box={box}
                           regions={visibleBlurs}
                           chosen={chosenBlur}
-                          onPick={setChosenBlur}
+                          onPick={(id) => {
+                            setChosenBlur(id)
+                            pickOnPicture('blur')
+                          }}
                           onChange={(id, patch) => patchBlur(id, patch)}
                         />
                       ) : null}
@@ -2290,7 +2305,10 @@ export function Captions({ s }: { s: Studio }) {
                         box={box}
                         regions={visibleBlurs}
                         chosen={chosenBlur}
-                        onPick={setChosenBlur}
+                        onPick={(id) => {
+                          setChosenBlur(id)
+                          pickOnPicture('blur')
+                        }}
                         onChange={(id, patch) => patchBlur(id, patch)}
                       />
                     ) : null}
@@ -2330,7 +2348,10 @@ export function Captions({ s }: { s: Studio }) {
                             leading={leadingOf(l)}
                             shift={shiftOf(l)}
                             chosen={chosenLayer === l.id}
-                            onPick={() => setChosenLayer(l.id)}
+                            onPick={() => {
+                              setChosenLayer(l.id)
+                              pickOnPicture('text')
+                            }}
                             onMove={(spot) => moveLayer(l.id, spot)}
                           />
                         ))}
