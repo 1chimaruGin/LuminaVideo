@@ -74,35 +74,107 @@ async def picture_prompts(lines: list[str], look: str, language: str) -> list[st
     ]
 
 
-def offline_ad(product: str, offer: str) -> list[str]:
-    lines = [f"{product}.", "ယနေ့ပဲ စမ်းကြည့်လိုက်ပါ။"]
-    if offer.strip():
-        lines.insert(1, f"{offer.strip()}။")
-    return lines
+#: How each ad style redraws the product photo. Told to keep the product as it is: a shop
+#: selling one tin of tea must see *that* tin, not a model's idea of one.
+AD_STYLES: dict[str, str] = {
+    "studio": "on a clean studio backdrop with soft light and a gentle shadow, premium product "
+    "photo",
+    "in_hand": "held in the hand of a smiling young Myanmar woman, natural daylight, lifestyle "
+    "photo",
+    "cinematic": "in a cinematic scene with warm golden light and shallow depth of field",
+    "food": "on a wooden table in a bright Myanmar tea shop, appetising food photography, "
+    "fresh and steaming",
+}
+
+#: A different framing per shot, so five scenes of one product are not five copies of it.
+AD_SHOTS = (
+    "close-up",
+    "three-quarter view",
+    "wider shot showing the setting",
+    "detail shot",
+    "seen from slightly above",
+    "front view, centred",
+    "angled view with depth",
+    "close-up from a low angle",
+)
+
+#: Lines per ad length — about one line, and one shot, every three to four seconds.
+AD_LINES = {15: 5, 30: 8}
 
 
-async def ad_lines(product: str, offer: str, language: str, seconds: int) -> list[str]:
+def ad_shot(style: str, index: int) -> str:
+    """The edit asked of the product photo for shot `index`."""
+    shot = AD_SHOTS[index % len(AD_SHOTS)]
+    setting = AD_STYLES.get(style, AD_STYLES["studio"])
+    return (
+        f"Show this product {setting}, {shot}, vertical framing. Keep the product, its shape, "
+        "colours, label and text exactly as they are. No added text."
+    )
+
+
+_OFFLINE_AD = {
+    "my": (
+        "{product} ကို မြင်ဖူးပြီလား။",
+        "{product}။",
+        "{offer}။",
+        "အရည်အသွေး ကောင်းပြီး စျေးနှုန်း သင့်တင့်ပါတယ်။",
+        "မိသားစုအတွက် အကောင်းဆုံး ရွေးချယ်မှုပါ။",
+        "ဆိုင်ကို လာခဲ့ပါ၊ ဒါမှမဟုတ် မက်ဆေ့ပို့ပြီး မှာယူလိုက်ပါ။",
+        "ယနေ့ပဲ စမ်းကြည့်လိုက်ပါ။",
+        "ကျေးဇူးတင်ပါတယ်။",
+    ),
+    "en": (
+        "Have you tried {product}?",
+        "{product}.",
+        "{offer}.",
+        "Great quality at a fair price.",
+        "The best choice for your family.",
+        "Visit the shop, or message us to order.",
+        "Try it today.",
+        "Thank you for choosing us.",
+    ),
+}
+
+
+def offline_ad(product: str, offer: str, language: str = "my", count: int = 5) -> list[str]:
+    """An ad without a model: a fixed shape filled with the product and the offer."""
+    shape = _OFFLINE_AD.get(language, _OFFLINE_AD["en"])
+    product, offer = product.strip().rstrip(".။!"), offer.strip().rstrip(".။!")
+    lines = [
+        line.format(product=product, offer=offer)
+        for line in shape
+        if offer or "{offer}" not in line
+    ]
+    return lines[:count] if len(lines) >= count else (lines * count)[:count]
+
+
+async def ad_lines(
+    product: str, offer: str, language: str, seconds: int, max_chars: int = 40
+) -> list[str]:
     """A short ad's spoken lines: a hook, why it is good, the offer, the ask.
 
-    Short on purpose — about one line per three seconds — because an ad that runs past its
-    length is cut by the platform mid-offer.
+    Exactly `AD_LINES[seconds]` of them — one per shot — so the price the Studio shows before
+    the click, which is per shot, is the price held. Short on purpose: an ad that runs past
+    its length is cut by the platform mid-offer.
     """
+    count = AD_LINES.get(seconds, 5)
     settings = get_settings()
     if not settings.anthropic_api_key:
-        return offline_ad(product, offer)
+        return offline_ad(product, offer, language, count)
 
     from anthropic import AsyncAnthropic
 
     client = AsyncAnthropic(api_key=settings.anthropic_api_key)
-    count = max(3, min(6, seconds // 3))
     response = await client.messages.parse(
         model=settings.fast_model,
         max_tokens=2_000,
         system=(
             "You write short spoken ads for small shops in Myanmar, for TikTok and Facebook. "
-            f"Write {count} short lines in the language given: a hook, why it is good, the "
-            "offer if there is one, and a call to buy. Warm and natural, never shouting. Each "
-            "line is one sentence someone can say in about three seconds."
+            f"Write exactly {count} short lines in the language given: a hook, why it is good, "
+            "the offer if there is one, and a call to buy. Warm and natural, never shouting. "
+            f"Each line is one short sentence of at most {max_chars} characters, so the "
+            f"whole ad is said in {seconds} seconds — count them; a longer line runs the ad "
+            "past its length and is cut off."
         ),
         messages=[
             {
@@ -113,5 +185,8 @@ async def ad_lines(product: str, offer: str, language: str, seconds: int) -> lis
         output_format=_Ad,
     )
     out = response.parsed_output
-    lines = [line.strip() for line in (out.lines if out else []) if line.strip()]
-    return lines or offline_ad(product, offer)
+    lines = [line.strip() for line in (out.lines if out else []) if line.strip()][:count]
+    if len(lines) < count:
+        log.warning("makers.ad.short", got=len(lines), wanted=count)
+        lines += offline_ad(product, offer, language, count)[len(lines) :]
+    return lines

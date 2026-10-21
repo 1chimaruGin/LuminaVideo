@@ -21,10 +21,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from lumina.db.models import Asset, Project, Scene
 from lumina.domain.jobs import Stage, stages_for
 from lumina.domain.money import ZERO, Cents
-from lumina.domain.plan import KEEPS_WHOLE_SOURCE, VOICED_ON_REQUEST, Recipe, Tier
+from lumina.domain.plan import KEEPS_WHOLE_SOURCE, VOICED_ON_REQUEST, Aspect, Recipe, Tier
 from lumina.domain.voice import Quality, quality_of
-from lumina.execution.providers import GenJob, Provider
-from lumina.intelligence.estimator import SCENE_MODALITY, cheapest
+from lumina.execution.providers import GenJob, Modality, Provider
+from lumina.intelligence.estimator import cheapest, scene_modality
 
 #: The tariff, in credits (1 credit = 1 US cent). The same numbers the pricing page and the
 #: Studio show — "cost before every action" only means something if the number shown is the
@@ -74,6 +74,9 @@ DRAFT = Cents(5)  #: Generate: the whole storyboard, planned and drafted cheaply
 SCENE_FINISH = Cents(15)  #: Generate: one scene finished at a paid tier
 #: Generate: one scene finished at the premium tier (Kling on fal, ~21¢ for five seconds).
 SCENE_FINISH_PREMIUM = Cents(45)
+#: Generate: one still redrawn from the creator's own picture — their product set in a scene,
+#: a page recoloured (FLUX Kontext on fal, 4¢ an image).
+RESTYLE = Cents(6)
 #: No scene is ever priced below this multiple of what the cheapest provider charges us. The
 #: tariff is set from the vendor's price on the day; when a vendor reprices, this keeps a
 #: finished scene from quietly becoming one we pay the creator to make.
@@ -151,12 +154,26 @@ def price_scene(providers: list[Provider], scene: Scene, language: str) -> Cents
     return Cents(max(int(tariff), math.ceil(int(cost) * COST_FLOOR)))
 
 
+def restyle_price(providers: list[Provider], aspect: Aspect = Aspect.VERTICAL) -> Cents:
+    """One still redrawn from a reference: the tariff, or more if the vendor has repriced."""
+    job = GenJob(
+        scene_id=uuid.uuid4(),  # type: ignore[arg-type]
+        modality=Modality.IMAGE_TO_IMAGE,
+        tier=Tier.IMAGE_MOTION,
+        prompt="",
+        language="",
+        aspect=aspect,
+    )
+    cost = cheapest(providers, job)[1]
+    return Cents(max(int(RESTYLE), math.ceil(int(cost) * COST_FLOOR)))
+
+
 def provider_cost(providers: list[Provider], scene: Scene, language: str) -> Cents:
     """What the cheapest capable provider would charge *us* for this scene."""
     tier = Tier(scene.tier)
     job = GenJob(
         scene_id=scene.id,  # type: ignore[arg-type]
-        modality=SCENE_MODALITY[tier],
+        modality=scene_modality(tier, bool(scene.ref_asset_ids)),
         tier=tier,
         prompt=scene.prompt,
         language=language,
@@ -192,9 +209,22 @@ async def price_plan(
     #: scene must still have a provider able to draw it.
     for s in scenes:
         provider_cost(providers, s, language)
-    first = next((s.id for s in scenes if not (s.preview_asset_id or s.final_asset_id)), None)
+    todo = [s for s in scenes if not (s.preview_asset_id or s.final_asset_id)]
+    first = todo[0].id if todo else None
+    #: A still redrawn from the creator's own picture costs us per image, unlike a drawn one,
+    #: so each is its own line on top of the storyboard's one price.
+    redrawn = {
+        s.id for s in todo if s.ref_asset_ids and Tier(s.tier) in (Tier.STOCK, Tier.IMAGE_MOTION)
+    }
+    restyle = restyle_price(providers) if redrawn else Cents(0)
+
+    def line(s: Scene) -> Cents:
+        return Cents(
+            (int(DRAFT) if s.id == first else 0) + (int(restyle) if s.id in redrawn else 0)
+        )
+
     return Quote(
-        lines=[(s.id, DRAFT if s.id == first else Cents(0)) for s in scenes],
+        lines=[(s.id, line(s)) for s in scenes],
         voice=voice_at_draft(recipe, sum(s.duration_ms for s in scenes)) if first else Cents(0),
     )
 

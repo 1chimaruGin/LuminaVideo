@@ -54,7 +54,7 @@ from lumina.execution.providers import GenJob, Modality, ProviderStatus, data_ur
 from lumina.execution.router import Router
 from lumina.intelligence import moments as moments_mod
 from lumina.intelligence import planner
-from lumina.intelligence.estimator import SCENE_MODALITY
+from lumina.intelligence.estimator import scene_modality
 from lumina.intelligence.languages import detect, get_pack
 from lumina.queue import Queue
 from lumina.state.assets import AssetStore
@@ -119,7 +119,7 @@ async def generate(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
         raise ValueError(f"scene {scene_id} is gone")
 
     tier = Tier(scene.tier)
-    modality = SCENE_MODALITY[tier]
+    modality = scene_modality(tier, bool(scene.ref_asset_ids))
     job = GenJob(
         scene_id=scene.id,  # type: ignore[arg-type]
         modality=modality,
@@ -128,7 +128,13 @@ async def generate(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
         language=payload.get("language", "en"),
         aspect=await _aspect(ctx, scene),
         duration_ms=scene.duration_ms,
-        ref_urls=await _still(ctx, scene) if modality is Modality.IMAGE_TO_VIDEO else (),
+        ref_urls=(
+            await _still(ctx, scene)
+            if modality is Modality.IMAGE_TO_VIDEO
+            else await _ref(ctx, scene)
+            if modality is Modality.IMAGE_TO_IMAGE
+            else ()
+        ),
         seed=payload.get("seed"),
     )
 
@@ -794,13 +800,23 @@ async def _aspect(ctx: Ctx, scene: Scene) -> Aspect:
 
 
 async def _still(ctx: Ctx, scene: Scene) -> tuple[str, ...]:
-    """The picture a video tier moves: the creator's own reference if they gave one, else the
-    still the storyboard drafted. Without one there is nothing to animate, and that is a plain
-    error rather than a silent switch to inventing footage."""
+    """The picture a video tier moves: the still on the storyboard — which, for a scene drawn
+    from the creator's own photo, is that photo or the redrawing of it they approved — else
+    the photo itself. Without either there is nothing to animate, and that is a plain error
+    rather than a silent switch to inventing footage."""
     ref = scene.ref_asset_ids[0] if scene.ref_asset_ids else None
-    asset_id = uuid.UUID(str(ref)) if ref else scene.preview_asset_id
+    asset_id = scene.preview_asset_id or (uuid.UUID(str(ref)) if ref else None)
     if asset_id is None:
         raise ValueError("this scene has no still to move yet — draft it first")
+    return await _uri(ctx, asset_id)
+
+
+async def _ref(ctx: Ctx, scene: Scene) -> tuple[str, ...]:
+    """The creator's own picture a still is redrawn from."""
+    return await _uri(ctx, uuid.UUID(str(scene.ref_asset_ids[0])))
+
+
+async def _uri(ctx: Ctx, asset_id: uuid.UUID) -> tuple[str, ...]:
     asset = await ctx.session.get(Asset, asset_id)
     if asset is None:
         raise ValueError(f"the still {asset_id} is gone")

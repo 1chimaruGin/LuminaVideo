@@ -71,6 +71,9 @@ def fal(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> dict[str, Any]:
             "libx264",
         ],
     )
+    redrawn = _media(
+        tmp_path, "k.jpg", ["-f", "lavfi", "-i", "color=c=green:s=72x128", "-frames:v", "1"]
+    )
     seen: dict[str, Any] = {"bodies": [], "polls": 0}
 
     def answer(request: httpx.Request) -> httpx.Response:
@@ -90,11 +93,15 @@ def fal(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> dict[str, Any]:
             done = seen["polls"] % 2 == 0  # each request is queued once before it finishes
             return httpx.Response(200, json={"status": "COMPLETED" if done else "IN_QUEUE"})
         if url.endswith("/out"):
+            if "kontext" in url:
+                return httpx.Response(200, json={"images": [{"url": "https://media.test/k.jpg"}]})
             if "image-to-video" in url:
                 return httpx.Response(200, json={"video": {"url": "https://media.test/c.mp4"}})
             return httpx.Response(200, json={"images": [{"url": "https://media.test/s.jpg"}]})
         if url.endswith(".mp4"):
             return httpx.Response(200, content=mp4, headers={"content-type": "video/mp4"})
+        if url.endswith("/k.jpg"):
+            return httpx.Response(200, content=redrawn, headers={"content-type": "image/jpeg"})
         return httpx.Response(200, content=jpeg, headers={"content-type": "image/jpeg"})
 
     transport = httpx.MockTransport(answer)
@@ -190,3 +197,34 @@ async def test_a_video_tier_with_no_still_says_so_before_any_money_moves(session
     assert not fal["bodies"], "fal was called for a scene with nothing to animate"
     assert await ctx.ledger.balance(user.id) == (500, 0, 0)
     await asyncio.sleep(0)
+
+
+async def test_a_product_shot_is_redrawn_from_the_shops_photo_and_that_drawing_is_moved(
+    session, tmp_path, fal
+):
+    ctx = stages.Ctx(
+        session=session,
+        router=Router(providers=[FalProvider(api_key="test")]),
+        assets=AssetStore(session, LocalBlobs(tmp_path / "blobs")),
+        ledger=Ledger(session),
+    )
+    user, scene = await _scene(session)
+    await ctx.ledger.grant(user.id, Cents(500))
+    photo = await ctx.assets.put_bytes(fal["jpeg"], kind=AssetKind.IMAGE, mime="image/jpeg")
+    scene.ref_asset_ids = [str(photo.id)]
+
+    await stages.generate(ctx, {"scene_id": str(scene.id), "user_id": str(user.id)})
+    url, body = fal["bodies"][0]
+    assert url.endswith("/fal-ai/flux-pro/kontext")
+    assert base64.b64decode(body["image_url"].split(",", 1)[1]) == fal["jpeg"]
+    still = await session.get(Asset, scene.preview_asset_id)
+    assert still is not None and still.id != photo.id
+
+    # Motion moves the redrawing the creator approved, not the raw photo behind it.
+    scene.tier = Tier.BUDGET_VIDEO.value
+    await stages.generate(ctx, {"scene_id": str(scene.id), "user_id": str(user.id)})
+    sent = base64.b64decode(fal["bodies"][1][1]["image_url"].split(",", 1)[1])
+    assert sent == await ctx.assets.read(still.id) != fal["jpeg"]
+
+    # 4¢ for the redrawing, 10¢ for five seconds of motion.
+    assert await ctx.ledger.balance(user.id) == (486, 0, 14)

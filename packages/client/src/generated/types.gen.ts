@@ -12,6 +12,14 @@ export type AccountOut = {
     is_admin: boolean;
 };
 
+/**
+ * What an ad of this length holds when its storyboard is drafted.
+ */
+export type AdPriceOut = {
+    shots: number;
+    price: number;
+};
+
 export type AskBeatIn = {
     kind: string;
     text: string;
@@ -750,6 +758,18 @@ export type SessionOut = {
     channel_id: string;
     language: string;
     credits: number;
+};
+
+/**
+ * Shop ad: the product's photos, what it is, the offer — Lumina writes the words.
+ */
+export type ShopAdIn = {
+    photo_asset_ids: Array<string>;
+    product: string;
+    offer?: string;
+    style?: 'studio' | 'in_hand' | 'cinematic' | 'food';
+    voice_id?: string | null;
+    seconds?: 15 | 30;
 };
 
 export type SignIn = {
@@ -3816,6 +3836,62 @@ export type GenerateScriptVideoResponses = {
 };
 
 export type GenerateScriptVideoResponse = GenerateScriptVideoResponses[keyof GenerateScriptVideoResponses];
+
+export type GenerateAdPriceData = {
+    body?: never;
+    path?: never;
+    query?: {
+        seconds?: number;
+    };
+    url: '/generate/ad/price';
+};
+
+export type GenerateAdPriceErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GenerateAdPriceError = GenerateAdPriceErrors[keyof GenerateAdPriceErrors];
+
+export type GenerateAdPriceResponses = {
+    /**
+     * Successful Response
+     */
+    200: AdPriceOut;
+};
+
+export type GenerateAdPriceResponse = GenerateAdPriceResponses[keyof GenerateAdPriceResponses];
+
+export type GenerateShopAdData = {
+    body: ShopAdIn;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/generate/ad';
+};
+
+export type GenerateShopAdErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GenerateShopAdError = GenerateShopAdErrors[keyof GenerateShopAdErrors];
+
+export type GenerateShopAdResponses = {
+    /**
+     * Successful Response
+     */
+    201: CreationOut;
+};
+
+export type GenerateShopAdResponse = GenerateShopAdResponses[keyof GenerateShopAdResponses];
 
 export type AdminGiveCreditsData = {
     body: GrantIn;

@@ -48,7 +48,9 @@ import type {
   Timing,
   CreationOut,
   PhotoVideoIn,
+  AdPriceOut,
   ScriptQuoteOut,
+  ShopAdIn,
   ScriptVideoIn,
 } from '@lumina/client'
 import {
@@ -126,7 +128,9 @@ import {
   accountUnlink,
   adminGiveCredits,
   generatePhotoVideo,
+  generateAdPrice,
   generateScriptQuote,
+  generateShopAd,
   generateScriptVideo,
 } from '@lumina/client'
 
@@ -1768,5 +1772,32 @@ export function useScriptQuote(script: string) {
       as<ScriptQuoteOut>(
         (await generateScriptQuote({ body: { script: text }, throwOnError: true })).data,
       ),
+  })
+}
+
+/** What an ad of this length holds when its storyboard is drafted, and how many shots. */
+export function useAdPrice(seconds: 15 | 30) {
+  return useQuery({
+    queryKey: ['generate', 'ad-price', seconds],
+    staleTime: 10 * 60_000,
+    queryFn: async () =>
+      as<AdPriceOut>((await generateAdPrice({ query: { seconds }, throwOnError: true })).data),
+  })
+}
+
+/** Shop ad: the shots are written, then drafted at once, like a script. */
+export function useShopAd() {
+  const qc = useQueryClient()
+  return useMutation({
+    meta: INLINE,
+    mutationFn: async (body: ShopAdIn) => {
+      const made = as<CreationOut>((await generateShopAd({ body, throwOnError: true })).data)
+      await projectsDraft({ path: { project_id: made.project_id }, throwOnError: true })
+      return made
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: keys.credits })
+      qc.invalidateQueries({ queryKey: keys.projects })
+    },
   })
 }

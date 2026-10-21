@@ -14,10 +14,13 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { assetUrl, downloadUrl } from '../../api/client'
 import { messageOf, shortfallOf, shortfallSentence } from '../../api/errors'
 import {
+  useAdPrice,
+  useChannel,
   useCreation,
   useGeneratePhoto,
   useGenerateScript,
   useScriptQuote,
+  useShopAd,
   useTariff,
   useUpload,
   useVoices,
@@ -38,7 +41,7 @@ const TOOLS: { id: Tool; name: string; line: string; pic: string; pos?: string; 
       name: 'Shop ad',
       line: 'A product photo becomes a 15-second ad.',
       pic: 'ad_tea',
-      ready: false,
+      ready: true,
     },
     {
       id: 'script',
@@ -108,6 +111,7 @@ export function Generate({ s }: { s: Studio }) {
 
   if (tool === 'photo') return <PhotoToVideo s={s} onHome={() => open(null)} />
   if (tool === 'script') return <ScriptToVideo s={s} onHome={() => open(null)} />
+  if (tool === 'ad') return <ShopAd s={s} onHome={() => open(null)} />
   return <GenerateHome s={s} onOpen={open} />
 }
 
@@ -786,6 +790,214 @@ function ScriptToVideo({ s, onHome }: { s: Studio; onHome: () => void }) {
             ))}
           </div>
           <span className="mk-under">Your script becomes scenes like these</span>
+        </>
+      }
+    />
+  )
+}
+
+// ------------------------------------------------------------------------------ Shop ad
+
+const AD_STYLES = [
+  ['studio', 'Studio', 'ad_tea'],
+  ['in_hand', 'In hand', 'ugc'],
+  ['cinematic', 'Cinematic', 'ad_coffee'],
+  ['food', 'Food', 'ad_mohinga'],
+] as const
+type AdStyle = (typeof AD_STYLES)[number][0]
+
+function ShopAd({ s, onHome }: { s: Studio; onHome: () => void }) {
+  const upload = useUpload()
+  const make = useShopAd()
+  const channel = useChannel()
+  const language = channel.data?.language || 'my'
+  const voices = useVoices(language)
+  const [photos, setPhotos] = useState<{ id: string; url: string }[]>([])
+  const [product, setProduct] = useState('')
+  const [offer, setOffer] = useState('')
+  const [style, setStyle] = useState<AdStyle>('studio')
+  const [voice, setVoice] = useState<string | null>(null)
+  const [seconds, setSeconds] = useState<15 | 30>(15)
+  const price = useAdPrice(seconds)
+  const choices = (voices.data ?? []).filter((v) => !v.unavailable).slice(0, 4)
+  const short = shortfallOf(make.error)
+  const ready = photos.length > 0 && product.trim().length > 0
+
+  const add = async (files: FileList | null) => {
+    for (const file of Array.from(files ?? []).slice(0, 4 - photos.length)) {
+      const local = URL.createObjectURL(file)
+      try {
+        const out = await upload.mutateAsync(file)
+        setPhotos((now) => [...now, { id: out.asset_id, url: local }].slice(0, 4))
+      } catch {
+        URL.revokeObjectURL(local)
+      }
+    }
+  }
+
+  const start = async () => {
+    const out = await make.mutateAsync({
+      photo_asset_ids: photos.map((p) => p.id),
+      product: product.trim(),
+      offer: offer.trim(),
+      style,
+      seconds,
+      voice_id: voice ?? choices[0]?.id ?? null,
+    })
+    s.setProjectId(out.project_id)
+    s.go('board')
+  }
+
+  const look = AD_STYLES.find((x) => x[0] === style)!
+  return (
+    <ToolPage
+      title="Shop ad"
+      line="Your product photos become an ad for TikTok and Facebook."
+      onHome={onHome}
+      steps={
+        <>
+          <Step n={1} title="Your product" done={photos.length > 0} aside="up to 4 photos">
+            <div className="mk-thumbs">
+              {photos.map((p) => (
+                <span key={p.id + p.url} className="mk-thumb">
+                  <img src={p.url} alt="" />
+                  <button
+                    aria-label="Remove this photo"
+                    onClick={() => setPhotos((now) => now.filter((x) => x !== p))}
+                  >
+                    ×
+                  </button>
+                </span>
+              ))}
+              {photos.length < 4 ? (
+                <label className="mk-thumb-add" aria-label="Add a photo">
+                  {upload.isPending ? <span className="mk-spin" /> : <IconPlus size={18} />}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    hidden
+                    onChange={(e) => void add(e.target.files)}
+                  />
+                </label>
+              ) : null}
+              {photos.length === 0 ? (
+                <small className="mk-hint">A clear photo of the product, on its own</small>
+              ) : null}
+            </div>
+            {upload.error ? <p className="mk-err">{messageOf(upload.error)}</p> : null}
+          </Step>
+          <Step n={2} title="What to say" done={product.trim().length > 0}>
+            <div className="mk-pair">
+              <input
+                className="mk-input"
+                value={product}
+                maxLength={120}
+                onChange={(e) => setProduct(e.target.value)}
+                placeholder="Product, e.g. Shwe Lahpet tea leaf salad"
+                aria-label="Product"
+              />
+              <input
+                className="mk-input"
+                value={offer}
+                maxLength={120}
+                onChange={(e) => setOffer(e.target.value)}
+                placeholder="Offer (optional)"
+                aria-label="Offer"
+              />
+            </div>
+            <small className="mk-hint">Lumina writes the words for you.</small>
+          </Step>
+          <Step n={3} title="Style">
+            <div className="mk-looks" role="radiogroup" aria-label="Style">
+              {AD_STYLES.map(([id, name, pic]) => (
+                <button
+                  key={id}
+                  role="radio"
+                  aria-checked={style === id}
+                  className={style === id ? 'on' : ''}
+                  onClick={() => setStyle(id)}
+                >
+                  <span className="mk-look-pic">
+                    <img src={`${PICS}/${pic}.jpg`} alt="" />
+                    {style === id ? (
+                      <span className="mk-tick">
+                        <IconCheck size={12} />
+                      </span>
+                    ) : null}
+                  </span>
+                  {name}
+                </button>
+              ))}
+            </div>
+          </Step>
+          <Step n={4} title="Voice and length">
+            <div className="mk-row">
+              {choices.length ? (
+                <Seg
+                  label="Voice"
+                  value={voice ?? choices[0]!.id}
+                  onChange={setVoice}
+                  options={choices.map((v) => [v.id, v.name || v.character] as const)}
+                />
+              ) : null}
+              <Seg
+                label="Length"
+                value={String(seconds) as '15' | '30'}
+                onChange={(v) => setSeconds(Number(v) as 15 | 30)}
+                options={
+                  [
+                    ['15', '15 s'],
+                    ['30', '30 s'],
+                  ] as const
+                }
+              />
+            </div>
+          </Step>
+        </>
+      }
+      foot={
+        <>
+          <span className="mk-cost">
+            <b>
+              <i aria-hidden="true" />
+              {price.data ? `${price.data.price} credits` : '…'}
+            </b>
+            <small>
+              {short
+                ? shortfallSentence(short)
+                : `${price.data?.shots ?? 5} shots of your product, the words and the voice. Motion is priced on the storyboard.`}
+            </small>
+          </span>
+          {short ? (
+            <button className="btn" onClick={() => s.go('credits')}>
+              Add credits
+            </button>
+          ) : null}
+          <button
+            className="btn primary"
+            disabled={!ready || make.isPending || upload.isPending}
+            onClick={() => void start()}
+          >
+            {make.isPending ? 'Writing your ad…' : 'Make my ad'}
+          </button>
+          {make.error && !short ? <p className="mk-err">{messageOf(make.error)}</p> : null}
+        </>
+      }
+      example={
+        <>
+          <span className="mk-tag">Example</span>
+          <div className="mk-phone shape-9x16">
+            <img className="mv-push_in" src={`${PICS}/${look[2]}.jpg`} alt="" />
+            <span className="mk-cap">
+              {product.trim() || 'ရွှေလက်ဖက်'}
+              <br />
+              <em>{offer.trim() || '၂၀% လျှော့ ဒီတစ်ပတ်ပဲ'}</em>
+            </span>
+          </div>
+          <span className="mk-under">
+            Your product, in the style you choose · 9:16, captions on
+          </span>
         </>
       }
     />

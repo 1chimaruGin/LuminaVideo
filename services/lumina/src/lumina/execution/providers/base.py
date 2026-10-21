@@ -24,6 +24,9 @@ from lumina.domain.plan import Aspect, Tier
 
 class Modality(StrEnum):
     TEXT_TO_IMAGE = "text_to_image"
+    #: A picture redrawn from a reference: the creator's product set in a new scene, a comic
+    #: page recoloured. The reference is `ref_urls[0]`; the prompt says what to change.
+    IMAGE_TO_IMAGE = "image_to_image"
     IMAGE_TO_VIDEO = "image_to_video"
     TEXT_TO_VIDEO = "text_to_video"
     TEXT_TO_SPEECH = "text_to_speech"

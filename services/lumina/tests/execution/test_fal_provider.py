@@ -43,6 +43,10 @@ def video(tier: Tier = Tier.BUDGET_VIDEO, ms: int = 5000) -> GenJob:
     )
 
 
+def edit() -> GenJob:
+    return job(Modality.IMAGE_TO_IMAGE, ref_urls=("data:image/jpeg;base64,AAAA",))
+
+
 def fal(answer: Any) -> FalProvider:
     return FalProvider(api_key="test-key", transport=httpx.MockTransport(answer))
 
@@ -64,6 +68,7 @@ def test_prices_follow_fals_own_units() -> None:
     assert p.estimate(video(Tier.MID_VIDEO)) == 10  # the standard finish is LTX too
     assert p.estimate(video(Tier.PREMIUM_VIDEO)) == 21  # Kling: 4.2¢ a second
     assert p.estimate(video(Tier.PREMIUM_VIDEO, ms=7000)) == 42  # Kling bills 5 or 10 seconds
+    assert p.estimate(edit()) == 4  # Kontext: 4¢ an image, whatever its size
 
 
 def test_fal_is_not_offered_a_still_at_a_video_tier() -> None:
@@ -81,6 +86,16 @@ def test_a_still_is_asked_for_in_the_plans_shape() -> None:
     body = FalProvider(api_key="k").body(job(aspect=Aspect.WIDE))
     assert body["image_size"] == {"width": 1280, "height": 720}
     assert body["enable_safety_checker"] is True
+
+
+def test_an_edit_redraws_the_creators_own_picture_in_the_plans_shape() -> None:
+    p = FalProvider(api_key="k")
+    assert p.capabilities.serves(edit())
+    assert not p.capabilities.serves(job(Modality.IMAGE_TO_IMAGE, Tier.MID_VIDEO))
+    body = p.body(edit())
+    assert body["image_url"].startswith("data:image/jpeg") and body["aspect_ratio"] == "9:16"
+    with pytest.raises(ProviderError, match="picture to edit"):
+        p.body(job(Modality.IMAGE_TO_IMAGE))
 
 
 def test_video_moves_the_scenes_own_still() -> None:

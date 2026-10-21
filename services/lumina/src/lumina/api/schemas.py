@@ -1075,6 +1075,24 @@ class ScriptVideoIn(BaseModel):
     aspect: Literal["9:16", "16:9"] = "9:16"
 
 
+class ShopAdIn(BaseModel):
+    """Shop ad: the product's photos, what it is, the offer — Lumina writes the words."""
+
+    photo_asset_ids: list[uuid.UUID] = Field(min_length=1, max_length=4)
+    product: str = Field(min_length=1, max_length=120)
+    offer: str = Field(default="", max_length=120)
+    style: Literal["studio", "in_hand", "cinematic", "food"] = "studio"
+    voice_id: str | None = None
+    seconds: Literal[15, 30] = 15
+
+
+class AdPriceOut(BaseModel):
+    """What an ad of this length holds when its storyboard is drafted."""
+
+    shots: int
+    price: int
+
+
 class ScriptQuoteIn(BaseModel):
     script: str = Field(min_length=1, max_length=8_000)
 

@@ -491,6 +491,73 @@
   text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
 }
 
+.mk-thumbs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.mk-thumb,
+.mk-thumb-add {
+  position: relative;
+  width: 64px;
+  height: 64px;
+  border-radius: 12px;
+  overflow: hidden;
+  flex: none;
+}
+.mk-thumb {
+  box-shadow: 0 0 0 1px var(--line-2);
+}
+.mk-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.mk-thumb button {
+  position: absolute;
+  right: 4px;
+  top: 4px;
+  width: 20px;
+  height: 20px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.6);
+  color: #fff;
+  font: 500 14px/1 var(--ui);
+  cursor: pointer;
+}
+.mk-thumb-add {
+  display: grid;
+  place-items: center;
+  border: 1.5px dashed var(--line-2);
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.mk-thumb-add:hover {
+  color: var(--ink);
+  border-color: var(--ink-3);
+}
+.mk-hint {
+  color: var(--ink-3);
+  font: 450 12.5px/1.4 var(--ui);
+}
+.mk-pair {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr;
+  gap: 10px;
+}
+.mk-cap em {
+  font-style: normal;
+  color: #ffd48e;
+}
+.mk-thumb-add .mk-spin {
+  width: 16px;
+  height: 16px;
+  border-width: 2px;
+}
+
 /* the example on the right */
 .mk-example,
 .mk-stage {
@@ -704,6 +771,9 @@
 
 /* ------------------------------------------------------------------ narrow screens */
 @media (max-width: 520px) {
+  .mk-pair {
+    grid-template-columns: 1fr;
+  }
   .mk-looks {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

@@ -16,11 +16,13 @@ from fastapi import APIRouter, HTTPException, status
 from lumina.api.deps import CurrentChannel, CurrentUser, Session
 from lumina.api.routers.scenes import _queue_and_hold
 from lumina.api.schemas import (
+    AdPriceOut,
     CreationOut,
     PhotoVideoIn,
     ScriptQuoteIn,
     ScriptQuoteOut,
     ScriptVideoIn,
+    ShopAdIn,
 )
 from lumina.db.models import Asset, Project, Scene
 from lumina.db.models import Plan as PlanRow
@@ -29,7 +31,12 @@ from lumina.domain.plan import Recipe, SceneState, Tier
 from lumina.execution.providers.enabled import enabled
 from lumina.intelligence import makers
 from lumina.intelligence.languages import LanguagePack, detect, get_pack, split_sentences
-from lumina.intelligence.pricing import DRAFT, price_scene, voice_at_draft
+from lumina.intelligence.pricing import (
+    DRAFT,
+    price_scene,
+    restyle_price,
+    voice_at_draft,
+)
 from lumina.state.ledger import Ledger
 
 log = structlog.get_logger(__name__)
@@ -233,4 +240,81 @@ async def script_video(
         )
     await session.commit()
     log.info("generate.script", project=str(project.id), scenes=len(lines), look=body.look)
+    return CreationOut(project_id=project.id, price=price)
+
+
+# ------------------------------------------------------------------------------- Shop ad
+
+#: The longest an ad's line stays on screen. Ads move: a shot held longer than this reads as
+#: a slideshow, and it keeps a 30-second ad's narration inside its first minute of voice.
+AD_SHOT_MAX_MS = 6_000
+
+
+def _ad_price(seconds: int) -> tuple[int, int]:
+    """Shots, and what drafting them holds: the storyboard, each product shot redrawn, and
+    the narration — the three lines `price_plan` quotes when the storyboard is drafted."""
+    shots = makers.AD_LINES[seconds]
+    price = (
+        int(DRAFT)
+        + shots * int(restyle_price(enabled()))
+        + int(voice_at_draft(Recipe.EXPLAINER.value, shots * AD_SHOT_MAX_MS))
+    )
+    return shots, price
+
+
+@router.get("/ad/price", response_model=AdPriceOut)
+async def ad_price(seconds: int = 15) -> AdPriceOut:
+    if seconds not in makers.AD_LINES:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "an ad is 15 or 30 seconds")
+    shots, price = _ad_price(seconds)
+    return AdPriceOut(shots=shots, price=price)
+
+
+@router.post("/ad", response_model=CreationOut, status_code=status.HTTP_201_CREATED)
+async def shop_ad(
+    body: ShopAdIn, session: Session, user: CurrentUser, channel: CurrentChannel
+) -> CreationOut:
+    """A shop's ad from its product photos: Lumina writes the lines, one shot per line, and
+    each shot is the creator's own product redrawn in the style they chose.
+
+    Like a script, it lands on the storyboard: nothing is drawn until it is drafted there,
+    for `price`, and each shot can be checked before any is paid for as motion.
+    """
+    photos = [await _picture(session, pid) for pid in body.photo_asset_ids]
+    shots, price = _ad_price(body.seconds)
+    available, _, _ = await Ledger(session).balance(user.id)
+    if price > available:
+        raise HTTPException(
+            status.HTTP_402_PAYMENT_REQUIRED,
+            {
+                "message": "not enough credits to make this",
+                "needed": price,
+                "available": int(available),
+                "short_by": price - int(available),
+            },
+        )
+
+    language = channel.language or "my"
+    pack = get_pack(language)
+    #: What can be read aloud in one shot's share of the ad, at the language's own pace.
+    budget = int(pack.typography.cps * body.seconds / shots)
+    lines = await makers.ad_lines(body.product, body.offer, language, body.seconds, budget)
+    project, plan = await _project(session, channel.id, body.product, language, "9:16", "shop_ad")
+    project.voice_id = body.voice_id
+    for i, line in enumerate(lines[:shots]):
+        session.add(
+            Scene(
+                plan_id=plan.id,
+                index=i,
+                prompt=makers.ad_shot(body.style, i),
+                script_line=line,
+                caption=line,
+                duration_ms=min(AD_SHOT_MAX_MS, max(1_500, pack.caption_duration_ms(line))),
+                tier=Tier.IMAGE_MOTION.value,
+                state=SceneState.DRAFT.value,
+                ref_asset_ids=[str(photos[i % len(photos)].id)],
+            )
+        )
+    await session.commit()
+    log.info("generate.ad", project=str(project.id), shots=shots, style=body.style)
     return CreationOut(project_id=project.id, price=price)

@@ -183,3 +183,54 @@ async def test_a_script_the_balance_cannot_cover_makes_nothing(client):
     async with client.maker() as s:
         mine = select(Project).join(Channel).where(Channel.user_id == client.uid)
         assert not (await s.scalars(mine)).first(), "no project was left behind"
+
+
+async def test_a_shop_ad_is_one_shot_a_line_each_drawn_from_the_shops_own_photos(client, tmp_path):
+    price = (await client.get("/generate/ad/price", params={"seconds": 15})).json()
+    assert price["shots"] == 5
+    photos = [await _photo(client, tmp_path) for _ in range(2)]
+    r = await client.post(
+        "/generate/ad",
+        json={
+            "photo_asset_ids": photos,
+            "product": "Shwe Lahpet",
+            "offer": "20% off",
+            "style": "food",
+        },
+    )
+    assert r.status_code == 201, r.text
+    out = r.json()
+    assert out["price"] == price["price"]
+
+    async with client.maker() as s:
+        plan = (await client.get(f"/projects/{out['project_id']}/plan")).json()
+        scenes = (
+            await s.scalars(
+                select(Scene).where(Scene.plan_id == uuid.UUID(plan["id"])).order_by(Scene.index)
+            )
+        ).all()
+        assert len(scenes) == 5 and all(x.caption for x in scenes)
+        # Every shot is redrawn from one of the shop's own photos, kept as it is.
+        assert {x.ref_asset_ids[0] for x in scenes} == set(photos)
+        assert all("Keep the product" in x.prompt for x in scenes)
+        assert await Ledger(s).balance(client.uid) == (100, 0, 0)
+
+    drafted = await client.post(f"/projects/{out['project_id']}/draft")
+    assert drafted.status_code == 202, drafted.text
+    async with client.maker() as s:
+        # The price on the page is the price the draft holds.
+        assert await Ledger(s).balance(client.uid) == (100 - out["price"], out["price"], 0)
+
+
+async def test_an_ad_the_balance_cannot_cover_is_refused_before_anything_is_written(
+    client, tmp_path
+):
+    photo = await _photo(client, tmp_path)
+    async with client.maker() as s:
+        await Ledger(s).reserve(client.uid, Cents(95))
+        await s.commit()
+    r = await client.post("/generate/ad", json={"photo_asset_ids": [photo], "product": "Tea"})
+    assert r.status_code == 402
+    async with client.maker() as s:
+        mine = select(Project).join(Channel).where(Channel.user_id == client.uid)
+        assert not (await s.scalars(mine)).first()

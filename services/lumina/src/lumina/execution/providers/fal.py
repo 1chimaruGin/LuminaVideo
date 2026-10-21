@@ -60,6 +60,10 @@ class Model:
 MODELS: dict[tuple[Modality, Tier], Model] = {
     (Modality.TEXT_TO_IMAGE, Tier.STOCK): Model("fal-ai/flux/schnell", 0.003, "megapixels"),
     (Modality.TEXT_TO_IMAGE, Tier.IMAGE_MOTION): Model("fal-ai/flux/schnell", 0.003, "megapixels"),
+    # FLUX Kontext: redraws the creator's own picture — their product in a new setting, a
+    # comic page recoloured — keeping what is in it. Billed per image, whatever its size.
+    (Modality.IMAGE_TO_IMAGE, Tier.STOCK): Model("fal-ai/flux-pro/kontext", 0.04, "images"),
+    (Modality.IMAGE_TO_IMAGE, Tier.IMAGE_MOTION): Model("fal-ai/flux-pro/kontext", 0.04, "images"),
     # LTX 13B distilled: the cheapest image-to-video that still moves well — about 10¢ for 5 s.
     # It is the Studio's standard finish, which keeps the published 15-credit scene in margin.
     (Modality.IMAGE_TO_VIDEO, Tier.BUDGET_VIDEO): Model(
@@ -123,7 +127,9 @@ class FalProvider:
 
     capabilities: Capabilities = field(
         default_factory=lambda: FalCapabilities(
-            modalities=frozenset({Modality.TEXT_TO_IMAGE, Modality.IMAGE_TO_VIDEO}),
+            modalities=frozenset(
+                {Modality.TEXT_TO_IMAGE, Modality.IMAGE_TO_IMAGE, Modality.IMAGE_TO_VIDEO}
+            ),
             tiers=frozenset(t for _, t in MODELS),
             aspects=frozenset(Aspect),
             languages=frozenset(),  # pictures and motion are language-agnostic
@@ -155,6 +161,8 @@ class FalProvider:
         if model.unit == "megapixels":
             w, h = IMAGE_SIZE[job.aspect]
             cents = rate * Decimal(w * h) / 1_000_000
+        elif model.unit == "images":
+            cents = rate
         else:
             cents = rate * _seconds(job, model)
         return Cents(max(1, math.ceil(cents)))
@@ -172,6 +180,17 @@ class FalProvider:
                 "num_images": 1,
                 "output_format": "jpeg",
                 "enable_safety_checker": True,
+            }
+        elif job.modality is Modality.IMAGE_TO_IMAGE:
+            if not job.ref_urls:
+                raise ProviderError(self.name, "an edit needs the picture to edit", retryable=False)
+            out = {
+                "prompt": job.prompt,
+                "image_url": job.ref_urls[0],
+                "aspect_ratio": job.aspect.value,
+                "num_images": 1,
+                "output_format": "jpeg",
+                "safety_tolerance": "2",
             }
         else:
             if not job.ref_urls:
@@ -252,7 +271,7 @@ class FalProvider:
             return ProviderResult(status=ProviderStatus.FAILED, error=detail)
 
         data: dict[str, Any] = resp.json()
-        if modality is Modality.TEXT_TO_IMAGE:
+        if modality in (Modality.TEXT_TO_IMAGE, Modality.IMAGE_TO_IMAGE):
             if any(data.get("has_nsfw_concepts") or []):
                 return ProviderResult(status=ProviderStatus.REJECTED, error="content policy")
             images = data.get("images") or []

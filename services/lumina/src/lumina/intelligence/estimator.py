@@ -28,6 +28,16 @@ SCENE_MODALITY: dict[Tier, Modality] = {
 }
 
 
+def scene_modality(tier: Tier, has_ref: bool) -> Modality:
+    """What a scene at `tier` asks a provider for. A still-tier scene with a reference of the
+    creator's — a product photo, a comic page — is redrawn *from* it, so the thing they gave
+    is what appears; without one, the still is drawn from the prompt alone."""
+    modality = SCENE_MODALITY[tier]
+    if has_ref and modality is Modality.TEXT_TO_IMAGE:
+        return Modality.IMAGE_TO_IMAGE
+    return modality
+
+
 class NoCapableProviderError(Exception):
     def __init__(self, job: GenJob) -> None:
         super().__init__(f"no provider serves {job.modality.value} at tier {job.tier.value}")
