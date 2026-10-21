@@ -2296,3 +2296,10 @@
 .ed2-lane-names > button[data-off]:hover::after {
   opacity: 1;
 }
+
+/* "More", drawn like the three quick shapes beside it: the same height, corners and two lines. */
+.ed2-shape .ed2-shape-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}

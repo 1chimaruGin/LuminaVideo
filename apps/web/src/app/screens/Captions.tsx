@@ -5749,10 +5749,14 @@ function ShapePicker({
           title="Every shape, and how the picture sits in it"
           onClick={() => setOpen((o) => !o)}
         >
-          {quick ? 'More' : value === 'original' ? 'Original' : value}
-          <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
-            <path d="M2.5 4l2.5 2.5L7.5 4" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
-          </svg>
+          {/* Two lines, as the three beside it: what it is over the shape it holds. */}
+          <small>More</small>
+          <span className="ed2-shape-more">
+            {quick ? 'Shapes' : value === 'original' ? 'Original' : value}
+            <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
+              <path d="M2.5 4l2.5 2.5L7.5 4" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+            </svg>
+          </span>
         </button>
       </div>
       {open ? (
