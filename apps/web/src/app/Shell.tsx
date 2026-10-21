@@ -35,7 +35,8 @@ import { VoiceLibrary } from './screens/VoiceLibrary'
 import { useChannel, useProjects, useSession } from '../api/queries'
 import { Toasts } from './toasts'
 import { ConnectionBanner, ErrorBoundary, LoadError } from './Trouble'
-import { IconBack, IconCoin, IconGrid, IconHome, IconPlus } from './icons'
+import { IconBack, IconChevron, IconCoin, IconGrid, IconHome, IconPlus } from './icons'
+import { usePopover } from './popover'
 import './app.css'
 import './redesign.css'
 //: After app.css, so the editor's layout wins where both style the same pieces.
@@ -166,8 +167,9 @@ export function App() {
           <div className="who">
             <ProjectName key={s.projectId} name={s.project} onRename={s.renameProject} />
             <small className="who-meta">{videoMeta(s)}</small>
-            {/* A phone has no room for the steps, so the line under the name counts them. */}
-            <small className="who-step">{stepLine(s)}</small>
+            {/* A phone has no room for the steps: the line under the name counts them, and
+                opens them, so Edit is a tap away from Export as it is on a wide screen. */}
+            {s.screen !== 'scene' ? <PhoneSteps s={s} /> : null}
           </div>
         ) : (
           <>
@@ -462,6 +464,26 @@ export function Steps({ s }: { s: Studio }) {
         )
       })}
     </nav>
+  )
+}
+
+/** On a phone, the step line under the video's name, opening the steps as a list. */
+function PhoneSteps({ s }: { s: Studio }) {
+  const { open, setOpen, root } = usePopover()
+  //: Closed once a step is chosen and its screen is up.
+  useEffect(() => setOpen(false), [s.screen, setOpen])
+  return (
+    <span className="who-step" ref={root}>
+      <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        {stepLine(s)}
+        <IconChevron size={12} />
+      </button>
+      {open ? (
+        <span className="who-steps">
+          <Steps s={s} />
+        </span>
+      ) : null}
+    </span>
   )
 }
 
