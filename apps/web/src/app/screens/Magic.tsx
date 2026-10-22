@@ -1,15 +1,15 @@
 /**
  * The editor for a generated video — where a Generate draft lands once its scenes are drawn.
  *
- * One scene on the stage, the whole video on the timeline under it, and every change that can
- * be made to that scene in one dock beneath the picture: restyle it, let it say its line, make
- * it dance, put a face in it, or make it move. Each opens a small panel beside the picture
- * whose one button carries the price, so nothing is spent before it is seen.
+ * One scene on the stage, lit by its own colours, the whole video on the timeline under it,
+ * and every change that can be made to that scene on one glass bar beneath the picture:
+ * restyle it, let it say its line, make it dance, put a face in it, or make it move. The column
+ * on the right holds whichever change is open — its one button carries the price, so nothing
+ * is spent before it is seen — and, when none is, the ideas for this video.
  *
  * A change is shown against the picture it replaced — a line to drag across the two — until
  * the creator keeps it or puts the old one back. "+" between two scenes puts a new one there,
- * from words or from a photo. On the right, a few ideas for this video, each a change already
- * set up in its panel.
+ * from words or from a photo.
  */
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 
@@ -29,7 +29,7 @@ import {
 import type { IdeaOut, MagicIn } from '@lumina/client'
 import type { Scene } from '../data'
 import type { Studio } from '../live'
-import { IconClose, IconMore, IconPlus, IconSpark, IconType } from '../icons'
+import { IconCheck, IconClose, IconPlus, IconSpark, IconType } from '../icons'
 
 const PICS = '/generate'
 
@@ -38,14 +38,70 @@ type Look = NonNullable<MagicIn['look']>
 /** What the panel beside the picture is showing. */
 type Open = { change: Change; look?: Look | null } | { gap: number } | { more: true } | null
 
-/** The dock, in the order creators reach for them. */
-const DOCK: { id: Change; name: string; pic: string; pos?: string }[] = [
-  { id: 'restyle', name: 'Restyle', pic: 'anime_inle' },
-  { id: 'talk', name: 'Lip sync', pic: 'presenter', pos: '50% 18%' },
-  { id: 'dance', name: 'Dance', pic: 'dance', pos: '50% 30%' },
-  { id: 'face_swap', name: 'Face swap', pic: 'swap', pos: '50% 25%' },
-  { id: 'move', name: 'Move', pic: 'bullet', pos: '50% 30%' },
-]
+/** The bar under the picture, in the order creators reach for them. */
+const TOOLS: Change[] = ['restyle', 'talk', 'dance', 'face_swap', 'move']
+/** What each change's one button says — the verb, then its price. */
+const VERB: Record<Change, string> = {
+  restyle: 'Restyle',
+  talk: 'Make it speak',
+  dance: 'Make it dance',
+  face_swap: 'Swap the face',
+  move: 'Make it move',
+}
+/** Line drawings for the bar, on a 20-unit grid, drawn in the text colour. */
+const GLYPH: Record<Change | 'more', ReactNode> = {
+  restyle: (
+    <>
+      <path d="M10 2.5a7.5 7.5 0 1 0 0 15c1 0 1.5-.7 1.5-1.4 0-.9-.8-1.2-.8-2 0-.8.6-1.3 1.4-1.3H14a3.5 3.5 0 0 0 3.5-3.5C17.5 5.6 14.1 2.5 10 2.5z" />
+      <circle cx="6.4" cy="9.2" r=".9" />
+      <circle cx="8.8" cy="6.2" r=".9" />
+      <circle cx="12.6" cy="6.6" r=".9" />
+    </>
+  ),
+  talk: <path d="M3 10h.5M6 7.5v5M9 4.5v11M12 7v6M15 8.5v3M17.5 10h-.5" />,
+  dance: (
+    <>
+      <circle cx="11.5" cy="3.6" r="1.5" />
+      <path d="M7.5 18l2.7-5 2.6 2.1.9 3.4M10.2 13l.6-4.6 3.3 2 2.2-2M10.8 8.4L7.4 7 5 9.2" />
+    </>
+  ),
+  face_swap: (
+    <>
+      <circle cx="7.4" cy="10" r="4.6" />
+      <path d="M12.6 5.4a4.6 4.6 0 1 1 0 9.2M11.4 7.6a4.6 4.6 0 0 1 0 4.8" />
+    </>
+  ),
+  move: (
+    <>
+      <rect x="2.8" y="4.6" width="14.4" height="10.8" rx="2.6" />
+      <path d="M8.6 7.9l3.8 2.1-3.8 2.1z" />
+    </>
+  ),
+  more: (
+    <>
+      <circle cx="5" cy="10" r=".9" />
+      <circle cx="10" cy="10" r=".9" />
+      <circle cx="15" cy="10" r=".9" />
+    </>
+  ),
+}
+function Glyph({ name, size = 20 }: { name: Change | 'more'; size?: number }) {
+  return (
+    <svg
+      viewBox="0 0 20 20"
+      width={size}
+      height={size}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.6}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      {GLYPH[name]}
+    </svg>
+  )
+}
 const NAME: Record<Change, string> = {
   restyle: 'Restyle',
   talk: 'Lip sync',
@@ -98,6 +154,9 @@ export function MagicEditor({ s }: { s: Studio }) {
   const at = scene ? scenes.indexOf(scene) : -1
   const ideas = useIdeas(s.projectId, scenes.length > 0)
   const aspect = (plan.data?.aspect ?? '9:16').replace(':', ' / ')
+  const voices = useVoices(plan.data?.language ?? null)
+  const chosenVoice = voices.data?.find((v) => v.id === s.voiceId)
+  const voiceName = s.voiceId ? chosenVoice?.name || chosenVoice?.character || 'On' : null
 
   // Escape closes the panel, as it closes every other one in the Studio.
   useEffect(() => {
@@ -149,10 +208,29 @@ export function MagicEditor({ s }: { s: Studio }) {
       <More s={s} scene={scene} n={at + 1} count={scenes.length} onClose={() => setOpen(null)} />
     ) : null
 
+  const glow = scene.stillUrl ?? (scene.pictureIsClip ? null : scene.pictureUrl)
+  const usable = (ideas.data ?? []).filter((idea) => {
+    const x = scenes.find((y) => y.id === idea.scene_id)
+    // Asked for once; a scene changed since is no longer waiting for this idea.
+    return x && !x.busy && !x.beforeUrl && x.status !== 'final'
+  })
+  const doIdea = (idea: IdeaOut) => {
+    setPicked(idea.scene_id)
+    setOpen({ change: idea.effect, look: (idea.look as Look | null) ?? null })
+  }
+  const prev = scenes[at - 1]
+  const next = scenes[at + 1]
+
   return (
     <div className="mg">
       <div className="mg-main">
         <section className="mg-work" aria-label={`Scene ${at + 1}`}>
+          {/* The scene's own colours, blurred, light the room it sits in. */}
+          {glow ? (
+            <div className="mg-glow" aria-hidden="true">
+              <img src={glow} alt="" />
+            </div>
+          ) : null}
           {s.shortfall ? (
             <p className="mg-short" role="status">
               <span>
@@ -170,54 +248,84 @@ export function MagicEditor({ s }: { s: Studio }) {
               </button>
             </p>
           ) : null}
-          <div className="mg-center">
-            <Stage scene={scene} aspect={aspect} />
-            {panel ? <div className="mg-panel-slot">{panel}</div> : null}
+          <div className="mg-meta">
+            <button
+              type="button"
+              onClick={() => prev && pick(prev.id)}
+              disabled={!prev}
+              aria-label="Previous scene"
+            >
+              ‹
+            </button>
+            <span>
+              <b>Scene {at + 1}</b> of {scenes.length} · {(scene.durationMs / 1000).toFixed(1)} s
+            </span>
+            <button
+              type="button"
+              onClick={() => next && pick(next.id)}
+              disabled={!next}
+              aria-label="Next scene"
+            >
+              ›
+            </button>
           </div>
-          <nav className="mg-dock" aria-label="Change this scene">
-            {DOCK.map((d) => {
-              const on = open && 'change' in open && open.change === d.id && !deciding
+          <Stage scene={scene} aspect={aspect} />
+          <nav className="mg-bar" aria-label="Change this scene">
+            {TOOLS.map((id) => {
+              const on = open && 'change' in open && open.change === id && !deciding
               return (
                 <button
-                  key={d.id}
+                  key={id}
                   type="button"
-                  className={`mg-dock-btn${on ? ' on' : ''}`}
+                  className={on ? 'on' : ''}
                   aria-pressed={Boolean(on)}
-                  onClick={() => setOpen(on ? null : { change: d.id })}
+                  onClick={() => setOpen(on ? null : { change: id })}
                   disabled={deciding}
                 >
-                  <img src={`${PICS}/${d.pic}.jpg`} alt="" style={{ objectPosition: d.pos }} />
-                  {d.name}
+                  <Glyph name={id} />
+                  {NAME[id]}
                 </button>
               )
             })}
+            <i className="mg-sep" aria-hidden="true" />
             <button
               type="button"
-              className={`mg-dock-btn more${open && 'more' in open ? ' on' : ''}`}
+              className={open && 'more' in open ? 'on' : ''}
               onClick={() => setOpen(open && 'more' in open ? null : { more: true })}
               aria-label="More for this scene"
             >
-              <IconMore size={16} />
+              <Glyph name="more" />
               More
             </button>
           </nav>
         </section>
 
-        <Ideas
-          ideas={ideas.data ?? null}
-          scenes={scenes}
-          onDo={(idea) => {
-            setPicked(idea.scene_id)
-            setOpen({ change: idea.effect, look: (idea.look as Look | null) ?? null })
-          }}
-        />
+        <aside className="mg-side" aria-label={panel ? 'This scene' : 'Ideas for this video'}>
+          {panel ? (
+            <>
+              {usable.length ? (
+                <button type="button" className="mg-ideas-row" onClick={() => setOpen(null)}>
+                  <IconSpark size={16} />
+                  <span>
+                    {usable.length} {usable.length === 1 ? 'idea' : 'ideas'} for this video
+                    <small>{usable.map((i) => i.title).join(' · ')}</small>
+                  </span>
+                  <b aria-hidden="true">›</b>
+                </button>
+              ) : null}
+              {panel}
+            </>
+          ) : (
+            <Ideas ideas={ideas.data ? usable : null} scenes={scenes} onDo={doIdea} />
+          )}
+        </aside>
       </div>
 
       <Timeline
         scenes={scenes}
         selected={scene.id}
         gap={open && 'gap' in open ? open.gap : null}
-        voiced={Boolean(s.voiceId)}
+        voice={voiceName}
         onPick={pick}
         onGap={(i) => setOpen({ gap: i })}
       />
@@ -446,6 +554,11 @@ function LookTiles({ look, onLook }: { look: Look; onLook: (l: Look) => void }) 
           onClick={() => onLook(id)}
         >
           <img src={`${PICS}/${pic}.jpg`} alt="" />
+          {look === id ? (
+            <em aria-hidden="true">
+              <IconCheck size={12} />
+            </em>
+          ) : null}
           <span>{name}</span>
         </button>
       ))}
@@ -526,10 +639,10 @@ function ChangePanel({
     <Card title={NAME[change]} aside={`Scene ${n} · ${secs(scene.durationMs)}`} onClose={onClose}>
       {change === 'restyle' ? (
         <>
-          <LookTiles look={look} onLook={setLook} />
           <p className="mg-hint">
-            The same scene, drawn another way. You compare before keeping it.
+            The same scene, drawn another way. You compare both before you keep it.
           </p>
+          <LookTiles look={look} onLook={setLook} />
         </>
       ) : change === 'talk' ? (
         <>
@@ -576,25 +689,28 @@ function ChangePanel({
         <p className="mg-hint">The picture becomes a moving clip, made at full quality.</p>
       )}
 
-      <Refused s={s} error={magic.error ?? upgrade.error} />
-      <button
-        type="button"
-        className="btn primary mg-apply"
-        onClick={apply}
-        disabled={Boolean(missing) || pending || price.data === undefined}
-        title={missing ?? undefined}
-      >
-        {pending ? (
-          'Starting…'
-        ) : missing && missing !== 'Confirm the faces are yours' ? (
-          missing
-        ) : (
-          <>
-            Apply
-            {price.data ? <span className="mg-price">· {price.data.price} credits</span> : null}
-          </>
-        )}
-      </button>
+      <div className="mg-foot">
+        <Refused s={s} error={magic.error ?? upgrade.error} />
+        <button
+          type="button"
+          className="btn primary mg-apply"
+          onClick={apply}
+          disabled={Boolean(missing) || pending || price.data === undefined}
+          title={missing ?? undefined}
+        >
+          {pending ? (
+            'Starting…'
+          ) : missing && missing !== 'Confirm the faces are yours' ? (
+            missing
+          ) : (
+            <>
+              {VERB[change]}
+              {price.data ? <span className="mg-price">· {price.data.price} credits</span> : null}
+            </>
+          )}
+        </button>
+        <p className="mg-note">Nothing is spent until you press it.</p>
+      </div>
     </Card>
   )
 }
@@ -629,38 +745,40 @@ function Decide({
           ? 'Nothing was changed. Try again, or keep the picture as it was.'
           : 'Drag the line on the video to compare.'}
       </p>
-      <Refused s={s} error={settle.error ?? magic.error} />
-      <div className="mg-two">
+      <div className="mg-foot">
+        <Refused s={s} error={settle.error ?? magic.error} />
+        <div className="mg-two">
+          <button
+            type="button"
+            className="btn primary"
+            disabled={busy || scene.failed}
+            onClick={() => settle.mutate({ sceneId: scene.id, keep: true })}
+          >
+            Keep
+          </button>
+          <button
+            type="button"
+            className="btn"
+            disabled={busy}
+            onClick={() =>
+              kind === 'restyle'
+                ? magic.mutate({ sceneId: scene.id, body: { effect: 'restyle', look } })
+                : onRetry({ change: kind })
+            }
+          >
+            {kind === 'restyle' && price.data ? `Try again · ${price.data.price}` : 'Try again'}
+          </button>
+        </div>
         <button
           type="button"
-          className="btn primary"
-          disabled={busy || scene.failed}
-          onClick={() => settle.mutate({ sceneId: scene.id, keep: true })}
-        >
-          Keep
-        </button>
-        <button
-          type="button"
-          className="btn"
+          className="mg-link quiet"
           disabled={busy}
-          onClick={() =>
-            kind === 'restyle'
-              ? magic.mutate({ sceneId: scene.id, body: { effect: 'restyle', look } })
-              : onRetry({ change: kind })
-          }
+          onClick={() => settle.mutate({ sceneId: scene.id, keep: false })}
+          title="What the change cost is not returned"
         >
-          {kind === 'restyle' && price.data ? `Try again · ${price.data.price}` : 'Try again'}
+          Put the old one back
         </button>
       </div>
-      <button
-        type="button"
-        className="mg-link quiet"
-        disabled={busy}
-        onClick={() => settle.mutate({ sceneId: scene.id, keep: false })}
-        title="What the change cost is not returned"
-      >
-        Put the old one back
-      </button>
     </Card>
   )
 }
@@ -756,18 +874,24 @@ function GapPanel({
         placeholder={way === 'talk' ? 'What they say' : 'What is said here'}
         aria-label="The line"
       />
-      <Refused s={s} error={add.error} />
-      <button
-        type="button"
-        className="btn primary mg-apply"
-        disabled={Boolean(missing) || add.isPending || !planId}
-        onClick={go}
-      >
-        {add.isPending
-          ? 'Adding…'
-          : (missing ??
-            (way === 'words' ? 'Add · drawn free' : way === 'photo' ? 'Add' : 'Add, then set up'))}
-      </button>
+      <div className="mg-foot">
+        <Refused s={s} error={add.error} />
+        <button
+          type="button"
+          className="btn primary mg-apply"
+          disabled={Boolean(missing) || add.isPending || !planId}
+          onClick={go}
+        >
+          {add.isPending
+            ? 'Adding…'
+            : (missing ??
+              (way === 'words'
+                ? 'Add · drawn free'
+                : way === 'photo'
+                  ? 'Add'
+                  : 'Add, then set up'))}
+        </button>
+      </div>
     </Card>
   )
 }
@@ -855,22 +979,27 @@ function Ideas({
   onDo: (idea: IdeaOut) => void
 }) {
   return (
-    <aside className="mg-ideas" aria-label="Ideas for this video">
+    <div className="mg-ideas">
       <h2>
-        <IconSpark size={14} /> Ideas for this video
+        <IconSpark size={15} /> Ideas for this video
       </h2>
+      <p className="mg-hint">Pick a scene below, or start from one of these.</p>
       {ideas === null ? (
         <>
+          <span className="mg-idea skel" />
           <span className="mg-idea skel" />
           <span className="mg-idea skel" />
         </>
       ) : ideas.length ? (
         ideas.map((idea) => {
           const scene = scenes.find((x) => x.id === idea.scene_id)
-          // Asked for once; a scene changed since is no longer waiting for this idea.
-          if (!scene || scene.busy || scene.beforeUrl || scene.status === 'final') return null
           return (
-            <div key={`${idea.scene_id}-${idea.effect}`} className="mg-idea">
+            <button
+              key={`${idea.scene_id}-${idea.effect}`}
+              type="button"
+              className="mg-idea"
+              onClick={() => onDo(idea)}
+            >
               <span
                 className="mg-idea-pic"
                 style={
@@ -879,49 +1008,72 @@ function Ideas({
               />
               <span className="mg-idea-text">
                 <b>{idea.title}</b>
-                <small>{idea.price} credits</small>
+                <small>
+                  Scene {scenes.indexOf(scene!) + 1} · {idea.price} credits
+                </small>
               </span>
-              <button type="button" className="btn sm" onClick={() => onDo(idea)}>
-                Do it
-              </button>
-            </div>
+              <span className="mg-idea-go" aria-hidden="true">
+                ›
+              </span>
+            </button>
           )
         })
       ) : (
         <p className="mg-hint">Nothing to suggest right now — every scene has its change.</p>
       )}
-    </aside>
+    </div>
   )
 }
 
 /* ---------------------------------------------------------------------------------- timeline */
 
-/** A tick every so many seconds, so a minute-long video is not a comb of labels. */
-function tickEvery(totalMs: number): number {
-  return totalMs <= 40_000 ? 5_000 : totalMs <= 120_000 ? 10_000 : 30_000
+/** A voice drawn as bars: louder through the middle of each line, quiet between lines. */
+function Wave({ scenes, starts, total }: { scenes: Scene[]; starts: number[]; total: number }) {
+  const N = 240
+  const bars: ReactNode[] = []
+  for (let i = 0; i < N; i++) {
+    const ms = ((i + 0.5) / N) * total
+    const k = scenes.findIndex(
+      (x, j) => ms >= (starts[j] ?? 0) && ms < (starts[j] ?? 0) + x.durationMs,
+    )
+    if (k < 0) continue
+    const p = (ms - (starts[k] ?? 0)) / scenes[k]!.durationMs
+    const swell = Math.pow(Math.sin(p * Math.PI), 0.6) * (p < 0.05 || p > 0.95 ? 0.25 : 1)
+    const grain = 0.45 + 0.55 * Math.abs(Math.sin(i * 12.9898 + k * 78.233))
+    const h = Math.max(2, (0.18 + 0.82 * swell * grain) * 28)
+    bars.push(<rect key={i} x={(i / N) * 1000} y={(28 - h) / 2} width={2.3} height={h} rx={1.15} />)
+  }
+  return (
+    <svg className="mg-wave" viewBox="0 0 1000 28" preserveAspectRatio="none" aria-hidden="true">
+      <defs>
+        <linearGradient id="mg-wave" gradientUnits="userSpaceOnUse" x1="0" x2="1000">
+          <stop offset="0" stopColor="#3ee6ff" />
+          <stop offset="0.5" stopColor="#8b7bff" />
+          <stop offset="1" stopColor="#ff5fd2" />
+        </linearGradient>
+      </defs>
+      <g fill="url(#mg-wave)">{bars}</g>
+    </svg>
+  )
 }
 
 function Timeline({
   scenes,
   selected,
   gap,
-  voiced,
+  voice,
   onPick,
   onGap,
 }: {
   scenes: Scene[]
   selected: string
   gap: number | null
-  voiced: boolean
+  voice: string | null
   onPick: (id: string) => void
   onGap: (at: number) => void
 }) {
   const NEW_MS = 3_000
   const total = scenes.reduce((t, x) => t + x.durationMs, 0) + (gap !== null ? NEW_MS : 0)
-  const every = tickEvery(total)
-  const ticks = Array.from({ length: Math.floor(total / every) + 1 }, (_, i) => i * every)
-  const hue = (ms: number) => 190 + (ms / Math.max(total, 1)) * 130
-
   //: Where each scene starts on the timeline, with room made for a new one being placed.
   const starts: number[] = []
   scenes.reduce((t, x, i) => {
@@ -931,15 +1083,15 @@ function Timeline({
   }, 0)
   const placeholder = (
     <span className="mg-new" style={{ flexGrow: NEW_MS }}>
-      New · 3 s
+      New
     </span>
   )
-  const lane = (render: (x: Scene, i: number, from: number) => ReactNode) => (
+  const lane = (render: (x: Scene, i: number) => ReactNode) => (
     <>
       {scenes.map((x, i) => (
         <Fragment key={x.id}>
           {gap === i ? placeholder : null}
-          {render(x, i, starts[i] ?? 0)}
+          {render(x, i)}
         </Fragment>
       ))}
       {gap === scenes.length ? placeholder : null}
@@ -948,20 +1100,13 @@ function Timeline({
 
   return (
     <section className="mg-tl" aria-label="Timeline">
-      <div className="mg-tl-names" aria-hidden="true">
-        <span />
-        <span>Video</span>
-        <span>Captions</span>
-        <span>Voice</span>
+      <div className="mg-tl-top">
+        <span className="mg-tc">{clock(total - (gap !== null ? NEW_MS : 0))}</span>
+        <span>
+          {scenes.length} scenes · {voice ? `Voice: ${voice}` : 'No voice yet'}
+        </span>
       </div>
-      <div className="mg-tl-body">
-        <div className="mg-ruler" aria-hidden="true">
-          {ticks.map((t) => (
-            <span key={t} style={{ left: `${(t / total) * 100}%` }}>
-              {clock(t)}
-            </span>
-          ))}
-        </div>
+      <div className="mg-lanes">
         <div className="mg-lane video">
           {lane((x, i) => (
             <button
@@ -976,11 +1121,20 @@ function Timeline({
               data-busy={x.busy || undefined}
               data-moves={x.status === 'final' || undefined}
               onClick={() => onPick(x.id)}
-            />
+            >
+              <em>{String(i + 1).padStart(2, '0')}</em>
+              <small>{(x.durationMs / 1000).toFixed(1)}s</small>
+            </button>
           ))}
           {/* The joins sit over the lane, so the clips line up with the lanes beneath them. */}
           {scenes.map((x, i) => (
-            <Join key={x.id} at={i} left={((starts[i] ?? 0) / total) * 100} onGap={onGap} />
+            <Join
+              key={x.id}
+              at={i}
+              // Before the room made for a new scene, when it is being made here.
+              left={(((starts[i] ?? 0) - (gap === i ? NEW_MS : 0)) / total) * 100}
+              onGap={onGap}
+            />
           ))}
           <Join at={scenes.length} left={100} onGap={onGap} end />
         </div>
@@ -988,7 +1142,7 @@ function Timeline({
           {lane((x) => (
             <button
               type="button"
-              className="mg-capchip"
+              className="mg-capline"
               style={{ flexGrow: x.durationMs }}
               aria-pressed={x.id === selected}
               onClick={() => onPick(x.id)}
@@ -997,21 +1151,7 @@ function Timeline({
             </button>
           ))}
         </div>
-        <div className="mg-lane voice">
-          {voiced ? (
-            lane((x, _i, from) => (
-              <span
-                className="mg-wave"
-                style={{
-                  flexGrow: x.durationMs,
-                  background: `linear-gradient(90deg, hsl(${hue(from)} 85% 66%), hsl(${hue(from + x.durationMs)} 85% 66%))`,
-                }}
-              />
-            ))
-          ) : (
-            <span className="mg-novoice">No voice yet</span>
-          )}
-        </div>
+        {voice ? <Wave scenes={scenes} starts={starts} total={total} /> : null}
       </div>
     </section>
   )
