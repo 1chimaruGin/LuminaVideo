@@ -179,7 +179,7 @@ async def generate(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
         duration_ms=scene.duration_ms,
         ref_urls=refs,
         seed=payload.get("seed"),
-        extra={"frame": trend.frame} if trend is not None and trend.frame else {},
+        extra=await _extra(ctx, scene, trend),
     )
 
     key = idempotency_key(
@@ -368,6 +368,20 @@ async def cast_settled(session: AsyncSession, face: Scene, asset_id: uuid.UUID |
             story.content = {**(story.content or {}), "cast": members}
     workshop.content = {**workshop.content, "then": []}
     log.info("stage.cast.settled", face=str(face.id), drawn=asset_id is not None, released=released)
+
+
+async def _extra(ctx: Ctx, scene: Scene, trend: Any) -> dict[str, str]:
+    """What a job carries beside its prompt: a trend's first picture, and the place a shot
+    shows when it is Myanmar — so it goes to a model that draws a longyi as a longyi."""
+    out: dict[str, str] = {}
+    if trend is not None and trend.frame:
+        out["frame"] = trend.frame
+    if trend is not None and trend.local:
+        out["local"] = trend.local
+    plan = await ctx.session.get(PlanRow, scene.plan_id)
+    if str(scene.id) in ((plan.content if plan else None) or {}).get("local_scenes", []):
+        out["local"] = "my"
+    return out
 
 
 async def _held(ctx: Ctx, payload: dict[str, Any]) -> LedgerEntry | None:

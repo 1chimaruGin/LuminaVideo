@@ -15,7 +15,9 @@ wars or armed forces — those get takedowns, and they are not what the creator 
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
+from typing import Any
 
 import structlog
 from pydantic import BaseModel
@@ -58,7 +60,7 @@ PACKS: dict[str, Pack] = {
                 "How hot is the Sun's core?",
                 "Why is Venus hotter than Mercury?",
                 "How far is the nearest star?",
-                "What is inside Jupiter?",
+                "How was the speed of light first measured?",
             ),
         ),
         Pack(
@@ -143,27 +145,55 @@ PACKS: dict[str, Pack] = {
 _RESEARCH = (
     "You research facts for a short educational video. Use Google Search. Find the 5 to 8 most "
     "striking facts about the topic that reliable sources agree on — exact numbers, dates, "
-    "names — and list them plainly in English, one per line. Leave out anything you cannot "
-    "confirm. History and military topics cover only people and events before "
+    "names — and list them plainly in English, one per line. Rely on encyclopedias, "
+    "universities, museums, science agencies and newspapers, never forums, blogs or videos. "
+    "Leave out anything you cannot confirm. History and military topics cover only people "
+    "and events before "
     f"{BEFORE_YEAR}: for a living person, present-day politics, a current war or today's armed "
     "forces, answer only: REFUSED: and one short reason."
 )
 
 _WRITE = (
     "You write a 15 to 20 second explainer for TikTok viewers in Myanmar, using ONLY the facts "
-    "given — add nothing that is not in them. Write 3 or 4 lines in the language given. Line one "
-    "is the hook: the most surprising fact, or a question, that stops the scroll. Each line is "
-    f"one natural spoken sentence of at most {MAX_LINE_CHARS} characters. For each line write "
-    "`shot`: one 5-second video shot in English for an AI video model — photoreal, cinematic, "
-    "accurate to the facts (period costumes and places, real machines, real science), a clear "
-    "camera move; no text or captions, no one talking to camera. `title` is a short title in "
-    "the language given."
+    "given — add nothing that is not in them. Write 3 or 4 lines in the language given. Line "
+    "one is the hook: the most surprising fact, or a question, that stops the scroll. Each line "
+    f"is one sentence of at most {MAX_LINE_CHARS} characters, said the way a friend tells it — "
+    "never the way a textbook reads.\n"
+    "When the language is Burmese, write SPOKEN Burmese, as a TikTok narrator talks: endings "
+    "like တယ်၊ တာ၊ ခဲ့တယ်၊ လိုက်တယ်၊ နိုင်တယ်၊ ပေါ့၊ ဘူး; joins like ပြီး၊ ပြီးတော့၊ ဆိုတော့၊ "
+    "ပေမဲ့၊ လို့. Never the written forms: not သည် (say တယ်), not ၏ (ရဲ့), not ၍ or ကာ (ပြီး), "
+    "not ၌ (မှာ), not နှင့် (နဲ့), not သော (တဲ့), not မည် (မယ်), not ဖြစ်ပါသည် (ဖြစ်တယ်). Foreign "
+    "names in Burmese letters, as they are said.\n"
+    "For each line write `shot`: ONE five-second shot in English for an AI video model, at "
+    "most 40 words, written like a cinematographer's note: the shot size, the subject doing "
+    "one clear action, the place and period exactly as the facts have them, one camera move, "
+    "and where the light comes from. Plain and specific — no piles of adjectives, no "
+    "'cinematic', 'epic' or 'stunning'. Real-looking people in clothes true to their time and "
+    "place. Nobody talks to the camera, no text on screen.\n"
+    "Set `local` true when the shot shows Myanmar people or Myanmar places. Then dress them as "
+    "Burmese, said exactly: women in an ankle-length htamein wrap skirt and a fitted eingyi "
+    "blouse; men in a paso longyi tied at the waist with an eingyi shirt, and a gaung baung "
+    "for formal or historical scenes — never Thai dress, no bare shoulders.\n"
+    "`title` is a short title in the language given."
+)
+
+#: The written forms of Burmese that sound read-out rather than said — in a line, a sign the
+#: writer slipped into the textbook register. `ကာ` only as a word of its own, since it is
+#: also the start of ordinary words (ကာလ).
+_WRITTEN = re.compile(r"သည်|၏|၍|၌|နှင့်|သော\s|မည်|ကာ(?=[\s။၊])")
+
+_SPOKEN = (
+    "Rewrite each Burmese line in natural SPOKEN Burmese, the way a TikTok narrator says it, "
+    "keeping its meaning, its facts and roughly its length. Use တယ်၊ ရဲ့၊ ပြီး၊ မှာ၊ နဲ့၊ တဲ့၊ "
+    "မယ် — never သည်၊ ၏၊ ၍၊ ကာ၊ ၌၊ နှင့်၊ သော၊ မည်. Answer with the lines in the same order."
 )
 
 
 class Line(BaseModel):
     say: str
     shot: str
+    #: The shot shows Myanmar people or places: it goes to a model that draws them right.
+    local: bool = False
 
 
 class Explainer(BaseModel):
@@ -184,11 +214,8 @@ class ExplainerError(RuntimeError):
     """No explainer could be written. Worded for the creator."""
 
 
-#: Every shot's ending: what the model is told whatever the topic.
-SHOT_TAIL = (
-    " Photoreal, cinematic documentary footage, natural light, real textures, 24 fps. "
-    "No text, no captions, no one speaking. No dialogue, no music."
-)
+#: Every shot's ending, short: real footage, nothing written on it, no sound of its own.
+SHOT_TAIL = " Real footage, natural motion. No text, no captions, no dialogue, no music."
 
 
 async def write(topic: str, pack: str, language: str) -> Explainer:
@@ -251,12 +278,61 @@ async def write(topic: str, pack: str, language: str) -> Explainer:
     if not isinstance(out, _Written) or not out.lines:
         raise ExplainerError("Could not write it just now. Try again.")
     lines = [
-        Line(say=x.say.strip(), shot=x.shot.strip() + SHOT_TAIL)
+        Line(say=x.say.strip(), shot=x.shot.strip() + SHOT_TAIL, local=x.local)
         for x in out.lines[:4]
         if x.say.strip() and x.shot.strip()
     ]
+    if language == "my" and any(_WRITTEN.search(x.say) for x in lines):
+        lines = await _spoken(client, model, lines)
     log.info("explainer.written", topic=topic, pack=pack, lines=len(lines), sources=len(sources))
     return Explainer(title=out.title.strip() or topic, lines=lines, sources=sources)
+
+
+#: "2. ..." — the numbering the lines were sent with, if the rewrite kept it.
+_NUMBERED = re.compile(r"^\s*\d+\.\s*")
+
+
+class _Said(BaseModel):
+    lines: list[str]
+
+
+async def _spoken(client: Any, model: str, lines: list[Line]) -> list[Line]:
+    """The lines again in spoken Burmese, when the writer slipped into the written register.
+    Kept as they were if the rewrite is unusable: a stiff line beats a lost one."""
+    from google.genai import types
+
+    try:
+        said = await client.aio.models.generate_content(
+            model=model,
+            contents="\n".join(f"{i + 1}. {x.say}" for i, x in enumerate(lines)),
+            config=types.GenerateContentConfig(
+                system_instruction=_SPOKEN,
+                response_mime_type="application/json",
+                response_schema=_Said,
+                temperature=0.3,
+                automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
+            ),
+        )
+    except Exception:
+        log.warning("explainer.spoken_failed", exc_info=True)
+        return lines
+    out = said.parsed
+    if not isinstance(out, _Said) or len(out.lines) != len(lines):
+        return lines
+    log.info("explainer.spoken", rewritten=len(lines))
+    return [
+        x.model_copy(update={"say": _NUMBERED.sub("", new).strip()}) if new.strip() else x
+        for x, new in zip(lines, out.lines, strict=True)
+    ]
+
+
+#: Forums, blogs and video sites: what anyone posted, not what anyone checked. Never shown as
+#: a source, and research that found only these counts as research that found nothing.
+_HEARSAY = re.compile(
+    r"(^|\.)(reddit|quora|wordpress|blogspot|medium|substack|youtube|facebook|tiktok|"
+    r"pinterest|x|twitter|instagram)\.com$",
+    re.IGNORECASE,
+)
 
 
 def _sources(response: object) -> list[str]:
@@ -267,6 +343,6 @@ def _sources(response: object) -> list[str]:
         for chunk in getattr(meta, "grounding_chunks", None) or []:
             web = getattr(chunk, "web", None)
             title = (getattr(web, "title", "") or "").strip()
-            if title and title not in out:
+            if title and title not in out and not _HEARSAY.search(title):
                 out.append(title)
     return out[:6]

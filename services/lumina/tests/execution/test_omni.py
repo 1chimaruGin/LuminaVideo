@@ -108,3 +108,16 @@ async def test_a_refusal_lets_the_router_try_another(monkeypatch: pytest.MonkeyP
     with pytest.raises(ProviderError) as raised:
         await OmniVideoProvider(api_key="g").submit(_job(1))
     assert raised.value.retryable
+
+
+def test_a_shot_from_words_goes_to_wan_unless_it_shows_myanmar() -> None:
+    from dataclasses import replace
+
+    from lumina.execution.providers.fal import FalProvider
+
+    omni, fal = OmniVideoProvider(api_key="g"), FalProvider(api_key="k")
+    router = Router(providers=[omni, fal])
+    steel = replace(_job(0), modality=Modality.TEXT_TO_VIDEO)
+    assert router.candidates(steel)[0][0] is fal, "Wan 3.0 for a steel mill"
+    longyi = replace(steel, extra={"local": "my"})
+    assert router.candidates(longyi)[0][0] is omni, "only Gemini dresses people as Burmese"

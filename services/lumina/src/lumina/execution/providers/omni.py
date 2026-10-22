@@ -67,7 +67,8 @@ class OmniVideoProvider:
             languages=frozenset(),
             max_duration_ms=12_000,
             max_refs=2,
-            preference=-1,
+            preferred=frozenset({Modality.IMAGE_TO_VIDEO}),
+            knows=frozenset({"my"}),
         )
     )
 

@@ -31,6 +31,9 @@ class Trend:
     photos: int
     motion: str
     frame: str = ""
+    #: The place its result shows, by language code — the dress of it, here — so it goes to
+    #: a model that draws it faithfully (`Capabilities.knows`).
+    local: str = ""
 
     @property
     def prompt(self) -> str:
@@ -44,6 +47,8 @@ TRENDS: dict[str, Trend] = {
             id="glam",
             name="Longyi glam",
             photos=1,
+            #: A longyi, not a Thai dress: only a model that knows Myanmar draws it right.
+            local="my",
             motion="Continuing from this photo, they smile, raise their hands and do one graceful "
             "spin; mid-spin their clothes transform seamlessly into an elegant traditional Burmese "
             "outfit — a shimmering gold-embroidered silk longyi and fitted top, jasmine flowers "

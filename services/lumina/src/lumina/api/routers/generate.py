@@ -2073,8 +2073,9 @@ async def explainer(
         "sources": written.sources,
         "await_draw": True,
     }
+    scenes: list[Scene] = []
     for i, line in enumerate(written.lines):
-        session.add(
+        scenes.append(
             Scene(
                 plan_id=plan.id,
                 index=i,
@@ -2090,6 +2091,15 @@ async def explainer(
                 ref_asset_ids=[],
             )
         )
+    session.add_all(scenes)
+    await session.flush()
+    #: Shots of Myanmar go to a model that dresses people as Burmese — see `stages._extra`.
+    plan.content = {
+        **plan.content,
+        "local_scenes": [
+            str(sc.id) for sc, line in zip(scenes, written.lines, strict=True) if line.local
+        ],
+    }
     await session.commit()
     log.info(
         "generate.explainer", project=str(project.id), pack=body.pack, lines=len(written.lines)

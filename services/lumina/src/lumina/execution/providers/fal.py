@@ -86,6 +86,11 @@ MODELS: dict[tuple[Modality, Tier], Model] = {
     ),
 }
 
+#: Wan 3.0, 720p: the best at filming from words alone (an explainer's shots) — 10c a second.
+MODELS[(Modality.TEXT_TO_VIDEO, Tier.PREMIUM_VIDEO)] = Model(
+    "alibaba/wan-3.0/text-to-video", 0.10, "seconds"
+)
+
 #: The trend tools. A face swap is a fraction of a cent; motion transfer (Kling motion
 #: control) is billed per second of the video copied, lip sync (LatentSync) per second spoken.
 MODELS[(Modality.FACE_SWAP, Tier.IMAGE_MOTION)] = Model("fal-ai/face-swap", 0.001, "images")
@@ -153,6 +158,8 @@ def _seconds(job: GenJob, model: Model) -> int:
         return asked  # as long as the recording, or the moves copied, to the second
     if "kling" in model.endpoint:
         return 5 if asked <= 5 else 10
+    if "wan-3.0" in model.endpoint:
+        return 5 if asked <= 7 else 10
     return min(asked, LTX_MAX_FRAMES // LTX_FPS)
 
 
@@ -173,6 +180,7 @@ class FalProvider:
                     Modality.TEXT_TO_IMAGE,
                     Modality.IMAGE_TO_IMAGE,
                     Modality.IMAGE_TO_VIDEO,
+                    Modality.TEXT_TO_VIDEO,
                     Modality.TALKING_HEAD,
                     Modality.FACE_SWAP,
                     Modality.MOTION_TRANSFER,
@@ -185,6 +193,9 @@ class FalProvider:
             max_duration_ms=10_000,
             max_refs=1,
             supports_webhook=False,
+            #: Wan 3.0 films from words better than anything else here — but draws a longyi as
+            #: a Thai dress, so shots of Myanmar go to a model that `knows` it.
+            preferred=frozenset({Modality.TEXT_TO_VIDEO}),
         )
     )
 
@@ -259,6 +270,16 @@ class FalProvider:
             out["enable_safety_checker"] = True
             if job.prompt and job.modality is Modality.MOTION_TRANSFER:
                 out["prompt"] = job.prompt
+        elif job.modality is Modality.TEXT_TO_VIDEO:
+            #: Wan 3.0: silent — the narration and the music are the video's sound.
+            out = {
+                "prompt": job.prompt,
+                "resolution": "720p",
+                "aspect_ratio": job.aspect.value,
+                "duration": _seconds(job, model),
+                "audio": False,
+                "enable_safety_checker": True,
+            }
         elif job.modality is Modality.IMAGE_TO_IMAGE:
             if not job.ref_urls:
                 raise ProviderError(self.name, "an edit needs the picture to edit", retryable=False)

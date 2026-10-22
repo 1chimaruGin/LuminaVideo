@@ -20,6 +20,7 @@ import structlog
 
 from lumina.domain.money import Cents
 from lumina.execution.providers import GenJob, Handle, Provider, ProviderError
+from lumina.execution.providers.base import rank
 
 log = structlog.get_logger(__name__)
 
@@ -73,7 +74,7 @@ class Router:
             for p in self.providers
             if p.capabilities.serves(job) and self._breaker(p.name).healthy
         ]
-        return sorted(out, key=lambda pair: (pair[0].capabilities.preference, pair[1]))
+        return sorted(out, key=lambda pair: (rank(pair[0], job), pair[1]))
 
     def _routes(self, job: GenJob) -> list[tuple[Provider, Cents, GenJob]]:
         """Who to try, in order, and the job each is given. After everyone who can take the
@@ -88,7 +89,7 @@ class Router:
             trimmed = replace(job, ref_urls=job.ref_urls[: p.capabilities.max_refs])
             if job.ref_urls and trimmed.ref_urls and p.capabilities.serves(trimmed):
                 fewer.append((p, p.estimate(trimmed), trimmed))
-        fewer.sort(key=lambda r: (r[0].capabilities.preference, r[1]))
+        fewer.sort(key=lambda r: (rank(r[0], r[2]), r[1]))
         return whole + fewer
 
     async def submit(self, job: GenJob) -> tuple[Handle, Cents]:
