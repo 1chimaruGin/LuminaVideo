@@ -478,7 +478,8 @@ export function useLiveStudio() {
    * save and forgets on reload, which is worse than not offering the control.
    */
   const language = channel.data?.language ?? 'en'
-  const captionStyle = String(channel.data?.identity?.caption_style ?? 'pop')
+  //: White words with a thin dark edge until another look is picked — never the old amber plate.
+  const captionStyle = String(channel.data?.identity?.caption_style ?? 'outline')
   /**
    * Whose mark goes on the finished video.
    *
@@ -620,7 +621,8 @@ export function useLiveStudio() {
    * the same as the style and the size, and a creator who wants still captions wants them on
    * every video rather than remembering it at each export.
    */
-  const captionKaraoke = channel.data?.identity?.caption_karaoke !== false
+  //: Held still unless the creator asks for words to light up as they are said.
+  const captionKaraoke = channel.data?.identity?.caption_karaoke === true
   const setCaptionKaraoke = useCallback(
     (on: boolean) => editChannel.mutate({ identity: { caption_karaoke: on } }),
     [editChannel],
@@ -1734,6 +1736,8 @@ export function useLiveStudio() {
     tool: plan.data?.tool ?? null,
     awaitDraw: plan.data?.await_draw ?? false,
     castPlan: plan.data?.cast_plan ?? [],
+    //: Whether this video's subtitles are drawn on it.
+    captionsShown: plan.data?.captions_shown !== false,
     cast: plan.data?.cast ?? [],
     //: Lines a manual "Generate again" would speak. Zero: only timing moved, and it follows.
     voiceUnspoken: plan.data?.voice_unspoken ?? 0,

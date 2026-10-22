@@ -118,6 +118,12 @@ def _brush(fill: str = "#e0141e", opacity: float = 1.0) -> str:
 
 _BRUSH = _brush()
 
+#: The look a caption has until the creator picks another: white words with a thin dark edge,
+#: no plate — readable on any picture without covering it, the short-video convention. The
+#: amber plate ("Bold pop") that was the default is gone; a channel or layer still naming it
+#: gets this.
+DEFAULT_STYLE = "outline"
+
 STYLES: dict[str, Style] = {
     "title": Style(
         name="Gold title",
@@ -126,16 +132,6 @@ STYLES: dict[str, Style] = {
             "text-shadow:0 0 .32em rgba(255,150,40,.55),0 .05em .18em rgba(0,0,0,.85)"
         ),
         highlight="color:#fff3d6",
-    ),
-    "pop": Style(
-        name="Bold pop",
-        base=(
-            "background:#ffc36b;color:#1d1204;padding:.28em .5em;border-radius:.22em;"
-            "font-weight:800;letter-spacing:-.01em"
-        ),
-        # Red on the amber: plainly apart from the dark words and from the plate. It was a
-        # deeper brown, which only showed while the other words were dimmed.
-        highlight="color:#c4161c",
     ),
     "line": Style(
         name="Clean line",
@@ -494,7 +490,7 @@ def caption_page(
     width: int,
     height: int,
     *,
-    style: str = "pop",
+    style: str = DEFAULT_STYLE,
     language: str = "en",
     bottom: float = 0.16,
     scale: float = 1.0,
@@ -534,7 +530,7 @@ def caption_page(
     resizes on the preview. A box that would run off an edge is moved back inside the frame,
     so a caption can never be cut by it.
     """
-    chosen = STYLES.get(style, STYLES["pop"])
+    chosen = STYLES.get(style, STYLES[DEFAULT_STYLE])
     #: After the style's rules in the same block, so they win. A colour is checked here as
     #: well as at the API — it is written into a stylesheet.
     own = (
@@ -679,7 +675,7 @@ async def rasterize(
     *,
     width: int,
     height: int,
-    style: str = "pop",
+    style: str = DEFAULT_STYLE,
     language: str = "en",
     bottom: float = 0.16,
     scale: float = 1.0,
@@ -803,7 +799,7 @@ async def rasterize(
 
 
 #: Text layer looks: exactly the caption styles, so a preset added there is a text layer look
-#: too, and a text layer and a caption in "pop" are the same pop. Served to the editor
+#: too, and a text layer and a caption in "outline" are the same outline. Served to the editor
 #: (`GET /projects/text-styles`) for both, so the preview draws with exactly this CSS.
 LAYER_STYLES: dict[str, tuple[str, str]] = {
     key: (style.name, style.base) for key, style in STYLES.items()

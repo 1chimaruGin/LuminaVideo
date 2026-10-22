@@ -372,7 +372,7 @@ def test_a_background_replaces_the_plate_at_its_opacity() -> None:
 def test_a_background_recolours_the_style_s_own_plate_and_keeps_its_shape() -> None:
     """Changing a preset's background colour must not turn it into a different preset: the
     brush, the accent bar, the padding and corners are the preset's and stay."""
-    faint = c.caption_page(1080, 1920, style="pop", background="#000000", background_opacity=0.3)
+    faint = c.caption_page(1080, 1920, style="line", background="#000000", background_opacity=0.3)
     assert "background-color:rgba(0,0,0,0.30)" in faint.css
     assert "padding:.22em .45em" not in faint.css, "the plate's own shape was replaced"
     #: Only the colour changed: the preset's own opacity stays — Lower third's is .9.
@@ -426,7 +426,7 @@ def test_a_presets_own_look_is_read_from_its_css() -> None:
     blur was touched."""
     d = {key: c.style_defaults(css) for key, (_, css) in c.LAYER_STYLES.items()}
 
-    assert (d["pop"]["background"], d["pop"]["background_opacity"]) == ("#ffc36b", 1.0)
+    assert (d["paper"]["background"], d["paper"]["background_opacity"]) == ("#f8f8f5", 0.94)
     assert (d["line"]["background"], d["line"]["background_opacity"]) == ("#080a14", 0.82)
     #: Red tag's plate is a drawn brush; its colour is the brush's fill.
     assert d["tag"]["background"] == "#e0141e"
@@ -447,7 +447,7 @@ def test_a_second_outline_sits_outside_the_first() -> None:
     own = c.caption_page(1080, 1920, style="halo", stroke_width=0.1, ring="#e0148c").css
     assert f"--ring-w:{0.1 + 2 * c.RING_WIDTH:.3f}em" in own
     #: No first outline at all: the second starts at the letters.
-    bare = c.caption_page(1080, 1920, style="pop", ring="#000000", ring_width=0.05).css
+    bare = c.caption_page(1080, 1920, style="line", ring="#000000", ring_width=0.05).css
     assert "--ring-w:0.100em" in bare
     assert "--ring-d:block" not in c.caption_page(1080, 1920, style="halo").css
     #: The copy it is drawn from is the line itself, behind the words.
@@ -460,10 +460,10 @@ def test_a_second_outline_sits_outside_the_first() -> None:
 
 
 def test_the_spoken_word_takes_the_creator_s_colour() -> None:
-    css = c.caption_page(1080, 1920, style="pop", highlight="#00ff00").css
-    assert ".cappage .on{color:#c4161c;color:#00ff00}" in css
-    junk = c.caption_page(1080, 1920, style="pop", highlight="red}x{").css
-    assert junk == c.caption_page(1080, 1920, style="pop").css
+    css = c.caption_page(1080, 1920, style="line", highlight="#00ff00").css
+    assert ".cappage .on{color:#ffc36b;color:#00ff00}" in css
+    junk = c.caption_page(1080, 1920, style="line", highlight="red}x{").css
+    assert junk == c.caption_page(1080, 1920, style="line").css
     assert c.highlight_colour("tag") == "#ffe14a"
 
 

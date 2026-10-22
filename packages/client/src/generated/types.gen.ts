@@ -123,6 +123,10 @@ export type CaptionLineOut = {
     also: Array<CaptionAlsoOut>;
 };
 
+export type CaptionsShownIn = {
+    shown: boolean;
+};
+
 /**
  * Put a library character or place into this video, or redraw their scenes from their
  * picture as it is now — after it was drawn again, or replaced by a photo.
@@ -726,6 +730,7 @@ export type PlanOut = {
     tool?: string | null;
     cast_plan?: Array<CastPlanOut>;
     await_draw?: boolean;
+    captions_shown?: boolean;
     pace_fixed?: boolean;
     edit_shape?: string | null;
     voice_state?: ('none' | 'stale' | 'ready') | null;
@@ -2519,6 +2524,37 @@ export type ProjectsGenerateVoiceResponses = {
 };
 
 export type ProjectsGenerateVoiceResponse = ProjectsGenerateVoiceResponses[keyof ProjectsGenerateVoiceResponses];
+
+export type ProjectsShowCaptionsData = {
+    body: CaptionsShownIn;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        project_id: string;
+    };
+    query?: never;
+    url: '/projects/{project_id}/captions';
+};
+
+export type ProjectsShowCaptionsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ProjectsShowCaptionsError = ProjectsShowCaptionsErrors[keyof ProjectsShowCaptionsErrors];
+
+export type ProjectsShowCaptionsResponses = {
+    /**
+     * Successful Response
+     */
+    200: PlanOut;
+};
+
+export type ProjectsShowCaptionsResponse = ProjectsShowCaptionsResponses[keyof ProjectsShowCaptionsResponses];
 
 export type ProjectsVoicePriceOfData = {
     body?: never;

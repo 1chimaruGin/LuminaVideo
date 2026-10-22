@@ -775,3 +775,14 @@ async def test_a_story_can_be_voiced_again_from_the_editor(client):
         assert len(jobs) == 2, "each press is a new narration, not the finished draft's"
         held = (await Ledger(s).balance(client.uid))[1]
         assert held > 0
+
+
+async def test_subtitles_can_be_turned_off_and_back_on(client):
+    r = await client.post("/generate/story", json={"kind": "kids", "script": "One. Two."})
+    pid = r.json()["project_id"]
+    assert (await client.get(f"/projects/{pid}/plan")).json()["captions_shown"] is True
+    off = await client.put(f"/projects/{pid}/captions", json={"shown": False})
+    assert off.status_code == 200 and off.json()["captions_shown"] is False
+    assert [x["caption"] or x["script_line"] for x in off.json()["scenes"]], "the lines are kept"
+    on = await client.put(f"/projects/{pid}/captions", json={"shown": True})
+    assert on.json()["captions_shown"] is True

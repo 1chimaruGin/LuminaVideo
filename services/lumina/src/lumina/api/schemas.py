@@ -174,6 +174,10 @@ class CastPlanOut(BaseModel):
     scene_ids: list[uuid.UUID] = Field(default_factory=list)
 
 
+class CaptionsShownIn(BaseModel):
+    shown: bool
+
+
 class MusicIn(BaseModel):
     """New music for a video, in place of what it has."""
 
@@ -288,6 +292,8 @@ class PlanOut(BaseModel):
     cast_plan: list[CastPlanOut] = Field(default_factory=list)
     #: A story shown with its cast and its exact price, waiting for "Draw it".
     await_draw: bool = False
+    #: Whether its subtitles are burnt in. Off is a video without any, until turned back on.
+    captions_shown: bool = True
     #: Whether "Fix the pace" has changed lines that can still be put back — what the editor's
     #: "Reset pace" is offered on. Kept apart from "lines too fast", which is zero after a
     #: fix that worked: exactly when someone who disliked the rewrite needs the way back.
@@ -903,7 +909,7 @@ class NewRender(BaseModel):
     """Deliver. One storyboard, up to three aspects."""
 
     aspects: list[str] = Field(default_factory=lambda: ["9:16"], min_length=1, max_length=3)
-    caption_style: str = "pop"
+    caption_style: str = "outline"
     #: Where the captions sit, as a share of the frame measured up from the bottom edge. The
     #: creator drags this on the preview; 0.16 is where it was hardcoded, which is right for
     #: a talking head and wrong whenever the subject is standing in the lower third.
@@ -922,7 +928,7 @@ class NewRender(BaseModel):
     #: True is the short-form convention and what this shipped with. False holds each line
     #: whole and still, which is what a documentary or anything a viewer *reads* wants — and
     #: what someone asks for when the moving highlight is the thing they do not like.
-    caption_karaoke: bool = True
+    caption_karaoke: bool = False
     #: The captions' face, one of `GET /fonts` typefaces.
     caption_typeface: Typeface = "sans"
     #: The words' colour over the style's, as a text layer's is; None keeps the style's.

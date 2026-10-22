@@ -31,6 +31,7 @@ from lumina.api.schemas import (
     CaptionAlsoOut,
     CaptionLayoutOut,
     CaptionLineOut,
+    CaptionsShownIn,
     CastOut,
     CastPlanOut,
     ClipIn,
@@ -1859,7 +1860,7 @@ async def caption_layout(
     session: Session,
     channel: CurrentChannel,
     aspect: str = "9:16",
-    style: str = "pop",
+    style: str = "outline",
     bottom: float = Query(default=0.16, ge=0.02, le=0.85),
     scale: float = Query(default=1.0, ge=0.4, le=3.0),
     width: float = Query(default=0.84, ge=0.3, le=0.96),
@@ -2320,6 +2321,24 @@ async def _revoice(session: Session, project: Project, user_id: uuid.UUID) -> Pl
     await session.commit()
     log.info("voice.requeued", project=str(project.id), voice=project.voice_id, price=price)
     return await _plan(session, plan_id)
+
+
+@router.put("/{project_id}/captions", response_model=PlanOut)
+async def show_captions(
+    project_id: uuid.UUID, body: CaptionsShownIn, session: Session, user: CurrentUser
+) -> PlanOut:
+    """Subtitles on or off for this video. Off keeps every line and its timing — the voice and
+    the scenes are made from them — and only stops them being drawn on the picture, so
+    turning them on again brings them back as they were."""
+    project = await owned_project(session, project_id, user)
+    if project.current_plan_id is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no plan yet")
+    plan = await session.get(PlanRowModel, project.current_plan_id)
+    if plan is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no plan yet")
+    plan.content = {**(plan.content or {}), "captions": body.shown}
+    await session.commit()
+    return await _plan(session, project.current_plan_id)
 
 
 @router.get("/{project_id}/voice-price", response_model=VoicePriceOut)
@@ -3038,6 +3057,7 @@ async def _plan(session: Session, plan_id: uuid.UUID) -> PlanOut:
         tool=str((plan.content or {}).get("tool") or "") or None,
         cast_plan=await _cast_plan_of(session, plan.content or {}),
         await_draw=bool((plan.content or {}).get("await_draw")),
+        captions_shown=(plan.content or {}).get("captions") is not False,
         motion=MotionIn.model_validate((plan.content or {}).get("motion") or {}),
         footage_gone=project is not None and await retention.footage_gone(session, project),
         export_credits=int(

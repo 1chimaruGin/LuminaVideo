@@ -169,6 +169,7 @@ import {
   generateDraw,
   generateDrawPrice,
   generateMakeMusic,
+  projectsShowCaptions,
   generateSetMotion,
   generateCastPrice,
   libraryCreate,
@@ -2360,4 +2361,30 @@ export function useMakeMusic(projectId: string | null) {
       ).data,
     { costs: true, inline: true },
   )
+}
+
+/** Subtitles on or off for one video. Off keeps the lines; only the picture loses them. */
+export function useShowCaptions(projectId: string | null) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (shown: boolean) =>
+      as<PlanOut>(
+        (
+          await projectsShowCaptions({
+            path: { project_id: projectId ?? '' },
+            body: { shown },
+            throwOnError: true,
+          })
+        ).data,
+      ),
+    onMutate: async (shown) => {
+      if (!projectId) return
+      await qc.cancelQueries({ queryKey: keys.plan(projectId) })
+      qc.setQueryData<PlanOut>(keys.plan(projectId), (plan) =>
+        plan ? { ...plan, captions_shown: shown } : plan,
+      )
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: keys.plan(projectId ?? '') }),
+    meta: INLINE,
+  })
 }

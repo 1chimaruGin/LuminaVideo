@@ -1356,3 +1356,8 @@
 .mg-cast .mg-hint a {
   color: var(--ink-2);
 }
+
+/* Subtitles off: the lines stay on the timeline — the voice speaks them — but quietened. */
+.mg-lane.caps.off {
+  opacity: 0.35;
+}

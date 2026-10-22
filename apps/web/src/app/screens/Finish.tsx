@@ -13,7 +13,14 @@ import { useQueryClient } from '@tanstack/react-query'
 
 import { assetUrl, currentToken } from '../../api/client'
 import { messageOf, shortfallOf } from '../../api/errors'
-import { keys, useChooseVoice, useMakeMusic, useSetMotion, useVoices } from '../../api/queries'
+import {
+  keys,
+  useChooseVoice,
+  useMakeMusic,
+  useSetMotion,
+  useShowCaptions,
+  useVoices,
+} from '../../api/queries'
 import type { FontsOut, TextLayerIn, TextStyleOut } from '@lumina/client'
 import { wordTimings, type Scene } from '../data'
 import type { Studio } from '../live'
@@ -130,7 +137,7 @@ export function Overlays({
     width: s.captionWidth,
     scale: s.captionScale,
   }
-  const caption = scene?.caption || scene?.line || ''
+  const caption = s.captionsShown ? scene?.caption || scene?.line || '' : ''
   const words = scene ? wordTimings(caption, scene.durationMs) : []
   const into = now - sceneStart
   const style = styles.find((x) => x.id === s.captionStyle)
@@ -627,8 +634,23 @@ export function CaptionsTab({
   styles: TextStyleOut[]
   fonts: FontsOut | undefined
 }) {
+  const show = useShowCaptions(s.projectId)
+  const toggle = (
+    <Toggle label="Subtitles on this video" on={s.captionsShown} onChange={(v) => show.mutate(v)} />
+  )
+  if (!s.captionsShown) {
+    return (
+      <>
+        {toggle}
+        <p className="mg-hint">
+          No subtitles on this video. Turn them on to bring them back — the words are kept.
+        </p>
+      </>
+    )
+  }
   return (
     <>
+      {toggle}
       <Group label="STYLE">
         <div className="pv-styles">
           {styles.slice(0, 8).map((st) => (
@@ -647,7 +669,7 @@ export function CaptionsTab({
         </div>
       </Group>
       <Toggle
-        label="Light up each word as it is said"
+        label="Light up each word as it is said (off: words stay still)"
         on={s.captionKaraoke}
         onChange={s.setCaptionKaraoke}
       />

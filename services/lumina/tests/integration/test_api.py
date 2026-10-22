@@ -270,7 +270,9 @@ async def test_text_layers_are_a_list_like_subtitles(client):
 
 async def test_text_styles_carry_the_renderers_css(client):
     styles = (await client.get("/projects/text-styles")).json()
-    assert {"title", "pop", "outline", "tag", "halo"} <= {x["id"] for x in styles}
+    ids = {x["id"] for x in styles}
+    assert {"title", "outline", "tag", "halo"} <= ids
+    assert "pop" not in ids, "the amber plate is gone"
     assert all(x["css"] for x in styles)
 
 
@@ -483,7 +485,7 @@ async def test_a_render_made_before_an_edit_is_marked_out_of_date(client, engine
     )
     assert r.status_code == 201, r.text
     project_id = r.json()["project_id"]
-    look = {"caption_style": "pop", "caption_bottom": 0.16, "caption_scale": 1.0}
+    look = {"caption_style": "outline", "caption_bottom": 0.16, "caption_scale": 1.0}
     r = await client.post(
         f"/renders/project/{project_id}", json={"aspects": ["9:16", "16:9"], **look}
     )

@@ -591,6 +591,7 @@ export function MagicEditor({ s }: { s: Studio }) {
         peaks={peaks}
         music={s.dubAudio.music?.name ?? null}
         texts={s.textLayers}
+        capsOff={!s.captionsShown}
         onSeek={seek}
         onPick={pick}
         onGap={(i) => setOpen({ gap: i })}
@@ -1600,6 +1601,7 @@ function Timeline({
   peaks,
   music,
   texts,
+  capsOff,
   onSeek,
   onPick,
   onGap,
@@ -1614,6 +1616,7 @@ function Timeline({
   peaks: number[] | null
   music: string | null
   texts: TextLayerIn[]
+  capsOff: boolean
   onSeek: (ms: number) => void
   onPick: (id: string) => void
   onGap: (at: number) => void
@@ -1704,7 +1707,10 @@ function Timeline({
           ))}
           <Join at={scenes.length} left={100} onGap={onGap} end />
         </div>
-        <div className="mg-lane caps">
+        <div
+          className={`mg-lane caps${capsOff ? ' off' : ''}`}
+          title={capsOff ? 'Subtitles off' : undefined}
+        >
           {lane((x) => (
             <button
               type="button"

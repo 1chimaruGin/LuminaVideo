@@ -625,7 +625,7 @@ async def captions(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
     if not scenes:
         raise ValueError("nothing to caption")
 
-    style = payload.get("style", "pop")
+    style = payload.get("style") or captions_mod.DEFAULT_STYLE
     # Where the creator dragged the caption to, as a share of the frame from the bottom.
     bottom = float(payload.get("caption_bottom", 0.16))
     scale = float(payload.get("caption_scale", 1.0))
@@ -635,7 +635,9 @@ async def captions(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
     #: Word-by-word highlighting, or the whole line held still. The first is the short-form
     #: convention; the second is what a documentary or anything read rather than skimmed
     #: wants — and it is the cheaper of the two by a factor of the words in a line.
-    karaoke = bool(payload.get("caption_karaoke", True))
+    karaoke = bool(payload.get("caption_karaoke", False))
+    #: Off for a video made without subtitles: nothing is drawn, and compose burns nothing in.
+    shown = payload.get("captions", True) is not False
     #: The face the captions are set in; the language pack says what it means for the script.
     #: An unknown one is the default rather than a failed render.
     typeface = str(payload.get("caption_typeface") or "sans")
@@ -713,6 +715,8 @@ async def captions(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
         at += scene.duration_ms
     lines.sort(key=lambda x: x.start_ms)
 
+    if not shown:
+        lines = []
     with tempfile.TemporaryDirectory(prefix="lumina-caps-") as tmp:
         states = await captions_mod.rasterize(
             lines,

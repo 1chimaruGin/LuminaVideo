@@ -112,7 +112,10 @@ async def test_subtitle_lane_needs_no_generation(ctx, session, tmp_path):
     assert len(heard["lines"]) == 3
     assert all(line["duration_ms"] > 0 for line in heard["lines"])
 
-    out = await stages.captions(ctx, {"plan_id": str(plan.id), "language": "en", "style": "pop"})
+    out = await stages.captions(
+        ctx,
+        {"plan_id": str(plan.id), "language": "en", "style": "spot", "caption_karaoke": True},
+    )
     assert out["count"] > 3, "expected one state per highlighted word, not per line"
 
     # Every state is a real, stored PNG.
@@ -1357,3 +1360,13 @@ async def test_a_blur_region_covers_the_narrated_picture_showing(ctx, session, t
     )
     r, _, b = await _pixel(tmp_path / out["storage_key"], 0.505, 0.5)
     assert r > 50 and b > 50, f"the edge under the region is still sharp: {(r, b)}"
+
+
+async def test_a_video_without_subtitles_has_none_burnt_in(ctx, session, tmp_path):
+    """Subtitles off draws nothing; the lines themselves are kept, for the voice and for
+    turning them on again."""
+    plan, _ = await _plan_with_scenes(session)
+    off = await stages.captions(ctx, {"plan_id": str(plan.id), "language": "en", "captions": False})
+    assert off["count"] == 0
+    on = await stages.captions(ctx, {"plan_id": str(plan.id), "language": "en"})
+    assert on["count"] > 0, "on by default"
