@@ -1069,7 +1069,17 @@ class ScriptVideoIn(BaseModel):
     """Video from a script: the creator's words, read as written, with a picture under each."""
 
     script: str = Field(min_length=1, max_length=8_000)
-    look: Literal["cinematic", "anime", "documentary", "old_film"] = "cinematic"
+    look: Literal[
+        "cinematic",
+        "anime",
+        "documentary",
+        "old_film",
+        "dark",
+        "watercolour",
+        "manga",
+        "bright",
+        "news",
+    ] = "cinematic"
     #: A voice from `/projects/voices`; none means the language's default.
     voice_id: str | None = None
     aspect: Literal["9:16", "16:9"] = "9:16"
@@ -1131,6 +1141,44 @@ class AdPriceOut(BaseModel):
 
     shots: int
     price: int
+
+
+class StoryIn(BaseModel):
+    """A video of a kind — a horror story, the news, a recipe — written from the creator's idea,
+    or made from words they already have (`script`, used as written)."""
+
+    kind: Literal[
+        "horror",
+        "folk",
+        "true",
+        "motivation",
+        "kids",
+        "dhamma",
+        "news",
+        "explainer",
+        "top5",
+        "tutorial",
+        "tips",
+        "recipe",
+        "promo",
+    ]
+    idea: str = Field(default="", max_length=600)
+    script: str = Field(default="", max_length=8_000)
+    look: Literal[
+        "cinematic",
+        "anime",
+        "documentary",
+        "old_film",
+        "dark",
+        "watercolour",
+        "manga",
+        "bright",
+        "news",
+    ] = "cinematic"
+    voice_id: str | None = None
+    aspect: Literal["9:16", "16:9"] = "9:16"
+    #: How long Lumina writes for, when it writes. Your own words run as long as they run.
+    seconds: Literal[30, 60, 180] = 60
 
 
 class ScriptQuoteIn(BaseModel):

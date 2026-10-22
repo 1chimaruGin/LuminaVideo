@@ -28,6 +28,7 @@ from lumina.api.schemas import (
     ScriptQuoteOut,
     ScriptVideoIn,
     ShopAdIn,
+    StoryIn,
     TalkingIn,
     TalkingQuoteIn,
 )
@@ -231,13 +232,29 @@ async def script_video(
                 "short_by": price - int(available),
             },
         )
-    lines = [x for x, _ in timed]
-    prompts = await makers.picture_prompts(lines, body.look, language)
-
-    project, plan = await _project(
-        session, channel.id, lines[0], language, body.aspect, "script_video"
+    project = await _script_project(
+        session, channel.id, timed, language, body.look, body.aspect, body.voice_id, "script_video"
     )
-    project.voice_id = body.voice_id
+    return CreationOut(project_id=project.id, price=price)
+
+
+async def _script_project(
+    session: Session,
+    channel_id: uuid.UUID,
+    timed: list[tuple[str, int]],
+    language: str,
+    look: str,
+    aspect: str,
+    voice: str | None,
+    tool: str,
+) -> Project:
+    """A storyboard from timed lines: one draft scene per line, the picture written for it in
+    the look chosen. The script tool and the writer both end here, so a story Lumina wrote
+    and one the creator pasted become the same storyboard."""
+    lines = [x for x, _ in timed]
+    prompts = await makers.picture_prompts(lines, look, language)
+    project, plan = await _project(session, channel_id, lines[0], language, aspect, tool)
+    project.voice_id = voice
     for i, ((line, ms), prompt) in enumerate(zip(timed, prompts, strict=True)):
         session.add(
             Scene(
@@ -253,8 +270,8 @@ async def script_video(
             )
         )
     await session.commit()
-    log.info("generate.script", project=str(project.id), scenes=len(lines), look=body.look)
-    return CreationOut(project_id=project.id, price=price)
+    log.info("generate.storyboard", project=str(project.id), tool=tool, scenes=len(lines))
+    return project
 
 
 # ------------------------------------------------------------------------------- Shop ad
@@ -594,3 +611,79 @@ async def ask(body: AskIn, channel: CurrentChannel) -> makers.ToolAsked:
     asked = await makers.ask(body.text.strip(), language)
     log.info("generate.ask", tool=asked.tool)
     return asked
+
+
+# ----------------------------------------------------------------------- Stories, news, how-to
+
+
+def _story_price(seconds: int, voice: str | None) -> int:
+    """What a written video of `seconds` holds when drafted: the storyboard and a voice for
+    that long. The writer is kept inside the same started minute, so this is never short."""
+    return int(DRAFT) + int(voice_at_draft(Recipe.EXPLAINER.value, seconds * 1000, voice))
+
+
+def _minutes(ms: int) -> int:
+    return max(1, -(-ms // 60_000))
+
+
+@router.get("/story/price", response_model=ScriptQuoteOut)
+async def story_price(seconds: int = 60, voice: str | None = None) -> ScriptQuoteOut:
+    if seconds not in (30, 60, 180):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "30 seconds, 1 minute or 3 minutes")
+    return ScriptQuoteOut(lines=0, seconds=seconds, price=_story_price(seconds, voice))
+
+
+@router.post("/story", response_model=CreationOut, status_code=status.HTTP_201_CREATED)
+async def story_video(
+    body: StoryIn, session: Session, user: CurrentUser, channel: CurrentChannel
+) -> CreationOut:
+    """A video of a kind — a horror story, today's news, a recipe — written from an idea, or
+    made from the creator's own words. Either way it lands on the storyboard like a script.
+
+    The balance is checked before anything is written, so a short one spends no model time.
+    A written script is held inside the length that was priced: if the writer runs over into
+    another minute of voice, lines are taken from before the ending until it fits.
+    """
+    if not (body.idea.strip() or body.script.strip()):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "give an idea, or your own words")
+    quoted = _story_price(body.seconds, body.voice_id)
+    available, _, _ = await Ledger(session).balance(user.id)
+    if quoted > available:
+        raise HTTPException(
+            status.HTTP_402_PAYMENT_REQUIRED,
+            {
+                "message": "not enough credits to make this",
+                "needed": quoted,
+                "available": int(available),
+                "short_by": quoted - int(available),
+            },
+        )
+
+    if body.script.strip():
+        language, _, timed = _script(body.script, channel.language)
+        price = _script_price(timed, body.voice_id)
+        if price > available:
+            raise HTTPException(
+                status.HTTP_402_PAYMENT_REQUIRED,
+                {
+                    "message": "not enough credits to make this",
+                    "needed": price,
+                    "available": int(available),
+                    "short_by": price - int(available),
+                },
+            )
+    else:
+        language = detect(body.idea) or channel.language or "en"
+        pack = get_pack(language)
+        budget = int(pack.typography.cps * body.seconds * 0.85)
+        written = await makers.write_script(body.idea, body.kind, language, budget)
+        _, _, timed = _script("\n".join(written), language)
+        allowed = _minutes(body.seconds * 1000)
+        while len(timed) > 2 and _minutes(sum(ms for _, ms in timed)) > allowed:
+            del timed[-2]
+        price = _script_price(timed, body.voice_id)
+
+    project = await _script_project(
+        session, channel.id, timed, language, body.look, body.aspect, body.voice_id, body.kind
+    )
+    return CreationOut(project_id=project.id, price=price)

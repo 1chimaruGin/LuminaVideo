@@ -510,7 +510,7 @@ function ProjectName({ name, onRename }: { name: string; onRename: (title: strin
  * the storyboard — see `homeFor`. Shared by the Studio home and Your videos so the two lists
  * cannot disagree about where the same card leads.
  */
-function openProject(s: Studio, id: string, recipe: string, exported: boolean) {
+export function openProject(s: Studio, id: string, recipe: string, exported: boolean) {
   s.setProjectId(id)
   s.go(exported ? 'deliver' : homeFor(recipe))
 }

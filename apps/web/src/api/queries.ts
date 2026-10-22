@@ -55,6 +55,7 @@ import type {
   TalkingIn,
   ScriptQuoteOut,
   ShopAdIn,
+  StoryIn,
   ScriptVideoIn,
 } from '@lumina/client'
 import {
@@ -142,6 +143,8 @@ import {
   generateImagePriceOf,
   generateScriptQuote,
   generateShopAd,
+  generateStoryPrice,
+  generateStoryVideo,
   generateScriptVideo,
 } from '@lumina/client'
 
@@ -1939,5 +1942,34 @@ export function useAsk() {
     meta: INLINE,
     mutationFn: async (text: string) =>
       as<ToolAsked>((await generateAsk({ body: { text }, throwOnError: true })).data),
+  })
+}
+
+/** What a written video of this length holds, in this voice. */
+export function useStoryPrice(seconds: 30 | 60 | 180, voice: string | null) {
+  return useQuery({
+    queryKey: ['generate', 'story-price', seconds, voice],
+    placeholderData: (previous) => previous,
+    queryFn: async () =>
+      as<ScriptQuoteOut>(
+        (await generateStoryPrice({ query: { seconds, voice }, throwOnError: true })).data,
+      ),
+  })
+}
+
+/** A story, the news, a recipe: written (or taken as written), then drafted at once. */
+export function useStory() {
+  const qc = useQueryClient()
+  return useMutation({
+    meta: INLINE,
+    mutationFn: async (body: StoryIn) => {
+      const made = as<CreationOut>((await generateStoryVideo({ body, throwOnError: true })).data)
+      await projectsDraft({ path: { project_id: made.project_id }, throwOnError: true })
+      return made
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: keys.credits })
+      qc.invalidateQueries({ queryKey: keys.projects })
+    },
   })
 }

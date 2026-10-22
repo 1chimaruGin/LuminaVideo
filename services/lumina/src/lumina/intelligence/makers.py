@@ -26,6 +26,34 @@ LOOKS: dict[str, str] = {
     "anime": "anime illustration, soft colours, detailed background, Studio Ghibli style",
     "documentary": "documentary photograph, realistic, candid, Myanmar",
     "old_film": "vintage 1980s film photograph, warm faded colours, grain",
+    "dark": "dark cinematic horror film still, moonlight, fog, deep shadows, eerie",
+    "watercolour": "soft watercolour painting, gentle washes of colour, paper texture",
+    "manga": "black and white manga illustration, clean ink lines, screentone shading",
+    "bright": "bright, friendly children's book illustration, soft rounded shapes, warm colours",
+    "news": "clean realistic news photograph, well lit, neutral, documentary framing",
+}
+
+
+#: What each kind of video is, said to the writer. The creator picked a kind, not a prompt;
+#: this is how the kind becomes one.
+KINDS: dict[str, str] = {
+    "horror": "a short horror story, told calmly so it frightens: a place, a strange sign, a turn, "
+    "an ending that stays with you",
+    "folk": "a retelling of a folk tale in the manner of Myanmar's old stories, warm and clear, "
+    "with its lesson at the end",
+    "true": "a true story, told plainly and respectfully: who, what happened, why it matters",
+    "motivation": "a short motivational piece: a struggle, a turn, one line to carry today",
+    "kids": "a gentle story for young children: simple words, a friendly character, a happy end",
+    "dhamma": "a calm reflection drawn from the Buddha's teaching, with a quote and what it means "
+    "for daily life; respectful, never preachy",
+    "news": "a short news report: the facts first, then why it matters; neutral, no opinions, "
+    "nothing invented beyond what the creator gave",
+    "explainer": "an explainer: the question, the answer in plain words, one example",
+    "top5": "a countdown of five items, one line each, the best saved for last",
+    "tutorial": "a step-by-step tutorial: what you need, then each step in order",
+    "tips": "a list of practical tips, one per line, each useful on its own",
+    "recipe": "a recipe: the dish, the ingredients, then the cooking steps in order",
+    "promo": "a promotion for a shop or product: the hook, why it is good, the offer, the call",
 }
 
 
@@ -33,7 +61,7 @@ LOOKS: dict[str, str] = {
 IMAGE_STYLES: dict[str, str] = {
     "photo": "realistic photograph, natural light, detailed, sharp focus",
     "anime": LOOKS["anime"],
-    "watercolour": "soft watercolour painting, gentle washes of colour, paper texture",
+    "watercolour": LOOKS["watercolour"],
     "old_film": LOOKS["old_film"],
 }
 
@@ -373,3 +401,46 @@ async def _ask_claude(client: Any, model: str, text: str, language: str) -> Any:
         messages=[{"role": "user", "content": f"Language: {language}\nRequest: {text}"}],
         output_format=ToolAsked,
     )
+
+
+# ------------------------------------------------------------------------------ write it
+
+
+class _Script(BaseModel):
+    lines: list[str]
+
+
+async def write_script(idea: str, kind: str, language: str, max_chars: int) -> list[str]:
+    """A script written from the creator's idea, in their language, one sentence per line.
+
+    Sized to the length they chose — `max_chars` is what can be read aloud in it — because a
+    script that runs long costs a second minute of voice the price never showed. Without a
+    model the idea itself is the script: rough, but every word is theirs.
+    """
+    settings = get_settings()
+    if not settings.anthropic_api_key:
+        return [idea.strip()]
+
+    from anthropic import AsyncAnthropic
+
+    client = AsyncAnthropic(api_key=settings.anthropic_api_key)
+    try:
+        response = await client.messages.parse(
+            model=settings.fast_model,
+            max_tokens=4_000,
+            system=(
+                "You write scripts for short vertical videos by creators in Myanmar. Write "
+                f"{KINDS.get(kind, KINDS['explainer'])}. Write in the language given, natural and "
+                "spoken, one sentence per line, each line one scene. Keep the whole script "
+                f"under {max_chars} characters — count them. Do not invent facts, names or "
+                "numbers the creator did not give unless the kind is fiction."
+            ),
+            messages=[{"role": "user", "content": f"Language: {language}\nIdea: {idea}"}],
+            output_format=_Script,
+        )
+    except Exception:
+        log.warning("makers.write.failed", exc_info=True)
+        return [idea.strip()]
+    out = response.parsed_output
+    lines = [line.strip() for line in (out.lines if out else []) if line.strip()]
+    return lines or [idea.strip()]

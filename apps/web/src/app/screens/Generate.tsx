@@ -32,9 +32,12 @@ import {
   useGeneratePhoto,
   useGenerateScript,
   useImagePrice,
+  useProjects,
   usePictures,
   useScriptQuote,
   useShopAd,
+  useStory,
+  useStoryPrice,
   useTalkingAvatar,
   useTalkingQuote,
   useTariff,
@@ -42,103 +45,441 @@ import {
   useVoices,
 } from '../../api/queries'
 import { IconCheck, IconDownload, IconPlus, IconRefresh } from '../icons'
-import type { ToolAsked as Asked } from '@lumina/client'
+import type { StoryIn, ToolAsked as Asked } from '@lumina/client'
 import type { Studio } from '../live'
-import { View } from '../Shell'
+import { openProject, View } from '../Shell'
+import { startLane } from './Start'
 
-type Tool = 'photo' | 'script' | 'ad' | 'talk' | 'comic' | 'image'
+type Tool = 'photo' | 'script' | 'ad' | 'talk' | 'comic' | 'image' | 'story'
+type CatId = 'stories' | 'manga' | 'trends' | 'ads' | 'news' | 'learn'
+type StoryKind = StoryIn['kind']
+type StoryLook = NonNullable<StoryIn['look']>
 
 const PICS = '/generate'
 
-/** The goals, in the order the home shows them. */
-const TOOLS: { id: Tool; name: string; line: string; pic: string; pos?: string }[] = [
+/** Where a kind leads: a tool, a written video of a kind, one of the Studio's own lanes, or
+ *  nothing yet — a kind still being built says so rather than hiding. */
+type Lead =
+  | { tool: Exclude<Tool, 'story'> }
+  | { story: StoryKind; look: StoryLook }
+  | { lane: string }
+  | { soon: true }
+
+type Kind = { id: string; name: string; line: string; pic: string; pos?: string; to: Lead }
+type Category = {
+  id: CatId
+  name: string
+  line: string
+  pic: string
+  pos?: string
+  lede: string
+  idea: string
+  kinds: Kind[]
+}
+
+/** What creators make, in the order the home shows it. Each category is a set of kinds; each
+ *  kind opens the one screen that makes it. */
+const CATEGORIES: Category[] = [
   {
-    id: 'ad',
-    name: 'Shop ad',
-    line: 'A product photo becomes a 15-second ad.',
+    id: 'stories',
+    name: 'Stories',
+    line: 'Horror, folk tales, true stories',
+    pic: 'horror',
+    pos: '40% 50%',
+    lede: 'Tell it. Lumina draws it, narrates it and captions it.',
+    idea: 'Your idea — “a ghost in an old Mandalay house”',
+    kinds: [
+      {
+        id: 'horror',
+        name: 'Horror story',
+        line: 'Ghosts and curses',
+        pic: 'horror',
+        pos: '40% 50%',
+        to: { story: 'horror', look: 'dark' },
+      },
+      {
+        id: 'folk',
+        name: 'Folk tale',
+        line: 'Old tales, told new',
+        pic: 'watercolour',
+        to: { story: 'folk', look: 'watercolour' },
+      },
+      {
+        id: 'true',
+        name: 'True story',
+        line: 'Real people, real events',
+        pic: 'old_family',
+        pos: '50% 35%',
+        to: { story: 'true', look: 'old_film' },
+      },
+      {
+        id: 'motivation',
+        name: 'Motivation',
+        line: 'A push for today',
+        pic: 'bullet',
+        pos: '50% 30%',
+        to: { story: 'motivation', look: 'cinematic' },
+      },
+      {
+        id: 'kids',
+        name: 'Kids story',
+        line: 'Bright, gentle, bedtime',
+        pic: 'anime_market',
+        to: { story: 'kids', look: 'bright' },
+      },
+      {
+        id: 'dhamma',
+        name: 'Dhamma & quotes',
+        line: 'Words worth sharing',
+        pic: 'shwedagon',
+        pos: '50% 40%',
+        to: { story: 'dhamma', look: 'cinematic' },
+      },
+    ],
+  },
+  {
+    id: 'manga',
+    name: 'Manga · Comic · Movie',
+    line: 'Recaps and read-alouds',
+    pic: 'manga_action',
+    lede: 'Recap a film, read a manga aloud, bring a comic to life.',
+    idea: 'Name the movie or manga, or describe it',
+    kinds: [
+      {
+        id: 'movie',
+        name: 'Movie recap',
+        line: 'A whole film, in minutes',
+        pic: 'swap',
+        pos: '50% 30%',
+        to: { lane: 'recap' },
+      },
+      {
+        id: 'drama',
+        name: 'Drama recap',
+        line: 'Every episode, caught up',
+        pic: 'lipsync',
+        to: { lane: 'recap' },
+      },
+      {
+        id: 'manga',
+        name: 'Manga read-aloud',
+        line: 'Pages, voiced and moving',
+        pic: 'manga_bw',
+        pos: '50% 80%',
+        to: { tool: 'comic' },
+      },
+      {
+        id: 'webtoon',
+        name: 'Webtoon',
+        line: 'Scroll comics, as video',
+        pic: 'manga_action',
+        to: { tool: 'comic' },
+      },
+      {
+        id: 'anime',
+        name: 'Anime edit',
+        line: 'Your photo, in anime',
+        pic: 'anime_girl',
+        to: { soon: true },
+      },
+      {
+        id: 'own',
+        name: 'Your own comic',
+        line: 'Drawings come to life',
+        pic: 'anime_market',
+        to: { tool: 'comic' },
+      },
+    ],
+  },
+  {
+    id: 'trends',
+    name: 'Trends & Fun',
+    line: 'Dance, face swap, lip sync',
+    pic: 'dance',
+    lede: 'What everyone is posting this week — with your photo in it.',
+    idea: 'Describe it — “my photo doing the trending dance”',
+    kinds: [
+      {
+        id: 'dance',
+        name: 'Photo dance',
+        line: 'Your photo does the dance',
+        pic: 'dance',
+        to: { soon: true },
+      },
+      {
+        id: 'swap',
+        name: 'Face swap',
+        line: 'Your face in any scene',
+        pic: 'swap',
+        pos: '50% 25%',
+        to: { soon: true },
+      },
+      {
+        id: 'lipsync',
+        name: 'Lip sync',
+        line: 'Anyone sings your song',
+        pic: 'lipsync',
+        to: { soon: true },
+      },
+      {
+        id: 'moves',
+        name: 'Photo moves',
+        line: 'Any photo, with a camera move',
+        pic: 'bagan',
+        to: { tool: 'photo' },
+      },
+      {
+        id: 'figure',
+        name: 'Action figure',
+        line: 'You, boxed as a toy',
+        pic: 'figure',
+        pos: '50% 100%',
+        to: { soon: true },
+      },
+      {
+        id: 'image',
+        name: 'AI picture',
+        line: 'A picture from a sentence',
+        pic: 'shwedagon',
+        pos: '50% 40%',
+        to: { tool: 'image' },
+      },
+    ],
+  },
+  {
+    id: 'ads',
+    name: 'Ads',
+    line: 'Products, reviews, promos',
     pic: 'ad_tea',
+    lede: 'Ads that sell, from the photos you already have.',
+    idea: 'Your product and offer — “tea leaf salad, 20% off”',
+    kinds: [
+      {
+        id: 'product',
+        name: 'Product ad',
+        line: 'Product photos → an ad',
+        pic: 'ad_tea',
+        to: { tool: 'ad' },
+      },
+      {
+        id: 'presenter',
+        name: 'Talking presenter',
+        line: 'Mya says your offer',
+        pic: 'presenter',
+        pos: '50% 18%',
+        to: { tool: 'talk' },
+      },
+      {
+        id: 'promo',
+        name: 'Sale & promo',
+        line: 'Written for you, voiced',
+        pic: 'ad_coffee',
+        to: { story: 'promo', look: 'cinematic' },
+      },
+      {
+        id: 'review',
+        name: 'Creator review',
+        line: 'Someone reviews your product',
+        pic: 'ugc',
+        pos: '50% 30%',
+        to: { soon: true },
+      },
+      {
+        id: 'photo',
+        name: 'Product photo',
+        line: 'A phone snap, made studio',
+        pic: 'ad_thanaka',
+        pos: '50% 70%',
+        to: { soon: true },
+      },
+      {
+        id: 'moves',
+        name: 'Product moves',
+        line: 'Your product photo, moving',
+        pic: 'ad_mohinga',
+        to: { tool: 'photo' },
+      },
+    ],
   },
   {
-    id: 'script',
-    name: 'Video from a script',
-    line: 'Your script becomes a TikTok or YouTube video.',
-    pic: 'inle',
-    pos: '50% 30%',
-  },
-  {
-    id: 'talk',
-    name: 'Talking avatar',
-    line: 'A presenter reads your words in Burmese.',
+    id: 'news',
+    name: 'News & Explainers',
+    line: 'Today’s news, in 60 seconds',
     pic: 'presenter',
-    pos: '50% 22%',
+    pos: '50% 20%',
+    lede: 'Give the facts. Lumina writes it, voices it and captions it.',
+    idea: 'What happened — paste the facts or a headline',
+    kinds: [
+      {
+        id: 'news',
+        name: 'News in 60 s',
+        line: 'The facts, then why it matters',
+        pic: 'market',
+        to: { story: 'news', look: 'news' },
+      },
+      {
+        id: 'explainer',
+        name: 'Explainer',
+        line: 'One question, answered',
+        pic: 'shwedagon',
+        pos: '50% 40%',
+        to: { story: 'explainer', look: 'documentary' },
+      },
+      {
+        id: 'top5',
+        name: 'Top 5',
+        line: 'A countdown, best last',
+        pic: 'ubein',
+        to: { story: 'top5', look: 'cinematic' },
+      },
+      {
+        id: 'anchor',
+        name: 'News presenter',
+        line: 'A presenter reads it',
+        pic: 'presenter',
+        pos: '50% 18%',
+        to: { tool: 'talk' },
+      },
+    ],
   },
   {
-    id: 'photo',
-    name: 'Photo to video',
-    line: 'Bring any photo to life.',
-    pic: 'bagan',
-  },
-  {
-    id: 'comic',
-    name: 'Comic to video',
-    line: 'Manga and drawings, animated.',
-    pic: 'anime_girl',
-    pos: '50% 25%',
-  },
-  {
-    id: 'image',
-    name: 'AI image',
-    line: 'A picture from a sentence.',
-    pic: 'watercolour',
-    pos: '50% 60%',
+    id: 'learn',
+    name: 'Learn & How-to',
+    line: 'Tutorials, tips, recipes',
+    pic: 'ad_mohinga',
+    lede: 'Teach it in a minute — step by step, with captions.',
+    idea: 'What you teach — “how to make mohinga”',
+    kinds: [
+      {
+        id: 'tutorial',
+        name: 'Tutorial',
+        line: 'Step by step',
+        pic: 'ugc',
+        pos: '50% 30%',
+        to: { story: 'tutorial', look: 'documentary' },
+      },
+      {
+        id: 'tips',
+        name: 'Tips',
+        line: 'Short and useful',
+        pic: 'man',
+        pos: '50% 25%',
+        to: { story: 'tips', look: 'cinematic' },
+      },
+      {
+        id: 'recipe',
+        name: 'Recipe',
+        line: 'The dish, then the steps',
+        pic: 'ad_mohinga',
+        to: { story: 'recipe', look: 'cinematic' },
+      },
+      {
+        id: 'teacher',
+        name: 'Teacher presenter',
+        line: 'A presenter teaches it',
+        pic: 'presenter',
+        pos: '50% 18%',
+        to: { tool: 'talk' },
+      },
+    ],
   },
 ]
 
-function toolFromHash(): Tool | null {
-  const m = /[?&]tool=([a-z]+)/.exec(window.location.hash)
-  const id = m?.[1] as Tool | undefined
-  return id && TOOLS.some((t) => t.id === id) ? id : null
+//: The Studio's own lanes, for a video the creator filmed.
+const OWN = [
+  ['subtitle_only', 'Subtitles'],
+  ['dub', 'Dub'],
+  ['clip_long_video', 'Clips'],
+  ['recap', 'Recap'],
+] as const
+
+type Route = { cat: CatId | null; kind: string | null; tool: Tool | null }
+
+function routeFromHash(): Route {
+  const q = new URLSearchParams(window.location.hash.split('?')[1] ?? '')
+  const cat = q.get('cat') as CatId | null
+  const tool = q.get('tool') as Tool | null
+  return {
+    cat: cat && CATEGORIES.some((c) => c.id === cat) ? cat : null,
+    kind: q.get('kind'),
+    tool:
+      tool && ['photo', 'script', 'ad', 'talk', 'comic', 'image', 'story'].includes(tool)
+        ? tool
+        : null,
+  }
+}
+
+function hashFor(r: Route): string {
+  const q = new URLSearchParams()
+  if (r.cat) q.set('cat', r.cat)
+  if (r.kind) q.set('kind', r.kind)
+  if (r.tool) q.set('tool', r.tool)
+  const tail = q.toString()
+  return tail ? `#/generate?${tail}` : '#/generate'
 }
 
 //: What Ask Lumina set up, read by the tool it opened: its starting words and its note.
 const AskedCtx = createContext<Asked | null>(null)
+//: Where a tool was opened from, for its breadcrumb: Generate / Ads / Product ad.
+const TrailCtx = createContext<{ cat: Category | null; home: () => void; up: () => void } | null>(
+  null,
+)
 
 export function Generate({ s }: { s: Studio }) {
-  const [tool, setTool] = useState<Tool | null>(toolFromHash)
+  const [route, setRoute] = useState<Route>(routeFromHash)
   const [asked, setAsked] = useState<Asked | null>(null)
   //: A picture made here, carried into Photo to video by "Make it move".
   const [handoff, setHandoff] = useState<Picked | null>(null)
 
-  //: The browser's back from a tool returns to the Generate home, not out of Generate.
+  //: The browser's back walks the same path: tool, category, home.
   useEffect(() => {
-    const onPop = () => setTool(toolFromHash())
+    const onPop = () => setRoute(routeFromHash())
     window.addEventListener('popstate', onPop)
     return () => window.removeEventListener('popstate', onPop)
   }, [])
 
-  const open = (next: Tool | null, from: Asked | null = null) => {
-    if (next === null) setHandoff(null)
+  const go = (next: Route, from: Asked | null = null) => {
+    if (!next.tool) setHandoff(null)
     setAsked(from)
-    setTool(next)
-    const hash = next ? `#/generate?tool=${next}` : '#/generate'
+    setRoute(next)
     try {
-      window.history.pushState({ screen: 'generate', projectId: null }, '', hash)
+      window.history.pushState({ screen: 'generate', projectId: null }, '', hashFor(next))
     } catch {
       /* a sandboxed frame can refuse; the screen still changes */
     }
   }
+  const home = () => go({ cat: null, kind: null, tool: null })
+  const open = (next: Tool | null, from: Asked | null = null) =>
+    go({ cat: route.cat, kind: null, tool: next }, from)
+  const cat = CATEGORIES.find((c) => c.id === route.cat) ?? null
+  const up = () => (cat ? go({ cat: cat.id, kind: null, tool: null }) : home())
 
+  //: A kind leads to its tool, its writer, or one of the Studio's lanes.
+  const pick = (c: Category, k: Kind) => {
+    const to = k.to
+    if ('tool' in to) go({ cat: c.id, kind: k.id, tool: to.tool })
+    else if ('story' in to) go({ cat: c.id, kind: k.id, tool: 'story' })
+    else if ('lane' in to) {
+      startLane(s, to.lane)
+      s.go('recipe')
+    }
+  }
+
+  const tool = route.tool
+  const kind = cat?.kinds.find((k) => k.id === route.kind) ?? null
   const page = (() => {
-    if (tool === 'photo') return <PhotoToVideo s={s} onHome={() => open(null)} initial={handoff} />
-    if (tool === 'script') return <ScriptToVideo s={s} onHome={() => open(null)} />
-    if (tool === 'ad') return <ShopAd s={s} onHome={() => open(null)} />
-    if (tool === 'comic') return <ComicToVideo s={s} onHome={() => open(null)} />
-    if (tool === 'talk') return <TalkingAvatar s={s} onHome={() => open(null)} />
+    if (tool === 'photo') return <PhotoToVideo s={s} onHome={up} initial={handoff} />
+    if (tool === 'script') return <ScriptToVideo s={s} onHome={up} />
+    if (tool === 'ad') return <ShopAd s={s} onHome={up} />
+    if (tool === 'comic') return <ComicToVideo s={s} onHome={up} />
+    if (tool === 'talk') return <TalkingAvatar s={s} onHome={up} />
+    if (tool === 'story' && kind && 'story' in kind.to)
+      return <StorySetup s={s} kind={kind} story={kind.to.story} look={kind.to.look} onHome={up} />
     if (tool === 'image')
       return (
         <AiImage
           s={s}
-          onHome={() => open(null)}
+          onHome={up}
           onMove={(picked) => {
             setHandoff(picked)
             open('photo')
@@ -147,8 +488,22 @@ export function Generate({ s }: { s: Studio }) {
       )
     return null
   })()
-  if (page) return <AskedCtx.Provider value={asked}>{page}</AskedCtx.Provider>
-  return <GenerateHome s={s} onOpen={open} />
+  return (
+    <TrailCtx.Provider value={{ cat, home, up }}>
+      <AskedCtx.Provider value={asked}>
+        {page ??
+          (cat ? (
+            <CategoryPage cat={cat} onHome={home} onPick={(k) => pick(cat, k)} />
+          ) : (
+            <GenerateHome
+              s={s}
+              onCat={(c) => go({ cat: c, kind: null, tool: null })}
+              onAsk={(t, from) => go({ cat: null, kind: null, tool: t }, from)}
+            />
+          ))}
+      </AskedCtx.Provider>
+    </TrailCtx.Provider>
+  )
 }
 
 // ------------------------------------------------------------------ home
@@ -176,73 +531,210 @@ function Spark() {
 
 function GenerateHome({
   s,
-  onOpen,
+  onCat,
+  onAsk,
 }: {
   s: Studio
-  onOpen: (t: Tool, from?: Asked | null) => void
+  onCat: (c: CatId) => void
+  onAsk: (t: Tool, from: Asked) => void
 }) {
   const [ask, setAsk] = useState('')
   const reading = useAsk()
+  const projects = useProjects()
+  const recent = [...(projects.data ?? [])]
+    .sort((a, b) => b.created_at.localeCompare(a.created_at))
+    .slice(0, 3)
   //: Ask reads the words and opens the one tool that makes them, filled in. Nothing is
   //: made or charged here: the tool shows its price, and the creator presses Generate.
   const go = async () => {
     const text = ask.trim()
     if (!text) return
     const asked = await reading.mutateAsync(text)
-    onOpen(asked.tool as Tool, asked)
+    onAsk(asked.tool as Tool, asked)
   }
 
   return (
-    <View>
+    <View wide>
       <div className="mk-home">
-        <h1 className="mk-q">What do you want to make?</h1>
-        <form
-          className="mk-ask"
-          onSubmit={(e) => {
-            e.preventDefault()
-            void go()
-          }}
-        >
-          <Spark />
-          <input
-            value={ask}
-            onChange={(e) => setAsk(e.target.value)}
-            placeholder={
-              // A phone's bar fits the ask, not the example after it.
-              window.matchMedia('(max-width: 520px)').matches
-                ? 'Describe what you want'
-                : 'Describe it — “a 15-second ad for my tea shop”'
-            }
-            aria-label="Describe what you want to make"
-          />
-          <button className="btn primary sm" type="submit" disabled={reading.isPending}>
-            {reading.isPending ? 'Reading…' : 'Go'}
-          </button>
-        </form>
+        <div className="mk-home-head">
+          <h1 className="mk-q">What do you make?</h1>
+          <form
+            className="mk-ask"
+            onSubmit={(e) => {
+              e.preventDefault()
+              void go()
+            }}
+          >
+            <Spark />
+            <input
+              value={ask}
+              onChange={(e) => setAsk(e.target.value)}
+              placeholder={
+                window.matchMedia('(max-width: 520px)').matches
+                  ? 'Describe your idea'
+                  : 'Or describe your idea — Lumina sets it up'
+              }
+              aria-label="Ask Lumina"
+            />
+            <button className="btn primary sm" type="submit" disabled={reading.isPending}>
+              {reading.isPending ? 'Reading…' : 'Ask'}
+            </button>
+          </form>
+        </div>
         {reading.error ? <p className="mk-err">{messageOf(reading.error)}</p> : null}
 
-        <p className="mk-or">or start with a tool</p>
-        <div className="mk-tiles">
-          {TOOLS.map((t) => (
-            <button key={t.id} className="mk-tile" onClick={() => onOpen(t.id)}>
+        <div className="mk-cats">
+          {CATEGORIES.map((c) => (
+            <button key={c.id} className="mk-cat" onClick={() => onCat(c.id)}>
               <img
-                src={`${PICS}/${t.pic}.jpg`}
+                src={`${PICS}/${c.pic}.jpg`}
                 alt=""
-                style={t.pos ? { objectPosition: t.pos } : undefined}
+                style={c.pos ? { objectPosition: c.pos } : undefined}
               />
-              <span className="mk-tile-text">
-                <b>{t.name}</b>
-                <small>{t.line}</small>
+              <span className="mk-cat-text">
+                <b>{c.name}</b>
+                <small>{c.line}</small>
               </span>
             </button>
           ))}
         </div>
 
-        <nav className="mk-lib" aria-label="Your library">
-          <button onClick={() => s.go('projects')}>Your videos</button>
-          <button onClick={() => s.go('voices')}>Voices</button>
-          <button onClick={() => s.go('credits')}>Credits</button>
-        </nav>
+        <div className="mk-own">
+          <span className="mk-own-pic">
+            <img src={`${PICS}/podcast.jpg`} alt="" />
+          </span>
+          <span className="mk-own-text">
+            <b>Your own video</b>
+            <small>Vlogs, podcasts, talks — something you filmed</small>
+          </span>
+          <span className="mk-own-links">
+            {OWN.map(([id, name]) => (
+              <button
+                key={id}
+                onClick={() => {
+                  startLane(s, id)
+                  s.go('recipe')
+                }}
+              >
+                {name}
+              </button>
+            ))}
+          </span>
+        </div>
+
+        {recent.length ? (
+          <div className="mk-recent">
+            <span>Continue</span>
+            {recent.map((p) => (
+              <button
+                key={p.id}
+                onClick={() => openProject(s, p.id, p.recipe, Boolean(p.exported?.length))}
+              >
+                <span className="mk-recent-pic">
+                  {p.poster_asset_id ? (
+                    <img
+                      src={assetUrl(p.poster_asset_id)}
+                      alt=""
+                      onError={(e) => e.currentTarget.remove()}
+                    />
+                  ) : null}
+                </span>
+                <span>
+                  <b>{p.title}</b>
+                  <small>{new Date(p.created_at).toLocaleDateString()}</small>
+                </span>
+              </button>
+            ))}
+          </div>
+        ) : null}
+      </div>
+    </View>
+  )
+}
+
+// ------------------------------------------------------------------ a category
+
+function CategoryPage({
+  cat,
+  onHome,
+  onPick,
+}: {
+  cat: Category
+  onHome: () => void
+  onPick: (k: Kind) => void
+}) {
+  const [idea, setIdea] = useState('')
+  //: The idea box opens the category's first written kind with the idea already in it; a
+  //: category without one (Manga · Comic · Movie) opens its first kind that is ready.
+  const first = cat.kinds.find((k) => 'story' in k.to) ?? cat.kinds.find((k) => !('soon' in k.to))
+  return (
+    <View wide>
+      <section className="mk-cat-hero">
+        <img
+          src={`${PICS}/${cat.pic}.jpg`}
+          alt=""
+          style={cat.pos ? { objectPosition: cat.pos } : undefined}
+        />
+        <div className="mk-cat-hero-in">
+          <nav className="mk-crumb" aria-label="Breadcrumb">
+            <button onClick={onHome}>Generate</button>
+            <span aria-hidden="true">/</span>
+            <b>{cat.name}</b>
+          </nav>
+          <h1>{cat.name}</h1>
+          <p>{cat.lede}</p>
+          <form
+            className="mk-ask"
+            onSubmit={(e) => {
+              e.preventDefault()
+              if (!first) return
+              try {
+                sessionStorage.setItem('lumina.idea', idea.trim())
+              } catch {
+                /* the idea is only a convenience */
+              }
+              onPick(first)
+            }}
+          >
+            <Spark />
+            <input
+              value={idea}
+              onChange={(e) => setIdea(e.target.value)}
+              placeholder={cat.idea}
+              aria-label="Your idea"
+            />
+            <button className="btn primary sm" type="submit" disabled={!idea.trim()}>
+              Start
+            </button>
+          </form>
+        </div>
+      </section>
+      <div className="mk-kinds-wrap">
+        <h2 className="mk-kinds-h">Or pick a kind</h2>
+        <div className={`mk-kinds n${cat.kinds.length}`}>
+          {cat.kinds.map((k) => {
+            const soon = 'soon' in k.to
+            return (
+              <button
+                key={k.id}
+                className="mk-kind"
+                onClick={() => (soon ? undefined : onPick(k))}
+                aria-disabled={soon}
+              >
+                <img
+                  src={`${PICS}/${k.pic}.jpg`}
+                  alt=""
+                  style={k.pos ? { objectPosition: k.pos } : undefined}
+                />
+                {soon ? <span className="mk-coming">Coming</span> : null}
+                <span className="mk-cat-text">
+                  <b>{k.name}</b>
+                  <small>{k.line}</small>
+                </span>
+              </button>
+            )
+          })}
+        </div>
       </div>
     </View>
   )
@@ -320,6 +812,7 @@ function ToolPage({
   foot: ReactNode
 }) {
   const note = useContext(AskedCtx)?.note
+  const trail = useContext(TrailCtx)
   //: The action bar is drawn over the steps only while it is pinned there; resting at the end
   //: of the form it is just a line and a row, not a dark slab. A marker just past it says
   //: which: out of view means the bar is standing in for its place.
@@ -337,7 +830,13 @@ function ToolPage({
       <div className="mk-tool">
         <section className="mk-form">
           <nav className="mk-crumb" aria-label="Breadcrumb">
-            <button onClick={onHome}>Generate</button>
+            <button onClick={trail?.home ?? onHome}>Generate</button>
+            {trail?.cat ? (
+              <>
+                <span aria-hidden="true">/</span>
+                <button onClick={trail.up}>{trail.cat.name}</button>
+              </>
+            ) : null}
             <span aria-hidden="true">/</span>
             <b>{title}</b>
           </nav>
@@ -375,8 +874,7 @@ function Step({
   children: ReactNode
 }) {
   return (
-    <li className={`mk-step${done ? ' done' : ''}`}>
-      <span className="mk-n">{done ? <IconCheck size={13} /> : n}</span>
+    <li className={`mk-step${done ? ' done' : ''}`} data-step={n}>
       <div className="mk-step-body">
         <span className="mk-step-title">
           {title}
@@ -414,6 +912,241 @@ function Seg<T extends string>({
         </button>
       ))}
     </div>
+  )
+}
+
+// ------------------------------------------------------------------ a written video
+
+//: How each look reads as a picture, for the picker.
+const LOOK_PICS: Record<StoryLook, [string, string, string?]> = {
+  dark: ['Dark film', 'horror', '40% 50%'],
+  cinematic: ['Cinematic', 'inle', '50% 30%'],
+  anime: ['Anime', 'anime_inle'],
+  watercolour: ['Watercolour', 'watercolour'],
+  old_film: ['Old film', 'old_family'],
+  bright: ['Bright', 'anime_market'],
+  news: ['News', 'market'],
+  documentary: ['Documentary', 'shwedagon'],
+  manga: ['Manga', 'manga_bw'],
+}
+const LOOK_POOL: Record<CatId, StoryLook[]> = {
+  stories: ['dark', 'cinematic', 'anime', 'watercolour', 'old_film', 'bright'],
+  manga: ['manga', 'anime', 'cinematic', 'dark'],
+  trends: ['cinematic', 'anime', 'bright', 'documentary'],
+  ads: ['cinematic', 'bright', 'anime', 'documentary'],
+  news: ['news', 'documentary', 'cinematic', 'anime'],
+  learn: ['documentary', 'cinematic', 'bright', 'anime'],
+}
+//: A line in the example's caption, in the voice of the category.
+const SAMPLE: Record<CatId, string> = {
+  stories: 'ညသန်းခေါင်ကျော်တော့ မီးအိမ်လေး တစ်ခုတည်းသာ လင်းနေတယ်…',
+  manga: 'ခဏနေဦး!',
+  trends: 'သင်္ကြန် ရောက်ပြီ!',
+  ads: 'ဒီအပတ် ၂၀% လျှော့',
+  news: 'ယနေ့ သတင်း — အဓိက အချက် သုံးချက်',
+  learn: 'အဆင့် ၁ — ပစ္စည်းတွေ ပြင်ဆင်ပါ',
+}
+
+function StorySetup({
+  s,
+  kind,
+  story,
+  look: firstLook,
+  onHome,
+}: {
+  s: Studio
+  kind: Kind
+  story: StoryKind
+  look: StoryLook
+  onHome: () => void
+}) {
+  const make = useStory()
+  const channel = useChannel()
+  const trail = useContext(TrailCtx)
+  const catId: CatId = trail?.cat?.id ?? 'stories'
+  //: An idea typed on the category page arrives here, once.
+  const [text, setText] = useState(() => {
+    try {
+      const seeded = sessionStorage.getItem('lumina.idea') ?? ''
+      sessionStorage.removeItem('lumina.idea')
+      return seeded
+    } catch {
+      return ''
+    }
+  })
+  const [mode, setMode] = useState<'write' | 'own'>('write')
+  const [look, setLook] = useState<StoryLook>(firstLook)
+  const [seconds, setSeconds] = useState<30 | 60 | 180>(catId === 'news' ? 30 : 60)
+  const [aspect, setAspect] = useState<'9:16' | '16:9'>('9:16')
+  const [voice, setVoice] = useState<string | null>(null)
+  const voices = useVoices(/[\u1000-\u109f]/.test(text) ? 'my' : channel.data?.language || 'my')
+  const choices = (voices.data ?? []).filter((v) => !v.unavailable).slice(0, 4)
+  const chosen = voice ?? choices[0]?.id ?? null
+  const written = useStoryPrice(seconds, chosen)
+  const own = useScriptQuote(mode === 'own' ? text : '', chosen)
+  const price = mode === 'write' ? written.data?.price : own.data?.price
+  const short = shortfallOf(make.error)
+  const looks = [firstLook, ...LOOK_POOL[catId].filter((l) => l !== firstLook)].slice(0, 4)
+  const lengths: (readonly [string, string])[] =
+    catId === 'news'
+      ? [
+          ['30', '30 s'],
+          ['60', '1 min'],
+        ]
+      : [
+          ['60', '1 min'],
+          ['180', '3 min'],
+        ]
+
+  const start = async () => {
+    const out = await make.mutateAsync({
+      kind: story,
+      idea: mode === 'write' ? text.trim() : '',
+      script: mode === 'own' ? text.trim() : '',
+      look,
+      voice_id: chosen,
+      aspect,
+      seconds,
+    })
+    s.setProjectId(out.project_id)
+    s.go('board')
+  }
+
+  const [lookName, lookPic, lookPos] = LOOK_PICS[look]
+  return (
+    <ToolPage
+      title={kind.name}
+      line={
+        mode === 'write'
+          ? 'Give an idea. Lumina writes it, draws the scenes, voices it and captions it.'
+          : 'Your words, as written. Lumina draws the scenes, voices them and captions them.'
+      }
+      onHome={onHome}
+      steps={
+        <>
+          <Step n={1} title="Your story" done={Boolean(text.trim())}>
+            <Seg
+              label="Who writes it"
+              value={mode}
+              onChange={setMode}
+              options={
+                [
+                  ['write', 'Write it for me'],
+                  ['own', 'I have my words'],
+                ] as const
+              }
+            />
+            <textarea
+              className="mk-input mk-text"
+              rows={mode === 'write' ? 3 : 6}
+              value={text}
+              maxLength={mode === 'write' ? 600 : 8000}
+              onChange={(e) => setText(e.target.value)}
+              placeholder={
+                mode === 'write'
+                  ? (trail?.cat?.idea ?? 'Your idea')
+                  : 'Paste your words — each sentence becomes a scene.'
+              }
+              aria-label={mode === 'write' ? 'Your idea' : 'Your words'}
+            />
+          </Step>
+          <Step n={2} title="Look" aside={lookName}>
+            <div className="mk-looks" role="radiogroup" aria-label="Look">
+              {looks.map((id) => {
+                const [name, pic, pos] = LOOK_PICS[id]
+                return (
+                  <button
+                    key={id}
+                    role="radio"
+                    aria-checked={look === id}
+                    className={look === id ? 'on' : ''}
+                    onClick={() => setLook(id)}
+                  >
+                    <span className="mk-look-pic">
+                      <img
+                        src={`${PICS}/${pic}.jpg`}
+                        alt=""
+                        style={pos ? { objectPosition: pos } : undefined}
+                      />
+                      {look === id ? (
+                        <span className="mk-tick">
+                          <IconCheck size={12} />
+                        </span>
+                      ) : null}
+                    </span>
+                    {name}
+                  </button>
+                )
+              })}
+            </div>
+          </Step>
+          <Step n={3} title="Voice, length and shape">
+            <div className="mk-row">
+              {choices.length ? (
+                <Seg
+                  label="Voice"
+                  value={chosen ?? choices[0]!.id}
+                  onChange={setVoice}
+                  options={choices.map((v) => [v.id, v.name || v.character] as const)}
+                />
+              ) : null}
+              {mode === 'write' ? (
+                <Seg
+                  label="Length"
+                  value={String(seconds) as '30' | '60' | '180'}
+                  onChange={(v) => setSeconds(Number(v) as 30 | 60 | 180)}
+                  options={lengths as readonly (readonly ['30' | '60' | '180', string])[]}
+                />
+              ) : null}
+              <Seg
+                label="Shape"
+                value={aspect}
+                onChange={setAspect}
+                options={
+                  [
+                    ['9:16', 'TikTok 9:16'],
+                    ['16:9', 'YouTube 16:9'],
+                  ] as const
+                }
+              />
+            </div>
+          </Step>
+        </>
+      }
+      foot={
+        <Foot
+          s={s}
+          price={price !== undefined && text.trim() ? `${price} credits` : 'Priced by length'}
+          note="For the draft: the scenes and the voice. You check every scene before any moves."
+          missing={
+            text.trim()
+              ? null
+              : mode === 'write'
+                ? 'Give an idea to start'
+                : 'Paste your words to start'
+          }
+          short={short}
+          error={make.error}
+          busy={make.isPending}
+          label="Make the draft"
+          busyLabel={mode === 'write' ? 'Writing it…' : 'Making the scenes…'}
+          onGo={() => void start()}
+        />
+      }
+      example={
+        <>
+          <span className="mk-tag">Example · {lookName}</span>
+          <div className={`mk-phone shape-${aspect.replace(':', 'x')}`}>
+            <img
+              src={`${PICS}/${lookPic}.jpg`}
+              alt=""
+              style={lookPos ? { objectPosition: lookPos } : undefined}
+            />
+            <span className="mk-cap">{SAMPLE[catId]}</span>
+          </div>
+        </>
+      }
+    />
   )
 }
 
@@ -967,7 +1700,7 @@ function ShopAd({ s, onHome }: { s: Studio; onHome: () => void }) {
   const look = AD_STYLES.find((x) => x[0] === style)!
   return (
     <ToolPage
-      title="Shop ad"
+      title="Product ad"
       line="Your product photos become an ad for TikTok and Facebook."
       onHome={onHome}
       steps={
@@ -1619,7 +2352,7 @@ function TalkingAvatar({ s, onHome }: { s: Studio; onHome: () => void }) {
         still={face}
         aspect={aspect}
         what={`Talking avatar · ${quote.data?.seconds ?? ''} s`}
-        tool="Talking avatar"
+        tool="Talking presenter"
         sound
         onAgain={() => setMade(null)}
         onHome={onHome}
@@ -1629,7 +2362,7 @@ function TalkingAvatar({ s, onHome }: { s: Studio; onHome: () => void }) {
 
   return (
     <ToolPage
-      title="Talking avatar"
+      title="Talking presenter"
       line="A presenter, or you, reads your words. Lips in sync."
       onHome={onHome}
       steps={

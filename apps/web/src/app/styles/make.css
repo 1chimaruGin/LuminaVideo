@@ -3,16 +3,24 @@
 
 /* ------------------------------------------------------------------ home */
 .mk-home {
-  width: min(1040px, 100%);
+  width: min(1280px, 100%);
   margin: 0 auto;
-  padding: 36px 0 48px;
+  padding: 40px 0 48px;
+}
+.mk-home-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 40px;
 }
 .mk-q {
   margin: 0;
-  text-align: center;
-  font: 580 44px/1.06 var(--display);
-  letter-spacing: -0.035em;
-  text-wrap: balance;
+  font: 560 46px/1 var(--display);
+  letter-spacing: -0.036em;
+}
+.mk-home-head .mk-ask {
+  margin: 0;
+  width: min(520px, 100%);
 }
 .mk-ask {
   display: flex;
@@ -49,26 +57,20 @@
   color: #b9a6ff;
   flex: none;
 }
-.mk-or {
-  margin: 30px 0 0;
-  text-align: center;
-  font: 450 13px/1 var(--ui);
-  color: var(--ink-4);
-}
-.mk-tiles {
-  margin-top: 16px;
+/* the six categories, then the quieter strip for a filmed video, then recent work */
+.mk-cats {
+  margin-top: 30px;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 14px;
 }
-/* A tile is its picture, with the name on it: six of them fit one screen, and they line up
-   however long a line runs. */
-.mk-tile {
+.mk-cat,
+.mk-kind {
   position: relative;
-  height: 172px;
+  height: 384px;
   padding: 0;
   border: 0;
-  border-radius: var(--r-lg);
+  border-radius: 20px;
   overflow: hidden;
   background: rgba(255, 255, 255, 0.03);
   box-shadow: 0 0 0 1px var(--line);
@@ -76,9 +78,9 @@
   text-align: left;
   font: inherit;
   cursor: pointer;
-  transition: box-shadow 160ms var(--ease);
 }
-.mk-tile img {
+.mk-cat img,
+.mk-kind img {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -86,62 +88,249 @@
   object-fit: cover;
   transition: transform 320ms var(--ease);
 }
-.mk-tile::after {
+.mk-cat::after,
+.mk-kind::after {
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(180deg, transparent 38%, rgba(5, 6, 12, 0.88));
+  background: linear-gradient(180deg, transparent 42%, rgba(4, 5, 10, 0.9));
   pointer-events: none;
 }
-.mk-tile:hover {
-  box-shadow: 0 0 0 1px var(--line-2);
-}
-.mk-tile:hover img {
+.mk-cat:hover img,
+.mk-kind:not([aria-disabled='true']):hover img {
   transform: scale(1.04);
 }
-.mk-tile:focus-visible {
+.mk-cat:focus-visible,
+.mk-kind:focus-visible {
   outline: none;
   box-shadow: var(--ring);
 }
-.mk-tile-text {
+.mk-cat-text {
   position: absolute;
   left: 16px;
-  right: 16px;
-  bottom: 14px;
+  right: 14px;
+  bottom: 16px;
   z-index: 1;
   display: grid;
-  gap: 4px;
+  gap: 6px;
 }
-.mk-tile b {
-  font: 600 16px/1.2 var(--ui);
-  letter-spacing: -0.01em;
+.mk-cat-text b {
+  font: 580 17px/1.15 var(--ui);
+  letter-spacing: -0.012em;
 }
-.mk-tile small {
-  font: 420 12.5px/1.4 var(--ui);
-  color: rgba(255, 255, 255, 0.72);
+.mk-cat-text small {
+  font: 450 12px/1.4 var(--ui);
+  color: rgba(255, 255, 255, 0.66);
 }
-.mk-lib {
-  margin-top: 26px;
-  display: flex;
-  justify-content: center;
-  gap: 28px;
+.mk-kind[aria-disabled='true'] {
+  cursor: default;
 }
-.mk-lib button {
-  border: 0;
-  background: none;
+.mk-kind[aria-disabled='true'] img {
+  filter: saturate(0.5) brightness(0.7);
+}
+.mk-coming {
+  position: absolute;
+  left: 14px;
+  top: 14px;
+  z-index: 1;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: rgba(7, 8, 13, 0.6);
+  color: var(--ink-2);
+  font: 560 11px/22px var(--ui);
+}
+.mk-own {
+  margin-top: 16px;
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 24px;
+  height: 96px;
+  padding-right: 20px;
+  border-radius: 20px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.03);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.mk-own-pic {
+  position: relative;
+  height: 100%;
+}
+.mk-own-pic img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 45%;
+}
+.mk-own-text b {
+  display: block;
+  font: 580 17px/1.2 var(--ui);
+}
+.mk-own-text small {
+  display: block;
+  margin-top: 6px;
+  font: 450 13px/1.4 var(--ui);
   color: var(--ink-3);
-  font: 500 13.5px/1 var(--ui);
+}
+.mk-own-links {
+  display: flex;
+  gap: 6px;
+}
+.mk-own-links button {
+  height: 32px;
+  padding: 0 13px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.05);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--ink-2);
+  font: 520 12.5px/1 var(--ui);
   cursor: pointer;
 }
-.mk-lib button:hover {
+.mk-own-links button:hover {
   color: var(--ink);
+}
+.mk-recent {
+  margin-top: 28px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.mk-recent > span {
+  margin-right: 6px;
+  font: 520 13px/1 var(--ui);
+  color: var(--ink-3);
+}
+.mk-recent > button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 56px;
+  max-width: 300px;
+  padding: 0 14px 0 6px;
+  border: 0;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.03);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--ink);
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+.mk-recent-pic {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border-radius: 10px;
+  overflow: hidden;
+  background: linear-gradient(150deg, #1b2350, #0b0f22);
+}
+.mk-recent-pic img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.mk-recent b {
+  display: block;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 540 13px/1.2 var(--ui);
+}
+.mk-recent small {
+  display: block;
+  margin-top: 3px;
+  font: 450 11.5px/1 var(--ui);
+  color: var(--ink-3);
+}
+
+/* ------------------------------------------------------------------ a category */
+.mk-cat-hero {
+  position: relative;
+  width: min(1280px, 100%);
+  height: 260px;
+  margin: 24px auto 0;
+  border-radius: 24px;
+  overflow: hidden;
+  box-shadow: 0 0 0 1px var(--line-2);
+}
+.mk-cat-hero > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: brightness(0.85) saturate(1.1);
+}
+.mk-cat-hero::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(
+      90deg,
+      rgba(7, 8, 13, 0.95) 0%,
+      rgba(7, 8, 13, 0.7) 40%,
+      rgba(7, 8, 13, 0.08) 80%
+    ),
+    linear-gradient(180deg, transparent 55%, #07080d);
+}
+.mk-cat-hero-in {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  padding: 0 44px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 12px;
+}
+.mk-cat-hero h1 {
+  margin: 0;
+  font: 560 52px/1 var(--display);
+  letter-spacing: -0.04em;
+}
+.mk-cat-hero p {
+  margin: 0;
+  font: 440 16px/1.5 var(--ui);
+  color: var(--ink-2);
+}
+.mk-cat-hero .mk-ask {
+  margin: 4px 0 0;
+  width: min(640px, 100%);
+}
+.mk-kinds-wrap {
+  width: min(1280px, 100%);
+  margin: 28px auto 0;
+  padding-bottom: 40px;
+}
+.mk-kinds-h {
+  margin: 0 0 16px;
+  font: 560 18px/1 var(--ui);
+}
+.mk-kinds {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 14px;
+}
+.mk-kinds.n4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.mk-kind {
+  height: 400px;
 }
 
 /* ------------------------------------------------------------------ a tool */
 .mk-tool {
   display: grid;
-  grid-template-columns: minmax(0, 520px) minmax(0, 1fr);
-  gap: 56px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 480px);
+  gap: 48px;
   width: min(1280px, 100%);
   margin: 0 auto;
   padding: 28px 0 40px;
@@ -150,6 +339,7 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
+  order: 2;
 }
 .mk-crumb {
   display: flex;
@@ -174,8 +364,8 @@
   font-weight: 520;
 }
 .mk-title {
-  margin: 14px 0 0;
-  font: 580 30px/1.12 var(--display);
+  margin: 16px 0 0;
+  font: 560 38px/1.06 var(--display);
   letter-spacing: -0.028em;
 }
 .mk-line {
@@ -191,25 +381,7 @@
   gap: 22px;
 }
 .mk-step {
-  display: grid;
-  grid-template-columns: 28px minmax(0, 1fr);
-  gap: 14px;
-}
-.mk-n {
-  width: 26px;
-  height: 26px;
-  margin-top: -3px;
-  border-radius: 50%;
-  border: 1px solid var(--line-2);
-  display: grid;
-  place-items: center;
-  font: 560 12px/1 var(--ui);
-  color: var(--ink-3);
-}
-.mk-step.done .mk-n {
-  background: var(--ink);
-  border-color: var(--ink);
-  color: var(--bg);
+  display: block;
 }
 .mk-step-body {
   display: grid;
@@ -220,7 +392,8 @@
   display: flex;
   justify-content: space-between;
   align-items: baseline;
-  font: 590 15px/1.35 var(--ui);
+  font: 540 13px/1.35 var(--ui);
+  color: var(--ink-3);
 }
 .mk-step-title small {
   font: 450 12.5px/1 var(--ui);
@@ -793,6 +966,9 @@
 }
 
 /* the example on the right */
+.mk-example {
+  order: 1;
+}
 .mk-example,
 .mk-stage {
   position: relative;
@@ -1005,16 +1181,6 @@
 
 /* ------------------------------------------------------------------ narrow screens */
 @media (max-width: 520px) {
-  .mk-or {
-    margin-top: 22px;
-  }
-  /* On a phone a tile is its picture and its name; the line under it crowds the picture. */
-  .mk-tile small {
-    display: none;
-  }
-  .mk-tiles .mk-tile {
-    height: 132px;
-  }
   .mk-foot .btn.primary {
     min-width: 0;
   }
@@ -1039,20 +1205,42 @@
   }
 }
 @media (max-width: 900px) {
+  .mk-home-head {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 18px;
+  }
+  .mk-cats,
+  .mk-kinds,
+  .mk-kinds.n4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .mk-cat,
+  .mk-kind {
+    height: 220px;
+  }
+  .mk-own {
+    grid-template-columns: 96px minmax(0, 1fr);
+    height: auto;
+    padding: 0 14px 0 0;
+  }
+  .mk-own-pic {
+    height: 96px;
+  }
+  .mk-own-links {
+    grid-column: 1 / -1;
+    flex-wrap: wrap;
+    padding: 0 0 14px 14px;
+  }
+  .mk-cat-hero h1 {
+    font-size: 36px;
+  }
+  .mk-form,
+  .mk-example {
+    order: 0;
+  }
   .mk-q {
     font-size: 32px;
-  }
-  .mk-tiles {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 14px;
-  }
-  .mk-tile {
-    height: 156px;
-  }
-  .mk-tile-text {
-    left: 12px;
-    right: 12px;
-    bottom: 11px;
   }
   .mk-tool,
   .mk-made {

@@ -740,7 +740,7 @@ export type ScriptQuoteOut = {
  */
 export type ScriptVideoIn = {
     script: string;
-    look?: 'cinematic' | 'anime' | 'documentary' | 'old_film';
+    look?: 'cinematic' | 'anime' | 'documentary' | 'old_film' | 'dark' | 'watercolour' | 'manga' | 'bright' | 'news';
     voice_id?: string | null;
     aspect?: '9:16' | '16:9';
 };
@@ -807,6 +807,20 @@ export type SignUp = {
 export type Spot = {
     x: number;
     y: number;
+};
+
+/**
+ * A video of a kind — a horror story, the news, a recipe — written from the creator's idea,
+ * or made from words they already have (`script`, used as written).
+ */
+export type StoryIn = {
+    kind: 'horror' | 'folk' | 'true' | 'motivation' | 'kids' | 'dhamma' | 'news' | 'explainer' | 'top5' | 'tutorial' | 'tips' | 'recipe' | 'promo';
+    idea?: string;
+    script?: string;
+    look?: 'cinematic' | 'anime' | 'documentary' | 'old_film' | 'dark' | 'watercolour' | 'manga' | 'bright' | 'news';
+    voice_id?: string | null;
+    aspect?: '9:16' | '16:9';
+    seconds?: 30 | 60 | 180;
 };
 
 /**
@@ -4152,6 +4166,63 @@ export type GenerateAskResponses = {
 };
 
 export type GenerateAskResponse = GenerateAskResponses[keyof GenerateAskResponses];
+
+export type GenerateStoryPriceData = {
+    body?: never;
+    path?: never;
+    query?: {
+        seconds?: number;
+        voice?: string | null;
+    };
+    url: '/generate/story/price';
+};
+
+export type GenerateStoryPriceErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GenerateStoryPriceError = GenerateStoryPriceErrors[keyof GenerateStoryPriceErrors];
+
+export type GenerateStoryPriceResponses = {
+    /**
+     * Successful Response
+     */
+    200: ScriptQuoteOut;
+};
+
+export type GenerateStoryPriceResponse = GenerateStoryPriceResponses[keyof GenerateStoryPriceResponses];
+
+export type GenerateStoryVideoData = {
+    body: StoryIn;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/generate/story';
+};
+
+export type GenerateStoryVideoErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GenerateStoryVideoError = GenerateStoryVideoErrors[keyof GenerateStoryVideoErrors];
+
+export type GenerateStoryVideoResponses = {
+    /**
+     * Successful Response
+     */
+    201: CreationOut;
+};
+
+export type GenerateStoryVideoResponse = GenerateStoryVideoResponses[keyof GenerateStoryVideoResponses];
 
 export type AdminGiveCreditsData = {
     body: GrantIn;

@@ -328,3 +328,61 @@ async def test_a_talking_avatar_needs_consent_and_holds_what_it_quoted(
 async def test_talking_words_past_half_a_minute_are_refused(client):
     r = await client.post("/generate/talking/quote", json={"words": "word " * 110})
     assert r.status_code == 400
+
+
+async def test_a_story_from_an_idea_lands_on_the_storyboard_at_its_quoted_price(client):
+    quoted = (await client.get("/generate/story/price", params={"seconds": 60})).json()
+    r = await client.post(
+        "/generate/story",
+        json={"kind": "horror", "idea": "A ghost sings in an old Mandalay house.", "look": "dark"},
+    )
+    assert r.status_code == 201, r.text
+    out = r.json()
+    assert out["price"] == quoted["price"]
+    async with client.maker() as s:
+        plan = (await client.get(f"/projects/{out['project_id']}/plan")).json()
+        scenes = (
+            await s.scalars(select(Scene).where(Scene.plan_id == uuid.UUID(plan["id"])))
+        ).all()
+        assert scenes and all("horror" in x.prompt.lower() for x in scenes), "the look is dark"
+    drafted = await client.post(f"/projects/{out['project_id']}/draft")
+    assert drafted.status_code == 202, drafted.text
+    async with client.maker() as s:
+        assert await Ledger(s).balance(client.uid) == (100 - out["price"], out["price"], 0)
+
+
+async def test_a_story_in_the_creators_own_words_keeps_them(client):
+    words = "One night the lamp went out. Then the singing began."
+    r = await client.post("/generate/story", json={"kind": "horror", "script": words})
+    assert r.status_code == 201, r.text
+    plan = (await client.get(f"/projects/{r.json()['project_id']}/plan")).json()
+    assert [x["script_line"] for x in plan["scenes"]] == [
+        "One night the lamp went out.",
+        "Then the singing began.",
+    ]
+
+
+async def test_a_writer_that_runs_long_is_trimmed_to_the_priced_minute_keeping_its_end(
+    client, monkeypatch
+):
+    from lumina.intelligence import makers
+
+    long_lines = [f"This is a long sentence number {i} about the old house." for i in range(40)]
+
+    async def writer(idea, kind, language, max_chars):
+        return [*long_lines, "And that is the end."]
+
+    monkeypatch.setattr(makers, "write_script", writer)
+    r = await client.post("/generate/story", json={"kind": "horror", "idea": "x", "seconds": 60})
+    assert r.status_code == 201, r.text
+    plan = (await client.get(f"/projects/{r.json()['project_id']}/plan")).json()
+    scenes = plan["scenes"]
+    assert scenes[-1]["script_line"] == "And that is the end."
+    assert sum(x["duration_ms"] for x in scenes) <= 60_000
+    quoted = (await client.get("/generate/story/price", params={"seconds": 60})).json()
+    assert r.json()["price"] == quoted["price"]
+
+
+async def test_a_story_needs_an_idea_or_words(client):
+    r = await client.post("/generate/story", json={"kind": "news"})
+    assert r.status_code == 400
