@@ -526,7 +526,7 @@ function Ask({ s, spec }: { s: Studio; spec: (typeof RECIPES)[number] }) {
             <h1 className="big">What are we making?</h1>
             <p className="lede">Pick one. Only what it needs is asked next.</p>
           </div>
-          <LaneList chosen={spec.id} onPick={switchTo} />
+          <LaneList chosen={spec.id} onPick={switchTo} onGenerate={() => s.go('generate')} />
         </section>
 
         <section
@@ -1471,7 +1471,11 @@ const WORKING: Record<string, { head: string; lede: string }> = {
 const LOOKS: { id: 'frames' | 'watch'; name: string; hint: string }[] = [
   { id: 'frames', name: 'Dialogue and stills', hint: 'What is said, and stills from each scene' },
   //: Said where it is chosen: this is the one step that sends the video itself to Google.
-  { id: 'watch', name: 'Watching the video', hint: 'Every second, with its sound, by Google Gemini' },
+  {
+    id: 'watch',
+    name: 'Watching the video',
+    hint: 'Every second, with its sound, by Google Gemini',
+  },
 ]
 
 /** Recap's two narrators, with the line that shows the difference. */

@@ -821,35 +821,6 @@ async def test_a_trend_is_one_photo_and_one_premium_clip(client, tmp_path):
         assert "longyi" in scene.prompt and "No dialogue" in scene.prompt
 
 
-async def test_a_hug_needs_both_people(client, tmp_path):
-    async with client.maker() as s:
-        await Ledger(s).grant(client.uid, Cents(900))
-        await s.commit()
-    one = {"asset_id": await _photo(client, tmp_path)}
-    blue = _jpeg_of(tmp_path, "blue")
-    up = await client.post("/uploads", files={"file": ("b.jpg", blue, "image/jpeg")})
-    two = {"asset_id": up.json()["asset_id"]}
-    assert one != two
-    alone = await client.post(
-        "/generate/effect",
-        json={"effect": "hug", "picture_asset_id": one["asset_id"], "consent": True},
-    )
-    assert alone.status_code == 400 and "second photo" in alone.text
-    r = await client.post(
-        "/generate/effect",
-        json={
-            "effect": "hug",
-            "picture_asset_id": one["asset_id"],
-            "face_asset_id": two["asset_id"],
-            "consent": True,
-        },
-    )
-    assert r.status_code == 202, r.text
-    async with client.maker() as s:
-        scene = await s.get(Scene, uuid.UUID(r.json()["scene_id"]))
-        assert scene.ref_asset_ids == [one["asset_id"], two["asset_id"]]
-
-
 async def test_an_explainer_is_written_shown_then_made_as_moving_shots(
     client, monkeypatch, tmp_path
 ):

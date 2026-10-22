@@ -5,7 +5,7 @@ faces and moves with real weight where LTX drifts and Kling 2.5 smooths everythi
 same look. Billed by the second of video it makes (5,792 tokens a second at $17.50 a million,
 about 10c), so a clip is asked for at five seconds, or ten when the scene runs longer.
 
-A clip from two people's photos (a hug) is drawn as one picture first — Gemini's image model,
+A clip from two photos is drawn as one picture first — Gemini's image model,
 both photos as references — and that picture is what moves. One job, one hold.
 
 Omni answers in one call with the video inline: `submit` makes it and keeps it, and `poll`

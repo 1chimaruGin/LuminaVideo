@@ -111,7 +111,7 @@ const CATEGORIES: Category[] = [
   {
     id: 'trends',
     name: 'Trends & Fun',
-    line: 'Glam, Earth zoom, hugs',
+    line: 'Glam, Earth zoom, more',
     pic: 'trends/glam',
     lede: 'What everyone is posting this week — with your photo in it.',
     idea: 'Describe it — “my photo doing the trending dance”',
@@ -133,14 +133,6 @@ const CATEGORIES: Category[] = [
         to: { effect: 'earth_zoom' },
       },
       {
-        id: 'hug',
-        name: 'AI hug',
-        line: 'Two photos, one warm hug',
-        pic: 'trends/hug',
-        clip: 'trends/hug',
-        to: { effect: 'hug' },
-      },
-      {
         id: 'old_photo',
         name: 'Old photo comes alive',
         line: 'Black-and-white to living colour',
@@ -155,13 +147,6 @@ const CATEGORIES: Category[] = [
         pic: 'trends/heart',
         clip: 'trends/heart',
         to: { effect: 'heart' },
-      },
-      {
-        id: 'dance',
-        name: 'Photo dance',
-        line: 'Your photo does the dance',
-        pic: 'dance',
-        to: { effect: 'dance' },
       },
       {
         id: 'swap',
@@ -259,7 +244,7 @@ const CATEGORIES: Category[] = [
     id: 'stories',
     name: 'Stories',
     line: 'Real, told like a film',
-    pic: 'samples/hug',
+    pic: 'trends/heart',
     lede: 'Tell it. Lumina writes it, films it and voices it — real-looking, never cartoon.',
     idea: 'Your story — “the day my father came home”',
     kinds: [
@@ -267,7 +252,7 @@ const CATEGORIES: Category[] = [
         id: 'true',
         name: 'Real story',
         line: 'Real people, real places, cinematic',
-        pic: 'samples/hug',
+        pic: 'trends/heart',
         to: { story: 'true', look: 'cinematic' },
       },
     ],
@@ -864,14 +849,14 @@ const SAMPLES = [
     title: 'How big is a black hole?',
     kind: 'Explainer',
     group: 'explainer',
-    href: '#/generate?cat=news',
+    href: '#/generate?cat=explain&kind=space&tool=explainer',
   },
   {
-    id: 'hug',
-    title: 'AI hug',
-    kind: 'Trend',
-    group: 'trend',
-    href: '#/generate?cat=trends&kind=hug&tool=effect',
+    id: 'steel',
+    title: 'How is steel made?',
+    kind: 'Explainer',
+    group: 'explainer',
+    href: '#/generate?cat=explain&kind=how_made&tool=explainer',
   },
 ] as const
 
@@ -1633,13 +1618,6 @@ const EFFECTS: Record<
     face: true,
     hint: 'You outside, with sky above you',
   },
-  hug: {
-    line: 'Two photos, and the two of you share a warm hug.',
-    example: 'trends/hug',
-    clip: 'trends/hug',
-    picture: false,
-    face: true,
-  },
   old_photo: {
     line: 'An old black-and-white photo turns to living colour and smiles.',
     example: 'trends/old_photo',
@@ -1760,31 +1738,25 @@ function EffectTool({
   }
 
   const missing =
-    effect === 'hug'
-      ? !picture
-        ? 'Add the first person'
-        : !face
-          ? 'Add the second person'
-          : null
-      : effect === 'face_swap'
-        ? !face
-          ? 'Add a photo of the face'
-          : null
-        : effect === 'dance'
-          ? !picture
-            ? 'Add a photo of who dances'
-            : !video
-              ? 'Add the dance video'
+    effect === 'face_swap'
+      ? !face
+        ? 'Add a photo of the face'
+        : null
+      : effect === 'dance'
+        ? !picture
+          ? 'Add a photo of who dances'
+          : !video
+            ? 'Add the dance video'
+            : null
+        : effect === 'lipsync'
+          ? !video
+            ? 'Add the video'
+            : !words.trim()
+              ? 'Write what they say'
               : null
-          : effect === 'lipsync'
-            ? !video
-              ? 'Add the video'
-              : !words.trim()
-                ? 'Write what they say'
-                : null
-            : !picture
-              ? 'Add a photo to start'
-              : null
+          : !picture
+            ? 'Add a photo to start'
+            : null
   const needsConsent = Boolean(spec.face)
   const blocked = missing ?? (needsConsent && !consent ? 'Tick the permission box' : null)
 
@@ -1979,11 +1951,6 @@ function EffectTool({
                   />
                 ) : null}
               </Step>
-            </>
-          ) : effect === 'hug' ? (
-            <>
-              {photoSlot('First person', picture, setPicture, 'One person, face clearly seen')}
-              {photoSlot('Second person', face, setFace, 'The one they hug', 2)}
             </>
           ) : (
             photoSlot(

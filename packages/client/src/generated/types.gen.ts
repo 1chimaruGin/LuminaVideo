@@ -288,10 +288,9 @@ export type DubMusic = {
  * - dance: `picture_asset_id` (who dances) and `video_asset_id` (the moves to copy).
  * - lipsync: `video_asset_id` and the `words` it will say, in `voice_id`.
  * - glam, earth_zoom, old_photo, heart: `picture_asset_id`, made into five seconds of video.
- * - hug: `picture_asset_id` and `face_asset_id`, the two people who hug.
  */
 export type EffectIn = {
-    effect: 'figure' | 'anime' | 'product_photo' | 'face_swap' | 'dance' | 'lipsync' | 'glam' | 'earth_zoom' | 'hug' | 'old_photo' | 'heart';
+    effect: 'figure' | 'anime' | 'product_photo' | 'face_swap' | 'dance' | 'lipsync' | 'glam' | 'earth_zoom' | 'old_photo' | 'heart';
     picture_asset_id?: string | null;
     face_asset_id?: string | null;
     video_asset_id?: string | null;

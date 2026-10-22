@@ -1,7 +1,7 @@
 """The trend effects: a photo in, five seconds of real-looking video out.
 
 Each is what the trend apps call a preset — a hidden, tuned prompt the creator never sees or
-writes. They tap the card, give one photo (two for a hug) and get the clip. The prompts are
+writes. They tap the card, give one photo and get the clip. The prompts are
 the ones that made the examples on the Trends page, and they say three things every time:
 what happens, that it is real footage, and that the faces stay as they are.
 """
@@ -58,18 +58,6 @@ TRENDS: dict[str, Trend] = {
             "around them, then the whole city, then the coastline and the country, until the "
             "camera is in space looking down at the blue Earth. Photoreal satellite detail, "
             "no cuts.",
-        ),
-        Trend(
-            id="hug",
-            name="AI hug",
-            photos=2,
-            frame="The two pictures show two people. Keep both exactly as they look there — faces, "
-            "hair, clothes. A real smartphone photo: they stand facing each other a step apart in "
-            "a warm, softly lit room, smiling with emotion, reaching out to each other. Vertical "
-            "frame, no text.",
-            motion="Continuing from this photo, they step together into a long, warm hug; one "
-            "closes their eyes and pats the other's back, both emotional and smiling. Natural, "
-            "unhurried movement; the camera holds steady, then gently pushes in.",
         ),
         Trend(
             id="old_photo",

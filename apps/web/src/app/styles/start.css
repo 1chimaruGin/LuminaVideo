@@ -103,7 +103,9 @@
   border-radius: var(--r);
   background-color: var(--bg-2);
   background-size: cover;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07), 0 18px 40px -22px rgba(0, 0, 0, 0.8);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.07),
+    0 18px 40px -22px rgba(0, 0, 0, 0.8);
 }
 /* Lit from above and a little shade at the foot, as the design's stills are. */
 .st-still::after {
@@ -112,8 +114,16 @@
   inset: 0;
   border-radius: inherit;
   pointer-events: none;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07), inset 0 1px 0 rgba(255, 255, 255, 0.1);
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.05), transparent 30%, transparent 65%, rgba(0, 0, 0, 0.28));
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.07),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.05),
+    transparent 30%,
+    transparent 65%,
+    rgba(0, 0, 0, 0.28)
+  );
 }
 .st-vid:focus-visible {
   outline: none;
@@ -216,7 +226,10 @@
   color: var(--ink-3);
   text-align: start;
   cursor: pointer;
-  transition: border-color 0.2s var(--ease), background 0.2s var(--ease), transform 0.32s var(--spring);
+  transition:
+    border-color 0.2s var(--ease),
+    background 0.2s var(--ease),
+    transform 0.32s var(--spring);
 }
 .st-home-lane.card:hover {
   border-color: rgba(255, 255, 255, 0.2);
@@ -328,7 +341,10 @@
   color: var(--ink-3);
   font: 400 13px/1 var(--ui);
   cursor: pointer;
-  transition: border-color 0.2s var(--ease), color 0.2s var(--ease), background 0.2s var(--ease);
+  transition:
+    border-color 0.2s var(--ease),
+    color 0.2s var(--ease),
+    background 0.2s var(--ease);
 }
 .st-vid-new:hover {
   border-color: var(--accent-line);
@@ -477,7 +493,9 @@
   color: inherit;
   text-align: start;
   cursor: pointer;
-  transition: border-color 0.2s var(--ease), background 0.2s var(--ease);
+  transition:
+    border-color 0.2s var(--ease),
+    background 0.2s var(--ease);
 }
 .st-lane:hover:not(:disabled) {
   border-color: rgba(255, 255, 255, 0.2);
@@ -486,7 +504,9 @@
 .st-lane[data-on]:hover:not(:disabled) {
   border-color: rgba(242, 182, 90, 0.6);
   background: linear-gradient(150deg, rgba(242, 182, 90, 0.1), rgba(255, 255, 255, 0.03) 70%);
-  box-shadow: var(--glass-hi), 0 0 24px -12px rgba(242, 182, 90, 0.55);
+  box-shadow:
+    var(--glass-hi),
+    0 0 24px -12px rgba(242, 182, 90, 0.55);
   cursor: default;
 }
 .st-lane:focus-visible {
@@ -543,11 +563,16 @@
   min-width: 0;
   padding: 28px;
   border-radius: var(--r-lg);
-  transition: border-color 0.2s var(--ease), box-shadow 0.2s var(--ease);
+  transition:
+    border-color 0.2s var(--ease),
+    box-shadow 0.2s var(--ease);
 }
 .st-form[data-over='true'] {
   border-color: var(--accent-line);
-  box-shadow: var(--glass-hi), var(--shadow), 0 0 0 3px rgba(242, 182, 90, 0.18);
+  box-shadow:
+    var(--glass-hi),
+    var(--shadow),
+    0 0 0 3px rgba(242, 182, 90, 0.18);
 }
 .st-form-head {
   display: grid;
@@ -622,7 +647,9 @@
   color: var(--ink);
   text-align: center;
   cursor: pointer;
-  transition: border-color 0.2s var(--ease), background 0.2s var(--ease);
+  transition:
+    border-color 0.2s var(--ease),
+    background 0.2s var(--ease);
 }
 .st-drop:hover,
 .st-form[data-over='true'] .st-drop {
@@ -714,7 +741,9 @@
   border-radius: var(--r);
   border-color: rgba(255, 255, 255, 0.1);
   background: rgba(255, 255, 255, 0.035);
-  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.4), inset 0 -1px 0 rgba(255, 255, 255, 0.04);
+  box-shadow:
+    inset 0 1px 3px rgba(0, 0, 0, 0.4),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.04);
 }
 .st-form .lang select option,
 .st-form .lang select optgroup {
@@ -741,7 +770,9 @@
   color: inherit;
   text-align: start;
   cursor: pointer;
-  transition: border-color 0.2s var(--ease), background 0.2s var(--ease);
+  transition:
+    border-color 0.2s var(--ease),
+    background 0.2s var(--ease);
 }
 .st-teller:hover {
   border-color: rgba(255, 255, 255, 0.2);
@@ -933,7 +964,9 @@
   height: 420px;
   border-radius: 20px;
   background: linear-gradient(170deg, #4a3326 0%, #2a1d1a 50%, #13151d 100%);
-  box-shadow: 0 30px 70px -30px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(255, 255, 255, 0.06);
+  box-shadow:
+    0 30px 70px -30px rgba(0, 0, 0, 0.8),
+    0 0 0 1px rgba(255, 255, 255, 0.06);
 }
 .st-work-still .thumb {
   position: absolute;
@@ -1324,7 +1357,10 @@
   font: 520 13px/1 var(--ui);
   white-space: nowrap;
   cursor: pointer;
-  transition: background 0.2s var(--ease), color 0.15s var(--ease), box-shadow 0.2s var(--ease);
+  transition:
+    background 0.2s var(--ease),
+    color 0.15s var(--ease),
+    box-shadow 0.2s var(--ease);
 }
 .st-seg button:hover {
   color: var(--ink);
@@ -1332,7 +1368,9 @@
 .st-seg button[aria-pressed='true'] {
   color: var(--ink);
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.07));
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 3px 10px rgba(0, 0, 0, 0.45);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    0 3px 10px rgba(0, 0, 0, 0.45);
 }
 .st-seg small {
   font: 500 12px/1 var(--mono);
@@ -1347,7 +1385,9 @@
   background: rgba(255, 255, 255, 0.035);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
-  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.4), inset 0 -1px 0 rgba(255, 255, 255, 0.04);
+  box-shadow:
+    inset 0 1px 3px rgba(0, 0, 0, 0.4),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.04);
   color: var(--ink);
   font: 420 14px/1 var(--ui);
 }
@@ -1497,7 +1537,10 @@
   color: var(--ink-3);
   opacity: 0;
   pointer-events: auto;
-  transition: opacity 0.15s ease, color 0.15s ease, background 0.15s ease;
+  transition:
+    opacity 0.15s ease,
+    color 0.15s ease,
+    background 0.15s ease;
 }
 .st-vid:hover .vt-edit,
 .st-vid .vt-edit:focus-visible {
@@ -1527,4 +1570,61 @@
   color: var(--ink);
   font: 590 14px/1 var(--ui);
   outline: none;
+}
+
+/* Generate is its own place, not one more radio: a button set apart below the list, in the
+   same glowing edge as the Generate ask bar, that opens the Generate home. */
+.st-generate {
+  width: 100%;
+  margin-top: 14px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 18px;
+  border: 1px solid transparent;
+  border-radius: 16px;
+  background:
+    linear-gradient(180deg, rgba(30, 28, 48, 0.92), rgba(16, 16, 28, 0.92)) padding-box,
+    var(--aurora) border-box;
+  color: var(--ink);
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+  transition:
+    transform 200ms var(--ease),
+    box-shadow 200ms var(--ease);
+}
+.st-generate:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 12px 32px -18px rgba(139, 123, 255, 0.6);
+}
+.st-generate-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: rgba(139, 123, 255, 0.14);
+  color: #c9c2ff;
+}
+.st-generate .st-lane-what b {
+  font: 600 15px/1.2 var(--ui);
+}
+.st-generate .st-lane-what small {
+  display: block;
+  margin-top: 4px;
+  font: 450 13px/1.35 var(--ui);
+  color: var(--ink-3);
+}
+.st-generate-go {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: #f4f5f8;
+  color: #07080d;
+  font: 600 13px/1 var(--ui);
 }
