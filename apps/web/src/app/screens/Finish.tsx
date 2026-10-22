@@ -26,6 +26,7 @@ import { wordTimings, type Scene } from '../data'
 import type { Studio } from '../live'
 import { IconPlus } from '../icons'
 import { cssObject } from './Captions'
+import markUrl from '../../assets/lumina-disc.png'
 
 /** `0:07`. Seconds only — nothing here runs to an hour. */
 export function clock(ms: number): string {
@@ -293,11 +294,30 @@ export function Overlays({
       })}
 
       {s.watermark !== 'none' ? (
-        <span className="pv-mark" aria-label="Logo">
+        //: As every export carries it, at the Identity kit's proportions of the frame: the
+        //: orb and the word, or the creator's own logo — see `captions._brand`.
+        <span
+          className="pv-mark"
+          aria-label="Logo"
+          style={{
+            right: short * 0.042,
+            bottom: short * 0.042,
+            gap: short * 0.022,
+            fontSize: short * 0.037,
+          }}
+        >
           {s.watermark === 'own' && s.logoAssetId ? (
-            <img src={assetUrl(s.logoAssetId)} alt="" />
+            <img
+              className="own"
+              src={assetUrl(s.logoAssetId)}
+              alt=""
+              style={{ height: short * 0.074, maxWidth: short * 0.237 }}
+            />
           ) : (
-            <b>Lumina</b>
+            <>
+              <img src={markUrl} alt="" style={{ width: short * 0.052, height: short * 0.052 }} />
+              Lumina
+            </>
           )}
         </span>
       ) : null}

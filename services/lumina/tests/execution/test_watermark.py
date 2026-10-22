@@ -82,8 +82,10 @@ def test_the_mark_is_sized_from_the_short_edge(tmp_path: Path) -> None:
     logo.write_bytes(b"x")
     _, tall = overlay_filter([], tmp_path, (1080, 1920), watermark=logo)
     _, wide = overlay_filter([], tmp_path, (1920, 1080), watermark=logo)
-    assert "scale=118:-1" in tall or "scale=119:-1" in tall
-    assert tall.split("scale=")[1].split(":")[0] == wide.split("scale=")[1].split(":")[0]
+    #: A creator's logo as the Identity kit shows it: 20 px tall in a 270 px frame, at most 64
+    #: wide — the same on both shapes. (Lumina's own mark: `test_mark.py`.)
+    assert "scale=256:80:force_original_aspect_ratio=decrease" in tall
+    assert tall.split("scale=")[1].split(",")[0] == wide.split("scale=")[1].split(",")[0]
 
 
 def test_text_layers_go_under_the_captions_and_over_the_picture(tmp_path: Path) -> None:

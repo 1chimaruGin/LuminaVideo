@@ -59,8 +59,13 @@ class Size:
         return f"{self.w}:{self.h}"
 
 
+#: Lumina's mark as every export carries it: the orb and the word, exactly as the Identity
+#: kit previews it (`logo/lumina-mark.png`, rendered from that design at four times its size).
+MARK_FILE = "lumina-mark.png"
+
+
 def _find_own_logo() -> Path:
-    """The nearest `logo/lumina-disc-1024.png` above this file.
+    """The nearest `logo/lumina-mark.png` above this file.
 
     Searched for rather than counted: in the repository it is six levels up, in the image it
     is copied to `/app/logo`, four. A fixed `parents[6]` raised `IndexError` at import in the
@@ -68,10 +73,10 @@ def _find_own_logo() -> Path:
     """
     here = Path(__file__).resolve()
     for parent in here.parents:
-        candidate = parent / "logo" / "lumina-disc-1024.png"
+        candidate = parent / "logo" / MARK_FILE
         if candidate.is_file():
             return candidate
-    return here.parent / "lumina-disc-1024.png"  # absent: `own_logo` then answers None
+    return here.parent / MARK_FILE  # absent: `own_logo` then answers None
 
 
 #: Our own mark, resolved at import for the same reason the Seamless worker is: `resolve`

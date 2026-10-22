@@ -162,23 +162,26 @@
   border-style: solid;
 }
 /* where the render burns the mark: the bottom right corner */
+/* Lumina's mark as exports carry it and the Identity kit shows it: the orb and the word, no
+   badge. Sized inline from the stage, so it is the same share of the frame as in the video. */
 .pv-mark {
   position: absolute;
-  right: 12px;
-  bottom: 12px;
   z-index: 2;
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  padding: 5px 9px;
-  border-radius: 999px;
-  background: rgba(8, 9, 15, 0.5);
-  font: 600 11px/1 var(--ui);
-  color: rgba(255, 255, 255, 0.85);
+  font-weight: 500;
+  line-height: 1;
+  font-family: var(--ui);
+  color: rgba(255, 255, 255, 0.75);
   pointer-events: none;
 }
 .pv-mark img {
-  height: 22px;
+  border-radius: 50%;
+}
+.pv-mark img.own {
   width: auto;
+  border-radius: 0;
+  object-fit: contain;
 }
 
 /* play, time, where in the video */

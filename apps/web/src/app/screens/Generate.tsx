@@ -23,6 +23,8 @@ import { assetUrl, downloadUrl } from '../../api/client'
 import { messageOf, shortfallOf, shortfallSentence } from '../../api/errors'
 import {
   useAdPrice,
+  useRenders,
+  useStartRender,
   useExplainerPacks,
   useExplainerPrice,
   useMakeExplainer,
@@ -2384,6 +2386,67 @@ function PhotoToVideo({
 
 // ------------------------------------------------------------------ making it, then ready
 
+/**
+ * Download, as an export: the clip with Lumina's mark — or the creator's logo, or nothing, as
+ * their Identity kit says — exactly as every video Lumina exports carries it. The raw clip
+ * had no mark at all. An export like any other, so it is priced on the button.
+ */
+function MarkedDownload({
+  projectId,
+  aspect,
+  title,
+}: {
+  projectId: string
+  aspect: Shape
+  title: string
+}) {
+  const renders = useRenders(projectId)
+  const start = useStartRender(projectId)
+  const [asked, setAsked] = useState(false)
+  const rows = renders.data ?? []
+  const ready = rows.find(
+    (r) => r.aspect === aspect && r.status === 'ready' && !r.stale && r.asset_id,
+  )
+  const working = rows.some(
+    (r) => r.aspect === aspect && r.status !== 'ready' && r.status !== 'failed',
+  )
+  //: Asked for and now made: it downloads by itself, as the button promised.
+  useEffect(() => {
+    if (asked && ready?.asset_id) {
+      window.location.href = downloadUrl(ready.asset_id, title)
+      setAsked(false)
+    }
+  }, [asked, ready, title])
+  const short = shortfallOf(start.error)
+  if (ready?.asset_id && !asked)
+    return (
+      <a className="btn primary block" href={downloadUrl(ready.asset_id, title)}>
+        <IconDownload size={16} /> Download
+      </a>
+    )
+  return (
+    <>
+      <button
+        type="button"
+        className="btn primary block"
+        disabled={asked || working || start.isPending}
+        onClick={() => {
+          setAsked(true)
+          if (!working) start.mutate({ aspects: [aspect] }, { onError: () => setAsked(false) })
+        }}
+      >
+        <IconDownload size={16} />
+        {asked || working ? 'Preparing your video…' : 'Download · 2 credits'}
+      </button>
+      {short ? (
+        <p className="mk-err">{shortfallSentence(short)}</p>
+      ) : start.error ? (
+        <p className="mk-err">{messageOf(start.error)}</p>
+      ) : null}
+    </>
+  )
+}
+
 function Made({
   s,
   projectId,
@@ -2462,9 +2525,7 @@ function Made({
 
           {clip ? (
             <>
-              <a className="btn primary block" href={downloadUrl(clip, title)}>
-                <IconDownload size={16} /> Download
-              </a>
+              <MarkedDownload projectId={projectId} aspect={aspect} title={title} />
               <div className="mk-two">
                 <button
                   className="btn"
