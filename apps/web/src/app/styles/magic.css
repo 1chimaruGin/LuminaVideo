@@ -780,7 +780,7 @@
 }
 .mg-lanes {
   display: grid;
-  grid-template-rows: 72px 22px auto;
+  grid-template-rows: 72px 22px;
   gap: 8px;
   min-width: 0;
 }
@@ -918,11 +918,6 @@
 }
 .mg-capline[aria-pressed='true'] {
   color: var(--ink);
-}
-.mg-wave {
-  display: block;
-  width: 100%;
-  height: 34px;
 }
 
 /* ------------------------------------------------------------------ phone */
