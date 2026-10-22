@@ -15,6 +15,7 @@ from lumina.execution.providers.base import Provider
 from lumina.execution.providers.fake import FakeProvider
 from lumina.execution.providers.fal import FalProvider
 from lumina.execution.providers.gemini import GeminiImageProvider
+from lumina.execution.providers.omni import OmniVideoProvider
 
 
 def enabled() -> list[Provider]:
@@ -26,6 +27,11 @@ def enabled() -> list[Provider]:
     if "gemini" in names and settings.gemini_api_key:
         out.append(
             GeminiImageProvider(api_key=settings.gemini_api_key, model=settings.gemini_image_model)
+        )
+        out.append(
+            OmniVideoProvider(
+                api_key=settings.gemini_api_key, image_model=settings.gemini_image_model
+            )
         )
     if "fake" in names:
         out.append(FakeProvider())

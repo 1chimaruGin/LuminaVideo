@@ -88,6 +88,7 @@ from lumina.intelligence.pricing import (
     voice_at_draft,
     voice_price,
 )
+from lumina.intelligence.trends import TRENDS
 from lumina.queue import Queue
 from lumina.state.assets import AssetStore
 from lumina.state.ledger import Ledger
@@ -946,7 +947,9 @@ EDITS: dict[str, str] = {
 EFFECT_FLOOR = {"face_swap": 4, "dance": 30, "lipsync": 10}
 #: The longest video each takes.
 EFFECT_MAX_MS = {"dance": 10_000, "lipsync": 30_000}
-NEEDS_CONSENT = {"face_swap", "dance", "lipsync"}
+NEEDS_CONSENT = {"face_swap", "dance", "lipsync", *TRENDS}
+#: The least a trend clip is sold for, whatever the model costs that day.
+TREND_FLOOR = 30
 
 
 def _effect_price(effect: str, ms: int, voice: str | None) -> int:
@@ -954,6 +957,17 @@ def _effect_price(effect: str, ms: int, voice: str | None) -> int:
     the words spoken too."""
     if effect in EDITS:
         return int(restyle_price(enabled()))
+    if effect in TRENDS:
+        job = GenJob(
+            scene_id=uuid.uuid4(),  # type: ignore[arg-type]
+            modality=Modality.IMAGE_TO_VIDEO,
+            tier=Tier.PREMIUM_VIDEO,
+            prompt="",
+            language="",
+            duration_ms=ms,
+            ref_urls=("a",) * TRENDS[effect].photos,
+        )
+        return max(TREND_FLOOR, math.ceil(int(cheapest(enabled(), job)[1]) * COST_FLOOR))
     modality, tier = {
         "face_swap": (Modality.FACE_SWAP, Tier.IMAGE_MOTION),
         "dance": (Modality.MOTION_TRANSFER, Tier.MID_VIDEO),
@@ -994,7 +1008,7 @@ async def effect_price(
     voice: str | None = None,
 ) -> AdPriceOut:
     """What an effect will hold, from the same inputs it will be made from."""
-    if effect not in {*EDITS, *EFFECT_FLOOR}:
+    if effect not in {*EDITS, *EFFECT_FLOOR, *TRENDS}:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "no such effect")
     clip = await session.get(Asset, video) if video else None
     language = detect(words) or channel.language or "my"
@@ -1035,7 +1049,21 @@ async def effect(
         "",
         "",
     )
-    if e in EDITS:
+    if e in TRENDS:
+        trend = TRENDS[e]
+        refs = [await _asset(session, body.picture_asset_id, AssetKind.IMAGE, "a photo")]
+        if trend.photos > 1:
+            refs.append(
+                await _asset(session, body.face_asset_id, AssetKind.IMAGE, "the second photo")
+            )
+        #: Five seconds of real-looking video from the photo, by the premium video model.
+        tier, state, preview, prompt = (
+            Tier.PREMIUM_VIDEO,
+            SceneState.PREVIEW_READY,
+            refs[0].id,
+            trend.prompt,
+        )
+    elif e in EDITS:
         refs = [await _asset(session, body.picture_asset_id, AssetKind.IMAGE, "a photo")]
         prompt = EDITS[e]
     elif e == "face_swap":
@@ -1104,6 +1132,7 @@ async def effect(
 
 
 EFFECT_TITLES = {
+    **{t.id: t.name for t in TRENDS.values()},
     "figure": "Action figure",
     "anime": "Anime edit",
     "product_photo": "Product photo",

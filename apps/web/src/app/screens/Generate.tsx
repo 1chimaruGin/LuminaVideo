@@ -72,7 +72,16 @@ type Lead =
   | { lane: string }
   | { soon: true }
 
-type Kind = { id: string; name: string; line: string; pic: string; pos?: string; to: Lead }
+type Kind = {
+  id: string
+  name: string
+  line: string
+  pic: string
+  pos?: string
+  to: Lead
+  //: A real example of what it makes, played on its card instead of the picture.
+  clip?: string
+}
 type Category = {
   id: CatId
   name: string
@@ -201,11 +210,51 @@ const CATEGORIES: Category[] = [
   {
     id: 'trends',
     name: 'Trends & Fun',
-    line: 'Dance, face swap, lip sync',
-    pic: 'dance',
+    line: 'Longyi glam, Earth zoom, hugs, dance',
+    pic: 'trends/glam',
     lede: 'What everyone is posting this week — with your photo in it.',
     idea: 'Describe it — “my photo doing the trending dance”',
     kinds: [
+      {
+        id: 'glam',
+        name: 'Longyi glam',
+        line: 'A spin into a gold longyi',
+        pic: 'trends/glam',
+        clip: 'trends/glam',
+        to: { effect: 'glam' },
+      },
+      {
+        id: 'earth_zoom',
+        name: 'Earth zoom out',
+        line: 'From you to space, in one shot',
+        pic: 'trends/earth_zoom',
+        clip: 'trends/earth_zoom',
+        to: { effect: 'earth_zoom' },
+      },
+      {
+        id: 'hug',
+        name: 'AI hug',
+        line: 'Two photos, one warm hug',
+        pic: 'trends/hug',
+        clip: 'trends/hug',
+        to: { effect: 'hug' },
+      },
+      {
+        id: 'old_photo',
+        name: 'Old photo comes alive',
+        line: 'Black-and-white to living colour',
+        pic: 'trends/old_photo',
+        clip: 'trends/old_photo',
+        to: { effect: 'old_photo' },
+      },
+      {
+        id: 'heart',
+        name: 'Couple heart',
+        line: 'Heads together, a heart for the camera',
+        pic: 'trends/heart',
+        clip: 'trends/heart',
+        to: { effect: 'heart' },
+      },
       {
         id: 'dance',
         name: 'Photo dance',
@@ -780,28 +829,32 @@ function GenerateHome({
 /** Videos Lumina made, chosen as the best so far — exported as any creator's would be. */
 const SAMPLES = [
   {
-    id: 'farmer',
-    title: 'U Hla and his cat',
-    kind: 'Kids story',
-    to: 'kids',
+    id: 'glam',
+    title: 'Longyi glam',
+    kind: 'Trend',
+    group: 'trend',
+    href: '#/generate?cat=trends&kind=glam&tool=effect',
   },
   {
-    id: 'horror',
-    title: 'Behind the old teak house',
-    kind: 'Horror story',
-    to: 'horror',
+    id: 'earth',
+    title: 'Earth zoom out',
+    kind: 'Trend',
+    group: 'trend',
+    href: '#/generate?cat=trends&kind=earth_zoom&tool=effect',
   },
   {
-    id: 'folk',
-    title: 'The river spirit',
-    kind: 'Folk tale',
-    to: 'folk',
+    id: 'blackhole',
+    title: 'How big is a black hole?',
+    kind: 'Explainer',
+    group: 'explainer',
+    href: '#/generate?cat=news',
   },
   {
-    id: 'friends',
-    title: 'Two friends in the hills',
-    kind: 'Folk tale',
-    to: 'folk',
+    id: 'hug',
+    title: 'AI hug',
+    kind: 'Trend',
+    group: 'trend',
+    href: '#/generate?cat=trends&kind=hug&tool=effect',
   },
 ] as const
 
@@ -810,7 +863,7 @@ const SAMPLES = [
  * with its sound, with the way to make one like it beside it.
  */
 function Samples({ kinds }: { kinds?: readonly string[] }) {
-  const shown = kinds ? SAMPLES.filter((x) => kinds.includes(x.to)) : SAMPLES
+  const shown = kinds ? SAMPLES.filter((x) => kinds.includes(x.group)) : SAMPLES
   const [open, setOpen] = useState<(typeof SAMPLES)[number] | null>(null)
   useEffect(() => {
     if (!open) return
@@ -823,7 +876,7 @@ function Samples({ kinds }: { kinds?: readonly string[] }) {
     <section className="mk-samples" aria-label="Made with Lumina">
       <div className="mk-samples-head">
         <h2>Made with Lumina</h2>
-        <small>Written, drawn, voiced and scored by Lumina — tap one to watch</small>
+        <small>Real examples, made in Lumina — tap one to watch with sound</small>
       </div>
       <div className="mk-samples-row">
         {shown.map((x) => (
@@ -867,8 +920,12 @@ function Samples({ kinds }: { kinds?: readonly string[] }) {
             <div className="mk-watch-side">
               <small>{open.kind}</small>
               <h3>{open.title}</h3>
-              <p>Made in Lumina from one idea: the story, the pictures, the voice and the music.</p>
-              <a className="btn primary" href={`#/generate?cat=stories&kind=${open.to}&tool=story`}>
+              <p>
+                {open.group === 'trend'
+                  ? 'Made in Lumina from one photo — five seconds of real-looking video.'
+                  : 'Made in Lumina from one topic: real moving shots, a Burmese voice, music.'}
+              </p>
+              <a className="btn primary" href={open.href}>
                 Make one like this
               </a>
               <button type="button" className="btn" onClick={() => setOpen(null)}>
@@ -949,11 +1006,23 @@ function CategoryPage({
                 onClick={() => (soon ? undefined : onPick(k))}
                 aria-disabled={soon}
               >
-                <img
-                  src={`${PICS}/${k.pic}.jpg`}
-                  alt=""
-                  style={k.pos ? { objectPosition: k.pos } : undefined}
-                />
+                {k.clip ? (
+                  <video
+                    src={`${PICS}/${k.clip}.mp4`}
+                    poster={`${PICS}/${k.pic}.jpg`}
+                    autoPlay
+                    muted
+                    loop
+                    playsInline
+                    preload="metadata"
+                  />
+                ) : (
+                  <img
+                    src={`${PICS}/${k.pic}.jpg`}
+                    alt=""
+                    style={k.pos ? { objectPosition: k.pos } : undefined}
+                  />
+                )}
                 {soon ? <span className="mk-coming">Coming</span> : null}
                 <span className="mk-cat-text">
                   <b>{k.name}</b>
@@ -964,7 +1033,7 @@ function CategoryPage({
           })}
         </div>
       </div>
-      {cat.id === 'stories' ? <Samples kinds={['horror', 'folk', 'kids', 'true']} /> : null}
+      {cat.id === 'trends' ? <Samples kinds={['trend']} /> : null}
     </View>
   )
 }
@@ -1514,8 +1583,57 @@ type Clip = { id: string; url: string; name: string; ms: number }
 //: as a picture (that can then move) or a finished video.
 const EFFECTS: Record<
   EffectId,
-  { line: string; example: string; pos?: string; picture: boolean; face?: boolean }
+  {
+    line: string
+    example: string
+    pos?: string
+    picture: boolean
+    face?: boolean
+    //: A real example clip, played where the picture would be.
+    clip?: string
+    //: What the photo should be, for the trends that make video from it.
+    hint?: string
+  }
 > = {
+  glam: {
+    line: 'One spin, and you are in a shimmering gold longyi.',
+    example: 'trends/glam',
+    clip: 'trends/glam',
+    picture: false,
+    face: true,
+    hint: 'One person, waist-up or head to toe',
+  },
+  earth_zoom: {
+    line: 'The camera flies up from you to your city, your country, and space.',
+    example: 'trends/earth_zoom',
+    clip: 'trends/earth_zoom',
+    picture: false,
+    face: true,
+    hint: 'You outside, with sky above you',
+  },
+  hug: {
+    line: 'Two photos, and the two of you share a warm hug.',
+    example: 'trends/hug',
+    clip: 'trends/hug',
+    picture: false,
+    face: true,
+  },
+  old_photo: {
+    line: 'An old black-and-white photo turns to living colour and smiles.',
+    example: 'trends/old_photo',
+    clip: 'trends/old_photo',
+    picture: false,
+    face: true,
+    hint: 'An old printed photo, scanned or photographed',
+  },
+  heart: {
+    line: 'The two of you lean in and make a heart for the camera.',
+    example: 'trends/heart',
+    clip: 'trends/heart',
+    picture: false,
+    face: true,
+    hint: 'A photo of the two of you together',
+  },
   figure: {
     line: 'Your photo, boxed as a collectible toy.',
     example: 'figure',
@@ -1620,25 +1738,31 @@ function EffectTool({
   }
 
   const missing =
-    effect === 'face_swap'
-      ? !face
-        ? 'Add a photo of the face'
-        : null
-      : effect === 'dance'
-        ? !picture
-          ? 'Add a photo of who dances'
-          : !video
-            ? 'Add the dance video'
-            : null
-        : effect === 'lipsync'
-          ? !video
-            ? 'Add the video'
-            : !words.trim()
-              ? 'Write what they say'
+    effect === 'hug'
+      ? !picture
+        ? 'Add the first person'
+        : !face
+          ? 'Add the second person'
+          : null
+      : effect === 'face_swap'
+        ? !face
+          ? 'Add a photo of the face'
+          : null
+        : effect === 'dance'
+          ? !picture
+            ? 'Add a photo of who dances'
+            : !video
+              ? 'Add the dance video'
               : null
-          : !picture
-            ? 'Add a photo to start'
-            : null
+          : effect === 'lipsync'
+            ? !video
+              ? 'Add the video'
+              : !words.trim()
+                ? 'Write what they say'
+                : null
+            : !picture
+              ? 'Add a photo to start'
+              : null
   const needsConsent = Boolean(spec.face)
   const blocked = missing ?? (needsConsent && !consent ? 'Tick the permission box' : null)
 
@@ -1695,8 +1819,9 @@ function EffectTool({
     value: Picked | null,
     set: (p: Picked) => void,
     hint: string,
+    n = 1,
   ) => (
-    <Step n={1} title={label} done={Boolean(value)}>
+    <Step n={n} title={label} done={Boolean(value)}>
       {value ? (
         <div className="mk-picked">
           <img src={value.url} alt="" />
@@ -1833,12 +1958,20 @@ function EffectTool({
                 ) : null}
               </Step>
             </>
+          ) : effect === 'hug' ? (
+            <>
+              {photoSlot('First person', picture, setPicture, 'One person, face clearly seen')}
+              {photoSlot('Second person', face, setFace, 'The one they hug', 2)}
+            </>
           ) : (
             photoSlot(
               'Your photo',
               picture,
               setPicture,
-              effect === 'product_photo' ? 'The product, on its own' : 'One person, clearly lit',
+              spec.hint ??
+                (effect === 'product_photo'
+                  ? 'The product, on its own'
+                  : 'One person, clearly lit'),
             )
           )}
           {needsConsent ? (
@@ -1861,7 +1994,9 @@ function EffectTool({
           note={
             spec.picture
               ? 'A picture you can then make move'
-              : 'About a minute or two · a failed one is refunded'
+              : spec.clip
+                ? '5 seconds of real-looking video · about a minute · a failed one is refunded'
+                : 'About a minute or two · a failed one is refunded'
           }
           missing={blocked}
           short={short}
@@ -1876,11 +2011,22 @@ function EffectTool({
         <>
           <span className="mk-tag">Example</span>
           <div className="mk-phone shape-9x16">
-            <img
-              src={`${PICS}/${spec.example}.jpg`}
-              alt=""
-              style={spec.pos ? { objectPosition: spec.pos } : undefined}
-            />
+            {spec.clip ? (
+              <video
+                src={`${PICS}/${spec.clip}.mp4`}
+                poster={`${PICS}/${spec.example}.jpg`}
+                autoPlay
+                muted
+                loop
+                playsInline
+              />
+            ) : (
+              <img
+                src={`${PICS}/${spec.example}.jpg`}
+                alt=""
+                style={spec.pos ? { objectPosition: spec.pos } : undefined}
+              />
+            )}
           </div>
         </>
       }

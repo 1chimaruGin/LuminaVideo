@@ -112,7 +112,8 @@
   cursor: pointer;
 }
 .mk-cat img,
-.mk-kind img {
+.mk-kind img,
+.mk-kind video {
   position: absolute;
   inset: 0;
   width: 100%;

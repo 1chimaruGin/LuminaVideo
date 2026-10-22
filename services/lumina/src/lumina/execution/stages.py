@@ -60,6 +60,7 @@ from lumina.intelligence.cast import cast_prompt
 from lumina.intelligence.estimator import scene_modality
 from lumina.intelligence.languages import detect, get_pack
 from lumina.intelligence.pricing import restyle_price
+from lumina.intelligence.trends import TRENDS
 from lumina.queue import Queue
 from lumina.state.assets import AssetStore
 from lumina.state.ledger import Ledger
@@ -129,6 +130,7 @@ async def generate(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
     tool = await _tool(ctx, scene)
     talking = tool == "talking_avatar"
     effect = EFFECT_MODALITY.get(tool or "")
+    trend = TRENDS.get(tool or "")
     modality = (
         MAGIC_MODALITY[magic["effect"]]
         if magic
@@ -148,6 +150,10 @@ async def generate(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
         # Spoken first: the speech is half of what the model is given, and its length is the
         # clip's — so the scene is timed to it before the job is priced or sent.
         refs = await _still(ctx, scene) + await _spoken(ctx, scene)
+    elif trend is not None and trend.frame:
+        #: A trend from two people's photos: both go, and the provider draws them together
+        #: first — see `providers.omni`.
+        refs = await _ref(ctx, scene)
     elif modality is Modality.IMAGE_TO_VIDEO:
         refs = await _still(ctx, scene)
     elif modality is Modality.IMAGE_TO_IMAGE:
@@ -164,6 +170,7 @@ async def generate(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
         duration_ms=scene.duration_ms,
         ref_urls=refs,
         seed=payload.get("seed"),
+        extra={"frame": trend.frame} if trend is not None and trend.frame else {},
     )
 
     key = idempotency_key(
@@ -1077,20 +1084,21 @@ async def _materialise(ctx: Ctx, result: Any, scene: Scene) -> Any:
 
 
 async def _inline(ctx: Ctx, url: str) -> Any:
-    """A picture a provider answered with inline (Gemini), stored and measured like a
-    download."""
+    """A picture or a clip a provider answered with inline (Gemini, Omni), stored and
+    measured like a download."""
     head, _, data = url.partition(",")
     mime = head[5:].split(";")[0] or "image/png"
+    clip = mime.startswith("video/")
     with tempfile.TemporaryDirectory(prefix="lumina-out-") as tmp:
-        path = Path(tmp) / ("still.png" if mime == "image/png" else "still.jpg")
+        name = "clip.mp4" if clip else ("still.png" if mime == "image/png" else "still.jpg")
+        path = Path(tmp) / name
         path.write_bytes(base64.b64decode(data))
         info = await ffmpeg.probe(path)
+        meta: dict[str, int | None] = {"width": info.width or None, "height": info.height or None}
+        if clip:
+            meta["duration_ms"] = info.duration_ms or None
         return await ctx.assets.put_path(
-            path,
-            kind=AssetKind.IMAGE,
-            mime=mime,
-            width=info.width or None,
-            height=info.height or None,
+            path, kind=AssetKind.CLIP if clip else AssetKind.IMAGE, mime=mime, **meta
         )
 
 

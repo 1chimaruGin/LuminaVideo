@@ -70,6 +70,14 @@ def _jpeg(tmp_path: Path) -> bytes:
     return path.read_bytes()
 
 
+def _jpeg_of(tmp_path: Path, color: str) -> bytes:
+    """A photo of a plain colour — another person, as far as an upload can tell."""
+    path = tmp_path / f"{color}.jpg"
+    cmd = ["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"color=c={color}:s=72x128"]
+    subprocess.run([*cmd, "-frames:v", "1", str(path)], check=True)
+    return path.read_bytes()
+
+
 async def _photo(client, tmp_path: Path) -> str:
     r = await client.post("/uploads", files={"file": ("tea.jpg", _jpeg(tmp_path), "image/jpeg")})
     assert r.status_code == 201, r.text
@@ -786,3 +794,57 @@ async def test_subtitles_can_be_turned_off_and_back_on(client):
     assert [x["caption"] or x["script_line"] for x in off.json()["scenes"]], "the lines are kept"
     on = await client.put(f"/projects/{pid}/captions", json={"shown": True})
     assert on.json()["captions_shown"] is True
+
+
+async def test_a_trend_is_one_photo_and_one_premium_clip(client, tmp_path):
+    """Longyi glam: a photo, the creator's word that the face is theirs, and one job for five
+    seconds of premium video, from the photo as its first picture."""
+    async with client.maker() as s:
+        await Ledger(s).grant(client.uid, Cents(900))
+        await s.commit()
+    photo = {"asset_id": await _photo(client, tmp_path)}
+    refused = await client.post(
+        "/generate/effect", json={"effect": "glam", "picture_asset_id": photo["asset_id"]}
+    )
+    assert refused.status_code == 400, "faces need the creator's word"
+    price = (await client.get("/generate/effect/price", params={"effect": "glam"})).json()
+    r = await client.post(
+        "/generate/effect",
+        json={"effect": "glam", "picture_asset_id": photo["asset_id"], "consent": True},
+    )
+    assert r.status_code == 202, r.text
+    assert r.json()["price"] == price["price"] >= 30
+    async with client.maker() as s:
+        scene = await s.get(Scene, uuid.UUID(r.json()["scene_id"]))
+        assert scene.tier == "premium_video" and scene.state == "preview_ready"
+        assert str(scene.preview_asset_id) == photo["asset_id"]
+        assert "longyi" in scene.prompt and "No dialogue" in scene.prompt
+
+
+async def test_a_hug_needs_both_people(client, tmp_path):
+    async with client.maker() as s:
+        await Ledger(s).grant(client.uid, Cents(900))
+        await s.commit()
+    one = {"asset_id": await _photo(client, tmp_path)}
+    blue = _jpeg_of(tmp_path, "blue")
+    up = await client.post("/uploads", files={"file": ("b.jpg", blue, "image/jpeg")})
+    two = {"asset_id": up.json()["asset_id"]}
+    assert one != two
+    alone = await client.post(
+        "/generate/effect",
+        json={"effect": "hug", "picture_asset_id": one["asset_id"], "consent": True},
+    )
+    assert alone.status_code == 400 and "second photo" in alone.text
+    r = await client.post(
+        "/generate/effect",
+        json={
+            "effect": "hug",
+            "picture_asset_id": one["asset_id"],
+            "face_asset_id": two["asset_id"],
+            "consent": True,
+        },
+    )
+    assert r.status_code == 202, r.text
+    async with client.maker() as s:
+        scene = await s.get(Scene, uuid.UUID(r.json()["scene_id"]))
+        assert scene.ref_asset_ids == [one["asset_id"], two["asset_id"]]
