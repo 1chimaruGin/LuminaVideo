@@ -1237,3 +1237,122 @@
 .mg-joiner .mg-err {
   grid-column: 1 / -1;
 }
+
+/* ------------------------------------------------------------------ playing */
+.mg-play {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: #f4f5f8;
+  color: #07080d;
+  cursor: pointer;
+}
+.mg-meta .mg-play {
+  width: 30px;
+  height: 30px;
+  background: #f4f5f8;
+  color: #07080d;
+  font: inherit;
+}
+.mg-time {
+  font: 500 12.5px/1 var(--mono);
+  color: var(--ink-3);
+}
+.mg-time b {
+  color: var(--ink);
+  font-weight: 600;
+}
+.mg-sep.sm {
+  height: 18px;
+  margin: 0 2px;
+}
+.mg-stage {
+  touch-action: none;
+}
+.mg-note .mg-said {
+  width: 100%;
+  box-sizing: border-box;
+  border: 0;
+  resize: vertical;
+  color: var(--ink);
+  outline: none;
+}
+.mg-note .mg-said:focus {
+  box-shadow: inset 0 0 0 1px var(--line-2);
+}
+.mg-note .mg-apply {
+  height: 42px;
+}
+
+/* the Video tab: one part at a time */
+.mg-video {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+}
+.mg-subtabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 14px 16px 0;
+}
+.mg-subtabs button {
+  height: 30px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--ink-3);
+  font: 520 12.5px/1 var(--ui);
+  cursor: pointer;
+}
+.mg-subtabs button.on {
+  background: #f4f5f8;
+  color: #07080d;
+  box-shadow: none;
+}
+.mg-video .pv-panel {
+  padding: 16px;
+}
+
+/* the timeline's voice, music and text lanes, and the playhead */
+.mg-lanes {
+  grid-template-rows: 72px 22px 26px 22px 22px;
+}
+.mg-lane.voice,
+.mg-lane.music,
+.mg-lane.pv-texts {
+  cursor: pointer;
+}
+.mg-lane.music .pv-music {
+  flex: 1;
+}
+.mg-head {
+  position: absolute;
+  top: -8px;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: #f4f5f8;
+  z-index: 4;
+  pointer-events: none;
+}
+.mg-head::before {
+  content: '';
+  position: absolute;
+  top: -4px;
+  left: -5px;
+  width: 12px;
+  height: 12px;
+  border-radius: 3px 3px 6px 6px;
+  background: #f4f5f8;
+}
+.mg-cast .mg-hint a {
+  color: var(--ink-2);
+}

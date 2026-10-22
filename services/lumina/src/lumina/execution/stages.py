@@ -54,6 +54,7 @@ from lumina.execution.providers import GenJob, Modality, ProviderStatus, data_ur
 from lumina.execution.router import Router
 from lumina.intelligence import moments as moments_mod
 from lumina.intelligence import planner
+from lumina.intelligence.cast import cast_prompt
 from lumina.intelligence.estimator import scene_modality
 from lumina.intelligence.languages import detect, get_pack
 from lumina.intelligence.pricing import restyle_price
@@ -241,6 +242,7 @@ async def generate(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
     )
     if tool == "library" and scene.index == 0 and preview_tier:
         await queue_library_views(ctx, scene, asset.id, payload)
+        await release_cast_scenes(ctx, scene, asset.id)
     out = {"asset_id": str(asset.id), "storage_key": asset.storage_key}
     await _remember(ctx.session, key, Stage.GENERATE, out)
     log.info("stage.generate", scene=str(scene.id), asset=asset.storage_key)
@@ -285,6 +287,43 @@ async def queue_library_views(
         )
         await ctx.ledger.reserve(user_id, price, job_id=job)
     log.info("stage.library.views", face=str(face.id), views=len(views))
+
+
+async def release_cast_scenes(ctx: Ctx, face: Scene, asset_id: uuid.UUID) -> None:
+    """A cast member's picture has landed: let the scenes waiting for it be drawn from it.
+
+    "Draw it" queued those scenes to wait (`run_after` far off) with their credits held, and
+    left a note of them on this picture's own plan. Each is now pointed at the picture, told
+    to keep the person as they are, and released; the video's plan learns the face, so the
+    editor can show who is where.
+    """
+    plan = await ctx.session.get(PlanRow, face.plan_id)
+    then = list(((plan.content if plan else None) or {}).get("then") or [])
+    if plan is None or not then:
+        return
+    queue = Queue(ctx.session)
+    touched: set[uuid.UUID] = set()
+    for note in then:
+        target = await ctx.session.get(Scene, uuid.UUID(str(note["scene_id"])))
+        if target is None or target.state != SceneState.DRAFT.value:
+            continue
+        target.ref_asset_ids = [str(asset_id)]
+        target.prompt = cast_prompt(str(note["kind"]), target.prompt)
+        target.state = SceneState.PREVIEWING.value
+        await queue.release(uuid.UUID(str(note["job_id"])))
+        touched.add(target.plan_id)
+    item_id = str(then[0].get("item_id") or "")
+    for plan_id in touched:
+        video = await ctx.session.get(PlanRow, plan_id)
+        if video is None:
+            continue
+        members = [
+            {**m, "face": str(asset_id)} if m["id"] == item_id else m
+            for m in (video.content or {}).get("cast") or []
+        ]
+        video.content = {**(video.content or {}), "cast": members}
+    plan.content = {**plan.content, "then": []}
+    log.info("stage.cast.released", face=str(face.id), scenes=len(then))
 
 
 async def _held(ctx: Ctx, payload: dict[str, Any]) -> LedgerEntry | None:

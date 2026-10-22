@@ -143,6 +143,18 @@ export type CastOut = {
     scene_ids?: Array<string>;
 };
 
+/**
+ * Someone, or somewhere, found in the story: drawn once, then in every scene they are in.
+ */
+export type CastPlanOut = {
+    item_id: string;
+    name: string;
+    kind: string;
+    description: string;
+    face_asset_id?: string | null;
+    scene_ids?: Array<string>;
+};
+
 export type ChannelEdit = {
     name?: string | null;
     language?: string | null;
@@ -207,6 +219,24 @@ export type CreationOut = {
 export type DeleteAccountIn = {
     email: string;
     password?: string | null;
+};
+
+/**
+ * Draw the story: everyone in `cast_plan` but the ones left out, then every scene.
+ */
+export type DrawIn = {
+    skip?: Array<string>;
+};
+
+/**
+ * What "Draw it" will hold, line by line.
+ */
+export type DrawQuoteOut = {
+    scenes: number;
+    cast: number;
+    cast_scenes: number;
+    voice: number;
+    total: number;
 };
 
 /**
@@ -681,6 +711,9 @@ export type PlanOut = {
     aspect?: string;
     cast?: Array<CastOut>;
     motion?: MotionIn;
+    tool?: string | null;
+    cast_plan?: Array<CastPlanOut>;
+    await_draw?: boolean;
     pace_fixed?: boolean;
     edit_shape?: string | null;
     voice_state?: ('none' | 'stale' | 'ready') | null;
@@ -4763,6 +4796,70 @@ export type GenerateSetMotionResponses = {
 };
 
 export type GenerateSetMotionResponse = GenerateSetMotionResponses[keyof GenerateSetMotionResponses];
+
+export type GenerateDrawPriceData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        project_id: string;
+    };
+    query?: {
+        skip?: Array<string> | null;
+    };
+    url: '/generate/draw/{project_id}/price';
+};
+
+export type GenerateDrawPriceErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GenerateDrawPriceError = GenerateDrawPriceErrors[keyof GenerateDrawPriceErrors];
+
+export type GenerateDrawPriceResponses = {
+    /**
+     * Successful Response
+     */
+    200: DrawQuoteOut;
+};
+
+export type GenerateDrawPriceResponse = GenerateDrawPriceResponses[keyof GenerateDrawPriceResponses];
+
+export type GenerateDrawData = {
+    body: DrawIn;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        project_id: string;
+    };
+    query?: never;
+    url: '/generate/draw/{project_id}';
+};
+
+export type GenerateDrawErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GenerateDrawError = GenerateDrawErrors[keyof GenerateDrawErrors];
+
+export type GenerateDrawResponses = {
+    /**
+     * Successful Response
+     */
+    202: DrawQuoteOut;
+};
+
+export type GenerateDrawResponse = GenerateDrawResponses[keyof GenerateDrawResponses];
 
 export type LibraryPriceData = {
     body?: never;

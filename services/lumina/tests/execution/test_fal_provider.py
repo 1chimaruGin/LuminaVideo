@@ -63,7 +63,7 @@ def queued(request: httpx.Request) -> httpx.Response:
 
 def test_prices_follow_fals_own_units() -> None:
     p = FalProvider(api_key="k")
-    assert p.estimate(job()) == 1  # FLUX schnell, 0.92 MP: a fraction of a cent, rounded up
+    assert p.estimate(job()) == 4  # FLUX 1.1 [pro]: four cents an image, whatever its size
     assert p.estimate(video(Tier.BUDGET_VIDEO)) == 10  # LTX: 2¢ a second, five seconds
     assert p.estimate(video(Tier.MID_VIDEO)) == 10  # the standard finish is LTX too
     assert p.estimate(video(Tier.PREMIUM_VIDEO)) == 21  # Kling: 4.2¢ a second
@@ -130,7 +130,7 @@ async def test_submit_poll_and_read_a_finished_still() -> None:
 
     p = fal(answer)
     handle = await p.submit(job())
-    assert sent["url"] == "https://queue.fal.run/fal-ai/flux/schnell"
+    assert sent["url"] == "https://queue.fal.run/fal-ai/flux-pro/v1.1"
     assert sent["auth"] == "Key test-key"
     assert sent["body"]["prompt"] == "a tea shop at dawn"
 
@@ -138,7 +138,7 @@ async def test_submit_poll_and_read_a_finished_still() -> None:
     assert result.status is ProviderStatus.SUCCEEDED
     assert result.url == "https://v3.fal.media/x.jpg"
     assert result.kind is AssetKind.IMAGE
-    assert result.actual_cost == 1
+    assert result.actual_cost == 4
 
 
 @pytest.mark.parametrize(

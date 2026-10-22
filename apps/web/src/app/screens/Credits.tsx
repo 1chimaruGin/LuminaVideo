@@ -31,7 +31,7 @@ function prices(t: TariffOut): [string, string, boolean][] {
     ['Narrate · writing and picturing the script', `${t.write_script}`, false],
     ['Recap · writing it across the video, per minute', `${t.recap_per_minute}`, false],
     ['Recap · watching the whole video, per minute extra', `${t.recap_watch_per_minute}`, false],
-    ['Generate · a draft of the whole video', `${t.draft}`, false],
+    ['Generate · one scene drawn', `${t.draft}`, false],
     ['Generate · finish one scene properly', `${t.scene_finish}`, false],
     ['Try a scene again', 'Free', true],
   ]

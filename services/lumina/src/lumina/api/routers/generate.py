@@ -16,12 +16,13 @@ import re
 import tempfile
 import uuid
 import zipfile
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any
 
 import structlog
-from fastapi import APIRouter, File, HTTPException, UploadFile, status
-from sqlalchemy import select
+from fastapi import APIRouter, File, HTTPException, Query, UploadFile, status
+from sqlalchemy import func, select
 
 from lumina.api.deps import (
     AssetsDep,
@@ -32,6 +33,8 @@ from lumina.api.deps import (
     owned_scene,
 )
 from lumina.api.routers import uploads
+from lumina.api.routers.projects import _held as _jobs_held
+from lumina.api.routers.projects import _voice_job
 from lumina.api.routers.scenes import _queue_and_hold
 from lumina.api.schemas import (
     AdPriceOut,
@@ -39,6 +42,8 @@ from lumina.api.schemas import (
     CastIn,
     ComicVideoIn,
     CreationOut,
+    DrawIn,
+    DrawQuoteOut,
     EffectIn,
     IdeaOut,
     ImageIn,
@@ -56,10 +61,10 @@ from lumina.api.schemas import (
     TalkingQuoteIn,
 )
 from lumina.config import get_settings
-from lumina.db.models import Asset, LibraryItem, Project, Scene
+from lumina.db.models import Asset, Channel, LibraryItem, Project, Scene
 from lumina.db.models import Plan as PlanRow
 from lumina.domain.assets import AssetKind
-from lumina.domain.jobs import Stage
+from lumina.domain.jobs import Stage, stages_for
 from lumina.domain.money import Cents
 from lumina.domain.plan import Aspect, Recipe, SceneState, Tier, assert_transition
 from lumina.execution import speak
@@ -67,11 +72,11 @@ from lumina.execution.compose import ffmpeg
 from lumina.execution.providers import GenJob, Modality
 from lumina.execution.providers.enabled import enabled
 from lumina.intelligence import makers
+from lumina.intelligence.cast import cast_prompt
 from lumina.intelligence.estimator import cheapest
 from lumina.intelligence.languages import LanguagePack, detect, get_pack, split_sentences
 from lumina.intelligence.pricing import (
     COST_FLOOR,
-    DRAFT,
     image_price,
     price_scene,
     restyle_price,
@@ -216,11 +221,17 @@ def _script(script: str, fallback: str) -> tuple[str, LanguagePack, list[tuple[s
     )
 
 
+def _draw_each() -> int:
+    """What one scene drawn from its words holds — `DRAFT`, or more if the picture model has
+    been repriced; the same number `price_plan` puts on each scene."""
+    return int(image_price(enabled(), Aspect.VERTICAL))
+
+
 def _script_price(timed: list[tuple[str, int]], voice: str | None) -> int:
-    """What drafting this script holds: the storyboard's one price and the narration it speaks
-    — the same two lines `price_plan` quotes when the storyboard is drafted."""
+    """What drafting this script holds: a picture drawn for every line, and the narration
+    that speaks them — the lines `price_plan` quotes when the storyboard is drafted."""
     total_ms = sum(ms for _, ms in timed)
-    return int(DRAFT) + int(voice_at_draft(Recipe.EXPLAINER.value, total_ms, voice))
+    return len(timed) * _draw_each() + int(voice_at_draft(Recipe.EXPLAINER.value, total_ms, voice))
 
 
 @router.post("/script/quote", response_model=ScriptQuoteOut)
@@ -316,10 +327,8 @@ def _ad_price(seconds: int, voice: str | None) -> tuple[int, int]:
     """Shots, and what drafting them holds: the storyboard, each product shot redrawn, and
     the narration — the three lines `price_plan` quotes when the storyboard is drafted."""
     shots = makers.AD_LINES[seconds]
-    price = (
-        int(DRAFT)
-        + shots * int(restyle_price(enabled()))
-        + int(voice_at_draft(Recipe.EXPLAINER.value, shots * AD_SHOT_MAX_MS, voice))
+    price = shots * int(restyle_price(enabled())) + int(
+        voice_at_draft(Recipe.EXPLAINER.value, shots * AD_SHOT_MAX_MS, voice)
     )
     return shots, price
 
@@ -392,7 +401,7 @@ PAGE_MAX_MS = 6_000
 def _comic_price(pages: int, style: str, voice: str | None) -> int:
     """What drafting a comic holds: each page redrawn (unless kept as drawn) with the
     storyboard's one price, and the narration — the lines `price_plan` quotes at draft."""
-    drawn = 0 if style == "keep" else int(DRAFT) + pages * int(restyle_price(enabled()))
+    drawn = 0 if style == "keep" else pages * int(restyle_price(enabled()))
     return drawn + int(voice_at_draft(Recipe.EXPLAINER.value, pages * PAGE_MAX_MS, voice))
 
 
@@ -769,10 +778,17 @@ async def ask(body: AskIn, channel: CurrentChannel) -> makers.ToolAsked:
 # ----------------------------------------------------------------------- Stories, news, how-to
 
 
+#: About how long a written line is spoken — what a story of so many seconds is likely to
+#: have as scenes, for the price shown before it is written.
+LINE_MS = 5_000
+
+
 def _story_price(seconds: int, voice: str | None) -> int:
-    """What a written video of `seconds` holds when drafted: the storyboard and a voice for
-    that long. The writer is kept inside the same started minute, so this is never short."""
-    return int(DRAFT) + int(voice_at_draft(Recipe.EXPLAINER.value, seconds * 1000, voice))
+    """About what a written video of `seconds` holds when drafted: a picture a line, and a
+    voice for that long. An estimate until the story is written: the exact price is quoted
+    again then, before anything is drawn."""
+    lines = max(3, round(seconds * 1000 / LINE_MS))
+    return lines * _draw_each() + int(voice_at_draft(Recipe.EXPLAINER.value, seconds * 1000, voice))
 
 
 def _minutes(ms: int) -> int:
@@ -799,32 +815,13 @@ async def story_video(
     """
     if not (body.idea.strip() or body.script.strip()):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "give an idea, or your own words")
-    quoted = _story_price(body.seconds, body.voice_id)
-    available, _, _ = await Ledger(session).balance(user.id)
-    if quoted > available:
-        raise HTTPException(
-            status.HTTP_402_PAYMENT_REQUIRED,
-            {
-                "message": "not enough credits to make this",
-                "needed": quoted,
-                "available": int(available),
-                "short_by": quoted - int(available),
-            },
-        )
 
+    #: Nothing is held here: the story is written (free), then shown with its cast and its
+    #: exact price, and "Draw it" is what spends — refused there if the balance is short, with
+    #: the story kept and the way to credits beside it.
     if body.script.strip():
         language, _, timed = _script(body.script, channel.language)
         price = _script_price(timed, body.voice_id)
-        if price > available:
-            raise HTTPException(
-                status.HTTP_402_PAYMENT_REQUIRED,
-                {
-                    "message": "not enough credits to make this",
-                    "needed": price,
-                    "available": int(available),
-                    "short_by": price - int(available),
-                },
-            )
     else:
         language = body.language or detect(body.idea) or channel.language or "en"
         pack = get_pack(language)
@@ -842,16 +839,15 @@ async def story_video(
     )
     if members:
         price += await _cast_scenes(session, project, members)
+    #: Whoever else recurs in the story is found now and drawn once at "Draw it", so the
+    #: grandmother of scene two is the grandmother of scene ten without anyone being asked.
+    #: Nothing is drawn until then: the story, its cast and its exact price are shown first.
+    await _plan_cast(session, channel, project, [x for x, _ in timed], language, body.look, members)
+    plan = await session.get(PlanRow, project.current_plan_id)
+    if plan is not None:
+        plan.content = {**(plan.content or {}), "await_draw": True}
+        await session.commit()
     return CreationOut(project_id=project.id, price=price)
-
-
-#: How a scene is drawn from a library picture: the person or place kept, the scene around them.
-CAST_PROMPT = {
-    "person": "Keep this person exactly as they are — the same face, hair, skin and clothes. "
-    "Show them in this scene: {scene}",
-    "place": "Keep this place exactly as it is — the same buildings, shapes and colours. Show it "
-    "in this scene: {scene}",
-}
 
 
 async def _members(
@@ -886,8 +882,8 @@ async def _cast_scenes(
 ) -> int:
     """Draw every scene a cast member is in from their picture: who is in which line is read
     from the script, and those scenes are redrawn from the person (or, with nobody, the place)
-    — each priced as the restyle it is. Kept on the plan, so the editor can show who is where.
-    Returns what that adds to the draft's price."""
+    — each priced as the restyle it is, in place of the drawing it would have been. Kept on
+    the plan, so the editor can show who is where. Returns what that changes in the price."""
     plan = await session.get(PlanRow, project.current_plan_id)
     scenes = list(
         await session.scalars(
@@ -908,7 +904,7 @@ async def _cast_scenes(
         lead = people[0] if people else present[0]
         item, face = members[lead]
         scene.ref_asset_ids = [str(face)]
-        scene.prompt = CAST_PROMPT[item.kind].format(scene=scene.prompt)
+        scene.prompt = cast_prompt(item.kind, scene.prompt)
         drawn += 1
     if plan is not None:
         plan.content = {
@@ -922,7 +918,7 @@ async def _cast_scenes(
         }
     await session.commit()
     log.info("generate.cast", project=str(project.id), members=len(members), scenes=drawn)
-    return drawn * int(restyle_price(enabled()))
+    return drawn * (int(restyle_price(enabled())) - _draw_each())
 
 
 # ------------------------------------------------------------------------------ Trends
@@ -1413,19 +1409,11 @@ async def animate(project_id: uuid.UUID, session: Session, user: CurrentUser) ->
 
 # ------------------------------------------------------------------------- Cast in the editor
 
-#: What `CAST_PROMPT` puts before a scene's own description — to find that description again.
-_CAST_TAIL = "in this scene: "
-
 
 def _idle(scene: Scene) -> bool:
     """Neither being made nor already moving — a scene a cast change may draw again."""
     busy = (SceneState.PREVIEWING.value, SceneState.UPGRADING.value)
     return scene.state not in busy and scene.final_asset_id is None
-
-
-def _bare(prompt: str) -> str:
-    """A scene's description without the "keep this person" a cast drawing wrapped it in."""
-    return prompt.split(_CAST_TAIL, 1)[1] if prompt.startswith("Keep this") else prompt
 
 
 async def _cast_work(
@@ -1500,7 +1488,7 @@ async def cast(
     queue, ledger = Queue(session), Ledger(session)
     for scene in todo:
         scene.ref_asset_ids = [str(face)]
-        scene.prompt = CAST_PROMPT[item.kind].format(scene=_bare(scene.prompt))
+        scene.prompt = cast_prompt(item.kind, scene.prompt)
         scene.tier = Tier.IMAGE_MOTION.value
         scene.before_asset_id, scene.magic, scene.error = None, None, None
         scene.state = SceneState.PREVIEWING.value
@@ -1553,3 +1541,294 @@ async def set_motion(
     plan.content = {**(plan.content or {}), "motion": body.model_dump()}
     await session.commit()
     return body
+
+
+# ------------------------------------------------------------------------- Draw it
+
+#: When a scene queued to wait for its cast member's picture would run on its own: never.
+#: It is released the moment the picture lands — see `stages.release_cast_scenes`.
+WAIT = datetime(2100, 1, 1, tzinfo=UTC)
+
+
+async def _plan_cast(
+    session: Session,
+    channel: Channel,
+    project: Project,
+    lines: list[str],
+    language: str,
+    look: str,
+    picked: list[tuple[LibraryItem, uuid.UUID]],
+) -> None:
+    """Find who recurs in a story and set them up to be drawn once: a library item each —
+    the creator's own, when one is named the same — with the scenes they are in. Kept on the
+    plan as `cast_plan` until "Draw it"; nothing is drawn or charged here."""
+    found = await makers.find_cast(lines, language)
+    already = {item.name.strip().lower() for item, _ in picked}
+    found = [m for m in found if m.name.strip().lower() not in already]
+    if not found:
+        return
+    plan = await session.get(PlanRow, project.current_plan_id)
+    scenes = list(
+        await session.scalars(
+            select(Scene).where(Scene.plan_id == project.current_plan_id).order_by(Scene.index)
+        )
+    )
+    presence = await makers.cast_in(
+        [sc.script_line for sc in scenes], [(m.name, m.kind, m.description) for m in found]
+    )
+    entries: list[dict[str, Any]] = []
+    for i, member in enumerate(found):
+        mine = [str(sc.id) for sc, present in zip(scenes, presence, strict=True) if i in present]
+        if not mine:
+            continue
+        item = await session.scalar(
+            select(LibraryItem).where(
+                LibraryItem.channel_id == channel.id,
+                func.lower(LibraryItem.name) == member.name.strip().lower(),
+            )
+        )
+        if item is None:
+            item = await _new_item(session, channel.id, member, look, language)
+        entries.append({"item_id": str(item.id), "scene_ids": mine})
+    if plan is not None and entries:
+        plan.content = {**(plan.content or {}), "cast_plan": entries}
+    await session.commit()
+    log.info("generate.cast.found", project=str(project.id), members=len(entries))
+
+
+async def _new_item(
+    session: Session, channel_id: uuid.UUID, member: makers.CastMember, look: str, language: str
+) -> LibraryItem:
+    """A library item for someone the story needs, with one picture to draw — in the video's
+    own look, so a character of a children's story is drawn as one."""
+    workshop, plan = await _project(session, channel_id, member.name, language, "9:16", "library")
+    session.add(
+        Scene(
+            plan_id=plan.id,
+            index=0,
+            prompt=await makers.reference_prompt(member.description, member.kind, look),
+            script_line="",
+            caption="",
+            duration_ms=4_000,
+            tier=Tier.IMAGE_MOTION.value,
+            state=SceneState.DRAFT.value,
+            ref_asset_ids=[],
+        )
+    )
+    item = LibraryItem(
+        channel_id=channel_id,
+        kind=member.kind,
+        name=member.name.strip()[:60],
+        description=member.description.strip(),
+        look=look,
+        project_id=workshop.id,
+    )
+    session.add(item)
+    await session.flush()
+    return item
+
+
+async def _face_scene(session: Session, item: LibraryItem) -> Scene | None:
+    found: Scene | None = await session.scalar(
+        select(Scene)
+        .join(PlanRow, PlanRow.id == Scene.plan_id)
+        .where(PlanRow.project_id == item.project_id, Scene.index == 0)
+    )
+    return found
+
+
+async def _draw_plan(
+    session: Session, project: Project, skip: list[uuid.UUID]
+) -> tuple[list[Scene], list[tuple[LibraryItem, Scene, list[Scene]]]]:
+    """What "Draw it" draws: every scene, and the cast members kept (each with their face scene
+    and the scenes they are in). A scene two members share goes to the first — a person before
+    a place, as the story's cast is listed."""
+    plan = await session.get(PlanRow, project.current_plan_id)
+    content = (plan.content if plan else None) or {}
+    scenes = list(
+        await session.scalars(
+            select(Scene).where(Scene.plan_id == project.current_plan_id).order_by(Scene.index)
+        )
+    )
+    by_id = {str(sc.id): sc for sc in scenes}
+    taken: set[str] = set()
+    cast: list[tuple[LibraryItem, Scene, list[Scene]]] = []
+    for m in content.get("cast_plan") or []:
+        item_id = uuid.UUID(str(m["item_id"]))
+        if item_id in skip:
+            continue
+        item = await session.get(LibraryItem, item_id)
+        face = await _face_scene(session, item) if item else None
+        if item is None or face is None:
+            continue
+        mine = [
+            by_id[sid]
+            for sid in m.get("scene_ids") or []
+            if sid in by_id and sid not in taken and not by_id[sid].ref_asset_ids
+        ]
+        taken.update(str(sc.id) for sc in mine)
+        if mine:
+            cast.append((item, face, mine))
+    return scenes, cast
+
+
+def _draw_quote(
+    project: Project, scenes: list[Scene], cast: list[tuple[LibraryItem, Scene, list[Scene]]]
+) -> DrawQuoteOut:
+    draw = int(image_price(enabled(), Aspect.VERTICAL))
+    restyle = int(restyle_price(enabled()))
+    in_cast = {sc.id for _, _, mine in cast for sc in mine}
+    undrawn = [face for _, face, _ in cast if face.state != SceneState.PREVIEW_READY.value]
+    todo = [sc for sc in scenes if not (sc.preview_asset_id or sc.final_asset_id)]
+    plain = [sc for sc in todo if sc.id not in in_cast and not sc.ref_asset_ids]
+    redrawn = [sc for sc in todo if sc.ref_asset_ids]
+    voice = int(
+        voice_at_draft(project.recipe, sum(sc.duration_ms for sc in scenes), project.voice_id)
+    )
+    cast_scenes = len(in_cast) + len(redrawn)
+    total = len(plain) * draw + len(undrawn) * draw + cast_scenes * restyle + voice
+    return DrawQuoteOut(
+        scenes=len(plain), cast=len(undrawn), cast_scenes=cast_scenes, voice=voice, total=total
+    )
+
+
+@router.get("/draw/{project_id}/price", response_model=DrawQuoteOut)
+async def draw_price(
+    project_id: uuid.UUID,
+    session: Session,
+    user: CurrentUser,
+    skip: Annotated[list[uuid.UUID] | None, Query()] = None,
+) -> DrawQuoteOut:
+    """What drawing the story will hold — the same sum "Draw it" holds."""
+    project = await owned_project(session, project_id, user)
+    scenes, cast = await _draw_plan(session, project, skip or [])
+    return _draw_quote(project, scenes, cast)
+
+
+@router.post(
+    "/draw/{project_id}", response_model=DrawQuoteOut, status_code=status.HTTP_202_ACCEPTED
+)
+async def draw(
+    project_id: uuid.UUID, body: DrawIn, session: Session, user: CurrentUser
+) -> DrawQuoteOut:
+    """Draw the story: its cast once each, every scene, and the voice — one hold per job, all
+    taken now, and refused whole if the balance does not cover them.
+
+    A scene with a cast member waits for that member's picture: it is queued to run never,
+    with its credits held, and released the moment the picture lands — so it is drawn *from*
+    the picture, and the member is the same in every scene. Members left out are drawn from
+    words like everyone else.
+    """
+    project = await owned_project(session, project_id, user)
+    scenes, cast = await _draw_plan(session, project, body.skip)
+    quote = _draw_quote(project, scenes, cast)
+    ledger = Ledger(session)
+    available, _, _ = await ledger.balance(user.id)
+    if quote.total > available:
+        raise HTTPException(
+            status.HTTP_402_PAYMENT_REQUIRED,
+            {
+                "message": "not enough credits to draw this",
+                "needed": quote.total,
+                "available": int(available),
+                "short_by": quote.total - int(available),
+            },
+        )
+    queue = Queue(session)
+    draw_each = Cents(int(image_price(enabled(), Aspect.VERTICAL)))
+    restyle_each = Cents(int(restyle_price(enabled())))
+
+    async def hold(job: uuid.UUID, price: Cents) -> None:
+        if job not in await _jobs_held(session, [job]):
+            await ledger.reserve(user.id, price, job_id=job)
+
+    members: list[dict[str, Any]] = []
+    where: dict[str, list[str]] = {}
+    in_cast: set[uuid.UUID] = set()
+    for item, face, mine in cast:
+        in_cast.update(sc.id for sc in mine)
+        ready = face.state == SceneState.PREVIEW_READY.value and face.preview_asset_id
+        members.append(
+            {
+                "id": str(item.id),
+                "name": item.name,
+                "kind": item.kind,
+                "face": str(face.preview_asset_id) if ready else None,
+            }
+        )
+        for sc in mine:
+            where.setdefault(str(sc.id), []).append(str(item.id))
+        if ready:
+            for sc in mine:
+                sc.ref_asset_ids = [str(face.preview_asset_id)]
+                sc.prompt = cast_prompt(item.kind, sc.prompt)
+                await session.flush()
+                job = await queue.enqueue(
+                    Stage.GENERATE,
+                    {"scene_id": str(sc.id), "user_id": str(user.id)},
+                    project=project.id,
+                )
+                await hold(job, restyle_each)
+            continue
+        #: The picture first; the scenes queued to wait for it, each with its credits held.
+        face.state = SceneState.PREVIEWING.value
+        await session.flush()
+        face_job = await queue.enqueue(
+            Stage.GENERATE,
+            {
+                "scene_id": str(face.id),
+                "user_id": str(user.id),
+                "language": project.language,
+                "seed": uuid.uuid4().int % 10_000,
+            },
+            project=item.project_id,
+        )
+        await hold(face_job, draw_each)
+        then: list[dict[str, str]] = []
+        for sc in mine:
+            job = await queue.enqueue(
+                Stage.GENERATE,
+                {"scene_id": str(sc.id), "user_id": str(user.id)},
+                run_after=WAIT,
+                project=project.id,
+            )
+            await hold(job, restyle_each)
+            then.append(
+                {
+                    "scene_id": str(sc.id),
+                    "job_id": str(job),
+                    "kind": item.kind,
+                    "item_id": str(item.id),
+                }
+            )
+        workshop = await session.get(PlanRow, face.plan_id)
+        if workshop is not None:
+            workshop.content = {**(workshop.content or {}), "then": then}
+
+    for sc in scenes:
+        if sc.id in in_cast or sc.preview_asset_id or sc.final_asset_id:
+            continue
+        job = await queue.enqueue(
+            Stage.GENERATE, {"scene_id": str(sc.id), "user_id": str(user.id)}, project=project.id
+        )
+        await hold(job, restyle_each if sc.ref_asset_ids else draw_each)
+
+    runs = stages_for(project.recipe)
+    voice_job = await _voice_job(queue, project, runs)
+    if voice_job is not None and quote.voice:
+        await hold(voice_job, Cents(quote.voice))
+
+    plan = await session.get(PlanRow, project.current_plan_id)
+    if plan is not None:
+        content = {k: v for k, v in (plan.content or {}).items() if k != "cast_plan"}
+        kept = [m for m in content.get("cast") or [] if m["id"] not in {x["id"] for x in members}]
+        plan.content = {
+            **content,
+            "cast": kept + members,
+            "cast_ids": [m["id"] for m in kept + members],
+            "cast_scenes": {**(content.get("cast_scenes") or {}), **where},
+            "await_draw": False,
+        }
+    await session.commit()
+    log.info("generate.draw", project=str(project.id), cast=len(cast), price=quote.total)
+    return quote

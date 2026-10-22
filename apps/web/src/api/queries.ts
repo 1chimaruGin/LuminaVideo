@@ -66,6 +66,7 @@ import type {
   LibraryItemOut,
   LibraryPriceOut,
   MotionIn,
+  DrawQuoteOut,
 } from '@lumina/client'
 import {
   authProviders,
@@ -165,6 +166,8 @@ import {
   generateAnimate,
   generateAnimatePrice,
   generateCast,
+  generateDraw,
+  generateDrawPrice,
   generateSetMotion,
   generateCastPrice,
   libraryCreate,
@@ -2302,5 +2305,42 @@ export function useSetMotion(projectId: string | null) {
         ).data,
       ),
     { inline: true },
+  )
+}
+
+/** What "Draw it" will hold for a story, with the cast members left out of it. */
+export function useDrawPrice(projectId: string | null, skip: string[], enabled: boolean) {
+  return useQuery({
+    queryKey: ['generate', 'draw-price', projectId, skip.join()],
+    enabled: Boolean(projectId) && enabled,
+    placeholderData: (previous) => previous,
+    queryFn: async () =>
+      as<DrawQuoteOut>(
+        (
+          await generateDrawPrice({
+            path: { project_id: projectId ?? '' },
+            query: { skip },
+            throwOnError: true,
+          })
+        ).data,
+      ),
+  })
+}
+
+/** Draw the story: its cast once each, every scene, the voice — one hold per job, all now. */
+export function useDraw(projectId: string | null) {
+  return useSceneMutation(
+    projectId,
+    async (skip: string[]) =>
+      as<DrawQuoteOut>(
+        (
+          await generateDraw({
+            path: { project_id: projectId ?? '' },
+            body: { skip },
+            throwOnError: true,
+          })
+        ).data,
+      ),
+    { costs: true, inline: true },
   )
 }

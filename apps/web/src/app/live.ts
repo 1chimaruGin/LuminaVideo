@@ -940,6 +940,8 @@ export function useLiveStudio() {
   const currentPlan = plan.data
   useEffect(() => {
     if (!currentPlan || drafted.current === currentPlan.id) return
+    //: A story waits to be read, with its cast and its exact price, until "Draw it".
+    if (currentPlan.await_draw) return
     const untouched = currentPlan.scenes.every(
       (row) => row.state === 'draft' && !row.preview_asset_id,
     )
@@ -1728,6 +1730,11 @@ export function useLiveStudio() {
     editShape,
     setEditShape,
     voiceState: plan.data?.voice_state ?? null,
+    //: Which Generate tool made this video, if one did; and a story's state before drawing.
+    tool: plan.data?.tool ?? null,
+    awaitDraw: plan.data?.await_draw ?? false,
+    castPlan: plan.data?.cast_plan ?? [],
+    cast: plan.data?.cast ?? [],
     //: Lines a manual "Generate again" would speak. Zero: only timing moved, and it follows.
     voiceUnspoken: plan.data?.voice_unspoken ?? 0,
     dubAudio,

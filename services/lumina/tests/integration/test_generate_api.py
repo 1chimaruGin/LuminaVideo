@@ -333,13 +333,15 @@ async def test_talking_words_past_half_a_minute_are_refused(client):
 
 async def test_a_story_from_an_idea_lands_on_the_storyboard_at_its_quoted_price(client):
     quoted = (await client.get("/generate/story/price", params={"seconds": 60})).json()
+    assert quoted["price"] > 0, "an estimate, before the story is written"
     r = await client.post(
         "/generate/story",
         json={"kind": "horror", "idea": "A ghost sings in an old Mandalay house.", "look": "dark"},
     )
     assert r.status_code == 201, r.text
     out = r.json()
-    assert out["price"] == quoted["price"]
+    plan = (await client.get(f"/projects/{out['project_id']}/plan")).json()
+    assert plan["await_draw"] is True, "shown with its exact price before anything is drawn"
     async with client.maker() as s:
         plan = (await client.get(f"/projects/{out['project_id']}/plan")).json()
         scenes = (
@@ -374,14 +376,19 @@ async def test_a_writer_that_runs_long_is_trimmed_to_the_priced_minute_keeping_i
         return [*long_lines, "And that is the end."]
 
     monkeypatch.setattr(makers, "write_script", writer)
+    async with client.maker() as s:
+        await Ledger(s).grant(client.uid, Cents(900))
+        await s.commit()
     r = await client.post("/generate/story", json={"kind": "horror", "idea": "x", "seconds": 60})
     assert r.status_code == 201, r.text
     plan = (await client.get(f"/projects/{r.json()['project_id']}/plan")).json()
     scenes = plan["scenes"]
     assert scenes[-1]["script_line"] == "And that is the end."
     assert sum(x["duration_ms"] for x in scenes) <= 60_000
-    quoted = (await client.get("/generate/story/price", params={"seconds": 60})).json()
-    assert r.json()["price"] == quoted["price"]
+    drafted = await client.post(f"/projects/{r.json()['project_id']}/draft")
+    assert drafted.status_code == 202, drafted.text
+    async with client.maker() as s:
+        assert (await Ledger(s).balance(client.uid))[1] == r.json()["price"], "the exact price"
 
 
 async def test_an_idea_in_english_is_written_in_the_language_chosen(client, monkeypatch):

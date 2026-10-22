@@ -162,7 +162,7 @@ async def test_a_still_then_its_video_are_made_stored_and_charged_once(session, 
     still = await session.get(Asset, scene.preview_asset_id)
     assert still is not None and still.kind == AssetKind.IMAGE.value
     assert (still.width, still.height) == (72, 128)
-    assert fal["bodies"][0][0].endswith("/fal-ai/flux/schnell")
+    assert fal["bodies"][0][0].endswith("/fal-ai/flux-pro/v1.1")
     assert fal["bodies"][0][1]["image_size"] == {"width": 720, "height": 1280}
 
     # The paid upgrade moves *that* still — it is what the video model is handed.
@@ -178,9 +178,9 @@ async def test_a_still_then_its_video_are_made_stored_and_charged_once(session, 
     sent = base64.b64decode(body["image_url"].split(",", 1)[1])
     assert sent == await ctx.assets.read(still.id)
 
-    # Charged what was held — 1¢ for the still, 10¢ for five seconds of LTX — nothing left held.
+    # Charged what was held — 4¢ for the still, 10¢ for five seconds of LTX — nothing left held.
     available, reserved, committed = await ctx.ledger.balance(user.id)
-    assert (reserved, committed, available) == (0, 11, 489)
+    assert (reserved, committed, available) == (0, 14, 486)
 
 
 async def test_a_video_tier_with_no_still_says_so_before_any_money_moves(session, tmp_path, fal):

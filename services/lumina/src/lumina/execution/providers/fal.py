@@ -59,7 +59,9 @@ class Model:
 #: Prices from fal's pricing API, Oct 2026.
 MODELS: dict[tuple[Modality, Tier], Model] = {
     (Modality.TEXT_TO_IMAGE, Tier.STOCK): Model("fal-ai/flux/schnell", 0.003, "megapixels"),
-    (Modality.TEXT_TO_IMAGE, Tier.IMAGE_MOTION): Model("fal-ai/flux/schnell", 0.003, "megapixels"),
+    # FLUX 1.1 [pro]: the Studio's picture. Schnell at a third of a cent drew flat, generic
+    # scenes; pro draws the ones a creator would post. Billed per image, 4¢.
+    (Modality.TEXT_TO_IMAGE, Tier.IMAGE_MOTION): Model("fal-ai/flux-pro/v1.1", 0.04, "images"),
     # FLUX Kontext: redraws the creator's own picture — their product in a new setting, a
     # comic page recoloured — keeping what is in it. Billed per image, whatever its size.
     (Modality.IMAGE_TO_IMAGE, Tier.STOCK): Model("fal-ai/flux-pro/kontext", 0.04, "images"),

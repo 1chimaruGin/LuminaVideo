@@ -1,48 +1,37 @@
 /**
- * Preview: the generated video playing, and everything that finishes it.
- *
- * The storyboard decided what each scene shows; this screen is where it becomes a video to
- * post. The picture plays as the export will — the narration as the clock, each still drifting
- * the way the render moves it, the captions drawn in their real style where they will burn in
- * — and the four things a finished video is made of sit in one column beside it: the voice and
- * music, the captions, the text and logo on top, and how the scenes move and meet. A timeline
- * underneath shows all of it at once: the scenes, their words, the real voice, the music and
- * the text, with the playhead where the picture is.
+ * Finishing a generated video, inside the editor: the voice and music, the captions, the text
+ * and logo on top, and how the scenes move and meet. The Edit screen's Video tab is made of
+ * these, and its stage draws `Overlays` — the captions and text as they will burn in, dragged
+ * into place on the picture.
  *
  * Every control changes what the export makes: captions and text are drawn by the renderer
  * from the same settings, the voice is rebuilt at its new pace, the music is mixed under it,
  * and the camera and transitions are read off the plan when the video is made.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode, type RefObject } from 'react'
 
 import { assetUrl, currentToken } from '../../api/client'
 import { messageOf } from '../../api/errors'
-import {
-  useChooseVoice,
-  useFonts,
-  usePlan,
-  useSetMotion,
-  useTextStyles,
-  useVoices,
-} from '../../api/queries'
+import { useChooseVoice, useSetMotion, useVoices } from '../../api/queries'
 import type { FontsOut, TextLayerIn, TextStyleOut } from '@lumina/client'
 import { wordTimings, type Scene } from '../data'
-import { registerFonts } from '../fonts'
 import type { Studio } from '../live'
-import { HeaderAction, View } from '../Shell'
-import { IconPlay, IconPlus } from '../icons'
+import { IconPlus } from '../icons'
 import { cssObject } from './Captions'
 
-type Tab = 'voice' | 'captions' | 'text' | 'timing'
-
 /** `0:07`. Seconds only — nothing here runs to an hour. */
-function clock(ms: number): string {
+export function clock(ms: number): string {
   const total = Math.max(0, Math.round(ms / 1000))
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`
 }
 
 /** The export's family stack for some words in a typeface, so the preview draws in its face. */
-function familyFor(fonts: FontsOut | undefined, text: string, typeface: string, fallback: string) {
+export function familyFor(
+  fonts: FontsOut | undefined,
+  text: string,
+  typeface: string,
+  fallback: string,
+) {
   const langs = fonts?.languages ?? []
   const cp = [...text].map((c) => c.codePointAt(0) ?? 0)
   const code =
@@ -54,7 +43,7 @@ function familyFor(fonts: FontsOut | undefined, text: string, typeface: string, 
 /** One narration's loudness along its length, decoded once per track. */
 const PEAKS = new Map<string, Promise<number[]>>()
 
-function usePeaks(url: string | null, n: number): number[] | null {
+export function usePeaks(url: string | null, n: number): number[] | null {
   const [peaks, setPeaks] = useState<number[] | null>(null)
   useEffect(() => {
     if (!url) {
@@ -99,262 +88,21 @@ function usePeaks(url: string | null, n: number): number[] | null {
   return peaks
 }
 
-export function Preview({ s }: { s: Studio }) {
-  const scenes = s.scenes
-  const plan = usePlan(s.projectId)
-  const styles = useTextStyles()
-  const fonts = useFonts()
-  useEffect(() => {
-    if (fonts.data) registerFonts(fonts.data)
-  }, [fonts.data])
-  const [tab, setTab] = useState<Tab>('voice')
-  const [now, setNow] = useState(0)
-  const [playing, setPlaying] = useState(false)
-  const [chosen, setChosen] = useState<string | null>(null)
-  const voice = useRef<HTMLAudioElement>(null)
-  const music = useRef<HTMLAudioElement>(null)
-  const aspect = plan.data?.aspect ?? '9:16'
-  const language = plan.data?.language ?? 'en'
-
-  const starts = useMemo(() => {
-    let t = 0
-    return scenes.map((x) => {
-      const begins = t
-      t += x.durationMs
-      return begins
-    })
-  }, [scenes])
-  const total = scenes.reduce((n, x) => n + x.durationMs, 0)
-  let at = 0
-  for (let i = 0; i < starts.length; i += 1) if (now >= (starts[i] ?? 0)) at = i
-  const current = scenes[at]
-
-  //: The one narration the scenes share, when they share one: the clock while it plays.
-  const narration = useMemo(() => {
-    const ids = new Set(scenes.map((x) => x.voAssetId))
-    const only = ids.size === 1 ? [...ids][0] : null
-    return only ? assetUrl(only) : null
-  }, [scenes])
-  const tune = s.dubAudio.music ? assetUrl(s.dubAudio.music.asset_id) : null
-
-  //: Without a narration, a timer moves the scenes at their lengths.
-  const nowRef = useRef(now)
-  nowRef.current = now
-  useEffect(() => {
-    if (!playing || narration) return
-    const started = performance.now() - nowRef.current
-    let frame = 0
-    const tick = () => {
-      const t = performance.now() - started
-      if (t >= total) {
-        setPlaying(false)
-        setNow(0)
-        return
-      }
-      setNow(t)
-      frame = requestAnimationFrame(tick)
-    }
-    frame = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(frame)
-  }, [playing, narration, total])
-
-  //: The music follows the voice: started, paused and moved with it, quieter under it.
-  const mix = s.dubAudio.music
-  useEffect(() => {
-    const m = music.current
-    if (!m || !mix) return
-    m.volume = Math.min(1, (mix.volume ?? 0.3) * (mix.duck !== false ? 0.6 : 1))
-    if (playing) {
-      m.currentTime = (nowRef.current / 1000) % (m.duration || Infinity)
-      void m.play().catch(() => undefined)
-    } else m.pause()
-  }, [playing, mix])
-
-  const seek = useCallback(
-    (ms: number) => {
-      const t = Math.max(0, Math.min(total - 1, ms))
-      setNow(t)
-      if (voice.current) voice.current.currentTime = t / 1000
-      if (music.current) music.current.currentTime = (t / 1000) % (music.current.duration || 1)
-    },
-    [total],
-  )
-  const toggle = () => {
-    if (voice.current) {
-      if (voice.current.paused) {
-        voice.current.currentTime = now / 1000
-        void voice.current.play()
-      } else voice.current.pause()
-      return
-    }
-    setPlaying((p) => !p)
-  }
-
-  if (!scenes.length) {
-    return (
-      <View mid>
-        <p className="muted">Nothing to watch yet — the storyboard is empty.</p>
-      </View>
-    )
-  }
-
-  const glow = current?.stillUrl ?? (current?.pictureIsClip ? null : current?.pictureUrl)
-  return (
-    <View full>
-      <HeaderAction>
-        <button className="btn primary sm" onClick={() => s.go('deliver')}>
-          Export · {s.exportCredits}
-        </button>
-      </HeaderAction>
-      <h1 className="sr-only">{s.project} — preview</h1>
-      {narration ? (
-        <audio
-          ref={voice}
-          src={narration}
-          preload="auto"
-          onTimeUpdate={(e) => setNow(e.currentTarget.currentTime * 1000)}
-          onPlay={() => setPlaying(true)}
-          onPause={() => setPlaying(false)}
-          onEnded={() => {
-            setPlaying(false)
-            setNow(0)
-          }}
-        />
-      ) : null}
-      {tune ? <audio ref={music} src={tune} preload="auto" loop /> : null}
-
-      <div className="pv">
-        <div className="pv-main">
-          <section className="pv-work" aria-label="The video">
-            {glow ? (
-              <div className="pv-glow" aria-hidden="true">
-                <img src={glow} alt="" />
-              </div>
-            ) : null}
-            <Stage
-              s={s}
-              scene={current}
-              sceneStart={starts[at] ?? 0}
-              now={now}
-              playing={playing}
-              aspect={aspect}
-              styles={styles.data ?? []}
-              fonts={fonts.data}
-              language={language}
-              chosen={chosen}
-              onChoose={(id) => {
-                setChosen(id || null)
-                if (id === 'caption') setTab('captions')
-                else if (id) setTab('text')
-              }}
-            />
-            <div className="pv-trans">
-              <button
-                type="button"
-                className="pv-play"
-                onClick={toggle}
-                aria-label={playing ? 'Pause' : 'Play'}
-              >
-                {playing ? <PauseMark /> : <IconPlay size={14} />}
-              </button>
-              <span>
-                <b>{clock(now)}</b> / {clock(total)}
-              </span>
-              <button
-                type="button"
-                className="pv-bar"
-                aria-label="Move through the video"
-                onClick={(e) => {
-                  const r = e.currentTarget.getBoundingClientRect()
-                  seek(((e.clientX - r.left) / r.width) * total)
-                }}
-              >
-                <i style={{ width: `${(now / Math.max(total, 1)) * 100}%` }} />
-              </button>
-              <span>Scene {at + 1}</span>
-            </div>
-          </section>
-
-          <aside className="pv-side" aria-label="Finish the video">
-            <nav className="mg-tabs" aria-label="Edit">
-              {(
-                [
-                  ['voice', 'Voice'],
-                  ['captions', 'Captions'],
-                  ['text', 'Text'],
-                  ['timing', 'Timing'],
-                ] as const
-              ).map(([id, name]) => (
-                <button
-                  key={id}
-                  type="button"
-                  className={tab === id ? 'on' : ''}
-                  aria-pressed={tab === id}
-                  onClick={() => setTab(id)}
-                >
-                  {name}
-                </button>
-              ))}
-            </nav>
-            <div className="pv-panel">
-              {tab === 'voice' ? (
-                <VoiceTab s={s} language={language} />
-              ) : tab === 'captions' ? (
-                <CaptionsTab s={s} styles={styles.data ?? []} fonts={fonts.data} />
-              ) : tab === 'text' ? (
-                <TextTab
-                  s={s}
-                  aspect={aspect}
-                  now={now}
-                  total={total}
-                  chosen={chosen}
-                  onChoose={setChosen}
-                />
-              ) : (
-                <TimingTab s={s} motion={plan.data?.motion} aspect={aspect} />
-              )}
-            </div>
-          </aside>
-        </div>
-
-        <Timeline
-          s={s}
-          scenes={scenes}
-          total={total}
-          now={now}
-          at={at}
-          narration={narration}
-          onSeek={seek}
-        />
-      </div>
-    </View>
-  )
-}
-
-function PauseMark() {
-  return (
-    <svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true">
-      <rect x="5.5" y="4.5" width="3" height="11" rx="1" fill="currentColor" />
-      <rect x="11.5" y="4.5" width="3" height="11" rx="1" fill="currentColor" />
-    </svg>
-  )
-}
-
-/* ---------------------------------------------------------------------------------- stage */
+/* ---------------------------------------------------------------------------------- overlays */
 
 type CapBox = { bottom: number; x: number; width: number; scale: number }
 
 /**
- * The picture, with the captions and the text layers drawn over it as they will burn in. The
- * caption box is dragged to move it and pulled at a corner to size it; a text layer is
- * dragged to place it. Each change is saved where the export reads it.
+ * The captions and the text layers over the picture, as they will burn in. The caption box
+ * is dragged to move it and pulled at a corner to size it; a text layer is dragged to place
+ * it. Each change is saved where the export reads it. `box` is the stage they sit in.
  */
-function Stage({
+export function Overlays({
+  box,
   s,
   scene,
   sceneStart,
   now,
-  playing,
   aspect,
   styles,
   fonts,
@@ -362,11 +110,11 @@ function Stage({
   chosen,
   onChoose,
 }: {
+  box: RefObject<HTMLDivElement | null>
   s: Studio
   scene: Scene | undefined
   sceneStart: number
   now: number
-  playing: boolean
   aspect: string
   styles: TextStyleOut[]
   fonts: FontsOut | undefined
@@ -374,7 +122,6 @@ function Stage({
   chosen: string | null
   onChoose: (id: string) => void
 }) {
-  const box = useRef<HTMLDivElement>(null)
   const [drag, setDrag] = useState<CapBox | null>(null)
   const cap: CapBox = drag ?? {
     bottom: s.captionBottom,
@@ -465,32 +212,7 @@ function Stage({
   }
 
   return (
-    <div
-      ref={box}
-      className="pv-stage"
-      style={{ aspectRatio: aspect.replace(':', ' / ') }}
-      onPointerDown={() => onChoose('')}
-    >
-      {scene?.pictureIsClip && scene.pictureUrl ? (
-        <video
-          key={scene.id}
-          className="pv-media"
-          src={scene.pictureUrl}
-          autoPlay
-          muted
-          loop
-          playsInline
-        />
-      ) : scene?.pictureUrl ? (
-        <img
-          key={`${scene.id}-${playing}`}
-          className={`pv-media${playing ? ' drift' : ''}`}
-          src={scene.pictureUrl}
-          alt=""
-          style={{ animationDuration: `${scene.durationMs}ms` }}
-        />
-      ) : null}
-
+    <>
       {caption ? (
         <div
           className={`pv-cap${chosen === 'caption' ? ' chosen' : ''}`}
@@ -571,11 +293,87 @@ function Stage({
           )}
         </span>
       ) : null}
-    </div>
+    </>
   )
 }
 
-/* ---------------------------------------------------------------------------------- tabs */
+/* ---------------------------------------------------------------------------------- the Video tab */
+
+type Part = 'voice' | 'captions' | 'text' | 'timing'
+
+/** Everything that finishes the video, one part at a time. */
+export function VideoPanel({
+  s,
+  aspect,
+  language,
+  styles,
+  fonts,
+  now,
+  total,
+  chosen,
+  onChoose,
+  motion,
+}: {
+  s: Studio
+  aspect: string
+  language: string
+  styles: TextStyleOut[]
+  fonts: FontsOut | undefined
+  now: number
+  total: number
+  chosen: string | null
+  onChoose: (id: string | null) => void
+  motion: { camera?: string; transition?: string } | undefined
+}) {
+  const [part, setPart] = useState<Part>('voice')
+  //: Touching a caption or a text on the picture opens its part.
+  useEffect(() => {
+    if (chosen === 'caption') setPart('captions')
+    else if (chosen) setPart('text')
+  }, [chosen])
+  return (
+    <div className="mg-video">
+      <nav className="mg-subtabs" aria-label="Part">
+        {(
+          [
+            ['voice', 'Voice & music'],
+            ['captions', 'Captions'],
+            ['text', 'Text & logo'],
+            ['timing', 'Timing'],
+          ] as const
+        ).map(([id, name]) => (
+          <button
+            key={id}
+            type="button"
+            className={part === id ? 'on' : ''}
+            aria-pressed={part === id}
+            onClick={() => setPart(id)}
+          >
+            {name}
+          </button>
+        ))}
+      </nav>
+      <div className="pv-panel">
+        {part === 'voice' ? (
+          <VoiceTab s={s} language={language} />
+        ) : part === 'captions' ? (
+          <CaptionsTab s={s} styles={styles} fonts={fonts} />
+        ) : part === 'text' ? (
+          <TextTab
+            s={s}
+            aspect={aspect}
+            now={now}
+            total={total}
+            chosen={chosen}
+            onChoose={onChoose}
+          />
+        ) : (
+          <TimingTab s={s} motion={motion} aspect={aspect} />
+        )}
+      </div>
+    </div>
+  )
+}
 
 function Group({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -677,7 +475,7 @@ function Chips<T extends string>({
   )
 }
 
-function VoiceTab({ s, language }: { s: Studio; language: string }) {
+export function VoiceTab({ s, language }: { s: Studio; language: string }) {
   const voices = useVoices(language)
   const choose = useChooseVoice(s.projectId ?? '')
   const [picking, setPicking] = useState(false)
@@ -812,7 +610,7 @@ function VoiceTab({ s, language }: { s: Studio; language: string }) {
 
 const SWATCHES = ['#ffffff', '#ffd166', '#f2b65a', '#8b7bff', '#5fd3a0', '#ff5fd2']
 
-function CaptionsTab({
+export function CaptionsTab({
   s,
   styles,
   fonts,
@@ -891,7 +689,7 @@ function CaptionsTab({
 
 const STICKERS = ['NEW', '★', '→', '♥', '!', 'SALE']
 
-function TextTab({
+export function TextTab({
   s,
   aspect,
   now,
@@ -1003,7 +801,7 @@ function TextTab({
   )
 }
 
-function TimingTab({
+export function TimingTab({
   s,
   motion,
   aspect,
@@ -1051,147 +849,10 @@ function TimingTab({
         <p className="mg-hint">
           Made in{' '}
           {aspect === '16:9' ? 'YouTube 16:9' : aspect === '1:1' ? 'Square 1:1' : 'TikTok 9:16'}.
-          Pick more shapes when you export.
+          Pick more shapes when you post.
         </p>
       </Group>
       {setMotion.error ? <p className="mg-err">{messageOf(setMotion.error)}</p> : null}
     </>
-  )
-}
-
-/* ---------------------------------------------------------------------------------- timeline */
-
-function Timeline({
-  s,
-  scenes,
-  total,
-  now,
-  at,
-  narration,
-  onSeek,
-}: {
-  s: Studio
-  scenes: Scene[]
-  total: number
-  now: number
-  at: number
-  narration: string | null
-  onSeek: (ms: number) => void
-}) {
-  const peaks = usePeaks(narration, 700)
-  const lanes = useRef<HTMLDivElement>(null)
-  const every = total <= 40_000 ? 5_000 : total <= 120_000 ? 10_000 : 30_000
-  const ticks = Array.from({ length: Math.floor(total / every) + 1 }, (_, i) => i * every)
-  const pct = (ms: number) => `${(ms / Math.max(total, 1)) * 100}%`
-  const music = s.dubAudio.music
-  return (
-    <section className="pv-tl" aria-label="Timeline">
-      <div className="pv-names" aria-hidden="true">
-        <span />
-        <span>Video</span>
-        <span>Captions</span>
-        <span>Voice</span>
-        <span>Music</span>
-        <span>Text</span>
-      </div>
-      <div
-        ref={lanes}
-        className="pv-lanes"
-        onPointerDown={(e) => {
-          const r = lanes.current?.getBoundingClientRect()
-          if (r) onSeek(((e.clientX - r.left) / r.width) * total)
-        }}
-      >
-        <div className="pv-ruler">
-          {ticks.map((t) => (
-            <span key={t} style={{ left: pct(t) }}>
-              {clock(t)}
-            </span>
-          ))}
-        </div>
-        <div className="pv-lane">
-          {scenes.map((x, i) => (
-            <span
-              key={x.id}
-              className={`pv-clip${i === at ? ' on' : ''}`}
-              style={{
-                flexGrow: x.durationMs,
-                backgroundImage: x.stillUrl ? `url("${x.stillUrl}")` : undefined,
-              }}
-            />
-          ))}
-        </div>
-        <div className="pv-lane">
-          {scenes.map((x, i) => (
-            <span
-              key={x.id}
-              className={`pv-capline${i === at ? ' on' : ''}`}
-              style={{ flexGrow: x.durationMs }}
-            >
-              {x.caption || x.line}
-            </span>
-          ))}
-        </div>
-        <div className="pv-lane">
-          {peaks ? (
-            <svg
-              className="pv-wave"
-              viewBox="0 0 1000 26"
-              preserveAspectRatio="none"
-              aria-hidden="true"
-            >
-              <defs>
-                <linearGradient id="pv-wave" gradientUnits="userSpaceOnUse" x1="0" x2="1000">
-                  <stop offset="0" stopColor="#3ee6ff" />
-                  <stop offset="0.5" stopColor="#8b7bff" />
-                  <stop offset="1" stopColor="#ff5fd2" />
-                </linearGradient>
-              </defs>
-              <g fill="url(#pv-wave)">
-                {peaks.map((p, i) => {
-                  const h = Math.max(0.6, p * 13)
-                  return (
-                    <rect
-                      key={i}
-                      x={(i / peaks.length) * 1000}
-                      y={13 - h}
-                      width={1.1}
-                      height={h * 2}
-                      rx={0.55}
-                    />
-                  )
-                })}
-              </g>
-            </svg>
-          ) : (
-            <span className="pv-empty">{narration ? 'Reading the voice…' : 'No voice yet'}</span>
-          )}
-        </div>
-        <div className="pv-lane">
-          {music ? (
-            <span className="pv-music">
-              ♪ {music.name || 'Your music'} ·{' '}
-              {music.duck !== false ? 'dips under the voice' : 'steady'}
-            </span>
-          ) : (
-            <span className="pv-empty">No music</span>
-          )}
-        </div>
-        <div className="pv-lane pv-texts">
-          {s.textLayers.map((l) => (
-            <span
-              key={l.id}
-              style={{
-                left: pct(l.start_ms ?? 0),
-                width: pct((l.end_ms ?? total) - (l.start_ms ?? 0)),
-              }}
-            >
-              {l.text}
-            </span>
-          ))}
-        </div>
-        <span className="pv-head" style={{ left: pct(now) }} />
-      </div>
-    </section>
   )
 }

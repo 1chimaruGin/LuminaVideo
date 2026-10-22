@@ -568,8 +568,14 @@ class _Reference(BaseModel):
     prompt: str
 
 
+def reference_style(look: str) -> str:
+    """How a reference is drawn: in one of the library's looks, or in a video's own look, so
+    a character made for a children's story is drawn as one and not as a photograph."""
+    return REFERENCE_LOOKS.get(look) or LOOKS.get(look) or REFERENCE_LOOKS["photo"]
+
+
 def offline_reference(description: str, kind: str, look: str) -> str:
-    style = REFERENCE_LOOKS.get(look, REFERENCE_LOOKS["photo"])
+    style = reference_style(look)
     if kind == "place":
         return f"{description.strip()}, wide establishing shot, no people, {style}"
     return (
@@ -601,7 +607,7 @@ async def reference_prompt(description: str, kind: str, look: str) -> str:
             system=(
                 "You write one English image prompt for a video creator in Myanmar. Describe "
                 f"{what}. Keep what they said; add nothing that changes who or what it is. "
-                f"Style: {REFERENCE_LOOKS.get(look, REFERENCE_LOOKS['photo'])}. One paragraph."
+                f"Style: {reference_style(look)}. One paragraph."
             ),
             messages=[{"role": "user", "content": description}],
             output_format=_Reference,
@@ -682,3 +688,57 @@ async def cast_in(lines: list[str], cast: list[tuple[str, str, str]]) -> list[li
     if not out or len(out.lines) != len(lines):
         return offline_cast(lines, cast)
     return [[i for i in row if 0 <= i < len(cast)] for row in out.lines]
+
+
+# ------------------------------------------------------------------------------ the cast
+
+
+class CastMember(BaseModel):
+    """Someone, or somewhere, that recurs in a story and should look the same every time."""
+
+    #: As the creator would say it, in the story's language: "ဦးဘိုးသာ", "the little bird".
+    name: str
+    kind: Literal["person", "place"]
+    #: How to draw them, in English: age, face, hair, clothes; or what the place is like.
+    description: str
+
+
+class _Cast(BaseModel):
+    members: list[CastMember]
+
+
+async def find_cast(lines: list[str], language: str) -> list[CastMember]:
+    """The people and places that appear in more than one line of a story — at most four —
+    so each can be drawn once and kept the same. Nothing without a model: a story is still
+    made, each scene drawn on its own."""
+    settings = get_settings()
+    if not settings.anthropic_api_key or len(lines) < 2:
+        return []
+
+    from anthropic import AsyncAnthropic
+
+    client = AsyncAnthropic(api_key=settings.anthropic_api_key)
+    numbered = "\n".join(f"{i + 1}. {line}" for i, line in enumerate(lines))
+    try:
+        response = await client.messages.parse(
+            model=settings.fast_model,
+            max_tokens=1_500,
+            system=(
+                "A short video is made of scenes, one per line of its script. List the "
+                "characters and places that appear in two or more lines — the ones a viewer "
+                "would notice changing if each scene drew them differently. At most four, the "
+                "most important first; none is a fine answer. `name`: as the script calls them, "
+                "in the script's own language, short. `description`: how to draw them, in "
+                "English — for a person their age, build, face, hair and clothes; for a place "
+                "what it is and looks like — specific enough that two drawings from it match. "
+                "The narrator ('I') counts as a character only if the story shows them."
+            ),
+            messages=[{"role": "user", "content": f"Language: {language}\n{numbered}"}],
+            output_format=_Cast,
+        )
+    except Exception:
+        log.warning("makers.cast.find_failed", exc_info=True)
+        return []
+    out = response.parsed_output
+    members = [m for m in (out.members if out else []) if m.name.strip() and m.description.strip()]
+    return members[:4]

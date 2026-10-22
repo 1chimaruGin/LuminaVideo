@@ -22,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumina.db.base import sessionmaker_for
 from lumina.db.models import LedgerEntry, Render, Scene
+from lumina.db.models import Plan as PlanRow
 from lumina.domain.jobs import Pool, Stage
 from lumina.domain.money import Cents
 from lumina.domain.plan import SceneState
@@ -240,6 +241,34 @@ class Worker:
         await self._release(session, job)
         await self._mark_scene(session, job, error)
         await self._mark_render(session, job, error)
+        await self._unstrand(session, job)
+
+    async def _unstrand(self, session: AsyncSession, job: Any) -> None:
+        """A library character's picture failed for good: let the scenes waiting for it be
+        drawn from their own words instead, so the video is not left half-made for ever.
+
+        Those scenes were queued to wait (`run_after` far off) and are released here with their
+        original prompt intact — a plainer picture, but a finished video. The workshop's note
+        of them is cleared so a retry of the face does not release them twice.
+        """
+        scene_id = job.payload.get("scene_id")
+        if not scene_id:
+            return
+        failed = await session.get(Scene, uuid.UUID(str(scene_id)))
+        if failed is None:
+            return
+        plan = await session.get(PlanRow, failed.plan_id)
+        then = list(((plan.content if plan else None) or {}).get("then") or [])
+        if plan is None or not then:
+            return
+        queue = Queue(session)
+        for note in then:
+            target = await session.get(Scene, uuid.UUID(str(note["scene_id"])))
+            if target is not None and SceneState(target.state) is SceneState.DRAFT:
+                target.state = SceneState.PREVIEWING.value
+                await queue.release(uuid.UUID(str(note["job_id"])))
+        plan.content = {**plan.content, "then": []}
+        log.info("job.unstranded", face=str(failed.id), scenes=len(then))
 
     async def _settle(self, session: AsyncSession, job: Any) -> None:
         """Book what a finished job still holds, at the amount held.

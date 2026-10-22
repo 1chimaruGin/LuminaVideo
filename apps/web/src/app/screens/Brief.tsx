@@ -742,7 +742,7 @@ function Ask({ s, spec }: { s: Studio; spec: (typeof RECIPES)[number] }) {
               <span>
                 The script is free.
                 {tariff.data
-                  ? ` A draft of the whole storyboard is ${tariff.data.draft} credits, and you only finish the scenes you pick.`
+                  ? ` Each scene is drawn for ${tariff.data.draft} credits, and you only finish the scenes you pick.`
                   : ' You only finish the scenes you pick.'}
               </span>
             </div>
@@ -1433,7 +1433,7 @@ function rates(lane: string, t: TariffOut | undefined): string {
     case 'narrate':
       return `${t.write_script} credits to match pictures · voice priced when you pick it`
     case 'explainer':
-      return `The script is free · a draft of the whole storyboard is ${t.draft} credits`
+      return `The script is free · each scene is drawn for ${t.draft} credits`
     default:
       return `${first} · then ${per(t.listen_per_minute)}`
   }

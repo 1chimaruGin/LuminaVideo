@@ -196,11 +196,13 @@ async def test_a_story_draws_the_scenes_its_cast_is_in_from_their_pictures(clien
             json={"script": "My grandmother sang at night. The sky was dark."},
         )
     ).json()["price"]
+    from lumina.domain.plan import Aspect
     from lumina.execution.providers.enabled import enabled
-    from lumina.intelligence.pricing import restyle_price
+    from lumina.intelligence.pricing import image_price, restyle_price
 
     each = int(restyle_price(enabled()))
-    assert r.json()["price"] == base + each, "one scene drawn from her, priced as a restyle"
+    draw = int(image_price(enabled(), Aspect.VERTICAL))
+    assert r.json()["price"] == base + each - draw, "her scene is a restyle in place of a drawing"
     async with client.maker() as s:
         before = (await Ledger(s).balance(client.uid))[1]
     drafted = await client.post(f"/projects/{r.json()['project_id']}/draft")
@@ -265,3 +267,120 @@ async def test_a_new_picture_redraws_their_scenes_and_a_new_place_joins_the_vide
     assert {c["name"] for c in plan["cast"]} == {"Grandmother", "Sky"}
     sky = next(c for c in plan["cast"] if c["name"] == "Sky")
     assert sky["scene_ids"] == [plan["scenes"][1]["id"]]
+
+
+async def test_draw_it_holds_what_it_quoted_and_waits_for_the_cast_to_be_drawn(client, tmp_path):
+    """The automatic cast: a member found in the story (set up here by hand, as Lumina's
+    reader would) is drawn once, and the scenes they are in wait for that picture."""
+    from datetime import UTC, datetime
+
+    from lumina.db.models import Plan, Project
+
+    async with client.maker() as s:
+        await Ledger(s).grant(client.uid, Cents(900))
+        await s.commit()
+    r = await client.post(
+        "/generate/story",
+        json={"kind": "horror", "script": "My grandmother sang at night. The sky was dark."},
+    )
+    pid = r.json()["project_id"]
+    plan = (await client.get(f"/projects/{pid}/plan")).json()
+    assert plan["await_draw"] is True and plan["cast_plan"] == []
+    first, second = plan["scenes"]
+
+    # Lumina's reader found a grandmother: an undrawn library item, in scene one.
+    async with client.maker() as s:
+        channel_id = (await s.get(Project, uuid.UUID(pid))).channel_id
+        workshop = Project(
+            channel_id=channel_id, title="Grandmother", recipe="explainer", language="en"
+        )
+        s.add(workshop)
+        await s.flush()
+        wplan = Plan(
+            project_id=workshop.id, version=1, content={"title": "Grandmother", "tool": "library"}
+        )
+        s.add(wplan)
+        await s.flush()
+        workshop.current_plan_id = wplan.id
+        face = Scene(
+            plan_id=wplan.id,
+            index=0,
+            prompt="portrait",
+            script_line="",
+            duration_ms=4000,
+            tier="image_motion",
+            state="draft",
+            ref_asset_ids=[],
+        )
+        s.add(face)
+        item = LibraryItem(
+            channel_id=channel_id,
+            kind="person",
+            name="Grandmother",
+            description="old",
+            look="dark",
+            project_id=workshop.id,
+        )
+        s.add(item)
+        await s.flush()
+        story = await s.get(Plan, uuid.UUID(plan["id"]))
+        story.content = {
+            **story.content,
+            "cast_plan": [{"item_id": str(item.id), "scene_ids": [first["id"]]}],
+        }
+        await s.commit()
+        item_id, face_id = item.id, face.id
+
+    plan = (await client.get(f"/projects/{pid}/plan")).json()
+    assert [c["name"] for c in plan["cast_plan"]] == ["Grandmother"]
+    quote = (await client.get(f"/generate/draw/{pid}/price")).json()
+    assert (quote["scenes"], quote["cast"], quote["cast_scenes"]) == (1, 1, 1)
+    async with client.maker() as s:
+        before = (await Ledger(s).balance(client.uid))[1]
+    drawn = await client.post(f"/generate/draw/{pid}", json={})
+    assert drawn.status_code == 202, drawn.text
+    assert drawn.json() == quote
+    async with client.maker() as s:
+        assert (await Ledger(s).balance(client.uid))[1] - before == quote["total"]
+        waiting = (
+            await s.scalars(select(Job).where(Job.payload["scene_id"].astext == first["id"]))
+        ).all()
+        assert len(waiting) == 1 and waiting[0].run_after > datetime(2099, 1, 1, tzinfo=UTC)
+        plain = (
+            await s.scalars(select(Job).where(Job.payload["scene_id"].astext == second["id"]))
+        ).all()
+        assert len(plain) == 1 and plain[0].run_after <= datetime.now(UTC)
+        assert (await s.get(Scene, face_id)).state == "previewing"
+    plan = (await client.get(f"/projects/{pid}/plan")).json()
+    assert plan["await_draw"] is False and plan["cast_plan"] == []
+    assert plan["cast"] == [], "no face to show until the grandmother is drawn"
+
+    # Her picture lands: her scene is pointed at it and released.
+    from lumina.execution import stages
+    from lumina.execution.providers.fake import FakeProvider
+    from lumina.execution.router import Router
+    from lumina.state.assets import AssetStore, LocalBlobs
+
+    async with client.maker() as s:
+        ctx = stages.Ctx(
+            session=s,
+            router=Router(providers=[FakeProvider()]),
+            assets=AssetStore(s, LocalBlobs(tmp_path / "blobs")),
+            ledger=Ledger(s),
+        )
+        await stages.generate(ctx, {"scene_id": str(face_id), "user_id": str(client.uid)})
+        await s.commit()
+    async with client.maker() as s:
+        scene = await s.get(Scene, uuid.UUID(first["id"]))
+        face = await s.get(Scene, face_id)
+        assert scene.ref_asset_ids == [str(face.preview_asset_id)]
+        assert scene.prompt.startswith("Keep this person") and scene.state == "previewing"
+        job = (
+            await s.scalars(select(Job).where(Job.payload["scene_id"].astext == first["id"]))
+        ).one()
+        assert job.run_after <= datetime.now(UTC), "released"
+    plan = (await client.get(f"/projects/{pid}/plan")).json()
+    assert plan["cast"][0]["name"] == "Grandmother" and plan["cast"][0]["scene_ids"] == [
+        first["id"]
+    ]
+    assert str(item_id) == plan["cast"][0]["id"]

@@ -162,6 +162,37 @@ class MotionIn(BaseModel):
     transition: Literal["cut", "fade"] = "cut"
 
 
+class CastPlanOut(BaseModel):
+    """Someone, or somewhere, found in the story: drawn once, then in every scene they are in."""
+
+    item_id: uuid.UUID
+    name: str
+    kind: str
+    description: str
+    #: Their picture, when they are already in the library and drawn; else null.
+    face_asset_id: uuid.UUID | None = None
+    scene_ids: list[uuid.UUID] = Field(default_factory=list)
+
+
+class DrawIn(BaseModel):
+    """Draw the story: everyone in `cast_plan` but the ones left out, then every scene."""
+
+    skip: list[uuid.UUID] = Field(default_factory=list)
+
+
+class DrawQuoteOut(BaseModel):
+    """What "Draw it" will hold, line by line."""
+
+    #: Scenes drawn from their words alone.
+    scenes: int
+    #: Cast still to draw, each once.
+    cast: int
+    #: Scenes drawn from a cast member's picture.
+    cast_scenes: int
+    voice: int
+    total: int
+
+
 class CastIn(BaseModel):
     """Put a library character or place into this video, or redraw their scenes from their
     picture as it is now — after it was drawn again, or replaced by a photo."""
@@ -237,6 +268,13 @@ class PlanOut(BaseModel):
     cast: list[CastOut] = Field(default_factory=list)
     #: How its scenes move and meet — see `MotionIn`.
     motion: MotionIn = Field(default_factory=lambda: MotionIn())
+    #: The Generate tool that made it, if one did ("horror", "ad", "comic"…).
+    tool: str | None = None
+    #: The cast Lumina found in the story, waiting for "Draw it" — empty once drawn, or when
+    #: there was nobody to find.
+    cast_plan: list[CastPlanOut] = Field(default_factory=list)
+    #: A story shown with its cast and its exact price, waiting for "Draw it".
+    await_draw: bool = False
     #: Whether "Fix the pace" has changed lines that can still be put back — what the editor's
     #: "Reset pace" is offered on. Kept apart from "lines too fast", which is zero after a
     #: fix that worked: exactly when someone who disliked the rewrite needs the way back.

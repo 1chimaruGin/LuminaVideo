@@ -1121,7 +1121,6 @@ function StorySetup({
   //: Characters and places from the library, drawn the same in every scene they are in.
   const [cast, setCast] = useState<string[]>([])
   const library = useLibrary()
-  const tariff = useTariff()
   const ready = (library.data ?? []).filter((x) => x.state === 'ready' && x.views[0])
   const toggleCast = (id: string) =>
     setCast((now) => (now.includes(id) ? now.filter((x) => x !== id) : [...now, id].slice(0, 6)))
@@ -1289,14 +1288,10 @@ function StorySetup({
           s={s}
           price={
             price !== undefined && text.trim()
-              ? `${price}${cast.length ? '+' : ''} credits`
+              ? `${mode === 'write' ? 'About ' : ''}${price} credits`
               : 'Priced by length'
           }
-          note={
-            cast.length
-              ? `Plus ${tariff.data?.restyle ?? 6} for each scene your cast is in, drawn from their pictures.`
-              : 'For the draft: the scenes and the voice. You check every scene before any moves.'
-          }
+          note="Nothing is spent yet. You read the story and see the exact price before it is drawn."
           missing={
             text.trim()
               ? null
@@ -1307,8 +1302,8 @@ function StorySetup({
           short={short}
           error={make.error}
           busy={make.isPending}
-          label="Make the draft"
-          busyLabel={mode === 'write' ? 'Writing it…' : 'Making the scenes…'}
+          label={mode === 'write' ? 'Write it' : 'Continue'}
+          busyLabel={mode === 'write' ? 'Writing it…' : 'Setting it up…'}
           onGo={() => void start()}
         />
       }

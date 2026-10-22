@@ -32,6 +32,7 @@ from lumina.api.schemas import (
     CaptionLayoutOut,
     CaptionLineOut,
     CastOut,
+    CastPlanOut,
     ClipIn,
     DubAudio,
     FramingIn,
@@ -858,7 +859,11 @@ async def _with_languages(session: Session, scenes: Sequence[Scene]) -> list[Sce
         clips = {
             row.id
             for row in await session.scalars(
-                select(Asset).where(Asset.id.in_(wanted), Asset.kind == AssetKind.VIDEO.value)
+                select(Asset).where(
+                    Asset.id.in_(wanted),
+                    #: An upload is a video; a clip a provider made is a clip. Both play.
+                    Asset.kind.in_((AssetKind.VIDEO.value, AssetKind.CLIP.value)),
+                )
             )
         }
         for row, scene in zip(out, scenes, strict=True):
@@ -1567,8 +1572,38 @@ async def set_edit_shape(
     return ProjectOut.model_validate(project)
 
 
+async def _cast_plan_of(session: Session, content: dict[str, Any]) -> list[CastPlanOut]:
+    """The cast found in the story and not yet drawn into it — see `generate.draw`."""
+    out: list[CastPlanOut] = []
+    for m in content.get("cast_plan") or []:
+        item = await session.get(LibraryItem, uuid.UUID(str(m["item_id"])))
+        if item is None:
+            continue
+        face = await session.scalar(
+            select(Scene.preview_asset_id)
+            .join(PlanRowModel, PlanRowModel.id == Scene.plan_id)
+            .where(
+                PlanRowModel.project_id == item.project_id,
+                Scene.index == 0,
+                Scene.state == SceneState.PREVIEW_READY.value,
+            )
+        )
+        out.append(
+            CastPlanOut(
+                item_id=item.id,
+                name=item.name,
+                kind=item.kind,
+                description=item.description,
+                face_asset_id=face,
+                scene_ids=[uuid.UUID(str(x)) for x in m.get("scene_ids") or []],
+            )
+        )
+    return out
+
+
 def _cast_of(content: dict[str, Any]) -> list[CastOut]:
-    """Who and where from the library this plan was drawn with, and in which scenes."""
+    """Who and where from the library this plan was drawn with, and in which scenes. A member
+    whose picture is still being drawn has no face to show yet, and waits."""
     where: dict[str, list[str]] = content.get("cast_scenes") or {}
     return [
         CastOut(
@@ -1579,6 +1614,7 @@ def _cast_of(content: dict[str, Any]) -> list[CastOut]:
             scene_ids=[sid for sid, ids in where.items() if m["id"] in ids],
         )
         for m in content.get("cast") or []
+        if m.get("face")
     ]
 
 
@@ -2934,6 +2970,9 @@ async def _plan(session: Session, plan_id: uuid.UUID) -> PlanOut:
         pictures=await _pictures(session, plan.content.get("pictures") or []),
         aspect=str((plan.content.get("aspects") or ["9:16"])[0]),
         cast=_cast_of(plan.content or {}),
+        tool=str((plan.content or {}).get("tool") or "") or None,
+        cast_plan=await _cast_plan_of(session, plan.content or {}),
+        await_draw=bool((plan.content or {}).get("await_draw")),
         motion=MotionIn.model_validate((plan.content or {}).get("motion") or {}),
         footage_gone=project is not None and await retention.footage_gone(session, project),
         export_credits=int(

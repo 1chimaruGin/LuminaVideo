@@ -70,12 +70,12 @@ RECAP_PER_MINUTE = Cents(6)
 #: price. About 300 tokens a second of video at one frame a second — some $0.01 a minute on
 #: Gemini Flash, a description per scene out — so this keeps the same margin.
 RECAP_WATCH_PER_MINUTE = Cents(2)
-DRAFT = Cents(5)  #: Generate: the whole storyboard, planned and drafted cheaply, once
+DRAFT = Cents(6)  #: Generate: one scene drawn from its words, at the premium picture model
 SCENE_FINISH = Cents(15)  #: Generate: one scene finished at a paid tier
 #: Generate: one scene finished at the premium tier (Kling on fal, ~21¢ for five seconds).
 SCENE_FINISH_PREMIUM = Cents(45)
 #: Generate: one picture from a description (FLUX schnell on fal, under a cent).
-IMAGE = Cents(2)
+IMAGE = Cents(6)
 #: Generate: one still redrawn from the creator's own picture — their product set in a scene,
 #: a page recoloured (FLUX Kontext on fal, 4¢ an image).
 RESTYLE = Cents(6)
@@ -234,28 +234,27 @@ async def price_plan(
     )
     if Stage.GENERATE not in stages_for(recipe):
         return Quote(lines=[(s.id, Cents(0)) for s in scenes])
-    #: The draft is one price for the whole storyboard, carried by the first scene that still
-    #: needs a picture, so re-drafting after some scenes are made charges nothing again. Each
+    #: Each scene still needing a picture is its own line: drawn from its words, or redrawn
+    #: from a picture (the creator's own, or one of their cast's). Scenes already drawn cost
+    #: nothing again, so re-drafting a half-made storyboard holds only for what is left. Each
     #: scene must still have a provider able to draw it.
     for s in scenes:
         provider_cost(providers, s, language)
     todo = [s for s in scenes if not (s.preview_asset_id or s.final_asset_id)]
-    first = todo[0].id if todo else None
-    #: A still redrawn from the creator's own picture costs us per image, unlike a drawn one,
-    #: so each is its own line on top of the storyboard's one price.
     redrawn = {
         s.id for s in todo if s.ref_asset_ids and Tier(s.tier) in (Tier.STOCK, Tier.IMAGE_MOTION)
     }
+    draw = image_price(providers, Aspect.VERTICAL) if todo else Cents(0)
     restyle = restyle_price(providers) if redrawn else Cents(0)
 
     def line(s: Scene) -> Cents:
-        return Cents(
-            (int(DRAFT) if s.id == first else 0) + (int(restyle) if s.id in redrawn else 0)
-        )
+        if s not in todo:
+            return Cents(0)
+        return restyle if s.id in redrawn else draw
 
     return Quote(
         lines=[(s.id, line(s)) for s in scenes],
-        voice=voice_at_draft(recipe, sum(s.duration_ms for s in scenes)) if first else Cents(0),
+        voice=voice_at_draft(recipe, sum(s.duration_ms for s in scenes)) if todo else Cents(0),
     )
 
 

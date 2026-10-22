@@ -11,7 +11,7 @@
  * the creator keeps it or puts the old one back. "+" between two scenes puts a new one there,
  * from words or from a photo.
  */
-import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 
 import { assetUrl } from '../../api/client'
 import { messageOf, shortfallOf } from '../../api/errors'
@@ -20,6 +20,7 @@ import {
   useCastApply,
   useCastPrice,
   useEditLibraryItem,
+  useFonts,
   useLibrary,
   useAnimate,
   useAnimatePrice,
@@ -30,13 +31,16 @@ import {
   useRevert,
   useSettleMagic,
   useUpgrade,
+  useTextStyles,
   useUpload,
   useVoices,
 } from '../../api/queries'
-import type { CastOut, IdeaOut, LibraryItemOut, MagicIn } from '@lumina/client'
+import type { CastOut, IdeaOut, LibraryItemOut, MagicIn, TextLayerIn } from '@lumina/client'
 import type { Scene } from '../data'
+import { registerFonts } from '../fonts'
 import type { Studio } from '../live'
-import { IconCheck, IconClose, IconPlus, IconSpark, IconType } from '../icons'
+import { IconCheck, IconClose, IconPlay, IconPlus, IconSpark, IconType } from '../icons'
+import { Overlays, VideoPanel, clock as clockOf, usePeaks } from './Finish'
 
 const PICS = '/generate'
 
@@ -47,6 +51,24 @@ type Open = { change: Change; look?: Look | null } | { gap: number } | { more: t
 
 /** The bar under the picture, in the order creators reach for them. */
 const TOOLS: Change[] = ['restyle', 'talk', 'dance', 'face_swap', 'move']
+/** A story's bar: what a story needs. The trend tools stay a step away, under More. */
+const STORY_TOOLS: Change[] = ['restyle', 'move']
+const STORY_KINDS = new Set([
+  'horror',
+  'folk',
+  'true',
+  'motivation',
+  'kids',
+  'dhamma',
+  'news',
+  'explainer',
+  'top5',
+  'tutorial',
+  'tips',
+  'recipe',
+  'promo',
+  'script_video',
+])
 /** What each change's one button says — the verb, then its price. */
 const VERB: Record<Change, string> = {
   restyle: 'Restyle',
@@ -157,7 +179,7 @@ export function MagicEditor({ s }: { s: Studio }) {
   const plan = usePlan(s.projectId)
   const [picked, setPicked] = useState<string | null>(null)
   const [open, setOpen] = useState<Open>(null)
-  const [tab, setTab] = useState<'scene' | 'cast' | 'ideas'>('ideas')
+  const [tab, setTab] = useState<'scene' | 'cast' | 'video' | 'ideas'>('ideas')
   //: A video drawn with a cast opens on it, once the plan says so.
   const castOnce = useRef(false)
   useEffect(() => {
@@ -172,6 +194,92 @@ export function MagicEditor({ s }: { s: Studio }) {
   const voices = useVoices(plan.data?.language ?? null)
   const chosenVoice = voices.data?.find((v) => v.id === s.voiceId)
   const voiceName = s.voiceId ? chosenVoice?.name || chosenVoice?.character || s.voiceId : null
+  const simple = Boolean(s.tool && STORY_KINDS.has(s.tool))
+  const styles = useTextStyles()
+  const fonts = useFonts()
+  useEffect(() => {
+    if (fonts.data) registerFonts(fonts.data)
+  }, [fonts.data])
+
+  /*
+   * Playing the video: the narration is the clock when there is one, and the scene on the
+   * stage is wherever it has got to; without one, a timer walks the scenes at their lengths.
+   */
+  const [now, setNow] = useState(0)
+  const [playing, setPlaying] = useState(false)
+  const [chosen, setChosen] = useState<string | null>(null)
+  const voiceEl = useRef<HTMLAudioElement>(null)
+  const musicEl = useRef<HTMLAudioElement>(null)
+  const stageRef = useRef<HTMLDivElement>(null)
+  const narration = useMemo(() => {
+    const ids = new Set(scenes.map((x) => x.voAssetId))
+    const only = ids.size === 1 ? [...ids][0] : null
+    return only ? assetUrl(only) : null
+  }, [scenes])
+  const tune = s.dubAudio.music ? assetUrl(s.dubAudio.music.asset_id) : null
+  const peaks = usePeaks(narration, 700)
+  const starts = useMemo(() => {
+    let t = 0
+    return scenes.map((x) => {
+      const begins = t
+      t += x.durationMs
+      return begins
+    })
+  }, [scenes])
+  const total = scenes.reduce((n, x) => n + x.durationMs, 0)
+  const nowRef = useRef(now)
+  nowRef.current = now
+  useEffect(() => {
+    if (!playing || narration) return
+    const started = performance.now() - nowRef.current
+    let frame = 0
+    const tick = () => {
+      const t = performance.now() - started
+      if (t >= total) {
+        setPlaying(false)
+        setNow(0)
+        return
+      }
+      setNow(t)
+      frame = requestAnimationFrame(tick)
+    }
+    frame = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(frame)
+  }, [playing, narration, total])
+  //: While it plays, the stage follows the voice from scene to scene.
+  useEffect(() => {
+    if (!playing) return
+    let i = 0
+    for (let k = 0; k < starts.length; k += 1) if (now >= (starts[k] ?? 0)) i = k
+    const id = scenes[i]?.id
+    if (id) setPicked(id)
+  }, [now, playing, starts, scenes])
+  const mix = s.dubAudio.music
+  useEffect(() => {
+    const m = musicEl.current
+    if (!m || !mix) return
+    m.volume = Math.min(1, (mix.volume ?? 0.3) * (mix.duck !== false ? 0.6 : 1))
+    if (playing) {
+      m.currentTime = (nowRef.current / 1000) % (m.duration || Infinity)
+      void m.play().catch(() => undefined)
+    } else m.pause()
+  }, [playing, mix])
+  const seek = (ms: number) => {
+    const t = Math.max(0, Math.min(Math.max(total - 1, 0), ms))
+    setNow(t)
+    if (voiceEl.current) voiceEl.current.currentTime = t / 1000
+    if (musicEl.current) musicEl.current.currentTime = (t / 1000) % (musicEl.current.duration || 1)
+  }
+  const toggle = () => {
+    if (voiceEl.current) {
+      if (voiceEl.current.paused) {
+        voiceEl.current.currentTime = nowRef.current / 1000
+        void voiceEl.current.play()
+      } else voiceEl.current.pause()
+      return
+    }
+    setPlaying((p) => !p)
+  }
 
   // Escape closes the panel, as it closes every other one in the Studio.
   useEffect(() => {
@@ -186,6 +294,9 @@ export function MagicEditor({ s }: { s: Studio }) {
 
   const pick = (id: string) => {
     setPicked(id)
+    //: The video goes to that scene too, so playing from here plays it.
+    const k = scenes.findIndex((x) => x.id === id)
+    if (k >= 0 && !playing) seek(starts[k] ?? 0)
     // The same change stays open on the next scene — unless that one has a change to decide on.
     const next = scenes.find((x) => x.id === id)
     setOpen((o) => (o && 'change' in o && !next?.beforeUrl ? { change: o.change } : null))
@@ -220,7 +331,15 @@ export function MagicEditor({ s }: { s: Studio }) {
         onClose={() => setOpen(null)}
       />
     ) : open && 'more' in open ? (
-      <More s={s} scene={scene} n={at + 1} count={scenes.length} onClose={() => setOpen(null)} />
+      <More
+        s={s}
+        scene={scene}
+        n={at + 1}
+        count={scenes.length}
+        extra={simple ? TOOLS.filter((t) => !STORY_TOOLS.includes(t)) : []}
+        onChange={(c) => setOpen({ change: c })}
+        onClose={() => setOpen(null)}
+      />
     ) : null
 
   const glow = scene.stillUrl ?? (scene.pictureIsClip ? null : scene.pictureUrl)
@@ -249,6 +368,21 @@ export function MagicEditor({ s }: { s: Studio }) {
 
   return (
     <div className="mg">
+      {narration ? (
+        <audio
+          ref={voiceEl}
+          src={narration}
+          preload="auto"
+          onTimeUpdate={(e) => setNow(e.currentTarget.currentTime * 1000)}
+          onPlay={() => setPlaying(true)}
+          onPause={() => setPlaying(false)}
+          onEnded={() => {
+            setPlaying(false)
+            setNow(0)
+          }}
+        />
+      ) : null}
+      {tune ? <audio ref={musicEl} src={tune} preload="auto" loop /> : null}
       <div className="mg-main">
         <section className="mg-work" aria-label={`Scene ${at + 1}`}>
           {/* The scene's own colours, blurred, light the room it sits in. */}
@@ -277,6 +411,25 @@ export function MagicEditor({ s }: { s: Studio }) {
           <div className="mg-meta">
             <button
               type="button"
+              className="mg-play"
+              onClick={toggle}
+              aria-label={playing ? 'Pause' : 'Play'}
+            >
+              {playing ? (
+                <svg viewBox="0 0 20 20" width="13" height="13" aria-hidden="true">
+                  <rect x="5.5" y="4.5" width="3" height="11" rx="1" fill="currentColor" />
+                  <rect x="11.5" y="4.5" width="3" height="11" rx="1" fill="currentColor" />
+                </svg>
+              ) : (
+                <IconPlay size={13} />
+              )}
+            </button>
+            <span className="mg-time">
+              <b>{clockOf(now)}</b> / {clockOf(total)}
+            </span>
+            <i className="mg-sep sm" aria-hidden="true" />
+            <button
+              type="button"
               onClick={() => prev && pick(prev.id)}
               disabled={!prev}
               aria-label="Previous scene"
@@ -295,9 +448,36 @@ export function MagicEditor({ s }: { s: Studio }) {
               ›
             </button>
           </div>
-          <Stage scene={scene} aspect={aspect} cast={inScene} />
+          <Stage
+            scene={scene}
+            aspect={aspect}
+            cast={inScene}
+            boxRef={stageRef}
+            onBlank={() => setChosen(null)}
+            overlay={
+              <Overlays
+                box={stageRef}
+                s={s}
+                scene={scene}
+                sceneStart={starts[at] ?? 0}
+                now={now}
+                aspect={plan.data?.aspect ?? '9:16'}
+                styles={styles.data ?? []}
+                fonts={fonts.data}
+                language={plan.data?.language ?? 'en'}
+                chosen={chosen}
+                onChoose={(id) => {
+                  setChosen(id || null)
+                  if (id) {
+                    setOpen(null)
+                    setTab('video')
+                  }
+                }}
+              />
+            }
+          />
           <nav className="mg-bar" aria-label="Change this scene">
-            {TOOLS.map((id) => {
+            {(simple ? STORY_TOOLS : TOOLS).map((id) => {
               const on = open && 'change' in open && open.change === id && !deciding
               return (
                 <button
@@ -332,6 +512,7 @@ export function MagicEditor({ s }: { s: Studio }) {
               [
                 ['scene', 'Scene'],
                 ['cast', 'Cast'],
+                ['video', 'Video'],
                 ['ideas', 'Ideas'],
               ] as const
             ).map(([id, name]) => (
@@ -351,11 +532,29 @@ export function MagicEditor({ s }: { s: Studio }) {
             ))}
           </nav>
           {shown === 'scene' ? (
-            (panel ?? <SceneNote scene={scene} n={at + 1} cast={inScene} />)
+            (panel ?? <SceneNote s={s} scene={scene} n={at + 1} cast={inScene} />)
           ) : shown === 'cast' ? (
             <CastTab s={s} cast={cast} scenes={scenes} onPick={pick} />
+          ) : shown === 'video' ? (
+            <VideoPanel
+              s={s}
+              aspect={plan.data?.aspect ?? '9:16'}
+              language={plan.data?.language ?? 'en'}
+              styles={styles.data ?? []}
+              fonts={fonts.data}
+              now={now}
+              total={total}
+              chosen={chosen}
+              onChoose={setChosen}
+              motion={plan.data?.motion}
+            />
           ) : (
-            <Ideas ideas={ideas.data ? usable : null} scenes={scenes} onDo={doIdea} />
+            <Ideas
+              ideas={ideas.data ? usable : null}
+              scenes={scenes}
+              allMoving={scenes.length > 0 && scenes.every((x) => x.status === 'final')}
+              onDo={doIdea}
+            />
           )}
         </aside>
       </div>
@@ -388,6 +587,11 @@ export function MagicEditor({ s }: { s: Studio }) {
             </button>
           ) : null
         }
+        now={now}
+        peaks={peaks}
+        music={s.dubAudio.music?.name ?? null}
+        texts={s.textLayers}
+        onSeek={seek}
         onPick={pick}
         onGap={(i) => setOpen({ gap: i })}
       />
@@ -397,11 +601,31 @@ export function MagicEditor({ s }: { s: Studio }) {
 
 /* ---------------------------------------------------------------------------------- stage */
 
-function Stage({ scene, aspect, cast }: { scene: Scene; aspect: string; cast: CastOut[] }) {
+function Stage({
+  scene,
+  aspect,
+  cast,
+  boxRef,
+  overlay,
+  onBlank,
+}: {
+  scene: Scene
+  aspect: string
+  cast: CastOut[]
+  boxRef: React.RefObject<HTMLDivElement | null>
+  /** The captions and text as they will burn in, dragged into place — see `Overlays`. */
+  overlay: ReactNode
+  onBlank: () => void
+}) {
   const deciding = Boolean(scene.beforeUrl) && !scene.busy && !scene.failed
-  const caption = scene.caption || scene.line
   return (
-    <div className="mg-stage" style={{ aspectRatio: aspect }} data-busy={scene.busy || undefined}>
+    <div
+      ref={boxRef}
+      className="mg-stage"
+      style={{ aspectRatio: aspect }}
+      data-busy={scene.busy || undefined}
+      onPointerDown={onBlank}
+    >
       {cast.length && !deciding ? (
         <span className="mg-who">
           {cast.map((c) => (
@@ -422,7 +646,7 @@ function Stage({ scene, aspect, cast }: { scene: Scene; aspect: string; cast: Ca
       ) : scene.pictureUrl ? (
         <Picture url={scene.pictureUrl} clip={scene.pictureIsClip} />
       ) : null}
-      {caption && !deciding ? <span className="mg-cap">{caption}</span> : null}
+      {!deciding && !scene.busy ? overlay : null}
       {scene.busy ? (
         <span className="mg-busy" role="status">
           <i aria-hidden="true" />
@@ -973,12 +1197,17 @@ function More({
   scene,
   n,
   count,
+  extra,
+  onChange,
   onClose,
 }: {
   s: Studio
   scene: Scene
   n: number
   count: number
+  /** Changes kept off a story's bar, offered here. */
+  extra: Change[]
+  onChange: (c: Change) => void
   onClose: () => void
 }) {
   const revert = useRevert(s.projectId)
@@ -986,6 +1215,18 @@ function More({
   return (
     <Card title={`Scene ${n}`} aside={secs(scene.durationMs)} onClose={onClose}>
       <div className="mg-menu">
+        {extra.map((c) => (
+          <button key={c} type="button" disabled={scene.busy} onClick={() => onChange(c)}>
+            <b>{NAME[c]}</b>
+            <small>
+              {c === 'talk'
+                ? 'The person in it says the line, lips in sync'
+                : c === 'dance'
+                  ? 'The picture copies the moves of a dance video'
+                  : 'Your face, or a friend’s, in this scene'}
+            </small>
+          </button>
+        ))}
         {scene.status === 'final' && scene.stillUrl ? (
           <button
             type="button"
@@ -1041,12 +1282,24 @@ function More({
 
 /* ---------------------------------------------------------------------------------- scene */
 
-/** The Scene tab with no change open: what this scene says, who is in it, and where to start. */
-function SceneNote({ scene, n, cast }: { scene: Scene; n: number; cast: CastOut[] }) {
+/** The Scene tab with no change open: what this scene says (fixed here), who is in it, and
+ *  a fresh drawing of it for nothing. */
+function SceneNote({ s, scene, n, cast }: { s: Studio; scene: Scene; n: number; cast: CastOut[] }) {
+  const [text, setText] = useState(scene.line)
+  useEffect(() => setText(scene.line), [scene.line])
   return (
     <div className="mg-note">
       <h2>Scene {n}</h2>
-      <p className="mg-said">{scene.caption || scene.line || '—'}</p>
+      <textarea
+        className="mg-said"
+        rows={3}
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onBlur={() => {
+          if (text.trim() && text !== scene.line) s.setLine(scene.id, text.trim())
+        }}
+        aria-label="What is said"
+      />
       {cast.length ? (
         <div className="mg-in">
           {cast.map((c) => (
@@ -1057,6 +1310,15 @@ function SceneNote({ scene, n, cast }: { scene: Scene; n: number; cast: CastOut[
           ))}
         </div>
       ) : null}
+      <button
+        type="button"
+        className="btn mg-apply"
+        disabled={scene.busy || scene.status === 'final'}
+        onClick={() => s.regen(scene.id)}
+        title={scene.status === 'final' ? 'This scene moves now' : 'Draw this picture again'}
+      >
+        {scene.busy ? 'Drawing…' : 'New take · free'}
+      </button>
       <p className="mg-hint">
         Pick a change under the picture — or "+" on the timeline for a new scene.
       </p>
@@ -1117,8 +1379,8 @@ function CastTab({
         </>
       ) : (
         <p className="mg-hint">
-          Nobody from your library is in this video yet. Add someone, and the scenes they are in are
-          drawn from their picture.
+          Nobody is kept the same across this video yet. Add someone from your library, and the
+          scenes they are in are drawn from their picture.
         </p>
       )}
       {adding ? (
@@ -1127,7 +1389,10 @@ function CastTab({
             others.map((x) => <Joiner key={x.id} s={s} item={x} onDone={() => setAdding(false)} />)
           ) : (
             <p className="mg-hint">
-              Everyone in your library is here already. Make someone new from the Generate home.
+              {items.length
+                ? 'Everyone in your library is in this video already.'
+                : 'Your library is empty.'}{' '}
+              <a href="#/generate?lib=person">Make a new character</a> and come back to add them.
             </p>
           )}
         </div>
@@ -1263,10 +1528,12 @@ function Joiner({ s, item, onDone }: { s: Studio; item: LibraryItemOut; onDone: 
 function Ideas({
   ideas,
   scenes,
+  allMoving,
   onDo,
 }: {
   ideas: IdeaOut[] | null
   scenes: Scene[]
+  allMoving: boolean
   onDo: (idea: IdeaOut) => void
 }) {
   return (
@@ -1310,7 +1577,11 @@ function Ideas({
           )
         })
       ) : (
-        <p className="mg-hint">Nothing to suggest right now — every scene has its change.</p>
+        <p className="mg-hint">
+          {allMoving
+            ? 'Every scene already moves. Ideas come back when a scene has a picture to change.'
+            : 'Nothing to suggest right now — every scene has its change.'}
+        </p>
       )}
     </div>
   )
@@ -1325,6 +1596,11 @@ function Timeline({
   gap,
   voice,
   action,
+  now,
+  peaks,
+  music,
+  texts,
+  onSeek,
   onPick,
   onGap,
 }: {
@@ -1334,9 +1610,15 @@ function Timeline({
   voice: string | null
   action: ReactNode
   cast: CastOut[]
+  now: number
+  peaks: number[] | null
+  music: string | null
+  texts: TextLayerIn[]
+  onSeek: (ms: number) => void
   onPick: (id: string) => void
   onGap: (at: number) => void
 }) {
+  const lanesRef = useRef<HTMLDivElement>(null)
   const NEW_MS = 3_000
   const total = scenes.reduce((t, x) => t + x.durationMs, 0) + (gap !== null ? NEW_MS : 0)
   //: Where each scene starts on the timeline, with room made for a new one being placed.
@@ -1374,7 +1656,16 @@ function Timeline({
           {action}
         </span>
       </div>
-      <div className="mg-lanes">
+      <div
+        ref={lanesRef}
+        className="mg-lanes"
+        onPointerDown={(e) => {
+          //: Off a clip, the lanes are a scrubber.
+          if ((e.target as HTMLElement).closest('button')) return
+          const r = lanesRef.current?.getBoundingClientRect()
+          if (r) onSeek(((e.clientX - r.left) / r.width) * total)
+        }}
+      >
         <div className="mg-lane video">
           {lane((x, i) => (
             <button
@@ -1426,6 +1717,62 @@ function Timeline({
             </button>
           ))}
         </div>
+        <div className="mg-lane voice">
+          {peaks ? (
+            <svg
+              className="pv-wave"
+              viewBox="0 0 1000 26"
+              preserveAspectRatio="none"
+              aria-hidden="true"
+            >
+              <defs>
+                <linearGradient id="mg-wave" gradientUnits="userSpaceOnUse" x1="0" x2="1000">
+                  <stop offset="0" stopColor="#3ee6ff" />
+                  <stop offset="0.5" stopColor="#8b7bff" />
+                  <stop offset="1" stopColor="#ff5fd2" />
+                </linearGradient>
+              </defs>
+              <g fill="url(#mg-wave)">
+                {peaks.map((p, i) => {
+                  const h = Math.max(0.6, p * 13)
+                  return (
+                    <rect
+                      key={i}
+                      x={(i / peaks.length) * 1000}
+                      y={13 - h}
+                      width={1.1}
+                      height={h * 2}
+                      rx={0.55}
+                    />
+                  )
+                })}
+              </g>
+            </svg>
+          ) : (
+            <span className="pv-empty">{voice ? 'Reading the voice…' : 'No voice yet'}</span>
+          )}
+        </div>
+        <div className="mg-lane music">
+          {music ? (
+            <span className="pv-music">♪ {music} · dips under the voice</span>
+          ) : (
+            <span className="pv-empty">No music</span>
+          )}
+        </div>
+        <div className="mg-lane pv-texts">
+          {texts.map((l) => (
+            <span
+              key={l.id}
+              style={{
+                left: `${((l.start_ms ?? 0) / Math.max(total, 1)) * 100}%`,
+                width: `${(((l.end_ms ?? total) - (l.start_ms ?? 0)) / Math.max(total, 1)) * 100}%`,
+              }}
+            >
+              {l.text}
+            </span>
+          ))}
+        </div>
+        <span className="mg-head" style={{ left: `${(now / Math.max(total, 1)) * 100}%` }} />
       </div>
     </section>
   )
