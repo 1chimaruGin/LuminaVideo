@@ -117,6 +117,9 @@ class Settings(BaseSettings):
     #: An alias rather than a pin, so the model improves without a deploy. Pin it here if a
     #: release ever regresses — the engine logs which version actually answered.
     gemini_model: str = Field(default="gemini-flash-latest", alias="GEMINI_MODEL")
+    #: Lyria, for music made to sit under a video — the same key, billed to the same account.
+    #: The clip model writes 30 seconds; the export loops it under any length.
+    music_model: str = Field(default="lyria-3-clip-preview", alias="MUSIC_MODEL")
     #: Speech requests allowed per minute, per model.
     #:
     #: The speech API is quota'd per *request*, not per character, and the free tier allows

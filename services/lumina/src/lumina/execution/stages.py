@@ -46,6 +46,7 @@ from lumina.domain.plan import (
 )
 from lumina.execution import dubtrack, speak, speech, subtitles
 from lumina.execution import lines as lines_mod
+from lumina.execution import music as music_mod
 from lumina.execution import transcribe as transcribe_mod
 from lumina.execution.compose import captions as captions_mod
 from lumina.execution.compose import ffmpeg
@@ -1091,6 +1092,49 @@ async def _await(ctx: Ctx, handle: Any) -> Any:
             raise TimeoutError(f"{handle.provider} took longer than {minutes} minutes")
         await asyncio.sleep(wait)
         wait = min(5.0, wait * 1.5)
+
+
+#: How loud made music sits under the voice. Lyria masters loud (about -12 LUFS against a
+#: narrator's -17), so lower than an upload's 30%.
+MADE_MUSIC_VOLUME = 0.2
+
+
+async def music(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
+    """Music made for a video, set under it.
+
+    Written from the kind of video and its look (`music.prompt_for`), stored as an audio
+    asset and put in the project's mix as its music, looped and ducking under the voice. A
+    creator's own music is kept unless this was asked for in its place (`replace`): music
+    made with a story never covers a track someone chose.
+    """
+    project = await ctx.session.get(Project, uuid.UUID(str(payload["project_id"])))
+    if project is None:
+        return {"skipped": "gone"}
+    current = (project.dub_audio or {}).get("music")
+    if current and not payload.get("replace"):
+        return {"skipped": "has music"}
+    prompt = str(payload.get("prompt") or "")
+    data = await music_mod.compose(prompt)
+    asset = await ctx.assets.put_bytes(data, kind=AssetKind.AUDIO, mime="audio/mpeg")
+    with tempfile.TemporaryDirectory(prefix="lumina-music-") as tmp:
+        path = Path(tmp) / "music.mp3"
+        path.write_bytes(data)
+        duration = await ffmpeg.probe_duration_ms(path)
+    asset.provenance = {**(asset.provenance or {}), "music": "lyria", "prompt": prompt}
+    project.dub_audio = {
+        **(project.dub_audio or {}),
+        "music": {
+            "asset_id": str(asset.id),
+            "name": "Made for this video",
+            "duration_ms": duration,
+            "volume": MADE_MUSIC_VOLUME,
+            "duck": True,
+            "loop": True,
+            "fade_out": True,
+        },
+    }
+    log.info("stage.music", project=str(project.id), asset=str(asset.id), ms=duration)
+    return {"asset_id": str(asset.id)}
 
 
 async def voice(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:

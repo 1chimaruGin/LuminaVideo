@@ -148,6 +148,11 @@ export function Story({ s }: { s: Studio }) {
                           <dt>The voice</dt>
                         </div>
                       ) : null}
+                      {price.data.music ? (
+                        <div>
+                          <dt>Music made for it</dt>
+                        </div>
+                      ) : null}
                     </dl>
                     <button
                       type="button"

@@ -112,7 +112,12 @@ from lumina.intelligence.languages import (
     supported,
 )
 from lumina.intelligence.moments import said
-from lumina.intelligence.pricing import VOICE_PER_MINUTE, price_plan, voice_price
+from lumina.intelligence.pricing import (
+    VOICE_PER_MINUTE,
+    price_plan,
+    voice_at_draft,
+    voice_price,
+)
 from lumina.queue import Queue
 from lumina.state import retention
 from lumina.state.assets import AssetStore
@@ -2199,6 +2204,8 @@ async def generate_voice(
     if project is None or project.channel_id != channel.id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "no such project")
     if Recipe(project.recipe) not in VOICE_EDITABLE:
+        if project.current_plan_id is not None and Stage.VOICE in stages_for(project.recipe):
+            return await _revoice(session, project, channel.user_id)
         raise HTTPException(
             status.HTTP_409_CONFLICT, "only a dub or a narration has a voice to generate"
         )
@@ -2255,6 +2262,50 @@ async def generate_voice(
     await session.commit()
     log.info("voice.generated", project=str(project_id), voice=project.voice_id)
     return await _plan(session, project.current_plan_id)
+
+
+async def _revoice(session: Session, project: Project, user_id: uuid.UUID) -> PlanOut:
+    """Speak a generated video again, in the voice now picked or at the pace now set.
+
+    Its narration is the `voice` stage's, made beside the pictures when it was drawn; this
+    queues that stage again — a new job, not the draft's, which has finished — and holds
+    what the draft's narration held. Lines already spoken in this voice come from the cache.
+    """
+    plan_id = project.current_plan_id
+    if not project.voice_id or plan_id is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "choose a voice first")
+    scenes = list(await session.scalars(select(Scene).where(Scene.plan_id == plan_id)))
+    if not scenes:
+        raise HTTPException(status.HTTP_409_CONFLICT, "nothing to say")
+    price = int(
+        voice_at_draft(project.recipe, sum(s.duration_ms for s in scenes), project.voice_id)
+    )
+    ledger = Ledger(session)
+    available, _, _ = await ledger.balance(user_id)
+    if price > available:
+        raise HTTPException(
+            status.HTTP_402_PAYMENT_REQUIRED,
+            {
+                "message": "not enough credits for the voice",
+                "needed": price,
+                "available": int(available),
+                "short_by": price - int(available),
+            },
+        )
+    job = await Queue(session).enqueue(
+        Stage.VOICE,
+        {
+            "plan_id": str(project.current_plan_id),
+            "language": project.language,
+            "token": uuid.uuid4().hex,
+        },
+        project=project.id,
+    )
+    if price:
+        await ledger.reserve(user_id, Cents(price), job_id=job)
+    await session.commit()
+    log.info("voice.requeued", project=str(project.id), voice=project.voice_id, price=price)
+    return await _plan(session, plan_id)
 
 
 @router.get("/{project_id}/voice-price", response_model=VoicePriceOut)

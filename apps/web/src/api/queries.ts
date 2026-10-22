@@ -168,6 +168,7 @@ import {
   generateCast,
   generateDraw,
   generateDrawPrice,
+  generateMakeMusic,
   generateSetMotion,
   generateCastPrice,
   libraryCreate,
@@ -2341,6 +2342,22 @@ export function useDraw(projectId: string | null) {
           })
         ).data,
       ),
+    { costs: true, inline: true },
+  )
+}
+
+/** New music made for a video by Lyria, in place of what it has. Lands on the plan's mix. */
+export function useMakeMusic(projectId: string | null) {
+  return useSceneMutation(
+    projectId,
+    async (mood: string) =>
+      (
+        await generateMakeMusic({
+          path: { project_id: projectId ?? '' },
+          body: { mood },
+          throwOnError: true,
+        })
+      ).data,
     { costs: true, inline: true },
   )
 }

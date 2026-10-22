@@ -48,7 +48,7 @@ import {
   useUpload,
   useVoices,
 } from '../../api/queries'
-import { IconCheck, IconDownload, IconPlus, IconRefresh } from '../icons'
+import { IconCheck, IconDownload, IconPlay, IconPlus, IconRefresh } from '../icons'
 import type { EffectIn, LibraryItemOut, StoryIn, ToolAsked as Asked } from '@lumina/client'
 import type { Studio } from '../live'
 import { openProject, View } from '../Shell'
@@ -743,6 +743,8 @@ function GenerateHome({
           <LibraryCard onOpen={() => onLibrary('shelf')} onNew={() => onLibrary('person')} />
         </div>
 
+        <Samples />
+
         {recent.length ? (
           <div className="mk-recent">
             <span>Continue</span>
@@ -770,6 +772,113 @@ function GenerateHome({
         ) : null}
       </div>
     </View>
+  )
+}
+
+// ------------------------------------------------------------------ samples
+
+/** Videos Lumina made, chosen as the best so far — exported as any creator's would be. */
+const SAMPLES = [
+  {
+    id: 'farmer',
+    title: 'U Hla and his cat',
+    kind: 'Kids story',
+    to: 'kids',
+  },
+  {
+    id: 'horror',
+    title: 'Behind the old teak house',
+    kind: 'Horror story',
+    to: 'horror',
+  },
+  {
+    id: 'folk',
+    title: 'The river spirit',
+    kind: 'Folk tale',
+    to: 'folk',
+  },
+  {
+    id: 'friends',
+    title: 'Two friends in the hills',
+    kind: 'Folk tale',
+    to: 'folk',
+  },
+] as const
+
+/**
+ * What Lumina makes, shown rather than said: real videos, playing quietly; one tapped plays
+ * with its sound, with the way to make one like it beside it.
+ */
+function Samples({ kinds }: { kinds?: readonly string[] }) {
+  const shown = kinds ? SAMPLES.filter((x) => kinds.includes(x.to)) : SAMPLES
+  const [open, setOpen] = useState<(typeof SAMPLES)[number] | null>(null)
+  useEffect(() => {
+    if (!open) return
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(null)
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [open])
+  if (!shown.length) return null
+  return (
+    <section className="mk-samples" aria-label="Made with Lumina">
+      <div className="mk-samples-head">
+        <h2>Made with Lumina</h2>
+        <small>Written, drawn, voiced and scored by Lumina — tap one to watch</small>
+      </div>
+      <div className="mk-samples-row">
+        {shown.map((x) => (
+          <button key={x.id} type="button" className="mk-sample" onClick={() => setOpen(x)}>
+            <span className="mk-sample-vid">
+              <video
+                src={`${PICS}/samples/${x.id}.mp4`}
+                poster={`${PICS}/samples/${x.id}.jpg`}
+                autoPlay
+                muted
+                loop
+                playsInline
+                preload="metadata"
+              />
+              <span className="mk-sample-play" aria-hidden="true">
+                <IconPlay size={14} />
+              </span>
+            </span>
+            <span className="mk-sample-text">
+              <small>{x.kind}</small>
+              <b>{x.title}</b>
+            </span>
+          </button>
+        ))}
+      </div>
+      {open ? (
+        <div
+          className="mk-watch"
+          role="dialog"
+          aria-label={open.title}
+          onClick={() => setOpen(null)}
+        >
+          <div className="mk-watch-box" onClick={(e) => e.stopPropagation()}>
+            <video
+              src={`${PICS}/samples/${open.id}.mp4`}
+              poster={`${PICS}/samples/${open.id}.jpg`}
+              autoPlay
+              controls
+              playsInline
+            />
+            <div className="mk-watch-side">
+              <small>{open.kind}</small>
+              <h3>{open.title}</h3>
+              <p>Made in Lumina from one idea: the story, the pictures, the voice and the music.</p>
+              <a className="btn primary" href={`#/generate?cat=stories&kind=${open.to}&tool=story`}>
+                Make one like this
+              </a>
+              <button type="button" className="btn" onClick={() => setOpen(null)}>
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </section>
   )
 }
 
@@ -855,6 +964,7 @@ function CategoryPage({
           })}
         </div>
       </div>
+      {cat.id === 'stories' ? <Samples kinds={['horror', 'folk', 'kids', 'true']} /> : null}
     </View>
   )
 }

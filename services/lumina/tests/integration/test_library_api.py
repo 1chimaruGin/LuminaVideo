@@ -384,3 +384,79 @@ async def test_draw_it_holds_what_it_quoted_and_waits_for_the_cast_to_be_drawn(c
         first["id"]
     ]
     assert str(item_id) == plan["cast"][0]["id"]
+
+
+async def test_a_story_drawn_gets_music_made_for_it(client, tmp_path, monkeypatch):
+    """With Lyria available, "Draw it" holds music too, and the music lands under the video."""
+    from lumina.config import get_settings
+    from lumina.db.models import Project
+    from lumina.execution import music as music_mod
+    from lumina.execution import stages
+    from lumina.execution.providers.fake import FakeProvider
+    from lumina.execution.router import Router
+    from lumina.intelligence.pricing import MUSIC
+    from lumina.state.assets import AssetStore, LocalBlobs
+
+    monkeypatch.setattr(get_settings(), "gemini_api_key", "g-test")
+    async with client.maker() as s:
+        await Ledger(s).grant(client.uid, Cents(900))
+        await s.commit()
+    r = await client.post(
+        "/generate/story", json={"kind": "horror", "script": "The house was dark. A door opened."}
+    )
+    pid = r.json()["project_id"]
+    quote = (await client.get(f"/generate/draw/{pid}/price")).json()
+    assert quote["music"] == int(MUSIC)
+    async with client.maker() as s:
+        before = (await Ledger(s).balance(client.uid))[1]
+    drawn = await client.post(f"/generate/draw/{pid}", json={})
+    assert drawn.status_code == 202, drawn.text
+    async with client.maker() as s:
+        assert (await Ledger(s).balance(client.uid))[1] - before == quote["total"]
+        job = (
+            await s.scalars(
+                select(Job).where(Job.stage == "music", Job.project_id == uuid.UUID(pid))
+            )
+        ).one()
+        assert "drone" in job.payload["prompt"], "a horror story gets horror music"
+
+    tone = _TONE_MP3()
+
+    async def fake_compose(prompt: str) -> bytes:
+        return tone
+
+    monkeypatch.setattr(music_mod, "compose", fake_compose)
+    async with client.maker() as s:
+        ctx = stages.Ctx(
+            session=s,
+            router=Router(providers=[FakeProvider()]),
+            assets=AssetStore(s, LocalBlobs(tmp_path / "blobs")),
+            ledger=Ledger(s),
+        )
+        out = await stages.music(ctx, job.payload)
+        await s.commit()
+        made = (await s.get(Project, uuid.UUID(pid))).dub_audio["music"]
+        assert made["asset_id"] == out["asset_id"] and 1900 < made["duration_ms"] < 2200
+        assert made["loop"] and made["duck"]
+
+    # Drawn again later, a video with music is not given more.
+    assert (await client.get(f"/generate/draw/{pid}/price")).json()["music"] == 0
+    # "Make music" is new music in its place, held like any other job.
+    again = await client.post(f"/generate/music/{pid}", json={"mood": "lofi beats"})
+    assert again.status_code == 202, again.text
+    async with client.maker() as s:
+        jobs = (
+            await s.scalars(
+                select(Job).where(Job.stage == "music", Job.project_id == uuid.UUID(pid))
+            )
+        ).all()
+        assert len(jobs) == 2 and any(j.payload.get("replace") for j in jobs)
+
+
+def _TONE_MP3() -> bytes:  # noqa: N802
+    """Two seconds of a plain tone, as MP3 — music for a test."""
+    return subprocess.run(
+        ["ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i", "sine=frequency=220:duration=2",
+         "-f", "mp3", "-"],
+        capture_output=True, check=True,
+    ).stdout  # fmt: skip

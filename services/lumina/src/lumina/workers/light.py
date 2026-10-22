@@ -59,6 +59,7 @@ async def main() -> None:
         Stage.PLAN: stage_handler(stages.plan),
         Stage.GENERATE: stage_handler(stages.generate),
         Stage.VOICE: stage_handler(stages.voice),
+        Stage.MUSIC: stage_handler(stages.music),
     }
     await serve(Worker(Pool.LIGHT, handlers, concurrency=32))
 

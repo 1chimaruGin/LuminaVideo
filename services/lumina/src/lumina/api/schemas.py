@@ -174,6 +174,17 @@ class CastPlanOut(BaseModel):
     scene_ids: list[uuid.UUID] = Field(default_factory=list)
 
 
+class MusicIn(BaseModel):
+    """New music for a video, in place of what it has."""
+
+    #: The mood, in a few words of the creator's own; else the kind of video sets it.
+    mood: str = Field(default="", max_length=300)
+
+
+class MusicOut(BaseModel):
+    price: int
+
+
 class DrawIn(BaseModel):
     """Draw the story: everyone in `cast_plan` but the ones left out, then every scene."""
 
@@ -190,6 +201,8 @@ class DrawQuoteOut(BaseModel):
     #: Scenes drawn from a cast member's picture.
     cast_scenes: int
     voice: int
+    #: Music made for it — 0 when it has music already, or no music can be made here.
+    music: int = 0
     total: int
 
 

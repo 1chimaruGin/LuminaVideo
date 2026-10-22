@@ -79,6 +79,7 @@ IMAGE = Cents(6)
 #: Generate: one still redrawn from the creator's own picture — their product set in a scene,
 #: a page recoloured (FLUX Kontext on fal, 4¢ an image).
 RESTYLE = Cents(6)
+MUSIC = Cents(6)  #: Generate: half a minute of music made for the video, looped under it
 #: No scene is ever priced below this multiple of what the cheapest provider charges us. The
 #: tariff is set from the vendor's price on the day; when a vendor reprices, this keeps a
 #: finished scene from quietly becoming one we pay the creator to make.

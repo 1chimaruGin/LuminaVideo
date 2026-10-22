@@ -204,6 +204,20 @@ type Picked = { id: string; url: string }
  * into that item, its pictures arriving as they are drawn. Made, it can be renamed for free,
  * drawn again from new words or a new look, or given the creator's own photo.
  */
+/** What one-tap "Use this" fills in, so nobody faces an empty box. */
+const EXAMPLE = {
+  person: {
+    name: 'Grandma Daw Hla',
+    description:
+      'A kind Burmese grandmother in her seventies, white hair in a neat bun, gold earrings, warm smile, red longyi and a cream blouse',
+  },
+  place: {
+    name: 'The teak house',
+    description:
+      'An old teak house on stilts in a Mandalay village, wooden steps, a clay water pot by the door, palm trees behind',
+  },
+} as const
+
 export function LibraryItemPage({
   s,
   which,
@@ -250,9 +264,10 @@ export function LibraryItemPage({
 
   const changed =
     item && (description.trim() !== item.description || look !== item.look || photo !== null)
-  const missing = !name.trim()
-    ? 'Give them a name'
-    : mode === 'photo'
+  //: A name is not needed to start: one is given, and can be changed once they are drawn.
+  const named = name.trim() || (kind === 'person' ? 'My character' : 'My place')
+  const missing =
+    mode === 'photo'
       ? photo
         ? null
         : 'Add a photo'
@@ -267,7 +282,7 @@ export function LibraryItemPage({
       create.mutate(
         {
           kind,
-          name: name.trim(),
+          name: named,
           description: description.trim(),
           look,
           photo_asset_id: mode === 'photo' ? (photo?.id ?? null) : null,
@@ -279,7 +294,7 @@ export function LibraryItemPage({
     edit.mutate({
       id: item!.id,
       body: {
-        name: name.trim(),
+        name: named,
         description: description.trim(),
         look,
         photo_asset_id: mode === 'photo' ? (photo?.id ?? null) : null,
@@ -342,12 +357,26 @@ export function LibraryItemPage({
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder={
                   kind === 'person'
-                    ? 'An elderly grandmother, white hair in a bun, gold earrings, red longyi'
-                    : 'An old teak house on stilts in a Mandalay village, at night'
+                    ? 'Describe them — age, face, hair, clothes…'
+                    : 'Describe the place — what it is, what it looks like…'
                 }
                 aria-label={kind === 'person' ? 'Who they are' : 'What the place is'}
               />
-            ) : (
+            ) : null}
+            {mode === 'words' && !description.trim() ? (
+              <button
+                type="button"
+                className="lb-example"
+                onClick={() => {
+                  setDescription(EXAMPLE[kind].description)
+                  if (!name.trim()) setName(EXAMPLE[kind].name)
+                }}
+              >
+                <span>e.g.</span> {EXAMPLE[kind].description}
+                <b>Use this</b>
+              </button>
+            ) : null}
+            {mode === 'words' ? null : (
               <label className="mk-drop">
                 {photo ? (
                   <img className="lb-photo" src={photo.url} alt="" />
@@ -369,13 +398,17 @@ export function LibraryItemPage({
               </label>
             )}
           </Step>
-          <Step n={2} title="Name" done={Boolean(name.trim())}>
+          <Step n={2} title="Name" done>
             <input
               className="mk-input"
               value={name}
               maxLength={60}
               onChange={(e) => setName(e.target.value)}
-              placeholder={kind === 'person' ? 'Grandmother' : 'The old teak house'}
+              placeholder={
+                kind === 'person'
+                  ? 'Optional — e.g. Grandma Daw Hla'
+                  : 'Optional — e.g. The teak house'
+              }
               aria-label="Name"
             />
           </Step>

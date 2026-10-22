@@ -313,3 +313,80 @@
   align-self: start;
   margin-top: 0;
 }
+
+/* "e.g. …  Use this" under an empty description: the example is offered, never mistaken for an answer. */
+.lb-example {
+  margin-top: 8px;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px dashed var(--line-2);
+  border-radius: 12px;
+  background: transparent;
+  color: var(--ink-3);
+  font: 450 13px/1.45 var(--ui);
+  text-align: left;
+  cursor: pointer;
+}
+.lb-example span {
+  color: var(--ink-4);
+  font-style: italic;
+}
+.lb-example b {
+  margin-left: auto;
+  flex: none;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: #f4f5f8;
+  color: #07080d;
+  font: 600 12px/1 var(--ui);
+}
+.lb-example:hover {
+  border-color: var(--ink-4);
+  color: var(--ink-2);
+}
+.mk-input::placeholder,
+.mk-text::placeholder {
+  color: var(--ink-4);
+  opacity: 0.7;
+}
+
+/* On a phone the library card stacks — the faces, the words, then its two buttons — since
+   three columns left the words a single word wide and the faces over them. */
+@media (max-width: 560px) {
+  .mk-lib {
+    grid-template-columns: minmax(0, 1fr);
+    height: auto;
+    padding: 18px;
+    gap: 12px;
+  }
+  .mk-lib-faces {
+    width: 150px;
+  }
+}
+
+/* On a phone "Your own video" stacks too: the picture as a banner, the words, and every lane
+   button wrapping onto as many rows as it needs, rather than cut off at the card's edge. */
+@media (max-width: 560px) {
+  .mk-pair .mk-own {
+    grid-template-columns: minmax(0, 1fr);
+    height: auto;
+    gap: 12px;
+    padding: 0 0 16px;
+    overflow: hidden;
+  }
+  .mk-pair .mk-own-pic {
+    grid-row: auto;
+    height: 120px;
+  }
+  .mk-pair .mk-own-text,
+  .mk-pair .mk-own-links {
+    grid-column: 1;
+    padding: 0 16px;
+  }
+  .mk-pair .mk-own-links {
+    flex-wrap: wrap;
+  }
+}

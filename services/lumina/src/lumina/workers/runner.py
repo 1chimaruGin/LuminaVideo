@@ -8,7 +8,6 @@ not here — mixing resource profiles in one pool is the classic mistake that tr
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import secrets
 import signal
 import uuid
@@ -108,9 +107,20 @@ class Worker:
                 log.warning("worker.heartbeat_failed", pool=self.pool.value, exc_info=True)
 
     async def _loop(self, sm: Any) -> None:
+        """Keep every slot busy: claim as many jobs as there are free slots, and claim again
+        the moment one finishes.
+
+        It used to claim a batch and wait for the whole batch before claiming again — so one
+        creator's four scenes animating for five minutes held every voice, picture and track
+        on the pool behind them, everyone else's included.
+        """
         reaped_at = 0.0
+        #: Set when a job finishes, so its slot is filled at once, not at the next idle tick.
+        freed = asyncio.Event()
         while not self._stop.is_set():
-            claimed = 0
+            freed.clear()
+            free = self.concurrency - len(self._inflight)
+            jobs: list[Any] = []
             async with sm() as session:
                 queue = Queue(session)
                 #: Jobs whose worker died mid-flight — killed for memory, a deploy, a crash —
@@ -125,25 +135,37 @@ class Worker:
                         await self._aftermath(session, job, STOPPED)
                     if dead or back:
                         log.info("worker.reaped", pool=self.pool.value, back=back, failed=len(dead))
-                jobs = await queue.claim(self.pool, limit=self.concurrency)
+                if free > 0:
+                    jobs = await queue.claim(self.pool, limit=free)
                 await session.commit()
-                claimed = len(jobs)
 
-            if not jobs:
-                # Nothing runnable. Wait for a NOTIFY, but wake up anyway on timeout —
-                # notifications can be missed across a reconnect, and reaped jobs are
-                # runnable without anyone announcing them.
-                with contextlib.suppress(TimeoutError):
-                    await asyncio.wait_for(self._stop.wait(), timeout=IDLE_TIMEOUT_S)
-                continue
+            for job in jobs:
+                task = asyncio.create_task(self._run_one(job))
+                self._inflight.add(task)
+                task.add_done_callback(self._inflight.discard)
+                task.add_done_callback(lambda _: freed.set())
+            if jobs:
+                log.debug(
+                    "worker.batch",
+                    pool=self.pool.value,
+                    claimed=len(jobs),
+                    running=len(self._inflight),
+                )
 
-            tasks = [asyncio.create_task(self._run_one(job)) for job in jobs]
-            self._inflight.update(tasks)
-            try:
-                await asyncio.gather(*tasks, return_exceptions=True)
-            finally:
-                self._inflight.difference_update(tasks)
-            log.debug("worker.batch", pool=self.pool.value, claimed=claimed)
+            # Wait for a slot to free, a stop, or the idle tick — NOTIFYs can be missed across
+            # a reconnect, and reaped jobs are runnable without anyone announcing them.
+            stop = asyncio.ensure_future(self._stop.wait())
+            slot = asyncio.ensure_future(freed.wait())
+            _, pending = await asyncio.wait(
+                {stop, slot}, timeout=IDLE_TIMEOUT_S, return_when=asyncio.FIRST_COMPLETED
+            )
+            for waiting in pending:
+                waiting.cancel()
+
+        #: Stopped: what was running is being handed back (`request_stop` cancelled it) — let
+        #: that finish before the worker exits.
+        if self._inflight:
+            await asyncio.gather(*list(self._inflight), return_exceptions=True)
 
     async def _run_one(self, job: Any) -> None:
         self._running.add(job.id)

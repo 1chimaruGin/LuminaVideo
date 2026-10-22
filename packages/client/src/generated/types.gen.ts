@@ -236,6 +236,7 @@ export type DrawQuoteOut = {
     cast: number;
     cast_scenes: number;
     voice: number;
+    music?: number;
     total: number;
 };
 
@@ -570,6 +571,17 @@ export type MomentsIn = {
 export type MotionIn = {
     camera?: 'push' | 'still';
     transition?: 'cut' | 'fade';
+};
+
+/**
+ * New music for a video, in place of what it has.
+ */
+export type MusicIn = {
+    mood?: string;
+};
+
+export type MusicOut = {
+    price: number;
 };
 
 /**
@@ -4860,6 +4872,66 @@ export type GenerateDrawResponses = {
 };
 
 export type GenerateDrawResponse = GenerateDrawResponses[keyof GenerateDrawResponses];
+
+export type GenerateMusicPriceData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/generate/music/price';
+};
+
+export type GenerateMusicPriceErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GenerateMusicPriceError = GenerateMusicPriceErrors[keyof GenerateMusicPriceErrors];
+
+export type GenerateMusicPriceResponses = {
+    /**
+     * Successful Response
+     */
+    200: MusicOut;
+};
+
+export type GenerateMusicPriceResponse = GenerateMusicPriceResponses[keyof GenerateMusicPriceResponses];
+
+export type GenerateMakeMusicData = {
+    body: MusicIn;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        project_id: string;
+    };
+    query?: never;
+    url: '/generate/music/{project_id}';
+};
+
+export type GenerateMakeMusicErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GenerateMakeMusicError = GenerateMakeMusicErrors[keyof GenerateMakeMusicErrors];
+
+export type GenerateMakeMusicResponses = {
+    /**
+     * Successful Response
+     */
+    202: MusicOut;
+};
+
+export type GenerateMakeMusicResponse = GenerateMakeMusicResponses[keyof GenerateMakeMusicResponses];
 
 export type LibraryPriceData = {
     body?: never;

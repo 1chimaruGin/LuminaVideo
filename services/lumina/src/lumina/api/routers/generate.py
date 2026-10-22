@@ -49,6 +49,8 @@ from lumina.api.schemas import (
     ImageIn,
     MagicIn,
     MotionIn,
+    MusicIn,
+    MusicOut,
     PagesOut,
     PhotoVideoIn,
     SceneOut,
@@ -67,6 +69,7 @@ from lumina.domain.assets import AssetKind
 from lumina.domain.jobs import Stage, stages_for
 from lumina.domain.money import Cents
 from lumina.domain.plan import Aspect, Recipe, SceneState, Tier, assert_transition
+from lumina.execution import music as music_mod
 from lumina.execution import speak
 from lumina.execution.compose import ffmpeg
 from lumina.execution.providers import GenJob, Modality
@@ -77,6 +80,7 @@ from lumina.intelligence.estimator import cheapest
 from lumina.intelligence.languages import LanguagePack, detect, get_pack, split_sentences
 from lumina.intelligence.pricing import (
     COST_FLOOR,
+    MUSIC,
     image_price,
     price_scene,
     restyle_price,
@@ -1686,10 +1690,29 @@ def _draw_quote(
         voice_at_draft(project.recipe, sum(sc.duration_ms for sc in scenes), project.voice_id)
     )
     cast_scenes = len(in_cast) + len(redrawn)
-    total = len(plain) * draw + len(undrawn) * draw + cast_scenes * restyle + voice
+    tune = int(MUSIC) if _makes_music(project) else 0
+    total = len(plain) * draw + len(undrawn) * draw + cast_scenes * restyle + voice + tune
     return DrawQuoteOut(
-        scenes=len(plain), cast=len(undrawn), cast_scenes=cast_scenes, voice=voice, total=total
+        scenes=len(plain),
+        cast=len(undrawn),
+        cast_scenes=cast_scenes,
+        voice=voice,
+        music=tune,
+        total=total,
     )
+
+
+def _makes_music(project: Project) -> bool:
+    """Whether "Draw it" makes music too: a video without any, where Lyria can be asked."""
+    return bool(get_settings().gemini_api_key) and not (project.dub_audio or {}).get("music")
+
+
+async def _music_prompt(session: Session, project: Project, mood: str = "") -> str:
+    plan = await session.get(PlanRow, project.current_plan_id)
+    content = (plan.content if plan else None) or {}
+    if mood.strip():
+        return music_mod.from_mood(mood)
+    return music_mod.prompt_for(content.get("tool"), content.get("look"))
 
 
 @router.get("/draw/{project_id}/price", response_model=DrawQuoteOut)
@@ -1817,6 +1840,17 @@ async def draw(
     voice_job = await _voice_job(queue, project, runs)
     if voice_job is not None and quote.voice:
         await hold(voice_job, Cents(quote.voice))
+    if quote.music:
+        music_job = await queue.enqueue(
+            Stage.MUSIC,
+            {
+                "project_id": str(project.id),
+                "user_id": str(user.id),
+                "prompt": await _music_prompt(session, project),
+            },
+            project=project.id,
+        )
+        await hold(music_job, MUSIC)
 
     plan = await session.get(PlanRow, project.current_plan_id)
     if plan is not None:
@@ -1832,3 +1866,53 @@ async def draw(
     await session.commit()
     log.info("generate.draw", project=str(project.id), cast=len(cast), price=quote.total)
     return quote
+
+
+# ------------------------------------------------------------------------- music
+
+
+@router.get("/music/price", response_model=MusicOut)
+async def music_price(user: CurrentUser) -> MusicOut:
+    """What new music for a video holds."""
+    return MusicOut(price=int(MUSIC))
+
+
+@router.post("/music/{project_id}", response_model=MusicOut, status_code=status.HTTP_202_ACCEPTED)
+async def make_music(
+    project_id: uuid.UUID, body: MusicIn, session: Session, user: CurrentUser
+) -> MusicOut:
+    """New music made for a video, in place of the music it has — or under one with none.
+
+    Each press is new music: the job carries its own token, so asking twice makes two
+    tracks rather than finding the first one's job and answering with it.
+    """
+    project = await owned_project(session, project_id, user)
+    if not get_settings().gemini_api_key:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "music is not set up here")
+    ledger = Ledger(session)
+    available, _, _ = await ledger.balance(user.id)
+    if int(MUSIC) > available:
+        raise HTTPException(
+            status.HTTP_402_PAYMENT_REQUIRED,
+            {
+                "message": "not enough credits for music",
+                "needed": int(MUSIC),
+                "available": int(available),
+                "short_by": int(MUSIC) - int(available),
+            },
+        )
+    job = await Queue(session).enqueue(
+        Stage.MUSIC,
+        {
+            "project_id": str(project.id),
+            "user_id": str(user.id),
+            "prompt": await _music_prompt(session, project, body.mood),
+            "replace": True,
+            "token": uuid.uuid4().hex,
+        },
+        project=project.id,
+    )
+    await ledger.reserve(user.id, MUSIC, job_id=job)
+    await session.commit()
+    log.info("generate.music", project=str(project.id))
+    return MusicOut(price=int(MUSIC))

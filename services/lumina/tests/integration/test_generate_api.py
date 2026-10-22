@@ -752,3 +752,26 @@ async def test_how_scenes_move_and_meet_is_kept_on_the_plan(client):
         "camera": "still",
         "transition": "fade",
     }
+
+
+async def test_a_story_can_be_voiced_again_from_the_editor(client):
+    """Choosing a voice for a generated story speaks it again: a new voice job, held."""
+    async with client.maker() as s:
+        await Ledger(s).grant(client.uid, Cents(900))
+        await s.commit()
+    r = await client.post("/generate/story", json={"kind": "kids", "script": "One. Two. Three."})
+    pid = r.json()["project_id"]
+    assert (await client.put(f"/projects/{pid}/voice/Kore")).status_code == 200
+    first = await client.post(f"/projects/{pid}/voice")
+    assert first.status_code == 200, first.text
+    again = await client.post(f"/projects/{pid}/voice")
+    assert again.status_code == 200, again.text
+    async with client.maker() as s:
+        jobs = (
+            await s.scalars(
+                select(Job).where(Job.stage == "voice", Job.project_id == uuid.UUID(pid))
+            )
+        ).all()
+        assert len(jobs) == 2, "each press is a new narration, not the finished draft's"
+        held = (await Ledger(s).balance(client.uid))[1]
+        assert held > 0

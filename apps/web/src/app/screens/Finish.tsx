@@ -9,10 +9,11 @@
  * and the camera and transitions are read off the plan when the video is made.
  */
 import { useEffect, useState, type ReactNode, type RefObject } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 
 import { assetUrl, currentToken } from '../../api/client'
-import { messageOf } from '../../api/errors'
-import { useChooseVoice, useSetMotion, useVoices } from '../../api/queries'
+import { messageOf, shortfallOf } from '../../api/errors'
+import { keys, useChooseVoice, useMakeMusic, useSetMotion, useVoices } from '../../api/queries'
 import type { FontsOut, TextLayerIn, TextStyleOut } from '@lumina/client'
 import { wordTimings, type Scene } from '../data'
 import type { Studio } from '../live'
@@ -558,6 +559,7 @@ export function VoiceTab({ s, language }: { s: Studio; language: string }) {
       </Group>
 
       <Group label="MUSIC">
+        <MadeMusic s={s} has={Boolean(mix.music)} current={mix.music?.asset_id ?? null} />
         {mix.music ? (
           <>
             <div className="pv-card">
@@ -567,6 +569,12 @@ export function VoiceTab({ s, language }: { s: Studio; language: string }) {
               <span>
                 <b>{mix.music.name || 'Your music'}</b>
                 <small>Under the voice, the whole video</small>
+                <audio
+                  className="pv-listen"
+                  src={assetUrl(mix.music.asset_id)}
+                  controls
+                  preload="none"
+                />
               </span>
               <button type="button" className="pv-go" onClick={() => set({ music: null })}>
                 Remove
@@ -590,7 +598,7 @@ export function VoiceTab({ s, language }: { s: Studio; language: string }) {
         ) : (
           <label className="pv-drop">
             <IconPlus size={16} />
-            <span>{s.addingMusic ? 'Adding…' : 'Add music'}</span>
+            <span>{s.addingMusic ? 'Adding…' : 'Or add your own'}</span>
             <small>An MP3 or M4A of yours — it loops, and dips while the voice speaks.</small>
             <input
               type="file"
@@ -854,5 +862,67 @@ export function TimingTab({
       </Group>
       {setMotion.error ? <p className="mg-err">{messageOf(setMotion.error)}</p> : null}
     </>
+  )
+}
+
+/**
+ * Music made for this video by Lyria: one press, about twenty seconds, and it is under the
+ * whole video. Shown above the creator's own track, which it replaces when pressed again.
+ */
+function MadeMusic({ s, has, current }: { s: Studio; has: boolean; current: string | null }) {
+  const make = useMakeMusic(s.projectId)
+  const [mood, setMood] = useState('')
+  //: Making, until the plan's music is a different track from the one it was asked over.
+  const [over, setOver] = useState<string | null | undefined>(undefined)
+  const making = over !== undefined && current === over
+  const qc = useQueryClient()
+  useEffect(() => {
+    if (over === undefined) return
+    if (current !== over) {
+      setOver(undefined)
+      return
+    }
+    //: The music lands on the plan; nothing else is watching it change, so look every few
+    //: seconds while it is being made.
+    const look = setInterval(
+      () => void qc.invalidateQueries({ queryKey: keys.plan(s.projectId ?? '') }),
+      3_000,
+    )
+    const t = setTimeout(() => setOver(undefined), 150_000)
+    return () => {
+      clearInterval(look)
+      clearTimeout(t)
+    }
+  }, [current, over, qc, s.projectId])
+  const short = shortfallOf(make.error)
+  return (
+    <div className="pv-make">
+      <input
+        className="pv-mood"
+        value={mood}
+        maxLength={300}
+        onChange={(e) => setMood(e.target.value)}
+        placeholder="Mood, if you like — e.g. calm piano, or happy ukulele"
+        aria-label="Music mood"
+      />
+      <button
+        type="button"
+        className="btn primary sm"
+        disabled={making || make.isPending}
+        onClick={() => make.mutate(mood, { onSuccess: () => setOver(current) })}
+      >
+        {making || make.isPending ? 'Making music…' : has ? 'New music · 6' : 'Make music · 6'}
+      </button>
+      <small>
+        {making
+          ? 'About 20 seconds. It plays under the whole video once it is here.'
+          : 'Written for this video — it loops, and dips while the voice speaks.'}
+      </small>
+      {short ? (
+        <small className="mg-err">{short.short_by} credits short.</small>
+      ) : make.error ? (
+        <small className="mg-err">{messageOf(make.error)}</small>
+      ) : null}
+    </div>
   )
 }
