@@ -269,6 +269,11 @@ class Scene(Base, TimestampMixin):
     final_asset_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("assets.id"))
     vo_asset_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("assets.id"))
     ref_asset_ids: Mapped[list[str]] = mapped_column(JSONB, default=list, nullable=False)
+    #: The picture as it was before the last change made in the editor — a restyle, a face swap,
+    #: a lip sync — kept until the creator keeps the change or puts this back. `magic` names
+    #: the change, for the comparison's label. Both null when nothing is waiting on a decision.
+    before_asset_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("assets.id"))
+    magic: Mapped[str | None] = mapped_column(String(40))
 
 
 class Job(Base, TimestampMixin):

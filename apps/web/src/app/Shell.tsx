@@ -50,6 +50,7 @@ import './styles/generate.css'
 import './styles/brief.css'
 import './styles/voice.css'
 import './styles/make.css'
+import './styles/magic.css'
 
 export function App() {
   const s = useLiveStudio()

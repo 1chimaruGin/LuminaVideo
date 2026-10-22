@@ -324,6 +324,17 @@ export type Hooks = {
 };
 
 /**
+ * One suggestion for this video: a change to one scene, ready to be made.
+ */
+export type IdeaOut = {
+    scene_id: string;
+    effect: 'restyle' | 'talk' | 'move';
+    look?: string | null;
+    title: string;
+    price: number;
+};
+
+/**
  * AI image: a description, a style, a shape, and how many to choose from.
  */
 export type ImageIn = {
@@ -410,6 +421,22 @@ export type LinkOut = {
 export type LinkedOut = {
     provider: string;
     email: string | null;
+};
+
+/**
+ * A change to one scene in the editor. Which inputs it takes depends on the change:
+ *
+ * - restyle: `look`, the style the scene's picture is redrawn in.
+ * - face_swap: `face_asset_id`, whose face goes into the picture.
+ * - talk: nothing more — the scene says its own line, lips in sync.
+ * - dance: `video_asset_id`, the moves the picture copies.
+ */
+export type MagicIn = {
+    effect: 'restyle' | 'face_swap' | 'talk' | 'dance';
+    look?: ('anime' | 'manga' | 'old_film' | 'watercolour' | 'figure') | null;
+    face_asset_id?: string | null;
+    video_asset_id?: string | null;
+    consent?: boolean;
 };
 
 /**
@@ -522,6 +549,7 @@ export type NewScene = {
     duration_ms?: number;
     source_start_ms?: number | null;
     source_asset_id?: string | null;
+    picture_asset_id?: string | null;
 };
 
 export type PasswordIn = {
@@ -573,6 +601,7 @@ export type PlanOut = {
     footage_gone?: boolean;
     export_credits?: number;
     pictures?: Array<PictureOut>;
+    aspect?: string;
     pace_fixed?: boolean;
     edit_shape?: string | null;
     voice_state?: ('none' | 'stale' | 'ready') | null;
@@ -731,6 +760,8 @@ export type SceneOut = {
     picture_is_clip?: boolean;
     final_asset_id: string | null;
     vo_asset_id: string | null;
+    before_asset_id?: string | null;
+    magic?: string | null;
     spoken_language?: string | null;
 };
 
@@ -4305,6 +4336,164 @@ export type GenerateEffectResponses = {
 };
 
 export type GenerateEffectResponse = GenerateEffectResponses[keyof GenerateEffectResponses];
+
+export type GenerateMagicPriceData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        scene_id: string;
+    };
+    query: {
+        effect: string;
+        video?: string | null;
+    };
+    url: '/generate/magic/{scene_id}/price';
+};
+
+export type GenerateMagicPriceErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GenerateMagicPriceError = GenerateMagicPriceErrors[keyof GenerateMagicPriceErrors];
+
+export type GenerateMagicPriceResponses = {
+    /**
+     * Successful Response
+     */
+    200: AdPriceOut;
+};
+
+export type GenerateMagicPriceResponse = GenerateMagicPriceResponses[keyof GenerateMagicPriceResponses];
+
+export type GenerateMagicData = {
+    body: MagicIn;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        scene_id: string;
+    };
+    query?: never;
+    url: '/generate/magic/{scene_id}';
+};
+
+export type GenerateMagicErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GenerateMagicError = GenerateMagicErrors[keyof GenerateMagicErrors];
+
+export type GenerateMagicResponses = {
+    /**
+     * Successful Response
+     */
+    202: SceneOut;
+};
+
+export type GenerateMagicResponse = GenerateMagicResponses[keyof GenerateMagicResponses];
+
+export type GenerateKeepMagicData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        scene_id: string;
+    };
+    query?: never;
+    url: '/generate/magic/{scene_id}/keep';
+};
+
+export type GenerateKeepMagicErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GenerateKeepMagicError = GenerateKeepMagicErrors[keyof GenerateKeepMagicErrors];
+
+export type GenerateKeepMagicResponses = {
+    /**
+     * Successful Response
+     */
+    200: SceneOut;
+};
+
+export type GenerateKeepMagicResponse = GenerateKeepMagicResponses[keyof GenerateKeepMagicResponses];
+
+export type GenerateUndoMagicData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        scene_id: string;
+    };
+    query?: never;
+    url: '/generate/magic/{scene_id}/undo';
+};
+
+export type GenerateUndoMagicErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GenerateUndoMagicError = GenerateUndoMagicErrors[keyof GenerateUndoMagicErrors];
+
+export type GenerateUndoMagicResponses = {
+    /**
+     * Successful Response
+     */
+    200: SceneOut;
+};
+
+export type GenerateUndoMagicResponse = GenerateUndoMagicResponses[keyof GenerateUndoMagicResponses];
+
+export type GenerateIdeasData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        project_id: string;
+    };
+    query?: never;
+    url: '/generate/ideas/{project_id}';
+};
+
+export type GenerateIdeasErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GenerateIdeasError = GenerateIdeasErrors[keyof GenerateIdeasErrors];
+
+export type GenerateIdeasResponses = {
+    /**
+     * Successful Response
+     */
+    200: Array<IdeaOut>;
+};
+
+export type GenerateIdeasResponse = GenerateIdeasResponses[keyof GenerateIdeasResponses];
 
 export type AdminGiveCreditsData = {
     body: GrantIn;

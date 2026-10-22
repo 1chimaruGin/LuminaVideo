@@ -61,6 +61,10 @@ class SceneOut(BaseModel):
     picture_is_clip: bool = False
     final_asset_id: uuid.UUID | None
     vo_asset_id: uuid.UUID | None
+    #: The picture before the last change made in the editor, while the creator has yet to keep
+    #: the change or put this back; `magic` names that change ("restyle:anime", "talk").
+    before_asset_id: uuid.UUID | None = None
+    magic: str | None = None
 
     #: Which language *this* line is in.
     #:
@@ -201,6 +205,8 @@ class PlanOut(BaseModel):
     #: Narrate: the pictures a line can be shown over — the creator's uploads, or the
     #: backgrounds a narration without footage was given. Empty on every other lane.
     pictures: list[PictureOut] = Field(default_factory=list)
+    #: The shape the video was made in — the first of the shapes its plan was written for.
+    aspect: str = "9:16"
     #: Whether "Fix the pace" has changed lines that can still be put back — what the editor's
     #: "Reset pace" is offered on. Kept apart from "lines too fast", which is zero after a
     #: fix that worked: exactly when someone who disliked the rewrite needs the way back.
@@ -799,6 +805,9 @@ class NewScene(BaseModel):
     source_start_ms: int | None = Field(default=None, ge=0)
     #: Which upload `source_start_ms` is in, when the project joins several.
     source_asset_id: uuid.UUID | None = None
+    #: A photo of the creator's to be the new scene's picture as it is — the editor's "+"
+    #: between two scenes. Without one the scene is drawn from its line.
+    picture_asset_id: uuid.UUID | None = None
 
 
 class SceneMove(BaseModel):
@@ -1161,6 +1170,33 @@ class EffectIn(BaseModel):
     aspect: Literal["9:16", "1:1", "16:9"] = "9:16"
     #: That the faces in it are the creator's own, or that they have permission to use them.
     consent: bool = False
+
+
+class MagicIn(BaseModel):
+    """A change to one scene in the editor. Which inputs it takes depends on the change:
+
+    - restyle: `look`, the style the scene's picture is redrawn in.
+    - face_swap: `face_asset_id`, whose face goes into the picture.
+    - talk: nothing more — the scene says its own line, lips in sync.
+    - dance: `video_asset_id`, the moves the picture copies.
+    """
+
+    effect: Literal["restyle", "face_swap", "talk", "dance"]
+    look: Literal["anime", "manga", "old_film", "watercolour", "figure"] | None = None
+    face_asset_id: uuid.UUID | None = None
+    video_asset_id: uuid.UUID | None = None
+    #: That the faces in it are the creator's own, or that they have permission to use them.
+    consent: bool = False
+
+
+class IdeaOut(BaseModel):
+    """One suggestion for this video: a change to one scene, ready to be made."""
+
+    scene_id: uuid.UUID
+    effect: Literal["restyle", "talk", "move"]
+    look: str | None = None
+    title: str
+    price: int
 
 
 class StoryIn(BaseModel):

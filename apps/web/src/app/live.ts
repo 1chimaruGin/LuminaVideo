@@ -223,6 +223,9 @@ function toScene(row: SceneOut, selected: boolean): Scene {
     //: asset URL says nothing either way, so the server tells us.
     pictureUrl: asset ? assetUrl(asset) : null,
     pictureIsClip: row.picture_is_clip ?? false,
+    stillUrl: row.preview_asset_id ? assetUrl(row.preview_asset_id) : null,
+    beforeUrl: row.before_asset_id ? assetUrl(row.before_asset_id) : null,
+    magic: row.magic ?? null,
     prompt: row.prompt,
     pace: 1,
     emphasis: [],

@@ -119,15 +119,22 @@ async def generate(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
         raise ValueError(f"scene {scene_id} is gone")
 
     tier = Tier(scene.tier)
+    #: A change made to this one scene in the editor — see `api.routers.generate.magic`. It
+    #: names its own kind of job and inputs, whatever made the plan.
+    magic: dict[str, Any] | None = payload.get("magic")
     tool = await _tool(ctx, scene)
     talking = tool == "talking_avatar"
     effect = EFFECT_MODALITY.get(tool or "")
     modality = (
-        Modality.TALKING_HEAD
+        MAGIC_MODALITY[magic["effect"]]
+        if magic
+        else Modality.TALKING_HEAD
         if talking
         else effect or scene_modality(tier, bool(scene.ref_asset_ids))
     )
-    if effect is Modality.LIP_SYNC:
+    if magic:
+        refs = await _magic_refs(ctx, scene, magic)
+    elif effect is Modality.LIP_SYNC:
         # The video first, then its new words — spoken before the job is sent, as for a
         # talking head, so the clip is timed to what is said.
         refs = await _media(ctx, scene, 0) + await _spoken(ctx, scene)
@@ -147,7 +154,7 @@ async def generate(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
         scene_id=scene.id,  # type: ignore[arg-type]
         modality=modality,
         tier=tier,
-        prompt=scene.prompt,
+        prompt=str((magic or {}).get("prompt") or scene.prompt),
         language=payload.get("language", "en"),
         aspect=await _aspect(ctx, scene),
         duration_ms=scene.duration_ms,
@@ -162,6 +169,7 @@ async def generate(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
             "prompt": scene.prompt,
             "tier": scene.tier,
             "seed": payload.get("seed"),
+            **({"magic": magic} if magic else {}),
         },
     )
 
@@ -175,7 +183,10 @@ async def generate(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
         _attach(scene, uuid.UUID(cached["asset_id"]), preview_tier)
         log.info("stage.generate.cached", scene=str(scene.id), key=key)
         return cached
-    assert_transition(SceneState(scene.state), target)
+    #: Already there when the request that queued this moved the scene itself, as the
+    #: editor's changes do so the scene shows as working from the moment it is asked for.
+    if SceneState(scene.state) is not target:
+        assert_transition(SceneState(scene.state), target)
     scene.state = target.value
 
     candidates = ctx.router.candidates(job)
@@ -823,16 +834,21 @@ async def _tool(ctx: Ctx, scene: Scene) -> str | None:
     return str(tool) if tool else None
 
 
-async def _spoken(ctx: Ctx, scene: Scene) -> tuple[str, ...]:
+async def _spoken(ctx: Ctx, scene: Scene, *, own_voice: bool = True) -> tuple[str, ...]:
     """A talking head's line, said in its project's voice — from the narration cache, so a
     retry speaks nothing again. The scene takes the speech's length, and the speech is kept
-    as the scene's voice, so the clip and anything composed from it agree on what was said."""
+    as the scene's voice, so the clip and anything composed from it agree on what was said.
+
+    Not kept (`own_voice=False`) for one scene of a narrated video, whose voice is the one
+    track every scene shares: the line is said there at the same pace, so the lips agree.
+    """
     project = await ctx.session.get(Project, await _plan_project(ctx, scene.plan_id))
     if project is None or not _voice_of(project) or not speak.can_speak(project.language):
         raise ValueError("there is no voice to say this in")
     asset, spans = await dubtrack.narration(ctx.session, ctx.assets, project, [scene])
     scene.duration_ms = spans[0]
-    scene.vo_asset_id = asset.id
+    if own_voice:
+        scene.vo_asset_id = asset.id
     return (data_uri(await ctx.assets.read(asset.id), asset.mime),)
 
 
@@ -861,10 +877,35 @@ EFFECT_MODALITY: dict[str, Modality] = {
 }
 
 
+#: The editor's changes to one scene, by the kind of job each is.
+MAGIC_MODALITY: dict[str, Modality] = {
+    "restyle": Modality.IMAGE_TO_IMAGE,
+    "face_swap": Modality.FACE_SWAP,
+    "talk": Modality.TALKING_HEAD,
+    "dance": Modality.MOTION_TRANSFER,
+}
+
+
+async def _magic_refs(ctx: Ctx, scene: Scene, magic: dict[str, Any]) -> tuple[str, ...]:
+    """An editor change's inputs: the picture as it was before it (first), then a face or a
+    dance; a talking head is given the scene's line, spoken, in place of a second input."""
+    ids = [uuid.UUID(str(x)) for x in magic["refs"]]
+    if magic["effect"] == "talk":
+        return await _link(ctx, ids[0]) + await _spoken(ctx, scene, own_voice=False)
+    out: tuple[str, ...] = ()
+    for asset_id in ids:
+        out += await _link(ctx, asset_id)
+    return out
+
+
 async def _media(ctx: Ctx, scene: Scene, i: int) -> tuple[str, ...]:
-    """The scene's i-th input of the creator's, as a provider can fetch it: a signed link
-    where storage can make one — a video is too large to send inline — else inline."""
-    asset_id = uuid.UUID(str(scene.ref_asset_ids[i]))
+    """The scene's i-th input of the creator's, as a provider can fetch it."""
+    return await _link(ctx, uuid.UUID(str(scene.ref_asset_ids[i])))
+
+
+async def _link(ctx: Ctx, asset_id: uuid.UUID) -> tuple[str, ...]:
+    """An asset as a provider can fetch it: a signed link where storage can make one — a
+    video is too large to send inline — else inline."""
     asset = await ctx.session.get(Asset, asset_id)
     if asset is None:
         raise ValueError(f"the input {asset_id} is gone")

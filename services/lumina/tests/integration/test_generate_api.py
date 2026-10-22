@@ -461,3 +461,145 @@ async def test_a_dance_copies_the_moves_for_as_long_as_the_video_runs(client, tm
         assert scene.tier == "mid_video" and scene.ref_asset_ids == [who, moves]
         assert 2_500 <= scene.duration_ms <= 3_500
     assert r.json()["price"] == quoted["price"] >= 30
+
+
+async def _drawn_story(client, tmp_path: Path) -> tuple[str, list[str], str]:
+    """A two-line story whose scenes have been drawn: each scene's still is a photo."""
+    r = await client.post(
+        "/generate/story",
+        json={
+            "kind": "horror",
+            "script": "The lamp went out. A woman sang.",
+            "voice_id": "Kore",
+            "look": "dark",
+        },
+    )
+    assert r.status_code == 201, r.text
+    project = r.json()["project_id"]
+    photo = await _photo(client, tmp_path)
+    plan = (await client.get(f"/projects/{project}/plan")).json()
+    ids = [x["id"] for x in plan["scenes"]]
+    async with client.maker() as s:
+        for sid in ids:
+            scene = await s.get(Scene, uuid.UUID(sid))
+            scene.preview_asset_id = uuid.UUID(photo)
+            scene.state = "preview_ready"
+        await s.commit()
+    return project, ids, photo
+
+
+async def test_a_restyle_keeps_the_picture_before_it_until_kept_or_put_back(client, tmp_path):
+    _, ids, photo = await _drawn_story(client, tmp_path)
+    sid = ids[0]
+    quoted = (
+        await client.get(f"/generate/magic/{sid}/price", params={"effect": "restyle"})
+    ).json()["price"]
+    async with client.maker() as s:
+        held_before = (await Ledger(s).balance(client.uid))[1]
+
+    r = await client.post(f"/generate/magic/{sid}", json={"effect": "restyle", "look": "anime"})
+    assert r.status_code == 202, r.text
+    assert r.json()["state"] == "previewing", "the scene shows as working at once"
+    assert r.json()["before_asset_id"] == photo and r.json()["magic"] == "restyle:anime"
+    async with client.maker() as s:
+        assert (await Ledger(s).balance(client.uid))[1] == held_before + quoted
+        job = (await s.scalars(select(Job).where(Job.payload["scene_id"].astext == sid))).all()[-1]
+        assert job.payload["magic"]["effect"] == "restyle"
+        assert job.payload["magic"]["refs"] == [photo]
+        assert "anime" in job.payload["magic"]["prompt"]
+
+    again = await client.post(f"/generate/magic/{sid}", json={"effect": "restyle", "look": "manga"})
+    assert again.status_code == 409, "not while it is being made"
+
+    # The restyle lands: a new still, the old one still kept.
+    other = await _photo(client, tmp_path)
+    async with client.maker() as s:
+        scene = await s.get(Scene, uuid.UUID(sid))
+        scene.preview_asset_id, scene.state = uuid.UUID(other), "preview_ready"
+        await s.commit()
+    retry = await client.post(f"/generate/magic/{sid}", json={"effect": "restyle", "look": "manga"})
+    assert retry.status_code == 202 and retry.json()["before_asset_id"] == photo, (
+        "a second try starts from the picture before the first, not from the first try"
+    )
+    async with client.maker() as s:
+        scene = await s.get(Scene, uuid.UUID(sid))
+        scene.preview_asset_id, scene.state = uuid.UUID(other), "preview_ready"
+        await s.commit()
+
+    undone = await client.post(f"/generate/magic/{sid}/undo")
+    assert undone.status_code == 200, undone.text
+    body = undone.json()
+    assert body["preview_asset_id"] == photo and body["before_asset_id"] is None
+    assert (await client.post(f"/generate/magic/{sid}/undo")).status_code == 409
+
+    kept = await client.post(f"/generate/magic/{ids[1]}/keep")
+    assert kept.status_code == 200 and kept.json()["magic"] is None
+
+
+async def test_a_scene_that_moves_is_not_redrawn_and_faces_need_consent(
+    client, tmp_path, monkeypatch
+):
+    from lumina.execution import speak
+
+    monkeypatch.setattr(speak, "can_speak", lambda language: True)
+    async with client.maker() as s:
+        await Ledger(s).grant(client.uid, Cents(900))
+        await s.commit()
+    _, ids, photo = await _drawn_story(client, tmp_path)
+    face = await _photo(client, tmp_path)
+
+    swap = {"effect": "face_swap", "face_asset_id": face}
+    assert (await client.post(f"/generate/magic/{ids[0]}", json=swap)).status_code == 400
+    talk = await client.post(f"/generate/magic/{ids[1]}", json={"effect": "talk", "consent": True})
+    assert talk.status_code == 202, talk.text
+    assert talk.json()["tier"] == "mid_video" and talk.json()["state"] == "upgrading"
+
+    async with client.maker() as s:
+        scene = await s.get(Scene, uuid.UUID(ids[0]))
+        scene.final_asset_id, scene.state = uuid.UUID(photo), "final"
+        await s.commit()
+    moved = await client.post(f"/generate/magic/{ids[0]}", json={**swap, "consent": True})
+    assert moved.status_code == 409 and "picture" in moved.text
+
+    # The talking clip lands, then is put back: the still is the picture again.
+    async with client.maker() as s:
+        scene = await s.get(Scene, uuid.UUID(ids[1]))
+        scene.final_asset_id, scene.state = uuid.UUID(face), "final"
+        await s.commit()
+    undone = (await client.post(f"/generate/magic/{ids[1]}/undo")).json()
+    assert undone["final_asset_id"] is None and undone["preview_asset_id"] == photo
+    assert undone["state"] == "preview_ready"
+
+
+async def test_a_photo_put_between_two_scenes_is_ready_as_it_is(client, tmp_path):
+    project, _, _ = await _drawn_story(client, tmp_path)
+    photo = await _photo(client, tmp_path)
+    plan = (await client.get(f"/projects/{project}/plan")).json()
+    r = await client.post(
+        f"/scenes/plan/{plan['id']}",
+        json={"index": 1, "script_line": "Then she smiled.", "picture_asset_id": photo},
+    )
+    assert r.status_code == 201, r.text
+    assert r.json()["index"] == 1 and r.json()["preview_asset_id"] == photo
+    assert r.json()["state"] == "preview_ready"
+
+    drawn = await client.post(
+        f"/scenes/plan/{plan['id']}", json={"index": 2, "script_line": "The door opened."}
+    )
+    assert drawn.status_code == 201, drawn.text
+    assert "horror" in drawn.json()["prompt"].lower(), "drawn in the look the video was made in"
+    assert plan["aspect"] == "9:16"
+
+
+async def test_ideas_are_changes_to_pictures_priced_as_they_would_be_made(client, tmp_path):
+    project, ids, _ = await _drawn_story(client, tmp_path)
+    ideas = (await client.get(f"/generate/ideas/{project}")).json()
+    assert ideas and ideas[0]["effect"] == "move" and ideas[0]["scene_id"] == ids[0]
+    for idea in ideas:
+        quoted = (
+            await client.get(
+                f"/generate/magic/{idea['scene_id']}/price", params={"effect": idea["effect"]}
+            )
+        ).json()
+        assert idea["price"] == quoted["price"]
+    assert (await client.get(f"/generate/ideas/{project}")).json() == ideas, "kept, not re-asked"

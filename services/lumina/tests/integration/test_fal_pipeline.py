@@ -271,3 +271,62 @@ async def test_a_talking_head_is_spoken_first_then_lip_synced_to_that_speech(
     # Timed to what was said, and the speech kept as the scene's voice.
     assert scene.duration_ms == 7_200 and scene.vo_asset_id is not None
     assert scene.state == SceneState.FINAL.value
+
+
+async def test_an_editor_restyle_redraws_the_picture_from_before_it(session, tmp_path, fal):
+    ctx = stages.Ctx(
+        session=session,
+        router=Router(providers=[FalProvider(api_key="test")]),
+        assets=AssetStore(session, LocalBlobs(tmp_path / "blobs")),
+        ledger=Ledger(session),
+    )
+    user, scene = await _scene(session)
+    await ctx.ledger.grant(user.id, Cents(500))
+    still = await ctx.assets.put_bytes(fal["jpeg"], kind=AssetKind.IMAGE, mime="image/jpeg")
+    scene.preview_asset_id, scene.before_asset_id = still.id, still.id
+    scene.state = SceneState.PREVIEWING.value  # moved there by the request that asked
+    magic = {"effect": "restyle", "refs": [str(still.id)], "prompt": "Redraw it as anime."}
+
+    await stages.generate(ctx, {"scene_id": str(scene.id), "user_id": str(user.id), "magic": magic})
+    url, body = fal["bodies"][0]
+    assert url.endswith("/fal-ai/flux-pro/kontext") and body["prompt"] == "Redraw it as anime."
+    assert base64.b64decode(body["image_url"].split(",", 1)[1]) == fal["jpeg"]
+    assert scene.state == SceneState.PREVIEW_READY.value
+    assert scene.preview_asset_id != still.id and scene.before_asset_id == still.id
+
+
+async def test_a_scene_of_a_narrated_video_speaks_without_taking_the_narrations_place(
+    session, tmp_path, fal, monkeypatch
+):
+    from lumina.execution import dubtrack, speak
+
+    ctx = stages.Ctx(
+        session=session,
+        router=Router(providers=[FalProvider(api_key="test")]),
+        assets=AssetStore(session, LocalBlobs(tmp_path / "blobs")),
+        ledger=Ledger(session),
+    )
+    user, scene = await _scene(session)
+    await ctx.ledger.grant(user.id, Cents(500))
+    face = await ctx.assets.put_bytes(fal["jpeg"], kind=AssetKind.IMAGE, mime="image/jpeg")
+    narrated = await ctx.assets.put_bytes(b"whole-track", kind=AssetKind.AUDIO, mime="audio/wav")
+    project = await session.get(Project, (await session.get(Plan, scene.plan_id)).project_id)
+    project.voice_id = "Kore"
+    scene.tier, scene.state = Tier.MID_VIDEO.value, SceneState.UPGRADING.value
+    scene.preview_asset_id, scene.vo_asset_id = face.id, narrated.id
+    scene.script_line = "Hello."
+
+    async def narration(_session, assets, _project, scenes):
+        asset = await assets.put_bytes(b"one-line", kind=AssetKind.AUDIO, mime="audio/wav")
+        return asset, [3_100]
+
+    monkeypatch.setattr(speak, "can_speak", lambda language: True)
+    monkeypatch.setattr(dubtrack, "narration", narration)
+    magic = {"effect": "talk", "refs": [str(face.id)], "prompt": ""}
+
+    await stages.generate(ctx, {"scene_id": str(scene.id), "user_id": str(user.id), "magic": magic})
+    url, body = fal["bodies"][0]
+    assert url.endswith("/fal-ai/kling-video/ai-avatar/v2/standard")
+    assert base64.b64decode(body["audio_url"].split(",", 1)[1]) == b"one-line"
+    assert scene.vo_asset_id == narrated.id, "the video's one narration track stays its voice"
+    assert scene.duration_ms == 3_100 and scene.state == SceneState.FINAL.value

@@ -444,3 +444,92 @@ async def write_script(idea: str, kind: str, language: str, max_chars: int) -> l
     out = response.parsed_output
     lines = [line.strip() for line in (out.lines if out else []) if line.strip()]
     return lines or [idea.strip()]
+
+
+# ------------------------------------------------------------------------------ ideas
+
+
+class Idea(BaseModel):
+    """A change to one scene worth making: which scene (its place in the list given), what
+    to do to it, and a few words saying so."""
+
+    scene: int
+    effect: Literal["restyle", "talk", "move"]
+    #: For a restyle, the look it is redrawn in.
+    look: Literal["anime", "manga", "old_film", "watercolour"] | None = None
+    title: str
+
+
+class _Ideas(BaseModel):
+    ideas: list[Idea]
+
+
+#: What says a picture has someone in it who could speak — for the ideas offered without a model.
+_PERSON = re.compile(
+    r"\b(man|woman|girl|boy|person|people|presenter|host|monk|teacher|chef|child|face|portrait|"
+    r"seller|vendor|grandmother|grandfather|mother|father|friend)s?\b",
+    re.IGNORECASE,
+)
+
+
+def offline_ideas(scenes: list[tuple[str, str]]) -> list[Idea]:
+    """Three ideas from the picture descriptions alone: move the opening, let someone speak,
+    and restyle a scene from the middle."""
+    if not scenes:
+        return []
+    ideas = [Idea(scene=0, effect="move", title="Make the opening move")]
+    talker = next((i for i, (_, p) in enumerate(scenes) if i and _PERSON.search(p)), None)
+    if talker is not None:
+        ideas.append(Idea(scene=talker, effect="talk", title=f"Scene {talker + 1} says its line"))
+    middle = len(scenes) // 2
+    if middle not in (0, talker):
+        ideas.append(
+            Idea(scene=middle, effect="restyle", look="anime", title=f"Scene {middle + 1} in anime")
+        )
+    return ideas
+
+
+async def ideas(scenes: list[tuple[str, str]], language: str) -> list[Idea]:
+    """Up to three changes that would lift this video, each to one scene: `scenes` is each
+    scene's line and what its picture shows, in order. Ideas only — nothing is made until the
+    creator presses "Do it" and sees the price."""
+    settings = get_settings()
+    if not settings.anthropic_api_key or not scenes:
+        return offline_ideas(scenes)
+
+    from anthropic import AsyncAnthropic
+
+    client = AsyncAnthropic(api_key=settings.anthropic_api_key)
+    listing = "\n".join(
+        f"{i}. says: {line}\n   shows: {shows}" for i, (line, shows) in enumerate(scenes)
+    )
+    try:
+        response = await client.messages.parse(
+            model=settings.fast_model,
+            max_tokens=2_000,
+            system=(
+                "You are an editor helping a creator in Myanmar improve a short vertical video. "
+                "Suggest up to three changes, each to one scene (by its number), each a "
+                "different scene:\n"
+                "- move: the still picture becomes a moving video clip. Best for the opening "
+                "hook or the most dramatic moment.\n"
+                "- talk: the person in the picture says the scene's line, lips in sync. Only "
+                "for a picture that clearly shows one person's face.\n"
+                "- restyle: the picture is redrawn as anime, manga, old_film or watercolour. "
+                "Only when that look suits the story.\n"
+                "`title`: at most seven plain English words naming the scene by what it shows, "
+                "for example 'Turn the market shot into anime' or 'Let the monk say his line'."
+            ),
+            messages=[{"role": "user", "content": f"Language of the video: {language}\n{listing}"}],
+            output_format=_Ideas,
+        )
+    except Exception:
+        log.warning("makers.ideas.failed", exc_info=True)
+        return offline_ideas(scenes)
+    out = response.parsed_output
+    picked = [
+        i
+        for i in (out.ideas if out else [])
+        if 0 <= i.scene < len(scenes) and (i.effect != "restyle" or i.look)
+    ]
+    return picked[:3] or offline_ideas(scenes)

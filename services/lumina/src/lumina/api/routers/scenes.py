@@ -24,8 +24,9 @@ from lumina.api.schemas import (
     SceneMove,
     SceneOut,
 )
+from lumina.db.models import Asset, Scene, User
 from lumina.db.models import Plan as PlanRow
-from lumina.db.models import Scene, User
+from lumina.domain.assets import AssetKind
 from lumina.domain.jobs import Stage
 from lumina.domain.plan import (
     DEFAULT_TIER,
@@ -35,7 +36,7 @@ from lumina.domain.plan import (
     assert_transition,
 )
 from lumina.execution.providers.enabled import enabled
-from lumina.intelligence import translate
+from lumina.intelligence import makers, translate
 from lumina.intelligence.pricing import price_scene
 from lumina.queue import Queue
 from lumina.state.ledger import Ledger
@@ -58,7 +59,10 @@ async def add_scene(
     dense and unique per plan, so making room for a new row means every row after it moves,
     and assigning the final values directly would collide mid-statement.
     """
-    await owned_plan(session, plan_id, user)
+    plan = await owned_plan(session, plan_id, user)
+    picture = await session.get(Asset, body.picture_asset_id) if body.picture_asset_id else None
+    if body.picture_asset_id and (picture is None or picture.kind != AssetKind.IMAGE.value):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "that is not a photo")
 
     siblings = list(
         await session.scalars(select(Scene).where(Scene.plan_id == plan_id).order_by(Scene.index))
@@ -76,6 +80,21 @@ async def add_scene(
         state=SceneState.DRAFT.value,
         ref_asset_ids=[],
     )
+    tool = (plan.content or {}).get("tool")
+    if tool and picture is None and body.script_line.strip() and not body.prompt:
+        #: A line added to a generated video is drawn like the lines it joins: what it shows
+        #: written from what it says, in the look the video was made in.
+        language = str((plan.content or {}).get("language") or "en")
+        look = str((plan.content or {}).get("look") or "cinematic")
+        written = await makers.picture_prompts([body.script_line.strip()], look, language)
+        scene.prompt = written[0]
+    if picture is not None:
+        #: The creator's photo is the picture, as it is: ready, with nothing to draw — and the
+        #: still that "Move" or a dance starts from.
+        scene.tier = Tier.IMAGE_MOTION.value
+        scene.state = SceneState.PREVIEW_READY.value
+        scene.preview_asset_id = picture.id
+        scene.ref_asset_ids = [str(picture.id)]
     session.add(scene)
 
     at = len(siblings) if body.index is None else min(body.index, len(siblings))
@@ -257,6 +276,8 @@ async def regenerate(
     upgrading = Tier(scene.tier) not in PREVIEW_TIERS
     target = SceneState.UPGRADING if upgrading else SceneState.PREVIEWING
     _assert(scene, target)
+    #: A new take is a decision about the change the editor was waiting on: it is replaced.
+    scene.before_asset_id, scene.magic = None, None
 
     job_id = await _queue_and_hold(session, scene, user)
     await session.commit()
@@ -287,6 +308,8 @@ async def upgrade(
 
     _assert(scene, SceneState.UPGRADING)
     scene.tier = target_tier.value
+    #: Moving the picture keeps whatever change it shows.
+    scene.before_asset_id, scene.magic = None, None
     await session.flush()  # so the hold is priced at the tier being bought, not the old one
 
     job_id = await _queue_and_hold(session, scene, user)

@@ -2903,6 +2903,7 @@ async def _plan(session: Session, plan_id: uuid.UUID) -> PlanOut:
         scenes=await _with_languages(session, plan.scenes),
         moments=[Moment.model_validate(m) for m in raw],
         pictures=await _pictures(session, plan.content.get("pictures") or []),
+        aspect=str((plan.content.get("aspects") or ["9:16"])[0]),
         footage_gone=project is not None and await retention.footage_gone(session, project),
         export_credits=int(
             pricing.export_price(await pricing.finished_ms(session, project, list(plan.scenes)))

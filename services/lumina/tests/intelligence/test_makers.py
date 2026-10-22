@@ -31,3 +31,23 @@ def test_an_offline_ad_is_exactly_one_line_a_shot() -> None:
 
 def test_offline_comic_lines_number_the_pages_in_the_channels_language() -> None:
     assert makers.offline_comic(2, "en") == ["Part 1", "Part 2"]
+
+
+def test_offline_ideas_move_the_opening_let_a_person_speak_and_restyle_the_middle() -> None:
+    scenes = [
+        ("Dawn.", "a lake at dawn"),
+        ("She sings.", "a woman singing on a boat"),
+        ("Night falls.", "a temple at night"),
+    ]
+    ideas = makers.offline_ideas(scenes)
+    assert [(i.scene, i.effect) for i in ideas] == [(0, "move"), (1, "talk")], (
+        "the middle scene is the speaker, so it is not offered twice"
+    )
+    four = makers.offline_ideas([*scenes, ("End.", "a road")])
+    assert (2, "restyle", "anime") in [(i.scene, i.effect, i.look) for i in four]
+    assert makers.offline_ideas([]) == []
+
+
+async def test_ideas_without_a_model_are_the_offline_ones() -> None:
+    scenes = [("Dawn.", "a lake at dawn"), ("Hi.", "a man waving")]
+    assert await makers.ideas(scenes, "my") == makers.offline_ideas(scenes)

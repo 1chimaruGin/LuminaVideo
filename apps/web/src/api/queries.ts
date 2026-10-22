@@ -58,6 +58,8 @@ import type {
   ShopAdIn,
   StoryIn,
   ScriptVideoIn,
+  MagicIn,
+  IdeaOut,
 } from '@lumina/client'
 import {
   authProviders,
@@ -149,6 +151,11 @@ import {
   generateStoryPrice,
   generateStoryVideo,
   generateScriptVideo,
+  generateMagic,
+  generateMagicPrice,
+  generateKeepMagic,
+  generateUndoMagic,
+  generateIdeas,
 } from '@lumina/client'
 
 import './client'
@@ -1311,6 +1318,10 @@ export function useAddScene(projectId: string | null) {
        */
       source_start_ms?: number
       source_asset_id?: string | null
+      /** A photo of the creator's to be the scene's picture as it is. */
+      picture_asset_id?: string | null
+      /** What the picture shows, for one drawn from its line. */
+      prompt?: string
     }) =>
       as<SceneOut>(
         (
@@ -1324,6 +1335,8 @@ export function useAddScene(projectId: string | null) {
                 ? { source_start_ms: args.source_start_ms }
                 : {}),
               ...(args.source_asset_id ? { source_asset_id: args.source_asset_id } : {}),
+              ...(args.picture_asset_id ? { picture_asset_id: args.picture_asset_id } : {}),
+              ...(args.prompt ? { prompt: args.prompt } : {}),
             },
             throwOnError: true,
           })
@@ -2015,5 +2028,78 @@ export function useMakeEffect() {
       qc.invalidateQueries({ queryKey: keys.credits })
       qc.invalidateQueries({ queryKey: keys.projects })
     },
+  })
+}
+
+/** What a change to one scene in the editor will hold. Null `effect`: nothing to price yet. */
+export function useMagicPrice(
+  sceneId: string | null,
+  effect: MagicIn['effect'] | 'move' | null,
+  video: string | null,
+  /** The scene's line, for a lip sync: priced by how long it takes to say. */
+  words = '',
+) {
+  return useQuery({
+    queryKey: ['generate', 'magic-price', sceneId, effect, video, words],
+    enabled: Boolean(sceneId && effect),
+    placeholderData: (previous) => previous,
+    queryFn: async () =>
+      as<AdPriceOut>(
+        (
+          await generateMagicPrice({
+            path: { scene_id: sceneId ?? '' },
+            query: { effect: effect ?? '', video },
+            throwOnError: true,
+          })
+        ).data,
+      ),
+  })
+}
+
+/** Change one scene in the editor: one job, one hold, the picture before it kept. */
+export function useMagic(projectId: string | null) {
+  return useSceneMutation(
+    projectId,
+    async (args: { sceneId: string; body: MagicIn }) =>
+      as<SceneOut>(
+        (
+          await generateMagic({
+            path: { scene_id: args.sceneId },
+            body: args.body,
+            throwOnError: true,
+          })
+        ).data,
+      ),
+    { costs: true, inline: true },
+  )
+}
+
+/** Keep the change, or put the picture from before it back. */
+export function useSettleMagic(projectId: string | null) {
+  return useSceneMutation(
+    projectId,
+    async (args: { sceneId: string; keep: boolean }) =>
+      as<SceneOut>(
+        (
+          await (args.keep ? generateKeepMagic : generateUndoMagic)({
+            path: { scene_id: args.sceneId },
+            throwOnError: true,
+          })
+        ).data,
+      ),
+    { inline: true },
+  )
+}
+
+/** Up to three changes that would lift this video. Asked once per set of lines. */
+export function useIdeas(projectId: string | null, ready: boolean) {
+  return useQuery({
+    queryKey: ['generate', 'ideas', projectId],
+    enabled: Boolean(projectId && ready),
+    staleTime: 60_000,
+    queryFn: async () =>
+      as<IdeaOut[]>(
+        (await generateIdeas({ path: { project_id: projectId ?? '' }, throwOnError: true })).data,
+      ),
   })
 }
