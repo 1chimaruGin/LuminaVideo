@@ -232,6 +232,7 @@ function toScene(row: SceneOut, selected: boolean): Scene {
     beforeUrl: row.before_asset_id ? assetUrl(row.before_asset_id) : null,
     magic: row.magic ?? null,
     prompt: row.prompt,
+    tier: row.tier,
     pace: 1,
     emphasis: [],
     status: (row.state === 'final' ? 'final' : 'preview') satisfies SceneStatus,
@@ -1000,6 +1001,22 @@ export function useLiveStudio() {
     } catch {
       /* private windows and blocked site data both throw; the project is simply not kept */
     }
+    //: A project made on the screen it was asked for from — a dub's words, read on the form
+    //: that took the video — gets its address there and then, not at the next step: `#/recipe`
+    //: alone names no project, and a reload or a shared link from it lost the video.
+    try {
+      const at = /^#\/(?:p\/[0-9a-f-]{36}\/)?([a-z]+)/.exec(window.location.hash)?.[1] as
+        Screen | undefined
+      if (id && at && NEEDS_PROJECT.has(at) && !window.location.hash.includes(id)) {
+        window.history.replaceState(
+          { ...(window.history.state ?? {}), screen: at, projectId: id },
+          '',
+          routeFor(at, id),
+        )
+      }
+    } catch {
+      /* a sandboxed frame can refuse; the address simply stays as it was */
+    }
   }, [])
 
   const go = useCallback((next: Screen) => {
@@ -1330,7 +1347,10 @@ export function useLiveStudio() {
   )
 
   const editShapeMut = useSetEditShape(projectId)
-  const editShape = plan.data?.edit_shape ?? 'original'
+  //: A made video (Generate) has no footage to keep the shape of: its own shape is the one.
+  const editShape =
+    plan.data?.edit_shape ??
+    (plan.data?.source_asset_id ? 'original' : (plan.data?.aspect ?? 'original'))
   const setEditShape = useCallback(
     (id: string) => {
       if (projectId && id !== editShape) editShapeMut.mutate(id)

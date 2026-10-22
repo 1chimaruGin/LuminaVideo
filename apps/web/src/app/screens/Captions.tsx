@@ -3123,7 +3123,13 @@ export function Captions({ s }: { s: Studio }) {
                 <section className="ed-layers ed-dub" aria-label="Voice">
                   <header>
                     <b>Voice</b>
-                    <small>{narrating ? 'Who reads your script' : 'Who says it in the new language'}</small>
+                    <small>
+                      {narrating
+                        ? 'Who reads your script'
+                        : recapping
+                          ? 'Who tells the recap'
+                          : 'Who says it in the new language'}
+                    </small>
                     {/* Back to a subtitled video: the original sound, the captions kept. */}
                     {dubbing ? (
                       <button
@@ -6353,6 +6359,25 @@ function boxSides(width: number, box: number, x: number): [number, number] {
 }
 
 /**
+ * A line's units in the boxes the renderer puts them in (`captions.caption_html`): a script
+ * written in runs has its units grouped between the writer's spaces and the line's breaks,
+ * so a line breaks at a space; a script with a joiner has every unit on its own.
+ */
+function phrases(
+  count: number,
+  joiner: string,
+  line: { breaks: Record<number, number>; spaces?: number[] } | undefined,
+): number[][] {
+  const out: number[][] = []
+  for (let j = 0; j < count; j++) {
+    const starts = j === 0 || joiner || line?.breaks[j] || line?.spaces?.includes(j)
+    if (starts) out.push([j])
+    else out[out.length - 1]!.push(j)
+  }
+  return out
+}
+
+/**
  * The caption, drawn by the renderer's own rules (`captions.caption_page`) and split the
  * renderer's way, lighting the unit the caption stage lights at this moment. Dragged up and
  * down to move it, as before.
@@ -6602,16 +6627,30 @@ function CaptionPage({
                      * `display: contents` wrapper, against the box that follows, Chromium laid
                      * it out at no width — so every space in a caption was there and invisible.
                      */}
-                    {units.map((u, j) => (
-                      <Fragment key={j}>
-                        {line?.breaks[j]
-                          ? Array.from({ length: line.breaks[j]! }, (_, n) => <br key={n} />)
-                          : j
+                    {phrases(units.length, layout.joiner, line).map((run) => (
+                      <Fragment key={run[0]}>
+                        {line?.breaks[run[0]!]
+                          ? Array.from({ length: line.breaks[run[0]!]! }, (_, n) => <br key={n} />)
+                          : run[0]
                             ? //: As the renderer joins them: the script's own joiner, or the
                               //: space the writer put between two phrases of a running script.
-                              layout.joiner || (line?.spaces?.includes(j) ? ' ' : '')
+                              layout.joiner || (line?.spaces?.includes(run[0]!) ? ' ' : '')
                             : ''}
-                        <span className={j === lit ? 'w on' : 'w'}>{u}</span>
+                        {/*
+                         * A phrase of a running script in one box, as `caption_html` writes
+                         * it: a line breaks at the writer's space, never inside a word.
+                         */}
+                        {!layout.joiner && units.length > 1 ? (
+                          <span className="run">
+                            {run.map((j) => (
+                              <span key={j} className={j === lit ? 'w on' : 'w'}>
+                                {units[j]}
+                              </span>
+                            ))}
+                          </span>
+                        ) : (
+                          <span className={run[0] === lit ? 'w on' : 'w'}>{units[run[0]!]}</span>
+                        )}
                       </Fragment>
                     ))}
                   </div>

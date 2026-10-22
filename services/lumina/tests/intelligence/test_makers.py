@@ -17,10 +17,25 @@ from lumina.intelligence import makers
         ("a presenter to say our opening hours", "talk"),
         ("my youtube story", "script"),
         ("bring my grandmother's photo to life", "photo"),
+        ("explain how a volcano erupts", "explainer"),
+        ("ကမ္ဘာကြီး ဘယ်လိုဖြစ်လာလဲ ရှင်းပြပေး", "explainer"),
+        ("me spinning into a gold longyi", "trend"),
     ],
 )
 def test_without_a_model_the_words_pick_the_tool_they_plainly_mean(text: str, tool: str) -> None:
     assert makers.guess(text).tool == tool
+
+
+def test_ask_opens_only_an_explainer_or_a_trend_the_studio_has() -> None:
+    """A kind the model made up opens the nearest real thing, never an empty screen."""
+    asked = "explain how gold is refined"
+    made_up = makers._settled(makers.ToolAsked(tool="explainer", kind="volcanoes"), asked)
+    assert made_up.kind == "how_made" and made_up.prompt == asked, "the creator's words, as topic"
+    space = makers.ToolAsked(tool="explainer", kind="space", prompt="How far is the Moon?")
+    assert makers._settled(space, asked).prompt == "How far is the Moon?"
+    assert makers._settled(makers.ToolAsked(tool="trend", kind="moonwalk"), asked).tool == "photo"
+    old = makers.ToolAsked(tool="trend", kind="old_photo", note="Add the photo.](#)")
+    assert makers._settled(old, asked).note == "Add the photo."
 
 
 def test_an_offline_ad_is_exactly_one_line_a_shot() -> None:

@@ -3079,6 +3079,41 @@ async def test_a_clip_is_cut_to_its_moments_and_the_creator_chooses_them(
     assert "moments" in refused.json()["detail"]
 
 
+async def test_narrate_reads_the_script_as_written_when_no_length_is_asked(
+    api, user_id, monkeypatch
+):
+    """The Narrate form says "read word for word" and asks for no length. The schema's default
+    of a minute used to have a model write eleven more lines under a four-line script."""
+    from lumina.intelligence import translate
+
+    async def padded(lines, *, language, needed_seconds):
+        return [*lines, "A line nobody wrote."], [len(lines)]
+
+    monkeypatch.setattr(translate, "expand", padded)
+    script = "Heat kills batteries. Keep your phone cool. Shade it in the car. Charge it slowly."
+    r = await api.post(
+        "/projects",
+        headers=auth(user_id),
+        json={"brief": script, "recipe": "narrate", "language": "en"},
+    )
+    assert r.status_code == 201, r.text
+    said = [x["script_line"] for x in sorted(r.json()["scenes"], key=lambda x: x["index"])]
+    assert said == [
+        "Heat kills batteries.",
+        "Keep your phone cool.",
+        "Shade it in the car.",
+        "Charge it slowly.",
+    ]
+    asked = await api.post(
+        "/projects",
+        headers=auth(user_id),
+        json={"brief": script, "recipe": "narrate", "language": "en", "target_ms": 60_000},
+    )
+    assert asked.json()["scenes"][-1]["script_line"] == "A line nobody wrote.", (
+        "a length the creator asked for is still filled out"
+    )
+
+
 async def test_narrate_without_footage_goes_on_a_background_and_a_line_can_change_it(api, user_id):
     """A creator with a script and nothing filmed still gets a video, and can put any of the
     video's own pictures under any line — and nothing that is not one of them."""

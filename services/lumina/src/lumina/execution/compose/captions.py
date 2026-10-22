@@ -463,6 +463,7 @@ max-width:100%}}
 letter-spacing:{tracking}em;text-wrap:balance;font-synthesis-weight:none;{style}}}
 .cappage .cap.sub{{font-size:{sub_size}px;opacity:.88}}
 .cappage .w{{display:inline-block;margin:0 {gap};position:relative;top:{shift}em}}
+.cappage .run{{display:inline-block;max-width:100%}}
 .cappage .on{{{highlight}}}
 .cappage .cap:not(.sub){{display:grid}}
 .cappage .cap>.ln{{grid-area:1/1}}
@@ -579,8 +580,16 @@ def _sides(width: int, box: float, x: float) -> tuple[int, int]:
 
 
 def caption_html(line: Line, lit: int, joiner: str, typeface: str = "sans") -> str:
-    """One caption state: which unit is lit (-1: none — a still caption), as page markup."""
+    """One caption state: which unit is lit (-1: none — a still caption), as page markup.
+
+    A script written in runs (Burmese, Thai: no joiner) has each phrase — the units between
+    the writer's spaces — held in one box, so a line breaks at a space and not between two
+    syllables of a word: every unit is its own box, and a box boundary is somewhere a line may
+    break, which split "လေယာဉ်" and "၂၀၀၀" across lines. A phrase wider than the whole line
+    still breaks inside, rather than running off the frame.
+    """
     steps = line.words or [(line.text, 0)]
+    runs = not joiner and len(steps) > 1
     html = "".join(
         (
             "<br>" * line.breaks[j]
@@ -589,7 +598,17 @@ def caption_html(line: Line, lit: int, joiner: str, typeface: str = "sans") -> s
             if j
             else ""
         )
+        + (
+            '<span class="run">'
+            if runs and (j == 0 or j in line.breaks or j in line.spaces)
+            else ""
+        )
         + f'<span class="w{" on" if j == lit else ""}">{_escape(w)}</span>'
+        + (
+            "</span>"
+            if runs and (j + 1 == len(steps) or j + 1 in line.breaks or j + 1 in line.spaces)
+            else ""
+        )
         for j, (w, _) in enumerate(steps)
     )
     # Secondary tracks under the primary, each in its own script's face and line-height. A

@@ -31,12 +31,13 @@ import {
   useRevert,
   useSettleMagic,
   useUpgrade,
+  useTariff,
   useTextStyles,
   useUpload,
   useVoices,
 } from '../../api/queries'
 import type { CastOut, IdeaOut, LibraryItemOut, MagicIn, TextLayerIn } from '@lumina/client'
-import type { Scene } from '../data'
+import { takePrice, type Scene } from '../data'
 import { registerFonts } from '../fonts'
 import type { Studio } from '../live'
 import { IconCheck, IconClose, IconPlay, IconPlus, IconSpark, IconType } from '../icons'
@@ -1219,6 +1220,7 @@ function More({
   onClose: () => void
 }) {
   const revert = useRevert(s.projectId)
+  const tariff = useTariff()
   const [sure, setSure] = useState(false)
   return (
     <Card title={`Scene ${n}`} aside={secs(scene.durationMs)} onClose={onClose}>
@@ -1260,7 +1262,10 @@ function More({
           }}
         >
           <b>New take</b>
-          <small>Draw the picture again · free</small>
+          <small>
+            {scene.pictureIsClip ? 'Film the shot again' : 'Draw the picture again'} ·{' '}
+            {takePrice(scene, tariff.data)} credits
+          </small>
         </button>
         <button
           type="button"
@@ -1291,8 +1296,9 @@ function More({
 /* ---------------------------------------------------------------------------------- scene */
 
 /** The Scene tab with no change open: what this scene says (fixed here), who is in it, and
- *  a fresh drawing of it for nothing. */
+ *  a fresh drawing of it. */
 function SceneNote({ s, scene, n, cast }: { s: Studio; scene: Scene; n: number; cast: CastOut[] }) {
+  const tariff = useTariff()
   const [text, setText] = useState(scene.line)
   useEffect(() => setText(scene.line), [scene.line])
   return (
@@ -1326,7 +1332,7 @@ function SceneNote({ s, scene, n, cast }: { s: Studio; scene: Scene; n: number; 
           onClick={() => s.regen(scene.id)}
           title={scene.status === 'final' ? 'This scene moves now' : 'Draw this picture again'}
         >
-          {scene.busy ? 'Drawing…' : 'New take · free'}
+          {scene.busy ? 'Drawing…' : `New take · ${takePrice(scene, tariff.data)}`}
         </button>
       )}
       <p className="mg-hint">

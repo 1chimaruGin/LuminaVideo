@@ -117,7 +117,7 @@ const CATEGORIES: Category[] = [
     line: 'Glam, Earth zoom, more',
     pic: 'trends/glam',
     lede: 'What everyone is posting this week — with your photo in it.',
-    idea: 'Describe it — “my photo doing the trending dance”',
+    idea: 'Describe it — “me spinning into a gold longyi”',
     kinds: [
       {
         id: 'glam',
@@ -462,7 +462,10 @@ function routeFromHash(): Route {
     cat: cat && CATEGORIES.some((c) => c.id === cat) ? cat : null,
     kind: q.get('kind'),
     tool:
-      tool && ['photo', 'script', 'ad', 'talk', 'comic', 'image', 'story', 'effect'].includes(tool)
+      tool &&
+      ['photo', 'script', 'ad', 'talk', 'comic', 'image', 'story', 'effect', 'explainer'].includes(
+        tool,
+      )
         ? tool
         : null,
     lib: q.get('lib'),
@@ -477,6 +480,15 @@ function hashFor(r: Route): string {
   if (r.lib) q.set('lib', r.lib)
   const tail = q.toString()
   return tail ? `#/generate?${tail}` : '#/generate'
+}
+
+/** Where what Ask set up opens: an explainer or a trend inside its own category, with its
+ *  kind; every other tool on its own. */
+function askedRoute(a: Asked): Route {
+  if (a.tool === 'explainer')
+    return { cat: 'explain', kind: a.kind || 'how_made', tool: 'explainer' }
+  if (a.tool === 'trend') return { cat: 'trends', kind: a.kind || 'glam', tool: 'effect' }
+  return { cat: null, kind: null, tool: a.tool as Tool }
 }
 
 /**
@@ -625,13 +637,18 @@ export function Generate({ s }: { s: Studio }) {
       <AskedCtx.Provider value={asked}>
         {page ??
           (cat ? (
-            <CategoryPage cat={cat} onHome={home} onPick={(k) => pick(cat, k)} />
+            <CategoryPage
+              cat={cat}
+              onHome={home}
+              onPick={(k) => pick(cat, k)}
+              onAsked={(from) => go(askedRoute(from), from)}
+            />
           ) : (
             <GenerateHome
               s={s}
               onLibrary={library}
               onCat={(c) => go({ cat: c, kind: null, tool: null })}
-              onAsk={(t, from) => go({ cat: null, kind: null, tool: t }, from)}
+              onAsk={(from) => go(askedRoute(from), from)}
             />
           ))}
       </AskedCtx.Provider>
@@ -710,7 +727,7 @@ function GenerateHome({
   s: Studio
   onLibrary: (lib: string) => void
   onCat: (c: CatId) => void
-  onAsk: (t: Tool, from: Asked) => void
+  onAsk: (from: Asked) => void
 }) {
   const [ask, setAsk] = useState('')
   const reading = useAsk()
@@ -724,7 +741,7 @@ function GenerateHome({
     const text = ask.trim()
     if (!text) return
     const asked = await reading.mutateAsync(text)
-    onAsk(asked.tool as Tool, asked)
+    onAsk(asked)
   }
 
   return (
@@ -950,12 +967,15 @@ function CategoryPage({
   cat,
   onHome,
   onPick,
+  onAsked,
 }: {
   cat: Category
   onHome: () => void
   onPick: (k: Kind) => void
+  onAsked: (from: Asked) => void
 }) {
   const [idea, setIdea] = useState('')
+  const reading = useAsk()
   //: The idea box opens the category's first written kind with the idea already in it; a
   //: category without one (Manga · Comic · Movie) opens its first kind that is ready.
   const first =
@@ -979,9 +999,15 @@ function CategoryPage({
           <p>{cat.lede}</p>
           <form
             className="mk-ask"
-            onSubmit={(e) => {
+            onSubmit={async (e) => {
               e.preventDefault()
               if (!first) return
+              //: Explainers and trends each have kinds: Ask picks the one the idea is — gold
+              //: refined is How it's made, not Space — and stays in this category.
+              if (cat.id === 'explain' || cat.id === 'trends') {
+                const asked = await reading.mutateAsync(idea.trim()).catch(() => null)
+                if (asked && askedRoute(asked).cat === cat.id) return onAsked(asked)
+              }
               try {
                 sessionStorage.setItem('lumina.idea', idea.trim())
               } catch {
@@ -997,7 +1023,7 @@ function CategoryPage({
               placeholder={cat.idea}
               aria-label="Your idea"
             />
-            <Send disabled={!idea.trim()} label="Start" />
+            <Send busy={reading.isPending} disabled={!idea.trim()} label="Start" />
           </form>
         </div>
       </section>
@@ -2086,13 +2112,14 @@ function ExplainerTool({
   const language = channel.data?.language || 'my'
   const packs = useExplainerPacks()
   const ideas = packs.data?.find((p) => p.id === pack)?.ideas ?? []
+  const askedTopic = useContext(AskedCtx)?.prompt ?? ''
   const [topic, setTopic] = useState(() => {
     try {
       const seeded = sessionStorage.getItem('lumina.idea') ?? ''
       sessionStorage.removeItem('lumina.idea')
-      return seeded
+      return seeded || askedTopic
     } catch {
-      return ''
+      return askedTopic
     }
   })
   const voices = useVoices(language)
@@ -2552,7 +2579,9 @@ function Made({
               <IconCheck size={14} /> Ready to post
             </span>
           ) : failed ? (
-            <span className="mk-failed">That one did not work — your credits are back.</span>
+            <span className="mk-failed">
+              That one did not work — your credits are back.{scene?.error ? ` ${scene.error}` : ''}
+            </span>
           ) : (
             <span className="mk-making">Making it</span>
           )}
@@ -3418,7 +3447,8 @@ function Pictures({
               ) : x?.state === 'failed' ? (
                 <span className="mk-wait">
                   <b>That one did not work</b>
-                  <small>Its credits are back.</small>
+                  {/* Why, when the server said — "No face was found in the photo" is fixable. */}
+                  <small>{x.error ? `${x.error} ` : ''}Its credits are back.</small>
                 </span>
               ) : (
                 <span className="mk-wait" role="status">

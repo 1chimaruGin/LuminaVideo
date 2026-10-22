@@ -78,7 +78,10 @@ function send(
     xhr.upload.onprogress = (e) => onSent(e.loaded)
     xhr.onload = () => {
       done()
-      resolve({ status: xhr.status, text: xhr.responseText, etag: xhr.getResponseHeader('ETag') })
+      //: Only storage's receipt is read: the API does not expose ETag, and asking for it
+      //: anyway logs "Refused to get unsafe header" on every piece.
+      const etag = signed ? xhr.getResponseHeader('ETag') : null
+      resolve({ status: xhr.status, text: xhr.responseText, etag })
     }
     xhr.onerror = () => {
       done()

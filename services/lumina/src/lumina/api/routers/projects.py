@@ -506,9 +506,13 @@ async def create_project(
         #: same thing at greater length, and it reports which lines it added so they can be
         #: cut. Below eight seconds short, leave it alone: nobody notices, and a model asked
         #: for one more sentence writes filler.
+        #:
+        #: Only for a length the creator asked for. The Narrate form asks for none — it says
+        #: "read word for word" — and the schema's one-minute default turned a four-line
+        #: script into fifteen, eleven of them written by a model.
         spoken_ms = sum(pack.caption_duration_ms(line) for line in written)
         short_by = body.target_ms - spoken_ms
-        if short_by > 8_000:
+        if "target_ms" in body.model_fields_set and short_by > 8_000:
             written, added = await translate.expand(
                 written, language=project.language, needed_seconds=round(short_by / 1000)
             )

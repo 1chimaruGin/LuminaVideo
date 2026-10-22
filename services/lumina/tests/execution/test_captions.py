@@ -313,6 +313,24 @@ def test_the_spaces_a_line_was_written_with_are_kept_on_the_video(code: str, tex
     assert all(w == w.strip() for w, _ in line.words), "a space was left inside a unit"
 
 
+def test_a_burmese_line_breaks_between_phrases_not_inside_a_word() -> None:
+    """Every syllable is a box of its own, and a line may break between any two boxes: the
+    jet engine's "လေယာဉ်" and its "၂၀၀၀" came out split across two lines. Each phrase is held
+    in one box, so the line breaks at the writer's spaces; English is left as it was."""
+    from lumina.execution.compose.captions import caption_html, word_timings
+    from lumina.intelligence.languages import get_pack
+
+    text = "အပူချိန် ၂၀၀၀ ဒီဂရီထိ တက်သွားတယ်။"
+    line = word_timings(text, 0, 2000, get_pack("my"))
+    words = re.search(r'<div class="ln">(.*?)</div>', caption_html(line, -1, ""))
+    assert words is not None
+    phrases = re.findall(r'<span class="run">(.*?)</span>(?: |$)', words.group(1))
+    assert [re.sub(r"<[^>]+>", "", p) for p in phrases] == text.split(" ")
+    english = word_timings("Hello there.", 0, 2000, get_pack("en"))
+    assert "run" not in caption_html(english, -1, " ")
+    assert ".cappage .run{display:inline-block;max-width:100%}" in c.caption_page(1080, 1920).css
+
+
 def test_an_outline_colour_overrides_the_style_and_rejects_junk() -> None:
     """Stroke: the outline in the creator's colour, on any style."""
     own = c.caption_page(1080, 1920, style="outline", stroke="#ffffff").css

@@ -232,7 +232,8 @@ async def ad_lines(
         messages=[
             {
                 "role": "user",
-                "content": f"Language: {language}\nProduct: {product}\nOffer: {offer or 'none'}",
+                "content": f"Language: {LANGUAGE_NAMES.get(language, language)}\n"
+                f"Product: {product}\nOffer: {offer or 'none'}",
             }
         ],
         output_format=_Ad,
@@ -302,7 +303,13 @@ async def comic_lines(pages: list[bytes], language: str, max_chars: int = 60) ->
                 },
             }
         )
-    content.append({"type": "text", "text": f"Narrate these {len(pages)} pages in {language}."})
+    content.append(
+        {
+            "type": "text",
+            "text": f"Narrate these {len(pages)} pages in "
+            f"{LANGUAGE_NAMES.get(language, language)}.",
+        }
+    )
     client = AsyncAnthropic(api_key=settings.anthropic_api_key)
     response = await client.messages.parse(
         model=settings.fast_model,
@@ -327,7 +334,7 @@ async def comic_lines(pages: list[bytes], language: str, max_chars: int = 60) ->
 
 # ------------------------------------------------------------------------------- Ask Lumina
 
-Tool = Literal["photo", "script", "ad", "talk", "comic", "image"]
+Tool = Literal["photo", "script", "ad", "talk", "comic", "image", "explainer", "trend"]
 
 
 class ToolAsked(BaseModel):
@@ -344,13 +351,17 @@ class ToolAsked(BaseModel):
     offer: str = ""
     #: Talking avatar: what the presenter says.
     words: str = ""
-    #: AI image, or what should move in Photo to video.
+    #: AI image, what should move in Photo to video, or an explainer's topic.
     prompt: str = ""
+    #: Explainer: its kind (`explainers.PACKS`). Trend: which one (`trends.TRENDS`).
+    kind: str = ""
     #: One short sentence to the creator, in their language: what was set up and what to add.
     note: str = ""
 
 
 _GUESS: tuple[tuple[str, Tool], ...] = (
+    (r"\b(explain|explainer|how does|how do|why does|why do)\b|ရှင်းပြ", "explainer"),
+    (r"\blongyi\b|လုံချည်", "trend"),
     (r"\b(ad|advert|sale|shop|product)\b|ကြော်ငြာ|ဆိုင်", "ad"),
     (r"\b(script|story|tiktok|youtube)\b|ဇာတ်လမ်း", "script"),
     (r"\b(talk|say|speak|presenter|avatar)\b|ပြော", "talk"),
@@ -364,8 +375,34 @@ def guess(text: str) -> ToolAsked:
     lowered = text.lower()
     for pattern, tool in _GUESS:
         if re.search(pattern, lowered):
+            if tool == "explainer":
+                return ToolAsked(tool=tool, kind="how_made", prompt=text)
+            if tool == "trend":
+                return ToolAsked(tool=tool, kind="glam")
             return ToolAsked(tool=tool, prompt=text if tool == "image" else "")
     return ToolAsked(tool="photo")
+
+
+#: A link's tail the model sometimes leaves on its note — "press the button.](#)".
+_LINK_TAIL = re.compile(r"\]\(.*$")
+
+
+def _settled(asked: ToolAsked, text: str) -> ToolAsked:
+    """What Ask set up, made usable: an explainer or a trend the studio has — a kind the model
+    made up opens the nearest thing that exists rather than nothing — an explainer with a
+    topic, the creator's own words when the model gave none, and a note with no stray markup."""
+    from lumina.intelligence import explainers
+    from lumina.intelligence.trends import TRENDS
+
+    out = asked.model_copy(update={"note": _LINK_TAIL.sub("", asked.note).strip()})
+    if out.tool == "explainer":
+        if out.kind not in explainers.PACKS:
+            out = out.model_copy(update={"kind": "how_made"})
+        if not out.prompt.strip():
+            out = out.model_copy(update={"prompt": text})
+    if out.tool == "trend" and out.kind not in TRENDS:
+        out = out.model_copy(update={"tool": "photo", "kind": ""})
+    return out
 
 
 async def ask(text: str, language: str) -> ToolAsked:
@@ -384,7 +421,7 @@ async def ask(text: str, language: str) -> ToolAsked:
         # the tool they most plainly mean.
         log.warning("makers.ask.failed", exc_info=True)
         return guess(text)
-    return response.parsed_output or guess(text)
+    return _settled(response.parsed_output or guess(text), text)
 
 
 async def _ask_claude(client: Any, model: str, text: str, language: str) -> Any:
@@ -405,12 +442,26 @@ async def _ask_claude(client: Any, model: str, text: str, language: str) -> Any:
             "- comic: Comic to video — comic or manga pages become narrated scenes.\n"
             "- image: AI image — a picture from a description. `prompt`: the picture, in "
             "English, detailed.\n"
+            "- explainer: a 15-second explainer of real facts, looked up first — space, how "
+            "something is made or works, chemistry, history before 1950, generals and kings, "
+            "dark facts. Pick it, not script, whenever they want something explained. `kind`: "
+            "space, how_made, chemistry, history, generals or dark_facts. `prompt`: the topic "
+            "as one short question, in their language.\n"
+            "- trend: a trend clip from one photo of theirs. `kind`: glam (they spin into a "
+            "shimmering gold Burmese longyi), earth_zoom (the camera flies up from them to "
+            "space), old_photo (an old black-and-white photo comes alive in colour) or heart "
+            "(a couple makes a heart with their hands).\n"
             "`note`: one short, warm sentence in the creator's language saying what you set up "
-            "and the one thing left to do: add a photo (photo), product photos (ad), or the "
-            "pages (comic); for script, talk and image nothing needs adding, so say they can "
-            "check it and press Generate. Never promise a result."
+            "and the one thing left to do: add a photo (photo, trend), product photos (ad), or "
+            "the pages (comic); for script, talk, image and explainer nothing needs adding, so "
+            "say they can check it and press the button. Never promise a result."
         ),
-        messages=[{"role": "user", "content": f"Language: {language}\nRequest: {text}"}],
+        messages=[
+            {
+                "role": "user",
+                "content": f"Language: {LANGUAGE_NAMES.get(language, language)}\nRequest: {text}",
+            }
+        ],
         output_format=ToolAsked,
     )
 
@@ -420,6 +471,15 @@ async def _ask_claude(client: Any, model: str, text: str, language: str) -> Any:
 
 class _Script(BaseModel):
     lines: list[str]
+
+
+#: Burmese as a narrator says it, not as a textbook reads: the written register — သည်၊ ၏၊
+#: ဤ၊ ထို — came out of the writer for stories and news, and read stiff out loud.
+SPOKEN_BURMESE = (
+    " In Burmese, write the SPOKEN register a TikTok narrator uses: endings like တယ်၊ ခဲ့တယ်၊ "
+    "နိုင်တယ်၊ ပါတယ်၊ ဘူး; ရဲ့ not ၏; နဲ့ not နှင့် or ဖြင့်; မှာ not တွင် or ၌; ဒီ not ဤ; "
+    "အဲဒီ not ထို; တဲ့ not သော; မယ် not မည်; ပြီး not ၍. Never သည်."
+)
 
 
 async def write_script(idea: str, kind: str, language: str, max_chars: int) -> list[str]:
@@ -447,6 +507,7 @@ async def write_script(idea: str, kind: str, language: str, max_chars: int) -> l
                 "line one scene. Keep the whole script "
                 f"under {max_chars} characters — count them. Do not invent facts, names or "
                 "numbers the creator did not give unless the kind is fiction."
+                + (SPOKEN_BURMESE if language == "my" else "")
             ),
             messages=[
                 {
@@ -733,7 +794,12 @@ async def find_cast(lines: list[str], language: str) -> list[CastMember]:
                 "what it is and looks like — specific enough that two drawings from it match. "
                 "The narrator ('I') counts as a character only if the story shows them."
             ),
-            messages=[{"role": "user", "content": f"Language: {language}\n{numbered}"}],
+            messages=[
+                {
+                    "role": "user",
+                    "content": f"Language: {LANGUAGE_NAMES.get(language, language)}\n{numbered}",
+                }
+            ],
             output_format=_Cast,
         )
     except Exception:

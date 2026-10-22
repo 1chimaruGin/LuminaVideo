@@ -1151,12 +1151,13 @@ export type Timing = {
  * named. Anything that needs a file (a photo, comic pages) is left for them to add.
  */
 export type ToolAsked = {
-    tool: 'photo' | 'script' | 'ad' | 'talk' | 'comic' | 'image';
+    tool: 'photo' | 'script' | 'ad' | 'talk' | 'comic' | 'image' | 'explainer' | 'trend';
     script?: string;
     product?: string;
     offer?: string;
     words?: string;
     prompt?: string;
+    kind?: string;
     note?: string;
 };
 
