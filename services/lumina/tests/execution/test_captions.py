@@ -385,7 +385,7 @@ def test_a_background_recolours_the_style_s_own_plate_and_keeps_its_shape() -> N
 
 
 def test_a_shadow_on_a_style_without_one_is_a_drop_shadow() -> None:
-    css = c.caption_page(1080, 1920, style="outline", shadow="#000000", shadow_blur=0.5).css
+    css = c.caption_page(1080, 1920, style="line", shadow="#000000", shadow_blur=0.5).css
     assert "text-shadow:0 .06em 0.50em #000000" in css
     layer = c._layer_html(
         c.Layer(text="Hi", x=0.5, y=0.5, style="paper", shadow="#ff0000", background="#ffffff"),
@@ -432,7 +432,8 @@ def test_a_presets_own_look_is_read_from_its_css() -> None:
     assert d["tag"]["background"] == "#e0141e"
     assert (d["halo"]["stroke"], d["halo"]["stroke_width"]) == ("#ffffff", 0.3)
     assert (d["glow"]["shadow"], d["glow"]["shadow_blur"]) == ("#96c8ff", 0.5)
-    assert d["outline"]["background"] is None and d["outline"]["shadow"] is None
+    #: No plate, and a soft black shadow under its edge for bright pictures.
+    assert d["outline"]["background"] is None and d["outline"]["shadow"] == "#000000"
     for key, found in d.items():
         assert found["color"], f"{key}: no fill colour read"
 

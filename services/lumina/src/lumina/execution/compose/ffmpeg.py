@@ -1116,6 +1116,41 @@ async def bed(
     return out
 
 
+#: How far a generated shot is slowed to fill its line before its last frame is held instead:
+#: past this, slow motion stops reading as a choice.
+MAX_STRETCH = 1.4
+
+
+async def shot(source: Path, out: Path, *, ms: int, size: Size) -> Path:
+    """A generated shot made exactly `ms` long for the line spoken over it.
+
+    Never looped, as `bed` loops footage: a five-second shot under a six-second line used to
+    restart for its last second, the jump a viewer notices first. A shot a little short is
+    slowed to fit — up to `MAX_STRETCH`, which reads as a cinematic choice — and one shorter
+    still holds its last frame for the rest. A shot that runs long is cut.
+    """
+    have = await probe_duration_ms(source)
+    stretch, hold = "", ""
+    if have and have < ms:
+        k = min(MAX_STRETCH, ms / have)
+        stretch = f"setpts={k:.4f}*PTS"
+        rest = ms / 1000 - have * k / 1000
+        if rest > 0.01:
+            hold = f",tpad=stop_mode=clone:stop_duration={rest:.3f}"
+    await run(
+        "-i",
+        str(source),
+        "-t",
+        f"{ms / 1000:.3f}",
+        "-an",
+        "-vf",
+        (f"{stretch}," if stretch else "") + place(size) + hold,
+        *video_codec(),
+        str(out),
+    )
+    return out
+
+
 def spoken_windows(
     spans: list[tuple[int, int]], *, join_ms: int = DUB_JOIN_MS
 ) -> list[tuple[int, int]]:

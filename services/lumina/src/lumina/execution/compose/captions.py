@@ -152,7 +152,9 @@ STYLES: dict[str, Style] = {
         name="Outline",
         base=(
             "color:#fff;font-weight:800;letter-spacing:-.01em;"
-            "-webkit-text-stroke:.055em #05070f;paint-order:stroke fill"
+            "-webkit-text-stroke:.055em #05070f;paint-order:stroke fill;"
+            # A soft shadow under the edge: the outline alone thins out over a bright sky.
+            "text-shadow:0 .05em .32em rgba(0,0,0,.8)"
         ),
         highlight="color:#ffc36b",
     ),

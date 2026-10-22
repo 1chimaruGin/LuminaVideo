@@ -1752,7 +1752,7 @@ async def compose(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
                 shot = work / f"shot-{i:03d}.mp4"
                 await ctx.assets.save_to(asset_id, shot)
                 clips.append(
-                    await ffmpeg.bed(
+                    await ffmpeg.shot(
                         shot, work / f"clip-{i:03d}.mp4", ms=scene.duration_ms, size=size
                     )
                 )
