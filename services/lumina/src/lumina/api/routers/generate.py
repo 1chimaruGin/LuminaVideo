@@ -298,7 +298,9 @@ async def _script_project(
     lines = [x for x, _ in timed]
     prompts = await makers.picture_prompts(lines, look, language)
     project, plan = await _project(session, channel_id, lines[0], language, aspect, tool)
-    project.voice_id = voice
+    #: A story is narrated: asked for before the voices had loaded, it gets the language's
+    #: first voice rather than none — and a narration job that has nobody to speak it.
+    project.voice_id = voice or next((v.id for v in speak.voices_for(language)), None)
     #: Kept, so a scene added later in the editor is drawn in the same look.
     plan.content = {**plan.content, "look": look}
     for i, ((line, ms), prompt) in enumerate(zip(timed, prompts, strict=True)):
@@ -841,6 +843,8 @@ async def story_video(
     project = await _script_project(
         session, channel.id, timed, language, body.look, body.aspect, body.voice_id, body.kind
     )
+    #: Priced with the voice it will be spoken in — the one picked, or the one given it.
+    price = _script_price(timed, project.voice_id)
     if members:
         price += await _cast_scenes(session, project, members)
     #: Whoever else recurs in the story is found now and drawn once at "Draw it", so the
@@ -904,11 +908,10 @@ async def _cast_scenes(
         if not present:
             continue
         where[str(scene.id)] = [str(members[i][0].id) for i in present]
-        people = [i for i in present if members[i][0].kind == "person"]
-        lead = people[0] if people else present[0]
-        item, face = members[lead]
-        scene.ref_asset_ids = [str(face)]
-        scene.prompt = cast_prompt(item.kind, scene.prompt)
+        #: Everyone in it, people before places, as many as a picture can be drawn from.
+        order = sorted(present, key=lambda i: members[i][0].kind != "person")
+        scene.ref_asset_ids = [str(members[i][1]) for i in order[:MAX_CAST_REFS]]
+        scene.prompt = cast_prompt(scene.prompt)
         drawn += 1
     if plan is not None:
         plan.content = {
@@ -1492,7 +1495,7 @@ async def cast(
     queue, ledger = Queue(session), Ledger(session)
     for scene in todo:
         scene.ref_asset_ids = [str(face)]
-        scene.prompt = cast_prompt(item.kind, scene.prompt)
+        scene.prompt = cast_prompt(scene.prompt)
         scene.tier = Tier.IMAGE_MOTION.value
         scene.before_asset_id, scene.magic, scene.error = None, None, None
         scene.state = SceneState.PREVIEWING.value
@@ -1548,6 +1551,9 @@ async def set_motion(
 
 
 # ------------------------------------------------------------------------- Draw it
+
+#: How many of a scene's cast it is drawn from: past three, the model blends them.
+MAX_CAST_REFS = 3
 
 #: When a scene queued to wait for its cast member's picture would run on its own: never.
 #: It is released the moment the picture lands — see `stages.release_cast_scenes`.
@@ -1644,9 +1650,9 @@ async def _face_scene(session: Session, item: LibraryItem) -> Scene | None:
 async def _draw_plan(
     session: Session, project: Project, skip: list[uuid.UUID]
 ) -> tuple[list[Scene], list[tuple[LibraryItem, Scene, list[Scene]]]]:
-    """What "Draw it" draws: every scene, and the cast members kept (each with their face scene
-    and the scenes they are in). A scene two members share goes to the first — a person before
-    a place, as the story's cast is listed."""
+    """What "Draw it" draws: every scene, and the cast members kept — each with their face
+    scene and the scenes they are in. A scene two members share is in both lists: it is drawn
+    from both pictures."""
     plan = await session.get(PlanRow, project.current_plan_id)
     content = (plan.content if plan else None) or {}
     scenes = list(
@@ -1655,7 +1661,6 @@ async def _draw_plan(
         )
     )
     by_id = {str(sc.id): sc for sc in scenes}
-    taken: set[str] = set()
     cast: list[tuple[LibraryItem, Scene, list[Scene]]] = []
     for m in content.get("cast_plan") or []:
         item_id = uuid.UUID(str(m["item_id"]))
@@ -1668,9 +1673,8 @@ async def _draw_plan(
         mine = [
             by_id[sid]
             for sid in m.get("scene_ids") or []
-            if sid in by_id and sid not in taken and not by_id[sid].ref_asset_ids
+            if sid in by_id and not by_id[sid].ref_asset_ids
         ]
-        taken.update(str(sc.id) for sc in mine)
         if mine:
             cast.append((item, face, mine))
     return scenes, cast
@@ -1765,35 +1769,27 @@ async def draw(
         if job not in await _jobs_held(session, [job]):
             await ledger.reserve(user.id, price, job_id=job)
 
+    def drawn(face: Scene) -> bool:
+        return face.state == SceneState.PREVIEW_READY.value and bool(face.preview_asset_id)
+
     members: list[dict[str, Any]] = []
     where: dict[str, list[str]] = {}
-    in_cast: set[uuid.UUID] = set()
+    in_scene: dict[uuid.UUID, list[tuple[LibraryItem, Scene]]] = {}
     for item, face, mine in cast:
-        in_cast.update(sc.id for sc in mine)
-        ready = face.state == SceneState.PREVIEW_READY.value and face.preview_asset_id
         members.append(
             {
                 "id": str(item.id),
                 "name": item.name,
                 "kind": item.kind,
-                "face": str(face.preview_asset_id) if ready else None,
+                "face": str(face.preview_asset_id) if drawn(face) else None,
             }
         )
         for sc in mine:
             where.setdefault(str(sc.id), []).append(str(item.id))
-        if ready:
-            for sc in mine:
-                sc.ref_asset_ids = [str(face.preview_asset_id)]
-                sc.prompt = cast_prompt(item.kind, sc.prompt)
-                await session.flush()
-                job = await queue.enqueue(
-                    Stage.GENERATE,
-                    {"scene_id": str(sc.id), "user_id": str(user.id)},
-                    project=project.id,
-                )
-                await hold(job, restyle_each)
+            in_scene.setdefault(sc.id, []).append((item, face))
+        if drawn(face):
             continue
-        #: The picture first; the scenes queued to wait for it, each with its credits held.
+        #: Each member still to be drawn is drawn once, first.
         face.state = SceneState.PREVIEWING.value
         await session.flush()
         face_job = await queue.enqueue(
@@ -1807,26 +1803,52 @@ async def draw(
             project=item.project_id,
         )
         await hold(face_job, draw_each)
-        then: list[dict[str, str]] = []
-        for sc in mine:
+
+    #: Each scene with someone in it: drawn now from the pictures there are, or queued to wait
+    #: for the ones still being drawn — with its credits held either way.
+    in_cast = set(in_scene)
+    by_id = {sc.id: sc for sc in scenes}
+    waiting: dict[str, dict[str, Any]] = {}
+    notes: dict[uuid.UUID, list[dict[str, str]]] = {}
+    for scene_id, present in in_scene.items():
+        sc = by_id[scene_id]
+        present = present[:MAX_CAST_REFS]
+        sc.ref_asset_ids = [str(face.preview_asset_id) for _, face in present if drawn(face)]
+        pending = [(item, face) for item, face in present if not drawn(face)]
+        if not pending:
+            sc.prompt = cast_prompt(sc.prompt)
+            await session.flush()
             job = await queue.enqueue(
                 Stage.GENERATE,
                 {"scene_id": str(sc.id), "user_id": str(user.id)},
-                run_after=WAIT,
                 project=project.id,
             )
             await hold(job, restyle_each)
-            then.append(
+            continue
+        #: Shown as being drawn from now: it is, as soon as its people are.
+        sc.state = SceneState.PREVIEWING.value
+        await session.flush()
+        job = await queue.enqueue(
+            Stage.GENERATE,
+            {"scene_id": str(sc.id), "user_id": str(user.id)},
+            run_after=WAIT,
+            project=project.id,
+        )
+        await hold(job, restyle_each)
+        waiting[str(sc.id)] = {"job": str(job), "items": [str(item.id) for item, _ in pending]}
+        for item, face in pending:
+            notes.setdefault(face.plan_id, []).append(
                 {
+                    "plan_id": str(project.current_plan_id),
                     "scene_id": str(sc.id),
-                    "job_id": str(job),
-                    "kind": item.kind,
                     "item_id": str(item.id),
                 }
             )
-        workshop = await session.get(PlanRow, face.plan_id)
+    for workshop_id, then in notes.items():
+        workshop = await session.get(PlanRow, workshop_id)
         if workshop is not None:
-            workshop.content = {**(workshop.content or {}), "then": then}
+            earlier = list((workshop.content or {}).get("then") or [])
+            workshop.content = {**(workshop.content or {}), "then": [*earlier, *then]}
 
     for sc in scenes:
         if sc.id in in_cast or sc.preview_asset_id or sc.final_asset_id:
@@ -1861,6 +1883,7 @@ async def draw(
             "cast": kept + members,
             "cast_ids": [m["id"] for m in kept + members],
             "cast_scenes": {**(content.get("cast_scenes") or {}), **where},
+            "waiting": {**(content.get("waiting") or {}), **waiting},
             "await_draw": False,
         }
     await session.commit()

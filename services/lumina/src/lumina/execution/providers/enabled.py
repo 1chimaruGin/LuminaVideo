@@ -14,6 +14,7 @@ from lumina.config import get_settings
 from lumina.execution.providers.base import Provider
 from lumina.execution.providers.fake import FakeProvider
 from lumina.execution.providers.fal import FalProvider
+from lumina.execution.providers.gemini import GeminiImageProvider
 
 
 def enabled() -> list[Provider]:
@@ -22,6 +23,10 @@ def enabled() -> list[Provider]:
     out: list[Provider] = []
     if "fal" in names and settings.fal_api_key:
         out.append(FalProvider(api_key=settings.fal_api_key))
+    if "gemini" in names and settings.gemini_api_key:
+        out.append(
+            GeminiImageProvider(api_key=settings.gemini_api_key, model=settings.gemini_image_model)
+        )
     if "fake" in names:
         out.append(FakeProvider())
     return out

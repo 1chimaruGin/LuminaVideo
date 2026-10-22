@@ -348,7 +348,7 @@ async def test_a_story_from_an_idea_lands_on_the_storyboard_at_its_quoted_price(
             await s.scalars(select(Scene).where(Scene.plan_id == uuid.UUID(plan["id"])))
         ).all()
         assert scenes and all("horror" in x.prompt.lower() for x in scenes), "the look is dark"
-    drafted = await client.post(f"/projects/{out['project_id']}/draft")
+    drafted = await client.post(f"/generate/draw/{out['project_id']}", json={})
     assert drafted.status_code == 202, drafted.text
     async with client.maker() as s:
         assert await Ledger(s).balance(client.uid) == (100 - out["price"], out["price"], 0)
@@ -385,7 +385,7 @@ async def test_a_writer_that_runs_long_is_trimmed_to_the_priced_minute_keeping_i
     scenes = plan["scenes"]
     assert scenes[-1]["script_line"] == "And that is the end."
     assert sum(x["duration_ms"] for x in scenes) <= 60_000
-    drafted = await client.post(f"/projects/{r.json()['project_id']}/draft")
+    drafted = await client.post(f"/generate/draw/{r.json()['project_id']}", json={})
     assert drafted.status_code == 202, drafted.text
     async with client.maker() as s:
         assert (await Ledger(s).balance(client.uid))[1] == r.json()["price"], "the exact price"

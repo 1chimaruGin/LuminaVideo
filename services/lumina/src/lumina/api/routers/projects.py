@@ -1260,12 +1260,21 @@ async def draft(project_id: uuid.UUID, session: Session, user: CurrentUser) -> d
     project = await owned_project(session, project_id, user)
     if project.current_plan_id is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "no plan yet")
+    #: A story is drawn by "Draw it", which draws its cast first and its scenes from them.
+    #: Drafted before that — or its waiting scenes drafted after — they were drawn from their
+    #: words, and the cast never reached them.
+    content = (await _plan_content(session, project.current_plan_id)) or {}
+    if content.get("await_draw"):
+        raise HTTPException(status.HTTP_409_CONFLICT, "press Draw it to draw this story")
+    waiting = set((content.get("waiting") or {}).keys())
 
-    scenes = list(
-        await session.scalars(
+    scenes = [
+        sc
+        for sc in await session.scalars(
             select(Scene).where(Scene.plan_id == project.current_plan_id).order_by(Scene.index)
         )
-    )
+        if str(sc.id) not in waiting
+    ]
     if not scenes:
         raise HTTPException(status.HTTP_409_CONFLICT, "the plan has no scenes")
 
@@ -1575,6 +1584,11 @@ async def set_edit_shape(
     project.edit_shape = aspect
     await session.commit()
     return ProjectOut.model_validate(project)
+
+
+async def _plan_content(session: Session, plan_id: uuid.UUID) -> dict[str, Any] | None:
+    plan = await session.get(PlanRowModel, plan_id)
+    return plan.content if plan else None
 
 
 async def _cast_plan_of(session: Session, content: dict[str, Any]) -> list[CastPlanOut]:

@@ -11,6 +11,7 @@ what makes build-order step 1 — "prove a job runs end to end and produces a fi
 from __future__ import annotations
 
 import asyncio
+import base64
 import json
 import tempfile
 import uuid
@@ -291,40 +292,64 @@ async def queue_library_views(
 
 
 async def release_cast_scenes(ctx: Ctx, face: Scene, asset_id: uuid.UUID) -> None:
-    """A cast member's picture has landed: let the scenes waiting for it be drawn from it.
+    """A cast member's picture has landed: the scenes waiting for it take it as a reference."""
+    await cast_settled(ctx.session, face, asset_id)
 
-    "Draw it" queued those scenes to wait (`run_after` far off) with their credits held, and
-    left a note of them on this picture's own plan. Each is now pointed at the picture, told
-    to keep the person as they are, and released; the video's plan learns the face, so the
-    editor can show who is where.
+
+async def cast_settled(session: AsyncSession, face: Scene, asset_id: uuid.UUID | None) -> None:
+    """A cast member's picture is settled — drawn (`asset_id`), or failed for good (None).
+
+    "Draw it" queued each scene with someone in it to wait (`run_after` far off), credits
+    held, and wrote down on the story's plan whom each one waits for (`waiting`); each member's
+    own picture keeps a note of the scenes (`then`). A drawn picture joins each scene's
+    references. A scene is released once nobody it waits for is still being drawn — with
+    every picture that made it, or, if they all failed, from its words — so one character's
+    failure never strands a scene.
     """
-    plan = await ctx.session.get(PlanRow, face.plan_id)
-    then = list(((plan.content if plan else None) or {}).get("then") or [])
-    if plan is None or not then:
+    workshop = await session.get(PlanRow, face.plan_id)
+    then = list(((workshop.content if workshop else None) or {}).get("then") or [])
+    if workshop is None or not then:
         return
-    queue = Queue(ctx.session)
-    touched: set[uuid.UUID] = set()
-    for note in then:
-        target = await ctx.session.get(Scene, uuid.UUID(str(note["scene_id"])))
-        if target is None or target.state != SceneState.DRAFT.value:
-            continue
-        target.ref_asset_ids = [str(asset_id)]
-        target.prompt = cast_prompt(str(note["kind"]), target.prompt)
-        target.state = SceneState.PREVIEWING.value
-        await queue.release(uuid.UUID(str(note["job_id"])))
-        touched.add(target.plan_id)
+    queue = Queue(session)
     item_id = str(then[0].get("item_id") or "")
-    for plan_id in touched:
-        video = await ctx.session.get(PlanRow, plan_id)
-        if video is None:
+    released = 0
+    stories: set[uuid.UUID] = set()
+    for note in then:
+        target = await session.get(Scene, uuid.UUID(str(note["scene_id"])))
+        story = await session.get(PlanRow, uuid.UUID(str(note["plan_id"])))
+        if target is None or story is None:
             continue
-        members = [
-            {**m, "face": str(asset_id)} if m["id"] == item_id else m
-            for m in (video.content or {}).get("cast") or []
-        ]
-        video.content = {**(video.content or {}), "cast": members}
-    plan.content = {**plan.content, "then": []}
-    log.info("stage.cast.released", face=str(face.id), scenes=len(then))
+        stories.add(story.id)
+        waiting = dict((story.content or {}).get("waiting") or {})
+        entry = waiting.get(str(target.id))
+        if entry is None:
+            continue
+        if asset_id is not None:
+            refs = list(target.ref_asset_ids or [])
+            target.ref_asset_ids = [*refs, str(asset_id)] if str(asset_id) not in refs else refs
+        rest = [i for i in entry["items"] if i != str(note["item_id"])]
+        if rest:
+            waiting[str(target.id)] = {**entry, "items": rest}
+        else:
+            waiting.pop(str(target.id))
+            if target.ref_asset_ids:
+                target.prompt = cast_prompt(target.prompt)
+            target.state = SceneState.PREVIEWING.value
+            await queue.release(uuid.UUID(str(entry["job"])))
+            released += 1
+        story.content = {**(story.content or {}), "waiting": waiting}
+    if asset_id is not None:
+        for story_id in stories:
+            story = await session.get(PlanRow, story_id)
+            if story is None:
+                continue
+            members = [
+                {**m, "face": str(asset_id)} if m["id"] == item_id else m
+                for m in (story.content or {}).get("cast") or []
+            ]
+            story.content = {**(story.content or {}), "cast": members}
+    workshop.content = {**workshop.content, "then": []}
+    log.info("stage.cast.settled", face=str(face.id), drawn=asset_id is not None, released=released)
 
 
 async def _held(ctx: Ctx, payload: dict[str, Any]) -> LedgerEntry | None:
@@ -948,8 +973,12 @@ async def _still(ctx: Ctx, scene: Scene) -> tuple[str, ...]:
 
 
 async def _ref(ctx: Ctx, scene: Scene) -> tuple[str, ...]:
-    """The creator's own picture a still is redrawn from."""
-    return await _uri(ctx, uuid.UUID(str(scene.ref_asset_ids[0])))
+    """The pictures a still is drawn from: the creator's own, or everyone in the scene — up to
+    three, which the router trims for a provider that takes fewer."""
+    out: tuple[str, ...] = ()
+    for ref in list(scene.ref_asset_ids)[:3]:
+        out += await _uri(ctx, uuid.UUID(str(ref)))
+    return out
 
 
 #: The trend tools that are their own kind of job, by the tool that made the plan.
@@ -1016,6 +1045,8 @@ async def _materialise(ctx: Ctx, result: Any, scene: Scene) -> Any:
     url = str(result.url or "")
     if url.startswith(("https://", "http://")):
         return await _download(ctx, url, result.kind or AssetKind.IMAGE)
+    if url.startswith("data:"):
+        return await _inline(ctx, url)
     if not url.startswith("fake://"):
         raise ValueError(f"cannot store provider output at {url[:40]!r}")
 
@@ -1038,6 +1069,24 @@ async def _materialise(ctx: Ctx, result: Any, scene: Scene) -> Any:
             )
         return await ctx.assets.put_path(
             frame, kind=AssetKind.IMAGE, mime="image/png", width=1080, height=1920
+        )
+
+
+async def _inline(ctx: Ctx, url: str) -> Any:
+    """A picture a provider answered with inline (Gemini), stored and measured like a
+    download."""
+    head, _, data = url.partition(",")
+    mime = head[5:].split(";")[0] or "image/png"
+    with tempfile.TemporaryDirectory(prefix="lumina-out-") as tmp:
+        path = Path(tmp) / ("still.png" if mime == "image/png" else "still.jpg")
+        path.write_bytes(base64.b64decode(data))
+        info = await ffmpeg.probe(path)
+        return await ctx.assets.put_path(
+            path,
+            kind=AssetKind.IMAGE,
+            mime=mime,
+            width=info.width or None,
+            height=info.height or None,
         )
 
 

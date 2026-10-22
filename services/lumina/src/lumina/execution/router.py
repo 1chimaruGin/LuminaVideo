@@ -14,7 +14,7 @@ vendor's request shape, and nothing above it knows vendor names at all.
 from __future__ import annotations
 
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import structlog
 
@@ -67,13 +67,29 @@ class Router:
         return self.breakers.setdefault(name, Breaker())
 
     def candidates(self, job: GenJob) -> list[tuple[Provider, Cents]]:
-        """Capable, healthy providers, cheapest first."""
+        """Capable, healthy providers: the preferred first, then the cheapest."""
         out = [
             (p, p.estimate(job))
             for p in self.providers
             if p.capabilities.serves(job) and self._breaker(p.name).healthy
         ]
-        return sorted(out, key=lambda pair: pair[1])
+        return sorted(out, key=lambda pair: (pair[0].capabilities.preference, pair[1]))
+
+    def _routes(self, job: GenJob) -> list[tuple[Provider, Cents, GenJob]]:
+        """Who to try, in order, and the job each is given. After everyone who can take the
+        job whole come those who can take it with fewer references — a scene with two
+        characters drawn from the first one's picture, rather than not drawn at all."""
+        whole = [(p, cost, job) for p, cost in self.candidates(job)]
+        named = {p.name for p, _, _ in whole}
+        fewer: list[tuple[Provider, Cents, GenJob]] = []
+        for p in self.providers:
+            if p.name in named or not self._breaker(p.name).healthy:
+                continue
+            trimmed = replace(job, ref_urls=job.ref_urls[: p.capabilities.max_refs])
+            if job.ref_urls and trimmed.ref_urls and p.capabilities.serves(trimmed):
+                fewer.append((p, p.estimate(trimmed), trimmed))
+        fewer.sort(key=lambda r: (r[0].capabilities.preference, r[1]))
+        return whole + fewer
 
     async def submit(self, job: GenJob) -> tuple[Handle, Cents]:
         """Submit to the cheapest capable provider, falling through on failure.
@@ -83,10 +99,10 @@ class Router:
         ledger drifts.
         """
         tried: list[str] = []
-        for provider, estimate in self.candidates(job):
+        for provider, estimate, given in self._routes(job):
             tried.append(provider.name)
             try:
-                handle = await provider.submit(job)
+                handle = await provider.submit(given)
             except ProviderError as exc:
                 self._breaker(provider.name).fail()
                 log.warning("router.fallback", provider=provider.name, error=str(exc))

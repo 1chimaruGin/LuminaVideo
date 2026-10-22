@@ -120,6 +120,10 @@ class Settings(BaseSettings):
     #: Lyria, for music made to sit under a video — the same key, billed to the same account.
     #: The clip model writes 30 seconds; the export loops it under any length.
     music_model: str = Field(default="lyria-3-clip-preview", alias="MUSIC_MODEL")
+    #: Gemini's image model, for pictures drawn from other pictures (with "gemini" in
+    #: PROVIDERS_ENABLED). 2.5 Flash costs what Kontext costs; 3.1 Flash keeps faces a little
+    #: closer at about twice the price.
+    gemini_image_model: str = Field(default="gemini-2.5-flash-image", alias="GEMINI_IMAGE_MODEL")
     #: Speech requests allowed per minute, per model.
     #:
     #: The speech API is quota'd per *request*, not per character, and the free tier allows

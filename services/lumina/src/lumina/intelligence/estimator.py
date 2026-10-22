@@ -49,7 +49,7 @@ def cheapest(providers: Iterable[Provider], job: GenJob) -> tuple[Provider, Cent
     candidates = [(p, p.estimate(job)) for p in providers if p.capabilities.serves(job)]
     if not candidates:
         raise NoCapableProviderError(job)
-    return min(candidates, key=lambda pair: pair[1])
+    return min(candidates, key=lambda pair: (pair[0].capabilities.preference, pair[1]))
 
 
 def estimate_scene(providers: Iterable[Provider], plan: Plan, scene_index: int) -> Cents:

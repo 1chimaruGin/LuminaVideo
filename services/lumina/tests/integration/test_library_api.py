@@ -188,7 +188,7 @@ async def test_a_story_draws_the_scenes_its_cast_is_in_from_their_pictures(clien
     async with client.maker() as s:
         one = await s.get(Scene, uuid.UUID(first["id"]))
         two = await s.get(Scene, uuid.UUID(second["id"]))
-        assert one.ref_asset_ids == [photo] and one.prompt.startswith("Keep this person")
+        assert one.ref_asset_ids == [photo] and one.prompt.startswith("The pictures show")
         assert two.ref_asset_ids == []
     base = (
         await client.post(
@@ -205,7 +205,7 @@ async def test_a_story_draws_the_scenes_its_cast_is_in_from_their_pictures(clien
     assert r.json()["price"] == base + each - draw, "her scene is a restyle in place of a drawing"
     async with client.maker() as s:
         before = (await Ledger(s).balance(client.uid))[1]
-    drafted = await client.post(f"/projects/{r.json()['project_id']}/draft")
+    drafted = await client.post(f"/generate/draw/{r.json()['project_id']}", json={})
     assert drafted.status_code == 202, drafted.text
     async with client.maker() as s:
         held = (await Ledger(s).balance(client.uid))[1]
@@ -374,7 +374,7 @@ async def test_draw_it_holds_what_it_quoted_and_waits_for_the_cast_to_be_drawn(c
         scene = await s.get(Scene, uuid.UUID(first["id"]))
         face = await s.get(Scene, face_id)
         assert scene.ref_asset_ids == [str(face.preview_asset_id)]
-        assert scene.prompt.startswith("Keep this person") and scene.state == "previewing"
+        assert scene.prompt.startswith("The pictures show") and scene.state == "previewing"
         job = (
             await s.scalars(select(Job).where(Job.payload["scene_id"].astext == first["id"]))
         ).one()
@@ -460,3 +460,189 @@ def _TONE_MP3() -> bytes:  # noqa: N802
          "-f", "mp3", "-"],
         capture_output=True, check=True,
     ).stdout  # fmt: skip
+
+
+async def _undrawn_member(s, channel_id, name: str):
+    """A library item with its one picture still to draw, as Lumina's cast reader makes."""
+    from lumina.db.models import Plan, Project
+
+    workshop = Project(channel_id=channel_id, title=name, recipe="explainer", language="en")
+    s.add(workshop)
+    await s.flush()
+    wplan = Plan(project_id=workshop.id, version=1, content={"title": name, "tool": "library"})
+    s.add(wplan)
+    await s.flush()
+    workshop.current_plan_id = wplan.id
+    face = Scene(
+        plan_id=wplan.id, index=0, prompt=f"portrait of {name}", script_line="", duration_ms=4000,
+        tier="image_motion", state="draft", ref_asset_ids=[],
+    )  # fmt: skip
+    s.add(face)
+    item = LibraryItem(
+        channel_id=channel_id, kind="person", name=name, description=name, look="bright",
+        project_id=workshop.id,
+    )  # fmt: skip
+    s.add(item)
+    await s.flush()
+    return item, face
+
+
+async def test_a_scene_with_two_characters_waits_for_both_and_is_drawn_from_both(client, tmp_path):
+    """The grandfather and the bird in one scene: drawn from both pictures, not just his — and
+    if one picture fails for good, the scene is still drawn, from the other."""
+    from datetime import UTC, datetime
+
+    from lumina.db.models import Plan, Project
+    from lumina.execution import stages
+    from lumina.execution.providers.fake import FakeProvider
+    from lumina.execution.router import Router
+    from lumina.state.assets import AssetStore, LocalBlobs
+
+    async with client.maker() as s:
+        await Ledger(s).grant(client.uid, Cents(900))
+        await s.commit()
+    r = await client.post(
+        "/generate/story",
+        json={"kind": "kids", "script": "Grandpa found a bird. The bird sang. Grandpa smiled."},
+    )
+    pid = r.json()["project_id"]
+    plan = (await client.get(f"/projects/{pid}/plan")).json()
+    one, two, three = (x["id"] for x in plan["scenes"])
+    async with client.maker() as s:
+        channel_id = (await s.get(Project, uuid.UUID(pid))).channel_id
+        grandpa, grandpa_face = await _undrawn_member(s, channel_id, "Grandpa")
+        bird, bird_face = await _undrawn_member(s, channel_id, "Bird")
+        story = await s.get(Plan, uuid.UUID(plan["id"]))
+        story.content = {
+            **story.content,
+            "cast_plan": [
+                {"item_id": str(grandpa.id), "scene_ids": [one, three]},
+                {"item_id": str(bird.id), "scene_ids": [one, two]},
+            ],
+        }
+        await s.commit()
+        ids = {"grandpa": grandpa_face.id, "bird": bird_face.id}
+
+    quote = (await client.get(f"/generate/draw/{pid}/price")).json()
+    assert (quote["cast"], quote["cast_scenes"], quote["scenes"]) == (2, 3, 0), quote
+    assert (await client.post(f"/generate/draw/{pid}", json={})).status_code == 202
+
+    def ctx_for(s):
+        return stages.Ctx(
+            session=s,
+            router=Router(providers=[FakeProvider()]),
+            assets=AssetStore(s, LocalBlobs(tmp_path / "blobs")),
+            ledger=Ledger(s),
+        )
+
+    async def job_of(s, scene_id: str):
+        return (
+            await s.scalars(select(Job).where(Job.payload["scene_id"].astext == scene_id))
+        ).one()
+
+    # The grandfather is drawn: scene three (his alone) goes; scene one still waits for the bird.
+    async with client.maker() as s:
+        await stages.generate(
+            ctx_for(s), {"scene_id": str(ids["grandpa"]), "user_id": str(client.uid)}
+        )
+        await s.commit()
+    async with client.maker() as s:
+        g = (await s.get(Scene, ids["grandpa"])).preview_asset_id
+        assert (await job_of(s, three)).run_after <= datetime.now(UTC)
+        assert (await job_of(s, one)).run_after > datetime(2099, 1, 1, tzinfo=UTC), (
+            "waits for the bird"
+        )
+        assert (await s.get(Scene, uuid.UUID(one))).ref_asset_ids == [str(g)]
+
+    # The bird is drawn too: scene one goes, drawn from both pictures.
+    async with client.maker() as s:
+        await stages.generate(
+            ctx_for(s), {"scene_id": str(ids["bird"]), "user_id": str(client.uid)}
+        )
+        await s.commit()
+    async with client.maker() as s:
+        b = (await s.get(Scene, ids["bird"])).preview_asset_id
+        first = await s.get(Scene, uuid.UUID(one))
+        assert first.ref_asset_ids == [str(g), str(b)]
+        assert first.prompt.startswith("The pictures show") and first.state == "previewing"
+        assert (await job_of(s, one)).run_after <= datetime.now(UTC)
+        story = await s.get(Plan, uuid.UUID(plan["id"]))
+        assert story.content["waiting"] == {}
+
+
+async def test_a_character_whose_picture_fails_does_not_strand_their_scenes(client):
+    from datetime import UTC, datetime
+
+    from lumina.db.models import Plan, Project
+    from lumina.execution.stages import cast_settled
+
+    async with client.maker() as s:
+        await Ledger(s).grant(client.uid, Cents(900))
+        await s.commit()
+    r = await client.post("/generate/story", json={"kind": "kids", "script": "A bird. A song."})
+    pid = r.json()["project_id"]
+    plan = (await client.get(f"/projects/{pid}/plan")).json()
+    one = plan["scenes"][0]["id"]
+    async with client.maker() as s:
+        channel_id = (await s.get(Project, uuid.UUID(pid))).channel_id
+        bird, face = await _undrawn_member(s, channel_id, "Bird")
+        story = await s.get(Plan, uuid.UUID(plan["id"]))
+        story.content = {
+            **story.content,
+            "cast_plan": [{"item_id": str(bird.id), "scene_ids": [one]}],
+        }
+        await s.commit()
+        face_id = face.id
+    assert (await client.post(f"/generate/draw/{pid}", json={})).status_code == 202
+
+    async with client.maker() as s:
+        await cast_settled(s, await s.get(Scene, face_id), None)
+        await s.commit()
+    async with client.maker() as s:
+        scene = await s.get(Scene, uuid.UUID(one))
+        job = (await s.scalars(select(Job).where(Job.payload["scene_id"].astext == one))).one()
+        assert job.run_after <= datetime.now(UTC), "released, to be drawn from its words"
+        assert scene.state == "previewing" and scene.ref_asset_ids == []
+        assert not scene.prompt.startswith("The pictures show")
+
+
+async def test_a_story_is_not_drafted_from_its_words_before_or_around_draw_it(client):
+    """The editor drafting a story — before "Draw it", or as it opens after — must not draw
+    the scenes that wait for their cast from their words. That is how the grandmother came
+    out different in every scene."""
+    from datetime import UTC, datetime
+
+    from lumina.db.models import Plan, Project
+
+    async with client.maker() as s:
+        await Ledger(s).grant(client.uid, Cents(900))
+        await s.commit()
+    r = await client.post(
+        "/generate/story", json={"kind": "folk", "script": "Grandma wove. Grandma sold."}
+    )
+    pid = r.json()["project_id"]
+    assert (await client.post(f"/projects/{pid}/draft")).status_code == 409, "Draw it draws a story"
+    plan = (await client.get(f"/projects/{pid}/plan")).json()
+    async with client.maker() as s:
+        project = await s.get(Project, uuid.UUID(pid))
+        assert project.voice_id, "a story has a narrator even when none was picked in time"
+        grandma, _ = await _undrawn_member(s, project.channel_id, "Grandma")
+        story = await s.get(Plan, uuid.UUID(plan["id"]))
+        story.content = {
+            **story.content,
+            "cast_plan": [
+                {"item_id": str(grandma.id), "scene_ids": [x["id"] for x in plan["scenes"]]}
+            ],
+        }
+        await s.commit()
+    assert (await client.post(f"/generate/draw/{pid}", json={})).status_code == 202
+    await client.post(f"/projects/{pid}/draft")  # the editor, opening
+    async with client.maker() as s:
+        for x in plan["scenes"]:
+            job = (
+                await s.scalars(select(Job).where(Job.payload["scene_id"].astext == x["id"]))
+            ).one()
+            assert job.run_after > datetime(2099, 1, 1, tzinfo=UTC), "still waiting for Grandma"
+            assert (await s.get(Scene, uuid.UUID(x["id"]))).state == "previewing", (
+                "shown as drawing"
+            )

@@ -2000,7 +2000,7 @@ export function useStory() {
     meta: INLINE,
     mutationFn: async (body: StoryIn) => {
       const made = as<CreationOut>((await generateStoryVideo({ body, throwOnError: true })).data)
-      await projectsDraft({ path: { project_id: made.project_id }, throwOnError: true })
+      //: Not drafted here: the story is read first, then "Draw it" draws its cast and scenes.
       return made
     },
     onSuccess: () => {

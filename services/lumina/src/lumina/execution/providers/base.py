@@ -53,6 +53,9 @@ class Capabilities:
     max_duration_ms: int
     max_refs: int
     supports_webhook: bool = False
+    #: Chosen before cheaper providers when below zero: the one that does this work best at
+    #: the same price (Gemini keeps a scene's characters; Kontext keeps one, loosely).
+    preference: int = 0
 
     def serves(self, job: GenJob) -> bool:
         return (
