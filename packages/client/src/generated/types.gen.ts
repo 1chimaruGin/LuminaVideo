@@ -4496,6 +4496,68 @@ export type GenerateIdeasResponses = {
 
 export type GenerateIdeasResponse = GenerateIdeasResponses[keyof GenerateIdeasResponses];
 
+export type GenerateAnimatePriceData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        project_id: string;
+    };
+    query?: never;
+    url: '/generate/animate/{project_id}/price';
+};
+
+export type GenerateAnimatePriceErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GenerateAnimatePriceError = GenerateAnimatePriceErrors[keyof GenerateAnimatePriceErrors];
+
+export type GenerateAnimatePriceResponses = {
+    /**
+     * Successful Response
+     */
+    200: AdPriceOut;
+};
+
+export type GenerateAnimatePriceResponse = GenerateAnimatePriceResponses[keyof GenerateAnimatePriceResponses];
+
+export type GenerateAnimateData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        project_id: string;
+    };
+    query?: never;
+    url: '/generate/animate/{project_id}';
+};
+
+export type GenerateAnimateErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GenerateAnimateError = GenerateAnimateErrors[keyof GenerateAnimateErrors];
+
+export type GenerateAnimateResponses = {
+    /**
+     * Successful Response
+     */
+    202: AdPriceOut;
+};
+
+export type GenerateAnimateResponse = GenerateAnimateResponses[keyof GenerateAnimateResponses];
+
 export type AdminGiveCreditsData = {
     body: GrantIn;
     headers?: {

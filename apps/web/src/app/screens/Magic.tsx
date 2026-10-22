@@ -13,9 +13,12 @@
  */
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 
+import { assetUrl, currentToken } from '../../api/client'
 import { messageOf, shortfallOf } from '../../api/errors'
 import {
   useAddScene,
+  useAnimate,
+  useAnimatePrice,
   useIdeas,
   useMagic,
   useMagicPrice,
@@ -220,6 +223,12 @@ export function MagicEditor({ s }: { s: Studio }) {
   }
   const prev = scenes[at - 1]
   const next = scenes[at + 1]
+  const stills = scenes.filter(
+    (x) => !x.busy && x.status !== 'final' && x.loaded && !x.pictureIsClip,
+  )
+  const animatePrice = useAnimatePrice(s.projectId, stills.map((x) => x.id).join())
+  const animate = useAnimate(s.projectId)
+  const animateShort = shortfallOf(animate.error)
 
   return (
     <div className="mg">
@@ -326,6 +335,28 @@ export function MagicEditor({ s }: { s: Studio }) {
         selected={scene.id}
         gap={open && 'gap' in open ? open.gap : null}
         voice={voiceName}
+        action={
+          stills.length && animatePrice.data?.shots ? (
+            <button
+              type="button"
+              className="mg-animate"
+              disabled={animate.isPending}
+              onClick={() => animate.mutate(undefined)}
+              title={
+                animateShort
+                  ? `${animateShort.short_by} credits short`
+                  : 'Every still scene becomes a moving clip'
+              }
+            >
+              <Glyph name="move" size={16} />
+              {animate.isPending
+                ? 'Starting…'
+                : animateShort
+                  ? `${animateShort.short_by} credits short`
+                  : `Animate all ${animatePrice.data.shots} · ${animatePrice.data.price} credits`}
+            </button>
+          ) : null
+        }
         onPick={pick}
         onGap={(i) => setOpen({ gap: i })}
       />
@@ -1027,47 +1058,75 @@ function Ideas({
 
 /* ---------------------------------------------------------------------------------- timeline */
 
+/** Each narration's loudness, once per track: decoding a minute of audio is not free. */
+const PEAKS = new Map<string, Promise<number[]>>()
+
 /**
- * The voice, drawn as one smooth envelope: it swells through each line and falls to almost
- * nothing between them, mirrored about its centre and shaded cyan to pink along the video.
+ * How loud the narration is along its length, `n` steps from 0 to 1 — read from the audio
+ * itself, so the lane shows the voice as it really is: where each line starts, where it
+ * stops, which words carry.
  */
-function Wave({ scenes, starts, total }: { scenes: Scene[]; starts: number[]; total: number }) {
-  const N = 360
-  const raw: number[] = []
-  for (let i = 0; i <= N; i++) {
-    const ms = (i / N) * total
-    const k = scenes.findIndex(
-      (x, j) => ms >= (starts[j] ?? 0) && ms < (starts[j] ?? 0) + x.durationMs,
+function usePeaks(url: string | null, n: number): number[] | null {
+  const [peaks, setPeaks] = useState<number[] | null>(null)
+  useEffect(() => {
+    if (!url) {
+      setPeaks(null)
+      return
+    }
+    let live = true
+    let job = PEAKS.get(url)
+    if (!job) {
+      job = (async () => {
+        const token = currentToken()
+        const res = await fetch(url, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          credentials: 'include',
+        })
+        if (!res.ok) throw new Error(`voice ${res.status}`)
+        const audio = await new OfflineAudioContext(1, 1, 44_100).decodeAudioData(
+          await res.arrayBuffer(),
+        )
+        const data = audio.getChannelData(0)
+        const step = Math.max(1, Math.floor(data.length / n))
+        const out: number[] = []
+        for (let i = 0; i < n; i++) {
+          let peak = 0
+          for (let j = i * step; j < (i + 1) * step && j < data.length; j += 8) {
+            const v = Math.abs(data[j] ?? 0)
+            if (v > peak) peak = v
+          }
+          out.push(peak)
+        }
+        const loudest = Math.max(...out) || 1
+        return out.map((v) => Math.sqrt(v / loudest))
+      })()
+      PEAKS.set(url, job)
+      job.catch(() => PEAKS.delete(url))
+    }
+    job.then((p) => live && setPeaks(p)).catch(() => live && setPeaks(null))
+    return () => {
+      live = false
+    }
+  }, [url, n])
+  return peaks
+}
+
+/** The narration as fine mirrored lines, cyan to pink along the video. */
+function Wave({ peaks, place }: { peaks: number[]; place: (fraction: number) => number }) {
+  const H = 16
+  const bars = peaks.map((p, i) => {
+    const h = Math.max(0.6, p * H)
+    return (
+      <rect
+        key={i}
+        x={place(i / peaks.length) * 1000}
+        y={H - h}
+        width={1.1}
+        height={h * 2}
+        rx={0.55}
+      />
     )
-    if (k < 0) {
-      raw.push(0.04)
-      continue
-    }
-    const p = (ms - (starts[k] ?? 0)) / scenes[k]!.durationMs
-    const swell = Math.pow(Math.sin(p * Math.PI), 0.8)
-    // Syllables: a slow ripple, different in every line, never noise.
-    const ripple = 0.72 + 0.28 * Math.sin(i * 0.55 + k * 1.7) * Math.sin(i * 0.13 + k)
-    raw.push(0.06 + 0.94 * swell * ripple)
-  }
-  // Smoothed, so it reads as a voice and not as a bar chart.
-  const amp = raw.map((_, i) => {
-    let sum = 0
-    let n = 0
-    for (let d = -3; d <= 3; d++) {
-      const v = raw[i + d]
-      if (v !== undefined) {
-        sum += v
-        n++
-      }
-    }
-    return sum / n
   })
-  const H = 14
-  const x = (i: number) => ((i / N) * 1000).toFixed(1)
-  const top = amp.map((a, i) => `${x(i)},${(H - a * H).toFixed(2)}`)
-  const bottom = amp.map((a, i) => `${x(i)},${(H + a * H).toFixed(2)}`).reverse()
-  const area = `M${top.join('L')}L${bottom.join('L')}Z`
-  const edge = `M${top.join('L')}`
   return (
     <svg
       className="mg-wave"
@@ -1082,15 +1141,7 @@ function Wave({ scenes, starts, total }: { scenes: Scene[]; starts: number[]; to
           <stop offset="1" stopColor="#ff5fd2" />
         </linearGradient>
       </defs>
-      <path d={area} fill="url(#mg-wave)" opacity={0.34} />
-      <path
-        d={edge}
-        fill="none"
-        stroke="url(#mg-wave)"
-        strokeWidth={1.4}
-        vectorEffect="non-scaling-stroke"
-        opacity={0.9}
-      />
+      <g fill="url(#mg-wave)">{bars}</g>
     </svg>
   )
 }
@@ -1100,6 +1151,7 @@ function Timeline({
   selected,
   gap,
   voice,
+  action,
   onPick,
   onGap,
 }: {
@@ -1107,9 +1159,14 @@ function Timeline({
   selected: string
   gap: number | null
   voice: string | null
+  action: ReactNode
   onPick: (id: string) => void
   onGap: (at: number) => void
 }) {
+  //: The one narration track the scenes share, when they share one.
+  const tracks = new Set(scenes.map((x) => x.voAssetId))
+  const only = tracks.size === 1 ? [...tracks][0] : null
+  const peaks = usePeaks(voice && only ? assetUrl(only) : null, 700)
   const NEW_MS = 3_000
   const total = scenes.reduce((t, x) => t + x.durationMs, 0) + (gap !== null ? NEW_MS : 0)
   //: Where each scene starts on the timeline, with room made for a new one being placed.
@@ -1140,8 +1197,11 @@ function Timeline({
     <section className="mg-tl" aria-label="Timeline">
       <div className="mg-tl-top">
         <span className="mg-tc">{clock(total - (gap !== null ? NEW_MS : 0))}</span>
-        <span>
-          {scenes.length} scenes · {voice ? `Voice: ${voice}` : 'No voice yet'}
+        <span className="mg-tl-end">
+          <span>
+            {scenes.length} scenes · {voice ? `Voice: ${voice}` : 'No voice yet'}
+          </span>
+          {action}
         </span>
       </div>
       <div className="mg-lanes">
@@ -1189,7 +1249,19 @@ function Timeline({
             </button>
           ))}
         </div>
-        {voice ? <Wave scenes={scenes} starts={starts} total={total} /> : null}
+        {peaks ? (
+          <Wave
+            peaks={peaks}
+            // Along the narration, onto the timeline: past the room made for a new scene.
+            place={(f) => {
+              const spoken = total - (gap !== null ? NEW_MS : 0)
+              const ms = f * spoken
+              const opens =
+                gap !== null && gap < scenes.length ? (starts[gap] ?? 0) - NEW_MS : Infinity
+              return (ms + (gap !== null && ms >= opens ? NEW_MS : 0)) / total
+            }}
+          />
+        ) : null}
       </div>
     </section>
   )

@@ -156,6 +156,8 @@ import {
   generateKeepMagic,
   generateUndoMagic,
   generateIdeas,
+  generateAnimate,
+  generateAnimatePrice,
 } from '@lumina/client'
 
 import './client'
@@ -2102,4 +2104,35 @@ export function useIdeas(projectId: string | null, ready: boolean) {
         (await generateIdeas({ path: { project_id: projectId ?? '' }, throwOnError: true })).data,
       ),
   })
+}
+
+/** What moving every still scene would hold. `version` refetches it when the scenes change. */
+export function useAnimatePrice(projectId: string | null, version: string) {
+  return useQuery({
+    queryKey: ['generate', 'animate-price', projectId, version],
+    enabled: Boolean(projectId),
+    placeholderData: (previous) => previous,
+    queryFn: async () =>
+      as<AdPriceOut>(
+        (
+          await generateAnimatePrice({
+            path: { project_id: projectId ?? '' },
+            throwOnError: true,
+          })
+        ).data,
+      ),
+  })
+}
+
+/** Move every still scene at once — one hold per scene, refused whole when short. */
+export function useAnimate(projectId: string | null) {
+  return useSceneMutation(
+    projectId,
+    async () =>
+      as<AdPriceOut>(
+        (await generateAnimate({ path: { project_id: projectId ?? '' }, throwOnError: true }))
+          .data,
+      ),
+    { costs: true, inline: true },
+  )
 }

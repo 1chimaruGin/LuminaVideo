@@ -1132,3 +1132,65 @@ async def ideas(project_id: uuid.UUID, session: Session, user: CurrentUser) -> l
             )
         )
     return out
+
+
+# ------------------------------------------------------------------------- Animate it all
+
+
+async def _stills(session: Session, project: Project) -> list[Scene]:
+    """The scenes still pictures that could move: drawn, idle, and not moving already."""
+    if project.current_plan_id is None:
+        return []
+    rows = await session.scalars(
+        select(Scene).where(Scene.plan_id == project.current_plan_id).order_by(Scene.index)
+    )
+    out: list[Scene] = []
+    for scene in rows:
+        if scene.state != SceneState.PREVIEW_READY.value or scene.final_asset_id is not None:
+            continue
+        still = await session.get(Asset, scene.preview_asset_id) if scene.preview_asset_id else None
+        if still is not None and still.kind == AssetKind.IMAGE.value:
+            out.append(scene)
+    return out
+
+
+@router.get("/animate/{project_id}/price", response_model=AdPriceOut)
+async def animate_price(project_id: uuid.UUID, session: Session, user: CurrentUser) -> AdPriceOut:
+    """What moving every still scene would hold — each priced as its own Move."""
+    project = await owned_project(session, project_id, user)
+    stills = await _stills(session, project)
+    return AdPriceOut(
+        shots=len(stills), price=sum(_magic_price("move", x, project, None) for x in stills)
+    )
+
+
+@router.post(
+    "/animate/{project_id}", response_model=AdPriceOut, status_code=status.HTTP_202_ACCEPTED
+)
+async def animate(project_id: uuid.UUID, session: Session, user: CurrentUser) -> AdPriceOut:
+    """Move every still scene at once: one job and one hold per scene, as Move makes them, and
+    refused whole — before anything is queued — when the balance does not cover them all."""
+    project = await owned_project(session, project_id, user)
+    stills = await _stills(session, project)
+    price = sum(_magic_price("move", x, project, None) for x in stills)
+    available, _, _ = await Ledger(session).balance(user.id)
+    if price > available:
+        raise HTTPException(
+            status.HTTP_402_PAYMENT_REQUIRED,
+            {
+                "message": "not enough credits to move every scene",
+                "needed": price,
+                "available": int(available),
+                "short_by": price - int(available),
+            },
+        )
+    for scene in stills:
+        scene.tier = Tier.MID_VIDEO.value
+        scene.before_asset_id, scene.magic = None, None
+        await session.flush()
+        await _queue_and_hold(session, scene, user)
+        #: Working from the moment it is asked for, not from when a worker reaches it.
+        scene.state = SceneState.UPGRADING.value
+    await session.commit()
+    log.info("generate.animate", project=str(project.id), scenes=len(stills), price=price)
+    return AdPriceOut(shots=len(stills), price=price)

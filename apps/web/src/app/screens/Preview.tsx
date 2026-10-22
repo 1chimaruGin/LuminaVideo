@@ -73,6 +73,20 @@ export function Preview({ s }: { s: Studio }) {
   const film = rendered ?? s.sourceVideo
   const fromSource = !rendered && Boolean(s.sourceVideo)
 
+  /**
+   * The narration, while there is no film to carry it.
+   *
+   * A narrated video's lines share one track, timed to the scenes. Playing the storyboard
+   * without it was a silent slideshow — the pacing right, the voice that sets it missing. With
+   * it, the track is the clock: where it has got to is which scene is on the stage.
+   */
+  const narration = useMemo(() => {
+    const ids = new Set(scenes.map((x) => x.voAssetId))
+    const only = ids.size === 1 ? [...ids][0] : null
+    return !film && only ? assetUrl(only) : null
+  }, [scenes, film])
+  const voice = useRef<HTMLAudioElement>(null)
+
   /** Where each scene starts, so a position in the video maps to a scene and back. */
   const starts = useMemo(() => {
     let running = 0
@@ -90,6 +104,7 @@ export function Preview({ s }: { s: Studio }) {
     (index: number) => {
       const next = Math.max(0, Math.min(index, scenes.length - 1))
       setAt(next)
+      if (voice.current && !film) voice.current.currentTime = (starts[next] ?? 0) / 1000
       if (!video.current) return
 
       // Where in the film this scene is. In a render the scenes are laid end to end, so it is
@@ -102,7 +117,7 @@ export function Preview({ s }: { s: Studio }) {
         : (starts[next] ?? 0) / 1000
       video.current.currentTime = seconds
     },
-    [scenes, starts, fromSource],
+    [scenes, starts, fromSource, film],
   )
 
   /**
@@ -112,7 +127,7 @@ export function Preview({ s }: { s: Studio }) {
    * second timer running beside it would drift against it within a few seconds.
    */
   useEffect(() => {
-    if (!playing || film || !current) return
+    if (!playing || film || narration || !current) return
     const timer = setTimeout(() => {
       if (at + 1 < scenes.length) setAt(at + 1)
       else {
@@ -121,7 +136,7 @@ export function Preview({ s }: { s: Studio }) {
       }
     }, current.durationMs)
     return () => clearTimeout(timer)
-  }, [playing, film, at, current, scenes.length])
+  }, [playing, film, narration, at, current, scenes.length])
 
   /** With a real video, the video's own position decides which scene is selected. */
   const onTime = useCallback(() => {
@@ -134,7 +149,22 @@ export function Preview({ s }: { s: Studio }) {
     setAt(index)
   }, [starts, scenes, fromSource])
 
+  /** The narration's position decides the scene, as a film's does. */
+  const onVoice = useCallback(() => {
+    const now = (voice.current?.currentTime ?? 0) * 1000
+    let index = 0
+    for (let i = 0; i < starts.length; i += 1) if (now >= (starts[i] ?? 0)) index = i
+    setAt(index)
+  }, [starts])
+
   const toggle = () => {
+    if (!film && voice.current) {
+      if (voice.current.paused) {
+        voice.current.currentTime = (starts[at] ?? 0) / 1000
+        void voice.current.play()
+      } else voice.current.pause()
+      return
+    }
     if (film && video.current) {
       if (video.current.paused) void video.current.play()
       else video.current.pause()
@@ -186,10 +216,42 @@ export function Preview({ s }: { s: Studio }) {
                 />
               ) : (
                 <>
-                  <div
-                    className="gx-stage-still"
-                    style={current?.loaded ? { backgroundImage: current.media } : undefined}
-                  />
+                  {narration ? (
+                    <audio
+                      ref={voice}
+                      src={narration}
+                      preload="auto"
+                      onTimeUpdate={onVoice}
+                      onPlay={() => setPlaying(true)}
+                      onPause={() => setPlaying(false)}
+                      onEnded={() => {
+                        setPlaying(false)
+                        setAt(0)
+                      }}
+                    />
+                  ) : null}
+                  {current?.pictureIsClip && current.pictureUrl ? (
+                    <video
+                      key={current.id}
+                      className="gx-stage-video"
+                      src={current.pictureUrl}
+                      autoPlay
+                      muted
+                      loop
+                      playsInline
+                    />
+                  ) : (
+                    /* The same slow push the render gives a still, so the pacing reads as
+                       a video and not a slideshow. Restarted for every scene. */
+                    <div
+                      key={`${current?.id}-${playing}`}
+                      className={`gx-stage-still${playing ? ' drift' : ''}`}
+                      style={{
+                        ...(current?.loaded ? { backgroundImage: current.media } : {}),
+                        animationDuration: `${current?.durationMs ?? 4000}ms`,
+                      }}
+                    />
+                  )}
                   {/* The caption, drawn where the render will burn it in — so what you read
                       here is where you will read it on the phone. */}
                   {current?.caption ? (

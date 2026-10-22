@@ -1162,6 +1162,23 @@ button.gx-badge:disabled {
   background-size: cover;
   background-position: center;
 }
+/* The render's slow push on a still, while the storyboard plays. */
+.gx-stage-still.drift {
+  animation: gx-drift linear forwards;
+}
+@keyframes gx-drift {
+  from {
+    transform: scale(1);
+  }
+  to {
+    transform: scale(1.08) translateY(-1.5%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gx-stage-still.drift {
+    animation: none;
+  }
+}
 .gx-stage[data-empty='true'] .gx-stage-still {
   background: linear-gradient(170deg, #1d2c3f 0%, #182133 50%, #0f1219 100%);
 }

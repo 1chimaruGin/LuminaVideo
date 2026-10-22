@@ -623,3 +623,23 @@ async def test_ideas_are_changes_to_pictures_priced_as_they_would_be_made(client
         ).json()
         assert idea["price"] == quoted["price"]
     assert (await client.get(f"/generate/ideas/{project}")).json() == ideas, "kept, not re-asked"
+
+
+async def test_animating_every_still_holds_what_it_quoted(client, tmp_path):
+    async with client.maker() as s:
+        await Ledger(s).grant(client.uid, Cents(900))
+        await s.commit()
+    project, ids, _ = await _drawn_story(client, tmp_path)
+    quoted = (await client.get(f"/generate/animate/{project}/price")).json()
+    assert quoted["shots"] == len(ids)
+    async with client.maker() as s:
+        held = (await Ledger(s).balance(client.uid))[1]
+    r = await client.post(f"/generate/animate/{project}")
+    assert r.status_code == 202, r.text
+    assert r.json() == quoted
+    async with client.maker() as s:
+        assert (await Ledger(s).balance(client.uid))[1] == held + quoted["price"]
+        tiers = {(await s.get(Scene, uuid.UUID(i))).tier for i in ids}
+        assert tiers == {"mid_video"}
+    again = (await client.get(f"/generate/animate/{project}/price")).json()
+    assert again["shots"] == 0, "scenes already moving are not offered twice"
