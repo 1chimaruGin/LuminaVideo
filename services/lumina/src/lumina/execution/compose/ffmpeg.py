@@ -150,10 +150,15 @@ class Framing:
     background: str = "black"
     #: The fill when `background` is "color" — any colour the creator picks.
     color: str = "#000000"
+    #: How blurred the backdrop is when `background` is "blur", 0 (barely) to 100. The default
+    #: is the one blur there was before it could be chosen, so older projects look the same.
+    blur: float = 40.0
 
     #: How far in a creator can go, measured from fit. A 16:9 source needs about 3.2 to fill a
     #: 9:16 frame, so this leaves room to crop in tighter than that.
     MAX_ZOOM = 10.0
+    #: `blur` 40 is `gblur` sigma 6 on the eighth-size backdrop, and it scales from there.
+    BACKDROP_SIGMA_AT_40 = 6.0
 
     @classmethod
     def of(cls, raw: object) -> Framing:
@@ -178,7 +183,13 @@ class Framing:
             zoom=num("zoom", 1.0, 1.0, cls.MAX_ZOOM),
             background=background if background in BACKGROUNDS else "black",
             color=str(raw.get("color")) if _HEX.match(str(raw.get("color", ""))) else "#000000",
+            blur=num("blur", 40.0, 0.0, 100.0),
         )
+
+    @property
+    def backdrop_sigma(self) -> float:
+        """The `gblur` sigma for the backdrop — never 0, which `gblur` refuses."""
+        return max(0.3, self.BACKDROP_SIGMA_AT_40 * self.blur / 40)
 
 
 #: The shapes a blur region can take.
@@ -346,7 +357,7 @@ def place(size: Size, framing: Framing | None = None, pre: str = "") -> str:
             pre,
             "split=2[fr_b][fr_f];"
             f"[fr_b]scale=w='ceil(iw*{cover}/2)*2':h='ceil(ih*{cover}/2)*2',crop={bw}:{bh},"
-            f"gblur=sigma=6,eq=brightness=-0.12,scale={w}:{h}[fr_bg];"
+            f"gblur=sigma={f.backdrop_sigma:.2f},eq=brightness=-0.12,scale={w}:{h}[fr_bg];"
             f"[fr_f]{picture}[fr_fg];"
             f"[fr_bg][fr_fg]overlay=x='(W-w)*{f.x:.4f}':y='(H-h)*{f.y:.4f}',setsar=1",
         )
@@ -697,12 +708,17 @@ async def stitch(
     volume: float = 1.0,
     music: MusicBed | None = None,
     has_sound: bool = True,
+    level: float = 1.0,
     total_ms: int | None = None,
     on_progress: Progress | None = None,
 ) -> Path:
     """Concatenate the clips, burn in the captions, and mux the narration over them.
 
     `on_progress`, with the finished video's length, is told how far the encode has got.
+
+    `level` is the clips' own sound's volume where no voice goes over it — a subtitled video
+    or a clip turned down under its music. (Under a dub the same setting is `volume`, applied
+    in `dub_under`.) Only for clips that have not had it applied as they were cut.
 
     With `keep_under`, the narration is a dub: the clips' own sound stays, silenced only in
     those windows (`dub_under`), instead of being replaced by it. With `music`, background
@@ -743,6 +759,10 @@ async def stitch(
         else ""
     )
 
+    #: The original alone, turned up or down: no voice, and a level that is not as it was.
+    leveled = audio is None and has_sound and abs(level - 1.0) > 1e-3
+    lift = f"[0:a]volume={level:.3f}[orig]" if leveled else ""
+
     #: With music, the sound is built here whatever it is under — the dub over the original,
     #: the dub alone, or the original alone — and the music mixed into that, as one output.
     scored = ""
@@ -752,7 +772,7 @@ async def stitch(
             if mixed
             else f"[{voice_index}:a]"
             if audio is not None
-            else "[0:a]"
+            else ("[orig]" if leveled else "[0:a]")
             if has_sound
             else ""
         )
@@ -762,7 +782,9 @@ async def stitch(
             if base
             else "[bed]anull[afinal]"
         )
-        scored = ";".join(x for x in (under, bed, final) if x)
+        scored = ";".join(x for x in (under, lift, bed, final) if x)
+    #: No music: the leveled original is the whole sound.
+    alone = f"[0:a]volume={level:.3f}[aout]" if leveled and music is None else ""
 
     if graph:
         # Counted, not derived from the length of the argument list.
@@ -772,12 +794,12 @@ async def stitch(
         # arguments, so the arithmetic put the narration on input 4 when it was on input 2 —
         # and ffmpeg would have mapped whatever it found there, or refused.
         audio_index = caption_inputs.count("-i") + 1
-        sound = scored or under
+        sound = scored or under or alone
         args += ["-filter_complex", f"{graph};{sound}" if sound else graph, "-map", "[vout]"]
         args += [*video_codec(), "-pix_fmt", "yuv420p"]
         if scored:
             args += ["-map", "[afinal]"]
-        elif mixed:
+        elif mixed or alone:
             args += ["-map", "[aout]"]
         elif audio is not None:
             args += ["-map", f"{audio_index}:a:0"]
@@ -795,6 +817,8 @@ async def stitch(
             args += ["-filter_complex", scored, "-map", "0:v:0", "-map", "[afinal]"]
         elif mixed:
             args += ["-filter_complex", under, "-map", "0:v:0", "-map", "[aout]"]
+        elif alone:
+            args += ["-filter_complex", alone, "-map", "0:v:0", "-map", "[aout]"]
         elif audio is not None:
             args += ["-map", "0:v:0", "-map", "1:a:0"]
 
@@ -810,6 +834,9 @@ async def stitch(
         # `-shortest` so a narration longer than the picture does not extend the video with
         # a frozen last frame, which is the usual way this goes wrong.
         args += ["-c:a", "aac", "-b:a", "160k", "-shortest"]
+    elif alone:
+        # Re-encoded, not copied: the level is a filter on the sound.
+        args += ["-c:a", "aac", "-b:a", "160k"]
     elif graph:
         # Copied, not re-encoded: the clips this concatenates were written by `cut`, so the
         # track is already AAC and a second pass would cost time to lose quality.
@@ -1279,6 +1306,9 @@ async def cut(
             if quiet
             else []
         ),
+        #: No voice over it: the clip's own sound, at the level the creator set — the same
+        #: setting a dub's original takes under its voice (`dub_under`).
+        *(["-af", f"volume={volume:.3f}"] if not quiet and abs(volume - 1.0) > 1e-3 else []),
         *video_codec(),
         "-pix_fmt",
         "yuv420p",

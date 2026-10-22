@@ -7,14 +7,15 @@
  *   ├───────────────┴─ toolbar · captions · voice · video · music ┤
  *
  * The transcript is where the work is — fixing words and cutting by them — so it is a column
- * of its own. The inspector is about the line on screen; every other setting opens from it,
- * from the timeline's toolbar or from ⌘K, and goes back to it. The timeline runs the full
- * width, one lane per track on one clock.
+ * of its own. The inspector is about the line on screen; every other setting opens beside it
+ * from the rail down the right edge (or ⌘K), which also leads back to the line. The timeline
+ * runs under everything but the rail, one lane per track on one clock.
  */
 
 .ed2 {
   --ed2-words: clamp(330px, 26.4vw, 400px);
   --ed2-inspect: clamp(300px, 22.2vw, 340px);
+  --ed2-rail: 72px;
   --ed2-time: 236px;
   --ed2-gold: #f2b65a;
   --ed2-surface: #1e2230;
@@ -26,11 +27,64 @@
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: var(--ed2-words) minmax(0, 1fr) var(--ed2-inspect);
+  grid-template-columns: var(--ed2-words) minmax(0, 1fr) var(--ed2-inspect) var(--ed2-rail);
   grid-template-rows: minmax(0, 1fr) var(--ed2-time);
   grid-template-areas:
-    'words center inspect'
-    'time time time';
+    'words center inspect rail'
+    'time time time rail';
+}
+
+/* The panels, down the right edge: an icon over its name, the open one lit as the toolbar's
+   pressed buttons are. On a narrower screen it lies across the top of the inspector, and on a
+   phone the sheet's tabs do its job. */
+.ed2-rail {
+  grid-area: rail;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 10px 5px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: none;
+  border-inline-start: 1px solid var(--line);
+  background: var(--ed2-panel);
+}
+.ed2-rail button {
+  /* The rail's width, never more: a button wider than the rail scrolled it sideways. */
+  width: 100%;
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  padding: 9px 2px 7px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--ink-3);
+  cursor: pointer;
+  transition:
+    background 0.12s var(--ease),
+    color 0.12s var(--ease);
+}
+.ed2-rail button span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 500 10.5px/1 var(--ui);
+}
+.ed2-rail button:hover {
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.06);
+}
+.ed2-rail button[aria-pressed='true'] {
+  color: var(--ed2-gold);
+  background: rgba(242, 182, 90, 0.1);
+}
+.ed2-rail button:focus-visible {
+  outline: none;
+  box-shadow: var(--ring);
 }
 
 .ed2 kbd,
@@ -145,41 +199,6 @@
   display: flex;
   justify-content: center;
 }
-/* "Do anything" wears the aurora: it is where the AI-ish shortcuts live. */
-.ed2-cmd {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: min(360px, 100%);
-  height: 34px;
-  padding: 0 8px 0 14px;
-  border-radius: 999px;
-  font: 420 13px/1 var(--ui);
-  color: var(--ink-3);
-  border: 1px solid transparent;
-  background: linear-gradient(180deg, rgba(30, 28, 48, 0.94), rgba(16, 16, 28, 0.94)) padding-box,
-    var(--aurora) border-box;
-  background-size: 100% 100%, 300% 100%;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 0 22px -10px rgba(139, 123, 255, 0.6);
-  cursor: pointer;
-}
-.ed2-cmd:hover {
-  color: var(--ink-2);
-  /* The rim flows only while it is pointed at — see redesign.css "Nothing on screen moves". */
-  animation: lu-aurora 9s linear infinite;
-}
-.ed2-cmd > span {
-  flex: 1;
-  min-width: 0;
-  text-align: start;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.ed2-cmd kbd {
-  min-width: 26px;
-  height: 20px;
-}
 .ed2-redo {
   margin-inline-end: 6px;
 }
@@ -226,7 +245,7 @@
 }
 .ed2-head-big h2 {
   margin: 0;
-  font: 580 26px/1.15 var(--display);
+  font: 580 20px/1.2 var(--display);
   letter-spacing: -0.02em;
   color: var(--ink);
 }
@@ -284,9 +303,12 @@
 .ed2-words .ed-cue:hover {
   background: rgba(255, 255, 255, 0.02);
 }
+/* The line on screen, outlined in gold as a chosen card is, so where the video is reads at a
+   glance. A ring rather than a border, so the rows do not move as the playhead does. */
 .ed2-words .ed-cue[data-live='true'] {
   border: 0;
-  background: rgba(255, 255, 255, 0.035);
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent-line);
 }
 .ed2-words .ed-n {
   padding-top: 4px;
@@ -318,6 +340,13 @@
 .ed2-said-row .ed2-said {
   flex: 1;
   min-width: 0;
+}
+/* "Show original" off: no line of its own, only the pencil, over the top right on hover. */
+.ed2-said-row[data-hidden] {
+  height: 0;
+  justify-content: flex-end;
+  position: relative;
+  z-index: 1;
 }
 .ed2-edit {
   flex: none;
@@ -408,6 +437,7 @@
 /* ------------------------------------------------------------------ the picture */
 .ed2-center {
   grid-area: center;
+  container: ed2-center / inline-size;
   position: relative;
   min-width: 0;
   min-height: 0;
@@ -416,14 +446,29 @@
   gap: 10px;
   padding-bottom: 14px;
 }
+/* The shape and the safe area float over the top corners of the preview rather than taking a
+   row above it: a tall picture leaves those corners empty, and the picture gets the height. The
+   strip itself lets clicks through, so only its buttons are in the way. */
 .ed2-tools {
-  position: relative;
+  position: absolute;
+  inset: 0 0 auto;
   z-index: 5;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 8px 12px;
   padding: 14px 16px 0;
+  pointer-events: none;
+}
+.ed2-tools > * {
+  pointer-events: auto;
+}
+/* Where the corner beside a tall picture is narrow, the safe area is its icon alone. Measured on
+   the preview itself, so putting a panel away brings its name back. */
+@container ed2-center (max-width: 940px) {
+  .ed2-tool-name {
+    display: none;
+  }
 }
 .ed2-tools-end {
   margin-inline-start: auto;
@@ -477,6 +522,7 @@
   color: var(--ink);
 }
 .ed2-seg button[aria-checked='true'],
+.ed2-seg button[aria-selected='true'],
 .ed2-seg button[data-on] {
   color: var(--ink);
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.07));
@@ -562,13 +608,76 @@
   flex: 1;
   accent-color: var(--ed2-gold);
 }
+/* The same controls as the Background panel, laid out as the inspector's other panels are. */
+.ed2-inspect .ed2-shape-fit {
+  gap: 14px;
+  margin: 0;
+  padding: 14px 18px 18px;
+  border-top: 0;
+}
+.ed2-inspect .ed2-shape-fit .ed2-shape-note b {
+  color: var(--ink);
+  font-weight: 560;
+}
+/* "Colour" and "Zoom" as one column of labels, the controls lined up after them. */
+.ed2-inspect .ed2-shape-row > small:first-child {
+  flex: none;
+  width: 66px;
+  color: var(--ink-2);
+}
+.ed2-inspect .ed2-shape-row .ed2-seg {
+  flex: 1;
+}
+.ed2-shape-fit .ed2-seg button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+/* The Background panel's two parts, Zoom and Background, each under its own small heading. */
+.ed2-bg-part {
+  display: grid;
+  gap: 10px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+.ed2-bg-head {
+  font: 560 11px/1 var(--ui);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.ed2-bg-part .ed2-seg {
+  display: flex;
+}
+.ed2-bg-part .ed2-seg button {
+  flex: 1;
+  justify-content: center;
+}
+.ed2-bg-num {
+  flex: none;
+  min-width: 34px;
+  text-align: end;
+  font: 500 11.5px/1 var(--mono);
+  color: var(--ink-3);
+}
+.ed2-inspect .ed2-shape-row > small.ed2-bg-num {
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+.ed2-bg-part[data-off] .ed2-shape-row {
+  opacity: 0.45;
+}
+.ed2-inspect .ed2-shape-row > small:not(:first-child) {
+  font-size: 11.5px;
+  color: var(--ink-4);
+}
 
 .ed2-view {
   flex: 1;
   min-height: 0;
   grid-template-rows: minmax(0, 1fr);
   row-gap: 0;
-  padding-top: 0;
+  /* A little air above the picture, now nothing sits between it and the header. */
+  padding-top: 12px;
   padding-bottom: 0;
   background: none;
 }
@@ -680,6 +789,16 @@
   display: flex;
   align-items: baseline;
   justify-content: space-between;
+  gap: 8px;
+}
+.ed2-line-head .ed2-num {
+  margin-inline-start: auto;
+}
+.ed2-line-head .ed2-close {
+  align-self: center;
+}
+.ed2-pane-head .ed2-close {
+  margin-inline-start: auto;
 }
 .ed2-line-head .ed2-num {
   font-size: 12.5px;
@@ -781,6 +900,33 @@
 }
 .ed2-tc .ed-clockfield:focus-within {
   box-shadow: none;
+}
+/* − and + either side of the time: small, quiet until hovered. */
+.ed2-tc-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.ed2-tc-step button {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--ink-2);
+  font: 600 13px/1 var(--ui);
+  cursor: pointer;
+}
+.ed2-tc-step button:hover:not(:disabled) {
+  border-color: var(--accent-line);
+  color: var(--ink);
+}
+.ed2-tc-step button:disabled {
+  opacity: 0.35;
+  cursor: default;
 }
 .ed2-tc .ed-clockfield .ed-seg {
   padding: 3px 1px;
@@ -911,8 +1057,27 @@
 .ed2-shift {
   padding: 10px 16px;
 }
+/* At the top of the Captions panel, laid out rather than wrapped: the label with Reset at its
+   right, then the four steps sharing the width. On one line they did not fit the inspector, and
+   wrapping dropped Reset under the steps it undoes. */
 .ed2-shift .ed-shift {
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: center;
+  gap: 6px;
+}
+.ed2-shift .ed-shift small {
+  grid-row: 1;
+  grid-column: 1 / 4;
+}
+.ed2-shift .ed-shift .ed-shift-reset {
+  grid-row: 1;
+  grid-column: 4;
+  justify-self: end;
+  white-space: nowrap;
+}
+.ed2-shift .ed-shift button:not(.ed-shift-reset) {
+  padding: 6px 0;
 }
 
 /* The captions' settings, one card each, as the design's editor tools draw them. */
@@ -1027,16 +1192,41 @@
   backdrop-filter: blur(20px) saturate(150%);
   -webkit-backdrop-filter: blur(20px) saturate(150%);
 }
+/* Three parts: the cuts on the left, play and the clock in the middle — always the middle, so
+   it does not slide about as the sides change — and the timeline's zoom on the right. */
 .ed2-time-bar {
   flex: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  height: 48px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--line);
+}
+.ed2-bar-side {
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 2px;
-  height: 42px;
-  padding: 0 12px;
-  border-bottom: 1px solid var(--line);
   overflow-x: auto;
   scrollbar-width: none;
+}
+.ed2-bar-end {
+  justify-content: flex-end;
+}
+.ed2-time-bar .ed2-transport {
+  gap: 6px;
+}
+.ed2-time-bar .ed2-play.btn {
+  width: 36px;
+  height: 36px;
+}
+/* Under the picture only on a phone, where the toolbar is not shown. */
+@media (min-width: 761px) {
+  .ed2-center > .ed2-transport {
+    display: none;
+  }
 }
 .ed2-tl {
   display: inline-flex;
@@ -1074,9 +1264,6 @@
   height: 18px;
   margin: 0 6px;
   background: var(--line-2);
-}
-.ed2-fill {
-  flex: 1;
 }
 .ed2-keys {
   display: inline-flex;
@@ -1342,55 +1529,11 @@
   display: none;
 }
 
-/* On the phone only: the sheet's tabs, the floating Cut, and the quick looks. */
-.ed2-sheet-tabs,
-.ed2-selbar,
-.ed2-quick {
+/* On the phone only: its tool bar, its edits on the play bar, and the floating Cut. */
+.ed2-phone-tools,
+.ed2-phone-edits,
+.ed2-selbar {
   display: none;
-}
-.ed2-quick {
-  gap: 14px;
-  padding: 16px;
-}
-.ed2-switch {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  font: 420 13px/1.5 var(--ui);
-  color: var(--ink);
-}
-.ed2-switch input {
-  appearance: none;
-  position: relative;
-  flex: none;
-  width: 36px;
-  height: 22px;
-  margin: 0;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  cursor: pointer;
-  transition: background 0.2s var(--ease);
-}
-.ed2-switch input::after {
-  content: '';
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: linear-gradient(180deg, #fff, #dcdfe8);
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
-  transition: transform 0.3s var(--spring);
-}
-.ed2-switch input:checked {
-  background: var(--ed2-gold);
-  border-color: transparent;
-}
-.ed2-switch input:checked::after {
-  transform: translateX(14px);
 }
 
 /* ------------------------------------------------------------------ the cut toast */
@@ -1426,45 +1569,19 @@
 }
 
 /* ------------------------------------------------------------------ recap and narration
-   The board puts the picture first, the lines in the middle and the voice on the right, with
-   no full-width timeline: the lines are the work, and the lanes sit under the picture. */
-.ed2[data-lane='recap'] .ed2-grid,
-.ed2[data-lane='narrate'] .ed2-grid {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 500px) var(--ed2-inspect);
-  grid-template-rows: minmax(0, 1fr) auto;
-  grid-template-areas:
-    'center words inspect'
-    'time words inspect';
-}
-.ed2[data-lane='narrate'] .ed2-grid {
-  grid-template-columns: minmax(0, 420px) minmax(0, 1fr) var(--ed2-inspect);
-}
-.ed2[data-lane='recap'] .ed2-words,
-.ed2[data-lane='narrate'] .ed2-words {
-  border-inline-start: 1px solid var(--line);
-}
+   Laid out as every other lane is — the lines on the left, the picture in the middle, the
+   timeline across the foot — so the editor is one editor whatever is being made. They keep
+   their own header over the lines, and a narration its pictures beside them. */
 .ed2[data-lane='recap'] .ed2-head,
 .ed2[data-lane='narrate'] .ed2-head {
   align-items: flex-end;
-  padding: 24px 24px 12px;
-}
-.ed2[data-lane='recap'] .ed2-keys,
-.ed2[data-lane='narrate'] .ed2-keys {
-  display: none;
+  padding: 20px 18px 12px;
 }
 .ed2[data-lane='recap'] .ed2-head .ed2-link,
 .ed2[data-lane='narrate'] .ed2-head .ed2-link {
   white-space: nowrap;
 }
 @media (min-width: 761px) {
-  .ed2[data-lane='recap'] .ed2-time,
-  .ed2[data-lane='narrate'] .ed2-time {
-    border-top: 0;
-    background: none;
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
-    height: 200px;
-  }
   /* A narration's line: its number, its picture, then its words — as the board lists them. */
   .ed2[data-lane='narrate'] .ed2-words .ed-cue {
     grid-template-columns: 112px minmax(0, 1fr);
@@ -1491,13 +1608,18 @@
     --ed2-words: 300px;
     --ed2-inspect: 280px;
   }
-  .ed2-tc kbd {
-    display: none;
-  }
   .ed2-keys {
     display: none;
   }
   .ed2-top .ed2-saved {
+    display: none;
+  }
+}
+/* With play in the middle of the toolbar, the cuts keep their names and lose their key caps;
+   each button's tooltip still says its key. */
+@media (max-width: 1100px) {
+  .ed2-bar-side .ed2-tl kbd,
+  .ed2-bar-side .ed2-tl .keys {
     display: none;
   }
 }
@@ -1510,15 +1632,97 @@
   .ed2[data-lane='recap'] .ed2-grid,
   .ed2[data-lane='narrate'] .ed2-grid {
     grid-template-columns: var(--ed2-words) minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr) minmax(0, 0.8fr) var(--ed2-time);
+    grid-template-rows: minmax(0, 1fr) auto minmax(0, 0.8fr) var(--ed2-time);
     grid-template-areas:
       'words center'
+      'words rail'
       'words inspect'
       'time time';
   }
   .ed2-inspect {
     border-inline-start: 0;
+    border-top: 0;
+  }
+  /* Across the top of the inspector, an icon beside its name. Above the picture, which at this
+     width can run past the bottom of its row. */
+  .ed2-rail {
+    position: relative;
+    z-index: 6;
+    flex-direction: row;
+    gap: 2px;
+    padding: 6px 8px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    border-inline-start: 0;
     border-top: 1px solid var(--line);
+  }
+  .ed2-rail button {
+    width: auto;
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 10px;
+  }
+  .ed2-rail button span {
+    font-size: 11.5px;
+  }
+}
+
+/* ------------------------------------------------------------------ panels put away
+   The settings panel and the words list can each be closed for a bigger picture: the settings
+   panel comes back from the rail, the words list from the tab it leaves down the edge. Not on a
+   phone, where both live in the sheet under the picture behind its own tabs. */
+.ed2-words-tab {
+  display: none;
+}
+@media (min-width: 761px) {
+  .ed2[data-inspect='closed'] {
+    --ed2-inspect: 0px;
+  }
+  .ed2[data-inspect='closed'] .ed2-inspect {
+    display: none;
+  }
+  .ed2[data-words='closed'] {
+    --ed2-words: 30px;
+  }
+  .ed2[data-words='closed'] .ed2-words {
+    padding: 0;
+    overflow: hidden;
+  }
+  .ed2[data-words='closed'] .ed2-words > :not(.ed2-words-tab) {
+    display: none;
+  }
+  .ed2[data-words='closed'] .ed2-words-tab {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+    padding: 18px 0;
+    border: 0;
+    background: none;
+    color: var(--ink-3);
+    cursor: pointer;
+    writing-mode: vertical-rl;
+    transform: rotate(180deg);
+    font: 560 11px/1 var(--ui);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    transition:
+      color 0.12s var(--ease),
+      background 0.12s var(--ease);
+  }
+  .ed2[data-words='closed'] .ed2-words-tab:hover {
+    color: var(--ink);
+    background: rgba(255, 255, 255, 0.04);
+  }
+}
+/* Under the picture, a closed settings panel gives its row back. */
+@media (min-width: 761px) and (max-width: 960px) {
+  .ed2[data-inspect='closed'] .ed2-grid {
+    grid-template-rows: minmax(0, 1fr) auto 0 var(--ed2-time);
   }
 }
 
@@ -1526,19 +1730,36 @@
   .ed2 {
     --ed2-time: auto;
   }
+  /*
+   * As a phone editor lays it out: the picture, the play bar and the timeline, and the tools
+   * along the bottom. A tool's panel takes the place of the timeline and the tools, under the
+   * play bar, so the picture stays in sight while it is changed.
+   */
   .ed2-grid,
   .ed2[data-lane='recap'] .ed2-grid,
   .ed2[data-lane='narrate'] .ed2-grid {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto auto auto minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto auto;
     grid-template-areas:
       'center'
       'time'
-      'tabs'
+      'tools';
+  }
+  .ed2[data-sheet] .ed2-grid {
+    grid-template-areas:
+      'center'
+      'time'
       'sheet';
   }
-  /* The header keeps undo and Export; ⌘K and redo are for a keyboard. */
+  .ed2[data-sheet] .ed2-phone-tools,
+  .ed2[data-sheet] .ed2-lanes,
+  .ed2[data-sheet] .ed2-mini-clock {
+    display: none;
+  }
+  /* The header keeps undo and Export; ⌘K and redo are for a keyboard, and the steps have no
+     room beside the title. */
   .ed2-top-mid,
+  .ed2-cmd-icon,
   .ed2-redo {
     display: none;
   }
@@ -1547,12 +1768,16 @@
   }
 
   .ed2-center {
-    height: 300px;
+    min-height: 180px;
     padding: 0;
     gap: 0;
   }
+  /* The shape and the safe area, small, over the picture's top left. */
   .ed2-tools {
-    display: none;
+    inset: 8px auto auto 8px;
+    padding: 0;
+    scale: 0.85;
+    transform-origin: top left;
   }
   .ed2-view .ed-viewzoom {
     display: none;
@@ -1571,36 +1796,63 @@
   .ed2-view .ed-video {
     border-radius: 14px;
   }
-  /* The play button sits on the picture; the skips and the clock give way to the strip below. */
-  .ed2-transport {
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-  }
-  .ed2-transport > :not(.ed2-play) {
+  /* Play is the play bar's, under the picture: none laid over the picture as well. */
+  .ed2-center > .ed2-transport {
     display: none;
   }
-  .ed2-play.btn {
-    pointer-events: auto;
-    width: 32px;
-    height: 32px;
-  }
-  .ed2[data-playing] .ed2-play {
-    opacity: 0;
-  }
 
-  /* The timeline is one strip: the clips, or the captions when there are none, and the clock. */
+  /* The play bar, then the timeline's lanes, compact: no names, no ruler, the whole edit in
+     the width. */
   .ed2-time {
-    flex-direction: row;
-    align-items: center;
-    gap: 10px;
-    height: 48px;
-    padding: 0 16px;
+    padding: 0 0 6px;
+    border-top: 0;
     background: none;
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
   }
-  .ed2-time-bar,
+  /* The play bar: the edits on the left, play and the clock taking the rest. */
+  .ed2-time-bar {
+    display: flex;
+    justify-content: center;
+    gap: 6px;
+    height: 48px;
+    padding: 0 8px;
+    border-bottom: 0;
+  }
+  .ed2-phone-edits {
+    display: flex;
+    flex: none;
+    gap: 2px;
+    margin-inline-end: auto;
+  }
+  .ed2-phone-edits label[data-busy] {
+    opacity: 0.5;
+    pointer-events: none;
+  }
+  .ed2-phone-edits button,
+  .ed2-phone-edits label {
+    cursor: pointer;
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    color: var(--ink-2);
+  }
+  .ed2-phone-edits button:active:not(:disabled),
+  .ed2-phone-edits label:active {
+    background: rgba(255, 255, 255, 0.08);
+  }
+  .ed2-phone-edits button:disabled {
+    opacity: 0.35;
+  }
+  .ed2-phone-edits + .ed2-transport {
+    margin-inline-end: auto;
+  }
+  .ed2-time-bar .ed2-clock {
+    font-size: 12px;
+  }
+  .ed2-time-bar .ed2-bar-side,
   .ed2-lane-names,
   .ed2-ruler,
   .ed2-problem,
@@ -1609,103 +1861,94 @@
   }
   .ed2-lanes {
     display: block;
-    flex: 1;
-    height: 26px;
-  }
-  .ed2-scroll {
-    height: 100%;
+    margin: 0 12px;
   }
   .ed2-track {
     padding: 0;
-    height: 100%;
     width: 100% !important;
   }
   .ed2-lane {
-    display: none;
-  }
-  .ed2-track:has(.ed2-lane[data-lane='video']) .ed2-lane[data-lane='video'],
-  .ed2-track:not(:has(.ed2-lane[data-lane='video'])) .ed2-lane[data-lane='captions'] {
-    display: block;
-    height: 100%;
+    height: 24px;
   }
   .ed2-lane .ed-block em {
-    display: none;
-  }
-  .ed2-clips {
-    inset: 0;
+    font-size: 10px;
   }
   .ed2-clip {
     border-radius: 5px;
   }
   .ed2-playhead {
     margin-inline-start: -1px;
-    top: -2px;
-    bottom: -2px;
     border-radius: 2px;
   }
-  .ed2-mini-clock {
-    display: block;
-    flex: none;
-    font: 500 12px/1 var(--mono);
-    color: var(--ink-2);
-  }
 
-  /* The sheet: its tabs, then the words or a panel. */
-  .ed2-sheet-tabs {
-    grid-area: tabs;
+  /* The tools: a row that scrolls sideways, an icon over each name, the open one lit. */
+  .ed2-rail {
+    display: none;
+  }
+  .ed2-phone-tools {
+    grid-area: tools;
     display: flex;
     gap: 2px;
-    margin: 0;
-    padding: 18px 16px 0;
-    border-radius: 20px 20px 0 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
     border-top: 1px solid var(--line);
     background: var(--bg-2);
-    position: relative;
   }
-  .ed2-sheet-tabs::before {
-    content: '';
-    position: absolute;
-    top: 7px;
-    left: 50%;
-    width: 36px;
-    height: 4px;
-    margin-left: -18px;
-    border-radius: 4px;
-    background: var(--line-2);
+  .ed2-phone-tools::-webkit-scrollbar {
+    display: none;
   }
-  .ed2-sheet-tabs button {
-    flex: 1;
-    height: 32px;
-    border-radius: 999px;
-    font: 520 13px/1 var(--ui);
-    color: var(--ink-3);
-    background: rgba(255, 255, 255, 0.04);
+  .ed2-phone-tools button {
+    flex: none;
+    width: 62px;
+    display: grid;
+    justify-items: center;
+    gap: 5px;
+    padding: 8px 0 6px;
+    border-radius: 12px;
+    color: var(--ink-2);
   }
-  .ed2-sheet-tabs button:first-child {
-    border-radius: 999px 0 0 999px;
+  .ed2-phone-tools button span {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font: 500 11px/1 var(--ui);
   }
-  .ed2-sheet-tabs button:last-child {
-    border-radius: 0 999px 999px 0;
-  }
-  .ed2-sheet-tabs button[aria-selected='true'] {
+  .ed2-phone-tools button[aria-pressed='true'] {
     color: var(--ink);
-    border-radius: 999px;
-    background: linear-gradient(180deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.07));
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 3px 10px rgba(0, 0, 0, 0.45);
+    background: rgba(255, 255, 255, 0.08);
   }
+  .ed2-phone-tools button[aria-pressed='true'] svg {
+    color: var(--ed2-gold);
+  }
+  .ed2-phone-tools button:disabled {
+    opacity: 0.35;
+  }
+
+  /* The sheet: the words or the open panel, under the play bar, scrolling inside itself. */
   .ed2-words,
   .ed2-inspect {
     grid-area: sheet;
+    max-height: 58dvh;
     border: 0;
+    border-top: 1px solid var(--line);
+    border-radius: 18px 18px 0 0;
     background: var(--bg-2);
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
   }
-  .ed2[data-sheet='words'] .ed2-inspect,
-  .ed2:not([data-sheet='words']) .ed2-words {
+  .ed2-words {
+    height: 58dvh;
+  }
+  .ed2:not([data-sheet='words']) .ed2-words,
+  .ed2:not([data-sheet='pane']) .ed2-inspect {
     display: none;
   }
   .ed2-head {
+    padding: 14px 16px 8px;
+  }
+  .ed2-words-tab {
     display: none;
   }
   .ed2-clean {
@@ -1720,7 +1963,7 @@
     padding: 8px 12px;
   }
   .ed2-words .ed-cue[data-live='true'] {
-    background: none;
+    background: var(--accent-soft);
   }
   .ed2-words .ed-n-col {
     justify-items: start;
@@ -1732,16 +1975,20 @@
   .ed2-hint {
     display: none;
   }
+  /* The sheet's name and its ×, held at the top as the panel scrolls. */
   .ed2-pane-head {
+    position: sticky;
+    top: 0;
+    z-index: 2;
     background: var(--bg-2);
   }
-  /* The tabs name the panel; the way back is the Words tab. */
-  .ed2-pane-head,
-  .ed2-also {
-    display: none;
-  }
-  .ed2-quick {
-    display: grid;
+  /* A finger's reach on the handles of a text, a blur and the caption — drawn as they were. */
+  .ed-layer-h::after,
+  .ed-blur-h::after,
+  .ed-cap-h::after {
+    content: '';
+    position: absolute;
+    inset: -10px;
   }
 
   .ed2-selbar {
@@ -1766,14 +2013,14 @@
   .ed2-selbar > span {
     flex: 1;
   }
+  /* Above the tools and the cut bar, not behind them. */
   .ed2-toast {
     position: fixed;
-    bottom: 18px;
+    bottom: calc(96px + env(safe-area-inset-bottom));
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ed2-cmd,
   .ed2-saved[data-busy] i,
   .ed2-voice-lane[data-working] {
     animation: none;
@@ -1932,25 +2179,47 @@
   color: var(--accent);
 }
 
-/* ------------------------------------------------------------------ the shapes, by where they go
-   The platform over each ratio, small: "TikTok / 9:16". */
-.ed2-shape .ed2-seg button:has(small) {
-  flex-direction: column;
-  justify-content: center;
-  gap: 2px;
-  height: 38px;
-  padding: 0 14px;
-  border-radius: 14px;
+/* ------------------------------------------------------------------ the shape
+   A small tile, as CapCut draws its ratio button: the shape outlined on top, the ratio under it,
+   and the platform's glyph under that. Glass over the picture's corner, a touch more opaque than
+   the panels so it reads over footage. */
+.ed2-ratio {
+  display: inline-grid;
+  justify-items: center;
+  align-content: center;
+  gap: 5px;
+  min-width: 52px;
+  min-height: 52px;
+  padding: 8px 8px 7px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(22, 24, 34, 0.82);
+  backdrop-filter: blur(14px) saturate(150%);
+  -webkit-backdrop-filter: blur(14px) saturate(150%);
+  color: var(--ink);
+  font: 520 11.5px/1 var(--ui);
+  font-feature-settings: 'tnum';
+  cursor: pointer;
+  transition:
+    background 0.12s var(--ease),
+    border-color 0.12s var(--ease);
 }
-.ed2-shape .ed2-seg {
-  border-radius: 17px;
+.ed2-ratio:hover {
+  background: rgba(36, 39, 54, 0.9);
+  border-color: rgba(255, 255, 255, 0.2);
 }
-.ed2-shape .ed2-seg button small {
-  font: 500 9.5px/1 var(--ui);
-  letter-spacing: 0.01em;
-  color: var(--ink-3);
+.ed2-ratio[aria-expanded='true'] {
+  border-color: var(--accent-line);
 }
-.ed2-shape .ed2-seg button[aria-checked='true'] small {
+.ed2-ratio:focus-visible {
+  outline: none;
+  box-shadow: var(--ring);
+}
+.ed2-ratio .ratio-icon {
+  border-radius: 3px;
+  color: var(--ink-2);
+}
+.ed2-ratio svg {
   color: var(--ink-2);
 }
 
@@ -1970,10 +2239,10 @@
 .ed2-style-row .ed-size {
   justify-self: start;
 }
+/* Full width, after the rows above it in the card — Size and Width, then the look. */
 .ed2-style-row .look.fmt-inline,
 .ed-layer-tools .look.fmt-inline {
   grid-column: 1 / -1;
-  order: -1;
 }
 .ed-layer-tools:has(.fmt-inline) {
   flex-wrap: wrap;
@@ -2129,26 +2398,14 @@
   touch-action: none;
   transition: opacity 0.15s ease;
 }
-.ed-cap-grab:hover .ed-cap-h,
-.ed-cap-grab:focus-within .ed-cap-h,
-.ed-cap-grab[data-dragging] .ed-cap-h {
+/* The corners only on a chosen caption, or one being dragged — as a text's and a blur's. On
+   hover or focus alone they came out under the hand and stayed after a click elsewhere. */
+.ed-cap-grab[data-dragging] .ed-cap-h,
+.ed-cap-grab[data-chosen] .ed-cap-h {
   opacity: 1;
 }
-/* Sides: tall pills, pulled sideways. */
-.ed-cap-h[data-h='l'],
-.ed-cap-h[data-h='r'] {
-  top: 50%;
-  width: calc(var(--cap-h, 48px) * 0.62);
-  height: calc(var(--cap-h, 48px) * 1.7);
-  border-radius: 999px;
-  transform: translateY(-50%);
-  cursor: ew-resize;
-}
-.ed-cap-h[data-h='l'] {
-  left: calc(var(--cap-h, 48px) * -0.31 - var(--cap-h, 48px) * 0.3);
-}
-.ed-cap-h[data-h='r'] {
-  right: calc(var(--cap-h, 48px) * -0.31 - var(--cap-h, 48px) * 0.3);
+.ed-cap-grab:not([data-chosen]):not([data-dragging]) .ed-cap-h {
+  pointer-events: none;
 }
 .ed-cap-h[data-h='tl'] {
   top: var(--o);
@@ -2169,6 +2426,66 @@
   bottom: var(--o);
   right: var(--o);
   cursor: nwse-resize;
+}
+/*
+ * As a text box: the outline and the four corners sit on the words, not on the wide box the
+ * lines may run in — that box was the invisible part, and its handles hung far from the
+ * caption, off the picture's edge where it ran full width.
+ */
+.ed-cap-grab,
+.ed-cap-grab:hover,
+.ed-cap-grab:focus-visible,
+.ed-cap-grab[data-dragging],
+.ed-cap-grab[data-chosen] {
+  outline: none;
+}
+.ed-cap-grab > .cap:first-child {
+  position: relative;
+  outline: calc(var(--cap-h, 48px) * 0.05) dashed transparent;
+  outline-offset: calc(var(--cap-h, 48px) * 0.22);
+}
+.ed-cap-grab:hover > .cap:first-child,
+.ed-cap-grab:focus-visible > .cap:first-child,
+.ed-cap-grab[data-dragging] > .cap:first-child,
+.ed-cap-grab[data-chosen] > .cap:first-child {
+  outline-color: rgba(255, 195, 107, 0.75);
+}
+
+/* The caption effect: a list of effects, each with what it does under its name. */
+.ed2-effect .look-menu {
+  min-width: 250px;
+}
+.ed2-effect .look-menu > button span {
+  display: grid;
+  gap: 3px;
+  font: 500 13px/1.2 var(--ui);
+}
+.ed2-effect .look-menu > button span small {
+  font: 400 11.5px/1.3 var(--ui);
+  color: var(--ink-3);
+}
+.ed2-effect .look-now .effect-demo {
+  min-width: 52px;
+  justify-content: center;
+}
+.ed-cap-width {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.ed-cap-width input[type='range'] {
+  flex: 1;
+  min-width: 0;
+  width: auto;
+  accent-color: var(--ed2-gold);
+}
+.ed-cap-grab > .cap .ed-cap-h {
+  --d: calc(var(--cap-h, 48px) * 0.62);
+  --o: calc(var(--cap-h, 48px) * -0.22 - var(--d) / 2);
+  width: var(--d);
+  height: var(--d);
+  border-width: calc(var(--d) * 0.16);
 }
 
 /* ------------------------------------------------------------------ key caps
@@ -2194,10 +2511,6 @@
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-bottom-color: rgba(0, 0, 0, 0.45);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
-}
-.ed2-cmd .keys kbd {
-  min-width: 20px;
-  height: 20px;
 }
 
 /* The frame's middle, while a moved caption is snapped to it. */
@@ -2296,11 +2609,4 @@
 }
 .ed2-lane-names > button[data-off]:hover::after {
   opacity: 1;
-}
-
-/* "More", drawn like the three quick shapes beside it: the same height, corners and two lines. */
-.ed2-shape .ed2-shape-more {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
 }

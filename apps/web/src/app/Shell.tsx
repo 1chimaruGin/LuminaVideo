@@ -36,7 +36,8 @@ import { VoiceLibrary } from './screens/VoiceLibrary'
 import { useChannel, useProjects, useSession } from '../api/queries'
 import { Toasts } from './toasts'
 import { ConnectionBanner, ErrorBoundary, LoadError } from './Trouble'
-import { IconBack, IconCoin, IconGrid, IconHome, IconPencil, IconPlus } from './icons'
+import { IconBack, IconChevron, IconCoin, IconGrid, IconHome, IconPencil, IconPlus } from './icons'
+import { usePopover } from './popover'
 import './app.css'
 import './redesign.css'
 //: After app.css, so the editor's layout wins where both style the same pieces.
@@ -177,8 +178,9 @@ export function App() {
           <div className="who">
             <ProjectName key={s.projectId} name={s.project} onRename={s.renameProject} />
             <small className="who-meta">{videoMeta(s)}</small>
-            {/* A phone has no room for the steps, so the line under the name counts them. */}
-            <small className="who-step">{stepLine(s)}</small>
+            {/* A phone has no room for the steps: the line under the name counts them, and
+                opens them, so Edit is a tap away from Export as it is on a wide screen. */}
+            {s.screen !== 'scene' ? <PhoneSteps s={s} /> : null}
           </div>
         ) : (
           <>
@@ -203,7 +205,11 @@ export function App() {
         )}
 
         <div className="topbar-mid">
-          {inProject && s.screen !== 'captions' && s.screen !== 'scene' ? <Steps s={s} /> : null}
+          {/*
+           * The video's steps, on every screen of it — the editor too — centred on the bar
+           * itself, so they stay in one place from page to page whatever sits either side.
+           */}
+          {inProject && s.screen !== 'scene' ? <Steps s={s} /> : null}
           <div className="topbar-slot" ref={setSlot} />
         </div>
 
@@ -367,10 +373,11 @@ const LANE_STEPS: Record<string, readonly (readonly [string, Screen])[]> = {
     ['Pictures & voice', 'captions'],
     ['Export', 'deliver'],
   ],
+  //: As a dub's, with the recap where the words were: it is the dub's words, written.
   recap: [
-    ['Watched', 'recipe'],
-    ['Recap', 'captions'],
+    ['Recap', 'recipe'],
     ['Voice', 'captions'],
+    ['Edit', 'captions'],
     ['Export', 'deliver'],
   ],
 }
@@ -408,28 +415,100 @@ function stepLine(s: Studio): string {
   return now < 0 ? videoMeta(s) : `Step ${now + 1} of ${steps.length} · ${steps[now]![0]}`
 }
 
-/** The steps in the middle of a video's header. */
-function Steps({ s }: { s: Studio }) {
-  const { steps, now } = stepsHere(s)
+/** How far each project has got through its steps, kept in this browser. */
+const REACHED_KEY = 'lumina.reached'
+
+function reachedOf(project: string | null): number {
+  if (!project) return -1
+  try {
+    const all = JSON.parse(localStorage.getItem(REACHED_KEY) ?? '{}') as Record<string, number>
+    return typeof all[project] === 'number' ? all[project]! : -1
+  } catch {
+    return -1
+  }
+}
+
+function rememberReached(project: string, step: number) {
+  try {
+    const all = JSON.parse(localStorage.getItem(REACHED_KEY) ?? '{}') as Record<string, number>
+    localStorage.setItem(REACHED_KEY, JSON.stringify({ ...all, [project]: step }))
+  } catch {
+    // Not remembered: the steps fall back to only those up to this one.
+  }
+}
+
+/**
+ * The steps in the middle of a video's header — on every screen of a video, the editor too,
+ * so Words, Voice and Export are one press away from anywhere in it. Any step the project has
+ * reached can be gone back to *and forward to again*: going back to fix a word must not lock
+ * the editor it came from. A step not reached yet stays shut; it has nothing in it yet.
+ */
+export function Steps({ s }: { s: Studio }) {
+  const { steps, now: first } = stepsHere(s)
+  //: The furthest step this screen stands for — the editor is both Voice and Edit on a dub.
+  const here = s.screen === 'scene' ? 'board' : s.screen
+  const furthestHere = steps.reduce((at, [, screen], i) => (screen === here ? i : at), -1)
+  //: Which of the two the editor is: Voice until there is a voice, then Edit.
+  const now = s.progress.voice === 'done' ? furthestHere : first
+  const [stored, setStored] = useState(() => reachedOf(s.projectId))
+  useEffect(() => setStored(reachedOf(s.projectId)), [s.projectId])
+  useEffect(() => {
+    if (s.projectId && furthestHere > stored) {
+      rememberReached(s.projectId, furthestHere)
+      setStored(furthestHere)
+    }
+  }, [s.projectId, furthestHere, stored])
+  //: The furthest step whose work exists: a voice ticks Voice, an export ticks Edit and Export.
+  const voiceAt = steps.findIndex(([label]) => /voice/i.test(label))
+  const finished =
+    s.exported?.state === 'done'
+      ? steps.length - 1
+      : s.progress.voice === 'done'
+        ? voiceAt
+        : -1
+  const reached = Math.max(now, furthestHere, stored, finished)
   return (
     <nav className="lane-steps" aria-label="Steps">
-      {steps.map(([label, screen], i) => (
-        <span key={label} className="lane-step-wrap">
-          {i > 0 ? <i aria-hidden="true" /> : null}
-          <button
-            type="button"
-            className={i < now ? 'done' : i === now ? 'now' : undefined}
-            aria-current={i === now ? 'step' : undefined}
-            //: Only back to a step already reached: a later one has nothing in it yet.
-            disabled={i > now}
-            onClick={() => s.go(screen)}
-          >
-            <b>{i < now ? '✓' : i + 1}</b>
-            {label}
-          </button>
-        </span>
-      ))}
+      {steps.map(([label, screen], i) => {
+        const done = i < now || i <= finished
+        return (
+          <span key={label} className="lane-step-wrap">
+            {i > 0 ? <i aria-hidden="true" /> : null}
+            <button
+              type="button"
+              className={i === now ? 'now' : done ? 'done' : undefined}
+              aria-current={i === now ? 'step' : undefined}
+              //: Only to a step already reached: a later one has nothing in it yet.
+              disabled={i > reached}
+              onClick={() => s.go(screen)}
+            >
+              <b>{done ? '✓' : i + 1}</b>
+              {label}
+            </button>
+          </span>
+        )
+      })}
     </nav>
+  )
+}
+
+/** On a phone, the step line under the video's name, opening the steps as a list. */
+function PhoneSteps({ s }: { s: Studio }) {
+  const { open, setOpen, root } = usePopover()
+  //: Closed once a step is chosen and its screen is up.
+  useEffect(() => setOpen(false), [s.screen, setOpen])
+  return (
+    <span className="who-step" ref={root}>
+      <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        {stepLine(s)}
+        <IconChevron size={12} />
+      </button>
+      {open ? (
+        <span className="who-steps">
+          <Steps s={s} />
+        </span>
+      ) : null}
+    </span>
   )
 }
 

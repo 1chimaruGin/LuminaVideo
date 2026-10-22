@@ -60,10 +60,70 @@ export function isFiller(text: string, language: string | null): boolean {
   return list.has(word) || FILLERS.en!.has(word)
 }
 
+/** Scripts written without spaces between words: Thai, Lao, Myanmar, Khmer, kana and Han. */
+export const UNSPACED =
+  /[฀-໿က-႟ក-៿぀-ヿ㐀-鿿豈-﫿]/
+
+/** One word splitter per language, made once: the words are worked out again after every edit. */
+const SEGMENTERS = new Map<string, Intl.Segmenter | null>()
+
+function segmenterFor(language: string | null): Intl.Segmenter | null {
+  const key = language ?? ''
+  if (!SEGMENTERS.has(key)) {
+    let made: Intl.Segmenter | null = null
+    if (typeof Intl.Segmenter === 'function') {
+      try {
+        made = new Intl.Segmenter(language ?? undefined, { granularity: 'word' })
+      } catch {
+        made = new Intl.Segmenter(undefined, { granularity: 'word' })
+      }
+    }
+    SEGMENTERS.set(key, made)
+  }
+  return SEGMENTERS.get(key) ?? null
+}
+
+/**
+ * A run of text as its words. Split at spaces, and — in the scripts that use none — at the
+ * word breaks the browser knows for them: split at spaces alone, a Chinese or Burmese line was
+ * one "word", so selecting a name to keep selected the whole sentence. Punctuation stays on
+ * the word before it, so "行。" is one word rather than a word and a stop.
+ */
+export function wordsOf(text: string, language: string | null): string[] {
+  const out: string[] = []
+  for (const part of text.split(/\s+/).filter(Boolean)) {
+    const segmenter = UNSPACED.test(part) ? segmenterFor(language) : null
+    if (!segmenter) {
+      out.push(part)
+      continue
+    }
+    const start = out.length
+    for (const { segment, isWordLike } of segmenter.segment(part)) {
+      if (!isWordLike && out.length > start) out[out.length - 1] += segment
+      else out.push(segment)
+    }
+  }
+  return out
+}
+
+/** A timed stretch of text as its words, the stretch's time shared out by their lengths. */
+function spread(text: string, startMs: number, endMs: number, language: string | null) {
+  const parts = wordsOf(text, language)
+  const weight = parts.reduce((n, p) => n + p.length + 1, 0) || 1
+  let at = startMs
+  return parts.map((part) => {
+    const length = ((endMs - startMs) * (part.length + 1)) / weight
+    const word = { text: part, startMs: Math.round(at), endMs: Math.round(at + length) }
+    at += length
+    return word
+  })
+}
+
 /**
  * The words of every line, measured where the engine timed them and estimated where it did
  * not — spread across the line by length, which is close enough to cut a whole phrase and
- * honest about being a guess (`timed: false`).
+ * honest about being a guess (`timed: false`). A timed stretch that is several words (the
+ * engine times Chinese by phrase) is shared out the same way inside its own times.
  */
 export function spokenWords(
   scenes: readonly Scene[],
@@ -75,38 +135,24 @@ export function spokenWords(
     const asset = scene.sourceAssetId ?? ownAsset
     if (scene.sourceStartMs == null || !asset) continue
     const lang = scene.spokenLanguage ?? language
-    if (scene.words.length) {
-      scene.words.forEach(([text, startMs, endMs], i) =>
-        out.push({
-          id: `${scene.id}:${i}`,
-          sceneId: scene.id,
-          asset,
-          text,
-          startMs,
-          endMs: Math.max(endMs, startMs + 40),
-          timed: true,
-          filler: isFiller(text, lang),
-        }),
-      )
-      continue
-    }
-    const parts = scene.line.split(/\s+/).filter(Boolean)
-    const weight = parts.reduce((n, p) => n + p.length + 1, 0) || 1
-    let at = scene.sourceStartMs
-    parts.forEach((text, i) => {
-      const length = (scene.durationMs * (text.length + 1)) / weight
+    const timed = scene.words.length > 0
+    const words = timed
+      ? scene.words.flatMap(([text, startMs, endMs]) =>
+          spread(text, startMs, Math.max(endMs, startMs + 40), lang),
+        )
+      : spread(scene.line, scene.sourceStartMs, scene.sourceStartMs + scene.durationMs, lang)
+    words.forEach((w, i) =>
       out.push({
         id: `${scene.id}:${i}`,
         sceneId: scene.id,
         asset,
-        text,
-        startMs: Math.round(at),
-        endMs: Math.round(at + length),
-        timed: false,
-        filler: isFiller(text, lang),
-      })
-      at += length
-    })
+        text: w.text,
+        startMs: w.startMs,
+        endMs: Math.max(w.endMs, w.startMs + (timed ? 40 : 0)),
+        timed,
+        filler: isFiller(w.text, lang),
+      }),
+    )
   }
   return out
 }

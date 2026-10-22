@@ -93,6 +93,14 @@ export const IconSpeak = (p: Props) => (
   </Icon>
 )
 
+/** Another video after this one: a clip with a plus — the editor's "Add Video". */
+export const IconFilmPlus = (p: Props) => (
+  <Icon {...p}>
+    <rect x="2.5" y="5" width="13" height="14" rx="2.5" />
+    <path d="M6.5 5v14M2.5 9h4M2.5 15h4M19 9v6M16 12h6" />
+  </Icon>
+)
+
 export const IconPlus = (p: Props) => (
   <Icon {...p}>
     <path d="M12 5v14M5 12h14" />
@@ -252,5 +260,56 @@ export const IconScissors = (p: Props) => (
 export const IconPencil = (p: Props) => (
   <Icon {...p}>
     <path d="M14.5 5.5l4 4M4 20l1-4.5L15.8 4.7a1.4 1.4 0 0 1 2 0l1.5 1.5a1.4 1.4 0 0 1 0 2L8.5 19 4 20z" />
+  </Icon>
+)
+
+/** A line of a transcript: its time, then its words. */
+export const IconLines = (p: Props) => (
+  <Icon {...p}>
+    <path d="M4 6.5h2M10 6.5h10M4 12h2M10 12h10M4 17.5h2M10 17.5h6" />
+  </Icon>
+)
+
+/** Captions: a frame with a line of text across its foot. */
+export const IconCaptions = (p: Props) => (
+  <Icon {...p}>
+    <rect x="3" y="4.5" width="18" height="15" rx="3" />
+    <path d="M7 15.5h6M15.5 15.5H17M7 12h3" />
+  </Icon>
+)
+
+/** Blur: a soft disc of dots. */
+export const IconBlur = (p: Props) => (
+  <Icon {...p}>
+    <circle cx="12" cy="12" r="8.5" strokeDasharray="2.2 2.6" />
+    <circle cx="12" cy="12" r="1" fill="currentColor" stroke="none" />
+    <circle cx="8.5" cy="12" r="0.9" fill="currentColor" stroke="none" />
+    <circle cx="15.5" cy="12" r="0.9" fill="currentColor" stroke="none" />
+    <circle cx="12" cy="8.5" r="0.9" fill="currentColor" stroke="none" />
+    <circle cx="12" cy="15.5" r="0.9" fill="currentColor" stroke="none" />
+  </Icon>
+)
+
+/** Words to keep: a bookmark — kept as it is. */
+export const IconKeep = (p: Props) => (
+  <Icon {...p}>
+    <path d="M6.5 3.5h11a1 1 0 0 1 1 1v16l-6.5-4.5-6.5 4.5v-16a1 1 0 0 1 1-1z" />
+  </Icon>
+)
+
+/** Background: a frame filled with hatching. */
+export const IconBackground = (p: Props) => (
+  <Icon {...p}>
+    <rect x="3.5" y="3.5" width="17" height="17" rx="3" />
+    <path d="M3.5 12 12 3.5M3.5 19 19 3.5M8 20.5 20.5 8M15 20.5l5.5-5.5" />
+  </Icon>
+)
+
+/** Music: a pair of notes. */
+export const IconMusic = (p: Props) => (
+  <Icon {...p}>
+    <path d="M9 17.5V6l11-2v11.5" />
+    <circle cx="6.5" cy="17.5" r="2.5" />
+    <circle cx="17.5" cy="15.5" r="2.5" />
   </Icon>
 )

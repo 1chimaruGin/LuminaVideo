@@ -1512,6 +1512,11 @@ async def switch_lane(
         )
     if project.current_plan_id is None:
         raise HTTPException(status.HTTP_409_CONFLICT, "nothing transcribed yet")
+    #: Back to subtitles, the original sound is the whole soundtrack again, so it goes back to
+    #: full: a level set to sit under the voice (30%, say) made the subtitled video near
+    #: silent. The music and everything else stay as they were.
+    if wanted is Recipe.SUBTITLE_ONLY and Recipe(project.recipe) is not Recipe.SUBTITLE_ONLY:
+        project.dub_audio = {**(project.dub_audio or {}), "volume": 1.0}
     project.recipe = wanted.value
     await session.commit()
     log.info("project.lane", project=str(project_id), recipe=wanted.value)
