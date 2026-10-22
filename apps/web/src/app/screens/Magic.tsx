@@ -1027,24 +1027,54 @@ function Ideas({
 
 /* ---------------------------------------------------------------------------------- timeline */
 
-/** A voice drawn as bars: louder through the middle of each line, quiet between lines. */
+/**
+ * The voice, drawn as one smooth envelope: it swells through each line and falls to almost
+ * nothing between them, mirrored about its centre and shaded cyan to pink along the video.
+ */
 function Wave({ scenes, starts, total }: { scenes: Scene[]; starts: number[]; total: number }) {
-  const N = 240
-  const bars: ReactNode[] = []
-  for (let i = 0; i < N; i++) {
-    const ms = ((i + 0.5) / N) * total
+  const N = 360
+  const raw: number[] = []
+  for (let i = 0; i <= N; i++) {
+    const ms = (i / N) * total
     const k = scenes.findIndex(
       (x, j) => ms >= (starts[j] ?? 0) && ms < (starts[j] ?? 0) + x.durationMs,
     )
-    if (k < 0) continue
+    if (k < 0) {
+      raw.push(0.04)
+      continue
+    }
     const p = (ms - (starts[k] ?? 0)) / scenes[k]!.durationMs
-    const swell = Math.pow(Math.sin(p * Math.PI), 0.6) * (p < 0.05 || p > 0.95 ? 0.25 : 1)
-    const grain = 0.45 + 0.55 * Math.abs(Math.sin(i * 12.9898 + k * 78.233))
-    const h = Math.max(2, (0.18 + 0.82 * swell * grain) * 28)
-    bars.push(<rect key={i} x={(i / N) * 1000} y={(28 - h) / 2} width={2.3} height={h} rx={1.15} />)
+    const swell = Math.pow(Math.sin(p * Math.PI), 0.8)
+    // Syllables: a slow ripple, different in every line, never noise.
+    const ripple = 0.72 + 0.28 * Math.sin(i * 0.55 + k * 1.7) * Math.sin(i * 0.13 + k)
+    raw.push(0.06 + 0.94 * swell * ripple)
   }
+  // Smoothed, so it reads as a voice and not as a bar chart.
+  const amp = raw.map((_, i) => {
+    let sum = 0
+    let n = 0
+    for (let d = -3; d <= 3; d++) {
+      const v = raw[i + d]
+      if (v !== undefined) {
+        sum += v
+        n++
+      }
+    }
+    return sum / n
+  })
+  const H = 14
+  const x = (i: number) => ((i / N) * 1000).toFixed(1)
+  const top = amp.map((a, i) => `${x(i)},${(H - a * H).toFixed(2)}`)
+  const bottom = amp.map((a, i) => `${x(i)},${(H + a * H).toFixed(2)}`).reverse()
+  const area = `M${top.join('L')}L${bottom.join('L')}Z`
+  const edge = `M${top.join('L')}`
   return (
-    <svg className="mg-wave" viewBox="0 0 1000 28" preserveAspectRatio="none" aria-hidden="true">
+    <svg
+      className="mg-wave"
+      viewBox={`0 0 1000 ${H * 2}`}
+      preserveAspectRatio="none"
+      aria-hidden="true"
+    >
       <defs>
         <linearGradient id="mg-wave" gradientUnits="userSpaceOnUse" x1="0" x2="1000">
           <stop offset="0" stopColor="#3ee6ff" />
@@ -1052,7 +1082,15 @@ function Wave({ scenes, starts, total }: { scenes: Scene[]; starts: number[]; to
           <stop offset="1" stopColor="#ff5fd2" />
         </linearGradient>
       </defs>
-      <g fill="url(#mg-wave)">{bars}</g>
+      <path d={area} fill="url(#mg-wave)" opacity={0.34} />
+      <path
+        d={edge}
+        fill="none"
+        stroke="url(#mg-wave)"
+        strokeWidth={1.4}
+        vectorEffect="non-scaling-stroke"
+        opacity={0.9}
+      />
     </svg>
   )
 }
