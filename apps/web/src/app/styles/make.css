@@ -527,7 +527,8 @@
   border-radius: 999px;
   background: transparent;
   color: var(--ink-3);
-  font: 520 13px/1 var(--ui);
+  /* Not 1: Myanmar letters reach well above and below Latin ones, and were cut. */
+  font: 520 13px/1.6 var(--ui);
   cursor: pointer;
 }
 .mk-seg button.on {

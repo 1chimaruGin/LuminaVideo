@@ -694,7 +694,7 @@ async def story_video(
                 },
             )
     else:
-        language = detect(body.idea) or channel.language or "en"
+        language = body.language or detect(body.idea) or channel.language or "en"
         pack = get_pack(language)
         budget = int(pack.typography.cps * body.seconds * 0.85)
         written = await makers.write_script(body.idea, body.kind, language, budget)

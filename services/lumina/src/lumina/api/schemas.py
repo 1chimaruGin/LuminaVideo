@@ -1231,6 +1231,9 @@ class StoryIn(BaseModel):
         "bright",
         "news",
     ] = "cinematic"
+    #: The language Lumina writes it in, whatever language the idea was typed in. Unset: the
+    #: idea's own. Words the creator wrote stay in theirs.
+    language: Literal["my", "en", "th", "ja", "ko", "zh"] | None = None
     voice_id: str | None = None
     aspect: Literal["9:16", "16:9"] = "9:16"
     #: How long Lumina writes for, when it writes. Your own words run as long as they run.

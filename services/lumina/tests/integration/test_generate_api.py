@@ -383,6 +383,26 @@ async def test_a_writer_that_runs_long_is_trimmed_to_the_priced_minute_keeping_i
     assert r.json()["price"] == quoted["price"]
 
 
+async def test_an_idea_in_english_is_written_in_the_language_chosen(client, monkeypatch):
+    from lumina.intelligence import makers
+
+    asked: list[str] = []
+
+    async def writer(idea, kind, language, max_chars):
+        asked.append(language)
+        return ["အိမ်အိုကြီးနောက်မှာ ရေတွင်းတစ်တွင်း ရှိတယ်။"]
+
+    monkeypatch.setattr(makers, "write_script", writer)
+    r = await client.post(
+        "/generate/story",
+        json={"kind": "horror", "idea": "A well behind the old house.", "language": "my"},
+    )
+    assert r.status_code == 201, r.text
+    assert asked == ["my"]
+    plan = (await client.get(f"/projects/{r.json()['project_id']}/plan")).json()
+    assert plan["language"] == "my"
+
+
 async def test_a_story_needs_an_idea_or_words(client):
     r = await client.post("/generate/story", json={"kind": "news"})
     assert r.status_code == 400

@@ -34,6 +34,18 @@ LOOKS: dict[str, str] = {
 }
 
 
+#: The languages a video can be written in, said to the model in full — a bare "my" reads as
+#: the English word as easily as the code for Burmese.
+LANGUAGE_NAMES: dict[str, str] = {
+    "my": "Burmese (Myanmar script)",
+    "en": "English",
+    "th": "Thai",
+    "ja": "Japanese",
+    "ko": "Korean",
+    "zh": "Chinese (Simplified)",
+}
+
+
 #: What each kind of video is, said to the writer. The creator picked a kind, not a prompt;
 #: this is how the kind becomes one.
 KINDS: dict[str, str] = {
@@ -430,12 +442,18 @@ async def write_script(idea: str, kind: str, language: str, max_chars: int) -> l
             max_tokens=4_000,
             system=(
                 "You write scripts for short vertical videos by creators in Myanmar. Write "
-                f"{KINDS.get(kind, KINDS['explainer'])}. Write in the language given, natural and "
-                "spoken, one sentence per line, each line one scene. Keep the whole script "
+                f"{KINDS.get(kind, KINDS['explainer'])}. Write in the language given, even "
+                "when the idea is in another — natural and spoken, one sentence per line, each "
+                "line one scene. Keep the whole script "
                 f"under {max_chars} characters — count them. Do not invent facts, names or "
                 "numbers the creator did not give unless the kind is fiction."
             ),
-            messages=[{"role": "user", "content": f"Language: {language}\nIdea: {idea}"}],
+            messages=[
+                {
+                    "role": "user",
+                    "content": f"Language: {LANGUAGE_NAMES.get(language, language)}\nIdea: {idea}",
+                }
+            ],
             output_format=_Script,
         )
     except Exception:

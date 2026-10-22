@@ -1007,9 +1007,17 @@ function StorySetup({
   const [seconds, setSeconds] = useState<30 | 60 | 180>(catId === 'news' ? 30 : 60)
   const [aspect, setAspect] = useState<'9:16' | '16:9'>('9:16')
   const [voice, setVoice] = useState<string | null>(null)
-  const voices = useVoices(/[\u1000-\u109f]/.test(text) ? 'my' : channel.data?.language || 'my')
+  const [told, setTold] = useState<Told | null>(null)
+  //: Written for them: in the language chosen, else the channel's. Their own words: in theirs.
+  const tongue: Told =
+    mode === 'write'
+      ? (told ?? toldOf(channel.data?.language))
+      : /[\u1000-\u109f]/.test(text)
+        ? 'my'
+        : toldOf(channel.data?.language)
+  const voices = useVoices(tongue)
   const choices = (voices.data ?? []).filter((v) => !v.unavailable).slice(0, 4)
-  const chosen = voice ?? choices[0]?.id ?? null
+  const chosen = voice && choices.some((v) => v.id === voice) ? voice : (choices[0]?.id ?? null)
   const written = useStoryPrice(seconds, chosen)
   const own = useScriptQuote(mode === 'own' ? text : '', chosen)
   const price = mode === 'write' ? written.data?.price : own.data?.price
@@ -1032,6 +1040,7 @@ function StorySetup({
       idea: mode === 'write' ? text.trim() : '',
       script: mode === 'own' ? text.trim() : '',
       look,
+      language: mode === 'write' ? tongue : null,
       voice_id: chosen,
       aspect,
       seconds,
@@ -1077,6 +1086,14 @@ function StorySetup({
               }
               aria-label={mode === 'write' ? 'Your idea' : 'Your words'}
             />
+            {mode === 'write' ? (
+              <Seg
+                label="Told in"
+                value={tongue}
+                onChange={setTold}
+                options={TOLD.map(([id, name]) => [id, name] as const)}
+              />
+            ) : null}
           </Step>
           <Step n={2} title="Look" aside={lookName}>
             <div className="mk-looks" role="radiogroup" aria-label="Look">
@@ -1176,6 +1193,20 @@ function StorySetup({
       }
     />
   )
+}
+
+/** The languages a story can be told in, each by its own name. The idea can be in any. */
+type Told = NonNullable<StoryIn['language']>
+const TOLD: [Told, string][] = [
+  ['my', 'မြန်မာ'],
+  ['en', 'English'],
+  ['th', 'ไทย'],
+  ['ja', '日本語'],
+  ['ko', '한국어'],
+  ['zh', '中文'],
+]
+function toldOf(language: string | undefined): Told {
+  return TOLD.find(([id]) => id === language)?.[0] ?? 'my'
 }
 
 // ------------------------------------------------------------------ the trend tools

@@ -868,6 +868,7 @@ export type StoryIn = {
     idea?: string;
     script?: string;
     look?: 'cinematic' | 'anime' | 'documentary' | 'old_film' | 'dark' | 'watercolour' | 'manga' | 'bright' | 'news';
+    language?: ('my' | 'en' | 'th' | 'ja' | 'ko' | 'zh') | null;
     voice_id?: string | null;
     aspect?: '9:16' | '16:9';
     seconds?: 30 | 60 | 180;
