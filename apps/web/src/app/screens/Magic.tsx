@@ -13,9 +13,14 @@
  */
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 
+import { assetUrl } from '../../api/client'
 import { messageOf, shortfallOf } from '../../api/errors'
 import {
   useAddScene,
+  useCastApply,
+  useCastPrice,
+  useEditLibraryItem,
+  useLibrary,
   useAnimate,
   useAnimatePrice,
   useIdeas,
@@ -28,7 +33,7 @@ import {
   useUpload,
   useVoices,
 } from '../../api/queries'
-import type { IdeaOut, MagicIn } from '@lumina/client'
+import type { CastOut, IdeaOut, LibraryItemOut, MagicIn } from '@lumina/client'
 import type { Scene } from '../data'
 import type { Studio } from '../live'
 import { IconCheck, IconClose, IconPlus, IconSpark, IconType } from '../icons'
@@ -152,13 +157,21 @@ export function MagicEditor({ s }: { s: Studio }) {
   const plan = usePlan(s.projectId)
   const [picked, setPicked] = useState<string | null>(null)
   const [open, setOpen] = useState<Open>(null)
+  const [tab, setTab] = useState<'scene' | 'cast' | 'ideas'>('ideas')
+  //: A video drawn with a cast opens on it, once the plan says so.
+  const castOnce = useRef(false)
+  useEffect(() => {
+    if (castOnce.current || !plan.data) return
+    castOnce.current = true
+    if (plan.data.cast?.length) setTab('cast')
+  }, [plan.data])
   const scene = scenes.find((x) => x.id === picked) ?? scenes[0]
   const at = scene ? scenes.indexOf(scene) : -1
   const ideas = useIdeas(s.projectId, scenes.length > 0)
   const aspect = (plan.data?.aspect ?? '9:16').replace(':', ' / ')
   const voices = useVoices(plan.data?.language ?? null)
   const chosenVoice = voices.data?.find((v) => v.id === s.voiceId)
-  const voiceName = s.voiceId ? chosenVoice?.name || chosenVoice?.character || 'On' : null
+  const voiceName = s.voiceId ? chosenVoice?.name || chosenVoice?.character || s.voiceId : null
 
   // Escape closes the panel, as it closes every other one in the Studio.
   useEffect(() => {
@@ -222,6 +235,11 @@ export function MagicEditor({ s }: { s: Studio }) {
   }
   const prev = scenes[at - 1]
   const next = scenes[at + 1]
+  //: Who from the library is in this video, and in this scene.
+  const cast = plan.data?.cast ?? []
+  const inScene = cast.filter((c) => c.scene_ids?.includes(scene.id))
+  //: An open change always shows; otherwise the tab the creator chose.
+  const shown = panel ? 'scene' : tab
   const stills = scenes.filter(
     (x) => !x.busy && x.status !== 'final' && x.loaded && !x.pictureIsClip,
   )
@@ -277,7 +295,7 @@ export function MagicEditor({ s }: { s: Studio }) {
               ›
             </button>
           </div>
-          <Stage scene={scene} aspect={aspect} />
+          <Stage scene={scene} aspect={aspect} cast={inScene} />
           <nav className="mg-bar" aria-label="Change this scene">
             {TOOLS.map((id) => {
               const on = open && 'change' in open && open.change === id && !deciding
@@ -308,21 +326,34 @@ export function MagicEditor({ s }: { s: Studio }) {
           </nav>
         </section>
 
-        <aside className="mg-side" aria-label={panel ? 'This scene' : 'Ideas for this video'}>
-          {panel ? (
-            <>
-              {usable.length ? (
-                <button type="button" className="mg-ideas-row" onClick={() => setOpen(null)}>
-                  <IconSpark size={16} />
-                  <span>
-                    {usable.length} {usable.length === 1 ? 'idea' : 'ideas'} for this video
-                    <small>{usable.map((i) => i.title).join(' · ')}</small>
-                  </span>
-                  <b aria-hidden="true">›</b>
-                </button>
-              ) : null}
-              {panel}
-            </>
+        <aside className="mg-side" aria-label="This video">
+          <nav className="mg-tabs" aria-label="Show">
+            {(
+              [
+                ['scene', 'Scene'],
+                ['cast', 'Cast'],
+                ['ideas', 'Ideas'],
+              ] as const
+            ).map(([id, name]) => (
+              <button
+                key={id}
+                type="button"
+                className={shown === id ? 'on' : ''}
+                aria-pressed={shown === id}
+                onClick={() => {
+                  if (id !== 'scene') setOpen(null)
+                  setTab(id)
+                }}
+              >
+                {name}
+                {id === 'ideas' && usable.length ? <i>{usable.length}</i> : null}
+              </button>
+            ))}
+          </nav>
+          {shown === 'scene' ? (
+            (panel ?? <SceneNote scene={scene} n={at + 1} cast={inScene} />)
+          ) : shown === 'cast' ? (
+            <CastTab s={s} cast={cast} scenes={scenes} onPick={pick} />
           ) : (
             <Ideas ideas={ideas.data ? usable : null} scenes={scenes} onDo={doIdea} />
           )}
@@ -330,6 +361,7 @@ export function MagicEditor({ s }: { s: Studio }) {
       </div>
 
       <Timeline
+        cast={cast}
         scenes={scenes}
         selected={scene.id}
         gap={open && 'gap' in open ? open.gap : null}
@@ -365,11 +397,21 @@ export function MagicEditor({ s }: { s: Studio }) {
 
 /* ---------------------------------------------------------------------------------- stage */
 
-function Stage({ scene, aspect }: { scene: Scene; aspect: string }) {
+function Stage({ scene, aspect, cast }: { scene: Scene; aspect: string; cast: CastOut[] }) {
   const deciding = Boolean(scene.beforeUrl) && !scene.busy && !scene.failed
   const caption = scene.caption || scene.line
   return (
     <div className="mg-stage" style={{ aspectRatio: aspect }} data-busy={scene.busy || undefined}>
+      {cast.length && !deciding ? (
+        <span className="mg-who">
+          {cast.map((c) => (
+            <span key={c.id}>
+              <img src={assetUrl(c.face_asset_id)} alt="" />
+              {c.name}
+            </span>
+          ))}
+        </span>
+      ) : null}
       {deciding && scene.beforeUrl ? (
         <Compare
           before={scene.beforeUrl}
@@ -997,6 +1039,225 @@ function More({
   )
 }
 
+/* ---------------------------------------------------------------------------------- scene */
+
+/** The Scene tab with no change open: what this scene says, who is in it, and where to start. */
+function SceneNote({ scene, n, cast }: { scene: Scene; n: number; cast: CastOut[] }) {
+  return (
+    <div className="mg-note">
+      <h2>Scene {n}</h2>
+      <p className="mg-said">{scene.caption || scene.line || '—'}</p>
+      {cast.length ? (
+        <div className="mg-in">
+          {cast.map((c) => (
+            <span key={c.id}>
+              <img src={assetUrl(c.face_asset_id)} alt="" />
+              {c.name}
+            </span>
+          ))}
+        </div>
+      ) : null}
+      <p className="mg-hint">
+        Pick a change under the picture — or "+" on the timeline for a new scene.
+      </p>
+    </div>
+  )
+}
+
+/* ---------------------------------------------------------------------------------- cast */
+
+/**
+ * Who and where from the library is in this video, and in which scenes — kept the same in all
+ * of them. A picture changed in the library since offers to redraw their scenes from it; a
+ * photo can replace it here; and more of the library can be brought in.
+ */
+function CastTab({
+  s,
+  cast,
+  scenes,
+  onPick,
+}: {
+  s: Studio
+  cast: CastOut[]
+  scenes: Scene[]
+  onPick: (id: string) => void
+}) {
+  const library = useLibrary()
+  const [adding, setAdding] = useState(false)
+  const items = library.data ?? []
+  const people = cast.filter((c) => c.kind === 'person')
+  const places = cast.filter((c) => c.kind === 'place')
+  const others = items.filter((x) => x.state === 'ready' && !cast.some((c) => c.id === x.id))
+  const group = (label: string, list: CastOut[]) =>
+    list.length ? (
+      <>
+        <span className="mg-group">{label}</span>
+        {list.map((c) => (
+          <Member
+            key={c.id}
+            s={s}
+            member={c}
+            item={items.find((x) => x.id === c.id) ?? null}
+            scenes={scenes}
+            onPick={onPick}
+          />
+        ))}
+      </>
+    ) : null
+  return (
+    <div className="mg-cast">
+      <div className="mg-cast-head">
+        <h2>Cast &amp; places</h2>
+        <small>Same in every scene</small>
+      </div>
+      {cast.length ? (
+        <>
+          {group('PEOPLE', people)}
+          {group('PLACES', places)}
+        </>
+      ) : (
+        <p className="mg-hint">
+          Nobody from your library is in this video yet. Add someone, and the scenes they are in are
+          drawn from their picture.
+        </p>
+      )}
+      {adding ? (
+        <div className="mg-add-list">
+          {others.length ? (
+            others.map((x) => <Joiner key={x.id} s={s} item={x} onDone={() => setAdding(false)} />)
+          ) : (
+            <p className="mg-hint">
+              Everyone in your library is here already. Make someone new from the Generate home.
+            </p>
+          )}
+        </div>
+      ) : (
+        <button type="button" className="mg-add" onClick={() => setAdding(true)}>
+          <IconPlus size={14} /> Add a person or a place
+        </button>
+      )}
+    </div>
+  )
+}
+
+function Member({
+  s,
+  member,
+  item,
+  scenes,
+  onPick,
+}: {
+  s: Studio
+  member: CastOut
+  item: LibraryItemOut | null
+  scenes: Scene[]
+  onPick: (id: string) => void
+}) {
+  const upload = useUpload()
+  const edit = useEditLibraryItem()
+  const apply = useCastApply(s.projectId)
+  const latest = item?.views[0] ?? null
+  //: Their picture in the library is not the one these scenes were drawn from.
+  const changed = Boolean(latest && latest !== member.face_asset_id && item?.state === 'ready')
+  const price = useCastPrice(changed ? s.projectId : null, member.id, 'refresh', latest ?? '')
+  const where = scenes
+    .map((x, i) => (member.scene_ids?.includes(x.id) ? i : -1))
+    .filter((i) => i >= 0)
+  const usePhoto = async (file: File | undefined) => {
+    if (!file) return
+    try {
+      const out = await upload.mutateAsync(file)
+      edit.mutate({ id: member.id, body: { photo_asset_id: out.asset_id } })
+    } catch {
+      /* the reason shows under the card */
+    }
+  }
+  return (
+    <div className="mg-member">
+      <span className={`mg-member-pic${member.kind === 'place' ? ' place' : ''}`}>
+        <img src={assetUrl(latest ?? member.face_asset_id)} alt="" />
+      </span>
+      <span className="mg-member-text">
+        <b>{member.name}</b>
+        <small>
+          {where.length ? 'Scenes ' : 'In no scene yet'}
+          {where.map((i, k) => (
+            <button key={i} type="button" onClick={() => onPick(scenes[i]!.id)}>
+              {k ? ' · ' : ''}
+              {i + 1}
+            </button>
+          ))}
+        </small>
+        <span className="mg-member-acts">
+          <a href={`#/generate?lib=${member.id}`}>Redraw</a>
+          <label>
+            {upload.isPending || edit.isPending ? 'Adding…' : 'Use my photo'}
+            <input
+              type="file"
+              accept="image/*"
+              hidden
+              onChange={(e) => void usePhoto(e.target.files?.[0])}
+            />
+          </label>
+        </span>
+      </span>
+      {item?.state === 'drawing' ? (
+        <p className="mg-member-note">Drawing their new picture…</p>
+      ) : changed && price.data?.shots ? (
+        <div className="mg-member-note">
+          <span>
+            New picture. Redraw their {price.data.shots}{' '}
+            {price.data.shots === 1 ? 'scene' : 'scenes'} from it?
+          </span>
+          <button
+            type="button"
+            className="btn primary sm"
+            disabled={apply.isPending}
+            onClick={() => apply.mutate({ itemId: member.id, mode: 'refresh' })}
+          >
+            Redraw · {price.data.price}
+          </button>
+        </div>
+      ) : null}
+      <Refused s={s} error={apply.error ?? edit.error ?? upload.error} />
+    </div>
+  )
+}
+
+/** One of the library not yet in the video: tap to see which scenes it would join, and add. */
+function Joiner({ s, item, onDone }: { s: Studio; item: LibraryItemOut; onDone: () => void }) {
+  const [asked, setAsked] = useState(false)
+  const apply = useCastApply(s.projectId)
+  const price = useCastPrice(asked ? s.projectId : null, item.id, 'add', '')
+  return (
+    <div className="mg-joiner">
+      <span className={`mg-member-pic sm${item.kind === 'place' ? ' place' : ''}`}>
+        {item.views[0] ? <img src={assetUrl(item.views[0])} alt="" /> : null}
+      </span>
+      <b>{item.name}</b>
+      {!asked ? (
+        <button type="button" className="btn sm" onClick={() => setAsked(true)}>
+          Add
+        </button>
+      ) : price.isLoading ? (
+        <small>Finding their scenes…</small>
+      ) : price.data ? (
+        <button
+          type="button"
+          className="btn primary sm"
+          disabled={apply.isPending}
+          onClick={() => apply.mutate({ itemId: item.id, mode: 'add' }, { onSuccess: onDone })}
+        >
+          {price.data.shots
+            ? `${price.data.shots} ${price.data.shots === 1 ? 'scene' : 'scenes'} · ${price.data.price}`
+            : 'Add · in no scene'}
+        </button>
+      ) : null}
+      <Refused s={s} error={apply.error ?? price.error} />
+    </div>
+  )
+}
+
 /* ---------------------------------------------------------------------------------- ideas */
 
 function Ideas({
@@ -1058,6 +1319,7 @@ function Ideas({
 /* ---------------------------------------------------------------------------------- timeline */
 
 function Timeline({
+  cast,
   scenes,
   selected,
   gap,
@@ -1071,6 +1333,7 @@ function Timeline({
   gap: number | null
   voice: string | null
   action: ReactNode
+  cast: CastOut[]
   onPick: (id: string) => void
   onGap: (at: number) => void
 }) {
@@ -1129,6 +1392,13 @@ function Timeline({
             >
               <em>{String(i + 1).padStart(2, '0')}</em>
               <small>{(x.durationMs / 1000).toFixed(1)}s</small>
+              <span className="mg-faces">
+                {cast
+                  .filter((c) => c.scene_ids?.includes(x.id))
+                  .map((c) => (
+                    <img key={c.id} src={assetUrl(c.face_asset_id)} alt="" />
+                  ))}
+              </span>
             </button>
           ))}
           {/* The joins sit over the lane, so the clips line up with the lanes beneath them. */}

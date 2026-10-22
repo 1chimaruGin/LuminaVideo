@@ -959,3 +959,281 @@
     min-width: 620px;
   }
 }
+
+/* ------------------------------------------------------------------ the column's tabs */
+.mg-tabs {
+  flex: none;
+  display: flex;
+  gap: 4px;
+  margin: 14px 16px 0;
+  padding: 4px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.04);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.mg-tabs button {
+  flex: 1;
+  height: 32px;
+  border: 0;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: transparent;
+  color: var(--ink-3);
+  font: 540 12.5px/1 var(--ui);
+  cursor: pointer;
+}
+.mg-tabs button.on {
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--ink);
+}
+.mg-tabs i {
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  box-sizing: border-box;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  background: rgba(139, 123, 255, 0.3);
+  color: #e3ddff;
+  font: 600 10px/1 var(--ui);
+  font-style: normal;
+}
+.mg-group {
+  font: 600 11px/1 var(--ui);
+  letter-spacing: 0.08em;
+  color: var(--ink-3);
+  margin-top: 4px;
+}
+
+/* the Scene tab with nothing open */
+.mg-note {
+  display: grid;
+  gap: 14px;
+  padding: 22px 20px;
+}
+.mg-note h2 {
+  margin: 0;
+  font: 600 20px/1 var(--display);
+  letter-spacing: -0.02em;
+}
+.mg-said {
+  margin: 0;
+  padding: 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.035);
+  box-shadow: inset 0 0 0 1px var(--line);
+  font: 480 14.5px/1.6 var(--ui);
+}
+.mg-in {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.mg-in span,
+.mg-who span {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 28px;
+  padding: 0 10px 0 3px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  font: 540 12px/1 var(--ui);
+}
+.mg-in img,
+.mg-who img {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  object-fit: cover;
+  object-position: 50% 25%;
+}
+
+/* who is in the scene, on the picture */
+.mg-who {
+  position: absolute;
+  left: 12px;
+  top: 12px;
+  z-index: 2;
+  display: flex;
+  gap: 6px;
+}
+.mg-who span {
+  background: rgba(8, 9, 15, 0.66);
+  backdrop-filter: blur(12px);
+  color: #fff;
+}
+
+/* their faces on the clips */
+.mg-faces {
+  position: absolute;
+  right: 6px;
+  top: 6px;
+  z-index: 1;
+  display: flex;
+}
+.mg-faces img {
+  width: 18px;
+  height: 18px;
+  margin-left: -5px;
+  border-radius: 50%;
+  object-fit: cover;
+  object-position: 50% 25%;
+  box-shadow: 0 0 0 1.5px #07080e;
+}
+
+/* ------------------------------------------------------------------ the Cast tab */
+.mg-cast {
+  display: grid;
+  gap: 12px;
+  padding: 20px 16px;
+}
+.mg-cast-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 0 4px;
+}
+.mg-cast-head h2 {
+  margin: 0;
+  font: 600 20px/1 var(--display);
+  letter-spacing: -0.02em;
+}
+.mg-cast-head small {
+  font: 450 12.5px/1 var(--ui);
+  color: var(--ink-3);
+}
+.mg-cast > .mg-group,
+.mg-cast > .mg-hint {
+  padding: 0 4px;
+}
+.mg-member {
+  display: grid;
+  grid-template-columns: 62px minmax(0, 1fr);
+  gap: 10px 14px;
+  padding: 10px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.03);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.mg-member-pic {
+  position: relative;
+  width: 62px;
+  height: 80px;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #141621;
+}
+.mg-member-pic.sm {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+}
+.mg-member-pic.place.sm {
+  border-radius: 10px;
+}
+.mg-member-pic img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 25%;
+}
+.mg-member-text b {
+  display: block;
+  font: 580 14px/1.2 var(--ui);
+}
+.mg-member-text small {
+  display: block;
+  margin-top: 5px;
+  font: 450 12px/1.4 var(--ui);
+  color: var(--ink-3);
+}
+.mg-member-text small button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-2);
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.mg-member-acts {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+.mg-member-acts a,
+.mg-member-acts label {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  font: 520 11.5px/1 var(--ui);
+  color: var(--ink-2);
+  text-decoration: none;
+  background: rgba(255, 255, 255, 0.05);
+  box-shadow: inset 0 0 0 1px var(--line);
+  cursor: pointer;
+}
+.mg-member-note {
+  grid-column: 1 / -1;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(139, 123, 255, 0.09);
+  box-shadow: inset 0 0 0 1px rgba(139, 123, 255, 0.24);
+  font: 480 12.5px/1.4 var(--ui);
+  color: var(--ink-2);
+}
+.mg-member .mg-err {
+  grid-column: 1 / -1;
+}
+.mg-add {
+  height: 40px;
+  border: 0;
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.12);
+  color: var(--ink-3);
+  font: 520 12.5px/1 var(--ui);
+  cursor: pointer;
+}
+.mg-add-list {
+  display: grid;
+  gap: 6px;
+}
+.mg-joiner {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 10px 8px 8px;
+  border-radius: 14px;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.mg-joiner b {
+  font: 540 13px/1.2 var(--ui);
+}
+.mg-joiner small {
+  font: 450 12px/1 var(--ui);
+  color: var(--ink-3);
+}
+.mg-joiner .mg-err {
+  grid-column: 1 / -1;
+}

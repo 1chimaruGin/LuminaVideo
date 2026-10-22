@@ -124,6 +124,15 @@ export type CaptionLineOut = {
 };
 
 /**
+ * Put a library character or place into this video, or redraw their scenes from their
+ * picture as it is now — after it was drawn again, or replaced by a photo.
+ */
+export type CastIn = {
+    item_id: string;
+    mode: 'add' | 'refresh';
+};
+
+/**
  * A library character or place in this video, and the scenes it is drawn into.
  */
 export type CastOut = {
@@ -4649,6 +4658,71 @@ export type GenerateAnimateResponses = {
 };
 
 export type GenerateAnimateResponse = GenerateAnimateResponses[keyof GenerateAnimateResponses];
+
+export type GenerateCastPriceData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        project_id: string;
+    };
+    query: {
+        item: string;
+        mode: string;
+    };
+    url: '/generate/cast/{project_id}/price';
+};
+
+export type GenerateCastPriceErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GenerateCastPriceError = GenerateCastPriceErrors[keyof GenerateCastPriceErrors];
+
+export type GenerateCastPriceResponses = {
+    /**
+     * Successful Response
+     */
+    200: AdPriceOut;
+};
+
+export type GenerateCastPriceResponse = GenerateCastPriceResponses[keyof GenerateCastPriceResponses];
+
+export type GenerateCastData = {
+    body: CastIn;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        project_id: string;
+    };
+    query?: never;
+    url: '/generate/cast/{project_id}';
+};
+
+export type GenerateCastErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GenerateCastError = GenerateCastErrors[keyof GenerateCastErrors];
+
+export type GenerateCastResponses = {
+    /**
+     * Successful Response
+     */
+    202: AdPriceOut;
+};
+
+export type GenerateCastResponse = GenerateCastResponses[keyof GenerateCastResponses];
 
 export type LibraryPriceData = {
     body?: never;

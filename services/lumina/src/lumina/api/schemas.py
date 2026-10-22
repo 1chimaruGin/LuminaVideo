@@ -155,6 +155,14 @@ class PictureIn(BaseModel):
     asset_id: uuid.UUID
 
 
+class CastIn(BaseModel):
+    """Put a library character or place into this video, or redraw their scenes from their
+    picture as it is now — after it was drawn again, or replaced by a photo."""
+
+    item_id: uuid.UUID
+    mode: Literal["add", "refresh"]
+
+
 class CastOut(BaseModel):
     """A library character or place in this video, and the scenes it is drawn into."""
 

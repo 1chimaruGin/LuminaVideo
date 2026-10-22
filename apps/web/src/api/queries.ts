@@ -163,6 +163,8 @@ import {
   generateIdeas,
   generateAnimate,
   generateAnimatePrice,
+  generateCast,
+  generateCastPrice,
   libraryCreate,
   libraryDelete,
   libraryEdit,
@@ -2240,4 +2242,45 @@ export function useDeleteLibraryItem() {
       (await libraryDelete({ path: { item_id: id }, throwOnError: true })).data,
     onSuccess: () => qc.invalidateQueries({ queryKey: LIBRARY }),
   })
+}
+
+/** How many scenes a cast change would draw in a video, and what that holds. */
+export function useCastPrice(
+  projectId: string | null,
+  itemId: string | null,
+  mode: 'add' | 'refresh',
+  version: string,
+) {
+  return useQuery({
+    queryKey: ['generate', 'cast-price', projectId, itemId, mode, version],
+    enabled: Boolean(projectId && itemId),
+    queryFn: async () =>
+      as<AdPriceOut>(
+        (
+          await generateCastPrice({
+            path: { project_id: projectId ?? '' },
+            query: { item: itemId ?? '', mode },
+            throwOnError: true,
+          })
+        ).data,
+      ),
+  })
+}
+
+/** Put a library character or place into a video, or redraw their scenes from a new picture. */
+export function useCastApply(projectId: string | null) {
+  return useSceneMutation(
+    projectId,
+    async (args: { itemId: string; mode: 'add' | 'refresh' }) =>
+      as<AdPriceOut>(
+        (
+          await generateCast({
+            path: { project_id: projectId ?? '' },
+            body: { item_id: args.itemId, mode: args.mode },
+            throwOnError: true,
+          })
+        ).data,
+      ),
+    { costs: true, inline: true },
+  )
 }

@@ -210,3 +210,58 @@ async def test_a_story_draws_the_scenes_its_cast_is_in_from_their_pictures(clien
     assert held - before == r.json()["price"], "the draft holds what was quoted"
     listed = (await client.get("/library")).json()
     assert next(x for x in listed if x["id"] == person["id"])["uses"] == 1
+
+
+async def test_a_new_picture_redraws_their_scenes_and_a_new_place_joins_the_video(client):
+    async with client.maker() as s:
+        await Ledger(s).grant(client.uid, Cents(900))
+        await s.commit()
+    photo = await _photo(client)
+    person = (
+        await client.post(
+            "/library", json={"kind": "person", "name": "Grandmother", "photo_asset_id": photo}
+        )
+    ).json()
+    story = (
+        await client.post(
+            "/generate/story",
+            json={
+                "kind": "horror",
+                "script": "My grandmother sang at night. The sky was dark.",
+                "cast": [person["id"]],
+            },
+        )
+    ).json()
+    pid = story["project_id"]
+
+    # Refreshing redraws the scenes drawn from her.
+    q = {"item": person["id"], "mode": "refresh"}
+    assert (await client.get(f"/generate/cast/{pid}/price", params=q)).json()["shots"] == 1
+
+    newer = await _photo(client)
+    await client.patch(f"/library/{person['id']}", json={"photo_asset_id": newer})
+    quoted = (await client.get(f"/generate/cast/{pid}/price", params=q)).json()
+    r = await client.post(
+        f"/generate/cast/{pid}", json={"item_id": person["id"], "mode": "refresh"}
+    )
+    assert r.status_code == 202, r.text
+    assert r.json() == quoted and quoted["shots"] == 1
+    plan = (await client.get(f"/projects/{pid}/plan")).json()
+    assert plan["cast"][0]["face_asset_id"] == newer
+    first = plan["scenes"][0]
+    assert first["state"] == "previewing"
+    async with client.maker() as s:
+        assert (await s.get(Scene, uuid.UUID(first["id"]))).ref_asset_ids == [newer]
+
+    place = (
+        await client.post(
+            "/library", json={"kind": "place", "name": "Sky", "photo_asset_id": photo}
+        )
+    ).json()
+    added = await client.post(f"/generate/cast/{pid}", json={"item_id": place["id"], "mode": "add"})
+    assert added.status_code == 202, added.text
+    assert added.json()["shots"] == 1, "the line about the sky, which nobody was drawn into"
+    plan = (await client.get(f"/projects/{pid}/plan")).json()
+    assert {c["name"] for c in plan["cast"]} == {"Grandmother", "Sky"}
+    sky = next(c for c in plan["cast"] if c["name"] == "Sky")
+    assert sky["scene_ids"] == [plan["scenes"][1]["id"]]
