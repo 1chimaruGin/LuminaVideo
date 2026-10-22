@@ -3058,6 +3058,7 @@ async def _plan(session: Session, plan_id: uuid.UUID) -> PlanOut:
         cast_plan=await _cast_plan_of(session, plan.content or {}),
         await_draw=bool((plan.content or {}).get("await_draw")),
         captions_shown=(plan.content or {}).get("captions") is not False,
+        sources=[str(x) for x in (plan.content or {}).get("sources") or []],
         motion=MotionIn.model_validate((plan.content or {}).get("motion") or {}),
         footage_gone=project is not None and await retention.footage_gone(session, project),
         export_credits=int(

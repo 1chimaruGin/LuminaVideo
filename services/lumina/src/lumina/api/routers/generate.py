@@ -45,6 +45,8 @@ from lumina.api.schemas import (
     DrawIn,
     DrawQuoteOut,
     EffectIn,
+    ExplainerIn,
+    ExplainerPackOut,
     IdeaOut,
     ImageIn,
     MagicIn,
@@ -74,7 +76,7 @@ from lumina.execution import speak
 from lumina.execution.compose import ffmpeg
 from lumina.execution.providers import GenJob, Modality
 from lumina.execution.providers.enabled import enabled
-from lumina.intelligence import makers
+from lumina.intelligence import explainers, makers
 from lumina.intelligence.cast import cast_prompt
 from lumina.intelligence.estimator import cheapest
 from lumina.intelligence.languages import LanguagePack, detect, get_pack, split_sentences
@@ -1717,15 +1719,27 @@ def _draw_quote(
     in_cast = {sc.id for _, _, mine in cast for sc in mine}
     undrawn = [face for _, face, _ in cast if face.state != SceneState.PREVIEW_READY.value]
     todo = [sc for sc in scenes if not (sc.preview_asset_id or sc.final_asset_id)]
-    plain = [sc for sc in todo if sc.id not in in_cast and not sc.ref_asset_ids]
+    moving = [sc for sc in todo if Tier(sc.tier) is Tier.PREMIUM_VIDEO and not sc.ref_asset_ids]
+    plain = [
+        sc for sc in todo if sc.id not in in_cast and not sc.ref_asset_ids and sc not in moving
+    ]
     redrawn = [sc for sc in todo if sc.ref_asset_ids]
     voice = int(
         voice_at_draft(project.recipe, sum(sc.duration_ms for sc in scenes), project.voice_id)
     )
     cast_scenes = len(in_cast) + len(redrawn)
     tune = int(MUSIC) if _makes_music(project) else 0
-    total = len(plain) * draw + len(undrawn) * draw + cast_scenes * restyle + voice + tune
+    shot = _shot_price() if moving else 0
+    total = (
+        len(plain) * draw
+        + len(undrawn) * draw
+        + cast_scenes * restyle
+        + len(moving) * shot
+        + voice
+        + tune
+    )
     return DrawQuoteOut(
+        shots=len(moving),
         scenes=len(plain),
         cast=len(undrawn),
         cast_scenes=cast_scenes,
@@ -1745,6 +1759,8 @@ async def _music_prompt(session: Session, project: Project, mood: str = "") -> s
     content = (plan.content if plan else None) or {}
     if mood.strip():
         return music_mod.from_mood(mood)
+    if content.get("pack") in explainers.PACKS:
+        return music_mod.from_mood(explainers.PACKS[content["pack"]].mood)
     return music_mod.prompt_for(content.get("tool"), content.get("look"))
 
 
@@ -1885,7 +1901,12 @@ async def draw(
         job = await queue.enqueue(
             Stage.GENERATE, {"scene_id": str(sc.id), "user_id": str(user.id)}, project=project.id
         )
-        await hold(job, restyle_each if sc.ref_asset_ids else draw_each)
+        if sc.ref_asset_ids:
+            await hold(job, restyle_each)
+        elif Tier(sc.tier) is Tier.PREMIUM_VIDEO:
+            await hold(job, Cents(_shot_price()))
+        else:
+            await hold(job, draw_each)
 
     runs = stages_for(project.recipe)
     voice_job = await _voice_job(queue, project, runs)
@@ -1968,3 +1989,109 @@ async def make_music(
     await session.commit()
     log.info("generate.music", project=str(project.id))
     return MusicOut(price=int(MUSIC))
+
+
+# ------------------------------------------------------------------------- explainers
+
+#: How many shots an explainer is priced at before it is written: three or four lines.
+EXPLAINER_SHOTS = 4
+#: How long each explainer shot is made: one line's worth, and what its price assumes.
+SHOT_MS = 5_000
+
+
+def _shot_price() -> int:
+    """One five-second shot of real moving footage from its words: above its cost, as a trend
+    clip is."""
+    job = GenJob(
+        scene_id=uuid.uuid4(),  # type: ignore[arg-type]
+        modality=Modality.TEXT_TO_VIDEO,
+        tier=Tier.PREMIUM_VIDEO,
+        prompt="",
+        language="",
+        duration_ms=5_000,
+    )
+    return max(TREND_FLOOR, math.ceil(int(cheapest(enabled(), job)[1]) * COST_FLOOR))
+
+
+def _narrator(language: str) -> str | None:
+    """An explainer's voice when none is picked: the informative one, where the language has
+    it, else the first."""
+    voices = [v.id for v in speak.voices_for(language)]
+    return "Charon" if "Charon" in voices else next(iter(voices), None)
+
+
+@router.get("/explainer/packs", response_model=list[ExplainerPackOut])
+async def explainer_packs(user: CurrentUser) -> list[ExplainerPackOut]:
+    """The kinds of explainer, each with ideas to tap."""
+    return [
+        ExplainerPackOut(id=p.id, name=p.name, ideas=list(p.ideas))
+        for p in explainers.PACKS.values()
+    ]
+
+
+@router.get("/explainer/price", response_model=AdPriceOut)
+async def explainer_price(
+    channel: CurrentChannel, language: str | None = None, voice: str | None = None
+) -> AdPriceOut:
+    """About what an explainer costs before it is written — four shots, the voice, music. The
+    exact sum is shown with the lines, before anything is made."""
+    lang = language or channel.language or "my"
+    voice_cost = int(voice_at_draft(Recipe.EXPLAINER.value, 20_000, voice or _narrator(lang)))
+    tune = int(MUSIC) if get_settings().gemini_api_key else 0
+    return AdPriceOut(
+        shots=EXPLAINER_SHOTS, price=EXPLAINER_SHOTS * _shot_price() + voice_cost + tune
+    )
+
+
+@router.post("/explainer", response_model=CreationOut, status_code=status.HTTP_201_CREATED)
+async def explainer(
+    body: ExplainerIn, session: Session, user: CurrentUser, channel: CurrentChannel
+) -> CreationOut:
+    """Research a topic, write it into three or four lines with a shot under each, and set it
+    up to be made: nothing is spent until "Make it" on the screen that shows the lines, the
+    sources and the exact price."""
+    language = body.language or channel.language or "my"
+    try:
+        written = await explainers.write(body.topic.strip(), body.pack, language)
+    except explainers.ExplainerError as exc:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(exc)) from exc
+    if written.refused or not written.lines:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            f"{written.refused or 'That topic is not one Lumina explains.'} Try science, nature, "
+            f"or history before {explainers.BEFORE_YEAR}.",
+        )
+    project, plan = await _project(
+        session, channel.id, written.title, language, body.aspect, "explainer"
+    )
+    project.voice_id = body.voice_id or _narrator(language)
+    plan.content = {
+        **plan.content,
+        "look": "cinematic",
+        "pack": body.pack,
+        "topic": body.topic.strip(),
+        "sources": written.sources,
+        "await_draw": True,
+    }
+    for i, line in enumerate(written.lines):
+        session.add(
+            Scene(
+                plan_id=plan.id,
+                index=i,
+                prompt=line.shot,
+                script_line=line.say,
+                caption=line.say,
+                #: One five-second shot. The voice then times the scene to its line, and the
+                #: shot is slowed a little to fit (`ffmpeg.shot`). Not the reading estimate:
+                #: past seven seconds the shot would be made at ten, and cost twice the price.
+                duration_ms=SHOT_MS,
+                tier=Tier.PREMIUM_VIDEO.value,
+                state=SceneState.DRAFT.value,
+                ref_asset_ids=[],
+            )
+        )
+    await session.commit()
+    log.info(
+        "generate.explainer", project=str(project.id), pack=body.pack, lines=len(written.lines)
+    )
+    return CreationOut(project_id=project.id, price=len(written.lines) * _shot_price())

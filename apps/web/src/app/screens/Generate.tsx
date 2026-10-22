@@ -23,6 +23,9 @@ import { assetUrl, downloadUrl } from '../../api/client'
 import { messageOf, shortfallOf, shortfallSentence } from '../../api/errors'
 import {
   useAdPrice,
+  useExplainerPacks,
+  useExplainerPrice,
+  useMakeExplainer,
   useAiImage,
   useAsk,
   useChannel,
@@ -49,26 +52,35 @@ import {
   useVoices,
 } from '../../api/queries'
 import { IconCheck, IconDownload, IconPlay, IconPlus, IconRefresh } from '../icons'
-import type { EffectIn, LibraryItemOut, StoryIn, ToolAsked as Asked } from '@lumina/client'
+import type {
+  EffectIn,
+  ExplainerIn,
+  LibraryItemOut,
+  StoryIn,
+  ToolAsked as Asked,
+} from '@lumina/client'
 import type { Studio } from '../live'
 import { openProject, View } from '../Shell'
 import { LibraryCard, LibraryItemPage, LibraryShelf } from './Library'
 import { startLane } from './Start'
 
-type Tool = 'photo' | 'script' | 'ad' | 'talk' | 'comic' | 'image' | 'story' | 'effect'
-type CatId = 'stories' | 'manga' | 'trends' | 'ads' | 'news' | 'learn'
+type Tool =
+  'photo' | 'script' | 'ad' | 'talk' | 'comic' | 'image' | 'story' | 'effect' | 'explainer'
+type CatId = 'trends' | 'explain' | 'stories' | 'manga' | 'ads' | 'news' | 'learn'
 type StoryKind = StoryIn['kind']
 type StoryLook = NonNullable<StoryIn['look']>
 type EffectId = EffectIn['effect']
+type PackId = NonNullable<ExplainerIn['pack']>
 
 const PICS = '/generate'
 
 /** Where a kind leads: a tool, a written video of a kind, one of the Studio's own lanes, or
  *  nothing yet — a kind still being built says so rather than hiding. */
 type Lead =
-  | { tool: Exclude<Tool, 'story'> }
+  | { tool: Exclude<Tool, 'story' | 'explainer'> }
   | { story: StoryKind; look: StoryLook }
   | { effect: EffectId }
+  | { explain: PackId }
   | { lane: string }
   | { soon: true }
 
@@ -96,117 +108,6 @@ type Category = {
 /** What creators make, in the order the home shows it. Each category is a set of kinds; each
  *  kind opens the one screen that makes it. */
 const CATEGORIES: Category[] = [
-  {
-    id: 'stories',
-    name: 'Stories',
-    line: 'Horror, folk tales, true stories',
-    pic: 'horror',
-    pos: '40% 50%',
-    lede: 'Tell it. Lumina draws it, narrates it and captions it.',
-    idea: 'Your idea — “a ghost in an old Mandalay house”',
-    kinds: [
-      {
-        id: 'horror',
-        name: 'Horror story',
-        line: 'Ghosts and curses',
-        pic: 'horror',
-        pos: '40% 50%',
-        to: { story: 'horror', look: 'dark' },
-      },
-      {
-        id: 'folk',
-        name: 'Folk tale',
-        line: 'Old tales, told new',
-        pic: 'watercolour',
-        to: { story: 'folk', look: 'watercolour' },
-      },
-      {
-        id: 'true',
-        name: 'True story',
-        line: 'Real people, real events',
-        pic: 'old_family',
-        pos: '50% 35%',
-        to: { story: 'true', look: 'old_film' },
-      },
-      {
-        id: 'motivation',
-        name: 'Motivation',
-        line: 'A push for today',
-        pic: 'bullet',
-        pos: '50% 30%',
-        to: { story: 'motivation', look: 'cinematic' },
-      },
-      {
-        id: 'kids',
-        name: 'Kids story',
-        line: 'Bright, gentle, bedtime',
-        pic: 'anime_market',
-        to: { story: 'kids', look: 'bright' },
-      },
-      {
-        id: 'dhamma',
-        name: 'Dhamma & quotes',
-        line: 'Words worth sharing',
-        pic: 'shwedagon',
-        pos: '50% 40%',
-        to: { story: 'dhamma', look: 'cinematic' },
-      },
-    ],
-  },
-  {
-    id: 'manga',
-    name: 'Manga · Comic · Movie',
-    line: 'Recaps and read-alouds',
-    pic: 'manga_action',
-    lede: 'Recap a film, read a manga aloud, bring a comic to life.',
-    idea: 'Name the movie or manga, or describe it',
-    kinds: [
-      {
-        id: 'movie',
-        name: 'Movie recap',
-        line: 'A whole film, in minutes',
-        pic: 'swap',
-        pos: '50% 30%',
-        to: { lane: 'recap' },
-      },
-      {
-        id: 'drama',
-        name: 'Drama recap',
-        line: 'Every episode, caught up',
-        pic: 'lipsync',
-        to: { lane: 'recap' },
-      },
-      {
-        id: 'manga',
-        name: 'Manga read-aloud',
-        line: 'Pages, voiced and moving',
-        pic: 'manga_bw',
-        pos: '50% 80%',
-        to: { tool: 'comic' },
-      },
-      {
-        id: 'webtoon',
-        name: 'Webtoon',
-        line: 'Scroll comics, as video',
-        pic: 'manga_action',
-        to: { tool: 'comic' },
-      },
-      {
-        id: 'anime',
-        name: 'Anime edit',
-        line: 'Your photo, in anime',
-        pic: 'anime_girl',
-        to: { effect: 'anime' },
-      },
-      {
-        id: 'own',
-        name: 'Your own comic',
-        line: 'Drawings come to life',
-        pic: 'anime_market',
-        to: { tool: 'comic' },
-      },
-    ],
-  },
   {
     id: 'trends',
     name: 'Trends & Fun',
@@ -299,6 +200,129 @@ const CATEGORIES: Category[] = [
         pic: 'shwedagon',
         pos: '50% 40%',
         to: { tool: 'image' },
+      },
+    ],
+  },
+  {
+    id: 'explain',
+    name: 'Explainers',
+    line: 'Space, history, how it’s made',
+    pic: 'explain/space',
+    lede: 'Real facts, checked first, over real moving footage — in a Burmese voice.',
+    idea: 'Any topic — “how is gold refined?”',
+    kinds: [
+      {
+        id: 'space',
+        name: 'Space',
+        line: 'Black holes, planets, scale',
+        pic: 'explain/space',
+        to: { explain: 'space' },
+      },
+      {
+        id: 'how_made',
+        name: 'How it’s made',
+        line: 'Machines, factories, engineering',
+        pic: 'explain/how_made',
+        to: { explain: 'how_made' },
+      },
+      {
+        id: 'chemistry',
+        name: 'Chemistry',
+        line: 'Reactions, up close',
+        pic: 'explain/chemistry',
+        to: { explain: 'chemistry' },
+      },
+      {
+        id: 'history',
+        name: 'History',
+        line: 'Empires and turning points',
+        pic: 'explain/history',
+        to: { explain: 'history' },
+      },
+      {
+        id: 'generals',
+        name: 'Generals & kings',
+        line: 'Great battles, before 1950',
+        pic: 'explain/generals',
+        to: { explain: 'generals' },
+      },
+      {
+        id: 'dark_facts',
+        name: 'Dark facts',
+        line: 'True, eerie, unforgettable',
+        pic: 'explain/dark_facts',
+        to: { explain: 'dark_facts' },
+      },
+    ],
+  },
+  {
+    id: 'stories',
+    name: 'Stories',
+    line: 'A real story, told like a film',
+    pic: 'samples/hug',
+    lede: 'Tell it. Lumina writes it, films it and voices it — real-looking, never cartoon.',
+    idea: 'Your story — “the day my father came home”',
+    kinds: [
+      {
+        id: 'true',
+        name: 'Real story',
+        line: 'Real people, real places, cinematic',
+        pic: 'samples/hug',
+        to: { story: 'true', look: 'cinematic' },
+      },
+    ],
+  },
+  {
+    id: 'manga',
+    name: 'Manga · Comic · Movie',
+    line: 'Recaps and read-alouds',
+    pic: 'manga_action',
+    lede: 'Recap a film, read a manga aloud, bring a comic to life.',
+    idea: 'Name the movie or manga, or describe it',
+    kinds: [
+      {
+        id: 'movie',
+        name: 'Movie recap',
+        line: 'A whole film, in minutes',
+        pic: 'swap',
+        pos: '50% 30%',
+        to: { lane: 'recap' },
+      },
+      {
+        id: 'drama',
+        name: 'Drama recap',
+        line: 'Every episode, caught up',
+        pic: 'lipsync',
+        to: { lane: 'recap' },
+      },
+      {
+        id: 'manga',
+        name: 'Manga read-aloud',
+        line: 'Pages, voiced and moving',
+        pic: 'manga_bw',
+        pos: '50% 80%',
+        to: { tool: 'comic' },
+      },
+      {
+        id: 'webtoon',
+        name: 'Webtoon',
+        line: 'Scroll comics, as video',
+        pic: 'manga_action',
+        to: { tool: 'comic' },
+      },
+      {
+        id: 'anime',
+        name: 'Anime edit',
+        line: 'Your photo, in anime',
+        pic: 'anime_girl',
+        to: { effect: 'anime' },
+      },
+      {
+        id: 'own',
+        name: 'Your own comic',
+        line: 'Drawings come to life',
+        pic: 'anime_market',
+        to: { tool: 'comic' },
       },
     ],
   },
@@ -549,6 +573,7 @@ export function Generate({ s }: { s: Studio }) {
     if ('tool' in to) go({ cat: c.id, kind: k.id, tool: to.tool })
     else if ('story' in to) go({ cat: c.id, kind: k.id, tool: 'story' })
     else if ('effect' in to) go({ cat: c.id, kind: k.id, tool: 'effect' })
+    else if ('explain' in to) go({ cat: c.id, kind: k.id, tool: 'explainer' })
     else if ('lane' in to) {
       startLane(s, to.lane)
       s.go('recipe')
@@ -591,6 +616,8 @@ export function Generate({ s }: { s: Studio }) {
           }}
         />
       )
+    if (tool === 'explainer' && kind && 'explain' in kind.to)
+      return <ExplainerTool key={kind.id} s={s} kind={kind} pack={kind.to.explain} onHome={up} />
     if (tool === 'story' && kind && 'story' in kind.to)
       return (
         <StorySetup
@@ -953,7 +980,9 @@ function CategoryPage({
   const [idea, setIdea] = useState('')
   //: The idea box opens the category's first written kind with the idea already in it; a
   //: category without one (Manga · Comic · Movie) opens its first kind that is ready.
-  const first = cat.kinds.find((k) => 'story' in k.to) ?? cat.kinds.find((k) => !('soon' in k.to))
+  const first =
+    cat.kinds.find((k) => 'story' in k.to || 'explain' in k.to) ??
+    cat.kinds.find((k) => !('soon' in k.to))
   return (
     <View wide>
       <section className="mk-cat-hero">
@@ -1236,7 +1265,9 @@ const LOOK_PICS: Record<StoryLook, [string, string, string?]> = {
   manga: ['Manga', 'manga_bw'],
 }
 const LOOK_POOL: Record<CatId, StoryLook[]> = {
-  stories: ['dark', 'cinematic', 'anime', 'watercolour', 'old_film', 'bright'],
+  //: Real-looking only: a story here is filmed, never drawn.
+  stories: ['cinematic', 'documentary', 'dark', 'old_film'],
+  explain: ['cinematic', 'documentary'],
   manga: ['manga', 'anime', 'cinematic', 'dark'],
   trends: ['cinematic', 'anime', 'bright', 'documentary'],
   ads: ['cinematic', 'bright', 'anime', 'documentary'],
@@ -1248,6 +1279,7 @@ const SAMPLE: Record<CatId, string> = {
   stories: 'ညသန်းခေါင်ကျော်တော့ မီးအိမ်လေး တစ်ခုတည်းသာ လင်းနေတယ်…',
   manga: 'ခဏနေဦး!',
   trends: 'သင်္ကြန် ရောက်ပြီ!',
+  explain: 'ကမ္ဘာကြီးကို ညှစ်လိုက်ရင် ပဲစေ့လောက်ပဲ ကျန်မယ်',
   ads: 'ဒီအပတ် ၂၀% လျှော့',
   news: 'ယနေ့ သတင်း — အဓိက အချက် သုံးချက်',
   learn: 'အဆင့် ၁ — ပစ္စည်းတွေ ပြင်ဆင်ပါ',
@@ -2026,6 +2058,135 @@ function EffectTool({
                 alt=""
                 style={spec.pos ? { objectPosition: spec.pos } : undefined}
               />
+            )}
+          </div>
+        </>
+      }
+    />
+  )
+}
+
+// ------------------------------------------------------------------ Explainers
+
+/**
+ * An explainer: a topic, looked up and written into three or four lines, each spoken over a
+ * real moving shot. Nothing is spent here — the next screen shows the lines, where the facts
+ * came from and the exact price, and "Make it" is what spends.
+ */
+function ExplainerTool({
+  s,
+  kind,
+  pack,
+  onHome,
+}: {
+  s: Studio
+  kind: Kind
+  pack: PackId
+  onHome: () => void
+}) {
+  const channel = useChannel()
+  const language = channel.data?.language || 'my'
+  const packs = useExplainerPacks()
+  const ideas = packs.data?.find((p) => p.id === pack)?.ideas ?? []
+  const [topic, setTopic] = useState(() => {
+    try {
+      const seeded = sessionStorage.getItem('lumina.idea') ?? ''
+      sessionStorage.removeItem('lumina.idea')
+      return seeded
+    } catch {
+      return ''
+    }
+  })
+  const voices = useVoices(language)
+  const choices = (voices.data ?? []).filter((v) => !v.unavailable).slice(0, 4)
+  const [voice, setVoice] = useState<string | null>(null)
+  const chosen = voice ?? choices.find((v) => v.id === 'Charon')?.id ?? choices[0]?.id ?? null
+  const price = useExplainerPrice(language, chosen)
+  const make = useMakeExplainer()
+
+  const start = async () => {
+    const out = await make.mutateAsync({
+      topic: topic.trim(),
+      pack,
+      language: language as ExplainerIn['language'],
+      voice_id: chosen,
+    })
+    s.setProjectId(out.project_id)
+    s.go('board')
+  }
+
+  return (
+    <ToolPage
+      title={kind.name}
+      line="Lumina looks the facts up, writes 15–20 seconds, films each line as real moving footage and voices it in Burmese."
+      onHome={onHome}
+      steps={
+        <>
+          <Step n={1} title="Topic" done={Boolean(topic.trim())}>
+            <input
+              className="mk-input"
+              value={topic}
+              maxLength={300}
+              onChange={(e) => setTopic(e.target.value)}
+              placeholder={ideas[0] ? `e.g. ${ideas[0]}` : 'Your topic'}
+              aria-label="Topic"
+            />
+            {ideas.length ? (
+              <div className="mk-ideas" aria-label="Ideas">
+                {ideas.map((idea) => (
+                  <button
+                    key={idea}
+                    type="button"
+                    className={topic === idea ? 'on' : ''}
+                    onClick={() => setTopic(idea)}
+                  >
+                    {idea}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+          </Step>
+          {choices.length ? (
+            <Step n={2} title="Voice" done>
+              <Seg
+                label="Voice"
+                value={chosen ?? choices[0]!.id}
+                onChange={setVoice}
+                options={choices.map((v) => [v.id, v.name || v.character] as const)}
+              />
+            </Step>
+          ) : null}
+        </>
+      }
+      foot={
+        <Foot
+          s={s}
+          price={price.data ? `About ${price.data.price} credits` : '…'}
+          note="Nothing is spent yet: you see the lines, their sources and the exact price first."
+          missing={topic.trim() ? null : 'Pick or type a topic'}
+          short={shortfallOf(make.error)}
+          error={make.error}
+          busy={make.isPending}
+          label="Write it"
+          busyLabel="Looking it up…"
+          onGo={() => void start()}
+        />
+      }
+      example={
+        <>
+          <span className="mk-tag">Example</span>
+          <div className="mk-phone shape-9x16">
+            {pack === 'space' ? (
+              <video
+                src={`${PICS}/samples/blackhole.mp4`}
+                poster={`${PICS}/samples/blackhole.jpg`}
+                autoPlay
+                muted
+                loop
+                playsInline
+              />
+            ) : (
+              <img src={`${PICS}/${kind.pic}.jpg`} alt="" />
             )}
           </div>
         </>

@@ -848,3 +848,77 @@ async def test_a_hug_needs_both_people(client, tmp_path):
     async with client.maker() as s:
         scene = await s.get(Scene, uuid.UUID(r.json()["scene_id"]))
         assert scene.ref_asset_ids == [one["asset_id"], two["asset_id"]]
+
+
+async def test_an_explainer_is_written_shown_then_made_as_moving_shots(
+    client, monkeypatch, tmp_path
+):
+    """Topic in; lines, shots and sources shown; "Make it" holds the shots, the voice and the
+    music; each shot is then made from its words as a moving clip."""
+    from lumina.execution import stages
+    from lumina.execution.providers.fake import FakeProvider
+    from lumina.execution.router import Router
+    from lumina.intelligence import explainers
+    from lumina.state.assets import AssetStore, LocalBlobs
+
+    async def written(topic, pack, language):
+        return explainers.Explainer(
+            title="Steel",
+            lines=[
+                explainers.Line(say="Steel starts as iron ore.", shot="A blast furnace."),
+                explainers.Line(say="Oxygen burns out the carbon.", shot="A converter."),
+                explainers.Line(say="Then it is rolled flat.", shot="A rolling mill."),
+            ],
+            sources=["britannica.com", "wikipedia.org"],
+        )
+
+    monkeypatch.setattr(explainers, "write", written)
+    async with client.maker() as s:
+        await Ledger(s).grant(client.uid, Cents(900))
+        await s.commit()
+    estimate = (await client.get("/generate/explainer/price")).json()
+    assert estimate["shots"] == 4 and estimate["price"] > 0
+    r = await client.post(
+        "/generate/explainer", json={"topic": "How is steel made?", "pack": "how_made"}
+    )
+    assert r.status_code == 201, r.text
+    pid = r.json()["project_id"]
+    plan = (await client.get(f"/projects/{pid}/plan")).json()
+    assert plan["await_draw"] and plan["sources"] == ["britannica.com", "wikipedia.org"]
+    assert plan["scenes"][0]["script_line"] == "Steel starts as iron ore."
+    assert {x["duration_ms"] for x in plan["scenes"]} == {5_000}, "made at five seconds, not ten"
+    assert (await client.post(f"/projects/{pid}/draft")).status_code == 409, "made by Make it"
+
+    quote = (await client.get(f"/generate/draw/{pid}/price")).json()
+    assert quote["shots"] == 3 and quote["scenes"] == 0
+    async with client.maker() as s:
+        before = (await Ledger(s).balance(client.uid))[1]
+    assert (await client.post(f"/generate/draw/{pid}", json={})).status_code == 202
+    async with client.maker() as s:
+        assert (await Ledger(s).balance(client.uid))[1] - before == quote["total"]
+        first = await s.get(Scene, uuid.UUID(plan["scenes"][0]["id"]))
+        ctx = stages.Ctx(
+            session=s,
+            router=Router(providers=[FakeProvider()]),
+            assets=AssetStore(s, LocalBlobs(tmp_path / "blobs")),
+            ledger=Ledger(s),
+        )
+        await stages.generate(ctx, {"scene_id": str(first.id), "user_id": str(client.uid)})
+        await s.commit()
+    async with client.maker() as s:
+        from lumina.db.models import Asset
+
+        first = await s.get(Scene, uuid.UUID(plan["scenes"][0]["id"]))
+        made = await s.get(Asset, first.preview_asset_id)
+        assert first.state == "preview_ready" and made.kind == "clip", "a moving shot, not a still"
+
+
+async def test_an_explainer_on_a_present_day_figure_is_refused(client, monkeypatch):
+    from lumina.intelligence import explainers
+
+    async def refused(topic, pack, language):
+        return explainers.Explainer(title=topic, lines=[], refused="A living person.")
+
+    monkeypatch.setattr(explainers, "write", refused)
+    r = await client.post("/generate/explainer", json={"topic": "someone", "pack": "generals"})
+    assert r.status_code == 400 and "before 1950" in r.text

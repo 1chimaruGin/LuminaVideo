@@ -36,6 +36,9 @@ export function Story({ s }: { s: Studio }) {
   const planned = s.castPlan
   const drawnCast = s.cast
   const index = new Map(scenes.map((x, i) => [x.id, i + 1]))
+  //: An explainer: its facts were looked up, and where they came from is shown instead of a
+  //: cast; each line is filmed rather than drawn.
+  const explained = s.tool === 'explainer'
 
   return (
     <View>
@@ -48,11 +51,21 @@ export function Story({ s }: { s: Studio }) {
       </HeaderAction>
       <div className="st">
         <div className="st-head">
-          <h1>{awaiting ? 'Your story' : 'The story'}</h1>
+          <h1>
+            {explained
+              ? awaiting
+                ? 'Your explainer'
+                : 'The explainer'
+              : awaiting
+                ? 'Your story'
+                : 'The story'}
+          </h1>
           <p>
             {scenes.length} scenes · {clock(total)}
             {awaiting
-              ? ' · Read it through, then draw it. Nothing is spent until you press the button.'
+              ? explained
+                ? ' · Read it through, then make it. Nothing is spent until you press the button.'
+                : ' · Read it through, then draw it. Nothing is spent until you press the button.'
               : ' · Change a line here; in Edit, "New take" draws its scene again.'}
           </p>
         </div>
@@ -63,8 +76,22 @@ export function Story({ s }: { s: Studio }) {
             ))}
           </section>
           <aside className="st-side">
-            <h2>Who's in it</h2>
-            {awaiting ? (
+            {explained ? (
+              <>
+                <h2>Where the facts come from</h2>
+                <p className="st-hint">
+                  Looked up before a word was written; the lines say only what these confirm.
+                </p>
+                <ul className="st-sources">
+                  {s.sources.map((site) => (
+                    <li key={site}>{site}</li>
+                  ))}
+                </ul>
+              </>
+            ) : (
+              <h2>Who's in it</h2>
+            )}
+            {explained ? null : awaiting ? (
               planned.length ? (
                 <>
                   <p className="st-hint">
@@ -119,6 +146,14 @@ export function Story({ s }: { s: Studio }) {
                 {price.data ? (
                   <>
                     <dl>
+                      {price.data.shots ? (
+                        <div>
+                          <dt>
+                            {price.data.shots} real moving{' '}
+                            {price.data.shots === 1 ? 'shot' : 'shots'}, 5 seconds each
+                          </dt>
+                        </div>
+                      ) : null}
                       {price.data.cast ? (
                         <div>
                           <dt>
@@ -160,9 +195,13 @@ export function Story({ s }: { s: Studio }) {
                       disabled={draw.isPending || price.isFetching}
                       onClick={() => draw.mutate(skip, { onSuccess: () => s.go('board') })}
                     >
-                      {draw.isPending ? 'Starting…' : `Draw it · ${price.data.total} credits`}
+                      {draw.isPending
+                        ? 'Starting…'
+                        : `${explained ? 'Make it' : 'Draw it'} · ${price.data.total} credits`}
                     </button>
-                    <p className="st-hint">About a minute. You can close this tab.</p>
+                    <p className="st-hint">
+                      {explained ? 'About two minutes.' : 'About a minute.'} You can close this tab.
+                    </p>
                   </>
                 ) : (
                   <p className="st-hint">{price.error ? messageOf(price.error) : 'Pricing…'}</p>

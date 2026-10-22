@@ -302,6 +302,10 @@ export function MagicEditor({ s }: { s: Studio }) {
     setOpen((o) => (o && 'change' in o && !next?.beforeUrl ? { change: o.change } : null))
   }
   const deciding = Boolean(scene.beforeUrl) && !scene.busy
+  //: The changes under the picture: a story's few, everything for the rest — and none for an
+  //: explainer's shot, which is already real footage.
+  const dock: Change[] =
+    scene.pictureIsClip && s.tool === 'explainer' ? [] : simple ? STORY_TOOLS : TOOLS
   const panel =
     deciding && !(open && ('gap' in open || 'change' in open)) ? (
       <Decide key={`d-${scene.id}`} s={s} scene={scene} n={at + 1} onRetry={(c) => setOpen(c)} />
@@ -345,8 +349,9 @@ export function MagicEditor({ s }: { s: Studio }) {
   const glow = scene.stillUrl ?? (scene.pictureIsClip ? null : scene.pictureUrl)
   const usable = (ideas.data ?? []).filter((idea) => {
     const x = scenes.find((y) => y.id === idea.scene_id)
-    // Asked for once; a scene changed since is no longer waiting for this idea.
-    return x && !x.busy && !x.beforeUrl && x.status !== 'final'
+    // Asked for once; a scene changed since is no longer waiting for this idea. A scene that is
+    // already real moving footage has nothing to animate or redraw.
+    return x && !x.busy && !x.beforeUrl && x.status !== 'final' && !x.pictureIsClip
   })
   const doIdea = (idea: IdeaOut) => {
     setPicked(idea.scene_id)
@@ -477,7 +482,7 @@ export function MagicEditor({ s }: { s: Studio }) {
             }
           />
           <nav className="mg-bar" aria-label="Change this scene">
-            {(simple ? STORY_TOOLS : TOOLS).map((id) => {
+            {dock.map((id) => {
               const on = open && 'change' in open && open.change === id && !deciding
               return (
                 <button
@@ -493,7 +498,7 @@ export function MagicEditor({ s }: { s: Studio }) {
                 </button>
               )
             })}
-            <i className="mg-sep" aria-hidden="true" />
+            {dock.length ? <i className="mg-sep" aria-hidden="true" /> : null}
             <button
               type="button"
               className={open && 'more' in open ? 'on' : ''}
@@ -552,7 +557,9 @@ export function MagicEditor({ s }: { s: Studio }) {
             <Ideas
               ideas={ideas.data ? usable : null}
               scenes={scenes}
-              allMoving={scenes.length > 0 && scenes.every((x) => x.status === 'final')}
+              allMoving={
+                scenes.length > 0 && scenes.every((x) => x.status === 'final' || x.pictureIsClip)
+              }
               onDo={doIdea}
             />
           )}
@@ -1311,15 +1318,17 @@ function SceneNote({ s, scene, n, cast }: { s: Studio; scene: Scene; n: number; 
           ))}
         </div>
       ) : null}
-      <button
-        type="button"
-        className="btn mg-apply"
-        disabled={scene.busy || scene.status === 'final'}
-        onClick={() => s.regen(scene.id)}
-        title={scene.status === 'final' ? 'This scene moves now' : 'Draw this picture again'}
-      >
-        {scene.busy ? 'Drawing…' : 'New take · free'}
-      </button>
+      {scene.pictureIsClip ? null : (
+        <button
+          type="button"
+          className="btn mg-apply"
+          disabled={scene.busy || scene.status === 'final'}
+          onClick={() => s.regen(scene.id)}
+          title={scene.status === 'final' ? 'This scene moves now' : 'Draw this picture again'}
+        >
+          {scene.busy ? 'Drawing…' : 'New take · free'}
+        </button>
+      )}
       <p className="mg-hint">
         Pick a change under the picture — or "+" on the timeline for a new scene.
       </p>
@@ -1684,6 +1693,15 @@ function Timeline({
               data-moves={x.status === 'final' || undefined}
               onClick={() => onPick(x.id)}
             >
+              {!x.stillUrl && x.pictureIsClip && x.pictureUrl ? (
+                //: A scene that is footage from the start has no still: a frame of it instead.
+                <video
+                  className="mg-clip-frame"
+                  src={`${x.pictureUrl}#t=0.5`}
+                  muted
+                  preload="metadata"
+                />
+              ) : null}
               <em>{String(i + 1).padStart(2, '0')}</em>
               <small>{(x.durationMs / 1000).toFixed(1)}s</small>
               <span className="mg-faces">

@@ -61,7 +61,7 @@ class OmniVideoProvider:
     _done: dict[str, ProviderResult] = field(default_factory=dict, init=False)
     capabilities: Capabilities = field(
         default_factory=lambda: Capabilities(
-            modalities=frozenset({Modality.IMAGE_TO_VIDEO}),
+            modalities=frozenset({Modality.IMAGE_TO_VIDEO, Modality.TEXT_TO_VIDEO}),
             tiers=frozenset({Tier.PREMIUM_VIDEO}),
             aspects=frozenset({Aspect.VERTICAL, Aspect.WIDE}),
             languages=frozenset(),
@@ -76,23 +76,26 @@ class OmniVideoProvider:
         return Cents(video + (FRAME_CENTS if len(job.ref_urls) > 1 else 0))
 
     async def submit(self, job: GenJob) -> Handle:
-        if not job.ref_urls:
+        if job.modality is Modality.IMAGE_TO_VIDEO and not job.ref_urls:
             raise ProviderError(self.name, "no picture to move", retryable=False)
         async with httpx.AsyncClient(timeout=httpx.Timeout(600.0, connect=10.0)) as client:
-            first = job.ref_urls[0]
-            if len(job.ref_urls) > 1:
-                first = await self._frame(client, job)
-            mime, data = _split(first)
             seconds = seconds_for(job.duration_ms)
+            said = {"type": "text", "text": f"A {seconds}-second clip. {job.prompt}"}
+            #: From words alone — an explainer's shot of a black hole, a steel mill — or moving
+            #: the picture given.
+            given: list[dict[str, str]] = [said]
+            if job.ref_urls:
+                first = job.ref_urls[0]
+                if len(job.ref_urls) > 1:
+                    first = await self._frame(client, job)
+                mime, data = _split(first)
+                given = [{"type": "image", "data": data, "mime_type": mime}, said]
             response = await client.post(
                 f"{API}/interactions",
                 params={"key": self.api_key},
                 json={
                     "model": self.model,
-                    "input": [
-                        {"type": "image", "data": data, "mime_type": mime},
-                        {"type": "text", "text": f"A {seconds}-second clip. {job.prompt}"},
-                    ],
+                    "input": given,
                     "response_format": {
                         "type": "video",
                         "aspect_ratio": job.aspect.value,

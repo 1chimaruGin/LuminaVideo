@@ -223,7 +223,12 @@ function toScene(row: SceneOut, selected: boolean): Scene {
     //: asset URL says nothing either way, so the server tells us.
     pictureUrl: asset ? assetUrl(asset) : null,
     pictureIsClip: row.picture_is_clip ?? false,
-    stillUrl: row.preview_asset_id ? assetUrl(row.preview_asset_id) : null,
+    //: A scene that is footage from the start — an explainer's shot — has no still: its first
+    //: picture is the clip itself, which a background image cannot show.
+    stillUrl:
+      row.preview_asset_id && !(row.picture_is_clip && !row.final_asset_id)
+        ? assetUrl(row.preview_asset_id)
+        : null,
     beforeUrl: row.before_asset_id ? assetUrl(row.before_asset_id) : null,
     magic: row.magic ?? null,
     prompt: row.prompt,
@@ -1738,6 +1743,8 @@ export function useLiveStudio() {
     castPlan: plan.data?.cast_plan ?? [],
     //: Whether this video's subtitles are drawn on it.
     captionsShown: plan.data?.captions_shown !== false,
+    //: Where an explainer's facts were found.
+    sources: plan.data?.sources ?? [],
     cast: plan.data?.cast ?? [],
     //: Lines a manual "Generate again" would speak. Zero: only timing moved, and it follows.
     voiceUnspoken: plan.data?.voice_unspoken ?? 0,

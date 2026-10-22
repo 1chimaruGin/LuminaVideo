@@ -241,6 +241,7 @@ export type DrawQuoteOut = {
     cast_scenes: number;
     voice: number;
     music?: number;
+    shots?: number;
     total: number;
 };
 
@@ -298,6 +299,23 @@ export type EffectIn = {
     voice_id?: string | null;
     aspect?: '9:16' | '1:1' | '16:9';
     consent?: boolean;
+};
+
+/**
+ * An explainer: a topic, researched and written into 3 or 4 lines over real footage.
+ */
+export type ExplainerIn = {
+    topic: string;
+    pack?: 'space' | 'how_made' | 'chemistry' | 'history' | 'generals' | 'dark_facts';
+    language?: ('my' | 'en' | 'th' | 'ja' | 'ko' | 'zh') | null;
+    voice_id?: string | null;
+    aspect?: '9:16' | '1:1' | '16:9';
+};
+
+export type ExplainerPackOut = {
+    id: string;
+    name: string;
+    ideas: Array<string>;
 };
 
 export type FaceOut = {
@@ -733,6 +751,7 @@ export type PlanOut = {
     cast_plan?: Array<CastPlanOut>;
     await_draw?: boolean;
     captions_shown?: boolean;
+    sources?: Array<string>;
     pace_fixed?: boolean;
     edit_shape?: string | null;
     voice_state?: ('none' | 'stale' | 'ready') | null;
@@ -4970,6 +4989,96 @@ export type GenerateMakeMusicResponses = {
 };
 
 export type GenerateMakeMusicResponse = GenerateMakeMusicResponses[keyof GenerateMakeMusicResponses];
+
+export type GenerateExplainerPacksData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/generate/explainer/packs';
+};
+
+export type GenerateExplainerPacksErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GenerateExplainerPacksError = GenerateExplainerPacksErrors[keyof GenerateExplainerPacksErrors];
+
+export type GenerateExplainerPacksResponses = {
+    /**
+     * Successful Response
+     */
+    200: Array<ExplainerPackOut>;
+};
+
+export type GenerateExplainerPacksResponse = GenerateExplainerPacksResponses[keyof GenerateExplainerPacksResponses];
+
+export type GenerateExplainerPriceData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path?: never;
+    query?: {
+        language?: string | null;
+        voice?: string | null;
+    };
+    url: '/generate/explainer/price';
+};
+
+export type GenerateExplainerPriceErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GenerateExplainerPriceError = GenerateExplainerPriceErrors[keyof GenerateExplainerPriceErrors];
+
+export type GenerateExplainerPriceResponses = {
+    /**
+     * Successful Response
+     */
+    200: AdPriceOut;
+};
+
+export type GenerateExplainerPriceResponse = GenerateExplainerPriceResponses[keyof GenerateExplainerPriceResponses];
+
+export type GenerateExplainerData = {
+    body: ExplainerIn;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/generate/explainer';
+};
+
+export type GenerateExplainerErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GenerateExplainerError = GenerateExplainerErrors[keyof GenerateExplainerErrors];
+
+export type GenerateExplainerResponses = {
+    /**
+     * Successful Response
+     */
+    201: CreationOut;
+};
+
+export type GenerateExplainerResponse = GenerateExplainerResponses[keyof GenerateExplainerResponses];
 
 export type LibraryPriceData = {
     body?: never;

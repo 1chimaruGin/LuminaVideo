@@ -207,6 +207,8 @@ class DrawQuoteOut(BaseModel):
     voice: int
     #: Music made for it — 0 when it has music already, or no music can be made here.
     music: int = 0
+    #: Shots made as real moving footage from their words — an explainer's.
+    shots: int = 0
     total: int
 
 
@@ -294,6 +296,8 @@ class PlanOut(BaseModel):
     await_draw: bool = False
     #: Whether its subtitles are burnt in. Off is a video without any, until turned back on.
     captions_shown: bool = True
+    #: Where an explainer's facts were found — the sites, by name.
+    sources: list[str] = Field(default_factory=list)
     #: Whether "Fix the pace" has changed lines that can still be put back — what the editor's
     #: "Reset pace" is offered on. Kept apart from "lines too fast", which is zero after a
     #: fix that worked: exactly when someone who disliked the rewrite needs the way back.
@@ -1349,6 +1353,23 @@ class IdeaOut(BaseModel):
     look: str | None = None
     title: str
     price: int
+
+
+class ExplainerIn(BaseModel):
+    """An explainer: a topic, researched and written into 3 or 4 lines over real footage."""
+
+    topic: str = Field(min_length=2, max_length=300)
+    #: The kind of explainer, which sets what the writer looks for and the music under it.
+    pack: Literal["space", "how_made", "chemistry", "history", "generals", "dark_facts"] = "space"
+    language: Literal["my", "en", "th", "ja", "ko", "zh"] | None = None
+    voice_id: str | None = None
+    aspect: Literal["9:16", "1:1", "16:9"] = "9:16"
+
+
+class ExplainerPackOut(BaseModel):
+    id: str
+    name: str
+    ideas: list[str]
 
 
 class StoryIn(BaseModel):

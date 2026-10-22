@@ -1361,3 +1361,11 @@
 .mg-lane.caps.off {
   opacity: 0.35;
 }
+.mg-clip-frame {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}

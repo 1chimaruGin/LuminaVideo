@@ -131,12 +131,20 @@ async def generate(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
     talking = tool == "talking_avatar"
     effect = EFFECT_MODALITY.get(tool or "")
     trend = TRENDS.get(tool or "")
+    #: An explainer's shots are made from their words — real moving footage, no still first.
+    explained = (
+        not magic and tool == "explainer" and tier is Tier.PREMIUM_VIDEO and not scene.ref_asset_ids
+    )
     modality = (
-        MAGIC_MODALITY[magic["effect"]]
-        if magic
-        else Modality.TALKING_HEAD
-        if talking
-        else effect or scene_modality(tier, bool(scene.ref_asset_ids))
+        Modality.TEXT_TO_VIDEO
+        if explained
+        else (
+            MAGIC_MODALITY[magic["effect"]]
+            if magic
+            else Modality.TALKING_HEAD
+            if talking
+            else effect or scene_modality(tier, bool(scene.ref_asset_ids))
+        )
     )
     if magic:
         refs = await _magic_refs(ctx, scene, magic)
@@ -150,6 +158,8 @@ async def generate(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
         # Spoken first: the speech is half of what the model is given, and its length is the
         # clip's — so the scene is timed to it before the job is priced or sent.
         refs = await _still(ctx, scene) + await _spoken(ctx, scene)
+    elif explained:
+        refs = ()
     elif trend is not None and trend.frame:
         #: A trend from two people's photos: both go, and the provider draws them together
         #: first — see `providers.omni`.
@@ -184,7 +194,9 @@ async def generate(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
         },
     )
 
-    preview_tier = tier in (Tier.STOCK, Tier.IMAGE_MOTION)
+    #: An explainer's shot is its scene's first picture, though a moving one: it is drawn,
+    #: not upgraded from a still, so it goes the way a drawing goes.
+    preview_tier = tier in (Tier.STOCK, Tier.IMAGE_MOTION) or explained
     target = SceneState.PREVIEWING if preview_tier else SceneState.UPGRADING
 
     cached = await _completed(ctx.session, key)
@@ -1248,7 +1260,10 @@ async def _voice(ctx: Ctx, payload: dict[str, Any], scenes: Any) -> dict[str, An
     #: cannot express that. The generating lanes still go through the router, which is why
     #: both paths exist below rather than one replacing the other.
     asset: Any | None = None
-    narrating = project is not None and Recipe(project.recipe) in TIMED_BY_NARRATION
+    #: An explainer is timed by its voice too: each shot lasts as long as its line is said.
+    plan_row = await ctx.session.get(PlanRow, scenes[0].plan_id)
+    explainer = ((plan_row.content if plan_row else None) or {}).get("tool") == "explainer"
+    narrating = project is not None and (Recipe(project.recipe) in TIMED_BY_NARRATION or explainer)
 
     if (
         narrating

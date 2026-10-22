@@ -67,6 +67,8 @@ import type {
   LibraryPriceOut,
   MotionIn,
   DrawQuoteOut,
+  ExplainerIn,
+  ExplainerPackOut,
 } from '@lumina/client'
 import {
   authProviders,
@@ -170,6 +172,9 @@ import {
   generateDrawPrice,
   generateMakeMusic,
   projectsShowCaptions,
+  generateExplainer,
+  generateExplainerPacks,
+  generateExplainerPrice,
   generateSetMotion,
   generateCastPrice,
   libraryCreate,
@@ -2386,5 +2391,38 @@ export function useShowCaptions(projectId: string | null) {
     },
     onSettled: () => qc.invalidateQueries({ queryKey: keys.plan(projectId ?? '') }),
     meta: INLINE,
+  })
+}
+
+/** The kinds of explainer, each with ideas to tap. */
+export function useExplainerPacks() {
+  return useQuery({
+    queryKey: ['generate', 'explainer-packs'],
+    staleTime: Infinity,
+    queryFn: async () =>
+      as<ExplainerPackOut[]>((await generateExplainerPacks({ throwOnError: true })).data),
+  })
+}
+
+/** About what an explainer costs before it is written; the exact sum comes with its lines. */
+export function useExplainerPrice(language: string | null, voice: string | null) {
+  return useQuery({
+    queryKey: ['generate', 'explainer-price', language, voice],
+    placeholderData: (previous) => previous,
+    queryFn: async () =>
+      as<AdPriceOut>(
+        (await generateExplainerPrice({ query: { language, voice }, throwOnError: true })).data,
+      ),
+  })
+}
+
+/** Research a topic and write it: lines, shots and sources, waiting for "Make it". */
+export function useMakeExplainer() {
+  const qc = useQueryClient()
+  return useMutation({
+    meta: INLINE,
+    mutationFn: async (body: ExplainerIn) =>
+      as<CreationOut>((await generateExplainer({ body, throwOnError: true })).data),
+    onSuccess: () => qc.invalidateQueries({ queryKey: keys.projects }),
   })
 }
