@@ -7,6 +7,7 @@ project with a plan and scenes, a hold for the price the creator was shown, and 
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 import uuid
 from pathlib import Path
@@ -643,3 +644,87 @@ async def test_animating_every_still_holds_what_it_quoted(client, tmp_path):
         assert tiers == {"mid_video"}
     again = (await client.get(f"/generate/animate/{project}/price")).json()
     assert again["shots"] == 0, "scenes already moving are not offered twice"
+
+
+def _page_png(color: str) -> bytes:
+    out = subprocess.run(
+        [
+            "ffmpeg",
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            f"color=c={color}:s=60x90",
+            "-frames:v",
+            "1",
+            "-f",
+            "image2pipe",
+            "-c:v",
+            "png",
+            "-",
+        ],
+        check=True,
+        capture_output=True,
+    )
+    return out.stdout
+
+
+def _two_page_pdf() -> bytes:
+    """The smallest honest PDF with two blank pages."""
+    objects = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 300] >>",
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 300] >>",
+    ]
+    out, offsets = b"%PDF-1.4\n", []
+    for i, body in enumerate(objects, 1):
+        offsets.append(len(out))
+        out += f"{i} 0 obj\n".encode() + body + b"\nendobj\n"
+    xref = len(out)
+    out += f"xref\n0 {len(objects) + 1}\n0000000000 65535 f \n".encode()
+    out += b"".join(f"{o:010d} 00000 n \n".encode() for o in offsets)
+    out += (
+        f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode()
+    )
+    return out
+
+
+async def test_a_comic_archive_becomes_its_pages_in_reading_order(client):
+    import io
+    import zipfile
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("ch1/page10.png", _page_png("blue"))
+        z.writestr("ch1/page2.png", _page_png("red"))
+        z.writestr("ch1/page1.png", _page_png("green"))
+        z.writestr("ch1/notes.txt", "not a page")
+    r = await client.post(
+        "/generate/comic/pages", files={"file": ("ch1.cbz", buf.getvalue(), "application/zip")}
+    )
+    assert r.status_code == 201, r.text
+    ids = r.json()["page_asset_ids"]
+    assert len(ids) == 3 and r.json()["left_out"] == 0
+    async with client.maker() as s:
+        from lumina.db.models import Asset
+
+        sizes = [(await s.get(Asset, uuid.UUID(i))).bytes for i in ids]
+    assert sizes == [len(_page_png(c)) for c in ("green", "red", "blue")], "page1, page2, page10"
+
+
+@pytest.mark.skipif(not shutil.which("pdftoppm"), reason="poppler is not installed")
+async def test_a_pdf_becomes_one_picture_a_page(client):
+    r = await client.post(
+        "/generate/comic/pages", files={"file": ("book.pdf", _two_page_pdf(), "application/pdf")}
+    )
+    assert r.status_code == 201, r.text
+    assert len(r.json()["page_asset_ids"]) == 2
+
+
+async def test_anything_else_is_not_a_book(client):
+    r = await client.post(
+        "/generate/comic/pages", files={"file": ("a.txt", b"hello", "text/plain")}
+    )
+    assert r.status_code == 415

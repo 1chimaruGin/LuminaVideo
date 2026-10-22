@@ -1145,6 +1145,14 @@ class ComicVideoIn(BaseModel):
     aspect: Literal["9:16", "16:9"] = "9:16"
 
 
+class PagesOut(BaseModel):
+    """A PDF or a comic archive, as one picture per page, in reading order."""
+
+    page_asset_ids: list[uuid.UUID]
+    #: Pages in the file beyond the ones kept — a long book is cut at `PAGES_MAX`.
+    left_out: int = 0
+
+
 class AdPriceOut(BaseModel):
     """What an ad of this length holds when its storyboard is drafted."""
 

@@ -27,6 +27,7 @@ import {
   useAsk,
   useChannel,
   useComicPrice,
+  useComicPages,
   useComicVideo,
   useCreation,
   useGeneratePhoto,
@@ -537,6 +538,45 @@ export function Generate({ s }: { s: Studio }) {
 // ------------------------------------------------------------------ home
 
 /** Ask Lumina's mark: on the Ask bar, and beside what Ask set up. */
+/** The ask bar's send: one round button inside the bar, as a message is sent in a chat. */
+function Send({
+  busy = false,
+  disabled = false,
+  label,
+}: {
+  busy?: boolean
+  disabled?: boolean
+  label: string
+}) {
+  return (
+    <button
+      className="mk-send"
+      type="submit"
+      disabled={busy || disabled}
+      aria-label={label}
+      title={label}
+    >
+      {busy ? (
+        <span className="mk-spin" />
+      ) : (
+        <svg
+          viewBox="0 0 20 20"
+          width="18"
+          height="18"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M10 15.5v-11M5 9l5-5 5 5" />
+        </svg>
+      )}
+    </button>
+  )
+}
+
 function Spark() {
   return (
     <svg
@@ -604,9 +644,7 @@ function GenerateHome({
               }
               aria-label="Ask Lumina"
             />
-            <button className="btn primary sm" type="submit" disabled={reading.isPending}>
-              {reading.isPending ? 'Reading…' : 'Ask'}
-            </button>
+            <Send busy={reading.isPending} label="Ask" />
           </form>
         </div>
         {reading.error ? <p className="mk-err">{messageOf(reading.error)}</p> : null}
@@ -731,9 +769,7 @@ function CategoryPage({
               placeholder={cat.idea}
               aria-label="Your idea"
             />
-            <button className="btn primary sm" type="submit" disabled={!idea.trim()}>
-              Start
-            </button>
+            <Send disabled={!idea.trim()} label="Start" />
           </form>
         </div>
       </section>
@@ -2302,6 +2338,12 @@ function ComicToVideo({ s, onHome }: { s: Studio; onHome: () => void }) {
   const channel = useChannel()
   const voices = useVoices(channel.data?.language || 'my')
   const [pages, setPages] = useState<{ id: string; url: string }[]>([])
+  //: Every page of a PDF or comic archive, to pick from — a chapter is longer than a video.
+  const [book, setBook] = useState<{
+    pages: { id: string; url: string }[]
+    leftOut: number
+  } | null>(null)
+  const split = useComicPages()
   const [style, setStyle] = useState<ComicStyle>('keep')
   const [voice, setVoice] = useState<string | null>(null)
   const [aspect, setAspect] = useState<'9:16' | '16:9'>('9:16')
@@ -2310,8 +2352,20 @@ function ComicToVideo({ s, onHome }: { s: Studio; onHome: () => void }) {
   const price = useComicPrice(pages.length, style, chosen)
   const short = shortfallOf(make.error)
 
+  const isBook = (f: File) => /\.(pdf|cbz|zip)$/i.test(f.name) || /pdf|zip/.test(f.type)
   const add = async (files: FileList | null) => {
-    for (const file of Array.from(files ?? []).slice(0, 10 - pages.length)) {
+    const all = Array.from(files ?? [])
+    for (const file of all.filter(isBook).slice(0, 1)) {
+      try {
+        const out = await split.mutateAsync(file)
+        const got = out.page_asset_ids.map((id) => ({ id, url: assetUrl(id) }))
+        setBook({ pages: got, leftOut: out.left_out ?? 0 })
+        setPages((now) => [...now, ...got].slice(0, 10))
+      } catch {
+        /* the reason is shown under the pages */
+      }
+    }
+    for (const file of all.filter((f) => !isBook(f)).slice(0, 10 - pages.length)) {
       const local = URL.createObjectURL(file)
       try {
         const out = await upload.mutateAsync(file)
@@ -2362,10 +2416,14 @@ function ComicToVideo({ s, onHome }: { s: Studio; onHome: () => void }) {
               ))}
               {pages.length < 10 ? (
                 <label className="mk-thumb-add tall" aria-label="Add pages">
-                  {upload.isPending ? <span className="mk-spin" /> : <IconPlus size={18} />}
+                  {upload.isPending || split.isPending ? (
+                    <span className="mk-spin" />
+                  ) : (
+                    <IconPlus size={18} />
+                  )}
                   <input
                     type="file"
-                    accept="image/*"
+                    accept="image/*,application/pdf,.pdf,.cbz,.zip"
                     multiple
                     hidden
                     onChange={(e) => void add(e.target.files)}
@@ -2373,10 +2431,49 @@ function ComicToVideo({ s, onHome }: { s: Studio; onHome: () => void }) {
                 </label>
               ) : null}
               {pages.length === 0 ? (
-                <small className="mk-hint">Each page becomes a scene, read aloud</small>
+                <small className="mk-hint">
+                  Pages, a PDF or a CBZ — each page becomes a scene, read aloud
+                </small>
               ) : null}
             </div>
-            {upload.error ? <p className="mk-err">{messageOf(upload.error)}</p> : null}
+            {book && book.pages.length > pages.length ? (
+              <div className="mk-book">
+                <small>
+                  From your file · {book.pages.length} pages
+                  {book.leftOut ? ` (the first ${book.pages.length})` : ''} · tap to choose up to 10
+                </small>
+                <div className="mk-book-pages">
+                  {book.pages.map((p, i) => {
+                    const on = pages.some((x) => x.id === p.id)
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        className={on ? 'on' : ''}
+                        aria-pressed={on}
+                        aria-label={`Page ${i + 1}`}
+                        disabled={!on && pages.length >= 10}
+                        onClick={() =>
+                          setPages((now) =>
+                            on
+                              ? now.filter((x) => x.id !== p.id)
+                              : book.pages.filter(
+                                  (x) => x.id === p.id || now.some((y) => y.id === x.id),
+                                ),
+                          )
+                        }
+                      >
+                        <img src={p.url} alt="" loading="lazy" />
+                        <b>{i + 1}</b>
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            ) : null}
+            {upload.error || split.error ? (
+              <p className="mk-err">{messageOf(upload.error ?? split.error)}</p>
+            ) : null}
           </Step>
           <Step n={2} title="Style">
             <div className="mk-looks" role="radiogroup" aria-label="Style">

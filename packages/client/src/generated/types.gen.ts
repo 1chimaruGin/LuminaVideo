@@ -76,6 +76,10 @@ export type BlursIn = {
     regions?: Array<BlurIn>;
 };
 
+export type BodyGenerateComicPages = {
+    file: string;
+};
+
 export type BodyUploadsUpload = {
     file: string;
 };
@@ -550,6 +554,14 @@ export type NewScene = {
     source_start_ms?: number | null;
     source_asset_id?: string | null;
     picture_asset_id?: string | null;
+};
+
+/**
+ * A PDF or a comic archive, as one picture per page, in reading order.
+ */
+export type PagesOut = {
+    page_asset_ids: Array<string>;
+    left_out?: number;
 };
 
 export type PasswordIn = {
@@ -4130,6 +4142,35 @@ export type GenerateAiImageResponses = {
 };
 
 export type GenerateAiImageResponse = GenerateAiImageResponses[keyof GenerateAiImageResponses];
+
+export type GenerateComicPagesData = {
+    body: BodyGenerateComicPages;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/generate/comic/pages';
+};
+
+export type GenerateComicPagesErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GenerateComicPagesError = GenerateComicPagesErrors[keyof GenerateComicPagesErrors];
+
+export type GenerateComicPagesResponses = {
+    /**
+     * Successful Response
+     */
+    201: PagesOut;
+};
+
+export type GenerateComicPagesResponse = GenerateComicPagesResponses[keyof GenerateComicPagesResponses];
 
 export type GenerateTalkingQuoteData = {
     body: TalkingQuoteIn;

@@ -29,7 +29,7 @@
   width: min(640px, 100%);
   height: 56px;
   margin: 26px auto 0;
-  padding: 0 6px 0 18px;
+  padding: 0 5px 0 18px;
   box-sizing: border-box;
   border-radius: 999px;
   border: 1px solid transparent;
@@ -39,6 +39,38 @@
 }
 .mk-ask:focus-within {
   box-shadow: 0 0 40px -6px rgba(139, 123, 255, 0.7);
+}
+/* Send sits inside the bar, concentric with its rounded end: 44 px in a 56 px bar, 6 px in. */
+.mk-send {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(180deg, #ffffff, #e4e7ee);
+  color: #07080d;
+  box-shadow:
+    inset 0 1px 0 #fff,
+    0 6px 18px -6px rgba(255, 255, 255, 0.45);
+  cursor: pointer;
+  transition:
+    transform 160ms var(--ease),
+    opacity 160ms var(--ease);
+}
+.mk-send:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+.mk-send:active:not(:disabled) {
+  transform: scale(0.94);
+}
+.mk-send:disabled {
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--ink-3);
+  box-shadow: none;
+  cursor: default;
 }
 .mk-ask input {
   flex: 1;
@@ -1274,4 +1306,57 @@
   .mk-moves {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
+}
+
+/* the pages of a PDF or comic archive, to choose which become scenes */
+.mk-book {
+  display: grid;
+  gap: 8px;
+  margin-top: 4px;
+}
+.mk-book small {
+  font: 450 12.5px/1.4 var(--ui);
+  color: var(--ink-3);
+}
+.mk-book-pages {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 3px 3px 6px;
+  scrollbar-width: thin;
+}
+.mk-book-pages button {
+  position: relative;
+  flex: none;
+  width: 54px;
+  height: 78px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #141621;
+  opacity: 0.5;
+  cursor: pointer;
+  box-shadow: inset 0 0 0 1px var(--line);
+  transition: opacity 160ms var(--ease);
+}
+.mk-book-pages button.on {
+  opacity: 1;
+  box-shadow: 0 0 0 2px #f4f5f8;
+}
+.mk-book-pages button:disabled {
+  cursor: default;
+}
+.mk-book-pages img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.mk-book-pages b {
+  position: absolute;
+  left: 4px;
+  bottom: 4px;
+  font: 600 10px/1 var(--mono);
+  color: #fff;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
 }

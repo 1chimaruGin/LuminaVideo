@@ -60,6 +60,7 @@ import type {
   ScriptVideoIn,
   MagicIn,
   IdeaOut,
+  PagesOut,
 } from '@lumina/client'
 import {
   authProviders,
@@ -161,8 +162,8 @@ import {
 } from '@lumina/client'
 
 import './client'
-import { currentToken, setToken } from './client'
-import { isNetworkError, isSignedOut } from './errors'
+import { API_BASE, currentToken, setToken } from './client'
+import { isNetworkError, isSignedOut, messageOf } from './errors'
 import { markSessionEnded } from './signals'
 
 /*
@@ -2130,9 +2131,37 @@ export function useAnimate(projectId: string | null) {
     projectId,
     async () =>
       as<AdPriceOut>(
-        (await generateAnimate({ path: { project_id: projectId ?? '' }, throwOnError: true }))
-          .data,
+        (await generateAnimate({ path: { project_id: projectId ?? '' }, throwOnError: true })).data,
       ),
     { costs: true, inline: true },
   )
+}
+
+/**
+ * A PDF, CBZ or ZIP of a comic, split by the server into one picture per page.
+ *
+ * Sent as one plain form post: a chapter is a few megabytes, and the answer — the pages —
+ * comes back with it, which the piece-by-piece upload path has no way to carry.
+ */
+export function useComicPages() {
+  return useMutation({
+    meta: INLINE,
+    mutationFn: async (file: File) => {
+      const form = new FormData()
+      form.append('file', file)
+      const token = currentToken()
+      const res = await fetch(`${API_BASE}/generate/comic/pages`, {
+        method: 'POST',
+        body: form,
+        credentials: 'include',
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      })
+      const body = await res.json().catch(() => null)
+      if (!res.ok)
+        throw new Error(
+          messageOf(body, 'That file could not be read.') ?? 'That file could not be read.',
+        )
+      return as<PagesOut>(body)
+    },
+  })
 }
