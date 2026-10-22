@@ -111,7 +111,7 @@ const CATEGORIES: Category[] = [
   {
     id: 'trends',
     name: 'Trends & Fun',
-    line: 'Longyi glam, Earth zoom, hugs, dance',
+    line: 'Glam, Earth zoom, hugs',
     pic: 'trends/glam',
     lede: 'What everyone is posting this week — with your photo in it.',
     idea: 'Describe it — “my photo doing the trending dance”',
@@ -206,7 +206,7 @@ const CATEGORIES: Category[] = [
   {
     id: 'explain',
     name: 'Explainers',
-    line: 'Space, history, how it’s made',
+    line: 'Space, history, science',
     pic: 'explain/space',
     lede: 'Real facts, checked first, over real moving footage — in a Burmese voice.',
     idea: 'Any topic — “how is gold refined?”',
@@ -258,7 +258,7 @@ const CATEGORIES: Category[] = [
   {
     id: 'stories',
     name: 'Stories',
-    line: 'A real story, told like a film',
+    line: 'Real, told like a film',
     pic: 'samples/hug',
     lede: 'Tell it. Lumina writes it, films it and voices it — real-looking, never cartoon.',
     idea: 'Your story — “the day my father came home”',
@@ -274,8 +274,8 @@ const CATEGORIES: Category[] = [
   },
   {
     id: 'manga',
-    name: 'Manga · Comic · Movie',
-    line: 'Recaps and read-alouds',
+    name: 'Manga & Comics',
+    line: 'Recaps, read-alouds',
     pic: 'manga_action',
     lede: 'Recap a film, read a manga aloud, bring a comic to life.',
     idea: 'Name the movie or manga, or describe it',
@@ -329,8 +329,8 @@ const CATEGORIES: Category[] = [
   {
     id: 'ads',
     name: 'Ads',
-    line: 'Products, reviews, promos',
-    pic: 'ad_tea',
+    line: 'Products and promos',
+    pic: 'ad_coffee',
     lede: 'Ads that sell, from the photos you already have.',
     idea: 'Your product and offer — “tea leaf salad, 20% off”',
     kinds: [
@@ -338,7 +338,7 @@ const CATEGORIES: Category[] = [
         id: 'product',
         name: 'Product ad',
         line: 'Product photos → an ad',
-        pic: 'ad_tea',
+        pic: 'ad_coffee',
         to: { tool: 'ad' },
       },
       {
@@ -383,12 +383,12 @@ const CATEGORIES: Category[] = [
   },
   {
     id: 'news',
-    name: 'News & Explainers',
-    line: 'Today’s news, in 60 seconds',
+    name: 'News & How-to',
+    line: 'News and tutorials',
     pic: 'presenter',
     pos: '50% 20%',
-    lede: 'Give the facts. Lumina writes it, voices it and captions it.',
-    idea: 'What happened — paste the facts or a headline',
+    lede: 'Give the facts or the steps. Lumina writes it, voices it and captions it.',
+    idea: 'What happened, or what you teach — “how to make mohinga”',
     kinds: [
       {
         id: 'news',
@@ -420,16 +420,6 @@ const CATEGORIES: Category[] = [
         pos: '50% 18%',
         to: { tool: 'talk' },
       },
-    ],
-  },
-  {
-    id: 'learn',
-    name: 'Learn & How-to',
-    line: 'Tutorials, tips, recipes',
-    pic: 'ad_mohinga',
-    lede: 'Teach it in a minute — step by step, with captions.',
-    idea: 'What you teach — “how to make mohinga”',
-    kinds: [
       {
         id: 'tutorial',
         name: 'Tutorial',

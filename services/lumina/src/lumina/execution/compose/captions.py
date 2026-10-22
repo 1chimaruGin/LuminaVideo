@@ -1079,10 +1079,9 @@ def _brand(
     that does not change when one video is exported in three shapes, so the mark stays the same
     physical size on all of them instead of shrinking on the wide one.
 
-    Bottom right, inset by a margin of its own width. Away from the caption, which sits at the
-    bottom centre, and away from the corners every platform puts its own furniture in — a
-    TikTok handle goes bottom-left, a YouTube timestamp bottom-right of the *player*, not of
-    the frame.
+    Bottom left, inset by a margin of its own width, away from the caption at the bottom
+    centre — where the owner wants Lumina's mark. (TikTok puts the creator's handle in that
+    corner too; if it covers the mark, `overlay=W-w-…` puts it back bottom right.)
     """
     if logo is None:
         return [], ""
@@ -1097,7 +1096,7 @@ def _brand(
         ["-i", str(logo)],
         f"[{stream}:v]scale={width}:-1,format=rgba,"
         f"colorchannelmixer=aa={MARK_OPACITY}[mark];"
-        f"{label}[mark]overlay=W-w-{inset}:H-h-{inset}[vout]",
+        f"{label}[mark]overlay={inset}:H-h-{inset}[vout]",
     )
 
 
