@@ -74,10 +74,11 @@ MODELS: dict[tuple[Modality, Tier], Model] = {
     (Modality.IMAGE_TO_VIDEO, Tier.MID_VIDEO): Model(
         "fal-ai/ltxv-13b-098-distilled/image-to-video", 0.02, "seconds"
     ),
-    # Kling 2.5 Turbo Standard: steadier people and faces — about 21¢ for 5 s, so it is the
-    # premium finish and priced as one (`intelligence.pricing.SCENE_FINISH_PREMIUM`).
+    # MiniMax H3 Max: real moving footage from a photo — the cinematic look the creator picked
+    # over Wan, in about fifteen seconds. Priced at its rate after the launch offer (8c a
+    # second), so a price shown today still covers it in November.
     (Modality.IMAGE_TO_VIDEO, Tier.PREMIUM_VIDEO): Model(
-        "fal-ai/kling-video/v2.5-turbo/standard/image-to-video", 0.042, "seconds"
+        "minimax/h3-max/image-to-video", 0.08, "seconds"
     ),
     # Kling AI Avatar v2: a portrait speaks a recording, lips in sync — billed per second of
     # the recording, about 5.6¢, so a twelve-second talking head costs us some 68¢.
@@ -86,10 +87,21 @@ MODELS: dict[tuple[Modality, Tier], Model] = {
     ),
 }
 
-#: Wan 3.0, 720p: the best at filming from words alone (an explainer's shots) — 10c a second.
+#: H3 from words alone: an explainer's shots, at the Standard quality.
 MODELS[(Modality.TEXT_TO_VIDEO, Tier.PREMIUM_VIDEO)] = Model(
-    "alibaba/wan-3.0/text-to-video", 0.10, "seconds"
+    "minimax/h3-max/text-to-video", 0.08, "seconds"
 )
+
+#: What the creator gets by picking Premium (`GenJob.extra["quality"]`): Wan 3.0 at 720p —
+#: brighter and finer than H3, about three minutes a shot, 10c a second.
+PREMIUM: dict[tuple[Modality, Tier], Model] = {
+    (Modality.IMAGE_TO_VIDEO, Tier.PREMIUM_VIDEO): Model(
+        "alibaba/wan-3.0/image-to-video", 0.10, "seconds"
+    ),
+    (Modality.TEXT_TO_VIDEO, Tier.PREMIUM_VIDEO): Model(
+        "alibaba/wan-3.0/text-to-video", 0.10, "seconds"
+    ),
+}
 
 #: The trend tools. A face swap is a fraction of a cent; motion transfer (Kling motion
 #: control) is billed per second of the video copied, lip sync (LatentSync) per second spoken.
@@ -156,11 +168,17 @@ def _seconds(job: GenJob, model: Model) -> int:
         "fal-ai/kling-video/v2.6/standard/motion-control",
     ):
         return asked  # as long as the recording, or the moves copied, to the second
-    if "kling" in model.endpoint:
-        return 5 if asked <= 5 else 10
-    if "wan-3.0" in model.endpoint:
+    if "wan-3.0" in model.endpoint or "h3-max" in model.endpoint:
         return 5 if asked <= 7 else 10
     return min(asked, LTX_MAX_FRAMES // LTX_FPS)
+
+
+def _motion(model: Model) -> dict[str, Any]:
+    """What H3 and Wan each take besides the prompt and the length. Both silent: the
+    narration and the music are the video's sound."""
+    if "wan-3.0" in model.endpoint:
+        return {"resolution": "720p", "audio": False, "enable_safety_checker": True}
+    return {"resolution": "768P", "prompt_expansion_mode": "balanced"}
 
 
 @dataclass
@@ -193,9 +211,9 @@ class FalProvider:
             max_duration_ms=10_000,
             max_refs=1,
             supports_webhook=False,
-            #: Wan 3.0 films from words better than anything else here — but draws a longyi as
-            #: a Thai dress, so shots of Myanmar go to a model that `knows` it.
-            preferred=frozenset({Modality.TEXT_TO_VIDEO}),
+            #: H3 and Wan film better than anything else here — but draw a longyi as a Thai
+            #: dress, so shots of Myanmar go to a model that `knows` it.
+            preferred=frozenset({Modality.IMAGE_TO_VIDEO, Modality.TEXT_TO_VIDEO}),
         )
     )
 
@@ -206,7 +224,10 @@ class FalProvider:
     # -- pricing ---------------------------------------------------------------------------
 
     def model(self, job: GenJob) -> Model:
-        found = MODELS.get((job.modality, job.tier))
+        key = (job.modality, job.tier)
+        if job.extra.get("quality") == "premium" and key in PREMIUM:
+            return PREMIUM[key]
+        found = MODELS.get(key)
         if found is None:
             raise ProviderError(self.name, f"no model for {job.modality.value} at {job.tier.value}")
         return found
@@ -271,15 +292,12 @@ class FalProvider:
             if job.prompt and job.modality is Modality.MOTION_TRANSFER:
                 out["prompt"] = job.prompt
         elif job.modality is Modality.TEXT_TO_VIDEO:
-            #: Wan 3.0: silent — the narration and the music are the video's sound.
             out = {
                 "prompt": job.prompt,
-                "resolution": "720p",
                 "aspect_ratio": job.aspect.value,
                 "duration": _seconds(job, model),
-                "audio": False,
-                "enable_safety_checker": True,
             }
+            out.update(_motion(model))
         elif job.modality is Modality.IMAGE_TO_IMAGE:
             if not job.ref_urls:
                 raise ProviderError(self.name, "an edit needs the picture to edit", retryable=False)
@@ -296,14 +314,15 @@ class FalProvider:
                 raise ProviderError(
                     self.name, "image-to-video needs the scene's still", retryable=False
                 )
-            out = {
-                "prompt": job.prompt,
-                "image_url": job.ref_urls[0],
-                "enable_safety_checker": True,
-            }
-            if "kling" in model.endpoint:
-                out["duration"] = str(_seconds(job, model))
+            out = {"prompt": job.prompt, "image_url": job.ref_urls[0]}
+            if "h3-max" in model.endpoint or "wan-3.0" in model.endpoint:
+                out["duration"] = _seconds(job, model)
+                out.update(_motion(model))
+                if "wan-3.0" in model.endpoint:
+                    out["start_image_url"] = out.pop("image_url")
+                    out["aspect_ratio"] = job.aspect.value
             else:
+                out["enable_safety_checker"] = True
                 out["aspect_ratio"] = job.aspect.value
                 out["num_frames"] = min(LTX_MAX_FRAMES, _seconds(job, model) * LTX_FPS + 1)
         if job.seed is not None:

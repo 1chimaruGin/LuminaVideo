@@ -230,6 +230,7 @@ export type DeleteAccountIn = {
  */
 export type DrawIn = {
     skip?: Array<string>;
+    quality?: 'standard' | 'premium';
 };
 
 /**
@@ -298,6 +299,7 @@ export type EffectIn = {
     voice_id?: string | null;
     aspect?: '9:16' | '1:1' | '16:9';
     consent?: boolean;
+    quality?: 'standard' | 'premium';
 };
 
 /**
@@ -1075,6 +1077,7 @@ export type TariffOut = {
     can_watch: boolean;
     draft: number;
     scene_finish: number;
+    scene_finish_premium?: number;
     restyle?: number;
 };
 
@@ -4499,6 +4502,7 @@ export type GenerateEffectPriceData = {
         video?: string | null;
         words?: string;
         voice?: string | null;
+        quality?: 'standard' | 'premium';
     };
     url: '/generate/effect/price';
 };
@@ -4877,6 +4881,7 @@ export type GenerateDrawPriceData = {
     };
     query?: {
         skip?: Array<string> | null;
+        quality?: 'standard' | 'premium';
     };
     url: '/generate/draw/{project_id}/price';
 };
@@ -5029,6 +5034,7 @@ export type GenerateExplainerPriceData = {
     query?: {
         language?: string | null;
         voice?: string | null;
+        quality?: 'standard' | 'premium';
     };
     url: '/generate/explainer/price';
 };

@@ -63,6 +63,7 @@ from lumina.api.schemas import (
     StoryIn,
     TalkingIn,
     TalkingQuoteIn,
+    VideoQuality,
 )
 from lumina.config import get_settings
 from lumina.db.models import Asset, Channel, LibraryItem, Project, Scene
@@ -954,9 +955,10 @@ NEEDS_CONSENT = {"face_swap", "dance", "lipsync", *TRENDS}
 TREND_FLOOR = 30
 
 
-def _effect_price(effect: str, ms: int, voice: str | None) -> int:
+def _effect_price(effect: str, ms: int, voice: str | None, quality: str = "standard") -> int:
     """What an effect holds: above what it costs us, never below its floor, and for lip sync
-    the words spoken too."""
+    the words spoken too. A trend at the quality picked — or on Gemini, when it is one only
+    Gemini dresses right."""
     if effect in EDITS:
         return int(restyle_price(enabled()))
     if effect in TRENDS:
@@ -968,6 +970,7 @@ def _effect_price(effect: str, ms: int, voice: str | None) -> int:
             language="",
             duration_ms=ms,
             ref_urls=("a",) * TRENDS[effect].photos,
+            extra=_made(quality, TRENDS[effect].local),
         )
         return max(TREND_FLOOR, math.ceil(int(cheapest(enabled(), job)[1]) * COST_FLOOR))
     modality, tier = {
@@ -1008,6 +1011,7 @@ async def effect_price(
     video: uuid.UUID | None = None,
     words: str = "",
     voice: str | None = None,
+    quality: VideoQuality = "standard",
 ) -> AdPriceOut:
     """What an effect will hold, from the same inputs it will be made from."""
     if effect not in {*EDITS, *EFFECT_FLOOR, *TRENDS}:
@@ -1015,7 +1019,7 @@ async def effect_price(
     clip = await session.get(Asset, video) if video else None
     language = detect(words) or channel.language or "my"
     ms = _effect_ms(effect, clip, words, language)
-    return AdPriceOut(shots=1, price=_effect_price(effect, ms, voice))
+    return AdPriceOut(shots=1, price=_effect_price(effect, ms, voice, quality))
 
 
 async def _asset(session: Session, asset_id: uuid.UUID | None, kind: AssetKind, what: str) -> Asset:
@@ -1093,7 +1097,7 @@ async def effect(
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "keep it to about thirty seconds")
         refs, tier, state = [video], Tier.MID_VIDEO, SceneState.PREVIEW_READY
 
-    price = _effect_price(e, ms, body.voice_id)
+    price = _effect_price(e, ms, body.voice_id, body.quality)
     ledger = Ledger(session)
     available, _, _ = await ledger.balance(user.id)
     if price > available:
@@ -1108,6 +1112,7 @@ async def effect(
         )
     project, plan = await _project(session, channel.id, EFFECT_TITLES[e], language, body.aspect, e)
     project.voice_id = body.voice_id
+    plan.content = {**plan.content, "quality": body.quality}
     scene = Scene(
         plan_id=plan.id,
         index=0,
@@ -1712,7 +1717,11 @@ async def _draw_plan(
 
 
 def _draw_quote(
-    project: Project, scenes: list[Scene], cast: list[tuple[LibraryItem, Scene, list[Scene]]]
+    project: Project,
+    scenes: list[Scene],
+    cast: list[tuple[LibraryItem, Scene, list[Scene]]],
+    quality: str = "standard",
+    local: frozenset[str] = frozenset(),
 ) -> DrawQuoteOut:
     draw = int(image_price(enabled(), Aspect.VERTICAL))
     restyle = int(restyle_price(enabled()))
@@ -1729,15 +1738,8 @@ def _draw_quote(
     )
     cast_scenes = len(in_cast) + len(redrawn)
     tune = int(MUSIC) if _makes_music(project) else 0
-    shot = _shot_price() if moving else 0
-    total = (
-        len(plain) * draw
-        + len(undrawn) * draw
-        + cast_scenes * restyle
-        + len(moving) * shot
-        + voice
-        + tune
-    )
+    shots = sum(_shot_price(quality, str(sc.id) in local) for sc in moving)
+    total = len(plain) * draw + len(undrawn) * draw + cast_scenes * restyle + shots + voice + tune
     return DrawQuoteOut(
         shots=len(moving),
         scenes=len(plain),
@@ -1747,6 +1749,12 @@ def _draw_quote(
         music=tune,
         total=total,
     )
+
+
+async def _local(session: Session, project: Project) -> frozenset[str]:
+    """The scenes that show Myanmar people — made on Gemini, and priced as it is."""
+    plan = await session.get(PlanRow, project.current_plan_id)
+    return frozenset(((plan.content if plan else None) or {}).get("local_scenes") or [])
 
 
 def _makes_music(project: Project) -> bool:
@@ -1770,11 +1778,12 @@ async def draw_price(
     session: Session,
     user: CurrentUser,
     skip: Annotated[list[uuid.UUID] | None, Query()] = None,
+    quality: VideoQuality = "standard",
 ) -> DrawQuoteOut:
     """What drawing the story will hold — the same sum "Draw it" holds."""
     project = await owned_project(session, project_id, user)
     scenes, cast = await _draw_plan(session, project, skip or [])
-    return _draw_quote(project, scenes, cast)
+    return _draw_quote(project, scenes, cast, quality, await _local(session, project))
 
 
 @router.post(
@@ -1793,7 +1802,8 @@ async def draw(
     """
     project = await owned_project(session, project_id, user)
     scenes, cast = await _draw_plan(session, project, body.skip)
-    quote = _draw_quote(project, scenes, cast)
+    local = await _local(session, project)
+    quote = _draw_quote(project, scenes, cast, body.quality, local)
     ledger = Ledger(session)
     available, _, _ = await ledger.balance(user.id)
     if quote.total > available:
@@ -1904,7 +1914,7 @@ async def draw(
         if sc.ref_asset_ids:
             await hold(job, restyle_each)
         elif Tier(sc.tier) is Tier.PREMIUM_VIDEO:
-            await hold(job, Cents(_shot_price()))
+            await hold(job, Cents(_shot_price(body.quality, str(sc.id) in local)))
         else:
             await hold(job, draw_each)
 
@@ -1927,6 +1937,7 @@ async def draw(
     plan = await session.get(PlanRow, project.current_plan_id)
     if plan is not None:
         content = {k: v for k, v in (plan.content or {}).items() if k != "cast_plan"}
+        content["quality"] = body.quality
         kept = [m for m in content.get("cast") or [] if m["id"] not in {x["id"] for x in members}]
         plan.content = {
             **content,
@@ -1999,9 +2010,15 @@ EXPLAINER_SHOTS = 4
 SHOT_MS = 5_000
 
 
-def _shot_price() -> int:
+def _made(quality: str, local: str = "") -> dict[str, str]:
+    """What a priced job carries, so the price is the one of the model that will make it."""
+    out = {"quality": quality} if quality == "premium" else {}
+    return {**out, "local": local} if local else out
+
+
+def _shot_price(quality: str = "standard", local: bool = False) -> int:
     """One five-second shot of real moving footage from its words: above its cost, as a trend
-    clip is."""
+    clip is — at the quality picked, or on Gemini for a shot of Myanmar people."""
     job = GenJob(
         scene_id=uuid.uuid4(),  # type: ignore[arg-type]
         modality=Modality.TEXT_TO_VIDEO,
@@ -2009,6 +2026,7 @@ def _shot_price() -> int:
         prompt="",
         language="",
         duration_ms=5_000,
+        extra=_made(quality, "my" if local else ""),
     )
     return max(TREND_FLOOR, math.ceil(int(cheapest(enabled(), job)[1]) * COST_FLOOR))
 
@@ -2031,7 +2049,10 @@ async def explainer_packs(user: CurrentUser) -> list[ExplainerPackOut]:
 
 @router.get("/explainer/price", response_model=AdPriceOut)
 async def explainer_price(
-    channel: CurrentChannel, language: str | None = None, voice: str | None = None
+    channel: CurrentChannel,
+    language: str | None = None,
+    voice: str | None = None,
+    quality: VideoQuality = "standard",
 ) -> AdPriceOut:
     """About what an explainer costs before it is written — four shots, the voice, music. The
     exact sum is shown with the lines, before anything is made."""
@@ -2039,7 +2060,8 @@ async def explainer_price(
     voice_cost = int(voice_at_draft(Recipe.EXPLAINER.value, 20_000, voice or _narrator(lang)))
     tune = int(MUSIC) if get_settings().gemini_api_key else 0
     return AdPriceOut(
-        shots=EXPLAINER_SHOTS, price=EXPLAINER_SHOTS * _shot_price() + voice_cost + tune
+        shots=EXPLAINER_SHOTS,
+        price=EXPLAINER_SHOTS * _shot_price(quality) + voice_cost + tune,
     )
 
 
@@ -2104,4 +2126,7 @@ async def explainer(
     log.info(
         "generate.explainer", project=str(project.id), pack=body.pack, lines=len(written.lines)
     )
-    return CreationOut(project_id=project.id, price=len(written.lines) * _shot_price())
+    return CreationOut(
+        project_id=project.id,
+        price=sum(_shot_price(local=line.local) for line in written.lines),
+    )

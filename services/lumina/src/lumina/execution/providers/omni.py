@@ -1,9 +1,9 @@
 """Gemini Omni Flash: a picture made into real moving footage.
 
-The Studio's premium video — the trend effects and a scene finished at the top tier. It keeps
-faces and moves with real weight where LTX drifts and Kling 2.5 smooths everything into the
-same look. Billed by the second of video it makes (5,792 tokens a second at $17.50 a million,
-about 10c), so a clip is asked for at five seconds, or ten when the scene runs longer.
+Kept for what only it does right: Burmese people in Burmese dress — a longyi, not the Thai
+dress H3 and Wan draw — and as a fallback when fal is down. Billed by the second of video it
+makes (5,792 tokens a second at $17.50 a million, about 10c), so a clip is asked for at five
+seconds, or ten when the scene runs longer.
 
 A clip from two photos is drawn as one picture first — Gemini's image model,
 both photos as references — and that picture is what moves. One job, one hold.
@@ -67,7 +67,8 @@ class OmniVideoProvider:
             languages=frozenset(),
             max_duration_ms=12_000,
             max_refs=2,
-            preferred=frozenset({Modality.IMAGE_TO_VIDEO}),
+            #: Not preferred for anything: fal's H3 and Wan film better and cost less. Omni is
+            #: what a shot of Myanmar people goes to — the one model that dresses them right.
             knows=frozenset({"my"}),
         )
     )

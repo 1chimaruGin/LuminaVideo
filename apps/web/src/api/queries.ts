@@ -213,6 +213,9 @@ const INLINE = { inline: true } as const
  */
 const as = <T>(value: unknown): T => value as T
 
+/** How real moving footage is made: Standard is MiniMax H3, Premium is Wan 3.0. */
+export type VideoQuality = 'standard' | 'premium'
+
 export const keys = {
   session: ['session'] as const,
   channel: ['channel'] as const,
@@ -2022,6 +2025,7 @@ export function useEffectPrice(
   video: string | null,
   words: string,
   voice: string | null,
+  quality: VideoQuality = 'standard',
 ) {
   const [settled, setSettled] = useState(words)
   useEffect(() => {
@@ -2029,13 +2033,13 @@ export function useEffectPrice(
     return () => clearTimeout(t)
   }, [words])
   return useQuery({
-    queryKey: ['generate', 'effect-price', effect, video, settled, voice],
+    queryKey: ['generate', 'effect-price', effect, video, settled, voice, quality],
     placeholderData: (previous) => previous,
     queryFn: async () =>
       as<AdPriceOut>(
         (
           await generateEffectPrice({
-            query: { effect, video, words: settled, voice },
+            query: { effect, video, words: settled, voice, quality },
             throwOnError: true,
           })
         ).data,
@@ -2316,9 +2320,14 @@ export function useSetMotion(projectId: string | null) {
 }
 
 /** What "Draw it" will hold for a story, with the cast members left out of it. */
-export function useDrawPrice(projectId: string | null, skip: string[], enabled: boolean) {
+export function useDrawPrice(
+  projectId: string | null,
+  skip: string[],
+  enabled: boolean,
+  quality: VideoQuality = 'standard',
+) {
   return useQuery({
-    queryKey: ['generate', 'draw-price', projectId, skip.join()],
+    queryKey: ['generate', 'draw-price', projectId, skip.join(), quality],
     enabled: Boolean(projectId) && enabled,
     placeholderData: (previous) => previous,
     queryFn: async () =>
@@ -2326,7 +2335,7 @@ export function useDrawPrice(projectId: string | null, skip: string[], enabled: 
         (
           await generateDrawPrice({
             path: { project_id: projectId ?? '' },
-            query: { skip },
+            query: { skip, quality },
             throwOnError: true,
           })
         ).data,
@@ -2338,12 +2347,12 @@ export function useDrawPrice(projectId: string | null, skip: string[], enabled: 
 export function useDraw(projectId: string | null) {
   return useSceneMutation(
     projectId,
-    async (skip: string[]) =>
+    async ({ skip, quality }: { skip: string[]; quality: VideoQuality }) =>
       as<DrawQuoteOut>(
         (
           await generateDraw({
             path: { project_id: projectId ?? '' },
-            body: { skip },
+            body: { skip, quality },
             throwOnError: true,
           })
         ).data,

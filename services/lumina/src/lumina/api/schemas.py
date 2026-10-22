@@ -189,10 +189,17 @@ class MusicOut(BaseModel):
     price: int
 
 
+#: How real moving footage is made: Standard is MiniMax H3, cinematic and quick; Premium is
+#: Wan 3.0, finer and slower. A shot of Myanmar people goes to Gemini whichever is picked.
+VideoQuality = Literal["standard", "premium"]
+
+
 class DrawIn(BaseModel):
     """Draw the story: everyone in `cast_plan` but the ones left out, then every scene."""
 
     skip: list[uuid.UUID] = Field(default_factory=list)
+    #: For an explainer's moving shots.
+    quality: VideoQuality = "standard"
 
 
 class DrawQuoteOut(BaseModel):
@@ -825,6 +832,8 @@ class TariffOut(BaseModel):
     can_watch: bool
     draft: int
     scene_finish: int
+    #: Five seconds at the premium finish; ten cost twice that.
+    scene_finish_premium: int = 60
     #: One scene drawn again from a picture — a restyle, or a scene drawn from the library.
     restyle: int = 6
 
@@ -1326,6 +1335,8 @@ class EffectIn(BaseModel):
     aspect: Literal["9:16", "1:1", "16:9"] = "9:16"
     #: That the faces in it are the creator's own, or that they have permission to use them.
     consent: bool = False
+    #: For a trend's five seconds of video.
+    quality: VideoQuality = "standard"
 
 
 class MagicIn(BaseModel):

@@ -170,7 +170,8 @@ _WRITE = (
     "and where the light comes from. Plain and specific — no piles of adjectives, no "
     "'cinematic', 'epic' or 'stunning'. Real-looking people in clothes true to their time and "
     "place. Nobody talks to the camera, no text on screen.\n"
-    "Set `local` true when the shot shows Myanmar people or Myanmar places. Then dress them as "
+    "Set `local` true only when the shot shows people of Myanmar — in Burmese dress or "
+    "traditional costume; a place alone, a pagoda or a river, is not enough. Dress them as "
     "Burmese, said exactly: women in an ankle-length htamein wrap skirt and a fitted eingyi "
     "blouse; men in a paso longyi tied at the waist with an eingyi shirt, and a gaung baung "
     "for formal or historical scenes — never Thai dress, no bare shoulders.\n"
@@ -192,7 +193,7 @@ _SPOKEN = (
 class Line(BaseModel):
     say: str
     shot: str
-    #: The shot shows Myanmar people or places: it goes to a model that draws them right.
+    #: The shot shows people of Myanmar in their dress: it goes to the model that draws it right.
     local: bool = False
 
 

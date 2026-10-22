@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import uuid
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -133,7 +134,10 @@ async def test_premium_is_priced_as_premium_and_only_premium_runs_ten_seconds(cl
     ten = {"photo_asset_id": photo, "seconds": 10}
     assert (await client.post("/generate/photo-video", json=ten)).status_code == 400
     r = await client.post("/generate/photo-video", json={**ten, "quality": "premium"})
-    assert r.status_code == 202 and r.json()["price"] == 45
+    assert r.status_code == 402 and r.json()["detail"]["needed"] == 120, "ten seconds, two fives"
+    five = {"photo_asset_id": photo, "quality": "premium"}
+    r = await client.post("/generate/photo-video", json=five)
+    assert r.status_code == 202 and r.json()["price"] == 60
 
 
 async def test_a_script_becomes_one_scene_a_line_with_its_words_untouched(client):
@@ -819,6 +823,30 @@ async def test_a_trend_is_one_photo_and_one_premium_clip(client, tmp_path):
         assert scene.tier == "premium_video" and scene.state == "preview_ready"
         assert str(scene.preview_asset_id) == photo["asset_id"]
         assert "longyi" in scene.prompt and "No dialogue" in scene.prompt
+
+
+async def test_a_trend_made_at_premium_carries_it_to_its_job(client, tmp_path):
+    """Premium is the creator's pick, kept on the plan, and what the job is made at."""
+    from lumina.execution import stages
+
+    async with client.maker() as s:
+        await Ledger(s).grant(client.uid, Cents(900))
+        await s.commit()
+    photo = await _photo(client, tmp_path)
+    r = await client.post(
+        "/generate/effect",
+        json={
+            "effect": "earth_zoom",
+            "picture_asset_id": photo,
+            "consent": True,
+            "quality": "premium",
+        },
+    )
+    assert r.status_code == 202, r.text
+    async with client.maker() as s:
+        scene = await s.get(Scene, uuid.UUID(r.json()["scene_id"]))
+        ctx = SimpleNamespace(session=s)
+        assert await stages._extra(ctx, scene, None) == {"quality": "premium"}  # type: ignore[arg-type]
 
 
 async def test_an_explainer_is_written_shown_then_made_as_moving_shots(

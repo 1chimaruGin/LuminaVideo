@@ -53,6 +53,7 @@ import {
   useUpload,
   useVoices,
 } from '../../api/queries'
+import type { VideoQuality } from '../../api/queries'
 import { IconCheck, IconDownload, IconPlay, IconPlus, IconRefresh } from '../icons'
 import type {
   EffectIn,
@@ -1602,6 +1603,8 @@ const EFFECTS: Record<
     clip?: string
     //: What the photo should be, for the trends that make video from it.
     hint?: string
+    //: Made on Gemini whatever is picked: the one model that dresses people as Burmese.
+    burmese?: boolean
   }
 > = {
   glam: {
@@ -1611,6 +1614,7 @@ const EFFECTS: Record<
     picture: false,
     face: true,
     hint: 'One person, waist-up or head to toe',
+    burmese: true,
   },
   earth_zoom: {
     line: 'The camera flies up from you to your city, your country, and space.',
@@ -1706,6 +1710,7 @@ function EffectTool({
   const [words, setWords] = useState('')
   const [voice, setVoice] = useState<string | null>(null)
   const [consent, setConsent] = useState(false)
+  const [quality, setQuality] = useState<VideoQuality>('standard')
   const [made, setMade] = useState<{ projectId: string; sceneId: string } | null>(null)
   const voices = useVoices(/[\u1000-\u109f]/.test(words) ? 'my' : channel.data?.language || 'my')
   const choices = (voices.data ?? []).filter((v) => !v.unavailable).slice(0, 4)
@@ -1715,7 +1720,10 @@ function EffectTool({
     video?.id ?? null,
     words,
     effect === 'lipsync' ? chosen : null,
+    quality,
   )
+  //: A trend's video can be made at either quality — but a Burmese costume only on Gemini.
+  const pickQuality = Boolean(spec.clip) && !spec.burmese
   const short = shortfallOf(make.error)
 
   const add = async (file: File | undefined, set: (p: Picked) => void) => {
@@ -1772,6 +1780,7 @@ function EffectTool({
       words: words.trim(),
       voice_id: effect === 'lipsync' ? chosen : null,
       consent: needsConsent ? consent : false,
+      quality: pickQuality ? quality : 'standard',
     })
     setMade({ projectId: out.project_id, sceneId: out.scene_id! })
   }
@@ -1965,6 +1974,30 @@ function EffectTool({
                   : 'One person, clearly lit'),
             )
           )}
+          {pickQuality ? (
+            <div className="mk-quality">
+              <Seg
+                label="Quality"
+                value={quality}
+                onChange={setQuality}
+                options={
+                  [
+                    ['standard', 'Standard'],
+                    ['premium', 'Premium'],
+                  ] as const
+                }
+              />
+              <small>
+                {quality === 'premium'
+                  ? 'Finer detail and brighter light · about three minutes'
+                  : 'Cinematic film look · about a minute'}
+              </small>
+            </div>
+          ) : spec.burmese ? (
+            <p className="mk-quality">
+              <small>Made on the one model that draws a real Burmese longyi.</small>
+            </p>
+          ) : null}
           {needsConsent ? (
             <label className="mk-consent">
               <input
@@ -1986,7 +2019,7 @@ function EffectTool({
             spec.picture
               ? 'A picture you can then make move'
               : spec.clip
-                ? '5 seconds of real-looking video · about a minute · a failed one is refunded'
+                ? `5 seconds of real-looking video · ${pickQuality && quality === 'premium' ? 'about three minutes' : 'about a minute'} · a failed one is refunded`
                 : 'About a minute or two · a failed one is refunded'
           }
           missing={blocked}
@@ -2196,7 +2229,10 @@ function PhotoToVideo({
   const [aspect, setAspect] = useState<Shape>('9:16')
   const [made, setMade] = useState<{ projectId: string; sceneId: string } | null>(null)
 
-  const price = quality === 'premium' ? 45 : (tariff.data?.scene_finish ?? 15)
+  const price =
+    quality === 'premium'
+      ? (tariff.data?.scene_finish_premium ?? 60) * (seconds / 5)
+      : (tariff.data?.scene_finish ?? 15)
   const moveLine = MOVES.find((m) => m[0] === move)?.[2] ?? ''
 
   const pick = async (file: File | undefined) => {
