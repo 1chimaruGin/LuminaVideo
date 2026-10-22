@@ -54,6 +54,14 @@ export type Scene = {
   pictureUrl: string | null
   /** True when that picture is a clip: it has to be played, not drawn. */
   pictureIsClip: boolean
+  /** The still under a finished clip — the picture the editor's changes start from. */
+  stillUrl: string | null
+  /**
+   * The picture before the last change made in the editor, while the creator has yet to keep
+   * it or put this back; `magic` names that change (`restyle:anime`, `talk`).
+   */
+  beforeUrl: string | null
+  magic: string | null
   status: SceneStatus
   selected: boolean
   busy: boolean
@@ -295,6 +303,7 @@ export type Screen =
   | 'voices'
   | 'auth'
   | 'profile'
+  | 'generate'
 
 /**
  * The funnel. Progress through these is the app's only navigation.

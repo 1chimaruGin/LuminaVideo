@@ -11,6 +11,7 @@ scenes as they are stored, and it never has a side effect.
 
 from __future__ import annotations
 
+import math
 import uuid
 from dataclasses import dataclass
 
@@ -20,10 +21,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from lumina.db.models import Asset, Project, Scene
 from lumina.domain.jobs import Stage, stages_for
 from lumina.domain.money import ZERO, Cents
-from lumina.domain.plan import KEEPS_WHOLE_SOURCE, VOICED_ON_REQUEST, Recipe, Tier
+from lumina.domain.plan import KEEPS_WHOLE_SOURCE, VOICED_ON_REQUEST, Aspect, Recipe, Tier
 from lumina.domain.voice import Quality, quality_of
-from lumina.execution.providers import GenJob, Provider
-from lumina.intelligence.estimator import SCENE_MODALITY, cheapest
+from lumina.execution.providers import GenJob, Modality, Provider
+from lumina.intelligence.estimator import cheapest, scene_modality
 
 #: The tariff, in credits (1 credit = 1 US cent). The same numbers the pricing page and the
 #: Studio show — "cost before every action" only means something if the number shown is the
@@ -69,8 +70,20 @@ RECAP_PER_MINUTE = Cents(6)
 #: price. About 300 tokens a second of video at one frame a second — some $0.01 a minute on
 #: Gemini Flash, a description per scene out — so this keeps the same margin.
 RECAP_WATCH_PER_MINUTE = Cents(2)
-DRAFT = Cents(5)  #: Generate: the whole storyboard, planned and drafted cheaply, once
+DRAFT = Cents(6)  #: Generate: one scene drawn from its words, at the premium picture model
 SCENE_FINISH = Cents(15)  #: Generate: one scene finished at a paid tier
+#: Generate: one scene finished at the premium tier (Kling on fal, ~21¢ for five seconds).
+SCENE_FINISH_PREMIUM = Cents(45)
+#: Generate: one picture from a description (FLUX schnell on fal, under a cent).
+IMAGE = Cents(6)
+#: Generate: one still redrawn from the creator's own picture — their product set in a scene,
+#: a page recoloured (FLUX Kontext on fal, 4¢ an image).
+RESTYLE = Cents(6)
+MUSIC = Cents(6)  #: Generate: half a minute of music made for the video, looped under it
+#: No scene is ever priced below this multiple of what the cheapest provider charges us. The
+#: tariff is set from the vendor's price on the day; when a vendor reprices, this keeps a
+#: finished scene from quietly becoming one we pay the creator to make.
+COST_FLOOR = 1.5
 
 
 def beyond_included(ms: int) -> int:
@@ -139,8 +152,51 @@ def price_scene(providers: list[Provider], scene: Scene, language: str) -> Cents
     scene nobody can make is refused here, before any money moves — but what is charged is
     the flat scene price the page promises.
     """
-    provider_cost(providers, scene, language)
-    return SCENE_FINISH
+    cost = provider_cost(providers, scene, language)
+    tariff = SCENE_FINISH_PREMIUM if Tier(scene.tier) is Tier.PREMIUM_VIDEO else SCENE_FINISH
+    return Cents(max(int(tariff), math.ceil(int(cost) * COST_FLOOR)))
+
+
+def image_price(providers: list[Provider], aspect: Aspect) -> Cents:
+    """One picture from a description: the tariff, or more if the vendor has repriced."""
+    job = GenJob(
+        scene_id=uuid.uuid4(),  # type: ignore[arg-type]
+        modality=Modality.TEXT_TO_IMAGE,
+        tier=Tier.IMAGE_MOTION,
+        prompt="",
+        language="",
+        aspect=aspect,
+    )
+    cost = cheapest(providers, job)[1]
+    return Cents(max(int(IMAGE), math.ceil(int(cost) * COST_FLOOR)))
+
+
+def talking_price(providers: list[Provider], ms: int, voice: str | None) -> Cents:
+    """A talking head `ms` long: the lip-sync above cost, and the line spoken in the voice."""
+    job = GenJob(
+        scene_id=uuid.uuid4(),  # type: ignore[arg-type]
+        modality=Modality.TALKING_HEAD,
+        tier=Tier.MID_VIDEO,
+        prompt="",
+        language="",
+        duration_ms=ms,
+    )
+    cost = cheapest(providers, job)[1]
+    return Cents(math.ceil(int(cost) * COST_FLOOR) + int(voice_price(ms, voice)))
+
+
+def restyle_price(providers: list[Provider], aspect: Aspect = Aspect.VERTICAL) -> Cents:
+    """One still redrawn from a reference: the tariff, or more if the vendor has repriced."""
+    job = GenJob(
+        scene_id=uuid.uuid4(),  # type: ignore[arg-type]
+        modality=Modality.IMAGE_TO_IMAGE,
+        tier=Tier.IMAGE_MOTION,
+        prompt="",
+        language="",
+        aspect=aspect,
+    )
+    cost = cheapest(providers, job)[1]
+    return Cents(max(int(RESTYLE), math.ceil(int(cost) * COST_FLOOR)))
 
 
 def provider_cost(providers: list[Provider], scene: Scene, language: str) -> Cents:
@@ -148,7 +204,7 @@ def provider_cost(providers: list[Provider], scene: Scene, language: str) -> Cen
     tier = Tier(scene.tier)
     job = GenJob(
         scene_id=scene.id,  # type: ignore[arg-type]
-        modality=SCENE_MODALITY[tier],
+        modality=scene_modality(tier, bool(scene.ref_asset_ids)),
         tier=tier,
         prompt=scene.prompt,
         language=language,
@@ -179,15 +235,27 @@ async def price_plan(
     )
     if Stage.GENERATE not in stages_for(recipe):
         return Quote(lines=[(s.id, Cents(0)) for s in scenes])
-    #: The draft is one price for the whole storyboard, carried by the first scene that still
-    #: needs a picture, so re-drafting after some scenes are made charges nothing again. Each
+    #: Each scene still needing a picture is its own line: drawn from its words, or redrawn
+    #: from a picture (the creator's own, or one of their cast's). Scenes already drawn cost
+    #: nothing again, so re-drafting a half-made storyboard holds only for what is left. Each
     #: scene must still have a provider able to draw it.
     for s in scenes:
         provider_cost(providers, s, language)
-    first = next((s.id for s in scenes if not (s.preview_asset_id or s.final_asset_id)), None)
+    todo = [s for s in scenes if not (s.preview_asset_id or s.final_asset_id)]
+    redrawn = {
+        s.id for s in todo if s.ref_asset_ids and Tier(s.tier) in (Tier.STOCK, Tier.IMAGE_MOTION)
+    }
+    draw = image_price(providers, Aspect.VERTICAL) if todo else Cents(0)
+    restyle = restyle_price(providers) if redrawn else Cents(0)
+
+    def line(s: Scene) -> Cents:
+        if s not in todo:
+            return Cents(0)
+        return restyle if s.id in redrawn else draw
+
     return Quote(
-        lines=[(s.id, DRAFT if s.id == first else Cents(0)) for s in scenes],
-        voice=voice_at_draft(recipe, sum(s.duration_ms for s in scenes)) if first else Cents(0),
+        lines=[(s.id, line(s)) for s in scenes],
+        voice=voice_at_draft(recipe, sum(s.duration_ms for s in scenes)) if todo else Cents(0),
     )
 
 

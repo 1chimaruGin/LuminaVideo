@@ -35,7 +35,7 @@ def test_the_numbers_are_the_ones_on_the_pricing_page() -> None:
         "premium": 20,
     }
     assert (int(EXPORT), int(EXPORT_PER_MINUTE)) == (2, 1)
-    assert (int(FIND_MOMENTS), int(WRITE_SCRIPT), int(DRAFT), int(SCENE_FINISH)) == (3, 3, 5, 15)
+    assert (int(FIND_MOMENTS), int(WRITE_SCRIPT), int(DRAFT), int(SCENE_FINISH)) == (3, 3, 6, 15)
 
 
 def test_the_first_two_minutes_are_included_then_every_started_minute_counts() -> None:

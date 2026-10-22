@@ -316,7 +316,7 @@ async def say(text: str, *, language: str, voice: str) -> bytes:
 
         spoken = _audio_of(response)
         if spoken is not None:
-            return spoken
+            return await as_pcm(spoken)
         #: An answer with no audio in it. Measured on Burmese against the same model and the
         #: same line, this succeeds on the next attempt three times out of three — so it is a
         #: transient, not a refusal, and reporting it as a failure would give up on a line the
@@ -427,6 +427,61 @@ async def _say_openai(text: str, *, language: str, voice: str) -> bytes:
             "OpenAI speech: the account has no credit left. Add credit at platform.openai.com."
         )
     raise RuntimeError(f"OpenAI speech {response.status_code} {body}")
+
+
+def strip_wav(data: bytes) -> bytes | None:
+    """The samples inside a WAV file that is already `RATE` Hz, 16-bit mono — or None when the
+    data is not such a file. Walks the chunks rather than assuming a 44-byte header."""
+    if not data.startswith(b"RIFF") or data[8:12] != b"WAVE":
+        return None
+    at, rate, channels, bits = 12, 0, 0, 0
+    while at + 8 <= len(data):
+        kind, size = data[at : at + 4], struct.unpack_from("<I", data, at + 4)[0]
+        body = data[at + 8 : at + 8 + size]
+        if kind == b"fmt " and len(body) >= 16:
+            _, channels, rate, _, _, bits = struct.unpack_from("<HHIIHH", body)
+        elif kind == b"data":
+            return body if (rate, channels, bits) == (RATE, 1, 8 * WIDTH) else None
+        at += 8 + size + (size & 1)
+    return None
+
+
+async def as_pcm(data: bytes) -> bytes:
+    """Samples as `RATE` Hz 16-bit mono, whatever an engine wrapped them in.
+
+    Newer Gemini speech models answer with a whole WAV file where the earlier ones sent bare
+    samples. Treated as samples, its header is forty-four bytes of noise — a click at the
+    start of every line, and the whole narration sounding as if it crackled. A file already
+    in our format is unwrapped; one in any other is converted.
+    """
+    if not data.startswith(b"RIFF"):
+        return data
+    bare = strip_wav(data)
+    if bare is not None:
+        return bare
+    proc = await asyncio.create_subprocess_exec(
+        "ffmpeg",
+        "-v",
+        "error",
+        "-i",
+        "pipe:0",
+        "-f",
+        "s16le",
+        "-ar",
+        str(RATE),
+        "-ac",
+        "1",
+        "pipe:1",
+        stdin=asyncio.subprocess.PIPE,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
+    )
+    out, err = await proc.communicate(data)
+    if proc.returncode != 0:
+        raise RuntimeError(
+            f"could not read the engine's audio: {err.decode(errors='ignore')[:200]}"
+        )
+    return out
 
 
 def _audio_of(response: Any) -> bytes | None:

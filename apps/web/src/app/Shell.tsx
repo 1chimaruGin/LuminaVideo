@@ -24,9 +24,10 @@ import { Identity } from './screens/Identity'
 import { Credits } from './screens/Credits'
 import { Voice } from './screens/Voice'
 import { Auth } from './screens/Auth'
+import { Generate, generateUp } from './screens/Generate'
 import { Profile } from './screens/Profile'
 import { Script } from './screens/Script'
-import { Preview } from './screens/Preview'
+import { Story } from './screens/Story'
 import { SceneDetail } from './screens/Scene'
 import { Clips } from './screens/Clips'
 import { Captions } from './screens/Captions'
@@ -35,7 +36,7 @@ import { VoiceLibrary } from './screens/VoiceLibrary'
 import { useChannel, useProjects, useSession } from '../api/queries'
 import { Toasts } from './toasts'
 import { ConnectionBanner, ErrorBoundary, LoadError } from './Trouble'
-import { IconBack, IconChevron, IconCoin, IconGrid, IconHome, IconPlus } from './icons'
+import { IconBack, IconChevron, IconCoin, IconGrid, IconHome, IconPencil, IconPlus } from './icons'
 import { usePopover } from './popover'
 import './app.css'
 import './redesign.css'
@@ -49,6 +50,11 @@ import './styles/deliver.css'
 import './styles/generate.css'
 import './styles/brief.css'
 import './styles/voice.css'
+import './styles/make.css'
+import './styles/magic.css'
+import './styles/library.css'
+import './styles/preview.css'
+import './styles/story.css'
 
 export function App() {
   const s = useLiveStudio()
@@ -130,28 +136,33 @@ export function App() {
   return (
     <div className={`shell${arrived ? '' : ' arriving'}`}>
       {/*
-        * The header, in the design's three kinds:
-        *  - a top page (Home, Your videos, Credits, Account): the mark, then credits, New
-        *    video and your avatar, which opens the menu;
-        *  - a page of its own (New video, Identity kit…): back, the mark, and the page's name;
-        *  - inside a video: back, the video's name over what it is, and its steps in the
-        *    middle. The editor fills the middle with its own tools instead (`useTopbarSlot`).
-        */}
+       * The header, in the design's three kinds:
+       *  - a top page (Home, Your videos, Credits, Account): the mark, then credits, New
+       *    video and your avatar, which opens the menu;
+       *  - a page of its own (New video, Identity kit…): back, the mark, and the page's name;
+       *  - inside a video: back, the video's name over what it is, and its steps in the
+       *    middle. The editor fills the middle with its own tools instead (`useTopbarSlot`).
+       */}
       <header className={`topbar${inProject ? ' in-video' : ''}${topPage ? ' top-page' : ''}`}>
         {topPage ? null : (
           <button
             className="iconbtn back"
-            onClick={s.canGoBack ? s.back : () => s.go('home')}
+            onClick={() => {
+              //: Inside Generate, one step up its own path first: tool, category, home.
+              if (s.screen === 'generate' && generateUp()) return
+              if (s.canGoBack) s.back()
+              else s.go('home')
+            }}
             aria-label="Back"
           >
             <IconBack size={18} />
           </button>
         )}
         {/*
-          * Home from anywhere: inside a video the mark stands alone, before the video's name —
-          * the avatar's menu gives way to the screen's own action there, and the back arrow
-          * walks back through history, so without this there was no way straight home.
-          */}
+         * Home from anywhere: inside a video the mark stands alone, before the video's name —
+         * the avatar's menu gives way to the screen's own action there, and the back arrow
+         * walks back through history, so without this there was no way straight home.
+         */}
         {inProject ? (
           <button className="home-mark" onClick={() => s.go('home')} aria-label="Home" title="Home">
             <img src={markUrl} alt="" />
@@ -232,9 +243,9 @@ export function App() {
           whichever button is pressed first. */}
       {s.footageGone && s.projectId && inFunnel ? (
         <p className="gone-note" role="status">
-          <b>The original video was removed after a long time without use.</b> Your finished
-          videos are still here to download. To edit or export this one again, start a new
-          video from the same file.
+          <b>The original video was removed after a long time without use.</b> Your finished videos
+          are still here to download. To edit or export this one again, start a new video from the
+          same file.
         </p>
       ) : null}
 
@@ -249,13 +260,16 @@ export function App() {
       </TopbarSlot.Provider>
 
       {/*
-        * On a phone the way around moves to the thumb: five tabs at the bottom, the new-video
-        * button raised in the middle. Not inside a video — the editor and its steps need the
-        * whole height, and their own bar says where you are.
-        */}
+       * On a phone the way around moves to the thumb: five tabs at the bottom, the new-video
+       * button raised in the middle. Not inside a video — the editor and its steps need the
+       * whole height, and their own bar says where you are.
+       */}
       {inProject || inFunnel ? null : (
         <nav className="tabbar" aria-label="Studio">
-          <button onClick={() => s.go('home')} aria-current={s.screen === 'home' ? 'page' : undefined}>
+          <button
+            onClick={() => s.go('home')}
+            aria-current={s.screen === 'home' ? 'page' : undefined}
+          >
             <IconHome size={20} />
             <span>Home</span>
           </button>
@@ -282,7 +296,12 @@ export function App() {
           >
             <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
               <circle cx="10" cy="7" r="3.5" stroke="currentColor" strokeWidth="1.5" />
-              <path d="M3.5 17a6.5 6.5 0 0113 0" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+              <path
+                d="M3.5 17a6.5 6.5 0 0113 0"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+              />
             </svg>
             <span>You</span>
           </button>
@@ -307,18 +326,25 @@ const TITLES: Record<Screen, string> = {
   captions: 'Editor',
   start: 'New video',
   recipe: 'New video',
-  board: 'Storyboard',
+  board: 'Edit',
   deliver: 'Export',
   projects: 'Your videos',
   identity: 'Identity kit',
   credits: 'Credits',
   voice: 'Your voice',
   voices: 'Voices',
+  generate: 'Generate',
 }
 
 /** The pages you move between, rather than into: no back button, and New video is offered.
  *  The identity kit is one: the boards draw it with Home's header, not a page's. */
-const TOP_PAGES: ReadonlySet<Screen> = new Set(['home', 'projects', 'credits', 'profile', 'identity'])
+const TOP_PAGES: ReadonlySet<Screen> = new Set([
+  'home',
+  'projects',
+  'credits',
+  'profile',
+  'identity',
+])
 
 /**
  * Each task's steps, as the creator thinks of them — not the server's stages, which are the
@@ -356,10 +382,9 @@ const LANE_STEPS: Record<string, readonly (readonly [string, Screen])[]> = {
   ],
 }
 const GENERATE_STEPS = [
-  ['Script', 'script'],
-  ['Storyboard', 'board'],
-  ['Preview', 'preview'],
-  ['Export', 'deliver'],
+  ['Story', 'script'],
+  ['Edit', 'board'],
+  ['Post', 'deliver'],
 ] as const
 const LANE_NAMES: Record<string, string> = {
   subtitle_only: 'Subtitle',
@@ -372,7 +397,7 @@ const LANE_NAMES: Record<string, string> = {
 /** A video's steps, and which one is on screen. A scene belongs to the storyboard step. */
 function stepsHere(s: Studio) {
   const steps = LANE_STEPS[s.recipe] ?? GENERATE_STEPS
-  const here = s.screen === 'scene' ? 'board' : s.screen
+  const here = s.screen === 'scene' || s.screen === 'preview' ? 'board' : s.screen
   return { steps, now: steps.findIndex(([, screen]) => screen === here) }
 }
 
@@ -547,6 +572,8 @@ function ProjectName({ name, onRename }: { name: string; onRename: (title: strin
           title="Rename"
         >
           {name}
+          {/* Says the name can be changed: it read as a plain title before. */}
+          <IconPencil size={12} className="who-pencil" />
         </button>
       </b>
     )
@@ -584,7 +611,7 @@ function ProjectName({ name, onRename }: { name: string; onRename: (title: strin
  * the storyboard — see `homeFor`. Shared by the Studio home and Your videos so the two lists
  * cannot disagree about where the same card leads.
  */
-function openProject(s: Studio, id: string, recipe: string, exported: boolean) {
+export function openProject(s: Studio, id: string, recipe: string, exported: boolean) {
   s.setProjectId(id)
   s.go(exported ? 'deliver' : homeFor(recipe))
 }
@@ -623,9 +650,11 @@ function Screen({ s }: { s: Studio }) {
         <Brief s={s} onNext={() => s.go(afterBrief(s.recipe))} />
       )
     case 'script':
-      return <Script s={s} />
+      //: A generated video's story is read, cast and drawn on its own screen.
+      return s.tool ? <Story s={s} /> : <Script s={s} />
     case 'preview':
-      return <Preview s={s} />
+      //: The editor plays the video now; the old preview screen is this one.
+      return <Board s={s} />
     case 'scene':
       return <SceneDetail s={s} />
     case 'clips':
@@ -653,6 +682,8 @@ function Screen({ s }: { s: Studio }) {
       return <Auth onDone={s.signIn} />
     case 'profile':
       return <Profile s={s} onSignOut={s.signOut} />
+    case 'generate':
+      return <Generate s={s} />
     default:
       return <Board s={s} />
   }
@@ -685,7 +716,9 @@ export function View({
   return (
     <>
       <div className={`view${center ? ' center' : ''}${full ? ' full' : ''}`}>
-        <div className={`view-inner${mid ? ' mid' : ''}${wide ? ' wide' : ''}${full ? ' full' : ''}`}>
+        <div
+          className={`view-inner${mid ? ' mid' : ''}${wide ? ' wide' : ''}${full ? ' full' : ''}`}
+        >
           {children}
         </div>
       </div>
@@ -694,15 +727,7 @@ export function View({
   )
 }
 
-export function Head({
-  kicker,
-  title,
-  lede,
-}: {
-  kicker: string
-  title: string
-  lede?: string
-}) {
+export function Head({ kicker, title, lede }: { kicker: string; title: string; lede?: string }) {
   return (
     <div className="hd">
       <div className="kicker">{kicker}</div>

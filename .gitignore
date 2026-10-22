@@ -39,3 +39,5 @@ services/lumina/var/
 # Provider credential downloads. The values live in .env, which is already ignored;
 # a copy in the tree is one `git add -A` away from being published.
 client_secret_*.json
+# The example clips the Generate pages play: part of the app, not output.
+!apps/web/public/generate/**/*.mp4

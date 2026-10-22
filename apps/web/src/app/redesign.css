@@ -78,17 +78,29 @@ body {
     radial-gradient(1px 1px at 46% 40%, rgba(255, 255, 255, 0.2), transparent 60%),
     radial-gradient(1px 1px at 6% 66%, rgba(255, 255, 255, 0.26), transparent 60%);
 }
-.shell::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  z-index: 0;
-  opacity: 0.55;
-  mix-blend-mode: overlay;
-  background:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .5 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E"),
-    radial-gradient(ellipse 120% 90% at 50% 40%, transparent 55%, rgba(0, 0, 0, 0.45) 100%);
+/*
+ * The grain and the vignette, as the sky's own top layers.
+ *
+ * They were a full-screen layer over the whole app, blended into it ("overlay"). A blended
+ * layer above dozens of frosted panels makes the browser recompute the blend across the
+ * screen whenever anything under it changes — every hover, every fade — and on many Windows
+ * graphics drivers that showed as flicker on every page. As background layers they are drawn
+ * once, behind everything, and nothing above them has to be blended.
+ */
+.shell {
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .05 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E"),
+    radial-gradient(ellipse 120% 90% at 50% 40%, transparent 55%, rgba(0, 0, 0, 0.42) 100%),
+    radial-gradient(ellipse 70% 45% at 50% -12%, rgba(124, 140, 255, 0.14), transparent 70%),
+    radial-gradient(ellipse 42% 38% at 88% 92%, rgba(139, 123, 255, 0.11), transparent 70%),
+    radial-gradient(ellipse 38% 32% at 6% 78%, rgba(62, 200, 255, 0.07), transparent 70%),
+    radial-gradient(1px 1px at 12% 22%, rgba(255, 255, 255, 0.4), transparent 60%),
+    radial-gradient(1px 1px at 78% 14%, rgba(255, 255, 255, 0.3), transparent 60%),
+    radial-gradient(1px 1px at 64% 72%, rgba(255, 255, 255, 0.26), transparent 60%),
+    radial-gradient(1px 1px at 32% 84%, rgba(255, 255, 255, 0.24), transparent 60%),
+    radial-gradient(1.5px 1.5px at 90% 58%, rgba(255, 255, 255, 0.34), transparent 60%),
+    radial-gradient(1px 1px at 46% 40%, rgba(255, 255, 255, 0.2), transparent 60%),
+    radial-gradient(1px 1px at 6% 66%, rgba(255, 255, 255, 0.26), transparent 60%);
 }
 
 /* ------------------------------------------------------------------ type
@@ -147,7 +159,6 @@ h1.big b {
     transform 0.32s var(--spring);
 }
 .btn:hover {
-  transform: translateY(-1px);
   border-color: rgba(255, 255, 255, 0.2);
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.05));
 }
@@ -176,10 +187,10 @@ h1.big b {
   inset: 0;
   border-radius: inherit;
   pointer-events: none;
-  background: linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, 0.95) 50%, transparent 65%);
+  background: linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, 0.6) 50%, transparent 65%);
   background-size: 260% 100%;
   background-position: 130% 0;
-  mix-blend-mode: overlay;
+  /* A plain highlight, not a blend: a blended layer re-blends what is under it each frame. */
   opacity: 0;
   transition: background-position 0.9s var(--ease), opacity 0.2s var(--ease);
 }
@@ -216,7 +227,6 @@ h1.big b {
   background: linear-gradient(180deg, rgba(30, 28, 48, 0.94), rgba(16, 16, 28, 0.94)) padding-box,
     var(--aurora) border-box;
   background-size: 100% 100%, 300% 100%;
-  animation: lu-aurora 7s linear infinite;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 0 26px -8px rgba(139, 123, 255, 0.65),
     0 0 40px -18px rgba(62, 230, 255, 0.5);
 }
@@ -295,7 +305,6 @@ h1.big b {
   transition: border-color 0.15s var(--ease), transform 0.32s var(--spring), background 0.15s var(--ease);
 }
 .tile:hover {
-  transform: translateY(-2px);
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.035));
 }
 .tile[aria-pressed='true'] {
@@ -930,4 +939,118 @@ select option:disabled {
     width: 24px;
     height: 24px;
   }
+}
+
+/* The header's name, renamable: a pencil after it says so, brighter on hover. */
+.topbar .who .who-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: calc(100% + 7px);
+}
+.topbar .who-pencil {
+  flex: none;
+  color: var(--ink-3);
+  opacity: 0.55;
+  transition: opacity 0.15s ease;
+}
+.topbar .who button.who-name:hover .who-pencil {
+  opacity: 1;
+}
+
+/*
+ * Hover lifts nothing.
+ *
+ * A hovered button or card used to rise 1–3px. With the pointer near its bottom edge the lift
+ * carried the element out from under it, the hover ended, it dropped back under the pointer and
+ * the hover began again — a flicker several times a second. Raised is now said by light, which
+ * moves nothing: a deeper shadow and a brighter surface. (Growing, as the record button does,
+ * is kept: a bigger target never leaves the pointer.)
+ */
+.btn:not(:disabled):hover {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 10px 24px -12px rgba(0, 0, 0, 0.75);
+}
+.btn.primary:not(:disabled):hover {
+  box-shadow: inset 0 1px 0 #fff, inset 0 -2px 5px rgba(20, 24, 40, 0.12), 0 0 0 1px rgba(255, 255, 255, 0.4),
+    0 14px 32px -12px rgba(255, 255, 255, 0.45);
+}
+.tile:hover,
+.st-vid:hover,
+.st-home-lane.card:hover,
+.cr-pack:hover,
+.gx-frame:not(.pending) .gx-shot:hover {
+  box-shadow: var(--glass-hi), 0 14px 32px -16px rgba(0, 0, 0, 0.8);
+}
+/* The older pieces' lifts, from app.css. */
+.frame:hover,
+.recipe:hover,
+.mo:hover,
+.recipe-card:hover,
+.task:hover,
+.pic-opt:hover,
+.composer[data-sky='true'] .composer-attach:hover:not(:disabled) {
+  transform: none;
+}
+
+/*
+ * Nothing on screen moves on its own.
+ *
+ * The header's mark turned forever under its glow, and the AI buttons' aurora rim flowed
+ * forever: the browser never stopped repainting, so any hover on top of that flickered. The
+ * mark now turns only on the sign-in screen and the welcome, where it is the picture; the
+ * aurora flows only while the button is under the pointer, which is when it is being chosen.
+ */
+.topbar .brand img,
+.topbar .home-mark img {
+  animation: none;
+}
+.btn.ai:not(:disabled):hover {
+  animation: lu-aurora 7s linear infinite;
+}
+
+/*
+ * Frosted glass only where there is something behind it to frost.
+ *
+ * Nearly every surface blurred what was behind it — buttons, cards, chips, fields, the header's
+ * pills, the editor's panels — and nearly all of them sit on the plain dark sky, where a blur
+ * is invisible: blurring a smooth gradient gives the same gradient. It is not free, though. A
+ * backdrop blur is recomputed whenever anything near it changes, so every hover redrew the
+ * page under a dozen blurs, nested ones among them, and on many Windows graphics drivers that
+ * showed as flicker on every page. The surfaces keep their fills, rims and shadows — the look
+ * is the same — and lose only the blur that did nothing.
+ *
+ * Kept where it shows: things that float over moving content or pictures — sheets, menus,
+ * pop-ups, toasts, the tab bar and docked bars, and badges on thumbnails and frames.
+ */
+.btn,
+.card,
+.tile,
+.chip,
+.tag,
+.pill,
+.iconbtn,
+.topnav,
+.topbar .credits,
+.topbar .avatar,
+.field input,
+.field select,
+.field textarea,
+.st-lane,
+.st-seg,
+.st-search,
+.drop,
+.tool,
+.composer[data-sky='true'],
+.ed-bar,
+.ed-list,
+.ed2-words,
+.ed2-inspect,
+.ed2-time,
+.mm-side,
+.mm-where,
+.xp-side,
+.gx-ask,
+.vo-chk {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }

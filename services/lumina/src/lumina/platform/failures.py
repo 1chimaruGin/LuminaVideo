@@ -141,6 +141,7 @@ def transient(exc: BaseException) -> bool:
     minute. Not: a refused key, a content-policy refusal, a bad request, our own bug, an
     account out of credit — those fail the same way every time, and each try may be paid for.
     """
+    from lumina.execution.music import EmptyMusicError
     from lumina.execution.speak import EmptyResponseError
 
     status = _status(exc)
@@ -152,11 +153,18 @@ def transient(exc: BaseException) -> bool:
         #: A missing object stays missing; a connection or throttle comes back.
         code = str(getattr(exc, "response", {}).get("Error", {}).get("Code", ""))
         return code not in {"NoSuchKey", "404", "AccessDenied", "403", "NoSuchBucket"}
-    if isinstance(exc, EmptyResponseError):
+    if isinstance(exc, EmptyResponseError | EmptyMusicError):
         return True
     message = str(exc)
     if message.startswith(
-        ("OpenAI speech 429", "OpenAI speech 5", "ElevenLabs speech 429", "ElevenLabs speech 5")
+        (
+            "OpenAI speech 429",
+            "OpenAI speech 5",
+            "ElevenLabs speech 429",
+            "ElevenLabs speech 5",
+            "Lyria music 429",
+            "Lyria music 5",
+        )
     ):
         return True
     return _is_allowance(message)

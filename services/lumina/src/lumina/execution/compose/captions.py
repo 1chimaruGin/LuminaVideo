@@ -31,6 +31,7 @@ from urllib.parse import quote
 import structlog
 
 from lumina.execution.compose import fonts
+from lumina.execution.compose.ffmpeg import MARK_FILE
 from lumina.intelligence.languages import LanguagePack, get_pack
 
 log = structlog.get_logger(__name__)
@@ -118,6 +119,12 @@ def _brush(fill: str = "#e0141e", opacity: float = 1.0) -> str:
 
 _BRUSH = _brush()
 
+#: The look a caption has until the creator picks another: white words with a thin dark edge,
+#: no plate — readable on any picture without covering it, the short-video convention. The
+#: amber plate ("Bold pop") that was the default is gone; a channel or layer still naming it
+#: gets this.
+DEFAULT_STYLE = "outline"
+
 STYLES: dict[str, Style] = {
     "title": Style(
         name="Gold title",
@@ -126,16 +133,6 @@ STYLES: dict[str, Style] = {
             "text-shadow:0 0 .32em rgba(255,150,40,.55),0 .05em .18em rgba(0,0,0,.85)"
         ),
         highlight="color:#fff3d6",
-    ),
-    "pop": Style(
-        name="Bold pop",
-        base=(
-            "background:#ffc36b;color:#1d1204;padding:.28em .5em;border-radius:.22em;"
-            "font-weight:800;letter-spacing:-.01em"
-        ),
-        # Red on the amber: plainly apart from the dark words and from the plate. It was a
-        # deeper brown, which only showed while the other words were dimmed.
-        highlight="color:#c4161c",
     ),
     "line": Style(
         name="Clean line",
@@ -156,7 +153,9 @@ STYLES: dict[str, Style] = {
         name="Outline",
         base=(
             "color:#fff;font-weight:800;letter-spacing:-.01em;"
-            "-webkit-text-stroke:.055em #05070f;paint-order:stroke fill"
+            "-webkit-text-stroke:.055em #05070f;paint-order:stroke fill;"
+            # A soft shadow under the edge: the outline alone thins out over a bright sky.
+            "text-shadow:0 .05em .32em rgba(0,0,0,.8)"
         ),
         highlight="color:#ffc36b",
     ),
@@ -452,10 +451,6 @@ CAPTION_WIDTH_MIN = 0.3
 CAPTION_WIDTH_MAX = 0.96
 CAPTION_X = 0.5
 
-#: How present the mark is. Legible on any footage, and not competing with the video: this is
-#: a signature, not a badge.
-MARK_OPACITY = 0.72
-
 #: The caption page's rules, scoped to `.cappage` so the same text can be dropped into the
 #: editor — which draws its preview from exactly these rules (`GET /caption-layout`), at
 #: export size, so the preview breaks lines where the render does.
@@ -494,7 +489,7 @@ def caption_page(
     width: int,
     height: int,
     *,
-    style: str = "pop",
+    style: str = DEFAULT_STYLE,
     language: str = "en",
     bottom: float = 0.16,
     scale: float = 1.0,
@@ -534,7 +529,7 @@ def caption_page(
     resizes on the preview. A box that would run off an edge is moved back inside the frame,
     so a caption can never be cut by it.
     """
-    chosen = STYLES.get(style, STYLES["pop"])
+    chosen = STYLES.get(style, STYLES[DEFAULT_STYLE])
     #: After the style's rules in the same block, so they win. A colour is checked here as
     #: well as at the API — it is written into a stylesheet.
     own = (
@@ -679,7 +674,7 @@ async def rasterize(
     *,
     width: int,
     height: int,
-    style: str = "pop",
+    style: str = DEFAULT_STYLE,
     language: str = "en",
     bottom: float = 0.16,
     scale: float = 1.0,
@@ -803,7 +798,7 @@ async def rasterize(
 
 
 #: Text layer looks: exactly the caption styles, so a preset added there is a text layer look
-#: too, and a text layer and a caption in "pop" are the same pop. Served to the editor
+#: too, and a text layer and a caption in "outline" are the same outline. Served to the editor
 #: (`GET /projects/text-styles`) for both, so the preview draws with exactly this CSS.
 LAYER_STYLES: dict[str, tuple[str, str]] = {
     key: (style.name, style.base) for key, style in STYLES.items()
@@ -1072,19 +1067,25 @@ def _track(
     return listing
 
 
+#: The mark's size and place, as shares of the frame's short edge — the Identity kit's
+#: preview, which draws it in a 270 px frame: Lumina's mark 54 px wide (orb and word) and 12 px
+#: in from the corner; a creator's own logo 20 px tall, at most 64 px wide.
+MARK_WIDTH = 0.208
+LOGO_HEIGHT = 0.074
+LOGO_MAX_WIDTH = 0.237
+MARK_INSET = 0.042
+
+
 def _brand(
     label: str, logo: Path | None, size: tuple[int, int], stream: int
 ) -> tuple[list[str], str]:
-    """The mark in the corner, if there is one.
+    """The mark in the corner, if there is one: bottom right, as every export has it.
 
     Sized from the frame's *short* edge for the same reason the caption is: it is the dimension
     that does not change when one video is exported in three shapes, so the mark stays the same
-    physical size on all of them instead of shrinking on the wide one.
-
-    Bottom right, inset by a margin of its own width. Away from the caption, which sits at the
-    bottom centre, and away from the corners every platform puts its own furniture in — a
-    TikTok handle goes bottom-left, a YouTube timestamp bottom-right of the *player*, not of
-    the frame.
+    physical size on all of them instead of shrinking on the wide one. Lumina's own mark and a
+    creator's logo are each sized as the Identity kit shows them, so what is previewed there is
+    what every video carries.
     """
     if logo is None:
         return [], ""
@@ -1093,13 +1094,15 @@ def _brand(
     #: put the mark on input 2 even when nothing occupied input 1, and ffmpeg then read the
     #: caption track's slot as the logo.
     short = min(size)
-    width = max(48, round(short * 0.11))
-    inset = round(short * 0.045)
+    inset = round(short * MARK_INSET)
+    if logo.name == MARK_FILE:
+        fit = f"scale={round(short * MARK_WIDTH)}:-1"
+    else:
+        tall, wide = round(short * LOGO_HEIGHT), round(short * LOGO_MAX_WIDTH)
+        fit = f"scale={wide}:{tall}:force_original_aspect_ratio=decrease"
     return (
         ["-i", str(logo)],
-        f"[{stream}:v]scale={width}:-1,format=rgba,"
-        f"colorchannelmixer=aa={MARK_OPACITY}[mark];"
-        f"{label}[mark]overlay=W-w-{inset}:H-h-{inset}[vout]",
+        f"[{stream}:v]{fit},format=rgba[mark];{label}[mark]overlay=W-w-{inset}:H-h-{inset}[vout]",
     )
 
 

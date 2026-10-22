@@ -1,0 +1,79 @@
+"""Explainers: facts found with Google Search first, then written from those alone."""
+
+from __future__ import annotations
+
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+
+from lumina.config import get_settings
+from lumina.intelligence import explainers
+
+
+def _found(text: str, sites: list[str]) -> Any:
+    chunks = [SimpleNamespace(web=SimpleNamespace(title=t, uri="https://x")) for t in sites]
+    meta = SimpleNamespace(grounding_chunks=chunks)
+    return SimpleNamespace(text=text, candidates=[SimpleNamespace(grounding_metadata=meta)])
+
+
+class _Client:
+    """Gemini, answering the research calls and then the writing call in turn."""
+
+    def __init__(self, answers: list[Any]) -> None:
+        self.answers = answers
+        self.asked: list[dict[str, Any]] = []
+        self.aio = SimpleNamespace(models=SimpleNamespace(generate_content=self._answer))
+
+    async def _answer(self, **kwargs: Any) -> Any:
+        self.asked.append(kwargs)
+        return self.answers.pop(0)
+
+
+def _use(monkeypatch: pytest.MonkeyPatch, client: _Client) -> None:
+    from lumina.platform import gemini
+
+    monkeypatch.setattr(get_settings(), "gemini_api_key", "g")
+    monkeypatch.setattr(gemini, "client", lambda *_: client)
+
+
+def _written(lines: int) -> Any:
+    out = explainers._Written(
+        title="တွင်းနက်",
+        lines=[explainers.Line(say=f"line {i}", shot=f"shot {i}") for i in range(lines)],
+    )
+    return SimpleNamespace(parsed=out)
+
+
+async def test_it_is_written_from_what_was_found_with_where(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client = _Client(
+        [_found("Earth would be 9 mm.", ["nasa.gov", "wikipedia.org", "nasa.gov"]), _written(4)]
+    )
+    _use(monkeypatch, client)
+    out = await explainers.write("How big is a black hole?", "space", "my")
+    assert out.sources == ["nasa.gov", "wikipedia.org"], "each site once"
+    assert [x.say for x in out.lines] == ["line 0", "line 1", "line 2", "line 3"]
+    assert out.lines[0].shot.startswith("shot 0") and "No dialogue" in out.lines[0].shot
+    research, write = client.asked
+    assert research["config"].tools, "the research searches"
+    assert "Earth would be 9 mm." in write["contents"], "the writing is given the facts"
+
+
+async def test_a_present_day_figure_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    _use(monkeypatch, _Client([_found("REFUSED: a living person.", [])]))
+    out = await explainers.write("someone alive", "generals", "my")
+    assert out.refused == "a living person." and not out.lines
+
+
+async def test_facts_with_no_sources_are_looked_up_again_then_refused(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client = _Client([_found("A fact.", []), _found("A fact.", ["britannica.com"]), _written(3)])
+    _use(monkeypatch, client)
+    out = await explainers.write("Pompeii", "dark_facts", "en")
+    assert out.sources == ["britannica.com"] and len(client.asked) == 3
+    _use(monkeypatch, _Client([_found("A fact.", []), _found("A fact.", [])]))
+    with pytest.raises(explainers.ExplainerError, match="Nothing reliable"):
+        await explainers.write("Pompeii", "dark_facts", "en")

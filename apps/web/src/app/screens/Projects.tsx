@@ -16,6 +16,7 @@ import { IconPlus, IconTrash } from '../icons'
 import { LoadError } from '../Trouble'
 import { ago } from '../time'
 import { LANES } from './Start'
+import { VideoTitle } from '../VideoTitle'
 
 /**
  * A plate per project.
@@ -251,7 +252,7 @@ function Card({
       </span>
 
       <span className="st-vid-what">
-        <b>{project.title}</b>
+        <VideoTitle project={project} />
         <small>
           {laneName(project.recipe)} · {language} · {ago(project.created_at)}
         </small>

@@ -11,6 +11,7 @@ what makes build-order step 1 — "prove a job runs end to end and produces a fi
 from __future__ import annotations
 
 import asyncio
+import base64
 import json
 import tempfile
 import uuid
@@ -19,6 +20,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
+import httpx
 import structlog
 from sqlalchemy import func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -36,6 +38,7 @@ from lumina.domain.plan import (
     PLAYS_EDIT,
     TIMED_BY_NARRATION,
     VOICED_ON_REQUEST,
+    Aspect,
     Recipe,
     SceneState,
     Tier,
@@ -43,16 +46,20 @@ from lumina.domain.plan import (
 )
 from lumina.execution import dubtrack, speak, speech, subtitles
 from lumina.execution import lines as lines_mod
+from lumina.execution import music as music_mod
 from lumina.execution import transcribe as transcribe_mod
 from lumina.execution.compose import captions as captions_mod
 from lumina.execution.compose import ffmpeg
 from lumina.execution.compose import fonts as fonts_mod
-from lumina.execution.providers import GenJob, Modality, ProviderStatus
+from lumina.execution.providers import GenJob, Modality, ProviderStatus, data_uri
 from lumina.execution.router import Router
 from lumina.intelligence import moments as moments_mod
 from lumina.intelligence import planner
-from lumina.intelligence.estimator import SCENE_MODALITY
+from lumina.intelligence.cast import cast_prompt
+from lumina.intelligence.estimator import scene_modality
 from lumina.intelligence.languages import detect, get_pack
+from lumina.intelligence.pricing import restyle_price
+from lumina.intelligence.trends import TRENDS
 from lumina.queue import Queue
 from lumina.state.assets import AssetStore
 from lumina.state.ledger import Ledger
@@ -116,14 +123,63 @@ async def generate(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
         raise ValueError(f"scene {scene_id} is gone")
 
     tier = Tier(scene.tier)
+    #: A change made to this one scene in the editor — see `api.routers.generate.magic`. It
+    #: names its own kind of job and inputs, whatever made the plan.
+    magic: dict[str, Any] | None = payload.get("magic")
+    tool = await _tool(ctx, scene)
+    talking = tool == "talking_avatar"
+    effect = EFFECT_MODALITY.get(tool or "")
+    trend = TRENDS.get(tool or "")
+    #: An explainer's shots are made from their words — real moving footage, no still first.
+    explained = (
+        not magic and tool == "explainer" and tier is Tier.PREMIUM_VIDEO and not scene.ref_asset_ids
+    )
+    modality = (
+        Modality.TEXT_TO_VIDEO
+        if explained
+        else (
+            MAGIC_MODALITY[magic["effect"]]
+            if magic
+            else Modality.TALKING_HEAD
+            if talking
+            else effect or scene_modality(tier, bool(scene.ref_asset_ids))
+        )
+    )
+    if magic:
+        refs = await _magic_refs(ctx, scene, magic)
+    elif effect is Modality.LIP_SYNC:
+        # The video first, then its new words — spoken before the job is sent, as for a
+        # talking head, so the clip is timed to what is said.
+        refs = await _media(ctx, scene, 0) + await _spoken(ctx, scene)
+    elif effect is not None:
+        refs = await _media(ctx, scene, 0) + await _media(ctx, scene, 1)
+    elif talking:
+        # Spoken first: the speech is half of what the model is given, and its length is the
+        # clip's — so the scene is timed to it before the job is priced or sent.
+        refs = await _still(ctx, scene) + await _spoken(ctx, scene)
+    elif explained:
+        refs = ()
+    elif trend is not None and trend.frame:
+        #: A trend from two people's photos: both go, and the provider draws them together
+        #: first — see `providers.omni`.
+        refs = await _ref(ctx, scene)
+    elif modality is Modality.IMAGE_TO_VIDEO:
+        refs = await _still(ctx, scene)
+    elif modality is Modality.IMAGE_TO_IMAGE:
+        refs = await _ref(ctx, scene)
+    else:
+        refs = ()
     job = GenJob(
         scene_id=scene.id,  # type: ignore[arg-type]
-        modality=SCENE_MODALITY[tier],
+        modality=modality,
         tier=tier,
-        prompt=scene.prompt,
+        prompt=str((magic or {}).get("prompt") or scene.prompt),
         language=payload.get("language", "en"),
+        aspect=await _aspect(ctx, scene),
         duration_ms=scene.duration_ms,
+        ref_urls=refs,
         seed=payload.get("seed"),
+        extra={"frame": trend.frame} if trend is not None and trend.frame else {},
     )
 
     key = idempotency_key(
@@ -133,10 +189,13 @@ async def generate(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
             "prompt": scene.prompt,
             "tier": scene.tier,
             "seed": payload.get("seed"),
+            **({"magic": magic} if magic else {}),
         },
     )
 
-    preview_tier = tier in (Tier.STOCK, Tier.IMAGE_MOTION)
+    #: An explainer's shot is its scene's first picture, though a moving one: it is drawn,
+    #: not upgraded from a still, so it goes the way a drawing goes.
+    preview_tier = tier in (Tier.STOCK, Tier.IMAGE_MOTION) or explained
     target = SceneState.PREVIEWING if preview_tier else SceneState.UPGRADING
 
     cached = await _completed(ctx.session, key)
@@ -146,7 +205,10 @@ async def generate(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
         _attach(scene, uuid.UUID(cached["asset_id"]), preview_tier)
         log.info("stage.generate.cached", scene=str(scene.id), key=key)
         return cached
-    assert_transition(SceneState(scene.state), target)
+    #: Already there when the request that queued this moved the scene itself, as the
+    #: editor's changes do so the scene shows as working from the moment it is asked for.
+    if SceneState(scene.state) is not target:
+        assert_transition(SceneState(scene.state), target)
     scene.state = target.value
 
     candidates = ctx.router.candidates(job)
@@ -198,10 +260,114 @@ async def generate(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
         charged=int(reserve.amount),
         provider_cents=int(result.actual_cost or Cents(candidates[0][1])),
     )
+    if tool == "library" and scene.index == 0 and preview_tier:
+        await queue_library_views(ctx, scene, asset.id, payload)
+        await release_cast_scenes(ctx, scene, asset.id)
     out = {"asset_id": str(asset.id), "storage_key": asset.storage_key}
     await _remember(ctx.session, key, Stage.GENERATE, out)
     log.info("stage.generate", scene=str(scene.id), asset=asset.storage_key)
     return out
+
+
+async def queue_library_views(
+    ctx: Ctx, face: Scene, asset_id: uuid.UUID, payload: dict[str, Any]
+) -> None:
+    """A library person's face has landed: draw their side and full-body views from it.
+
+    Queued here, the moment the face exists, so the three pictures are one person — the views
+    are redrawn *from* the face, never imagined beside it. Each is its own job under its own
+    hold, priced as the restyle it is; the creator was quoted all three when they asked.
+    """
+    views = list(
+        await ctx.session.scalars(
+            select(Scene)
+            .where(Scene.plan_id == face.plan_id, Scene.index > 0)
+            .order_by(Scene.index)
+        )
+    )
+    if not views:
+        return
+    queue = Queue(ctx.session)
+    price = restyle_price(list(ctx.router.providers))
+    user_id = uuid.UUID(str(payload["user_id"]))
+    for view in views:
+        view.ref_asset_ids = [str(asset_id)]
+        view.preview_asset_id, view.error = None, None
+        view.state = SceneState.PREVIEWING.value
+        await ctx.session.flush()
+        job = await queue.enqueue(
+            Stage.GENERATE,
+            {
+                "scene_id": str(view.id),
+                "user_id": str(user_id),
+                "language": payload.get("language", "en"),
+                "seed": uuid.uuid4().int % 10_000,
+            },
+            project=await _plan_project(ctx, face.plan_id),
+        )
+        await ctx.ledger.reserve(user_id, price, job_id=job)
+    log.info("stage.library.views", face=str(face.id), views=len(views))
+
+
+async def release_cast_scenes(ctx: Ctx, face: Scene, asset_id: uuid.UUID) -> None:
+    """A cast member's picture has landed: the scenes waiting for it take it as a reference."""
+    await cast_settled(ctx.session, face, asset_id)
+
+
+async def cast_settled(session: AsyncSession, face: Scene, asset_id: uuid.UUID | None) -> None:
+    """A cast member's picture is settled — drawn (`asset_id`), or failed for good (None).
+
+    "Draw it" queued each scene with someone in it to wait (`run_after` far off), credits
+    held, and wrote down on the story's plan whom each one waits for (`waiting`); each member's
+    own picture keeps a note of the scenes (`then`). A drawn picture joins each scene's
+    references. A scene is released once nobody it waits for is still being drawn — with
+    every picture that made it, or, if they all failed, from its words — so one character's
+    failure never strands a scene.
+    """
+    workshop = await session.get(PlanRow, face.plan_id)
+    then = list(((workshop.content if workshop else None) or {}).get("then") or [])
+    if workshop is None or not then:
+        return
+    queue = Queue(session)
+    item_id = str(then[0].get("item_id") or "")
+    released = 0
+    stories: set[uuid.UUID] = set()
+    for note in then:
+        target = await session.get(Scene, uuid.UUID(str(note["scene_id"])))
+        story = await session.get(PlanRow, uuid.UUID(str(note["plan_id"])))
+        if target is None or story is None:
+            continue
+        stories.add(story.id)
+        waiting = dict((story.content or {}).get("waiting") or {})
+        entry = waiting.get(str(target.id))
+        if entry is None:
+            continue
+        if asset_id is not None:
+            refs = list(target.ref_asset_ids or [])
+            target.ref_asset_ids = [*refs, str(asset_id)] if str(asset_id) not in refs else refs
+        rest = [i for i in entry["items"] if i != str(note["item_id"])]
+        if rest:
+            waiting[str(target.id)] = {**entry, "items": rest}
+        else:
+            waiting.pop(str(target.id))
+            if target.ref_asset_ids:
+                target.prompt = cast_prompt(target.prompt)
+            target.state = SceneState.PREVIEWING.value
+            await queue.release(uuid.UUID(str(entry["job"])))
+            released += 1
+        story.content = {**(story.content or {}), "waiting": waiting}
+    if asset_id is not None:
+        for story_id in stories:
+            story = await session.get(PlanRow, story_id)
+            if story is None:
+                continue
+            members = [
+                {**m, "face": str(asset_id)} if m["id"] == item_id else m
+                for m in (story.content or {}).get("cast") or []
+            ]
+            story.content = {**(story.content or {}), "cast": members}
+    workshop.content = {**workshop.content, "then": []}
+    log.info("stage.cast.settled", face=str(face.id), drawn=asset_id is not None, released=released)
 
 
 async def _held(ctx: Ctx, payload: dict[str, Any]) -> LedgerEntry | None:
@@ -477,7 +643,7 @@ async def captions(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
     if not scenes:
         raise ValueError("nothing to caption")
 
-    style = payload.get("style", "pop")
+    style = payload.get("style") or captions_mod.DEFAULT_STYLE
     # Where the creator dragged the caption to, as a share of the frame from the bottom.
     bottom = float(payload.get("caption_bottom", 0.16))
     scale = float(payload.get("caption_scale", 1.0))
@@ -487,7 +653,9 @@ async def captions(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
     #: Word-by-word highlighting, or the whole line held still. The first is the short-form
     #: convention; the second is what a documentary or anything read rather than skimmed
     #: wants — and it is the cheaper of the two by a factor of the words in a line.
-    karaoke = bool(payload.get("caption_karaoke", True))
+    karaoke = bool(payload.get("caption_karaoke", False))
+    #: Off for a video made without subtitles: nothing is drawn, and compose burns nothing in.
+    shown = payload.get("captions", True) is not False
     #: The face the captions are set in; the language pack says what it means for the script.
     #: An unknown one is the default rather than a failed render.
     typeface = str(payload.get("caption_typeface") or "sans")
@@ -565,6 +733,8 @@ async def captions(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
         at += scene.duration_ms
     lines.sort(key=lambda x: x.start_ms)
 
+    if not shown:
+        lines = []
     with tempfile.TemporaryDirectory(prefix="lumina-caps-") as tmp:
         states = await captions_mod.rasterize(
             lines,
@@ -769,28 +939,274 @@ def line_for(scene: Scene, language: str, source_language: str) -> str:
     return scene.translations.get(language) or scene.caption or scene.script_line
 
 
+#: The largest output we will take in. A five-second clip is a few megabytes; anything near
+#: this is a vendor bug, and streaming it to disk unbounded is how a worker fills its volume.
+MAX_OUTPUT_BYTES = 200 * 1024 * 1024
+#: How long a submitted job may take before we stop waiting. Video vendors quote 20 s to
+#: 10 min; past this the job is failed (and its hold released) rather than held for ever.
+AWAIT_TIMEOUT_S = 15 * 60
+
+
+async def _aspect(ctx: Ctx, scene: Scene) -> Aspect:
+    """The shape this scene is made in: the plan's first delivery shape."""
+    plan = await ctx.session.get(PlanRow, scene.plan_id)
+    shapes = (plan.content or {}).get("aspects") if plan is not None else None
+    try:
+        return Aspect(shapes[0]) if shapes else Aspect.VERTICAL
+    except ValueError:
+        return Aspect.VERTICAL
+
+
+async def _tool(ctx: Ctx, scene: Scene) -> str | None:
+    """The Generate tool that made this scene's plan, if one did."""
+    plan = await ctx.session.get(PlanRow, scene.plan_id)
+    tool = (plan.content or {}).get("tool") if plan is not None else None
+    return str(tool) if tool else None
+
+
+async def _spoken(ctx: Ctx, scene: Scene, *, own_voice: bool = True) -> tuple[str, ...]:
+    """A talking head's line, said in its project's voice — from the narration cache, so a
+    retry speaks nothing again. The scene takes the speech's length, and the speech is kept
+    as the scene's voice, so the clip and anything composed from it agree on what was said.
+
+    Not kept (`own_voice=False`) for one scene of a narrated video, whose voice is the one
+    track every scene shares: the line is said there at the same pace, so the lips agree.
+    """
+    project = await ctx.session.get(Project, await _plan_project(ctx, scene.plan_id))
+    if project is None or not _voice_of(project) or not speak.can_speak(project.language):
+        raise ValueError("there is no voice to say this in")
+    asset, spans = await dubtrack.narration(ctx.session, ctx.assets, project, [scene])
+    scene.duration_ms = spans[0]
+    if own_voice:
+        scene.vo_asset_id = asset.id
+    return (data_uri(await ctx.assets.read(asset.id), asset.mime),)
+
+
+async def _still(ctx: Ctx, scene: Scene) -> tuple[str, ...]:
+    """The picture a video tier moves: the still on the storyboard — which, for a scene drawn
+    from the creator's own photo, is that photo or the redrawing of it they approved — else
+    the photo itself. Without either there is nothing to animate, and that is a plain error
+    rather than a silent switch to inventing footage."""
+    ref = scene.ref_asset_ids[0] if scene.ref_asset_ids else None
+    asset_id = scene.preview_asset_id or (uuid.UUID(str(ref)) if ref else None)
+    if asset_id is None:
+        raise ValueError("this scene has no still to move yet — draft it first")
+    return await _uri(ctx, asset_id)
+
+
+async def _ref(ctx: Ctx, scene: Scene) -> tuple[str, ...]:
+    """The pictures a still is drawn from: the creator's own, or everyone in the scene — up to
+    three, which the router trims for a provider that takes fewer."""
+    out: tuple[str, ...] = ()
+    for ref in list(scene.ref_asset_ids)[:3]:
+        out += await _uri(ctx, uuid.UUID(str(ref)))
+    return out
+
+
+#: The trend tools that are their own kind of job, by the tool that made the plan.
+EFFECT_MODALITY: dict[str, Modality] = {
+    "face_swap": Modality.FACE_SWAP,
+    "dance": Modality.MOTION_TRANSFER,
+    "lipsync": Modality.LIP_SYNC,
+}
+
+
+#: The editor's changes to one scene, by the kind of job each is.
+MAGIC_MODALITY: dict[str, Modality] = {
+    "restyle": Modality.IMAGE_TO_IMAGE,
+    "face_swap": Modality.FACE_SWAP,
+    "talk": Modality.TALKING_HEAD,
+    "dance": Modality.MOTION_TRANSFER,
+}
+
+
+async def _magic_refs(ctx: Ctx, scene: Scene, magic: dict[str, Any]) -> tuple[str, ...]:
+    """An editor change's inputs: the picture as it was before it (first), then a face or a
+    dance; a talking head is given the scene's line, spoken, in place of a second input."""
+    ids = [uuid.UUID(str(x)) for x in magic["refs"]]
+    if magic["effect"] == "talk":
+        return await _link(ctx, ids[0]) + await _spoken(ctx, scene, own_voice=False)
+    out: tuple[str, ...] = ()
+    for asset_id in ids:
+        out += await _link(ctx, asset_id)
+    return out
+
+
+async def _media(ctx: Ctx, scene: Scene, i: int) -> tuple[str, ...]:
+    """The scene's i-th input of the creator's, as a provider can fetch it."""
+    return await _link(ctx, uuid.UUID(str(scene.ref_asset_ids[i])))
+
+
+async def _link(ctx: Ctx, asset_id: uuid.UUID) -> tuple[str, ...]:
+    """An asset as a provider can fetch it: a signed link where storage can make one — a
+    video is too large to send inline — else inline."""
+    asset = await ctx.session.get(Asset, asset_id)
+    if asset is None:
+        raise ValueError(f"the input {asset_id} is gone")
+    link = ctx.assets.link(asset)
+    if link:
+        return (link,)
+    return (data_uri(await ctx.assets.read(asset_id), asset.mime),)
+
+
+async def _uri(ctx: Ctx, asset_id: uuid.UUID) -> tuple[str, ...]:
+    asset = await ctx.session.get(Asset, asset_id)
+    if asset is None:
+        raise ValueError(f"the still {asset_id} is gone")
+    return (data_uri(await ctx.assets.read(asset_id), asset.mime),)
+
+
 async def _materialise(ctx: Ctx, result: Any, scene: Scene) -> Any:
     """Turn a provider result into stored bytes.
 
-    A real adapter downloads the vendor's output. The fake provider has nothing to download,
-    so a frame is synthesized instead — deliberately a real PNG rather than a placeholder
-    string, because composition downstream has to have something it can actually render.
+    A real adapter's output is a URL that expires, so it is downloaded now and kept as our own
+    content-addressed asset. The fake provider has nothing to download, so a frame is
+    synthesized instead — deliberately a real PNG rather than a placeholder string, because
+    composition downstream has to have something it can actually render.
     """
-    if not str(result.url or "").startswith("fake://"):
-        raise NotImplementedError("downloading real provider output lands with the adapters")
+    url = str(result.url or "")
+    if url.startswith(("https://", "http://")):
+        return await _download(ctx, url, result.kind or AssetKind.IMAGE)
+    if url.startswith("data:"):
+        return await _inline(ctx, url)
+    if not url.startswith("fake://"):
+        raise ValueError(f"cannot store provider output at {url[:40]!r}")
 
     c0, c1 = _PALETTE[scene.index % len(_PALETTE)]
     with tempfile.TemporaryDirectory(prefix="lumina-still-") as tmp:
         frame = await ffmpeg.still(Path(tmp) / "frame.png", ffmpeg.ASPECTS["9:16"], c0, c1)
+        if result.kind is AssetKind.CLIP:
+            #: A clip was asked for, so a clip comes back — a short real video, not a frame.
+            #: Otherwise a screen that plays the result shows a broken player in development.
+            clip = await ffmpeg.held(
+                frame, Path(tmp) / "clip.mp4", ms=2000, size=ffmpeg.ASPECTS["9:16"]
+            )
+            return await ctx.assets.put_path(
+                clip,
+                kind=AssetKind.CLIP,
+                mime="video/mp4",
+                width=1080,
+                height=1920,
+                duration_ms=2000,
+            )
         return await ctx.assets.put_path(
             frame, kind=AssetKind.IMAGE, mime="image/png", width=1080, height=1920
         )
 
 
+async def _inline(ctx: Ctx, url: str) -> Any:
+    """A picture or a clip a provider answered with inline (Gemini, Omni), stored and
+    measured like a download."""
+    head, _, data = url.partition(",")
+    mime = head[5:].split(";")[0] or "image/png"
+    clip = mime.startswith("video/")
+    with tempfile.TemporaryDirectory(prefix="lumina-out-") as tmp:
+        name = "clip.mp4" if clip else ("still.png" if mime == "image/png" else "still.jpg")
+        path = Path(tmp) / name
+        path.write_bytes(base64.b64decode(data))
+        info = await ffmpeg.probe(path)
+        meta: dict[str, int | None] = {"width": info.width or None, "height": info.height or None}
+        if clip:
+            meta["duration_ms"] = info.duration_ms or None
+        return await ctx.assets.put_path(
+            path, kind=AssetKind.CLIP if clip else AssetKind.IMAGE, mime=mime, **meta
+        )
+
+
+async def _download(ctx: Ctx, url: str, kind: AssetKind) -> Any:
+    """Fetch a provider's output to disk, measure it, and store it.
+
+    Streamed, and capped, so a large clip never sits in memory and a runaway one never fills
+    the disk. Measured with ffprobe rather than trusted from the vendor: every later step sizes
+    itself from these numbers.
+    """
+    with tempfile.TemporaryDirectory(prefix="lumina-out-") as tmp:
+        path = Path(tmp) / ("clip.mp4" if kind is AssetKind.CLIP else "still.jpg")
+        mime = "video/mp4" if kind is AssetKind.CLIP else "image/jpeg"
+        size = 0
+        async with (
+            httpx.AsyncClient(timeout=120, follow_redirects=True) as client,
+            client.stream("GET", url) as resp,
+        ):
+            resp.raise_for_status()
+            mime = resp.headers.get("content-type", mime).split(";")[0].strip() or mime
+            with path.open("wb") as out:
+                async for chunk in resp.aiter_bytes():
+                    size += len(chunk)
+                    if size > MAX_OUTPUT_BYTES:
+                        raise ValueError("provider output is larger than we accept")
+                    out.write(chunk)
+        info = await ffmpeg.probe(path)
+        meta: dict[str, int | None] = {"width": info.width or None, "height": info.height or None}
+        if kind is AssetKind.CLIP:
+            meta["duration_ms"] = info.duration_ms or None
+        return await ctx.assets.put_path(path, kind=kind, mime=mime, **meta)
+
+
 async def _await(ctx: Ctx, handle: Any) -> Any:
-    """Poll the provider that owns this handle until it settles."""
+    """Poll the provider that owns this handle until it settles.
+
+    Backs off from one second to five: images land in seconds, video in a minute or more, and
+    polling a queue every second for ten minutes is just noise. Gives up after
+    `AWAIT_TIMEOUT_S`, cancelling at the vendor so a forgotten job stops costing anything.
+    """
     provider = next(p for p in ctx.router.providers if p.name == handle.provider)
-    return await provider.poll(handle)
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + AWAIT_TIMEOUT_S
+    wait = 1.0
+    while True:
+        result = await provider.poll(handle)
+        if result.status not in (ProviderStatus.PENDING, ProviderStatus.RUNNING):
+            return result
+        if loop.time() > deadline:
+            await provider.cancel(handle)
+            minutes = AWAIT_TIMEOUT_S // 60
+            raise TimeoutError(f"{handle.provider} took longer than {minutes} minutes")
+        await asyncio.sleep(wait)
+        wait = min(5.0, wait * 1.5)
+
+
+#: How loud made music sits under the voice. Lyria masters loud (about -12 LUFS against a
+#: narrator's -17), so lower than an upload's 30%.
+MADE_MUSIC_VOLUME = 0.2
+
+
+async def music(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
+    """Music made for a video, set under it.
+
+    Written from the kind of video and its look (`music.prompt_for`), stored as an audio
+    asset and put in the project's mix as its music, looped and ducking under the voice. A
+    creator's own music is kept unless this was asked for in its place (`replace`): music
+    made with a story never covers a track someone chose.
+    """
+    project = await ctx.session.get(Project, uuid.UUID(str(payload["project_id"])))
+    if project is None:
+        return {"skipped": "gone"}
+    current = (project.dub_audio or {}).get("music")
+    if current and not payload.get("replace"):
+        return {"skipped": "has music"}
+    prompt = str(payload.get("prompt") or "")
+    data = await music_mod.compose(prompt)
+    asset = await ctx.assets.put_bytes(data, kind=AssetKind.AUDIO, mime="audio/mpeg")
+    with tempfile.TemporaryDirectory(prefix="lumina-music-") as tmp:
+        path = Path(tmp) / "music.mp3"
+        path.write_bytes(data)
+        duration = await ffmpeg.probe_duration_ms(path)
+    asset.provenance = {**(asset.provenance or {}), "music": "lyria", "prompt": prompt}
+    project.dub_audio = {
+        **(project.dub_audio or {}),
+        "music": {
+            "asset_id": str(asset.id),
+            "name": "Made for this video",
+            "duration_ms": duration,
+            "volume": MADE_MUSIC_VOLUME,
+            "duck": True,
+            "loop": True,
+            "fade_out": True,
+        },
+    }
+    log.info("stage.music", project=str(project.id), asset=str(asset.id), ms=duration)
+    return {"asset_id": str(asset.id)}
 
 
 async def voice(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
@@ -843,7 +1259,10 @@ async def _voice(ctx: Ctx, payload: dict[str, Any], scenes: Any) -> dict[str, An
     #: cannot express that. The generating lanes still go through the router, which is why
     #: both paths exist below rather than one replacing the other.
     asset: Any | None = None
-    narrating = project is not None and Recipe(project.recipe) in TIMED_BY_NARRATION
+    #: An explainer is timed by its voice too: each shot lasts as long as its line is said.
+    plan_row = await ctx.session.get(PlanRow, scenes[0].plan_id)
+    explainer = ((plan_row.content if plan_row else None) or {}).get("tool") == "explainer"
+    narrating = project is not None and (Recipe(project.recipe) in TIMED_BY_NARRATION or explainer)
 
     if (
         narrating
@@ -1089,6 +1508,12 @@ async def compose(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
         #: the narration), so the "does anything point into it" test alone left the bed
         #: unfetched and the lane with nothing to draw.
         narrated = project is not None and Recipe(project.recipe) in TIMED_BY_NARRATION
+        #: A video Generate made: its pictures drawn, its words spoken over them end to end.
+        generated = project is not None and Recipe(project.recipe) is Recipe.EXPLAINER
+        #: How its scenes move and meet — Preview's Timing: `camera` push or still,
+        #: `transition` cut or fade. Read off the plan, set there by the creator.
+        plan_row = await ctx.session.get(PlanRow, uuid.UUID(str(payload["plan_id"])))
+        motion = dict(((plan_row.content if plan_row else None) or {}).get("motion") or {})
         source: Path | None = None
         if source_id is not None and (
             narrated or any(s.source_start_ms is not None for s in scenes)
@@ -1170,7 +1595,7 @@ async def compose(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
         #: dips under and is cut to. Set once the edit is known, below.
         edit_windows: list[tuple[int, int]] = []
         edit_ms = 0
-        if narrated:
+        if narrated or generated:
             #: A narration is laid end to end and *is* the video's length: each line spoken in
             #: its own span, the breath after it the only quiet.
             for sc in sorted(all_scenes, key=lambda x: x.index):
@@ -1312,9 +1737,13 @@ async def compose(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
             #:
             #: Ken Burns takes a frame, so a video handed to it would be decoded as a single
             #: image — the first frame, held silently for the whole beat. Cut to length and
-            #: looped if the beat outlasts it, which is what `bed` already does.
+            #: looped if the beat outlasts it, which is what `bed` already does. A clip a
+            #: provider made at a video tier moves for the same reason and is cut the same way.
             picture = await ctx.session.get(Asset, asset_id)
-            moving = picture is not None and picture.kind == AssetKind.VIDEO.value
+            moving = picture is not None and picture.kind in (
+                AssetKind.VIDEO.value,
+                AssetKind.CLIP.value,
+            )
             if framed_pictures:
                 shown = work / (f"shot-{i:03d}.mp4" if moving else f"frame-{i:03d}.png")
                 await ctx.assets.save_to(asset_id, shown)
@@ -1345,7 +1774,7 @@ async def compose(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
                 shot = work / f"shot-{i:03d}.mp4"
                 await ctx.assets.save_to(asset_id, shot)
                 clips.append(
-                    await ffmpeg.bed(
+                    await ffmpeg.shot(
                         shot, work / f"clip-{i:03d}.mp4", ms=scene.duration_ms, size=size
                     )
                 )
@@ -1353,6 +1782,18 @@ async def compose(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
 
             frame = work / f"frame-{i:03d}.png"
             await ctx.assets.save_to(asset_id, frame)
+            if motion.get("camera") == "still":
+                p = await probed(frame)
+                clips.append(
+                    await ffmpeg.held(
+                        frame,
+                        work / f"clip-{i:03d}.mp4",
+                        ms=scene.duration_ms,
+                        size=size,
+                        framing=ffmpeg.Framing(zoom=ffmpeg.fill_zoom(p.width, p.height, size)),
+                    )
+                )
+                continue
             clips.append(
                 await ffmpeg.ken_burns(
                     frame,
@@ -1362,6 +1803,14 @@ async def compose(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
                     zoom_in=i % 2 == 0,
                 )
             )
+
+        if motion.get("transition") == "fade" and len(clips) > 1:
+            clips = [
+                await ffmpeg.fade_edges(
+                    c, work / f"fade-{i:03d}.mp4", ms=await ffmpeg.probe_duration_ms(c)
+                )
+                for i, c in enumerate(clips)
+            ]
 
         audio: Path | None = None
         if narration is not None:

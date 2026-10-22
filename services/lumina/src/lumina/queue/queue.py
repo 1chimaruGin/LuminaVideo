@@ -59,6 +59,13 @@ class Queue:
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
+    async def release(self, job_id: uuid.UUID) -> None:
+        """Let a job queued to wait — `run_after` far off — run now. Does NOT commit."""
+        await self._session.execute(
+            text("UPDATE jobs SET run_after = now() WHERE id = :id AND status = 'queued'"),
+            {"id": job_id},
+        )
+
     async def enqueue(
         self,
         stage: Stage,

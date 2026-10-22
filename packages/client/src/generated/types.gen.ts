@@ -12,16 +12,17 @@ export type AccountOut = {
     is_admin: boolean;
 };
 
+/**
+ * What an ad of this length holds when its storyboard is drafted.
+ */
+export type AdPriceOut = {
+    shots: number;
+    price: number;
+};
+
 export type AskBeatIn = {
     kind: string;
     text: string;
-};
-
-export type AskIn = {
-    beats: Array<AskBeatIn>;
-    instruction: string;
-    language?: string;
-    target_ms?: number;
 };
 
 /**
@@ -75,6 +76,10 @@ export type BlursIn = {
     regions?: Array<BlurIn>;
 };
 
+export type BodyGenerateComicPages = {
+    file: string;
+};
+
 export type BodyUploadsUpload = {
     file: string;
 };
@@ -118,6 +123,42 @@ export type CaptionLineOut = {
     also: Array<CaptionAlsoOut>;
 };
 
+export type CaptionsShownIn = {
+    shown: boolean;
+};
+
+/**
+ * Put a library character or place into this video, or redraw their scenes from their
+ * picture as it is now — after it was drawn again, or replaced by a photo.
+ */
+export type CastIn = {
+    item_id: string;
+    mode: 'add' | 'refresh';
+};
+
+/**
+ * A library character or place in this video, and the scenes it is drawn into.
+ */
+export type CastOut = {
+    id: string;
+    name: string;
+    kind: string;
+    face_asset_id: string;
+    scene_ids?: Array<string>;
+};
+
+/**
+ * Someone, or somewhere, found in the story: drawn once, then in every scene they are in.
+ */
+export type CastPlanOut = {
+    item_id: string;
+    name: string;
+    kind: string;
+    description: string;
+    face_asset_id?: string | null;
+    scene_ids?: Array<string>;
+};
+
 export type ChannelEdit = {
     name?: string | null;
     language?: string | null;
@@ -154,11 +195,54 @@ export type ClipIn = {
 };
 
 /**
+ * Comic to video: pages in reading order, each becoming a narrated scene.
+ */
+export type ComicVideoIn = {
+    page_asset_ids: Array<string>;
+    style?: 'keep' | 'anime' | 'ghibli' | 'watercolour';
+    voice_id?: string | null;
+    aspect?: '9:16' | '16:9';
+};
+
+/**
+ * A Generate tool's answer: what was started, where to watch it, and what it holds.
+ *
+ * `scene_id` is set when the tool makes one clip the Studio can show as soon as it lands;
+ * the storyboard tools leave it unset and the creator continues on the project instead.
+ */
+export type CreationOut = {
+    project_id: string;
+    scene_id?: string | null;
+    job_id?: string | null;
+    price: number;
+};
+
+/**
  * Typed, not clicked: the account's email, and its password when it has one.
  */
 export type DeleteAccountIn = {
     email: string;
     password?: string | null;
+};
+
+/**
+ * Draw the story: everyone in `cast_plan` but the ones left out, then every scene.
+ */
+export type DrawIn = {
+    skip?: Array<string>;
+};
+
+/**
+ * What "Draw it" will hold, line by line.
+ */
+export type DrawQuoteOut = {
+    scenes: number;
+    cast: number;
+    cast_scenes: number;
+    voice: number;
+    music?: number;
+    shots?: number;
+    total: number;
 };
 
 /**
@@ -194,6 +278,43 @@ export type DubMusic = {
     duck?: boolean;
     loop?: boolean;
     fade_out?: boolean;
+};
+
+/**
+ * A trend tool. Which inputs it takes depends on the effect:
+ *
+ * - figure, anime, product_photo: `picture_asset_id`, redrawn.
+ * - face_swap: `picture_asset_id` (the scene) and `face_asset_id` (whose face goes in it).
+ * - dance: `picture_asset_id` (who dances) and `video_asset_id` (the moves to copy).
+ * - lipsync: `video_asset_id` and the `words` it will say, in `voice_id`.
+ * - glam, earth_zoom, old_photo, heart: `picture_asset_id`, made into five seconds of video.
+ */
+export type EffectIn = {
+    effect: 'figure' | 'anime' | 'product_photo' | 'face_swap' | 'dance' | 'lipsync' | 'glam' | 'earth_zoom' | 'old_photo' | 'heart';
+    picture_asset_id?: string | null;
+    face_asset_id?: string | null;
+    video_asset_id?: string | null;
+    words?: string;
+    voice_id?: string | null;
+    aspect?: '9:16' | '1:1' | '16:9';
+    consent?: boolean;
+};
+
+/**
+ * An explainer: a topic, researched and written into 3 or 4 lines over real footage.
+ */
+export type ExplainerIn = {
+    topic: string;
+    pack?: 'space' | 'how_made' | 'chemistry' | 'history' | 'generals' | 'dark_facts';
+    language?: ('my' | 'en' | 'th' | 'ja' | 'ko' | 'zh') | null;
+    voice_id?: string | null;
+    aspect?: '9:16' | '1:1' | '16:9';
+};
+
+export type ExplainerPackOut = {
+    id: string;
+    name: string;
+    ideas: Array<string>;
 };
 
 export type FaceOut = {
@@ -281,6 +402,27 @@ export type Hooks = {
     hooks: Array<Hook>;
 };
 
+/**
+ * One suggestion for this video: a change to one scene, ready to be made.
+ */
+export type IdeaOut = {
+    scene_id: string;
+    effect: 'restyle' | 'talk' | 'move';
+    look?: string | null;
+    title: string;
+    price: number;
+};
+
+/**
+ * AI image: a description, a style, a shape, and how many to choose from.
+ */
+export type ImageIn = {
+    prompt: string;
+    style?: 'photo' | 'anime' | 'watercolour' | 'old_film';
+    aspect?: '9:16' | '1:1' | '16:9';
+    count?: 1 | 2 | 4;
+};
+
 export type JobOut = {
     id: string;
     stage: string;
@@ -327,6 +469,43 @@ export type LedgerEntryOut = {
 };
 
 /**
+ * Draw it again, from new words or a new photo, or only rename it.
+ */
+export type LibraryEdit = {
+    name?: string | null;
+    description?: string | null;
+    look?: ('photo' | 'anime' | 'manga' | 'watercolour') | null;
+    photo_asset_id?: string | null;
+    redraw?: boolean;
+};
+
+/**
+ * A character or a place for the library — from words, or from the creator's photo.
+ */
+export type LibraryIn = {
+    kind: 'person' | 'place';
+    name: string;
+    description?: string;
+    look?: 'photo' | 'anime' | 'manga' | 'watercolour';
+    photo_asset_id?: string | null;
+};
+
+export type LibraryItemOut = {
+    id: string;
+    kind: string;
+    name: string;
+    description: string;
+    look: string;
+    views: Array<string | null>;
+    state: string;
+    uses?: number;
+};
+
+export type LibraryPriceOut = {
+    price: number;
+};
+
+/**
  * One caption's new words.
  */
 export type LineEdit = {
@@ -361,6 +540,22 @@ export type LinkedOut = {
 };
 
 /**
+ * A change to one scene in the editor. Which inputs it takes depends on the change:
+ *
+ * - restyle: `look`, the style the scene's picture is redrawn in.
+ * - face_swap: `face_asset_id`, whose face goes into the picture.
+ * - talk: nothing more — the scene says its own line, lips in sync.
+ * - dance: `video_asset_id`, the moves the picture copies.
+ */
+export type MagicIn = {
+    effect: 'restyle' | 'face_swap' | 'talk' | 'dance';
+    look?: ('anime' | 'manga' | 'old_film' | 'watercolour' | 'figure') | null;
+    face_asset_id?: string | null;
+    video_asset_id?: string | null;
+    consent?: boolean;
+};
+
+/**
  * Where to fetch an asset from. `direct` is object storage — fetched anonymously, near the
  * viewer; otherwise it is this API, fetched with the session cookie.
  */
@@ -392,6 +587,25 @@ export type Moment = {
  */
 export type MomentsIn = {
     chosen: Array<number>;
+};
+
+/**
+ * How a generated video's scenes move and meet: Preview's Timing.
+ */
+export type MotionIn = {
+    camera?: 'push' | 'still';
+    transition?: 'cut' | 'fade';
+};
+
+/**
+ * New music for a video, in place of what it has.
+ */
+export type MusicIn = {
+    mood?: string;
+};
+
+export type MusicOut = {
+    price: number;
 };
 
 /**
@@ -470,11 +684,32 @@ export type NewScene = {
     duration_ms?: number;
     source_start_ms?: number | null;
     source_asset_id?: string | null;
+    picture_asset_id?: string | null;
+};
+
+/**
+ * A PDF or a comic archive, as one picture per page, in reading order.
+ */
+export type PagesOut = {
+    page_asset_ids: Array<string>;
+    left_out?: number;
 };
 
 export type PasswordIn = {
     current?: string | null;
     new: string;
+};
+
+/**
+ * Photo to video: one photo, one camera move, a few seconds of motion.
+ */
+export type PhotoVideoIn = {
+    photo_asset_id: string;
+    move?: 'push_in' | 'pull_back' | 'pan' | 'orbit' | 'rise' | 'handheld';
+    prompt?: string;
+    quality?: 'standard' | 'premium';
+    seconds?: 5 | 10;
+    aspect?: '9:16' | '1:1' | '16:9';
 };
 
 /**
@@ -509,6 +744,14 @@ export type PlanOut = {
     footage_gone?: boolean;
     export_credits?: number;
     pictures?: Array<PictureOut>;
+    aspect?: string;
+    cast?: Array<CastOut>;
+    motion?: MotionIn;
+    tool?: string | null;
+    cast_plan?: Array<CastPlanOut>;
+    await_draw?: boolean;
+    captions_shown?: boolean;
+    sources?: Array<string>;
     pace_fixed?: boolean;
     edit_shape?: string | null;
     voice_state?: ('none' | 'stale' | 'ready') | null;
@@ -667,6 +910,8 @@ export type SceneOut = {
     picture_is_clip?: boolean;
     final_asset_id: string | null;
     vo_asset_id: string | null;
+    before_asset_id?: string | null;
+    magic?: string | null;
     spoken_language?: string | null;
 };
 
@@ -674,6 +919,30 @@ export type ScriptIn = {
     text: string;
     language?: string;
     target_ms?: number;
+};
+
+export type ScriptQuoteIn = {
+    script: string;
+    voice_id?: string | null;
+};
+
+/**
+ * What a script becomes before it is made: its scenes, its running time, its price.
+ */
+export type ScriptQuoteOut = {
+    lines: number;
+    seconds: number;
+    price: number;
+};
+
+/**
+ * Video from a script: the creator's words, read as written, with a picture under each.
+ */
+export type ScriptVideoIn = {
+    script: string;
+    look?: 'cinematic' | 'anime' | 'documentary' | 'old_film' | 'dark' | 'watercolour' | 'manga' | 'bright' | 'news';
+    voice_id?: string | null;
+    aspect?: '9:16' | '16:9';
 };
 
 /**
@@ -705,6 +974,18 @@ export type SessionOut = {
     credits: number;
 };
 
+/**
+ * Shop ad: the product's photos, what it is, the offer — Lumina writes the words.
+ */
+export type ShopAdIn = {
+    photo_asset_ids: Array<string>;
+    product: string;
+    offer?: string;
+    style?: 'studio' | 'in_hand' | 'cinematic' | 'food';
+    voice_id?: string | null;
+    seconds?: 15 | 30;
+};
+
 export type SignIn = {
     email: string;
     password: string;
@@ -729,6 +1010,22 @@ export type Spot = {
 };
 
 /**
+ * A video of a kind — a horror story, the news, a recipe — written from the creator's idea,
+ * or made from words they already have (`script`, used as written).
+ */
+export type StoryIn = {
+    kind: 'horror' | 'folk' | 'true' | 'motivation' | 'kids' | 'dhamma' | 'news' | 'explainer' | 'top5' | 'tutorial' | 'tips' | 'recipe' | 'promo';
+    idea?: string;
+    script?: string;
+    look?: 'cinematic' | 'anime' | 'documentary' | 'old_film' | 'dark' | 'watercolour' | 'manga' | 'bright' | 'news';
+    language?: ('my' | 'en' | 'th' | 'ja' | 'ko' | 'zh') | null;
+    cast?: Array<string>;
+    voice_id?: string | null;
+    aspect?: '9:16' | '16:9';
+    seconds?: 30 | 60 | 180;
+};
+
+/**
  * A preset's own fill, outline, plate and shadow — `captions.style_defaults`. None where
  * the preset has none. What the Format menu shows until the creator sets their own.
  */
@@ -741,6 +1038,22 @@ export type StyleDefaults = {
     shadow?: string | null;
     shadow_blur?: number | null;
     highlight?: string | null;
+};
+
+/**
+ * Talking avatar: a portrait reads the creator's words, lips in sync.
+ */
+export type TalkingIn = {
+    portrait_asset_id: string;
+    words: string;
+    voice_id: string;
+    aspect?: '9:16' | '16:9';
+    consent?: boolean;
+};
+
+export type TalkingQuoteIn = {
+    words: string;
+    voice_id?: string | null;
 };
 
 /**
@@ -762,6 +1075,7 @@ export type TariffOut = {
     can_watch: boolean;
     draft: number;
     scene_finish: number;
+    restyle?: number;
 };
 
 /**
@@ -825,6 +1139,22 @@ export type Timing = {
     target_ms: number;
     over_ms: number;
     cps: number;
+};
+
+/**
+ * Which tool a request is for, and what of it can be filled in from the words alone.
+ *
+ * Only what the creator actually said is filled — a script they wrote, a product they
+ * named. Anything that needs a file (a photo, comic pages) is left for them to add.
+ */
+export type ToolAsked = {
+    tool: 'photo' | 'script' | 'ad' | 'talk' | 'comic' | 'image';
+    script?: string;
+    product?: string;
+    offer?: string;
+    words?: string;
+    prompt?: string;
+    note?: string;
 };
 
 /**
@@ -958,6 +1288,17 @@ export type VoicePriceOut = {
     basic: number;
     standard: number;
     premium: number;
+};
+
+export type LuminaApiRoutersScriptAskIn = {
+    beats: Array<AskBeatIn>;
+    instruction: string;
+    language?: string;
+    target_ms?: number;
+};
+
+export type LuminaApiSchemasAskIn = {
+    text: string;
 };
 
 export type HealthHealthData = {
@@ -2205,6 +2546,37 @@ export type ProjectsGenerateVoiceResponses = {
 
 export type ProjectsGenerateVoiceResponse = ProjectsGenerateVoiceResponses[keyof ProjectsGenerateVoiceResponses];
 
+export type ProjectsShowCaptionsData = {
+    body: CaptionsShownIn;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        project_id: string;
+    };
+    query?: never;
+    url: '/projects/{project_id}/captions';
+};
+
+export type ProjectsShowCaptionsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ProjectsShowCaptionsError = ProjectsShowCaptionsErrors[keyof ProjectsShowCaptionsErrors];
+
+export type ProjectsShowCaptionsResponses = {
+    /**
+     * Successful Response
+     */
+    200: PlanOut;
+};
+
+export type ProjectsShowCaptionsResponse = ProjectsShowCaptionsResponses[keyof ProjectsShowCaptionsResponses];
+
 export type ProjectsVoicePriceOfData = {
     body?: never;
     headers?: {
@@ -2920,7 +3292,7 @@ export type ScriptRewriteResponses = {
 export type ScriptRewriteResponse = ScriptRewriteResponses[keyof ScriptRewriteResponses];
 
 export type ScriptAskData = {
-    body: AskIn;
+    body: LuminaApiRoutersScriptAskIn;
     headers?: {
         authorization?: string | null;
         'x-lumina-user'?: string | null;
@@ -3682,6 +4054,1179 @@ export type AccountExportResponses = {
      */
     200: unknown;
 };
+
+export type GeneratePhotoVideoData = {
+    body: PhotoVideoIn;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/generate/photo-video';
+};
+
+export type GeneratePhotoVideoErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GeneratePhotoVideoError = GeneratePhotoVideoErrors[keyof GeneratePhotoVideoErrors];
+
+export type GeneratePhotoVideoResponses = {
+    /**
+     * Successful Response
+     */
+    202: CreationOut;
+};
+
+export type GeneratePhotoVideoResponse = GeneratePhotoVideoResponses[keyof GeneratePhotoVideoResponses];
+
+export type GenerateScriptQuoteData = {
+    body: ScriptQuoteIn;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/generate/script/quote';
+};
+
+export type GenerateScriptQuoteErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GenerateScriptQuoteError = GenerateScriptQuoteErrors[keyof GenerateScriptQuoteErrors];
+
+export type GenerateScriptQuoteResponses = {
+    /**
+     * Successful Response
+     */
+    200: ScriptQuoteOut;
+};
+
+export type GenerateScriptQuoteResponse = GenerateScriptQuoteResponses[keyof GenerateScriptQuoteResponses];
+
+export type GenerateScriptVideoData = {
+    body: ScriptVideoIn;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/generate/script';
+};
+
+export type GenerateScriptVideoErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GenerateScriptVideoError = GenerateScriptVideoErrors[keyof GenerateScriptVideoErrors];
+
+export type GenerateScriptVideoResponses = {
+    /**
+     * Successful Response
+     */
+    201: CreationOut;
+};
+
+export type GenerateScriptVideoResponse = GenerateScriptVideoResponses[keyof GenerateScriptVideoResponses];
+
+export type GenerateAdPriceData = {
+    body?: never;
+    path?: never;
+    query?: {
+        seconds?: number;
+        voice?: string | null;
+    };
+    url: '/generate/ad/price';
+};
+
+export type GenerateAdPriceErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GenerateAdPriceError = GenerateAdPriceErrors[keyof GenerateAdPriceErrors];
+
+export type GenerateAdPriceResponses = {
+    /**
+     * Successful Response
+     */
+    200: AdPriceOut;
+};
+
+export type GenerateAdPriceResponse = GenerateAdPriceResponses[keyof GenerateAdPriceResponses];
+
+export type GenerateShopAdData = {
+    body: ShopAdIn;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/generate/ad';
+};
+
+export type GenerateShopAdErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GenerateShopAdError = GenerateShopAdErrors[keyof GenerateShopAdErrors];
+
+export type GenerateShopAdResponses = {
+    /**
+     * Successful Response
+     */
+    201: CreationOut;
+};
+
+export type GenerateShopAdResponse = GenerateShopAdResponses[keyof GenerateShopAdResponses];
+
+export type GenerateComicPriceData = {
+    body?: never;
+    path?: never;
+    query?: {
+        pages?: number;
+        style?: string;
+        voice?: string | null;
+    };
+    url: '/generate/comic/price';
+};
+
+export type GenerateComicPriceErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GenerateComicPriceError = GenerateComicPriceErrors[keyof GenerateComicPriceErrors];
+
+export type GenerateComicPriceResponses = {
+    /**
+     * Successful Response
+     */
+    200: AdPriceOut;
+};
+
+export type GenerateComicPriceResponse = GenerateComicPriceResponses[keyof GenerateComicPriceResponses];
+
+export type GenerateComicVideoData = {
+    body: ComicVideoIn;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/generate/comic';
+};
+
+export type GenerateComicVideoErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GenerateComicVideoError = GenerateComicVideoErrors[keyof GenerateComicVideoErrors];
+
+export type GenerateComicVideoResponses = {
+    /**
+     * Successful Response
+     */
+    201: CreationOut;
+};
+
+export type GenerateComicVideoResponse = GenerateComicVideoResponses[keyof GenerateComicVideoResponses];
+
+export type GenerateImagePriceOfData = {
+    body?: never;
+    path?: never;
+    query?: {
+        count?: number;
+        aspect?: string;
+    };
+    url: '/generate/image/price';
+};
+
+export type GenerateImagePriceOfErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GenerateImagePriceOfError = GenerateImagePriceOfErrors[keyof GenerateImagePriceOfErrors];
+
+export type GenerateImagePriceOfResponses = {
+    /**
+     * Successful Response
+     */
+    200: AdPriceOut;
+};
+
+export type GenerateImagePriceOfResponse = GenerateImagePriceOfResponses[keyof GenerateImagePriceOfResponses];
+
+export type GenerateAiImageData = {
+    body: ImageIn;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/generate/image';
+};
+
+export type GenerateAiImageErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GenerateAiImageError = GenerateAiImageErrors[keyof GenerateAiImageErrors];
+
+export type GenerateAiImageResponses = {
+    /**
+     * Successful Response
+     */
+    202: CreationOut;
+};
+
+export type GenerateAiImageResponse = GenerateAiImageResponses[keyof GenerateAiImageResponses];
+
+export type GenerateComicPagesData = {
+    body: BodyGenerateComicPages;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/generate/comic/pages';
+};
+
+export type GenerateComicPagesErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GenerateComicPagesError = GenerateComicPagesErrors[keyof GenerateComicPagesErrors];
+
+export type GenerateComicPagesResponses = {
+    /**
+     * Successful Response
+     */
+    201: PagesOut;
+};
+
+export type GenerateComicPagesResponse = GenerateComicPagesResponses[keyof GenerateComicPagesResponses];
+
+export type GenerateTalkingQuoteData = {
+    body: TalkingQuoteIn;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/generate/talking/quote';
+};
+
+export type GenerateTalkingQuoteErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GenerateTalkingQuoteError = GenerateTalkingQuoteErrors[keyof GenerateTalkingQuoteErrors];
+
+export type GenerateTalkingQuoteResponses = {
+    /**
+     * Successful Response
+     */
+    200: ScriptQuoteOut;
+};
+
+export type GenerateTalkingQuoteResponse = GenerateTalkingQuoteResponses[keyof GenerateTalkingQuoteResponses];
+
+export type GenerateTalkingAvatarData = {
+    body: TalkingIn;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/generate/talking';
+};
+
+export type GenerateTalkingAvatarErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GenerateTalkingAvatarError = GenerateTalkingAvatarErrors[keyof GenerateTalkingAvatarErrors];
+
+export type GenerateTalkingAvatarResponses = {
+    /**
+     * Successful Response
+     */
+    202: CreationOut;
+};
+
+export type GenerateTalkingAvatarResponse = GenerateTalkingAvatarResponses[keyof GenerateTalkingAvatarResponses];
+
+export type GenerateAskData = {
+    body: LuminaApiSchemasAskIn;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/generate/ask';
+};
+
+export type GenerateAskErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GenerateAskError = GenerateAskErrors[keyof GenerateAskErrors];
+
+export type GenerateAskResponses = {
+    /**
+     * Successful Response
+     */
+    200: ToolAsked;
+};
+
+export type GenerateAskResponse = GenerateAskResponses[keyof GenerateAskResponses];
+
+export type GenerateStoryPriceData = {
+    body?: never;
+    path?: never;
+    query?: {
+        seconds?: number;
+        voice?: string | null;
+    };
+    url: '/generate/story/price';
+};
+
+export type GenerateStoryPriceErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GenerateStoryPriceError = GenerateStoryPriceErrors[keyof GenerateStoryPriceErrors];
+
+export type GenerateStoryPriceResponses = {
+    /**
+     * Successful Response
+     */
+    200: ScriptQuoteOut;
+};
+
+export type GenerateStoryPriceResponse = GenerateStoryPriceResponses[keyof GenerateStoryPriceResponses];
+
+export type GenerateStoryVideoData = {
+    body: StoryIn;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/generate/story';
+};
+
+export type GenerateStoryVideoErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GenerateStoryVideoError = GenerateStoryVideoErrors[keyof GenerateStoryVideoErrors];
+
+export type GenerateStoryVideoResponses = {
+    /**
+     * Successful Response
+     */
+    201: CreationOut;
+};
+
+export type GenerateStoryVideoResponse = GenerateStoryVideoResponses[keyof GenerateStoryVideoResponses];
+
+export type GenerateEffectPriceData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path?: never;
+    query: {
+        effect: string;
+        video?: string | null;
+        words?: string;
+        voice?: string | null;
+    };
+    url: '/generate/effect/price';
+};
+
+export type GenerateEffectPriceErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GenerateEffectPriceError = GenerateEffectPriceErrors[keyof GenerateEffectPriceErrors];
+
+export type GenerateEffectPriceResponses = {
+    /**
+     * Successful Response
+     */
+    200: AdPriceOut;
+};
+
+export type GenerateEffectPriceResponse = GenerateEffectPriceResponses[keyof GenerateEffectPriceResponses];
+
+export type GenerateEffectData = {
+    body: EffectIn;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/generate/effect';
+};
+
+export type GenerateEffectErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GenerateEffectError = GenerateEffectErrors[keyof GenerateEffectErrors];
+
+export type GenerateEffectResponses = {
+    /**
+     * Successful Response
+     */
+    202: CreationOut;
+};
+
+export type GenerateEffectResponse = GenerateEffectResponses[keyof GenerateEffectResponses];
+
+export type GenerateMagicPriceData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        scene_id: string;
+    };
+    query: {
+        effect: string;
+        video?: string | null;
+    };
+    url: '/generate/magic/{scene_id}/price';
+};
+
+export type GenerateMagicPriceErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GenerateMagicPriceError = GenerateMagicPriceErrors[keyof GenerateMagicPriceErrors];
+
+export type GenerateMagicPriceResponses = {
+    /**
+     * Successful Response
+     */
+    200: AdPriceOut;
+};
+
+export type GenerateMagicPriceResponse = GenerateMagicPriceResponses[keyof GenerateMagicPriceResponses];
+
+export type GenerateMagicData = {
+    body: MagicIn;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        scene_id: string;
+    };
+    query?: never;
+    url: '/generate/magic/{scene_id}';
+};
+
+export type GenerateMagicErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GenerateMagicError = GenerateMagicErrors[keyof GenerateMagicErrors];
+
+export type GenerateMagicResponses = {
+    /**
+     * Successful Response
+     */
+    202: SceneOut;
+};
+
+export type GenerateMagicResponse = GenerateMagicResponses[keyof GenerateMagicResponses];
+
+export type GenerateKeepMagicData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        scene_id: string;
+    };
+    query?: never;
+    url: '/generate/magic/{scene_id}/keep';
+};
+
+export type GenerateKeepMagicErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GenerateKeepMagicError = GenerateKeepMagicErrors[keyof GenerateKeepMagicErrors];
+
+export type GenerateKeepMagicResponses = {
+    /**
+     * Successful Response
+     */
+    200: SceneOut;
+};
+
+export type GenerateKeepMagicResponse = GenerateKeepMagicResponses[keyof GenerateKeepMagicResponses];
+
+export type GenerateUndoMagicData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        scene_id: string;
+    };
+    query?: never;
+    url: '/generate/magic/{scene_id}/undo';
+};
+
+export type GenerateUndoMagicErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GenerateUndoMagicError = GenerateUndoMagicErrors[keyof GenerateUndoMagicErrors];
+
+export type GenerateUndoMagicResponses = {
+    /**
+     * Successful Response
+     */
+    200: SceneOut;
+};
+
+export type GenerateUndoMagicResponse = GenerateUndoMagicResponses[keyof GenerateUndoMagicResponses];
+
+export type GenerateIdeasData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        project_id: string;
+    };
+    query?: never;
+    url: '/generate/ideas/{project_id}';
+};
+
+export type GenerateIdeasErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GenerateIdeasError = GenerateIdeasErrors[keyof GenerateIdeasErrors];
+
+export type GenerateIdeasResponses = {
+    /**
+     * Successful Response
+     */
+    200: Array<IdeaOut>;
+};
+
+export type GenerateIdeasResponse = GenerateIdeasResponses[keyof GenerateIdeasResponses];
+
+export type GenerateAnimatePriceData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        project_id: string;
+    };
+    query?: never;
+    url: '/generate/animate/{project_id}/price';
+};
+
+export type GenerateAnimatePriceErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GenerateAnimatePriceError = GenerateAnimatePriceErrors[keyof GenerateAnimatePriceErrors];
+
+export type GenerateAnimatePriceResponses = {
+    /**
+     * Successful Response
+     */
+    200: AdPriceOut;
+};
+
+export type GenerateAnimatePriceResponse = GenerateAnimatePriceResponses[keyof GenerateAnimatePriceResponses];
+
+export type GenerateAnimateData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        project_id: string;
+    };
+    query?: never;
+    url: '/generate/animate/{project_id}';
+};
+
+export type GenerateAnimateErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GenerateAnimateError = GenerateAnimateErrors[keyof GenerateAnimateErrors];
+
+export type GenerateAnimateResponses = {
+    /**
+     * Successful Response
+     */
+    202: AdPriceOut;
+};
+
+export type GenerateAnimateResponse = GenerateAnimateResponses[keyof GenerateAnimateResponses];
+
+export type GenerateCastPriceData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        project_id: string;
+    };
+    query: {
+        item: string;
+        mode: string;
+    };
+    url: '/generate/cast/{project_id}/price';
+};
+
+export type GenerateCastPriceErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GenerateCastPriceError = GenerateCastPriceErrors[keyof GenerateCastPriceErrors];
+
+export type GenerateCastPriceResponses = {
+    /**
+     * Successful Response
+     */
+    200: AdPriceOut;
+};
+
+export type GenerateCastPriceResponse = GenerateCastPriceResponses[keyof GenerateCastPriceResponses];
+
+export type GenerateCastData = {
+    body: CastIn;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        project_id: string;
+    };
+    query?: never;
+    url: '/generate/cast/{project_id}';
+};
+
+export type GenerateCastErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GenerateCastError = GenerateCastErrors[keyof GenerateCastErrors];
+
+export type GenerateCastResponses = {
+    /**
+     * Successful Response
+     */
+    202: AdPriceOut;
+};
+
+export type GenerateCastResponse = GenerateCastResponses[keyof GenerateCastResponses];
+
+export type GenerateSetMotionData = {
+    body: MotionIn;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        project_id: string;
+    };
+    query?: never;
+    url: '/generate/motion/{project_id}';
+};
+
+export type GenerateSetMotionErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GenerateSetMotionError = GenerateSetMotionErrors[keyof GenerateSetMotionErrors];
+
+export type GenerateSetMotionResponses = {
+    /**
+     * Successful Response
+     */
+    200: MotionIn;
+};
+
+export type GenerateSetMotionResponse = GenerateSetMotionResponses[keyof GenerateSetMotionResponses];
+
+export type GenerateDrawPriceData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        project_id: string;
+    };
+    query?: {
+        skip?: Array<string> | null;
+    };
+    url: '/generate/draw/{project_id}/price';
+};
+
+export type GenerateDrawPriceErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GenerateDrawPriceError = GenerateDrawPriceErrors[keyof GenerateDrawPriceErrors];
+
+export type GenerateDrawPriceResponses = {
+    /**
+     * Successful Response
+     */
+    200: DrawQuoteOut;
+};
+
+export type GenerateDrawPriceResponse = GenerateDrawPriceResponses[keyof GenerateDrawPriceResponses];
+
+export type GenerateDrawData = {
+    body: DrawIn;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        project_id: string;
+    };
+    query?: never;
+    url: '/generate/draw/{project_id}';
+};
+
+export type GenerateDrawErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GenerateDrawError = GenerateDrawErrors[keyof GenerateDrawErrors];
+
+export type GenerateDrawResponses = {
+    /**
+     * Successful Response
+     */
+    202: DrawQuoteOut;
+};
+
+export type GenerateDrawResponse = GenerateDrawResponses[keyof GenerateDrawResponses];
+
+export type GenerateMusicPriceData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/generate/music/price';
+};
+
+export type GenerateMusicPriceErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GenerateMusicPriceError = GenerateMusicPriceErrors[keyof GenerateMusicPriceErrors];
+
+export type GenerateMusicPriceResponses = {
+    /**
+     * Successful Response
+     */
+    200: MusicOut;
+};
+
+export type GenerateMusicPriceResponse = GenerateMusicPriceResponses[keyof GenerateMusicPriceResponses];
+
+export type GenerateMakeMusicData = {
+    body: MusicIn;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        project_id: string;
+    };
+    query?: never;
+    url: '/generate/music/{project_id}';
+};
+
+export type GenerateMakeMusicErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GenerateMakeMusicError = GenerateMakeMusicErrors[keyof GenerateMakeMusicErrors];
+
+export type GenerateMakeMusicResponses = {
+    /**
+     * Successful Response
+     */
+    202: MusicOut;
+};
+
+export type GenerateMakeMusicResponse = GenerateMakeMusicResponses[keyof GenerateMakeMusicResponses];
+
+export type GenerateExplainerPacksData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/generate/explainer/packs';
+};
+
+export type GenerateExplainerPacksErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GenerateExplainerPacksError = GenerateExplainerPacksErrors[keyof GenerateExplainerPacksErrors];
+
+export type GenerateExplainerPacksResponses = {
+    /**
+     * Successful Response
+     */
+    200: Array<ExplainerPackOut>;
+};
+
+export type GenerateExplainerPacksResponse = GenerateExplainerPacksResponses[keyof GenerateExplainerPacksResponses];
+
+export type GenerateExplainerPriceData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path?: never;
+    query?: {
+        language?: string | null;
+        voice?: string | null;
+    };
+    url: '/generate/explainer/price';
+};
+
+export type GenerateExplainerPriceErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GenerateExplainerPriceError = GenerateExplainerPriceErrors[keyof GenerateExplainerPriceErrors];
+
+export type GenerateExplainerPriceResponses = {
+    /**
+     * Successful Response
+     */
+    200: AdPriceOut;
+};
+
+export type GenerateExplainerPriceResponse = GenerateExplainerPriceResponses[keyof GenerateExplainerPriceResponses];
+
+export type GenerateExplainerData = {
+    body: ExplainerIn;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/generate/explainer';
+};
+
+export type GenerateExplainerErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GenerateExplainerError = GenerateExplainerErrors[keyof GenerateExplainerErrors];
+
+export type GenerateExplainerResponses = {
+    /**
+     * Successful Response
+     */
+    201: CreationOut;
+};
+
+export type GenerateExplainerResponse = GenerateExplainerResponses[keyof GenerateExplainerResponses];
+
+export type LibraryPriceData = {
+    body?: never;
+    path?: never;
+    query?: {
+        kind?: string;
+        photo?: boolean;
+    };
+    url: '/library/price';
+};
+
+export type LibraryPriceErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type LibraryPriceError = LibraryPriceErrors[keyof LibraryPriceErrors];
+
+export type LibraryPriceResponses = {
+    /**
+     * Successful Response
+     */
+    200: LibraryPriceOut;
+};
+
+export type LibraryPriceResponse = LibraryPriceResponses[keyof LibraryPriceResponses];
+
+export type LibraryListItemsData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/library';
+};
+
+export type LibraryListItemsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type LibraryListItemsError = LibraryListItemsErrors[keyof LibraryListItemsErrors];
+
+export type LibraryListItemsResponses = {
+    /**
+     * Successful Response
+     */
+    200: Array<LibraryItemOut>;
+};
+
+export type LibraryListItemsResponse = LibraryListItemsResponses[keyof LibraryListItemsResponses];
+
+export type LibraryCreateData = {
+    body: LibraryIn;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/library';
+};
+
+export type LibraryCreateErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type LibraryCreateError = LibraryCreateErrors[keyof LibraryCreateErrors];
+
+export type LibraryCreateResponses = {
+    /**
+     * Successful Response
+     */
+    202: LibraryItemOut;
+};
+
+export type LibraryCreateResponse = LibraryCreateResponses[keyof LibraryCreateResponses];
+
+export type LibraryDeleteData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        item_id: string;
+    };
+    query?: never;
+    url: '/library/{item_id}';
+};
+
+export type LibraryDeleteErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type LibraryDeleteError = LibraryDeleteErrors[keyof LibraryDeleteErrors];
+
+export type LibraryDeleteResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type LibraryDeleteResponse = LibraryDeleteResponses[keyof LibraryDeleteResponses];
+
+export type LibraryEditData = {
+    body: LibraryEdit;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        item_id: string;
+    };
+    query?: never;
+    url: '/library/{item_id}';
+};
+
+export type LibraryEditErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type LibraryEditError = LibraryEditErrors[keyof LibraryEditErrors];
+
+export type LibraryEditResponses = {
+    /**
+     * Successful Response
+     */
+    200: LibraryItemOut;
+};
+
+export type LibraryEditResponse = LibraryEditResponses[keyof LibraryEditResponses];
 
 export type AdminGiveCreditsData = {
     body: GrantIn;

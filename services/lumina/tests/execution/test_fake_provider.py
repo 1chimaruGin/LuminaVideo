@@ -70,3 +70,11 @@ async def test_all_aspects_round_trip(aspect: Aspect) -> None:
     result = await p.poll(await p.submit(job(aspect=aspect)))
     assert result.status == "succeeded"
     assert result.actual_cost is not None
+
+
+def test_the_fake_answers_every_modality_it_claims() -> None:
+    """It claims them all, so a modality added without a result kind fails here, not in a
+    worker on the first local draft."""
+    from lumina.execution.providers.fake import _KIND_FOR
+
+    assert set(_KIND_FOR) == set(Modality)

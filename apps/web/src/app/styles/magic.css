@@ -1,0 +1,1371 @@
+/* The editor a generated video lands in — Magic.tsx. Every class is `mg-` prefixed; the shared
+   pieces (.btn) still come from redesign.css. "Cinema": one scene, large, lit by its own
+   colours; one glass bar of changes under it; one column on the right for whichever change is
+   open, or the ideas; and the whole video on a timeline below. */
+
+.mg {
+  height: 100%;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  background: #06070c;
+}
+.mg-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 352px;
+  min-height: 0;
+}
+.mg-work {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  min-height: 0;
+  padding: 18px 24px 22px;
+}
+.mg-work > :not(.mg-glow) {
+  position: relative;
+  z-index: 1;
+}
+/* the scene's own colours, blurred far past recognition, and darkened toward the edges */
+.mg-glow {
+  position: absolute;
+  inset: -140px;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0.42;
+  filter: blur(90px) saturate(1.5);
+  transition: opacity 400ms var(--ease);
+}
+.mg-glow img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.mg-glow::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at 50% 45%, transparent 25%, rgba(6, 7, 12, 0.85) 75%);
+}
+.mg-short {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  padding: 6px 6px 6px 16px;
+  border-radius: 999px;
+  border: 1px solid var(--accent-line);
+  background: var(--accent-soft);
+  font: 480 13px/1 var(--ui);
+}
+.mg-meta {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font: 500 12.5px/1 var(--ui);
+  color: var(--ink-2);
+}
+.mg-meta b {
+  font-weight: 560;
+  color: var(--ink);
+}
+.mg-meta button {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--ink-2);
+  font: 500 16px/1 var(--ui);
+  cursor: pointer;
+}
+.mg-meta button:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+/* ------------------------------------------------------------------ stage */
+.mg-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  max-width: 100%;
+  border-radius: 22px;
+  overflow: hidden;
+  background: #0d0e17;
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.14),
+    0 50px 120px -30px rgba(0, 0, 0, 0.95);
+}
+.mg-media {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.mg-cap {
+  position: absolute;
+  left: 8%;
+  right: 8%;
+  bottom: 9%;
+  text-align: center;
+  font: 650 17px/1.35 var(--ui);
+  color: #fff;
+  text-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.9),
+    0 2px 14px rgba(0, 0, 0, 0.7);
+  pointer-events: none;
+}
+.mg-stage[data-busy]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    105deg,
+    transparent 30%,
+    rgba(255, 255, 255, 0.08) 50%,
+    transparent 70%
+  );
+  background-size: 250% 100%;
+  animation: mg-sweep 1.8s linear infinite;
+  pointer-events: none;
+}
+@keyframes mg-sweep {
+  from {
+    background-position: 130% 0;
+  }
+  to {
+    background-position: -30% 0;
+  }
+}
+.mg-busy {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 10px;
+  padding: 24px;
+  text-align: center;
+  background: rgba(7, 8, 13, 0.55);
+  font: 560 15px/1.3 var(--ui);
+  color: #fff;
+}
+.mg-busy small {
+  max-width: 220px;
+  font: 450 12.5px/1.45 var(--ui);
+  color: var(--ink-2);
+}
+.mg-busy i {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.18);
+  border-top-color: #fff;
+  animation: mg-spin 0.9s linear infinite;
+}
+@keyframes mg-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.mg-failed {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  top: 12px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: rgba(60, 14, 18, 0.85);
+  font: 480 12.5px/1.4 var(--ui);
+  color: #ffc4c4;
+}
+
+/* the change against what it replaced */
+.mg-compare {
+  position: absolute;
+  inset: 0;
+  cursor: ew-resize;
+  touch-action: none;
+  user-select: none;
+}
+.mg-tag {
+  position: absolute;
+  top: 12px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  background: rgba(10, 11, 18, 0.72);
+  backdrop-filter: blur(10px);
+  font: 560 12px/1 var(--ui);
+  color: #fff;
+  pointer-events: none;
+}
+.mg-tag.left {
+  left: 12px;
+}
+.mg-tag.right {
+  right: 12px;
+}
+.mg-line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: #fff;
+  pointer-events: none;
+}
+.mg-line i {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: #fff;
+  color: #07080d;
+  font: 600 13px/1 var(--ui);
+  font-style: normal;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+}
+
+/* ------------------------------------------------------------------ the bar of changes */
+.mg-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  max-width: 100%;
+  padding: 6px;
+  border-radius: 20px;
+  background: rgba(14, 15, 24, 0.62);
+  backdrop-filter: blur(30px) saturate(170%);
+  -webkit-backdrop-filter: blur(30px) saturate(170%);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.1),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 24px 60px -24px rgba(0, 0, 0, 0.9);
+}
+.mg-bar button {
+  width: 78px;
+  height: 58px;
+  padding: 0;
+  border: 0;
+  border-radius: 14px;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 7px;
+  background: transparent;
+  color: var(--ink-2);
+  font: 520 11.5px/1 var(--ui);
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background 160ms var(--ease),
+    color 160ms var(--ease);
+}
+.mg-bar button:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--ink);
+}
+.mg-bar button.on,
+.mg-bar button.on:hover {
+  background: #f4f5f8;
+  color: #07080d;
+}
+.mg-bar button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.mg-sep {
+  flex: none;
+  width: 1px;
+  height: 30px;
+  margin: 0 6px;
+  background: var(--line-2);
+}
+
+/* ------------------------------------------------------------------ the column */
+.mg-side {
+  position: relative;
+  z-index: 2;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+  border-left: 1px solid rgba(255, 255, 255, 0.06);
+  background: linear-gradient(180deg, rgba(14, 15, 24, 0.8), rgba(10, 11, 18, 0.92));
+}
+.mg-ideas-row {
+  flex: none;
+  margin: 16px 16px 0;
+  padding: 12px 14px;
+  border: 0;
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: rgba(139, 123, 255, 0.08);
+  box-shadow: inset 0 0 0 1px rgba(139, 123, 255, 0.22);
+  color: var(--ink);
+  font: 520 13px/1.3 var(--ui);
+  text-align: left;
+  cursor: pointer;
+}
+.mg-ideas-row svg {
+  flex: none;
+  color: #b9a6ff;
+}
+.mg-ideas-row > span {
+  min-width: 0;
+}
+.mg-ideas-row small {
+  display: block;
+  margin-top: 3px;
+  font: 450 12px/1.3 var(--ui);
+  color: var(--ink-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mg-ideas-row b {
+  margin-left: auto;
+  font: 400 18px/1 var(--ui);
+  color: var(--ink-3);
+}
+.mg-card {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 22px 20px 20px;
+}
+.mg-card-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+.mg-card-head b {
+  font: 600 20px/1.1 var(--display);
+  letter-spacing: -0.02em;
+}
+.mg-card-head small {
+  font: 450 12.5px/1 var(--ui);
+  color: var(--ink-3);
+}
+.mg-x {
+  align-self: center;
+  margin-left: auto;
+  width: 28px;
+  height: 28px;
+  margin-right: -6px;
+  border: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: transparent;
+  color: var(--ink-3);
+  cursor: pointer;
+}
+.mg-x:hover {
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--ink);
+}
+.mg-foot {
+  margin-top: auto;
+  display: grid;
+  gap: 10px;
+}
+.mg-apply {
+  width: 100%;
+  height: 48px;
+  justify-content: center;
+  font-size: 14.5px;
+}
+.mg-price {
+  margin-left: 6px;
+  font-weight: 460;
+  color: rgba(7, 8, 13, 0.5);
+}
+.mg-note {
+  margin: 0;
+  text-align: center;
+  font: 450 12px/1.4 var(--ui);
+  color: var(--ink-3);
+}
+.mg-two {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.mg-two .btn {
+  height: 48px;
+  justify-content: center;
+}
+.mg-looks {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.mg-look {
+  position: relative;
+  height: 150px;
+  padding: 0;
+  border: 0;
+  border-radius: 16px;
+  overflow: hidden;
+  background: #141621;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  cursor: pointer;
+  transition: box-shadow 160ms var(--ease);
+}
+.mg-look img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 400ms var(--ease);
+}
+.mg-look:hover img {
+  transform: scale(1.04);
+}
+.mg-look::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, transparent 50%, rgba(0, 0, 0, 0.75));
+}
+.mg-look span {
+  position: absolute;
+  left: 12px;
+  bottom: 11px;
+  z-index: 1;
+  font: 560 13px/1 var(--ui);
+  color: #fff;
+}
+.mg-look em {
+  position: absolute;
+  right: 10px;
+  top: 10px;
+  z-index: 1;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: #f4f5f8;
+  color: #07080d;
+}
+.mg-look[aria-checked='true'] {
+  box-shadow: 0 0 0 2px #f4f5f8;
+}
+.mg-hint {
+  margin: 0;
+  font: 450 12.5px/1.45 var(--ui);
+  color: var(--ink-4);
+}
+.mg-err {
+  margin: 0;
+  font: 480 13px/1.4 var(--ui);
+  color: #ffa9a9;
+}
+.mg-words {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: rgba(0, 0, 0, 0.28);
+  color: var(--ink);
+  font: 450 14px/1.55 var(--ui);
+  resize: none;
+  outline: none;
+}
+.mg-words:focus {
+  border-color: var(--line-2);
+}
+.mg-words::placeholder {
+  color: var(--ink-4);
+}
+.mg-voice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  font: 480 13px/1 var(--ui);
+  color: var(--ink-2);
+}
+.mg-voice i {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #3ee6ff, #8b7bff 55%, #ff5fd2);
+}
+.mg-consent {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  font: 450 12.5px/1.45 var(--ui);
+  color: var(--ink-3);
+  cursor: pointer;
+}
+.mg-consent input {
+  margin-top: 2px;
+  accent-color: var(--accent);
+}
+.mg-slot {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  padding: 8px;
+  border-radius: 12px;
+  border: 1.5px dashed var(--line-2);
+  cursor: pointer;
+}
+.mg-slot.has {
+  border-style: solid;
+  border-color: var(--line);
+}
+.mg-slot:hover {
+  border-color: rgba(255, 255, 255, 0.3);
+}
+.mg-slot > i,
+.mg-slot img,
+.mg-slot video {
+  width: 52px;
+  height: 52px;
+  border-radius: 9px;
+  object-fit: cover;
+}
+.mg-slot > i {
+  display: grid;
+  place-items: center;
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--ink-2);
+}
+.mg-slot b {
+  display: block;
+  font: 540 13.5px/1.2 var(--ui);
+}
+.mg-slot small {
+  display: block;
+  margin-top: 4px;
+  font: 450 12px/1.35 var(--ui);
+  color: var(--ink-4);
+}
+.mg-link {
+  justify-self: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-2);
+  font: 500 12.5px/1.4 var(--ui);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.mg-link.quiet {
+  color: var(--ink-4);
+}
+.mg-link:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.mg-ways {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+.mg-way {
+  display: grid;
+  justify-items: center;
+  gap: 7px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-3);
+  font: 500 12px/1.2 var(--ui);
+  text-align: center;
+  cursor: pointer;
+}
+.mg-way-pic {
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: 0 0 0 1px var(--line);
+  color: var(--ink-2);
+}
+.mg-way-pic img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.mg-way[aria-checked='true'] {
+  color: var(--ink);
+}
+.mg-way[aria-checked='true'] .mg-way-pic {
+  box-shadow: 0 0 0 2px #fff;
+}
+.mg-menu {
+  display: grid;
+  gap: 2px;
+  margin: 0 -6px;
+}
+.mg-menu button {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+.mg-menu button:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.06);
+}
+.mg-menu button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.mg-menu b {
+  font: 540 14px/1.2 var(--ui);
+}
+.mg-menu small {
+  font: 450 12.5px/1.35 var(--ui);
+  color: var(--ink-4);
+}
+
+/* ------------------------------------------------------------------ ideas */
+.mg-ideas {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 22px 16px;
+}
+.mg-ideas h2 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0;
+  padding: 0 4px;
+  font: 600 18px/1.2 var(--display);
+  letter-spacing: -0.015em;
+}
+.mg-ideas h2 svg {
+  color: #b9a6ff;
+}
+.mg-ideas > .mg-hint {
+  padding: 0 4px 6px;
+}
+.mg-idea {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 12px 8px 8px;
+  border: 0;
+  border-radius: 14px;
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  transition: background 160ms var(--ease);
+}
+.mg-idea:hover {
+  background: rgba(255, 255, 255, 0.05);
+}
+.mg-idea-pic {
+  width: 52px;
+  height: 68px;
+  border-radius: 10px;
+  background: #141621 center / cover no-repeat;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+.mg-idea-text b {
+  display: block;
+  font: 540 13.5px/1.35 var(--ui);
+}
+.mg-idea-text small {
+  display: block;
+  margin-top: 5px;
+  font: 450 12px/1 var(--ui);
+  color: var(--ink-3);
+}
+.mg-idea-go {
+  font: 400 18px/1 var(--ui);
+  color: var(--ink-3);
+}
+.mg-idea.skel {
+  height: 84px;
+  background: linear-gradient(
+    105deg,
+    rgba(255, 255, 255, 0.03) 30%,
+    rgba(255, 255, 255, 0.07) 50%,
+    rgba(255, 255, 255, 0.03) 70%
+  );
+  background-size: 250% 100%;
+  animation: mg-sweep 1.6s linear infinite;
+}
+
+/* ------------------------------------------------------------------ timeline */
+.mg-tl {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  grid-template-rows: 40px auto;
+  padding: 0 28px 16px 24px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  background: #07080e;
+}
+.mg-tl-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font: 450 12px/1 var(--ui);
+  color: var(--ink-3);
+}
+.mg-tl-end {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.mg-animate {
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 14px 0 11px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+  color: var(--ink);
+  font: 520 12.5px/1 var(--ui);
+  cursor: pointer;
+  transition: background 160ms var(--ease);
+}
+.mg-animate:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.11);
+}
+.mg-animate:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.mg-tc {
+  font: 500 12.5px/1 var(--mono);
+  color: var(--ink-2);
+}
+.mg-lanes {
+  display: grid;
+  grid-template-rows: 72px 22px;
+  gap: 8px;
+  min-width: 0;
+}
+.mg-lane {
+  position: relative;
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+}
+.mg-clip,
+.mg-capline,
+.mg-new {
+  flex-basis: 0;
+  min-width: 18px;
+}
+.mg-clip {
+  position: relative;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: #141621 center / cover no-repeat;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  cursor: pointer;
+  overflow: hidden;
+}
+.mg-clip em,
+.mg-clip small {
+  position: absolute;
+  z-index: 1;
+  font: 600 10.5px/1 var(--mono);
+  font-style: normal;
+  color: #fff;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
+}
+.mg-clip em {
+  left: 8px;
+  top: 7px;
+}
+.mg-clip small {
+  right: 8px;
+  bottom: 7px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.85);
+}
+.mg-clip[aria-pressed='true'] {
+  box-shadow: 0 0 0 2px #f4f5f8;
+}
+.mg-clip[data-busy]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    105deg,
+    rgba(7, 8, 13, 0.5) 30%,
+    rgba(255, 255, 255, 0.12) 50%,
+    rgba(7, 8, 13, 0.5) 70%
+  );
+  background-size: 250% 100%;
+  animation: mg-sweep 1.6s linear infinite;
+}
+/* a scene that moves carries a small mark, so stills and clips read apart at a glance */
+.mg-clip[data-moves]::before {
+  content: '';
+  position: absolute;
+  left: 9px;
+  bottom: 8px;
+  z-index: 1;
+  border-style: solid;
+  border-width: 4px 0 4px 7px;
+  border-color: transparent transparent transparent #fff;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.8));
+}
+.mg-new {
+  display: grid;
+  place-items: center;
+  border: 1.5px dashed rgba(255, 255, 255, 0.4);
+  border-radius: 12px;
+  font: 520 12px/1 var(--ui);
+  color: var(--ink-2);
+  overflow: hidden;
+}
+.mg-lane.caps .mg-new {
+  border: 0;
+  font-size: 0;
+}
+.mg-join {
+  position: absolute;
+  top: 50%;
+  z-index: 2;
+  width: 0;
+  height: 0;
+}
+.mg-join button {
+  position: absolute;
+  left: -14px;
+  top: -11px;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: #f4f5f8;
+  color: #07080d;
+  box-shadow: 0 0 0 4px #07080e;
+  opacity: 0;
+  cursor: pointer;
+  transition:
+    opacity 160ms var(--ease),
+    transform 160ms var(--ease);
+}
+.mg-join.end button {
+  left: 4px;
+  opacity: 0.5;
+}
+.mg-lane.video:hover .mg-join button,
+.mg-join button:focus-visible {
+  opacity: 1;
+}
+.mg-join button:hover {
+  transform: scale(1.12);
+}
+.mg-capline {
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--ink-3);
+  font: 450 12px/22px var(--ui);
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.mg-capline[aria-pressed='true'] {
+  color: var(--ink);
+}
+
+/* ------------------------------------------------------------------ phone */
+@media (max-width: 860px) {
+  .view.full:has(.mg) {
+    overflow: auto;
+  }
+  .mg {
+    height: auto;
+  }
+  .mg-main {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .mg-work {
+    padding: 14px 16px 18px;
+  }
+  .mg-stage {
+    flex: none;
+    width: min(72vw, 340px);
+  }
+  .mg-bar {
+    overflow-x: auto;
+    scrollbar-width: none;
+    justify-content: flex-start;
+  }
+  .mg-bar button {
+    flex: none;
+    width: 68px;
+  }
+  .mg-side {
+    border-left: 0;
+    border-top: 1px solid var(--line);
+    overflow: visible;
+  }
+  .mg-tl {
+    overflow-x: auto;
+  }
+  .mg-lanes {
+    min-width: 620px;
+  }
+}
+
+/* ------------------------------------------------------------------ the column's tabs */
+.mg-tabs {
+  flex: none;
+  display: flex;
+  gap: 4px;
+  margin: 14px 16px 0;
+  padding: 4px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.04);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.mg-tabs button {
+  flex: 1;
+  height: 32px;
+  border: 0;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: transparent;
+  color: var(--ink-3);
+  font: 540 12.5px/1 var(--ui);
+  cursor: pointer;
+}
+.mg-tabs button.on {
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--ink);
+}
+.mg-tabs i {
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  box-sizing: border-box;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  background: rgba(139, 123, 255, 0.3);
+  color: #e3ddff;
+  font: 600 10px/1 var(--ui);
+  font-style: normal;
+}
+.mg-group {
+  font: 600 11px/1 var(--ui);
+  letter-spacing: 0.08em;
+  color: var(--ink-3);
+  margin-top: 4px;
+}
+
+/* the Scene tab with nothing open */
+.mg-note {
+  display: grid;
+  gap: 14px;
+  padding: 22px 20px;
+}
+.mg-note h2 {
+  margin: 0;
+  font: 600 20px/1 var(--display);
+  letter-spacing: -0.02em;
+}
+.mg-said {
+  margin: 0;
+  padding: 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.035);
+  box-shadow: inset 0 0 0 1px var(--line);
+  font: 480 14.5px/1.6 var(--ui);
+}
+.mg-in {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.mg-in span,
+.mg-who span {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 28px;
+  padding: 0 10px 0 3px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  font: 540 12px/1 var(--ui);
+}
+.mg-in img,
+.mg-who img {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  object-fit: cover;
+  object-position: 50% 25%;
+}
+
+/* who is in the scene, on the picture */
+.mg-who {
+  position: absolute;
+  left: 12px;
+  top: 12px;
+  z-index: 2;
+  display: flex;
+  gap: 6px;
+}
+.mg-who span {
+  background: rgba(8, 9, 15, 0.66);
+  backdrop-filter: blur(12px);
+  color: #fff;
+}
+
+/* their faces on the clips */
+.mg-faces {
+  position: absolute;
+  right: 6px;
+  top: 6px;
+  z-index: 1;
+  display: flex;
+}
+.mg-faces img {
+  width: 18px;
+  height: 18px;
+  margin-left: -5px;
+  border-radius: 50%;
+  object-fit: cover;
+  object-position: 50% 25%;
+  box-shadow: 0 0 0 1.5px #07080e;
+}
+
+/* ------------------------------------------------------------------ the Cast tab */
+.mg-cast {
+  display: grid;
+  gap: 12px;
+  padding: 20px 16px;
+}
+.mg-cast-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 0 4px;
+}
+.mg-cast-head h2 {
+  margin: 0;
+  font: 600 20px/1 var(--display);
+  letter-spacing: -0.02em;
+}
+.mg-cast-head small {
+  font: 450 12.5px/1 var(--ui);
+  color: var(--ink-3);
+}
+.mg-cast > .mg-group,
+.mg-cast > .mg-hint {
+  padding: 0 4px;
+}
+.mg-member {
+  display: grid;
+  grid-template-columns: 62px minmax(0, 1fr);
+  gap: 10px 14px;
+  padding: 10px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.03);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.mg-member-pic {
+  position: relative;
+  width: 62px;
+  height: 80px;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #141621;
+}
+.mg-member-pic.sm {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+}
+.mg-member-pic.place.sm {
+  border-radius: 10px;
+}
+.mg-member-pic img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 25%;
+}
+.mg-member-text b {
+  display: block;
+  font: 580 14px/1.2 var(--ui);
+}
+.mg-member-text small {
+  display: block;
+  margin-top: 5px;
+  font: 450 12px/1.4 var(--ui);
+  color: var(--ink-3);
+}
+.mg-member-text small button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-2);
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.mg-member-acts {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+.mg-member-acts a,
+.mg-member-acts label {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  font: 520 11.5px/1 var(--ui);
+  color: var(--ink-2);
+  text-decoration: none;
+  background: rgba(255, 255, 255, 0.05);
+  box-shadow: inset 0 0 0 1px var(--line);
+  cursor: pointer;
+}
+.mg-member-note {
+  grid-column: 1 / -1;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(139, 123, 255, 0.09);
+  box-shadow: inset 0 0 0 1px rgba(139, 123, 255, 0.24);
+  font: 480 12.5px/1.4 var(--ui);
+  color: var(--ink-2);
+}
+.mg-member .mg-err {
+  grid-column: 1 / -1;
+}
+.mg-add {
+  height: 40px;
+  border: 0;
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.12);
+  color: var(--ink-3);
+  font: 520 12.5px/1 var(--ui);
+  cursor: pointer;
+}
+.mg-add-list {
+  display: grid;
+  gap: 6px;
+}
+.mg-joiner {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 10px 8px 8px;
+  border-radius: 14px;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.mg-joiner b {
+  font: 540 13px/1.2 var(--ui);
+}
+.mg-joiner small {
+  font: 450 12px/1 var(--ui);
+  color: var(--ink-3);
+}
+.mg-joiner .mg-err {
+  grid-column: 1 / -1;
+}
+
+/* ------------------------------------------------------------------ playing */
+.mg-play {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: #f4f5f8;
+  color: #07080d;
+  cursor: pointer;
+}
+.mg-meta .mg-play {
+  width: 30px;
+  height: 30px;
+  background: #f4f5f8;
+  color: #07080d;
+  font: inherit;
+}
+.mg-time {
+  font: 500 12.5px/1 var(--mono);
+  color: var(--ink-3);
+}
+.mg-time b {
+  color: var(--ink);
+  font-weight: 600;
+}
+.mg-sep.sm {
+  height: 18px;
+  margin: 0 2px;
+}
+.mg-stage {
+  touch-action: none;
+}
+.mg-note .mg-said {
+  width: 100%;
+  box-sizing: border-box;
+  border: 0;
+  resize: vertical;
+  color: var(--ink);
+  outline: none;
+}
+.mg-note .mg-said:focus {
+  box-shadow: inset 0 0 0 1px var(--line-2);
+}
+.mg-note .mg-apply {
+  height: 42px;
+}
+
+/* the Video tab: one part at a time */
+.mg-video {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+}
+.mg-subtabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 14px 16px 0;
+}
+.mg-subtabs button {
+  height: 30px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--ink-3);
+  font: 520 12.5px/1 var(--ui);
+  cursor: pointer;
+}
+.mg-subtabs button.on {
+  background: #f4f5f8;
+  color: #07080d;
+  box-shadow: none;
+}
+.mg-video .pv-panel {
+  padding: 16px;
+}
+
+/* the timeline's voice, music and text lanes, and the playhead */
+.mg-lanes {
+  grid-template-rows: 72px 22px 26px 22px 22px;
+}
+.mg-lane.voice,
+.mg-lane.music,
+.mg-lane.pv-texts {
+  cursor: pointer;
+}
+.mg-lane.music .pv-music {
+  flex: 1;
+}
+.mg-head {
+  position: absolute;
+  top: -8px;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: #f4f5f8;
+  z-index: 4;
+  pointer-events: none;
+}
+.mg-head::before {
+  content: '';
+  position: absolute;
+  top: -4px;
+  left: -5px;
+  width: 12px;
+  height: 12px;
+  border-radius: 3px 3px 6px 6px;
+  background: #f4f5f8;
+}
+.mg-cast .mg-hint a {
+  color: var(--ink-2);
+}
+
+/* Subtitles off: the lines stay on the timeline — the voice speaks them — but quietened. */
+.mg-lane.caps.off {
+  opacity: 0.35;
+}
+.mg-clip-frame {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}

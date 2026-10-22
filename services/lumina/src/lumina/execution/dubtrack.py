@@ -53,7 +53,8 @@ def fingerprint(
     #: The voice that will speak, engine included — see `speak.speaker`.
     voice = speak.speaker(language, voice)
     digest = hashlib.sha256()
-    digest.update(f"{len(voice)}:{voice}{len(language)}:{language}".encode())
+    #: `dub2`: tracks built before engine headers were unwrapped click at every line.
+    digest.update(f"dub2|{len(voice)}:{voice}{len(language)}:{language}".encode())
     #: Only when it is not the natural pace, so every track made before speed existed keeps
     #: the fingerprint it was stored under.
     if speed != 1.0:
@@ -167,7 +168,10 @@ async def _lines(
         #: A cache, not a dependency: a line whose stored speech cannot be read is spoken
         #: again rather than failing the dub.
         try:
-            pcm[key] = (await assets.read(asset.id))[_WAV_HEADER:]
+            clip = (await assets.read(asset.id))[_WAV_HEADER:]
+            #: A line stored while the engine's own WAV header was taken for samples still
+            #: carries it: unwrapped here, so the line is not spoken again to be rid of a click.
+            pcm[key] = speak.strip_wav(clip) or clip
         except Exception:
             #: Not only a missing file: on object storage a missing key is a `ClientError`,
             #: which is neither, and it failed every dub that had one stale line.
@@ -448,7 +452,9 @@ def narration_key(
     level. Not the timings — a narration *makes* the timings."""
     voice = speak.speaker(language, voice)
     digest = hashlib.sha256()
-    digest.update(f"narration|{len(voice)}:{voice}{len(language)}:{language}".encode())
+    #: `narration2`: tracks built before engine headers were unwrapped carry a click a line,
+    #: and must not be found again.
+    digest.update(f"narration2|{len(voice)}:{voice}{len(language)}:{language}".encode())
     digest.update(f"speed:{speed:.2f}volume:{volume:.2f}".encode())
     for text in texts:
         digest.update(f"{len(text)}:{text}".encode())

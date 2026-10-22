@@ -1,0 +1,218 @@
+/* The story before it is drawn — Story.tsx. `st-` classes. */
+
+.st {
+  width: min(1180px, 100%);
+  margin: 0 auto;
+  padding: 24px 0 48px;
+}
+.st-head h1 {
+  margin: 0;
+  font: 560 40px/1 var(--display);
+  letter-spacing: -0.035em;
+}
+.st-head p {
+  margin: 12px 0 0;
+  font: 450 15px/1.5 var(--ui);
+  color: var(--ink-3);
+}
+.st-grid {
+  margin-top: 28px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  gap: 40px;
+  align-items: start;
+}
+.st-lines {
+  display: grid;
+  gap: 10px;
+}
+.st-line {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) 48px;
+  align-items: start;
+  gap: 14px;
+  padding: 12px 14px 12px 12px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.03);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.st-line:focus-within {
+  box-shadow: inset 0 0 0 1px var(--line-2);
+}
+.st-n {
+  padding-top: 7px;
+  font: 600 12px/1 var(--mono);
+  color: var(--ink-4);
+}
+.st-line textarea {
+  width: 100%;
+  min-height: 48px;
+  padding: 6px 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: 480 16px/1.6 var(--ui);
+  resize: vertical;
+  outline: none;
+}
+.st-line small {
+  padding-top: 8px;
+  font: 500 12px/1 var(--mono);
+  color: var(--ink-4);
+  text-align: right;
+}
+.st-side {
+  position: sticky;
+  top: 20px;
+  display: grid;
+  gap: 12px;
+}
+.st-side h2 {
+  margin: 0;
+  font: 600 18px/1.2 var(--display);
+  letter-spacing: -0.015em;
+}
+.st-hint {
+  margin: 0;
+  font: 450 13px/1.5 var(--ui);
+  color: var(--ink-3);
+}
+.st-member {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  gap: 14px;
+  padding: 10px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.03);
+  box-shadow: inset 0 0 0 1px var(--line);
+  transition: opacity 160ms var(--ease);
+}
+.st-member.out {
+  opacity: 0.55;
+}
+.st-face {
+  position: relative;
+  width: 64px;
+  height: 80px;
+  border-radius: 12px;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(160deg, #2a2d3d, #12131c);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+}
+.st-face img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 20%;
+}
+.st-face i {
+  font: 600 24px/1 var(--display);
+  font-style: normal;
+  color: var(--ink-2);
+}
+.st-member b {
+  display: block;
+  font: 580 15px/1.2 var(--ui);
+}
+.st-member small {
+  display: block;
+  margin-top: 5px;
+  font: 450 12.5px/1.4 var(--ui);
+  color: var(--ink-3);
+}
+.st-member-acts {
+  display: flex;
+  gap: 6px;
+  margin-top: 10px;
+}
+.st-act {
+  height: 28px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: rgba(255, 255, 255, 0.05);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--ink-2);
+  font: 520 12px/1 var(--ui);
+  cursor: pointer;
+}
+.st-price {
+  margin-top: 8px;
+  padding: 18px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.04);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+  display: grid;
+  gap: 12px;
+}
+.st-price dl {
+  margin: 0;
+  display: grid;
+  gap: 8px;
+}
+.st-price dl div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font: 460 13.5px/1.3 var(--ui);
+  color: var(--ink-2);
+}
+.st-price dl div::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.st-price dt {
+  margin: 0;
+}
+.st-go {
+  width: 100%;
+  height: 52px;
+  justify-content: center;
+  font-size: 15px;
+}
+.st-short {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--accent-line);
+  background: var(--accent-soft);
+  font: 480 13px/1.4 var(--ui);
+}
+@media (max-width: 860px) {
+  .st-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .st-side {
+    position: static;
+  }
+}
+.st-sources {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.st-sources li {
+  padding: 6px 11px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.05);
+  box-shadow: inset 0 0 0 1px var(--line);
+  font: 500 12.5px/1 var(--ui);
+  color: var(--ink-2);
+}

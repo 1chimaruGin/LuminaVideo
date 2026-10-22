@@ -16,14 +16,26 @@ from lumina.domain.money import Cents
 from lumina.domain.plan import Aspect, Plan, Tier
 from lumina.execution.providers import GenJob, Modality, Provider
 
-#: What each stage needs from a provider, per scene.
+#: What each stage needs from a provider, per scene. The video tiers move the scene's still
+#: rather than invent new footage: the storyboard the creator approved is the first frame, so
+#: paying for motion never swaps the picture they chose for a different one.
 SCENE_MODALITY: dict[Tier, Modality] = {
     Tier.STOCK: Modality.TEXT_TO_IMAGE,
     Tier.IMAGE_MOTION: Modality.TEXT_TO_IMAGE,
-    Tier.BUDGET_VIDEO: Modality.TEXT_TO_VIDEO,
-    Tier.MID_VIDEO: Modality.TEXT_TO_VIDEO,
-    Tier.PREMIUM_VIDEO: Modality.TEXT_TO_VIDEO,
+    Tier.BUDGET_VIDEO: Modality.IMAGE_TO_VIDEO,
+    Tier.MID_VIDEO: Modality.IMAGE_TO_VIDEO,
+    Tier.PREMIUM_VIDEO: Modality.IMAGE_TO_VIDEO,
 }
+
+
+def scene_modality(tier: Tier, has_ref: bool) -> Modality:
+    """What a scene at `tier` asks a provider for. A still-tier scene with a reference of the
+    creator's — a product photo, a comic page — is redrawn *from* it, so the thing they gave
+    is what appears; without one, the still is drawn from the prompt alone."""
+    modality = SCENE_MODALITY[tier]
+    if has_ref and modality is Modality.TEXT_TO_IMAGE:
+        return Modality.IMAGE_TO_IMAGE
+    return modality
 
 
 class NoCapableProviderError(Exception):
@@ -37,7 +49,7 @@ def cheapest(providers: Iterable[Provider], job: GenJob) -> tuple[Provider, Cent
     candidates = [(p, p.estimate(job)) for p in providers if p.capabilities.serves(job)]
     if not candidates:
         raise NoCapableProviderError(job)
-    return min(candidates, key=lambda pair: pair[1])
+    return min(candidates, key=lambda pair: (pair[0].capabilities.preference, pair[1]))
 
 
 def estimate_scene(providers: Iterable[Provider], plan: Plan, scene_index: int) -> Cents:

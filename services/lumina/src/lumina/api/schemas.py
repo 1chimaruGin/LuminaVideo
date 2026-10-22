@@ -61,6 +61,10 @@ class SceneOut(BaseModel):
     picture_is_clip: bool = False
     final_asset_id: uuid.UUID | None
     vo_asset_id: uuid.UUID | None
+    #: The picture before the last change made in the editor, while the creator has yet to keep
+    #: the change or put this back; `magic` names that change ("restyle:anime", "talk").
+    before_asset_id: uuid.UUID | None = None
+    magic: str | None = None
 
     #: Which language *this* line is in.
     #:
@@ -151,6 +155,82 @@ class PictureIn(BaseModel):
     asset_id: uuid.UUID
 
 
+class MotionIn(BaseModel):
+    """How a generated video's scenes move and meet: Preview's Timing."""
+
+    camera: Literal["push", "still"] = "push"
+    transition: Literal["cut", "fade"] = "cut"
+
+
+class CastPlanOut(BaseModel):
+    """Someone, or somewhere, found in the story: drawn once, then in every scene they are in."""
+
+    item_id: uuid.UUID
+    name: str
+    kind: str
+    description: str
+    #: Their picture, when they are already in the library and drawn; else null.
+    face_asset_id: uuid.UUID | None = None
+    scene_ids: list[uuid.UUID] = Field(default_factory=list)
+
+
+class CaptionsShownIn(BaseModel):
+    shown: bool
+
+
+class MusicIn(BaseModel):
+    """New music for a video, in place of what it has."""
+
+    #: The mood, in a few words of the creator's own; else the kind of video sets it.
+    mood: str = Field(default="", max_length=300)
+
+
+class MusicOut(BaseModel):
+    price: int
+
+
+class DrawIn(BaseModel):
+    """Draw the story: everyone in `cast_plan` but the ones left out, then every scene."""
+
+    skip: list[uuid.UUID] = Field(default_factory=list)
+
+
+class DrawQuoteOut(BaseModel):
+    """What "Draw it" will hold, line by line."""
+
+    #: Scenes drawn from their words alone.
+    scenes: int
+    #: Cast still to draw, each once.
+    cast: int
+    #: Scenes drawn from a cast member's picture.
+    cast_scenes: int
+    voice: int
+    #: Music made for it — 0 when it has music already, or no music can be made here.
+    music: int = 0
+    #: Shots made as real moving footage from their words — an explainer's.
+    shots: int = 0
+    total: int
+
+
+class CastIn(BaseModel):
+    """Put a library character or place into this video, or redraw their scenes from their
+    picture as it is now — after it was drawn again, or replaced by a photo."""
+
+    item_id: uuid.UUID
+    mode: Literal["add", "refresh"]
+
+
+class CastOut(BaseModel):
+    """A library character or place in this video, and the scenes it is drawn into."""
+
+    id: uuid.UUID
+    name: str
+    kind: str
+    #: The picture its scenes were drawn from — a person's face, a place's view.
+    face_asset_id: uuid.UUID
+    scene_ids: list[uuid.UUID] = Field(default_factory=list)
+
+
 class PlanOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -201,6 +281,23 @@ class PlanOut(BaseModel):
     #: Narrate: the pictures a line can be shown over — the creator's uploads, or the
     #: backgrounds a narration without footage was given. Empty on every other lane.
     pictures: list[PictureOut] = Field(default_factory=list)
+    #: The shape the video was made in — the first of the shapes its plan was written for.
+    aspect: str = "9:16"
+    #: The library characters and places drawn into it, and where.
+    cast: list[CastOut] = Field(default_factory=list)
+    #: How its scenes move and meet — see `MotionIn`.
+    motion: MotionIn = Field(default_factory=lambda: MotionIn())
+    #: The Generate tool that made it, if one did ("horror", "ad", "comic"…).
+    tool: str | None = None
+    #: The cast Lumina found in the story, waiting for "Draw it" — empty once drawn, or when
+    #: there was nobody to find.
+    cast_plan: list[CastPlanOut] = Field(default_factory=list)
+    #: A story shown with its cast and its exact price, waiting for "Draw it".
+    await_draw: bool = False
+    #: Whether its subtitles are burnt in. Off is a video without any, until turned back on.
+    captions_shown: bool = True
+    #: Where an explainer's facts were found — the sites, by name.
+    sources: list[str] = Field(default_factory=list)
     #: Whether "Fix the pace" has changed lines that can still be put back — what the editor's
     #: "Reset pace" is offered on. Kept apart from "lines too fast", which is zero after a
     #: fix that worked: exactly when someone who disliked the rewrite needs the way back.
@@ -728,6 +825,8 @@ class TariffOut(BaseModel):
     can_watch: bool
     draft: int
     scene_finish: int
+    #: One scene drawn again from a picture — a restyle, or a scene drawn from the library.
+    restyle: int = 6
 
 
 class QuoteOut(BaseModel):
@@ -801,6 +900,9 @@ class NewScene(BaseModel):
     source_start_ms: int | None = Field(default=None, ge=0)
     #: Which upload `source_start_ms` is in, when the project joins several.
     source_asset_id: uuid.UUID | None = None
+    #: A photo of the creator's to be the new scene's picture as it is — the editor's "+"
+    #: between two scenes. Without one the scene is drawn from its line.
+    picture_asset_id: uuid.UUID | None = None
 
 
 class SceneMove(BaseModel):
@@ -813,7 +915,7 @@ class NewRender(BaseModel):
     """Deliver. One storyboard, up to three aspects."""
 
     aspects: list[str] = Field(default_factory=lambda: ["9:16"], min_length=1, max_length=3)
-    caption_style: str = "pop"
+    caption_style: str = "outline"
     #: Where the captions sit, as a share of the frame measured up from the bottom edge. The
     #: creator drags this on the preview; 0.16 is where it was hardcoded, which is right for
     #: a talking head and wrong whenever the subject is standing in the lower third.
@@ -832,7 +934,7 @@ class NewRender(BaseModel):
     #: True is the short-form convention and what this shipped with. False holds each line
     #: whole and still, which is what a documentary or anything a viewer *reads* wants — and
     #: what someone asks for when the moving highlight is the thing they do not like.
-    caption_karaoke: bool = True
+    caption_karaoke: bool = False
     #: The captions' face, one of `GET /fonts` typefaces.
     caption_typeface: Typeface = "sans"
     #: The words' colour over the style's, as a text layer's is; None keeps the style's.
@@ -1047,3 +1149,296 @@ class PostCopy(BaseModel):
     text: str
     hashtags: list[str]
     limit: int = Field(description="The platform's caption limit, so the UI can count down")
+
+
+#: The camera moves Photo to video offers, by the name the Studio sends.
+CameraMove = Literal["push_in", "pull_back", "pan", "orbit", "rise", "handheld"]
+
+
+class PhotoVideoIn(BaseModel):
+    """Photo to video: one photo, one camera move, a few seconds of motion."""
+
+    photo_asset_id: uuid.UUID
+    move: CameraMove = "push_in"
+    #: Anything else that should move — "balloons drift slowly". Optional.
+    prompt: str = Field(default="", max_length=400)
+    #: Standard is the Studio's usual finish; premium is steadier with people and can run ten
+    #: seconds. Ten seconds is premium only: the standard model holds at five.
+    quality: Literal["standard", "premium"] = "standard"
+    seconds: Literal[5, 10] = 5
+    aspect: Literal["9:16", "1:1", "16:9"] = "9:16"
+
+
+class ScriptVideoIn(BaseModel):
+    """Video from a script: the creator's words, read as written, with a picture under each."""
+
+    script: str = Field(min_length=1, max_length=8_000)
+    look: Literal[
+        "cinematic",
+        "anime",
+        "documentary",
+        "old_film",
+        "dark",
+        "watercolour",
+        "manga",
+        "bright",
+        "news",
+    ] = "cinematic"
+    #: A voice from `/projects/voices`; none means the language's default.
+    voice_id: str | None = None
+    aspect: Literal["9:16", "16:9"] = "9:16"
+
+
+class ShopAdIn(BaseModel):
+    """Shop ad: the product's photos, what it is, the offer — Lumina writes the words."""
+
+    photo_asset_ids: list[uuid.UUID] = Field(min_length=1, max_length=4)
+    product: str = Field(min_length=1, max_length=120)
+    offer: str = Field(default="", max_length=120)
+    style: Literal["studio", "in_hand", "cinematic", "food"] = "studio"
+    voice_id: str | None = None
+    seconds: Literal[15, 30] = 15
+
+
+class TalkingQuoteIn(BaseModel):
+    words: str = Field(min_length=1, max_length=600)
+    voice_id: str | None = None
+
+
+class TalkingIn(BaseModel):
+    """Talking avatar: a portrait reads the creator's words, lips in sync."""
+
+    portrait_asset_id: uuid.UUID
+    words: str = Field(min_length=1, max_length=600)
+    voice_id: str
+    aspect: Literal["9:16", "16:9"] = "9:16"
+    #: That the face is the creator's own, or that they have its owner's permission. A face is
+    #: not a stock picture: making someone say words they never said needs their say-so.
+    consent: bool = False
+
+
+class AskIn(BaseModel):
+    text: str = Field(min_length=1, max_length=2_000)
+
+
+class ImageIn(BaseModel):
+    """AI image: a description, a style, a shape, and how many to choose from."""
+
+    prompt: str = Field(min_length=1, max_length=600)
+    style: Literal["photo", "anime", "watercolour", "old_film"] = "photo"
+    aspect: Literal["9:16", "1:1", "16:9"] = "9:16"
+    count: Literal[1, 2, 4] = 2
+
+
+class ComicVideoIn(BaseModel):
+    """Comic to video: pages in reading order, each becoming a narrated scene."""
+
+    page_asset_ids: list[uuid.UUID] = Field(min_length=1, max_length=10)
+    #: `keep` moves the pages as drawn; the others redraw each page's main moment first.
+    style: Literal["keep", "anime", "ghibli", "watercolour"] = "keep"
+    voice_id: str | None = None
+    aspect: Literal["9:16", "16:9"] = "9:16"
+
+
+class LibraryIn(BaseModel):
+    """A character or a place for the library — from words, or from the creator's photo."""
+
+    kind: Literal["person", "place"]
+    name: str = Field(min_length=1, max_length=60)
+    description: str = Field(default="", max_length=600)
+    look: Literal["photo", "anime", "manga", "watercolour"] = "photo"
+    #: Their own photo: it is the face (or the place) as it is, and the other views are drawn
+    #: from it. Without one, everything is drawn from `description`.
+    photo_asset_id: uuid.UUID | None = None
+
+
+class LibraryEdit(BaseModel):
+    """Draw it again, from new words or a new photo, or only rename it."""
+
+    name: str | None = Field(default=None, min_length=1, max_length=60)
+    description: str | None = Field(default=None, max_length=600)
+    look: Literal["photo", "anime", "manga", "watercolour"] | None = None
+    photo_asset_id: uuid.UUID | None = None
+    redraw: bool = False
+
+
+class LibraryItemOut(BaseModel):
+    id: uuid.UUID
+    kind: str
+    name: str
+    description: str
+    look: str
+    #: The pictures, in order — a person's face, side and full body; a place's one view —
+    #: each null until drawn.
+    views: list[uuid.UUID | None]
+    #: `drawing` while any picture is being made, `failed` if one did not finish, else `ready`.
+    state: str
+    #: How many videos it is in.
+    uses: int = 0
+
+
+class LibraryPriceOut(BaseModel):
+    price: int
+
+
+class PagesOut(BaseModel):
+    """A PDF or a comic archive, as one picture per page, in reading order."""
+
+    page_asset_ids: list[uuid.UUID]
+    #: Pages in the file beyond the ones kept — a long book is cut at `PAGES_MAX`.
+    left_out: int = 0
+
+
+class AdPriceOut(BaseModel):
+    """What an ad of this length holds when its storyboard is drafted."""
+
+    shots: int
+    price: int
+
+
+class EffectIn(BaseModel):
+    """A trend tool. Which inputs it takes depends on the effect:
+
+    - figure, anime, product_photo: `picture_asset_id`, redrawn.
+    - face_swap: `picture_asset_id` (the scene) and `face_asset_id` (whose face goes in it).
+    - dance: `picture_asset_id` (who dances) and `video_asset_id` (the moves to copy).
+    - lipsync: `video_asset_id` and the `words` it will say, in `voice_id`.
+    - glam, earth_zoom, old_photo, heart: `picture_asset_id`, made into five seconds of video.
+    """
+
+    effect: Literal[
+        "figure",
+        "anime",
+        "product_photo",
+        "face_swap",
+        "dance",
+        "lipsync",
+        "glam",
+        "earth_zoom",
+        "old_photo",
+        "heart",
+    ]
+    picture_asset_id: uuid.UUID | None = None
+    face_asset_id: uuid.UUID | None = None
+    video_asset_id: uuid.UUID | None = None
+    words: str = Field(default="", max_length=600)
+    voice_id: str | None = None
+    aspect: Literal["9:16", "1:1", "16:9"] = "9:16"
+    #: That the faces in it are the creator's own, or that they have permission to use them.
+    consent: bool = False
+
+
+class MagicIn(BaseModel):
+    """A change to one scene in the editor. Which inputs it takes depends on the change:
+
+    - restyle: `look`, the style the scene's picture is redrawn in.
+    - face_swap: `face_asset_id`, whose face goes into the picture.
+    - talk: nothing more — the scene says its own line, lips in sync.
+    - dance: `video_asset_id`, the moves the picture copies.
+    """
+
+    effect: Literal["restyle", "face_swap", "talk", "dance"]
+    look: Literal["anime", "manga", "old_film", "watercolour", "figure"] | None = None
+    face_asset_id: uuid.UUID | None = None
+    video_asset_id: uuid.UUID | None = None
+    #: That the faces in it are the creator's own, or that they have permission to use them.
+    consent: bool = False
+
+
+class IdeaOut(BaseModel):
+    """One suggestion for this video: a change to one scene, ready to be made."""
+
+    scene_id: uuid.UUID
+    effect: Literal["restyle", "talk", "move"]
+    look: str | None = None
+    title: str
+    price: int
+
+
+class ExplainerIn(BaseModel):
+    """An explainer: a topic, researched and written into 3 or 4 lines over real footage."""
+
+    topic: str = Field(min_length=2, max_length=300)
+    #: The kind of explainer, which sets what the writer looks for and the music under it.
+    pack: Literal["space", "how_made", "chemistry", "history", "generals", "dark_facts"] = "space"
+    language: Literal["my", "en", "th", "ja", "ko", "zh"] | None = None
+    voice_id: str | None = None
+    aspect: Literal["9:16", "1:1", "16:9"] = "9:16"
+
+
+class ExplainerPackOut(BaseModel):
+    id: str
+    name: str
+    ideas: list[str]
+
+
+class StoryIn(BaseModel):
+    """A video of a kind — a horror story, the news, a recipe — written from the creator's idea,
+    or made from words they already have (`script`, used as written)."""
+
+    kind: Literal[
+        "horror",
+        "folk",
+        "true",
+        "motivation",
+        "kids",
+        "dhamma",
+        "news",
+        "explainer",
+        "top5",
+        "tutorial",
+        "tips",
+        "recipe",
+        "promo",
+    ]
+    idea: str = Field(default="", max_length=600)
+    script: str = Field(default="", max_length=8_000)
+    look: Literal[
+        "cinematic",
+        "anime",
+        "documentary",
+        "old_film",
+        "dark",
+        "watercolour",
+        "manga",
+        "bright",
+        "news",
+    ] = "cinematic"
+    #: The language Lumina writes it in, whatever language the idea was typed in. Unset: the
+    #: idea's own. Words the creator wrote stay in theirs.
+    language: Literal["my", "en", "th", "ja", "ko", "zh"] | None = None
+    #: Characters and places from the library to draw the scenes they are in from.
+    cast: list[uuid.UUID] = Field(default_factory=list, max_length=6)
+    voice_id: str | None = None
+    aspect: Literal["9:16", "16:9"] = "9:16"
+    #: How long Lumina writes for, when it writes. Your own words run as long as they run.
+    seconds: Literal[30, 60, 180] = 60
+
+
+class ScriptQuoteIn(BaseModel):
+    script: str = Field(min_length=1, max_length=8_000)
+    #: The voice priced: narration is charged at its quality's rate.
+    voice_id: str | None = None
+
+
+class ScriptQuoteOut(BaseModel):
+    """What a script becomes before it is made: its scenes, its running time, its price."""
+
+    lines: int
+    seconds: int
+    #: Credits the storyboard draft will hold: the storyboard and its narration.
+    price: int
+
+
+class CreationOut(BaseModel):
+    """A Generate tool's answer: what was started, where to watch it, and what it holds.
+
+    `scene_id` is set when the tool makes one clip the Studio can show as soon as it lands;
+    the storyboard tools leave it unset and the creator continues on the project instead.
+    """
+
+    project_id: uuid.UUID
+    scene_id: uuid.UUID | None = None
+    job_id: uuid.UUID | None = None
+    #: Credits held for this, in credits (1 credit = 1 US cent).
+    price: int

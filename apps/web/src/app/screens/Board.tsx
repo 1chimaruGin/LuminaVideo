@@ -21,6 +21,8 @@ import type { Studio } from '../live'
 import { UPGRADE_COST } from '../data'
 import { HeaderAction, View } from '../Shell'
 import { IconCheck, IconPlus, IconRefresh, IconSpark } from '../icons'
+import { MagicEditor } from './Magic'
+import { Story } from './Story'
 
 /**
  * How long the whole video runs.
@@ -63,6 +65,24 @@ export function Board({ s }: { s: Studio }) {
       Finish properly
     </button>
   )
+
+  //: A story not drawn yet: read it, see who is in it and what it costs, press "Draw it".
+  if (s.awaitDraw) return <Story s={s} />
+
+  // Once the drafts are drawn, the storyboard is an editor: one scene on the stage, the
+  // changes to it under the picture, and the whole video on a timeline — see `Magic.tsx`.
+  if (!working && s.scenes.length) {
+    return (
+      <View full>
+        <HeaderAction>
+          <button className="btn primary sm" onClick={() => s.go('deliver')}>
+            Post · {s.exportCredits}
+          </button>
+        </HeaderAction>
+        <MagicEditor s={s} />
+      </View>
+    )
+  }
 
   return (
     <View>

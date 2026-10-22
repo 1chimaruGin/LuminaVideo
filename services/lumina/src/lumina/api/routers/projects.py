@@ -31,6 +31,9 @@ from lumina.api.schemas import (
     CaptionAlsoOut,
     CaptionLayoutOut,
     CaptionLineOut,
+    CaptionsShownIn,
+    CastOut,
+    CastPlanOut,
     ClipIn,
     DubAudio,
     FramingIn,
@@ -39,6 +42,7 @@ from lumina.api.schemas import (
     LinesOut,
     Moment,
     MomentsIn,
+    MotionIn,
     NewClip,
     NewProject,
     PictureIn,
@@ -58,7 +62,17 @@ from lumina.api.schemas import (
     VoiceOut,
     VoicePriceOut,
 )
-from lumina.db.models import Asset, Channel, Job, LedgerEntry, Plan, Project, Render, Scene
+from lumina.db.models import (
+    Asset,
+    Channel,
+    Job,
+    LedgerEntry,
+    LibraryItem,
+    Plan,
+    Project,
+    Render,
+    Scene,
+)
 from lumina.db.models import Plan as PlanRowModel
 from lumina.domain import sequence as edit
 from lumina.domain import voice as voice_names
@@ -83,7 +97,7 @@ from lumina.execution import transcribe as transcribe_mod
 from lumina.execution.compose import captions as captions_mod
 from lumina.execution.compose import ffmpeg, fonts
 from lumina.execution.lines import Segment
-from lumina.execution.providers.fake import FakeProvider
+from lumina.execution.providers.enabled import enabled
 from lumina.execution.router import Router
 from lumina.execution.transcribe import AUTO
 from lumina.intelligence import footage, pricing, recap, translate
@@ -99,7 +113,12 @@ from lumina.intelligence.languages import (
     supported,
 )
 from lumina.intelligence.moments import said
-from lumina.intelligence.pricing import VOICE_PER_MINUTE, price_plan, voice_price
+from lumina.intelligence.pricing import (
+    VOICE_PER_MINUTE,
+    price_plan,
+    voice_at_draft,
+    voice_price,
+)
 from lumina.queue import Queue
 from lumina.state import retention
 from lumina.state.assets import AssetStore
@@ -146,6 +165,8 @@ async def list_projects(session: Session, channel: CurrentChannel) -> list[Proje
         .outerjoin(Asset, Asset.id == Project.source_asset_id)
         .outerjoin(done, done.c.project_id == Project.id)
         .where(Project.channel_id == channel.id)
+        #: A library item's pictures are drawn on a project of its own; it is not a video.
+        .where(Project.id.not_in(select(LibraryItem.project_id)))
         .order_by(Project.created_at.desc())
     )
     return [
@@ -454,7 +475,7 @@ async def create_project(
 
     ctx = stages.Ctx(
         session=session,
-        router=Router(providers=[FakeProvider()]),
+        router=Router(providers=enabled()),
         assets=AssetStore(session),
         ledger=Ledger(session),
     )
@@ -844,7 +865,11 @@ async def _with_languages(session: Session, scenes: Sequence[Scene]) -> list[Sce
         clips = {
             row.id
             for row in await session.scalars(
-                select(Asset).where(Asset.id.in_(wanted), Asset.kind == AssetKind.VIDEO.value)
+                select(Asset).where(
+                    Asset.id.in_(wanted),
+                    #: An upload is a video; a clip a provider made is a clip. Both play.
+                    Asset.kind.in_((AssetKind.VIDEO.value, AssetKind.CLIP.value)),
+                )
             )
         }
         for row, scene in zip(out, scenes, strict=True):
@@ -1236,12 +1261,21 @@ async def draft(project_id: uuid.UUID, session: Session, user: CurrentUser) -> d
     project = await owned_project(session, project_id, user)
     if project.current_plan_id is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "no plan yet")
+    #: A story is drawn by "Draw it", which draws its cast first and its scenes from them.
+    #: Drafted before that — or its waiting scenes drafted after — they were drawn from their
+    #: words, and the cast never reached them.
+    content = (await _plan_content(session, project.current_plan_id)) or {}
+    if content.get("await_draw"):
+        raise HTTPException(status.HTTP_409_CONFLICT, "press Draw it to draw this story")
+    waiting = set((content.get("waiting") or {}).keys())
 
-    scenes = list(
-        await session.scalars(
+    scenes = [
+        sc
+        for sc in await session.scalars(
             select(Scene).where(Scene.plan_id == project.current_plan_id).order_by(Scene.index)
         )
-    )
+        if str(sc.id) not in waiting
+    ]
     if not scenes:
         raise HTTPException(status.HTTP_409_CONFLICT, "the plan has no scenes")
 
@@ -1272,15 +1306,32 @@ async def draft(project_id: uuid.UUID, session: Session, user: CurrentUser) -> d
 
         quote = await price_plan(
             session,
-            [FakeProvider()],
+            enabled(),
             project.current_plan_id,
             project.language,
             project.recipe,
         )
+        # Enqueued first, held second. Enqueuing is idempotent, so drafting a storyboard that
+        # is still being drawn — the Studio opening on it, a second tab, a double tap — hands
+        # back the jobs already running; holding again against those charged the same
+        # storyboard twice. Only a job with no hold yet is priced and held.
+        jobs = {
+            scene.id: await queue.enqueue(
+                Stage.GENERATE,
+                {"scene_id": str(scene.id), "user_id": str(user.id)},
+                project=project.id,
+            )
+            for scene in todo
+        }
+        held = await _held(session, list(jobs.values()))
+        fresh = [s for s in todo if jobs[s.id] not in held]
+        voice_job = await _voice_job(queue, project, runs)
+        voice_due = voice_job is not None and voice_job not in await _held(session, [voice_job])
         # Priced for the whole plan, charged for what is actually being made — the scenes
         # still needing a picture, and the narration the draft will speak.
+        priced = dict(quote.lines)
         wanted = Cents(
-            sum(int(c) for sid, c in quote.lines if sid in {s.id for s in todo}) + int(quote.voice)
+            sum(int(priced[s.id]) for s in fresh) + (int(quote.voice) if voice_due else 0)
         )
         available, _, _ = await ledger.balance(user.id)
         if wanted > available:
@@ -1296,16 +1347,10 @@ async def draft(project_id: uuid.UUID, session: Session, user: CurrentUser) -> d
                 },
             )
 
-        priced = dict(quote.lines)
-        for scene in todo:
-            job_id = await queue.enqueue(
-                Stage.GENERATE,
-                {"scene_id": str(scene.id), "user_id": str(user.id)},
-                project=project.id,
-            )
+        for scene in fresh:
             # Tied to the job, so `generate` finds this hold instead of taking a second one.
-            await ledger.reserve(user.id, priced[scene.id], job_id=job_id)
-            ids.append(job_id)
+            await ledger.reserve(user.id, priced[scene.id], job_id=jobs[scene.id])
+        ids.extend(jobs.values())
 
     #: Not a dub: its voice is generated when the creator asks, once the subtitles are final
     #: and a voice is picked. Here, at the start, it had neither and kept the original audio.
@@ -1323,12 +1368,10 @@ async def draft(project_id: uuid.UUID, session: Session, user: CurrentUser) -> d
                     "short_by": int(spoken) - int(available),
                 },
             )
-        voice_job = await queue.enqueue(
-            Stage.VOICE,
-            {"plan_id": str(project.current_plan_id), "language": project.language},
-            project=project.id,
-        )
-        await ledger.reserve(user.id, spoken, job_id=voice_job)
+        voice_job = await _voice_job(queue, project, runs)
+        assert voice_job is not None
+        if voice_job not in await _held(session, [voice_job]):
+            await ledger.reserve(user.id, spoken, job_id=voice_job)
         ids.append(voice_job)
 
     await session.commit()
@@ -1337,6 +1380,30 @@ async def draft(project_id: uuid.UUID, session: Session, user: CurrentUser) -> d
         "job_ids": [str(i) for i in ids],
         "stages": [s.value for s in runs],
     }
+
+
+async def _held(session: AsyncSession, job_ids: list[uuid.UUID]) -> set[uuid.UUID]:
+    """Which of these jobs already have credits held (or spent) against them."""
+    if not job_ids:
+        return set()
+    rows = await session.scalars(
+        select(LedgerEntry.job_id).where(
+            LedgerEntry.kind == "reserve", LedgerEntry.job_id.in_(job_ids)
+        )
+    )
+    return {r for r in rows if r is not None}
+
+
+async def _voice_job(queue: Queue, project: Project, runs: tuple[Stage, ...]) -> uuid.UUID | None:
+    """The draft's narration job, for the lanes that speak at draft time — the same job on
+    every call, since enqueuing is idempotent."""
+    if Stage.VOICE not in runs or Recipe(project.recipe) in VOICED_ON_REQUEST:
+        return None
+    return await queue.enqueue(
+        Stage.VOICE,
+        {"plan_id": str(project.current_plan_id), "language": project.language},
+        project=project.id,
+    )
 
 
 @router.delete("/{project_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -1525,6 +1592,57 @@ async def set_edit_shape(
     return ProjectOut.model_validate(project)
 
 
+async def _plan_content(session: Session, plan_id: uuid.UUID) -> dict[str, Any] | None:
+    plan = await session.get(PlanRowModel, plan_id)
+    return plan.content if plan else None
+
+
+async def _cast_plan_of(session: Session, content: dict[str, Any]) -> list[CastPlanOut]:
+    """The cast found in the story and not yet drawn into it — see `generate.draw`."""
+    out: list[CastPlanOut] = []
+    for m in content.get("cast_plan") or []:
+        item = await session.get(LibraryItem, uuid.UUID(str(m["item_id"])))
+        if item is None:
+            continue
+        face = await session.scalar(
+            select(Scene.preview_asset_id)
+            .join(PlanRowModel, PlanRowModel.id == Scene.plan_id)
+            .where(
+                PlanRowModel.project_id == item.project_id,
+                Scene.index == 0,
+                Scene.state == SceneState.PREVIEW_READY.value,
+            )
+        )
+        out.append(
+            CastPlanOut(
+                item_id=item.id,
+                name=item.name,
+                kind=item.kind,
+                description=item.description,
+                face_asset_id=face,
+                scene_ids=[uuid.UUID(str(x)) for x in m.get("scene_ids") or []],
+            )
+        )
+    return out
+
+
+def _cast_of(content: dict[str, Any]) -> list[CastOut]:
+    """Who and where from the library this plan was drawn with, and in which scenes. A member
+    whose picture is still being drawn has no face to show yet, and waits."""
+    where: dict[str, list[str]] = content.get("cast_scenes") or {}
+    return [
+        CastOut(
+            id=m["id"],
+            name=m["name"],
+            kind=m["kind"],
+            face_asset_id=m["face"],
+            scene_ids=[sid for sid, ids in where.items() if m["id"] in ids],
+        )
+        for m in content.get("cast") or []
+        if m.get("face")
+    ]
+
+
 async def _sequence_out(session: AsyncSession, project: Project) -> SequenceOut:
     """The edit as the editor sees it: the clips, and every upload they can draw from."""
     cut = await stages.sequence_of(session, project)
@@ -1663,7 +1781,7 @@ async def join_clip(
     )
     ctx = stages.Ctx(
         session=session,
-        router=Router(providers=[FakeProvider()]),
+        router=Router(providers=enabled()),
         assets=AssetStore(session),
         ledger=Ledger(session),
     )
@@ -1747,7 +1865,7 @@ async def caption_layout(
     session: Session,
     channel: CurrentChannel,
     aspect: str = "9:16",
-    style: str = "pop",
+    style: str = "outline",
     bottom: float = Query(default=0.16, ge=0.02, le=0.85),
     scale: float = Query(default=1.0, ge=0.4, le=3.0),
     width: float = Query(default=0.84, ge=0.3, le=0.96),
@@ -2106,6 +2224,8 @@ async def generate_voice(
     if project is None or project.channel_id != channel.id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "no such project")
     if Recipe(project.recipe) not in VOICE_EDITABLE:
+        if project.current_plan_id is not None and Stage.VOICE in stages_for(project.recipe):
+            return await _revoice(session, project, channel.user_id)
         raise HTTPException(
             status.HTTP_409_CONFLICT, "only a dub or a narration has a voice to generate"
         )
@@ -2161,6 +2281,68 @@ async def generate_voice(
 
     await session.commit()
     log.info("voice.generated", project=str(project_id), voice=project.voice_id)
+    return await _plan(session, project.current_plan_id)
+
+
+async def _revoice(session: Session, project: Project, user_id: uuid.UUID) -> PlanOut:
+    """Speak a generated video again, in the voice now picked or at the pace now set.
+
+    Its narration is the `voice` stage's, made beside the pictures when it was drawn; this
+    queues that stage again — a new job, not the draft's, which has finished — and holds
+    what the draft's narration held. Lines already spoken in this voice come from the cache.
+    """
+    plan_id = project.current_plan_id
+    if not project.voice_id or plan_id is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "choose a voice first")
+    scenes = list(await session.scalars(select(Scene).where(Scene.plan_id == plan_id)))
+    if not scenes:
+        raise HTTPException(status.HTTP_409_CONFLICT, "nothing to say")
+    price = int(
+        voice_at_draft(project.recipe, sum(s.duration_ms for s in scenes), project.voice_id)
+    )
+    ledger = Ledger(session)
+    available, _, _ = await ledger.balance(user_id)
+    if price > available:
+        raise HTTPException(
+            status.HTTP_402_PAYMENT_REQUIRED,
+            {
+                "message": "not enough credits for the voice",
+                "needed": price,
+                "available": int(available),
+                "short_by": price - int(available),
+            },
+        )
+    job = await Queue(session).enqueue(
+        Stage.VOICE,
+        {
+            "plan_id": str(project.current_plan_id),
+            "language": project.language,
+            "token": uuid.uuid4().hex,
+        },
+        project=project.id,
+    )
+    if price:
+        await ledger.reserve(user_id, Cents(price), job_id=job)
+    await session.commit()
+    log.info("voice.requeued", project=str(project.id), voice=project.voice_id, price=price)
+    return await _plan(session, plan_id)
+
+
+@router.put("/{project_id}/captions", response_model=PlanOut)
+async def show_captions(
+    project_id: uuid.UUID, body: CaptionsShownIn, session: Session, user: CurrentUser
+) -> PlanOut:
+    """Subtitles on or off for this video. Off keeps every line and its timing — the voice and
+    the scenes are made from them — and only stops them being drawn on the picture, so
+    turning them on again brings them back as they were."""
+    project = await owned_project(session, project_id, user)
+    if project.current_plan_id is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no plan yet")
+    plan = await session.get(PlanRowModel, project.current_plan_id)
+    if plan is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no plan yet")
+    plan.content = {**(plan.content or {}), "captions": body.shown}
+    await session.commit()
     return await _plan(session, project.current_plan_id)
 
 
@@ -2875,6 +3057,14 @@ async def _plan(session: Session, plan_id: uuid.UUID) -> PlanOut:
         scenes=await _with_languages(session, plan.scenes),
         moments=[Moment.model_validate(m) for m in raw],
         pictures=await _pictures(session, plan.content.get("pictures") or []),
+        aspect=str((plan.content.get("aspects") or ["9:16"])[0]),
+        cast=_cast_of(plan.content or {}),
+        tool=str((plan.content or {}).get("tool") or "") or None,
+        cast_plan=await _cast_plan_of(session, plan.content or {}),
+        await_draw=bool((plan.content or {}).get("await_draw")),
+        captions_shown=(plan.content or {}).get("captions") is not False,
+        sources=[str(x) for x in (plan.content or {}).get("sources") or []],
+        motion=MotionIn.model_validate((plan.content or {}).get("motion") or {}),
         footage_gone=project is not None and await retention.footage_gone(session, project),
         export_credits=int(
             pricing.export_price(await pricing.finished_ms(session, project, list(plan.scenes)))

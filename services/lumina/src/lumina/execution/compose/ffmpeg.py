@@ -59,8 +59,13 @@ class Size:
         return f"{self.w}:{self.h}"
 
 
+#: Lumina's mark as every export carries it: the orb and the word, exactly as the Identity
+#: kit previews it (`logo/lumina-mark.png`, rendered from that design at four times its size).
+MARK_FILE = "lumina-mark.png"
+
+
 def _find_own_logo() -> Path:
-    """The nearest `logo/lumina-disc-1024.png` above this file.
+    """The nearest `logo/lumina-mark.png` above this file.
 
     Searched for rather than counted: in the repository it is six levels up, in the image it
     is copied to `/app/logo`, four. A fixed `parents[6]` raised `IndexError` at import in the
@@ -68,10 +73,10 @@ def _find_own_logo() -> Path:
     """
     here = Path(__file__).resolve()
     for parent in here.parents:
-        candidate = parent / "logo" / "lumina-disc-1024.png"
+        candidate = parent / "logo" / MARK_FILE
         if candidate.is_file():
             return candidate
-    return here.parent / "lumina-disc-1024.png"  # absent: `own_logo` then answers None
+    return here.parent / MARK_FILE  # absent: `own_logo` then answers None
 
 
 #: Our own mark, resolved at import for the same reason the Seamless worker is: `resolve`
@@ -1042,6 +1047,34 @@ def fill_zoom(width: int, height: int, size: Size) -> float:
     return max(picture / frame, frame / picture)
 
 
+#: How long a scene takes to fade in from black and out to it, with the "Fade" transition.
+FADE_MS = 300
+
+
+async def fade_edges(clip: Path, out: Path, *, ms: int) -> Path:
+    """A clip that rises from black and sinks to it at its ends — the "Fade" between scenes.
+
+    Done on each clip rather than as a crossfade, so every scene keeps exactly its length and
+    the narration laid over the joined video stays on its words.
+    """
+    d = min(FADE_MS, ms // 4) / 1000
+    end = max(0.0, ms / 1000 - d)
+    await run(
+        "-i",
+        str(clip),
+        "-an",
+        "-vf",
+        f"fade=t=in:st=0:d={d:.3f},fade=t=out:st={end:.3f}:d={d:.3f}",
+        *video_codec(),
+        "-pix_fmt",
+        "yuv420p",
+        "-r",
+        str(FPS),
+        str(out),
+    )
+    return out
+
+
 async def held(
     image: Path,
     out: Path,
@@ -1109,6 +1142,41 @@ async def bed(
         "-an",
         "-vf",
         place(size, framing, pre),
+        *video_codec(),
+        str(out),
+    )
+    return out
+
+
+#: How far a generated shot is slowed to fill its line before its last frame is held instead:
+#: past this, slow motion stops reading as a choice.
+MAX_STRETCH = 1.4
+
+
+async def shot(source: Path, out: Path, *, ms: int, size: Size) -> Path:
+    """A generated shot made exactly `ms` long for the line spoken over it.
+
+    Never looped, as `bed` loops footage: a five-second shot under a six-second line used to
+    restart for its last second, the jump a viewer notices first. A shot a little short is
+    slowed to fit — up to `MAX_STRETCH`, which reads as a cinematic choice — and one shorter
+    still holds its last frame for the rest. A shot that runs long is cut.
+    """
+    have = await probe_duration_ms(source)
+    stretch, hold = "", ""
+    if have and have < ms:
+        k = min(MAX_STRETCH, ms / have)
+        stretch = f"setpts={k:.4f}*PTS"
+        rest = ms / 1000 - have * k / 1000
+        if rest > 0.01:
+            hold = f",tpad=stop_mode=clone:stop_duration={rest:.3f}"
+    await run(
+        "-i",
+        str(source),
+        "-t",
+        f"{ms / 1000:.3f}",
+        "-an",
+        "-vf",
+        (f"{stretch}," if stretch else "") + place(size) + hold,
         *video_codec(),
         str(out),
     )

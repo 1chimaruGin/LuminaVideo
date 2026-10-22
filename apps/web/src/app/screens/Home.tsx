@@ -27,6 +27,7 @@ import { IconChevron, IconMic, IconPlus, IconSpark } from '../icons'
 import { ago } from '../time'
 import { LANES, LaneGlyph, Start, startLane } from './Start'
 import { plate } from './Projects'
+import { VideoTitle } from '../VideoTitle'
 
 const MARKS: Record<string, string> = { lumina: 'Lumina mark', own: 'Your logo', none: 'No mark' }
 
@@ -151,6 +152,11 @@ export function Home({ s, onOpen, onNew }: { s: Studio; onOpen: Open; onNew: () 
                 key={l.id}
                 className="card st-home-lane"
                 onClick={() => {
+                  //: Generate is its own place now — goals and tools, not one lane's form.
+                  if (l.id === 'explainer') {
+                    s.go('generate')
+                    return
+                  }
                   startLane(s, l.id)
                   s.go('recipe')
                 }}
@@ -255,7 +261,9 @@ function Card({
     p.recipe
 
   return (
-    <button className="st-vid" onClick={onOpen} aria-label={`Open ${p.title}`}>
+    // A div holding buttons, as on Your videos: the name renames in place, and a button
+    // cannot hold another.
+    <div className="st-vid card-project">
       <span className="st-still" style={{ backgroundImage: plate(p.id) }}>
         <Cover project={p} />
         {/* The video still being worked on already leads the row; its place says "pick up
@@ -273,11 +281,12 @@ function Card({
       {/* The lane and language as Your videos shows them, so a card reads the same on both
           screens, and when it was made. */}
       <span className="st-vid-what">
-        <b>{p.title}</b>
+        <VideoTitle project={p} />
         <small>
           {lane} · {language(p.language)} · {ago(p.created_at)}
         </small>
       </span>
-    </button>
+      <button className="card-open" onClick={onOpen} aria-label={`Open ${p.title}`} />
+    </div>
   )
 }

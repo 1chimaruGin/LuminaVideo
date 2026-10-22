@@ -119,6 +119,7 @@ export function Start({ s, onNext }: { s: Studio; onNext: () => void }) {
               onNext()
             }}
             onLook={setLooking}
+            onGenerate={() => s.go('generate')}
           />
         </section>
 
@@ -177,6 +178,7 @@ export function LaneList({
   chosen,
   onPick,
   onLook,
+  onGenerate,
   disabled,
 }: {
   /** The task whose form is open, drawn as selected. None on Start. */
@@ -184,45 +186,81 @@ export function LaneList({
   onPick: (id: string) => void
   /** Which one the pointer or the keyboard is on, for a card that describes it. */
   onLook?: (id: string | null) => void
+  /** Generate is its own place — trends, explainers, stories — not one more choice here. */
+  onGenerate?: () => void
   disabled?: boolean
 }) {
   return (
-    <div
-      className="st-lanes"
-      role={chosen ? 'radiogroup' : 'list'}
-      aria-label="Kind of video"
-      onMouseLeave={() => onLook?.(null)}
-    >
-      {LANES.map((l) => {
-        const on = l.id === chosen
-        return (
-          <button
-            key={l.id}
-            type="button"
-            role={chosen ? 'radio' : 'listitem'}
-            aria-checked={chosen ? on : undefined}
-            className="st-lane"
-            data-on={on || undefined}
-            disabled={disabled}
-            onClick={() => (on ? undefined : onPick(l.id))}
-            onMouseEnter={() => onLook?.(l.id)}
-            onFocus={() => onLook?.(l.id)}
-          >
-            <span className="st-radio" aria-hidden="true" />
-            <span className="st-lane-what">
-              <b>
-                {l.name}
-                {l.beta ? <span className="st-beta">Beta</span> : null}
-              </b>
-              {/* The phone's list says it in fewer words, as the design's phone board does. */}
-              <small className="st-lane-line">{l.line}</small>
-              <small className="st-lane-short">{l.short}</small>
-            </span>
-            <span className="st-lane-from">{l.from}</span>
-          </button>
-        )
-      })}
-    </div>
+    <>
+      <div
+        className="st-lanes"
+        role={chosen ? 'radiogroup' : 'list'}
+        aria-label="Kind of video"
+        onMouseLeave={() => onLook?.(null)}
+      >
+        {LANES.filter((l) => l.id !== 'explainer').map((l) => {
+          const on = l.id === chosen
+          return (
+            <button
+              key={l.id}
+              type="button"
+              role={chosen ? 'radio' : 'listitem'}
+              aria-checked={chosen ? on : undefined}
+              className="st-lane"
+              data-on={on || undefined}
+              disabled={disabled}
+              onClick={() => (on ? undefined : onPick(l.id))}
+              onMouseEnter={() => onLook?.(l.id)}
+              onFocus={() => onLook?.(l.id)}
+            >
+              <span className="st-radio" aria-hidden="true" />
+              <span className="st-lane-what">
+                <b>
+                  {l.name}
+                  {l.beta ? <span className="st-beta">Beta</span> : null}
+                </b>
+                {/* The phone's list says it in fewer words, as the design's phone board does. */}
+                <small className="st-lane-line">{l.line}</small>
+                <small className="st-lane-short">{l.short}</small>
+              </span>
+              <span className="st-lane-from">{l.from}</span>
+            </button>
+          )
+        })}
+      </div>
+      {onGenerate ? (
+        <button type="button" className="st-generate" onClick={onGenerate} disabled={disabled}>
+          <span className="st-generate-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="18" height="18">
+              <path
+                d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"
+                fill="currentColor"
+              />
+              <path
+                d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"
+                fill="currentColor"
+              />
+            </svg>
+          </span>
+          <span className="st-lane-what">
+            <b>Generate something new</b>
+            <small>Trends, explainers and stories — from a photo or an idea</small>
+          </span>
+          <span className="st-generate-go" aria-hidden="true">
+            Open
+            <svg viewBox="0 0 16 16" width="14" height="14">
+              <path
+                d="M3 8h10M9 4l4 4-4 4"
+                stroke="currentColor"
+                strokeWidth="1.6"
+                fill="none"
+                strokeLinecap="round"
+              />
+            </svg>
+          </span>
+        </button>
+      ) : null}
+    </>
   )
 }
 

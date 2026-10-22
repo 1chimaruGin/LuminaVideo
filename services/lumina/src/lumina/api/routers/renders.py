@@ -23,13 +23,14 @@ from sqlalchemy import select
 from lumina.api.deps import CurrentUser, Session, owned_project
 from lumina.api.schemas import DubAudio, NewRender, RenderOut
 from lumina.db.models import Asset, Channel, Project, Render, Scene, User
+from lumina.db.models import Plan as PlanModel
 from lumina.domain import sequence as edit
 from lumina.domain.jobs import Stage, stages_for
 from lumina.domain.money import Cents
 from lumina.domain.plan import VOICE_EDITABLE, Recipe
 from lumina.execution import dubtrack
 from lumina.execution.compose import ffmpeg
-from lumina.execution.compose.captions import CAPTION_WIDTH, CAPTION_X
+from lumina.execution.compose.captions import CAPTION_WIDTH, CAPTION_X, DEFAULT_STYLE
 from lumina.intelligence.pricing import export_price, finished_ms
 from lumina.queue import Queue
 from lumina.state import retention
@@ -52,10 +53,11 @@ def _look_of(channel: Channel | None) -> dict[str, Any]:
     exactly as the editor fills them."""
     identity = (channel.identity if channel is not None else None) or {}
     return {
-        "style": str(identity.get("caption_style") or "pop"),
+        "style": str(identity.get("caption_style") or DEFAULT_STYLE),
         "bottom": round(_number(identity.get("caption_bottom"), 0.16), 3),
         "scale": round(_number(identity.get("caption_scale"), 1.0), 2),
-        "karaoke": identity.get("caption_karaoke") is not False,
+        #: Held still unless asked to light up word by word.
+        "karaoke": identity.get("caption_karaoke") is True,
         "typeface": str(identity.get("caption_typeface") or "sans"),
         "color": identity.get("caption_color") or None,
         "bold": identity.get("caption_bold") is True,
@@ -104,9 +106,14 @@ async def fingerprint(session: Any, project: Project, aspect: str, look: dict[st
             select(Scene).where(Scene.plan_id == project.current_plan_id).order_by(Scene.index)
         )
     ).all()
+    plan_row = (
+        await session.get(PlanModel, project.current_plan_id) if project.current_plan_id else None
+    )
     state = {
         "aspect": aspect,
         "plan": str(project.current_plan_id),
+        #: Subtitles on or off: the same video with and without them is two exports.
+        "captions": ((plan_row.content if plan_row else None) or {}).get("captions") is not False,
         #: Normalised to what each one *means*, not how it is stored: framing never touched and
         #: framing reset to the defaults are the same video, and must not read as an edit.
         "framing": dataclasses.asdict(ffmpeg.Framing.of((project.framing or {}).get(aspect))),
@@ -123,10 +130,10 @@ async def fingerprint(session: Any, project: Project, aspect: str, look: dict[st
         #: Normalised, like the framing: never set and set to the defaults are one video.
         "dub_audio": DubAudio.of(project.dub_audio).model_dump(mode="json"),
         "look": {
-            "style": str(look.get("style") or "pop"),
+            "style": str(look.get("style") or DEFAULT_STYLE),
             "bottom": round(float(look.get("bottom") or 0.16), 3),
             "scale": round(float(look.get("scale") or 1.0), 2),
-            "karaoke": bool(look.get("karaoke", True)),
+            "karaoke": bool(look.get("karaoke", False)),
             "typeface": str(look.get("typeface") or "sans"),
             "color": str(look.get("color") or "") or None,
             "bold": bool(look.get("bold", False)),
@@ -306,6 +313,10 @@ async def start_render(
             },
         )
 
+    #: A video can be made without subtitles; the export follows, and says so in its
+    #: fingerprint, so turning them off or on again is a new export rather than the old file.
+    plan_row = await session.get(PlanModel, plan_id) if plan_id else None
+    shown = ((plan_row.content if plan_row else None) or {}).get("captions") is not False
     look = {
         "style": body.caption_style,
         "bottom": body.caption_bottom,
@@ -364,6 +375,7 @@ async def start_render(
                 "caption_ring": body.caption_ring,
                 "caption_ring_width": body.caption_ring_width,
                 "caption_highlight": body.caption_highlight,
+                "captions": shown,
                 "render_id": str(render.id),
                 #: This shape's framing as it stands now. Snapshotted into the job rather than
                 #: read at compose time, so the render is the one that was asked for.

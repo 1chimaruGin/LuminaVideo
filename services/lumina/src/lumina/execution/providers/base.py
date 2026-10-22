@@ -11,6 +11,7 @@ availability, failure modes, and latency (20s to 10min).
 
 from __future__ import annotations
 
+import base64
 from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Protocol, runtime_checkable
@@ -23,7 +24,18 @@ from lumina.domain.plan import Aspect, Tier
 
 class Modality(StrEnum):
     TEXT_TO_IMAGE = "text_to_image"
+    #: A picture redrawn from a reference: the creator's product set in a new scene, a comic
+    #: page recoloured. The reference is `ref_urls[0]`; the prompt says what to change.
+    IMAGE_TO_IMAGE = "image_to_image"
     IMAGE_TO_VIDEO = "image_to_video"
+    #: A portrait speaking a recording: `ref_urls` is (the picture, the speech), lips in sync.
+    TALKING_HEAD = "talking_head"
+    #: A face put onto another picture: `ref_urls` is (the picture, the face).
+    FACE_SWAP = "face_swap"
+    #: A photo that moves the way a video does: `ref_urls` is (the photo, the video).
+    MOTION_TRANSFER = "motion_transfer"
+    #: A video whose mouth says a recording: `ref_urls` is (the video, the speech).
+    LIP_SYNC = "lip_sync"
     TEXT_TO_VIDEO = "text_to_video"
     TEXT_TO_SPEECH = "text_to_speech"
     VOICE_CLONE = "voice_clone"
@@ -41,6 +53,9 @@ class Capabilities:
     max_duration_ms: int
     max_refs: int
     supports_webhook: bool = False
+    #: Chosen before cheaper providers when below zero: the one that does this work best at
+    #: the same price (Gemini keeps a scene's characters; Kontext keeps one, loosely).
+    preference: int = 0
 
     def serves(self, job: GenJob) -> bool:
         return (
@@ -97,6 +112,15 @@ class ProviderResult:
     #: What the vendor actually charged, when it tells us. Feeds ledger COMMIT.
     actual_cost: Cents | None = None
     error: str | None = None
+
+
+def data_uri(data: bytes, mime: str) -> str:
+    """Bytes as a `data:` URI, the way a reference image is handed to a provider.
+
+    Inline rather than a link: the creator's photo never has to sit in a public bucket for a
+    vendor to fetch it, and nothing has to remember to take it down afterwards.
+    """
+    return f"data:{mime};base64,{base64.b64encode(data).decode('ascii')}"
 
 
 class ProviderError(Exception):

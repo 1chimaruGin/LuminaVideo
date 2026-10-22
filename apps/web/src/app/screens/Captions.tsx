@@ -6644,7 +6644,7 @@ function CaptionPage({
 }
 
 /** A style's CSS declarations as a React style object. */
-function cssObject(css: string): Record<string, string> {
+export function cssObject(css: string): Record<string, string> {
   const out: Record<string, string> = {}
   for (const rule of css.split(';')) {
     const at = rule.indexOf(':')
