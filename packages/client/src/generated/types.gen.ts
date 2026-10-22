@@ -123,6 +123,17 @@ export type CaptionLineOut = {
     also: Array<CaptionAlsoOut>;
 };
 
+/**
+ * A library character or place in this video, and the scenes it is drawn into.
+ */
+export type CastOut = {
+    id: string;
+    name: string;
+    kind: string;
+    face_asset_id: string;
+    scene_ids?: Array<string>;
+};
+
 export type ChannelEdit = {
     name?: string | null;
     language?: string | null;
@@ -651,6 +662,7 @@ export type PlanOut = {
     export_credits?: number;
     pictures?: Array<PictureOut>;
     aspect?: string;
+    cast?: Array<CastOut>;
     pace_fixed?: boolean;
     edit_shape?: string | null;
     voice_state?: ('none' | 'stale' | 'ready') | null;
@@ -918,6 +930,7 @@ export type StoryIn = {
     script?: string;
     look?: 'cinematic' | 'anime' | 'documentary' | 'old_film' | 'dark' | 'watercolour' | 'manga' | 'bright' | 'news';
     language?: ('my' | 'en' | 'th' | 'ja' | 'ko' | 'zh') | null;
+    cast?: Array<string>;
     voice_id?: string | null;
     aspect?: '9:16' | '16:9';
     seconds?: 30 | 60 | 180;
@@ -973,6 +986,7 @@ export type TariffOut = {
     can_watch: boolean;
     draft: number;
     scene_finish: number;
+    restyle?: number;
 };
 
 /**

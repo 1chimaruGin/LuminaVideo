@@ -43,12 +43,13 @@ import {
   useStoryPrice,
   useTalkingAvatar,
   useTalkingQuote,
+  useLibrary,
   useTariff,
   useUpload,
   useVoices,
 } from '../../api/queries'
 import { IconCheck, IconDownload, IconPlus, IconRefresh } from '../icons'
-import type { EffectIn, StoryIn, ToolAsked as Asked } from '@lumina/client'
+import type { EffectIn, LibraryItemOut, StoryIn, ToolAsked as Asked } from '@lumina/client'
 import type { Studio } from '../live'
 import { openProject, View } from '../Shell'
 import { LibraryCard, LibraryItemPage, LibraryShelf } from './Library'
@@ -1087,6 +1088,13 @@ function StorySetup({
   const choices = (voices.data ?? []).filter((v) => !v.unavailable).slice(0, 4)
   const chosen = voice && choices.some((v) => v.id === voice) ? voice : (choices[0]?.id ?? null)
   const written = useStoryPrice(seconds, chosen)
+  //: Characters and places from the library, drawn the same in every scene they are in.
+  const [cast, setCast] = useState<string[]>([])
+  const library = useLibrary()
+  const tariff = useTariff()
+  const ready = (library.data ?? []).filter((x) => x.state === 'ready' && x.views[0])
+  const toggleCast = (id: string) =>
+    setCast((now) => (now.includes(id) ? now.filter((x) => x !== id) : [...now, id].slice(0, 6)))
   const own = useScriptQuote(mode === 'own' ? text : '', chosen)
   const price = mode === 'write' ? written.data?.price : own.data?.price
   const short = shortfallOf(make.error)
@@ -1108,6 +1116,7 @@ function StorySetup({
       idea: mode === 'write' ? text.trim() : '',
       script: mode === 'own' ? text.trim() : '',
       look,
+      cast,
       language: mode === 'write' ? tongue : null,
       voice_id: chosen,
       aspect,
@@ -1162,6 +1171,25 @@ function StorySetup({
                 options={TOLD.map(([id, name]) => [id, name] as const)}
               />
             ) : null}
+          </Step>
+          <Step
+            n={2}
+            title="Who's in it, and where"
+            aside={cast.length ? `${cast.length} picked` : 'From your library'}
+          >
+            <CastPicker
+              items={ready}
+              picked={cast}
+              onToggle={toggleCast}
+              onNew={(kind) => {
+                try {
+                  sessionStorage.setItem('lumina.idea', text)
+                } catch {
+                  /* not kept */
+                }
+                window.location.hash = `#/generate?lib=${kind}`
+              }}
+            />
           </Step>
           <Step n={2} title="Look" aside={lookName}>
             <div className="mk-looks" role="radiogroup" aria-label="Look">
@@ -1229,8 +1257,16 @@ function StorySetup({
       foot={
         <Foot
           s={s}
-          price={price !== undefined && text.trim() ? `${price} credits` : 'Priced by length'}
-          note="For the draft: the scenes and the voice. You check every scene before any moves."
+          price={
+            price !== undefined && text.trim()
+              ? `${price}${cast.length ? '+' : ''} credits`
+              : 'Priced by length'
+          }
+          note={
+            cast.length
+              ? `Plus ${tariff.data?.restyle ?? 6} for each scene your cast is in, drawn from their pictures.`
+              : 'For the draft: the scenes and the voice. You check every scene before any moves.'
+          }
           missing={
             text.trim()
               ? null
@@ -1260,6 +1296,64 @@ function StorySetup({
         </>
       }
     />
+  )
+}
+
+/** Faces from the library, tapped to put them in the video: people first, then places. */
+function CastPicker({
+  items,
+  picked,
+  onToggle,
+  onNew,
+}: {
+  items: LibraryItemOut[]
+  picked: string[]
+  onToggle: (id: string) => void
+  onNew: (kind: 'person' | 'place') => void
+}) {
+  const row = (kind: 'person' | 'place') => (
+    <div className={`mk-pick${kind === 'place' ? ' places' : ''}`}>
+      {items
+        .filter((x) => x.kind === kind)
+        .map((x) => {
+          const on = picked.includes(x.id)
+          return (
+            <button
+              key={x.id}
+              type="button"
+              className={on ? 'on' : ''}
+              aria-pressed={on}
+              onClick={() => onToggle(x.id)}
+            >
+              <span className="p">
+                <img src={assetUrl(x.views[0]!)} alt="" />
+                {on ? (
+                  <em>
+                    <IconCheck size={11} />
+                  </em>
+                ) : null}
+              </span>
+              {x.name}
+            </button>
+          )
+        })}
+      <button type="button" className="add" onClick={() => onNew(kind)}>
+        <span className="p">
+          <IconPlus size={16} />
+        </span>
+        {kind === 'person' ? 'New person' : 'New place'}
+      </button>
+    </div>
+  )
+  return (
+    <>
+      {row('person')}
+      {row('place')}
+      <small className="mk-hint">
+        Picked ones look the same in every scene they are in. None picked: every scene is drawn
+        fresh.
+      </small>
+    </>
   )
 }
 

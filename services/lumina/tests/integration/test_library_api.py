@@ -153,3 +153,60 @@ async def test_rename_redraw_and_delete(client):
 async def test_nothing_to_draw_from_is_refused(client):
     r = await client.post("/library", json={"kind": "person", "name": "Nobody"})
     assert r.status_code == 400
+
+
+async def test_a_story_draws_the_scenes_its_cast_is_in_from_their_pictures(client):
+    async with client.maker() as s:
+        await Ledger(s).grant(client.uid, Cents(900))
+        await s.commit()
+    photo = await _photo(client)
+    person = (
+        await client.post(
+            "/library", json={"kind": "person", "name": "Grandmother", "photo_asset_id": photo}
+        )
+    ).json()
+    r = await client.post(
+        "/generate/story",
+        json={
+            "kind": "horror",
+            "script": "My grandmother sang at night. The sky was dark.",
+            "cast": [person["id"]],
+        },
+    )
+    assert r.status_code == 201, r.text
+    plan = (await client.get(f"/projects/{r.json()['project_id']}/plan")).json()
+    first, second = plan["scenes"]
+    assert plan["cast"] == [
+        {
+            "id": person["id"],
+            "name": "Grandmother",
+            "kind": "person",
+            "face_asset_id": photo,
+            "scene_ids": [first["id"]],
+        }
+    ]
+    async with client.maker() as s:
+        one = await s.get(Scene, uuid.UUID(first["id"]))
+        two = await s.get(Scene, uuid.UUID(second["id"]))
+        assert one.ref_asset_ids == [photo] and one.prompt.startswith("Keep this person")
+        assert two.ref_asset_ids == []
+    base = (
+        await client.post(
+            "/generate/script/quote",
+            json={"script": "My grandmother sang at night. The sky was dark."},
+        )
+    ).json()["price"]
+    from lumina.execution.providers.enabled import enabled
+    from lumina.intelligence.pricing import restyle_price
+
+    each = int(restyle_price(enabled()))
+    assert r.json()["price"] == base + each, "one scene drawn from her, priced as a restyle"
+    async with client.maker() as s:
+        before = (await Ledger(s).balance(client.uid))[1]
+    drafted = await client.post(f"/projects/{r.json()['project_id']}/draft")
+    assert drafted.status_code == 202, drafted.text
+    async with client.maker() as s:
+        held = (await Ledger(s).balance(client.uid))[1]
+    assert held - before == r.json()["price"], "the draft holds what was quoted"
+    listed = (await client.get("/library")).json()
+    assert next(x for x in listed if x["id"] == person["id"])["uses"] == 1

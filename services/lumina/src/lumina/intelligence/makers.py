@@ -615,3 +615,70 @@ async def reference_prompt(description: str, kind: str, look: str) -> str:
         if out and out.prompt.strip()
         else offline_reference(description, kind, look)
     )
+
+
+# ------------------------------------------------------------------------------ who is where
+
+
+class _Presence(BaseModel):
+    #: For each line, in order: the numbers of the cast members it shows.
+    lines: list[list[int]]
+
+
+def offline_cast(lines: list[str], cast: list[tuple[str, str, str]]) -> list[list[int]]:
+    """Who is in each line, from their names alone: a member is in a line that names them."""
+    out: list[list[int]] = []
+    for line in lines:
+        low = line.lower()
+        out.append(
+            [
+                i
+                for i, (name, _, _) in enumerate(cast)
+                if any(w in low for w in re.findall(r"\w{3,}", name.lower()))
+            ]
+        )
+    return out
+
+
+async def cast_in(lines: list[str], cast: list[tuple[str, str, str]]) -> list[list[int]]:
+    """Which of the creator's characters and places each line shows. `cast` is each one's
+    name, kind (`person` or `place`) and description. A line can show several, or none — a
+    scene of the sky shows nobody, and is drawn without anyone forced into it."""
+    if not cast or not lines:
+        return [[] for _ in lines]
+    settings = get_settings()
+    if not settings.anthropic_api_key:
+        return offline_cast(lines, cast)
+
+    from anthropic import AsyncAnthropic
+
+    client = AsyncAnthropic(api_key=settings.anthropic_api_key)
+    members = "\n".join(f"{i}. {n} ({k}): {d}" for i, (n, k, d) in enumerate(cast))
+    numbered = "\n".join(f"{i}. {line}" for i, line in enumerate(lines))
+    try:
+        response = await client.messages.parse(
+            model=settings.fast_model,
+            max_tokens=2_000,
+            system=(
+                "A short video is made of scenes, one per line of its script. For each line, "
+                "say which of the creator's characters and places its picture should show — by "
+                "their numbers — so they are drawn the same in every scene. Include someone "
+                "only when the line is about them or plainly happens where they are; the "
+                "narrator ('I', 'me') is the character named 'Me' if there is one. Return one "
+                "list per line, in order, the same number of lists as lines."
+            ),
+            messages=[
+                {
+                    "role": "user",
+                    "content": f"Characters and places:\n{members}\n\nLines:\n{numbered}",
+                }
+            ],
+            output_format=_Presence,
+        )
+    except Exception:
+        log.warning("makers.cast.failed", exc_info=True)
+        return offline_cast(lines, cast)
+    out = response.parsed_output
+    if not out or len(out.lines) != len(lines):
+        return offline_cast(lines, cast)
+    return [[i for i in row if 0 <= i < len(cast)] for row in out.lines]

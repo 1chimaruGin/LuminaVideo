@@ -155,6 +155,17 @@ class PictureIn(BaseModel):
     asset_id: uuid.UUID
 
 
+class CastOut(BaseModel):
+    """A library character or place in this video, and the scenes it is drawn into."""
+
+    id: uuid.UUID
+    name: str
+    kind: str
+    #: The picture its scenes were drawn from — a person's face, a place's view.
+    face_asset_id: uuid.UUID
+    scene_ids: list[uuid.UUID] = Field(default_factory=list)
+
+
 class PlanOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -207,6 +218,8 @@ class PlanOut(BaseModel):
     pictures: list[PictureOut] = Field(default_factory=list)
     #: The shape the video was made in — the first of the shapes its plan was written for.
     aspect: str = "9:16"
+    #: The library characters and places drawn into it, and where.
+    cast: list[CastOut] = Field(default_factory=list)
     #: Whether "Fix the pace" has changed lines that can still be put back — what the editor's
     #: "Reset pace" is offered on. Kept apart from "lines too fast", which is zero after a
     #: fix that worked: exactly when someone who disliked the rewrite needs the way back.
@@ -732,6 +745,8 @@ class TariffOut(BaseModel):
     can_watch: bool
     draft: int
     scene_finish: int
+    #: One scene drawn again from a picture — a restyle, or a scene drawn from the library.
+    restyle: int = 6
 
 
 class QuoteOut(BaseModel):
@@ -1283,6 +1298,8 @@ class StoryIn(BaseModel):
     #: The language Lumina writes it in, whatever language the idea was typed in. Unset: the
     #: idea's own. Words the creator wrote stay in theirs.
     language: Literal["my", "en", "th", "ja", "ko", "zh"] | None = None
+    #: Characters and places from the library to draw the scenes they are in from.
+    cast: list[uuid.UUID] = Field(default_factory=list, max_length=6)
     voice_id: str | None = None
     aspect: Literal["9:16", "16:9"] = "9:16"
     #: How long Lumina writes for, when it writes. Your own words run as long as they run.

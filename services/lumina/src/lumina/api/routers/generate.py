@@ -54,7 +54,7 @@ from lumina.api.schemas import (
     TalkingQuoteIn,
 )
 from lumina.config import get_settings
-from lumina.db.models import Asset, Project, Scene
+from lumina.db.models import Asset, LibraryItem, Project, Scene
 from lumina.db.models import Plan as PlanRow
 from lumina.domain.assets import AssetKind
 from lumina.domain.jobs import Stage
@@ -834,10 +834,93 @@ async def story_video(
             del timed[-2]
         price = _script_price(timed, body.voice_id)
 
+    members = await _members(session, channel.id, body.cast)
     project = await _script_project(
         session, channel.id, timed, language, body.look, body.aspect, body.voice_id, body.kind
     )
+    if members:
+        price += await _cast_scenes(session, project, members)
     return CreationOut(project_id=project.id, price=price)
+
+
+#: How a scene is drawn from a library picture: the person or place kept, the scene around them.
+CAST_PROMPT = {
+    "person": "Keep this person exactly as they are — the same face, hair, skin and clothes. "
+    "Show them in this scene: {scene}",
+    "place": "Keep this place exactly as it is — the same buildings, shapes and colours. Show it "
+    "in this scene: {scene}",
+}
+
+
+async def _members(
+    session: Session, channel_id: uuid.UUID, ids: list[uuid.UUID]
+) -> list[tuple[LibraryItem, uuid.UUID]]:
+    """The library items picked for a video, each with the picture its scenes are drawn from —
+    a person's face, a place's view. One still being drawn cannot be used yet."""
+    out: list[tuple[LibraryItem, uuid.UUID]] = []
+    for item_id in ids:
+        item = await session.get(LibraryItem, item_id)
+        if item is None or item.channel_id != channel_id:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "no such character or place")
+        face = await session.scalar(
+            select(Scene.preview_asset_id)
+            .join(PlanRow, PlanRow.id == Scene.plan_id)
+            .where(
+                PlanRow.project_id == item.project_id,
+                Scene.index == 0,
+                Scene.state == SceneState.PREVIEW_READY.value,
+            )
+        )
+        if face is None:
+            raise HTTPException(
+                status.HTTP_409_CONFLICT, f"{item.name} is still being drawn. Wait a moment."
+            )
+        out.append((item, face))
+    return out
+
+
+async def _cast_scenes(
+    session: Session, project: Project, members: list[tuple[LibraryItem, uuid.UUID]]
+) -> int:
+    """Draw every scene a cast member is in from their picture: who is in which line is read
+    from the script, and those scenes are redrawn from the person (or, with nobody, the place)
+    — each priced as the restyle it is. Kept on the plan, so the editor can show who is where.
+    Returns what that adds to the draft's price."""
+    plan = await session.get(PlanRow, project.current_plan_id)
+    scenes = list(
+        await session.scalars(
+            select(Scene).where(Scene.plan_id == project.current_plan_id).order_by(Scene.index)
+        )
+    )
+    presence = await makers.cast_in(
+        [s.script_line for s in scenes],
+        [(item.name, item.kind, item.description) for item, _ in members],
+    )
+    where: dict[str, list[str]] = {}
+    drawn = 0
+    for scene, present in zip(scenes, presence, strict=True):
+        if not present:
+            continue
+        where[str(scene.id)] = [str(members[i][0].id) for i in present]
+        people = [i for i in present if members[i][0].kind == "person"]
+        lead = people[0] if people else present[0]
+        item, face = members[lead]
+        scene.ref_asset_ids = [str(face)]
+        scene.prompt = CAST_PROMPT[item.kind].format(scene=scene.prompt)
+        drawn += 1
+    if plan is not None:
+        plan.content = {
+            **(plan.content or {}),
+            "cast": [
+                {"id": str(item.id), "name": item.name, "kind": item.kind, "face": str(face)}
+                for item, face in members
+            ],
+            "cast_ids": [str(item.id) for item, _ in members],
+            "cast_scenes": where,
+        }
+    await session.commit()
+    log.info("generate.cast", project=str(project.id), members=len(members), scenes=drawn)
+    return drawn * int(restyle_price(enabled()))
 
 
 # ------------------------------------------------------------------------------ Trends

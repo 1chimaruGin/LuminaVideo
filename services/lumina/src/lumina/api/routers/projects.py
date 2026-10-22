@@ -31,6 +31,7 @@ from lumina.api.schemas import (
     CaptionAlsoOut,
     CaptionLayoutOut,
     CaptionLineOut,
+    CastOut,
     ClipIn,
     DubAudio,
     FramingIn,
@@ -1565,6 +1566,21 @@ async def set_edit_shape(
     return ProjectOut.model_validate(project)
 
 
+def _cast_of(content: dict[str, Any]) -> list[CastOut]:
+    """Who and where from the library this plan was drawn with, and in which scenes."""
+    where: dict[str, list[str]] = content.get("cast_scenes") or {}
+    return [
+        CastOut(
+            id=m["id"],
+            name=m["name"],
+            kind=m["kind"],
+            face_asset_id=m["face"],
+            scene_ids=[sid for sid, ids in where.items() if m["id"] in ids],
+        )
+        for m in content.get("cast") or []
+    ]
+
+
 async def _sequence_out(session: AsyncSession, project: Project) -> SequenceOut:
     """The edit as the editor sees it: the clips, and every upload they can draw from."""
     cut = await stages.sequence_of(session, project)
@@ -2916,6 +2932,7 @@ async def _plan(session: Session, plan_id: uuid.UUID) -> PlanOut:
         moments=[Moment.model_validate(m) for m in raw],
         pictures=await _pictures(session, plan.content.get("pictures") or []),
         aspect=str((plan.content.get("aspects") or ["9:16"])[0]),
+        cast=_cast_of(plan.content or {}),
         footage_gone=project is not None and await retention.footage_gone(session, project),
         export_credits=int(
             pricing.export_price(await pricing.finished_ms(session, project, list(plan.scenes)))
