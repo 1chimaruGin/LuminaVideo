@@ -200,7 +200,7 @@ export function Story({ s }: { s: Studio }) {
                         : `${explained ? 'Make it' : 'Draw it'} · ${price.data.total} credits`}
                     </button>
                     <p className="st-hint">
-                      {explained ? 'About two minutes.' : 'About a minute.'} You can close this tab.
+                      {explained ? 'About three minutes.' : 'About a minute.'} You can close this tab.
                     </p>
                   </>
                 ) : (
