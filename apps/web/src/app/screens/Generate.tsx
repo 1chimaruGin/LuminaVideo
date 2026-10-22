@@ -2068,6 +2068,12 @@ function EffectTool({
 
 // ------------------------------------------------------------------ Explainers
 
+//: Real explainers made in Lumina, played as a pack's example; the rest show their cover.
+const EXPLAINER_EXAMPLES: Partial<Record<PackId, string>> = {
+  space: 'samples/blackhole',
+  how_made: 'samples/steel',
+}
+
 /**
  * An explainer: a topic, looked up and written into three or four lines, each spoken over a
  * real moving shot. Nothing is spent here — the next screen shows the lines, where the facts
@@ -2176,10 +2182,10 @@ function ExplainerTool({
         <>
           <span className="mk-tag">Example</span>
           <div className="mk-phone shape-9x16">
-            {pack === 'space' ? (
+            {EXPLAINER_EXAMPLES[pack] ? (
               <video
-                src={`${PICS}/samples/blackhole.mp4`}
-                poster={`${PICS}/samples/blackhole.jpg`}
+                src={`${PICS}/${EXPLAINER_EXAMPLES[pack]}.mp4`}
+                poster={`${PICS}/${EXPLAINER_EXAMPLES[pack]}.jpg`}
                 autoPlay
                 muted
                 loop
