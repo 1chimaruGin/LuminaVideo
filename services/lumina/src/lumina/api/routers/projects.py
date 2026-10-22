@@ -40,6 +40,7 @@ from lumina.api.schemas import (
     LinesOut,
     Moment,
     MomentsIn,
+    MotionIn,
     NewClip,
     NewProject,
     PictureIn,
@@ -2933,6 +2934,7 @@ async def _plan(session: Session, plan_id: uuid.UUID) -> PlanOut:
         pictures=await _pictures(session, plan.content.get("pictures") or []),
         aspect=str((plan.content.get("aspects") or ["9:16"])[0]),
         cast=_cast_of(plan.content or {}),
+        motion=MotionIn.model_validate((plan.content or {}).get("motion") or {}),
         footage_gone=project is not None and await retention.footage_gone(session, project),
         export_credits=int(
             pricing.export_price(await pricing.finished_ms(session, project, list(plan.scenes)))

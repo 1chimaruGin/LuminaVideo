@@ -43,6 +43,7 @@ from lumina.api.schemas import (
     IdeaOut,
     ImageIn,
     MagicIn,
+    MotionIn,
     PagesOut,
     PhotoVideoIn,
     SceneOut,
@@ -1537,3 +1538,18 @@ async def cast(
     await session.commit()
     log.info("generate.cast.apply", project=str(project.id), mode=body.mode, scenes=len(todo))
     return AdPriceOut(shots=len(todo), price=price)
+
+
+@router.put("/motion/{project_id}", response_model=MotionIn)
+async def set_motion(
+    project_id: uuid.UUID, body: MotionIn, session: Session, user: CurrentUser
+) -> MotionIn:
+    """How the scenes move (a slow push, or held still) and meet (a cut, or a fade through
+    black). Free: the export reads it when it is made."""
+    project = await owned_project(session, project_id, user)
+    plan = await session.get(PlanRow, project.current_plan_id) if project.current_plan_id else None
+    if plan is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no such video")
+    plan.content = {**(plan.content or {}), "motion": body.model_dump()}
+    await session.commit()
+    return body

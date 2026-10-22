@@ -65,6 +65,7 @@ import type {
   LibraryEdit,
   LibraryItemOut,
   LibraryPriceOut,
+  MotionIn,
 } from '@lumina/client'
 import {
   authProviders,
@@ -164,6 +165,7 @@ import {
   generateAnimate,
   generateAnimatePrice,
   generateCast,
+  generateSetMotion,
   generateCastPrice,
   libraryCreate,
   libraryDelete,
@@ -2282,5 +2284,23 @@ export function useCastApply(projectId: string | null) {
         ).data,
       ),
     { costs: true, inline: true },
+  )
+}
+
+/** How a generated video's scenes move and meet — Preview's Timing. Free; the export reads it. */
+export function useSetMotion(projectId: string | null) {
+  return useSceneMutation(
+    projectId,
+    async (body: MotionIn) =>
+      as<MotionIn>(
+        (
+          await generateSetMotion({
+            path: { project_id: projectId ?? '' },
+            body,
+            throwOnError: true,
+          })
+        ).data,
+      ),
+    { inline: true },
   )
 }

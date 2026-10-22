@@ -1350,6 +1350,12 @@ async def compose(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
         #: the narration), so the "does anything point into it" test alone left the bed
         #: unfetched and the lane with nothing to draw.
         narrated = project is not None and Recipe(project.recipe) in TIMED_BY_NARRATION
+        #: A video Generate made: its pictures drawn, its words spoken over them end to end.
+        generated = project is not None and Recipe(project.recipe) is Recipe.EXPLAINER
+        #: How its scenes move and meet — Preview's Timing: `camera` push or still,
+        #: `transition` cut or fade. Read off the plan, set there by the creator.
+        plan_row = await ctx.session.get(PlanRow, uuid.UUID(str(payload["plan_id"])))
+        motion = dict(((plan_row.content if plan_row else None) or {}).get("motion") or {})
         source: Path | None = None
         if source_id is not None and (
             narrated or any(s.source_start_ms is not None for s in scenes)
@@ -1431,7 +1437,7 @@ async def compose(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
         #: dips under and is cut to. Set once the edit is known, below.
         edit_windows: list[tuple[int, int]] = []
         edit_ms = 0
-        if narrated:
+        if narrated or generated:
             #: A narration is laid end to end and *is* the video's length: each line spoken in
             #: its own span, the breath after it the only quiet.
             for sc in sorted(all_scenes, key=lambda x: x.index):
@@ -1618,6 +1624,18 @@ async def compose(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
 
             frame = work / f"frame-{i:03d}.png"
             await ctx.assets.save_to(asset_id, frame)
+            if motion.get("camera") == "still":
+                p = await probed(frame)
+                clips.append(
+                    await ffmpeg.held(
+                        frame,
+                        work / f"clip-{i:03d}.mp4",
+                        ms=scene.duration_ms,
+                        size=size,
+                        framing=ffmpeg.Framing(zoom=ffmpeg.fill_zoom(p.width, p.height, size)),
+                    )
+                )
+                continue
             clips.append(
                 await ffmpeg.ken_burns(
                     frame,
@@ -1627,6 +1645,14 @@ async def compose(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
                     zoom_in=i % 2 == 0,
                 )
             )
+
+        if motion.get("transition") == "fade" and len(clips) > 1:
+            clips = [
+                await ffmpeg.fade_edges(
+                    c, work / f"fade-{i:03d}.mp4", ms=await ffmpeg.probe_duration_ms(c)
+                )
+                for i, c in enumerate(clips)
+            ]
 
         audio: Path | None = None
         if narration is not None:
@@ -1654,7 +1680,7 @@ async def compose(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
         #: where the finished video's length and the voice's windows are known.
         bed: ffmpeg.MusicBed | None = None
         music = mix.get("music") or None
-        scored = project is not None and Recipe(project.recipe) in VOICE_EDITABLE
+        scored = project is not None and (Recipe(project.recipe) in VOICE_EDITABLE or generated)
         if scored and music and edit_ms > 0:
             track = work / "music"
             await ctx.assets.save_to(uuid.UUID(str(music["asset_id"])), track)

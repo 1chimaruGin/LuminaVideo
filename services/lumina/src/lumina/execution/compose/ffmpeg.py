@@ -1015,6 +1015,34 @@ def fill_zoom(width: int, height: int, size: Size) -> float:
     return max(picture / frame, frame / picture)
 
 
+#: How long a scene takes to fade in from black and out to it, with the "Fade" transition.
+FADE_MS = 300
+
+
+async def fade_edges(clip: Path, out: Path, *, ms: int) -> Path:
+    """A clip that rises from black and sinks to it at its ends — the "Fade" between scenes.
+
+    Done on each clip rather than as a crossfade, so every scene keeps exactly its length and
+    the narration laid over the joined video stays on its words.
+    """
+    d = min(FADE_MS, ms // 4) / 1000
+    end = max(0.0, ms / 1000 - d)
+    await run(
+        "-i",
+        str(clip),
+        "-an",
+        "-vf",
+        f"fade=t=in:st=0:d={d:.3f},fade=t=out:st={end:.3f}:d={d:.3f}",
+        *video_codec(),
+        "-pix_fmt",
+        "yuv420p",
+        "-r",
+        str(FPS),
+        str(out),
+    )
+    return out
+
+
 async def held(
     image: Path,
     out: Path,

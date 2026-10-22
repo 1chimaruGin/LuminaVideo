@@ -155,6 +155,13 @@ class PictureIn(BaseModel):
     asset_id: uuid.UUID
 
 
+class MotionIn(BaseModel):
+    """How a generated video's scenes move and meet: Preview's Timing."""
+
+    camera: Literal["push", "still"] = "push"
+    transition: Literal["cut", "fade"] = "cut"
+
+
 class CastIn(BaseModel):
     """Put a library character or place into this video, or redraw their scenes from their
     picture as it is now — after it was drawn again, or replaced by a photo."""
@@ -228,6 +235,8 @@ class PlanOut(BaseModel):
     aspect: str = "9:16"
     #: The library characters and places drawn into it, and where.
     cast: list[CastOut] = Field(default_factory=list)
+    #: How its scenes move and meet — see `MotionIn`.
+    motion: MotionIn = Field(default_factory=lambda: MotionIn())
     #: Whether "Fix the pace" has changed lines that can still be put back — what the editor's
     #: "Reset pace" is offered on. Kept apart from "lines too fast", which is zero after a
     #: fix that worked: exactly when someone who disliked the rewrite needs the way back.

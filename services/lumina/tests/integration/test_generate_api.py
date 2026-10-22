@@ -728,3 +728,20 @@ async def test_anything_else_is_not_a_book(client):
         "/generate/comic/pages", files={"file": ("a.txt", b"hello", "text/plain")}
     )
     assert r.status_code == 415
+
+
+async def test_how_scenes_move_and_meet_is_kept_on_the_plan(client):
+    r = await client.post("/generate/story", json={"kind": "horror", "script": "One. Two."})
+    pid = r.json()["project_id"]
+    assert (await client.get(f"/projects/{pid}/plan")).json()["motion"] == {
+        "camera": "push",
+        "transition": "cut",
+    }
+    put = await client.put(
+        f"/generate/motion/{pid}", json={"camera": "still", "transition": "fade"}
+    )
+    assert put.status_code == 200
+    assert (await client.get(f"/projects/{pid}/plan")).json()["motion"] == {
+        "camera": "still",
+        "transition": "fade",
+    }

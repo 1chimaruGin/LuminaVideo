@@ -535,6 +535,14 @@ export type MomentsIn = {
 };
 
 /**
+ * How a generated video's scenes move and meet: Preview's Timing.
+ */
+export type MotionIn = {
+    camera?: 'push' | 'still';
+    transition?: 'cut' | 'fade';
+};
+
+/**
  * A name picked in one translated line, to be traced back to the original.
  */
 export type NameSourceAsk = {
@@ -672,6 +680,7 @@ export type PlanOut = {
     pictures?: Array<PictureOut>;
     aspect?: string;
     cast?: Array<CastOut>;
+    motion?: MotionIn;
     pace_fixed?: boolean;
     edit_shape?: string | null;
     voice_state?: ('none' | 'stale' | 'ready') | null;
@@ -4723,6 +4732,37 @@ export type GenerateCastResponses = {
 };
 
 export type GenerateCastResponse = GenerateCastResponses[keyof GenerateCastResponses];
+
+export type GenerateSetMotionData = {
+    body: MotionIn;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        project_id: string;
+    };
+    query?: never;
+    url: '/generate/motion/{project_id}';
+};
+
+export type GenerateSetMotionErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GenerateSetMotionError = GenerateSetMotionErrors[keyof GenerateSetMotionErrors];
+
+export type GenerateSetMotionResponses = {
+    /**
+     * Successful Response
+     */
+    200: MotionIn;
+};
+
+export type GenerateSetMotionResponse = GenerateSetMotionResponses[keyof GenerateSetMotionResponses];
 
 export type LibraryPriceData = {
     body?: never;

@@ -372,3 +372,36 @@ async def test_rerunning_a_stage_does_not_charge_twice(ctx, session):
 
     assert reserved == 0
     assert after_second == after_first, "re-running the same work charged a second time"
+
+
+async def test_still_scenes_fading_between_them_keep_the_videos_length(ctx, session, tmp_path):
+    """Preview's Timing: held stills and a fade through black between scenes change how the
+    video looks, never how long it runs — the narration stays on its words."""
+    user, plan, scenes = await _seed(session)
+    await ctx.ledger.grant(user.id, Cents(1000))
+    for s in scenes:
+        await stages.generate(ctx, {"scene_id": str(s.id), "user_id": str(user.id)})
+    await stages.voice(ctx, {"plan_id": str(plan.id), "language": "en"})
+    plan.content = {**plan.content, "motion": {"camera": "still", "transition": "fade"}}
+    await session.flush()
+
+    out = await stages.compose(ctx, {"plan_id": str(plan.id), "aspect": "9:16"})
+    assert 14_000 <= out["duration_ms"] <= 16_000, out["duration_ms"]
+    first = tmp_path / "first.png"
+    proc = await asyncio.create_subprocess_exec(
+        "ffmpeg",
+        "-v",
+        "error",
+        "-y",
+        "-i",
+        str(tmp_path / out["storage_key"]),
+        "-vf",
+        "scale=8:8,format=gray",
+        "-frames:v",
+        "1",
+        "-f",
+        "rawvideo",
+        str(first),
+    )
+    await proc.wait()
+    assert max(first.read_bytes()) < 40, "the first scene rises from black"
