@@ -551,3 +551,67 @@ async def ideas(scenes: list[tuple[str, str]], language: str) -> list[Idea]:
         if 0 <= i.scene < len(scenes) and (i.effect != "restyle" or i.look)
     ]
     return picked[:3] or offline_ideas(scenes)
+
+
+# ------------------------------------------------------------------------------ the library
+
+#: How each look reads for a reference picture.
+REFERENCE_LOOKS: dict[str, str] = {
+    "photo": "photorealistic, natural soft light, sharp focus",
+    "anime": LOOKS["anime"],
+    "manga": LOOKS["manga"],
+    "watercolour": LOOKS["watercolour"],
+}
+
+
+class _Reference(BaseModel):
+    prompt: str
+
+
+def offline_reference(description: str, kind: str, look: str) -> str:
+    style = REFERENCE_LOOKS.get(look, REFERENCE_LOOKS["photo"])
+    if kind == "place":
+        return f"{description.strip()}, wide establishing shot, no people, {style}"
+    return (
+        f"Portrait of {description.strip()}, looking at the camera, head and shoulders, "
+        f"plain softly lit background, {style}, character reference"
+    )
+
+
+async def reference_prompt(description: str, kind: str, look: str) -> str:
+    """The picture prompt for a library item, in English, from the creator's own words in any
+    language: a clear head-and-shoulders portrait for a person, a wide empty view for a place."""
+    settings = get_settings()
+    if not settings.anthropic_api_key or not description.strip():
+        return offline_reference(description, kind, look)
+
+    from anthropic import AsyncAnthropic
+
+    client = AsyncAnthropic(api_key=settings.anthropic_api_key)
+    what = (
+        "a reference portrait of this person: head and shoulders, facing the camera, plain "
+        "softly lit background, every detail of face, hair and clothes the creator gave"
+        if kind == "person"
+        else "a reference picture of this place: a wide establishing view, no people"
+    )
+    try:
+        response = await client.messages.parse(
+            model=settings.fast_model,
+            max_tokens=800,
+            system=(
+                "You write one English image prompt for a video creator in Myanmar. Describe "
+                f"{what}. Keep what they said; add nothing that changes who or what it is. "
+                f"Style: {REFERENCE_LOOKS.get(look, REFERENCE_LOOKS['photo'])}. One paragraph."
+            ),
+            messages=[{"role": "user", "content": description}],
+            output_format=_Reference,
+        )
+    except Exception:
+        log.warning("makers.reference.failed", exc_info=True)
+        return offline_reference(description, kind, look)
+    out = response.parsed_output
+    return (
+        out.prompt.strip()
+        if out and out.prompt.strip()
+        else offline_reference(description, kind, look)
+    )

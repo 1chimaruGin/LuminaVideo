@@ -276,6 +276,32 @@ class Scene(Base, TimestampMixin):
     magic: Mapped[str | None] = mapped_column(String(40))
 
 
+class LibraryItem(Base, TimestampMixin):
+    """A character or a place of the creator's, kept to be drawn the same in every video.
+
+    Its pictures — a person's face, side and full body; a place's one view — are drawn as the
+    scenes of a project of its own (`project_id`), through the same queue, holds and providers
+    as everything else. That project is the item's workshop, never listed among the videos.
+    """
+
+    __tablename__ = "library_items"
+
+    id: Mapped[uuid.UUID] = _pk()
+    channel_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("channels.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    #: `person` or `place`.
+    kind: Mapped[str] = mapped_column(String(12), nullable=False)
+    name: Mapped[str] = mapped_column(String(60), nullable=False)
+    #: Who or what it is, in the creator's words — what the pictures were drawn from.
+    description: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    #: How it is drawn: one of the looks (`photo`, `anime`, `manga`, `watercolour`).
+    look: Mapped[str] = mapped_column(String(24), nullable=False, default="photo")
+    project_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), nullable=False
+    )
+
+
 class Job(Base, TimestampMixin):
     """One execution of one stage. Also the queue table — see lumina.queue."""
 

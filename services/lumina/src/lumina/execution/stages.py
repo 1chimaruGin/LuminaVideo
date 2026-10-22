@@ -56,6 +56,7 @@ from lumina.intelligence import moments as moments_mod
 from lumina.intelligence import planner
 from lumina.intelligence.estimator import scene_modality
 from lumina.intelligence.languages import detect, get_pack
+from lumina.intelligence.pricing import restyle_price
 from lumina.queue import Queue
 from lumina.state.assets import AssetStore
 from lumina.state.ledger import Ledger
@@ -238,10 +239,52 @@ async def generate(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
         charged=int(reserve.amount),
         provider_cents=int(result.actual_cost or Cents(candidates[0][1])),
     )
+    if tool == "library" and scene.index == 0 and preview_tier:
+        await queue_library_views(ctx, scene, asset.id, payload)
     out = {"asset_id": str(asset.id), "storage_key": asset.storage_key}
     await _remember(ctx.session, key, Stage.GENERATE, out)
     log.info("stage.generate", scene=str(scene.id), asset=asset.storage_key)
     return out
+
+
+async def queue_library_views(
+    ctx: Ctx, face: Scene, asset_id: uuid.UUID, payload: dict[str, Any]
+) -> None:
+    """A library person's face has landed: draw their side and full-body views from it.
+
+    Queued here, the moment the face exists, so the three pictures are one person — the views
+    are redrawn *from* the face, never imagined beside it. Each is its own job under its own
+    hold, priced as the restyle it is; the creator was quoted all three when they asked.
+    """
+    views = list(
+        await ctx.session.scalars(
+            select(Scene)
+            .where(Scene.plan_id == face.plan_id, Scene.index > 0)
+            .order_by(Scene.index)
+        )
+    )
+    if not views:
+        return
+    queue = Queue(ctx.session)
+    price = restyle_price(list(ctx.router.providers))
+    user_id = uuid.UUID(str(payload["user_id"]))
+    for view in views:
+        view.ref_asset_ids = [str(asset_id)]
+        view.preview_asset_id, view.error = None, None
+        view.state = SceneState.PREVIEWING.value
+        await ctx.session.flush()
+        job = await queue.enqueue(
+            Stage.GENERATE,
+            {
+                "scene_id": str(view.id),
+                "user_id": str(user_id),
+                "language": payload.get("language", "en"),
+                "seed": uuid.uuid4().int % 10_000,
+            },
+            project=await _plan_project(ctx, face.plan_id),
+        )
+        await ctx.ledger.reserve(user_id, price, job_id=job)
+    log.info("stage.library.views", face=str(face.id), views=len(views))
 
 
 async def _held(ctx: Ctx, payload: dict[str, Any]) -> LedgerEntry | None:

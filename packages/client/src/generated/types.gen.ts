@@ -394,6 +394,43 @@ export type LedgerEntryOut = {
 };
 
 /**
+ * Draw it again, from new words or a new photo, or only rename it.
+ */
+export type LibraryEdit = {
+    name?: string | null;
+    description?: string | null;
+    look?: ('photo' | 'anime' | 'manga' | 'watercolour') | null;
+    photo_asset_id?: string | null;
+    redraw?: boolean;
+};
+
+/**
+ * A character or a place for the library — from words, or from the creator's photo.
+ */
+export type LibraryIn = {
+    kind: 'person' | 'place';
+    name: string;
+    description?: string;
+    look?: 'photo' | 'anime' | 'manga' | 'watercolour';
+    photo_asset_id?: string | null;
+};
+
+export type LibraryItemOut = {
+    id: string;
+    kind: string;
+    name: string;
+    description: string;
+    look: string;
+    views: Array<string | null>;
+    state: string;
+    uses?: number;
+};
+
+export type LibraryPriceOut = {
+    price: number;
+};
+
+/**
  * One caption's new words.
  */
 export type LineEdit = {
@@ -4598,6 +4635,154 @@ export type GenerateAnimateResponses = {
 };
 
 export type GenerateAnimateResponse = GenerateAnimateResponses[keyof GenerateAnimateResponses];
+
+export type LibraryPriceData = {
+    body?: never;
+    path?: never;
+    query?: {
+        kind?: string;
+        photo?: boolean;
+    };
+    url: '/library/price';
+};
+
+export type LibraryPriceErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type LibraryPriceError = LibraryPriceErrors[keyof LibraryPriceErrors];
+
+export type LibraryPriceResponses = {
+    /**
+     * Successful Response
+     */
+    200: LibraryPriceOut;
+};
+
+export type LibraryPriceResponse = LibraryPriceResponses[keyof LibraryPriceResponses];
+
+export type LibraryListItemsData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/library';
+};
+
+export type LibraryListItemsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type LibraryListItemsError = LibraryListItemsErrors[keyof LibraryListItemsErrors];
+
+export type LibraryListItemsResponses = {
+    /**
+     * Successful Response
+     */
+    200: Array<LibraryItemOut>;
+};
+
+export type LibraryListItemsResponse = LibraryListItemsResponses[keyof LibraryListItemsResponses];
+
+export type LibraryCreateData = {
+    body: LibraryIn;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/library';
+};
+
+export type LibraryCreateErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type LibraryCreateError = LibraryCreateErrors[keyof LibraryCreateErrors];
+
+export type LibraryCreateResponses = {
+    /**
+     * Successful Response
+     */
+    202: LibraryItemOut;
+};
+
+export type LibraryCreateResponse = LibraryCreateResponses[keyof LibraryCreateResponses];
+
+export type LibraryDeleteData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        item_id: string;
+    };
+    query?: never;
+    url: '/library/{item_id}';
+};
+
+export type LibraryDeleteErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type LibraryDeleteError = LibraryDeleteErrors[keyof LibraryDeleteErrors];
+
+export type LibraryDeleteResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type LibraryDeleteResponse = LibraryDeleteResponses[keyof LibraryDeleteResponses];
+
+export type LibraryEditData = {
+    body: LibraryEdit;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        item_id: string;
+    };
+    query?: never;
+    url: '/library/{item_id}';
+};
+
+export type LibraryEditErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type LibraryEditError = LibraryEditErrors[keyof LibraryEditErrors];
+
+export type LibraryEditResponses = {
+    /**
+     * Successful Response
+     */
+    200: LibraryItemOut;
+};
+
+export type LibraryEditResponse = LibraryEditResponses[keyof LibraryEditResponses];
 
 export type AdminGiveCreditsData = {
     body: GrantIn;

@@ -61,6 +61,10 @@ import type {
   MagicIn,
   IdeaOut,
   PagesOut,
+  LibraryIn,
+  LibraryEdit,
+  LibraryItemOut,
+  LibraryPriceOut,
 } from '@lumina/client'
 import {
   authProviders,
@@ -159,6 +163,11 @@ import {
   generateIdeas,
   generateAnimate,
   generateAnimatePrice,
+  libraryCreate,
+  libraryDelete,
+  libraryEdit,
+  libraryListItems,
+  libraryPrice,
 } from '@lumina/client'
 
 import './client'
@@ -2163,5 +2172,72 @@ export function useComicPages() {
         )
       return as<PagesOut>(body)
     },
+  })
+}
+
+// ------------------------------------------------------------------------------ the library
+
+const LIBRARY = ['library'] as const
+
+/** The creator's characters and places. Asked again every few seconds while one is drawn. */
+export function useLibrary() {
+  return useQuery({
+    queryKey: LIBRARY,
+    queryFn: async () =>
+      as<LibraryItemOut[]>((await libraryListItems({ throwOnError: true })).data),
+    refetchInterval: (q) =>
+      (q.state.data as LibraryItemOut[] | undefined)?.some((x) => x.state === 'drawing')
+        ? 3000
+        : false,
+  })
+}
+
+/** What drawing a character or a place holds, from words or from a photo. */
+export function useLibraryPrice(kind: 'person' | 'place', photo: boolean) {
+  return useQuery({
+    queryKey: ['library', 'price', kind, photo],
+    queryFn: async () =>
+      as<LibraryPriceOut>(
+        (await libraryPrice({ query: { kind, photo }, throwOnError: true })).data,
+      ),
+  })
+}
+
+export function useCreateLibraryItem() {
+  const qc = useQueryClient()
+  return useMutation({
+    meta: INLINE,
+    mutationFn: async (body: LibraryIn) =>
+      as<LibraryItemOut>((await libraryCreate({ body, throwOnError: true })).data),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: LIBRARY })
+      qc.invalidateQueries({ queryKey: keys.credits })
+    },
+  })
+}
+
+export function useEditLibraryItem() {
+  const qc = useQueryClient()
+  return useMutation({
+    meta: INLINE,
+    mutationFn: async (args: { id: string; body: LibraryEdit }) =>
+      as<LibraryItemOut>(
+        (await libraryEdit({ path: { item_id: args.id }, body: args.body, throwOnError: true }))
+          .data,
+      ),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: LIBRARY })
+      qc.invalidateQueries({ queryKey: keys.credits })
+    },
+  })
+}
+
+export function useDeleteLibraryItem() {
+  const qc = useQueryClient()
+  return useMutation({
+    meta: INLINE,
+    mutationFn: async (id: string) =>
+      (await libraryDelete({ path: { item_id: id }, throwOnError: true })).data,
+    onSuccess: () => qc.invalidateQueries({ queryKey: LIBRARY }),
   })
 }

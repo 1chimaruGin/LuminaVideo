@@ -330,3 +330,52 @@ async def test_a_scene_of_a_narrated_video_speaks_without_taking_the_narrations_
     assert base64.b64decode(body["audio_url"].split(",", 1)[1]) == b"one-line"
     assert scene.vo_asset_id == narrated.id, "the video's one narration track stays its voice"
     assert scene.duration_ms == 3_100 and scene.state == SceneState.FINAL.value
+
+
+async def test_a_library_face_that_lands_queues_its_two_views_drawn_from_it(session, tmp_path, fal):
+    from sqlalchemy import select as _select
+
+    from lumina.db.models import Job
+
+    ctx = stages.Ctx(
+        session=session,
+        router=Router(providers=[FalProvider(api_key="test")]),
+        assets=AssetStore(session, LocalBlobs(tmp_path / "blobs")),
+        ledger=Ledger(session),
+    )
+    user, face = await _scene(session)
+    await ctx.ledger.grant(user.id, Cents(500))
+    plan = await session.get(Plan, face.plan_id)
+    plan.content = {**plan.content, "tool": "library"}
+    views = [
+        Scene(
+            plan_id=face.plan_id,
+            index=i,
+            prompt="The same person, side profile" if i == 1 else "The same person, full body",
+            script_line="",
+            duration_ms=4000,
+            tier=Tier.IMAGE_MOTION.value,
+            state=SceneState.DRAFT.value,
+            ref_asset_ids=[],
+        )
+        for i in (1, 2)
+    ]
+    session.add_all(views)
+    await session.flush()
+
+    await stages.generate(ctx, {"scene_id": str(face.id), "user_id": str(user.id)})
+    assert face.state == SceneState.PREVIEW_READY.value
+    for view in views:
+        assert view.ref_asset_ids == [str(face.preview_asset_id)]
+        assert view.state == SceneState.PREVIEWING.value
+    queued = (
+        await session.scalars(
+            _select(Job).where(Job.payload["scene_id"].astext.in_([str(v.id) for v in views]))
+        )
+    ).all()
+    assert len(queued) == 2
+    _, reserved, _ = await ctx.ledger.balance(user.id)
+    from lumina.intelligence.pricing import restyle_price
+
+    each = int(restyle_price([FalProvider(api_key="test")]))
+    assert reserved == 2 * each, "each view held as the restyle it is"

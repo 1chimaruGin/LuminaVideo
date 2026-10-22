@@ -51,6 +51,7 @@ import { IconCheck, IconDownload, IconPlus, IconRefresh } from '../icons'
 import type { EffectIn, StoryIn, ToolAsked as Asked } from '@lumina/client'
 import type { Studio } from '../live'
 import { openProject, View } from '../Shell'
+import { LibraryCard, LibraryItemPage, LibraryShelf } from './Library'
 import { startLane } from './Start'
 
 type Tool = 'photo' | 'script' | 'ad' | 'talk' | 'comic' | 'image' | 'story' | 'effect'
@@ -398,7 +399,8 @@ const OWN = [
   ['recap', 'Recap'],
 ] as const
 
-type Route = { cat: CatId | null; kind: string | null; tool: Tool | null }
+/** `lib`: the library — `shelf`, a new `person` or `place`, or one item by its id. */
+type Route = { cat: CatId | null; kind: string | null; tool: Tool | null; lib?: string | null }
 
 function routeFromHash(): Route {
   const q = new URLSearchParams(window.location.hash.split('?')[1] ?? '')
@@ -411,6 +413,7 @@ function routeFromHash(): Route {
       tool && ['photo', 'script', 'ad', 'talk', 'comic', 'image', 'story', 'effect'].includes(tool)
         ? tool
         : null,
+    lib: q.get('lib'),
   }
 }
 
@@ -419,6 +422,7 @@ function hashFor(r: Route): string {
   if (r.cat) q.set('cat', r.cat)
   if (r.kind) q.set('kind', r.kind)
   if (r.tool) q.set('tool', r.tool)
+  if (r.lib) q.set('lib', r.lib)
   const tail = q.toString()
   return tail ? `#/generate?${tail}` : '#/generate'
 }
@@ -473,7 +477,21 @@ export function Generate({ s }: { s: Studio }) {
 
   const tool = route.tool
   const kind = cat?.kinds.find((k) => k.id === route.kind) ?? null
+  const library = (lib: string) => go({ cat: null, kind: null, tool: null, lib })
   const page = (() => {
+    if (route.lib === 'shelf')
+      return <LibraryShelf onHome={home} onNew={library} onOpen={library} />
+    if (route.lib)
+      return (
+        <LibraryItemPage
+          key={route.lib}
+          s={s}
+          which={route.lib}
+          onHome={home}
+          onShelf={() => library('shelf')}
+          onMade={library}
+        />
+      )
     if (tool === 'photo') return <PhotoToVideo s={s} onHome={up} initial={handoff} />
     if (tool === 'script') return <ScriptToVideo s={s} onHome={up} />
     if (tool === 'ad') return <ShopAd s={s} onHome={up} />
@@ -526,6 +544,7 @@ export function Generate({ s }: { s: Studio }) {
           ) : (
             <GenerateHome
               s={s}
+              onLibrary={library}
               onCat={(c) => go({ cat: c, kind: null, tool: null })}
               onAsk={(t, from) => go({ cat: null, kind: null, tool: t }, from)}
             />
@@ -537,7 +556,6 @@ export function Generate({ s }: { s: Studio }) {
 
 // ------------------------------------------------------------------ home
 
-/** Ask Lumina's mark: on the Ask bar, and beside what Ask set up. */
 /** The ask bar's send: one round button inside the bar, as a message is sent in a chat. */
 function Send({
   busy = false,
@@ -577,6 +595,7 @@ function Send({
   )
 }
 
+/** Ask Lumina's mark: on the Ask bar, and beside what Ask set up. */
 function Spark() {
   return (
     <svg
@@ -601,8 +620,10 @@ function GenerateHome({
   s,
   onCat,
   onAsk,
+  onLibrary,
 }: {
   s: Studio
+  onLibrary: (lib: string) => void
   onCat: (c: CatId) => void
   onAsk: (t: Tool, from: Asked) => void
 }) {
@@ -665,27 +686,30 @@ function GenerateHome({
           ))}
         </div>
 
-        <div className="mk-own">
-          <span className="mk-own-pic">
-            <img src={`${PICS}/podcast.jpg`} alt="" />
-          </span>
-          <span className="mk-own-text">
-            <b>Your own video</b>
-            <small>Vlogs, podcasts, talks — something you filmed</small>
-          </span>
-          <span className="mk-own-links">
-            {OWN.map(([id, name]) => (
-              <button
-                key={id}
-                onClick={() => {
-                  startLane(s, id)
-                  s.go('recipe')
-                }}
-              >
-                {name}
-              </button>
-            ))}
-          </span>
+        <div className="mk-pair">
+          <div className="mk-own">
+            <span className="mk-own-pic">
+              <img src={`${PICS}/podcast.jpg`} alt="" />
+            </span>
+            <span className="mk-own-text">
+              <b>Your own video</b>
+              <small>Vlogs, podcasts, talks — something you filmed</small>
+            </span>
+            <span className="mk-own-links">
+              {OWN.map(([id, name]) => (
+                <button
+                  key={id}
+                  onClick={() => {
+                    startLane(s, id)
+                    s.go('recipe')
+                  }}
+                >
+                  {name}
+                </button>
+              ))}
+            </span>
+          </div>
+          <LibraryCard onOpen={() => onLibrary('shelf')} onNew={() => onLibrary('person')} />
         </div>
 
         {recent.length ? (
@@ -811,7 +835,7 @@ function CategoryPage({
  * one button on the right. When the button cannot be pressed yet, the line under the price
  * says what is missing rather than leaving a grey button to explain itself.
  */
-function Foot({
+export function Foot({
   s,
   price,
   note,
@@ -860,10 +884,11 @@ function Foot({
   )
 }
 
-function ToolPage({
+export function ToolPage({
   title,
   line,
   onHome,
+  crumb,
   steps,
   example,
   foot,
@@ -871,6 +896,8 @@ function ToolPage({
   title: string
   line: string
   onHome: () => void
+  /** A step between Generate and this page that is not a category — the library. */
+  crumb?: { name: string; onClick: () => void }
   steps: ReactNode
   example: ReactNode
   foot: ReactNode
@@ -895,7 +922,12 @@ function ToolPage({
         <section className="mk-form">
           <nav className="mk-crumb" aria-label="Breadcrumb">
             <button onClick={trail?.home ?? onHome}>Generate</button>
-            {trail?.cat ? (
+            {crumb ? (
+              <>
+                <span aria-hidden="true">/</span>
+                <button onClick={crumb.onClick}>{crumb.name}</button>
+              </>
+            ) : trail?.cat ? (
               <>
                 <span aria-hidden="true">/</span>
                 <button onClick={trail.up}>{trail.cat.name}</button>
@@ -924,7 +956,7 @@ function ToolPage({
   )
 }
 
-function Step({
+export function Step({
   n,
   title,
   done,
@@ -950,7 +982,7 @@ function Step({
   )
 }
 
-function Seg<T extends string>({
+export function Seg<T extends string>({
   value,
   options,
   onChange,

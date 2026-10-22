@@ -1,0 +1,315 @@
+/* The library — Library.tsx: the shelf of characters and places, one item's pictures, and
+   its card on the Generate home. Every class is `lb-` (or `mk-lib` on the home). */
+
+.lb {
+  width: min(1280px, 100%);
+  margin: 0 auto;
+  padding: 8px 0 48px;
+}
+.lb-head {
+  margin-top: 18px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 30px;
+}
+.lb-head h1 {
+  margin: 0;
+  font: 560 40px/1 var(--display);
+  letter-spacing: -0.035em;
+}
+.lb-head p {
+  margin: 12px 0 0;
+  font: 450 15px/1.5 var(--ui);
+  color: var(--ink-3);
+}
+.lb-acts {
+  display: flex;
+  gap: 10px;
+}
+.lb-sec {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin: 32px 0 14px;
+  font: 580 17px/1 var(--ui);
+}
+.lb-sec small {
+  font: 450 13px/1 var(--ui);
+  color: var(--ink-3);
+}
+.lb-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 14px;
+}
+.lb-card,
+.lb-new {
+  position: relative;
+  height: 236px;
+  padding: 0;
+  border: 0;
+  border-radius: 18px;
+  overflow: hidden;
+  background: #141621;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  color: #fff;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+.lb-card.place,
+.lb-new.place {
+  height: 168px;
+}
+.lb-card img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 25%;
+  transition: transform 400ms var(--ease);
+}
+.lb-card:hover img {
+  transform: scale(1.04);
+}
+.lb-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, transparent 45%, rgba(4, 5, 10, 0.9));
+}
+.lb-card[data-drawing]::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: linear-gradient(
+    105deg,
+    rgba(255, 255, 255, 0.02) 30%,
+    rgba(255, 255, 255, 0.09) 50%,
+    rgba(255, 255, 255, 0.02) 70%
+  );
+  background-size: 250% 100%;
+  animation: mg-sweep 1.6s linear infinite;
+}
+.lb-card > span {
+  position: absolute;
+  left: 14px;
+  right: 12px;
+  bottom: 13px;
+  z-index: 2;
+  display: grid;
+  gap: 5px;
+}
+.lb-card b {
+  font: 580 14.5px/1.15 var(--ui);
+}
+.lb-card small {
+  font: 450 11.5px/1.3 var(--ui);
+  color: rgba(255, 255, 255, 0.65);
+}
+.lb-new {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 10px;
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.14);
+  color: var(--ink-2);
+  text-align: center;
+  font: 540 13.5px/1.3 var(--ui);
+}
+.lb-new:hover {
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.3);
+}
+.lb-new i {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: rgba(255, 255, 255, 0.07);
+}
+.lb-new small {
+  display: block;
+  margin-top: 3px;
+  font: 450 12px/1.4 var(--ui);
+  color: var(--ink-3);
+}
+
+/* one item's pictures, where the tools show their example */
+.lb-views {
+  display: grid;
+  gap: 12px;
+  width: 100%;
+  height: min(560px, calc(100vh - 220px));
+}
+.lb-views.person {
+  grid-template-columns: 1.05fr 1fr 0.8fr;
+}
+.lb-views.place {
+  grid-template-columns: 1fr;
+}
+.lb-view {
+  position: relative;
+  border-radius: 18px;
+  overflow: hidden;
+  background: #11131c;
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.1),
+    0 30px 80px -40px rgba(0, 0, 0, 0.9);
+  display: grid;
+  place-items: center;
+}
+.lb-view img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 20%;
+}
+.lb-view em {
+  position: absolute;
+  left: 12px;
+  top: 12px;
+  z-index: 1;
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: rgba(8, 9, 15, 0.66);
+  backdrop-filter: blur(10px);
+  font: 540 11.5px/1 var(--ui);
+  font-style: normal;
+  color: #fff;
+}
+.lb-view > span {
+  font: 500 13px/1 var(--ui);
+  color: var(--ink-3);
+}
+.lb-view[data-drawing] {
+  background: linear-gradient(
+    105deg,
+    rgba(255, 255, 255, 0.02) 30%,
+    rgba(255, 255, 255, 0.08) 50%,
+    rgba(255, 255, 255, 0.02) 70%
+  );
+  background-size: 250% 100%;
+  animation: mg-sweep 1.6s linear infinite;
+}
+.lb-photo {
+  width: 72px;
+  height: 72px;
+  border-radius: 12px;
+  object-fit: cover;
+}
+.lb-danger {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  font: 450 13px/1.4 var(--ui);
+  color: var(--ink-3);
+}
+
+/* the home's card, beside "Your own video" */
+.mk-pair {
+  margin-top: 16px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+.mk-pair .mk-own {
+  margin-top: 0;
+  grid-template-columns: 150px minmax(0, 1fr);
+  height: 112px;
+}
+.mk-pair .mk-own-links {
+  grid-column: 2;
+}
+.mk-lib {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 20px;
+  height: 112px;
+  padding: 0 18px 0 22px;
+  box-sizing: border-box;
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.03);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.mk-lib-faces {
+  position: relative;
+  height: 56px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.mk-lib-faces > span {
+  position: absolute;
+  top: 0;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  overflow: hidden;
+  box-shadow: 0 0 0 3px #0c0d15;
+}
+.mk-lib-faces > span.place {
+  top: 4px;
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+}
+.mk-lib-faces img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 25%;
+}
+.mk-lib-faces > span.empty {
+  left: 0;
+  display: grid;
+  place-items: center;
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.16);
+  color: var(--ink-2);
+}
+.mk-lib-text b {
+  display: block;
+  font: 580 17px/1.2 var(--ui);
+}
+.mk-lib-text small {
+  display: block;
+  margin-top: 6px;
+  font: 450 13px/1.4 var(--ui);
+  color: var(--ink-3);
+}
+.mk-lib-acts {
+  display: flex;
+  gap: 8px;
+}
+@media (max-width: 860px) {
+  .mk-pair {
+    grid-template-columns: 1fr;
+  }
+  .lb-head {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .lb-views.person {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+.mk-pair .mk-own-pic {
+  grid-row: 1 / 3;
+}
+.mk-pair .mk-own-text {
+  align-self: end;
+}
+.mk-pair .mk-own-links {
+  align-self: start;
+  margin-top: 0;
+}

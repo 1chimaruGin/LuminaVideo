@@ -1145,6 +1145,47 @@ class ComicVideoIn(BaseModel):
     aspect: Literal["9:16", "16:9"] = "9:16"
 
 
+class LibraryIn(BaseModel):
+    """A character or a place for the library — from words, or from the creator's photo."""
+
+    kind: Literal["person", "place"]
+    name: str = Field(min_length=1, max_length=60)
+    description: str = Field(default="", max_length=600)
+    look: Literal["photo", "anime", "manga", "watercolour"] = "photo"
+    #: Their own photo: it is the face (or the place) as it is, and the other views are drawn
+    #: from it. Without one, everything is drawn from `description`.
+    photo_asset_id: uuid.UUID | None = None
+
+
+class LibraryEdit(BaseModel):
+    """Draw it again, from new words or a new photo, or only rename it."""
+
+    name: str | None = Field(default=None, min_length=1, max_length=60)
+    description: str | None = Field(default=None, max_length=600)
+    look: Literal["photo", "anime", "manga", "watercolour"] | None = None
+    photo_asset_id: uuid.UUID | None = None
+    redraw: bool = False
+
+
+class LibraryItemOut(BaseModel):
+    id: uuid.UUID
+    kind: str
+    name: str
+    description: str
+    look: str
+    #: The pictures, in order — a person's face, side and full body; a place's one view —
+    #: each null until drawn.
+    views: list[uuid.UUID | None]
+    #: `drawing` while any picture is being made, `failed` if one did not finish, else `ready`.
+    state: str
+    #: How many videos it is in.
+    uses: int = 0
+
+
+class LibraryPriceOut(BaseModel):
+    price: int
+
+
 class PagesOut(BaseModel):
     """A PDF or a comic archive, as one picture per page, in reading order."""
 

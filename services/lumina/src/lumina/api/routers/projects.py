@@ -58,7 +58,17 @@ from lumina.api.schemas import (
     VoiceOut,
     VoicePriceOut,
 )
-from lumina.db.models import Asset, Channel, Job, LedgerEntry, Plan, Project, Render, Scene
+from lumina.db.models import (
+    Asset,
+    Channel,
+    Job,
+    LedgerEntry,
+    LibraryItem,
+    Plan,
+    Project,
+    Render,
+    Scene,
+)
 from lumina.db.models import Plan as PlanRowModel
 from lumina.domain import sequence as edit
 from lumina.domain import voice as voice_names
@@ -146,6 +156,8 @@ async def list_projects(session: Session, channel: CurrentChannel) -> list[Proje
         .outerjoin(Asset, Asset.id == Project.source_asset_id)
         .outerjoin(done, done.c.project_id == Project.id)
         .where(Project.channel_id == channel.id)
+        #: A library item's pictures are drawn on a project of its own; it is not a video.
+        .where(Project.id.not_in(select(LibraryItem.project_id)))
         .order_by(Project.created_at.desc())
     )
     return [
