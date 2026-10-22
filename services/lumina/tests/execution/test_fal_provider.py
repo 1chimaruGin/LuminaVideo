@@ -227,3 +227,34 @@ def test_a_talking_head_sends_the_portrait_and_its_speech_and_bills_by_the_secon
     assert body["image_url"].startswith("data:image") and body["audio_url"].startswith("data:audio")
     with pytest.raises(ProviderError, match="portrait and its speech"):
         p.body(job(Modality.TALKING_HEAD, Tier.MID_VIDEO, ref_urls=("data:image/jpeg;base64,A",)))
+
+
+def test_the_trend_tools_send_both_inputs_in_fals_own_names() -> None:
+    p = FalProvider(api_key="k")
+    two = ("data:image/jpeg;base64,AAAA", "https://media.test/b")
+    swap = p.body(job(Modality.FACE_SWAP, Tier.IMAGE_MOTION, ref_urls=two))
+    assert swap["base_image_url"] == two[0] and swap["swap_image_url"] == two[1]
+    dance = p.body(job(Modality.MOTION_TRANSFER, Tier.MID_VIDEO, ref_urls=two, duration_ms=5000))
+    assert dance["image_url"] == two[0] and dance["video_url"] == two[1]
+    lips = p.body(job(Modality.LIP_SYNC, Tier.MID_VIDEO, ref_urls=two, duration_ms=8000))
+    assert lips["video_url"] == two[0] and lips["audio_url"] == two[1]
+    assert (
+        p.estimate(job(Modality.MOTION_TRANSFER, Tier.MID_VIDEO, ref_urls=two, duration_ms=5000))
+        == 35
+    )
+    with pytest.raises(ProviderError, match="both of its inputs"):
+        p.body(job(Modality.FACE_SWAP, Tier.IMAGE_MOTION, ref_urls=two[:1]))
+
+
+async def test_a_face_swap_answers_with_one_image() -> None:
+    def answer(request: httpx.Request) -> httpx.Response:
+        if request.method == "POST":
+            return queued(request)
+        if str(request.url) == STATUS:
+            return httpx.Response(200, json={"status": "COMPLETED"})
+        return httpx.Response(200, json={"image": {"url": "https://v3.fal.media/f.jpg"}})
+
+    p = fal(answer)
+    two = ("data:image/jpeg;base64,AAAA", "data:image/jpeg;base64,BBBB")
+    result = await p.poll(await p.submit(job(Modality.FACE_SWAP, Tier.IMAGE_MOTION, ref_urls=two)))
+    assert result.status is ProviderStatus.SUCCEEDED and result.kind is AssetKind.IMAGE

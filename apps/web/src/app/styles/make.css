@@ -427,7 +427,8 @@
   align-items: center;
   gap: 14px;
 }
-.mk-picked img {
+.mk-picked img,
+.mk-picked video {
   width: 92px;
   height: 64px;
   object-fit: cover;

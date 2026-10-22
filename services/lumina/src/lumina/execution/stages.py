@@ -119,9 +119,21 @@ async def generate(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
         raise ValueError(f"scene {scene_id} is gone")
 
     tier = Tier(scene.tier)
-    talking = await _tool(ctx, scene) == "talking_avatar"
-    modality = Modality.TALKING_HEAD if talking else scene_modality(tier, bool(scene.ref_asset_ids))
-    if talking:
+    tool = await _tool(ctx, scene)
+    talking = tool == "talking_avatar"
+    effect = EFFECT_MODALITY.get(tool or "")
+    modality = (
+        Modality.TALKING_HEAD
+        if talking
+        else effect or scene_modality(tier, bool(scene.ref_asset_ids))
+    )
+    if effect is Modality.LIP_SYNC:
+        # The video first, then its new words — spoken before the job is sent, as for a
+        # talking head, so the clip is timed to what is said.
+        refs = await _media(ctx, scene, 0) + await _spoken(ctx, scene)
+    elif effect is not None:
+        refs = await _media(ctx, scene, 0) + await _media(ctx, scene, 1)
+    elif talking:
         # Spoken first: the speech is half of what the model is given, and its length is the
         # clip's — so the scene is timed to it before the job is priced or sent.
         refs = await _still(ctx, scene) + await _spoken(ctx, scene)
@@ -839,6 +851,27 @@ async def _still(ctx: Ctx, scene: Scene) -> tuple[str, ...]:
 async def _ref(ctx: Ctx, scene: Scene) -> tuple[str, ...]:
     """The creator's own picture a still is redrawn from."""
     return await _uri(ctx, uuid.UUID(str(scene.ref_asset_ids[0])))
+
+
+#: The trend tools that are their own kind of job, by the tool that made the plan.
+EFFECT_MODALITY: dict[str, Modality] = {
+    "face_swap": Modality.FACE_SWAP,
+    "dance": Modality.MOTION_TRANSFER,
+    "lipsync": Modality.LIP_SYNC,
+}
+
+
+async def _media(ctx: Ctx, scene: Scene, i: int) -> tuple[str, ...]:
+    """The scene's i-th input of the creator's, as a provider can fetch it: a signed link
+    where storage can make one — a video is too large to send inline — else inline."""
+    asset_id = uuid.UUID(str(scene.ref_asset_ids[i]))
+    asset = await ctx.session.get(Asset, asset_id)
+    if asset is None:
+        raise ValueError(f"the input {asset_id} is gone")
+    link = ctx.assets.link(asset)
+    if link:
+        return (link,)
+    return (data_uri(await ctx.assets.read(asset_id), asset.mime),)
 
 
 async def _uri(ctx: Ctx, asset_id: uuid.UUID) -> tuple[str, ...]:

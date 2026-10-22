@@ -8,6 +8,7 @@ otherwise have to build by hand, then starts the work it implies.
 
 from __future__ import annotations
 
+import math
 import tempfile
 import uuid
 from pathlib import Path
@@ -22,6 +23,7 @@ from lumina.api.schemas import (
     AskIn,
     ComicVideoIn,
     CreationOut,
+    EffectIn,
     ImageIn,
     PhotoVideoIn,
     ScriptQuoteIn,
@@ -40,16 +42,20 @@ from lumina.domain.money import Cents
 from lumina.domain.plan import Aspect, Recipe, SceneState, Tier
 from lumina.execution import speak
 from lumina.execution.compose import ffmpeg
+from lumina.execution.providers import GenJob, Modality
 from lumina.execution.providers.enabled import enabled
 from lumina.intelligence import makers
+from lumina.intelligence.estimator import cheapest
 from lumina.intelligence.languages import LanguagePack, detect, get_pack, split_sentences
 from lumina.intelligence.pricing import (
+    COST_FLOOR,
     DRAFT,
     image_price,
     price_scene,
     restyle_price,
     talking_price,
     voice_at_draft,
+    voice_price,
 )
 from lumina.queue import Queue
 from lumina.state.ledger import Ledger
@@ -687,3 +693,188 @@ async def story_video(
         session, channel.id, timed, language, body.look, body.aspect, body.voice_id, body.kind
     )
     return CreationOut(project_id=project.id, price=price)
+
+
+# ------------------------------------------------------------------------------ Trends
+
+
+#: How the picture effects redraw a photo.
+EDITS: dict[str, str] = {
+    "figure": "Turn the person in this photo into a collectible action figure, standing inside "
+    "clear plastic blister packaging on a printed cardboard backing, with a few small "
+    "accessories beside them. Product photo, studio light. Keep their face recognisable.",
+    "anime": "Redraw this photo as a vivid full-colour anime illustration with warm, Studio "
+    "Ghibli light. Keep the same person, their face, clothes and pose.",
+    "product_photo": "Place this product on a clean, premium studio backdrop with soft light "
+    "and a gentle shadow, a professional product photo. Keep the product, its shape, colours, "
+    "label and text exactly as they are.",
+}
+#: The least each is sold for: a face swap costs us a tenth of a cent, but is still work.
+EFFECT_FLOOR = {"face_swap": 4, "dance": 30, "lipsync": 10}
+#: The longest video each takes.
+EFFECT_MAX_MS = {"dance": 10_000, "lipsync": 30_000}
+NEEDS_CONSENT = {"face_swap", "dance", "lipsync"}
+
+
+def _effect_price(effect: str, ms: int, voice: str | None) -> int:
+    """What an effect holds: above what it costs us, never below its floor, and for lip sync
+    the words spoken too."""
+    if effect in EDITS:
+        return int(restyle_price(enabled()))
+    modality, tier = {
+        "face_swap": (Modality.FACE_SWAP, Tier.IMAGE_MOTION),
+        "dance": (Modality.MOTION_TRANSFER, Tier.MID_VIDEO),
+        "lipsync": (Modality.LIP_SYNC, Tier.MID_VIDEO),
+    }[effect]
+    job = GenJob(
+        scene_id=uuid.uuid4(),  # type: ignore[arg-type]
+        modality=modality,
+        tier=tier,
+        prompt="",
+        language="",
+        duration_ms=ms,
+        ref_urls=("a", "b"),
+    )
+    cost = int(cheapest(enabled(), job)[1])
+    price = max(EFFECT_FLOOR[effect], math.ceil(cost * COST_FLOOR))
+    if effect == "lipsync":
+        price += int(voice_price(ms, voice))
+    return price
+
+
+def _effect_ms(effect: str, video: Asset | None, words: str, language: str) -> int:
+    """How long an effect runs — the one rule the price and the job both use."""
+    if effect == "dance":
+        return min(EFFECT_MAX_MS["dance"], max(1_000, (video.duration_ms if video else 0) or 5_000))
+    if effect == "lipsync":
+        return max(1_500, get_pack(language).caption_duration_ms(words.strip()))
+    return 5_000
+
+
+@router.get("/effect/price", response_model=AdPriceOut)
+async def effect_price(
+    effect: str,
+    session: Session,
+    channel: CurrentChannel,
+    video: uuid.UUID | None = None,
+    words: str = "",
+    voice: str | None = None,
+) -> AdPriceOut:
+    """What an effect will hold, from the same inputs it will be made from."""
+    if effect not in {*EDITS, *EFFECT_FLOOR}:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "no such effect")
+    clip = await session.get(Asset, video) if video else None
+    language = detect(words) or channel.language or "my"
+    ms = _effect_ms(effect, clip, words, language)
+    return AdPriceOut(shots=1, price=_effect_price(effect, ms, voice))
+
+
+async def _asset(session: Session, asset_id: uuid.UUID | None, kind: AssetKind, what: str) -> Asset:
+    found = await session.get(Asset, asset_id) if asset_id else None
+    if found is None:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, f"add {what}")
+    if found.kind != kind.value and not (kind is AssetKind.VIDEO and found.kind == "clip"):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, f"that is not {what}")
+    return found
+
+
+@router.post("/effect", response_model=CreationOut, status_code=status.HTTP_202_ACCEPTED)
+async def effect(
+    body: EffectIn, session: Session, user: CurrentUser, channel: CurrentChannel
+) -> CreationOut:
+    """A trend: one scene, made by one job under one hold, like Photo to video.
+
+    Pictures (an action figure, an anime redraw, a studio product shot, a face swap) land as
+    the scene's still and can then be moved; videos (a dance, a lip sync) land finished.
+    """
+    e = body.effect
+    if e in NEEDS_CONSENT and not body.consent:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST, "confirm the faces are yours, or that you have permission"
+        )
+    language = channel.language or "my"
+    refs: list[Asset] = []
+    ms, tier, state, preview, prompt, words = (
+        5_000,
+        Tier.IMAGE_MOTION,
+        SceneState.DRAFT,
+        None,
+        "",
+        "",
+    )
+    if e in EDITS:
+        refs = [await _asset(session, body.picture_asset_id, AssetKind.IMAGE, "a photo")]
+        prompt = EDITS[e]
+    elif e == "face_swap":
+        refs = [
+            await _asset(session, body.picture_asset_id, AssetKind.IMAGE, "the picture"),
+            await _asset(session, body.face_asset_id, AssetKind.IMAGE, "a photo of the face"),
+        ]
+    elif e == "dance":
+        who = await _asset(session, body.picture_asset_id, AssetKind.IMAGE, "a photo")
+        moves = await _asset(session, body.video_asset_id, AssetKind.VIDEO, "the dance video")
+        ms = _effect_ms(e, moves, "", language)
+        refs, tier, state, preview = [who, moves], Tier.MID_VIDEO, SceneState.PREVIEW_READY, who.id
+    else:  # lipsync
+        video = await _asset(session, body.video_asset_id, AssetKind.VIDEO, "a video")
+        words = body.words.strip()
+        if not words:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "write what they say")
+        language = detect(words) or language
+        if not speak.can_speak(language):
+            raise HTTPException(
+                status.HTTP_400_BAD_REQUEST, "there is no voice for this language yet"
+            )
+        ms = _effect_ms(e, None, words, language)
+        if ms > EFFECT_MAX_MS["lipsync"]:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "keep it to about thirty seconds")
+        refs, tier, state = [video], Tier.MID_VIDEO, SceneState.PREVIEW_READY
+
+    price = _effect_price(e, ms, body.voice_id)
+    ledger = Ledger(session)
+    available, _, _ = await ledger.balance(user.id)
+    if price > available:
+        raise HTTPException(
+            status.HTTP_402_PAYMENT_REQUIRED,
+            {
+                "message": "not enough credits to make this",
+                "needed": price,
+                "available": int(available),
+                "short_by": price - int(available),
+            },
+        )
+    project, plan = await _project(session, channel.id, EFFECT_TITLES[e], language, body.aspect, e)
+    project.voice_id = body.voice_id
+    scene = Scene(
+        plan_id=plan.id,
+        index=0,
+        prompt=prompt,
+        script_line=words,
+        caption=words,
+        duration_ms=ms,
+        tier=tier.value,
+        state=state.value,
+        preview_asset_id=preview,
+        ref_asset_ids=[str(a.id) for a in refs],
+    )
+    session.add(scene)
+    await session.flush()
+    job_id = await Queue(session).enqueue(
+        Stage.GENERATE,
+        {"scene_id": str(scene.id), "user_id": str(user.id), "language": language},
+        project=project.id,
+    )
+    await ledger.reserve(user.id, Cents(price), job_id=job_id)
+    await session.commit()
+    log.info("generate.effect", project=str(project.id), effect=e, price=price)
+    return CreationOut(project_id=project.id, scene_id=scene.id, job_id=job_id, price=price)
+
+
+EFFECT_TITLES = {
+    "figure": "Action figure",
+    "anime": "Anime edit",
+    "product_photo": "Product photo",
+    "face_swap": "Face swap",
+    "dance": "Photo dance",
+    "lipsync": "Lip sync",
+}

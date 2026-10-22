@@ -1143,6 +1143,26 @@ class AdPriceOut(BaseModel):
     price: int
 
 
+class EffectIn(BaseModel):
+    """A trend tool. Which inputs it takes depends on the effect:
+
+    - figure, anime, product_photo: `picture_asset_id`, redrawn.
+    - face_swap: `picture_asset_id` (the scene) and `face_asset_id` (whose face goes in it).
+    - dance: `picture_asset_id` (who dances) and `video_asset_id` (the moves to copy).
+    - lipsync: `video_asset_id` and the `words` it will say, in `voice_id`.
+    """
+
+    effect: Literal["figure", "anime", "product_photo", "face_swap", "dance", "lipsync"]
+    picture_asset_id: uuid.UUID | None = None
+    face_asset_id: uuid.UUID | None = None
+    video_asset_id: uuid.UUID | None = None
+    words: str = Field(default="", max_length=600)
+    voice_id: str | None = None
+    aspect: Literal["9:16", "1:1", "16:9"] = "9:16"
+    #: That the faces in it are the creator's own, or that they have permission to use them.
+    consent: bool = False
+
+
 class StoryIn(BaseModel):
     """A video of a kind — a horror story, the news, a recipe — written from the creator's idea,
     or made from words they already have (`script`, used as written)."""

@@ -30,6 +30,12 @@ class Modality(StrEnum):
     IMAGE_TO_VIDEO = "image_to_video"
     #: A portrait speaking a recording: `ref_urls` is (the picture, the speech), lips in sync.
     TALKING_HEAD = "talking_head"
+    #: A face put onto another picture: `ref_urls` is (the picture, the face).
+    FACE_SWAP = "face_swap"
+    #: A photo that moves the way a video does: `ref_urls` is (the photo, the video).
+    MOTION_TRANSFER = "motion_transfer"
+    #: A video whose mouth says a recording: `ref_urls` is (the video, the speech).
+    LIP_SYNC = "lip_sync"
     TEXT_TO_VIDEO = "text_to_video"
     TEXT_TO_SPEECH = "text_to_speech"
     VOICE_CLONE = "voice_clone"

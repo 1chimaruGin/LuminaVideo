@@ -51,6 +51,7 @@ import type {
   AdPriceOut,
   ToolAsked,
   ComicVideoIn,
+  EffectIn,
   ImageIn,
   TalkingIn,
   ScriptQuoteOut,
@@ -136,6 +137,8 @@ import {
   generateAdPrice,
   generateComicPrice,
   generateComicVideo,
+  generateEffect,
+  generateEffectPrice,
   generateAiImage,
   generateAsk,
   generateTalkingAvatar,
@@ -1967,6 +1970,47 @@ export function useStory() {
       await projectsDraft({ path: { project_id: made.project_id }, throwOnError: true })
       return made
     },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: keys.credits })
+      qc.invalidateQueries({ queryKey: keys.projects })
+    },
+  })
+}
+
+/** What a trend tool will hold, from the inputs it will be made from. */
+export function useEffectPrice(
+  effect: EffectIn['effect'],
+  video: string | null,
+  words: string,
+  voice: string | null,
+) {
+  const [settled, setSettled] = useState(words)
+  useEffect(() => {
+    const t = setTimeout(() => setSettled(words), 400)
+    return () => clearTimeout(t)
+  }, [words])
+  return useQuery({
+    queryKey: ['generate', 'effect-price', effect, video, settled, voice],
+    placeholderData: (previous) => previous,
+    queryFn: async () =>
+      as<AdPriceOut>(
+        (
+          await generateEffectPrice({
+            query: { effect, video, words: settled, voice },
+            throwOnError: true,
+          })
+        ).data,
+      ),
+  })
+}
+
+/** A trend: one scene, one job, one hold — answered with what to watch. */
+export function useMakeEffect() {
+  const qc = useQueryClient()
+  return useMutation({
+    meta: INLINE,
+    mutationFn: async (body: EffectIn) =>
+      as<CreationOut>((await generateEffect({ body, throwOnError: true })).data),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: keys.credits })
       qc.invalidateQueries({ queryKey: keys.projects })

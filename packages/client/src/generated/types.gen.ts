@@ -220,6 +220,25 @@ export type DubMusic = {
     fade_out?: boolean;
 };
 
+/**
+ * A trend tool. Which inputs it takes depends on the effect:
+ *
+ * - figure, anime, product_photo: `picture_asset_id`, redrawn.
+ * - face_swap: `picture_asset_id` (the scene) and `face_asset_id` (whose face goes in it).
+ * - dance: `picture_asset_id` (who dances) and `video_asset_id` (the moves to copy).
+ * - lipsync: `video_asset_id` and the `words` it will say, in `voice_id`.
+ */
+export type EffectIn = {
+    effect: 'figure' | 'anime' | 'product_photo' | 'face_swap' | 'dance' | 'lipsync';
+    picture_asset_id?: string | null;
+    face_asset_id?: string | null;
+    video_asset_id?: string | null;
+    words?: string;
+    voice_id?: string | null;
+    aspect?: '9:16' | '1:1' | '16:9';
+    consent?: boolean;
+};
+
 export type FaceOut = {
     family: string;
     weight: number;
@@ -4223,6 +4242,69 @@ export type GenerateStoryVideoResponses = {
 };
 
 export type GenerateStoryVideoResponse = GenerateStoryVideoResponses[keyof GenerateStoryVideoResponses];
+
+export type GenerateEffectPriceData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path?: never;
+    query: {
+        effect: string;
+        video?: string | null;
+        words?: string;
+        voice?: string | null;
+    };
+    url: '/generate/effect/price';
+};
+
+export type GenerateEffectPriceErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GenerateEffectPriceError = GenerateEffectPriceErrors[keyof GenerateEffectPriceErrors];
+
+export type GenerateEffectPriceResponses = {
+    /**
+     * Successful Response
+     */
+    200: AdPriceOut;
+};
+
+export type GenerateEffectPriceResponse = GenerateEffectPriceResponses[keyof GenerateEffectPriceResponses];
+
+export type GenerateEffectData = {
+    body: EffectIn;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/generate/effect';
+};
+
+export type GenerateEffectErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GenerateEffectError = GenerateEffectErrors[keyof GenerateEffectErrors];
+
+export type GenerateEffectResponses = {
+    /**
+     * Successful Response
+     */
+    202: CreationOut;
+};
+
+export type GenerateEffectResponse = GenerateEffectResponses[keyof GenerateEffectResponses];
 
 export type AdminGiveCreditsData = {
     body: GrantIn;

@@ -32,6 +32,8 @@ import {
   useGeneratePhoto,
   useGenerateScript,
   useImagePrice,
+  useEffectPrice,
+  useMakeEffect,
   useProjects,
   usePictures,
   useScriptQuote,
@@ -45,15 +47,16 @@ import {
   useVoices,
 } from '../../api/queries'
 import { IconCheck, IconDownload, IconPlus, IconRefresh } from '../icons'
-import type { StoryIn, ToolAsked as Asked } from '@lumina/client'
+import type { EffectIn, StoryIn, ToolAsked as Asked } from '@lumina/client'
 import type { Studio } from '../live'
 import { openProject, View } from '../Shell'
 import { startLane } from './Start'
 
-type Tool = 'photo' | 'script' | 'ad' | 'talk' | 'comic' | 'image' | 'story'
+type Tool = 'photo' | 'script' | 'ad' | 'talk' | 'comic' | 'image' | 'story' | 'effect'
 type CatId = 'stories' | 'manga' | 'trends' | 'ads' | 'news' | 'learn'
 type StoryKind = StoryIn['kind']
 type StoryLook = NonNullable<StoryIn['look']>
+type EffectId = EffectIn['effect']
 
 const PICS = '/generate'
 
@@ -62,6 +65,7 @@ const PICS = '/generate'
 type Lead =
   | { tool: Exclude<Tool, 'story'> }
   | { story: StoryKind; look: StoryLook }
+  | { effect: EffectId }
   | { lane: string }
   | { soon: true }
 
@@ -180,7 +184,7 @@ const CATEGORIES: Category[] = [
         name: 'Anime edit',
         line: 'Your photo, in anime',
         pic: 'anime_girl',
-        to: { soon: true },
+        to: { effect: 'anime' },
       },
       {
         id: 'own',
@@ -204,7 +208,7 @@ const CATEGORIES: Category[] = [
         name: 'Photo dance',
         line: 'Your photo does the dance',
         pic: 'dance',
-        to: { soon: true },
+        to: { effect: 'dance' },
       },
       {
         id: 'swap',
@@ -212,14 +216,14 @@ const CATEGORIES: Category[] = [
         line: 'Your face in any scene',
         pic: 'swap',
         pos: '50% 25%',
-        to: { soon: true },
+        to: { effect: 'face_swap' },
       },
       {
         id: 'lipsync',
         name: 'Lip sync',
         line: 'Anyone sings your song',
         pic: 'lipsync',
-        to: { soon: true },
+        to: { effect: 'lipsync' },
       },
       {
         id: 'moves',
@@ -234,7 +238,7 @@ const CATEGORIES: Category[] = [
         line: 'You, boxed as a toy',
         pic: 'figure',
         pos: '50% 100%',
-        to: { soon: true },
+        to: { effect: 'figure' },
       },
       {
         id: 'image',
@@ -290,7 +294,7 @@ const CATEGORIES: Category[] = [
         line: 'A phone snap, made studio',
         pic: 'ad_thanaka',
         pos: '50% 70%',
-        to: { soon: true },
+        to: { effect: 'product_photo' },
       },
       {
         id: 'moves',
@@ -403,7 +407,7 @@ function routeFromHash(): Route {
     cat: cat && CATEGORIES.some((c) => c.id === cat) ? cat : null,
     kind: q.get('kind'),
     tool:
-      tool && ['photo', 'script', 'ad', 'talk', 'comic', 'image', 'story'].includes(tool)
+      tool && ['photo', 'script', 'ad', 'talk', 'comic', 'image', 'story', 'effect'].includes(tool)
         ? tool
         : null,
   }
@@ -459,6 +463,7 @@ export function Generate({ s }: { s: Studio }) {
     const to = k.to
     if ('tool' in to) go({ cat: c.id, kind: k.id, tool: to.tool })
     else if ('story' in to) go({ cat: c.id, kind: k.id, tool: 'story' })
+    else if ('effect' in to) go({ cat: c.id, kind: k.id, tool: 'effect' })
     else if ('lane' in to) {
       startLane(s, to.lane)
       s.go('recipe')
@@ -473,8 +478,31 @@ export function Generate({ s }: { s: Studio }) {
     if (tool === 'ad') return <ShopAd s={s} onHome={up} />
     if (tool === 'comic') return <ComicToVideo s={s} onHome={up} />
     if (tool === 'talk') return <TalkingAvatar s={s} onHome={up} />
+    if (tool === 'effect' && kind && 'effect' in kind.to)
+      return (
+        <EffectTool
+          key={kind.id}
+          s={s}
+          title={kind.name}
+          effect={kind.to.effect}
+          onHome={up}
+          onMove={(picked) => {
+            setHandoff(picked)
+            go({ cat: route.cat, kind: null, tool: 'photo' })
+          }}
+        />
+      )
     if (tool === 'story' && kind && 'story' in kind.to)
-      return <StorySetup s={s} kind={kind} story={kind.to.story} look={kind.to.look} onHome={up} />
+      return (
+        <StorySetup
+          key={kind.id}
+          s={s}
+          kind={kind}
+          story={kind.to.story}
+          look={kind.to.look}
+          onHome={up}
+        />
+      )
     if (tool === 'image')
       return (
         <AiImage
@@ -1143,6 +1171,388 @@ function StorySetup({
               style={lookPos ? { objectPosition: lookPos } : undefined}
             />
             <span className="mk-cap">{SAMPLE[catId]}</span>
+          </div>
+        </>
+      }
+    />
+  )
+}
+
+// ------------------------------------------------------------------ the trend tools
+
+type Clip = { id: string; url: string; name: string; ms: number }
+
+//: What each effect is, said once: its line, what it needs, its example, and whether it ends
+//: as a picture (that can then move) or a finished video.
+const EFFECTS: Record<
+  EffectId,
+  { line: string; example: string; pos?: string; picture: boolean; face?: boolean }
+> = {
+  figure: {
+    line: 'Your photo, boxed as a collectible toy.',
+    example: 'figure',
+    pos: '50% 90%',
+    picture: true,
+  },
+  anime: { line: 'Your photo, redrawn in anime.', example: 'anime_girl', picture: true },
+  product_photo: {
+    line: 'A phone snap of your product becomes a studio shot.',
+    example: 'ad_thanaka',
+    pos: '50% 70%',
+    picture: true,
+  },
+  face_swap: {
+    line: 'Your face, in any scene.',
+    example: 'swap',
+    pos: '50% 25%',
+    picture: true,
+    face: true,
+  },
+  dance: {
+    line: 'Your photo copies the moves from any dance video.',
+    example: 'dance',
+    picture: false,
+    face: true,
+  },
+  lipsync: {
+    line: 'Your video says new words — lips in sync.',
+    example: 'lipsync',
+    picture: false,
+    face: true,
+  },
+}
+//: Scenes to put a face into, when the creator has none of their own.
+const SCENES = [
+  ['swap', 'Action hero', '50% 25%'],
+  ['presenter', 'Presenter', '50% 18%'],
+  ['lipsync', 'On stage', ''],
+  ['bullet', 'Mid-air', '50% 30%'],
+] as const
+
+async function uploadPicture(upload: ReturnType<typeof useUpload>, pic: string): Promise<string> {
+  const blob = await (await fetch(`${PICS}/${pic}.jpg`)).blob()
+  return (await upload.mutateAsync(new File([blob], `${pic}.jpg`, { type: 'image/jpeg' }))).asset_id
+}
+
+function EffectTool({
+  s,
+  title,
+  effect,
+  onHome,
+  onMove,
+}: {
+  s: Studio
+  title: string
+  effect: EffectId
+  onHome: () => void
+  onMove: (picked: Picked) => void
+}) {
+  const spec = EFFECTS[effect]
+  const upload = useUpload()
+  const make = useMakeEffect()
+  const channel = useChannel()
+  const [picture, setPicture] = useState<Picked | null>(null)
+  const [face, setFace] = useState<Picked | null>(null)
+  const [scenePic, setScenePic] = useState<string>(SCENES[0][0])
+  const [video, setVideo] = useState<Clip | null>(null)
+  const [words, setWords] = useState('')
+  const [voice, setVoice] = useState<string | null>(null)
+  const [consent, setConsent] = useState(false)
+  const [made, setMade] = useState<{ projectId: string; sceneId: string } | null>(null)
+  const voices = useVoices(/[\u1000-\u109f]/.test(words) ? 'my' : channel.data?.language || 'my')
+  const choices = (voices.data ?? []).filter((v) => !v.unavailable).slice(0, 4)
+  const chosen = voice ?? choices[0]?.id ?? null
+  const price = useEffectPrice(
+    effect,
+    video?.id ?? null,
+    words,
+    effect === 'lipsync' ? chosen : null,
+  )
+  const short = shortfallOf(make.error)
+
+  const add = async (file: File | undefined, set: (p: Picked) => void) => {
+    if (!file) return
+    const local = URL.createObjectURL(file)
+    try {
+      const out = await upload.mutateAsync(file)
+      set({ id: out.asset_id, url: local, name: file.name })
+    } catch {
+      URL.revokeObjectURL(local)
+    }
+  }
+  const addVideo = async (file: File | undefined) => {
+    if (!file) return
+    const local = URL.createObjectURL(file)
+    try {
+      const out = await upload.mutateAsync(file)
+      setVideo({ id: out.asset_id, url: local, name: file.name, ms: out.duration_ms ?? 0 })
+    } catch {
+      URL.revokeObjectURL(local)
+    }
+  }
+
+  const missing =
+    effect === 'face_swap'
+      ? !face
+        ? 'Add a photo of the face'
+        : null
+      : effect === 'dance'
+        ? !picture
+          ? 'Add a photo of who dances'
+          : !video
+            ? 'Add the dance video'
+            : null
+        : effect === 'lipsync'
+          ? !video
+            ? 'Add the video'
+            : !words.trim()
+              ? 'Write what they say'
+              : null
+          : !picture
+            ? 'Add a photo to start'
+            : null
+  const needsConsent = Boolean(spec.face)
+  const blocked = missing ?? (needsConsent && !consent ? 'Tick the permission box' : null)
+
+  const start = async () => {
+    const scene = effect === 'face_swap' ? await uploadPicture(upload, scenePic) : undefined
+    const out = await make.mutateAsync({
+      effect,
+      picture_asset_id: effect === 'face_swap' ? scene : (picture?.id ?? null),
+      face_asset_id: face?.id ?? null,
+      video_asset_id: video?.id ?? null,
+      words: words.trim(),
+      voice_id: effect === 'lipsync' ? chosen : null,
+      consent: needsConsent ? consent : false,
+    })
+    setMade({ projectId: out.project_id, sceneId: out.scene_id! })
+  }
+
+  if (made && spec.picture) {
+    return (
+      <Pictures
+        projectId={made.projectId}
+        aspect="9:16"
+        prompt={spec.line}
+        title={title}
+        onAgain={() => {
+          setMade(null)
+          void start()
+        }}
+        onEdit={() => setMade(null)}
+        onMove={onMove}
+        onHome={onHome}
+      />
+    )
+  }
+  if (made) {
+    return (
+      <Made
+        s={s}
+        projectId={made.projectId}
+        sceneId={made.sceneId}
+        still={picture?.url ?? `${PICS}/${spec.example}.jpg`}
+        aspect="9:16"
+        what={title}
+        tool={title}
+        sound={effect === 'lipsync'}
+        onAgain={() => setMade(null)}
+        onHome={onHome}
+      />
+    )
+  }
+
+  const photoSlot = (
+    label: string,
+    value: Picked | null,
+    set: (p: Picked) => void,
+    hint: string,
+  ) => (
+    <Step n={1} title={label} done={Boolean(value)}>
+      {value ? (
+        <div className="mk-picked">
+          <img src={value.url} alt="" />
+          <span>
+            <b>{value.name}</b>
+            <label className="mk-replace">
+              Replace
+              <input
+                type="file"
+                accept="image/*"
+                hidden
+                onChange={(e) => void add(e.target.files?.[0], set)}
+              />
+            </label>
+          </span>
+        </div>
+      ) : (
+        <label className="mk-drop">
+          <IconPlus size={18} />
+          <span>{upload.isPending ? 'Adding…' : label}</span>
+          <small>{hint}</small>
+          <input
+            type="file"
+            accept="image/*"
+            hidden
+            onChange={(e) => void add(e.target.files?.[0], set)}
+          />
+        </label>
+      )}
+    </Step>
+  )
+  const videoSlot = (label: string, hint: string) => (
+    <Step
+      n={2}
+      title={label}
+      done={Boolean(video)}
+      aside={video ? `${Math.round(video.ms / 1000)} s` : undefined}
+    >
+      {video ? (
+        <div className="mk-picked">
+          <video src={video.url} muted playsInline />
+          <span>
+            <b>{video.name}</b>
+            <label className="mk-replace">
+              Replace
+              <input
+                type="file"
+                accept="video/*"
+                hidden
+                onChange={(e) => void addVideo(e.target.files?.[0])}
+              />
+            </label>
+          </span>
+        </div>
+      ) : (
+        <label className="mk-drop">
+          <IconPlus size={18} />
+          <span>{upload.isPending ? 'Adding…' : label}</span>
+          <small>{hint}</small>
+          <input
+            type="file"
+            accept="video/*"
+            hidden
+            onChange={(e) => void addVideo(e.target.files?.[0])}
+          />
+        </label>
+      )}
+    </Step>
+  )
+
+  return (
+    <ToolPage
+      title={title}
+      line={spec.line}
+      onHome={onHome}
+      steps={
+        <>
+          {effect === 'face_swap' ? (
+            <>
+              {photoSlot('Your face', face, setFace, 'One face, looking at the camera')}
+              <Step n={2} title="The scene" aside={SCENES.find((x) => x[0] === scenePic)?.[1]}>
+                <div className="mk-looks" role="radiogroup" aria-label="Scene">
+                  {SCENES.map(([pic, name, pos]) => (
+                    <button
+                      key={pic}
+                      role="radio"
+                      aria-checked={scenePic === pic}
+                      className={scenePic === pic ? 'on' : ''}
+                      onClick={() => setScenePic(pic)}
+                    >
+                      <span className="mk-look-pic">
+                        <img
+                          src={`${PICS}/${pic}.jpg`}
+                          alt=""
+                          style={pos ? { objectPosition: pos } : undefined}
+                        />
+                        {scenePic === pic ? (
+                          <span className="mk-tick">
+                            <IconCheck size={12} />
+                          </span>
+                        ) : null}
+                      </span>
+                      {name}
+                    </button>
+                  ))}
+                </div>
+              </Step>
+            </>
+          ) : effect === 'dance' ? (
+            <>
+              {photoSlot('Who dances', picture, setPicture, 'One person, head to toe')}
+              {videoSlot('The moves', 'A dance video, up to 10 seconds')}
+            </>
+          ) : effect === 'lipsync' ? (
+            <>
+              {videoSlot('Your video', 'One face, talking or singing, up to 30 seconds')}
+              <Step n={3} title="What they say" done={Boolean(words.trim())}>
+                <textarea
+                  className="mk-input mk-text"
+                  rows={3}
+                  value={words}
+                  maxLength={600}
+                  onChange={(e) => setWords(e.target.value)}
+                  placeholder="မင်္ဂလာပါ — the new words, in any language"
+                  aria-label="What they say"
+                />
+                {choices.length ? (
+                  <Seg
+                    label="Voice"
+                    value={chosen ?? choices[0]!.id}
+                    onChange={setVoice}
+                    options={choices.map((v) => [v.id, v.name || v.character] as const)}
+                  />
+                ) : null}
+              </Step>
+            </>
+          ) : (
+            photoSlot(
+              'Your photo',
+              picture,
+              setPicture,
+              effect === 'product_photo' ? 'The product, on its own' : 'One person, clearly lit',
+            )
+          )}
+          {needsConsent ? (
+            <label className="mk-consent">
+              <input
+                type="checkbox"
+                checked={consent}
+                onChange={(e) => setConsent(e.target.checked)}
+              />
+              <span>The faces are mine, or I have permission from the people in them.</span>
+            </label>
+          ) : null}
+          {upload.error ? <p className="mk-err">{messageOf(upload.error)}</p> : null}
+        </>
+      }
+      foot={
+        <Foot
+          s={s}
+          price={price.data ? `${price.data.price} credits` : '…'}
+          note={
+            spec.picture
+              ? 'A picture you can then make move'
+              : 'About a minute or two · a failed one is refunded'
+          }
+          missing={blocked}
+          short={short}
+          error={make.error}
+          busy={make.isPending || upload.isPending}
+          label="Generate"
+          busyLabel="Starting…"
+          onGo={() => void start()}
+        />
+      }
+      example={
+        <>
+          <span className="mk-tag">Example</span>
+          <div className="mk-phone shape-9x16">
+            <img
+              src={`${PICS}/${spec.example}.jpg`}
+              alt=""
+              style={spec.pos ? { objectPosition: spec.pos } : undefined}
+            />
           </div>
         </>
       }
@@ -2188,6 +2598,7 @@ function Pictures({
   projectId,
   aspect,
   prompt,
+  title = 'AI image',
   onAgain,
   onEdit,
   onMove,
@@ -2196,6 +2607,7 @@ function Pictures({
   projectId: string
   aspect: Shape
   prompt: string
+  title?: string
   onAgain: () => void
   onEdit: () => void
   onMove: (picked: Picked) => void
@@ -2213,7 +2625,7 @@ function Pictures({
           <nav className="mk-crumb" aria-label="Breadcrumb">
             <button onClick={onHome}>Generate</button>
             <span>/</span>
-            <button onClick={onEdit}>AI image</button>
+            <button onClick={onEdit}>{title}</button>
           </nav>
           <h1 className="mk-title">{waiting ? 'Drawing your pictures…' : 'Your pictures'}</h1>
           <p className="mk-line">{prompt}</p>

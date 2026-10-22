@@ -84,8 +84,23 @@ MODELS: dict[tuple[Modality, Tier], Model] = {
     ),
 }
 
+#: The trend tools. A face swap is a fraction of a cent; motion transfer (Kling motion
+#: control) is billed per second of the video copied, lip sync (LatentSync) per second spoken.
+MODELS[(Modality.FACE_SWAP, Tier.IMAGE_MOTION)] = Model("fal-ai/face-swap", 0.001, "images")
+MODELS[(Modality.MOTION_TRANSFER, Tier.MID_VIDEO)] = Model(
+    "fal-ai/kling-video/v2.6/standard/motion-control", 0.07, "seconds"
+)
+MODELS[(Modality.LIP_SYNC, Tier.MID_VIDEO)] = Model("fal-ai/latentsync", 0.005, "seconds")
+
 #: A talking head runs as long as its recording; the Studio keeps one to half a minute.
 TALKING_MAX_MS = 60_000
+#: The tools that take two inputs, and how long their videos may run.
+PAIRED = {
+    Modality.TALKING_HEAD: TALKING_MAX_MS,
+    Modality.FACE_SWAP: 0,
+    Modality.MOTION_TRANSFER: 30_000,
+    Modality.LIP_SYNC: 60_000,
+}
 
 #: Still sizes per delivery shape. Under a megapixel each: FLUX bills by the megapixel, and
 #: composition scales the still to the export size anyway.
@@ -114,12 +129,14 @@ class FalCapabilities(Capabilities):
     def serves(self, job: GenJob) -> bool:
         if (job.modality, job.tier) not in MODELS:
             return False
-        if job.modality is not Modality.TALKING_HEAD:
+        if job.modality not in PAIRED:
             return Capabilities.serves(self, job)
-        # A portrait and its speech, as long as the speech runs.
+        # Two inputs — a picture and a face, a photo and a dance, a video and its speech —
+        # as long as the video in them runs.
+        limit = PAIRED[job.modality]
         return (
             job.aspect in self.aspects
-            and job.duration_ms <= TALKING_MAX_MS
+            and (limit == 0 or job.duration_ms <= limit)
             and len(job.ref_urls) <= 2
         )
 
@@ -127,8 +144,11 @@ class FalCapabilities(Capabilities):
 def _seconds(job: GenJob, model: Model) -> int:
     """Seconds of video this job will be billed for at `model`."""
     asked = max(1, math.ceil(job.duration_ms / 1000))
-    if "ai-avatar" in model.endpoint:
-        return asked  # as long as the recording, to the second
+    if "ai-avatar" in model.endpoint or model.endpoint in (
+        "fal-ai/latentsync",
+        "fal-ai/kling-video/v2.6/standard/motion-control",
+    ):
+        return asked  # as long as the recording, or the moves copied, to the second
     if "kling" in model.endpoint:
         return 5 if asked <= 5 else 10
     return min(asked, LTX_MAX_FRAMES // LTX_FPS)
@@ -152,6 +172,9 @@ class FalProvider:
                     Modality.IMAGE_TO_IMAGE,
                     Modality.IMAGE_TO_VIDEO,
                     Modality.TALKING_HEAD,
+                    Modality.FACE_SWAP,
+                    Modality.MOTION_TRANSFER,
+                    Modality.LIP_SYNC,
                 }
             ),
             tiers=frozenset(t for _, t in MODELS),
@@ -216,6 +239,24 @@ class FalProvider:
                 "prompt": job.prompt or ".",
                 "enable_safety_checker": True,
             }
+        elif job.modality in (Modality.FACE_SWAP, Modality.MOTION_TRANSFER, Modality.LIP_SYNC):
+            if len(job.ref_urls) < 2:
+                raise ProviderError(self.name, "this needs both of its inputs", retryable=False)
+            first, second = job.ref_urls[0], job.ref_urls[1]
+            if job.modality is Modality.FACE_SWAP:
+                out = {"base_image_url": first, "swap_image_url": second}
+            elif job.modality is Modality.MOTION_TRANSFER:
+                out = {
+                    "image_url": first,
+                    "video_url": second,
+                    "character_orientation": "video",
+                    "keep_original_sound": True,
+                }
+            else:
+                out = {"video_url": first, "audio_url": second, "loop_mode": "loop"}
+            out["enable_safety_checker"] = True
+            if job.prompt and job.modality is Modality.MOTION_TRANSFER:
+                out["prompt"] = job.prompt
         elif job.modality is Modality.IMAGE_TO_IMAGE:
             if not job.ref_urls:
                 raise ProviderError(self.name, "an edit needs the picture to edit", retryable=False)
@@ -306,10 +347,10 @@ class FalProvider:
             return ProviderResult(status=ProviderStatus.FAILED, error=detail)
 
         data: dict[str, Any] = resp.json()
-        if modality in (Modality.TEXT_TO_IMAGE, Modality.IMAGE_TO_IMAGE):
+        if modality in (Modality.TEXT_TO_IMAGE, Modality.IMAGE_TO_IMAGE, Modality.FACE_SWAP):
             if any(data.get("has_nsfw_concepts") or []):
                 return ProviderResult(status=ProviderStatus.REJECTED, error="content policy")
-            images = data.get("images") or []
+            images = data.get("images") or ([data["image"]] if data.get("image") else [])
             url = images[0].get("url") if images else None
             kind = AssetKind.IMAGE
         else:

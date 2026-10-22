@@ -386,3 +386,78 @@ async def test_a_writer_that_runs_long_is_trimmed_to_the_priced_minute_keeping_i
 async def test_a_story_needs_an_idea_or_words(client):
     r = await client.post("/generate/story", json={"kind": "news"})
     assert r.status_code == 400
+
+
+def _mp4(tmp_path: Path, seconds: int = 3) -> bytes:
+    path = tmp_path / "moves.mp4"
+    cmd = [
+        "ffmpeg",
+        "-v",
+        "error",
+        "-y",
+        "-f",
+        "lavfi",
+        "-i",
+        f"color=c=blue:s=72x128:d={seconds}",
+        "-pix_fmt",
+        "yuv420p",
+        "-c:v",
+        "libx264",
+        str(path),
+    ]
+    subprocess.run(cmd, check=True)
+    return path.read_bytes()
+
+
+async def _video(client, tmp_path: Path) -> str:
+    r = await client.post("/uploads", files={"file": ("moves.mp4", _mp4(tmp_path), "video/mp4")})
+    assert r.status_code == 201, r.text
+    return r.json()["asset_id"]
+
+
+async def test_a_picture_effect_redraws_the_photo_under_one_hold(client, tmp_path):
+    photo = await _photo(client, tmp_path)
+    quoted = (await client.get("/generate/effect/price", params={"effect": "figure"})).json()
+    r = await client.post("/generate/effect", json={"effect": "figure", "picture_asset_id": photo})
+    assert r.status_code == 202, r.text
+    out = r.json()
+    assert out["price"] == quoted["price"] and out["scene_id"]
+    async with client.maker() as s:
+        scene = await s.get(Scene, uuid.UUID(out["scene_id"]))
+        assert scene.ref_asset_ids == [photo] and "action figure" in scene.prompt
+        assert await Ledger(s).balance(client.uid) == (100 - out["price"], out["price"], 0)
+
+
+async def test_faces_need_consent_and_both_pictures(client, tmp_path):
+    scene_pic = await _photo(client, tmp_path)
+    face = await _photo(client, tmp_path)
+    asked = {"effect": "face_swap", "picture_asset_id": scene_pic, "face_asset_id": face}
+    refused = await client.post("/generate/effect", json=asked)
+    assert refused.status_code == 400 and "permission" in refused.text
+    missing = await client.post(
+        "/generate/effect", json={**asked, "face_asset_id": None, "consent": True}
+    )
+    assert missing.status_code == 400
+    r = await client.post("/generate/effect", json={**asked, "consent": True})
+    assert r.status_code == 202, r.text
+
+
+async def test_a_dance_copies_the_moves_for_as_long_as_the_video_runs(client, tmp_path):
+    async with client.maker() as s:
+        await Ledger(s).grant(client.uid, Cents(900))
+        await s.commit()
+    who = await _photo(client, tmp_path)
+    moves = await _video(client, tmp_path)
+    quoted = (
+        await client.get("/generate/effect/price", params={"effect": "dance", "video": moves})
+    ).json()
+    r = await client.post(
+        "/generate/effect",
+        json={"effect": "dance", "picture_asset_id": who, "video_asset_id": moves, "consent": True},
+    )
+    assert r.status_code == 202, r.text
+    async with client.maker() as s:
+        scene = await s.get(Scene, uuid.UUID(r.json()["scene_id"]))
+        assert scene.tier == "mid_video" and scene.ref_asset_ids == [who, moves]
+        assert 2_500 <= scene.duration_ms <= 3_500
+    assert r.json()["price"] == quoted["price"] >= 30

@@ -422,3 +422,8 @@ class AssetStore:
 
     def url(self, asset: Asset) -> str:
         return self._blobs.url(asset.storage_key)
+
+    def link(self, asset: Asset) -> str | None:
+        """A short-lived link anyone can fetch — for a provider that needs a file it cannot be
+        sent inline, a video above all. None where storage cannot sign one (local disk)."""
+        return self._blobs.link(asset.storage_key, mime=asset.mime)
