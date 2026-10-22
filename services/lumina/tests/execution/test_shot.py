@@ -26,6 +26,11 @@ def _frame_at(path: Path, t: float, out: Path) -> bytes:
     return out.read_bytes()
 
 
+def _apart(a: bytes, b: bytes) -> float:
+    """How different two grey frames are: the mean absolute difference of their pixels."""
+    return sum(abs(x - y) for x, y in zip(a, b, strict=True)) / len(a)
+
+
 async def test_a_short_shot_is_slowed_to_fill_its_line(tmp_path: Path) -> None:
     src = _clip(tmp_path / "s.mp4", 5)
     out = await ffmpeg.shot(src, tmp_path / "o.mp4", ms=6200, size=ffmpeg.ASPECTS["9:16"])
@@ -40,7 +45,13 @@ async def test_a_much_shorter_shot_holds_its_last_frame(tmp_path: Path) -> None:
     src = _clip(tmp_path / "s.mp4", 2)
     out = await ffmpeg.shot(src, tmp_path / "o.mp4", ms=5000, size=ffmpeg.ASPECTS["9:16"])
     assert abs(await ffmpeg.probe_duration_ms(out) - 5000) < 120
-    assert _frame_at(out, 3.9, tmp_path / "a.raw") == _frame_at(out, 4.8, tmp_path / "b.raw")
+    held = _apart(_frame_at(out, 3.9, tmp_path / "a.raw"), _frame_at(out, 4.8, tmp_path / "b.raw"))
+    moving = _apart(
+        _frame_at(out, 0.2, tmp_path / "c.raw"), _frame_at(out, 1.2, tmp_path / "d.raw")
+    )
+    #: Compared by how far apart, not byte for byte: an encoder may shift a few values even on
+    #: a frame it holds, and by how much depends on its settings.
+    assert held < 1.0 < moving, (held, moving)
 
 
 async def test_a_long_shot_is_cut(tmp_path: Path) -> None:
