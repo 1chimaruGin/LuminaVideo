@@ -428,6 +428,36 @@ function hashFor(r: Route): string {
   return tail ? `#/generate?${tail}` : '#/generate'
 }
 
+/**
+ * One step up inside Generate — a tool to its category, a category or the library to the
+ * Generate home, a library item to the library — for the header's back arrow, which otherwise
+ * knows only the Studio's screens and would leave Generate altogether. False at the Generate
+ * home itself, where back means leaving.
+ */
+export function generateUp(): boolean {
+  const r = routeFromHash()
+  const home: Route = { cat: null, kind: null, tool: null }
+  const next: Route | null = r.lib
+    ? r.lib === 'shelf'
+      ? home
+      : { ...home, lib: 'shelf' }
+    : r.tool
+      ? r.cat
+        ? { ...home, cat: r.cat }
+        : home
+      : r.cat
+        ? home
+        : null
+  if (!next) return false
+  try {
+    window.history.pushState({ screen: 'generate', projectId: null }, '', hashFor(next))
+    window.dispatchEvent(new PopStateEvent('popstate'))
+  } catch {
+    return false
+  }
+  return true
+}
+
 //: What Ask Lumina set up, read by the tool it opened: its starting words and its note.
 const AskedCtx = createContext<Asked | null>(null)
 //: Where a tool was opened from, for its breadcrumb: Generate / Ads / Product ad.

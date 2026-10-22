@@ -24,7 +24,7 @@ import { Identity } from './screens/Identity'
 import { Credits } from './screens/Credits'
 import { Voice } from './screens/Voice'
 import { Auth } from './screens/Auth'
-import { Generate } from './screens/Generate'
+import { Generate, generateUp } from './screens/Generate'
 import { Profile } from './screens/Profile'
 import { Script } from './screens/Script'
 import { Preview } from './screens/Preview'
@@ -145,7 +145,12 @@ export function App() {
         {topPage ? null : (
           <button
             className="iconbtn back"
-            onClick={s.canGoBack ? s.back : () => s.go('home')}
+            onClick={() => {
+              //: Inside Generate, one step up its own path first: tool, category, home.
+              if (s.screen === 'generate' && generateUp()) return
+              if (s.canGoBack) s.back()
+              else s.go('home')
+            }}
             aria-label="Back"
           >
             <IconBack size={18} />
