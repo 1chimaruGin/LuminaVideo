@@ -172,6 +172,7 @@ import {
   generateDrawPrice,
   generateMakeMusic,
   projectsShowCaptions,
+  projectsCoverCaptions,
   generateExplainer,
   generateExplainerPacks,
   generateExplainerPrice,
@@ -2399,6 +2400,38 @@ export function useShowCaptions(projectId: string | null) {
       )
     },
     onSettled: () => qc.invalidateQueries({ queryKey: keys.plan(projectId ?? '') }),
+    meta: INLINE,
+  })
+}
+
+/** How hard the footage behind the captions is blurred, hiding its own subtitles — or not. */
+export type CaptionCover = 'off' | 'soft' | 'medium' | 'hard'
+
+/** Cover the footage's own subtitles: the plan says so at once, and the preview redraws. */
+export function useCaptionCover(projectId: string | null) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (cover: CaptionCover) =>
+      as<PlanOut>(
+        (
+          await projectsCoverCaptions({
+            path: { project_id: projectId ?? '' },
+            body: { cover },
+            throwOnError: true,
+          })
+        ).data,
+      ),
+    onMutate: async (cover) => {
+      if (!projectId) return
+      await qc.cancelQueries({ queryKey: keys.plan(projectId) })
+      qc.setQueryData<PlanOut>(keys.plan(projectId), (plan) =>
+        plan ? { ...plan, caption_cover: cover } : plan,
+      )
+    },
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: keys.plan(projectId ?? '') })
+      qc.invalidateQueries({ queryKey: ['caption-layout', projectId ?? ''] })
+    },
     meta: INLINE,
   })
 }

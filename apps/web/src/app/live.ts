@@ -1765,6 +1765,8 @@ export function useLiveStudio() {
     castPlan: plan.data?.cast_plan ?? [],
     //: Whether this video's subtitles are drawn on it.
     captionsShown: plan.data?.captions_shown !== false,
+    //: The blur hiding the footage's own subtitles behind ours.
+    captionCover: plan.data?.caption_cover ?? 'off',
     //: Where an explainer's facts were found.
     sources: plan.data?.sources ?? [],
     cast: plan.data?.cast ?? [],

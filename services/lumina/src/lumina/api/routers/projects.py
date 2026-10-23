@@ -29,6 +29,9 @@ from lumina.api.routers.assets import attachment
 from lumina.api.schemas import (
     BlursIn,
     CaptionAlsoOut,
+    CaptionCover,
+    CaptionCoverIn,
+    CaptionCoverOut,
     CaptionLayoutOut,
     CaptionLineOut,
     CaptionsShownIn,
@@ -1967,8 +1970,19 @@ async def caption_layout(
                 for code in secondary
             ],
         )
+    plan = await session.get(PlanRowModel, project.current_plan_id)
+    cover = _cover(((plan.content if plan else None) or {}).get("caption_cover"))
+    covered = None
+    if cover != "off":
+        tall, below = captions_mod.cover_size(size.w, size.h, language=primary, scale=scale)
+        covered = CaptionCoverOut(
+            height=tall,
+            below=below,
+            #: As the renderer blurs it (`ffmpeg.blur_chain`), in CSS terms.
+            blur=captions_mod.COVER_STRENGTH[cover] / 100 * ffmpeg.BLUR_REACH * min(size.w, size.h),
+        )
     return CaptionLayoutOut(
-        width=size.w, height=size.h, css=page.css, joiner=page.joiner, lines=lines
+        width=size.w, height=size.h, css=page.css, joiner=page.joiner, lines=lines, cover=covered
     )
 
 
@@ -2348,6 +2362,32 @@ async def show_captions(
     plan.content = {**(plan.content or {}), "captions": body.shown}
     await session.commit()
     return await _plan(session, project.current_plan_id)
+
+
+@router.put("/{project_id}/caption-cover", response_model=PlanOut)
+async def cover_captions(
+    project_id: uuid.UUID, body: CaptionCoverIn, session: Session, user: CurrentUser
+) -> PlanOut:
+    """Hide the subtitles the footage came with: the picture behind the caption box blurred,
+    soft, medium or hard, for the whole video — or not at all. The creator moves the captions
+    onto the old ones; the blur goes where they go."""
+    project = await owned_project(session, project_id, user)
+    if project.current_plan_id is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no plan yet")
+    plan = await session.get(PlanRowModel, project.current_plan_id)
+    if plan is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no plan yet")
+    plan.content = {**(plan.content or {}), "caption_cover": body.cover}
+    await session.commit()
+    return await _plan(session, project.current_plan_id)
+
+
+def _cover(value: object) -> CaptionCover:
+    """A stored cover as one the API knows: anything else is none."""
+    for known in ("soft", "medium", "hard"):
+        if value == known:
+            return known
+    return "off"
 
 
 @router.get("/{project_id}/voice-price", response_model=VoicePriceOut)
@@ -3067,6 +3107,7 @@ async def _plan(session: Session, plan_id: uuid.UUID) -> PlanOut:
         cast_plan=await _cast_plan_of(session, plan.content or {}),
         await_draw=bool((plan.content or {}).get("await_draw")),
         captions_shown=(plan.content or {}).get("captions") is not False,
+        caption_cover=_cover((plan.content or {}).get("caption_cover")),
         sources=[str(x) for x in (plan.content or {}).get("sources") or []],
         motion=MotionIn.model_validate((plan.content or {}).get("motion") or {}),
         footage_gone=project is not None and await retention.footage_gone(session, project),

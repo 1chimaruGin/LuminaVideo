@@ -43,6 +43,7 @@ import type {
 } from '@lumina/client'
 import {
   findNameSource,
+  useCaptionCover,
   useCaptionLayout,
   useFixTiming,
   useResetTiming,
@@ -488,6 +489,8 @@ export function Captions({ s }: { s: Studio }) {
       s.scenes.map((x) => `${x.id}:${x.line}:${JSON.stringify(x.translations)}`).join('|'),
     [s.scenes, tracks],
   )
+  //: The blur hiding the footage's own subtitles, set per video.
+  const cover = useCaptionCover(s.projectId)
   const layout = useCaptionLayout(
     s.projectId,
     {
@@ -2901,6 +2904,39 @@ export function Captions({ s }: { s: Studio }) {
                             value={s.captionKaraoke ? 'karaoke' : 'still'}
                             onChange={(id) => s.setCaptionKaraoke(id === 'karaoke')}
                           />
+                        </div>
+                        {/*
+                         * The footage's own subtitles, hidden: the picture behind the caption box
+                         * blurred, for the whole video. Move the captions onto the old ones and the
+                         * blur follows.
+                         */}
+                        <div className="ed2-style-row ed-layer-tools ed2-cover">
+                          <span className="ed2-size-label">Cover old subtitles</span>
+                          <button
+                            type="button"
+                            role="switch"
+                            className="subs-switch"
+                            aria-checked={s.captionCover !== 'off'}
+                            aria-label="Cover the subtitles already in the video"
+                            onClick={() => cover.mutate(s.captionCover === 'off' ? 'soft' : 'off')}
+                          >
+                            <i />
+                          </button>
+                          {s.captionCover !== 'off' ? (
+                            <div className="ed2-seg" role="radiogroup" aria-label="How hard to blur">
+                              {(['soft', 'medium', 'hard'] as const).map((level) => (
+                                <button
+                                  key={level}
+                                  type="button"
+                                  role="radio"
+                                  aria-checked={s.captionCover === level}
+                                  onClick={() => cover.mutate(level)}
+                                >
+                                  {level === 'soft' ? 'Soft' : level === 'medium' ? 'Medium' : 'Hard'}
+                                </button>
+                              ))}
+                            </div>
+                          ) : null}
                         </div>
                         <div className="ed2-style-row ed-layer-tools">
                           {/* Size as a text layer's is set: smaller and bigger, a tenth at a time. */}
@@ -6523,6 +6559,12 @@ function CaptionPage({
 
   //: The words themselves — what the outline and the corners sit on, as a text box's do.
   const capRef = useRef<HTMLDivElement>(null)
+  //: How tall the caption on screen is drawn, at export size: a cover behind it reaches over
+  //: it, as the export's does over its tallest caption (`captions.cover_box`).
+  const [capTall, setCapTall] = useState(0)
+  useLayoutEffect(() => {
+    setCapTall(capRef.current?.parentElement?.offsetHeight ?? 0)
+  })
 
   //: A corner: the words grow or shrink with it, as a text box's corner does — measured from
   //: the words' own width, so the corner stays under the hand.
@@ -6567,6 +6609,25 @@ function CaptionPage({
       >
         {/* The frame's middle, shown while a moved caption is snapped to it. */}
         {live?.snapped ? <i className="ed-cap-guide" aria-hidden="true" /> : null}
+        {/*
+         * The blur hiding the footage's own subtitles, where the export puts it
+         * (`captions.cover_box`): the caption box's width, two lines tall, moved with it.
+         */}
+        {layout.cover && cue ? (
+          <i
+            className="ed-cap-cover"
+            aria-hidden="true"
+            style={{
+              left: `${padLeft}px`,
+              right: `${padRight}px`,
+              bottom: `${Math.round(layout.height * rest.b - layout.cover.below)}px`,
+              height: `${Math.round(Math.max(layout.cover.height, capTall + 2 * layout.cover.below))}px`,
+              backdropFilter: `blur(${layout.cover.blur.toFixed(1)}px)`,
+              WebkitBackdropFilter: `blur(${layout.cover.blur.toFixed(1)}px)`,
+              ...(shift ? { transform: shift } : {}),
+            }}
+          />
+        ) : null}
         <div
           className={`stack ed-cap-grab${lit < 0 ? ' still' : ''}`}
           data-dragging={dragging || undefined}

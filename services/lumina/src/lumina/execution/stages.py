@@ -809,6 +809,20 @@ async def captions(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
                 "render_id": payload["render_id"],
                 "caption_asset_ids": [s["asset_id"] for s in stored],
                 "caption_windows": [[s["start_ms"], s["end_ms"]] for s in stored],
+                #: The blur hiding the footage's own subtitles, where the captions were drawn.
+                "cover": captions_mod.cover_box(
+                    size.w,
+                    size.h,
+                    cover=str(payload.get("caption_cover") or "off"),
+                    language=primary,
+                    bottom=bottom,
+                    scale=scale,
+                    box=box,
+                    x=box_x,
+                    drawn=max((st.tall for st in states), default=0.0),
+                )
+                if lines
+                else None,
                 #: Passed through untouched: captions do not depend on where the picture
                 #: sits, compose does.
                 "framing": payload.get("framing"),
@@ -2073,6 +2087,7 @@ async def _caption_overlay(
         watermark=watermark,
         layers=layers,
         span_ms=span_ms,
+        cover=payload.get("cover"),
     )
     return (inputs, graph) if graph else None
 

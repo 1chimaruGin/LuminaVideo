@@ -95,6 +95,24 @@ export type CaptionAlsoOut = {
 };
 
 /**
+ * Cover the video's own burnt-in subtitles: a blur behind the caption box, or none.
+ */
+export type CaptionCoverIn = {
+    cover: 'off' | 'soft' | 'medium' | 'hard';
+};
+
+/**
+ * The blur hiding the footage's own subtitles, in export pixels, for the preview to draw
+ * where the caption box is: as tall as `height`, its lower edge `below` under the caption's
+ * bottom, blurred by `blur` (a CSS blur radius).
+ */
+export type CaptionCoverOut = {
+    height: number;
+    below: number;
+    blur: number;
+};
+
+/**
  * Everything the editor needs to draw captions exactly as the export will: the export
  * size, the renderer's own CSS for this look, and every line split the renderer's way.
  */
@@ -106,6 +124,7 @@ export type CaptionLayoutOut = {
     lines: {
         [key: string]: CaptionLineOut;
     };
+    cover?: CaptionCoverOut | null;
 };
 
 /**
@@ -753,6 +772,7 @@ export type PlanOut = {
     cast_plan?: Array<CastPlanOut>;
     await_draw?: boolean;
     captions_shown?: boolean;
+    caption_cover?: 'off' | 'soft' | 'medium' | 'hard';
     sources?: Array<string>;
     pace_fixed?: boolean;
     edit_shape?: string | null;
@@ -2580,6 +2600,37 @@ export type ProjectsShowCaptionsResponses = {
 };
 
 export type ProjectsShowCaptionsResponse = ProjectsShowCaptionsResponses[keyof ProjectsShowCaptionsResponses];
+
+export type ProjectsCoverCaptionsData = {
+    body: CaptionCoverIn;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        project_id: string;
+    };
+    query?: never;
+    url: '/projects/{project_id}/caption-cover';
+};
+
+export type ProjectsCoverCaptionsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ProjectsCoverCaptionsError = ProjectsCoverCaptionsErrors[keyof ProjectsCoverCaptionsErrors];
+
+export type ProjectsCoverCaptionsResponses = {
+    /**
+     * Successful Response
+     */
+    200: PlanOut;
+};
+
+export type ProjectsCoverCaptionsResponse = ProjectsCoverCaptionsResponses[keyof ProjectsCoverCaptionsResponses];
 
 export type ProjectsVoicePriceOfData = {
     body?: never;

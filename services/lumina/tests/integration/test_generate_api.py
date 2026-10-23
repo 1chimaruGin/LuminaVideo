@@ -798,6 +798,11 @@ async def test_subtitles_can_be_turned_off_and_back_on(client):
     assert [x["caption"] or x["script_line"] for x in off.json()["scenes"]], "the lines are kept"
     on = await client.put(f"/projects/{pid}/captions", json={"shown": True})
     assert on.json()["captions_shown"] is True
+    assert on.json()["caption_cover"] == "off", "nothing covered until asked"
+    covered = await client.put(f"/projects/{pid}/caption-cover", json={"cover": "medium"})
+    assert covered.status_code == 200 and covered.json()["caption_cover"] == "medium"
+    bad = await client.put(f"/projects/{pid}/caption-cover", json={"cover": "extreme"})
+    assert bad.status_code == 422
 
 
 async def test_a_trend_is_one_photo_and_one_premium_clip(client, tmp_path):
