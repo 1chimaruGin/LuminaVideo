@@ -53,9 +53,12 @@ class Capabilities:
     max_duration_ms: int
     max_refs: int
     supports_webhook: bool = False
-    #: Chosen before cheaper providers when below zero: the one that does this work best at
-    #: the same price (Gemini keeps a scene's characters; Kontext keeps one, loosely).
-    preference: int = 0
+    #: The work this provider is chosen for before cheaper ones: the one that does it best —
+    #: Gemini keeps a scene's characters, Omni moves a photo, Wan films from words.
+    preferred: frozenset[Modality] = frozenset()
+    #: Places whose people, dress and buildings it draws faithfully, by language code. A shot
+    #: of Myanmar asks for "my": other models draw a longyi as a Thai dress.
+    knows: frozenset[str] = frozenset()
 
     def serves(self, job: GenJob) -> bool:
         return (
@@ -147,3 +150,13 @@ class Provider(Protocol):
     async def poll(self, handle: Handle) -> ProviderResult: ...
 
     async def cancel(self, handle: Handle) -> None: ...
+
+
+def rank(provider: Provider, job: GenJob) -> int:
+    """How strongly a provider is chosen for a job, best first: one that knows the place the
+    shot shows, then one preferred for this kind of work, then the rest. Cost breaks ties."""
+    caps = provider.capabilities
+    local = job.extra.get("local")
+    if local and local in caps.knows:
+        return 0
+    return 1 if job.modality in caps.preferred else 2

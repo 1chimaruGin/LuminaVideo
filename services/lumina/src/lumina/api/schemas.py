@@ -178,6 +178,16 @@ class CaptionsShownIn(BaseModel):
     shown: bool
 
 
+#: How hard the footage behind the captions is blurred, to hide subtitles burnt into it.
+CaptionCover = Literal["off", "soft", "medium", "hard"]
+
+
+class CaptionCoverIn(BaseModel):
+    """Cover the video's own burnt-in subtitles: a blur behind the caption box, or none."""
+
+    cover: CaptionCover
+
+
 class MusicIn(BaseModel):
     """New music for a video, in place of what it has."""
 
@@ -189,10 +199,17 @@ class MusicOut(BaseModel):
     price: int
 
 
+#: How real moving footage is made: Standard is MiniMax H3, cinematic and quick; Premium is
+#: Wan 3.0, finer and slower. A shot of Myanmar people goes to Gemini whichever is picked.
+VideoQuality = Literal["standard", "premium"]
+
+
 class DrawIn(BaseModel):
     """Draw the story: everyone in `cast_plan` but the ones left out, then every scene."""
 
     skip: list[uuid.UUID] = Field(default_factory=list)
+    #: For an explainer's moving shots.
+    quality: VideoQuality = "standard"
 
 
 class DrawQuoteOut(BaseModel):
@@ -296,6 +313,8 @@ class PlanOut(BaseModel):
     await_draw: bool = False
     #: Whether its subtitles are burnt in. Off is a video without any, until turned back on.
     captions_shown: bool = True
+    #: A blur behind the caption box, hiding the subtitles the footage came with.
+    caption_cover: CaptionCover = "off"
     #: Where an explainer's facts were found — the sites, by name.
     sources: list[str] = Field(default_factory=list)
     #: Whether "Fix the pace" has changed lines that can still be put back — what the editor's
@@ -501,6 +520,16 @@ class CaptionLineOut(BaseModel):
     also: list[CaptionAlsoOut]
 
 
+class CaptionCoverOut(BaseModel):
+    """The blur hiding the footage's own subtitles, in export pixels, for the preview to draw
+    where the caption box is: as tall as `height`, its lower edge `below` under the caption's
+    bottom, blurred by `blur` (a CSS blur radius)."""
+
+    height: float
+    below: float
+    blur: float
+
+
 class CaptionLayoutOut(BaseModel):
     """Everything the editor needs to draw captions exactly as the export will: the export
     size, the renderer's own CSS for this look, and every line split the renderer's way."""
@@ -510,6 +539,8 @@ class CaptionLayoutOut(BaseModel):
     css: str
     joiner: str
     lines: dict[str, CaptionLineOut]
+    #: None when the footage's subtitles are not covered.
+    cover: CaptionCoverOut | None = None
 
 
 class StyleDefaults(BaseModel):
@@ -825,6 +856,8 @@ class TariffOut(BaseModel):
     can_watch: bool
     draft: int
     scene_finish: int
+    #: Five seconds at the premium finish; ten cost twice that.
+    scene_finish_premium: int = 60
     #: One scene drawn again from a picture — a restyle, or a scene drawn from the library.
     restyle: int = 6
 
@@ -1326,6 +1359,8 @@ class EffectIn(BaseModel):
     aspect: Literal["9:16", "1:1", "16:9"] = "9:16"
     #: That the faces in it are the creator's own, or that they have permission to use them.
     consent: bool = False
+    #: For a trend's five seconds of video.
+    quality: VideoQuality = "standard"
 
 
 class MagicIn(BaseModel):

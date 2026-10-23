@@ -397,7 +397,13 @@ const LANE_NAMES: Record<string, string> = {
 /** A video's steps, and which one is on screen. A scene belongs to the storyboard step. */
 function stepsHere(s: Studio) {
   const steps = LANE_STEPS[s.recipe] ?? GENERATE_STEPS
-  const here = s.screen === 'scene' || s.screen === 'preview' ? 'board' : s.screen
+  //: A story not yet made shows its lines on the board's screen (`Board`): still the Story step.
+  const here =
+    s.screen === 'board' && s.awaitDraw
+      ? 'script'
+      : s.screen === 'scene' || s.screen === 'preview'
+        ? 'board'
+        : s.screen
   return { steps, now: steps.findIndex(([, screen]) => screen === here) }
 }
 
@@ -461,11 +467,7 @@ export function Steps({ s }: { s: Studio }) {
   //: The furthest step whose work exists: a voice ticks Voice, an export ticks Edit and Export.
   const voiceAt = steps.findIndex(([label]) => /voice/i.test(label))
   const finished =
-    s.exported?.state === 'done'
-      ? steps.length - 1
-      : s.progress.voice === 'done'
-        ? voiceAt
-        : -1
+    s.exported?.state === 'done' ? steps.length - 1 : s.progress.voice === 'done' ? voiceAt : -1
   const reached = Math.max(now, furthestHere, stored, finished)
   return (
     <nav className="lane-steps" aria-label="Steps">

@@ -114,6 +114,8 @@ async def fingerprint(session: Any, project: Project, aspect: str, look: dict[st
         "plan": str(project.current_plan_id),
         #: Subtitles on or off: the same video with and without them is two exports.
         "captions": ((plan_row.content if plan_row else None) or {}).get("captions") is not False,
+        #: The blur hiding the footage's own subtitles: another video with it, or harder.
+        "cover": ((plan_row.content if plan_row else None) or {}).get("caption_cover") or "off",
         #: Normalised to what each one *means*, not how it is stored: framing never touched and
         #: framing reset to the defaults are the same video, and must not read as an edit.
         "framing": dataclasses.asdict(ffmpeg.Framing.of((project.framing or {}).get(aspect))),
@@ -317,6 +319,7 @@ async def start_render(
     #: fingerprint, so turning them off or on again is a new export rather than the old file.
     plan_row = await session.get(PlanModel, plan_id) if plan_id else None
     shown = ((plan_row.content if plan_row else None) or {}).get("captions") is not False
+    cover = ((plan_row.content if plan_row else None) or {}).get("caption_cover") or "off"
     look = {
         "style": body.caption_style,
         "bottom": body.caption_bottom,
@@ -376,6 +379,7 @@ async def start_render(
                 "caption_ring_width": body.caption_ring_width,
                 "caption_highlight": body.caption_highlight,
                 "captions": shown,
+                "caption_cover": cover,
                 "render_id": str(render.id),
                 #: This shape's framing as it stands now. Snapshotted into the job rather than
                 #: read at compose time, so the render is the one that was asked for.

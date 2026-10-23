@@ -216,3 +216,16 @@
   font: 500 12.5px/1 var(--ui);
   color: var(--ink-2);
 }
+
+/* Standard or Premium, for the moving shots: above the button, with what each gets you. */
+.st-quality {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 4px 0 14px;
+}
+.st-quality small {
+  color: var(--ink-3);
+  font-size: 12px;
+}

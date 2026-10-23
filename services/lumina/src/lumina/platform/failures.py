@@ -199,6 +199,9 @@ def public(exc: BaseException) -> str:
         return f"Lumina does not support the language {exc.code!r} yet."
     if isinstance(exc, KeyError | FileNotFoundError):
         return "A file this needs is missing. Upload it again, then try again."
+    if "No face found" in message:
+        #: fal's face swap and lip sync, given a photo with no face it can find.
+        return "No face was found in the photo. Use a clear photo of one face, looking ahead."
     status, sentence, _ = explain(exc)
     if status == 500:
         return "Something went wrong while making this. Try again."

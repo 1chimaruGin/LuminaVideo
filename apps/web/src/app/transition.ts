@@ -12,7 +12,8 @@
  */
 import { flushSync } from 'react-dom'
 
-type WithTransitions = Document & { startViewTransition?: (update: () => void) => unknown }
+type Started = { ready?: Promise<unknown>; finished?: Promise<unknown> }
+type WithTransitions = Document & { startViewTransition?: (update: () => void) => Started }
 
 export function transition(change: () => void): void {
   const doc = document as WithTransitions
@@ -23,5 +24,9 @@ export function transition(change: () => void): void {
   }
   //: Synchronously inside the callback: the browser takes the "after" snapshot as soon as it
   //: returns, and a state update React had merely scheduled would not be on screen yet.
-  doc.startViewTransition(() => flushSync(change))
+  const started = doc.startViewTransition(() => flushSync(change))
+  //: A second change before the first has finished skips the first, and the browser rejects
+  //: its promises with "Transition was skipped" — expected, so not an uncaught error.
+  started?.ready?.catch(() => {})
+  started?.finished?.catch(() => {})
 }

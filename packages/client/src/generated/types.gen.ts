@@ -95,6 +95,24 @@ export type CaptionAlsoOut = {
 };
 
 /**
+ * Cover the video's own burnt-in subtitles: a blur behind the caption box, or none.
+ */
+export type CaptionCoverIn = {
+    cover: 'off' | 'soft' | 'medium' | 'hard';
+};
+
+/**
+ * The blur hiding the footage's own subtitles, in export pixels, for the preview to draw
+ * where the caption box is: as tall as `height`, its lower edge `below` under the caption's
+ * bottom, blurred by `blur` (a CSS blur radius).
+ */
+export type CaptionCoverOut = {
+    height: number;
+    below: number;
+    blur: number;
+};
+
+/**
  * Everything the editor needs to draw captions exactly as the export will: the export
  * size, the renderer's own CSS for this look, and every line split the renderer's way.
  */
@@ -106,6 +124,7 @@ export type CaptionLayoutOut = {
     lines: {
         [key: string]: CaptionLineOut;
     };
+    cover?: CaptionCoverOut | null;
 };
 
 /**
@@ -230,6 +249,7 @@ export type DeleteAccountIn = {
  */
 export type DrawIn = {
     skip?: Array<string>;
+    quality?: 'standard' | 'premium';
 };
 
 /**
@@ -298,6 +318,7 @@ export type EffectIn = {
     voice_id?: string | null;
     aspect?: '9:16' | '1:1' | '16:9';
     consent?: boolean;
+    quality?: 'standard' | 'premium';
 };
 
 /**
@@ -751,6 +772,7 @@ export type PlanOut = {
     cast_plan?: Array<CastPlanOut>;
     await_draw?: boolean;
     captions_shown?: boolean;
+    caption_cover?: 'off' | 'soft' | 'medium' | 'hard';
     sources?: Array<string>;
     pace_fixed?: boolean;
     edit_shape?: string | null;
@@ -1075,6 +1097,7 @@ export type TariffOut = {
     can_watch: boolean;
     draft: number;
     scene_finish: number;
+    scene_finish_premium?: number;
     restyle?: number;
 };
 
@@ -1148,12 +1171,13 @@ export type Timing = {
  * named. Anything that needs a file (a photo, comic pages) is left for them to add.
  */
 export type ToolAsked = {
-    tool: 'photo' | 'script' | 'ad' | 'talk' | 'comic' | 'image';
+    tool: 'photo' | 'script' | 'ad' | 'talk' | 'comic' | 'image' | 'explainer' | 'trend';
     script?: string;
     product?: string;
     offer?: string;
     words?: string;
     prompt?: string;
+    kind?: string;
     note?: string;
 };
 
@@ -2576,6 +2600,37 @@ export type ProjectsShowCaptionsResponses = {
 };
 
 export type ProjectsShowCaptionsResponse = ProjectsShowCaptionsResponses[keyof ProjectsShowCaptionsResponses];
+
+export type ProjectsCoverCaptionsData = {
+    body: CaptionCoverIn;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        project_id: string;
+    };
+    query?: never;
+    url: '/projects/{project_id}/caption-cover';
+};
+
+export type ProjectsCoverCaptionsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ProjectsCoverCaptionsError = ProjectsCoverCaptionsErrors[keyof ProjectsCoverCaptionsErrors];
+
+export type ProjectsCoverCaptionsResponses = {
+    /**
+     * Successful Response
+     */
+    200: PlanOut;
+};
+
+export type ProjectsCoverCaptionsResponse = ProjectsCoverCaptionsResponses[keyof ProjectsCoverCaptionsResponses];
 
 export type ProjectsVoicePriceOfData = {
     body?: never;
@@ -4499,6 +4554,7 @@ export type GenerateEffectPriceData = {
         video?: string | null;
         words?: string;
         voice?: string | null;
+        quality?: 'standard' | 'premium';
     };
     url: '/generate/effect/price';
 };
@@ -4877,6 +4933,7 @@ export type GenerateDrawPriceData = {
     };
     query?: {
         skip?: Array<string> | null;
+        quality?: 'standard' | 'premium';
     };
     url: '/generate/draw/{project_id}/price';
 };
@@ -5029,6 +5086,7 @@ export type GenerateExplainerPriceData = {
     query?: {
         language?: string | null;
         voice?: string | null;
+        quality?: 'standard' | 'premium';
     };
     url: '/generate/explainer/price';
 };

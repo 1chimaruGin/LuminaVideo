@@ -52,6 +52,18 @@ import {
 import { SubtitlesMenu } from '../SubtitlesMenu'
 import { LaneList, startLane } from './Start'
 
+/**
+ * How many lines a script will be read as — the server's `split_sentences`: the creator's
+ * own line breaks, then a cut after every sentence end. Counting line breaks alone called a
+ * pasted paragraph of four sentences "1 line", beside "one picture per line".
+ */
+function scriptLines(text: string): number {
+  return text
+    .split('\n')
+    .flatMap((block) => block.split(/(?<=[.!?…。！？။])/))
+    .filter((line) => /[\p{L}\p{N}]/u.test(line)).length
+}
+
 export function Brief({ s, onNext }: { s: Studio; onNext: () => void }) {
   const spec = RECIPES.find((r) => r.id === s.recipe) ?? RECIPES.find((r) => r.id === 'explainer')!
   const planned = s.scenes.length > 0
@@ -509,7 +521,7 @@ function Ask({ s, spec }: { s: Studio; spec: (typeof RECIPES)[number] }) {
 
   //: The lanes that start from a video the creator already has.
   const fromVideo = takes.required && !scripted
-  const lines = text.split('\n').filter((l) => l.trim()).length
+  const lines = scriptLines(text)
 
   return (
     <View>
@@ -706,9 +718,11 @@ function Ask({ s, spec }: { s: Studio; spec: (typeof RECIPES)[number] }) {
                     ))}
                   </span>
                 ) : null}
+                {/* Matched to the lines they suit (`intelligence/footage.py`), not dealt in
+                    order — and swappable under any line in the editor. */}
                 <span className="bf-shots-say">
                   {shots.length
-                    ? `${shots.length} ${shots.length === 1 ? 'picture' : 'photos and clips'} · one per line, in this order`
+                    ? `${shots.length} ${shots.length === 1 ? 'picture' : 'photos and clips'} · each under the line it suits`
                     : 'Photos and clips · optional, a styled background without them'}
                 </span>
                 {mine.length ? (
@@ -847,7 +861,16 @@ function Ask({ s, spec }: { s: Studio; spec: (typeof RECIPES)[number] }) {
                 hidden
                 accept=".srt,.vtt,.txt,text/plain"
                 onChange={(e) => {
-                  setWords(e.target.files?.[0] ?? null)
+                  const picked = e.target.files?.[0] ?? null
+                  //: `accept` is only a hint: "All files" lets a video through, and the server
+                  //: would then read it as captions.
+                  if (picked && !/\.(srt|vtt|txt)$/i.test(picked.name)) {
+                    setWords(null)
+                    e.target.value = ''
+                    setFailed('That is not a subtitle file. Choose a .srt, .vtt or .txt file.')
+                    return
+                  }
+                  setWords(picked)
                   setFailed(null)
                   setNudge(null)
                 }}
@@ -1325,7 +1348,7 @@ function workSteps(
   const listen: [string, string] = w.words
     ? ['Reading your subtitle file', w.words.name]
     : ['Listening', w.spoken ?? 'Working out the language']
-  const lines = w.script.split('\n').filter((l) => l.trim()).length
+  const lines = scriptLines(w.script)
   const middle: [string, string][] =
     lane === 'dub'
       ? [listen, [`Translating to ${w.into}`, 'Line by line, for you to read first']]
@@ -1345,7 +1368,7 @@ function workSteps(
             ? [
                 ['Reading your script', `${lines} ${lines === 1 ? 'line' : 'lines'}`],
                 w.shots.length || w.reused
-                  ? ['Matching pictures', 'One per line, in the order you added them']
+                  ? ['Matching pictures', 'Each under the line it suits']
                   : ['Setting your lines', 'Over a styled background'],
               ]
             : lane === 'explainer'

@@ -179,7 +179,7 @@ async def generate(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
         duration_ms=scene.duration_ms,
         ref_urls=refs,
         seed=payload.get("seed"),
-        extra={"frame": trend.frame} if trend is not None and trend.frame else {},
+        extra=await _extra(ctx, scene, trend),
     )
 
     key = idempotency_key(
@@ -368,6 +368,24 @@ async def cast_settled(session: AsyncSession, face: Scene, asset_id: uuid.UUID |
             story.content = {**(story.content or {}), "cast": members}
     workshop.content = {**workshop.content, "then": []}
     log.info("stage.cast.settled", face=str(face.id), drawn=asset_id is not None, released=released)
+
+
+async def _extra(ctx: Ctx, scene: Scene, trend: Any) -> dict[str, str]:
+    """What a job carries beside its prompt: a trend's first picture, the place a shot shows
+    when it is Myanmar — so it goes to a model that draws a longyi as a longyi — and the
+    quality the creator picked, Standard or Premium."""
+    out: dict[str, str] = {}
+    if trend is not None and trend.frame:
+        out["frame"] = trend.frame
+    if trend is not None and trend.local:
+        out["local"] = trend.local
+    plan = await ctx.session.get(PlanRow, scene.plan_id)
+    content = (plan.content if plan else None) or {}
+    if str(scene.id) in content.get("local_scenes", []):
+        out["local"] = "my"
+    if content.get("quality") == "premium":
+        out["quality"] = "premium"
+    return out
 
 
 async def _held(ctx: Ctx, payload: dict[str, Any]) -> LedgerEntry | None:
@@ -791,6 +809,20 @@ async def captions(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
                 "render_id": payload["render_id"],
                 "caption_asset_ids": [s["asset_id"] for s in stored],
                 "caption_windows": [[s["start_ms"], s["end_ms"]] for s in stored],
+                #: The blur hiding the footage's own subtitles, where the captions were drawn.
+                "cover": captions_mod.cover_box(
+                    size.w,
+                    size.h,
+                    cover=str(payload.get("caption_cover") or "off"),
+                    language=primary,
+                    bottom=bottom,
+                    scale=scale,
+                    box=box,
+                    x=box_x,
+                    drawn=max((st.tall for st in states), default=0.0),
+                )
+                if lines
+                else None,
                 #: Passed through untouched: captions do not depend on where the picture
                 #: sits, compose does.
                 "framing": payload.get("framing"),
@@ -2055,6 +2087,7 @@ async def _caption_overlay(
         watermark=watermark,
         layers=layers,
         span_ms=span_ms,
+        cover=payload.get("cover"),
     )
     return (inputs, graph) if graph else None
 

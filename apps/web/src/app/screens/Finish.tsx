@@ -255,7 +255,17 @@ export function Overlays({
                     {w}{' '}
                   </span>
                 ))
-              : caption}
+              : //: Each phrase in one box, as the export draws it (`captions.caption_html`): a
+                //: line breaks at a space, never inside a Burmese word.
+                caption.split(/( +)/).map((part, i) =>
+                  part.trim() ? (
+                    <span key={i} className="pv-phrase">
+                      {part}
+                    </span>
+                  ) : (
+                    part
+                  ),
+                )}
           </span>
           {chosen === 'caption' ? (
             <>

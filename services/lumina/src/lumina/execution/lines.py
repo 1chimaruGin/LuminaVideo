@@ -51,6 +51,16 @@ SNAP_MS = 200
 MIN_SHOW_MS = 800
 #: Clear space between two subtitles — two frames — so the eye sees a change.
 GAP_MS = 80
+#: A script written without spaces is timed in pieces of words — Gemini times Burmese by the
+#: syllable, "တ" then "ယ်။" — and its times drift by a few hundred milliseconds at the edges
+#: of a breath. So a sentence's last syllables land after the pause and open the next line
+#: ("သိလား။ ၁၆၃၈..."), and a word's first syllable is stranded before one ("အ" | "လင်း").
+#: A tail this short that ends a sentence goes back to the line it finishes; a piece this
+#: short that ends nothing goes on to the line it starts, if that line follows within
+#: `STRANDED_GAP_MS`.
+TAIL_CHARS = 8
+STRANDED_CHARS = 6
+STRANDED_GAP_MS = 1_500
 #: Two subtitles closer than this are chained: the first stays until just before the next,
 #: rather than blinking off for a moment nobody can use.
 CHAIN_MS = 250
@@ -61,6 +71,13 @@ _ENDERS = frozenset("。！？!?…။")
 _CLAUSE = frozenset("，、,;；:：၊—–")
 #: Closing quotes and brackets that may follow the punctuation that matters.
 _CLOSERS = "\"'”’」』）)]】"
+
+#: Burmese heard as Burmese still comes back with other scripts' marks in it: the Devanagari
+#: danda for ။, and a Thai tone mark or a Khmer vowel in place of a Burmese one. Shown as
+#: boxes, and the danda hides every sentence end. Folded only in a transcript that is mostly
+#: Burmese — none of these is a letter anyone writes in a Burmese line.
+_DANDA = str.maketrans({"\u0964": "\u104b", "\u0965": "\u104b"})
+_STRAY = {*range(0x0E00, 0x0E80), *range(0x1780, 0x1800)}
 
 
 @dataclass(frozen=True, slots=True)
@@ -118,6 +135,7 @@ def group(words: Sequence[Word], pack: LanguagePack | None) -> list[Segment]:
     `pack` is None for a file transcribed with no language named: limits are then the widest
     of any script, and each line is joined according to the script it came back in.
     """
+    words = _burmese_slips(words)
     enders = _ENDERS | frozenset(pack.typography.sentence_enders if pack else ())
     budget = 2 * (pack.typography.line_chars if pack else 42)
     spaced = pack.typography.space_between_units if pack else None
@@ -146,6 +164,7 @@ def group(words: Sequence[Word], pack: LanguagePack | None) -> list[Segment]:
             bucket = bucket[cut + 1 :]
     if bucket:
         lines.append(bucket)
+    lines = _mended(lines, enders, spaced)
 
     out: list[Segment] = []
     for run in lines:
@@ -223,6 +242,55 @@ def _spaced(lines: list[Segment]) -> list[Segment]:
             end = max(min(end, nxt - GAP_MS), start + 200)
         out.append(Segment(line.text, start, end - start, line.words))
     return out
+
+
+def _burmese_slips(words: Sequence[Word]) -> Sequence[Word]:
+    """The words with `_DANDA` and `_STRAY` folded, when most of their letters are Burmese."""
+    letters = [c for w in words for c in w.text if c.isalpha() or unicodedata.category(c) == "Mn"]
+    burmese = sum(1 for c in letters if "\u1000" <= c <= "\u109f")
+    if not letters or burmese * 2 < len(letters):
+        return words
+    out = []
+    for w in words:
+        text = "".join(c for c in w.text.translate(_DANDA) if ord(c) not in _STRAY)
+        if text:
+            out.append(Word(text, w.start_ms, w.end_ms))
+    return out
+
+
+def _mended(
+    lines: list[list[Word]], enders: frozenset[str], spaced: bool | None
+) -> list[list[Word]]:
+    """`TAIL_CHARS` and `STRANDED_CHARS` applied, to lines of a script written without spaces."""
+
+    def spaceless(run: list[Word]) -> bool:
+        if spaced is not None:
+            return not spaced
+        code = detect("".join(w.text for w in run))
+        return code is not None and not get_pack(code).typography.space_between_units
+
+    out = [list(run) for run in lines]
+    for i in range(1, len(out)):
+        run, before = out[i], out[i - 1]
+        if not run or not before or _ends(before[-1].text, enders) or not spaceless(run):
+            continue
+        k = next((k for k, w in enumerate(run) if _ends(w.text, enders)), None)
+        if k is not None and seen("".join(w.text for w in run[: k + 1])) <= TAIL_CHARS:
+            before.extend(run[: k + 1])
+            out[i] = run[k + 1 :]
+    for i in range(len(out) - 1):
+        run, after = out[i], out[i + 1]
+        if (
+            run
+            and after
+            and not _ends(run[-1].text, enders)
+            and seen("".join(w.text for w in run)) <= STRANDED_CHARS
+            and after[0].start_ms - run[-1].end_ms <= STRANDED_GAP_MS
+            and spaceless(run + after)
+        ):
+            out[i + 1] = run + after
+            out[i] = []
+    return [run for run in out if run]
 
 
 def _best_cut(run: list[Word], enders: frozenset[str]) -> int:

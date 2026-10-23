@@ -48,6 +48,7 @@ async def tariff() -> TariffOut:
         can_watch=recap.can_watch(),
         draft=int(pricing.DRAFT),
         scene_finish=int(pricing.SCENE_FINISH),
+        scene_finish_premium=int(pricing.SCENE_FINISH_PREMIUM),
         restyle=int(pricing.restyle_price(enabled())),
     )
 

@@ -91,13 +91,17 @@ async def test_two_photos_are_drawn_together_before_they_move(
     assert moved["data"] == base64.b64encode(PNG).decode(), "the drawn picture is what moves"
 
 
-def test_priced_by_the_second_and_preferred_for_premium_clips() -> None:
+def test_priced_by_the_second_and_chosen_for_myanmar() -> None:
     provider = OmniVideoProvider(api_key="g")
     assert provider.estimate(_job(1)) == Cents(51)
     assert provider.estimate(_job(1, ms=9_000)) == Cents(102), "ten seconds for a longer scene"
     assert provider.estimate(_job(2)) == Cents(55), "plus the picture drawn from two photos"
-    cheaper = FakeProvider(name="kling-like")
-    assert Router(providers=[cheaper, provider]).candidates(_job(1))[0][0] is provider
+    cheaper = FakeProvider(name="h3-like")
+    router = Router(providers=[cheaper, provider])
+    assert router.candidates(_job(1))[0][0] is cheaper, "only the price decides an ordinary clip"
+    longyi = _job(1)
+    longyi.extra["local"] = "my"
+    assert router.candidates(longyi)[0][0] is provider, "a longyi goes to the model that knows it"
 
 
 async def test_a_refusal_lets_the_router_try_another(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -108,3 +112,16 @@ async def test_a_refusal_lets_the_router_try_another(monkeypatch: pytest.MonkeyP
     with pytest.raises(ProviderError) as raised:
         await OmniVideoProvider(api_key="g").submit(_job(1))
     assert raised.value.retryable
+
+
+def test_a_shot_from_words_goes_to_fal_unless_it_shows_myanmar() -> None:
+    from dataclasses import replace
+
+    from lumina.execution.providers.fal import FalProvider
+
+    omni, fal = OmniVideoProvider(api_key="g"), FalProvider(api_key="k")
+    router = Router(providers=[omni, fal])
+    steel = replace(_job(0), modality=Modality.TEXT_TO_VIDEO)
+    assert router.candidates(steel)[0][0] is fal, "H3 (or Wan, for Premium) for a steel mill"
+    longyi = replace(steel, extra={"local": "my"})
+    assert router.candidates(longyi)[0][0] is omni, "only Gemini dresses people as Burmese"

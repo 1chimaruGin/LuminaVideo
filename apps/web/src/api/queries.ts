@@ -172,6 +172,7 @@ import {
   generateDrawPrice,
   generateMakeMusic,
   projectsShowCaptions,
+  projectsCoverCaptions,
   generateExplainer,
   generateExplainerPacks,
   generateExplainerPrice,
@@ -212,6 +213,9 @@ const INLINE = { inline: true } as const
  * This is the only place that knowledge lives; if the versions align later, these go away.
  */
 const as = <T>(value: unknown): T => value as T
+
+/** How real moving footage is made: Standard is MiniMax H3, Premium is Wan 3.0. */
+export type VideoQuality = 'standard' | 'premium'
 
 export const keys = {
   session: ['session'] as const,
@@ -2022,6 +2026,7 @@ export function useEffectPrice(
   video: string | null,
   words: string,
   voice: string | null,
+  quality: VideoQuality = 'standard',
 ) {
   const [settled, setSettled] = useState(words)
   useEffect(() => {
@@ -2029,13 +2034,13 @@ export function useEffectPrice(
     return () => clearTimeout(t)
   }, [words])
   return useQuery({
-    queryKey: ['generate', 'effect-price', effect, video, settled, voice],
+    queryKey: ['generate', 'effect-price', effect, video, settled, voice, quality],
     placeholderData: (previous) => previous,
     queryFn: async () =>
       as<AdPriceOut>(
         (
           await generateEffectPrice({
-            query: { effect, video, words: settled, voice },
+            query: { effect, video, words: settled, voice, quality },
             throwOnError: true,
           })
         ).data,
@@ -2316,9 +2321,14 @@ export function useSetMotion(projectId: string | null) {
 }
 
 /** What "Draw it" will hold for a story, with the cast members left out of it. */
-export function useDrawPrice(projectId: string | null, skip: string[], enabled: boolean) {
+export function useDrawPrice(
+  projectId: string | null,
+  skip: string[],
+  enabled: boolean,
+  quality: VideoQuality = 'standard',
+) {
   return useQuery({
-    queryKey: ['generate', 'draw-price', projectId, skip.join()],
+    queryKey: ['generate', 'draw-price', projectId, skip.join(), quality],
     enabled: Boolean(projectId) && enabled,
     placeholderData: (previous) => previous,
     queryFn: async () =>
@@ -2326,7 +2336,7 @@ export function useDrawPrice(projectId: string | null, skip: string[], enabled: 
         (
           await generateDrawPrice({
             path: { project_id: projectId ?? '' },
-            query: { skip },
+            query: { skip, quality },
             throwOnError: true,
           })
         ).data,
@@ -2338,12 +2348,12 @@ export function useDrawPrice(projectId: string | null, skip: string[], enabled: 
 export function useDraw(projectId: string | null) {
   return useSceneMutation(
     projectId,
-    async (skip: string[]) =>
+    async ({ skip, quality }: { skip: string[]; quality: VideoQuality }) =>
       as<DrawQuoteOut>(
         (
           await generateDraw({
             path: { project_id: projectId ?? '' },
-            body: { skip },
+            body: { skip, quality },
             throwOnError: true,
           })
         ).data,
@@ -2390,6 +2400,38 @@ export function useShowCaptions(projectId: string | null) {
       )
     },
     onSettled: () => qc.invalidateQueries({ queryKey: keys.plan(projectId ?? '') }),
+    meta: INLINE,
+  })
+}
+
+/** How hard the footage behind the captions is blurred, hiding its own subtitles — or not. */
+export type CaptionCover = 'off' | 'soft' | 'medium' | 'hard'
+
+/** Cover the footage's own subtitles: the plan says so at once, and the preview redraws. */
+export function useCaptionCover(projectId: string | null) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (cover: CaptionCover) =>
+      as<PlanOut>(
+        (
+          await projectsCoverCaptions({
+            path: { project_id: projectId ?? '' },
+            body: { cover },
+            throwOnError: true,
+          })
+        ).data,
+      ),
+    onMutate: async (cover) => {
+      if (!projectId) return
+      await qc.cancelQueries({ queryKey: keys.plan(projectId) })
+      qc.setQueryData<PlanOut>(keys.plan(projectId), (plan) =>
+        plan ? { ...plan, caption_cover: cover } : plan,
+      )
+    },
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: keys.plan(projectId ?? '') })
+      qc.invalidateQueries({ queryKey: ['caption-layout', projectId ?? ''] })
+    },
     meta: INLINE,
   })
 }

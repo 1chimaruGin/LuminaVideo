@@ -15,8 +15,8 @@
 import { useEffect, useState } from 'react'
 
 import { assetUrl } from '../../api/client'
-import { usePlan, useRevert, useUpgrade } from '../../api/queries'
-import { UPGRADE_COST, wordTimings } from '../data'
+import { usePlan, useRevert, useTariff, useUpgrade } from '../../api/queries'
+import { UPGRADE_COST, takePrice, wordTimings } from '../data'
 import type { Studio } from '../live'
 import { HeaderAction, View } from '../Shell'
 import { toastError } from '../toasts'
@@ -38,6 +38,7 @@ export function SceneDetail({ s }: { s: Studio }) {
   const plan = usePlan(s.projectId)
   const upgrade = useUpgrade(s.projectId)
   const revert = useRevert(s.projectId)
+  const tariff = useTariff()
   const [looking, setLooking] = useState<Take | null>(null)
   const [confirming, setConfirming] = useState(false)
 
@@ -103,7 +104,7 @@ export function SceneDetail({ s }: { s: Studio }) {
       },
     )
 
-  const busyLabel = scene.busy ? 'Working…' : 'New take · free'
+  const busyLabel = scene.busy ? 'Working…' : `New take · ${takePrice(scene, tariff.data)}`
 
   return (
     <View full>

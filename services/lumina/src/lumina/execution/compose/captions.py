@@ -30,7 +30,7 @@ from urllib.parse import quote
 
 import structlog
 
-from lumina.execution.compose import fonts
+from lumina.execution.compose import ffmpeg, fonts
 from lumina.execution.compose.ffmpeg import MARK_FILE
 from lumina.intelligence.languages import LanguagePack, get_pack
 
@@ -44,6 +44,8 @@ class CaptionState:
     png: Path
     start_ms: int
     end_ms: int
+    #: How tall the caption is drawn, in pixels — what a cover behind it must reach over.
+    tall: float = 0.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -463,6 +465,7 @@ max-width:100%}}
 letter-spacing:{tracking}em;text-wrap:balance;font-synthesis-weight:none;{style}}}
 .cappage .cap.sub{{font-size:{sub_size}px;opacity:.88}}
 .cappage .w{{display:inline-block;margin:0 {gap};position:relative;top:{shift}em}}
+.cappage .run{{display:inline-block;max-width:100%}}
 .cappage .on{{{highlight}}}
 .cappage .cap:not(.sub){{display:grid}}
 .cappage .cap>.ln{{grid-area:1/1}}
@@ -578,9 +581,65 @@ def _sides(width: int, box: float, x: float) -> tuple[int, int]:
     return round(width * left), round(width * (1.0 - box - left))
 
 
+#: How hard each cover blurs, as a blur region's strength (`ffmpeg.Blur`).
+COVER_STRENGTH = {"soft": 20.0, "medium": 45.0, "hard": 90.0}
+#: Lines of caption a cover is tall enough for: the old subtitles under it run to two.
+COVER_LINES = 2
+
+
+def cover_size(width: int, height: int, *, language: str, scale: float) -> tuple[float, float]:
+    """A cover's height, and how far below the caption's bottom it reaches, in pixels: two
+    lines of this language at this size, with half a line's margin under and over."""
+    size = max(12, round(min(width, height) * 0.05 * scale))
+    return COVER_LINES * size * get_pack(language).typography.line_height + size, size * 0.5
+
+
+def cover_box(
+    width: int,
+    height: int,
+    *,
+    cover: str,
+    language: str = "en",
+    bottom: float = 0.16,
+    scale: float = 1.0,
+    box: float = CAPTION_WIDTH,
+    x: float = CAPTION_X,
+    drawn: float = 0.0,
+) -> dict[str, Any] | None:
+    """Where the blur that hides the footage's own subtitles goes, as a blur region in shares
+    of the frame — the caption box, sized and placed by the same rules as the caption
+    (`caption_page`), so moving the captions moves it. Two lines tall at least, and taller
+    when the video's tallest caption is (`drawn`, in pixels): a three-line caption must not
+    stand half out of its own blur. None for no cover."""
+    strength = COVER_STRENGTH.get(cover)
+    if strength is None:
+        return None
+    tall, below = cover_size(width, height, language=language, scale=scale)
+    tall = max(tall, drawn + 2 * below)
+    left, right = _sides(width, box, x)
+    low = height - round(height * bottom) + below
+    top = max(0.0, low - tall)
+    return {
+        "x": left / width,
+        "y": top / height,
+        "w": (width - left - right) / width,
+        "h": (min(float(height), low) - top) / height,
+        "shape": "rounded",
+        "strength": strength,
+    }
+
+
 def caption_html(line: Line, lit: int, joiner: str, typeface: str = "sans") -> str:
-    """One caption state: which unit is lit (-1: none — a still caption), as page markup."""
+    """One caption state: which unit is lit (-1: none — a still caption), as page markup.
+
+    A script written in runs (Burmese, Thai: no joiner) has each phrase — the units between
+    the writer's spaces — held in one box, so a line breaks at a space and not between two
+    syllables of a word: every unit is its own box, and a box boundary is somewhere a line may
+    break, which split "လေယာဉ်" and "၂၀၀၀" across lines. A phrase wider than the whole line
+    still breaks inside, rather than running off the frame.
+    """
     steps = line.words or [(line.text, 0)]
+    runs = not joiner and len(steps) > 1
     html = "".join(
         (
             "<br>" * line.breaks[j]
@@ -589,7 +648,17 @@ def caption_html(line: Line, lit: int, joiner: str, typeface: str = "sans") -> s
             if j
             else ""
         )
+        + (
+            '<span class="run">'
+            if runs and (j == 0 or j in line.breaks or j in line.spaces)
+            else ""
+        )
         + f'<span class="w{" on" if j == lit else ""}">{_escape(w)}</span>'
+        + (
+            "</span>"
+            if runs and (j + 1 == len(steps) or j + 1 in line.breaks or j + 1 in line.spaces)
+            else ""
+        )
         for j, (w, _) in enumerate(steps)
     )
     # Secondary tracks under the primary, each in its own script's face and line-height. A
@@ -785,8 +854,19 @@ async def rasterize(
 
                 png = out_dir / f"cap-{li:03d}-{si:03d}.png"
                 await _shot(page, png)
+                #: Measured once a line: lighting a word does not change its size.
+                if si == 0:
+                    tall = float(
+                        await page.evaluate(
+                            "(document.querySelector('.cappage .stack')"
+                            " || document.querySelector('.cappage .cap'))"
+                            "?.getBoundingClientRect().height || 0"
+                        )
+                    )
 
-                states.append(CaptionState(png=png, start_ms=start, end_ms=max(end, start + 60)))
+                states.append(
+                    CaptionState(png=png, start_ms=start, end_ms=max(end, start + 60), tall=tall)
+                )
 
             if on_progress is not None:
                 await on_progress((li + 1) / len(lines))
@@ -947,6 +1027,7 @@ def overlay_filter(
     watermark: Path | None = None,
     layers: list[CaptionState] | None = None,
     span_ms: int | None = None,
+    cover: dict[str, Any] | None = None,
 ) -> tuple[list[str], str]:
     """Build the ffmpeg inputs and filter graph that burn the captions in.
 
@@ -1000,6 +1081,12 @@ def overlay_filter(
     if base:
         parts.append(f"[0:v]{base}[base]")
         label = "[base]"
+    #: The footage's own subtitles, blurred out under where ours go — on the framed picture,
+    #: so it sits exactly behind the caption box whatever the source's shape.
+    hidden = ffmpeg.Blur.of(cover) if cover and states else None
+    if hidden is not None:
+        parts.append(f"{label}{ffmpeg.blur_chain([hidden], size[0], size[1])}")
+        label = "[fbo]"
 
     cap_stream: int | None = None
     if states:

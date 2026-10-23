@@ -13,11 +13,13 @@ import { useQueryClient } from '@tanstack/react-query'
 import { assetUrl } from '../../api/client'
 import { messageOf, shortfallOf } from '../../api/errors'
 import { keys, useDraw, useDrawPrice, useEditLibraryItem, useUpload } from '../../api/queries'
+import type { VideoQuality } from '../../api/queries'
 import type { CastPlanOut } from '@lumina/client'
 import type { Scene } from '../data'
 import type { Studio } from '../live'
 import { HeaderAction, View } from '../Shell'
 import { IconPlus } from '../icons'
+import { Seg } from './Generate'
 
 /** `0:42`. */
 function clock(ms: number): string {
@@ -29,7 +31,8 @@ export function Story({ s }: { s: Studio }) {
   const scenes = s.scenes
   const awaiting = s.awaitDraw
   const [skip, setSkip] = useState<string[]>([])
-  const price = useDrawPrice(s.projectId, skip, awaiting)
+  const [quality, setQuality] = useState<VideoQuality>('standard')
+  const price = useDrawPrice(s.projectId, skip, awaiting, quality)
   const draw = useDraw(s.projectId)
   const short = shortfallOf(draw.error)
   const total = scenes.reduce((t, x) => t + x.durationMs, 0)
@@ -189,18 +192,43 @@ export function Story({ s }: { s: Studio }) {
                         </div>
                       ) : null}
                     </dl>
+                    {price.data.shots ? (
+                      <div className="st-quality">
+                        <Seg
+                          label="Quality"
+                          value={quality}
+                          onChange={setQuality}
+                          options={
+                            [
+                              ['standard', 'Standard'],
+                              ['premium', 'Premium'],
+                            ] as const
+                          }
+                        />
+                        <small>
+                          {quality === 'premium'
+                            ? 'Finer detail and brighter light · about three minutes'
+                            : 'Cinematic film look · about a minute'}
+                        </small>
+                      </div>
+                    ) : null}
                     <button
                       type="button"
                       className="btn primary st-go"
                       disabled={draw.isPending || price.isFetching}
-                      onClick={() => draw.mutate(skip, { onSuccess: () => s.go('board') })}
+                      onClick={() =>
+                        draw.mutate({ skip, quality }, { onSuccess: () => s.go('board') })
+                      }
                     >
                       {draw.isPending
                         ? 'Starting…'
                         : `${explained ? 'Make it' : 'Draw it'} · ${price.data.total} credits`}
                     </button>
                     <p className="st-hint">
-                      {explained ? 'About two minutes.' : 'About a minute.'} You can close this tab.
+                      {explained && quality === 'premium'
+                        ? 'About three minutes.'
+                        : 'About a minute.'}{' '}
+                      You can close this tab.
                     </p>
                   </>
                 ) : (

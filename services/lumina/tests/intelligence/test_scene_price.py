@@ -32,7 +32,7 @@ def test_the_standard_finish_is_the_published_price() -> None:
 
 def test_the_premium_finish_is_priced_as_one() -> None:
     fal = [FalProvider(api_key="k")]
-    assert price_scene(fal, scene(Tier.PREMIUM_VIDEO), "my") == SCENE_FINISH_PREMIUM == 45
+    assert price_scene(fal, scene(Tier.PREMIUM_VIDEO), "my") == SCENE_FINISH_PREMIUM == 60
 
 
 def test_a_scene_is_never_priced_below_what_it_costs_us() -> None:

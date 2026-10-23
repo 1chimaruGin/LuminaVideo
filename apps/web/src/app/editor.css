@@ -100,7 +100,9 @@
   color: var(--ink-2);
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.05));
   border: 1px solid rgba(255, 255, 255, 0.14);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 1px 0 rgba(0, 0, 0, 0.5);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    0 1px 0 rgba(0, 0, 0, 0.5);
   vertical-align: 1px;
 }
 .ed2-num {
@@ -137,7 +139,9 @@
   height: 32px;
   border-radius: 999px;
   color: var(--ink-2);
-  transition: background 0.12s var(--ease), color 0.12s var(--ease);
+  transition:
+    background 0.12s var(--ease),
+    color 0.12s var(--ease);
 }
 .ed2-icon.sm {
   width: 28px;
@@ -358,7 +362,10 @@
   border-radius: 8px;
   color: var(--ink-4);
   opacity: 0;
-  transition: opacity 0.12s var(--ease), color 0.12s var(--ease), background 0.12s var(--ease);
+  transition:
+    opacity 0.12s var(--ease),
+    color 0.12s var(--ease),
+    background 0.12s var(--ease);
 }
 .ed-cue:hover .ed2-edit,
 .ed-cue:focus-within .ed2-edit {
@@ -385,7 +392,9 @@
   margin: 0 -1px;
   border-radius: 4px;
   cursor: text;
-  transition: background 0.12s var(--ease), color 0.12s var(--ease);
+  transition:
+    background 0.12s var(--ease),
+    color 0.12s var(--ease);
 }
 .ed2-w:hover {
   background: rgba(255, 255, 255, 0.07);
@@ -485,7 +494,9 @@
   border-radius: 8px;
   font: 520 12.5px/1 var(--ui);
   color: #aab0c2;
-  transition: background 0.12s var(--ease), color 0.12s var(--ease);
+  transition:
+    background 0.12s var(--ease),
+    color 0.12s var(--ease);
 }
 .ed2-tool:hover {
   color: var(--ink);
@@ -516,7 +527,9 @@
   font: 520 13px/1 var(--ui);
   color: var(--ink-3);
   white-space: nowrap;
-  transition: background 0.2s var(--ease), color 0.12s var(--ease);
+  transition:
+    background 0.2s var(--ease),
+    color 0.12s var(--ease);
 }
 .ed2-seg button:hover {
   color: var(--ink);
@@ -526,7 +539,9 @@
 .ed2-seg button[data-on] {
   color: var(--ink);
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.07));
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 3px 10px rgba(0, 0, 0, 0.45);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    0 3px 10px rgba(0, 0, 0, 0.45);
 }
 .ed2-shape {
   position: relative;
@@ -544,7 +559,9 @@
   border: 1px solid rgba(255, 255, 255, 0.12);
   backdrop-filter: blur(28px) saturate(180%);
   -webkit-backdrop-filter: blur(28px) saturate(180%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 30px 80px -20px rgba(0, 0, 0, 0.8);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 30px 80px -20px rgba(0, 0, 0, 0.8);
 }
 .ed2-shape-menu[data-side='left'] {
   left: 0;
@@ -737,7 +754,11 @@
 }
 .ed2-safe > span {
   position: absolute;
-  background: repeating-linear-gradient(135deg, rgba(242, 139, 139, 0.22) 0 6px, transparent 6px 12px);
+  background: repeating-linear-gradient(
+    135deg,
+    rgba(242, 139, 139, 0.22) 0 6px,
+    transparent 6px 12px
+  );
 }
 .ed2-safe-side {
   right: 0;
@@ -820,7 +841,9 @@
   border-radius: 12px;
   border: 1px solid rgba(255, 255, 255, 0.1);
   background: rgba(255, 255, 255, 0.035);
-  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.4), inset 0 -1px 0 rgba(255, 255, 255, 0.04);
+  box-shadow:
+    inset 0 1px 3px rgba(0, 0, 0, 0.4),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.04);
   color: var(--ink);
   font: 420 14px/1.6 var(--ui);
   resize: vertical;
@@ -1240,7 +1263,9 @@
   color: #aab0c2;
   white-space: nowrap;
   cursor: pointer;
-  transition: background 0.12s var(--ease), color 0.12s var(--ease);
+  transition:
+    background 0.12s var(--ease),
+    color 0.12s var(--ease);
 }
 .ed2-tl:hover:not(:disabled) {
   color: var(--ink);
@@ -1555,7 +1580,9 @@
   border: 1px solid rgba(255, 255, 255, 0.12);
   backdrop-filter: blur(24px) saturate(180%);
   -webkit-backdrop-filter: blur(24px) saturate(180%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 24px 60px -16px rgba(0, 0, 0, 0.8);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 24px 60px -16px rgba(0, 0, 0, 0.8);
   animation: ed2-up 0.32s var(--ease) both;
 }
 .ed2-toast .btn {
@@ -2008,7 +2035,9 @@
     border: 1px solid rgba(255, 255, 255, 0.12);
     backdrop-filter: blur(28px) saturate(180%);
     -webkit-backdrop-filter: blur(28px) saturate(180%);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 30px 80px -20px rgba(0, 0, 0, 0.8);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.12),
+      0 30px 80px -20px rgba(0, 0, 0, 0.8);
   }
   .ed2-selbar > span {
     flex: 1;
@@ -2046,7 +2075,9 @@
   border: 1px solid rgba(255, 255, 255, 0.12);
   backdrop-filter: blur(28px) saturate(180%);
   -webkit-backdrop-filter: blur(28px) saturate(180%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 40px 100px -20px rgba(0, 0, 0, 0.85);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 40px 100px -20px rgba(0, 0, 0, 0.85);
   animation: cmdk-in 0.18s var(--ease) both;
 }
 @keyframes cmdk-in {
@@ -2151,7 +2182,9 @@
     repeat-x center / 48px 100%;
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='20' viewBox='0 0 48 20'%3E%3Cpath d='M0 10 C3 6 5 4 8 7 C10 9 12 2 15 3 C18 4 19 8 22 6 C25 4 27 1 30 4 C33 7 35 5 38 3 C41 1 44 6 48 10 C44 14 41 19 38 17 C35 15 33 13 30 16 C27 19 25 16 22 14 C19 12 18 16 15 17 C12 18 10 11 8 13 C5 16 3 14 0 10Z' fill='%23000'/%3E%3C/svg%3E")
     repeat-x center / 48px 100%;
-  transition: opacity 0.15s var(--ease), filter 0.15s var(--ease);
+  transition:
+    opacity 0.15s var(--ease),
+    filter 0.15s var(--ease);
 }
 .ed-voice-line:hover {
   filter: brightness(1.2);
@@ -2609,4 +2642,16 @@
 }
 .ed2-lane-names > button[data-off]:hover::after {
   opacity: 1;
+}
+
+/* The blur hiding a video's own subtitles, behind the caption box (`captions.cover_box`).
+   Rounded and feathered as the export's is; never in the way of a press on the caption. */
+.ed-cap-cover {
+  position: absolute;
+  border-radius: 24px;
+  pointer-events: none;
+}
+.ed2-cover {
+  flex-wrap: wrap;
+  gap: 10px;
 }

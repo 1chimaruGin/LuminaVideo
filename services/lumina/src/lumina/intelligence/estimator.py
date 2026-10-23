@@ -15,6 +15,7 @@ from collections.abc import Iterable
 from lumina.domain.money import Cents
 from lumina.domain.plan import Aspect, Plan, Tier
 from lumina.execution.providers import GenJob, Modality, Provider
+from lumina.execution.providers.base import rank
 
 #: What each stage needs from a provider, per scene. The video tiers move the scene's still
 #: rather than invent new footage: the storyboard the creator approved is the first frame, so
@@ -49,7 +50,7 @@ def cheapest(providers: Iterable[Provider], job: GenJob) -> tuple[Provider, Cent
     candidates = [(p, p.estimate(job)) for p in providers if p.capabilities.serves(job)]
     if not candidates:
         raise NoCapableProviderError(job)
-    return min(candidates, key=lambda pair: (pair[0].capabilities.preference, pair[1]))
+    return min(candidates, key=lambda pair: (rank(pair[0], job), pair[1]))
 
 
 def estimate_scene(providers: Iterable[Provider], plan: Plan, scene_index: int) -> Cents:

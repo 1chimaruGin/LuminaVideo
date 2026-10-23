@@ -72,8 +72,8 @@ RECAP_PER_MINUTE = Cents(6)
 RECAP_WATCH_PER_MINUTE = Cents(2)
 DRAFT = Cents(6)  #: Generate: one scene drawn from its words, at the premium picture model
 SCENE_FINISH = Cents(15)  #: Generate: one scene finished at a paid tier
-#: Generate: one scene finished at the premium tier (Kling on fal, ~21¢ for five seconds).
-SCENE_FINISH_PREMIUM = Cents(45)
+#: Generate: one scene finished at the premium tier (MiniMax H3 on fal, ~40¢ for five seconds).
+SCENE_FINISH_PREMIUM = Cents(60)
 #: Generate: one picture from a description (FLUX schnell on fal, under a cent).
 IMAGE = Cents(6)
 #: Generate: one still redrawn from the creator's own picture — their product set in a scene,
@@ -153,7 +153,10 @@ def price_scene(providers: list[Provider], scene: Scene, language: str) -> Cents
     the flat scene price the page promises.
     """
     cost = provider_cost(providers, scene, language)
-    tariff = SCENE_FINISH_PREMIUM if Tier(scene.tier) is Tier.PREMIUM_VIDEO else SCENE_FINISH
+    tariff = SCENE_FINISH
+    if Tier(scene.tier) is Tier.PREMIUM_VIDEO:
+        #: Made in five-second or ten-second clips, and a ten is billed as two fives.
+        tariff = Cents(SCENE_FINISH_PREMIUM * (2 if scene.duration_ms > 7_000 else 1))
     return Cents(max(int(tariff), math.ceil(int(cost) * COST_FLOOR)))
 
 

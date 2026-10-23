@@ -3,7 +3,7 @@
 Kontext takes one reference, so a scene with the grandfather *and* the bird kept only one of
 them, and it followed the scene's words over its picture — glasses the picture never had.
 Gemini takes several references and keeps to them, and it knows a longyi from a skirt. It
-costs what Kontext costs, so it is preferred for this work (`Capabilities.preference`) and
+costs what Kontext costs, so it is preferred for this work (`Capabilities.preferred`) and
 fal stays behind it for when Gemini is busy or refuses.
 
 Gemini answers in one call, with the picture inline: `submit` makes it and keeps it, and
@@ -60,7 +60,8 @@ class GeminiImageProvider:
             languages=frozenset(),
             max_duration_ms=60_000,
             max_refs=MAX_REFS,
-            preference=-1,
+            preferred=frozenset({Modality.IMAGE_TO_IMAGE}),
+            knows=frozenset({"my"}),
         )
     )
 

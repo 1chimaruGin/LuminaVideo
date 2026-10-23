@@ -9,6 +9,7 @@
  * `Scene` mirrors the backend's domain (services/lumina/src/lumina/domain/plan.py): a scene
  * carries its own status and its own assets, so finishing one never disturbs another.
  */
+import type { TariffOut } from '@lumina/client'
 
 export const UPGRADE_COST = 15
 export const MONTHLY_CREDITS = 200
@@ -71,6 +72,8 @@ export type Scene = {
   loaded: boolean
   /** The image prompt. Editable, because "regenerate" without changing anything is a coin flip. */
   prompt: string
+  /** The tier it is made at — what a new take of it is priced by. */
+  tier?: string
   /** Voice direction for this line: pace, and which words to lean on. */
   pace: number
   emphasis: string[]
@@ -110,12 +113,47 @@ export type ShapeInfo = {
 }
 
 export const SHAPES: ShapeInfo[] = [
-  { id: 'original', name: 'Original aspect ratio', where: 'As it was filmed', ratio: null, group: 0, w: 22, h: 22 },
-  { id: '16:9', name: '16:9', where: 'YouTube, X, Telegram', ratio: 16 / 9, group: 1, w: 30, h: 17, post: 'YouTube' },
+  {
+    id: 'original',
+    name: 'Original aspect ratio',
+    where: 'As it was filmed',
+    ratio: null,
+    group: 0,
+    w: 22,
+    h: 22,
+  },
+  {
+    id: '16:9',
+    name: '16:9',
+    where: 'YouTube, X, Telegram',
+    ratio: 16 / 9,
+    group: 1,
+    w: 30,
+    h: 17,
+    post: 'YouTube',
+  },
   { id: '4:3', name: '4:3', where: 'LinkedIn, Facebook', ratio: 4 / 3, group: 1, w: 26, h: 20 },
   { id: '2:1', name: '2:1', where: 'Cinematic', ratio: 2, group: 1, w: 30, h: 15 },
-  { id: '9:16', name: '9:16', where: 'TikTok, Reels, Shorts', ratio: 9 / 16, group: 2, w: 17, h: 30, post: 'TikTok' },
-  { id: '1:1', name: '1:1', where: 'Instagram posts', ratio: 1, group: 2, w: 22, h: 22, post: 'Instagram' },
+  {
+    id: '9:16',
+    name: '9:16',
+    where: 'TikTok, Reels, Shorts',
+    ratio: 9 / 16,
+    group: 2,
+    w: 17,
+    h: 30,
+    post: 'TikTok',
+  },
+  {
+    id: '1:1',
+    name: '1:1',
+    where: 'Instagram posts',
+    ratio: 1,
+    group: 2,
+    w: 22,
+    h: 22,
+    post: 'Instagram',
+  },
   { id: '3:4', name: '3:4', where: 'Instagram portrait', ratio: 3 / 4, group: 2, w: 20, h: 26 },
 ]
 
@@ -438,4 +476,12 @@ export function wordTimings(text: string, durationMs: number): [string, number][
     offset += Math.round(durationMs * (word.length / total))
     return [word, at]
   })
+}
+
+/** What a new take of a scene holds: its finish at its tier, as the server prices it — a
+ *  moving shot as a premium clip, five seconds or ten. */
+export function takePrice(scene: Scene, tariff: TariffOut | undefined): number {
+  if (scene.tier === 'premium_video')
+    return (tariff?.scene_finish_premium ?? 60) * (scene.durationMs > 7_000 ? 2 : 1)
+  return tariff?.scene_finish ?? 15
 }

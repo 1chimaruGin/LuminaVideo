@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import uuid
+from dataclasses import replace
 from typing import Any
 
 import httpx
@@ -66,8 +67,10 @@ def test_prices_follow_fals_own_units() -> None:
     assert p.estimate(job()) == 4  # FLUX 1.1 [pro]: four cents an image, whatever its size
     assert p.estimate(video(Tier.BUDGET_VIDEO)) == 10  # LTX: 2¢ a second, five seconds
     assert p.estimate(video(Tier.MID_VIDEO)) == 10  # the standard finish is LTX too
-    assert p.estimate(video(Tier.PREMIUM_VIDEO)) == 21  # Kling: 4.2¢ a second
-    assert p.estimate(video(Tier.PREMIUM_VIDEO, ms=7000)) == 42  # Kling bills 5 or 10 seconds
+    assert p.estimate(video(Tier.PREMIUM_VIDEO)) == 40  # H3: 8¢ a second
+    assert p.estimate(video(Tier.PREMIUM_VIDEO, ms=9000)) == 80  # H3 bills 5 or 10 seconds
+    premium = replace(video(Tier.PREMIUM_VIDEO), extra={"quality": "premium"})
+    assert p.estimate(premium) == 50  # Wan 3.0: 10¢ a second
     assert p.estimate(edit()) == 4  # Kontext: 4¢ an image, whatever its size
 
 
@@ -103,7 +106,12 @@ def test_video_moves_the_scenes_own_still() -> None:
     ltx = p.body(video(Tier.BUDGET_VIDEO, ms=9000))
     assert ltx["image_url"].startswith("data:image/jpeg")
     assert ltx["num_frames"] == 121  # LTX holds at five seconds rather than degrade
-    assert p.body(video(Tier.PREMIUM_VIDEO, ms=4000))["duration"] == "5"
+    h3 = p.body(video(Tier.PREMIUM_VIDEO, ms=4000))
+    assert h3["duration"] == 5 and h3["image_url"].startswith("data:image/jpeg")
+    assert h3["resolution"] == "768P"
+    wan = p.body(replace(video(Tier.PREMIUM_VIDEO), extra={"quality": "premium"}))
+    assert wan["start_image_url"].startswith("data:image/jpeg") and "image_url" not in wan
+    assert wan["resolution"] == "720p" and wan["audio"] is False
 
     with pytest.raises(ProviderError, match="still"):
         p.body(job(Modality.IMAGE_TO_VIDEO, Tier.BUDGET_VIDEO))

@@ -49,13 +49,16 @@ async def test_it_is_written_from_what_was_found_with_where(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     client = _Client(
-        [_found("Earth would be 9 mm.", ["nasa.gov", "wikipedia.org", "nasa.gov"]), _written(4)]
+        [
+            _found("Earth would be 9 mm.", ["nasa.gov", "wikipedia.org", "nasa.gov", "reddit.com"]),
+            _written(4),
+        ]
     )
     _use(monkeypatch, client)
     out = await explainers.write("How big is a black hole?", "space", "my")
-    assert out.sources == ["nasa.gov", "wikipedia.org"], "each site once"
+    assert out.sources == ["nasa.gov", "wikipedia.org"], "each site once, and no forums"
     assert [x.say for x in out.lines] == ["line 0", "line 1", "line 2", "line 3"]
-    assert out.lines[0].shot.startswith("shot 0") and "No dialogue" in out.lines[0].shot
+    assert out.lines[0].shot.startswith("shot 0") and "no dialogue" in out.lines[0].shot
     research, write = client.asked
     assert research["config"].tools, "the research searches"
     assert "Earth would be 9 mm." in write["contents"], "the writing is given the facts"
@@ -77,3 +80,35 @@ async def test_facts_with_no_sources_are_looked_up_again_then_refused(
     _use(monkeypatch, _Client([_found("A fact.", []), _found("A fact.", [])]))
     with pytest.raises(explainers.ExplainerError, match="Nothing reliable"):
         await explainers.write("Pompeii", "dark_facts", "en")
+
+
+async def test_written_burmese_is_said_again_the_way_people_talk(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    stiff = explainers._Written(
+        title="အလင်း",
+        lines=[
+            explainers.Line(say="အလင်းသည် အလွန်မြန်ပါသည်။", shot="shot 0", local=True),
+            explainers.Line(say="ကြယ်တွေ လင်းတယ်။", shot="shot 1"),
+        ],
+    )
+    said = explainers._Said(lines=["1. အလင်းက အရမ်းမြန်တယ်။", "2. ကြယ်တွေ လင်းတယ်။"])
+    client = _Client(
+        [_found("Light is fast.", ["nasa.gov"]), SimpleNamespace(parsed=stiff), _spoken(said)]
+    )
+    _use(monkeypatch, client)
+    out = await explainers.write("speed of light", "space", "my")
+    assert [x.say for x in out.lines] == ["အလင်းက အရမ်းမြန်တယ်။", "ကြယ်တွေ လင်းတယ်။"]
+    assert out.lines[0].local and not out.lines[1].local, "the shots are kept as written"
+    assert len(client.asked) == 3
+
+
+async def test_spoken_burmese_is_not_asked_again(monkeypatch: pytest.MonkeyPatch) -> None:
+    client = _Client([_found("A fact.", ["nasa.gov"]), _written(3)])
+    _use(monkeypatch, client)
+    await explainers.write("speed of light", "space", "my")
+    assert len(client.asked) == 2
+
+
+def _spoken(said: Any) -> Any:
+    return SimpleNamespace(parsed=said)

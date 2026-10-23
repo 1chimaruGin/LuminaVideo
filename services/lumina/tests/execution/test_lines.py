@@ -113,6 +113,57 @@ def test_a_burmese_sentence_end_is_its_own_mark() -> None:
     assert [s.text for s in out] == ["မင်္ဂလာပါ။", "ဒီနေ့စမယ်။"]
 
 
+def test_burmese_heard_with_other_scripts_marks_is_folded_back() -> None:
+    """The engine writes the Devanagari danda for ။ and slips in a Thai tone mark: shown as
+    boxes, and the danda hid every sentence end. Auto-detected, so no pack says it is Burmese."""
+    words = [
+        Word("မင်္ဂလာပါ\u0964", 0, 1_200),
+        Word("ဒီနေ့", 1_250, 1_700),
+        Word("စမယ်ပေါ\u0e4a\u0964", 1_700, 2_400),
+    ]
+    out = lines.group(words, None)
+    assert [s.text for s in out] == ["မင်္ဂလာပါ။", "ဒီနေ့စမယ်ပေါ။"]
+
+
+def test_a_burmese_sentence_tail_heard_after_the_pause_goes_back_to_its_sentence() -> None:
+    """Gemini times Burmese by the syllable and drifts at a breath: "သိလား။" lands after the
+    pause, and opened the next line instead of ending its own."""
+    words = [
+        Word("စမ်း", 0, 400),
+        Word("ခဲ့", 400, 700),
+        Word("တာ", 700, 900),
+        Word("သိ", 2_500, 2_600),
+        Word("လား။", 2_600, 2_800),
+        Word("၁၆၃၈", 2_900, 3_400),
+        Word("မှာ", 3_400, 3_700),
+        Word("စမ်းတယ်။", 3_700, 4_400),
+    ]
+    out = lines.group(words, get_pack("my"))
+    assert [s.text for s in out] == ["စမ်းခဲ့တာသိလား။", "၁၆၃၈မှာစမ်းတယ်။"]
+
+
+def test_a_burmese_syllable_stranded_before_a_pause_joins_its_word() -> None:
+    words = [
+        Word("ခေါ်တယ်။", 0, 1_200),
+        Word("အ", 1_300, 1_300),
+        Word("လင်း", 1_800, 2_100),
+        Word("မြန်တယ်။", 2_100, 2_800),
+    ]
+    out = lines.group(words, get_pack("my"))
+    assert [s.text for s in out] == ["ခေါ်တယ်။", "အလင်းမြန်တယ်။"]
+
+
+def test_an_english_line_of_one_word_is_left_alone() -> None:
+    words = [Word("Wait.", 0, 400), Word("So", 1_400, 1_600), Word("then", 2_700, 3_000)]
+    out = lines.group(words, get_pack("en"))
+    assert [s.text for s in out] == ["Wait.", "So", "then"]
+
+
+def test_a_thai_transcript_keeps_its_thai() -> None:
+    out = lines.group([Word("สวัสดีครับ", 0, 1_000)], get_pack("th"))
+    assert [s.text for s in out] == ["สวัสดีครับ"]
+
+
 # ── Onto the voice ──────────────────────────────────────────────────────────────────────────
 
 

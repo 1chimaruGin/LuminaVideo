@@ -41,3 +41,4 @@ services/lumina/var/
 client_secret_*.json
 # The example clips the Generate pages play: part of the app, not output.
 !apps/web/public/generate/**/*.mp4
+!apps/marketing/assets/v/*.mp4
