@@ -13,10 +13,11 @@ would do the first time two settings screens were open at once.
 from __future__ import annotations
 
 from fastapi import APIRouter
+from sqlalchemy import func, update
 
 from lumina.api.deps import CurrentChannel, Session
 from lumina.api.schemas import ChannelEdit, ChannelOut
-from lumina.db.models import Channel
+from lumina.db.models import Channel, Project
 
 router = APIRouter(prefix="/channel", tags=["channel"])
 
@@ -31,6 +32,14 @@ async def edit_channel(body: ChannelEdit, session: Session, channel: CurrentChan
     """Update the kit. Absent fields are left alone; `identity` merges rather than replaces."""
     patch = body.model_dump(exclude_none=True)
     identity = patch.pop("identity", None)
+    from_project = patch.pop("from_project", None)
+    if from_project is not None:
+        #: Only a video on this channel; anyone else's id changes nothing.
+        await session.execute(
+            update(Project)
+            .where(Project.id == from_project, Project.channel_id == channel.id)
+            .values(updated_at=func.now())
+        )
 
     for field, value in patch.items():
         setattr(channel, field, value)

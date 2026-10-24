@@ -34,6 +34,9 @@ const MARKS: Record<string, string> = { lumina: 'Lumina mark', own: 'Your logo',
 /** Five, and a sixth tile to start a new one: one row on a desktop. Everything else is in See all. */
 const SHOWN = 5
 
+/** When a video was last worked on (`ProjectOut.edited_at`), or made, from a server without it. */
+const edited = (p: ProjectOut) => p.edited_at ?? p.created_at
+
 /** The only lane with episodes: a subtitle or clip job has no previous one — see `Brief`. */
 const SERIES_LANE = 'explainer'
 
@@ -87,13 +90,17 @@ export function Home({ s, onOpen, onNew }: { s: Studio; onOpen: Open; onNew: () 
     )
   }
 
-  const all = [...(projects.data ?? [])].sort((a, b) => b.created_at.localeCompare(a.created_at))
+  const made = [...(projects.data ?? [])].sort((a, b) => b.created_at.localeCompare(a.created_at))
+  //: The last worked on first, not the last started: a creator comes back to the video they
+  //: were editing yesterday, which is rarely the one they made most recently.
+  const all = [...made].sort((a, b) => edited(b).localeCompare(edited(a)))
   const isDone = (p: ProjectOut) => Boolean(p.exported?.length)
-  // The way back in goes first: the newest video still being worked on, then the rest.
+  // The way back in goes first: the video last worked on that is still in progress, then the rest.
   const current = all.find((p) => p.current_plan_id && !isDone(p))
   const shown = (current ? [current, ...all.filter((p) => p !== current)] : all).slice(0, SHOWN)
 
-  const last = all.find((p) => p.recipe === SERIES_LANE)
+  //: The newest episode, by when it was made: what the next one follows on from.
+  const last = made.find((p) => p.recipe === SERIES_LANE)
   const nextEpisode = () => {
     if (!last) return
     s.setProjectId(null)
@@ -279,11 +286,11 @@ function Card({
         )}
       </span>
       {/* The lane and language as Your videos shows them, so a card reads the same on both
-          screens, and when it was made. */}
+          screens, and when it was last worked on — what the shelf is ordered by. */}
       <span className="st-vid-what">
         <VideoTitle project={p} />
         <small>
-          {lane} · {language(p.language)} · {ago(p.created_at)}
+          {lane} · {language(p.language)} · {ago(edited(p))}
         </small>
       </span>
       <button className="card-open" onClick={onOpen} aria-label={`Open ${p.title}`} />

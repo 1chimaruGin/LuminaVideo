@@ -160,13 +160,32 @@ async def list_projects(session: Session, channel: CurrentChannel) -> list[Proje
         .group_by(Render.project_id)
         .subquery()
     )
+    #: When it was last worked on: the newest change to its current plan's lines, and to any
+    #: export, started or finished. With the project's and the plan's own rows, below.
+    lines_at = (
+        select(Scene.plan_id.label("plan_id"), func.max(Scene.updated_at).label("at"))
+        .group_by(Scene.plan_id)
+        .subquery()
+    )
+    renders_at = (
+        select(Render.project_id.label("project_id"), func.max(Render.updated_at).label("at"))
+        .group_by(Render.project_id)
+        .subquery()
+    )
+    #: `greatest` passes over a null, so a project with no plan or no render yet still has one.
+    edited = func.greatest(
+        Project.updated_at, PlanRowModel.updated_at, lines_at.c.at, renders_at.c.at
+    )
     # The source's length comes along too, so the "start from a video you already uploaded"
     # picker can label each one without a request per row.
     rows = await session.execute(
-        select(Project, opening.c.poster, Asset.duration_ms, done.c.shapes, done.c.at)
+        select(Project, opening.c.poster, Asset.duration_ms, done.c.shapes, done.c.at, edited)
         .outerjoin(opening, opening.c.plan_id == Project.current_plan_id)
         .outerjoin(Asset, Asset.id == Project.source_asset_id)
         .outerjoin(done, done.c.project_id == Project.id)
+        .outerjoin(PlanRowModel, PlanRowModel.id == Project.current_plan_id)
+        .outerjoin(lines_at, lines_at.c.plan_id == Project.current_plan_id)
+        .outerjoin(renders_at, renders_at.c.project_id == Project.id)
         .where(Project.channel_id == channel.id)
         #: A library item's pictures are drawn on a project of its own; it is not a video.
         .where(Project.id.not_in(select(LibraryItem.project_id)))
@@ -179,9 +198,10 @@ async def list_projects(session: Session, channel: CurrentChannel) -> list[Proje
                 "source_duration_ms": seconds,
                 "exported": sorted(shapes or []),
                 "exported_at": at,
+                "edited_at": edited_at,
             }
         )
-        for project, poster, seconds, shapes, at in rows.all()
+        for project, poster, seconds, shapes, at, edited_at in rows.all()
     ]
 
 
@@ -2638,9 +2658,7 @@ async def fix_timing(
     if condense:
         still = [v for v in timing.check(fitted, shown) if v.tight]
         if still:
-            budgets = [
-                max(1, int(v.cue.visible_ms / 1000 * get_pack(shown).typography.cps)) for v in still
-            ]
+            budgets = [v.budget for v in still]
             shorter = await translate.condense([v.cue.text for v in still], budgets, language=shown)
             for verdict, new in zip(still, shorter, strict=True):
                 if new == verdict.cue.text:

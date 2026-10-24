@@ -665,6 +665,10 @@ class ProjectOut(BaseModel):
     exported: list[str] = Field(default_factory=list)
     #: When the newest of those finished, which is what orders the exported ones.
     exported_at: datetime | None = None
+    #: When it was last worked on — its own settings, its plan, any of its lines, or an
+    #: export — which is what Home's "pick up where you left off" means. Not `updated_at`:
+    #: most editing changes the plan and its scenes, and leaves the project row untouched.
+    edited_at: datetime | None = None
     #: Which voice this dub is spoken in, so reopening the project shows the choice that was
     #: made rather than an unanswered picker.
     voice_id: str | None = None
@@ -1027,6 +1031,10 @@ class ChannelEdit(BaseModel):
     #: Merged into the existing document rather than replacing it, so setting a palette does
     #: not silently drop the caption style.
     identity: dict[str, object] | None = None
+    #: The video the change was made from, when it was made in its editor. The caption style
+    #: is the channel's, but restyling a video's captions is working on that video, and Home
+    #: orders by what was worked on last (`ProjectOut.edited_at`).
+    from_project: uuid.UUID | None = None
 
 
 class VoiceCloneIn(BaseModel):

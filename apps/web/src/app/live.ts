@@ -471,7 +471,7 @@ export function useLiveStudio() {
   }, [unfinished, qc])
   const lanes = useRecipes()
   const channel = useChannel()
-  const editChannel = useEditChannel()
+  const editChannel = useEditChannel({ fromProject: projectId })
   const uploadAsset = useUpload()
 
   const addSceneMutation = useAddScene(projectId)

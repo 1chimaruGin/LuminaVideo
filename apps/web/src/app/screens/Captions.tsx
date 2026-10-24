@@ -74,6 +74,8 @@ import {
   IconBlur,
   IconCaptions,
   IconCheck,
+  IconChevron,
+  IconClock,
   IconClose,
   IconEar,
   IconFilmPlus,
@@ -263,6 +265,14 @@ type Cue = {
   spokenLanguage: string | null
 }
 
+/**
+ * How a press on a word changes the selection, as text selection does everywhere: a click
+ * selects that word alone, Shift extends from the last word clicked, Ctrl/⌘ adds or removes
+ * one, and dragging selects the run from where the press began. Clicking toggled each word
+ * on its own, so two clicks left two loose words selected rather than the stretch between.
+ */
+type WordPick = 'only' | 'range' | 'toggle' | 'drag'
+
 /** One spoken word as the transcript draws it. */
 type Token = {
   id: string
@@ -277,17 +287,38 @@ type Token = {
   timed: boolean
 }
 
-/** The words of one line, each a target: click to select, Shift-click for a run, and the
- *  preview jumps to where it is said. */
+/** The words of one line, each a target: click to select, drag or Shift-click for a run, and
+ *  the preview jumps to where it is said. */
 function SaidLine({
   words,
   onWord,
   onHear,
 }: {
   words: Token[]
-  onWord?: (id: string, range: boolean) => void
+  onWord?: (id: string, how: WordPick) => void
   onHear?: (id: string) => void
 }) {
+  //: The drag follows the pointer over the whole list, not this line's words: a run can start
+  //: in one line and end in the next. Mouse only — on a touch screen a drag scrolls the list.
+  const drag = (from: string) => {
+    let last = from
+    const move = (ev: PointerEvent) => {
+      const hit = document.elementFromPoint(ev.clientX, ev.clientY)
+      const id = hit instanceof HTMLElement ? hit.closest<HTMLElement>('[data-word]')?.dataset.word : undefined
+      if (id && id !== last) {
+        last = id
+        onWord?.(id, 'drag')
+      }
+    }
+    const up = () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      window.removeEventListener('pointercancel', up)
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+    window.addEventListener('pointercancel', up)
+  }
   //: A space between words, as the line is written — none in the scripts that use none, where
   //: a space would read as a pause. Without it a line had nowhere to wrap and ran off the edge.
   const gap = words.some((w) => UNSPACED.test(w.text)) ? '' : ' '
@@ -303,13 +334,16 @@ function SaidLine({
             data-filler={w.filler || undefined}
             role={w.cut ? undefined : 'button'}
             tabIndex={w.cut ? undefined : -1}
+            data-word={w.cut ? undefined : w.id}
             title={w.cut ? 'Cut from the video — Undo puts it back' : w.filler ? 'A filler — select it and press Delete' : undefined}
             onPointerDown={(e) => {
               if (w.cut || !onWord) return
               e.preventDefault()
               e.stopPropagation()
-              onWord(w.id, e.shiftKey)
+              const how = e.shiftKey ? 'range' : e.ctrlKey || e.metaKey ? 'toggle' : 'only'
+              onWord(w.id, how)
               onHear?.(w.id)
+              if (how === 'only' && e.pointerType === 'mouse' && e.button === 0) drag(w.id)
             }}
           >
             {w.text}
@@ -1149,10 +1183,13 @@ export function Captions({ s }: { s: Studio }) {
     setChosenLayer(id)
   }
   /** Pick a layer — and, if it is not on screen at the playhead, go to where it is. */
-  const chooseLayer = (id: string) => {
+  //: `jump`: put the preview inside the text's window, so choosing it shows it. Not for a press
+  //: on its timing row — "End here" read the playhead after the jump, so an edge could only
+  //: ever move inward.
+  const chooseLayer = (id: string, jump = true) => {
     setChosenLayer(id)
     const l = layers.find((x) => x.id === id)
-    if (!l) return
+    if (!l || !jump) return
     const start = l.start_ms ?? 0
     if (at < start || (l.end_ms != null && at >= l.end_ms)) seek(inside(start, l.end_ms))
   }
@@ -1201,7 +1238,7 @@ export function Captions({ s }: { s: Studio }) {
       ...blurs,
       {
         id,
-        shape: 'rect',
+        shape: 'rounded',
         x: 0.1,
         y: 0.78,
         w: 0.8,
@@ -1216,10 +1253,11 @@ export function Captions({ s }: { s: Studio }) {
   }
   const patchBlur = (id: string, patch: Partial<BlurIn>) =>
     editBlurs(blurs.map((b) => (b.id === id ? { ...b, ...patch } : b)))
-  const chooseBlur = (id: string) => {
+  //: `jump` as `chooseLayer`'s: not from the timing row, whose buttons read the playhead.
+  const chooseBlur = (id: string, jump = true) => {
     setChosenBlur(id)
     const b = blurs.find((x) => x.id === id)
-    if (!b) return
+    if (!b || !jump) return
     const start = b.start_ms ?? 0
     const upload = b.asset_id ?? own
     const showing = upload === blurAsset && blurAt >= start && (b.end_ms == null || blurAt < b.end_ms)
@@ -1524,6 +1562,10 @@ export function Captions({ s }: { s: Studio }) {
     [spoken, clips],
   )
   const [picked, setPickedWords] = useState<ReadonlySet<string>>(() => new Set())
+  //: The phone's "Translate as…" was tapped: the selection panel opens with the spelling box
+  //: open, one tap to typing. Over once the selection changes or goes.
+  const [naming, setNaming] = useState(false)
+  useEffect(() => setNaming(false), [picked])
   const wordAnchor = useRef<string | null>(null)
   //: The edits before each cut, newest last — Undo puts the last one back, with any caption
   //: text the cut changed.
@@ -1561,14 +1603,16 @@ export function Captions({ s }: { s: Studio }) {
     placed ? (placeIn(placed, w.asset, w.startMs, w.endMs)[0]?.span[0] ?? null) : w.startMs
 
   const pickWord = useCallback(
-    (id: string, range: boolean) => {
+    (id: string, how: WordPick) => {
       if (cutIds.has(id)) return
       setPickedWords((was) => {
-        const next = new Set(was)
-        if (range && wordAnchor.current) {
+        //: A run, from the word the press or the last click started on: it replaces what was
+        //: selected, as dragging over text does.
+        if ((how === 'range' || how === 'drag') && wordAnchor.current) {
           const a = spoken.findIndex((w) => w.id === wordAnchor.current)
           const b = spoken.findIndex((w) => w.id === id)
           if (a >= 0 && b >= 0) {
+            const next = new Set<string>()
             for (let i = Math.min(a, b); i <= Math.max(a, b); i++) {
               const w = spoken[i]!
               if (!cutIds.has(w.id)) next.add(w.id)
@@ -1576,10 +1620,15 @@ export function Captions({ s }: { s: Studio }) {
             return next
           }
         }
-        if (next.has(id)) next.delete(id)
-        else next.add(id)
         wordAnchor.current = id
-        return next
+        if (how === 'toggle') {
+          const next = new Set(was)
+          if (next.has(id)) next.delete(id)
+          else next.add(id)
+          return next
+        }
+        //: A click on the one word already selected lets it go.
+        return was.size === 1 && was.has(id) ? new Set<string>() : new Set([id])
       })
     },
     [spoken, cutIds],
@@ -1656,16 +1705,18 @@ export function Captions({ s }: { s: Studio }) {
     takeOut(spansFor(spoken, picked), `Cut ${(pickedMs / 1000).toFixed(1)} s`)
   }
   //: What "Remove" in the clean-up offer takes out: every hesitation still playing, and the
-  //: long silences between words, trimmed to a breath.
-  const fillers = spoken.filter((w) => w.filler && !cutIds.has(w.id))
+  //: long silences between words, trimmed to a breath. None on a recap: the film's own
+  //: dialogue is replaced by the recap's voice, and the "pauses" between its lines are the
+  //: picture — removing them cut minutes of the film.
+  const fillers = recapping ? [] : spoken.filter((w) => w.filler && !cutIds.has(w.id))
   const quiet = useMemo(
     () =>
-      clips
+      clips && !recapping
         ? pauses(spoken.filter((w) => !cutIds.has(w.id))).filter((p) =>
             clips.some((c) => c.asset_id === p.asset && p.startMs < c.out_ms && p.endMs > c.in_ms),
           )
         : [],
-    [spoken, cutIds, clips],
+    [spoken, cutIds, clips, recapping],
   )
   const cleanupSpans = [...spansFor(spoken, new Set(fillers.map((w) => w.id))), ...quiet]
   const cleanupMs = clips && cleanupSpans.length ? savedMs(clips, cleanupSpans) : 0
@@ -1863,8 +1914,28 @@ export function Captions({ s }: { s: Studio }) {
   const [safe, setSafe] = useState(true)
   const [palette, setPalette] = useState(false)
   const [finding, setFinding] = useState(false)
+  //: The clean-up offer, closed to one quiet line until asked for: on a drama the "pauses" are
+  //: the silences between characters, and a gold button over the list read as the next step.
+  const [cleanOpen, setCleanOpen] = useState(false)
+  //: The pace card over the words, folded the same way.
+  const [paceOpen, setPaceOpen] = useState(false)
+  const hasClean = Boolean(canCut && cleanupSpans.length)
+  const hasPace = Boolean(tooFast.size || s.paceFixed)
   //: The timeline's magnification: how many screens wide the lanes are drawn.
   const [tlZoom, setTlZoom] = useState(1)
+  //: On a phone, in as far as about fifteen seconds across the screen at any length — a line
+  //: two seconds long is then a finger's width. The toolbar's 8× left a five-minute video at
+  //: a few pixels a line on a phone.
+  const phoneZoomMax = Math.max(8, Math.ceil(duration / 15_000))
+  //: A phone opens in close, about thirty seconds across, so a line can be taken hold of
+  //: straight away; the whole of a long video at a phone's width is a row of dots. Once, when
+  //: the length is first known — after that the zoom is the creator's.
+  const zoomedIn = useRef(false)
+  useEffect(() => {
+    if (zoomedIn.current || !duration) return
+    zoomedIn.current = true
+    if (onPhone()) setTlZoom(Math.min(phoneZoomMax, Math.max(1, Math.round((duration / 30_000) * 2) / 2)))
+  }, [duration, phoneZoomMax])
   //: Whether anything is still on its way to the server — what "Saved" in the header says.
   const saving = useIsMutating() > 0
   //: The voice's name and quality, for the line's voice in the inspector.
@@ -1929,6 +2000,7 @@ export function Captions({ s }: { s: Studio }) {
 
   const commands: Command[] = [
     { id: 'play', group: 'Play', label: playing ? 'Pause' : 'Play', keys: 'Space', run: toggle },
+    ...(tlZoom > 1 ? [{ id: 'fit', group: 'Play', label: 'Show the whole video on the timeline', run: () => setTlZoom(1) }] : []),
     ...(canCut
       ? [
           { id: 'split', group: 'Edit', label: 'Split at the playhead', keys: 'S', run: splitHere },
@@ -2146,7 +2218,7 @@ export function Captions({ s }: { s: Studio }) {
                   </button>
                   <button
                     type="button"
-                    className="ed2-icon"
+                    className="ed2-icon ed2-undo"
                     onClick={undoCut}
                     disabled={!cutHistory.length}
                     aria-label="Undo"
@@ -2254,7 +2326,42 @@ export function Captions({ s }: { s: Studio }) {
                   </button>
                 </span>
               </header>
-              {canCut && cleanupSpans.length ? (
+              {/*
+               * The clean-up and the pace, folded to one row of toggles over the lines; each opens
+               * its card under the row. Lines too fast to read are a fault in the words, and in
+               * the inspector's caption settings they were a tab away from them. The pace is in
+               * every lane — a recap's captions have to be read as much as any — the clean-up
+               * only where the footage's own speech stays.
+               */}
+              {hasClean || hasPace ? (
+                <div className="ed2-peeks">
+                  {hasClean ? (
+                    <button
+                      type="button"
+                      className="ed2-clean-peek"
+                      aria-expanded={cleanOpen}
+                      onClick={() => setCleanOpen((v) => !v)}
+                    >
+                      <IconSpark size={13} />
+                      Clean up · {fillers.length + quiet.length} · {(cleanupMs / 1000).toFixed(1)} s
+                      <IconChevron size={12} />
+                    </button>
+                  ) : null}
+                  {hasPace ? (
+                    <button
+                      type="button"
+                      className="ed2-clean-peek"
+                      aria-expanded={paceOpen}
+                      onClick={() => setPaceOpen((v) => !v)}
+                    >
+                      <IconClock size={13} />
+                      {tooFast.size ? `Pace · ${tooFast.size} too fast` : 'Pace fixed'}
+                      <IconChevron size={12} />
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
+              {hasClean && cleanOpen ? (
                 <div className="ed2-clean">
                   <IconSpark size={15} />
                   <span>
@@ -2265,11 +2372,113 @@ export function Captions({ s }: { s: Studio }) {
                         : `${quiet.length} long ${quiet.length === 1 ? 'pause' : 'pauses'}`}
                     {' · '}
                     {(cleanupMs / 1000).toFixed(1)} s
+                    <small>Cuts “um”s and silences over a second from the video.</small>
                   </span>
                   <button type="button" className="btn sm ai" onClick={cleanup}>
                     Remove
                   </button>
                 </div>
+              ) : null}
+              {hasPace && paceOpen ? (
+                  <section className="ed2-card ed2-pace" aria-label="Pace">
+                    <header>
+                      <b>Pace</b>
+                      {tooFast.size ? (
+                        <span className="ed2-badge">{tooFast.size} too fast</span>
+                      ) : (
+                        <small>Pace fixed</small>
+                      )}
+                    </header>
+                    {tooFast.size ? (
+                      <p className="ed2-card-p">
+                        {tooFast.size} {tooFast.size === 1 ? 'line goes' : 'lines go'} by faster than people can
+                        read {tooFast.size === 1 ? 'it' : 'them'} in{' '}
+                        {/* The English name alone: a native script mid-sentence, at this size,
+                            drew over the words beside it. */}
+                        {langs.data?.find((l) => l.code === s.planLanguage)?.english ?? s.planLanguage}.
+                      </p>
+                    ) : null}
+                    {/*
+                     * Which lines, as times to jump to — a count alone gave nothing to act on,
+                     * and after a fix it read as the button having done nothing.
+                     */}
+                    {tooFast.size ? (
+                      <div className="ed2-pace-lines" role="list" aria-label="Lines too fast">
+                        {cues
+                          .filter((c) => tooFast.has(c.id))
+                          .map((c) => (
+                            <button
+                              key={c.id}
+                              type="button"
+                              role="listitem"
+                              className="chip ed2-pace-chip"
+                              title={burntIn(c, tracks[0])}
+                              onClick={() => seek(c.startMs)}
+                            >
+                              {clock(c.startMs)}
+                              {/* On screen for less than any caption can be read: the cut or
+                                  the end of the video is what makes it short, not the words. */}
+                              {c.endMs - c.startMs < 700 ? <small>cut short</small> : null}
+                            </button>
+                          ))}
+                      </div>
+                    ) : null}
+                    {tooFast.size && cutShort < tooFast.size && fixTiming.isSuccess && !pacing ? (
+                      <small className="ed2-card-note">
+                        Fixed what could be. {tooFast.size === 1 ? 'This line has' : 'These have'} no
+                        pause around {tooFast.size === 1 ? 'it' : 'them'} to borrow and{' '}
+                        {tooFast.size === 1 ? 'is' : 'are'} as short as the words allow — shorten the
+                        words by hand, or move the cut next to {tooFast.size === 1 ? 'it' : 'them'}.
+                      </small>
+                    ) : null}
+                    {tooFast.size && cutShort === tooFast.size ? (
+                      <small className="ed2-card-note">
+                        {tooFast.size === 1 ? 'It is' : 'They are'} on screen for under a second
+                        because a cut, or the end of the video, trims{' '}
+                        {tooFast.size === 1 ? 'it' : 'them'}. Move the cut, or delete the line.
+                      </small>
+                    ) : null}
+                    {tooFast.size && cutShort < tooFast.size ? (
+                      <>
+                        <button
+                          type="button"
+                          className="btn sm ai"
+                          disabled={pacing}
+                          title="Widen each caption into the silence around it, and shorten the ones still too long"
+                          onClick={() => fixTiming.mutate(true)}
+                        >
+                          {fixTiming.isPending && fixTiming.variables ? 'Fixing…' : 'Fix the pace'}
+                        </button>
+                        {/*
+                         * The same widening without the rewrite, for a creator who would rather
+                         * keep their wording and accept the pace.
+                         */}
+                        <button
+                          type="button"
+                          className="btn sm"
+                          disabled={pacing}
+                          title="Widen each caption into the silence around it, without changing any words"
+                          onClick={() => fixTiming.mutate(false)}
+                        >
+                          {fixTiming.isPending && !fixTiming.variables ? 'Fixing…' : 'Timing only — keep my words'}
+                        </button>
+                      </>
+                    ) : null}
+                    {s.paceFixed ? (
+                      <button
+                        type="button"
+                        className="btn sm quiet"
+                        disabled={pacing}
+                        title="Put back the timings and words as they were before the pace was fixed. Lines you changed by hand since stay as they are."
+                        onClick={() => resetTiming.mutate()}
+                      >
+                        {resetTiming.isPending ? 'Resetting…' : 'Reset pace'}
+                      </button>
+                    ) : null}
+                    <small className="ed2-card-note">
+                      Fixing shortens wording and moves lines apart. Reset pace puts them back.
+                    </small>
+                  </section>
               ) : null}
               {finding ? <div className="ed2-find">{finder.ui}</div> : null}
               <div className="ed-rows">
@@ -2316,7 +2525,7 @@ export function Captions({ s }: { s: Studio }) {
                     //: "Show original" off, on a translation: the words as said are hidden and
                     //: the line is its subtitles alone. Only hidden — nothing else changes.
                     saidHidden={written || (showSource && !reference)}
-                    onWord={(id, range) => wordActs.current.pick(id, range)}
+                    onWord={(id, how) => wordActs.current.pick(id, how)}
                     onHear={(id) => wordActs.current.seekWord(id)}
                   />
                   ) : (
@@ -2677,16 +2886,41 @@ export function Captions({ s }: { s: Studio }) {
             <aside className="ed2-inspect" aria-label="Inspector" data-pane={pane}>
               {picked.size ? (
                 <div className="ed2-sel">
-                  <span className="ed2-eyebrow">
-                    {picked.size} {picked.size === 1 ? 'word' : 'words'} selected · {(pickedMs / 1000).toFixed(1)} s
-                  </span>
+                  {/* Closed as the other panels are, from the × at the top right: it lets the
+                      words go, and the panel that was here comes back. */}
+                  <header className="ed2-line-head">
+                    <span className="ed2-eyebrow">
+                      {picked.size} {picked.size === 1 ? 'word' : 'words'} selected · {(pickedMs / 1000).toFixed(1)} s
+                    </span>
+                    <button
+                      type="button"
+                      className="ed2-icon sm ed2-close"
+                      aria-label="Clear the selection"
+                      title="Clear the selection (Esc)"
+                      onClick={() => setPickedWords(new Set())}
+                    >
+                      <IconClose size={14} />
+                    </button>
+                  </header>
                   <p>“{pickedText}”</p>
-                  <button type="button" className="btn primary sm" onClick={cutPicked}>
-                    Cut from the video <kbd>⌫</kbd>
-                  </button>
-                  {/* Not for a stop or a dash on its own: nothing would be left to keep. */}
+                  {/*
+                   * On a translated video, how the words are translated first and cutting them
+                   * last, as the phone's bar orders them: picking words there is far more often
+                   * to fix a name than to cut. Not for a stop or a dash on its own: nothing
+                   * would be left to keep.
+                   */}
                   {intoCode && pickedText ? (
                     <>
+                      <NameAs
+                        //: Remounted open when the phone's "Translate as…" brought it here.
+                        key={`${pickedText}:${naming}`}
+                        open={naming}
+                        language={languageName(langs.data?.find((l) => l.code === intoCode), intoCode)}
+                        onSave={(spelled) => {
+                          s.rememberName(pickedText, intoCode, spelled)
+                          setPickedWords(new Set())
+                        }}
+                      />
                       <button
                         type="button"
                         className="btn sm"
@@ -2698,18 +2932,14 @@ export function Captions({ s }: { s: Studio }) {
                       >
                         Keep {picked.size === 1 ? 'this word' : 'these words'} untranslated
                       </button>
-                      <NameAs
-                        key={pickedText}
-                        language={languageName(langs.data?.find((l) => l.code === intoCode), intoCode)}
-                        onSave={(spelled) => {
-                          s.rememberName(pickedText, intoCode, spelled)
-                          setPickedWords(new Set())
-                        }}
-                      />
                     </>
                   ) : null}
-                  <button type="button" className="btn quiet sm" onClick={() => setPickedWords(new Set())}>
-                    Clear selection <kbd>Esc</kbd>
+                  <button
+                    type="button"
+                    className={`btn sm${intoCode && pickedText ? ' quiet' : ' primary'}`}
+                    onClick={cutPicked}
+                  >
+                    Cut from the video <kbd>⌫</kbd>
                   </button>
                   <small>Cutting is instant and free. The voice and captions close the gap on their own.</small>
                 </div>
@@ -2883,8 +3113,8 @@ export function Captions({ s }: { s: Studio }) {
                       </div>
                       {/*
                        * The captions' settings as the design's editor tools lay them out: one card
-                       * each for the style, the languages burnt in, the pace, and the words that
-                       * stay as written.
+                       * each for the style, the languages burnt in, and the words that stay as
+                       * written. The pace is over the words, in the list on the left.
                        */}
                       <section className="ed2-card" aria-label="Caption style">
                         <header>
@@ -3028,107 +3258,6 @@ export function Captions({ s }: { s: Studio }) {
                           }
                         />
                       </section>
-                      {tooFast.size || s.paceFixed ? (
-                        <section className="ed2-card" aria-label="Pace">
-                          <header>
-                            <b>Pace</b>
-                            {tooFast.size ? (
-                              <span className="ed2-badge">{tooFast.size} too fast</span>
-                            ) : (
-                              <small>Pace fixed</small>
-                            )}
-                          </header>
-                          {tooFast.size ? (
-                            <p className="ed2-card-p">
-                              {tooFast.size} {tooFast.size === 1 ? 'line goes' : 'lines go'} by faster than people can
-                              read {tooFast.size === 1 ? 'it' : 'them'} in{' '}
-                              {/* The English name alone: a native script mid-sentence, at this size,
-                                  drew over the words beside it. */}
-                              {langs.data?.find((l) => l.code === s.planLanguage)?.english ?? s.planLanguage}.
-                            </p>
-                          ) : null}
-                          {/*
-                           * Which lines, as times to jump to — a count alone gave nothing to act on,
-                           * and after a fix it read as the button having done nothing.
-                           */}
-                          {tooFast.size ? (
-                            <div className="ed2-pace-lines" role="list" aria-label="Lines too fast">
-                              {cues
-                                .filter((c) => tooFast.has(c.id))
-                                .map((c) => (
-                                  <button
-                                    key={c.id}
-                                    type="button"
-                                    role="listitem"
-                                    className="chip ed2-pace-chip"
-                                    title={burntIn(c, tracks[0])}
-                                    onClick={() => seek(c.startMs)}
-                                  >
-                                    {clock(c.startMs)}
-                                    {/* On screen for less than any caption can be read: the cut or
-                                        the end of the video is what makes it short, not the words. */}
-                                    {c.endMs - c.startMs < 700 ? <small>cut short</small> : null}
-                                  </button>
-                                ))}
-                            </div>
-                          ) : null}
-                          {tooFast.size && cutShort < tooFast.size && fixTiming.isSuccess && !pacing ? (
-                            <small className="ed2-card-note">
-                              Fixed what could be. {tooFast.size === 1 ? 'This line has' : 'These have'} no
-                              pause around {tooFast.size === 1 ? 'it' : 'them'} to borrow and{' '}
-                              {tooFast.size === 1 ? 'is' : 'are'} as short as the words allow — shorten the
-                              words by hand, or move the cut next to {tooFast.size === 1 ? 'it' : 'them'}.
-                            </small>
-                          ) : null}
-                          {tooFast.size && cutShort === tooFast.size ? (
-                            <small className="ed2-card-note">
-                              {tooFast.size === 1 ? 'It is' : 'They are'} on screen for under a second
-                              because a cut, or the end of the video, trims{' '}
-                              {tooFast.size === 1 ? 'it' : 'them'}. Move the cut, or delete the line.
-                            </small>
-                          ) : null}
-                          {tooFast.size && cutShort < tooFast.size ? (
-                            <>
-                              <button
-                                type="button"
-                                className="btn sm ai"
-                                disabled={pacing}
-                                title="Widen each caption into the silence around it, and shorten the ones still too long"
-                                onClick={() => fixTiming.mutate(true)}
-                              >
-                                {fixTiming.isPending && fixTiming.variables ? 'Fixing…' : 'Fix the pace'}
-                              </button>
-                              {/*
-                               * The same widening without the rewrite, for a creator who would rather
-                               * keep their wording and accept the pace.
-                               */}
-                              <button
-                                type="button"
-                                className="btn sm"
-                                disabled={pacing}
-                                title="Widen each caption into the silence around it, without changing any words"
-                                onClick={() => fixTiming.mutate(false)}
-                              >
-                                {fixTiming.isPending && !fixTiming.variables ? 'Fixing…' : 'Timing only — keep my words'}
-                              </button>
-                            </>
-                          ) : null}
-                          {s.paceFixed ? (
-                            <button
-                              type="button"
-                              className="btn sm quiet"
-                              disabled={pacing}
-                              title="Put back the timings and words as they were before the pace was fixed. Lines you changed by hand since stay as they are."
-                              onClick={() => resetTiming.mutate()}
-                            >
-                              {resetTiming.isPending ? 'Resetting…' : 'Reset pace'}
-                            </button>
-                          ) : null}
-                          <small className="ed2-card-note">
-                            Fixing shortens wording and moves lines apart. Reset pace puts them back.
-                          </small>
-                        </section>
-                      ) : null}
                     </>
                   ) : null}
                   {/*
@@ -3541,6 +3670,35 @@ export function Captions({ s }: { s: Studio }) {
                   </span>
                 ) : null}
                 {transport}
+                {/*
+                 * A phone's undo and redo, at the play bar's right, within a thumb's reach of
+                 * the edits they take back. The header's undo was the length of the screen
+                 * away, and redo was not there at all.
+                 */}
+                {canCut ? (
+                  <span className="ed2-phone-edits ed2-phone-history">
+                    <button
+                      type="button"
+                      aria-label="Undo"
+                      disabled={!cutHistory.length}
+                      onClick={undoCut}
+                    >
+                      <svg width="18" height="18" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                        <path d="M5 6h6a3 3 0 010 6H8M5 6l2.5-2.5M5 6l2.5 2.5" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+                      </svg>
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Redo"
+                      disabled={!cutFuture.length}
+                      onClick={redoCut}
+                    >
+                      <svg width="18" height="18" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                        <path d="M11 6H5a3 3 0 000 6h3M11 6L8.5 3.5M11 6L8.5 8.5" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+                      </svg>
+                    </button>
+                  </span>
+                ) : null}
                 <div className="ed2-bar-side ed2-bar-end">
                 <span className="ed2-keys">
                   <span>
@@ -3572,6 +3730,8 @@ export function Captions({ s }: { s: Studio }) {
                 duration={duration}
                 live={live?.id ?? null}
                 zoom={tlZoom}
+                zoomMax={phoneZoomMax}
+                onZoom={setTlZoom}
                 textOf={(c) => burntIn(c, tracks[0])}
                 onSeek={seek}
                 onTime={(id, startMs, endMs) => retimeCue(id, startMs, endMs - startMs)}
@@ -3659,16 +3819,58 @@ export function Captions({ s }: { s: Studio }) {
             </section>
           </div>
 
-          {picked.size ? (
+          {/*
+           * The selection on a phone, where the inspector is a sheet behind a tab. On a
+           * translated video the words are picked to keep them as written or to fix how they
+           * are translated far more often than to cut them, so those come first; "Translate
+           * as…" opens the sheet, where the spelling is typed (`NameAs`). Cut was all this bar
+           * offered, and the other two were a tab away. Not over that sheet: it shows the
+           * same actions, and the bar covered them.
+           */}
+          {picked.size && sheet !== 'pane' ? (
             <div className="ed2-selbar" role="status">
               <span>
-                {picked.size} {picked.size === 1 ? 'word' : 'words'} · {(pickedMs / 1000).toFixed(1)} s
+                {picked.size} {picked.size === 1 ? 'word' : 'words'}
               </span>
-              <button type="button" className="btn quiet sm" onClick={() => setPickedWords(new Set())}>
-                Cancel
-              </button>
-              <button type="button" className="btn primary sm" onClick={cutPicked}>
+              {intoCode && pickedText ? (
+                <>
+                  <button
+                    type="button"
+                    className="btn sm"
+                    disabled={s.glossary.some((g) => g.toLowerCase() === pickedText.toLowerCase())}
+                    onClick={() => {
+                      s.setGlossary([...s.glossary, pickedText])
+                      setPickedWords(new Set())
+                    }}
+                  >
+                    Keep
+                  </button>
+                  <button
+                    type="button"
+                    className="btn primary sm"
+                    onClick={() => {
+                      setNaming(true)
+                      setSheet('pane')
+                    }}
+                  >
+                    Translate as…
+                  </button>
+                </>
+              ) : null}
+              <button
+                type="button"
+                className={`btn sm${intoCode && pickedText ? ' quiet' : ' primary'}`}
+                onClick={cutPicked}
+              >
                 Cut
+              </button>
+              <button
+                type="button"
+                className="ed2-icon sm ed2-close"
+                aria-label="Clear the selection"
+                onClick={() => setPickedWords(new Set())}
+              >
+                <IconClose size={14} />
               </button>
             </div>
           ) : null}
@@ -3801,8 +4003,8 @@ function RowView({
   said?: Token[]
   /** "Show original" is off: `said` is not drawn, though the row is laid out as with it. */
   saidHidden?: boolean
-  /** Select a word to cut; `range` from the last one picked. */
-  onWord?: (id: string, range: boolean) => void
+  /** Select a word to cut — see `WordPick` for how a press changes the selection. */
+  onWord?: (id: string, how: WordPick) => void
   /** Put the preview where this word is said. */
   onHear?: (id: string) => void
 }) {
@@ -3959,6 +4161,22 @@ function RowView({
           <button className="ed-n" onClick={onSeek} title="Jump the video here">
             {onPicture ? String(index + 1).padStart(2, '0') : clock(cue.startMs)}
           </button>
+          {/* The pace card's "too fast", on the line it means: the words panel hides the
+              timing column, where only the length's colour said so. "Cut short" when it is on
+              screen for less than any caption can be read: a cut or the video's end trims
+              it, and fixing the pace cannot give it time. */}
+          {rushed ? (
+            <span
+              className="ed-fast"
+              title={
+                shown < 700
+                  ? 'Under a second on screen: a cut or the end of the video trims it. Move the cut, or delete the line.'
+                  : 'Too fast to read comfortably in this language'
+              }
+            >
+              {shown < 700 ? 'cut short' : 'too fast'}
+            </span>
+          ) : null}
           {onPicture ? (
             <button
               className="ed-pic"
@@ -3989,7 +4207,8 @@ function RowView({
           title="Remove this line"
           aria-label="Remove this line"
         >
-          ×
+          {/* A bin, not a cross: beside the pencil, a cross read as "stop editing". */}
+          <IconTrash size={14} />
         </button>
 
         <div className="ed-cue-lines">
@@ -4218,6 +4437,8 @@ function Timeline({
   duration,
   live,
   zoom,
+  zoomMax,
+  onZoom,
   rows,
   textOf,
   onSeek,
@@ -4227,8 +4448,11 @@ function Timeline({
   at: number
   duration: number
   live: string | null
-  /** How many screens wide the lanes are drawn — set from the toolbar above. */
+  /** How many screens wide the lanes are drawn — set from the toolbar above, or pinched. */
   zoom: number
+  /** As far in as a pinch or the phone's + goes. */
+  zoomMax: number
+  onZoom: (zoom: number) => void
   /** The lanes under the captions — voice, video, music — all on this one clock. */
   rows: Lane[]
   /** The words a caption block shows: what burns in. */
@@ -4238,6 +4462,62 @@ function Timeline({
 }) {
   const track = useRef<HTMLDivElement>(null)
   const scroller = useRef<HTMLDivElement>(null)
+
+  /*
+   * Pinching, as every phone editor zooms its timeline. Two fingers anywhere on the lanes —
+   * seen on the way down (capture), before a block or the track takes the press for itself;
+   * one finger still scrubs and drags lines. While two are down, the drag or scrub the first
+   * one started is let go (`pinching`), and the moment between the fingers stays under them.
+   */
+  const fingers = useRef(new Map<number, number>())
+  const pinching = useRef<{ gap: number; zoom: number; ms: number; x: number } | null>(null)
+  //: Where to hold a moment once the lanes have been drawn at their new width.
+  const hold = useRef<{ ms: number; x: number } | null>(null)
+  const zoomTo = (next: number, around?: { ms: number; x: number }) => {
+    const to = Math.min(zoomMax, Math.max(1, Math.round(next * 100) / 100))
+    if (to === zoom) return
+    const box = scroller.current
+    hold.current =
+      around ?? (box ? { ms: ((box.scrollLeft + box.clientWidth / 2) / box.scrollWidth) * duration, x: box.clientWidth / 2 } : null)
+    onZoom(to)
+  }
+  useLayoutEffect(() => {
+    const box = scroller.current
+    const h = hold.current
+    if (!box || !h || !duration) return
+    hold.current = null
+    box.scrollLeft = (h.ms / duration) * box.scrollWidth - h.x
+  }, [zoom, duration])
+  const gapOf = () => {
+    const [a, b] = [...fingers.current.values()]
+    return Math.abs((a ?? 0) - (b ?? 0))
+  }
+  const fingerDown = (e: React.PointerEvent) => {
+    if (e.pointerType !== 'touch') return
+    fingers.current.set(e.pointerId, e.clientX)
+    const box = scroller.current
+    if (fingers.current.size !== 2 || !box || !duration) return
+    const [a, b] = [...fingers.current.values()]
+    const mid = ((a ?? 0) + (b ?? 0)) / 2 - box.getBoundingClientRect().left
+    pinching.current = {
+      gap: Math.max(1, gapOf()),
+      zoom,
+      ms: ((box.scrollLeft + mid) / box.scrollWidth) * duration,
+      x: mid,
+    }
+  }
+  const fingerMove = (e: React.PointerEvent) => {
+    if (!fingers.current.has(e.pointerId)) return
+    fingers.current.set(e.pointerId, e.clientX)
+    const p = pinching.current
+    if (p) zoomTo((p.zoom * gapOf()) / p.gap, { ms: p.ms, x: p.x })
+  }
+  const fingerUp = (e: React.PointerEvent) => {
+    fingers.current.delete(e.pointerId)
+    if (fingers.current.size < 2) pinching.current = null
+  }
+  //: − and + step by half again; a long press on − is Fit, the whole video at once.
+  const fitTimer = useRef(0)
   /**
    * The cue being dragged, and after release the times it was dropped at.
    *
@@ -4287,7 +4567,7 @@ function Timeline({
   //: making themselves — only nudge when it has actually left the window.
   useEffect(() => {
     const box = scroller.current
-    if (!box || zoom === 1 || !duration) return
+    if (!box || zoom === 1 || !duration || pinching.current) return
     const x = (at / duration) * box.scrollWidth
     const edge = box.clientWidth * 0.15
     if (x < box.scrollLeft + edge || x > box.scrollLeft + box.clientWidth - edge) {
@@ -4322,6 +4602,11 @@ function Timeline({
     //: The block is moved directly, once a frame. Setting state on every pointer event
     //: re-rendered every cue on the track, which on a long video is hundreds of them.
     el.onpointermove = (m) => {
+      //: A second finger came down: this is a pinch, not a drag. Put the line back.
+      if (pinching.current) {
+        el.onpointercancel?.(m)
+        return
+      }
       const by = ((m.clientX - from) / box.width) * duration
       if (edge === 'move') {
         // Keeps its length, and stops at the neighbours rather than pushing through them.
@@ -4416,7 +4701,53 @@ function Timeline({
           ),
         )}
       </div>
-      <div className="ed-scroll ed2-scroll" ref={scroller}>
+      {/* A phone's zoom, in the lanes' corner: − and +, and a long press on − for Fit. */}
+      <span className="ed2-tl-zoom" role="group" aria-label="Zoom the timeline">
+        <button
+          type="button"
+          aria-label="Zoom out — hold for the whole video"
+          disabled={zoom <= 1}
+          onPointerDown={() => {
+            fitTimer.current = window.setTimeout(() => {
+              fitTimer.current = 0
+              zoomTo(1)
+            }, 500)
+          }}
+          onPointerUp={() => {
+            if (!fitTimer.current) return
+            window.clearTimeout(fitTimer.current)
+            fitTimer.current = 0
+            zoomTo(zoom / 1.5)
+          }}
+          onPointerLeave={() => {
+            window.clearTimeout(fitTimer.current)
+            fitTimer.current = 0
+          }}
+          onContextMenu={(e) => e.preventDefault()}
+          //: From a keyboard, which presses with no pointer at all (`detail` 0): one step out.
+          onClick={(e) => {
+            if (e.detail === 0) zoomTo(zoom / 1.5)
+          }}
+        >
+          −
+        </button>
+        <button
+          type="button"
+          aria-label="Zoom in"
+          disabled={zoom >= zoomMax}
+          onClick={() => zoomTo(zoom * 1.5)}
+        >
+          +
+        </button>
+      </span>
+      <div
+        className="ed-scroll ed2-scroll"
+        ref={scroller}
+        onPointerDownCapture={fingerDown}
+        onPointerMoveCapture={fingerMove}
+        onPointerUpCapture={fingerUp}
+        onPointerCancelCapture={fingerUp}
+      >
         <div
           className="ed2-track"
           ref={track}
@@ -4430,19 +4761,25 @@ function Timeline({
            * be dragged — and neither does one on a clip's edge, which trims it.
            */
           onPointerDown={(e) => {
-            const box = track.current?.getBoundingClientRect()
-            if (!box || !duration) return
+            if (!track.current || !duration) return
             const el = e.currentTarget
             el.setPointerCapture(e.pointerId)
 
-            const to = (x: number) =>
-              onSeek(Math.max(0, Math.min(1, (x - box.left) / box.width)) * duration)
+            //: Measured on every move, not once at the press: zoomed in, the view follows the
+            //: playhead, and a scrub toward the edge scrolls the track under the finger.
+            const to = (x: number) => {
+              const box = track.current?.getBoundingClientRect()
+              if (box) onSeek(Math.max(0, Math.min(1, (x - box.left) / box.width)) * duration)
+            }
             to(e.clientX)
 
-            el.onpointermove = (m) => to(m.clientX)
-            el.onpointerup = () => {
+            //: Not while two fingers are down: that is a pinch, and the scrub stops where it was.
+            el.onpointermove = (m) => {
+              if (!pinching.current) to(m.clientX)
+            }
+            el.onpointerup = el.onpointercancel = () => {
               el.onpointermove = null
-              el.onpointerup = null
+              el.onpointerup = el.onpointercancel = null
             }
           }}
         >
@@ -4868,6 +5205,14 @@ function BlurBox({
 }
 
 /** The blur regions, listed like the text layers: shape, strength, and time on screen. */
+/**
+ * Whether a press or focus landed on a card's timing row. Choosing a text or a blur puts the
+ * preview inside its window; from this row it must not, because "Start here" and "End here"
+ * read the playhead the jump had just moved.
+ */
+const onTiming = (e: React.SyntheticEvent) =>
+  e.target instanceof Element && e.target.closest('.ed-layer-time') !== null
+
 function BlurPanel({
   regions,
   chosen,
@@ -4884,7 +5229,7 @@ function BlurPanel({
   at: number
   duration: number
   available: boolean
-  onChoose: (id: string) => void
+  onChoose: (id: string, jump?: boolean) => void
   onAdd: () => void
   onPatch: (id: string, patch: Partial<BlurIn>) => void
   onRemove: (id: string) => void
@@ -4909,8 +5254,8 @@ function BlurPanel({
           key={b.id}
           className="ed-layer"
           data-chosen={chosen === b.id}
-          onFocusCapture={() => onChoose(b.id)}
-          onPointerDown={() => onChoose(b.id)}
+          onFocusCapture={(e) => onChoose(b.id, !onTiming(e))}
+          onPointerDown={(e) => onChoose(b.id, !onTiming(e))}
         >
           <div className="ed-layer-tools ed-blur-tools">
             <b className="ed-blur-n">Blur {i + 1}</b>
@@ -6261,8 +6606,17 @@ function BackgroundPanel({
  * "Always translate it as…": the selected words' spelling in the language they are translated
  * into, kept for this video and every later one. A button until it is asked for.
  */
-function NameAs({ language, onSave }: { language: string; onSave: (spelled: string) => void }) {
-  const [draft, setDraft] = useState<string | null>(null)
+function NameAs({
+  language,
+  onSave,
+  open = false,
+}: {
+  language: string
+  onSave: (spelled: string) => void
+  /** Start with the box open and focused — when "Translate as…" was the tap that got here. */
+  open?: boolean
+}) {
+  const [draft, setDraft] = useState<string | null>(open ? '' : null)
   if (draft === null) {
     return (
       <button type="button" className="btn sm" onClick={() => setDraft('')}>
@@ -6611,7 +6965,8 @@ function CaptionPage({
         {live?.snapped ? <i className="ed-cap-guide" aria-hidden="true" /> : null}
         {/*
          * The blur hiding the footage's own subtitles, where the export puts it
-         * (`captions.cover_box`): the caption box's width, two lines tall, moved with it.
+         * (`captions.cover_box`): the caption box's width, a line tall or the caption's
+         * height if more, moved with it.
          */}
         {layout.cover && cue ? (
           <i
@@ -6622,6 +6977,9 @@ function CaptionPage({
               right: `${padRight}px`,
               bottom: `${Math.round(layout.height * rest.b - layout.cover.below)}px`,
               height: `${Math.round(Math.max(layout.cover.height, capTall + 2 * layout.cover.below))}px`,
+              //: A "rounded" blur region's corner (`ffmpeg.blur_chain`): a quarter of its short
+              //: side, which here is always the height.
+              borderRadius: `${Math.round(Math.max(layout.cover.height, capTall + 2 * layout.cover.below) * 0.25)}px`,
               backdropFilter: `blur(${layout.cover.blur.toFixed(1)}px)`,
               WebkitBackdropFilter: `blur(${layout.cover.blur.toFixed(1)}px)`,
               ...(shift ? { transform: shift } : {}),
@@ -6677,10 +7035,11 @@ function CaptionPage({
                   />
                 ))}
                 {/*
-                 * The line twice, as `captions.caption_html` writes it: a copy behind that draws
-                 * the second outline when there is one, and the words.
+                 * The line three times, as `captions.caption_html` writes it: a copy that draws
+                 * the second outline when there is one, a copy that draws the style's own
+                 * outline, and the words' fill on top.
                  */}
-                {['ln ring', 'ln'].map((cls) => (
+                {['ln ring', 'ln edge', 'ln'].map((cls) => (
                   <div key={cls} className={cls} aria-hidden={cls !== 'ln' || undefined}>
                     {/*
                      * Fragments, not wrappers: the space between two units has to be a plain
@@ -7012,20 +7371,24 @@ function TextLayers({
   chosen: string | null
   at: number
   duration: number
-  onChoose: (id: string) => void
+  onChoose: (id: string, jump?: boolean) => void
   onAdd: () => void
   onPatch: (id: string, patch: Partial<TextLayerIn>) => void
   onRemove: (id: string) => void
 }) {
-  //: After the next paint, once for pointer and focus together — see the card below.
+  //: After the next paint, once for pointer and focus together — see the card below. No jump
+  //: if either came from the timing row.
   const choosing = useRef(false)
-  const chooseSoon = (id: string) => {
+  const jumping = useRef(true)
+  const chooseSoon = (id: string, jump: boolean) => {
+    jumping.current &&= jump
     if (choosing.current) return
     choosing.current = true
     requestAnimationFrame(() =>
       window.setTimeout(() => {
         choosing.current = false
-        onChoose(id)
+        onChoose(id, jumping.current)
+        jumping.current = true
       }, 0),
     )
   }
@@ -7046,8 +7409,8 @@ function TextLayers({
           data-chosen={chosen === l.id}
           //: Chosen once the caret is down, not before it: choosing can move the preview,
           //: which redraws the editor, and the box waited for that to accept a key.
-          onFocusCapture={() => chooseSoon(l.id)}
-          onPointerDown={() => chooseSoon(l.id)}
+          onFocusCapture={(e) => chooseSoon(l.id, !onTiming(e))}
+          onPointerDown={(e) => chooseSoon(l.id, !onTiming(e))}
         >
           {/*
            * As a blur card: its name with remove at the top right, then what it says, when it
@@ -8152,18 +8515,50 @@ function useDubTrack(
  * threshold of 75%, so a line the server would widen could show no mark at all.
  */
 function readableMs(text: string, cps: number): number {
-  //: Letters as a reader sees them, as the server counts them (`lines.seen`): a combining
-  //: mark is part of the letter it sits on, not a letter of its own.
-  const letters = text.trim().replace(/\p{M}/gu, '')
+  const [others, latin] = readingUnits(text)
   //: Latin text — letters, digits, spaces, punctuation — is read at Latin speed in any
   //: script: a brand name in a Burmese line reads as fast as in English (`timing.LATIN_CPS`).
-  const latin = (letters.match(/[\x20-\x7e]/g) ?? []).length
-  const ms = ((letters.length - latin) / cps + latin / Math.max(cps, LATIN_CPS)) * 1000
+  const ms = (others / cps + latin / Math.max(cps, LATIN_CPS)) * 1000
   return Math.max(700, Math.round(ms))
 }
 
 /** `timing.LATIN_CPS` on the server: English's own reading rate. */
 const LATIN_CPS = 17
+
+/**
+ * The marks of canonical combining class 9 (virama) — Burmese ် and ္, the Indic viramas.
+ * Listed because JavaScript cannot ask for a combining class; generated from Python's
+ * `unicodedata.combining(ch) == 9`, which `timing.reading_units` asks directly.
+ */
+const VIRAMA =
+  /[्্੍્୍்్್഻഼്්ฺ຺྄္်᜔᜕᜴្᩠᭄᮪᮫᯲᯳⵿꠆꠬꣄꥓꧀꫶꯭]/
+const MARK = /\p{M}/u
+const ASCII = /[\x20-\x7e]/
+
+/**
+ * What a reader spends time on: [letters of the line's own script, Latin characters].
+ * `timing.reading_units` on the server, step for step — letters without their combining
+ * marks, less a letter a virama-class mark closes ("လည်း" is one syllable, not two), a
+ * non-Latin script's punctuation ("။"), and a space between two non-Latin letters.
+ */
+function readingUnits(text: string): [number, number] {
+  const shown = [...text.trim()]
+  let others = 0
+  let latin = 0
+  shown.forEach((ch, i) => {
+    if (MARK.test(ch)) return
+    for (let j = i + 1; j < shown.length && MARK.test(shown[j]!); j++) {
+      if (VIRAMA.test(shown[j]!)) return
+    }
+    if (ASCII.test(ch)) {
+      const between = ch === ' ' && i > 0 && i < shown.length - 1 && shown[i - 1]! > '~' && shown[i + 1]! > '~'
+      if (!between) latin++
+    } else if (!/\p{P}/u.test(ch)) {
+      others++
+    }
+  })
+  return [others, latin]
+}
 
 /**
  * `timing.TOLERANCE` on the server. Kept in step deliberately.

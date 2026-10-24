@@ -16,6 +16,28 @@ def test_latin_text_inside_another_script_is_read_at_latin_speed() -> None:
     assert timing.needed_ms(line, "my") < at_burmese_speed
 
 
+def test_burmese_is_read_by_the_syllable() -> None:
+    """A letter an asat closes ends the syllable before it, a "။" is not read, and a space
+    between phrases is a break: each was counted as a letter, and 290 of a drama's 526 lines
+    were flagged too fast that a Burmese reader read comfortably."""
+    assert timing.reading_units("ငိုလည်း အလကားပဲ။") == (6, 0), "six syllables"
+    assert timing.reading_units("နင်က ဒီဒေသခံ မဟုတ်ဘူးလား။") == (10, 0)
+    #: Read at ten syllables a second, as the reader judged it.
+    assert timing.needed_ms("နင်က ဒီဒေသခံ မဟုတ်ဘူးလား။", "my") == 1000
+    #: English keeps its spaces and its punctuation: its rate is measured with them.
+    assert timing.reading_units("Hello there, world.") == (0, 19)
+
+
+def test_a_rewrite_is_asked_for_the_share_of_its_letters_that_fits() -> None:
+    """The budget is in the letters the rewriter sees, not reading units: for Burmese the two
+    differ by half, and a budget of the window times `cps` cut lines to two thirds of what fits."""
+    line = "ဆေးဆရာ အဘွားဆီမြန်မြန် သွားပြလိုက်ပါဦး။"
+    cue = timing.Cue(id="a", text=line, start_ms=0, duration_ms=650)
+    verdict = timing.check([cue], "my")[0]
+    assert verdict.tight
+    assert verdict.budget == int(seen(line) * 650 / verdict.needed_ms)
+
+
 def test_a_line_trimmed_by_a_cut_is_judged_on_what_is_shown() -> None:
     """Its window in the upload says 4s; the clip it plays in ends 1s in. Viewers get 1s."""
     cue = timing.Cue(

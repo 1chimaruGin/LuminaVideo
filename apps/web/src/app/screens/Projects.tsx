@@ -63,18 +63,35 @@ export function Projects({
   const [status, setStatus] = useState<'all' | 'working' | 'exported'>('all')
   const [find, setFind] = useState('')
   const needle = find.trim().toLowerCase()
+  /*
+   * Which task: Subtitle, Dub, Recap… A creator with a hundred videos across tasks opens this
+   * screen for one kind of work, and typing "subtitle" into the search was the only way to
+   * say so. Only the tasks they have videos in, in New video's order, with a count each; a
+   * menu rather than a row of chips, so the bar stays one line on a phone.
+   */
+  const [task, setTask] = useState('all')
+  const tasks = [
+    ...LANES.map((l) => l.id),
+    ...rows.map((p) => p.recipe).filter((id) => !LANES.some((l) => l.id === id)),
+  ]
+    .filter((id, i, all) => all.indexOf(id) === i)
+    .map((id) => ({ id, count: rows.filter((p) => p.recipe === id).length }))
+    .filter((t) => t.count)
+  //: A task whose last video was deleted is no longer offered, so it no longer filters.
+  const taskOn = tasks.some((t) => t.id === task) ? task : 'all'
   //: Its language as a person names it — "Burmese", not "MY" — as Home's cards do.
   const languageName = (code: string) =>
     languages.data?.find((l) => l.code === code)?.english ?? code.toUpperCase()
   /*
    * What a search looks through: the name, and the task and language each card prints.
    *
-   * The task is in it because the design has no row of task filters, and a creator looking
-   * for their subtitle jobs types "subtitle" — the search box is where they already are.
+   * The task is in it as well as in the task menu: a creator looking for their subtitle jobs
+   * may type "subtitle", and the search box is where they already are.
    */
   const words = (p: ProjectOut) =>
     [p.title || '', laneName(p.recipe), languageName(p.language)].join(' ').toLowerCase()
   const shown = rows
+    .filter((p) => taskOn === 'all' || p.recipe === taskOn)
     .filter((p) => !needle || words(p).includes(needle))
     .sort((a, b) => b.created_at.localeCompare(a.created_at))
   /*
@@ -147,6 +164,21 @@ export function Projects({
                   </button>
                 ))}
               </div>
+              {tasks.length > 1 ? (
+                <select
+                  className="st-search st-task"
+                  value={taskOn}
+                  aria-label="Show videos of one task"
+                  onChange={(e) => setTask(e.target.value)}
+                >
+                  <option value="all">All tasks</option>
+                  {tasks.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {laneName(t.id)} · {t.count}
+                    </option>
+                  ))}
+                </select>
+              ) : null}
               <input
                 className="st-search"
                 type="search"
@@ -193,8 +225,12 @@ export function Projects({
             {needle
               ? `Nothing called “${find.trim()}”.`
               : status === 'exported'
-                ? 'Nothing exported yet.'
-                : 'Nothing in progress.'}
+                ? taskOn === 'all'
+                  ? 'Nothing exported yet.'
+                  : `No ${laneName(taskOn)} video exported yet.`
+                : taskOn === 'all'
+                  ? 'Nothing in progress.'
+                  : `No ${laneName(taskOn)} video in progress.`}
           </p>
         ) : null}
       </div>

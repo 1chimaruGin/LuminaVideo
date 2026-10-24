@@ -284,6 +284,53 @@
   padding: 0 14px;
   font-size: 13px;
 }
+.ed2-clean > span small {
+  display: block;
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+/* The clean-up and the pace, folded: one row of muted toggles, links rather than calls to
+   action. Each opens its card under the row. */
+.ed2-peeks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin: 0 18px 8px;
+}
+.ed2-clean-peek {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  font: 450 12px/1.3 var(--ui);
+  color: var(--ink-3);
+  cursor: pointer;
+  transition: color 0.12s var(--ease);
+}
+.ed2-clean-peek:hover,
+.ed2-clean-peek:focus-visible,
+.ed2-clean-peek[aria-expanded='true'] {
+  color: var(--ink);
+}
+.ed2-clean-peek > svg:first-child {
+  color: var(--ed2-gold);
+}
+/* Down while folded, up while its card is open. */
+.ed2-clean-peek > svg:last-child {
+  transform: rotate(90deg);
+  transition: transform 0.15s var(--ease);
+}
+.ed2-clean-peek[aria-expanded='true'] > svg:last-child {
+  transform: rotate(-90deg);
+}
+/* The pace card, unfolded over the words: the inspector's card, at the panel's margins. */
+.ed2-pace {
+  margin: 0 18px 10px;
+  padding: 14px;
+}
 .ed2-find {
   padding: 0 4px 6px;
 }
@@ -333,8 +380,27 @@
 .ed2-words .ed-insert {
   height: 8px;
 }
+/* A line too fast to read, under its time — in the warning colour of `.ed-len`. Only in the
+   words panel: where the timing column shows, the length already says it. */
+.ed-fast {
+  display: none;
+}
+.ed2-words .ed-fast {
+  display: block;
+  padding: 2px 5px;
+  border-radius: 5px;
+  background: rgba(255, 180, 168, 0.12);
+  color: #ffb4a8;
+  font: 600 9.5px/1.2 var(--ui);
+  white-space: nowrap;
+}
+/* The pencil's twin: the same box, on the same line, at the row's top padding. */
 .ed2-words .ed-drop {
-  top: 8px;
+  top: 10px;
+  right: 12px;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
 }
 .ed2-said-row {
   display: flex;
@@ -358,7 +424,8 @@
   place-items: center;
   width: 26px;
   height: 26px;
-  margin: 0 18px 0 0;
+  /* Clear of the bin beside it (`.ed2-words .ed-drop`): its width and a 4px gap. */
+  margin: 0 30px 0 0;
   border-radius: 8px;
   color: var(--ink-4);
   opacity: 0;
@@ -1441,11 +1508,15 @@
 .ed2-voice-lane[data-working] {
   animation: ed2-pulse 1.2s ease-in-out infinite;
 }
+/* "+ Add a voice", "+ Add music": held at the left of what is in view, not the video's start —
+   zoomed in and scrolled along, they went off the edge and the lane read as empty. */
+.ed2-lane:has(> .ed2-lane-ask) {
+  display: flex;
+  align-items: center;
+}
 .ed2-lane-ask {
-  position: absolute;
-  top: 50%;
+  position: sticky;
   left: 0;
-  transform: translateY(-50%);
   padding: 4px 8px;
   border-radius: 6px;
   font: 500 11.5px/1 var(--ui);
@@ -1554,9 +1625,11 @@
   display: none;
 }
 
-/* On the phone only: its tool bar, its edits on the play bar, and the floating Cut. */
+/* On the phone only: its tool bar, its edits on the play bar, its timeline zoom, and the
+   floating Cut. */
 .ed2-phone-tools,
 .ed2-phone-edits,
+.ed2-tl-zoom,
 .ed2-selbar {
   display: none;
 }
@@ -1783,10 +1856,11 @@
   .ed2[data-sheet] .ed2-mini-clock {
     display: none;
   }
-  /* The header keeps undo and Export; ⌘K and redo are for a keyboard, and the steps have no
-     room beside the title. */
+  /* The header keeps Export; ⌘K is for a keyboard, the steps have no room beside the title,
+     and undo and redo are on the play bar, by the edits (`.ed2-phone-history`). */
   .ed2-top-mid,
   .ed2-cmd-icon,
+  .ed2:has(.ed2-phone-history) .ed2-undo,
   .ed2-redo {
     display: none;
   }
@@ -1876,6 +1950,15 @@
   .ed2-phone-edits + .ed2-transport {
     margin-inline-end: auto;
   }
+  /* Undo and redo at the bar's right end. */
+  .ed2-phone-history {
+    margin-inline: 0;
+  }
+  /* Their room is the second-back and second-forward buttons': on a phone the timeline is
+     dragged with a finger, and those stand in for J and L on a keyboard. Play stays. */
+  .ed2:has(.ed2-phone-history) .ed2-time-bar .ed2-transport > .ed2-icon {
+    display: none;
+  }
   .ed2-time-bar .ed2-clock {
     font-size: 12px;
   }
@@ -1888,11 +1971,48 @@
   }
   .ed2-lanes {
     display: block;
+    position: relative;
     margin: 0 12px;
   }
+  /* As wide as the zoom says — pinched, or the − and + in the corner (`.ed2-tl-zoom`). Held
+     to the screen, a five-minute video drew its lines a pixel or two wide. */
   .ed2-track {
     padding: 0;
-    width: 100% !important;
+  }
+  /* The zoom, at the bottom right, on the music row: the last lane, and the one with least on
+     it. Over the captions it hid the lines at the right edge — the ones being dragged into
+     view — and beside the lanes it took their width. */
+  .ed2-tl-zoom {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    z-index: 3;
+    display: flex;
+    gap: 2px;
+    padding: 1px;
+    border-radius: 8px;
+    background: rgba(14, 16, 26, 0.85);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+  }
+  .ed2-tl-zoom button {
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 22px;
+    border-radius: 7px;
+    font: 500 16px/1 var(--ui);
+    color: var(--ink-2);
+    /* A long press on − is Fit; the phone's own menu must not open over it. */
+    -webkit-touch-callout: none;
+    user-select: none;
+  }
+  .ed2-tl-zoom button:active:not(:disabled) {
+    background: rgba(255, 255, 255, 0.1);
+  }
+  .ed2-tl-zoom button:disabled {
+    opacity: 0.35;
   }
   .ed2-lane {
     height: 24px;
@@ -1981,6 +2101,9 @@
   .ed2-clean {
     margin: 14px 16px 4px;
   }
+  .ed2-peeks {
+    margin: 12px 16px 2px;
+  }
   .ed2-words .ed-rows {
     padding: 4px 4px 90px;
   }
@@ -1994,6 +2117,26 @@
   }
   .ed2-words .ed-n-col {
     justify-items: start;
+    align-content: center;
+    /* As tall as the pencil and the bin, which share its row. */
+    min-height: 26px;
+  }
+  /*
+   * One column, so the time has a row of its own over the words. The pencil sat in the
+   * words' row, under the bin held to the card's corner; both go on the time's row instead,
+   * the pencil beside the bin, and the words get the full width.
+   */
+  .ed2-words .ed-drop {
+    top: 8px;
+  }
+  .ed2-words .ed2-said-row .ed2-edit {
+    position: absolute;
+    top: 8px;
+    right: 42px;
+    margin: 0;
+  }
+  .ed2-words .ed2-said-row[data-hidden] {
+    position: static;
   }
   .ed2-said {
     font-size: 15.5px;
@@ -2026,9 +2169,11 @@
     z-index: 45;
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
     padding: 8px 8px 8px 16px;
-    border-radius: 999px;
+    /* Not a pill: on a narrow phone the count and four buttons wrap to a second row. */
+    flex-wrap: wrap;
+    border-radius: 22px;
     font: 420 13px/1.4 var(--ui);
     color: var(--ink);
     background: linear-gradient(180deg, rgba(40, 42, 60, 0.85), rgba(22, 24, 36, 0.9));
@@ -2607,11 +2752,17 @@
   border-radius: inherit;
 }
 
-/* The lines still too fast, as times to jump to. */
+/* The lines still too fast, as times to jump to. Four rows high and scrolled past that: a
+   hundred chips pushed the Fix buttons out of sight. A scroll rather than pages, because the
+   list shrinks as lines are fixed and a page would reshuffle under the pointer. */
 .ed2-pace-lines {
   display: flex;
   flex-wrap: wrap;
+  align-content: flex-start;
   gap: 6px;
+  max-height: calc(26px * 4 + 6px * 3);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .ed2-pace-chip {
   height: 26px;

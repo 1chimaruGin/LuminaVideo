@@ -119,8 +119,13 @@ class BurmesePack:
         # Slower than English per *character*: a Burmese character carries more of a syllable,
         # and the stacked forms take longer to resolve visually. A caption timed at English
         # speed is gone before it has been read.
+        #
+        # 10, from a Burmese reader: ten syllables in a second read comfortably. Reading time
+        # counts about one unit per syllable (`timing.reading_units` drops the letter an asat
+        # closes); at 9 per counted letter, which ran half as long again as the syllables,
+        # 290 of a drama's 526 lines were flagged too fast and 82 are now.
         sentence_enders=("။", "!", "?"),
-        cps=9.0,
+        cps=10.0,
         # Marks stack both above and below the base. At English line-height they collide with
         # the line above.
         line_height=1.75,
