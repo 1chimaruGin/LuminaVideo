@@ -356,7 +356,14 @@ export function useChannel() {
 }
 
 /** `inline` where the screen catches the save and says why itself (the voice recording). */
-export function useEditChannel({ inline = false }: { inline?: boolean } = {}) {
+/**
+ * `fromProject`: the video being edited, when the kit is changed from inside its editor. The
+ * server counts the change as work on that video, so it comes first on Home.
+ */
+export function useEditChannel({
+  inline = false,
+  fromProject = null,
+}: { inline?: boolean; fromProject?: string | null } = {}) {
   const qc = useQueryClient()
   return useMutation({
     meta: { inline },
@@ -366,7 +373,15 @@ export function useEditChannel({ inline = false }: { inline?: boolean } = {}) {
       voice_profile_asset_id?: string | null
       logo_asset_id?: string | null
       identity?: Record<string, unknown>
-    }) => as<ChannelOut>((await channelEditChannel({ body, throwOnError: true })).data),
+    }) =>
+      as<ChannelOut>(
+        (
+          await channelEditChannel({
+            body: fromProject ? { ...body, from_project: fromProject } : body,
+            throwOnError: true,
+          })
+        ).data,
+      ),
     // Optimistic: a caption dropped on the preview has to stay where it was dropped, not jump
     // back for the length of a save and a refetch. `identity` merges, as the server merges it.
     onMutate: async (body) => {
@@ -386,7 +401,11 @@ export function useEditChannel({ inline = false }: { inline?: boolean } = {}) {
     onError: (_e, _v, ctx) => {
       if (ctx?.before) qc.setQueryData(keys.channel, ctx.before)
     },
-    onSettled: () => qc.invalidateQueries({ queryKey: keys.channel }),
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: keys.channel })
+      //: The video it was made from is now the last worked on.
+      if (fromProject) void qc.invalidateQueries({ queryKey: keys.projects })
+    },
   })
 }
 

@@ -21,6 +21,7 @@ this widens what it can and reports honestly on what it cannot.
 from __future__ import annotations
 
 import re
+import unicodedata
 from dataclasses import dataclass, replace
 
 from lumina.execution.lines import seen
@@ -51,6 +52,47 @@ TOLERANCE = 1.08
 #: the spaces and punctuation between them: none of it is read at a slower script's pace.
 LATIN_CPS = 17.0
 _LATIN = re.compile(r"[\x20-\x7e]")
+
+
+def reading_units(text: str) -> tuple[int, int]:
+    """What a reader spends time on in `text`: (letters of its own script, Latin characters).
+
+    Letters as `lines.seen` counts them, less three things nobody reads as a letter:
+
+    - A letter a virama-class mark closes (canonical combining class 9: Burmese ် and ္,
+      the Indic viramas). It ends the syllable before it — "လည်း" is one syllable, and was
+      counted as two, so a Burmese line measured half as long again as it reads and most of a
+      drama was flagged too fast to read.
+    - Punctuation of a non-Latin script — "။", "၊", "。": a full stop is not read.
+    - A space between two letters of a non-Latin script: a phrase break, not a character.
+      Between Latin words it stays — English's rate is measured with its spaces.
+    """
+    shown = text.strip()
+    others = latin = 0
+    for i, ch in enumerate(shown):
+        if _mark(ch) or _closed(shown, i):
+            continue
+        if _LATIN.fullmatch(ch):
+            if ch == " " and 0 < i < len(shown) - 1 and shown[i - 1] > "~" and shown[i + 1] > "~":
+                continue
+            latin += 1
+        elif not unicodedata.category(ch).startswith("P"):
+            others += 1
+    return others, latin
+
+
+def _mark(ch: str) -> bool:
+    return unicodedata.category(ch).startswith("M")
+
+
+def _closed(text: str, i: int) -> bool:
+    """Whether a virama-class mark is among the marks on the letter at `i`."""
+    for ch in text[i + 1 :]:
+        if not _mark(ch):
+            return False
+        if unicodedata.combining(ch) == 9:
+            return True
+    return False
 
 
 @dataclass(frozen=True, slots=True)
@@ -96,6 +138,15 @@ class Verdict:
     def short_by_ms(self) -> int:
         return max(0, self.needed_ms - self.cue.visible_ms)
 
+    @property
+    def budget(self) -> int:
+        """How many of its letters (`lines.seen`) the line can keep and be read in its window —
+        its own letters scaled by the share of the time it needs that it has. Not the window
+        times `cps`: that is in reading units, which for Burmese are syllables, and asking a
+        rewriter for that many letters cut a line to two thirds of what fits."""
+        share = min(1.0, self.cue.visible_ms / max(1, self.needed_ms))
+        return max(1, int(seen(self.cue.text) * share))
+
 
 def needed_ms(text: str, language: str) -> int:
     """How long this line needs to be on screen to be read.
@@ -114,9 +165,7 @@ def needed_ms(text: str, language: str) -> int:
     fixed, and gave the rewriter nothing to cut: the brand name is the part that cannot change.
     """
     pack = get_pack(language)
-    shown = pack.normalize(text).strip()
-    latin = len(_LATIN.findall(shown))
-    others = seen(shown) - latin
+    others, latin = reading_units(pack.normalize(text))
     latin_cps = max(pack.typography.cps, LATIN_CPS)
     return max(FLOOR_MS, round((others / pack.typography.cps + latin / latin_cps) * 1000))
 

@@ -186,6 +186,7 @@ export type ChannelEdit = {
     identity?: {
         [key: string]: unknown;
     } | null;
+    from_project?: string | null;
 };
 
 /**
@@ -821,6 +822,7 @@ export type ProjectOut = {
     source_duration_ms?: number | null;
     exported?: Array<string>;
     exported_at?: string | null;
+    edited_at?: string | null;
     voice_id?: string | null;
     framing?: {
         [key: string]: FramingIn;

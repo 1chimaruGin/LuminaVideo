@@ -7038,6 +7038,8 @@ button.pipe-go:focus-visible {
   opacity: 0;
   transition: opacity 0.14s ease;
   flex: none;
+  display: grid;
+  place-items: center;
   width: 22px;
   height: 22px;
   padding: 0;

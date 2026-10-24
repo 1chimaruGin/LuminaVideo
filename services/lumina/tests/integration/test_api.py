@@ -138,6 +138,40 @@ async def test_editing_one_scene_leaves_the_others_alone(client):
     assert untouched == other, "editing one scene changed another"
 
 
+async def test_editing_a_line_makes_its_video_the_last_worked_on(client):
+    """Home puts the video last worked on first. Editing changes the plan's scenes and leaves
+    the project row alone, so the project's own `updated_at` never moved for it."""
+    older = (await client.post("/projects", json={"brief": "One. Two. Three."})).json()
+    await client.post("/projects", json={"brief": "Four. Five. Six."})
+    listed = {p["current_plan_id"]: p for p in (await client.get("/projects")).json()}
+    before = listed[older["id"]]["edited_at"]
+
+    await client.patch(f"/scenes/{older['scenes'][0]['id']}", json={"prompt": "a new picture"})
+
+    listed = (await client.get("/projects")).json()
+    edited = next(p for p in listed if p["current_plan_id"] == older["id"])
+    assert edited["edited_at"] > before
+    assert edited["edited_at"] == max(p["edited_at"] for p in listed), "the last worked on"
+
+
+async def test_restyling_captions_from_a_video_makes_it_the_last_worked_on(client):
+    """The caption style is the channel's, so changing it from a video's editor wrote nothing
+    on the video, and Home did not move it to the front."""
+    older = (await client.post("/projects", json={"brief": "One. Two. Three."})).json()
+    await client.post("/projects", json={"brief": "Four. Five. Six."})
+    listed = (await client.get("/projects")).json()
+    project_id = next(p["id"] for p in listed if p["current_plan_id"] == older["id"])
+
+    r = await client.patch(
+        "/channel", json={"identity": {"caption_style": "halo"}, "from_project": project_id}
+    )
+    assert r.status_code == 200
+
+    listed = (await client.get("/projects")).json()
+    edited = next(p for p in listed if p["id"] == project_id)
+    assert edited["edited_at"] == max(p["edited_at"] for p in listed), "the last worked on"
+
+
 async def test_draft_reserves_up_front_but_charges_nothing(client):
     """Invariant 4, and the distinction the whole ledger exists for.
 

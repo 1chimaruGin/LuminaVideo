@@ -469,11 +469,12 @@ def test_a_second_outline_sits_outside_the_first() -> None:
     bare = c.caption_page(1080, 1920, style="line", ring="#000000", ring_width=0.05).css
     assert "--ring-w:0.100em" in bare
     assert "--ring-d:block" not in c.caption_page(1080, 1920, style="halo").css
-    #: The copy it is drawn from is the line itself, behind the words.
+    #: The copy it is drawn from is the line itself, behind the words — and behind the copy
+    #: that draws the first outline, so every outline is under every letter.
     line = c.Line(text="Hi there", start_ms=0, end_ms=1000, words=[("Hi", 0), ("there", 500)])
     html = c.caption_html(line, 0, " ")
-    assert html.count('<span class="w on">Hi</span>') == 2
-    assert html.index('class="ln ring"') < html.index('class="ln"')
+    assert html.count('<span class="w on">Hi</span>') == 3
+    assert html.index('class="ln ring"') < html.index('class="ln edge"') < html.index('class="ln"')
     layer = c._layer_html(c.Layer(text='Say "hi"', x=0.5, y=0.5, ring="#ff0000"), 1080)
     assert "--ring-d:block" in layer and 'data-t="Say &quot;hi&quot;"' in layer
 

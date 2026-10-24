@@ -470,7 +470,8 @@ letter-spacing:{tracking}em;text-wrap:balance;font-synthesis-weight:none;{style}
 .cappage .cap:not(.sub){{display:grid}}
 .cappage .cap>.ln{{grid-area:1/1}}
 .cappage .cap>.ring{{display:var(--ring-d,none);color:var(--ring-c);text-shadow:none;
--webkit-text-stroke:var(--ring-w) var(--ring-c);paint-order:stroke fill}}"""
+-webkit-text-stroke:var(--ring-w) var(--ring-c);paint-order:stroke fill}}
+.cappage .cap>.ln:last-child{{-webkit-text-stroke:0!important;text-shadow:none!important}}"""
 
 #: A secondary track is smaller and quieter: it is a translation of the line above, and
 #: drawing both at full weight makes neither the one being read. The primary's words are all
@@ -583,13 +584,15 @@ def _sides(width: int, box: float, x: float) -> tuple[int, int]:
 
 #: How hard each cover blurs, as a blur region's strength (`ffmpeg.Blur`).
 COVER_STRENGTH = {"soft": 20.0, "medium": 45.0, "hard": 90.0}
-#: Lines of caption a cover is tall enough for: the old subtitles under it run to two.
-COVER_LINES = 2
+#: Lines of caption a cover is tall enough for, at least. One: two was twice the height of a
+#: one-line caption, a band of blur over the picture with the words in its middle. A caption
+#: that wraps takes the cover with it (`cover_box`'s `drawn`).
+COVER_LINES = 1
 
 
 def cover_size(width: int, height: int, *, language: str, scale: float) -> tuple[float, float]:
-    """A cover's height, and how far below the caption's bottom it reaches, in pixels: two
-    lines of this language at this size, with half a line's margin under and over."""
+    """A cover's height, and how far below the caption's bottom it reaches, in pixels:
+    `COVER_LINES` of this language at this size, with half a line's margin under and over."""
     size = max(12, round(min(width, height) * 0.05 * scale))
     return COVER_LINES * size * get_pack(language).typography.line_height + size, size * 0.5
 
@@ -608,7 +611,7 @@ def cover_box(
 ) -> dict[str, Any] | None:
     """Where the blur that hides the footage's own subtitles goes, as a blur region in shares
     of the frame — the caption box, sized and placed by the same rules as the caption
-    (`caption_page`), so moving the captions moves it. Two lines tall at least, and taller
+    (`caption_page`), so moving the captions moves it. One line tall at least, and taller
     when the video's tallest caption is (`drawn`, in pixels): a three-line caption must not
     stand half out of its own blur. None for no cover."""
     strength = COVER_STRENGTH.get(cover)
@@ -672,14 +675,16 @@ def caption_html(line: Line, lit: int, joiner: str, typeface: str = "sans") -> s
         if text.strip()
     )
     still = " still" if lit < 0 else ""
-    #: The line twice, in one grid cell: a copy behind, which draws the second outline when
-    #: there is one (`_ring_css`), and the words. A whole copy of the line rather than one per
-    #: unit, so every unit's second outline is painted before any unit's words — per unit, a
-    #: syllable's outline covered the letters of the one before it, and Burmese syllables
-    #: touch. The copy dims unit by unit with the words, so a quiet word's outline is quiet.
+    #: The line three times, in one grid cell: a copy that draws the second outline when there
+    #: is one (`_ring_css`), a copy that draws the style's own outline and shadow, and the
+    #: words' fill alone on top. Whole copies of the line rather than one per unit, so every
+    #: unit's outlines are painted before any unit's words — per unit, a syllable's outline
+    #: covered the letters of the one before it, and Burmese syllables touch: Violet halo's
+    #: thick white edge ate into the violet of the syllable beside it.
     return (
         f'<div class="stack{still}"><div class="cap">'
-        f'<div class="ln ring" aria-hidden="true">{html}</div><div class="ln">{html}</div>'
+        f'<div class="ln ring" aria-hidden="true">{html}</div>'
+        f'<div class="ln edge" aria-hidden="true">{html}</div><div class="ln">{html}</div>'
         f"</div>{subs}</div>"
     )
 
