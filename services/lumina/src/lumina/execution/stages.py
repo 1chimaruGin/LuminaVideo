@@ -1882,7 +1882,13 @@ async def compose(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
                 loop=music.get("loop", True) is not False,
                 fade_out=music.get("fade_out", True) is not False,
                 windows=tuple(edit_windows),
+                start_ms=max(0, int(music.get("start_ms") or 0)),
+                in_ms=max(0, int(music.get("in_ms") or 0)),
+                end_ms=None if music.get("end_ms") is None else int(music["end_ms"]),
             )
+            #: Trimmed to nothing, or moved past the end: no music, rather than an empty input.
+            if bed.span[1] - bed.span[0] <= 0:
+                bed = None
         out = await ffmpeg.stitch(
             clips,
             audio,

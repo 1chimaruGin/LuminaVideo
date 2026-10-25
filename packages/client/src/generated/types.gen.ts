@@ -290,6 +290,10 @@ export type DubAudio = {
  * dips it while the voice speaks; `loop` repeats a track shorter than the video, else it
  * plays once and the rest is quiet; `fade_out` lets it fall away over the last seconds
  * rather than stopping dead. `name` and `duration_ms` are the file's, for the timeline.
+ *
+ * Where it sits, as the timeline's music bar is dragged and trimmed: it comes in at
+ * `start_ms` of the finished video, playing the file from `in_ms`, and stops at `end_ms`
+ * (the video's end when unset). Fading out, it fades where it stops.
  */
 export type DubMusic = {
     asset_id: string;
@@ -299,6 +303,9 @@ export type DubMusic = {
     duck?: boolean;
     loop?: boolean;
     fade_out?: boolean;
+    start_ms?: number;
+    in_ms?: number;
+    end_ms?: number | null;
 };
 
 /**

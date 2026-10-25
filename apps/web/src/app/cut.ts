@@ -37,15 +37,27 @@ export type Span = { asset: string; startMs: number; endMs: number }
  * punctuation before matching. Only words that carry no meaning in any context: "like" and
  * "so" are often fillers and as often not, and cutting a meaningful word is worse than
  * leaving a filler in.
+ *
+ * Held to that. The lists had words that answer or point: "mhm", "mm", 嗯 and အင်း are
+ * "yes"; 那个, あの and 그 are "that"; 저기 is "over there" or "excuse me"; 어 and อืม are
+ * a casual "yeah" as often as a hesitation; "ah" begins "ah, I see". Removing fillers took
+ * them out of what people said.
  */
 const FILLERS: Record<string, ReadonlySet<string>> = {
-  en: new Set(['um', 'umm', 'uh', 'uhh', 'uhm', 'erm', 'er', 'ah', 'hmm', 'mm', 'mhm']),
-  my: new Set(['အဲ', 'အမ်', 'အင်း', 'အာ']),
-  th: new Set(['เอ่อ', 'อ่า', 'อืม']),
-  ja: new Set(['えー', 'えっと', 'あの', 'えーと', 'うーん']),
-  ko: new Set(['음', '어', '그', '저기']),
-  zh: new Set(['嗯', '呃', '那个', '额']),
+  en: new Set(['um', 'umm', 'uh', 'uhh', 'uhm', 'erm', 'er', 'hmm']),
+  my: new Set(['အဲ', 'အမ်', 'အာ']),
+  th: new Set(['เอ่อ', 'อ่า']),
+  ja: new Set(['えー', 'えっと', 'えーと', 'うーん']),
+  ko: new Set(['음']),
+  zh: new Set(['呃', '额']),
 }
+
+/*
+ * The English spellings an engine writes in any language's transcript, when someone
+ * hesitates in it: only the ones that are never a word or a syllable elsewhere. "er", "ah"
+ * and "mm" were matched in every language too, where they can be one.
+ */
+const ANYWHERE: ReadonlySet<string> = new Set(['um', 'umm', 'uh', 'uhh', 'uhm', 'erm'])
 
 const bare = (text: string) =>
   text
@@ -57,7 +69,7 @@ export function isFiller(text: string, language: string | null): boolean {
   const word = bare(text)
   if (!word) return false
   const list = FILLERS[language ?? ''] ?? FILLERS.en!
-  return list.has(word) || FILLERS.en!.has(word)
+  return list.has(word) || ANYWHERE.has(word)
 }
 
 /** Scripts written without spaces between words: Thai, Lao, Myanmar, Khmer, kana and Han. */
