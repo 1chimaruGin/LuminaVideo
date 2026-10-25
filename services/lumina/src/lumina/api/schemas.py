@@ -354,6 +354,10 @@ class DubMusic(BaseModel):
     dips it while the voice speaks; `loop` repeats a track shorter than the video, else it
     plays once and the rest is quiet; `fade_out` lets it fall away over the last seconds
     rather than stopping dead. `name` and `duration_ms` are the file's, for the timeline.
+
+    Where it sits, as the timeline's music bar is dragged and trimmed: it comes in at
+    `start_ms` of the finished video, playing the file from `in_ms`, and stops at `end_ms`
+    (the video's end when unset). Fading out, it fades where it stops.
     """
 
     asset_id: uuid.UUID
@@ -363,6 +367,9 @@ class DubMusic(BaseModel):
     duck: bool = True
     loop: bool = True
     fade_out: bool = True
+    start_ms: int = Field(default=0, ge=0)
+    in_ms: int = Field(default=0, ge=0)
+    end_ms: int | None = Field(default=None, ge=0)
 
 
 class DubAudio(BaseModel):

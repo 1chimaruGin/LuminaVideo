@@ -382,6 +382,30 @@ async def test_music_fades_out_at_the_end(tmp_path: Path) -> None:
     assert await _loudness(out, 5.75, 0.2) < await _loudness(out, 2.0, 0.5) - 10
 
 
+@needs_ffmpeg
+async def test_music_plays_only_where_its_bar_was_placed(tmp_path: Path) -> None:
+    video, dub = await ffmpeg_video_seconds(tmp_path, 6), await _silent_dub(tmp_path, 6)
+    out = await ffmpeg.stitch(
+        [video],
+        dub,
+        tmp_path / "out.mp4",
+        tmp_path,
+        has_sound=False,
+        music=ffmpeg.MusicBed(
+            path=await _music(tmp_path, 10),
+            total_ms=6000,
+            fade_out=False,
+            start_ms=2000,
+            in_ms=3000,
+            end_ms=4500,
+        ),
+    )
+    assert await _loudness(out, 0.5, 1.0) < SILENT, "the music came in before its bar"
+    assert await _loudness(out, 2.5, 1.5) > LOUD, "no music under its bar"
+    assert await _loudness(out, 5.0, 0.8) < SILENT, "the music ran past where it was trimmed"
+    assert 5800 <= await ffmpeg.probe_duration_ms(out) <= 6200, "the video lost its length"
+
+
 async def ffmpeg_video_seconds(tmp: Path, seconds: int) -> Path:
     out = tmp / f"silent-{seconds}.mp4"
     await ffmpeg.run(

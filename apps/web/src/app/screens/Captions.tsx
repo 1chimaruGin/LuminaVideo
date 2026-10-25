@@ -21,13 +21,26 @@
  *     two at once means one drawn on top of the other. Editing a cue's end clamps against its
  *     neighbour rather than letting the creator author a frame that cannot be rendered.
  */
-import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import {
+  createContext,
+  Fragment,
+  memo,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react'
 import { createPortal } from 'react-dom'
 import { useIsMutating } from '@tanstack/react-query'
 
 import { API_BASE, assetUrl, fetchDubPreview } from '../../api/client'
 import { messageOf } from '../../api/errors'
 import { useMediaLinkState } from '../../api/media'
+import { usePeaks } from '../peaks'
 import type {
   BlurIn,
   CaptionLayoutOut,
@@ -510,7 +523,18 @@ export function Captions({ s }: { s: Studio }) {
   const duration = placed
     ? (s.sequence?.total_ms ?? 0)
     : s.durationMs || cues.at(-1)?.endMs || 0
-  const live = cues.find((c) => at >= c.startMs && at < c.endMs) ?? null
+  /*
+   * A line being dragged on the timeline, where it is now: the line on the picture follows the
+   * drag, not the saved times. Stretched past where it used to end, the preview showed the
+   * frame and no words until the hand was lifted and the save came back. Held from release
+   * until the saved times arrive, as the timeline holds the block.
+   */
+  const [dragged, setDragged] = useState<{ id: string; startMs: number; endMs: number } | null>(null)
+  const live =
+    cues.find((c) => {
+      const t = dragged?.id === c.id ? dragged : c
+      return at >= t.startMs && at < t.endMs
+    }) ?? null
   /*
    * The captions as the renderer draws them, for this shape and look — see `ExportFrame`.
    * Keyed on the words of every line, so an edit reaches the preview.
@@ -564,12 +588,25 @@ export function Captions({ s }: { s: Studio }) {
   const toSource = (cue: Cue, ms: number) =>
     cue.clip ? clamp(cue.clip.in_ms + (ms - cue.clip.at), cue.clip.in_ms, cue.clip.out_ms) : ms
   /** Retime a line given finished-video times — stored in the time it was said. */
-  const retimeCue = (id: string, startMs: number, durationMs: number, onFail?: () => void) => {
+  const placeCue = (id: string, startMs: number, durationMs: number, onFail?: () => void) => {
     const cue = cues.find((c) => c.id === id)
     if (!cue) return
     const a = toSource(cue, startMs)
     const b = toSource(cue, startMs + durationMs)
     s.setCueTime(cue.sceneId, a, Math.max(200, b - a), onFail)
+  }
+  /** Retime a line — dragged, typed, or set to the playhead — so Undo can put it back. */
+  const retimeCue = (id: string, startMs: number, durationMs: number, onFail?: () => void) => {
+    const cue = cues.find((c) => c.id === id)
+    if (!cue) return
+    if (Math.round(startMs) === cue.startMs && Math.round(startMs + durationMs) === cue.endMs) return
+    const step: Step = { kind: 'time', id, startMs: cue.startMs, endMs: cue.endMs }
+    record(step)
+    //: Not saved, so nothing to take back.
+    placeCue(id, startMs, durationMs, () => {
+      setUndos((h) => h.filter((x) => x !== step))
+      onFail?.()
+    })
   }
   const retime = useRef(retimeCue)
   retime.current = retimeCue
@@ -722,9 +759,15 @@ export function Captions({ s }: { s: Studio }) {
     if (placed && clipIndex >= placed.length) setClipIndex(Math.max(0, placed.length - 1))
   }, [placed, clipIndex])
 
+  //: A drag on the timeline is showing the picture (`peekAt`): the video is where the drag is,
+  //: and the screen's clock stays where it was until the drag ends.
+  const peeking = useRef(false)
+  const peeks = useMemo(peekStore, [])
+
   /** Keep the playhead in the edit: map the element's time to the finished video's, and step
    *  over every cut. Called on each frame while playing and on every time update. */
   const follow = useCallback((el: HTMLVideoElement) => {
+    if (peeking.current) return
     const list = placedRef.current
     if (!list?.length) {
       setAt(Math.round(el.currentTime * 1000))
@@ -972,7 +1015,7 @@ export function Captions({ s }: { s: Studio }) {
    * beside it when it is fitted, and across the part hanging outside when it is filled.
    */
   const grab = (e: React.PointerEvent<HTMLElement>) => {
-    if (!box || e.button !== 0) return
+    if (!box || e.button !== 0 || !framingNow.current) return
     const el = e.currentTarget
     const rect = (el.parentElement ?? el).getBoundingClientRect()
     const from = { x: e.clientX, y: e.clientY, f: frame }
@@ -982,7 +1025,15 @@ export function Captions({ s }: { s: Studio }) {
     const spanY = (1 - box.h) * rect.height
     el.setPointerCapture(e.pointerId)
     let last = from.f
+    //: A press is a click until the hand has gone a few pixels, as on the timeline: a click on
+    //: the picture moved it by the pixel the hand shook, and saved that.
+    const slop = e.pointerType === 'mouse' ? 3 : 8
+    let going = false
     el.onpointermove = (m) => {
+      if (!going) {
+        if (Math.hypot(m.clientX - from.x, m.clientY - from.y) < slop) return
+        going = true
+      }
       last = {
         ...from.f,
         x: Math.abs(spanX) > 0.5 ? clamp(from.f.x + (m.clientX - from.x) / spanX, 0, 1) : from.f.x,
@@ -1047,9 +1098,18 @@ export function Captions({ s }: { s: Studio }) {
     return () => el.removeEventListener('wheel', onWheel)
   }, [zoomView])
 
-  //: Scroll over the picture adjusts the framing zoom — at 100% view. Once the view is zoomed
-  //: in, plain scrolling pans around it instead, and Ctrl/⌘ + scroll belongs to the view.
-  //: Bound by hand because React's wheel listener is passive.
+  /*
+   * Whether the picture can be moved and zoomed: only while its Background panel is in view.
+   * Any time, a scroll that passed over the video — a trackpad nudge on the way to the panel
+   * beside it — zoomed the export, and a click on the picture moved it, saved either way
+   * with nothing to show for it: a 16:9 video exported 6% zoomed into a corner of itself.
+   */
+  const framingNow = useRef(false)
+
+  //: Scroll over the picture adjusts the framing zoom — at 100% view, with the Background
+  //: panel in view. Once the view is zoomed in, plain scrolling pans around it instead, and
+  //: Ctrl/⌘ + scroll belongs to the view. Bound by hand because React's wheel listener is
+  //: passive.
   const stage = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const el = stage.current
@@ -1057,7 +1117,7 @@ export function Captions({ s }: { s: Studio }) {
     const onWheel = (e: WheelEvent) => {
       //: Over the picture itself — the footage, or a narration's still or clip.
       if (!(e.target instanceof HTMLElement) || !e.target.closest('[data-framed]')) return
-      if (e.ctrlKey || e.metaKey || viewNow.current > 1) return
+      if (!framingNow.current || e.ctrlKey || e.metaKey || viewNow.current > 1) return
       e.preventDefault()
       const f = latest.current
       nudge({ ...f, zoom: clamp(f.zoom * Math.exp(-e.deltaY * 0.0015), 1, MAX_ZOOM) })
@@ -1325,8 +1385,9 @@ export function Captions({ s }: { s: Studio }) {
   })
 
   durationRef.current = duration
+  //: `quiet`: the picture only, the screen's clock left where it is — see `peeking`.
   const seek = useCallback(
-    (ms: number) => {
+    (ms: number, quiet = false) => {
       const el = video.current
       const list = placedRef.current
       if (list?.length) {
@@ -1345,7 +1406,7 @@ export function Captions({ s }: { s: Studio }) {
           const speech = dub.ref.current
           if (speech && dub.ready) speech.currentTime = hit.src / 1000
         }
-        setAt(ms)
+        if (!quiet) setAt(ms)
         return
       }
       if (el) el.currentTime = Math.max(0, ms / 1000)
@@ -1353,7 +1414,7 @@ export function Captions({ s }: { s: Studio }) {
       //: carries on from where it was.
       const speech = dub.ref.current
       if (speech && dub.ready) speech.currentTime = Math.max(0, ms / 1000)
-      setAt(ms)
+      if (!quiet) setAt(ms)
     },
     [dub.ref, dub.ready],
   )
@@ -1370,6 +1431,47 @@ export function Captions({ s }: { s: Studio }) {
     raf = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(raf)
   }, [playing, placed, follow])
+
+  /*
+   * A drag on the timeline showing the picture at `ms`, with the dragged line where it now
+   * is; null when the drag ends. The video is moved directly (`seek` quietly). One asked for
+   * while the last is still finding its frame waits for it, and only the newest is kept — a
+   * fast drag never queues seeks up behind the hand.
+   */
+  const peekWant = useRef<number | null>(null)
+  //: The caption on the picture follows at most every 80ms: drawing it measures it, and once a
+  //: frame that was a phone's second of work in every few dragged. The video follows each frame.
+  const peekShown = useRef<{ next: Peek; timer: number }>({ next: null, timer: 0 })
+  const peekAt = (ms: number | null, line?: DraggedLine) => {
+    const shown = peekShown.current
+    if (ms == null) {
+      peeking.current = false
+      peekWant.current = null
+      window.clearTimeout(shown.timer)
+      shown.timer = 0
+      peeks.set(null)
+      return
+    }
+    peeking.current = true
+    if (line) {
+      shown.next = { at: ms, line }
+      if (!shown.timer) {
+        if (!peeks.get()) peeks.set(shown.next)
+        shown.timer = window.setTimeout(() => {
+          shown.timer = 0
+          if (peeking.current) peeks.set(shown.next)
+        }, 80)
+      }
+    }
+    if (video.current?.seeking) peekWant.current = ms
+    else seek(ms, true)
+  }
+  const peekSeeked = () => {
+    const want = peekWant.current
+    if (!peeking.current || want == null) return
+    peekWant.current = null
+    seek(want, true)
+  }
 
   const toggle = useCallback(() => {
     const el = video.current
@@ -1567,11 +1669,11 @@ export function Captions({ s }: { s: Studio }) {
   const [naming, setNaming] = useState(false)
   useEffect(() => setNaming(false), [picked])
   const wordAnchor = useRef<string | null>(null)
-  //: The edits before each cut, newest last — Undo puts the last one back, with any caption
-  //: text the cut changed.
-  const [cutHistory, setCutHistory] = useState<{ clips: ClipIn[]; texts: [string, string][] }[]>([])
+  //: How things were before each edit, newest last — Undo puts the last one back: a cut, with
+  //: any caption text it changed; a line moved or trimmed; the music moved or trimmed.
+  const [undos, setUndos] = useState<Step[]>([])
   //: The edits undone, newest last — Redo puts the last one back.
-  const [cutFuture, setCutFuture] = useState<{ clips: ClipIn[]; texts: [string, string][] }[]>([])
+  const [redos, setRedos] = useState<Step[]>([])
   const [cutNote, setCutNote] = useState<string | null>(null)
   useEffect(() => {
     if (!cutNote) return
@@ -1643,11 +1745,14 @@ export function Captions({ s }: { s: Studio }) {
     },
   }
 
+  const record = (step: Step) => {
+    setUndos((h) => [...h.slice(-49), step])
+    //: A new edit ends the run of undos that Redo could walk back through.
+    setRedos([])
+  }
   const remember = (texts: [string, string][] = []) => {
     if (!clips) return
-    setCutHistory((h) => [...h.slice(-29), { clips: clips.map((c) => ({ ...c })), texts }])
-    //: A new edit ends the run of undos that Redo could walk back through.
-    setCutFuture([])
+    record({ kind: 'cut', clips: clips.map((c) => ({ ...c })), texts })
   }
   /** What each listed line says now — saved with an undo or redo so the other can restore it. */
   const textsNow = (texts: [string, string][]): [string, string][] =>
@@ -1708,8 +1813,8 @@ export function Captions({ s }: { s: Studio }) {
   //: long silences between words, trimmed to a breath. None on a recap: the film's own
   //: dialogue is replaced by the recap's voice, and the "pauses" between its lines are the
   //: picture — removing them cut minutes of the film.
-  const fillers = recapping ? [] : spoken.filter((w) => w.filler && !cutIds.has(w.id))
-  const quiet = useMemo(
+  const foundFillers = recapping ? [] : spoken.filter((w) => w.filler && !cutIds.has(w.id))
+  const foundQuiet = useMemo(
     () =>
       clips && !recapping
         ? pauses(spoken.filter((w) => !cutIds.has(w.id))).filter((p) =>
@@ -1718,7 +1823,43 @@ export function Captions({ s }: { s: Studio }) {
         : [],
     [spoken, cutIds, clips, recapping],
   )
+  /*
+   * The ones the creator chose to keep, by the chip's tick: Remove leaves them in. A filler
+   * by its word, a pause by where it begins — both stay put while the words do.
+   */
+  const pauseKey = (p: Span) => `${p.asset}:${p.startMs}`
+  const [keepClean, setKeepClean] = useState<ReadonlySet<string>>(() => new Set())
+  const fillers = foundFillers.filter((w) => !keepClean.has(w.id))
+  const quiet = foundQuiet.filter((p) => !keepClean.has(pauseKey(p)))
+  const cleanupFound = foundFillers.length + foundQuiet.length
   const cleanupSpans = [...spansFor(spoken, new Set(fillers.map((w) => w.id))), ...quiet]
+  /*
+   * Each filler and long pause the clean-up found, where it plays in the finished video, in
+   * order — listed as times to jump to, as the pace lists its lines, each with a tick to keep
+   * it. A count alone said how much would go and not what: an "um" worth keeping could not be
+   * found before Remove, nor left out of it.
+   */
+  const cleanupMarks = () => {
+    const at = (asset: string, startMs: number, endMs: number) =>
+      placed ? (placeIn(placed, asset, startMs, endMs)[0]?.span[0] ?? null) : startMs
+    const out: { key: string; ms: number; what: string }[] = []
+    for (const w of foundFillers) {
+      const ms = at(w.asset, w.startMs, w.endMs)
+      if (ms != null) out.push({ key: w.id, ms, what: `“${w.text}”` })
+    }
+    for (const p of foundQuiet) {
+      const ms = at(p.asset, p.startMs, p.endMs)
+      if (ms != null) out.push({ key: pauseKey(p), ms, what: `pause ${((p.endMs - p.startMs) / 1000).toFixed(1)} s` })
+    }
+    return out.sort((a, b) => a.ms - b.ms)
+  }
+  const toggleKeep = (key: string) =>
+    setKeepClean((was) => {
+      const next = new Set(was)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
   const cleanupMs = clips && cleanupSpans.length ? savedMs(clips, cleanupSpans) : 0
   const cleanup = () => {
     const parts = [
@@ -1727,23 +1868,51 @@ export function Captions({ s }: { s: Studio }) {
     ].filter(Boolean)
     takeOut(cleanupSpans, `Removed ${parts.join(' and ')} · ${(cleanupMs / 1000).toFixed(1)} s`)
   }
-  const undoCut = () => {
-    const last = cutHistory.at(-1)
+  /** Put a step back, returning how things are now — what the other of Undo and Redo restores. */
+  const restore = (step: Step): Step | null => {
+    if (step.kind === 'cut') {
+      if (!clips) return null
+      const now: Step = { kind: 'cut', clips: clips.map((c) => ({ ...c })), texts: textsNow(step.texts) }
+      s.setSequence(step.clips)
+      for (const [id, text] of step.texts) s.setCaptionText(id, text)
+      return now
+    }
+    if (step.kind === 'time') {
+      const cue = cues.find((c) => c.id === step.id)
+      if (!cue) return null
+      placeCue(step.id, step.startMs, step.endMs - step.startMs)
+      //: To the line, as a drag goes there: what was undone is what should be seen.
+      seek(inside(step.startMs, step.endMs))
+      return { kind: 'time', id: step.id, startMs: cue.startMs, endMs: cue.endMs }
+    }
+    //: The music it was placed on, still: one added since keeps its own place.
+    const music = s.dubAudio.music
+    if (!music || music.asset_id !== step.asset) return null
+    s.setDubAudio({ ...s.dubAudio, music: { ...music, ...step.at } })
+    return { kind: 'music', asset: music.asset_id, at: placementOf(music) }
+  }
+  const undoLast = () => {
+    const last = undos.at(-1)
     if (!last) return
-    setCutHistory((h) => h.slice(0, -1))
-    if (clips) setCutFuture((f) => [...f, { clips: clips.map((c) => ({ ...c })), texts: textsNow(last.texts) }])
-    s.setSequence(last.clips)
-    for (const [id, text] of last.texts) s.setCaptionText(id, text)
+    setUndos((h) => h.slice(0, -1))
+    const now = restore(last)
+    if (now) setRedos((f) => [...f, now])
     setCutNote(null)
   }
-  const redoCut = () => {
-    const next = cutFuture.at(-1)
-    if (!next || !clips) return
-    setCutFuture((f) => f.slice(0, -1))
-    setCutHistory((h) => [...h, { clips: clips.map((c) => ({ ...c })), texts: textsNow(next.texts) }])
-    s.setSequence(next.clips)
-    for (const [id, text] of next.texts) s.setCaptionText(id, text)
+  const redoLast = () => {
+    const next = redos.at(-1)
+    if (!next) return
+    setRedos((f) => f.slice(0, -1))
+    const now = restore(next)
+    if (now) setUndos((h) => [...h, now])
     setCutNote(null)
+  }
+  /** Move or trim the music, so Undo can put it back. */
+  const placeMusic = (at: MusicPlacement) => {
+    const music = s.dubAudio.music
+    if (!music) return
+    record({ kind: 'music', asset: music.asset_id, at: placementOf(music) })
+    s.setDubAudio({ ...s.dubAudio, music: { ...music, ...at } })
   }
   /*
    * The clip the timeline's buttons act on: the one last pressed, or else the one playing.
@@ -1827,6 +1996,13 @@ export function Captions({ s }: { s: Studio }) {
     setPane(p)
     setSheet('pane')
   }
+  //: A panel in view: on a phone, its sheet up; elsewhere, the settings panel out. A phone's
+  //: sheet put away leaves `inspectOpen` as it was.
+  const paneShown = (p: Pane) => pane === p && (onPhone() ? sheet === 'pane' : inspectOpen)
+  //: The picture is moved and zoomed only while its Background panel is in view — see
+  //: `framingNow`.
+  const framingOn = framable && paneShown('background')
+  framingNow.current = framingOn
   useEffect(() => rememberPanel(INSPECT_KEY, inspectOpen), [inspectOpen])
   useEffect(() => rememberPanel(WORDS_KEY, wordsOpen), [wordsOpen])
   //: A word selection's actions live in the settings panel, so selecting words brings it back.
@@ -1919,7 +2095,9 @@ export function Captions({ s }: { s: Studio }) {
   const [cleanOpen, setCleanOpen] = useState(false)
   //: The pace card over the words, folded the same way.
   const [paceOpen, setPaceOpen] = useState(false)
-  const hasClean = Boolean(canCut && cleanupSpans.length)
+  //: Everything found, kept or not: with all of them ticked off, the card has to stay so they
+  //: can be ticked back.
+  const hasClean = Boolean(canCut && cleanupFound)
   const hasPace = Boolean(tooFast.size || s.paceFixed)
   //: The timeline's magnification: how many screens wide the lanes are drawn.
   const [tlZoom, setTlZoom] = useState(1)
@@ -1956,12 +2134,12 @@ export function Captions({ s }: { s: Studio }) {
       if ((e.key === 'Backspace' || e.key === 'Delete') && picked.size) {
         e.preventDefault()
         cutPicked()
-      } else if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && cutHistory.length) {
+      } else if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && undos.length) {
         e.preventDefault()
-        undoCut()
-      } else if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'z' && cutFuture.length) {
+        undoLast()
+      } else if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'z' && redos.length) {
         e.preventDefault()
-        redoCut()
+        redoLast()
       } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'd' && canCut) {
         e.preventDefault()
         duplicateClip()
@@ -2018,10 +2196,11 @@ export function Captions({ s }: { s: Studio }) {
                 { id: 'clip-on', group: 'Edit', label: 'Move the clip later', run: () => moveClip(1) },
               ]
             : []),
-          ...(cutHistory.length ? [{ id: 'undo', group: 'Edit', label: 'Undo the last cut', keys: 'mod+Z', run: undoCut }] : []),
-          ...(cutFuture.length ? [{ id: 'redo', group: 'Edit', label: 'Redo', keys: 'shift+mod+Z', run: redoCut }] : []),
         ]
       : []),
+    //: On every lane: a line or the music moved is undone as a cut is.
+    ...(undos.length ? [{ id: 'undo', group: 'Edit', label: `Undo ${STEP_NAME[undos.at(-1)!.kind]}`, keys: 'mod+Z', run: undoLast }] : []),
+    ...(redos.length ? [{ id: 'redo', group: 'Edit', label: 'Redo', keys: 'shift+mod+Z', run: redoLast }] : []),
     ...(tooFast.size ? [{ id: 'pace', group: 'Edit', label: 'Fix the pace', hint: `${tooFast.size} too fast`, run: () => fixTiming.mutate(true) }] : []),
     { id: 'find', group: 'Edit', label: 'Find and replace', run: () => (setWordsOpen(true), setFinding(true), openPane('line')) },
     { id: 'look', group: 'Panels', label: 'Caption style and languages', run: () => openPane('look') },
@@ -2219,10 +2398,10 @@ export function Captions({ s }: { s: Studio }) {
                   <button
                     type="button"
                     className="ed2-icon ed2-undo"
-                    onClick={undoCut}
-                    disabled={!cutHistory.length}
+                    onClick={undoLast}
+                    disabled={!undos.length}
                     aria-label="Undo"
-                    title={`Undo  ${comboText('mod+Z')}`}
+                    title={`Undo${undos.length ? ` ${STEP_NAME[undos.at(-1)!.kind]}` : ''}  ${comboText('mod+Z')}`}
                   >
                     <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
                       <path d="M5 6h6a3 3 0 010 6H8M5 6l2.5-2.5M5 6l2.5 2.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
@@ -2231,8 +2410,8 @@ export function Captions({ s }: { s: Studio }) {
                   <button
                     type="button"
                     className="ed2-icon ed2-redo"
-                    onClick={redoCut}
-                    disabled={!cutFuture.length}
+                    onClick={redoLast}
+                    disabled={!redos.length}
                     aria-label="Redo"
                     title={`Redo  ${comboText('shift+mod+Z')}`}
                   >
@@ -2343,7 +2522,8 @@ export function Captions({ s }: { s: Studio }) {
                       onClick={() => setCleanOpen((v) => !v)}
                     >
                       <IconSpark size={13} />
-                      Clean up · {fillers.length + quiet.length} · {(cleanupMs / 1000).toFixed(1)} s
+                      Clean up · {fillers.length + quiet.length}
+                      {keepClean.size ? ` of ${cleanupFound}` : ''} · {(cleanupMs / 1000).toFixed(1)} s
                       <IconChevron size={12} />
                     </button>
                   ) : null}
@@ -2365,18 +2545,44 @@ export function Captions({ s }: { s: Studio }) {
                 <div className="ed2-clean">
                   <IconSpark size={15} />
                   <span>
-                    {fillers.length && quiet.length
-                      ? `${fillers.length + quiet.length} fillers and pauses`
-                      : fillers.length
-                        ? `${fillers.length} ${fillers.length === 1 ? 'filler' : 'fillers'}`
-                        : `${quiet.length} long ${quiet.length === 1 ? 'pause' : 'pauses'}`}
-                    {' · '}
-                    {(cleanupMs / 1000).toFixed(1)} s
-                    <small>Cuts “um”s and silences over a second from the video.</small>
+                    {!fillers.length && !quiet.length
+                      ? 'All kept'
+                      : fillers.length && quiet.length
+                        ? `${fillers.length + quiet.length} fillers and pauses`
+                        : fillers.length
+                          ? `${fillers.length} ${fillers.length === 1 ? 'filler' : 'fillers'}`
+                          : `${quiet.length} long ${quiet.length === 1 ? 'pause' : 'pauses'}`}
+                    {fillers.length || quiet.length ? ` · ${(cleanupMs / 1000).toFixed(1)} s` : ''}
+                    {keepClean.size ? ` · ${keepClean.size} kept` : ''}
+                    <small>Cuts “um”s and silences over a second from the video. Untick one to keep it.</small>
                   </span>
-                  <button type="button" className="btn sm ai" onClick={cleanup}>
+                  <button type="button" className="btn sm ai" onClick={cleanup} disabled={!cleanupSpans.length}>
                     Remove
                   </button>
+                  {/*
+                   * Which ones, as times to jump to — as the pace card lists its lines — each with
+                   * a tick: ticked is cut by Remove, unticked is kept.
+                   */}
+                  <div className="ed2-pace-lines ed2-clean-lines" role="list" aria-label="Fillers and pauses">
+                    {cleanupMarks().map((m) => {
+                      const keep = keepClean.has(m.key)
+                      return (
+                        <span key={m.key} role="listitem" className="chip ed2-pace-chip ed2-clean-chip" data-kept={keep || undefined}>
+                          <input
+                            type="checkbox"
+                            checked={!keep}
+                            onChange={() => toggleKeep(m.key)}
+                            aria-label={`${keep ? 'Cut' : 'Keep'} ${m.what} at ${clock(m.ms)}`}
+                            title={keep ? 'Kept — tick to cut it with the rest' : 'Untick to keep this one'}
+                          />
+                          <button type="button" title={`Go to ${m.what}`} onClick={() => seek(m.ms)}>
+                            {clock(m.ms)}
+                            <small>{m.what}</small>
+                          </button>
+                        </span>
+                      )
+                    })}
+                  </div>
                 </div>
               ) : null}
               {hasPace && paceOpen ? (
@@ -2680,7 +2886,8 @@ export function Captions({ s }: { s: Studio }) {
                           }}
                           data-framed={box ? true : undefined}
                           data-moving={moving ? true : undefined}
-                          title={box ? 'Drag to move · scroll to zoom' : undefined}
+                          title={box && framingOn ? 'Drag to move · scroll to zoom' : undefined}
+                          data-framing={(box && framingOn) || undefined}
                           onPointerDown={grab}
                           style={placedIn(box)}
                         />
@@ -2689,7 +2896,8 @@ export function Captions({ s }: { s: Studio }) {
                           className="ed-plate-still"
                           data-framed={box ? true : undefined}
                           data-moving={moving ? true : undefined}
-                          title={box ? 'Drag to move · scroll to zoom' : undefined}
+                          title={box && framingOn ? 'Drag to move · scroll to zoom' : undefined}
+                          data-framing={(box && framingOn) || undefined}
                           onPointerDown={grab}
                           style={{ backgroundImage: `url("${beat.pictureUrl}")`, ...placedIn(box) }}
                         />
@@ -2742,7 +2950,8 @@ export function Captions({ s }: { s: Studio }) {
                       }}
                       data-framed={box ? true : undefined}
                       data-moving={moving ? true : undefined}
-                      title={box ? 'Drag to move · scroll to zoom' : undefined}
+                      title={box && framingOn ? 'Drag to move · scroll to zoom' : undefined}
+                          data-framing={(box && framingOn) || undefined}
                       onPointerDown={grab}
                       style={
                         box
@@ -2758,6 +2967,7 @@ export function Captions({ s }: { s: Studio }) {
                       onPlay={() => setPlaying(true)}
                       onPause={() => setPlaying(false)}
                       onLoadedData={() => setVidState('ready')}
+                      onSeeked={peekSeeked}
                       onError={() => {
                         //: Once more by itself; after that the button below.
                         if (tries.current < 2) {
@@ -2840,21 +3050,32 @@ export function Captions({ s }: { s: Studio }) {
                           />
                         ))}
                         {layout ? (
-                          <CaptionPage
-                            layout={layout}
-                            cue={live}
+                          <PeekCaption
+                            store={peeks}
+                            cues={cues}
+                            live={live}
                             at={at}
-                            karaoke={s.captionKaraoke}
-                            bottom={s.captionBottom}
-                            onMove={s.setCaptionBottom}
-                            box={{ width: s.captionWidth, x: s.captionX }}
-                            onBox={s.setCaptionBox}
-                            scale={s.captionScale}
-                            onScale={s.setCaptionScale}
-                            hint={cues.length > 0}
-                            //: Chosen when pressed, as a text or a blur is; empty space un-chooses it.
-                            chosen={capChosen}
-                            onPick={() => pickOnPicture('look')}
+                            draw={(cue, when) => (
+                              <CaptionPage
+                                layout={layout}
+                                cue={cue}
+                                at={when}
+                                karaoke={s.captionKaraoke}
+                                bottom={s.captionBottom}
+                                onMove={s.setCaptionBottom}
+                                box={{ width: s.captionWidth, x: s.captionX }}
+                                onBox={s.setCaptionBox}
+                                scale={s.captionScale}
+                                onScale={s.setCaptionScale}
+                                //: The stand-in to drag between lines, only while the captions are
+                                //: being placed — chosen, or their panel open. Shown in every gap,
+                                //: it covered the footage where the subtitles go, playing or not.
+                                hint={cues.length > 0 && (capChosen || paneShown('look'))}
+                                //: Chosen when pressed, as a text or a blur is; empty space un-chooses it.
+                                chosen={capChosen}
+                                onPick={() => pickOnPicture('look')}
+                              />
+                            )}
                           />
                         ) : null}
                       </>
@@ -3520,6 +3741,7 @@ export function Captions({ s }: { s: Studio }) {
                 //: Never rejects: a failed upload is said in a toast by `addMusic` itself.
                 onAdd={(file) => void s.addMusic(file)}
                 onChange={(music) => s.setDubAudio({ ...s.dubAudio, music })}
+                onPlace={placeMusic}
               />
                       </>
                   ) : null}
@@ -3673,15 +3895,16 @@ export function Captions({ s }: { s: Studio }) {
                 {/*
                  * A phone's undo and redo, at the play bar's right, within a thumb's reach of
                  * the edits they take back. The header's undo was the length of the screen
-                 * away, and redo was not there at all.
+                 * away, and redo was not there at all. On every lane: a line or the music
+                 * dragged out of place is taken back here too, not only a cut.
                  */}
-                {canCut ? (
+                {canCut || undos.length || redos.length ? (
                   <span className="ed2-phone-edits ed2-phone-history">
                     <button
                       type="button"
                       aria-label="Undo"
-                      disabled={!cutHistory.length}
-                      onClick={undoCut}
+                      disabled={!undos.length}
+                      onClick={undoLast}
                     >
                       <svg width="18" height="18" viewBox="0 0 16 16" fill="none" aria-hidden="true">
                         <path d="M5 6h6a3 3 0 010 6H8M5 6l2.5-2.5M5 6l2.5 2.5" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
@@ -3690,8 +3913,8 @@ export function Captions({ s }: { s: Studio }) {
                     <button
                       type="button"
                       aria-label="Redo"
-                      disabled={!cutFuture.length}
-                      onClick={redoCut}
+                      disabled={!redos.length}
+                      onClick={redoLast}
                     >
                       <svg width="18" height="18" viewBox="0 0 16 16" fill="none" aria-hidden="true">
                         <path d="M11 6H5a3 3 0 000 6h3M11 6L8.5 3.5M11 6L8.5 8.5" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
@@ -3735,6 +3958,11 @@ export function Captions({ s }: { s: Studio }) {
                 textOf={(c) => burntIn(c, tracks[0])}
                 onSeek={seek}
                 onTime={(id, startMs, endMs) => retimeCue(id, startMs, endMs - startMs)}
+                onPause={() => {
+                  if (playing) toggle()
+                }}
+                onDraft={setDragged}
+                onPeek={peekAt}
                 rows={[
                   {
                     id: 'voice',
@@ -3753,18 +3981,24 @@ export function Captions({ s }: { s: Studio }) {
                     onLabel: voiceMade ? () => setHearDub((was) => !was) : () => openPane('voice'),
                     node: voiceMade ? (
                       <div className="ed2-voice-lane" data-off={!hearDub || undefined} data-working={dub.working || undefined}>
-                        {cues.map((c) => (
-                          <span
-                            key={c.id}
-                            className="ed-voice-line"
-                            data-stale={s.voiceState === 'stale' || undefined}
-                            style={{
-                              left: `${(c.startMs / Math.max(duration, 1)) * 100}%`,
-                              width: `${((c.endMs - c.startMs) / Math.max(duration, 1)) * 100}%`,
-                            }}
-                            title={c.text}
-                          />
-                        ))}
+                        {cues.map((c) => {
+                          //: A dropped line's voice stays where it was dropped until the save
+                          //: lands; while dragged, the timeline moves it (`data-cue`).
+                          const t = dragged?.id === c.id ? dragged : c
+                          return (
+                            <span
+                              key={c.id}
+                              data-cue={c.id}
+                              className="ed-voice-line"
+                              data-stale={s.voiceState === 'stale' || undefined}
+                              style={{
+                                left: `${(t.startMs / Math.max(duration, 1)) * 100}%`,
+                                width: `${((t.endMs - t.startMs) / Math.max(duration, 1)) * 100}%`,
+                              }}
+                              title={c.text}
+                            />
+                          )
+                        })}
                       </div>
                     ) : (
                       <button
@@ -3801,7 +4035,13 @@ export function Captions({ s }: { s: Studio }) {
                     title: voiced ? 'Music under the voice' : 'Music under the video’s own sound',
                     onLabel: () => openPane('audio'),
                     node: s.dubAudio.music ? (
-                      <MusicLane music={s.dubAudio.music} total={duration} voiced={voiced} />
+                      <MusicLane
+                        music={s.dubAudio.music}
+                        total={duration}
+                        voiced={voiced}
+                        onSeek={seek}
+                        onPlace={placeMusic}
+                      />
                     ) : (
                       <button
                         type="button"
@@ -3878,8 +4118,8 @@ export function Captions({ s }: { s: Studio }) {
           {cutNote ? (
             <div className="ed2-toast" role="status">
               <span>{cutNote}</span>
-              {cutHistory.length && !cutNote.startsWith('That would') ? (
-                <button type="button" className="btn sm" onClick={undoCut}>
+              {undos.at(-1)?.kind === 'cut' && !cutNote.startsWith('That would') ? (
+                <button type="button" className="btn sm" onClick={undoLast}>
                   Undo
                 </button>
               ) : null}
@@ -4417,6 +4657,87 @@ const TICKS = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800] .map((s) => s 
  * two at once means one drawn on top of the other. Dragging commits on release, so one gesture
  * is one save rather than one per frame, and the block follows the pointer meanwhile.
  */
+/** What a drag on the lanes is told, and tells back. See `follow` in `Timeline`. */
+type Follow = {
+  /** The hand has moved far enough to be a drag, not a tap. */
+  start?: () => void
+  /** How far it has moved, in the video's time — scrolling under it included. */
+  move: (byMs: number) => void
+  /**
+   * Let go: `moved` false is a tap, at `atMs` on the clock. After a drag, `putBack` returns
+   * the playhead to where it was before the drag moved it — for a drag that changed nothing.
+   */
+  done: (moved: boolean, atMs: number, putBack?: () => void) => void
+  /** Taken back — a second finger made it a pinch. */
+  cancel: () => void
+}
+/**
+ * The timeline's drag, for the lanes drawn by others — the music bar. Captions use it inside.
+ * `snap` pulls a time onto the playhead, or one of `to`, within a few pixels of it.
+ */
+const LaneDrag = createContext<{
+  follow: (e: React.PointerEvent<HTMLElement>, on: Follow) => void
+  snap: (ms: number, to?: number[], from?: number) => number | null
+  /** The time over a dragged edge, at `ms` on the clock; lit when it snapped. */
+  tell: (ms: number, text: string, snapped?: boolean) => void
+} | null>(null)
+
+/** A line being dragged on the timeline, where it is now. */
+type DraggedLine = { id: string; startMs: number; endMs: number }
+
+/*
+ * Where a drag on the timeline is showing the picture — the moment, and the line where it
+ * now is — held outside React's state. Set as the screen's clock, it redrew the whole editor
+ * twenty times a second: on a 300-line video, a phone dropped to 45 frames a second while a
+ * line was dragged. Only the caption on the picture listens (`PeekCaption`); the video is
+ * moved directly, and the playhead and the voice lane by the timeline itself.
+ */
+type Peek = { at: number; line: DraggedLine } | null
+function peekStore() {
+  let now: Peek = null
+  const listeners = new Set<() => void>()
+  return {
+    get: () => now,
+    set: (next: Peek) => {
+      now = next
+      for (const l of listeners) l()
+    },
+    subscribe: (l: () => void) => {
+      listeners.add(l)
+      return () => {
+        listeners.delete(l)
+      }
+    },
+  }
+}
+
+/** The caption on the picture: the screen's own, or during a drag the one at the dragged moment. */
+function PeekCaption({
+  store,
+  cues,
+  live,
+  at,
+  draw,
+}: {
+  store: ReturnType<typeof peekStore>
+  cues: Cue[]
+  live: Cue | null
+  at: number
+  draw: (cue: Cue | null, at: number) => React.ReactNode
+}) {
+  const peek = useSyncExternalStore(store.subscribe, store.get)
+  if (!peek) return draw(live, at)
+  const cue =
+    cues.find((c) => {
+      const t = c.id === peek.line.id ? peek.line : c
+      return peek.at >= t.startMs && peek.at < t.endMs
+    }) ?? null
+  return draw(cue, peek.at)
+}
+
+/** How far a drag has moved something, as the bubble over it says it: "+0.4 s". */
+const shift = (ms: number) => `${ms < 0 ? '−' : '+'}${(Math.abs(ms) / 1000).toFixed(1)} s`
+
 /** A lane under the captions: its name in the left column, its blocks on the shared clock. */
 type Lane = {
   id: string
@@ -4443,6 +4764,9 @@ function Timeline({
   textOf,
   onSeek,
   onTime,
+  onPause,
+  onDraft,
+  onPeek,
 }: {
   cues: Cue[]
   at: number
@@ -4459,6 +4783,13 @@ function Timeline({
   textOf: (cue: Cue) => string
   onSeek: (ms: number) => void
   onTime: (id: string, startMs: number, endMs: number) => void
+  /** Stop playing, if it is — as a drag on the lanes begins. */
+  onPause: () => void
+  /** A dropped line where it was dropped, until its save lands; then null. */
+  onDraft: (line: DraggedLine | null) => void
+  /** Show the picture at `ms` with the dragged line there, without moving the screen's clock;
+   *  null when the drag ends. */
+  onPeek: (ms: number | null, line?: DraggedLine) => void
 }) {
   const track = useRef<HTMLDivElement>(null)
   const scroller = useRef<HTMLDivElement>(null)
@@ -4473,12 +4804,28 @@ function Timeline({
   const pinching = useRef<{ gap: number; zoom: number; ms: number; x: number } | null>(null)
   //: Where to hold a moment once the lanes have been drawn at their new width.
   const hold = useRef<{ ms: number; x: number } | null>(null)
+  /*
+   * Where the video is drawn inside the scroller: the scroll offset 0:00 sits at, and how
+   * wide the whole video is. Not `scrollWidth` — that counts the padding and, on a phone,
+   * the run-out past the end that keeps the last lines clear of the zoom buttons.
+   */
+  const drawn = (box: HTMLDivElement) => {
+    const t = track.current
+    if (!t) return { from: 0, width: box.scrollWidth }
+    const from = t.getBoundingClientRect().left - box.getBoundingClientRect().left + box.scrollLeft
+    return { from, width: t.offsetWidth || box.scrollWidth }
+  }
+  //: The moment `x` pixels into the view.
+  const msAt = (box: HTMLDivElement, x: number) => {
+    const d = drawn(box)
+    return ((box.scrollLeft + x - d.from) / d.width) * duration
+  }
   const zoomTo = (next: number, around?: { ms: number; x: number }) => {
     const to = Math.min(zoomMax, Math.max(1, Math.round(next * 100) / 100))
     if (to === zoom) return
     const box = scroller.current
     hold.current =
-      around ?? (box ? { ms: ((box.scrollLeft + box.clientWidth / 2) / box.scrollWidth) * duration, x: box.clientWidth / 2 } : null)
+      around ?? (box ? { ms: msAt(box, box.clientWidth / 2), x: box.clientWidth / 2 } : null)
     onZoom(to)
   }
   useLayoutEffect(() => {
@@ -4486,7 +4833,8 @@ function Timeline({
     const h = hold.current
     if (!box || !h || !duration) return
     hold.current = null
-    box.scrollLeft = (h.ms / duration) * box.scrollWidth - h.x
+    const d = drawn(box)
+    box.scrollLeft = d.from + (h.ms / duration) * d.width - h.x
   }, [zoom, duration])
   const gapOf = () => {
     const [a, b] = [...fingers.current.values()]
@@ -4502,7 +4850,7 @@ function Timeline({
     pinching.current = {
       gap: Math.max(1, gapOf()),
       zoom,
-      ms: ((box.scrollLeft + mid) / box.scrollWidth) * duration,
+      ms: msAt(box, mid),
       x: mid,
     }
   }
@@ -4557,23 +4905,240 @@ function Timeline({
   const pct = (ms: number) => (duration ? (ms / duration) * 100 : 0)
   //: A block's place on the track — used by the render and by the drag, so both write the
   //: exact same values.
+  //: As wide as the line is long. At least 0.5% of the track, as it was, is 3.8 seconds of a
+  //: 12-minute video: every shorter line was drawn running into the next, though none did in
+  //: the video. A couple of pixels, so the shortest can still be seen and taken hold of.
   const placeOf = (startMs: number, endMs: number) => ({
     insetInlineStart: `${pct(startMs)}%`,
-    width: `${Math.max(0.5, pct(endMs - startMs))}%`,
+    width: `max(2px, ${pct(endMs - startMs)}%)`,
   })
 
 
   //: Keep the playhead in view while it moves, but never fight a scroll the creator is
   //: making themselves — only nudge when it has actually left the window.
+  //: Nor while something is being dragged: the lanes scroll then only under the hand.
+  const dragging = useRef(false)
   useEffect(() => {
     const box = scroller.current
-    if (!box || zoom === 1 || !duration || pinching.current) return
-    const x = (at / duration) * box.scrollWidth
+    if (!box || zoom === 1 || !duration || pinching.current || dragging.current) return
+    const d = drawn(box)
+    const x = d.from + (at / duration) * d.width
     const edge = box.clientWidth * 0.15
     if (x < box.scrollLeft + edge || x > box.scrollLeft + box.clientWidth - edge) {
       box.scrollTo({ left: x - box.clientWidth / 2, behavior: 'smooth' })
     }
   }, [at, zoom, duration])
+
+  /*
+   * One drag on the lanes — a caption's or the music's.
+   *
+   * Seamless means three things the plain pointer arithmetic did not give. A press is a tap
+   * until the hand has gone a few pixels, so tapping a line to go to it no longer nudged it a
+   * few milliseconds and saved that. Zoomed in, holding a block near either side of the view
+   * scrolls the lanes along under it, and the distance counts that scroll — a line could only
+   * be moved as far as the screen showed. And the move is applied once a frame, measured
+   * against the track as it is then.
+   */
+  const atNow = useRef(at)
+  atNow.current = at
+  /*
+   * The time over what is being dragged. On a phone the ruler is not drawn at all, and a line
+   * was moved to "about there"; the bubble says where its edge is, to a tenth of a second,
+   * and turns gold when it has snapped to the playhead. Written straight to the element, once
+   * a frame, like the block itself.
+   */
+  const lanesRoot = useRef<HTMLDivElement>(null)
+  const bubble = useRef<HTMLSpanElement>(null)
+  /*
+   * Where the playhead was when the drag began — what an edge snaps to, marked with a line
+   * for as long as the drag lasts. The playhead itself goes with the edge (`peek`), so
+   * without the mark there was nothing to show what the edge would snap to, or that it had.
+   */
+  const anchor = useRef<number | null>(null)
+  const snapMark = useRef<HTMLSpanElement>(null)
+  const wasSnapped = useRef(false)
+  /*
+   * The track and the lanes measured once a frame, at its start (`follow`), before anything
+   * is written. Measured after a write — the bubble read its own width just after its text
+   * changed — the browser laid the whole timeline out again mid-frame: on a 300-line video
+   * that was most of a phone's time while a line was dragged.
+   */
+  const rects = useRef<{ track: DOMRect; root: DOMRect } | null>(null)
+  const measure = () => {
+    const t = track.current
+    const root = lanesRoot.current
+    rects.current = t && root ? { track: t.getBoundingClientRect(), root: root.getBoundingClientRect() } : null
+    return rects.current
+  }
+  const tell = (ms: number | null, text = '', snapped = false) => {
+    const el = bubble.current
+    if (!el || !duration) return
+    if (ms == null) {
+      el.hidden = true
+      wasSnapped.current = false
+      return
+    }
+    const box = rects.current ?? measure()
+    if (!box) return
+    if (el.textContent !== text) el.textContent = text
+    el.hidden = false
+    if (snapped !== wasSnapped.current) {
+      el.toggleAttribute('data-snapped', snapped)
+      snapMark.current?.toggleAttribute('data-snapped', snapped)
+      //: A tick under the finger as it lands — on the phones that can; elsewhere, the gold.
+      if (snapped) navigator.vibrate?.(8)
+      wasSnapped.current = snapped
+    }
+    //: Kept inside the lanes, as the playhead's own time is. Its width from its text, not
+    //: read back: the face is monospaced, 0.6em a letter at 11.5px, and 18px of padding.
+    const half = (text.length * 6.9 + 18) / 2
+    const x = box.track.left + (ms / duration) * box.track.width - box.root.left
+    el.style.left = `${Math.min(Math.max(x, half + 4), box.root.width - half - 4)}px`
+  }
+  /*
+   * The frame at a dragged edge, in the preview as it is dragged: where the speaker starts
+   * is seen while the line is being put there, not after letting go and playing it back.
+   * Once a frame, and cheaply (`onPeek`): the picture and its caption move, and the playhead
+   * here, written straight to the element — nothing else on the screen is drawn again.
+   */
+  const peekTo = useRef<number | null>(null)
+  //: The dragged line with it, so the picture draws its words where it now is.
+  const peekLine = useRef<DraggedLine | null>(null)
+  const playhead = useRef<HTMLSpanElement>(null)
+  //: Called from the drag's own frame (`follow`'s `apply`), after its measurements: writes only.
+  const peek = (ms: number, line: DraggedLine) => {
+    peekTo.current = ms
+    peekLine.current = line
+    onPeek(ms, line)
+    const p = playhead.current
+    if (p) {
+      p.style.insetInlineStart = `${pct(Math.min(ms, duration))}%`
+      if (!p.hasAttribute('data-peek')) p.setAttribute('data-peek', '')
+    }
+  }
+  //: The drag over: the playhead back in React's hands, where the screen's clock says.
+  const unpeek = () => {
+    rects.current = null
+    onPeek(null)
+    const p = playhead.current
+    if (p) {
+      p.style.insetInlineStart = `${pct(Math.min(atNow.current, duration))}%`
+      p.removeAttribute('data-peek')
+    }
+  }
+  //: Released, the line is held where it was dropped until the save lands; then the saved
+  //: times are the picture's again. Taken back or not moved: at once.
+  useEffect(() => {
+    if (!drag) onDraft(null)
+    else if (drag.held) onDraft({ id: drag.id, startMs: drag.startMs, endMs: drag.endMs })
+  }, [drag]) // eslint-disable-line react-hooks/exhaustive-deps
+  const follow = (e: React.PointerEvent<HTMLElement>, on: Follow) => {
+    const box = scroller.current
+    if (!box || !track.current || !duration) return
+    e.stopPropagation()
+    const el = e.currentTarget
+    el.setPointerCapture(e.pointerId)
+    const from = e.clientX
+    const scrolledFrom = box.scrollLeft
+    const slop = e.pointerType === 'mouse' ? 3 : 8
+    let x = from
+    let going = false
+    let raf = 0
+    let edgeRaf = 0
+    const apply = () => {
+      raf = 0
+      //: Every measurement first, then only writes — see `rects`.
+      const scrolled = box.scrollLeft - scrolledFrom
+      const width = measure()?.track.width || 1
+      on.move(((x - from + scrolled) / width) * duration)
+    }
+    const later = () => {
+      if (!raf) raf = requestAnimationFrame(apply)
+    }
+    //: Within a band at either side of the view, the lanes scroll — faster the deeper in. The
+    //: view measured once, at the press: it does not move while the hand does, and read each
+    //: frame — just after the drag had written — it laid the timeline out again (`rects`).
+    const view = box.getBoundingClientRect()
+    const nudge = () => {
+      edgeRaf = 0
+      const r = view
+      const band = Math.min(48, r.width / 6)
+      const by = x < r.left + band ? x - (r.left + band) : x > r.right - band ? x - (r.right - band) : 0
+      if (!by) return
+      const was = box.scrollLeft
+      box.scrollLeft += Math.max(-24, Math.min(24, by / 2))
+      if (box.scrollLeft !== was) later()
+      edgeRaf = requestAnimationFrame(nudge)
+    }
+    const end = () => {
+      el.onpointermove = null
+      el.onpointerup = el.onpointercancel = null
+      cancelAnimationFrame(raf)
+      cancelAnimationFrame(edgeRaf)
+      unpeek()
+      dragging.current = false
+      tell(null)
+      if (snapMark.current) snapMark.current.hidden = true
+    }
+    //: Taken back: the playhead goes back to where it was, if the drag had moved it.
+    const restore = () => {
+      if (peekTo.current != null && anchor.current != null) onSeek(anchor.current)
+    }
+    el.onpointermove = (m) => {
+      //: A second finger came down: this is a pinch, not a drag. Put it back.
+      if (pinching.current) {
+        el.onpointercancel?.(m)
+        return
+      }
+      x = m.clientX
+      if (!going) {
+        if (Math.abs(x - from) < slop) return
+        going = true
+        dragging.current = true
+        //: Stopped, as every editor stops: the preview is about to show the edge instead.
+        onPause()
+        anchor.current = atNow.current
+        peekTo.current = null
+        const m = snapMark.current
+        if (m) {
+          m.style.insetInlineStart = `${(anchor.current / duration) * 100}%`
+          m.removeAttribute('data-snapped')
+          m.hidden = false
+        }
+        on.start?.()
+      }
+      later()
+      if (!edgeRaf) edgeRaf = requestAnimationFrame(nudge)
+    }
+    el.onpointercancel = () => {
+      end()
+      restore()
+      on.cancel()
+    }
+    el.onpointerup = (u) => {
+      //: The last position first, then the drag's end — which takes the bubble away.
+      if (going) apply()
+      end()
+      const r = track.current?.getBoundingClientRect()
+      const atMs = r ? Math.max(0, Math.min(1, (u.clientX - r.left) / r.width)) * duration : 0
+      //: Dragged and put back where it was: nothing changed, so neither does the playhead.
+      if (going) on.done(true, atMs, restore)
+      else on.done(false, atMs)
+    }
+  }
+  //: Within six pixels of the playhead — or of a time given — a dragged edge lands on it.
+  //: Not onto one beside where the edge began: tapping a line puts the playhead at its
+  //: start, and the first pixels of every drag after that stuck to it. The playhead as it
+  //: was when the drag began (`anchor`): it follows the edge from there on.
+  const snap = (ms: number, to: number[] = [], from?: number) => {
+    const near = (6 / ((rects.current ?? measure())?.track.width || 1)) * duration
+    let best: number | null = null
+    for (const t of [anchor.current ?? atNow.current, ...to]) {
+      if (from != null && Math.abs(t - from) <= near) continue
+      if (Math.abs(ms - t) <= near && (best == null || Math.abs(ms - t) < Math.abs(ms - best))) best = t
+    }
+    return best
+  }
 
   const grab = (
     e: React.PointerEvent<HTMLElement>,
@@ -4582,81 +5147,73 @@ function Timeline({
     floor: number,
     ceiling: number,
   ) => {
-    const box = track.current?.getBoundingClientRect()
-    if (!box || !duration) return
-    e.stopPropagation()
-    const el = e.currentTarget
-    const block = el.closest<HTMLElement>('.ed-block')
-    el.setPointerCapture(e.pointerId)
-
-    const from = e.clientX
+    const block = e.currentTarget.closest<HTMLElement>('.ed-block')
+    //: Its voice on the lane below goes with it, written the same way.
+    const voice = track.current?.querySelector<HTMLElement>(`.ed-voice-line[data-cue="${CSS.escape(cue.id)}"]`)
     const span = cue.endMs - cue.startMs
     const was = { startMs: cue.startMs, endMs: cue.endMs }
     let next = { id: cue.id, startMs: cue.startMs, endMs: cue.endMs }
-    let raf = 0
     const place = (p: { startMs: number; endMs: number }) => {
       if (block) Object.assign(block.style, placeOf(p.startMs, p.endMs))
+      if (voice) {
+        voice.style.left = `${pct(p.startMs)}%`
+        voice.style.width = `${pct(p.endMs - p.startMs)}%`
+      }
     }
-    setDrag({ ...next, from: was, held: false })
 
     //: The block is moved directly, once a frame. Setting state on every pointer event
     //: re-rendered every cue on the track, which on a long video is hundreds of them.
-    el.onpointermove = (m) => {
-      //: A second finger came down: this is a pinch, not a drag. Put the line back.
-      if (pinching.current) {
-        el.onpointercancel?.(m)
-        return
-      }
-      const by = ((m.clientX - from) / box.width) * duration
-      if (edge === 'move') {
-        // Keeps its length, and stops at the neighbours rather than pushing through them.
-        const startMs = Math.min(Math.max(cue.startMs + by, floor), ceiling - span)
-        next = { id: cue.id, startMs, endMs: startMs + span }
-      } else if (edge === 'in') {
-        next = {
-          id: cue.id,
-          startMs: Math.min(Math.max(cue.startMs + by, floor), cue.endMs - 200),
-          endMs: cue.endMs,
+    follow(e, {
+      start: () => setDrag({ ...next, from: was, held: false }),
+      move: (by) => {
+        if (edge === 'move') {
+          // Keeps its length, and stops at the neighbours rather than pushing through them.
+          let startMs = cue.startMs + by
+          const pull = snap(startMs, [], cue.startMs)
+          const push = pull == null ? snap(startMs + span, [], cue.endMs) : null
+          if (pull != null) startMs = pull
+          else if (push != null) startMs = push - span
+          startMs = Math.min(Math.max(startMs, floor), ceiling - span)
+          next = { id: cue.id, startMs, endMs: startMs + span }
+          const stuck = pull === startMs || (push != null && push === startMs + span)
+          tell(startMs, `${stamp(startMs, 1)} – ${stamp(startMs + span, 1)} · ${shift(startMs - cue.startMs)}`, stuck)
+        } else if (edge === 'in') {
+          const pull = snap(cue.startMs + by, [], cue.startMs)
+          const startMs = Math.min(Math.max(pull ?? cue.startMs + by, floor), cue.endMs - 200)
+          next = { id: cue.id, startMs, endMs: cue.endMs }
+          tell(startMs, `In ${stamp(startMs, 1)} · ${((cue.endMs - startMs) / 1000).toFixed(1)} s long`, pull === startMs)
+        } else {
+          const pull = snap(cue.endMs + by, [], cue.endMs)
+          const endMs = Math.max(Math.min(pull ?? cue.endMs + by, ceiling), cue.startMs + 200)
+          next = { id: cue.id, startMs: cue.startMs, endMs }
+          tell(endMs, `Out ${stamp(endMs, 1)} · ${((endMs - cue.startMs) / 1000).toFixed(1)} s long`, pull === endMs)
         }
-      } else {
-        next = {
-          id: cue.id,
-          startMs: cue.startMs,
-          endMs: Math.max(Math.min(cue.endMs + by, ceiling), cue.startMs + 200),
-        }
-      }
-      if (raf) return
-      raf = requestAnimationFrame(() => {
-        raf = 0
         place(next)
-      })
-    }
-    el.onpointercancel = () => {
-      el.onpointermove = null
-      el.onpointerup = el.onpointercancel = null
-      cancelAnimationFrame(raf)
-      place(was)
-      setDrag(null)
-    }
-    el.onpointerup = () => {
-      el.onpointermove = null
-      el.onpointerup = el.onpointercancel = null
-      cancelAnimationFrame(raf)
-      const moved =
-        Math.round(next.startMs) !== cue.startMs || Math.round(next.endMs) !== cue.endMs
-      const end = moved
-        ? { startMs: Math.round(next.startMs), endMs: Math.round(next.endMs) }
-        : was
-      //: The DOM was written behind React's back; put it where the next render says it is.
-      place(end)
-      setDrag(moved ? { id: cue.id, ...end, from: was, held: true } : null)
-      if (moved) onTime(cue.id, end.startMs, end.endMs)
-      //: A press that did not move is a click: go to that line, the same as selecting its row.
-      //: After a drag, go there too — the point of moving a caption is seeing where it now
-      //: lands. Not when it is already the line on screen and nothing changed: the playhead
-      //: should stay where the creator left it.
-      if (moved || live !== cue.id) onSeek(inside(Math.round(next.startMs), Math.round(next.endMs)))
-    }
+        //: The out edge shows its last frame with the line still up; the rest, the first.
+        peek(edge === 'out' ? Math.max(next.startMs, next.endMs - 40) : inside(next.startMs, next.endMs), next)
+      },
+      cancel: () => {
+        place(was)
+        setDrag(null)
+      },
+      done: (going, _at, putBack) => {
+        const moved =
+          going && (Math.round(next.startMs) !== cue.startMs || Math.round(next.endMs) !== cue.endMs)
+        if (going && !moved) putBack?.()
+        const end = moved
+          ? { startMs: Math.round(next.startMs), endMs: Math.round(next.endMs) }
+          : was
+        //: The DOM was written behind React's back; put it where the next render says it is.
+        place(end)
+        setDrag(moved ? { id: cue.id, ...end, from: was, held: true } : null)
+        if (moved) onTime(cue.id, end.startMs, end.endMs)
+        //: A press that did not move is a click: go to that line, the same as selecting its
+        //: row. After a drag, go there too — the point of moving a caption is seeing where it
+        //: now lands. Not when it is already the line on screen and nothing changed: the
+        //: playhead should stay where the creator left it.
+        if (moved || (!going && live !== cue.id)) onSeek(inside(end.startMs, end.endMs))
+      },
+    })
   }
 
   /*
@@ -4675,7 +5232,9 @@ function Timeline({
   for (let mark = 0; mark < duration * 0.93; mark += step) marks.push(mark)
 
   return (
-    <div className="ed2-lanes">
+    <div className="ed2-lanes" ref={lanesRoot}>
+      {/* The time over a dragged edge — see `tell`. Outside the scroll, so it can stand above it. */}
+      <span className="ed2-drag-time" ref={bubble} hidden aria-hidden="true" />
       {/* The lanes' names, outside the scroll so they stay put while the lanes move. */}
       <div className="ed2-lane-names">
         <span />
@@ -4751,7 +5310,8 @@ function Timeline({
         <div
           className="ed2-track"
           ref={track}
-          style={{ width: `${zoom * 100}%`, ['--lanes' as string]: rows.length }}
+          //: Less the run-out on a phone (`--tl-runout`), drawn after it by the scroller.
+          style={{ width: `calc(${zoom * 100}% - var(--tl-runout, 0px))`, ['--lanes' as string]: rows.length }}
           /*
            * Scrubbing, not just seeking.
            *
@@ -4822,13 +5382,18 @@ function Timeline({
               )
             })}
           </div>
-          {rows.map((r) => (
-            <div key={r.id} className="ed2-lane" data-lane={r.id}>
-              {r.node}
-            </div>
-          ))}
+          <LaneDrag.Provider value={{ follow, snap, tell }}>
+            {rows.map((r) => (
+              <div key={r.id} className="ed2-lane" data-lane={r.id}>
+                {r.node}
+              </div>
+            ))}
+          </LaneDrag.Provider>
 
+          {/* Where the playhead was when a drag began: what its edges snap to. See `anchor`. */}
+          <span className="ed2-snap-mark" ref={snapMark} hidden aria-hidden="true" />
           <span
+            ref={playhead}
             className="ed2-playhead"
             style={{ insetInlineStart: `${pct(Math.min(at, duration))}%` }}
             aria-hidden="true"
@@ -8034,14 +8599,17 @@ function useMusicTrack(
       const { music: m, total: end, windows: spoken } = settings.current
       if (!m) return
       const at = clock.current.now()
+      //: Where its bar was placed on the timeline (`musicSpan`), and how far into the file.
+      const { start, end: stop, inMs } = musicSpan(m, end)
       const length = (m.duration_ms || audio.duration * 1000 || 0) / 1000
       const loop = m.loop !== false
-      const past = !loop && length > 0 && at / 1000 >= length
-      if (!clock.current.playing() || past || at >= end) {
+      const into = (inMs + at - start) / 1000
+      const past = !loop && length > 0 && into >= length
+      if (!clock.current.playing() || past || at < start || at >= stop) {
         if (!audio.paused) audio.pause()
         return
       }
-      const target = loop && length > 0 ? (at / 1000) % length : at / 1000
+      const target = loop && length > 0 ? into % length : into
       if (Math.abs(audio.currentTime - target) > 0.25) audio.currentTime = target
       if (audio.paused) void audio.play().catch(() => {})
       let gain = m.volume ?? 0.3
@@ -8052,8 +8620,8 @@ function useMusicTrack(
         )
         gain *= MUSIC_UNDER_VOICE + (1 - MUSIC_UNDER_VOICE) * clear
       }
-      if (m.fade_out !== false && end > 2 * MUSIC_FADE_OUT_MS) {
-        gain *= Math.min(1, Math.max(0, (end - at) / MUSIC_FADE_OUT_MS))
+      if (m.fade_out !== false && stop - start > 2 * MUSIC_FADE_OUT_MS) {
+        gain *= Math.min(1, Math.max(0, (stop - at) / MUSIC_FADE_OUT_MS))
       }
       audio.volume = Math.min(1, Math.max(0, gain))
     }
@@ -8071,34 +8639,212 @@ function useMusicTrack(
     : null
 }
 
+/** The shortest the music bar is trimmed to. */
+const MUSIC_MIN_MS = 500
+
+/** Where the music sits on the timeline — what dragging its bar changes. */
+type MusicPlacement = { start_ms: number; in_ms: number; end_ms: number | null }
+const placementOf = (m: DubMusic): MusicPlacement => ({
+  start_ms: m.start_ms ?? 0,
+  in_ms: m.in_ms ?? 0,
+  end_ms: m.end_ms ?? null,
+})
+
+/** One edit Undo can take back, as things were before it. */
+type Step =
+  | { kind: 'cut'; clips: ClipIn[]; texts: [string, string][] }
+  | { kind: 'time'; id: string; startMs: number; endMs: number }
+  | { kind: 'music'; asset: string; at: MusicPlacement }
+/** What Undo takes back, in its tooltip and the command bar. */
+const STEP_NAME: Record<Step['kind'], string> = {
+  cut: 'the last cut',
+  time: 'moving the line',
+  music: 'moving the music',
+}
+
 /**
- * The background music as the timeline's music lane: its coverage of the video — each pass
- * when it loops, once when it does not. Changed and taken off in the music panel.
+ * Where the music plays in a video `total` long, as the export places it (`ffmpeg.MusicBed`):
+ * from `start` to `end` of the video, the file from `inMs`. `most` is as far as it can run —
+ * the video's end looped, the file's end once.
  */
-function MusicLane({ music, total, voiced }: { music: DubMusic; total: number; voiced: boolean }) {
+function musicSpan(music: DubMusic, total: number) {
+  const length = music.duration_ms || 0
+  const loop = music.loop !== false
+  const start = Math.min(Math.max(0, music.start_ms ?? 0), total)
+  const inMs = Math.max(0, music.in_ms ?? 0)
+  const most = loop || !length ? total : Math.min(total, start + Math.max(0, length - inMs))
+  const end = Math.max(start, Math.min(music.end_ms ?? total, most))
+  return { start, end, inMs, length, loop, most }
+}
+
+/**
+ * The background music as the timeline's music lane: one bar, dragged to move it, its edges
+ * to trim it — the left edge into the track, the right where it stops. Each loop's seam is
+ * marked. Loudness and the rest are the music panel's.
+ */
+function MusicLane({
+  music,
+  total,
+  voiced,
+  onSeek,
+  onPlace,
+}: {
+  music: DubMusic
+  total: number
+  voiced: boolean
+  onSeek: (ms: number) => void
+  onPlace: (at: MusicPlacement) => void
+}) {
+  const lanes = useContext(LaneDrag)
   const span = Math.max(total, 1)
-  const length = music.duration_ms || span
-  const passes =
-    music.loop !== false
-      ? Array.from({ length: Math.ceil(span / Math.max(length, 1)) }, (_, i) => i * length)
-      : [0]
+  const placed = musicSpan(music, span)
+  /*
+   * The bar while it is dragged, and after release until the saved setting comes back — the
+   * save is optimistic, but lands a tick later, and the bar flicked back for that tick.
+   */
+  const [draft, setDraft] = useState<{ start: number; end: number; inMs: number; held: boolean } | null>(
+    null,
+  )
+  useEffect(() => {
+    setDraft((d) => (d?.held ? null : d))
+  }, [music.start_ms, music.in_ms, music.end_ms])
+  useEffect(() => {
+    if (!draft?.held) return
+    const t = window.setTimeout(() => setDraft(null), 5000)
+    return () => window.clearTimeout(t)
+  }, [draft])
+  const shown = draft ?? placed
+  const { length, loop, most } = placed
+
+  /*
+   * The track's loudness, so a beat or a drop can be lined up with a moment in the video by
+   * eye: a flat green bar said only that there was music. One value every 50ms of the file,
+   * between 200 and 4000 of them, decoded once per track (`usePeaks`).
+   */
+  const link = useMediaLinkState(music.asset_id).link
+  const buckets = Math.min(4000, Math.max(200, Math.round(length / 50)))
+  const peaks = usePeaks(length > 0 ? (link?.url ?? null) : null, buckets, link?.direct ?? false)
+  const wave = useMemo(() => {
+    if (!peaks?.length) return null
+    //: Mirrored about the middle: the top edge left to right, the bottom back again.
+    const top = peaks.map((p, i) => `${i},${(1 - p * 0.92).toFixed(3)}`)
+    const bottom = peaks.map((p, i) => `${i},${(1 + p * 0.92).toFixed(3)}`).reverse()
+    return { d: `M${top.join('L')}L${bottom.join('L')}Z`, n: peaks.length }
+  }, [peaks])
+
+  const grab = (e: React.PointerEvent<HTMLElement>, edge: 'in' | 'out' | 'move') => {
+    if (!lanes) return
+    const { start, end, inMs } = placed
+    const width = end - start
+    //: The bar's own ends pull to the video's ends as well as the playhead.
+    const ends = [0, span]
+    let next = { start, end, inMs }
+    lanes.follow(e, {
+      start: () => setDraft({ ...next, held: false }),
+      move: (by) => {
+        if (edge === 'move') {
+          let s = start + by
+          const pull = lanes.snap(s, ends, start)
+          const push = pull == null ? lanes.snap(s + width, ends, end) : null
+          if (pull != null) s = pull
+          else if (push != null) s = push - width
+          //: Past the video's end it is cut there, as the export cuts it: music that runs the
+          //: whole video — as it does when added — could not be moved at all.
+          s = Math.min(Math.max(0, s), span - MUSIC_MIN_MS)
+          next = { start: s, end: Math.min(s + width, span), inMs }
+          const stuck = pull === s || (push != null && push === s + width)
+          lanes.tell(s, `Comes in at ${stamp(s, 1)} · ${shift(s - start)}`, stuck)
+        } else if (edge === 'in') {
+          // The left edge trims into the file: the music under the bar stays where it was.
+          const pull = lanes.snap(start + by, ends, start)
+          const s = Math.min(Math.max(pull ?? start + by, 0, start - inMs), end - MUSIC_MIN_MS)
+          const into = inMs + (s - start)
+          next = { start: s, end, inMs: loop && length ? into % length : into }
+          lanes.tell(s, `Comes in at ${stamp(s, 1)} · ${stamp(next.inMs, 1)} into the track`, pull === s)
+        } else {
+          const pull = lanes.snap(end + by, ends, end)
+          const e2 = Math.max(start + MUSIC_MIN_MS, Math.min(pull ?? end + by, most))
+          next = { start, end: e2, inMs }
+          lanes.tell(e2, `Stops at ${stamp(e2, 1)}`, pull === e2)
+        }
+        setDraft({ ...next, held: false })
+      },
+      cancel: () => setDraft(null),
+      done: (moved, atMs) => {
+        if (!moved) {
+          setDraft(null)
+          onSeek(atMs)
+          return
+        }
+        const kept = { start: Math.round(next.start), end: Math.round(next.end), inMs: Math.round(next.inMs) }
+        setDraft({ ...kept, held: true })
+        onPlace({
+          start_ms: kept.start,
+          in_ms: kept.inMs,
+          //: Run to the end: it follows the video's end if the video's length changes.
+          end_ms: kept.end >= span - 1 ? null : kept.end,
+        })
+      },
+    })
+  }
+
+  //: Where the file starts over, inside the bar.
+  const seams: number[] = []
+  if (loop && length > 0) {
+    for (let t = shown.start + length - (shown.inMs % length); t < shown.end; t += length) seams.push(t)
+  }
+  /*
+   * The pieces of the file the bar plays, in order: from `inMs` to the file's end, then the
+   * whole file again for each loop, the last cut where the bar stops. The waveform is drawn
+   * once for the whole file and each piece shows its own stretch of it, so trimming the left
+   * edge slides the shape along under the bar — the beat stays where it is in the video.
+   */
+  const pieces: { at: number; from: number; to: number }[] = []
+  if (length > 0) {
+    let at = shown.start
+    let from = shown.inMs % length
+    while (at < shown.end - 1 && pieces.length < 500) {
+      const run = Math.min(length - from, shown.end - at)
+      pieces.push({ at, from, to: from + run })
+      at += run
+      from = 0
+      if (!loop) break
+    }
+  }
+  const pct = (ms: number) => (ms / span) * 100
+  const barMs = Math.max(1, shown.end - shown.start)
   return (
-    <>
-      {passes.map((from) => (
-        <span
-          key={from}
-          className="ed2-music"
-          style={{
-            left: `${(from / span) * 100}%`,
-            width: `${(Math.min(length, span - from) / span) * 100}%`,
-          }}
-          title={music.name || 'Music'}
-        >
-          {music.name}
-          {voiced && music.duck !== false ? ' · lowered under the voice' : ''}
-        </span>
+    <div
+      className="ed2-music"
+      data-dragging={(draft && !draft.held) || undefined}
+      style={{ left: `${pct(shown.start)}%`, width: `${pct(shown.end - shown.start)}%` }}
+      title={`${music.name || 'Music'} — drag to move, drag an edge to trim`}
+      onPointerDown={(e) => grab(e, 'move')}
+    >
+      {wave
+        ? pieces.map((p) => (
+            <svg
+              key={`${p.at}`}
+              className="ed2-music-wave"
+              style={{ left: `${((p.at - shown.start) / barMs) * 100}%`, width: `${((p.to - p.from) / barMs) * 100}%` }}
+              viewBox={`${(p.from / length) * wave.n} 0 ${Math.max(0.001, ((p.to - p.from) / length) * wave.n)} 2`}
+              preserveAspectRatio="none"
+              aria-hidden="true"
+            >
+              <path d={wave.d} />
+            </svg>
+          ))
+        : null}
+      <i className="ed-edge" data-side="in" onPointerDown={(e) => grab(e, 'in')} />
+      {seams.map((t) => (
+        <b key={t} className="ed2-music-seam" style={{ left: `${((t - shown.start) / Math.max(1, shown.end - shown.start)) * 100}%` }} />
       ))}
-    </>
+      <em>
+        {music.name}
+        {voiced && music.duck !== false ? ' · lowered under the voice' : ''}
+      </em>
+      <i className="ed-edge" data-side="out" onPointerDown={(e) => grab(e, 'out')} />
+    </div>
   )
 }
 
@@ -8114,6 +8860,7 @@ function MusicPanel({
   voiced,
   onAdd,
   onChange,
+  onPlace,
 }: {
   music: DubMusic | null
   /** Why the music is not playing in the preview, when it is not. */
@@ -8123,6 +8870,8 @@ function MusicPanel({
   voiced: boolean
   onAdd: (file: File) => void
   onChange: (music: DubMusic | null) => void
+  /** Where it sits on the timeline — through the editor's undo. */
+  onPlace: (at: MusicPlacement) => void
 }) {
   return (
     <section className="ed-layers ed-music" aria-label="Music">
@@ -8188,6 +8937,16 @@ function MusicPanel({
                 {text}
               </label>
             ))}
+            {/* Moved or trimmed on the timeline: back to the whole video, from the top. */}
+            {music.start_ms || music.in_ms || music.end_ms != null ? (
+              <button
+                type="button"
+                className="ed-music-reset"
+                onClick={() => onPlace({ start_ms: 0, in_ms: 0, end_ms: null })}
+              >
+                Play it from the start
+              </button>
+            ) : null}
           </div>
         </div>
       ) : null}

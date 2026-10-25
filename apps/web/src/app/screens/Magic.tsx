@@ -41,7 +41,8 @@ import { takePrice, type Scene } from '../data'
 import { registerFonts } from '../fonts'
 import type { Studio } from '../live'
 import { IconCheck, IconClose, IconPlay, IconPlus, IconSpark, IconType } from '../icons'
-import { Overlays, VideoPanel, clock as clockOf, usePeaks } from './Finish'
+import { Overlays, VideoPanel, clock as clockOf } from './Finish'
+import { usePeaks } from '../peaks'
 
 const PICS = '/generate'
 

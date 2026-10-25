@@ -11,7 +11,7 @@
 import { useEffect, useState, type ReactNode, type RefObject } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 
-import { assetUrl, currentToken } from '../../api/client'
+import { assetUrl } from '../../api/client'
 import { messageOf, shortfallOf } from '../../api/errors'
 import {
   keys,
@@ -47,54 +47,6 @@ export function familyFor(
     langs.find((l) => l.ranges.some(([a, b]) => cp.some((x) => x >= a && x <= b)))?.code ?? fallback
   const stack = langs.find((l) => l.code === code)?.stacks[typeface]
   return stack ? stack.map((f) => `"${f}"`).join(', ') : undefined
-}
-
-/** One narration's loudness along its length, decoded once per track. */
-const PEAKS = new Map<string, Promise<number[]>>()
-
-export function usePeaks(url: string | null, n: number): number[] | null {
-  const [peaks, setPeaks] = useState<number[] | null>(null)
-  useEffect(() => {
-    if (!url) {
-      setPeaks(null)
-      return
-    }
-    let live = true
-    let job = PEAKS.get(url)
-    if (!job) {
-      job = (async () => {
-        const token = currentToken()
-        const res = await fetch(url, {
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
-          credentials: 'include',
-        })
-        if (!res.ok) throw new Error(`voice ${res.status}`)
-        const audio = await new OfflineAudioContext(1, 1, 44_100).decodeAudioData(
-          await res.arrayBuffer(),
-        )
-        const data = audio.getChannelData(0)
-        const step = Math.max(1, Math.floor(data.length / n))
-        const out: number[] = []
-        for (let i = 0; i < n; i++) {
-          let peak = 0
-          for (let j = i * step; j < (i + 1) * step && j < data.length; j += 8) {
-            const v = Math.abs(data[j] ?? 0)
-            if (v > peak) peak = v
-          }
-          out.push(peak)
-        }
-        const loudest = Math.max(...out) || 1
-        return out.map((v) => Math.sqrt(v / loudest))
-      })()
-      PEAKS.set(url, job)
-      job.catch(() => PEAKS.delete(url))
-    }
-    job.then((p) => live && setPeaks(p)).catch(() => live && setPeaks(null))
-    return () => {
-      live = false
-    }
-  }, [url, n])
-  return peaks
 }
 
 /* ---------------------------------------------------------------------------------- overlays */

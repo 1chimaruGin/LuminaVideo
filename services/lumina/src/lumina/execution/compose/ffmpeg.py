@@ -671,6 +671,9 @@ class MusicBed:
     dips to `MUSIC_UNDER_VOICE` of its level in them. `total_ms` is the finished video's
     length, which the music is looped or padded to and cut at, so it can never make the video
     longer or shorter than its picture.
+
+    It comes in at `start_ms` of the video, playing the file from `in_ms`, and stops at
+    `end_ms` (the video's end when None) — where the timeline's music bar was placed.
     """
 
     path: Path
@@ -680,12 +683,34 @@ class MusicBed:
     loop: bool = True
     fade_out: bool = True
     windows: tuple[tuple[int, int], ...] = ()
+    start_ms: int = 0
+    in_ms: int = 0
+    end_ms: int | None = None
+
+    @property
+    def span(self) -> tuple[int, int]:
+        """Where in the video it plays, held inside the video."""
+        start = min(max(0, self.start_ms), self.total_ms)
+        end = self.total_ms if self.end_ms is None else self.end_ms
+        return start, min(max(start, end), self.total_ms)
 
 
 def music_bed(source: str, out: str, bed: MusicBed) -> str:
     """The music as one filter chain: exactly as long as the video, at its level, dipping under
-    the voice and fading out at the end."""
-    chain = ["apad", f"atrim=end={bed.total_ms / 1000:.3f}", "asetpts=PTS-STARTPTS"]
+    the voice and fading out where it stops."""
+    start, end = bed.span
+    chain: list[str] = []
+    #: Into the file first, then cut to the bar's length and moved to where the bar begins —
+    #: a looped input carries on from the file's start after `in_ms`, as the preview does.
+    if bed.in_ms > 0:
+        chain += [f"atrim=start={bed.in_ms / 1000:.3f}", "asetpts=PTS-STARTPTS"]
+    if start > 0 or end < bed.total_ms:
+        chain.append(f"atrim=end={(end - start) / 1000:.3f}")
+    #: Moved by its timestamps, the gap before it filled with silence. Not `adelay`: its
+    #: frames' timestamps came out short, and the `atrim` below cut the video's sound early.
+    if start > 0:
+        chain += [f"asetpts=PTS-STARTPTS+{start / 1000:.3f}/TB", "aresample=async=1:first_pts=0"]
+    chain += ["apad", f"atrim=end={bed.total_ms / 1000:.3f}", "asetpts=PTS-STARTPTS"]
     if bed.duck and bed.windows:
         gain = _spoken_gain(list(bed.windows), DUB_FADE_MS)
         rest = 1 - MUSIC_UNDER_VOICE
@@ -695,9 +720,9 @@ def music_bed(source: str, out: str, bed: MusicBed) -> str:
         ]
     else:
         chain.append(f"volume={bed.volume:.3f}")
-    if bed.fade_out and bed.total_ms > 2 * MUSIC_FADE_OUT_MS:
-        start = (bed.total_ms - MUSIC_FADE_OUT_MS) / 1000
-        chain.append(f"afade=t=out:st={start:.3f}:d={MUSIC_FADE_OUT_MS / 1000:.3f}")
+    if bed.fade_out and end - start > 2 * MUSIC_FADE_OUT_MS:
+        fade = (end - MUSIC_FADE_OUT_MS) / 1000
+        chain.append(f"afade=t=out:st={fade:.3f}:d={MUSIC_FADE_OUT_MS / 1000:.3f}")
     return f"[{source}]{','.join(chain)}[{out}]"
 
 
