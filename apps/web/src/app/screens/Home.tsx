@@ -19,7 +19,7 @@ import type { ProjectOut } from '@lumina/client'
 
 import { useLanguages, useProjects, useSession, useTextStyles } from '../../api/queries'
 import { Cover } from '../Cover'
-import { RECIPES } from '../data'
+import { GENERATE_PAUSED, RECIPES } from '../data'
 import type { Studio } from '../live'
 import { Head, View } from '../Shell'
 import { LoadError } from '../Trouble'
@@ -154,7 +154,7 @@ export function Home({ s, onOpen, onNew }: { s: Studio; onOpen: Open; onNew: () 
           {/* Each card is a task, and pressing it opens that task's form — the same thing
               choosing it on Start does, one screen sooner. */}
           <div className="st-home-lanes">
-            {LANES.map((l) => (
+            {LANES.filter((l) => !(GENERATE_PAUSED && l.id === 'explainer')).map((l) => (
               <button
                 key={l.id}
                 className="card st-home-lane"

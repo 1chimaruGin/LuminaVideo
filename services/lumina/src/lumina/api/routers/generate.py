@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Annotated, Any
 
 import structlog
-from fastapi import APIRouter, File, HTTPException, Query, UploadFile, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 from sqlalchemy import func, select
 
 from lumina.api.deps import (
@@ -98,7 +98,15 @@ from lumina.state.ledger import Ledger
 
 log = structlog.get_logger(__name__)
 
-router = APIRouter(prefix="/generate", tags=["generate"])
+
+def _open() -> None:
+    """Generate is paused unless `GENERATE_ENABLED` is set: every request under it is refused, so
+    nothing reaches a paid model while it is off."""
+    if not get_settings().generate_enabled:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Generate is paused for now")
+
+
+router = APIRouter(prefix="/generate", tags=["generate"], dependencies=[Depends(_open)])
 
 #: What each camera move asks the video model for. Plain direction, because these models
 #: follow a short camera instruction far better than a paragraph about one.

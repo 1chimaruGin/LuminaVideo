@@ -107,6 +107,9 @@ class Settings(BaseSettings):
     vertex_location: str = Field(default="us-central1", alias="VERTEX_LOCATION")
 
     anthropic_api_key: str = Field(default="", alias="ANTHROPIC_API_KEY")
+    #: Generate (trends, explainers, stories, photo to video) is paused: off unless set, so a
+    #: server that has not been told otherwise refuses it. The test suite turns it on.
+    generate_enabled: bool = Field(default=False, alias="GENERATE_ENABLED")
 
     #: Gemini, from AI Studio — a plain API key, not the service-account JSON that Cloud
     #: Speech and Vertex need. It is here for translation specifically: on BURMESE-SAN, the

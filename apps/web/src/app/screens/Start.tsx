@@ -16,7 +16,7 @@
  */
 import { useState } from 'react'
 
-import { RECIPES } from '../data'
+import { GENERATE_PAUSED, RECIPES } from '../data'
 import type { Studio } from '../live'
 import { RECIPE_ART } from '../RecipeArt'
 import { View } from '../Shell'
@@ -228,7 +228,7 @@ export function LaneList({
           )
         })}
       </div>
-      {onGenerate ? (
+      {onGenerate && !GENERATE_PAUSED ? (
         <button type="button" className="st-generate" onClick={onGenerate} disabled={disabled}>
           <span className="st-generate-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" width="18" height="18">
