@@ -54,6 +54,8 @@ _NEUTRALISED = {
     "seamless_model_dir": "",
     "seamless_python": "",
     "env": "development",
+    #: Paused in production by default; the suite still tests Generate, on the fake provider.
+    "generate_enabled": True,
     "public_base_url": "http://127.0.0.1:8000",
     "web_base_url": "http://127.0.0.1:5175",
 }

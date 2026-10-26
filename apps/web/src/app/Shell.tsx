@@ -9,7 +9,7 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 
-import { afterBrief, homeFor, stepsFor, type Screen } from './data'
+import { afterBrief, GENERATE_PAUSED, homeFor, stepsFor, type Screen } from './data'
 import { useLiveStudio, type Studio } from './live'
 import { Beta } from './Beta'
 import markUrl from '../assets/lumina-disc.png'
@@ -685,6 +685,16 @@ function Screen({ s }: { s: Studio }) {
     case 'profile':
       return <Profile s={s} onSignOut={s.signOut} />
     case 'generate':
+      //: Paused: a saved link or a stale tab lands on Home instead.
+      if (GENERATE_PAUSED) {
+        return (
+          <Home
+            s={s}
+            onOpen={(id, recipe, exported) => openProject(s, id, recipe, exported)}
+            onNew={() => s.go('start')}
+          />
+        )
+      }
       return <Generate s={s} />
     default:
       return <Board s={s} />

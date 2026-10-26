@@ -926,3 +926,15 @@ async def test_an_explainer_on_a_present_day_figure_is_refused(client, monkeypat
     monkeypatch.setattr(explainers, "write", refused)
     r = await client.post("/generate/explainer", json={"topic": "someone", "pack": "generals"})
     assert r.status_code == 400 and "before 1950" in r.text
+
+
+async def test_generate_is_refused_while_paused(client):
+    """Off unless `GENERATE_ENABLED` is set: every Generate request is refused before any work."""
+    from lumina.config import get_settings
+
+    get_settings().generate_enabled = False
+    try:
+        r = await client.get("/generate/explainer/packs")
+        assert r.status_code == 503 and "paused" in r.text
+    finally:
+        get_settings().generate_enabled = True

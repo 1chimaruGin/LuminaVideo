@@ -12,6 +12,10 @@
 import type { TariffOut } from '@lumina/client'
 
 export const UPGRADE_COST = 15
+
+/** Generate (trends, explainers, stories, photo to video) is paused: its entry points are hidden and the
+ * server refuses its requests until it is turned back on. */
+export const GENERATE_PAUSED = true
 export const MONTHLY_CREDITS = 200
 
 export type SceneStatus = 'preview' | 'final'
