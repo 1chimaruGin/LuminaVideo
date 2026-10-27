@@ -141,6 +141,11 @@ class Project(Base, TimestampMixin):
     #: they drive different halves of the pipeline: the source picks the speech engine, the
     #: target picks the typography, the reading speed and the font.
     source_language: Mapped[str | None] = mapped_column(String(16))
+    #: What the first upload was listened to as — "auto" or a language code — kept because
+    #: `source_language` is overwritten with what "auto" detected. A joined video is listened to
+    #: the same way, so it gets the same engine: given the detected Chinese, the pack picked
+    #: Whisper for it, where the first video had been heard by Gemini, word-timed.
+    heard_in: Mapped[str | None] = mapped_column(String(16))
     #: Which voice a dub is spoken in. None until the creator picks one — see the migration.
     voice_id: Mapped[str | None] = mapped_column(String(64))
     #: The file this project was made from, for the lanes that start from one. Null for the

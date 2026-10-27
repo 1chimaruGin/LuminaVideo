@@ -238,3 +238,30 @@ def test_the_original_shape_keeps_the_footages_ratio_at_the_usual_size() -> None
     assert size_for(ORIGINAL, None) == Size(1920, 1080), "no footage: the widest common shape"
     assert size_for("4:3") == Size(1440, 1080)
     assert size_for("5:4") is None
+
+
+@needs_ffmpeg
+async def test_the_picture_rect_is_where_the_export_puts_the_picture(tmp_path: Path) -> None:
+    """`picture_rect` is the number a caption is pinned by, so it has to be where the frame
+    really shows the picture: its top edge against the band, and the line between its halves."""
+    source = await _split_source(tmp_path / "src.mp4")
+    framing = Framing(x=0.2, y=0.25, zoom=1.7)
+    out = await _cut(source, tmp_path / "moved.mp4", framing)
+    rect = ffmpeg.picture_rect(OUT, SOURCE, framing)
+    top = rect.top * OUT.h
+    middle = (rect.left + rect.w / 2) * OUT.w
+    row = round(top + 8)
+    assert _black(await _pixel(out, OUT.w // 2, round(top - 3))), "the band is above the top"
+    assert not _black(await _pixel(out, OUT.w // 2, round(top + 3))), "the picture below it"
+    assert _reddish(await _pixel(out, round(middle - 4), row)), "left of its middle is the left"
+    assert _bluish(await _pixel(out, round(middle + 4), row)), "right of it, the right half"
+
+
+def test_the_picture_rect_fits_letterboxes_and_fills() -> None:
+    wide = Size(1920, 1080)
+    tall = ffmpeg.picture_rect(Size(1080, 1920), wide)
+    assert (tall.left, tall.w) == (0, 1)
+    assert tall.h == pytest.approx(9 / 16 * 9 / 16) and tall.top == pytest.approx((1 - tall.h) / 2)
+    assert ffmpeg.picture_rect(wide, wide) == ffmpeg.Rect(0, 0, 1, 1)
+    filled = ffmpeg.picture_rect(Size(1080, 1920), wide, Framing(x=0.0, zoom=FILL))
+    assert filled.left == 0 and filled.h == pytest.approx(1) and filled.w == pytest.approx(FILL)

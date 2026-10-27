@@ -379,6 +379,27 @@ def place(size: Size, framing: Framing | None = None, pre: str = "") -> str:
     )
 
 
+@dataclass(frozen=True, slots=True)
+class Rect:
+    """Where the picture sits in the frame, as shares of the frame — `left` and `top` negative
+    and `w`/`h` past 1 where it is cropped."""
+
+    left: float
+    top: float
+    w: float
+    h: float
+
+
+def picture_rect(size: Size, source: Size, framing: Framing | None = None) -> Rect:
+    """The picture's place in the frame: `place`'s arithmetic, as numbers. The browser's
+    `framed` is the same, so a caption pinned to the picture lands on the same spot of it in
+    the preview and the export."""
+    f = framing or Framing()
+    scale = min(size.w / source.w, size.h / source.h) * f.zoom
+    w, h = source.w * scale / size.w, source.h * scale / size.h
+    return Rect(left=(1 - w) * f.x, top=(1 - h) * f.y, w=w, h=h)
+
+
 ASPECTS: dict[str, Size] = {
     "9:16": Size(1080, 1920),
     "1:1": Size(1080, 1080),

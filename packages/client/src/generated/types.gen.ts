@@ -682,6 +682,8 @@ export type NewRender = {
     caption_scale?: number;
     caption_width?: number;
     caption_x?: number;
+    caption_pic_x?: number | null;
+    caption_pic_bottom?: number | null;
     caption_karaoke?: boolean;
     caption_typeface?: string;
     caption_color?: string | null;

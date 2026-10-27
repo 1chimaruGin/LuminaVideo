@@ -83,6 +83,7 @@ from lumina.domain.assets import AssetKind
 from lumina.domain.jobs import Stage, stages_for
 from lumina.domain.money import Cents
 from lumina.domain.plan import (
+    JOINS,
     KEEPS_WHOLE_SOURCE,
     NEEDS_SOURCE,
     PLAYS_EDIT,
@@ -1024,6 +1025,7 @@ async def _from_source(
     #: is what the captions come out as — the same for most projects, different for a
     #: translation, and they drive different halves of the pipeline.
     spoken = project.source_language or project.language
+    project.heard_in = spoken
 
     try:
         heard = await stages.transcribe(
@@ -1800,6 +1802,11 @@ async def join_clip(
     the dub and the edit all treat each upload on its own clock.
     """
     project = await _owned(session, project_id, channel)
+    #: Joined, a whole video went into a Clip, and its dialogue was read out as a Recap.
+    if Recipe(project.recipe) not in JOINS:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "Another video can be added to subtitles and dubs only."
+        )
     asset = await session.get(Asset, body.asset_id)
     if asset is None or asset.kind != AssetKind.VIDEO.value or not asset.duration_ms:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "that is not a video")
@@ -1812,7 +1819,9 @@ async def join_clip(
         assets=AssetStore(session),
         ledger=Ledger(session),
     )
-    heard_in = project.source_language or project.language
+    #: Listened to as the first upload was — see `Project.heard_in`. Projects from before it
+    #: was kept fall back to the language that was heard.
+    heard_in = project.heard_in or project.source_language or project.language
     #: Listening to the joined video, unless its subtitle file was given — see `pricing`.
     listen = pricing.listen_price(asset.duration_ms or 0) if transcript is None else Cents(0)
     await _afford(session, user.id, listen)
@@ -1847,6 +1856,8 @@ async def join_clip(
             duration_ms=int(line["duration_ms"]),
             source_start_ms=int(line["start_ms"]),
             source_asset_id=asset.id,
+            #: As the first upload's lines keep theirs, for cutting by word in the editor.
+            words=list(line.get("words") or []),
             tier=template.tier if template else "stock",
             state=template.state if template else SceneState.DRAFT.value,
             ref_asset_ids=[],

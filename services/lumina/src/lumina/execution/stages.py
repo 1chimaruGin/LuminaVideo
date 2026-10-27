@@ -704,10 +704,15 @@ async def captions(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
     project = await ctx.session.get(Project, await _plan_project(ctx, scenes[0].plan_id))
     #: Every lane that plays the creator's footage through its edit — Clip's moments too.
     whole = project is not None and Recipe(project.recipe) in PLAYS_EDIT
-    size = (
-        ffmpeg.size_for(payload.get("aspect", "9:16"), await source_size(ctx.session, project))
-        or ffmpeg.ASPECTS["9:16"]
-    )
+    source = await source_size(ctx.session, project)
+    size = ffmpeg.size_for(payload.get("aspect", "9:16"), source) or ffmpeg.ASPECTS["9:16"]
+    #: Pinned to the picture where the creator put it, so it lands on the same spot of the
+    #: footage in every shape — see `captions.on_frame`. Footage only: narrated pictures are
+    #: many, each framed for itself, and there is no one picture to pin to.
+    pic_x, pic_bottom = payload.get("caption_pic_x"), payload.get("caption_pic_bottom")
+    if whole and source is not None and pic_x is not None and pic_bottom is not None:
+        rect = ffmpeg.picture_rect(size, source, ffmpeg.Framing.of(payload.get("framing")))
+        box_x, bottom = captions_mod.on_frame(float(pic_x), float(pic_bottom), rect)
 
     # Which languages are burnt in, primary first. Empty means just the project's own, which
     # is every ordinary video; more than one is a bilingual subtitle.
@@ -823,8 +828,8 @@ async def captions(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
                 )
                 if lines
                 else None,
-                #: Passed through untouched: captions do not depend on where the picture
-                #: sits, compose does.
+                #: Passed through: compose places the picture by it. The captions were
+                #: already placed on it above.
                 "framing": payload.get("framing"),
                 "texts": payload.get("texts"),
                 "blurs": payload.get("blurs"),

@@ -551,8 +551,9 @@ async def _gemini_copy(
     from google.genai import types
 
     pack = get_pack(language)
+    client = gemini.client()
     try:
-        response = await gemini.client().aio.models.generate_content(
+        response = await client.aio.models.generate_content(
             model=get_settings().gemini_model,
             contents=_copy_prompt(
                 title, script, wanted, texts=texts or [], kind=kind, language=language

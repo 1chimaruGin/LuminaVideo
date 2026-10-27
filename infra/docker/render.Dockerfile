@@ -20,8 +20,10 @@ RUN uv sync --frozen --no-dev --extra render --no-install-project
 RUN uv run playwright install --with-deps chromium
 
 COPY services/lumina/src ./src
-# The Lumina mark every beta export carries (`compose.ffmpeg.own_logo`).
-COPY logo/lumina-disc-1024.png ./logo/
+# The Lumina mark every beta export carries (`compose.ffmpeg.own_logo`, `MARK_FILE`). It was
+# still the old disc here after the mark changed, and with no `lumina-mark.png` in the image
+# every production export went out with no mark at all. `test_images` holds the two together.
+COPY logo/lumina-mark.png ./logo/
 # Caption faces: Chromium draws captions and the editor previews them from /fonts, so both
 # images need them. `var/` is not in git; fetched here, and the build fails if one is missing.
 COPY services/lumina/scripts/fetch_fonts.py ./scripts/

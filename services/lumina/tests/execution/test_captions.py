@@ -16,6 +16,7 @@ import re
 import pytest
 
 from lumina.execution.compose import captions as c
+from lumina.execution.compose import ffmpeg
 from lumina.execution.compose.ffmpeg import ASPECTS
 from lumina.intelligence.languages import get_pack
 
@@ -511,3 +512,30 @@ def test_a_box_dragged_past_an_edge_is_kept_inside_the_frame() -> None:
     assert right == 0 and 1080 - left - right == round(1080 * 0.6)
     left, _ = _padding(c.caption_page(1080, 1920, box=0.6, x=0.0).css)
     assert left == 0
+
+
+def test_a_caption_pinned_to_the_picture_keeps_its_spot_on_it_in_every_shape() -> None:
+    """Put under a face in 9:16, where a 16:9 picture is a band across the middle, the caption
+    was left at the same height of the frame in 16:9 — somewhere else on the picture."""
+    wide = ffmpeg.Size(1920, 1080)
+    spot = (0.3, 0.2)  # left of centre, a fifth of the way up the picture
+    for aspect, framing in [
+        ("9:16", ffmpeg.Framing()),
+        ("16:9", ffmpeg.Framing()),
+        ("1:1", ffmpeg.Framing(x=0.2, y=0.7, zoom=1.4)),
+    ]:
+        rect = ffmpeg.picture_rect(ASPECTS[aspect], wide, framing)
+        x, bottom = c.on_frame(*spot, rect)
+        on_picture = ((x - rect.left) / rect.w, (1 - bottom - rect.top) / rect.h)
+        assert on_picture == pytest.approx((spot[0], 1 - spot[1])), aspect
+    tall = ffmpeg.picture_rect(ASPECTS["9:16"], wide)
+    assert c.on_frame(*spot, tall)[1] == pytest.approx(1 - (tall.top + 0.8 * tall.h))
+    assert c.on_frame(*spot, ffmpeg.picture_rect(ASPECTS["16:9"], wide)) == pytest.approx(spot)
+
+
+def test_a_caption_pinned_off_the_picture_stays_on_the_frame() -> None:
+    """Put in 9:16's band under the picture, it has no band to sit in at 16:9: it goes to the
+    bottom edge, not under the frame."""
+    whole = ffmpeg.Rect(0, 0, 1, 1)
+    assert c.on_frame(0.5, -0.6, whole) == (0.5, c.BOTTOM_MIN)
+    assert c.on_frame(1.4, 1.5, whole) == (1.0, c.BOTTOM_MAX)

@@ -2896,6 +2896,101 @@ async def test_a_joined_video_is_captioned_in_every_language_after_the_first_end
     assert ((h * 60 + m) * 60 + s) * 1000 + ms == ends_ms + 500
 
 
+async def test_a_joined_video_is_heard_as_the_first_was_and_keeps_its_word_timings(
+    api, user_id, clip, tmp_path, monkeypatch
+):
+    """A project made with "Detect it for me" stores what was detected — Chinese — and the
+    joined video was then heard as Chinese, which the pack sends to Whisper: no word timings,
+    looser edges, and different words from the Gemini that heard the first video. Now it is
+    heard as "auto" too, and its words are kept as the first video's are."""
+    from lumina.execution import stages
+    from lumina.execution.compose import ffmpeg
+
+    _fake_translator(monkeypatch)
+    real = stages.transcribe
+    asked: list[str] = []
+
+    async def heard(ctx, payload):  # type: ignore[no-untyped-def]
+        if payload.get("transcript_asset_id"):
+            return await real(ctx, payload)
+        asked.append(payload["language"])
+        words = [["谢谢", 500, 900], ["观看", 900, 1500]]
+        line = {"text": "谢谢观看。", "start_ms": 500, "duration_ms": 1000, "words": words}
+        return {"lines": [line]}
+
+    monkeypatch.setattr(stages, "transcribe", heard)
+
+    async def upload(name: str, data: bytes, mime: str) -> str:
+        r = await api.post("/uploads", headers=auth(user_id), files={"file": (name, data, mime)})
+        assert r.status_code == 201, r.text
+        return r.json()["asset_id"]
+
+    made = await api.post(
+        "/projects",
+        headers=auth(user_id),
+        json={
+            "brief": "a",
+            "recipe": "subtitle_only",
+            "language": "my",
+            "source_language": "auto",
+            "source_asset_id": await upload("a.mp4", clip.read_bytes(), "video/mp4"),
+            "transcript_asset_id": await upload(
+                "a.srt", "1\n00:00:00,100 --> 00:00:00,900\n大家好。我们去市场。\n".encode(), ""
+            ),
+        },
+    )
+    assert made.status_code == 201, made.text
+    project_id = made.json()["project_id"]
+
+    other = tmp_path / "second.mp4"
+    await ffmpeg.run(
+        "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=30:duration=2",
+        "-f", "lavfi", "-i", "sine=frequency=660:duration=2",
+        "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", "-shortest", str(other),
+    )  # fmt: skip
+    joined = await api.post(
+        f"/projects/{project_id}/clips",
+        headers=auth(user_id),
+        json={"asset_id": await upload("b.mp4", other.read_bytes(), "video/mp4")},
+    )
+    assert joined.status_code == 200, joined.text
+    assert asked == ["auto"]
+
+    plan = (await api.get(f"/projects/{project_id}/plan", headers=auth(user_id))).json()
+    new = next(s for s in plan["scenes"] if s["script_line"] == "谢谢观看。")
+    assert [w[0] for w in new["words"]] == ["谢谢", "观看"]
+
+
+async def test_a_video_is_joined_onto_subtitles_and_dubs_only(api, user_id, clip, maker):
+    """A Clip's lines are the moments chosen from one video and a Recap's a story written over
+    one: joined, the whole video went into the clip, and its dialogue was read out as the
+    recap. Refused for both, before anything is listened to or charged."""
+    from lumina.db.models import Project
+
+    srt = await api.post(
+        "/uploads",
+        headers=auth(user_id),
+        files={"file": ("b.srt", b"1\n00:00:00,100 --> 00:00:00,900\nMore.\n", "")},
+    )
+    other = await api.post(
+        "/uploads", headers=auth(user_id), files={"file": ("b.mp4", clip.read_bytes(), "video/mp4")}
+    )
+    body = {"asset_id": other.json()["asset_id"], "transcript_asset_id": srt.json()["asset_id"]}
+    for recipe in ("clip_long_video", "recap", "dub"):
+        project_id = await _subtitled(api, user_id, clip)
+        async with maker() as s:
+            project = await s.get(Project, uuid.UUID(project_id))
+            assert project is not None
+            project.recipe = recipe
+            await s.commit()
+        joined = await api.post(f"/projects/{project_id}/clips", headers=auth(user_id), json=body)
+        if recipe == "dub":
+            assert joined.status_code == 200, joined.text
+        else:
+            assert joined.status_code == 409, (recipe, joined.text)
+            assert "subtitles and dubs" in joined.json()["detail"]
+
+
 async def test_the_main_subtitle_language_cannot_be_removed(api, user_id, clip, monkeypatch):
     """Only moved: put another language first, and then the old main is an ordinary track."""
     _fake_translator(monkeypatch)

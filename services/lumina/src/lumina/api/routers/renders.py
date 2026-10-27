@@ -75,6 +75,7 @@ def _look_of(channel: Channel | None) -> dict[str, Any]:
             _number(identity.get("caption_width"), CAPTION_WIDTH),
             _number(identity.get("caption_x"), CAPTION_X),
         ),
+        **_pin(identity.get("caption_pic_x"), identity.get("caption_pic_bottom")),
     }
 
 
@@ -88,6 +89,14 @@ def _box(width: float, x: float) -> dict[str, float]:
     if width == CAPTION_WIDTH and x == CAPTION_X:
         return {}
     return {"width": width, "x": x}
+
+
+def _pin(pic_x: object, pic_bottom: object) -> dict[str, float]:
+    """Where the caption is pinned on the picture, for the look — only once it has been, so
+    exports made before it keep their fingerprints, as `_box` does."""
+    if pic_x is None or pic_bottom is None:
+        return {}
+    return {"pic_x": round(_number(pic_x, 0.5), 3), "pic_bottom": round(_number(pic_bottom, 0), 3)}
 
 
 async def fingerprint(session: Any, project: Project, aspect: str, look: dict[str, Any]) -> str:
@@ -339,6 +348,7 @@ async def start_render(
         "ring_width": body.caption_ring_width,
         "highlight": body.caption_highlight,
         **_box(body.caption_width, body.caption_x),
+        **_pin(body.caption_pic_x, body.caption_pic_bottom),
     }
     for aspect in body.aspects:
         render = Render(
@@ -364,6 +374,8 @@ async def start_render(
                 "caption_scale": body.caption_scale,
                 "caption_width": body.caption_width,
                 "caption_x": body.caption_x,
+                "caption_pic_x": body.caption_pic_x,
+                "caption_pic_bottom": body.caption_pic_bottom,
                 "caption_karaoke": body.caption_karaoke,
                 "caption_typeface": body.caption_typeface,
                 "caption_color": body.caption_color,
