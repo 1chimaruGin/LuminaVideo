@@ -149,6 +149,11 @@ KEEPS_WHOLE_SOURCE = frozenset({Recipe.SUBTITLE_ONLY, Recipe.DUB, Recipe.RECAP})
 #: with its first line only, so moments overlapped and every other line went uncaptioned.
 PLAYS_EDIT = frozenset({Recipe.SUBTITLE_ONLY, Recipe.DUB, Recipe.RECAP, Recipe.CLIP_LONG_VIDEO})
 
+#: Recipes another video can be joined onto ("Add Video"): the ones whose lines are what is
+#: said, so a joined video is heard and its lines added the same way. Not Clip, whose lines are
+#: the moments chosen from one video, nor Recap, a story written over one.
+JOINS = frozenset({Recipe.SUBTITLE_ONLY, Recipe.DUB})
+
 #: Recipes whose clock comes from the narration rather than from the footage.
 #:
 #: The inversion that defines Narrate. Every other lane inherits its timing from something

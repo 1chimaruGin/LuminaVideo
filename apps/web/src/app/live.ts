@@ -185,6 +185,9 @@ export function parseRoute(hash: string): { screen: Screen; projectId: string | 
 /** A neutral plate for a scene whose picture has not landed yet. */
 const PENDING = 'linear-gradient(150deg,#1b2350,#0b0f22 72%)'
 
+/** A caption placed on the frame rather than the picture: its picture spot is let go. */
+const UNPINNED = { caption_pic_x: null, caption_pic_bottom: null }
+
 /** The tier a "finish this scene" upgrade buys. Never implicit — the user picks the scenes. */
 const UPGRADE_TIER = 'mid_video'
 
@@ -618,6 +621,12 @@ export function useLiveStudio() {
   //: the frame's width. 0.84 centred is the margin captions always had.
   const captionWidth = Number(channel.data?.identity?.caption_width ?? 0.84)
   const captionX = Number(channel.data?.identity?.caption_x ?? 0.5)
+  //: Where the caption is pinned on the *picture* — its middle, and its bottom up from the
+  //: picture's bottom — so it keeps that spot of the footage in every shape and framing. Null
+  //: until a caption is placed on footage; `captionX`/`captionBottom` hold until then.
+  const pin = (v: unknown) => (v == null || v === '' ? null : Number(v))
+  const captionPicX = pin(channel.data?.identity?.caption_pic_x)
+  const captionPicBottom = pin(channel.data?.identity?.caption_pic_bottom)
   //: Caption size as a multiplier on the default (5% of the frame's short edge).
   const captionScale = Number(channel.data?.identity?.caption_scale ?? 1)
   /*
@@ -760,7 +769,11 @@ export function useLiveStudio() {
             ? { caption_width: Math.min(0.96, Math.max(0.3, Number(box.width.toFixed(3)))) }
             : {}),
           ...(box.x != null
-            ? { caption_x: Math.min(1, Math.max(0, Number(box.x.toFixed(3)))) }
+            ? {
+                caption_x: Math.min(1, Math.max(0, Number(box.x.toFixed(3)))),
+                //: Placed on the frame, so no longer pinned to the picture.
+                ...UNPINNED,
+              }
             : {}),
         },
       }),
@@ -769,7 +782,27 @@ export function useLiveStudio() {
   const setCaptionBottom = useCallback(
     (v: number) =>
       editChannel.mutate({
-        identity: { caption_bottom: Math.min(0.85, Math.max(0.02, Number(v.toFixed(3)))) },
+        identity: {
+          caption_bottom: Math.min(0.85, Math.max(0.02, Number(v.toFixed(3)))),
+          ...UNPINNED,
+        },
+      }),
+    [editChannel],
+  )
+  /*
+   * A caption placed on the footage: where it is in this frame, and where that is on the
+   * picture, saved together. The picture spot is what every shape and the export place it by;
+   * the frame spot is kept beside it for anything that reads only that.
+   */
+  const setCaptionSpot = useCallback(
+    (spot: { x: number; bottom: number; picX: number; picBottom: number }) =>
+      editChannel.mutate({
+        identity: {
+          caption_x: Math.min(1, Math.max(0, Number(spot.x.toFixed(3)))),
+          caption_bottom: Math.min(0.85, Math.max(0.02, Number(spot.bottom.toFixed(3)))),
+          caption_pic_x: Number(spot.picX.toFixed(4)),
+          caption_pic_bottom: Number(spot.picBottom.toFixed(4)),
+        },
       }),
     [editChannel],
   )
@@ -1164,6 +1197,8 @@ export function useLiveStudio() {
           caption_scale: captionScale,
           caption_width: captionWidth,
           caption_x: captionX,
+          caption_pic_x: captionPicX,
+          caption_pic_bottom: captionPicBottom,
           caption_karaoke: captionKaraoke,
           caption_typeface: captionTypeface,
           caption_color: captionColor,
@@ -1190,6 +1225,8 @@ export function useLiveStudio() {
       captionScale,
       captionWidth,
       captionX,
+      captionPicX,
+      captionPicBottom,
       captionKaraoke,
       captionTypeface,
       captionColor,
@@ -1746,6 +1783,9 @@ export function useLiveStudio() {
     captionWidth,
     captionX,
     setCaptionBox,
+    captionPicX,
+    captionPicBottom,
+    setCaptionSpot,
     captionScale,
     setCaptionScale,
     framing,

@@ -447,7 +447,8 @@ async def _streamed(model: str, contents: Any, config: Any) -> tuple[str, str | 
     """
     parts: list[str] = []
     version: str | None = None
-    stream = await gemini.client(STREAM_TIMEOUT_S).aio.models.generate_content_stream(
+    client = gemini.client(STREAM_TIMEOUT_S)
+    stream = await client.aio.models.generate_content_stream(
         model=model, contents=contents, config=config
     )
     async for chunk in stream:
@@ -802,7 +803,8 @@ async def expand(
 
     pack = get_pack(language)
     joined = "\n".join(f"{i + 1}. {line}" for i, line in enumerate(lines))
-    response = await gemini.client().aio.models.generate_content(
+    client = gemini.client()
+    response = await client.aio.models.generate_content(
         model=settings.gemini_model,
         contents=(f"This script runs about {needed_seconds} seconds short. Extend it.\n\n{joined}"),
         config=types.GenerateContentConfig(
@@ -886,7 +888,8 @@ async def source_of(spelled: str, *, original: str, translated: str) -> str | No
 
     from google.genai import types
 
-    response = await gemini.client().aio.models.generate_content(
+    client = gemini.client()
+    response = await client.aio.models.generate_content(
         model=get_settings().gemini_model,
         contents=(
             f"Source line:\n{original}\n\nIts translation:\n{translated}\n\n"

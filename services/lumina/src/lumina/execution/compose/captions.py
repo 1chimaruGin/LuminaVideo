@@ -582,6 +582,25 @@ def _sides(width: int, box: float, x: float) -> tuple[int, int]:
     return round(width * left), round(width * (1.0 - box - left))
 
 
+#: How low and how high a caption's bottom may sit, as a share of the frame's height — the
+#: range the editor drags it in.
+BOTTOM_MIN, BOTTOM_MAX = 0.02, 0.85
+
+
+def on_frame(pic_x: float, pic_bottom: float, rect: ffmpeg.Rect) -> tuple[float, float]:
+    """A caption pinned to the picture, as `(x, bottom)` shares of this frame.
+
+    The creator puts a caption on a spot of the picture — under a face, over the footage's own
+    subtitles — and the picture sits elsewhere in every shape: letterboxed in 9:16, filling
+    16:9, wherever its framing moved it. Kept as a share of the frame, the caption stayed put
+    while the picture moved under it. `pic_x` and `pic_bottom` are shares of the picture (its
+    middle, and up from its bottom edge); a spot off the frame is brought back to its edge.
+    """
+    x = rect.left + pic_x * rect.w
+    bottom = 1.0 - (rect.top + (1.0 - pic_bottom) * rect.h)
+    return min(1.0, max(0.0, x)), min(BOTTOM_MAX, max(BOTTOM_MIN, bottom))
+
+
 #: How hard each cover blurs, as a blur region's strength (`ffmpeg.Blur`).
 COVER_STRENGTH = {"soft": 20.0, "medium": 45.0, "hard": 90.0}
 #: Lines of caption a cover is tall enough for, at least. One: two was twice the height of a

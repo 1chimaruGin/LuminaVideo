@@ -160,3 +160,73 @@ async def test_trim_cut_and_join_render_as_one_video(ctx, session, tmp_path: Pat
     assert red_(await _rgb(rendered, 0.3)), "opens on the trimmed red"
     assert blue_(await _rgb(rendered, 2.3)), "then the joined blue"
     assert red_(await _rgb(rendered, 4.5)), "then red again"
+
+
+async def test_a_pinned_caption_is_drawn_on_the_same_spot_of_the_picture_in_every_shape(
+    ctx, session, tmp_path: Path, monkeypatch
+) -> None:
+    """Placed on the picture, the caption is put on the same spot of it whatever the shape and
+    its framing; placed only on the frame, as every caption before pinning was, it stays put."""
+    red = await _video(tmp_path / "red.mp4", "red", "640x360", 1, sound=False)
+    asset = await ctx.assets.put_path(
+        red, kind=AssetKind.VIDEO, mime="video/mp4", duration_ms=1000, width=640, height=360
+    )
+    user = User(email=f"{uuid.uuid4()}@x.com")
+    session.add(user)
+    await session.flush()
+    channel = Channel(user_id=user.id, name="T", language="en", identity={})
+    session.add(channel)
+    await session.flush()
+    project = Project(
+        channel_id=channel.id,
+        title="Pin",
+        recipe="subtitle_only",
+        language="en",
+        source_asset_id=asset.id,
+    )
+    session.add(project)
+    await session.flush()
+    plan = Plan(project_id=project.id, version=1, content={})
+    session.add(plan)
+    await session.flush()
+    project.current_plan_id = plan.id
+    session.add(
+        Scene(
+            plan_id=plan.id,
+            index=0,
+            prompt="",
+            script_line="hello",
+            caption="hello",
+            duration_ms=800,
+            source_start_ms=0,
+            tier=Tier.STOCK.value,
+            state=SceneState.DRAFT.value,
+            ref_asset_ids=[],
+        )
+    )
+    await session.flush()
+
+    drawn: list[tuple[float, float]] = []
+    real = stages.captions_mod.rasterize
+
+    async def rasterize(*args, **kwargs):  # type: ignore[no-untyped-def]
+        drawn.append((kwargs["x"], kwargs["bottom"]))
+        return await real(*args, **kwargs)
+
+    monkeypatch.setattr(stages.captions_mod, "rasterize", rasterize)
+    pin = {"caption_pic_x": 0.3, "caption_pic_bottom": 0.2, "caption_x": 0.5}
+    zoomed = {"x": 0.0, "y": 0.5, "zoom": 1.5}
+    for aspect, framing in [("9:16", None), ("16:9", None), ("16:9", zoomed)]:
+        base = {"plan_id": str(plan.id), "language": "en", "aspect": aspect, "framing": framing}
+        await stages.captions(ctx, {**base, **pin, "caption_bottom": 0.16})
+        x, bottom = drawn[-1]
+        size = ffmpeg.size_for(aspect)
+        assert size is not None
+        rect = ffmpeg.picture_rect(size, ffmpeg.Size(640, 360), ffmpeg.Framing.of(framing))
+        on_picture = ((x - rect.left) / rect.w, 1 - (1 - bottom - rect.top) / rect.h)
+        assert on_picture == pytest.approx((0.3, 0.2)), (aspect, framing)
+
+    await stages.captions(
+        ctx, {"plan_id": str(plan.id), "language": "en", "aspect": "16:9", "caption_bottom": 0.16}
+    )
+    assert drawn[-1] == (0.5, 0.16), "not pinned: where it was put on the frame"

@@ -167,6 +167,23 @@ function framed(source: number, frame: number, f: Framing) {
   return { w, h, left: (1 - w) * f.x, top: (1 - h) * f.y }
 }
 
+type Picture = ReturnType<typeof framed>
+
+/**
+ * A caption pinned to the picture, as frame shares for this shape — `captions.on_frame` on
+ * the server, so the preview is the export. A spot off the frame is brought back to its edge.
+ */
+function onFrame(picX: number, picBottom: number, p: Picture) {
+  const x = p.left + picX * p.w
+  const bottom = 1 - (p.top + (1 - picBottom) * p.h)
+  return { x: Math.min(1, Math.max(0, x)), bottom: Math.min(0.85, Math.max(0.02, bottom)) }
+}
+
+/** Where a caption placed in the frame is on the picture: `onFrame`, undone. */
+function onPicture(x: number, bottom: number, p: Picture) {
+  return { picX: (x - p.left) / p.w, picBottom: 1 - (1 - bottom - p.top) / p.h }
+}
+
 /** The zoom at which a fitted picture just covers the frame — what "Fill" means. */
 const fillZoom = (source: number, frame: number) =>
   source > frame ? source / frame : frame / source
@@ -966,6 +983,27 @@ export function Captions({ s }: { s: Studio }) {
   const framable =
     natural !== null && (narrating ? Boolean(beat?.pictureUrl) : Boolean(s.sourceVideo))
   const box = framable && natural ? framed(natural, ratio, frame) : null
+  /*
+   * Where the caption is in this frame. On footage it is pinned to the picture, so changing
+   * the shape or the framing keeps it on the same spot of it: 16:9 used to leave it where it had
+   * sat in 9:16's band, somewhere else on the picture. The export places it the same way. A
+   * narration's pictures are many and the caption is not pinned to any one of them.
+   */
+  const pinTo = box && !narrating ? box : null
+  const capSpot =
+    pinTo && s.captionPicX != null && s.captionPicBottom != null
+      ? onFrame(s.captionPicX, s.captionPicBottom, pinTo)
+      : { x: s.captionX, bottom: s.captionBottom }
+  const placeCaption = (v: { bottom?: number; x?: number }) => {
+    const x = v.x ?? capSpot.x
+    const bottom = v.bottom ?? capSpot.bottom
+    if (!pinTo) {
+      if (v.bottom != null) s.setCaptionBottom(bottom)
+      if (v.x != null) s.setCaptionBox({ x })
+      return
+    }
+    s.setCaptionSpot({ x, bottom, ...onPicture(x, bottom, pinTo) })
+  }
   //: The background colour as it renders: a project saved with "black" is the colour black.
   const bandColour = frame.background === 'black' ? '#000000' : frame.color
   const isFill = Math.abs(frame.zoom - filled) < 0.01
@@ -1655,6 +1693,10 @@ export function Captions({ s }: { s: Studio }) {
    */
   const clips = s.sequence?.clips ?? null
   const canCut = Boolean(clips && clips.length && !narrating)
+  //: Another video after this one: Subtitle and Dub, which caption and voice what is said in
+  //: each. A Clip is the best moments and a Recap a story told over it, and a joined video's
+  //: lines are neither — the server refuses it for them too.
+  const canJoin = canCut && (s.recipe === 'subtitle_only' || s.recipe === 'dub')
   const spoken = useMemo(
     () => (canCut ? spokenWords(s.scenes, own, s.sourceLanguage ?? s.planLanguage) : []),
     [canCut, s.scenes, own, s.sourceLanguage, s.planLanguage],
@@ -3061,10 +3103,9 @@ export function Captions({ s }: { s: Studio }) {
                                 cue={cue}
                                 at={when}
                                 karaoke={s.captionKaraoke}
-                                bottom={s.captionBottom}
-                                onMove={s.setCaptionBottom}
-                                box={{ width: s.captionWidth, x: s.captionX }}
-                                onBox={s.setCaptionBox}
+                                bottom={capSpot.bottom}
+                                onPlace={placeCaption}
+                                box={{ width: s.captionWidth, x: capSpot.x }}
                                 scale={s.captionScale}
                                 onScale={s.setCaptionScale}
                                 //: The stand-in to drag between lines, only while the captions are
@@ -3835,7 +3876,7 @@ export function Captions({ s }: { s: Studio }) {
                     <i className="ed2-sep" aria-hidden="true" />
                   </>
                 ) : null}
-                {canCut ? (
+                {canJoin ? (
                   <label className="ed2-tl" data-busy={s.joining || undefined} title="Another video after this one">
                     {s.joining ? 'Adding…' : 'Add Video'}
                     <input
@@ -3871,24 +3912,26 @@ export function Captions({ s }: { s: Studio }) {
                       <IconLayers size={18} />
                     </button>
                     {/* Another video after this one, as the toolbar's "Add Video". */}
-                    <label
-                      aria-label="Add a video"
-                      title="Another video after this one"
-                      data-busy={s.joining || undefined}
-                    >
-                      <IconFilmPlus size={18} />
-                      <input
-                        type="file"
-                        accept="video/*,.srt,.vtt"
-                        multiple
-                        hidden
-                        disabled={s.joining}
-                        onChange={(e) => {
-                          void addVideo(e.target.files)
-                          e.target.value = ''
-                        }}
-                      />
-                    </label>
+                    {canJoin ? (
+                      <label
+                        aria-label="Add a video"
+                        title="Another video after this one"
+                        data-busy={s.joining || undefined}
+                      >
+                        <IconFilmPlus size={18} />
+                        <input
+                          type="file"
+                          accept="video/*,.srt,.vtt"
+                          multiple
+                          hidden
+                          disabled={s.joining}
+                          onChange={(e) => {
+                            void addVideo(e.target.files)
+                            e.target.value = ''
+                          }}
+                        />
+                      </label>
+                    ) : null}
                   </span>
                 ) : null}
                 {transport}
@@ -7343,9 +7386,8 @@ function CaptionPage({
   at,
   karaoke,
   bottom,
-  onMove,
+  onPlace,
   box,
-  onBox,
   scale,
   onScale,
   hint,
@@ -7357,10 +7399,10 @@ function CaptionPage({
   at: number
   karaoke: boolean
   bottom: number
-  onMove: (v: number) => void
+  /** Moved: up and sideways together, as one save — each is saved with the other's spot. */
+  onPlace: (v: { bottom?: number; x?: number }) => void
   /** How wide the caption runs before it wraps, and where its middle sits: frame shares. */
   box: { width: number; x: number }
-  onBox: (box: { width?: number; x?: number }) => void
   scale: number
   onScale: (v: number) => void
   hint: boolean
@@ -7464,14 +7506,11 @@ function CaptionPage({
         return { ...rest, b: clamp(rest.b - dy, 0.02, 0.85), x, moving: true, snapped }
       },
       (end) => {
-        if (Math.abs(end.b - rest.b) > 0.001) {
-          setHeld(end.b)
-          onMove(end.b)
-        }
-        if (Math.abs(end.x - x0) > 0.001) {
-          setHeldBox({ width: w, x: end.x })
-          onBox({ x: end.x })
-        }
+        const up = Math.abs(end.b - rest.b) > 0.001
+        const across = Math.abs(end.x - x0) > 0.001
+        if (up) setHeld(end.b)
+        if (across) setHeldBox({ width: w, x: end.x })
+        if (up || across) onPlace({ ...(up ? { bottom: end.b } : {}), ...(across ? { x: end.x } : {}) })
       },
     )
   }
@@ -7574,10 +7613,10 @@ function CaptionPage({
           aria-valuenow={Math.round(rest.b * 100)}
           tabIndex={0}
           onKeyDown={(e) => {
-            if (e.key === 'ArrowUp') onMove(Math.min(0.85, bottom + 0.01))
-            else if (e.key === 'ArrowDown') onMove(Math.max(0.02, bottom - 0.01))
-            else if (e.key === 'ArrowLeft') onBox({ x: Math.max(0, box.x - 0.01) })
-            else if (e.key === 'ArrowRight') onBox({ x: Math.min(1, box.x + 0.01) })
+            if (e.key === 'ArrowUp') onPlace({ bottom: Math.min(0.85, bottom + 0.01) })
+            else if (e.key === 'ArrowDown') onPlace({ bottom: Math.max(0.02, bottom - 0.01) })
+            else if (e.key === 'ArrowLeft') onPlace({ x: Math.max(0, box.x - 0.01) })
+            else if (e.key === 'ArrowRight') onPlace({ x: Math.min(1, box.x + 0.01) })
             else return
             e.preventDefault()
           }}

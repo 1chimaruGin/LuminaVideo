@@ -973,6 +973,12 @@ class NewRender(BaseModel):
     #: 0.84 centred is the margin captions always had.
     caption_width: float = Field(default=0.84, ge=0.3, le=0.96)
     caption_x: float = Field(default=0.5, ge=0.0, le=1.0)
+    #: Where the caption was put on the *picture* — its middle, and its bottom up from the
+    #: picture's bottom edge, as shares of the picture. When given, they win over `caption_x`
+    #: and `caption_bottom` on footage, so the caption keeps its spot of the picture in every
+    #: shape and framing (`captions.on_frame`). Outside 0 to 1 for a caption in the band beside it.
+    caption_pic_x: float | None = Field(default=None, ge=-2.0, le=3.0)
+    caption_pic_bottom: float | None = Field(default=None, ge=-2.0, le=3.0)
     #: Whether the caption highlights word by word as it is spoken.
     #:
     #: True is the short-form convention and what this shipped with. False holds each line

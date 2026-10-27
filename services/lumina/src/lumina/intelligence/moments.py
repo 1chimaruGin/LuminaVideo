@@ -266,7 +266,8 @@ async def _ask_gemini(prompt: str, suffix: str) -> _Picks | None:
     from lumina.platform import gemini
 
     settings = get_settings()
-    response = await gemini.client().aio.models.generate_content(
+    client = gemini.client()
+    response = await client.aio.models.generate_content(
         model=settings.gemini_model,
         contents=prompt,
         config=types.GenerateContentConfig(

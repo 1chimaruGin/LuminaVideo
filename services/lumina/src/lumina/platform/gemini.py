@@ -32,6 +32,10 @@ RETRY_ON = (500, 502, 503, 504)
 
 
 def client(timeout_s: int = TEXT_TIMEOUT_S) -> genai.Client:
+    """Keep the client in a variable until its call is done: `client().aio.models...` inline
+    leaves it unreferenced, and the SDK closes a client's connections when it is collected —
+    mid-request, which fails as "Cannot send a request, as the client has been closed."
+    """
     from google import genai
     from google.genai import types
 
