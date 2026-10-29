@@ -6,7 +6,7 @@ import importlib.util
 import sys
 from pathlib import Path
 
-from lumina.execution.lines import Segment
+from lumina.transcript.lines import Segment
 
 _spec = importlib.util.spec_from_file_location(
     "timing_bench", Path(__file__).parents[2] / "scripts" / "timing_bench.py"

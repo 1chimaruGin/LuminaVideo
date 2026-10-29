@@ -13,17 +13,20 @@ from typing import Any
 
 
 class Stage(StrEnum):
-    """ingest -> transcribe -> analyze -> plan -> [per-scene: generate] -> voice -> captions
-    -> compose
-
-    Not every recipe runs every stage; `RECIPE_STAGES` below says which. Subtitles only, for
-    instance, never plans and never generates — it transcribes what is already there.
-    """
+    """One step of work, run as one job. Which steps a recipe runs, and in which phase, is
+    `domain.recipes.RECIPES`."""
 
     INGEST = "ingest"
     TRANSCRIBE = "transcribe"
+    #: Finds the moments worth keeping in a long video (Clip).
     ANALYZE = "analyze"
+    #: Writes the words: a recap over a video, or a creator's script split and grown.
+    WRITE = "write"
     PLAN = "plan"
+    #: Lines put into the languages the creator asked for.
+    TRANSLATE = "translate"
+    #: The creator's own pictures matched to the lines (Narrate).
+    PICTURES = "pictures"
     GENERATE = "generate"  # per scene
     VOICE = "voice"
     CAPTIONS = "captions"
@@ -48,7 +51,10 @@ STAGE_POOL: dict[Stage, Pool] = {
     # any other provider, so this pool waits on IO rather than saturating a core.
     Stage.TRANSCRIBE: Pool.LIGHT,
     Stage.ANALYZE: Pool.LIGHT,
+    Stage.WRITE: Pool.LIGHT,  # a model call
     Stage.PLAN: Pool.LIGHT,
+    Stage.TRANSLATE: Pool.LIGHT,  # a model call
+    Stage.PICTURES: Pool.LIGHT,  # stills are small; the matching is a model call
     Stage.GENERATE: Pool.LIGHT,  # we poll a vendor; we do not compute
     Stage.VOICE: Pool.LIGHT,
     Stage.CAPTIONS: Pool.CPU_RENDER,  # chromium rasterization
@@ -59,6 +65,10 @@ STAGE_POOL: dict[Stage, Pool] = {
 
 
 class JobStatus(StrEnum):
+    """Where a job is. Queued → running → succeeded, failed or cancelled. Running goes back to
+    queued when a worker dies mid-flight (a redelivery, not a retry), and failed goes back to
+    queued only on an explicit retry. The queue's SQL is what moves a job between them."""
+
     QUEUED = "queued"
     RUNNING = "running"
     SUCCEEDED = "succeeded"
@@ -67,27 +77,6 @@ class JobStatus(StrEnum):
 
 
 TERMINAL_STATUSES = frozenset({JobStatus.SUCCEEDED, JobStatus.FAILED, JobStatus.CANCELLED})
-
-JOB_TRANSITIONS: dict[JobStatus, frozenset[JobStatus]] = {
-    JobStatus.QUEUED: frozenset({JobStatus.RUNNING, JobStatus.CANCELLED}),
-    # RUNNING -> QUEUED is a redelivery after a worker died mid-flight, not a retry.
-    JobStatus.RUNNING: frozenset(
-        {JobStatus.SUCCEEDED, JobStatus.FAILED, JobStatus.CANCELLED, JobStatus.QUEUED}
-    ),
-    JobStatus.SUCCEEDED: frozenset(),
-    JobStatus.FAILED: frozenset({JobStatus.QUEUED}),  # explicit retry
-    JobStatus.CANCELLED: frozenset(),
-}
-
-
-class IllegalJobTransitionError(ValueError):
-    def __init__(self, frm: JobStatus, to: JobStatus) -> None:
-        super().__init__(f"job cannot move {frm.value} -> {to.value}")
-
-
-def assert_job_transition(frm: JobStatus, to: JobStatus) -> None:
-    if to not in JOB_TRANSITIONS[frm]:
-        raise IllegalJobTransitionError(frm, to)
 
 
 def idempotency_key(stage: Stage, inputs: dict[str, Any]) -> str:
@@ -100,63 +89,3 @@ def idempotency_key(stage: Stage, inputs: dict[str, Any]) -> str:
     payload = json.dumps(inputs, sort_keys=True, separators=(",", ":"), default=str)
     digest = hashlib.sha256(f"{stage.value}:{payload}".encode()).hexdigest()
     return f"{stage.value}:{digest[:32]}"
-
-
-#: Which stages each recipe actually runs, in order.
-#:
-#: This map is the difference between "five recipes" and "one pipeline with five labels". The
-#: pipeline is fixed — transcribe, ask a model what matters, caption, render — but each lane
-#: enters it at a different point and leaves out what it does not need. Subtitles only never
-#: plans and never generates a frame; Dub ingests a finished video and only replaces what is
-#: heard on it; Clip finds its own moments and reuses the source footage rather than drawing
-#: new.
-#:
-#: Deriving the sequence from data rather than branching on the recipe in each caller is what
-#: keeps a sixth recipe a table entry instead of a rewrite.
-RECIPE_STAGES: dict[str, tuple[Stage, ...]] = {
-    "explainer": (Stage.PLAN, Stage.GENERATE, Stage.VOICE, Stage.CAPTIONS, Stage.COMPOSE),
-    # A dub is the creator's own video with a different voice on it, so it starts from a file
-    # and keeps every frame. The words are not invented either — they are heard (TRANSCRIBE),
-    # translated and laid out as cues (CAPTIONS), and only then spoken (VOICE), which is why
-    # VOICE runs after CAPTIONS here and before it everywhere else: the other lanes narrate a
-    # script they authored, this one narrates a translation that does not exist until CAPTIONS
-    # has produced it.
-    "dub": (Stage.INGEST, Stage.TRANSCRIBE, Stage.CAPTIONS, Stage.VOICE, Stage.COMPOSE),
-    # Nothing is listened to and nothing is drawn: the creator writes the words, so the plan
-    # is their script split into lines, VOICE says them, and the footage they picked runs
-    # underneath. No TRANSCRIBE because there is no speech to hear yet — the speech is the
-    # output. No GENERATE because the pictures are theirs already.
-    "narrate": (Stage.PLAN, Stage.VOICE, Stage.CAPTIONS, Stage.COMPOSE),
-    # A dub with written words: the video is heard (TRANSCRIBE) and looked at (ANALYZE) so a
-    # recap can be written across the whole of it, then laid out, voiced on request and mixed
-    # exactly as a dub is.
-    "recap": (
-        Stage.INGEST,
-        Stage.TRANSCRIBE,
-        Stage.ANALYZE,
-        Stage.CAPTIONS,
-        Stage.VOICE,
-        Stage.COMPOSE,
-    ),
-    # Starts from a file and keeps its footage: analyze picks the moments, and the source
-    # frames are what gets cut, so there is no GENERATE and no VOICE.
-    "clip_long_video": (
-        Stage.INGEST,
-        Stage.TRANSCRIBE,
-        Stage.ANALYZE,
-        Stage.CAPTIONS,
-        Stage.COMPOSE,
-    ),
-    # The cheapest lane in the product, and the one with the clearest job: the video is
-    # finished, it just cannot be watched on mute.
-    "subtitle_only": (Stage.INGEST, Stage.TRANSCRIBE, Stage.CAPTIONS, Stage.COMPOSE),
-}
-
-
-def stages_for(recipe: str) -> tuple[Stage, ...]:
-    """The stage sequence for a recipe, or the Explainer default for an unknown one.
-
-    Falling back rather than raising is deliberate: an unrecognised recipe should degrade to
-    the full pipeline, which is always correct if wasteful, rather than fail a user's upload.
-    """
-    return RECIPE_STAGES.get(recipe, RECIPE_STAGES["explainer"])

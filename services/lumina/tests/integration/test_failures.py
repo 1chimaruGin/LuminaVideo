@@ -30,6 +30,9 @@ FAILURES = {
     "crash": RuntimeError("/srv/lumina/secret.py line 9"),
     "claude-key": _claude_refused(401),
     "gemini-busy": ClientError(429, {"error": {"message": "quota for project 1234"}}),
+    "gemini-spent": ClientError(
+        429, {"error": {"message": "Project 1234 has exceeded its monthly spending cap."}}
+    ),
     "storage": EndpointConnectionError(endpoint_url="https://r2.example/bucket"),
     "timeout": TimeoutError(),
 }
@@ -82,6 +85,7 @@ async def api():
         ("crash", 500, "Something went wrong on our side"),
         ("claude-key", 503, "not available right now"),
         ("gemini-busy", 503, "busy right now"),
+        ("gemini-spent", 503, "reached its usage limit"),
         ("storage", 503, "Storage is not answering"),
         ("timeout", 504, "took too long"),
     ],

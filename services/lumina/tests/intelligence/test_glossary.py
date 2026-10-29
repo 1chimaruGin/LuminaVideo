@@ -154,7 +154,8 @@ async def test_a_name_in_its_saved_spelling_is_not_re_asked(monkeypatch) -> None
 def test_the_channel_glossary_splits_into_kept_terms_and_names() -> None:
     from types import SimpleNamespace
 
-    from lumina.api.routers.projects import _glossary_of, _names_of
+    from lumina.state.channels import glossary_of as _glossary_of
+    from lumina.state.channels import names_of as _names_of
 
     channel = SimpleNamespace(
         identity={
@@ -179,6 +180,7 @@ def _answering(monkeypatch, term: str) -> None:
 
     from lumina.config import get_settings
     from lumina.intelligence import translate
+    from lumina.platform.ai.vendors import google
 
     monkeypatch.setattr(get_settings(), "gemini_api_key", "g")
 
@@ -188,7 +190,7 @@ def _answering(monkeypatch, term: str) -> None:
     fake = SimpleNamespace(
         aio=SimpleNamespace(models=SimpleNamespace(generate_content=generate_content))
     )
-    monkeypatch.setattr(translate.gemini, "client", lambda: fake)
+    monkeypatch.setattr(google, "client", lambda: fake)
 
 
 @pytest.mark.parametrize(

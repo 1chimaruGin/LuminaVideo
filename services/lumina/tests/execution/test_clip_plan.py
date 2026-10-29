@@ -10,14 +10,14 @@ scene and planning failed with "planned 1 scenes for 6 transcript lines".
 from __future__ import annotations
 
 import uuid
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 
-from lumina.api.routers import projects
-from lumina.api.schemas import NewProject
 from lumina.db.models import Asset, Project
 from lumina.execution import stages
+from lumina.execution.stages import prepare
 from lumina.intelligence import moments, planner
 
 #: Three stretches of continuous Burmese speech, a minute apart, and nothing between.
@@ -41,11 +41,18 @@ def heard(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(moments, "ranked_by_model", no_model)
 
 
-async def _source(target_ms: int) -> projects.Source:
+async def _source(target_ms: int) -> prepare.Source:
+    """A clip's prepare steps up to the plan: heard, then its moments found."""
     project = Project(recipe="clip_long_video", language="my")
-    asset = Asset(kind="video", width=1280, height=720, duration_ms=200_000)
-    body = NewProject(brief="x", recipe="clip_long_video", language="my", target_ms=target_ms)
-    return await projects._from_source(None, body, project, asset)  # type: ignore[arg-type]
+    asset = Asset(id=uuid.uuid4(), kind="video", width=1280, height=720, duration_ms=200_000)
+
+    async def get(_model: Any, _id: Any) -> Asset:
+        return asset
+
+    ctx: Any = SimpleNamespace(session=SimpleNamespace(get=get))
+    ask = prepare.Brief(brief="x", target_ms=target_ms, language="my", source_asset_id=asset.id)
+    source = await prepare.hear(ctx, project, ask, prepare.Source(brief="x", target_ms=target_ms))
+    return await prepare.find_moments(ctx, project, ask, source)
 
 
 async def test_every_line_near_a_moment_is_its_own_scene(heard: None) -> None:
@@ -72,7 +79,7 @@ async def test_the_clip_is_the_best_moments_that_fit_and_the_rest_wait(heard: No
 async def test_the_chosen_moments_are_the_edit_in_the_order_they_were_said(heard: None) -> None:
     source = await _source(60_000)
     asset = "6f0c4a1e-0000-4000-8000-000000000000"
-    clips = projects._moment_edit(source.moments, uuid.UUID(asset))["clips"]
+    clips = prepare.moment_edit(source.moments, uuid.UUID(asset))["clips"]
     chosen = sorted((m for m in source.moments if m["chosen"]), key=lambda m: m["start_ms"])
 
     assert [(c["in_ms"], c["out_ms"]) for c in clips] == [

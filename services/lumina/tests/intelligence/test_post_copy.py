@@ -11,6 +11,7 @@ from types import SimpleNamespace
 
 from lumina.intelligence import script
 from lumina.intelligence.script import PLATFORMS, PostCopyDraft, PostCopySet
+from lumina.platform.ai.vendors import google
 
 
 def _keys(monkeypatch, *, gemini: str, anthropic: str) -> None:
@@ -35,7 +36,7 @@ def _gemini_answering(monkeypatch, answer) -> list[dict]:
     fake = SimpleNamespace(
         aio=SimpleNamespace(models=SimpleNamespace(generate_content=generate_content))
     )
-    monkeypatch.setattr(script.gemini, "client", lambda: fake)
+    monkeypatch.setattr(google, "client", lambda: fake)
     return asked
 
 

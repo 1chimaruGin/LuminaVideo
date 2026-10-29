@@ -44,16 +44,17 @@ from __future__ import annotations
 
 import asyncio
 import re
-from typing import Any, Protocol, runtime_checkable
+from typing import Protocol, runtime_checkable
 
 import httpx
 import structlog
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, Field
 
-from lumina.config import get_settings
-from lumina.execution.lines import Segment, seen
 from lumina.intelligence.languages import get_pack
-from lumina.platform import gemini
+from lumina.platform import ai
+from lumina.platform.ai.vendors.anthropic import Claude
+from lumina.platform.ai.vendors.google import Gemini
+from lumina.transcript.lines import Segment, seen
 
 log = structlog.get_logger(__name__)
 
@@ -268,11 +269,14 @@ class _Checked:
         return out
 
 
-class ClaudeTranslator(_Checked):
-    """Anthropic. Strong on Burmese (87.5 on BURMESE-SAN) and the engine the planner already
-    uses, so a deployment with only an Anthropic key still translates."""
+class ModelTranslator(_Checked):
+    """Translation by any text engine — Gemini, Claude, OpenAI, whatever the "translate" order
+    picks. The request carries every engine's settings at once; each engine reads its own and
+    ignores the rest, so one request is what each engine was always sent."""
 
-    name = "claude"
+    def __init__(self, engine: ai.TextModel) -> None:
+        self.engine = engine
+        self.name = engine.name
 
     async def _ask(
         self,
@@ -285,53 +289,68 @@ class ClaudeTranslator(_Checked):
         whole: bool = False,
         names: dict[str, str] | None = None,
     ) -> list[str]:
-        from anthropic import AsyncAnthropic
-
-        settings = get_settings()
         pack = get_pack(target)
-        client = AsyncAnthropic(api_key=settings.anthropic_api_key)
-
-        response = await client.messages.parse(
-            model=settings.planner_model,
+        ask = ai.Ask(
+            parts=[
+                _ask_text(
+                    lines,
+                    source=source,
+                    target=target,
+                    keep=keep,
+                    insist=insist,
+                    whole=whole,
+                    names=names,
+                )
+            ],
+            system=[_SYSTEM, pack.llm_profile.system_suffix],
             max_tokens=8_000,
-            thinking={"type": "adaptive"},
-            system=[
-                {
-                    "type": "text",
-                    "text": _SYSTEM,
-                    # Byte-identical for every request, so it reads at cache prices. The
-                    # language-specific half goes below the breakpoint, where it belongs.
-                    "cache_control": {"type": "ephemeral"},
-                },
-                {"type": "text", "text": pack.llm_profile.system_suffix},
-            ],
-            messages=[
-                {
-                    "role": "user",
-                    "content": _ask_text(
-                        lines,
-                        source=source,
-                        target=target,
-                        keep=keep,
-                        insist=insist,
-                        whole=whole,
-                        names=names,
-                    ),
-                }
-            ],
-            output_format=_Lines,
+            # Claude: `_SYSTEM` is byte-identical for every request, so it reads at cache
+            # prices. The language-specific half goes below the breakpoint, where it belongs.
+            cached=1,
+            think=True,
+            # Gemini: translation is not a task that benefits from sampling — there is a right
+            # answer and a set of worse ones — and a fixed temperature makes a bench repeatable.
+            temperature=0.0,
+            # Gemini: streamed and retried once on a stall; see `ai.vendors.google.streamed`.
+            stream=True,
         )
-        out = response.parsed_output
-        if out is None:
+        try:
+            answer = await self.engine.structured(ask, _Lines)
+        except httpx.TransportError as exc:
+            log.warning("translate.stalled", lines=len(lines), target=target)
             raise TranslationUnavailableError(
-                "the translator declined that text. If it is a transcript of something "
-                "sensitive, translating it here may not be possible."
+                "Translation is taking too long right now. Try again in a minute."
+            ) from exc
+        out = answer.value
+        if out is None:
+            # A blocked response parses to nothing. Say which, because "translation failed"
+            # sends an operator looking at the network and a safety block is not that.
+            raise TranslationUnavailableError(
+                "the translator returned nothing for that text. If it is a transcript of "
+                "something sensitive, translating it here may not be possible."
             )
-        log.info("translate", engine=self.name, source=source, target=target, lines=len(lines))
+        log.info(
+            "translate",
+            engine=self.name,
+            # Which version actually answered — the model setting is an alias by default, so
+            # without this a quality change between deploys would have no record anywhere.
+            model=answer.model,
+            source=source,
+            target=target,
+            lines=len(lines),
+        )
         return _checked_lines(out.lines, len(lines), source=source, target=target)
 
 
-class GeminiTranslator(_Checked):
+class ClaudeTranslator(ModelTranslator):
+    """Anthropic. Strong on Burmese (87.5 on BURMESE-SAN) and the engine the planner already
+    uses, so a deployment with only an Anthropic key still translates."""
+
+    def __init__(self) -> None:
+        super().__init__(Claude())
+
+
+class GeminiTranslator(ModelTranslator):
     """Google, via an AI Studio key.
 
     The default, because it is the best-measured engine for the language this product is
@@ -347,114 +366,8 @@ class GeminiTranslator(_Checked):
     reason to pay more for the worse option.
     """
 
-    name = "gemini"
-
-    async def _ask(
-        self,
-        lines: list[str],
-        *,
-        source: str,
-        target: str,
-        keep: tuple[str, ...],
-        insist: list[str] | None,
-        whole: bool = False,
-        names: dict[str, str] | None = None,
-    ) -> list[str]:
-        from google.genai import types
-
-        settings = get_settings()
-        pack = get_pack(target)
-        contents = _ask_text(
-            lines,
-            source=source,
-            target=target,
-            keep=keep,
-            insist=insist,
-            whole=whole,
-            names=names,
-        )
-        config = types.GenerateContentConfig(
-            system_instruction=[_SYSTEM, pack.llm_profile.system_suffix],
-            response_mime_type="application/json",
-            response_schema=_Lines,
-            # Translation is not a task that benefits from sampling: there is a right
-            # answer and a set of worse ones. It also makes a bench repeatable.
-            temperature=0.0,
-            # No tools are in play, and leaving the automatic loop on makes the SDK warn
-            # about it on every single call — which at eighty lines a batch is a lot of
-            # noise in the worker logs for a feature this never uses.
-            automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
-        )
-
-        text, version = "", None
-        for attempt in range(1, STREAM_ATTEMPTS + 1):
-            try:
-                text, version = await _streamed(settings.gemini_model, contents, config)
-                break
-            except httpx.TransportError as exc:
-                log.warning(
-                    "translate.stalled",
-                    engine=self.name,
-                    attempt=attempt,
-                    lines=len(lines),
-                    target=target,
-                    error=type(exc).__name__,
-                )
-                if attempt == STREAM_ATTEMPTS:
-                    raise TranslationUnavailableError(
-                        "Translation is taking too long right now. Try again in a minute."
-                    ) from exc
-        try:
-            out = _Lines.model_validate_json(text) if text.strip() else None
-        except ValidationError:
-            out = None
-        if out is None:
-            # A blocked response parses to nothing. Say which, because "translation failed"
-            # sends an operator looking at the network and a safety block is not that.
-            raise TranslationUnavailableError(
-                "the translator returned nothing for that text. If it is a transcript of "
-                "something sensitive, translating it here may not be possible."
-            )
-        log.info(
-            "translate",
-            engine=self.name,
-            # Which version actually answered — the model setting is an alias by default, so
-            # without this a quality change between deploys would have no record anywhere.
-            model=version or settings.gemini_model,
-            source=source,
-            target=target,
-            lines=len(lines),
-        )
-        return _checked_lines(out.lines, len(lines), source=source, target=target)
-
-
-#: How long to wait for each piece of a streamed answer. Gemini thinks before it writes, and
-#: on a long batch carrying saved names that took 40-50 s with nothing sent; two minutes is
-#: well past that and well short of the five that a stall used to cost.
-STREAM_TIMEOUT_S = 120
-#: One retry: a stall is rare, and the same request usually goes through the second time.
-STREAM_ATTEMPTS = 2
-
-
-async def _streamed(model: str, contents: Any, config: Any) -> tuple[str, str | None]:
-    """Ask Gemini and collect its answer as it is written. Returns the text and the model
-    version that answered.
-
-    Streamed, not asked for whole: asked for whole, a request whose answer took more than about
-    forty seconds of silent thinking never came back at all — 52 lines with one saved name
-    stalled every time until the five-minute deadline, while the same request streamed
-    finished in under a minute.
-    """
-    parts: list[str] = []
-    version: str | None = None
-    client = gemini.client(STREAM_TIMEOUT_S)
-    stream = await client.aio.models.generate_content_stream(
-        model=model, contents=contents, config=config
-    )
-    async for chunk in stream:
-        parts.append(chunk.text or "")
-        version = getattr(chunk, "model_version", None) or version
-    return "".join(parts), version
+    def __init__(self) -> None:
+        super().__init__(Gemini())
 
 
 def _ask_text(
@@ -713,34 +626,23 @@ async def condense(lines: list[str], budgets: list[int], *, language: str) -> li
     if isinstance(engine, NoTranslator):
         return list(lines)
 
-    settings = get_settings()
-    if not settings.gemini_api_key:
-        #: Only wired for the engine this deployment runs on. Claude would take another
-        #: `_ask`-shaped method on the engine; there is no point adding one unused.
+    #: The engine translation runs on, in the "translate" order — Gemini by default.
+    model = ai.text("translate")
+    if model is None:
         return list(lines)
 
-    from google.genai import types
-
     pack = get_pack(language)
-    client = gemini.client()
     asked = "\n".join(
         f"{i + 1}. [{budget} chars] {line}"
         for i, (line, budget) in enumerate(zip(lines, budgets, strict=True))
     )
-
-    response = await client.aio.models.generate_content(
-        model=settings.gemini_model,
-        contents=f"Tighten these {len(lines)} lines to their budgets.\n\n{asked}",
-        config=types.GenerateContentConfig(
-            system_instruction=[_CONDENSE, pack.llm_profile.system_suffix],
-            response_mime_type="application/json",
-            response_schema=_Lines,
-            temperature=0.0,
-            automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
-        ),
+    ask = ai.Ask(
+        parts=[f"Tighten these {len(lines)} lines to their budgets.\n\n{asked}"],
+        system=[_CONDENSE, pack.llm_profile.system_suffix],
+        temperature=0.0,
     )
-    out = response.parsed
-    if not isinstance(out, _Lines) or len(out.lines) != len(lines):
+    out = (await model.structured(ask, _Lines)).value
+    if out is None or len(out.lines) != len(lines):
         #: The original is a worse subtitle than a shorter one, and a better one than a
         #: mangled or misaligned rewrite. A failed tighten changes nothing.
         log.warning("condense.unusable", language=language, asked=len(lines))
@@ -795,29 +697,19 @@ async def expand(
     if not lines or needed_seconds <= 0:
         return list(lines), set()
 
-    settings = get_settings()
-    if not settings.gemini_api_key:
+    model = ai.text("translate")
+    if model is None:
         return list(lines), set()
-
-    from google.genai import types
 
     pack = get_pack(language)
     joined = "\n".join(f"{i + 1}. {line}" for i, line in enumerate(lines))
-    client = gemini.client()
-    response = await client.aio.models.generate_content(
-        model=settings.gemini_model,
-        contents=(f"This script runs about {needed_seconds} seconds short. Extend it.\n\n{joined}"),
-        config=types.GenerateContentConfig(
-            system_instruction=[_EXPAND, pack.llm_profile.system_suffix],
-            response_mime_type="application/json",
-            response_schema=_Lines,
-            temperature=0.4,
-            automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
-        ),
+    ask = ai.Ask(
+        parts=[f"This script runs about {needed_seconds} seconds short. Extend it.\n\n{joined}"],
+        system=[_EXPAND, pack.llm_profile.system_suffix],
+        temperature=0.4,
     )
-
-    out = response.parsed
-    if not isinstance(out, _Lines) or len(out.lines) < len(lines):
+    out = (await model.structured(ask, _Lines)).value
+    if out is None or len(out.lines) < len(lines):
         #: A shorter answer than the input means it rewrote rather than extended, which is the
         #: one thing rule 3 forbids. The creator's script is returned untouched.
         log.warning("expand.unusable", language=language, asked=len(lines))
@@ -883,32 +775,24 @@ async def source_of(spelled: str, *, original: str, translated: str) -> str | No
     check, and the creator is asked instead.
     """
     spelled, original = spelled.strip(), original.strip()
-    if not spelled or not original or not get_settings().gemini_api_key:
+    model = ai.text("translate")
+    if not spelled or not original or model is None:
         return None
 
-    from google.genai import types
-
-    client = gemini.client()
-    response = await client.aio.models.generate_content(
-        model=get_settings().gemini_model,
-        contents=(
+    ask = ai.Ask(
+        parts=[
             f"Source line:\n{original}\n\nIts translation:\n{translated}\n\n"
             f'Which words of the source line were translated as "{spelled}"?'
-        ),
-        config=types.GenerateContentConfig(
-            system_instruction=(
-                "You align a subtitle line with its translation. Given a span of the "
-                "translation, return the span of the source line it translates, copied "
-                "character for character from the source line. Return only that span."
-            ),
-            response_mime_type="application/json",
-            response_schema=_Found,
-            temperature=0.0,
-            automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
-        ),
+        ],
+        system=[
+            "You align a subtitle line with its translation. Given a span of the "
+            "translation, return the span of the source line it translates, copied "
+            "character for character from the source line. Return only that span."
+        ],
+        temperature=0.0,
     )
-    out = response.parsed
-    term = out.term.strip() if isinstance(out, _Found) else ""
+    out = (await model.structured(ask, _Found)).value
+    term = out.term.strip() if out is not None else ""
     if not term or term not in original or term == spelled:
         log.info("translate.source_of.unfound", spelled=spelled)
         return None
@@ -916,17 +800,21 @@ async def source_of(spelled: str, *, original: str, translated: str) -> str | No
 
 
 def translator() -> Translator:
-    """The engine for this deployment. One place decides; nothing else names an engine.
+    """The engine for this deployment: the first of the "translate" order (`AI_ORDER_TRANSLATE`,
+    else `AI_ORDER`, else Gemini, Claude, OpenAI) that has a key here.
 
-    Gemini first on measured quality for Burmese, not on preference — see `GeminiTranslator`.
-    Claude is a capable second and needs no extra key where the planner is already running.
+    Gemini first by default on measured quality for Burmese, not on preference — see
+    `GeminiTranslator`. Claude is a capable second and needs no extra key where the planner is
+    already running; OpenAI, once `OPENAI_MODEL` is set, is third until it is measured.
     """
-    settings = get_settings()
-    if settings.gemini_api_key:
+    model = ai.text("translate")
+    if model is None:
+        return NoTranslator()
+    if model.name == "gemini":
         return GeminiTranslator()
-    if settings.anthropic_api_key:
+    if model.name == "claude":
         return ClaudeTranslator()
-    return NoTranslator()
+    return ModelTranslator(model)
 
 
 async def translate_segments(

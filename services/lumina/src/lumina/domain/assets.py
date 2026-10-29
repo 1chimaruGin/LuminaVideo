@@ -13,6 +13,9 @@ class AssetKind(StrEnum):
     AUDIO = "audio"
     VIDEO = "video"
     TEXT = "text"
+    #: What one step of a recipe handed the next — lines heard, moments found, a recap
+    #: written — as JSON. Never shown to anyone; kept so a retried step starts from it.
+    DATA = "data"
 
 
 #: Extension per kind, used to build the storage key.
@@ -22,6 +25,7 @@ _EXT: dict[AssetKind, str] = {
     AssetKind.AUDIO: "wav",
     AssetKind.VIDEO: "mp4",
     AssetKind.TEXT: "txt",
+    AssetKind.DATA: "json",
 }
 
 

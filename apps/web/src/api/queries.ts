@@ -32,6 +32,7 @@ import type {
   LineEdit,
   TextStyleOut,
   FontsOut,
+  PhaseOut,
   ProjectOut,
   QuoteOut,
   LanguageOut,
@@ -90,6 +91,7 @@ import {
   projectsCreateProject,
   projectsDraft,
   projectsGetPlan,
+  projectsGetProject,
   projectsListProjects,
   projectsAddTrack,
   projectsDeleteProject,
@@ -224,6 +226,7 @@ export const keys = {
   languages: ['languages'] as const,
   voices: (language: string) => ['voices', language] as const,
   projects: ['projects'] as const,
+  project: (id: string) => ['project', id] as const,
   plan: (id: string) => ['plan', id] as const,
   credits: ['credits'] as const,
   history: ['credits', 'history'] as const,
@@ -548,8 +551,10 @@ export function useSetFraming(projectId: string | null) {
 export function useGenerateVoice(projectId: string | null) {
   const qc = useQueryClient()
   return useMutation({
+    //: Answered at once: the voice is made by a job, followed on the project (`useProject`),
+    //: which reads the plan again once it is done.
     mutationFn: async () =>
-      as<PlanOut>(
+      as<ProjectOut>(
         (
           await projectsGenerateVoice({
             path: { project_id: projectId! },
@@ -557,8 +562,10 @@ export function useGenerateVoice(projectId: string | null) {
           })
         ).data,
       ),
-    onSuccess: (plan) => {
-      if (projectId) qc.setQueryData(keys.plan(projectId), plan)
+    onSuccess: (project) => {
+      qc.setQueryData(keys.project(project.id), project)
+      //: A drawn video's voice is its draft's own job, not a phase: the plan says when.
+      return qc.invalidateQueries({ queryKey: keys.plan(project.id) })
     },
     //: Under the voice bar, as `voiceProblem`.
     meta: INLINE,
@@ -887,8 +894,10 @@ export function useChoosePicture(projectId: string | null) {
 export function useJoinClip(projectId: string | null) {
   const qc = useQueryClient()
   return useMutation({
+    //: Answered at once: the clip is heard and laid on by jobs, followed on the project
+    //: (`useProject`), which reads the edit and the lines again once it is in.
     mutationFn: async (body: { asset_id: string; transcript_asset_id?: string | null }) =>
-      as<SequenceOut>(
+      as<ProjectOut>(
         (
           await projectsJoinClip({
             path: { project_id: projectId! },
@@ -897,9 +906,8 @@ export function useJoinClip(projectId: string | null) {
           })
         ).data,
       ),
-    onSuccess: (seq) => {
-      qc.setQueryData(['sequence', projectId ?? ''], seq)
-      void qc.invalidateQueries({ queryKey: keys.plan(projectId ?? '') })
+    onSuccess: (project) => {
+      qc.setQueryData(keys.project(project.id), project)
     },
     //: The clip track says why a video could not be added.
     meta: INLINE,
@@ -1017,10 +1025,79 @@ export function useProjects() {
   })
 }
 
+/**
+ * A project's preparation while there is something to wait for — its steps running, or one
+ * failed — and null once it is ready (or was made before preparing ran in the background).
+ */
+export function preparingOf(project: ProjectOut | undefined): PhaseOut | null {
+  return runningOf(project, 'prepare') ?? failedOf(project, 'prepare')
+}
+
+/** A phase of the project — `prepare`, `voice`, `join` — while its steps are running. */
+export function runningOf(project: ProjectOut | undefined, phase: string): PhaseOut | null {
+  const run = project?.phases?.[phase]
+  return run?.status === 'running' ? run : null
+}
+
+/** A phase of the project whose last run stopped, with the sentence saying why. */
+export function failedOf(project: ProjectOut | undefined, phase: string): PhaseOut | null {
+  const run = project?.phases?.[phase]
+  return run?.status === 'failed' ? run : null
+}
+
+/**
+ * One project, read while one of its phases runs on the server.
+ *
+ * Polled only while steps are running: the server moves a step to done only once the job that
+ * ran it said so, and this is how the page hears it. A failed phase stops the poll until it is
+ * tried again.
+ *
+ * When a voice or a joined clip finishes, what it changed — the plan's lines and tracks, the
+ * edit — is read again here, once, rather than by every screen that watches the phase.
+ */
+export function useProject(projectId: string | null) {
+  const qc = useQueryClient()
+  return useQuery({
+    queryKey: keys.project(projectId ?? ''),
+    enabled: Boolean(projectId),
+    queryFn: async () => {
+      const id = projectId!
+      const before = qc.getQueryData<ProjectOut>(keys.project(id))
+      const now = as<ProjectOut>(
+        (await projectsGetProject({ path: { project_id: id }, throwOnError: true })).data,
+      )
+      const finished = Object.keys(now.phases ?? {}).some(
+        (phase) =>
+          before?.phases?.[phase]?.status === 'running' &&
+          now.phases?.[phase]?.status !== 'running',
+      )
+      if (finished) {
+        void qc.invalidateQueries({ queryKey: keys.plan(id) })
+        void qc.invalidateQueries({ queryKey: ['sequence', id] })
+      }
+      return now
+    },
+    refetchInterval: (query) =>
+      Object.values((query.state.data as ProjectOut | undefined)?.phases ?? {}).some(
+        (run) => run?.status === 'running',
+      )
+        ? WHILE_WORKING
+        : false,
+  })
+}
+
 export function usePlan(projectId: string | null) {
+  /*
+   * Not asked for while the project is still being prepared: there is no plan yet, and the
+   * screens that read one took an empty answer as final — auto-drafting nothing, seeding no
+   * beats, and no longer polling. It is asked for the moment preparation is ready. A project
+   * that cannot be read on its own is not held up by it.
+   */
+  const project = useProject(projectId)
+  const settled = project.isError || (project.isSuccess && !preparingOf(project.data))
   return useQuery({
     queryKey: keys.plan(projectId ?? ''),
-    enabled: Boolean(projectId),
+    enabled: Boolean(projectId) && settled,
     queryFn: async () =>
       as<PlanOut>(
         (await projectsGetPlan({ path: { project_id: projectId! }, throwOnError: true })).data,
@@ -1054,9 +1131,14 @@ export function useCreateProject() {
     // The generated request type, not a copy of it. The hand-written version silently went
     // stale the moment the server grew a field, and the compiler could not say so — it just
     // rejected the new one as unknown.
+    //: Answered at once, with the project and its preparation; the plan comes when that is
+    //: ready (`useProject`).
     mutationFn: async (body: NewProject) =>
-      as<PlanOut>((await projectsCreateProject({ body, throwOnError: true })).data),
-    onSuccess: () => qc.invalidateQueries({ queryKey: keys.projects }),
+      as<ProjectOut>((await projectsCreateProject({ body, throwOnError: true })).data),
+    onSuccess: (project) => {
+      qc.setQueryData(keys.project(project.id), project)
+      return qc.invalidateQueries({ queryKey: keys.projects })
+    },
     //: The brief says why, beside its button.
     meta: INLINE,
   })
@@ -1504,7 +1586,12 @@ export function useRetryJob(projectId: string | null) {
   return useMutation({
     mutationFn: async (jobId: string) =>
       as<JobOut>((await jobsRetry({ path: { job_id: jobId }, throwOnError: true })).data),
-    onSuccess: () => qc.invalidateQueries({ queryKey: keys.jobs(projectId) }),
+    //: The project too: a retried preparation step is running again, and its poll restarts.
+    onSuccess: () =>
+      Promise.all([
+        qc.invalidateQueries({ queryKey: keys.jobs(projectId) }),
+        qc.invalidateQueries({ queryKey: keys.project(projectId ?? '') }),
+      ]),
   })
 }
 

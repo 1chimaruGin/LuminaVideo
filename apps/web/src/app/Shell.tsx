@@ -33,7 +33,7 @@ import { Clips } from './screens/Clips'
 import { Captions } from './screens/Captions'
 import { Welcome } from './screens/Welcome'
 import { VoiceLibrary } from './screens/VoiceLibrary'
-import { useChannel, useProjects, useSession } from '../api/queries'
+import { preparingOf, useChannel, useProject, useProjects, useSession } from '../api/queries'
 import { Toasts } from './toasts'
 import { ConnectionBanner, ErrorBoundary, LoadError } from './Trouble'
 import { IconBack, IconChevron, IconCoin, IconGrid, IconHome, IconPencil, IconPlus } from './icons'
@@ -626,6 +626,7 @@ function Screen({ s }: { s: Studio }) {
    */
   const channel = useChannel()
   const projects = useProjects()
+  const preparing = preparingOf(useProject(s.projectId).data)
   const [welcomed, setWelcomed] = useState(false)
   const fresh =
     s.screen === 'home' &&
@@ -635,6 +636,14 @@ function Screen({ s }: { s: Studio }) {
     projects.data != null &&
     projects.data.length === 0
   if (fresh) return <Welcome s={s} onDone={() => setWelcomed(true)} />
+  /*
+   * A project still being prepared has no plan yet, so none of its lane's screens has anything
+   * to show. Opened from the list, or restored onto one of them by a reload, it shows its
+   * progress instead — the brief's own working view — and its screen once it is ready.
+   */
+  if (preparing && s.screen !== 'recipe' && stepsFor(s.recipe).includes(s.screen)) {
+    return <Brief s={s} onNext={() => s.go(afterBrief(s.recipe))} />
+  }
   switch (s.screen) {
     case 'home':
       return (

@@ -508,6 +508,6 @@ async def narration(
 
 
 def _narrated(project: Project) -> bool:
-    from lumina.domain.plan import TIMED_BY_NARRATION, Recipe
+    from lumina.domain.recipes import spec
 
-    return Recipe(project.recipe) in TIMED_BY_NARRATION
+    return spec(project.recipe).timed_by_narration

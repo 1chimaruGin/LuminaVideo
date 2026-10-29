@@ -686,6 +686,37 @@ class ProjectOut(BaseModel):
     texts: TextsIn = Field(default_factory=TextsIn)
     #: Regions of the footage to blur.
     blurs: BlursIn = Field(default_factory=BlursIn)
+    #: The phases run as chains of jobs — `prepare` (transcribing, planning, translating),
+    #: `voice` (a voice asked for), `join` (another upload added) — each as far as it has got.
+    #: A phase that is missing has nothing to wait for: every project made before preparing
+    #: ran in the background has none.
+    phases: dict[str, PhaseOut] = Field(default_factory=dict)
+
+    @field_validator("phases", mode="before")
+    @classmethod
+    def _shown(cls, value: Any) -> Any:
+        """The stored records (`execution.pipeline`) as the Studio reads them."""
+        from lumina.execution import pipeline
+
+        if not isinstance(value, dict):
+            return {}
+        return {k: pipeline.progress(v) for k, v in value.items() if isinstance(v, dict)}
+
+
+class PhaseStepOut(BaseModel):
+    stage: str
+    #: `done`, the one running `now`, still `todo`, or the one that `failed`.
+    state: Literal["done", "now", "todo", "failed"]
+    #: The job running it, for "Try again" (`POST /jobs/{id}/retry`) when it failed.
+    job_id: uuid.UUID | None = None
+    error: str | None = None
+
+
+class PhaseOut(BaseModel):
+    status: Literal["running", "ready", "failed"]
+    #: The sentence to show when it failed.
+    error: str | None = None
+    steps: list[PhaseStepOut]
 
 
 class VoiceOut(BaseModel):

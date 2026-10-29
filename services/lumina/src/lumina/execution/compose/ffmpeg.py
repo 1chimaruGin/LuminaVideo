@@ -29,6 +29,7 @@ from typing import Any
 import structlog
 
 from lumina.config import get_settings
+from lumina.domain import errors
 
 log = structlog.get_logger(__name__)
 
@@ -436,10 +437,8 @@ def size_for(aspect: str, source: Size | None = None) -> Size | None:
     return Size(max(2, round(source.w * scale / 2) * 2), max(2, round(source.h * scale / 2) * 2))
 
 
-class FfmpegError(RuntimeError):
-    def __init__(self, args: list[str], stderr: str) -> None:
-        tail = stderr.strip().splitlines()[-6:]
-        super().__init__("ffmpeg failed: " + " ".join(args[:6]) + "\n" + "\n".join(tail))
+#: Defined in `domain.errors`, so `platform.failures` can read it without importing this.
+FfmpegError = errors.FfmpegError
 
 
 def available() -> bool:

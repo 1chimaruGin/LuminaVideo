@@ -382,7 +382,7 @@ async def test_each_chunk_is_watched_from_its_own_stretch(monkeypatch, tmp_path)
     deleted afterwards."""
     from types import SimpleNamespace
 
-    from lumina.platform import gemini
+    from lumina.platform.ai.vendors import google
 
     deleted: list[str] = []
     asked: list[tuple[str, str, int]] = []
@@ -403,7 +403,7 @@ async def test_each_chunk_is_watched_from_its_own_stretch(monkeypatch, tmp_path)
 
     files = SimpleNamespace(upload=upload, delete=delete)
     client = SimpleNamespace(aio=SimpleNamespace(files=files))
-    monkeypatch.setattr(gemini, "client", lambda *_: client)
+    monkeypatch.setattr(google, "client", lambda *_: client)
 
     async def watchable(source, out, **_):
         out.write_bytes(b"mp4")
@@ -412,7 +412,7 @@ async def test_each_chunk_is_watched_from_its_own_stretch(monkeypatch, tmp_path)
     monkeypatch.setattr(recap.ffmpeg, "watchable", watchable)
     wrong_once: set[str] = set()
 
-    async def streamed(model, contents, config):
+    async def streamed(contents, config):
         meta = contents[0].video_metadata
         n = contents[1].text.count("\nScene ")
         asked.append((meta.start_offset, meta.end_offset, n))
@@ -421,7 +421,7 @@ async def test_each_chunk_is_watched_from_its_own_stretch(monkeypatch, tmp_path)
             return recap._Watched(scenes=["too few"]).model_dump_json(), None
         return recap._Watched(scenes=[f"at {meta.start_offset}"] * n).model_dump_json(), None
 
-    monkeypatch.setattr(recap.translate, "_streamed", streamed)
+    monkeypatch.setattr(recap.google, "streamed", streamed)
     scenes = slots([], 600_000)
     seen = await recap.Watching().evidence(tmp_path / "film.mp4", scenes)
 

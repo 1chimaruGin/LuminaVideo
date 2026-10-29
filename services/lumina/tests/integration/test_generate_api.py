@@ -774,10 +774,11 @@ async def test_a_story_can_be_voiced_again_from_the_editor(client):
     r = await client.post("/generate/story", json={"kind": "kids", "script": "One. Two. Three."})
     pid = r.json()["project_id"]
     assert (await client.put(f"/projects/{pid}/voice/Kore")).status_code == 200
+    #: Accepted: the voice is the draft's own job, queued, not spoken in the request.
     first = await client.post(f"/projects/{pid}/voice")
-    assert first.status_code == 200, first.text
+    assert first.status_code == 202, first.text
     again = await client.post(f"/projects/{pid}/voice")
-    assert again.status_code == 200, again.text
+    assert again.status_code == 202, again.text
     async with client.maker() as s:
         jobs = (
             await s.scalars(

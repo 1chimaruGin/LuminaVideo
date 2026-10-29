@@ -28,7 +28,6 @@ _NEUTRALISED = {
     "gemini_api_key": "",
     "openai_api_key": "",
     "fal_api_key": "",
-    "replicate_api_token": "",
     "stripe_secret_key": "",
     "stripe_webhook_secret": "",
     "google_client_id": "",
@@ -111,3 +110,25 @@ def _pinned_settings(monkeypatch: pytest.MonkeyPatch) -> None:
         if name in keep:
             continue
         monkeypatch.setattr(settings, name, value, raising=False)
+
+
+@pytest.fixture(autouse=True)
+def _no_real_models(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Refuse to build a real Claude or Gemini client during a test.
+
+    Blank keys are not enough on their own. A test that sets a Gemini key for one thing —
+    music, say — also switches on every feature that may now fall back to Gemini, and the
+    first anyone heard of it was a request to Google from the suite, rejected only because the
+    key was fake. A test that wants a model fakes it, which patches over this.
+    """
+    if os.environ.get("REAL_TTS"):
+        return
+    import anthropic
+
+    from lumina.platform.ai.vendors import google
+
+    def refuse(*_: object, **__: object) -> None:
+        raise AssertionError("a test reached a real model client; fake it in the test")
+
+    monkeypatch.setattr(google, "client", refuse)
+    monkeypatch.setattr(anthropic, "AsyncAnthropic", refuse)

@@ -3989,7 +3989,9 @@ export function Captions({ s }: { s: Studio }) {
                 />
                 </div>
               </div>
-              {joinProblem ? <p className="ed2-problem">{joinProblem}</p> : null}
+              {joinProblem || s.joinStopped ? (
+                <p className="ed2-problem">{joinProblem ?? s.joinStopped}</p>
+              ) : null}
               <Timeline
                 cues={cues}
                 at={at}

@@ -45,6 +45,42 @@ def test_claude_covers_a_deployment_with_only_an_anthropic_key(monkeypatch) -> N
     assert isinstance(translator(), ClaudeTranslator)
 
 
+def test_the_configured_order_picks_the_translator(monkeypatch) -> None:
+    from lumina.config import get_settings
+
+    _keys(monkeypatch, gemini="g", anthropic="a")
+    monkeypatch.setattr(get_settings(), "ai_order_translate", "claude,gemini")
+    assert isinstance(translator(), ClaudeTranslator)
+
+
+async def test_openai_translates_once_it_has_a_model(monkeypatch) -> None:
+    """Any text engine can translate; nothing here is Gemini's or Claude's alone."""
+    import json
+
+    import httpx
+
+    from lumina.config import get_settings
+
+    _keys(monkeypatch, gemini="", anthropic="")
+    monkeypatch.setattr(get_settings(), "openai_api_key", "o")
+    monkeypatch.setattr(get_settings(), "openai_model", "gpt-test")
+    real = httpx.AsyncClient
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        assert json.loads(request.content)["model"] == "gpt-test"
+        body = {"lines": ["မင်္ဂလာပါ။"]}
+        return httpx.Response(
+            200, json={"model": "gpt-test", "choices": [{"message": {"content": json.dumps(body)}}]}
+        )
+
+    monkeypatch.setattr(
+        httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(answer), **kw)
+    )
+    chosen = translator()
+    assert chosen.name == "openai"
+    assert await chosen.translate(["Hello."], source="en", target="my") == ["မင်္ဂလာပါ။"]
+
+
 def test_no_key_refuses_in_words_an_operator_can_act_on(monkeypatch) -> None:
     _keys(monkeypatch, gemini="", anthropic="")
     assert isinstance(translator(), NoTranslator)

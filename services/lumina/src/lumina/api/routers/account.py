@@ -23,7 +23,6 @@ from sqlalchemy import String, cast, delete, func, or_, select
 from sqlalchemy.exc import IntegrityError
 
 from lumina.api.deps import CurrentChannel, CurrentUser, Session
-from lumina.api.routers.voice import clone_of
 from lumina.api.schemas import (
     AccountOut,
     DeleteAccountIn,
@@ -49,6 +48,7 @@ from lumina.db.models import (
 from lumina.domain.money import Cents
 from lumina.execution import clone
 from lumina.platform import auth, oauth
+from lumina.state.channels import clone_of
 from lumina.state.ledger import Ledger
 from lumina.state.retention import delete_bytes
 

@@ -20,14 +20,15 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, status
 from sqlalchemy import select
 
+from lumina.api import holds
 from lumina.api.deps import CurrentUser, Session, owned_project
 from lumina.api.schemas import DubAudio, NewRender, RenderOut
 from lumina.db.models import Asset, Channel, Project, Render, Scene, User
 from lumina.db.models import Plan as PlanModel
 from lumina.domain import sequence as edit
-from lumina.domain.jobs import Stage, stages_for
+from lumina.domain.jobs import Stage
 from lumina.domain.money import Cents
-from lumina.domain.plan import VOICE_EDITABLE, Recipe
+from lumina.domain.recipes import spec
 from lumina.execution import dubtrack
 from lumina.execution.compose import ffmpeg
 from lumina.execution.compose.captions import CAPTION_WIDTH, CAPTION_X, DEFAULT_STYLE
@@ -197,7 +198,7 @@ async def fingerprint(session: Any, project: Project, aspect: str, look: dict[st
     #: without it (`stages.compose` speaks only on a lane that speaks), so the same lines are
     #: a different video. Marked only then, so every other fingerprint — and every export
     #: already made — is unchanged.
-    if Stage.VOICE not in stages_for(project.recipe) and any(s.vo_asset_id for s in scenes):
+    if not spec(project.recipe).speaks and any(s.vo_asset_id for s in scenes):
         state["unspoken"] = True
     blob = json.dumps(state, sort_keys=True, default=str, ensure_ascii=False)
     return hashlib.sha256(blob.encode()).hexdigest()
@@ -258,9 +259,7 @@ async def start_render(
     #: A clip is its moments. With no edit stored, the edit reads as the whole upload — right
     #: for Subtitle, and for a Clip the entire long video it exists to cut down. Refused rather
     #: than rendered.
-    if Recipe(project.recipe) is Recipe.CLIP_LONG_VIDEO and not (project.sequence or {}).get(
-        "clips"
-    ):
+    if spec(project.recipe).finds_moments and not (project.sequence or {}).get("clips"):
         raise HTTPException(
             status.HTTP_409_CONFLICT, "choose the moments for this clip before exporting it"
         )
@@ -291,7 +290,7 @@ async def start_render(
     #: A dub ships the voice the creator generated and played — so there has to be one, and it
     #: has to say what the subtitles say now. Without this the render quietly used the
     #: original audio, or a voice speaking lines that had since been corrected.
-    if Recipe(project.recipe) in VOICE_EDITABLE:
+    if spec(project.recipe).voice_editable:
         voiced = await dubtrack.state(session, project, scenes)
         if voiced != "ready":
             raise HTTPException(
@@ -314,15 +313,7 @@ async def start_render(
     wanted = Cents(int(each) * len(body.aspects))
     available, _, _ = await ledger.balance(user.id)
     if wanted > available:
-        raise HTTPException(
-            status.HTTP_402_PAYMENT_REQUIRED,
-            {
-                "message": "not enough credits to export",
-                "needed": int(wanted),
-                "available": int(available),
-                "short_by": int(wanted) - int(available),
-            },
-        )
+        raise holds.short_of_credits("not enough credits to export", wanted, available)
 
     #: A video can be made without subtitles; the export follows, and says so in its
     #: fingerprint, so turning them off or on again is a new export rather than the old file.

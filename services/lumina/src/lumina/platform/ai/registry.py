@@ -1,0 +1,134 @@
+"""Which engine does a piece of work, on this server.
+
+Engines come from the vendor modules, and only those whose keys are set are on offer. The
+order they are tried in comes from `order` — configuration first, then the measured defaults.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Collection
+
+from lumina.config import get_settings
+from lumina.intelligence.languages import get_pack
+from lumina.platform.ai import order
+from lumina.platform.ai.hearing import AUTO, Transcriber
+from lumina.platform.ai.kinds import Need, SpeechEngine, TextModel
+from lumina.platform.ai.vendors import anthropic, elevenlabs, google, groq, local, openai
+
+
+def text_engines() -> dict[str, TextModel]:
+    """The text engines this server has keys for. Read per call, so a key is a restart."""
+    out: dict[str, TextModel] = {}
+    if anthropic.has_key():
+        out["claude"] = anthropic.Claude()
+    if google.has_key():
+        out["gemini"] = google.Gemini()
+    if openai.has_text():
+        out["openai"] = openai.GPT()
+    return out
+
+
+def text(
+    task: order.Task = "write",
+    *,
+    needs: Collection[Need] = (),
+    only: Collection[str] | None = None,
+) -> TextModel | None:
+    """The first engine in `task`'s order that this server has and that can do what is asked,
+    or None when there is none — the caller then falls back to its offline draft, or refuses.
+    `only` narrows the choice for work that has only ever run on some engines."""
+    have = text_engines()
+    for name in order.order(task):
+        if only is not None and name not in only:
+            continue
+        model = have.get(name)
+        if model is not None and set(needs) <= model.needs:
+            return model
+    return None
+
+
+def available() -> bool:
+    """Whether any text engine is configured here."""
+    return bool(text_engines())
+
+
+#: Every speech engine, by the name voices and language packs call it. ElevenLabs is here so a
+#: Standard or Premium voice finds its engine; it is never picked by order, because those voices
+#: are ElevenLabs's own and there is nothing to choose.
+_SPEAKERS: dict[str, type[SpeechEngine]] = {
+    "gemini": google.GeminiVoice,
+    "openai": openai.OpenAIVoice,
+    "eleven": elevenlabs.ElevenVoice,
+}
+
+
+def speech_engine(name: str) -> SpeechEngine:
+    """The engine of this name, whether or not its key is set — an engine without one says so
+    itself, with a `NoVoiceError` the caller already handles."""
+    return _SPEAKERS[name]()
+
+
+def speaking() -> set[str]:
+    """The engines that can speak a Basic voice on this server: those with a key set."""
+    have = {"gemini": google.has_key(), "openai": openai.has_key()}
+    return {name for name, ok in have.items() if ok}
+
+
+def hearing() -> dict[str, Callable[[], Transcriber]]:
+    """The transcription engines this server has keys for, by the names language packs use."""
+    settings = get_settings()
+    google_cloud = bool(settings.google_credentials and settings.google_project)
+    have: dict[str, Callable[[], Transcriber]] = {}
+    if groq.has_key():
+        have["whisper"] = groq.HostedWhisper
+    if openai.has_key():
+        have["openai"] = openai.OpenAIWhisper
+    if elevenlabs.has_key():
+        have["scribe"] = elevenlabs.Scribe
+    if google_cloud:
+        have["google"] = google.GoogleChirp
+    if google.has_key():
+        have["gemini"] = google.GeminiHearing
+    if settings.seamless_model_dir and settings.seamless_python:
+        have["seamless"] = local.Seamless
+    if google_cloud:
+        have["vertex"] = google.VertexGemini
+    #: The local model is opt-in and stands in for hosted Whisper when it is the one running.
+    if settings.asr_engine == "whisper" and "whisper" not in have:
+        have["whisper"] = local.LocalWhisper
+    return have
+
+
+def transcriber(known_text: str = "", language: str = "en") -> Transcriber:
+    """The best engine this server has for this language; the even split when it has none.
+
+    The **language pack** ranks the engines that can read its script — a fact about the
+    language — unless `AI_ORDER_TRANSCRIBE` says otherwise, and the **keys** say which of them
+    this server has. The first that is both wanted and available wins.
+
+    A language whose engines are all unconfigured falls back to the split rather than to
+    another engine: Burmese lists only Scribe, and running Whisper on it instead would return
+    a confident, fluent, wrong transcript rather than nothing. Silence is recoverable; a
+    plausible lie in a script the creator's audience reads and they do not is not.
+    """
+    have = hearing()
+    if language == AUTO:
+        #: Ranked by capability rather than by a pack, because there is no pack: only an engine
+        #: that detects the language itself can be handed a file nobody has classified. Whisper
+        #: is excluded on purpose — it takes one language for the whole file, which is exactly
+        #: the assumption `auto` exists to avoid.
+        wanted: tuple[str, ...] = ("gemini", "vertex")
+    else:
+        wanted = order.order("transcribe", pack=get_pack(language).asr.engines)
+    for name in wanted:
+        make = have.get(name)
+        if make is not None:
+            return make()
+    return local.EvenSplit(known_text)
+
+
+def speech_engine_for(pack_engines: tuple[str, ...]) -> str | None:
+    """Which engine speaks a language's Basic voices here: the first in the speech order — the
+    language pack's own list unless `AI_ORDER_SPEECH` says otherwise — that has a key."""
+    have = speaking()
+    return next((e for e in order.order("speech", pack=pack_engines) if e in have), None)

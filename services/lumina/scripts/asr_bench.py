@@ -30,7 +30,6 @@ import time
 import unicodedata
 from pathlib import Path
 
-from lumina.execution.lines import Segment
 from lumina.execution.transcribe import (
     Gemini,
     GoogleChirp,
@@ -42,6 +41,8 @@ from lumina.execution.transcribe import (
     VertexGemini,
 )
 from lumina.intelligence.languages import get_pack, supported
+from lumina.platform.ai.vendors.openai import OpenAIWhisper
+from lumina.transcript.lines import Segment
 
 ENGINES: dict[str, type[Transcriber]] = {
     "whisper": HostedWhisper,
@@ -50,6 +51,7 @@ ENGINES: dict[str, type[Transcriber]] = {
     "gemini": Gemini,
     "vertex": VertexGemini,
     "seamless": Seamless,
+    "openai": OpenAIWhisper,
     "local-whisper": LocalWhisper,
 }
 

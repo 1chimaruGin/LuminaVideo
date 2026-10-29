@@ -21,11 +21,11 @@ import uuid
 import structlog
 from pydantic import BaseModel, Field
 
-from lumina.config import get_settings
 from lumina.domain.ids import PlanId, SceneId
-from lumina.domain.jobs import Stage, stages_for
 from lumina.domain.plan import Aspect, Plan, Recipe, Scene
+from lumina.domain.recipes import spec
 from lumina.intelligence.languages import get_pack
+from lumina.platform import ai
 
 log = structlog.get_logger(__name__)
 
@@ -55,7 +55,7 @@ Return a plan as structured output. Rules that matter:
 #: with the recipe's block (one entry per recipe). Both layers stay cheap.
 #:
 #: The recipe is the only thing that varies the planner. There is no `if recipe ==` anywhere
-#: downstream — a sixth lane is an entry in this dict and a row in RECIPE_STAGES.
+#: downstream — a seventh lane is an entry in this dict and one in `domain.recipes.RECIPES`.
 RECIPE_BRIEFS: dict[Recipe, str] = {
     Recipe.EXPLAINER: """This is an EXPLAINER.
 
@@ -109,8 +109,8 @@ class PlannerRefusedError(RuntimeError):
     substitute a lower-quality plan for one the user is being charged for.
     """
 
-    def __init__(self, stop_reason: object = None) -> None:
-        super().__init__(f"planner returned no usable plan (stop_reason={stop_reason})")
+    def __init__(self, engine: str) -> None:
+        super().__init__(f"planner returned no usable plan (engine={engine})")
 
 
 class PlannedScene(BaseModel):
@@ -177,10 +177,10 @@ async def plan(
     if lines is not None:
         return _to_domain(_verbatim(lines, recipe, language), recipe=recipe, language=language)
 
-    settings = get_settings()
+    model = ai.text()
     drafted = (
-        await _ask_claude(brief, recipe, language, target_ms)
-        if settings.anthropic_api_key
+        await _ask_model(model, brief, recipe, language, target_ms)
+        if model is not None
         else _offline(brief, recipe, language, target_ms)
     )
     return _to_domain(drafted, recipe=recipe, language=language)
@@ -216,64 +216,43 @@ def _verbatim(lines: list[str], recipe: Recipe, language: str) -> PlannedVideo:
     )
 
 
-async def _ask_claude(brief: str, recipe: Recipe, language: str, target_ms: int) -> DraftedVideo:
-    from anthropic import AsyncAnthropic
-
-    settings = get_settings()
+async def _ask_model(
+    model: ai.TextModel, brief: str, recipe: Recipe, language: str, target_ms: int
+) -> DraftedVideo:
     pack = get_pack(language)
-
-    client = AsyncAnthropic(api_key=settings.anthropic_api_key)
-    response = await client.messages.parse(
-        model=settings.planner_model,
-        max_tokens=16_000,
-        thinking={"type": "adaptive"},
-        # Manual cache breakpoint. `parse()` takes no top-level `cache_control`, so the
-        # system prompt is sent as blocks and the breakpoint goes on the last one.
-        #
-        # Everything above the breakpoint is byte-identical for every user and every
-        # request, so it reads at roughly a tenth of the input price. The brief is volatile
-        # and therefore lives in `messages`, after it — putting anything request-specific
-        # above the breakpoint silently forfeits the discount for everyone.
+    ask = ai.Ask(
+        parts=[
+            f"Recipe: {recipe.value}\n"
+            f"Language: {language}\n"
+            f"Target length: {target_ms // 1000} seconds\n\n"
+            f"Brief:\n{brief}"
+        ],
         system=[
             # Block 1: universal. Identical for every user, every recipe, every language —
             # one hot cache entry for the entire product.
-            {
-                "type": "text",
-                "text": (
-                    f"{SYSTEM}\n\n{pack.llm_profile.system_suffix}\n\n"
-                    + "\n".join(f"- {h}" for h in pack.llm_profile.hook_patterns)
-                ),
-                "cache_control": {"type": "ephemeral"},
-            },
+            f"{SYSTEM}\n\n{pack.llm_profile.system_suffix}\n\n"
+            + "\n".join(f"- {h}" for h in pack.llm_profile.hook_patterns),
             # Block 2: the recipe. Extends the prefix above rather than replacing it, so a
             # recap request still hits block 1's cache and adds one entry of its own.
-            {
-                "type": "text",
-                "text": RECIPE_BRIEFS.get(recipe, RECIPE_BRIEFS[Recipe.EXPLAINER]),
-                "cache_control": {"type": "ephemeral"},
-            },
+            RECIPE_BRIEFS.get(recipe, RECIPE_BRIEFS[Recipe.EXPLAINER]),
         ],
-        messages=[
-            {
-                "role": "user",
-                "content": (
-                    f"Recipe: {recipe.value}\n"
-                    f"Language: {language}\n"
-                    f"Target length: {target_ms // 1000} seconds\n\n"
-                    f"Brief:\n{brief}"
-                ),
-            }
-        ],
-        output_format=DraftedVideo,
+        max_tokens=16_000,
+        # Both blocks are byte-identical across requests, so both read at roughly a tenth of
+        # the input price on Claude. The brief is volatile and therefore lives in the user
+        # turn, after them — anything request-specific above a breakpoint silently forfeits
+        # the discount for everyone.
+        cached=2,
+        think=True,
     )
-    out = response.parsed_output
+    answer = await model.structured(ask, DraftedVideo)
+    out = answer.value
     if out is None:
-        # `parsed_output` is None when the model declines or the output does not validate.
-        # Failing loudly is right: a silent fall-through to the offline outline would hand
-        # the user a generic plan and charge them for a real one.
-        raise PlannerRefusedError(getattr(response, "stop_reason", None))
+        # None when the model declines or the output does not validate. Failing loudly is
+        # right: a silent fall-through to the offline outline would hand the user a generic
+        # plan and charge them for a real one.
+        raise PlannerRefusedError(model.name)
 
-    log.info("planner.claude", scenes=len(out.scenes), model=settings.planner_model)
+    log.info("planner.model", engine=model.name, scenes=len(out.scenes), model=answer.model)
     return out
 
 
@@ -305,8 +284,7 @@ def _offline(brief: str, recipe: Recipe, language: str, target_ms: int) -> Draft
 
     # Lanes that keep footage the user already has never draw a new frame, so an image prompt
     # here would be dead weight carried through every stage downstream.
-    stages = stages_for(recipe.value)
-    draws = Stage.GENERATE in stages
+    draws = spec(recipe.value).draws
 
     if draws and len(sentences) < 3:
         # Padding is only ever acceptable where the lines are being *written*. On a lane that

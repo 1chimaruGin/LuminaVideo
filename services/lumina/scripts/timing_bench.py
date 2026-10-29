@@ -31,11 +31,12 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
-from lumina.execution import lines, speech, subtitles
+from lumina.execution import subtitles
 from lumina.execution.compose import ffmpeg
-from lumina.execution.lines import Segment
 from lumina.execution.transcribe import transcriber
 from lumina.intelligence.languages import supported
+from lumina.transcript import lines, speech
+from lumina.transcript.lines import Segment
 
 #: A boundary this close to a reference edge is the same boundary, timed slightly differently.
 TOLERANCE_MS = 300

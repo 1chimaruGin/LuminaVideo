@@ -15,10 +15,11 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from lumina.api.main import app
 from lumina.api.routers import voice as voice_router
+from lumina.config import get_settings
 from lumina.db.base import get_session
 from lumina.db.models import Channel, User
 from lumina.domain.money import Cents
-from lumina.execution import clone, speak
+from lumina.execution import speak
 from lumina.state.ledger import Ledger
 
 DB = os.environ.get("TEST_DATABASE_URL")
@@ -72,9 +73,9 @@ def eleven(monkeypatch: pytest.MonkeyPatch) -> list[httpx.Request]:
         return httpx.Response(404)
 
     monkeypatch.setattr(
-        clone.httpx, "AsyncClient", lambda **kw: _REAL(transport=httpx.MockTransport(answer), **kw)
+        httpx, "AsyncClient", lambda **kw: _REAL(transport=httpx.MockTransport(answer), **kw)
     )
-    monkeypatch.setattr(clone.get_settings(), "elevenlabs_api_key", "test-key", raising=False)
+    monkeypatch.setattr(get_settings(), "elevenlabs_api_key", "test-key", raising=False)
     return seen
 
 

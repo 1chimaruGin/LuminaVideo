@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import numpy as np
 
-from lumina.execution import lines
-from lumina.execution.lines import Segment, Word
-from lumina.execution.speech import SAMPLE_RATE, speaking
 from lumina.intelligence.languages import get_pack
+from lumina.transcript import lines
+from lumina.transcript.lines import Segment, Word
+from lumina.transcript.speech import SAMPLE_RATE, speaking
 
 
 def chars(text: str, start_ms: int, step_ms: int = 100) -> list[Word]:

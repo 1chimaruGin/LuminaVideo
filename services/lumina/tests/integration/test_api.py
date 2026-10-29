@@ -54,8 +54,9 @@ async def user_id(engine):
 
 
 @pytest.fixture
-async def api(engine):
-    """The app, wired to the test database."""
+async def api(engine, prepared):
+    """The app, wired to the test database. Creating a project waits for it to be prepared
+    (`conftest.Prepared`)."""
     maker = async_sessionmaker(engine, expire_on_commit=False)
 
     async def override():
@@ -63,7 +64,7 @@ async def api(engine):
             yield s
 
     app.dependency_overrides[get_session] = override
-    transport = ASGITransport(app=app)
+    transport = prepared(ASGITransport(app=app))
     async with AsyncClient(transport=transport, base_url="http://test") as c:
         yield c
     app.dependency_overrides.clear()
@@ -106,6 +107,58 @@ async def test_create_project_returns_a_planned_storyboard(client):
         assert scene["state"] == "draft"
         assert scene["prompt"] and scene["script_line"]
         assert scene["duration_ms"] > 0
+
+
+async def test_creating_a_project_answers_before_it_is_prepared(api, user_id, drained):
+    """The raw contract, with a client that does not wait (every other test here does — see
+    `conftest.Prepared`): 202 with the project and its steps, no plan until they have run,
+    and the steps shown done only once the jobs that ran them said so."""
+    who = {"X-Lumina-User": str(user_id)}
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://test", headers=who
+    ) as raw:
+        r = await raw.post(
+            "/projects", json={"brief": "One. Two. Three.", "recipe": "explainer", "language": "en"}
+        )
+        assert r.status_code == 202, r.text
+        project = r.json()
+        assert project["current_plan_id"] is None
+        preparing = project["phases"]["prepare"]
+        assert preparing["status"] == "running"
+        assert [(s["stage"], s["state"]) for s in preparing["steps"]] == [
+            ("plan", "now"),
+            ("translate", "todo"),
+        ]
+        assert preparing["steps"][0]["job_id"], "the running step names its job"
+
+        assert (await raw.get(f"/projects/{project['id']}/plan")).status_code == 404
+        polled = await raw.get(f"/projects/{project['id']}")
+        assert polled.status_code == 200
+        assert polled.json()["phases"]["prepare"] == preparing
+
+        await drained(uuid.UUID(project["id"]))
+
+        done = (await raw.get(f"/projects/{project['id']}")).json()
+        assert done["phases"]["prepare"]["status"] == "ready"
+        assert {s["state"] for s in done["phases"]["prepare"]["steps"]} == {"done"}
+        assert done["current_plan_id"]
+        assert (await raw.get(f"/projects/{project['id']}/plan")).status_code == 200
+
+
+async def test_someone_elses_project_is_not_there(api, user_id):
+    async with AsyncClient(
+        transport=ASGITransport(app=app),
+        base_url="http://test",
+        headers={"X-Lumina-User": str(user_id)},
+    ) as raw:
+        r = await raw.post("/projects", json={"brief": "One. Two.", "recipe": "explainer"})
+        project_id = r.json()["id"]
+    async with AsyncClient(
+        transport=ASGITransport(app=app),
+        base_url="http://test",
+        headers={"X-Lumina-User": str(uuid.uuid4())},
+    ) as stranger:
+        assert (await stranger.get(f"/projects/{project_id}")).status_code in (401, 404)
 
 
 async def test_quote_prices_the_plan_without_side_effects(client):

@@ -27,9 +27,9 @@ from typing import Any
 import structlog
 from pydantic import BaseModel, Field
 
-from lumina.config import get_settings
-from lumina.execution.lines import seen
 from lumina.intelligence.languages import UnsupportedLanguageError, get_pack
+from lumina.platform import ai
+from lumina.transcript.lines import seen
 
 log = structlog.get_logger(__name__)
 
@@ -212,12 +212,12 @@ that candidate's words — never translated. Use only the numbers given."""
 async def ranked_by_model(candidates: Sequence[Span], language: str) -> list[dict[str, Any]] | None:
     """The configured model's ranking, or None when there is no model or no usable answer.
 
-    The same engine order as `translate.translator()`: Gemini, then Claude. Any failure — a
+    Engines in the "rank" task's order (`platform.ai.order`). Any failure — a
     refusal, output that does not parse, a number that is not a candidate, the network — is
     None, and the caller falls back to `measured`: a worse ranking beats a failed Clip.
     """
-    settings = get_settings()
-    if not candidates or not (settings.gemini_api_key or settings.anthropic_api_key):
+    model = ai.text("rank")
+    if not candidates or model is None:
         return None
     #: The language's prompting, when it is one we have a pack for. "auto" — the creator asked
     #: for the spoken language to be detected — is not, and looking it up crashed planning for
@@ -232,10 +232,7 @@ async def ranked_by_model(candidates: Sequence[Span], language: str) -> list[dic
     )
     prompt = f"Language: {language}\n\n{len(candidates)} candidates:\n\n{asked}"
     try:
-        if settings.gemini_api_key:
-            picks = await _ask_gemini(prompt, suffix)
-        else:
-            picks = await _ask_claude(prompt, suffix)
+        picks = await _ask(model, prompt, suffix)
     except Exception:
         log.warning("moments.model_failed", language=language, exc_info=True)
         return None
@@ -260,40 +257,9 @@ async def ranked_by_model(candidates: Sequence[Span], language: str) -> list[dic
     return out
 
 
-async def _ask_gemini(prompt: str, suffix: str) -> _Picks | None:
-    from google.genai import types
-
-    from lumina.platform import gemini
-
-    settings = get_settings()
-    client = gemini.client()
-    response = await client.aio.models.generate_content(
-        model=settings.gemini_model,
-        contents=prompt,
-        config=types.GenerateContentConfig(
-            system_instruction=[_ASK, suffix],
-            response_mime_type="application/json",
-            response_schema=_Picks,
-            temperature=0.0,
-            automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
-        ),
-    )
-    out = response.parsed
-    return out if isinstance(out, _Picks) else None
-
-
-async def _ask_claude(prompt: str, suffix: str) -> _Picks | None:
-    from anthropic import AsyncAnthropic
-
-    settings = get_settings()
-    response = await AsyncAnthropic(api_key=settings.anthropic_api_key).messages.parse(
-        model=settings.fast_model,
-        max_tokens=4_000,
-        system=[{"type": "text", "text": f"{_ASK}\n\n{suffix}"}],
-        messages=[{"role": "user", "content": prompt}],
-        output_format=_Picks,
-    )
-    return response.parsed_output
+async def _ask(model: ai.TextModel, prompt: str, suffix: str) -> _Picks | None:
+    ask = ai.Ask(parts=[prompt], system=[_ASK, suffix], tier="fast", temperature=0.0)
+    return (await model.structured(ask, _Picks)).value
 
 
 def _moment(span: Span, score: int, reason: str | None, title: str = "") -> dict[str, Any]:

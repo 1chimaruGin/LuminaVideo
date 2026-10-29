@@ -10,14 +10,11 @@ drone, a children's story a xylophone — so nothing has to be asked of the crea
 
 from __future__ import annotations
 
-import base64
+from lumina.platform.ai.vendors import google
 
-import httpx
-import structlog
-
-from lumina.config import get_settings
-
-log = structlog.get_logger()
+#: Kept under their old names: the worker and `platform.failures` ask `music` for them.
+MusicError = google.MusicError
+EmptyMusicError = google.EmptyMusicError
 
 #: Said at the end of every request: music to sit under a narrator, never a song over one.
 _UNDER = (
@@ -66,37 +63,6 @@ def from_mood(mood: str) -> str:
     return mood.strip() + _UNDER
 
 
-class MusicError(RuntimeError):
-    """Lyria made no music. Worded for the creator: it shows on the Video tab."""
-
-
-class EmptyMusicError(MusicError):
-    """Lyria finished without the audio — now and then it does. Tried again by the worker."""
-
-
 async def compose(prompt: str) -> bytes:
-    """Half a minute of music as MP3 bytes.
-
-    A 429 is worded as one, so the worker's retry loop waits and tries again; anything else
-    is the job's failure, refunded like any other.
-    """
-    settings = get_settings()
-    if not settings.gemini_api_key:
-        raise MusicError("Music needs a Gemini key on the server.")
-    async with httpx.AsyncClient(timeout=httpx.Timeout(120.0, connect=10.0)) as client:
-        response = await client.post(
-            f"https://generativelanguage.googleapis.com/v1beta/models/"
-            f"{settings.music_model}:generateContent",
-            headers={"x-goog-api-key": settings.gemini_api_key},
-            json={"contents": [{"parts": [{"text": prompt}]}]},
-        )
-    if response.status_code == 429:
-        raise RuntimeError("Lyria music 429 busy; try again in 10s")
-    if response.status_code != 200:
-        raise MusicError(f"Lyria music {response.status_code} {response.text[:200]}")
-    for candidate in response.json().get("candidates") or []:
-        for part in (candidate.get("content") or {}).get("parts") or []:
-            data = (part.get("inlineData") or {}).get("data")
-            if data:
-                return base64.b64decode(data)
-    raise EmptyMusicError("Lyria answered without music. Try again.")
+    """Half a minute of music as MP3 bytes. See `vendors.google.music`."""
+    return await google.music(prompt)

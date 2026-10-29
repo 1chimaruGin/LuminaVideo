@@ -15,6 +15,7 @@ import structlog
 from fastapi import APIRouter, HTTPException, status
 from sqlalchemy import select
 
+from lumina.api import holds
 from lumina.api.deps import CurrentUser, Session, owned_plan, owned_scene
 from lumina.api.schemas import (
     NameSourceAsk,
@@ -24,10 +25,8 @@ from lumina.api.schemas import (
     SceneMove,
     SceneOut,
 )
-from lumina.db.models import Asset, Scene, User
-from lumina.db.models import Plan as PlanRow
+from lumina.db.models import Asset, Scene
 from lumina.domain.assets import AssetKind
-from lumina.domain.jobs import Stage
 from lumina.domain.plan import (
     DEFAULT_TIER,
     PREVIEW_TIERS,
@@ -35,11 +34,7 @@ from lumina.domain.plan import (
     Tier,
     assert_transition,
 )
-from lumina.execution.providers.enabled import enabled
 from lumina.intelligence import makers, translate
-from lumina.intelligence.pricing import price_scene
-from lumina.queue import Queue
-from lumina.state.ledger import Ledger
 
 router = APIRouter(prefix="/scenes", tags=["scenes"])
 
@@ -279,7 +274,7 @@ async def regenerate(
     #: A new take is a decision about the change the editor was waiting on: it is replaced.
     scene.before_asset_id, scene.magic = None, None
 
-    job_id = await _queue_and_hold(session, scene, user)
+    job_id = await holds.queue_and_hold(session, scene, user)
     await session.commit()
     return {"job_id": str(job_id)}
 
@@ -312,7 +307,7 @@ async def upgrade(
     scene.before_asset_id, scene.magic = None, None
     await session.flush()  # so the hold is priced at the tier being bought, not the old one
 
-    job_id = await _queue_and_hold(session, scene, user)
+    job_id = await holds.queue_and_hold(session, scene, user)
     await session.commit()
     return {"job_id": str(job_id)}
 
@@ -371,62 +366,6 @@ async def move(
     await _renumber(session, ordered)
     await session.commit()
     return ordered
-
-
-async def _queue_and_hold(session: Session, scene: Scene, user: User) -> uuid.UUID:
-    """Queue one scene's generation and hold its credits, together.
-
-    Both, or neither. Reserving without enqueuing holds money against work that will never
-    run; enqueuing without reserving is invariant 4 — the failure the user then sees is a job
-    that dies in a worker with nothing on screen to explain it.
-
-    A fresh seed each time: without one the idempotency key is unchanged, the cache returns
-    the same artifact, and "try again" becomes a button that visibly does nothing — which is
-    worse than an error, because the user cannot tell it failed.
-    """
-    price = price_scene(enabled(), scene, await _language_of(session, scene))
-    ledger = Ledger(session)
-    available, _, _ = await ledger.balance(user.id)
-    if price > available:
-        raise HTTPException(
-            status.HTTP_402_PAYMENT_REQUIRED,
-            {
-                "message": "not enough credits for that",
-                "needed": int(price),
-                "available": int(available),
-                "short_by": int(price) - int(available),
-            },
-        )
-
-    job_id = await Queue(session).enqueue(
-        Stage.GENERATE,
-        {"scene_id": str(scene.id), "user_id": str(user.id), "seed": uuid.uuid4().int % 10_000},
-        # So the hold this takes can be found again if the project is deleted.
-        project=await _project_of(session, scene),
-    )
-    await ledger.reserve(user.id, price, job_id=job_id)
-    return job_id
-
-
-async def _project_of(session: Session, scene: Scene) -> uuid.UUID | None:
-    """Which project a scene belongs to, through its plan."""
-    found: uuid.UUID | None = await session.scalar(
-        select(PlanRow.project_id).where(PlanRow.id == scene.plan_id)
-    )
-    return found
-
-
-async def _language_of(session: Session, scene: Scene) -> str:
-    """The plan's language, for pricing.
-
-    Fetched explicitly rather than through `scene.plan`. That relationship is lazy, and a lazy
-    load in async SQLAlchemy raises `MissingGreenlet` rather than quietly issuing a query — so
-    reaching through it here looked like a free attribute access and was a 500.
-    """
-    language: str | None = await session.scalar(
-        select(PlanRow.content["language"].astext).where(PlanRow.id == scene.plan_id)
-    )
-    return language or "en"
 
 
 def _assert(scene: Scene, target: SceneState) -> None:

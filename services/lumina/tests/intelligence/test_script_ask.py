@@ -7,11 +7,12 @@ from types import SimpleNamespace
 import anthropic
 import pytest
 
+from lumina.config import get_settings
 from lumina.intelligence import script as studio
 
 
 async def test_without_a_writing_model_it_says_so(monkeypatch):
-    monkeypatch.setattr(studio.get_settings(), "anthropic_api_key", "", raising=False)
+    monkeypatch.setattr(get_settings(), "anthropic_api_key", "", raising=False)
     with pytest.raises(studio.AskUnavailableError):
         await studio.ask([("hook", "Light is fast.")], "make it funnier")
 
@@ -33,7 +34,7 @@ async def test_the_change_comes_back_as_beats_with_what_was_changed(monkeypatch)
         def __init__(self, **_kw):
             self.messages = Messages()
 
-    monkeypatch.setattr(studio.get_settings(), "anthropic_api_key", "test", raising=False)
+    monkeypatch.setattr(get_settings(), "anthropic_api_key", "test", raising=False)
     monkeypatch.setattr(anthropic, "AsyncAnthropic", Client)
     out = await studio.ask([("hook", "Light is fast.")], "make the hook funnier", target_ms=30_000)
     assert out.beats[0].text == "Light is fast. Rude, even."

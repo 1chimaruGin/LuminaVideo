@@ -59,13 +59,15 @@ async def user_id(maker):
 
 
 @pytest.fixture
-async def api(maker):
+async def api(maker, prepared):
+    """Creating a project waits for it to be prepared (`conftest.Prepared`)."""
+
     async def override():
         async with maker() as s:
             yield s
 
     app.dependency_overrides[get_session] = override
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
+    async with AsyncClient(transport=prepared(ASGITransport(app=app)), base_url="http://test") as c:
         yield c
     app.dependency_overrides.clear()
 
@@ -2896,6 +2898,67 @@ async def test_a_joined_video_is_captioned_in_every_language_after_the_first_end
     assert ((h * 60 + m) * 60 + s) * 1000 + ms == ends_ms + 500
 
 
+async def test_joining_answers_at_once_and_one_join_runs_at_a_time(
+    api, user_id, clip, tmp_path, drained
+):
+    """The raw contract, with a client that does not wait: 202 and the join phase's steps, a
+    second join refused while the first runs (it would supersede it, and that video would
+    never arrive), and the clip on the end of the edit once the steps have run."""
+    from lumina.execution.compose import ffmpeg
+
+    async def upload(name: str, data: bytes, mime: str) -> str:
+        r = await api.post("/uploads", headers=auth(user_id), files={"file": (name, data, mime)})
+        assert r.status_code == 201, r.text
+        return r.json()["asset_id"]
+
+    made = await api.post(
+        "/projects",
+        headers=auth(user_id),
+        json={
+            "brief": "a",
+            "recipe": "subtitle_only",
+            "language": "en",
+            "source_asset_id": await upload("a.mp4", clip.read_bytes(), "video/mp4"),
+            "transcript_asset_id": await upload(
+                "a.srt", b"1\n00:00:00,100 --> 00:00:00,900\nHello.\n", ""
+            ),
+        },
+    )
+    assert made.status_code == 201, made.text
+    project_id = made.json()["project_id"]
+
+    other = tmp_path / "second.mp4"
+    await ffmpeg.run(
+        "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=30:duration=2",
+        "-f", "lavfi", "-i", "sine=frequency=660:duration=2",
+        "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", "-shortest", str(other),
+    )  # fmt: skip
+    body = {
+        "asset_id": await upload("b.mp4", other.read_bytes(), "video/mp4"),
+        "transcript_asset_id": await upload(
+            "b.srt", b"1\n00:00:00,500 --> 00:00:01,500\nThanks for watching.\n", ""
+        ),
+    }
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://test", headers=auth(user_id)
+    ) as raw:
+        started = await raw.post(f"/projects/{project_id}/clips", json=body)
+        assert started.status_code == 202, started.text
+        joining = started.json()["phases"]["join"]
+        assert joining["status"] == "running"
+        assert [s["stage"] for s in joining["steps"]] == ["transcribe", "plan", "translate"]
+
+        again = await raw.post(f"/projects/{project_id}/clips", json=body)
+        assert again.status_code == 409, "a second join waits for the first"
+
+        record = await drained(uuid.UUID(project_id), "join")
+        assert record is not None and record["status"] == "ready"
+        clips = (await raw.get(f"/projects/{project_id}/sequence")).json()["clips"]
+        assert len(clips) == 2 and clips[1]["asset_id"] == body["asset_id"]
+        plan = (await raw.get(f"/projects/{project_id}/plan")).json()
+        assert "Thanks for watching." in [s["script_line"] for s in plan["scenes"]]
+
+
 async def test_a_joined_video_is_heard_as_the_first_was_and_keeps_its_word_timings(
     api, user_id, clip, tmp_path, monkeypatch
 ):
@@ -4011,7 +4074,7 @@ async def test_a_heard_line_comes_back_with_the_words_it_was_said_in(
     """The editor cuts the video by its transcript, so every heard line carries its words and
     the moment each was said — on the source's clock, whatever happens to the line's edges."""
     from lumina.execution import transcribe as tr
-    from lumina.execution.lines import Word
+    from lumina.transcript.lines import Word
 
     said = (
         Word("Um,", 100, 400),

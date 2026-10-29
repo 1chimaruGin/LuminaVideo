@@ -31,8 +31,8 @@ from dataclasses import dataclass
 
 import structlog
 
-from lumina.execution.lines import Segment
 from lumina.intelligence.languages import get_pack
+from lumina.transcript.lines import Segment
 
 log = structlog.get_logger(__name__)
 

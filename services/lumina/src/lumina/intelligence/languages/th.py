@@ -78,12 +78,14 @@ class ThaiPack:
             "gemini": "gemini-3.5-transcribe",
             "scribe": "scribe_v1",
             "seamless": "seamless-m4t-v2-large",
+            #: The one OpenAI model that returns segment timings.
+            "openai": "whisper-1",
             "google": "chirp_2",
             "vertex": "gemini-2.5-flash",
             "whisper": "whisper-large-v3-turbo",
         },
         decode={"language": "th", "google": "th-TH"},
-        engines=("scribe", "google", "whisper", "gemini", "vertex", "seamless"),
+        engines=("scribe", "google", "whisper", "gemini", "vertex", "seamless", "openai"),
     )
 
     tts = TTSConfig(

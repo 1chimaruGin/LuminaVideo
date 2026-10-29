@@ -17,15 +17,20 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from typing import Any
 
 import structlog
 from pydantic import BaseModel
 
 from lumina.config import get_settings
-from lumina.intelligence.makers import LANGUAGE_NAMES
+from lumina.intelligence.languages import prompt_name
+from lumina.platform import ai
+from lumina.platform.ai.vendors import google
+from lumina.platform.ai.vendors.google import Gemini
 
 log = structlog.get_logger()
+
+#: Each call's deadline. Research searches the web first, so it is slower than a plain answer.
+TIMEOUT_S = 120
 
 #: About five seconds spoken, in Burmese or English: one shot's worth.
 MAX_LINE_CHARS = 75
@@ -225,10 +230,8 @@ async def write(topic: str, pack: str, language: str) -> Explainer:
         raise ExplainerError("Explainers need Gemini on the server.")
     from google.genai import types
 
-    from lumina.platform import gemini
-
     guide = PACKS[pack].guide if pack in PACKS else "a fascinating topic"
-    client = gemini.client(120)
+    client = google.client(TIMEOUT_S)
     model = get_settings().gemini_model
     #: Searching is the model's choice on each call, and once in a while it answers from
     #: memory. Asked plainly to search, and asked again if it still found no sources: facts
@@ -257,26 +260,24 @@ async def write(topic: str, pack: str, language: str) -> Explainer:
             break
     if not facts or not sources:
         raise ExplainerError("Nothing reliable was found on that topic. Try another.")
+    #: The facts came from Gemini's search; writing them up is an ordinary structured answer,
+    #: asked of the same engine through the shared layer.
+    writer = Gemini()
     try:
-        written = await client.aio.models.generate_content(
-            model=model,
-            contents=(
-                f"Language: {LANGUAGE_NAMES.get(language, language)}\n"
-                f"Topic: {topic}\nFacts:\n{facts}"
-            ),
-            config=types.GenerateContentConfig(
-                system_instruction=_WRITE,
-                response_mime_type="application/json",
-                response_schema=_Written,
+        written = await writer.structured(
+            ai.Ask(
+                parts=[f"Language: {prompt_name(language)}\nTopic: {topic}\nFacts:\n{facts}"],
+                system=[_WRITE],
                 temperature=0.5,
-                automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
+                timeout_s=TIMEOUT_S,
             ),
+            _Written,
         )
     except Exception as exc:
         log.warning("explainer.write_failed", exc_info=True)
         raise ExplainerError("Could not write it just now. Try again.") from exc
-    out = written.parsed
-    if not isinstance(out, _Written) or not out.lines:
+    out = written.value
+    if out is None or not out.lines:
         raise ExplainerError("Could not write it just now. Try again.")
     lines = [
         Line(say=x.say.strip(), shot=x.shot.strip() + SHOT_TAIL, local=x.local)
@@ -284,7 +285,7 @@ async def write(topic: str, pack: str, language: str) -> Explainer:
         if x.say.strip() and x.shot.strip()
     ]
     if language == "my" and any(_WRITTEN.search(x.say) for x in lines):
-        lines = await _spoken(client, model, lines)
+        lines = await _spoken(writer, lines)
     log.info("explainer.written", topic=topic, pack=pack, lines=len(lines), sources=len(sources))
     return Explainer(title=out.title.strip() or topic, lines=lines, sources=sources)
 
@@ -297,28 +298,24 @@ class _Said(BaseModel):
     lines: list[str]
 
 
-async def _spoken(client: Any, model: str, lines: list[Line]) -> list[Line]:
+async def _spoken(writer: ai.TextModel, lines: list[Line]) -> list[Line]:
     """The lines again in spoken Burmese, when the writer slipped into the written register.
     Kept as they were if the rewrite is unusable: a stiff line beats a lost one."""
-    from google.genai import types
-
     try:
-        said = await client.aio.models.generate_content(
-            model=model,
-            contents="\n".join(f"{i + 1}. {x.say}" for i, x in enumerate(lines)),
-            config=types.GenerateContentConfig(
-                system_instruction=_SPOKEN,
-                response_mime_type="application/json",
-                response_schema=_Said,
+        said = await writer.structured(
+            ai.Ask(
+                parts=["\n".join(f"{i + 1}. {x.say}" for i, x in enumerate(lines))],
+                system=[_SPOKEN],
                 temperature=0.3,
-                automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
+                timeout_s=TIMEOUT_S,
             ),
+            _Said,
         )
     except Exception:
         log.warning("explainer.spoken_failed", exc_info=True)
         return lines
-    out = said.parsed
-    if not isinstance(out, _Said) or len(out.lines) != len(lines):
+    out = said.value
+    if out is None or len(out.lines) != len(lines):
         return lines
     log.info("explainer.spoken", rewritten=len(lines))
     return [

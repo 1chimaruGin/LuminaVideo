@@ -36,6 +36,9 @@ import { isSignedOut, messageOf } from '../api/errors'
 import { shortfallOf, type Shortfall } from '../api/errors'
 import { useSessionEnded } from '../api/signals'
 import {
+  failedOf,
+  runningOf,
+  useProject,
   useAddScene,
   useCredits,
   useDeleteScene,
@@ -1268,6 +1271,16 @@ export function useLiveStudio() {
    * it still says what the subtitles say: `stale` after a line, a timing or the voice changed.
    */
   const generateVoiceMut = useGenerateVoice(projectId)
+  /*
+   * The voice and a joined clip are made on the server after the request has answered, so
+   * "working" lasts as long as their phase runs — and a phase that stopped says why. Read
+   * off the project, which is polled while either runs.
+   */
+  const phased = useProject(projectId).data
+  const voicing = generateVoiceMut.isPending || runningOf(phased, 'voice') !== null
+  const voiceStopped = failedOf(phased, 'voice')?.error ?? null
+  const joinRunning = runningOf(phased, 'join') !== null
+  const joinStopped = failedOf(phased, 'join')?.error ?? null
   const generateVoice = useCallback(() => {
     if (projectId)
       generateVoiceMut.mutate(undefined, { onError: (err) => setShortfall(shortfallOf(err)) })
@@ -1310,14 +1323,13 @@ export function useLiveStudio() {
       ].join('|')
     : ''
   useEffect(() => {
-    if (!voiceNeedsPlacing || generateVoiceMut.isPending || voiceFollowed.current === timings)
-      return
+    if (!voiceNeedsPlacing || voicing || voiceFollowed.current === timings) return
     const t = setTimeout(() => {
       voiceFollowed.current = timings
       generateVoice()
     }, 600)
     return () => clearTimeout(t)
-  }, [voiceNeedsPlacing, timings, generateVoiceMut.isPending, generateVoice])
+  }, [voiceNeedsPlacing, timings, voicing, generateVoice])
 
   //: How the dub sits over the original: kept between lines or muted, faded or switched.
   const dubAudioMut = useSetDubAudio(projectId)
@@ -1817,10 +1829,10 @@ export function useLiveStudio() {
     addMusic,
     addingMusic,
     generateVoice,
-    generatingVoice: generateVoiceMut.isPending,
+    generatingVoice: voicing,
     switchLane,
     switchingLane: switchLaneMut.isPending,
-    voiceProblem: generateVoiceMut.error ? messageOf(generateVoiceMut.error) : null,
+    voiceProblem: generateVoiceMut.error ? messageOf(generateVoiceMut.error) : voiceStopped,
     //: "Words" opens the script so far — the lines as heard or written, with "Check the words"
     //: below them — for a project that has a plan to show.
     stepLinks:
@@ -1879,7 +1891,9 @@ export function useLiveStudio() {
     joinClip,
     addLine,
     sourceAssetId: plan.data?.source_asset_id ?? null,
-    joining: uploadMut.isPending || joinMut.isPending,
+    joining: uploadMut.isPending || joinMut.isPending || joinRunning,
+    //: Why the last video added could not be — said after the request answered, by its job.
+    joinStopped,
     editLines,
     glossary,
     setGlossary,
@@ -1897,7 +1911,7 @@ export function useLiveStudio() {
     renders: renders.data ?? [],
     stages,
     //: The Voice step works while a dub's voice is being generated, and is done once it is.
-    progress: generateVoiceMut.isPending ? { ...progress, voice: 'now' as const } : progress,
+    progress: voicing ? { ...progress, voice: 'now' as const } : progress,
     toggleScene,
     regen,
     addScene,

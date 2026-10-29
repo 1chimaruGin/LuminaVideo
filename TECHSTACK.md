@@ -43,10 +43,11 @@ utilities. Never `left`/`right`. This is what makes RTL a language pack rather t
 
 | Concern | Choice |
 |---|---|
-| Planner | Claude `claude-opus-5` via the `anthropic` Python SDK, structured outputs |
+| AI vendors | One module per vendor in `platform/ai/vendors/` (Anthropic, Google, OpenAI, ElevenLabs, Groq, local), one registry, engine order from `AI_ORDER` / `AI_ORDER_<TASK>` with measured defaults |
+| Planner | Claude by default (Gemini, then OpenAI, as fallbacks), structured outputs |
 | Prompt shaping | Same call — the planner emits per-scene image prompts inline |
 | Safety pre-flight | Claude classification pass + per-provider policy rules table |
-| ASR (ingest only) | faster-whisper (`large-v3`) |
+| ASR (ingest only) | Per language pack: Groq Whisper, ElevenLabs Scribe, Google Chirp, Vertex, Gemini, Seamless, local faster-whisper |
 | Alignment (captions) | CTC forced alignment (torchaudio `MMS_FA`), not ASR |
 | Segmentation | ICU for spaced scripts; per-pack override for Burmese/Thai/Lao/Khmer |
 

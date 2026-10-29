@@ -18,6 +18,11 @@ import asyncio
 
 import httpx
 
+from lumina.domain.errors import VOICE_ALLOWANCE, FfmpegError, RejectedError, StepFailedError
+from lumina.intelligence.languages import UnsupportedLanguageError
+from lumina.platform.ai.speech import ELEVEN_SPENT, EmptyResponseError, NoVoiceError
+from lumina.platform.ai.vendors.google import EmptyMusicError
+
 #: Statuses that mean "not now", not "never".
 _RETRYABLE = frozenset({408, 409, 425, 429, 500, 502, 503, 504, 529})
 
@@ -39,6 +44,28 @@ def _status(exc: BaseException) -> int | None:
     if isinstance(exc, httpx.HTTPStatusError):
         return exc.response.status_code
     return None
+
+
+#: What a provider says when the account itself can spend no more — a monthly spend cap, a
+#: prepaid balance at zero, a daily quota. All arrive as a 429 (Anthropic's as a 400) and look
+#: like "busy", but they last until someone raises the limit or the period turns over. Told
+#: "wait a minute", a creator waited, tried again and got the same answer all evening (Gemini,
+#: 28 Oct 2026). Matched on the providers' own wording, since no status code separates them.
+_SPENT = (
+    "spending cap",  # Gemini: "Your project has exceeded its monthly spending cap."
+    "spend cap",
+    "insufficient_quota",  # OpenAI
+    "credit balance is too low",  # Anthropic
+    "PerDay",  # Gemini's daily quota ids, e.g. GenerateRequestsPerDayPerProjectPerModel
+)
+
+
+def _spent(exc: BaseException) -> bool:
+    """Whether a provider refused because the account has reached its usage limit."""
+    if _status(exc) not in (400, 429):
+        return False
+    message = str(exc)
+    return any(marker in message for marker in _SPENT)
 
 
 def _unreachable(exc: BaseException) -> bool:
@@ -79,6 +106,13 @@ def explain(exc: BaseException) -> tuple[int, str, str]:
                 f"The {what} service is not available right now. We are on it — try again later.",
                 f"{what}.refused",
             )
+        if _spent(exc):
+            return (
+                503,
+                f"The {what} service has reached its usage limit. It works again once the "
+                "limit is raised.",
+                f"{what}.quota",
+            )
         if status == 429:
             return (
                 503,
@@ -107,8 +141,6 @@ def explain(exc: BaseException) -> tuple[int, str, str]:
 
 def _voice_trouble(exc: BaseException) -> tuple[int, str, str] | None:
     """The speech engines' own failures, which arrive as plain runtime errors."""
-    from lumina.execution.speak import ELEVEN_SPENT, EmptyResponseError
-
     message = str(exc)
     if _is_allowance(message):
         return 503, message, "voice.allowance"
@@ -141,12 +173,9 @@ def transient(exc: BaseException) -> bool:
     minute. Not: a refused key, a content-policy refusal, a bad request, our own bug, an
     account out of credit — those fail the same way every time, and each try may be paid for.
     """
-    from lumina.execution.music import EmptyMusicError
-    from lumina.execution.speak import EmptyResponseError
-
     status = _status(exc)
     if status is not None:
-        return status in _RETRYABLE and "insufficient_quota" not in str(exc)
+        return status in _RETRYABLE and not _spent(exc)
     if _unreachable(exc) or isinstance(exc, TimeoutError | asyncio.TimeoutError):
         return True
     if _storage(exc):
@@ -171,20 +200,17 @@ def transient(exc: BaseException) -> bool:
 
 
 def _is_allowance(message: str) -> bool:
-    from lumina.execution.stages import VOICE_ALLOWANCE
-
     return message == VOICE_ALLOWANCE
 
 
 def public(exc: BaseException) -> str:
     """The sentence a failed job leaves on the thing it was making."""
-    from lumina.execution.compose.ffmpeg import FfmpegError
-    from lumina.execution.speak import ELEVEN_SPENT, NoVoiceError
-    from lumina.execution.stages import RejectedError
-
     message = str(exc)
     if _is_allowance(message) or message == ELEVEN_SPENT:
         return message
+    if isinstance(exc, StepFailedError):
+        #: Written for the creator by the step that refused — see `domain.errors`.
+        return exc.message
     if message.startswith("OpenAI speech: the account has no credit left"):
         return "The voice service is not available right now. We are on it — try again later."
     if isinstance(exc, NoVoiceError):
@@ -193,8 +219,6 @@ def public(exc: BaseException) -> str:
         return "The picture service refused this description. Change the words and try again."
     if isinstance(exc, FfmpegError):
         return "The video could not be put together. Try again; if it fails again, re-upload it."
-    from lumina.intelligence.languages import UnsupportedLanguageError
-
     if isinstance(exc, UnsupportedLanguageError):
         return f"Lumina does not support the language {exc.code!r} yet."
     if isinstance(exc, KeyError | FileNotFoundError):

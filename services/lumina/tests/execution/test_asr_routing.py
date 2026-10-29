@@ -11,8 +11,10 @@ from __future__ import annotations
 
 import pytest
 
-from lumina.execution import lines, transcribe
+from lumina.config import get_settings
+from lumina.execution import transcribe
 from lumina.intelligence.languages import get_pack, packs
+from lumina.transcript import lines
 
 
 @pytest.fixture
@@ -20,7 +22,7 @@ def keys(monkeypatch):
     """Turn engines on and off by their environment, as a deployment would."""
 
     def install(*, groq: str = "", eleven: str = "", local: str = "even-split") -> None:
-        settings = transcribe.get_settings()
+        settings = get_settings()
         monkeypatch.setattr(settings, "groq_api_key", groq)
         monkeypatch.setattr(settings, "elevenlabs_api_key", eleven)
         monkeypatch.setattr(settings, "asr_engine", local)
@@ -31,7 +33,7 @@ def keys(monkeypatch):
 def test_every_language_names_an_engine_that_exists() -> None:
     """A pack asking for an engine nothing implements would fall through to the split
     silently, and the lane would refuse for a reason no error message explains."""
-    known = {"whisper", "scribe", "google", "vertex", "seamless", "gemini"}
+    known = {"whisper", "scribe", "google", "vertex", "seamless", "gemini", "openai"}
     for pack in packs():
         assert pack.asr.engines, f"{pack.code} names no engine"
         assert set(pack.asr.engines) <= known, f"{pack.code} wants {pack.asr.engines}"
@@ -63,6 +65,8 @@ def test_burmese_never_falls_back_to_whisper(keys) -> None:
     keys(groq="gsk-test")
     assert isinstance(transcribe.transcriber(language="my"), transcribe.EvenSplit)
     assert "whisper" not in get_pack("my").asr.engines
+    #: OpenAI's is Whisper too, so the same rule holds for it.
+    assert "openai" not in get_pack("my").asr.engines
 
 
 def test_burmese_uses_scribe_when_it_is_available(keys) -> None:
@@ -171,6 +175,35 @@ async def test_whisper_asks_for_the_language_rather_than_letting_it_guess(monkey
     assert "groq.com" in seen["url"]
     # Trimmed, and in milliseconds.
     assert out == [lines.Segment(text="Hello there.", start_ms=500, duration_ms=1500)]
+
+
+async def test_openai_whisper_is_the_same_engine_at_openai(monkeypatch, wav, keys):
+    """Same request, same filters; OpenAI's address, key and timestamped model."""
+    keys()
+    monkeypatch.setattr(get_settings(), "openai_api_key", "sk-test")
+    seen: dict = {}
+    _stub(monkeypatch, {"segments": [{"start": 0.5, "end": 2.0, "text": " Hello there. "}]}, seen)
+
+    out = await transcribe.OpenAIWhisper().transcribe(wav, language="en", duration_ms=3000)
+
+    assert seen["url"] == "https://api.openai.com/v1/audio/transcriptions"
+    assert seen["headers"]["Authorization"] == "Bearer sk-test"
+    assert seen["data"]["model"] == "whisper-1", "the OpenAI model that returns timings"
+    assert seen["data"]["response_format"] == "verbose_json"
+    assert seen["data"]["language"] == "en"
+    assert out == [lines.Segment(text="Hello there.", start_ms=500, duration_ms=1500)]
+
+
+def test_openai_transcribes_where_nothing_measured_is_configured(monkeypatch, keys) -> None:
+    """Last in every list it is in: a server whose only key is OpenAI's still makes subtitles
+    in English, and Burmese still refuses rather than hallucinate."""
+    keys()
+    monkeypatch.setattr(get_settings(), "openai_api_key", "sk-test")
+    assert isinstance(transcribe.transcriber(language="en"), transcribe.OpenAIWhisper)
+    assert isinstance(transcribe.transcriber(language="my"), transcribe.EvenSplit)
+    keys(groq="gsk-test")
+    assert isinstance(transcribe.transcriber(language="en"), transcribe.HostedWhisper)
+    assert not isinstance(transcribe.transcriber(language="en"), transcribe.OpenAIWhisper)
 
 
 async def test_whisper_drops_the_empty_segments_it_emits_on_silence(monkeypatch, wav, keys):

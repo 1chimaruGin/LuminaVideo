@@ -19,9 +19,9 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumina.db.models import Asset, Project, Scene
-from lumina.domain.jobs import Stage, stages_for
 from lumina.domain.money import ZERO, Cents
-from lumina.domain.plan import KEEPS_WHOLE_SOURCE, VOICED_ON_REQUEST, Aspect, Recipe, Tier
+from lumina.domain.plan import Aspect, Tier
+from lumina.domain.recipes import spec
 from lumina.domain.voice import Quality, quality_of
 from lumina.execution.providers import GenJob, Modality, Provider
 from lumina.intelligence.estimator import cheapest, scene_modality
@@ -236,7 +236,7 @@ async def price_plan(
     scenes = list(
         await session.scalars(select(Scene).where(Scene.plan_id == plan_id).order_by(Scene.index))
     )
-    if Stage.GENERATE not in stages_for(recipe):
+    if not spec(recipe).draws:
         return Quote(lines=[(s.id, Cents(0)) for s in scenes])
     #: Each scene still needing a picture is its own line: drawn from its words, or redrawn
     #: from a picture (the creator's own, or one of their cast's). Scenes already drawn cost
@@ -264,7 +264,7 @@ async def price_plan(
 
 def voice_at_draft(recipe: str, total_ms: int, voice: str | None = None) -> Cents:
     """What the draft's own narration costs — zero for lanes that voice only when asked."""
-    if Stage.VOICE not in stages_for(recipe) or Recipe(recipe) in VOICED_ON_REQUEST:
+    if not spec(recipe).voices_at_draft:
         return Cents(0)
     return voice_price(total_ms, voice)
 
@@ -279,7 +279,7 @@ async def finished_ms(session: AsyncSession, project: Project, scenes: list[Scen
     clips = (project.sequence or {}).get("clips") or []
     if clips:
         return sum(max(0, int(c["out_ms"]) - int(c["in_ms"])) for c in clips)
-    if Recipe(project.recipe) in KEEPS_WHOLE_SOURCE and project.source_asset_id:
+    if spec(project.recipe).keeps_whole_source and project.source_asset_id:
         source = await session.get(Asset, project.source_asset_id)
         if source is not None and source.duration_ms:
             return int(source.duration_ms)

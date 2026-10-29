@@ -31,9 +31,9 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from lumina.execution.cleanup import collapse_loops, looks_hallucinated
-from lumina.execution.speech import WINDOW_MS
 from lumina.intelligence.languages import LanguagePack, detect, get_pack
+from lumina.transcript.cleanup import collapse_loops, looks_hallucinated
+from lumina.transcript.speech import WINDOW_MS
 
 #: A pause this long always ends a line. Below it, a pause is inside a sentence.
 PAUSE_MS = 700

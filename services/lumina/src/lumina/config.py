@@ -66,7 +66,6 @@ class Settings(BaseSettings):
     #: Comma-separated. Defaults to the fake provider so tests never spend money.
     providers_enabled: str = Field(default="fake", alias="PROVIDERS_ENABLED")
     fal_api_key: str = Field(default="", alias="FAL_API_KEY")
-    replicate_api_token: str = Field(default="", alias="REPLICATE_API_TOKEN")
 
     #: Our own mark, burnt into a render that has not been told to use something else.
     #:
@@ -152,6 +151,27 @@ class Settings(BaseSettings):
     #: Its speech allowance is hundreds a minute even on the first tier; this only keeps a
     #: forty-line dub from arriving as forty simultaneous requests.
     openai_speech_rpm: int = Field(default=200, alias="OPENAI_SPEECH_RPM")
+    #: OpenAI as a text engine (plans, scripts, translation…), smart and fast. No default on
+    #: purpose: a server that has an OpenAI key for speech does not start spending it on text
+    #: until someone names the models here.
+    openai_model: str = Field(default="", alias="OPENAI_MODEL")
+    openai_fast_model: str = Field(default="", alias="OPENAI_FAST_MODEL")
+    #: Overrides the language packs' OpenAI transcription model (`whisper-1`, the one OpenAI model
+    #: that returns segment timings; the gpt-4o transcribe models return text alone, and
+    #: subtitles need to know when each line was said). Unset, the pack's model is used.
+    openai_transcribe_model: str = Field(default="", alias="OPENAI_TRANSCRIBE_MODEL")
+
+    #: Which engines, in which order. Comma-separated engine names, e.g. "claude,gemini,openai".
+    #: Unset, every task keeps the order it was measured with (see `platform.ai.order`): writing
+    #: tries Claude first, translation and ranking Gemini first, and speech and transcription
+    #: follow each language pack. `AI_ORDER` replaces the text defaults for every task; an
+    #: `AI_ORDER_<TASK>` replaces one task's order, language packs included.
+    ai_order: str = Field(default="", alias="AI_ORDER")
+    ai_order_write: str = Field(default="", alias="AI_ORDER_WRITE")
+    ai_order_translate: str = Field(default="", alias="AI_ORDER_TRANSLATE")
+    ai_order_rank: str = Field(default="", alias="AI_ORDER_RANK")
+    ai_order_speech: str = Field(default="", alias="AI_ORDER_SPEECH")
+    ai_order_transcribe: str = Field(default="", alias="AI_ORDER_TRANSCRIBE")
     #: ElevenLabs, for the Standard and Premium voices. Its plans limit how many requests run
     #: at once rather than per minute; spacing a dub's lines this far apart keeps a few in
     #: flight at a time, and a "too many at once" answer is retried after a short wait.
@@ -199,7 +219,6 @@ class Settings(BaseSettings):
 
     stripe_secret_key: str = Field(default="", alias="STRIPE_SECRET_KEY")
     stripe_webhook_secret: str = Field(default="", alias="STRIPE_WEBHOOK_SECRET")
-    sentry_dsn: str = Field(default="", alias="SENTRY_DSN")
 
     @model_validator(mode="after")
     def _production_needs_a_real_secret(self) -> Settings:

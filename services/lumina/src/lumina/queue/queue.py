@@ -17,15 +17,19 @@ Mechanics:
 
 from __future__ import annotations
 
+import asyncio
 import uuid
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from typing import Any, cast
 
+import structlog
 from sqlalchemy import CursorResult, text
-from sqlalchemy.ext.asyncio import AsyncConnection, AsyncSession
+from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, AsyncSession
 
 from lumina.domain.jobs import Pool, Stage, idempotency_key
+
+log = structlog.get_logger(__name__)
 
 #: How long a worker may hold a job before it is considered dead and redelivered.
 DEFAULT_LEASE = timedelta(minutes=15)
@@ -311,40 +315,56 @@ class Queue:
         return dead, cast(CursorResult[Any], result).rowcount or 0
 
 
-async def wait_for_notify(conn: AsyncConnection, pool: Pool, timeout_s: float) -> bool:
-    """Block until a job is announced for `pool`, or `timeout_s` elapses.
+class Listener:
+    """Hears the NOTIFYs for one pool, for as long as a worker runs, and sets `announced`.
 
-    Returns True if woken by a notification. Callers must still poll on the timeout path:
-    a notification can be missed across a reconnect, and `reap_expired` produces runnable
-    jobs that nobody notifies about.
+    Subscribed once, on a connection of its own, rather than around each wait: a worker
+    busy running jobs is not waiting, and a NOTIFY sent then would be missed by a listener
+    that only subscribes while it waits.
+
+    A wake-up and nothing more. A notification can be lost across a reconnect, and reaped
+    jobs are runnable without anyone announcing them, so the worker still polls on its idle
+    tick; this only means a new job no longer waits for that tick to be seen.
     """
-    raw = await conn.get_raw_connection()
-    driver = raw.driver_connection  # asyncpg.Connection
-    if driver is None:  # pragma: no cover — only on a closed pool
-        raise RuntimeError("no raw asyncpg connection available for LISTEN")
-    import asyncio
 
-    queue: asyncio.Queue[None] = asyncio.Queue()
+    def __init__(self, pool: Pool) -> None:
+        self.pool = pool
+        self.announced = asyncio.Event()
+        self._conn: AsyncConnection | None = None
 
-    def _on_notify(*_: object) -> None:
-        queue.put_nowait(None)
+    def _heard(self, *_: object) -> None:
+        self.announced.set()
 
-    chan = channel(pool)
-    await driver.add_listener(chan, _on_notify)
-    try:
-        await asyncio.wait_for(queue.get(), timeout=timeout_s)
+    @property
+    def listening(self) -> bool:
+        return self._conn is not None and not self._conn.closed
+
+    async def start(self, engine: AsyncEngine) -> bool:
+        """Subscribe. False, and the worker carries on polling, if it cannot."""
+        try:
+            self._conn = await engine.connect()
+            raw = await self._conn.get_raw_connection()
+            driver = raw.driver_connection  # asyncpg.Connection
+            if driver is None:  # pragma: no cover — only on a closed pool
+                raise RuntimeError("no raw asyncpg connection available for LISTEN")
+            await driver.add_listener(channel(self.pool), self._heard)
+        except Exception:
+            log.warning("queue.listen_failed", pool=self.pool.value, exc_info=True)
+            await self.close()
+            return False
+        log.info("queue.listening", pool=self.pool.value)
         return True
-    except TimeoutError:
-        return False
-    finally:
-        await driver.remove_listener(chan, _on_notify)
+
+    async def close(self) -> None:
+        if self._conn is not None:
+            conn, self._conn = self._conn, None
+            try:
+                await conn.close()
+            except Exception:
+                log.warning("queue.listen_close_failed", pool=self.pool.value, exc_info=True)
 
 
 def _json(value: dict[str, Any]) -> str:
     import json
 
     return json.dumps(value, sort_keys=True, separators=(",", ":"), default=str)
-
-
-def utcnow() -> datetime:
-    return datetime.now(UTC)

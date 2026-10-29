@@ -18,29 +18,18 @@ from fastapi import APIRouter, HTTPException, Response, status
 
 from lumina.api.deps import AssetsDep, CurrentChannel, Session
 from lumina.api.schemas import VoiceCloneEdit, VoiceCloneIn, VoiceCloneOut
-from lumina.db.models import Asset, Channel
+from lumina.db.models import Asset
 from lumina.domain import voice as voice_names
 from lumina.domain.voice import Quality
 from lumina.execution import clone, speak
 from lumina.intelligence.languages import get_pack
+from lumina.state.channels import clone_name, clone_of
 
 router = APIRouter(prefix="/channel/voice", tags=["channel"])
 
 #: Tries of the voice per channel per day — each is real speech on the paid engine.
 TRIES_PER_DAY = 20
 _TRIES: dict[uuid.UUID, tuple[date, int]] = {}
-
-
-def clone_of(channel: Channel) -> dict[str, Any] | None:
-    """The channel's made voice, or None."""
-    made = (channel.identity or {}).get("voice_clone")
-    return made if isinstance(made, dict) and made.get("id") else None
-
-
-def clone_name(channel: Channel) -> str | None:
-    """How the channel's voice is named wherever a voice is chosen: `eleven:<id>`."""
-    made = clone_of(channel)
-    return voice_names.named(str(made["id"]), Quality.PREMIUM) if made else None
 
 
 def _out(made: dict[str, Any]) -> VoiceCloneOut:

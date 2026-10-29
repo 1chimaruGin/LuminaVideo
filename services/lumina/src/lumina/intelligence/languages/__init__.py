@@ -191,15 +191,35 @@ def packs() -> list[LanguagePack]:
     return [*ranked, *rest]
 
 
+#: How a language is named to a writing model, in full — a bare "my" reads as the English word
+#: as easily as the code for Burmese. Worded for prompts, so not `english_name`: the script
+#: and the variety are said too.
+PROMPT_NAMES: dict[str, str] = {
+    "my": "Burmese (Myanmar script)",
+    "en": "English",
+    "th": "Thai",
+    "ja": "Japanese",
+    "ko": "Korean",
+    "zh": "Chinese (Simplified)",
+}
+
+
+def prompt_name(code: str) -> str:
+    """The language as a writing model is told it; the code itself for one not listed."""
+    return PROMPT_NAMES.get(code, code)
+
+
 __all__ = [
     "COMMON_SOURCES",
     "COMMON_TARGETS",
     "DEFAULT_LANGUAGE",
+    "PROMPT_NAMES",
     "LanguagePack",
     "UnsupportedLanguageError",
     "detect",
     "get_pack",
     "packs",
+    "prompt_name",
     "split_sentences",
     "supported",
 ]
