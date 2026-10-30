@@ -1,3 +1,4 @@
+/// <reference types="vitest/config" />
 import { defineConfig, type PluginOption } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
@@ -107,4 +108,6 @@ export default defineConfig({
     port: 5173,
     proxy: { '/api': { target: 'http://localhost:8000', changeOrigin: true } },
   },
+  //: Vitest is for the logic beside the code; `e2e/` is Playwright's (`pnpm e2e`).
+  test: { include: ['src/**/*.test.ts'] },
 })

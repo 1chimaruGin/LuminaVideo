@@ -68,6 +68,12 @@ test: ## Run the python test suite against the test database, then the web app's
 	cd $(PY) && TEST_DATABASE_URL=$(TEST_DB) DATABASE_URL=$(TEST_DB) uv run pytest
 	pnpm --filter @lumina/web test
 
+e2e: ## Run the screen tests (Playwright) against their own API, worker and database
+	# Their own database, created by `make up`; `e2e/serve.sh` migrates it and starts the API
+	# and a light worker on it with no keys, so nothing a screen test does can spend money.
+	@./infra/local/pg.sh up >/dev/null
+	pnpm --filter @lumina/web e2e
+
 lint: ## Lint and type-check everything
 	cd $(PY) && uv run ruff check . && uv run ruff format --check . && uv run mypy src
 	pnpm -r typecheck
@@ -90,4 +96,4 @@ browser: ## Fetch the Chromium that rasterizes captions (~170 MB)
 client: ## Regenerate the typed TS API client from OpenAPI
 	pnpm client:generate
 
-.PHONY: help install up down db db-reset up-docker api worker render web mock migrate revision test lint fmt client fonts browser reset-demo
+.PHONY: help install up down db db-reset up-docker api worker render web mock migrate revision test e2e lint fmt client fonts browser reset-demo
