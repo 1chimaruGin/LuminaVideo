@@ -14,9 +14,11 @@ from __future__ import annotations
 import uuid
 from dataclasses import replace
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from lumina.db.models import Asset, Channel, Project, Scene
+from lumina.db.models import Asset, Channel, Job, Project, Scene
+from lumina.domain import sequence as edit
 from lumina.domain.errors import StepFailedError
 from lumina.domain.jobs import Stage
 from lumina.domain.plan import SceneState
@@ -34,6 +36,9 @@ async def run(ctx: Ctx, stage: Stage, project: Project, ask: Ask, found: Found) 
         case Stage.PLAN:
             return await lay(ctx, project, ask, found)
         case Stage.TRANSLATE:
+            #: Laid again first if they are not there: a join that failed for good took its
+            #: lines back off the plan (`abandon`), and its retry carries on from this step.
+            await lay(ctx, project, ask, found)
             return await translate(ctx, project, found)
     raise ValueError(f"{stage.value} is not a join step")
 
@@ -142,3 +147,29 @@ async def finish(ctx: Ctx, project: Project, ask: Ask, found: Found) -> None:
         }
     )
     project.sequence = {"clips": clips}
+
+
+async def abandon(session: AsyncSession, project: Project, ask: Ask) -> None:
+    """A join that failed for good: its lines come back off the plan.
+
+    They were laid before the step that failed, and with the video never put on the edit they
+    were lines for a video that is not there — listed in the editor, and laid a second time
+    when the creator added the video again. Not when the video is in the edit already (joined
+    before, and joined again) or is the project's own upload: those lines are the video's, not
+    this attempt's. A retry of the failed step lays them again (`run`).
+    """
+    upload = ask.source_asset_id
+    if upload is None or upload == project.source_asset_id or project.current_plan_id is None:
+        return
+    playing = edit.Sequence.of(project.sequence, project.source_asset_id, None).clips
+    if any(c.asset_id == upload for c in playing):
+        return
+    await session.execute(
+        delete(Scene).where(
+            Scene.plan_id == project.current_plan_id,
+            Scene.source_asset_id == upload,
+            #: Nothing has been queued for these lines; were anything to have been, it keeps
+            #: its line rather than failing the failure.
+            Scene.id.not_in(select(Job.scene_id).where(Job.scene_id.is_not(None))),
+        )
+    )

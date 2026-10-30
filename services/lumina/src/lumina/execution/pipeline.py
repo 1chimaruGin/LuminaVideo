@@ -11,7 +11,8 @@ next step — moving the hold onto that job, as `captions` moves an export's hol
 The last step finishes the phase and books what it really cost.
 
 A step that fails for good leaves the hold on its own job, so the worker's failure path refunds
-it, and `failed` puts the creator's sentence on the phase. Retrying that job (`POST
+it, and `failed` puts the creator's sentence on the phase — and takes back what the steps before
+it left that means nothing alone (`ABANDON`). Retrying that job (`POST
 /jobs/{id}/retry`) holds the money again and the chain carries on from that step; the steps
 before it are not run again, because their outputs are kept.
 
@@ -64,6 +65,14 @@ PHASES: dict[Phase, tuple[Run, Finish]] = {
     Phase.VOICE: (speaking.run, speaking.finish),
     Phase.JOIN: (join.run, join.finish),
     Phase.TRACKS: (tracks.run, tracks.finish),
+}
+
+Abandon = Callable[[AsyncSession, Project, Ask], Awaitable[None]]
+
+#: What a phase takes back when it fails for good, where its steps left something behind that
+#: means nothing without the rest — a join's lines, without its video on the edit.
+ABANDON: dict[Phase, Abandon] = {
+    Phase.JOIN: join.abandon,
 }
 
 
@@ -240,18 +249,22 @@ def handler_or(
 
 
 async def failed(session: AsyncSession, payload: dict[str, Any], error: str) -> None:
-    """Put a step's final failure on its phase. Its hold is refunded by the worker."""
+    """Put a step's final failure on its phase, and take back what it left that means nothing
+    on its own (`ABANDON`). Its hold is refunded by the worker."""
     project, prep = await _current(session, payload)
     if project is None or prep is None:
         return
     index = int(payload["step"])
     steps = [dict(s) for s in prep["steps"]]
     steps[index] = {**steps[index], "error": error}
+    phase = Phase(prep["phase"])
     _write(
         project,
-        Phase(prep["phase"]),
+        phase,
         {**prep, "steps": steps, "status": Status.FAILED.value, "error": error},
     )
+    if (abandon := ABANDON.get(phase)) is not None:
+        await abandon(session, project, Ask.from_json(prep["ask"]))
 
 
 async def resumed(session: AsyncSession, payload: dict[str, Any]) -> None:

@@ -3129,6 +3129,10 @@ async def test_a_video_joined_again_after_a_failed_join_has_its_lines_once(
     monkeypatch.setattr(translate, "translator", Broken)
     failed = await api.post(f"/projects/{project_id}/clips", headers=auth(user_id), json=body)
     assert failed.status_code == 422, failed.text
+    plan = (await api.get(f"/projects/{project_id}/plan", headers=auth(user_id))).json()
+    assert "Joined line." not in [s["script_line"] for s in plan["scenes"]], (
+        "no lines left behind for a video that never joined the edit"
+    )
 
     _fake_translator(monkeypatch)
     joined = await api.post(f"/projects/{project_id}/clips", headers=auth(user_id), json=body)
@@ -3138,6 +3142,63 @@ async def test_a_video_joined_again_after_a_failed_join_has_its_lines_once(
     lines = [s for s in plan["scenes"] if s["script_line"] == "Joined line."]
     assert len(lines) == 1, "the video's line once, not once per attempt"
     assert lines[0]["translations"].get("th"), "and translated by the join that worked"
+
+
+async def test_a_failed_join_tried_again_lays_its_lines_and_adds_the_video(
+    api, user_id, clip, tmp_path, monkeypatch, drained
+):
+    """Its lines came off the plan when it failed; trying the failed step again carries on from
+    there, so that step lays them again before translating, and the video joins the edit."""
+    from lumina.execution.compose import ffmpeg
+    from lumina.intelligence import translate
+
+    _fake_translator(monkeypatch)
+    project_id = await _subtitled(api, user_id, clip)
+    shown = await api.post(f"/projects/{project_id}/tracks/th", headers=auth(user_id))
+    assert shown.status_code == 200, shown.text
+
+    other = tmp_path / "third.mp4"
+    await ffmpeg.run(
+        "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=30:duration=2",
+        "-f", "lavfi", "-i", "sine=frequency=770:duration=2",
+        "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", "-shortest", str(other),
+    )  # fmt: skip
+    video = await api.post(
+        "/uploads",
+        headers=auth(user_id),
+        files={"file": ("c.mp4", other.read_bytes(), "video/mp4")},
+    )
+    srt = await api.post(
+        "/uploads",
+        headers=auth(user_id),
+        files={"file": ("c.srt", b"1\n00:00:00,100 --> 00:00:00,900\nRetried line.\n", "")},
+    )
+    body = {"asset_id": video.json()["asset_id"], "transcript_asset_id": srt.json()["asset_id"]}
+
+    class Broken:
+        name = "broken"
+
+        async def translate(self, lines, *, source, target, keep=(), names=None):
+            raise translate.TranslationUnavailableError("The translation came back short.")
+
+    monkeypatch.setattr(translate, "translator", Broken)
+    failed = await api.post(f"/projects/{project_id}/clips", headers=auth(user_id), json=body)
+    assert failed.status_code == 422, failed.text
+    joining = (await api.get(f"/projects/{project_id}", headers=auth(user_id))).json()
+    job_id = next(s["job_id"] for s in joining["phases"]["join"]["steps"] if s["error"])
+
+    _fake_translator(monkeypatch)
+    retried = await api.post(f"/jobs/{job_id}/retry", headers=auth(user_id))
+    assert retried.status_code == 200, retried.text
+    record = await drained(uuid.UUID(project_id), "join")
+    assert record is not None and record["status"] == "ready", record
+
+    plan = (await api.get(f"/projects/{project_id}/plan", headers=auth(user_id))).json()
+    lines = [s for s in plan["scenes"] if s["script_line"] == "Retried line."]
+    assert len(lines) == 1, "laid again by the step tried again"
+    assert lines[0]["translations"].get("th")
+    cut = (await api.get(f"/projects/{project_id}/sequence", headers=auth(user_id))).json()
+    assert video.json()["asset_id"] in [c["asset_id"] for c in cut["clips"]], "and on the edit"
 
 
 async def test_a_video_is_joined_onto_subtitles_and_dubs_only(api, user_id, clip, maker):
