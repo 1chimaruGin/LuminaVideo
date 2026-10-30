@@ -3088,6 +3088,58 @@ async def test_a_joined_video_is_heard_as_the_first_was_and_keeps_its_word_timin
     assert [w[0] for w in new["words"]] == ["谢谢", "观看"]
 
 
+async def test_a_video_joined_again_after_a_failed_join_has_its_lines_once(
+    api, user_id, clip, tmp_path, monkeypatch
+):
+    """A join whose translating failed had already laid the video's lines; adding the video
+    again laid them a second time. Every caption then sat on its twin, and the export's
+    captions drifted later with each pair until the last ones fell off the end."""
+    from lumina.execution.compose import ffmpeg
+    from lumina.intelligence import translate
+
+    _fake_translator(monkeypatch)
+    project_id = await _subtitled(api, user_id, clip)
+    shown = await api.post(f"/projects/{project_id}/tracks/th", headers=auth(user_id))
+    assert shown.status_code == 200, shown.text
+
+    other = tmp_path / "second.mp4"
+    await ffmpeg.run(
+        "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=30:duration=2",
+        "-f", "lavfi", "-i", "sine=frequency=550:duration=2",
+        "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", "-shortest", str(other),
+    )  # fmt: skip
+    video = await api.post(
+        "/uploads",
+        headers=auth(user_id),
+        files={"file": ("b.mp4", other.read_bytes(), "video/mp4")},
+    )
+    srt = await api.post(
+        "/uploads",
+        headers=auth(user_id),
+        files={"file": ("b.srt", b"1\n00:00:00,100 --> 00:00:00,900\nJoined line.\n", "")},
+    )
+    body = {"asset_id": video.json()["asset_id"], "transcript_asset_id": srt.json()["asset_id"]}
+
+    class Broken:
+        name = "broken"
+
+        async def translate(self, lines, *, source, target, keep=(), names=None):
+            raise translate.TranslationUnavailableError("The translation came back short.")
+
+    monkeypatch.setattr(translate, "translator", Broken)
+    failed = await api.post(f"/projects/{project_id}/clips", headers=auth(user_id), json=body)
+    assert failed.status_code == 422, failed.text
+
+    _fake_translator(monkeypatch)
+    joined = await api.post(f"/projects/{project_id}/clips", headers=auth(user_id), json=body)
+    assert joined.status_code == 200, joined.text
+
+    plan = (await api.get(f"/projects/{project_id}/plan", headers=auth(user_id))).json()
+    lines = [s for s in plan["scenes"] if s["script_line"] == "Joined line."]
+    assert len(lines) == 1, "the video's line once, not once per attempt"
+    assert lines[0]["translations"].get("th"), "and translated by the join that worked"
+
+
 async def test_a_video_is_joined_onto_subtitles_and_dubs_only(api, user_id, clip, maker):
     """A Clip's lines are the moments chosen from one video and a Recap's a story written over
     one: joined, the whole video went into the clip, and its dialogue was read out as the

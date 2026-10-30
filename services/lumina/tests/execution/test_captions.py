@@ -215,6 +215,34 @@ def test_overlay_filter_fills_the_gaps_between_captions(tmp_path) -> None:
     assert listing.rstrip().endswith("b.png'")
 
 
+def test_overlapping_captions_do_not_push_the_rest_of_the_track_late(tmp_path) -> None:
+    """Concat plays entries one after another, so a caption that overlapped the next delayed
+    every caption after it. A joined video's lines laid twice made the track 113 seconds longer
+    than the video, and the last captions came after it had ended. Each still now ends where
+    the next starts, and a twin with no time of its own is not shown."""
+    states = [
+        c.CaptionState(png=tmp_path / "a.png", start_ms=0, end_ms=2000),
+        c.CaptionState(png=tmp_path / "twin.png", start_ms=1000, end_ms=3000),
+        c.CaptionState(png=tmp_path / "b.png", start_ms=1000, end_ms=3000),
+        c.CaptionState(png=tmp_path / "z.png", start_ms=5000, end_ms=6000),
+    ]
+    c.overlay_filter(states, tmp_path, (64, 64), span_ms=8000)
+    rows: list[tuple[str, float]] = []
+    for line in (tmp_path / "captions.txt").read_text().splitlines():
+        if line.startswith("file "):
+            name = line.rsplit("/", 1)[-1].rstrip("'")
+        else:
+            rows.append((name, float(line.removeprefix("duration "))))
+
+    assert rows == [
+        ("a.png", 1.0),
+        ("b.png", 2.0),
+        ("cap-blank.png", 2.0),
+        ("z.png", 1.0),
+        ("cap-blank.png", 2.0),
+    ], "each caption at its own time, and the track exactly as long as the video"
+
+
 def test_overlay_filter_with_no_captions_and_no_reframe_is_empty(tmp_path) -> None:
     """Written as an early return because the ternary form binds to the second element and
     silently produces a tuple inside a tuple."""

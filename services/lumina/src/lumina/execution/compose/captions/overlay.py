@@ -125,20 +125,39 @@ def _track(
     name: str = "captions",
     until_ms: int | None = None,
 ) -> Path:
-    """Lay timed stills end to end as a concat listing, with the gaps filled transparent."""
+    """Lay timed stills end to end as a concat listing, with the gaps filled transparent.
+
+    Each still ends where the next one starts, if that is sooner. Concat plays its entries one
+    after another, so a still that overlapped the next pushed the next — and everything after
+    it — later by the overlap. Two copies of a joined video's lines did that 48 times: the track
+    ran 113 seconds longer than the video, every caption after the first pair was late, and the
+    last ones came after the picture had ended. Clipped, the track stays on the video's clock
+    whatever the windows say: a still with no time left before the next is not shown at all,
+    and the next one is.
+    """
     blank = work / "cap-blank.png"
     if not blank.exists():
         blank.write_bytes(_transparent(*size))
     #: The stills laid end to end with the gaps filled, which is the only shape concat accepts.
     rows: list[tuple[Path, float]] = []
     at = 0
-    for state in sorted(states, key=lambda x: x.start_ms):
-        if state.start_ms > at:
-            rows.append((blank, (state.start_ms - at) / 1000))
-        rows.append((state.png, max(1 / fps, (state.end_ms - state.start_ms) / 1000)))
-        at = max(at, state.end_ms)
+    ordered = sorted(states, key=lambda x: x.start_ms)
+    for i, state in enumerate(ordered):
+        start = max(state.start_ms, at)
+        end = state.end_ms if i + 1 == len(ordered) else min(state.end_ms, ordered[i + 1].start_ms)
+        #: Shorter than a frame, it would never be seen — and given one anyway, it is a frame
+        #: the rest of the track is late by.
+        if (end - start) * fps < 1000:
+            continue
+        if start > at:
+            rows.append((blank, (start - at) / 1000))
+        rows.append((state.png, (end - start) / 1000))
+        at = end
     if until_ms is not None and until_ms > at:
         rows.append((blank, (until_ms - at) / 1000))
+    if not rows:
+        #: Nothing long enough to show: a track that shows nothing, rather than no track.
+        rows.append((blank, 1 / fps))
     listing = work / f"{name}.txt"
     listing.write_text(
         "".join(f"file '{png.resolve()}'\nduration {secs:.6f}\n" for png, secs in rows)

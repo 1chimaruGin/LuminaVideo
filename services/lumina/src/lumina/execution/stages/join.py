@@ -63,11 +63,22 @@ async def hear(ctx: Ctx, project: Project, ask: Ask, found: Found) -> Found:
 
 
 async def lay(ctx: Ctx, project: Project, ask: Ask, found: Found) -> Found:
-    """The new upload's lines, added to the plan after the ones already there."""
+    """The new upload's lines, added to the plan after the ones already there — unless this
+    upload's lines are there already.
+
+    An upload has one set of lines, in its own time, whichever clips of the edit play it. A
+    join that failed after this step left its lines on the plan, and adding the same video
+    again laid them a second time: every line twice, each caption on top of its twin, and the
+    export's captions drifting later with every pair until the last ones fell off the end. The
+    lines already there are kept rather than replaced — they may have been corrected, or
+    translated, since — and the translate step after this fills in whatever they lack.
+    """
     session = ctx.session
     existing = list(
         await session.scalars(select(Scene).where(Scene.plan_id == project.current_plan_id))
     )
+    if any((s.source_asset_id or project.source_asset_id) == ask.source_asset_id for s in existing):
+        return found
     template = existing[0] if existing else None
     start_index = max((s.index for s in existing), default=-1) + 1
     for i, line in enumerate(found.heard):
