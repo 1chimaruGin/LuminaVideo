@@ -81,6 +81,27 @@ export async function subtitled(token: string, lines: string[] = BURMESE): Promi
       transcript_asset_id: words,
     },
   })
+  return prepared(ctx, made)
+}
+
+/**
+ * An explainer from a brief, prepared. With no text engine — the screen tests have none — the
+ * planner writes its offline outline, and the pictures come from the fake provider: a real
+ * storyboard, drawn for nothing.
+ */
+export async function explained(token: string, brief: string): Promise<string> {
+  const ctx = await api(token)
+  const made = await ctx.post('/projects', {
+    data: { brief, recipe: 'explainer', language: 'my' },
+  })
+  return prepared(ctx, made)
+}
+
+/** The project a create answered with, once its preparing phase says it is ready. */
+async function prepared(
+  ctx: APIRequestContext,
+  made: Awaited<ReturnType<APIRequestContext['post']>>,
+): Promise<string> {
   expect(made.status(), await made.text()).toBe(202)
   const id = ((await made.json()) as { id: string }).id
   await expect
