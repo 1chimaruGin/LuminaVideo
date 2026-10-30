@@ -172,6 +172,11 @@ class Settings(BaseSettings):
     ai_order_rank: str = Field(default="", alias="AI_ORDER_RANK")
     ai_order_speech: str = Field(default="", alias="AI_ORDER_SPEECH")
     ai_order_transcribe: str = Field(default="", alias="AI_ORDER_TRANSCRIBE")
+    #: When a text engine's quota or spend cap is used up, move on to the next engine in the
+    #: order — writing, translating, ranking — instead of failing. Off by default: the next
+    #: engine may be a paid one, and that is the operator's decision, never a side effect. Each
+    #: move is logged (`ai.engine_spent`). See `platform.ai.fallback`.
+    ai_fallback: bool = Field(default=False, alias="AI_FALLBACK")
     #: ElevenLabs, for the Standard and Premium voices. Its plans limit how many requests run
     #: at once rather than per minute; spacing a dub's lines this far apart keeps a few in
     #: flight at a time, and a "too many at once" answer is retried after a short wait.

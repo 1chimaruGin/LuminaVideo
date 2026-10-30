@@ -11,6 +11,7 @@ from collections.abc import Callable, Collection
 from lumina.config import get_settings
 from lumina.intelligence.languages import get_pack
 from lumina.platform.ai import order
+from lumina.platform.ai.fallback import Fallback
 from lumina.platform.ai.hearing import AUTO, Transcriber
 from lumina.platform.ai.kinds import Need, SpeechEngine, TextModel
 from lumina.platform.ai.vendors import anthropic, elevenlabs, google, groq, local, openai
@@ -36,15 +37,24 @@ def text(
 ) -> TextModel | None:
     """The first engine in `task`'s order that this server has and that can do what is asked,
     or None when there is none — the caller then falls back to its offline draft, or refuses.
-    `only` narrows the choice for work that has only ever run on some engines."""
+    `only` narrows the choice for work that has only ever run on some engines.
+
+    With `AI_FALLBACK` on and more than one such engine, all of them, in order: the next is
+    asked when the one before has spent its quota (`fallback.Fallback`).
+    """
     have = text_engines()
-    for name in order.order(task):
-        if only is not None and name not in only:
-            continue
-        model = have.get(name)
-        if model is not None and set(needs) <= model.needs:
-            return model
-    return None
+    able = [
+        model
+        for name in order.order(task)
+        if (only is None or name in only)
+        and (model := have.get(name)) is not None
+        and set(needs) <= model.needs
+    ]
+    if not able:
+        return None
+    if len(able) > 1 and get_settings().ai_fallback:
+        return Fallback(task, able)
+    return able[0]
 
 
 def available() -> bool:

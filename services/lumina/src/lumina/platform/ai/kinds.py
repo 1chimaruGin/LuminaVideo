@@ -75,9 +75,12 @@ class Answer[T]:
 
 
 class TextModel(Protocol):
-    """A vendor that answers text questions."""
+    """A vendor that answers text questions — or several in order (`fallback.Fallback`), which
+    is why `name` is read, never set: it is whichever engine would answer now."""
 
-    name: str
+    @property
+    def name(self) -> str: ...
+
     needs: frozenset[Need]
 
     async def structured[T: BaseModel](self, ask: Ask, schema: type[T]) -> Answer[T]: ...

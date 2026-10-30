@@ -20,6 +20,7 @@ import httpx
 
 from lumina.domain.errors import VOICE_ALLOWANCE, FfmpegError, RejectedError, StepFailedError
 from lumina.intelligence.languages import UnsupportedLanguageError
+from lumina.platform.ai import limits
 from lumina.platform.ai.speech import ELEVEN_SPENT, EmptyResponseError, NoVoiceError
 from lumina.platform.ai.vendors.google import EmptyMusicError
 
@@ -27,45 +28,10 @@ from lumina.platform.ai.vendors.google import EmptyMusicError
 _RETRYABLE = frozenset({408, 409, 425, 429, 500, 502, 503, 504, 529})
 
 
-def _status(exc: BaseException) -> int | None:
-    """The HTTP status a provider answered with, whichever SDK raised it."""
-    try:
-        from anthropic import APIStatusError
-    except ImportError:  # pragma: no cover
-        APIStatusError = ()  # type: ignore[misc,assignment]  # noqa: N806
-    try:
-        from google.genai.errors import APIError
-    except ImportError:  # pragma: no cover
-        APIError = ()  # type: ignore[misc,assignment]  # noqa: N806
-    if isinstance(exc, APIStatusError):
-        return int(exc.status_code)
-    if isinstance(exc, APIError):
-        return int(getattr(exc, "code", 0) or 0) or None
-    if isinstance(exc, httpx.HTTPStatusError):
-        return exc.response.status_code
-    return None
-
-
-#: What a provider says when the account itself can spend no more — a monthly spend cap, a
-#: prepaid balance at zero, a daily quota. All arrive as a 429 (Anthropic's as a 400) and look
-#: like "busy", but they last until someone raises the limit or the period turns over. Told
-#: "wait a minute", a creator waited, tried again and got the same answer all evening (Gemini,
-#: 28 Oct 2026). Matched on the providers' own wording, since no status code separates them.
-_SPENT = (
-    "spending cap",  # Gemini: "Your project has exceeded its monthly spending cap."
-    "spend cap",
-    "insufficient_quota",  # OpenAI
-    "credit balance is too low",  # Anthropic
-    "PerDay",  # Gemini's daily quota ids, e.g. GenerateRequestsPerDayPerProjectPerModel
-)
-
-
-def _spent(exc: BaseException) -> bool:
-    """Whether a provider refused because the account has reached its usage limit."""
-    if _status(exc) not in (400, 429):
-        return False
-    message = str(exc)
-    return any(marker in message for marker in _SPENT)
+#: A provider's status, and whether it means the account's limit is spent — shared with the
+#: registry's fallback, which moves on from a spent engine (`platform.ai.limits`).
+_status = limits.status_of
+_spent = limits.spent
 
 
 def _unreachable(exc: BaseException) -> bool:

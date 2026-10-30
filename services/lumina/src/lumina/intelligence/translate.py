@@ -52,6 +52,7 @@ from pydantic import BaseModel, Field
 
 from lumina.intelligence.languages import get_pack
 from lumina.platform import ai
+from lumina.platform.ai.fallback import Fallback
 from lumina.platform.ai.vendors.anthropic import Claude
 from lumina.platform.ai.vendors.google import Gemini
 from lumina.transcript.lines import Segment, seen
@@ -810,6 +811,10 @@ def translator() -> Translator:
     model = ai.text("translate")
     if model is None:
         return NoTranslator()
+    #: Several engines, the next asked when one is spent (`AI_FALLBACK`): translated through
+    #: all of them, not through whichever happens to be first now.
+    if isinstance(model, Fallback):
+        return ModelTranslator(model)
     if model.name == "gemini":
         return GeminiTranslator()
     if model.name == "claude":
