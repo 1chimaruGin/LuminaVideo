@@ -58,6 +58,84 @@ def test_a_gemini_voice_is_carried_across_by_kind() -> None:
     assert not speak.is_voice("en", "nobody")
 
 
+def test_every_voice_name_says_which_engine_speaks_it_and_with_which_model() -> None:
+    """The names every project already stores, read by the engines' own declarations — not
+    by a branch per vendor — and written back the same way."""
+    from lumina.platform import ai
+
+    assert ai.voice_named("Kore") == ("gemini", "Kore", "")
+    assert ai.voice_named("openai:coral") == ("openai", "coral", "")
+    assert ai.voice_named("eleven-turbo:M9Zx") == ("eleven", "M9Zx", "eleven_v4_turbo")
+    assert ai.voice_named("eleven:M9Zx") == ("eleven", "M9Zx", "eleven_v4")
+    for engine in ai.speech_engines():
+        for _model, quality in ai.speech_engine(engine).speaks.names.values():
+            named = ai.voice_name(engine, "someone", quality)
+            assert ai.voice_named(named)[:2] == (engine, "someone"), named
+
+
+def test_no_two_engines_answer_to_one_name() -> None:
+    """One prefix, one engine — and exactly one engine whose voices go by bare names."""
+    from lumina.platform import ai
+
+    prefixes = [p for e in ai.speech_engines() for p in ai.speech_engine(e).speaks.names]
+    assert len(prefixes) == len(set(prefixes))
+    assert prefixes.count("") == 1
+
+
+def test_natural_voices_are_offered_once_per_quality_with_the_name_they_go_by(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Burmese has its own: native speakers, each at Standard and Premium. None without the
+    engine's key here."""
+    from lumina.domain.voice import Quality
+
+    assert speak.natural_voices_for("my") == []
+    monkeypatch.setattr(get_settings(), "elevenlabs_api_key", "sk-test")
+    natural = speak.natural_voices_for("my")
+    moe = [(q, name) for q, name, v in natural if v.name == "Moe Moe"]
+    assert moe == [
+        (Quality.STANDARD, "eleven-turbo:ClAtsC1ukzT6U0XgCO4c"),
+        (Quality.PREMIUM, "eleven:ClAtsC1ukzT6U0XgCO4c"),
+    ]
+    assert all(speak.is_voice("my", name) for _q, name, _v in natural)
+
+
+async def test_a_new_engine_is_one_entry_in_the_registry(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Nothing above the registry names a vendor: an engine that declares its names, and a
+    pack that lists its voices, is spoken through without a line changed anywhere else."""
+    from typing import ClassVar
+
+    from lumina.domain.voice import Quality
+    from lumina.intelligence.languages import get_pack
+    from lumina.intelligence.languages.base import Voice
+    from lumina.platform.ai import registry
+    from lumina.platform.ai.kinds import Speaks
+
+    asked: dict[str, str] = {}
+
+    class Newcomer:
+        name = "newcomer"
+        speaks: ClassVar[Speaks] = Speaks(names={"new": ("new-v1", Quality.STANDARD)})
+        container = "pcm"
+        lift = None
+
+        def ready(self) -> bool:
+            return True
+
+        async def say(self, text: str, *, language: str, voice: str, model: str = "") -> bytes:
+            asked.update(voice=voice, model=model)
+            return b"\x01\x00" * 240
+
+    monkeypatch.setitem(registry._SPEAKERS, "newcomer", Newcomer)  # type: ignore[arg-type]
+    pack = get_pack("en")
+    monkeypatch.setitem(pack.tts.voices, "newcomer", (Voice("v9", "Clear", "female", "Nova"),))
+
+    assert "new:v9" in {name for _q, name, _v in speak.natural_voices_for("en")}
+    assert speak.is_voice("en", "new:v9")
+    assert await speak.say("Hello there.", language="en", voice="new:v9") == b"\x01\x00" * 240
+    assert asked == {"voice": "v9", "model": "new-v1"}
+
+
 def test_a_line_is_not_reused_across_engines(monkeypatch: pytest.MonkeyPatch) -> None:
     settings = get_settings()
     monkeypatch.setattr(settings, "gemini_api_key", "g-test")

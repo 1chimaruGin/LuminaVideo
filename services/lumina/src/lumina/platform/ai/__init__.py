@@ -29,8 +29,12 @@ from lumina.platform.ai.registry import (
     speaking,
     speech_engine,
     speech_engine_for,
+    speech_engines,
     text,
     text_engines,
+    voice_name,
+    voice_named,
+    voice_quality,
 )
 
 __all__ = [
@@ -46,6 +50,10 @@ __all__ = [
     "speaking",
     "speech_engine",
     "speech_engine_for",
+    "speech_engines",
     "text",
     "text_engines",
+    "voice_name",
+    "voice_named",
+    "voice_quality",
 ]

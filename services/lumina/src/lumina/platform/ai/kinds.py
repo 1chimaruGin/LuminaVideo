@@ -8,11 +8,13 @@ configured order, that this server has a key for.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import Literal, Protocol
+from typing import ClassVar, Literal, Protocol
 
 from pydantic import BaseModel
+
+from lumina.domain.voice import Quality
 
 #: `fast` for narrow judgements (ranking, picking, short copy), `smart` for writing (plans,
 #: scripts, translation, recaps). Each vendor maps them to its own two models.
@@ -88,6 +90,26 @@ class TextModel(Protocol):
     async def text(self, ask: Ask) -> Answer[str]: ...
 
 
+@dataclass(frozen=True, slots=True)
+class Speaks:
+    """What a speech engine offers, declared on it so nothing above it branches on a vendor.
+
+    `names` is how its voices are named: a voice is `<prefix>:<id>`, and the prefix says which
+    engine speaks it, with which model and at what quality (`domain.voice.Quality`) — so a
+    project stores one string, and its price and its cache key both follow from it. One
+    engine has the empty prefix: Gemini's voices go by their bare names, as every line cached
+    before a second engine existed was keyed.
+    """
+
+    #: Each prefix its voices are named by: the model it speaks them with ("" for the
+    #: engine's own choice), and the quality that is.
+    names: Mapping[str, tuple[str, Quality]]
+
+    @property
+    def qualities(self) -> frozenset[Quality]:
+        return frozenset(quality for _model, quality in self.names.values())
+
+
 class SpeechEngine(Protocol):
     """A vendor that speaks one line.
 
@@ -102,7 +124,12 @@ class SpeechEngine(Protocol):
     """
 
     name: str
+    speaks: ClassVar[Speaks]
     container: Literal["pcm", "any"]
     lift: str | None
+
+    def ready(self) -> bool:
+        """Whether this server has what the engine needs to speak — its key."""
+        ...
 
     async def say(self, text: str, *, language: str, voice: str, model: str = "") -> bytes: ...

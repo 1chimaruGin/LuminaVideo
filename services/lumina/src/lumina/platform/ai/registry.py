@@ -9,6 +9,7 @@ from __future__ import annotations
 from collections.abc import Collection
 
 from lumina.config import get_settings
+from lumina.domain.voice import Quality
 from lumina.intelligence.languages import get_pack
 from lumina.platform.ai import order
 from lumina.platform.ai.fallback import Fallback
@@ -62,9 +63,10 @@ def available() -> bool:
     return bool(text_engines())
 
 
-#: Every speech engine, by the name voices and language packs call it. ElevenLabs is here so a
-#: Standard or Premium voice finds its engine; it is never picked by order, because those voices
-#: are ElevenLabs's own and there is nothing to choose.
+#: Every speech engine, by the name language packs call it. What each speaks, and the names
+#: its voices go by, it declares (`Speaks`); nothing outside this module and the vendors names
+#: one. A Basic voice is chosen by order (`speech_engine_for`); a Standard or Premium voice is
+#: one engine's own, and found by its name.
 _SPEAKERS: dict[str, type[SpeechEngine]] = {
     "gemini": google.GeminiVoice,
     "openai": openai.OpenAIVoice,
@@ -78,10 +80,52 @@ def speech_engine(name: str) -> SpeechEngine:
     return _SPEAKERS[name]()
 
 
+def speech_engines(quality: Quality | None = None) -> list[str]:
+    """Every speech engine's name — or those that speak voices of `quality` — in one order."""
+    return [
+        name
+        for name, make in _SPEAKERS.items()
+        if quality is None or quality in make.speaks.qualities
+    ]
+
+
 def speaking() -> set[str]:
     """The engines that can speak a Basic voice on this server: those with a key set."""
-    have = {"gemini": google.has_key(), "openai": openai.has_key()}
-    return {name for name, ok in have.items() if ok}
+    return {name for name in speech_engines(Quality.BASIC) if speech_engine(name).ready()}
+
+
+def _read(voice: str) -> tuple[str, str, str, Quality]:
+    """`(engine, the engine's own id for the voice, model, quality)` for a voice name.
+
+    `<prefix>:<id>` is the engine whose `Speaks.names` has that prefix, with the model and the
+    quality that prefix stands for; a name with no prefix any engine declares is the engine
+    whose prefix is empty — Gemini's bare names, as they always were.
+    """
+    prefix, colon, rest = voice.partition(":")
+    for name, make in _SPEAKERS.items():
+        if colon and prefix in make.speaks.names:
+            return name, rest, *make.speaks.names[prefix]
+    bare = next(name for name, make in _SPEAKERS.items() if "" in make.speaks.names)
+    return bare, voice, *_SPEAKERS[bare].speaks.names[""]
+
+
+def voice_named(voice: str) -> tuple[str, str, str]:
+    """`(engine, the engine's own id for the voice, model)` for a voice name: which engine
+    speaks it, as what, with which model ("" for the engine's own choice). See `_read`."""
+    engine, voice_id, model, _quality = _read(voice)
+    return engine, voice_id, model
+
+
+def voice_quality(voice: str | None) -> Quality:
+    """The quality a voice name speaks at, and so is priced at, as its engine declares it.
+    No voice is Basic."""
+    return _read(voice)[3] if voice else Quality.BASIC
+
+
+def voice_name(engine: str, voice_id: str, quality: Quality = Quality.BASIC) -> str:
+    """The name a voice of `engine` goes by at `quality` — what `voice_named` reads back."""
+    prefix = next(p for p, (_model, q) in _SPEAKERS[engine].speaks.names.items() if q is quality)
+    return f"{prefix}:{voice_id}" if prefix else voice_id
 
 
 def hearing() -> dict[str, type[Transcriber]]:

@@ -14,6 +14,10 @@ project stores one string, the price follows from it with nothing else to keep i
 the per-line speech cache — keyed by that string — never reuses a Standard line in a Premium
 dub. A Standard and a Premium voice with the same id are the same person on two models, which
 is what lets the picker switch quality without changing who is speaking.
+
+Which prefix means which engine, model and quality, each engine declares (`ai.kinds.Speaks`);
+the registry reads a name by them (`ai.voice_named`, `ai.voice_quality`). This module keeps
+only what is no engine's to say: the qualities themselves, and ElevenLabs's two names.
 """
 
 from __future__ import annotations
@@ -32,24 +36,6 @@ ELEVEN: dict[Quality, tuple[str, str]] = {
     Quality.STANDARD: ("eleven-turbo", "eleven_v4_turbo"),
     Quality.PREMIUM: ("eleven", "eleven_v4"),
 }
-
-
-def quality_of(voice: str | None) -> Quality:
-    """The quality a voice name speaks at. No voice, or any voice not ElevenLabs's, is Basic."""
-    prefix, _, rest = (voice or "").partition(":")
-    if rest:
-        for quality, (name, _model) in ELEVEN.items():
-            if prefix == name:
-                return quality
-    return Quality.BASIC
-
-
-def eleven(voice: str | None) -> tuple[str, str] | None:
-    """`(model, voice id)` for an ElevenLabs voice name, None for any other voice."""
-    quality = quality_of(voice)
-    if quality is Quality.BASIC or voice is None:
-        return None
-    return ELEVEN[quality][1], voice.partition(":")[2]
 
 
 def named(voice_id: str, quality: Quality) -> str:

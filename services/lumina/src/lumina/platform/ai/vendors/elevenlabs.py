@@ -12,8 +12,10 @@ import httpx
 import structlog
 
 from lumina.config import get_settings
+from lumina.domain.voice import ELEVEN
 from lumina.intelligence.languages import get_pack
 from lumina.platform.ai.hearing import Hears, NoSpeechError, sent
+from lumina.platform.ai.kinds import Speaks
 from lumina.platform.ai.speech import ELEVEN_SPENT, EmptyResponseError, NoVoiceError
 from lumina.transcript import lines
 
@@ -81,8 +83,16 @@ class ElevenVoice:
     -17 LUFS), so unlike OpenAI it needs no lift."""
 
     name = "eleven"
+    #: Standard and Premium: the same voices on two models, `eleven-turbo:<id>` and
+    #: `eleven:<id>` (`domain.voice.ELEVEN`).
+    speaks: ClassVar[Speaks] = Speaks(
+        names={prefix: (model, quality) for quality, (prefix, model) in ELEVEN.items()}
+    )
     container: Literal["pcm", "any"] = "pcm"
     lift: str | None = None
+
+    def ready(self) -> bool:
+        return has_key()
 
     async def say(self, text: str, *, language: str, voice: str, model: str = "") -> bytes:
         """One utterance. The language is named rather than detected: a Burmese line with

@@ -35,7 +35,7 @@ from lumina.domain.assets import AssetKind
 from lumina.domain.jobs import TERMINAL_STATUSES, JobStatus, Stage
 from lumina.domain.money import Cents
 from lumina.domain.recipes import Phase, spec
-from lumina.domain.voice import Quality, quality_of
+from lumina.domain.voice import Quality
 from lumina.execution import dubtrack, pipeline, speak
 from lumina.execution.stages import speaking
 from lumina.execution.stages.phase import Ask
@@ -44,6 +44,7 @@ from lumina.intelligence.pricing import (
     voice_at_draft,
     voice_price,
 )
+from lumina.platform import ai
 from lumina.queue import Queue
 from lumina.state import channels
 from lumina.state.assets import AssetStore
@@ -303,7 +304,7 @@ async def voice_price_of(
         otherwise all of it, since a voice of another quality has spoken nothing yet."""
         current = (
             project.voice_id
-            if project.voice_id and quality_of(project.voice_id) is quality
+            if project.voice_id and ai.voice_quality(project.voice_id) is quality
             else None
         )
         asked = current or (

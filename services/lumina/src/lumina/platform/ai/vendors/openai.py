@@ -7,14 +7,15 @@ do not justify a dependency, and `httpx.AsyncClient` is the seam the tests alrea
 from __future__ import annotations
 
 import base64
-from typing import Any, Literal
+from typing import Any, ClassVar, Literal
 
 import httpx
 from pydantic import BaseModel, ValidationError
 
 from lumina.config import get_settings
+from lumina.domain.voice import Quality
 from lumina.intelligence.languages import LanguagePack, get_pack
-from lumina.platform.ai.kinds import Answer, Ask, Image, Need
+from lumina.platform.ai.kinds import Answer, Ask, Image, Need, Speaks
 from lumina.platform.ai.speech import EmptyResponseError, NoVoiceError
 from lumina.platform.ai.vendors.groq import HostedWhisper
 
@@ -138,8 +139,13 @@ class OpenAIVoice:
     but quieter than the others, hence the lift."""
 
     name = "openai"
+    #: Basic voices, `openai:coral`; the model is `OPENAI_TTS_MODEL`.
+    speaks: ClassVar[Speaks] = Speaks(names={"openai": ("", Quality.BASIC)})
     container: Literal["pcm", "any"] = "pcm"
     lift: str | None = LIFT
+
+    def ready(self) -> bool:
+        return has_key()
 
     async def say(self, text: str, *, language: str, voice: str, model: str = "") -> bytes:
         settings = get_settings()

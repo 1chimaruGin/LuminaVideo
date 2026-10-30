@@ -29,8 +29,7 @@ from dataclasses import dataclass
 import structlog
 
 from lumina.config import get_settings
-from lumina.domain.voice import Quality, quality_of
-from lumina.domain.voice import eleven as eleven_of
+from lumina.domain.voice import Quality
 from lumina.intelligence.languages import get_pack
 from lumina.intelligence.languages.base import Voice
 from lumina.platform import ai
@@ -101,8 +100,7 @@ def engine_for(language: str) -> str | None:
 
 
 def _voices_of(language: str, engine: str) -> tuple[Voice, ...]:
-    tts = get_pack(language).tts
-    return tts.openai_voices if engine == "openai" else tts.voices
+    return tuple(get_pack(language).tts.voices.get(engine, ()))
 
 
 def voices_for(language: str) -> tuple[Voice, ...]:
@@ -117,13 +115,23 @@ def voices_for(language: str) -> tuple[Voice, ...]:
     return _voices_of(language, engine_for(language) or pack.tts.engines[0])
 
 
-def eleven_voices_for(language: str) -> tuple[Voice, ...]:
-    """The Standard and Premium voices for a language — ElevenLabs's — or nothing when this
-    server has no ElevenLabs key or the language is not one anything here can speak."""
+def natural_voices_for(language: str) -> list[tuple[Quality, str, Voice]]:
+    """The Standard and Premium voices for a language: each voice once per quality its engine
+    speaks it at, with the name it goes by at that quality — so the picker can switch quality
+    and keep who is speaking. Nothing from an engine this server has no key for, or for a
+    language nothing here can speak."""
     tts = get_pack(language).tts
-    if not tts.speakable or not get_settings().elevenlabs_api_key:
-        return ()
-    return tts.eleven_voices
+    if not tts.speakable:
+        return []
+    out: list[tuple[Quality, str, Voice]] = []
+    for quality in (Quality.STANDARD, Quality.PREMIUM):
+        for engine in ai.speech_engines(quality):
+            if ai.speech_engine(engine).ready():
+                out += [
+                    (quality, ai.voice_name(engine, v.id, quality), v)
+                    for v in _voices_of(language, engine)
+                ]
+    return out
 
 
 def can_speak(language: str) -> bool:
@@ -144,47 +152,52 @@ def is_voice(language: str, voice: str, own: str | None = None) -> bool:
     language moved to OpenAI still has a voice — `speaker` carries it across — and refusing
     it would strand every such project with "no voice" it never removed.
     """
-    tts = get_pack(language).tts
-    if not tts.speakable:
+    if not get_pack(language).tts.speakable:
         return False
     #: The creator's own voice, made in Lumina — any language the engine speaks.
     if own is not None and voice == own:
         return True
-    if quality_of(voice) is not Quality.BASIC:
-        return voice.partition(":")[2] in {v.id for v in tts.eleven_voices}
-    named = {v.id for v in tts.voices} | {v.id for v in tts.openai_voices}
-    return voice.split(":", 1)[-1] in named
+    engine, voice_id, _model = ai.voice_named(voice)
+    if ai.voice_quality(voice) is not Quality.BASIC:
+        return voice_id in {v.id for v in _voices_of(language, engine)}
+    #: Any Basic engine's: a Basic voice is carried to whichever engine speaks the language.
+    return voice_id in {
+        v.id for basic in ai.speech_engines(Quality.BASIC) for v in _voices_of(language, basic)
+    }
 
 
 def speaker(language: str, voice: str) -> str:
     """The voice that will actually speak, named so its engine is part of the name.
 
-    Gemini voices keep their bare names, so every line cached before OpenAI existed is still
-    found. OpenAI voices are `openai:<name>`. Every cache key is built from this, which is what
-    keeps one dub from mixing two engines: lines spoken by Gemini as "Kore" are never reused
-    once the language is spoken by OpenAI, because the name being looked up has changed.
+    Each engine names its voices its own way (`ai.voice_named`): Gemini's keep their bare
+    names, so every line cached before a second engine existed is still found; OpenAI's are
+    `openai:<name>`. Every cache key is built from this, which is what keeps one dub from
+    mixing two engines: lines spoken by Gemini as "Kore" are never reused once the language
+    is spoken by OpenAI, because the name being looked up has changed.
 
-    A voice from the other engine is carried across by kind — the n-th female voice becomes
-    the n-th female voice — so a project keeps a voice that sounds like what was chosen.
+    A Basic voice from another engine is carried across by kind — the n-th female voice
+    becomes the n-th female voice — so a project keeps a voice that sounds like what was
+    chosen.
 
-    An ElevenLabs voice is its own engine and is spoken as named: the creator paid for that
-    voice at that quality, and there is no other engine to carry it to.
+    A Standard or Premium voice is its own engine's and is spoken as named: the creator paid
+    for that voice at that quality, and there is no other engine to carry it to.
     """
-    if quality_of(voice) is not Quality.BASIC:
+    if ai.voice_quality(voice) is not Quality.BASIC:
         return voice
-    engine = engine_for(language) or "gemini"
-    bare = voice.split(":", 1)[-1]
-    tts = get_pack(language).tts
-    mine, theirs = (
-        (tts.openai_voices, tts.voices) if engine == "openai" else (tts.voices, tts.openai_voices)
-    )
+    basics = ai.speech_engines(Quality.BASIC)
+    engine = engine_for(language) or basics[0]
+    _named_for, bare, _model = ai.voice_named(voice)
+    mine = _voices_of(language, engine)
     if not any(v.id == bare for v in mine):
-        source = next((v for v in theirs if v.id == bare), None)
-        if source is not None and mine:
-            same = [v for v in theirs if v.gender == source.gender]
-            target = [v for v in mine if v.gender == source.gender] or list(mine)
-            bare = target[min(same.index(source), len(target) - 1)].id
-    return f"openai:{bare}" if engine == "openai" else bare
+        for other in basics:
+            theirs = _voices_of(language, other)
+            source = next((v for v in theirs if v.id == bare), None)
+            if source is not None and mine:
+                same = [v for v in theirs if v.gender == source.gender]
+                target = [v for v in mine if v.gender == source.gender] or list(mine)
+                bare = target[min(same.index(source), len(target) - 1)].id
+                break
+    return ai.voice_name(engine, bare)
 
 
 def sample_text(language: str) -> str:
@@ -203,19 +216,9 @@ async def say(text: str, *, language: str, voice: str) -> bytes:
     #: dub as "the voice service did not answer properly".
     if not text.strip():
         return b""
-    named = speaker(language, voice)
-    #: The voice says whose it is: `eleven:` and `eleven-turbo:` are ElevenLabs's, `openai:`
-    #: OpenAI's, a bare name Gemini's — see `speaker`.
-    model = ""
-    if (spec := eleven_of(named)) is not None:
-        model, voice_id = spec
-        engine = ai.speech_engine("eleven")
-    elif named.startswith("openai:"):
-        voice_id = named.split(":", 1)[1]
-        engine = ai.speech_engine("openai")
-    else:
-        voice_id = named
-        engine = ai.speech_engine("gemini")
+    #: The voice says whose it is, and with which model — see `ai.voice_named`.
+    name, voice_id, model = ai.voice_named(speaker(language, voice))
+    engine = ai.speech_engine(name)
     spoken = await engine.say(text, language=language, voice=voice_id, model=model)
     #: Every engine's audio made the same shape and loudness, so nothing downstream knows which
     #: engine spoke.
@@ -480,7 +483,7 @@ def _pace_for(language: str, voice: str = "") -> _Pace:
     far larger one, or ElevenLabs's. Pacing OpenAI at Gemini's rate would make a forty-line
     dub take four minutes for no reason."""
     settings = get_settings()
-    if quality_of(voice) is not Quality.BASIC:
+    if ai.voice_quality(voice) is not Quality.BASIC:
         return _Pace(settings.elevenlabs_rpm)
     rpm = settings.openai_speech_rpm if engine_for(language) == "openai" else settings.speech_rpm
     return _Pace(rpm)

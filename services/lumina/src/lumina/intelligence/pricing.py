@@ -23,9 +23,10 @@ from lumina.db.models import Asset, Project, Scene
 from lumina.domain.money import ZERO, Cents
 from lumina.domain.plan import Aspect, Tier
 from lumina.domain.recipes import RecipeSpec, spec
-from lumina.domain.voice import Quality, quality_of
+from lumina.domain.voice import Quality
 from lumina.execution.providers import GenJob, Modality, Provider
 from lumina.intelligence.estimator import cheapest, scene_modality
+from lumina.platform import ai
 
 #: The tariff, in credits (1 credit = 1 US cent). The same numbers the pricing page and the
 #: Studio show — "cost before every action" only means something if the number shown is the
@@ -123,7 +124,7 @@ def voice_price(total_ms: int, voice: str | None = None) -> Cents:
     """What narrating or dubbing `total_ms` of speech costs in this voice: per started minute,
     never zero, at the rate of the voice's quality."""
     minutes = max(1, -(-max(0, total_ms) // 60_000))
-    return Cents(minutes * int(VOICE_PER_MINUTE[quality_of(voice)]))
+    return Cents(minutes * int(VOICE_PER_MINUTE[ai.voice_quality(voice)]))
 
 
 @dataclass(frozen=True, slots=True)

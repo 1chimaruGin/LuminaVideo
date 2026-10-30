@@ -30,9 +30,10 @@ import structlog
 from pydantic import BaseModel, ValidationError
 
 from lumina.config import get_settings
+from lumina.domain.voice import Quality
 from lumina.intelligence.languages import get_pack
 from lumina.platform.ai.hearing import AUTO, Hears, NoSpeechError, UnreadableAnswerError, sent
-from lumina.platform.ai.kinds import Answer, Ask, Image, Need
+from lumina.platform.ai.kinds import Answer, Ask, Image, Need, Speaks
 from lumina.platform.ai.speech import (
     EmptyResponseError,
     NoVoiceError,
@@ -96,8 +97,14 @@ class GeminiVoice:
     samples, so the container is "any" and `speak` unwraps it."""
 
     name = "gemini"
+    #: Basic voices, by their bare names — "Kore" — as every line cached before a second
+    #: engine existed was keyed. The model is the language pack's.
+    speaks: ClassVar[Speaks] = Speaks(names={"": ("", Quality.BASIC)})
     container: Literal["pcm", "any"] = "any"
     lift: str | None = None
+
+    def ready(self) -> bool:
+        return has_key()
 
     async def say(self, text: str, *, language: str, voice: str, model: str = "") -> bytes:
         from google.genai import types

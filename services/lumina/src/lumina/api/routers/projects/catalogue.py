@@ -26,7 +26,6 @@ from lumina.db.models import (
     Scene,
 )
 from lumina.db.models import Plan as PlanRowModel
-from lumina.domain import voice as voice_names
 from lumina.domain.plan import (
     Recipe,
 )
@@ -156,23 +155,22 @@ async def voices(language: str, channel: CurrentChannel) -> list[VoiceOut]:
     #: Standard and Premium: the same ElevenLabs voices, once per quality, so the picker can
     #: switch quality and keep who is speaking. Offered greyed out, with the reason, once the
     #: month's allowance is nearly gone — a dub of a few minutes would not finish.
-    natural = speak.eleven_voices_for(language)
+    natural = speak.natural_voices_for(language)
     if natural:
         left = await speak.eleven_left()
         spent = speak.ELEVEN_SPENT if left is not None and left < ELEVEN_FLOOR else None
-        for quality in (Quality.STANDARD, Quality.PREMIUM):
-            out += [
-                VoiceOut(
-                    id=voice_names.named(v.id, quality),
-                    character=v.character,
-                    gender=v.gender,
-                    name=v.name,
-                    quality=quality.value,
-                    per_minute=int(VOICE_PER_MINUTE[quality]),
-                    unavailable=spent,
-                )
-                for v in natural
-            ]
+        out += [
+            VoiceOut(
+                id=name,
+                character=v.character,
+                gender=v.gender,
+                name=v.name,
+                quality=quality.value,
+                per_minute=int(VOICE_PER_MINUTE[quality]),
+                unavailable=spent,
+            )
+            for quality, name, v in natural
+        ]
 
     #: The creator's own voice, first in its own group: made in Lumina, it speaks every
     #: language the engine does, at Premium quality and price.
@@ -221,9 +219,7 @@ async def voice_sample(voice_id: str, language: str) -> Response:
     first request.
     """
     offered = {v.id for v in speak.voices_for(language)} | {
-        voice_names.named(v.id, q)
-        for v in speak.eleven_voices_for(language)
-        for q in (Quality.STANDARD, Quality.PREMIUM)
+        name for _quality, name, _voice in speak.natural_voices_for(language)
     }
     if voice_id not in offered:
         raise HTTPException(status.HTTP_404_NOT_FOUND, f"no voice {voice_id!r} for {language}")
