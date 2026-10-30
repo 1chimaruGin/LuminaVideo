@@ -460,7 +460,7 @@ export function screenFor(screen: Screen, recipe: string): Screen {
 /**
  * When each word of a caption appears, in milliseconds from the start of its scene.
  *
- * The same rule the renderer uses (`execution/compose/captions.py`, `word_timings`): the
+ * The same rule the renderer uses (`execution/compose/captions/lines.py`, `word_timings`): the
  * scene's duration split across its words weighted by length, not evenly. An even split
  * visibly lags on a long word, and a highlight drifting out of sync with the voice is the
  * first thing anyone notices.

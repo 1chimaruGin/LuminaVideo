@@ -1,0 +1,124 @@
+"""Running ffmpeg: the binary, the codec every encode uses, and an encode's progress."""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import shutil
+from collections.abc import Awaitable, Callable
+
+from lumina.config import get_settings
+from lumina.domain import errors
+
+FPS = 30
+
+
+def video_codec() -> list[str]:
+    """The encoder settings every render shares.
+
+    Measured on a 3:21 720p source scaled to 1080x1920, which is the shape of the real work:
+
+        veryfast crf 20   66.0s   137 MB    (what this was)
+        veryfast crf 23   67.7s   102 MB
+        superfast crf 20  35.8s   193 MB
+        superfast crf 23  34.3s   140 MB    (what this is)
+
+    So: the same file size in a little over half the time. The preset is what buys the speed —
+    `crf` barely moves it — and raising `crf` alongside gives the size back that a faster
+    preset costs. Quality per bit is slightly lower than `veryfast` at the same size; on video
+    every platform re-encodes on upload anyway, that is the right side of the trade.
+
+    Two things that looked promising and were not, both measured rather than reasoned about:
+    copying the audio instead of re-encoding it saved 0.1s, and not upscaling a 720p source to
+    1080p saved 14% — decode and scaling dominate, not the pixel count of the output.
+
+    Settable, because the right point on this curve depends on hardware nobody has measured yet.
+    """
+    settings = get_settings()
+    return [
+        "-c:v",
+        "libx264",
+        "-preset",
+        settings.ffmpeg_preset,
+        "-crf",
+        str(settings.ffmpeg_crf),
+    ]
+
+
+#: Defined in `domain.errors`, so `platform.failures` can read it without importing this.
+FfmpegError = errors.FfmpegError
+
+
+def available() -> bool:
+    return shutil.which("ffmpeg") is not None
+
+
+#: Told how far an encode has got, as a share of its output from 0 to 1.
+Progress = Callable[[float], Awaitable[None]]
+
+
+async def run(*args: str, total_ms: int | None = None, on_progress: Progress | None = None) -> None:
+    """Run ffmpeg, quietly, and surface only the tail of stderr on failure.
+
+    With `on_progress` and the output's length, ffmpeg reports how much it has written
+    (`-progress pipe:1`), and each whole percent more is passed on — the export's progress is
+    almost entirely this one encode, so this is what makes the number move.
+    """
+    report = on_progress is not None and bool(total_ms)
+    proc = await asyncio.create_subprocess_exec(
+        "ffmpeg",
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-nostdin",
+        "-y",
+        *(["-progress", "pipe:1", "-nostats"] if report else []),
+        *args,
+        # DEVNULL, not inherited: under a test runner or a daemonised worker, stdin may be a
+        # closed or captured pipe, and ffmpeg will block on it forever rather than exiting.
+        # `-nostdin` covers ffmpeg's own reads; this covers everything else.
+        stdin=asyncio.subprocess.DEVNULL,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
+    )
+    try:
+        err = await _finish(proc, total_ms if report else None, on_progress)
+    except BaseException:
+        #: Cancelled — a worker stopping for a deploy hands its job back — or failed reading
+        #: progress. Left running, the encode carried on beside the one that replaced it: two
+        #: full-HD encodes of the same long video, which is how a render box runs out of memory.
+        if proc.returncode is None:
+            with contextlib.suppress(ProcessLookupError):
+                proc.kill()
+            with contextlib.suppress(Exception):
+                await asyncio.wait_for(proc.wait(), timeout=5)
+        raise
+    if proc.returncode != 0:
+        raise FfmpegError(list(args), err.decode("utf-8", "replace"))
+
+
+async def _finish(
+    proc: asyncio.subprocess.Process, total_ms: int | None, on_progress: Progress | None
+) -> bytes:
+    """Wait for ffmpeg, reporting progress when asked; its stderr."""
+    if total_ms is None or on_progress is None:
+        _, err = await proc.communicate()
+    else:
+        assert proc.stdout is not None and proc.stderr is not None
+
+        async def follow(stdout: asyncio.StreamReader) -> None:
+            told = -1
+            async for raw in stdout:
+                key, _, value = raw.decode("ascii", "replace").strip().partition("=")
+                #: Microseconds, whatever the `_ms` in the older key's name says.
+                if key != "out_time_us" or not value.isdigit():
+                    continue
+                share = min(1.0, int(value) / 1000 / total_ms)
+                if int(share * 100) > told:
+                    told = int(share * 100)
+                    await on_progress(share)
+
+        #: Both pipes at once: a stderr left unread can fill and stall ffmpeg mid-encode.
+        _, err = await asyncio.gather(follow(proc.stdout), proc.stderr.read())
+        await proc.wait()
+    return err

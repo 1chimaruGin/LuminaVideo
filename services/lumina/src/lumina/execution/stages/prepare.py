@@ -30,7 +30,7 @@ from lumina.domain.errors import StepFailedError
 from lumina.domain.jobs import Stage
 from lumina.domain.plan import SceneState
 from lumina.domain.recipes import spec
-from lumina.execution import stages, subtitles
+from lumina.execution import compose, stages, subtitles
 from lumina.execution.compose import ffmpeg
 from lumina.execution.stages._shared import Ctx
 from lumina.execution.stages.phase import Ask, Found
@@ -384,7 +384,7 @@ async def plan_from(ctx: Ctx, project: Project, ask: Ask, source: Found) -> Foun
 #: The backgrounds a narration without footage is set on. Shipped with the code, stored as
 #: ordinary image assets on first use — content-addressed, so every project shares four rows.
 BACKGROUNDS = ("night", "dusk", "aurora", "ember")
-_BACKGROUND_DIR = Path(ffmpeg.__file__).parent / "backgrounds"
+_BACKGROUND_DIR = Path(compose.__file__).parent / "backgrounds"
 
 
 async def backgrounds(store: AssetStore) -> list[Asset]:

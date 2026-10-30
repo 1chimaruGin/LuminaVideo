@@ -6,7 +6,7 @@
 import { Fragment, memo, useEffect, useRef, useState } from 'react'
 import { formatPosition } from '../../time'
 import { findNameSource } from '../../../api/queries'
-import type { Name } from '../../live'
+import type { Name } from '../../rows'
 import { IconTrash } from '../../icons'
 import { UNSPACED } from '../../cut'
 import { type Cue, type Token, type WordPick, inside, lineIn, rushedAt } from './model'

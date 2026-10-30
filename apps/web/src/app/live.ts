@@ -25,7 +25,6 @@ import type {
   ClipIn,
   DubMusic,
   FramingIn,
-  RenderOut,
   SceneOut,
   TextLayerIn,
 } from '@lumina/client'
@@ -63,8 +62,6 @@ import {
   useTracks,
   useSetTracks,
   usePlan,
-  useChannel,
-  useEditChannel,
   useUpload,
   useProjects,
   useRecipes,
@@ -74,308 +71,24 @@ import {
   useStartRender,
   useUpgrade,
 } from '../api/queries'
-import { clampSize, screenFor, SHAPES, stepsFor } from './data'
+import { screenFor, stepsFor } from './data'
+import { useKit } from './kit'
+import {
+  NEEDS_PROJECT,
+  opening,
+  parseRoute,
+  PROJECT_KEY,
+  remembered,
+  routeFor,
+  SCREEN_KEY,
+} from './route'
+import { beatsOf, DEFAULT_STAGES, formatsOf, progressOf, toScene } from './rows'
 import { toastError } from './toasts'
 import { transition } from './transition'
-import type { Beat, Scene, SceneStatus, Screen } from './data'
-
-/** Which project was open, and which screen. Both survive a reload. */
-const PROJECT_KEY = 'lumina.project'
-const SCREEN_KEY = 'lumina.screen'
-
-function remembered(key: string): string | null {
-  try {
-    return localStorage.getItem(key)
-  } catch {
-    // Private windows and blocked site data both throw. Nothing is kept; nothing breaks.
-    return null
-  }
-}
-
-/**
- * Screens that mean nothing without a project.
- *
- * Restoring one of these with no project open would show an editor with no video in it, so
- * they fall back to Start. Everything else — the project list, the identity kit, credits —
- * stands on its own and can be returned to directly.
- */
-const NEEDS_PROJECT = new Set<Screen>([
-  'recipe',
-  'script',
-  'board',
-  'scene',
-  'preview',
-  'clips',
-  'captions',
-  'deliver',
-])
-
-/**
- * Where to open.
- *
- * The screen you were on, if there is one to go back to. A reload in the middle of a
- * forty-cue subtitle pass should not cost you your place — jobs run for minutes and
- * `design-brief.md` makes surviving a closed tab a hard requirement, which is worth very
- * little if reopening dumps you somewhere else.
- *
- * A first visit, or a remembered screen whose project is gone, opens on the Studio home. That
- * screen hands a creator with no videos yet straight to Start, so the first impression is
- * still Start.
- */
-function opening(): Screen {
-  //: The address wins over memory: a link someone was sent, or a reload, names the screen.
-  const linked = parseRoute(window.location.hash)
-  if (linked) {
-    if (linked.projectId) {
-      try {
-        localStorage.setItem(PROJECT_KEY, linked.projectId)
-      } catch {
-        /* not kept */
-      }
-    }
-    return linked.screen
-  }
-  const screen = remembered(SCREEN_KEY) as Screen | null
-  if (!screen || screen === 'auth') return 'home'
-  if (NEEDS_PROJECT.has(screen) && !remembered(PROJECT_KEY)) return 'home'
-  return screen
-}
-
-/*
- * Every screen has an address.
- *
- * The app had none: every screen was `/`, so a reload, a bookmark or a link sent to a friend
- * landed wherever local storage pointed, and the browser's own back button worked only as far
- * as this tab's pushes went. A hash rather than a path so a static host serves one file and
- * nothing has to rewrite URLs: `#/home`, `#/projects`, `#/p/<id>/captions`.
- */
-const SCREENS = new Set<Screen>([
-  'home',
-  'preview',
-  'profile',
-  'script',
-  'scene',
-  'clips',
-  'captions',
-  'start',
-  'recipe',
-  'board',
-  'deliver',
-  'projects',
-  'identity',
-  'credits',
-  'voice',
-  'voices',
-  'generate',
-])
-
-export function routeFor(screen: Screen, projectId: string | null): string {
-  if (NEEDS_PROJECT.has(screen) && projectId) return `#/p/${projectId}/${screen}`
-  return `#/${screen}`
-}
-
-export function parseRoute(hash: string): { screen: Screen; projectId: string | null } | null {
-  //: A query after the screen is the screen's own business (`#/profile?linked=github`, where
-  //: joining a provider comes back to); the route is read without it.
-  const m = /^#\/(?:p\/([0-9a-f-]{36})\/)?([a-z]+)(?:\?[^#]*)?$/.exec(hash)
-  if (!m) return null
-  const screen = m[2] as Screen
-  if (!SCREENS.has(screen) || screen === 'auth') return null
-  if (NEEDS_PROJECT.has(screen) && !m[1]) return null
-  return { screen, projectId: m[1] ?? null }
-}
-
-/** A neutral plate for a scene whose picture has not landed yet. */
-const PENDING = 'linear-gradient(150deg,#1b2350,#0b0f22 72%)'
-
-/** A caption placed on the frame rather than the picture: its picture spot is let go. */
-const UNPINNED = { caption_pic_x: null, caption_pic_bottom: null }
+import type { Beat, Scene, Screen } from './data'
 
 /** The tier a "finish this scene" upgrade buys. Never implicit — the user picks the scenes. */
 const UPGRADE_TIER = 'mid_video'
-
-function secondsOf(ms: number): string {
-  return `${(ms / 1000).toFixed(1)}s`
-}
-
-/**
- * One API scene, as the storyboard sees it.
- *
- * `media` is a CSS background-image value because that is what the card renders. A finished
- * scene shows its final asset and an unfinished one its preview — never the other way round,
- * since the final never overwrote the preview it was upgraded from.
- */
-function toScene(row: SceneOut, selected: boolean): Scene {
-  const asset = row.final_asset_id ?? row.preview_asset_id
-  return {
-    id: row.id,
-    line: row.script_line,
-    //: Which language this line is actually in. A file may change language part way through,
-    //: so the project's one `sourceLanguage` is only the commonest answer.
-    spokenLanguage: row.spoken_language ?? null,
-    caption: row.caption ?? '',
-    //: The same line in the other burnt-in languages. Empty for a single-language video.
-    translations: row.translations ?? {},
-    time: secondsOf(row.duration_ms),
-    durationMs: row.duration_ms,
-    hasVoice: Boolean(row.vo_asset_id),
-    voAssetId: row.vo_asset_id ?? null,
-    sourceStartMs: row.source_start_ms ?? null,
-    //: Which upload the line was said in — a project can join several. Null: its own.
-    sourceAssetId: row.source_asset_id ?? null,
-    words: row.words ?? [],
-    media: asset ? `url("${assetUrl(asset)}")` : PENDING,
-    //: What this beat's picture actually is. A still is drawn, a clip is played — and the
-    //: asset URL says nothing either way, so the server tells us.
-    pictureUrl: asset ? assetUrl(asset) : null,
-    pictureIsClip: row.picture_is_clip ?? false,
-    //: A scene that is footage from the start — an explainer's shot — has no still: its first
-    //: picture is the clip itself, which a background image cannot show.
-    stillUrl:
-      row.preview_asset_id && !(row.picture_is_clip && !row.final_asset_id)
-        ? assetUrl(row.preview_asset_id)
-        : null,
-    beforeUrl: row.before_asset_id ? assetUrl(row.before_asset_id) : null,
-    magic: row.magic ?? null,
-    prompt: row.prompt,
-    tier: row.tier,
-    pace: 1,
-    emphasis: [],
-    status: (row.state === 'final' ? 'final' : 'preview') satisfies SceneStatus,
-    selected,
-    // Both in-flight states, so the card spins for an upgrade exactly as it does for a
-    // first draft. The user does not distinguish them; they are both "this one is working".
-    busy: row.state === 'previewing' || row.state === 'upgrading',
-    //: The picture did not finish. It was drawn as an ordinary preview with the reason
-    //: dropped, so a scene that had failed looked like one still waiting for its turn.
-    failed: row.state === 'failed',
-    error: row.state === 'failed' ? (row.error ?? null) : null,
-    loaded: Boolean(asset),
-  }
-}
-
-/**
- * A plan's scenes as script beats.
- *
- * The labels follow the shape of nearly every short — first line is the hook, last is the
- * call to action, the one before it is the payoff — which is the same rule the server's
- * `split_beats` uses. Kept in step deliberately: two different answers to "which beat is
- * this" would show one label here and another in the timing panel.
- */
-function beatsOf(scenes: SceneOut[]): Beat[] {
-  const n = scenes.length
-  return scenes.map((row, i) => ({
-    id: i + 1,
-    sceneId: row.id,
-    kind:
-      i === 0
-        ? 'hook'
-        : i === 1 && n >= 4
-          ? 'setup'
-          : i === n - 1 && n >= 3
-            ? 'cta'
-            : i === n - 2 && n >= 5
-              ? 'payoff'
-              : 'turn',
-    text: row.script_line,
-  }))
-}
-
-/** The full pipeline, for before the server's answer arrives. */
-/**
- * What to draw before the server has said which stages this lane runs.
- *
- * Nothing. This was Explainer's five stages, used as the fallback for every lane, so during
- * the moment before `/projects/recipes` lands a Dub project drew PLAN and PICTURE — two
- * stages it never runs — and a creator watching for progress saw a pipeline belonging to
- * someone else's video. An empty strip says "not known yet"; a wrong one says something
- * false, and says it confidently.
- */
-const DEFAULT_STAGES: readonly string[] = []
-
-export type StageState = 'todo' | 'now' | 'done'
-
-/** A name and the one spelling it takes in each language it has been saved for. */
-export type Name = { term: string; as: Record<string, string> }
-
-/**
- * Stage progress, read off the work itself.
- *
- * `voice` and `captions` have no per-scene flag of their own, so they are inferred from what
- * they produce — narration attaches to the scenes, and captions only exist once a render has
- * been asked for. Inferring is better than a separate counter that can drift, and honest
- * about the fact that these are whole-plan stages rather than per-scene ones.
- */
-function progressOf(
-  scenes: Scene[],
-  renders: RenderOut[] | undefined,
-  wordsChecked: boolean,
-): Record<string, StageState> {
-  const withPicture = scenes.filter((x) => x.loaded).length
-  const working = scenes.some((x) => x.busy)
-  const rendering = (renders ?? []).some((r) => r.status !== 'ready' && r.status !== 'failed')
-  const rendered = (renders ?? []).some((r) => r.status === 'ready')
-
-  return {
-    /*
-     * Both already finished by the time there is anything to draw.
-     *
-     * A plan exists only because a file was taken in and listened to — the transcript is
-     * what it was made from. They were missing from this map entirely, so the two stages a
-     * subtitling creator actually waits through were the two that never lit up.
-     */
-    ingest: scenes.length ? 'done' : 'todo',
-    transcribe: scenes.length ? 'done' : 'todo',
-    //: Clip's moments are found before its plan is made, so a plan means they were found.
-    analyze: scenes.length ? 'done' : 'todo',
-    plan: scenes.length ? 'done' : 'todo',
-    generate: working ? 'now' : withPicture && withPicture === scenes.length ? 'done' : 'todo',
-    voice: scenes.some((x) => x.hasVoice) ? 'done' : working ? 'now' : 'todo',
-    /*
-     * In-flight beats finished.
-     *
-     * These asked "is any render ready" first, so the moment the 9:16 landed the strip went
-     * green — while the 16:9 was still being made and the screen beside it said "rendering".
-     * A stage is done when there is nothing left working on it, not when the first one lands.
-     */
-    /*
-     * On the lanes where "Words" is a page of its own, it is done once the creator has
-     * checked them and moved on — not only once a render exists. Pressing "Check the words"
-     * left the step unlit while everything before it was ticked.
-     */
-    captions: wordsChecked ? 'done' : rendering ? 'now' : rendered ? 'done' : 'todo',
-    compose: rendering ? 'now' : rendered ? 'done' : 'todo',
-  }
-}
-
-/** Render status per aspect, in the shape the Deliver screen already draws. */
-/**
- * Where each shape stands. `stale`: there is a file, but it was made before the latest edits
- * — the editor shows something it does not — so it is offered again rather than presented as
- * the video.
- */
-function formatsOf(
-  rows: RenderOut[] | undefined,
-): Record<string, 'idle' | 'working' | 'ready' | 'stale' | 'failed'> {
-  //: Every shape in `SHAPES`, idle until a render says otherwise.
-  const out: Record<string, 'idle' | 'working' | 'ready' | 'stale' | 'failed'> = Object.fromEntries(
-    SHAPES.map((x) => [x.id, 'idle' as const]),
-  )
-  for (const row of rows ?? []) {
-    // Newest first from the API, so an earlier row must not overwrite a later one.
-    if ((out[row.aspect] ?? 'idle') === 'idle') {
-      out[row.aspect] =
-        row.status === 'ready'
-          ? row.stale
-            ? 'stale'
-            : 'ready'
-          : row.status === 'failed'
-            ? 'failed'
-            : 'working'
-    }
-  }
-  return out
-}
 
 export function useLiveStudio() {
   const [screen, setScreen] = useState<Screen>(opening)
@@ -476,339 +189,57 @@ export function useLiveStudio() {
     wasUnfinished.current = unfinished
   }, [unfinished, qc])
   const lanes = useRecipes()
-  const channel = useChannel()
-  const editChannel = useEditChannel({ fromProject: projectId })
-  const uploadAsset = useUpload()
+  const {
+    channel,
+    language,
+    captionStyle,
+    watermark,
+    logoAssetId,
+    voiceReady,
+    setLanguage,
+    setWatermark,
+    setLogo,
+    setCaptionStyle,
+    glossary,
+    names,
+    setGlossary,
+    setNames,
+    rememberName,
+    captionBottom,
+    captionWidth,
+    captionX,
+    captionPicX,
+    captionPicBottom,
+    captionScale,
+    captionKaraoke,
+    setCaptionKaraoke,
+    captionTypeface,
+    setCaptionTypeface,
+    captionColor,
+    captionBold,
+    captionItalic,
+    captionBackground,
+    captionBackgroundOpacity,
+    captionShadow,
+    captionShadowBlur,
+    captionRing,
+    captionRingWidth,
+    captionHighlight,
+    setCaptionColor,
+    setCaptionBold,
+    captionStroke,
+    setCaptionStroke,
+    setCaptionFormat,
+    captionStrokeWidth,
+    setCaptionStrokeWidth,
+    setCaptionScale,
+    setCaptionBox,
+    setCaptionBottom,
+    setCaptionSpot,
+  } = useKit(projectId)
 
   const addSceneMutation = useAddScene(projectId)
   const deleteSceneMutation = useDeleteScene(projectId)
-  /**
-   * Language and caption style live on the channel, not in component state.
-   *
-   * This is the identity kit — the whole promise is that setting it once makes episode two
-   * inherit from episode one. A `useState` here would be a settings screen that appears to
-   * save and forgets on reload, which is worse than not offering the control.
-   */
-  const language = channel.data?.language ?? 'en'
-  //: White words with a thin dark edge until another look is picked — never the old amber plate.
-  const captionStyle = String(channel.data?.identity?.caption_style ?? 'outline')
-  /**
-   * Whose mark goes on the finished video.
-   *
-   * `lumina` by default — a channel that has said nothing gets ours. `own` uses the logo on
-   * this kit; `none` leaves the frame clean. The render honours whatever is set here, so the
-   * paywall belongs in front of *this control*, not inside the render.
-   */
-  const watermark = String(channel.data?.identity?.watermark ?? 'lumina')
-  const logoAssetId = channel.data?.logo_asset_id ?? null
-  const voiceReady = Boolean(channel.data?.voice_profile_asset_id)
-
-  const setLanguage = useCallback(
-    (code: string) => editChannel.mutate({ language: code }),
-    [editChannel],
-  )
-  const setWatermark = useCallback(
-    (choice: 'lumina' | 'own' | 'none') =>
-      //: Merged server-side into the existing document, so choosing a mark cannot drop the
-      //: caption style sitting beside it.
-      editChannel.mutate({ identity: { watermark: choice } }),
-    [editChannel],
-  )
-  /**
-   * Upload a logo and select it in one action.
-   *
-   * Two requests, one intention: a creator who picks a file has already decided they want it
-   * used, and making them press a second button to say so would be a form rather than a
-   * choice.
-   */
-  const setLogo = useCallback(
-    async (file: File) => {
-      //: Never rejects: the screen fires and forgets, so the failure is said here.
-      let asset
-      try {
-        asset = await uploadAsset.mutateAsync(file)
-      } catch (err) {
-        toastError(err, 'That logo could not be uploaded. Try again.')
-        return
-      }
-      editChannel.mutate({ logo_asset_id: asset.asset_id, identity: { watermark: 'own' } })
-    },
-    [uploadAsset, editChannel],
-  )
-  const setCaptionStyle = useCallback(
-    (id: string) => editChannel.mutate({ identity: { caption_style: id } }),
-    [editChannel],
-  )
-  /**
-   * Where captions sit, as a share of the frame up from the bottom.
-   *
-   * On the identity kit rather than the project, alongside the style: it is part of how a
-   * channel's videos look, and a creator who moves the captions off their face once means it
-   * for every episode. `design-brief.md` calls that inheritance the point of the kit.
-   */
-  /**
-   * Words that must survive translation exactly as written.
-   *
-   * "Computer" in a Burmese sentence stays "Computer" — that is how it is said, and the
-   * dictionary equivalent reads as stilted or plain wrong. Product names, brands, acronyms
-   * and most technical vocabulary behave the same way in every language here.
-   *
-   * On the identity kit rather than the project because a creator's technical vocabulary is
-   * stable across everything they make: re-typing it per video is not a thing anyone will do.
-   */
-  const glossary = useMemo(() => {
-    const raw = channel.data?.identity?.glossary
-    return Array.isArray(raw) ? raw.filter((t): t is string => typeof t === 'string' && !!t) : []
-  }, [channel.data?.identity?.glossary])
-
-  /*
-   * Names with a fixed translation, kept in the same list as objects.
-   *
-   * A series has the same people and places in every episode, and a translator left to itself
-   * spells them differently each time. The creator saves the spelling while editing one
-   * episode — `{ term: 'Kyaw Kyaw', as: { ja: 'チョーチョー' } }` — and every later
-   * translation into that language uses it. On the identity kit for the same reason as the
-   * kept terms: that is what the next episode inherits.
-   */
-  const names = useMemo((): Name[] => {
-    const raw = channel.data?.identity?.glossary
-    if (!Array.isArray(raw)) return []
-    return raw.flatMap((t) =>
-      t && typeof t === 'object' && typeof t.term === 'string' && t.as && typeof t.as === 'object'
-        ? [{ term: t.term, as: { ...t.as } as Record<string, string> }]
-        : [],
-    )
-  }, [channel.data?.identity?.glossary])
-
-  const saveGlossary = useCallback(
-    (terms: string[], named: Name[]) => {
-      // Deduplicated case-insensitively: the list goes into every translation prompt, and
-      // "Computer" twice is a wasted instruction rather than a stronger one.
-      const seen = new Map<string, string>()
-      for (const t of terms.map((x) => x.trim()).filter(Boolean)) {
-        if (!seen.has(t.toLowerCase())) seen.set(t.toLowerCase(), t)
-      }
-      editChannel.mutate({
-        identity: { glossary: [...[...seen.values()].slice(0, 200), ...named.slice(0, 200)] },
-      })
-    },
-    [editChannel],
-  )
-
-  const setGlossary = useCallback(
-    (terms: string[]) => saveGlossary(terms, names),
-    [saveGlossary, names],
-  )
-  const setNames = useCallback(
-    (named: Name[]) => saveGlossary(glossary, named),
-    [saveGlossary, glossary],
-  )
-  /** Save one spelling of one name, merged into whatever that name already has. */
-  const rememberName = useCallback(
-    (term: string, language: string, spelled: string) => {
-      const key = term.trim().toLowerCase()
-      const found = names.find((n) => n.term.toLowerCase() === key)
-      setNames(
-        found
-          ? names.map((n) =>
-              n === found ? { ...n, as: { ...n.as, [language]: spelled.trim() } } : n,
-            )
-          : [...names, { term: term.trim(), as: { [language]: spelled.trim() } }],
-      )
-    },
-    [names, setNames],
-  )
-
-  const captionBottom = Number(channel.data?.identity?.caption_bottom ?? 0.16)
-  //: The caption box: how wide it runs before it wraps, and where its middle sits — shares of
-  //: the frame's width. 0.84 centred is the margin captions always had.
-  const captionWidth = Number(channel.data?.identity?.caption_width ?? 0.84)
-  const captionX = Number(channel.data?.identity?.caption_x ?? 0.5)
-  //: Where the caption is pinned on the *picture* — its middle, and its bottom up from the
-  //: picture's bottom — so it keeps that spot of the footage in every shape and framing. Null
-  //: until a caption is placed on footage; `captionX`/`captionBottom` hold until then.
-  const pin = (v: unknown) => (v == null || v === '' ? null : Number(v))
-  const captionPicX = pin(channel.data?.identity?.caption_pic_x)
-  const captionPicBottom = pin(channel.data?.identity?.caption_pic_bottom)
-  //: Caption size as a multiplier on the default (5% of the frame's short edge).
-  const captionScale = Number(channel.data?.identity?.caption_scale ?? 1)
-  /*
-   * Whether captions highlight word by word, or hold each line whole.
-   *
-   * On the identity kit rather than per render: it is a property of how the channel looks,
-   * the same as the style and the size, and a creator who wants still captions wants them on
-   * every video rather than remembering it at each export.
-   */
-  //: Held still unless the creator asks for words to light up as they are said.
-  const captionKaraoke = channel.data?.identity?.caption_karaoke === true
-  const setCaptionKaraoke = useCallback(
-    (on: boolean) => editChannel.mutate({ identity: { caption_karaoke: on } }),
-    [editChannel],
-  )
-  /** The captions' face — one of `GET /fonts` typefaces. On the kit, like the style. */
-  const captionTypeface = String(channel.data?.identity?.caption_typeface ?? 'sans')
-  const setCaptionTypeface = useCallback(
-    (id: string) => editChannel.mutate({ identity: { caption_typeface: id } }),
-    [editChannel],
-  )
-  /** The words' own colour and weight over the style's — null keeps the style's colour. */
-  const rawColor = channel.data?.identity?.caption_color
-  const captionColor = typeof rawColor === 'string' && rawColor ? rawColor : null
-  const captionBold = channel.data?.identity?.caption_bold === true
-  const captionItalic = channel.data?.identity?.caption_italic === true
-  /** A plate and a drop shadow over the style's own: a colour and a number each. */
-  const identityHex = (key: string) => {
-    const raw = channel.data?.identity?.[key]
-    return typeof raw === 'string' && raw ? raw : null
-  }
-  const identityUnit = (key: string) => {
-    const raw = channel.data?.identity?.[key]
-    return typeof raw === 'number' ? raw : null
-  }
-  const captionBackground = identityHex('caption_background')
-  const captionBackgroundOpacity = identityUnit('caption_background_opacity')
-  const captionShadow = identityHex('caption_shadow')
-  const captionShadowBlur = identityUnit('caption_shadow_blur')
-  /** A second outline outside the first, and the spoken word's colour; null for neither. */
-  const captionRing = identityHex('caption_ring')
-  const captionRingWidth = identityUnit('caption_ring_width')
-  const captionHighlight = identityHex('caption_highlight')
-  const setCaptionColor = useCallback(
-    (color: string | null) => editChannel.mutate({ identity: { caption_color: color } }),
-    [editChannel],
-  )
-  const setCaptionBold = useCallback(
-    (on: boolean) => editChannel.mutate({ identity: { caption_bold: on } }),
-    [editChannel],
-  )
-  /** The words' outline colour ("Stroke") over the style's; null keeps the style's. */
-  const rawStroke = channel.data?.identity?.caption_stroke
-  const captionStroke = typeof rawStroke === 'string' && rawStroke ? rawStroke : null
-  const setCaptionStroke = useCallback(
-    (color: string | null) => editChannel.mutate({ identity: { caption_stroke: color } }),
-    [editChannel],
-  )
-  /*
-   * Several of the caption's format settings in one save — what the Format menu's reset does.
-   * One write rather than one per setting: three saves of the same identity document in
-   * flight at once can land in any order.
-   */
-  const setCaptionFormat = useCallback(
-    (patch: {
-      style?: string
-      size?: number
-      typeface?: string
-      bold?: boolean
-      italic?: boolean
-      color?: string | null
-      background?: string | null
-      backgroundOpacity?: number | null
-      shadow?: string | null
-      shadowBlur?: number | null
-      stroke?: string | null
-      strokeWidth?: number | null
-      ring?: string | null
-      ringWidth?: number | null
-      highlight?: string | null
-    }) => {
-      const identity: Record<string, unknown> = {}
-      if (patch.style !== undefined) identity.caption_style = patch.style
-      if (patch.size !== undefined) identity.caption_scale = clampSize(patch.size)
-      if (patch.typeface !== undefined) identity.caption_typeface = patch.typeface
-      if (patch.bold !== undefined) identity.caption_bold = patch.bold
-      if (patch.italic !== undefined) identity.caption_italic = patch.italic
-      if (patch.background !== undefined) identity.caption_background = patch.background
-      if (patch.backgroundOpacity !== undefined)
-        identity.caption_background_opacity = patch.backgroundOpacity
-      if (patch.shadow !== undefined) identity.caption_shadow = patch.shadow
-      if (patch.shadowBlur !== undefined) identity.caption_shadow_blur = patch.shadowBlur
-      if (patch.color !== undefined) identity.caption_color = patch.color
-      if (patch.stroke !== undefined) identity.caption_stroke = patch.stroke
-      if (patch.strokeWidth !== undefined)
-        identity.caption_stroke_width =
-          patch.strokeWidth === null
-            ? null
-            : Math.min(0.4, Math.max(0.02, Number(patch.strokeWidth.toFixed(3))))
-      if (patch.ring !== undefined) identity.caption_ring = patch.ring
-      if (patch.ringWidth !== undefined)
-        identity.caption_ring_width =
-          patch.ringWidth === null
-            ? null
-            : Math.min(0.3, Math.max(0.02, Number(patch.ringWidth.toFixed(3))))
-      if (patch.highlight !== undefined) identity.caption_highlight = patch.highlight
-      editChannel.mutate({ identity })
-    },
-    [editChannel],
-  )
-  /** Its thickness in em of the caption's size; null keeps the style's. */
-  const rawStrokeWidth = Number(channel.data?.identity?.caption_stroke_width)
-  const captionStrokeWidth = rawStrokeWidth > 0 ? rawStrokeWidth : null
-  const setCaptionStrokeWidth = useCallback(
-    (w: number | null) =>
-      editChannel.mutate({
-        identity: {
-          caption_stroke_width:
-            w === null ? null : Math.min(0.4, Math.max(0.02, Number(w.toFixed(3)))),
-        },
-      }),
-    [editChannel],
-  )
-  const setCaptionScale = useCallback(
-    (v: number) =>
-      editChannel.mutate({
-        identity: { caption_scale: clampSize(v) },
-      }),
-    [editChannel],
-  )
-  /*
-   * Resizing and moving the box sideways, saved together: a handle dragged on the left edge
-   * changes both the width and the middle, and two saves would draw a half-step between them.
-   */
-  const setCaptionBox = useCallback(
-    (box: { width?: number; x?: number }) =>
-      editChannel.mutate({
-        identity: {
-          ...(box.width != null
-            ? { caption_width: Math.min(0.96, Math.max(0.3, Number(box.width.toFixed(3)))) }
-            : {}),
-          ...(box.x != null
-            ? {
-                caption_x: Math.min(1, Math.max(0, Number(box.x.toFixed(3)))),
-                //: Placed on the frame, so no longer pinned to the picture.
-                ...UNPINNED,
-              }
-            : {}),
-        },
-      }),
-    [editChannel],
-  )
-  const setCaptionBottom = useCallback(
-    (v: number) =>
-      editChannel.mutate({
-        identity: {
-          caption_bottom: Math.min(0.85, Math.max(0.02, Number(v.toFixed(3)))),
-          ...UNPINNED,
-        },
-      }),
-    [editChannel],
-  )
-  /*
-   * A caption placed on the footage: where it is in this frame, and where that is on the
-   * picture, saved together. The picture spot is what every shape and the export place it by;
-   * the frame spot is kept beside it for anything that reads only that.
-   */
-  const setCaptionSpot = useCallback(
-    (spot: { x: number; bottom: number; picX: number; picBottom: number }) =>
-      editChannel.mutate({
-        identity: {
-          caption_x: Math.min(1, Math.max(0, Number(spot.x.toFixed(3)))),
-          caption_bottom: Math.min(0.85, Math.max(0.02, Number(spot.bottom.toFixed(3)))),
-          caption_pic_x: Number(spot.picX.toFixed(4)),
-          caption_pic_bottom: Number(spot.picBottom.toFixed(4)),
-        },
-      }),
-    [editChannel],
-  )
 
   /*
    * Where the picture sits in each export shape — `{x, y, zoom}` keyed by aspect.

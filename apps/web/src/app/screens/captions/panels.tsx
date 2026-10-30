@@ -16,7 +16,7 @@ import type {
   TypefaceOut,
 } from '@lumina/client'
 import { clampSize, SHAPES, SIZE_MAX, SIZE_MIN, SIZE_STEPS, shapeOf } from '../../data'
-import type { Name } from '../../live'
+import type { Name } from '../../rows'
 import { ColorPick, NONE } from '../../ColorPick'
 import { useFit, usePopover } from '../../popover'
 import { IconCheck, IconClose } from '../../icons'
