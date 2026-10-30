@@ -61,11 +61,12 @@ migrate: ## Apply database migrations to both the dev and test databases
 revision: ## Autogenerate a migration: make revision m="add scenes"
 	cd $(PY) && uv run alembic revision --autogenerate -m "$(m)"
 
-test: ## Run the python test suite against the test database
+test: ## Run the python test suite against the test database, then the web app's tests
 	# DATABASE_URL too, not just TEST_DATABASE_URL: any code that builds its own session —
 	# a worker, a stage handler — reads DATABASE_URL, and would otherwise write into the
 	# development database from inside a test run.
 	cd $(PY) && TEST_DATABASE_URL=$(TEST_DB) DATABASE_URL=$(TEST_DB) uv run pytest
+	pnpm --filter @lumina/web test
 
 lint: ## Lint and type-check everything
 	cd $(PY) && uv run ruff check . && uv run ruff format --check . && uv run mypy src
