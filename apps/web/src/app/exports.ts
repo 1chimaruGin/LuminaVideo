@@ -1,0 +1,182 @@
+/**
+ * Making the video: rendering it in one shape or several with the caption look as it stands,
+ * the shape the editor is on, and Export — which makes the file and opens the delivery page.
+ */
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+
+import { useQueryClient } from '@tanstack/react-query'
+
+import type { PlanOut, RenderOut } from '@lumina/client'
+
+import { messageOf, shortfallOf, type Shortfall } from '../api/errors'
+import { useSetEditShape, useStartRender } from '../api/queries'
+import type { useKit } from './kit'
+import { formatsOf } from './rows'
+import type { Screen } from './data'
+
+export function useExports(
+  projectId: string | null,
+  plan: PlanOut | undefined,
+  renders: RenderOut[] | undefined,
+  kit: ReturnType<typeof useKit>,
+  go: (next: Screen) => void,
+  setShortfall: (short: Shortfall | null) => void,
+) {
+  const qc = useQueryClient()
+  const startRender = useStartRender(projectId)
+
+  //: An export settles its credits when it finishes — committed if it was made, refunded if
+  //: it failed — so the balance is asked again whenever the number still being made drops.
+  const unfinished = (renders ?? []).filter(
+    (r) => r.status !== 'ready' && r.status !== 'failed',
+  ).length
+  const wasUnfinished = useRef(unfinished)
+  useEffect(() => {
+    if (unfinished < wasUnfinished.current) void qc.invalidateQueries({ queryKey: ['credits'] })
+    wasUnfinished.current = unfinished
+  }, [unfinished, qc])
+
+  const {
+    captionStyle,
+    captionBottom,
+    captionScale,
+    captionWidth,
+    captionX,
+    captionPicX,
+    captionPicBottom,
+    captionKaraoke,
+    captionTypeface,
+    captionColor,
+    captionBold,
+    captionItalic,
+    captionBackground,
+    captionBackgroundOpacity,
+    captionShadow,
+    captionShadowBlur,
+    captionStroke,
+    captionStrokeWidth,
+    captionRing,
+    captionRingWidth,
+    captionHighlight,
+  } = kit
+
+  /**
+   * Render one shape, or several.
+   *
+   * Several go in one request because the endpoint already takes a list. Calling a single
+   * `useMutation` three times in a loop fires three requests whose pending and error state
+   * all land on the same hook — so two of the three answers are unobservable, and a partial
+   * failure looks exactly like a success.
+   */
+  const render = useCallback(
+    (aspect: string | string[]) => {
+      startRender.mutate(
+        {
+          aspects: Array.isArray(aspect) ? aspect : [aspect],
+          caption_style: captionStyle,
+          caption_bottom: captionBottom,
+          caption_scale: captionScale,
+          caption_width: captionWidth,
+          caption_x: captionX,
+          caption_pic_x: captionPicX,
+          caption_pic_bottom: captionPicBottom,
+          caption_karaoke: captionKaraoke,
+          caption_typeface: captionTypeface,
+          caption_color: captionColor,
+          caption_bold: captionBold,
+          caption_italic: captionItalic,
+          caption_background: captionBackground,
+          caption_background_opacity: captionBackgroundOpacity,
+          caption_shadow: captionShadow,
+          caption_shadow_blur: captionShadowBlur,
+          caption_stroke: captionStroke,
+          caption_stroke_width: captionStrokeWidth,
+          caption_ring: captionRing,
+          caption_ring_width: captionRingWidth,
+          caption_highlight: captionHighlight,
+        },
+        //: An export costs credits now; a refusal for want of them is a number, not a fault.
+        { onError: (err) => setShortfall(shortfallOf(err)) },
+      )
+    },
+    [
+      startRender,
+      setShortfall,
+      captionStyle,
+      captionBottom,
+      captionScale,
+      captionWidth,
+      captionX,
+      captionPicX,
+      captionPicBottom,
+      captionKaraoke,
+      captionTypeface,
+      captionColor,
+      captionBold,
+      captionItalic,
+      captionBackground,
+      captionBackgroundOpacity,
+      captionShadow,
+      captionShadowBlur,
+      captionStroke,
+      captionStrokeWidth,
+      captionRing,
+      captionRingWidth,
+      captionHighlight,
+    ],
+  )
+
+  /*
+   * Export: the video exactly as it stands in the editor, in the shape being edited — then the
+   * delivery page, opened on that shape to show it being made and to download it.
+   *
+   * Pressing Export always makes one: that is what the button says. A file already made is
+   * reached from the Exported tab, not by pressing Export again. One still being made is left
+   * to finish rather than started twice.
+   */
+  const [exportShape, setExportShape] = useState<string | null>(null)
+
+  /*
+   * The shape the editor is on, kept with the project.
+   *
+   * It was the editor's own state, so every visit opened on "original" again — pick 9:16,
+   * go to Words and back, and the preview had quietly changed shape under the captions
+   * placed for it. "Original" is where a new upload starts; once a shape is picked, the
+   * project keeps it, on any device.
+   */
+  const editShapeMut = useSetEditShape(projectId)
+  //: A made video (Generate) has no footage to keep the shape of: its own shape is the one.
+  const editShape =
+    plan?.edit_shape ?? (plan?.source_asset_id ? 'original' : (plan?.aspect ?? 'original'))
+  const setEditShape = useCallback(
+    (id: string) => {
+      if (projectId && id !== editShape) editShapeMut.mutate(id)
+    },
+    [projectId, editShape, editShapeMut],
+  )
+  const formats = useMemo(() => formatsOf(renders), [renders])
+  const exportVideo = useCallback(
+    (aspect: string) => {
+      if (formats[aspect] !== 'working') render([aspect])
+      setExportShape(aspect)
+      go('deliver')
+    },
+    [formats, render, go],
+  )
+
+  return {
+    render,
+    startRender,
+    //: Why the last render request was refused, in the server's own words. Surfaced because
+    //: the button used to fire and ignore the answer: a refusal left the screen unchanged,
+    //: which reads as a broken button rather than as a reason.
+    renderError: startRender.isError ? messageOf(startRender.error, 'That did not work.') : null,
+    //: Whether that refusal was a price not met, so the screen can offer the way to credits.
+    renderShort: shortfallOf(startRender.error) !== null,
+    exportVideo,
+    exportShape,
+    editShape,
+    setEditShape,
+    formats,
+  }
+}
