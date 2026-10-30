@@ -26,7 +26,6 @@ from __future__ import annotations
 import json
 import uuid
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any
 
@@ -38,7 +37,6 @@ from lumina.db.models import LedgerEntry, Project
 from lumina.domain.assets import AssetKind
 from lumina.domain.jobs import Stage
 from lumina.domain.ledger import EntryKind
-from lumina.domain.money import Cents
 from lumina.domain.recipes import Phase, spec
 from lumina.execution.stages import join, prepare, speaking
 from lumina.execution.stages._shared import Ctx
@@ -56,11 +54,6 @@ class Status(StrEnum):
     FAILED = "failed"
 
 
-#: How the variable parts of a phase read in the credit history — as they did when each phase
-#: ran inside its request.
-WATCH = "watch video"
-TRANSLATE = "translate"
-
 Run = Callable[[Ctx, Stage, Project, Ask, Found], Awaitable[Found]]
 Finish = Callable[[Ctx, Project, Ask, Found], Awaitable[None]]
 
@@ -71,51 +64,6 @@ PHASES: dict[Phase, tuple[Run, Finish]] = {
     Phase.VOICE: (speaking.run, speaking.finish),
     Phase.JOIN: (join.run, join.finish),
 }
-
-
-@dataclass(frozen=True, slots=True)
-class Bill:
-    """What a phase costs: held when it starts, booked when it has worked."""
-
-    #: Booked in full once the phase has worked: listening, finding moments, writing, a voice.
-    fixed: tuple[tuple[int, str], ...] = ()
-    #: Recap's watching: held, and booked only if a model really watched — a watch that
-    #: failed fell back to stills, and the creator did not get what it costs.
-    watching: int = 0
-    #: The most translation can cost. Booked on what was actually translated and never more
-    #: than this: work that nothing was held for is not charged for.
-    translating: int = 0
-
-    def held(self) -> list[tuple[Cents, str]]:
-        out = [*self.fixed, (self.watching, WATCH), (self.translating, TRANSLATE)]
-        return [(Cents(amount), reason) for amount, reason in out if amount > 0]
-
-    def owed(self, found: Found) -> list[tuple[Cents, str]]:
-        out = [*self.fixed, (self.watching if found.watched else 0, WATCH)]
-        translated = [(int(pricing.translate_price(found.translated_ms)), TRANSLATE)] + [
-            (int(pricing.translate_price(ms)), f"{TRANSLATE} {code}")
-            for code, ms in sorted(found.tracks.items())
-        ]
-        left = self.translating
-        for price, reason in translated:
-            out.append((min(price, left), reason))
-            left -= min(price, left)
-        return [(Cents(amount), reason) for amount, reason in out if amount > 0]
-
-    def to_json(self) -> dict[str, Any]:
-        return {
-            "fixed": [list(item) for item in self.fixed],
-            "watching": self.watching,
-            "translating": self.translating,
-        }
-
-    @classmethod
-    def from_json(cls, data: dict[str, Any]) -> Bill:
-        return cls(
-            fixed=tuple((int(a), str(r)) for a, r in data.get("fixed") or []),
-            watching=int(data.get("watching") or 0),
-            translating=int(data.get("translating") or 0),
-        )
 
 
 def record_of(project: Project | None, phase: Phase) -> dict[str, Any] | None:
@@ -162,14 +110,14 @@ async def start(
     *,
     user_id: uuid.UUID,
     phase: Phase = Phase.PREPARE,
-    bill: Bill | None = None,
+    bill: pricing.Bill | None = None,
 ) -> uuid.UUID:
     """Hold a phase's credits and queue its first step. Does NOT commit.
 
     The caller checks the balance first (`api.holds.afford`), so a short one is answered with
     the numbers; holding here then raises only if the balance moved in between.
     """
-    bill = bill or Bill()
+    bill = bill or pricing.Bill()
     steps = spec(project.recipe).phases[phase]
     run = uuid.uuid4().hex
     first = await Queue(session).enqueue(
@@ -264,7 +212,9 @@ async def step(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
         )
     else:
         if now.get("status") != Status.READY.value:
-            await _book(session, job_id, Bill.from_json(prep["bill"]), found, prep["user_id"])
+            await _book(
+                session, job_id, pricing.Bill.from_json(prep["bill"]), found, prep["user_id"]
+            )
         status = Status.READY
 
     _write(project, phase, {**now, "steps": steps, "status": status.value, "error": None})
@@ -386,7 +336,7 @@ async def _let_go(session: AsyncSession, job_id: uuid.UUID, reason: str) -> None
 async def _book(
     session: AsyncSession,
     job_id: uuid.UUID,
-    bill: Bill,
+    bill: pricing.Bill,
     found: Found,
     user_id: str,
 ) -> None:
@@ -395,9 +345,11 @@ async def _book(
     The holds are let go and the cost charged item by item, rather than each hold committed:
     a retry holds the whole refund again as one amount, so by the end the holds no longer line
     up with the items — and the history should read "listen", "translate", as it always has.
-    What is charged is never more than was held (`Bill.owed`), so the balance always covers it.
+    What is charged is never more than was held (`pricing.Bill.owed`), so the balance always
+    covers it.
     """
     await _let_go(session, job_id, "booked")
     ledger = Ledger(session)
-    for amount, reason in bill.owed(found):
+    owed = bill.owed(watched=found.watched, translated_ms=found.translated_ms, tracks=found.tracks)
+    for amount, reason in owed:
         await ledger.charge(uuid.UUID(user_id), amount, reason)

@@ -24,7 +24,6 @@ from lumina.db.models import (
     Project,
 )
 from lumina.domain.assets import AssetKind
-from lumina.domain.money import Cents
 from lumina.domain.plan import Recipe
 from lumina.domain.recipes import spec
 from lumina.execution import pipeline
@@ -144,18 +143,14 @@ async def create_project(
     await session.flush()
 
     picture: uuid.UUID | None = None
-    #: What preparing costs — see `pricing`. Held before the first step runs and booked once
-    #: the last has worked (`pipeline.Bill`), so a short balance is refused, not half-used.
-    bill: list[tuple[Cents, str]] = []
-    #: Recap's watching, held but booked only if a model really watched.
-    watching: Cents | None = None
-    #: How long the words to translate could run: the video, or the length asked for.
-    length = body.target_ms
-    if defined.reads_script:
-        bill.append((pricing.WRITE_SCRIPT, "write script"))
-        #: Checked here, where it costs nothing, rather than after the work has been queued.
-        if not split_sentences(body.brief, get_pack(detect(body.brief) or body.language)):
-            raise HTTPException(status.HTTP_400_BAD_REQUEST, "there is no script to narrate")
+    #: The upload's length, on a lane that listens to one: what listening and the most
+    #: translation are priced on (`pricing.preparing`).
+    listened_ms: int | None = None
+    #: Checked here, where it costs nothing, rather than after the work has been queued.
+    if defined.reads_script and not split_sentences(
+        body.brief, get_pack(detect(body.brief) or body.language)
+    ):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "there is no script to narrate")
 
     transcript: Asset | None = None
     if body.transcript_asset_id is not None:
@@ -227,25 +222,15 @@ async def create_project(
                     f"That is {what}. Subtitles and Clip need a video — something with a "
                     "picture in it.",
                 )
-            length = asset.duration_ms or 0
-            #: A subtitle file is read, not listened to.
-            if transcript is None:
-                bill.append((pricing.listen_price(length), "listen"))
-            if defined.finds_moments:
-                bill.append((pricing.FIND_MOMENTS, "find moments"))
-            if defined.writes_over_source:
-                bill.append((pricing.recap_price(length), "write recap"))
-                if body.look == "watch":
-                    #: Refused rather than quietly looked at in stills: the creator chose,
-                    #: and would be charged for, something this server cannot do.
-                    if not recap.can_watch():
-                        raise HTTPException(
-                            status.HTTP_400_BAD_REQUEST,
-                            "Watching the video needs Gemini, and it is not set up on this "
-                            "server. Choose stills instead.",
-                        )
-                    #: Held now, booked after — only if the video was really watched.
-                    watching = pricing.recap_watch_price(length)
+            listened_ms = asset.duration_ms or 0
+            #: Refused rather than quietly looked at in stills: the creator chose, and would be
+            #: charged for, something this server cannot do.
+            if defined.writes_over_source and body.look == "watch" and not recap.can_watch():
+                raise HTTPException(
+                    status.HTTP_400_BAD_REQUEST,
+                    "Watching the video needs Gemini, and it is not set up on this "
+                    "server. Choose stills instead.",
+                )
         elif asset.kind == AssetKind.IMAGE.value:
             # A picture to build the video out of. The script still comes from what was typed
             # — the image is the *subject*, not the words — and composition already knows how
@@ -273,17 +258,15 @@ async def create_project(
         pool=tuple(a.id for a in pool),
         picture=picture,
     )
-    #: Translation is booked on what was actually translated; this is its most, so the hold
-    #: is never short. A recap is written in its own language rather than translated into it.
-    translating = (
-        bool(body.source_language)
-        and body.source_language != body.language
-        and not defined.writes_over_source
-    )
-    held = pipeline.Bill(
-        fixed=tuple((int(amount), reason) for amount, reason in bill),
-        watching=int(watching or 0),
-        translating=int(pricing.translate_price(length)) if translating else 0,
+    #: Held before the first step runs and booked once the last has worked, so a short
+    #: balance is refused, not half-used.
+    held = pricing.preparing(
+        defined,
+        listened_ms=listened_ms,
+        transcript_given=transcript is not None,
+        watch=body.look == "watch",
+        translating=bool(body.source_language) and body.source_language != body.language,
+        target_ms=body.target_ms,
     )
     await holds.afford(session, user.id, sum(int(a) for a, _ in held.held()), FOR_THIS_VIDEO)
     await pipeline.start(session, project, ask, user_id=user.id, bill=held)

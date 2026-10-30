@@ -39,6 +39,7 @@ from lumina.domain.voice import Quality, quality_of
 from lumina.execution import dubtrack, pipeline, speak
 from lumina.execution.stages import speaking
 from lumina.execution.stages.phase import Ask
+from lumina.intelligence import pricing
 from lumina.intelligence.pricing import (
     voice_at_draft,
     voice_price,
@@ -201,7 +202,7 @@ async def generate_voice(
         Ask(brief="", target_ms=0, language=project.language),
         user_id=channel.user_id,
         phase=Phase.VOICE,
-        bill=pipeline.Bill(fixed=((int(price), "voice"),)),
+        bill=pricing.Bill(fixed=((int(price), "voice"),)),
     )
     await session.commit()
     await session.refresh(project)

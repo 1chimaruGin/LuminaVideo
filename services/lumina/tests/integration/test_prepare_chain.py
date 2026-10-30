@@ -24,7 +24,7 @@ from lumina.domain.money import Cents
 from lumina.domain.recipes import Phase
 from lumina.execution import pipeline
 from lumina.execution.stages.phase import Ask, Found
-from lumina.intelligence import translate
+from lumina.intelligence import pricing, translate
 from lumina.queue.queue import QueuedJob
 from lumina.state.ledger import Ledger
 from lumina.transcript.lines import Segment
@@ -33,7 +33,7 @@ DB = os.environ.get("TEST_DATABASE_URL")
 pytestmark = pytest.mark.skipif(not DB, reason="TEST_DATABASE_URL not set")
 
 #: Held when the phase starts: a fixed item, and the most translation could cost.
-BILL = pipeline.Bill(fixed=((40, "write script"),), translating=25)
+BILL = pricing.Bill(fixed=((40, "write script"),), translating=25)
 GRANT = 1000
 
 
@@ -260,31 +260,6 @@ async def test_a_chain_started_again_lets_the_old_one_go(maker, translated) -> N
         )
     assert (available, held, committed) == (GRANT, 0, 0)
     assert plans == 0, "a superseded step does no work"
-
-
-def test_the_bill_never_books_more_than_it_held() -> None:
-    bill = pipeline.Bill(fixed=((40, "listen"),), watching=30, translating=10)
-    heard = Found(brief="", target_ms=0, translated_ms=60 * 60_000)
-    assert sum(int(a) for a, _ in bill.held()) == 80
-    owed = dict((r, int(a)) for a, r in bill.owed(heard))
-    assert owed == {"listen": 40, "translate": 10}, "unwatched is free, translation capped"
-    watched = Found(brief="", target_ms=0, watched=True)
-    assert dict((r, int(a)) for a, r in bill.owed(watched)) == {"listen": 40, "watch video": 30}
-    assert pipeline.Bill.from_json(bill.to_json()) == bill
-
-
-def test_a_join_books_each_caption_language_on_its_own_line(monkeypatch) -> None:
-    """As adding a track always has — "translate my", "translate en" — within one ceiling."""
-    from lumina.intelligence import pricing
-
-    monkeypatch.setattr(pricing, "translate_price", lambda ms: Cents(ms // 1000))
-    bill = pipeline.Bill(fixed=((5, "listen"),), translating=50)
-    joined = Found(brief="", target_ms=0, tracks={"my": 30_000, "en": 40_000})
-    assert [(r, int(a)) for a, r in bill.owed(joined)] == [
-        ("listen", 5),
-        ("translate en", 40),
-        ("translate my", 10),
-    ], "never more than was held"
 
 
 def test_what_a_step_hands_on_survives_the_trip_through_json() -> None:

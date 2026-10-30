@@ -14,6 +14,7 @@ from __future__ import annotations
 import math
 import uuid
 from dataclasses import dataclass
+from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -21,7 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from lumina.db.models import Asset, Project, Scene
 from lumina.domain.money import ZERO, Cents
 from lumina.domain.plan import Aspect, Tier
-from lumina.domain.recipes import spec
+from lumina.domain.recipes import RecipeSpec, spec
 from lumina.domain.voice import Quality, quality_of
 from lumina.execution.providers import GenJob, Modality, Provider
 from lumina.intelligence.estimator import cheapest, scene_modality
@@ -284,3 +285,97 @@ async def finished_ms(session: AsyncSession, project: Project, scenes: list[Scen
         if source is not None and source.duration_ms:
             return int(source.duration_ms)
     return sum(s.duration_ms for s in scenes)
+
+
+#: How the variable parts of a phase read in the credit history — as they did when each phase
+#: ran inside its request.
+WATCH = "watch video"
+TRANSLATE = "translate"
+
+
+@dataclass(frozen=True, slots=True)
+class Bill:
+    """What a phase costs (`execution.pipeline`): held when it starts, booked when it has
+    worked."""
+
+    #: Booked in full once the phase has worked: listening, finding moments, writing, a voice.
+    fixed: tuple[tuple[int, str], ...] = ()
+    #: Recap's watching: held, and booked only if a model really watched — a watch that
+    #: failed fell back to stills, and the creator did not get what it costs.
+    watching: int = 0
+    #: The most translation can cost. Booked on what was actually translated and never more
+    #: than this: work that nothing was held for is not charged for.
+    translating: int = 0
+
+    def held(self) -> list[tuple[Cents, str]]:
+        out = [*self.fixed, (self.watching, WATCH), (self.translating, TRANSLATE)]
+        return [(Cents(amount), reason) for amount, reason in out if amount > 0]
+
+    def owed(
+        self, *, watched: bool, translated_ms: int, tracks: dict[str, int]
+    ) -> list[tuple[Cents, str]]:
+        """What the phase did, booked: watching only if it happened, translation on what was
+        translated — one line, or one per caption language — within what was held for it."""
+        out = [*self.fixed, (self.watching if watched else 0, WATCH)]
+        translated = [(int(translate_price(translated_ms)), TRANSLATE)] + [
+            (int(translate_price(ms)), f"{TRANSLATE} {code}") for code, ms in sorted(tracks.items())
+        ]
+        left = self.translating
+        for price, reason in translated:
+            out.append((min(price, left), reason))
+            left -= min(price, left)
+        return [(Cents(amount), reason) for amount, reason in out if amount > 0]
+
+    def to_json(self) -> dict[str, Any]:
+        return {
+            "fixed": [list(item) for item in self.fixed],
+            "watching": self.watching,
+            "translating": self.translating,
+        }
+
+    @classmethod
+    def from_json(cls, data: dict[str, Any]) -> Bill:
+        return cls(
+            fixed=tuple((int(a), str(r)) for a, r in data.get("fixed") or []),
+            watching=int(data.get("watching") or 0),
+            translating=int(data.get("translating") or 0),
+        )
+
+
+def preparing(
+    recipe: RecipeSpec,
+    *,
+    listened_ms: int | None,
+    transcript_given: bool,
+    watch: bool,
+    translating: bool,
+    target_ms: int,
+) -> Bill:
+    """What making a project costs, from what the recipe does and what it was given.
+
+    `listened_ms` is the upload's length on a lane that listens to one, and None otherwise. A
+    subtitle file given with it is read, not listened to, so listening is free. A recap is
+    written in its own language rather than translated, so it holds nothing for translation.
+    The translation hold is the most it could cost — the whole video, or the length asked for.
+    """
+    fixed: list[tuple[int, str]] = []
+    watching = 0
+    length = target_ms
+    if recipe.reads_script:
+        fixed.append((int(WRITE_SCRIPT), "write script"))
+    if recipe.listens and listened_ms is not None:
+        length = listened_ms
+        if not transcript_given:
+            fixed.append((int(listen_price(length)), "listen"))
+        if recipe.finds_moments:
+            fixed.append((int(FIND_MOMENTS), "find moments"))
+        if recipe.writes_over_source:
+            fixed.append((int(recap_price(length)), "write recap"))
+            if watch:
+                watching = int(recap_watch_price(length))
+    translates = translating and not recipe.writes_over_source
+    return Bill(
+        fixed=tuple(fixed),
+        watching=watching,
+        translating=int(translate_price(length)) if translates else 0,
+    )

@@ -217,7 +217,7 @@ async def join_clip(
         ),
         user_id=user.id,
         phase=Phase.JOIN,
-        bill=pipeline.Bill(fixed=((int(listen), "listen"),), translating=ceiling),
+        bill=pricing.Bill(fixed=((int(listen), "listen"),), translating=ceiling),
     )
     await session.commit()
     await session.refresh(project)
