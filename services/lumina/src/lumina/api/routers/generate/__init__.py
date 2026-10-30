@@ -4,6 +4,9 @@ Each tool is a project like any other — a plan and its scenes — so everythin
 (the storyboard, the editor, export, Your videos, refunds) treats a generated clip exactly as
 it treats the rest. What a tool adds is the shortcut: it writes the plan the creator would
 otherwise have to build by hand, then starts the work it implies.
+
+Importing each module here is what puts its routes on `router`. Only public names are
+re-exported; a helper is imported from the module that defines it.
 """
 
 from __future__ import annotations
@@ -16,28 +19,10 @@ from lumina.api.routers.generate._shared import (
     NEEDS_CONSENT,
     TALKING_MAX_MS,
     TREND_FLOOR,
-    _asset,
-    _draw_each,
-    _effect_ms,
-    _effect_price,
-    _made,
-    _magic_price,
-    _members,
-    _music_prompt,
-    _new_item,
-    _open,
-    _picture,
-    _plan_cast,
-    _script,
-    _script_price,
-    _script_project,
-    _shot_price,
-    _talking,
     log,
     router,
 )
 from lumina.api.routers.generate.animate import (
-    _stills,
     animate,
     animate_price,
 )
@@ -45,32 +30,23 @@ from lumina.api.routers.generate.ask import (
     ask,
 )
 from lumina.api.routers.generate.cast import (
-    _cast_work,
-    _idle,
     cast,
     cast_price,
     set_motion,
 )
 from lumina.api.routers.generate.comic import (
     PAGE_MAX_MS,
-    _comic_price,
     comic_price,
     comic_video,
 )
 from lumina.api.routers.generate.draw import (
     WAIT,
-    _draw_plan,
-    _draw_quote,
-    _face_scene,
-    _local,
-    _makes_music,
     draw,
     draw_price,
 )
 from lumina.api.routers.generate.explainers import (
     EXPLAINER_SHOTS,
     SHOT_MS,
-    _narrator,
     explainer,
     explainer_packs,
     explainer_price,
@@ -83,7 +59,6 @@ from lumina.api.routers.generate.magic import (
     PICTURE_MAGIC,
     RESTYLES,
     VIDEO_MAGIC,
-    _scene_project,
     ideas,
     keep_magic,
     magic,
@@ -95,12 +70,7 @@ from lumina.api.routers.generate.music import (
     music_price,
 )
 from lumina.api.routers.generate.pages import (
-    _PAGE_SUFFIXES,
     PAGES_MAX,
-    _archive_pages,
-    _head,
-    _natural,
-    _pdf_pages,
     comic_pages,
 )
 from lumina.api.routers.generate.photo import (
@@ -113,15 +83,11 @@ from lumina.api.routers.generate.script import (
 )
 from lumina.api.routers.generate.shop_ad import (
     AD_SHOT_MAX_MS,
-    _ad_price,
     ad_price,
     shop_ad,
 )
 from lumina.api.routers.generate.story import (
     LINE_MS,
-    _cast_scenes,
-    _minutes,
-    _story_price,
     story_price,
     story_video,
 )
@@ -155,43 +121,6 @@ __all__ = [
     "TREND_FLOOR",
     "VIDEO_MAGIC",
     "WAIT",
-    "_PAGE_SUFFIXES",
-    "_ad_price",
-    "_archive_pages",
-    "_asset",
-    "_cast_scenes",
-    "_cast_work",
-    "_comic_price",
-    "_draw_each",
-    "_draw_plan",
-    "_draw_quote",
-    "_effect_ms",
-    "_effect_price",
-    "_face_scene",
-    "_head",
-    "_idle",
-    "_local",
-    "_made",
-    "_magic_price",
-    "_makes_music",
-    "_members",
-    "_minutes",
-    "_music_prompt",
-    "_narrator",
-    "_natural",
-    "_new_item",
-    "_open",
-    "_pdf_pages",
-    "_picture",
-    "_plan_cast",
-    "_scene_project",
-    "_script",
-    "_script_price",
-    "_script_project",
-    "_shot_price",
-    "_stills",
-    "_story_price",
-    "_talking",
     "ad_price",
     "ai_image",
     "animate",

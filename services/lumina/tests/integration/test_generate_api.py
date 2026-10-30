@@ -833,7 +833,7 @@ async def test_a_trend_is_one_photo_and_one_premium_clip(client, tmp_path):
 
 async def test_a_trend_made_at_premium_carries_it_to_its_job(client, tmp_path):
     """Premium is the creator's pick, kept on the plan, and what the job is made at."""
-    from lumina.execution import stages
+    from lumina.execution.stages.scenes import _extra
 
     async with client.maker() as s:
         await Ledger(s).grant(client.uid, Cents(900))
@@ -852,7 +852,7 @@ async def test_a_trend_made_at_premium_carries_it_to_its_job(client, tmp_path):
     async with client.maker() as s:
         scene = await s.get(Scene, uuid.UUID(r.json()["scene_id"]))
         ctx = SimpleNamespace(session=s)
-        assert await stages._extra(ctx, scene, None) == {"quality": "premium"}  # type: ignore[arg-type]
+        assert await _extra(ctx, scene, None) == {"quality": "premium"}  # type: ignore[arg-type]
 
 
 async def test_an_explainer_is_written_shown_then_made_as_moving_shots(

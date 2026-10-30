@@ -6,6 +6,9 @@ with the same inputs produces the same artifact key and must not double-charge (
 The dependencies a stage needs are passed in rather than imported, so a stage can be run in a
 test against a fake provider and a temporary directory with no infrastructure at all. That is
 what makes build-order step 1 — "prove a job runs end to end and produces a file" — testable.
+
+Only the public names are here. A helper a test needs is imported from the module that defines
+it (`stages.scenes._extra`, `stages._shared._progress`), not re-exported for it.
 """
 
 from __future__ import annotations
@@ -16,13 +19,9 @@ import asyncio
 
 from lumina.execution.compose import captions as captions_mod
 from lumina.execution.stages._shared import (
-    _PALETTE,
     ENCODE_PROGRESS,
     PREPARE_PROGRESS,
     Ctx,
-    _plan_project,
-    _progress,
-    _voice_of,
     log,
     source_size,
 )
@@ -31,35 +30,16 @@ from lumina.execution.stages.captions import (
     captions,
 )
 from lumina.execution.stages.compose import (
-    _caption_overlay,
-    _has_purchased,
-    _text_track,
-    _watermark,
     compose,
 )
 from lumina.execution.stages.context import (
     RejectedError,
-    _completed,
-    _remember,
 )
 from lumina.execution.stages.fetch import (
     AWAIT_TIMEOUT_S,
     EFFECT_MODALITY,
     MAGIC_MODALITY,
     MAX_OUTPUT_BYTES,
-    _aspect,
-    _await,
-    _download,
-    _inline,
-    _link,
-    _magic_refs,
-    _materialise,
-    _media,
-    _ref,
-    _spoken,
-    _still,
-    _tool,
-    _uri,
 )
 from lumina.execution.stages.generate import (
     generate,
@@ -81,11 +61,6 @@ from lumina.execution.stages.listen import (
 from lumina.execution.stages.plan import (
     plan,
 )
-from lumina.execution.stages.scenes import (
-    _attach,
-    _extra,
-    _held,
-)
 from lumina.execution.stages.sequence import (
     line_for,
     placements,
@@ -94,10 +69,6 @@ from lumina.execution.stages.sequence import (
 from lumina.execution.stages.voice import (
     MADE_MUSIC_VOLUME,
     VOICE_ALLOWANCE,
-    _laid_end_to_end,
-    _speech,
-    _track_length,
-    _voice,
     music,
     voice,
 )
@@ -113,38 +84,8 @@ __all__ = [
     "PREPARE_PROGRESS",
     "PROXY_SHORT_SIDE",
     "VOICE_ALLOWANCE",
-    "_PALETTE",
     "Ctx",
     "RejectedError",
-    "_aspect",
-    "_attach",
-    "_await",
-    "_caption_overlay",
-    "_completed",
-    "_download",
-    "_extra",
-    "_has_purchased",
-    "_held",
-    "_inline",
-    "_laid_end_to_end",
-    "_link",
-    "_magic_refs",
-    "_materialise",
-    "_media",
-    "_plan_project",
-    "_progress",
-    "_ref",
-    "_remember",
-    "_speech",
-    "_spoken",
-    "_still",
-    "_text_track",
-    "_tool",
-    "_track_length",
-    "_uri",
-    "_voice",
-    "_voice_of",
-    "_watermark",
     "analyze",
     "asyncio",
     "captions",

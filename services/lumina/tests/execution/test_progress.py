@@ -13,6 +13,7 @@ import pytest
 
 from lumina.execution import stages
 from lumina.execution.compose import ffmpeg
+from lumina.execution.stages._shared import _progress
 
 needs_ffmpeg = pytest.mark.skipif(not ffmpeg.available(), reason="ffmpeg not installed")
 
@@ -56,4 +57,4 @@ def test_the_stages_share_the_bar_in_order() -> None:
 
 def test_no_render_means_no_reporter() -> None:
     """A captions or compose job started outside a delivery has nothing to report to."""
-    assert stages._progress(None, 0, 10) is None
+    assert _progress(None, 0, 10) is None
