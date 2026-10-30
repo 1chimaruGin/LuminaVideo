@@ -25,7 +25,7 @@ import type { FontsOut, TextLayerIn, TextStyleOut } from '@lumina/client'
 import { wordTimings, type Scene } from '../data'
 import type { Studio } from '../live'
 import { IconPlus } from '../icons'
-import { cssObject } from './Captions'
+import { cssObject } from './captions/Preview'
 import markUrl from '../../assets/lumina-disc-320.webp'
 import { formatLength } from '../time'
 

@@ -1,0 +1,278 @@
+/**
+ * What the editor works on, with no React in it: a line on the timeline (`Cue`), where the
+ * picture sits in a shape (`Framing`), where a stretch of an upload lands in the edit
+ * (`placedOf`, `placeIn`, `clipAt`), and how a line reads — its words in a language, and
+ * whether it is on screen long enough to be read.
+ *
+ * Imported by every other part of the editor (`screens/captions/*`, `screens/Captions.tsx`) and
+ * importing none of them.
+ */
+import type { ClipIn } from '@lumina/client'
+
+/** Where the picture sits inside an export shape. Mirrors `ffmpeg.Framing` on the server. */
+export type Framing = {
+  x: number
+  y: number
+  /** Measured from fit: 1 shows the whole picture, larger grows it to fill and then crops. */
+  zoom: number
+  background: 'black' | 'blur' | 'color'
+  /** The fill when `background` is 'color'. */
+  color: string
+  /** How blurred the backdrop is when `background` is 'blur', 0–100; 40 is the old fixed one. */
+  blur: number
+}
+export const FITTED: Framing = {
+  x: 0.5,
+  y: 0.5,
+  zoom: 1,
+  background: 'black',
+  color: '#000000',
+  blur: 40,
+}
+export const MAX_ZOOM = 10
+
+export const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
+
+/**
+ * A moment safely inside a window, for jumping the preview to it.
+ *
+ * Not the start itself: the player reports its time back as a float, and a seek to 1.500 that
+ * comes back as 1.4999 lands on the line *before* — the preview shows the wrong caption for
+ * the one the creator just picked. A few frames in is unambiguously inside.
+ */
+export const inside = (startMs: number, endMs: number | null | undefined) =>
+  startMs + (endMs == null ? 80 : Math.min(80, Math.max(0, (endMs - startMs) / 2)))
+
+/**
+ * The picture's box inside the frame, in frame widths and heights.
+ *
+ * The same arithmetic as `ffmpeg.place`, which is the whole point: fit, multiply by the zoom,
+ * then put it at the chosen share of whatever room is left — negative room once it overflows.
+ * What the creator drags here is therefore exactly the export, not a CSS approximation of it.
+ */
+export function framed(source: number, frame: number, f: Framing) {
+  const fit = source > frame ? { w: 1, h: frame / source } : { w: source / frame, h: 1 }
+  const w = fit.w * f.zoom
+  const h = fit.h * f.zoom
+  return { w, h, left: (1 - w) * f.x, top: (1 - h) * f.y }
+}
+
+export type Picture = ReturnType<typeof framed>
+
+/**
+ * A caption pinned to the picture, as frame shares for this shape — `captions.on_frame` on
+ * the server, so the preview is the export. A spot off the frame is brought back to its edge.
+ */
+export function onFrame(picX: number, picBottom: number, p: Picture) {
+  const x = p.left + picX * p.w
+  const bottom = 1 - (p.top + (1 - picBottom) * p.h)
+  return { x: Math.min(1, Math.max(0, x)), bottom: Math.min(0.85, Math.max(0.02, bottom)) }
+}
+
+/** Where a caption placed in the frame is on the picture: `onFrame`, undone. */
+export function onPicture(x: number, bottom: number, p: Picture) {
+  return { picX: (x - p.left) / p.w, picBottom: 1 - (1 - bottom - p.top) / p.h }
+}
+
+/** The zoom at which a fitted picture just covers the frame — what "Fill" means. */
+export const fillZoom = (source: number, frame: number) =>
+  source > frame ? source / frame : frame / source
+
+/*
+ * The edit's arithmetic — the same as `domain/sequence.py` on the server, so what plays here
+ * is what renders. A clip is a stretch [in, out) of one upload; `at` is where it starts in
+ * the finished video.
+ */
+export type Placed = ClipIn & { at: number }
+
+export function placedOf(clips: ClipIn[]): Placed[] {
+  let at = 0
+  return clips.map((c) => {
+    const p = { ...c, at }
+    at += c.out_ms - c.in_ms
+    return p
+  })
+}
+
+/** Where a stretch of one upload lands in the finished video — every time it does. */
+export function placeIn(placed: Placed[], asset: string, start: number, end: number) {
+  const out: { span: [number, number]; clip: Placed }[] = []
+  for (const c of placed) {
+    if (c.asset_id !== asset) continue
+    const lo = Math.max(start, c.in_ms)
+    const hi = Math.min(end, c.out_ms)
+    if (hi > lo) out.push({ span: [c.at + lo - c.in_ms, c.at + hi - c.in_ms], clip: c })
+  }
+  return out
+}
+
+/** Which clip plays at a moment of the finished video, and the moment in its upload. Past the
+ *  end is the last clip's last frame. */
+export function clipAt(placed: Placed[], ms: number): { index: number; src: number } | null {
+  if (!placed.length) return null
+  for (let i = 0; i < placed.length; i++) {
+    const c = placed[i]!
+    if (ms < c.at + c.out_ms - c.in_ms) return { index: i, src: c.in_ms + Math.max(0, ms - c.at) }
+  }
+  const last = placed.length - 1
+  return { index: last, src: placed[last]!.out_ms - 1 }
+}
+
+/** One frame at 30 fps — what the arrow keys step. */
+export const FRAME_MS = 1000 / 30
+
+/** A cue as this screen thinks about it: text, and the window it is on screen for. */
+export type Cue = {
+  id: string
+  /** The scene this is — `id` differs only when one line shows twice (a reused stretch). */
+  sceneId: string
+  /** The clip it is shown in, when the video has been edited. Its times map back through it. */
+  clip: Placed | null
+  text: string
+  startMs: number
+  endMs: number
+  /** The same line in the other burnt-in languages. */
+  translations: Record<string, string>
+  /**
+   * Which language this line is in, which is not always the project's source language: a
+   * file can change language part way through, and the project records only the commonest.
+   */
+  spokenLanguage: string | null
+}
+
+/**
+ * How a press on a word changes the selection, as text selection does everywhere: a click
+ * selects that word alone, Shift extends from the last word clicked, Ctrl/⌘ adds or removes
+ * one, and dragging selects the run from where the press began. Clicking toggled each word
+ * on its own, so two clicks left two loose words selected rather than the stretch between.
+ */
+export type WordPick = 'only' | 'range' | 'toggle' | 'drag'
+
+/** One spoken word as the transcript draws it. */
+export type Token = {
+  id: string
+  text: string
+  /** Taken out of the edit — drawn struck through. */
+  cut: boolean
+  /** Selected, ready to cut. */
+  picked: boolean
+  /** A hesitation still in the video — "um", "uh". */
+  filler: boolean
+  /** Measured by the engine rather than spread across the line. */
+  timed: boolean
+}
+
+/** A line being dragged on the timeline, where it is now. */
+export type DraggedLine = { id: string; startMs: number; endMs: number }
+
+/** How far a drag has moved something, as the bubble over it says it: "+0.4 s". */
+export const shift = (ms: number) => `${ms < 0 ? '−' : '+'}${(Math.abs(ms) / 1000).toFixed(1)} s`
+
+/** This cue's line in one language. The primary is the scene's own text, not a translation. */
+export function lineIn(cue: Cue, code: string, spoken: string | null): string {
+  /*
+   * Keyed off what was *spoken*, not off whichever track happens to be first.
+   *
+   * A scene's own text is the source language — the server's `_track` has always said so —
+   * and every other language lives in `translations`. This used to compare against the
+   * primary track instead, which was the same thing only while the primary track *was* the
+   * source. The moment a project was a translation, the Burmese track asked for "the primary"
+   * and got handed the English transcript, so the editor showed the original and no Burmese
+   * appeared anywhere on the screen.
+   */
+  return code === spoken ? cue.text : (cue.translations[code] ?? cue.text)
+}
+
+/** The picture's place in the frame, as the framing puts it — or nothing, to cover it. */
+export function placedIn(box: { w: number; h: number; left: number; top: number } | null) {
+  return box
+    ? {
+        width: `${box.w * 100}%`,
+        height: `${box.h * 100}%`,
+        left: `${box.left * 100}%`,
+        top: `${box.top * 100}%`,
+      }
+    : undefined
+}
+
+/**
+ * How long a line needs to be on screen to be read.
+ *
+ * The same rule the server applies in `execution/timing.py`, so the count in the toolbar, the
+ * marks on the rows and what "Fix the pace" actually does are all describing one thing. They
+ * disagreed before: the row used a characters-per-second table baked into the client, at a
+ * threshold of 75%, so a line the server would widen could show no mark at all.
+ */
+export function readableMs(text: string, cps: number): number {
+  const [others, latin] = readingUnits(text)
+  //: Latin text — letters, digits, spaces, punctuation — is read at Latin speed in any
+  //: script: a brand name in a Burmese line reads as fast as in English (`timing.LATIN_CPS`).
+  const ms = (others / cps + latin / Math.max(cps, LATIN_CPS)) * 1000
+  return Math.max(700, Math.round(ms))
+}
+
+/** `timing.LATIN_CPS` on the server: English's own reading rate. */
+const LATIN_CPS = 17
+
+/**
+ * The marks of canonical combining class 9 (virama) — Burmese ် and ္, the Indic viramas.
+ * Listed because JavaScript cannot ask for a combining class; generated from Python's
+ * `unicodedata.combining(ch) == 9`, which `timing.reading_units` asks directly.
+ */
+const VIRAMA =
+  /[्্੍્୍்్್഻഼്්ฺ຺྄္်᜔᜕᜴្᩠᭄᮪᮫᯲᯳⵿꠆꠬꣄꥓꧀꫶꯭]/
+const MARK = /\p{M}/u
+const ASCII = /[\x20-\x7e]/
+
+/**
+ * What a reader spends time on: [letters of the line's own script, Latin characters].
+ * `timing.reading_units` on the server, step for step — letters without their combining
+ * marks, less a letter a virama-class mark closes ("လည်း" is one syllable, not two), a
+ * non-Latin script's punctuation ("။"), and a space between two non-Latin letters.
+ */
+function readingUnits(text: string): [number, number] {
+  const shown = [...text.trim()]
+  let others = 0
+  let latin = 0
+  shown.forEach((ch, i) => {
+    if (MARK.test(ch)) return
+    for (let j = i + 1; j < shown.length && MARK.test(shown[j]!); j++) {
+      if (VIRAMA.test(shown[j]!)) return
+    }
+    if (ASCII.test(ch)) {
+      const between = ch === ' ' && i > 0 && i < shown.length - 1 && shown[i - 1]! > '~' && shown[i + 1]! > '~'
+      if (!between) latin++
+    } else if (!/\p{P}/u.test(ch)) {
+      others++
+    }
+  })
+  return [others, latin]
+}
+
+/**
+ * `timing.TOLERANCE` on the server. Kept in step deliberately.
+ *
+ * Without it the two disagree in the worst direction: pressing "Fix the pace" widened
+ * everything the server considered tight, and the screen still reported 32 lines too fast —
+ * because the client was flagging cues that were a few milliseconds short of perfect. A
+ * button that visibly does nothing is worse than no button.
+ */
+const PACE_TOLERANCE = 1.08
+
+/**
+ * The words that will be burnt onto the video, which are the words that have to be readable.
+ *
+ * `cue.text` is the scene's `script_line` — the transcript, in the language that was *spoken*.
+ * On a translated video that is not what anyone sees, and measuring it against the target
+ * language's reading rate compares an English sentence to a Burmese reading speed. It made the
+ * editor report 32 lines too fast on a video the server had just fixed down to 3.
+ */
+export function burntIn(cue: Cue, language: string | undefined): string {
+  if (!language) return cue.text
+  return cue.translations?.[language] ?? cue.text
+}
+
+export function rushedAt(text: string, cps: number, windowMs: number): boolean {
+  return windowMs * PACE_TOLERANCE < readableMs(text, cps)
+}
+
