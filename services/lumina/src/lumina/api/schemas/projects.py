@@ -67,7 +67,8 @@ class ProjectOut(BaseModel):
     #: Regions of the footage to blur.
     blurs: BlursIn = Field(default_factory=BlursIn)
     #: The phases run as chains of jobs — `prepare` (transcribing, planning, translating),
-    #: `voice` (a voice asked for), `join` (another upload added) — each as far as it has got.
+    #: `voice` (a voice asked for), `join` (another upload added), `tracks` (caption languages
+    #: added) — each as far as it has got.
     #: A phase that is missing has nothing to wait for: every project made before preparing
     #: ran in the background has none.
     phases: dict[str, PhaseOut] = Field(default_factory=dict)

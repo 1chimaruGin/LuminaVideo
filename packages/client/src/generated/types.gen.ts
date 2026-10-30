@@ -2720,9 +2720,13 @@ export type ProjectsAddTrackError = ProjectsAddTrackErrors[keyof ProjectsAddTrac
 
 export type ProjectsAddTrackResponses = {
     /**
+     * Nothing to translate; applied
+     */
+    200: ProjectOut;
+    /**
      * Successful Response
      */
-    200: PlanOut;
+    202: ProjectOut;
 };
 
 export type ProjectsAddTrackResponse = ProjectsAddTrackResponses[keyof ProjectsAddTrackResponses];
@@ -2751,9 +2755,13 @@ export type ProjectsSetTracksError = ProjectsSetTracksErrors[keyof ProjectsSetTr
 
 export type ProjectsSetTracksResponses = {
     /**
+     * Nothing to translate; applied
+     */
+    200: ProjectOut;
+    /**
      * Successful Response
      */
-    200: PlanOut;
+    202: ProjectOut;
 };
 
 export type ProjectsSetTracksResponse = ProjectsSetTracksResponses[keyof ProjectsSetTracksResponses];

@@ -1,19 +1,28 @@
 """Caption tracks: a project's lines put into another language.
 
-Shared by adding a track and setting them all (the `tracks` routes) and by joining a clip (the
-`join` phase), so all three translate the same way: each line from the language it is actually
-in, with the channel's kept terms and saved names, and never paying twice for a line that
-already has this language. What it costs is the caller's to charge; this says how much was
-translated.
+Shared by the tracks phase (adding a track, or setting them all) and by joining a clip (the
+`join` phase), so both translate the same way: each line from the language it is actually in,
+with the channel's kept terms and saved names, and never paying twice for a line that already
+has this language. What it costs is the phase's to book; this says how much was translated.
+
+The tracks phase is one step (`Phase.TRACKS`, `execution.pipeline`): `run` translates into each
+language asked for, and `finish` puts the languages on screen — only then, so a language is
+never burnt in before its words exist. The bodies are what the `tracks` routes used to do
+inside the request.
 """
 
 from __future__ import annotations
+
+from dataclasses import replace
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumina.db.models import Channel, Project, Scene
 from lumina.domain.errors import StepFailedError
+from lumina.domain.jobs import Stage
+from lumina.execution.stages._shared import Ctx
+from lumina.execution.stages.phase import Ask, Found
 from lumina.intelligence import translate
 from lumina.intelligence.languages import detect_all
 from lumina.state import channels
@@ -84,3 +93,26 @@ async def translate_into(
             # JSONB dict, so the write would be silently dropped on commit.
             scene.translations = {**scene.translations, language: line.text}
     return length_of(todo)
+
+
+async def run(ctx: Ctx, stage: Stage, project: Project, ask: Ask, found: Found) -> Found:
+    """The tracks phase's one step: the lines put into every language asked for.
+
+    What still needs translating is found again here rather than trusted from the request: a
+    retry, or a join in between, may have translated some of it already, and that is not
+    charged twice.
+    """
+    if stage is not Stage.TRANSLATE:
+        raise ValueError(f"{stage.value} is not a tracks step")
+    channel = await ctx.session.get(Channel, project.channel_id)
+    done: dict[str, int] = {}
+    for code in ask.tracks:
+        todo = await untranslated(ctx.session, project, code)
+        done[code] = await translate_into(channel, code, todo)
+    return replace(found, tracks=done)
+
+
+async def finish(ctx: Ctx, project: Project, ask: Ask, found: Found) -> None:
+    """The languages asked for, on screen in their order, now that each has its words."""
+    if ask.caption_languages is not None:
+        project.caption_languages = list(ask.caption_languages)

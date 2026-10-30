@@ -13,7 +13,6 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from lumina.api import holds
 from lumina.api.deps import Session
 from lumina.api.schemas import (
     CaptionCover,
@@ -28,7 +27,6 @@ from lumina.api.schemas import (
 )
 from lumina.db.models import (
     Asset,
-    Channel,
     LibraryItem,
     Plan,
     Project,
@@ -37,19 +35,16 @@ from lumina.db.models import (
 from lumina.db.models import Plan as PlanRowModel
 from lumina.domain import sequence as edit
 from lumina.domain.assets import AssetKind
-from lumina.domain.errors import StepFailedError
 from lumina.domain.plan import (
     SceneState,
 )
 from lumina.domain.recipes import spec
 from lumina.execution import dubtrack
-from lumina.execution.stages import tracks
 from lumina.intelligence import pricing
 from lumina.intelligence.languages import (
     detect_all,
 )
 from lumina.state import retention
-from lumina.state.ledger import Ledger
 
 log = structlog.get_logger(__name__)
 
@@ -160,24 +155,6 @@ def _cover(value: object) -> CaptionCover:
         if value == known:
             return known
     return "off"
-
-
-async def _translate_into(
-    session: Any, project: Project, channel: Channel, language: str, user_id: uuid.UUID
-) -> None:
-    """Translate every line of the project that is not yet in `language` into it, inside the
-    request — see `execution.stages.tracks`, which the join phase translates with too.
-    """
-    try:
-        todo = await tracks.untranslated(session, project, language)
-        #: Charged on the lines actually translated: a language added twice, or lines already
-        #: in it, cost nothing. Checked first, taken once the translation has worked.
-        price = pricing.translate_price(tracks.length_of(todo))
-        await holds.afford(session, user_id, price, FOR_THIS_VIDEO)
-        await tracks.translate_into(channel, language, todo)
-    except StepFailedError as exc:
-        raise HTTPException(exc.status, exc.message) from exc
-    await Ledger(session).charge(user_id, price, f"translate {language}")
 
 
 async def _plan(session: Session, plan_id: uuid.UUID) -> PlanOut:

@@ -3,11 +3,10 @@
 from __future__ import annotations
 
 import uuid
-from collections.abc import Awaitable
 
 from fastapi import HTTPException, Response, status
+from fastapi.responses import JSONResponse
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumina.api import holds
 from lumina.api.deps import CurrentChannel, CurrentUser, Session, owned_project
@@ -26,13 +25,14 @@ from lumina.api.schemas import (
 )
 from lumina.db.models import (
     Asset,
+    Job,
     Project,
     Scene,
 )
 from lumina.db.models import Plan as PlanRowModel
 from lumina.domain import voice as voice_names
 from lumina.domain.assets import AssetKind
-from lumina.domain.jobs import Stage
+from lumina.domain.jobs import TERMINAL_STATUSES, JobStatus, Stage
 from lumina.domain.money import Cents
 from lumina.domain.recipes import Phase, spec
 from lumina.domain.voice import Quality, quality_of
@@ -72,6 +72,13 @@ async def dub_preview(
     Aligned to zero, so the browser can play it against the source video with no offset
     arithmetic: line four sits at line four's timestamp, and playing both from 0:00 keeps
     them together.
+
+    The speaking is a job (`stages.speaking.preview`): a dub is a request per line against a
+    per-minute allowance, and a long one outlived the request or ran into the allowance part
+    way through. Until the track is made this answers 202 with the job — asked again, the
+    same job, since its payload names these exact lines — and the client asks again. A job
+    that failed for good is answered with its sentence and queued again, so the next ask is
+    a fresh try.
     """
     project = await session.get(Project, project_id)
     if project is None or project.channel_id != channel.id:
@@ -85,75 +92,53 @@ async def dub_preview(
     if not speak.is_voice(project.language, picked, own=channels.clone_name(channel)):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, f"no voice {picked!r}")
 
-    scenes = list(
-        await session.scalars(
-            select(Scene).where(Scene.plan_id == project.current_plan_id).order_by(Scene.index)
-        )
-    )
-    #: One upload's dub, in that upload's own time — the editor plays one upload at a time, and
-    #: the render cuts each clip's slice of its own upload's track. Default: the project's own.
-    if spec(project.recipe).keeps_whole_source:
-        wanted = upload or project.source_asset_id
-        scenes = [s for s in scenes if (s.source_asset_id or project.source_asset_id) == wanted]
-    cues, total = await dubtrack.lines_of(session, project, scenes, upload)
+    cues, _total = await speaking.preview_lines(session, project, upload)
     if not cues:
         raise HTTPException(status.HTTP_409_CONFLICT, "nothing to say")
 
-    #: Stored as an asset rather than held in memory, so the render can reuse the very track
-    #: the creator auditioned instead of paying a second full allowance to synthesize the same
-    #: words in the same voice. See `execution/dubtrack.py`.
-    store = AssetStore(session)
-    track = await _speak_dub(session, store, cues, voice=picked, project=project, total=total)
-
-    await session.commit()
-    audio = await store.read(track.id)
-
-    return Response(audio, media_type="audio/wav", headers={"Cache-Control": "no-store"})
-
-
-async def _speak_dub(
-    session: AsyncSession,
-    store: AssetStore,
-    cues: list[speak.Cue],
-    *,
-    voice: str,
-    project: Project,
-    total: int,
-) -> Asset:
-    """One upload's dub, made or reused, with its failures said in words a creator can act on."""
-    track, _made = await _spoken(
-        dubtrack.build(
-            session,
-            store,
-            cues,
-            voice=voice,
-            language=project.language,
-            total_ms=total,
-            speed=dubtrack.speed_of(project),
-            volume=dubtrack.volume_of(project),
-        ),
-        lines=len(cues),
+    key = dubtrack.fingerprint(
+        cues,
+        voice=picked,
+        language=project.language,
+        speed=dubtrack.speed_of(project),
+        volume=dubtrack.volume_of(project),
     )
-    return track
+    track = await dubtrack.find(session, key)
+    if track is not None:
+        audio = await AssetStore(session).read(track.id)
+        return Response(audio, media_type="audio/wav", headers={"Cache-Control": "no-store"})
 
-
-async def _spoken[T](call: Awaitable[T], *, lines: int) -> T:
-    """Speech, with its failures said in words a creator can act on."""
-    try:
-        return await call
-    except speak.NoVoiceError as exc:
-        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(exc)) from exc
-    except Exception as exc:
-        #: A dub is one request per line against a per-minute allowance, so the usual failure
-        #: here is not a bad voice — it is more lines than the key is permitted in a minute,
-        #: and "try another voice" is advice that cannot possibly work.
-        if speak.is_quota(exc):
-            raise HTTPException(
-                status.HTTP_429_TOO_MANY_REQUESTS,
-                f"This key's speech quota ran out part way through {lines} lines. "
-                f"It refills every minute — try again shortly, or raise the limit on the key.",
-            ) from exc
-        raise
+    queue = Queue(session)
+    job_id = await queue.enqueue(
+        Stage.PREVIEW,
+        {
+            "project_id": str(project.id),
+            "voice": picked,
+            "upload": str(upload) if upload else None,
+            "key": key,
+        },
+        project=project.id,
+    )
+    job = await session.get_one(Job, job_id)
+    #: Over for this job, yet there is no track: it failed, or it made one that has since been
+    #: let go (`state.retention`). Either way the next ask starts it again — a fresh try, with
+    #: its attempts back, since it is free and the creator asked again.
+    stopped = JobStatus(job.status) in TERMINAL_STATUSES
+    error = job.error
+    if stopped:
+        job.status, job.error, job.claimed_until = JobStatus.QUEUED.value, None, None
+        job.attempts = 0
+        await queue.notify(job.pool)
+    await session.commit()
+    if stopped and error:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, error)
+    #: `error` while queued is a passing failure being retried — a speech allowance that
+    #: refills every minute — said so the wait is explained.
+    return JSONResponse(
+        {"job_id": str(job_id), "status": job.status, "error": error},
+        status_code=status.HTTP_202_ACCEPTED,
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 @router.post("/{project_id}/voice", response_model=ProjectOut, status_code=status.HTTP_202_ACCEPTED)

@@ -181,18 +181,45 @@ export async function downloadSubtitles(
   window.setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
+//: How often to ask again while a preview is being spoken.
+const PREVIEW_POLL_MS = 2000
+
+/**
+ * A dub spoken in `voice`, as an object URL to play.
+ *
+ * Spoken by a job on the server: until it is made the answer is 202, and this asks again
+ * every couple of seconds — the same job each time — until the track is there or the job
+ * says why it is not. `signal` stops the asking when the screen no longer wants it.
+ */
 export async function fetchDubPreview(
   projectId: string,
   voice: string,
   upload?: string | null,
+  signal?: AbortSignal,
 ): Promise<string> {
   const token = currentToken()
   //: One upload's dub, in its own time — a joined video has its own track.
   const which = upload ? `&upload=${encodeURIComponent(upload)}` : ''
-  const res = await fetch(
-    `${BASE}/projects/${projectId}/dub-preview?voice=${encodeURIComponent(voice)}${which}`,
-    { headers: token ? { Authorization: `Bearer ${token}` } : {} },
-  )
+  const url = `${BASE}/projects/${projectId}/dub-preview?voice=${encodeURIComponent(voice)}${which}`
+  const init: RequestInit = {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    signal: signal ?? null,
+  }
+  let res = await fetch(url, init)
+  while (res.status === 202) {
+    await new Promise<void>((resolve, reject) => {
+      const timer = window.setTimeout(resolve, PREVIEW_POLL_MS)
+      signal?.addEventListener(
+        'abort',
+        () => {
+          window.clearTimeout(timer)
+          reject(signal.reason)
+        },
+        { once: true },
+      )
+    })
+    res = await fetch(url, init)
+  }
   if (!res.ok) {
     /*
      * Carry the server's own sentence, not a status code.

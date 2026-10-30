@@ -8,11 +8,16 @@ allowance part way through. As a job it is retried when the allowance refills.
 Speaking again after an edit re-speaks only what changed the audio; an unchanged upload's track
 is reused, and a line already spoken in this voice comes from the cache — which is why a re-
 placing (a subtitle dragged) speaks nothing and costs nothing.
+
+`preview` is the same speech made so a voice can be heard before it is chosen: a job of its
+own (`Stage.PREVIEW`), free, and stored where the voice phase finds and reuses it.
 """
 
 from __future__ import annotations
 
+import uuid
 from collections.abc import Sequence
+from typing import Any
 
 import structlog
 from sqlalchemy import select
@@ -23,6 +28,7 @@ from lumina.domain.errors import StepFailedError
 from lumina.domain.jobs import Stage
 from lumina.domain.recipes import spec
 from lumina.execution import dubtrack
+from lumina.execution import speak as speech
 from lumina.execution.stages._shared import Ctx
 from lumina.execution.stages.phase import Ask, Found
 
@@ -96,3 +102,50 @@ async def speak(ctx: Ctx, project: Project) -> None:
         for scene in group:
             scene.vo_asset_id = track.id
     log.info("voice.generated", project=str(project.id), voice=project.voice_id)
+
+
+async def preview_lines(
+    session: AsyncSession, project: Project, upload: uuid.UUID | None
+) -> tuple[list[speech.Cue], int]:
+    """The lines a preview of one upload's dub says, and how long that track runs.
+
+    One upload's, in that upload's own time — the editor plays one upload at a time, and the
+    render cuts each clip's slice of its own upload's track. Default: the project's own.
+    """
+    scenes = list(
+        await session.scalars(
+            select(Scene).where(Scene.plan_id == project.current_plan_id).order_by(Scene.index)
+        )
+    )
+    if spec(project.recipe).keeps_whole_source:
+        wanted = upload or project.source_asset_id
+        scenes = [s for s in scenes if (s.source_asset_id or project.source_asset_id) == wanted]
+    return await dubtrack.lines_of(session, project, scenes, upload)
+
+
+async def preview(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
+    """A dub spoken in a voice the creator is trying, so it can be heard before it is chosen.
+
+    Stored as an asset under its fingerprint (`dubtrack.build`), which is how the preview route
+    finds it once made — and how the voice phase reuses the very track the creator auditioned
+    instead of paying a second full allowance for the same words in the same voice.
+    """
+    project = await ctx.session.get(Project, uuid.UUID(str(payload["project_id"])))
+    if project is None or project.current_plan_id is None:
+        return {"skipped": True}
+    upload = uuid.UUID(str(payload["upload"])) if payload.get("upload") else None
+    cues, total = await preview_lines(ctx.session, project, upload)
+    if not cues:
+        raise StepFailedError("There is nothing to say yet.", status=409)
+    track, made = await dubtrack.build(
+        ctx.session,
+        ctx.assets,
+        cues,
+        voice=str(payload["voice"]),
+        language=project.language,
+        total_ms=total,
+        speed=dubtrack.speed_of(project),
+        volume=dubtrack.volume_of(project),
+    )
+    log.info("voice.previewed", project=str(project.id), voice=payload["voice"], made=made)
+    return {"asset_id": str(track.id), "made": made}

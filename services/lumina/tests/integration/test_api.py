@@ -145,6 +145,53 @@ async def test_creating_a_project_answers_before_it_is_prepared(api, user_id, dr
         assert (await raw.get(f"/projects/{project['id']}/plan")).status_code == 200
 
 
+async def test_a_caption_language_is_shown_only_once_it_is_translated(
+    api, user_id, drained, monkeypatch
+):
+    """Adding a caption language is a phase too: 202, the language not yet on screen — burnt
+    in with no words it would export the source lines under its name — and no second change
+    while it runs. Once it has, the language is there, and asking again has nothing to do."""
+    from lumina.intelligence import translate
+
+    class Fake:
+        name = "fake"
+
+        async def translate(self, lines, *, source, target, keep=(), names=None):
+            return [f"[{target}] {line}" for line in lines]
+
+    monkeypatch.setattr(translate, "translator", Fake)
+    who = {"X-Lumina-User": str(user_id)}
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://test", headers=who
+    ) as raw:
+        made = await raw.post(
+            "/projects", json={"brief": "One. Two. Three.", "recipe": "explainer", "language": "en"}
+        )
+        project_id = made.json()["id"]
+        await drained(uuid.UUID(project_id))
+
+        r = await raw.post(f"/projects/{project_id}/tracks/th")
+        assert r.status_code == 202, r.text
+        assert [s["stage"] for s in r.json()["phases"]["tracks"]["steps"]] == ["translate"]
+        plan = (await raw.get(f"/projects/{project_id}/plan")).json()
+        assert "th" not in plan["caption_languages"]
+        busy = await raw.put(f"/projects/{project_id}/tracks", json={"languages": ["en"]})
+        assert busy.status_code == 409, "the run in flight would write over it"
+
+        record = await drained(uuid.UUID(project_id), "tracks")
+        assert record is not None and record["status"] == "ready"
+        plan = (await raw.get(f"/projects/{project_id}/plan")).json()
+        assert plan["caption_languages"] == ["en", "th"]
+        assert all(s["translations"].get("th") for s in plan["scenes"])
+
+        again = await raw.post(f"/projects/{project_id}/tracks/th")
+        assert again.status_code == 200, "already translated: nothing to start"
+        moved = await raw.put(f"/projects/{project_id}/tracks", json={"languages": ["th", "en"]})
+        assert moved.status_code == 200
+        plan = (await raw.get(f"/projects/{project_id}/plan")).json()
+        assert plan["caption_languages"] == ["th", "en"]
+
+
 async def test_someone_elses_project_is_not_there(api, user_id):
     async with AsyncClient(
         transport=ASGITransport(app=app),

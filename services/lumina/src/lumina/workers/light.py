@@ -16,6 +16,7 @@ from lumina.domain.recipes import RECIPES, Phase
 from lumina.execution import pipeline, stages
 from lumina.execution.providers.enabled import enabled
 from lumina.execution.router import Router
+from lumina.execution.stages import speaking
 from lumina.state.assets import AssetStore
 from lumina.state.ledger import Ledger
 from lumina.workers.runner import Worker, serve
@@ -26,12 +27,13 @@ def providers() -> list[Any]:
     return list(enabled())
 
 
-#: Every step any recipe prepares or joins with. Queued only by `pipeline`, so each is a
-#: chain's step. (The voice is queued by the draft too; see `handlers`.)
+#: Every step any recipe prepares, joins or adds caption languages with. Queued only by
+#: `pipeline`, so each is a chain's step. (The voice is queued by the draft too; see
+#: `handlers`.)
 CHAIN_STEPS = frozenset(
     stage
     for defined in RECIPES.values()
-    for phase in (Phase.PREPARE, Phase.JOIN)
+    for phase in (Phase.PREPARE, Phase.JOIN, Phase.TRACKS)
     for stage in defined.phases.get(phase, ())
 )
 
@@ -72,6 +74,7 @@ def handlers() -> dict[Stage, Callable[[dict[str, Any]], Awaitable[dict[str, Any
         #: Spoken on request as a phase of its own, or for a drawn video as its draft's job.
         Stage.VOICE: stage_handler(pipeline.handler_or(stages.voice)),
         Stage.MUSIC: stage_handler(stages.music),
+        Stage.PREVIEW: stage_handler(speaking.preview),
     }
 
 

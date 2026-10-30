@@ -1179,7 +1179,13 @@ export function useResetShift(projectId: string | null) {
   )
 }
 
-/** Add or remove a burnt-in caption language. Returns the plan, so the list re-renders. */
+/**
+ * Add or remove a burnt-in caption language.
+ *
+ * Adding one is answered at once: the lines are translated by a job, followed on the project
+ * (`useProject`, `phases.tracks`), which reads the plan again once they are in — and only then
+ * is the language on screen. Removing one needs no translating, so it is done when answered.
+ */
 export function useTracks(projectId: string | null) {
   const qc = useQueryClient()
   return useMutation({
@@ -1198,12 +1204,14 @@ export function useTracks(projectId: string | null) {
     }) => {
       const path = { project_id: args.projectId, language: args.language }
       if (!args.on) {
-        return as<PlanOut>((await projectsDropTrack({ path, throwOnError: true })).data)
+        await projectsDropTrack({ path, throwOnError: true })
+        return null
       }
       const query = args.burn === false ? { burn: false } : undefined
-      return as<PlanOut>((await projectsAddTrack({ path, query, throwOnError: true })).data)
+      return as<ProjectOut>((await projectsAddTrack({ path, query, throwOnError: true })).data)
     },
-    onSuccess: () => {
+    onSuccess: (project) => {
+      if (project) qc.setQueryData(keys.project(project.id), project)
       if (projectId) void qc.invalidateQueries({ queryKey: keys.plan(projectId) })
     },
     //: Shown over the editor as `trackError`.
@@ -1215,13 +1223,14 @@ export function useTracks(projectId: string | null) {
  * Every burnt-in language at once, in order — the first is the main caption.
  *
  * One request rather than a remove and an add: those raced, and switching the subtitle
- * language twice left three languages on the video. New languages are translated on the way.
+ * language twice left three languages on the video. New languages are translated first, by a
+ * job followed on the project as `useTracks` is, and the list is applied once they are in.
  */
 export function useSetTracks(projectId: string | null) {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: async (args: { projectId: string; languages: string[] }) =>
-      as<PlanOut>(
+      as<ProjectOut>(
         (
           await projectsSetTracks({
             path: { project_id: args.projectId },
@@ -1243,6 +1252,9 @@ export function useSetTracks(projectId: string | null) {
       await qc.cancelQueries({ queryKey: key })
       qc.setQueryData<PlanOut>(key, { ...before, caption_languages: args.languages })
       return { before }
+    },
+    onSuccess: (project) => {
+      qc.setQueryData(keys.project(project.id), project)
     },
     onError: (_error, args, context) => {
       if (context?.before) qc.setQueryData(keys.plan(args.projectId), context.before)

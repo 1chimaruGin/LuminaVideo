@@ -1287,15 +1287,17 @@ export function useLiveStudio() {
    */
   const generateVoiceMut = useGenerateVoice(projectId)
   /*
-   * The voice and a joined clip are made on the server after the request has answered, so
-   * "working" lasts as long as their phase runs — and a phase that stopped says why. Read
-   * off the project, which is polled while either runs.
+   * The voice, a joined clip and a new caption language are made on the server after the
+   * request has answered, so "working" lasts as long as their phase runs — and a phase that
+   * stopped says why. Read off the project, which is polled while any runs.
    */
   const phased = useProject(projectId).data
   const voicing = generateVoiceMut.isPending || runningOf(phased, 'voice') !== null
   const voiceStopped = failedOf(phased, 'voice')?.error ?? null
   const joinRunning = runningOf(phased, 'join') !== null
   const joinStopped = failedOf(phased, 'join')?.error ?? null
+  const tracksRunning = runningOf(phased, 'tracks') !== null
+  const tracksStopped = failedOf(phased, 'tracks')?.error ?? null
   const generateVoice = useCallback(() => {
     if (projectId)
       generateVoiceMut.mutate(undefined, { onError: (err) => setShortfall(shortfallOf(err)) })
@@ -1737,11 +1739,14 @@ export function useLiveStudio() {
     //: Whether "Fix the pace" changed lines that "Reset pace" can still put back.
     paceFixed: plan.data?.pace_fixed ?? false,
     readIn,
-    translating: tracks.isPending,
-    //: Why the last track change failed, in the server's own words. Surfaced because the
-    //: common reason — no translation engine configured — is one the creator can act on, and
-    //: a button that silently does nothing is the worst possible way to say so.
-    trackError: tracks.isError ? messageOf(tracks.error, 'That did not work.') : null,
+    translating: tracks.isPending || tracksRunning,
+    //: Why the last track change failed, in the server's own words — refused when asked, or
+    //: stopped while translating. Surfaced because the common reason — no translation engine
+    //: configured — is one the creator can act on, and a button that silently does nothing is
+    //: the worst possible way to say so.
+    trackError: tracks.isError
+      ? messageOf(tracks.error, 'That did not work.')
+      : (tracksStopped ?? null),
     summary: plan.data?.summary ?? '',
     recipe,
     //: Which voice this dub is spoken in, so the preview screen can show what was chosen and
@@ -1771,8 +1776,8 @@ export function useLiveStudio() {
     shiftedMs: plan.data?.shifted_ms ?? 0,
     setTrack,
     setTracks,
-    settingTracks: setTracksMut.isPending,
-    tracksProblem: setTracksMut.error ? messageOf(setTracksMut.error) : null,
+    settingTracks: setTracksMut.isPending || tracksRunning,
+    tracksProblem: setTracksMut.error ? messageOf(setTracksMut.error) : tracksStopped,
     setCaptionText,
     setPace,
     signIn,

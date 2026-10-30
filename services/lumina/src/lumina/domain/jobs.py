@@ -36,6 +36,9 @@ class Stage(StrEnum):
     PROXY = "proxy"
     #: Music made for a video — see `stages.music`. Beside the work, like `PROXY`.
     MUSIC = "music"
+    #: A dub spoken so a voice can be heard before it is chosen — see `stages.speaking.preview`.
+    #: Beside the work, like `PROXY`: free, and kept for the voice phase to reuse.
+    PREVIEW = "preview"
 
 
 #: Which worker pool runs each stage. Mixing these is the classic mistake that triples cost.
@@ -61,6 +64,7 @@ STAGE_POOL: dict[Stage, Pool] = {
     Stage.COMPOSE: Pool.CPU_RENDER,  # ffmpeg
     Stage.PROXY: Pool.CPU_RENDER,  # ffmpeg
     Stage.MUSIC: Pool.LIGHT,  # a model call
+    Stage.PREVIEW: Pool.LIGHT,  # the voice's own work, so where the voice runs
 }
 
 

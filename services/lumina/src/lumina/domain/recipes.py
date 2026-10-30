@@ -8,6 +8,7 @@ voice, captions, compose … each a job with its own engine — grouped into pha
 - **voice**: the voice the creator asks for once the words are right.
 - **export**: one finished video, per shape.
 - **join**: another video added onto this one.
+- **tracks**: the captions put into more languages.
 
 Code asks `spec(recipe)` what a recipe does — `.plays_edit`, `.listens`, `.voices_at_draft` …
 — and never branches on its name: a flag or a fact of the phases here. So a seventh recipe is
@@ -40,10 +41,14 @@ class Phase(StrEnum):
     VOICE = "voice"
     EXPORT = "export"
     JOIN = "join"
+    TRACKS = "tracks"
 
 
 #: Every recipe's export: captions drawn, then the video put together.
 _EXPORT = (Stage.CAPTIONS, Stage.COMPOSE)
+
+#: Every recipe's captions can be put into more languages: the lines translated, then shown.
+_TRACKS = (Stage.TRANSLATE,)
 
 #: Another upload joined on: heard, its lines laid on the plan, then translated.
 _JOIN = (Stage.TRANSCRIBE, Stage.PLAN, Stage.TRANSLATE)
@@ -164,6 +169,7 @@ RECIPES: dict[Recipe, RecipeSpec] = {
                 Phase.PREPARE: (Stage.PLAN, Stage.TRANSLATE),
                 Phase.DRAFT: (Stage.GENERATE, Stage.VOICE),
                 Phase.EXPORT: _EXPORT,
+                Phase.TRACKS: _TRACKS,
             },
             progress=(Stage.PLAN, Stage.GENERATE, Stage.VOICE, Stage.CAPTIONS, Stage.COMPOSE),
         ),
@@ -175,6 +181,7 @@ RECIPES: dict[Recipe, RecipeSpec] = {
                 Phase.PREPARE: (Stage.TRANSCRIBE, Stage.PLAN, Stage.TRANSLATE),
                 Phase.VOICE: (Stage.VOICE,),
                 Phase.EXPORT: _EXPORT,
+                Phase.TRACKS: _TRACKS,
                 Phase.JOIN: _JOIN,
             },
             needs_source=True,
@@ -195,6 +202,7 @@ RECIPES: dict[Recipe, RecipeSpec] = {
                 Phase.DRAFT: (Stage.VOICE,),
                 Phase.VOICE: (Stage.VOICE,),
                 Phase.EXPORT: _EXPORT,
+                Phase.TRACKS: _TRACKS,
             },
             needs_source=True,
             source_optional=True,
@@ -209,6 +217,7 @@ RECIPES: dict[Recipe, RecipeSpec] = {
                 Phase.PREPARE: (Stage.TRANSCRIBE, Stage.WRITE, Stage.PLAN),
                 Phase.VOICE: (Stage.VOICE,),
                 Phase.EXPORT: _EXPORT,
+                Phase.TRACKS: _TRACKS,
             },
             needs_source=True,
             writes_over_source=True,
@@ -230,6 +239,7 @@ RECIPES: dict[Recipe, RecipeSpec] = {
             phases={
                 Phase.PREPARE: (Stage.TRANSCRIBE, Stage.ANALYZE, Stage.PLAN, Stage.TRANSLATE),
                 Phase.EXPORT: _EXPORT,
+                Phase.TRACKS: _TRACKS,
             },
             needs_source=True,
             plays_edit=True,
@@ -249,6 +259,7 @@ RECIPES: dict[Recipe, RecipeSpec] = {
             phases={
                 Phase.PREPARE: (Stage.TRANSCRIBE, Stage.PLAN, Stage.TRANSLATE),
                 Phase.EXPORT: _EXPORT,
+                Phase.TRACKS: _TRACKS,
                 Phase.JOIN: _JOIN,
             },
             needs_source=True,

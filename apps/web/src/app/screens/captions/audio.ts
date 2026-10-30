@@ -356,9 +356,11 @@ export function useDubTrack(
     //: one request per line — so the picture keeps playing and the speech joins when it is
     //: ready rather than freezing the screen behind a spinner. The toggle reports `working`
     //: so the wait is explained rather than mysterious.
+    //: Stopped with the effect, so a voice switched away from is no longer asked after.
+    const asking = new AbortController()
     const load = recorded
       ? Promise.resolve(assetUrl(recorded))
-      : fetchDubPreview(projectId, voice ?? '', upload)
+      : fetchDubPreview(projectId, voice ?? '', upload, asking.signal)
     void load
       .then((url) => {
         if (dropped) {
@@ -394,6 +396,7 @@ export function useDubTrack(
     if (!el) {
       return () => {
         dropped = true
+        asking.abort()
         cancelAnimationFrame(frame)
         track.pause()
         if (objectUrl) URL.revokeObjectURL(objectUrl)
@@ -415,6 +418,7 @@ export function useDubTrack(
     el.addEventListener('timeupdate', chase)
     return () => {
       dropped = true
+      asking.abort()
       el.removeEventListener('play', play)
       el.removeEventListener('pause', pause)
       el.removeEventListener('seeked', chase)

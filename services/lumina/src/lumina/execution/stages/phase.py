@@ -26,6 +26,7 @@ class Ask:
 
     Making a project reads most of it. Voicing reads none (the voice and the lines are the
     project's). Joining reads `source_asset_id` and `transcript_asset_id` — the upload added.
+    Adding caption languages reads `tracks` and `caption_languages`.
     """
 
     #: The brief, the script, or the name to plan from.
@@ -43,6 +44,12 @@ class Ask:
     pool: tuple[uuid.UUID, ...] = ()
     #: Explainer's one picture, shown under every scene.
     picture: uuid.UUID | None = None
+    #: The caption languages to translate the lines into.
+    tracks: tuple[str, ...] = ()
+    #: The burnt-in languages, in order, once those are translated — or None to leave them be.
+    #: Applied at the end, never before: a language on screen with no translation would
+    #: export the source words under its name.
+    caption_languages: tuple[str, ...] | None = None
 
     def to_json(self) -> dict[str, Any]:
         return {
@@ -51,16 +58,23 @@ class Ask:
             "transcript_asset_id": _str(self.transcript_asset_id),
             "pool": [str(i) for i in self.pool],
             "picture": _str(self.picture),
+            "tracks": list(self.tracks),
+            "caption_languages": (
+                list(self.caption_languages) if self.caption_languages is not None else None
+            ),
         }
 
     @classmethod
     def from_json(cls, data: dict[str, Any]) -> Ask:
+        shown = data.get("caption_languages")
         return cls(
             **{k: data[k] for k in _PLAIN_ASK if k in data},
             source_asset_id=_uuid(data.get("source_asset_id")),
             transcript_asset_id=_uuid(data.get("transcript_asset_id")),
             pool=tuple(uuid.UUID(i) for i in data.get("pool") or ()),
             picture=_uuid(data.get("picture")),
+            tracks=tuple(data.get("tracks") or ()),
+            caption_languages=tuple(shown) if shown is not None else None,
         )
 
 

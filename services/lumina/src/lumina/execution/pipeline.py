@@ -2,7 +2,7 @@
 
 Which steps a phase runs is `domain.recipes`; what each step does is that phase's module —
 `stages.prepare` (making a project), `stages.speaking` (a voice asked for), `stages.join` (an
-upload added). This module only runs them.
+upload added), `stages.tracks` (caption languages added). This module only runs them.
 
 `start` holds the phase's credits and queues its first step, in the caller's transaction and
 with the phase's record on the project (`Project.phases`, invariant 4). Each step reads what the
@@ -38,7 +38,7 @@ from lumina.domain.assets import AssetKind
 from lumina.domain.jobs import Stage
 from lumina.domain.ledger import EntryKind
 from lumina.domain.recipes import Phase, spec
-from lumina.execution.stages import join, prepare, speaking
+from lumina.execution.stages import join, prepare, speaking, tracks
 from lumina.execution.stages._shared import Ctx
 from lumina.execution.stages.phase import Ask, Found
 from lumina.intelligence import pricing
@@ -63,6 +63,7 @@ PHASES: dict[Phase, tuple[Run, Finish]] = {
     Phase.PREPARE: (prepare.run, prepare.finish),
     Phase.VOICE: (speaking.run, speaking.finish),
     Phase.JOIN: (join.run, join.finish),
+    Phase.TRACKS: (tracks.run, tracks.finish),
 }
 
 

@@ -2477,6 +2477,70 @@ def test_a_download_is_named_after_the_video_in_any_script() -> None:
     assert unquote(utf8) == "မြန်မာ 1016.mp4"
 
 
+async def test_a_voice_is_previewed_by_a_job_and_the_voice_reuses_it(
+    api, user_id, clip, hears, drained, monkeypatch
+):
+    """Hearing a voice before choosing it is speech for the whole video, so it is a job: asked
+    for, the answer is 202 until the track is made — the same job however often it is asked —
+    then the audio. A job that failed says why, and the next ask tries again. Voicing the dub
+    afterwards in the same voice reuses the track heard rather than speaking it twice."""
+    from lumina.domain.jobs import Stage
+    from lumina.execution import speak
+
+    spoken: list[str] = []
+    broken = {"now": True}
+
+    async def fake_say(text, *, language, voice):
+        if broken["now"]:
+            raise ValueError("the engine refused it")
+        spoken.append(text)
+        return hashlib.sha256(text.encode()).digest() * (speak.RATE // 16)
+
+    monkeypatch.setattr(speak, "say", fake_say)
+    run = uuid.uuid4().hex[:8]
+    hears(f"Heard first {run}.", f"Heard second {run}.")
+    up = await api.post(
+        "/uploads", headers=auth(user_id), files={"file": ("v.mp4", clip.read_bytes(), "video/mp4")}
+    )
+    made = await api.post(
+        "/projects",
+        headers=auth(user_id),
+        json={
+            "brief": "d",
+            "recipe": "dub",
+            "language": "my",
+            "source_asset_id": up.json()["asset_id"],
+        },
+    )
+    assert made.status_code == 201, made.text
+    project_id = uuid.UUID(made.json()["project_id"])
+    await api.put(f"/projects/{project_id}/voice/Kore", headers=auth(user_id))
+    preview = f"/projects/{project_id}/dub-preview?voice=Kore"
+
+    asked = await api.get(preview, headers=auth(user_id))
+    assert asked.status_code == 202, asked.text
+    again = await api.get(preview, headers=auth(user_id))
+    assert again.json()["job_id"] == asked.json()["job_id"], "one job for the same lines"
+
+    await drained(project_id, stage=Stage.PREVIEW)
+    failed = await api.get(preview, headers=auth(user_id))
+    assert failed.status_code == 503, "the job's own sentence, not a wait for ever"
+    assert failed.json()["detail"]
+
+    broken["now"] = False
+    assert (await api.get(preview, headers=auth(user_id))).status_code == 202, "tried again"
+    await drained(project_id, stage=Stage.PREVIEW)
+    heard = await api.get(preview, headers=auth(user_id))
+    assert heard.status_code == 200, heard.text
+    assert heard.headers["content-type"] == "audio/wav"
+    assert len(spoken) == 2
+
+    voiced = await api.post(f"/projects/{project_id}/voice", headers=auth(user_id))
+    assert voiced.status_code == 200, voiced.text
+    assert voiced.json()["voice_state"] == "ready"
+    assert len(spoken) == 2, "the track heard is the track used"
+
+
 async def test_a_dub_is_voiced_when_asked_and_knows_when_its_voice_is_out_of_date(
     api, user_id, clip, hears, monkeypatch
 ):

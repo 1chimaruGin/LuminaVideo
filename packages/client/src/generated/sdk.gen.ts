@@ -798,8 +798,10 @@ export const projectsDropTrack = <ThrowOnError extends boolean = false>(options:
  * that already exist, and the timings are shared by construction — there is no second track
  * that can drift out of sync with the first, because there is no second set of timings.
  *
- * Idempotent per language. Asking twice for a track that is already there returns the plan
- * unchanged rather than paying to translate it again.
+ * Idempotent per language. Asking twice for a track that is already there answers 200 at
+ * once rather than paying to translate it again. Otherwise the translating is the tracks
+ * phase, a job (`stages.tracks`): answered 202, and the Studio follows `phases.tracks` on the
+ * project, then reads the lines.
  *
  * `burn=false` translates without putting the language on screen. That is for reading rather
  * than publishing: a creator subtitling Chinese into Burmese cannot check the Burmese
@@ -820,7 +822,8 @@ export const projectsAddTrack = <ThrowOnError extends boolean = false>(options: 
  * One request for what the editor used to do as a remove and an add. Those raced: the remove
  * was refused while it was the only track, and two removes in flight each wrote the list the
  * other had not seen — so switching the subtitle language twice left three languages on the
- * video. Here the whole list is written once, under a lock on the project.
+ * video. Here the whole list is written once, under a lock on the project: at once when every
+ * language already has its words (200), or by the tracks phase once they are translated (202).
  *
  * The main language — the first — cannot be dropped, only moved: another language can be put
  * first, and then the old main is an ordinary track that can go.
@@ -852,6 +855,13 @@ export const projectsSetTracks = <ThrowOnError extends boolean = false>(options:
  * Aligned to zero, so the browser can play it against the source video with no offset
  * arithmetic: line four sits at line four's timestamp, and playing both from 0:00 keeps
  * them together.
+ *
+ * The speaking is a job (`stages.speaking.preview`): a dub is a request per line against a
+ * per-minute allowance, and a long one outlived the request or ran into the allowance part
+ * way through. Until the track is made this answers 202 with the job — asked again, the
+ * same job, since its payload names these exact lines — and the client asks again. A job
+ * that failed for good is answered with its sentence and queued again, so the next ask is
+ * a fresh try.
  */
 export const projectsDubPreview = <ThrowOnError extends boolean = false>(options: Options<ProjectsDubPreviewData, ThrowOnError>) => {
     return (options.client ?? _heyApiClient).get<unknown, ProjectsDubPreviewError, ThrowOnError>({
