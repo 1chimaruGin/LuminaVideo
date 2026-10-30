@@ -583,12 +583,18 @@ class GeminiHearing:
         ]
 
         if not words:
-            # No timings came back, but the transcript did. One segment covering the file is
-            # honest about having no alignment; inventing offsets from character counts is
-            # not, and the caller can still edit and re-time it.
-            said = str(getattr(interaction, "output_text", "") or "")
-            log.info("transcribe.hosted", engine="gemini", untimed=True, language=language)
-            return lines.Heard(lines=(Segment(said, 0, duration_ms),))
+            #: Words, but no times for them — not an answer a subtitle can be made from, and
+            #: said so (`UnreadableAnswerError`, tried again) rather than worked around. It
+            #: used to come back as one line covering the whole recording: an hour's transcript
+            #: on screen for an hour, which no creator could re-time by hand. Spreading the
+            #: words by their length instead would be offsets invented from character counts.
+            #: No words at all is silence, and comes back as such.
+            said = str(getattr(interaction, "output_text", "") or "").strip()
+            if said:
+                log.warning("transcribe.gemini.untimed", language=language, chars=len(said))
+                raise UnreadableAnswerError(self.name)
+            log.info("transcribe.hosted", engine="gemini", words=0, language=language)
+            return lines.Heard()
 
         heard = tuple(
             lines.words_from(

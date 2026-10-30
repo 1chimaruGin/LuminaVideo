@@ -339,6 +339,37 @@ async def test_an_engine_that_is_not_set_up_says_so(name, monkeypatch, wav):
     assert caught.value.configured is False
 
 
+async def test_gemini_words_without_times_are_an_answer_that_cannot_be_used(monkeypatch, wav):
+    """Not one line covering the whole recording, which it used to be: an hour's transcript
+    on screen for an hour. Said so, and tried again."""
+    from types import SimpleNamespace
+
+    from lumina.platform import failures
+
+    CASES["gemini"].configure(monkeypatch)
+    untimed = SimpleNamespace(
+        steps=[SimpleNamespace(content=[SimpleNamespace(annotations=[])])],
+        output_text="Light is fast. But not instant.",
+    )
+
+    async def upload(file: str) -> Any:
+        return SimpleNamespace(uri="files/abc", mime_type="audio/x-wav")
+
+    async def create(**kw: Any) -> Any:
+        return untimed
+
+    made = SimpleNamespace(
+        aio=SimpleNamespace(
+            files=SimpleNamespace(upload=upload), interactions=SimpleNamespace(create=create)
+        )
+    )
+    monkeypatch.setattr(google, "client", lambda *a, **k: made)
+
+    with pytest.raises(transcribe.UnreadableAnswerError) as caught:
+        await transcribe.Gemini().hear(wav, language="en", duration_ms=LONG_MS)
+    assert failures.transient(caught.value)
+
+
 @pytest.mark.parametrize("name", CASES)
 async def test_an_engine_is_told_the_language_it_was_asked_to_hear(name, monkeypatch, wav):
     """Named, never left to detection: Whisper's guess on a short clip is a coin toss between
