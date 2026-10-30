@@ -11,8 +11,7 @@ from __future__ import annotations
 import pytest
 
 from lumina.intelligence.translate import (
-    ClaudeTranslator,
-    GeminiTranslator,
+    ModelTranslator,
     NoTranslator,
     TranslationUnavailableError,
     _Checked,
@@ -37,12 +36,12 @@ def _keys(monkeypatch, *, gemini: str, anthropic: str) -> None:
 def test_gemini_leads_when_both_keys_are_set(monkeypatch) -> None:
     """Not a preference — Gemini is the better-measured engine for Burmese."""
     _keys(monkeypatch, gemini="g", anthropic="a")
-    assert isinstance(translator(), GeminiTranslator)
+    assert _engine() == "gemini"
 
 
 def test_claude_covers_a_deployment_with_only_an_anthropic_key(monkeypatch) -> None:
     _keys(monkeypatch, gemini="", anthropic="a")
-    assert isinstance(translator(), ClaudeTranslator)
+    assert _engine() == "claude"
 
 
 def test_the_configured_order_picks_the_translator(monkeypatch) -> None:
@@ -50,7 +49,14 @@ def test_the_configured_order_picks_the_translator(monkeypatch) -> None:
 
     _keys(monkeypatch, gemini="g", anthropic="a")
     monkeypatch.setattr(get_settings(), "ai_order_translate", "claude,gemini")
-    assert isinstance(translator(), ClaudeTranslator)
+    assert _engine() == "claude"
+
+
+def _engine() -> str:
+    """Which engine translates: one translator over whichever the order picked."""
+    chosen = translator()
+    assert isinstance(chosen, ModelTranslator)
+    return chosen.name
 
 
 async def test_openai_translates_once_it_has_a_model(monkeypatch) -> None:

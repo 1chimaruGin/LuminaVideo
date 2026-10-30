@@ -2,8 +2,9 @@
 
 Same shape as `Transcriber` and `Provider`, for the same reason: nothing above this file knows
 which engine translated. Two implementations, chosen by whether a key is configured —
-`ClaudeTranslator`, and `NoTranslator`, which refuses in words a person can act on rather than
-silently handing back the original text as though it had been translated.
+`ModelTranslator`, over whichever text engine the "translate" order picks, and `NoTranslator`,
+which refuses in words a person can act on rather than silently handing back the original text
+as though it had been translated.
 
 Two properties this has to guarantee, both of which a naive "translate this blob" call breaks:
 
@@ -52,9 +53,6 @@ from pydantic import BaseModel, Field
 
 from lumina.intelligence.languages import get_pack
 from lumina.platform import ai
-from lumina.platform.ai.fallback import Fallback
-from lumina.platform.ai.vendors.anthropic import Claude
-from lumina.platform.ai.vendors.google import Gemini
 from lumina.transcript.lines import Segment, seen
 
 log = structlog.get_logger(__name__)
@@ -341,34 +339,6 @@ class ModelTranslator(_Checked):
             lines=len(lines),
         )
         return _checked_lines(out.lines, len(lines), source=source, target=target)
-
-
-class ClaudeTranslator(ModelTranslator):
-    """Anthropic. Strong on Burmese (87.5 on BURMESE-SAN) and the engine the planner already
-    uses, so a deployment with only an Anthropic key still translates."""
-
-    def __init__(self) -> None:
-        super().__init__(Claude())
-
-
-class GeminiTranslator(ModelTranslator):
-    """Google, via an AI Studio key.
-
-    The default, because it is the best-measured engine for the language this product is
-    hardest on. On BURMESE-SAN — built by Burmese native speakers, scored with MetricX-24 —
-    Gemini Flash reaches 89.5 on Burmese translation against 87.5 for both Claude Opus 4.1
-    and GPT-5, and Gemini Pro 90.2. That ordering does not match the general-purpose
-    leaderboards, which is the point: for a low-resource language you have to look at that
-    language.
-
-    It also bills per token instead of per character, which makes it about a fourteenth of
-    the price of Cloud Translation on subtitle-sized text. Both facts are secondary to the
-    first — at these volumes the whole spend is dollars per thousand videos — but there is no
-    reason to pay more for the worse option.
-    """
-
-    def __init__(self) -> None:
-        super().__init__(Gemini())
 
 
 def _ask_text(
@@ -805,21 +775,12 @@ def translator() -> Translator:
     else `AI_ORDER`, else Gemini, Claude, OpenAI) that has a key here.
 
     Gemini first by default on measured quality for Burmese, not on preference — see
-    `GeminiTranslator`. Claude is a capable second and needs no extra key where the planner is
-    already running; OpenAI, once `OPENAI_MODEL` is set, is third until it is measured.
+    `ai.order.BUILT_IN`. Claude is a capable second and needs no extra key where the planner is
+    already running; OpenAI, once `OPENAI_MODEL` is set, is third until it is measured. With
+    `AI_FALLBACK`, all of them in turn, the next asked when one is spent.
     """
     model = ai.text("translate")
-    if model is None:
-        return NoTranslator()
-    #: Several engines, the next asked when one is spent (`AI_FALLBACK`): translated through
-    #: all of them, not through whichever happens to be first now.
-    if isinstance(model, Fallback):
-        return ModelTranslator(model)
-    if model.name == "gemini":
-        return GeminiTranslator()
-    if model.name == "claude":
-        return ClaudeTranslator()
-    return ModelTranslator(model)
+    return NoTranslator() if model is None else ModelTranslator(model)
 
 
 async def translate_segments(

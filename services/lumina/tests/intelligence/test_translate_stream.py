@@ -13,7 +13,7 @@ from types import SimpleNamespace
 import httpx
 import pytest
 
-from lumina.intelligence.translate import GeminiTranslator, TranslationUnavailableError
+from lumina.intelligence.translate import ModelTranslator, TranslationUnavailableError
 from lumina.platform.ai.vendors import google
 
 
@@ -41,7 +41,7 @@ def _gemini(monkeypatch, answers: list[list[str] | Exception]) -> list[int]:
 
 
 async def _ask() -> list[str]:
-    return await GeminiTranslator()._ask(
+    return await ModelTranslator(google.Gemini())._ask(
         ["你好。", "再见。"], source="zh", target="en", keep=(), insist=None
     )
 

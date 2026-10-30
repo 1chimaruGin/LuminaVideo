@@ -23,8 +23,14 @@ from lumina.config import get_settings
 Task = Literal["write", "translate", "rank", "speech", "transcribe"]
 
 #: The orders each task was built and measured with. Writing: Claude first, the engine the
-#: prompts were tuned on. Translation and ranking: Gemini first, measured better on Burmese
-#: (see `GeminiTranslator`). OpenAI last everywhere until it has been measured.
+#: prompts were tuned on. OpenAI last everywhere until it has been measured.
+#:
+#: Translation and ranking: Gemini first, for the language this product is hardest on. On
+#: BURMESE-SAN — built by Burmese native speakers, scored with MetricX-24 — Gemini Flash reaches
+#: 89.5 on Burmese translation against 87.5 for both Claude Opus 4.1 and GPT-5, and Gemini Pro
+#: 90.2. That ordering does not match the general-purpose leaderboards, which is the point: for
+#: a low-resource language you have to look at that language. It also bills per token rather
+#: than per character, about a fourteenth of Cloud Translation's price on subtitle-sized text.
 BUILT_IN: dict[Task, tuple[str, ...]] = {
     "write": ("claude", "gemini", "openai"),
     "translate": ("gemini", "claude", "openai"),

@@ -28,17 +28,11 @@ import time
 from pathlib import Path
 
 from lumina.intelligence.languages import supported
-from lumina.intelligence.translate import (
-    ClaudeTranslator,
-    GeminiTranslator,
-    Translator,
-    _leaked,
-)
+from lumina.intelligence.translate import ModelTranslator, _leaked
+from lumina.platform import ai
 
-ENGINES: dict[str, type[Translator]] = {
-    "gemini": GeminiTranslator,
-    "claude": ClaudeTranslator,
-}
+#: The text engines that can translate, by the names the "translate" order uses.
+ENGINES = ("gemini", "claude", "openai")
 
 
 async def main() -> int:
@@ -57,13 +51,18 @@ async def main() -> int:
     print(f"{len(lines)} line(s) · {args.source} → {args.target}\n")
 
     for name in args.engines:
-        make = ENGINES.get(name)
-        if make is None:
+        if name not in ENGINES:
             print(f"── {name}: unknown engine\n")
+            continue
+        engine = ai.text("translate", only={name})
+        if engine is None:
+            print(f"── {name}: unavailable — no key for it here\n")
             continue
         started = time.monotonic()
         try:
-            out = await make().translate(lines, source=args.source, target=args.target, keep=keep)
+            out = await ModelTranslator(engine).translate(
+                lines, source=args.source, target=args.target, keep=keep
+            )
         except Exception as exc:  # a bench reports failures rather than raising on them
             print(f"── {name}: unavailable — {type(exc).__name__}: {str(exc)[:96]}\n")
             continue
