@@ -39,7 +39,7 @@ import {
   useUpload,
 } from '../../api/queries'
 import { RECIPES, speakMs } from '../data'
-import { ago } from '../time'
+import { ago, formatLength } from '../time'
 import type { Studio } from '../live'
 import { useFindReplace } from '../FindReplace'
 import { HeaderAction, View } from '../Shell'
@@ -246,7 +246,7 @@ function Ask({ s, spec }: { s: Studio; spec: (typeof RECIPES)[number] }) {
       out.push({
         assetId: id,
         title: p.title || 'Untitled',
-        length: p.source_duration_ms ? clock(p.source_duration_ms) : 'video',
+        length: p.source_duration_ms ? formatLength(p.source_duration_ms) : 'video',
       })
     }
     return out
@@ -632,7 +632,7 @@ function Ask({ s, spec }: { s: Studio; spec: (typeof RECIPES)[number] }) {
                 />
                 <span>
                   {file
-                    ? `${describe(file)}${length !== null ? ` · ${clock(length)}` : ''}`
+                    ? `${describe(file)}${length !== null ? ` · ${formatLength(length)}` : ''}`
                     : `Already uploaded · ${reused!.length}`}
                   {' · name it here if you like'}
                 </span>
@@ -1285,7 +1285,7 @@ function Working({
                   {phase === 'working' || !shown
                     ? reused && !shown
                       ? `Already uploaded · ${reused.length}`
-                      : `Uploaded · ${[size, length !== null ? clock(length) : null].filter(Boolean).join(' · ')}`
+                      : `Uploaded · ${[size, length !== null ? formatLength(length) : null].filter(Boolean).join(' · ')}`
                     : 'Getting ready to upload…'}
                 </small>
               </>
@@ -1536,7 +1536,7 @@ function Since() {
     const tick = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(tick)
   }, [])
-  return <>{clock(now - began)}</>
+  return <>{formatLength(now - began)}</>
 }
 
 /** The disabled button on the working screen: where the page goes next, by task. */
@@ -1816,8 +1816,8 @@ function Confirm({ s, onNext }: { s: Studio; onNext: () => void }) {
     s.keepsWholeSource || (s.recipe === 'clip_long_video' && cutTo !== null)
       ? cutTo !== null
         ? //: Once it has been edited, "comes back whole" is no longer true.
-          `Cut to ${cutTo.clips} ${cutTo.clips === 1 ? 'clip' : 'clips'}, ${clock(cutTo.ms)}.`
-        : `Your video comes back whole, ${clock(seconds * 1000)}.`
+          `Cut to ${cutTo.clips} ${cutTo.clips === 1 ? 'clip' : 'clips'}, ${formatLength(cutTo.ms)}.`
+        : `Your video comes back whole, ${formatLength(seconds * 1000)}.`
       : `${seconds} seconds in all.`
 
   const pressLine = (id: string, play: boolean) => {
@@ -2124,7 +2124,7 @@ function WordsPlayer({
           {playing ? <IconPause size={14} /> : <IconPlay size={14} />}
         </button>
         <span className="bf-time">
-          <b>{clock(now)}</b> / {clock(total)}
+          <b>{formatLength(now)}</b> / {formatLength(total)}
         </span>
       </div>
       <p className="bf-small bf-player-say">Press a line to hear it.</p>
@@ -2325,11 +2325,6 @@ function Library({
 /** One video already uploaded, as the picker needs it. */
 type Reusable = { assetId: string; title: string; length: string }
 
-/** Minutes and seconds, for a label that has to fit on a chip. */
-function clock(ms: number): string {
-  const total = Math.round(ms / 1000)
-  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`
-}
 
 /** The card's heading, once the task is known: what it is asking for. */
 const TITLES: Record<string, string> = {

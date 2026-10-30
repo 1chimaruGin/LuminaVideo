@@ -1,9 +1,9 @@
 """The prepare phase: the steps that turn a brief or an upload into a plan with scenes.
 
 Which steps a recipe runs, in which order, is `domain.recipes` (`Phase.PREPARE`). Each step
-here takes what the steps before it found — a `Source` — and returns what it adds; each runs
-as one job of a chain (`execution.pipeline`), and the last is followed by `finish`. What was
-asked for and what was found travel between jobs as JSON, so each has its own round trip.
+here takes what was asked for and what the steps before it found — an `Ask` and a `Found`
+(`stages.phase`) — and returns what it adds; each runs as one job of a chain
+(`execution.pipeline`), and the last is followed by `finish`.
 
 The bodies are what `POST /projects` used to do inline, moved unchanged. The engines are called
 through the `stages` package, as they were, so a test that replaces `stages.transcribe`
@@ -16,7 +16,7 @@ from __future__ import annotations
 import asyncio
 import tempfile
 import uuid
-from dataclasses import dataclass, field, replace
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -33,6 +33,7 @@ from lumina.domain.recipes import spec
 from lumina.execution import stages, subtitles
 from lumina.execution.compose import ffmpeg
 from lumina.execution.stages._shared import Ctx
+from lumina.execution.stages.phase import Ask, Found
 from lumina.execution.transcribe import AUTO
 from lumina.intelligence import footage, recap, translate
 from lumina.intelligence.languages import detect, detect_all, get_pack, split_sentences
@@ -44,126 +45,7 @@ from lumina.transcript.lines import Segment
 log = structlog.get_logger(__name__)
 
 
-@dataclass(frozen=True, slots=True)
-class Brief:
-    """What the creator asked for: everything the steps need from the request that started
-    them, and nothing that only the request knows."""
-
-    brief: str
-    target_ms: int
-    language: str
-    #: Whether the creator asked for that length, rather than the form's default.
-    target_asked: bool = False
-    keep_title: bool = False
-    narrator: recap.Narrator = "third"
-    look: recap.Look = "frames"
-    source_asset_id: uuid.UUID | None = None
-    transcript_asset_id: uuid.UUID | None = None
-    #: Narrate's pictures and clips, in the order they were given.
-    pool: tuple[uuid.UUID, ...] = ()
-    #: Explainer's one picture, shown under every scene.
-    picture: uuid.UUID | None = None
-
-    def to_json(self) -> dict[str, Any]:
-        return {
-            **{k: getattr(self, k) for k in _PLAIN_BRIEF},
-            "source_asset_id": _str(self.source_asset_id),
-            "transcript_asset_id": _str(self.transcript_asset_id),
-            "pool": [str(i) for i in self.pool],
-            "picture": _str(self.picture),
-        }
-
-    @classmethod
-    def from_json(cls, data: dict[str, Any]) -> Brief:
-        return cls(
-            **{k: data[k] for k in _PLAIN_BRIEF if k in data},
-            source_asset_id=_uuid(data.get("source_asset_id")),
-            transcript_asset_id=_uuid(data.get("transcript_asset_id")),
-            pool=tuple(uuid.UUID(i) for i in data.get("pool") or ()),
-            picture=_uuid(data.get("picture")),
-        )
-
-
-#: The fields of a `Brief` that JSON carries as they are.
-_PLAIN_BRIEF = ("brief", "target_ms", "language", "target_asked", "keep_title", "narrator", "look")
-
-
-@dataclass(frozen=True, slots=True)
-class Source:
-    """What the steps so far found to plan from."""
-
-    brief: str
-    target_ms: int
-    #: Only the Clip lane finds these; every other recipe writes its scenes rather than
-    #: ranking them, so there is nothing to carry.
-    moments: list[dict[str, Any]] = field(default_factory=list)
-    #: The lines exactly as they were transcribed or read, for the lanes where the line
-    #: boundaries are given rather than authored. Empty when the planner is free to write.
-    lines: list[str] = field(default_factory=list)
-    #: Where each planned scene sits inside the source video: (start, duration), in order.
-    #: Empty for the lanes that generate their frames — those have no source to point into.
-    #:
-    #: The duration travels with it because for a transcribed lane it is measured, not chosen.
-    #: Letting the planner set it from reading speed produced a two-second subtitle track for
-    #: an eight-second video: correct arithmetic, wrong question.
-    windows: list[tuple[int, int]] = field(default_factory=list)
-    #: Each window's words as they were heard — `[text, start_ms, end_ms]` — parallel to
-    #: `windows`, or empty when the lines were not heard word by word. See `Scene.words`.
-    words: list[list[list[Any]]] = field(default_factory=list)
-    #: Recap: whether a model actually watched the video. Charged on this, not on the choice:
-    #: a watch that failed fell back to stills, and the creator did not get what it costs.
-    watched: bool = False
-    #: The transcript as heard, line by line with timings and words — what the steps after
-    #: transcription (moments, a recap) work from.
-    heard: list[dict[str, Any]] = field(default_factory=list)
-    #: Which of the lines a model wrote, so the editor can mark them.
-    grown: list[int] = field(default_factory=list)
-    #: The plan the plan step made.
-    plan_id: uuid.UUID | None = None
-    #: Milliseconds of lines translated — what translation is charged on.
-    translated_ms: int = 0
-    #: The same, per caption language, where several were translated at once (a joined clip).
-    tracks: dict[str, int] = field(default_factory=dict)
-
-    def to_json(self) -> dict[str, Any]:
-        return {
-            **{k: getattr(self, k) for k in _PLAIN_SOURCE},
-            "windows": [list(w) for w in self.windows],
-            "plan_id": _str(self.plan_id),
-        }
-
-    @classmethod
-    def from_json(cls, data: dict[str, Any]) -> Source:
-        return cls(
-            **{k: data[k] for k in _PLAIN_SOURCE if k in data},
-            windows=[(int(a), int(b)) for a, b in data.get("windows") or []],
-            plan_id=_uuid(data.get("plan_id")),
-        )
-
-
-_PLAIN_SOURCE = (
-    "brief",
-    "target_ms",
-    "moments",
-    "lines",
-    "words",
-    "watched",
-    "heard",
-    "grown",
-    "translated_ms",
-    "tracks",
-)
-
-
-def _str(value: uuid.UUID | None) -> str | None:
-    return str(value) if value is not None else None
-
-
-def _uuid(value: Any) -> uuid.UUID | None:
-    return uuid.UUID(str(value)) if value else None
-
-
-async def run(ctx: Ctx, stage: Stage, project: Project, ask: Brief, source: Source) -> Source:
+async def run(ctx: Ctx, stage: Stage, project: Project, ask: Ask, source: Found) -> Found:
     """One step of the prepare phase."""
     match stage:
         case Stage.TRANSCRIBE:
@@ -186,7 +68,7 @@ async def run(ctx: Ctx, stage: Stage, project: Project, ask: Brief, source: Sour
 # --------------------------------------------------------------------------------- write
 
 
-async def write_script(project: Project, ask: Brief, source: Source) -> Source:
+async def write_script(project: Project, ask: Ask, source: Found) -> Found:
     """Narrate's brief *is* the script, so it is split here rather than written by a model.
 
     Deliberately not sent to the planner. Asked to break a script into beats, a model also
@@ -226,7 +108,7 @@ async def write_script(project: Project, ask: Brief, source: Source) -> Source:
     return replace(source, lines=written, grown=grown)
 
 
-async def write_recap(ctx: Ctx, project: Project, ask: Brief, source: Source) -> Source:
+async def write_recap(ctx: Ctx, project: Project, ask: Ask, source: Found) -> Found:
     """A recap told across the whole video, planned as a dub's lines are: one per window.
 
     The scenes tile the video end to end (`intelligence.recap.slots`), so the recap runs
@@ -289,7 +171,7 @@ async def write_recap(ctx: Ctx, project: Project, ask: Brief, source: Source) ->
 # -------------------------------------------------------------------------------- listen
 
 
-async def hear(ctx: Ctx, project: Project, ask: Brief, source: Source) -> Source:
+async def hear(ctx: Ctx, project: Project, ask: Ask, source: Found) -> Found:
     """Turn an uploaded file into the lines its recipe is planned from.
 
     Returns the text to plan from and the target length, which for these lanes is measured
@@ -378,7 +260,7 @@ async def hear(ctx: Ctx, project: Project, ask: Brief, source: Source) -> Source
 MOMENT_MARGIN_MS = 10_000
 
 
-async def find_moments(ctx: Ctx, project: Project, ask: Brief, source: Source) -> Source:
+async def find_moments(ctx: Ctx, project: Project, ask: Ask, source: Found) -> Found:
     """Clip: the whole point is that most of the video is not worth posting. Ranking happens
     before planning so the plan covers the moments that survived, not the transcript."""
     asset = await _source_asset(ctx, ask)
@@ -469,7 +351,7 @@ def moment_edit(moments: list[dict[str, Any]], asset_id: uuid.UUID) -> dict[str,
 # ---------------------------------------------------------------------------------- plan
 
 
-async def plan_from(ctx: Ctx, project: Project, ask: Brief, source: Source) -> Source:
+async def plan_from(ctx: Ctx, project: Project, ask: Ask, source: Found) -> Found:
     """The plan and its scenes, from the lines the steps before found or the brief."""
     out = await stages.plan(
         ctx,
@@ -531,7 +413,7 @@ async def stills(store: AssetStore, pool: list[Asset]) -> list[bytes]:
     return list(await asyncio.gather(*(one(a) for a in pool)))
 
 
-async def lay_pictures(ctx: Ctx, project: Project, ask: Brief, source: Source) -> Source:
+async def lay_pictures(ctx: Ctx, project: Project, ask: Ask, source: Found) -> Found:
     """Give every line of a narration a picture.
 
     Matched, not dealt in order: the model is shown a still of each picture and the script,
@@ -573,7 +455,7 @@ async def lay_pictures(ctx: Ctx, project: Project, ask: Brief, source: Source) -
 # ----------------------------------------------------------------------------- translate
 
 
-async def translate_plan(ctx: Ctx, project: Project, source: Source) -> Source:
+async def translate_plan(ctx: Ctx, project: Project, source: Found) -> Found:
     """Write the target-language track onto a fresh plan's scenes, when it is a translation.
 
     Records how much was translated, in milliseconds of lines — what translation is charged on.
@@ -640,7 +522,7 @@ async def translate_plan(ctx: Ctx, project: Project, source: Source) -> Source:
 # -------------------------------------------------------------------------------- finish
 
 
-async def finish(ctx: Ctx, project: Project, ask: Brief, source: Source) -> None:
+async def finish(ctx: Ctx, project: Project, ask: Ask, source: Found) -> None:
     """Put the plan in place once its steps have run: the picture under every scene, each
     scene at its window in the source, and a clip's first cut."""
     plan_id = plan_of(source)
@@ -664,7 +546,7 @@ async def finish(ctx: Ctx, project: Project, ask: Brief, source: Source) -> None
         project.sequence = moment_edit(source.moments, project.source_asset_id)
 
 
-async def place_windows(ctx: Ctx, plan_id: uuid.UUID, source: Source) -> None:
+async def place_windows(ctx: Ctx, plan_id: uuid.UUID, source: Found) -> None:
     """Point each scene at its place in the source footage, and keep a clip's moments."""
     session = ctx.session
     if source.moments:
@@ -699,14 +581,14 @@ async def place_windows(ctx: Ctx, plan_id: uuid.UUID, source: Source) -> None:
             scene.words = words
 
 
-def plan_of(source: Source) -> uuid.UUID:
+def plan_of(source: Found) -> uuid.UUID:
     """The plan the plan step made; asking before it has run is a recipe out of order."""
     if source.plan_id is None:
         raise RuntimeError("a step that needs the plan ran before the plan step")
     return source.plan_id
 
 
-async def _source_asset(ctx: Ctx, ask: Brief) -> Asset:
+async def _source_asset(ctx: Ctx, ask: Ask) -> Asset:
     asset = await ctx.session.get(Asset, ask.source_asset_id) if ask.source_asset_id else None
     if asset is None:
         raise StepFailedError("no such upload", status=404)

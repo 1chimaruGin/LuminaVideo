@@ -41,7 +41,8 @@ import { takePrice, type Scene } from '../data'
 import { registerFonts } from '../fonts'
 import type { Studio } from '../live'
 import { IconCheck, IconClose, IconPlay, IconPlus, IconSpark, IconType } from '../icons'
-import { Overlays, VideoPanel, clock as clockOf } from './Finish'
+import { Overlays, VideoPanel } from './Finish'
+import { formatLength } from '../time'
 import { usePeaks } from '../peaks'
 
 const PICS = '/generate'
@@ -161,11 +162,6 @@ const GAP: {
   { id: 'dance', name: 'Dance', pic: 'dance', pos: '50% 30%' },
 ]
 
-/** `0:05`, as the timeline writes a moment. */
-const clock = (ms: number) => {
-  const s = Math.round(ms / 1000)
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
-}
 const secs = (ms: number) => `${Math.max(1, Math.round(ms / 1000))} s`
 
 /** What a pending change is called on the comparison: "Anime", "Lip sync". */
@@ -432,7 +428,7 @@ export function MagicEditor({ s }: { s: Studio }) {
               )}
             </button>
             <span className="mg-time">
-              <b>{clockOf(now)}</b> / {clockOf(total)}
+              <b>{formatLength(now)}</b> / {formatLength(total)}
             </span>
             <i className="mg-sep sm" aria-hidden="true" />
             <button
@@ -1139,7 +1135,7 @@ function GapPanel({
   }
 
   return (
-    <Card title={`New · ${clock(startMs)}`} aside={where} onClose={onClose}>
+    <Card title={`New · ${formatLength(startMs)}`} aside={where} onClose={onClose}>
       <div className="mg-ways" role="radiogroup" aria-label="Make it from">
         {GAP.map((g) => (
           <button
@@ -1667,7 +1663,7 @@ function Timeline({
   return (
     <section className="mg-tl" aria-label="Timeline">
       <div className="mg-tl-top">
-        <span className="mg-tc">{clock(total - (gap !== null ? NEW_MS : 0))}</span>
+        <span className="mg-tc">{formatLength(total - (gap !== null ? NEW_MS : 0))}</span>
         <span className="mg-tl-end">
           <span>
             {scenes.length} scenes · {voice ? `Voice: ${voice}` : 'No voice yet'}

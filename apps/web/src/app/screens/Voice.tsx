@@ -19,6 +19,7 @@ import { createPortal } from 'react-dom'
 
 import { assetUrl, tryMyVoice } from '../../api/client'
 import { messageOf } from '../../api/errors'
+import { formatLength } from '../time'
 import {
   useChannel,
   useDeleteVoice,
@@ -599,7 +600,8 @@ function Record({
                 </button>
               </div>
               <span className="vo-clock">
-                {clock(Math.min(seconds, TARGET_SECONDS))} <i>/ {clock(TARGET_SECONDS)}</i>
+                {formatLength(Math.min(seconds, TARGET_SECONDS) * 1000)}{' '}
+                <i>/ {formatLength(TARGET_SECONDS * 1000)}</i>
               </span>
               <span className="vo-small vo-hint">
                 {live
@@ -759,7 +761,7 @@ function Check({
             <span className="vo-ab-top">
               <span className="vo-ab-t">
                 <b>You</b>
-                <small>Your recording · {clock(Math.round(seconds))}</small>
+                <small>Your recording · {formatLength(seconds * 1000)}</small>
               </span>
               <span className="vo-ab-play" aria-hidden="true">
                 <PlayGlyph on={playing === 'you'} />
@@ -840,7 +842,7 @@ function Check({
             <small>Length</small>
             <b>
               <i data-tone={enough ? 'good' : 'gold'} />
-              {clock(Math.round(seconds))} — {enough ? 'enough' : 'a minute is best'}
+              {formatLength(seconds * 1000)} — {enough ? 'enough' : 'a minute is best'}
             </b>
           </span>
           <span>
@@ -1037,6 +1039,3 @@ export function Ribbon({
   )
 }
 
-function clock(seconds: number): string {
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
-}

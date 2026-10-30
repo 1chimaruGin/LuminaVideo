@@ -20,11 +20,26 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumina.db.models import Project, Scene
 from lumina.domain.errors import StepFailedError
+from lumina.domain.jobs import Stage
 from lumina.domain.recipes import spec
 from lumina.execution import dubtrack
 from lumina.execution.stages._shared import Ctx
+from lumina.execution.stages.phase import Ask, Found
 
 log = structlog.get_logger(__name__)
+
+
+async def run(ctx: Ctx, stage: Stage, project: Project, ask: Ask, found: Found) -> Found:
+    """One step of the voice phase. It has only the one: the voice and the lines are the
+    project's, so it asks for nothing and hands nothing on."""
+    if stage is not Stage.VOICE:
+        raise ValueError(f"{stage.value} is not a voice step")
+    await speak(ctx, project)
+    return found
+
+
+async def finish(ctx: Ctx, project: Project, ask: Ask, found: Found) -> None:
+    """Nothing after the voice: `speak` puts it on the lines itself."""
 
 
 async def lines_of(session: AsyncSession, project: Project) -> list[Scene]:

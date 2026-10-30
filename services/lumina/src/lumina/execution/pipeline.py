@@ -42,6 +42,7 @@ from lumina.domain.money import Cents
 from lumina.domain.recipes import Phase, spec
 from lumina.execution.stages import join, prepare, speaking
 from lumina.execution.stages._shared import Ctx
+from lumina.execution.stages.phase import Ask, Found
 from lumina.intelligence import pricing
 from lumina.queue import Queue
 from lumina.state.ledger import Ledger
@@ -60,25 +61,14 @@ class Status(StrEnum):
 WATCH = "watch video"
 TRANSLATE = "translate"
 
-Run = Callable[[Ctx, Stage, Project, prepare.Brief, prepare.Source], Awaitable[prepare.Source]]
-Finish = Callable[[Ctx, Project, prepare.Brief, prepare.Source], Awaitable[None]]
+Run = Callable[[Ctx, Stage, Project, Ask, Found], Awaitable[Found]]
+Finish = Callable[[Ctx, Project, Ask, Found], Awaitable[None]]
 
-
-async def _speak(
-    ctx: Ctx, stage: Stage, project: Project, ask: prepare.Brief, source: prepare.Source
-) -> prepare.Source:
-    await speaking.speak(ctx, project)
-    return source
-
-
-async def _nothing(ctx: Ctx, project: Project, ask: prepare.Brief, source: prepare.Source) -> None:
-    return None
-
-
-#: What runs a step of each phase, and what follows its last.
+#: What runs a step of each phase, and what follows its last: each phase's module offers the
+#: same two.
 PHASES: dict[Phase, tuple[Run, Finish]] = {
     Phase.PREPARE: (prepare.run, prepare.finish),
-    Phase.VOICE: (_speak, _nothing),
+    Phase.VOICE: (speaking.run, speaking.finish),
     Phase.JOIN: (join.run, join.finish),
 }
 
@@ -100,11 +90,11 @@ class Bill:
         out = [*self.fixed, (self.watching, WATCH), (self.translating, TRANSLATE)]
         return [(Cents(amount), reason) for amount, reason in out if amount > 0]
 
-    def owed(self, source: prepare.Source) -> list[tuple[Cents, str]]:
-        out = [*self.fixed, (self.watching if source.watched else 0, WATCH)]
-        translated = [(int(pricing.translate_price(source.translated_ms)), TRANSLATE)] + [
+    def owed(self, found: Found) -> list[tuple[Cents, str]]:
+        out = [*self.fixed, (self.watching if found.watched else 0, WATCH)]
+        translated = [(int(pricing.translate_price(found.translated_ms)), TRANSLATE)] + [
             (int(pricing.translate_price(ms)), f"{TRANSLATE} {code}")
-            for code, ms in sorted(source.tracks.items())
+            for code, ms in sorted(found.tracks.items())
         ]
         left = self.translating
         for price, reason in translated:
@@ -168,7 +158,7 @@ def is_step(payload: dict[str, Any]) -> bool:
 async def start(
     session: AsyncSession,
     project: Project,
-    ask: prepare.Brief,
+    ask: Ask,
     *,
     user_id: uuid.UUID,
     phase: Phase = Phase.PREPARE,
@@ -229,23 +219,23 @@ async def step(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
     index = int(payload["step"])
     steps: list[dict[str, Any]] = [dict(s) for s in prep["steps"]]
     stage = Stage(steps[index]["stage"])
-    ask = prepare.Brief.from_json(prep["ask"])
+    ask = Ask.from_json(prep["ask"])
     last = index == len(steps) - 1
     run, finish = PHASES[phase]
 
     if steps[index].get("output") is None:
-        source = await _handed(ctx, steps, index, ask)
-        source = await run(ctx, stage, project, ask, source)
+        found = await _handed(ctx, steps, index, ask)
+        found = await run(ctx, stage, project, ask, found)
         if last:
-            await finish(ctx, project, ask, source)
+            await finish(ctx, project, ask, found)
         kept = await ctx.assets.put_bytes(
-            json.dumps(source.to_json(), sort_keys=True, ensure_ascii=False).encode(),
+            json.dumps(found.to_json(), sort_keys=True, ensure_ascii=False).encode(),
             kind=AssetKind.DATA,
             mime="application/json",
         )
         steps[index] = {**steps[index], "output": str(kept.id)}
     else:
-        source = await _load(ctx, steps[index]["output"])
+        found = await _load(ctx, steps[index]["output"])
     steps[index] = {**steps[index], "job_id": str(job_id), "error": None}
 
     #: Read again, locked, before writing: the step took minutes, and the phase may have been
@@ -274,7 +264,7 @@ async def step(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
         )
     else:
         if now.get("status") != Status.READY.value:
-            await _book(session, job_id, Bill.from_json(prep["bill"]), source, prep["user_id"])
+            await _book(session, job_id, Bill.from_json(prep["bill"]), found, prep["user_id"])
         status = Status.READY
 
     _write(project, phase, {**now, "steps": steps, "status": status.value, "error": None})
@@ -358,18 +348,16 @@ def _payload(
     }
 
 
-async def _handed(
-    ctx: Ctx, steps: list[dict[str, Any]], index: int, ask: prepare.Brief
-) -> prepare.Source:
+async def _handed(ctx: Ctx, steps: list[dict[str, Any]], index: int, ask: Ask) -> Found:
     """What the step before this one found, or the brief for the first."""
     if index == 0:
-        return prepare.Source(brief=ask.brief, target_ms=ask.target_ms)
+        return Found(brief=ask.brief, target_ms=ask.target_ms)
     return await _load(ctx, steps[index - 1]["output"])
 
 
-async def _load(ctx: Ctx, asset_id: str) -> prepare.Source:
+async def _load(ctx: Ctx, asset_id: str) -> Found:
     data = json.loads(await ctx.assets.read(uuid.UUID(asset_id)))
-    return prepare.Source.from_json(data)
+    return Found.from_json(data)
 
 
 async def _holding(session: AsyncSession, job_id: uuid.UUID) -> list[LedgerEntry]:
@@ -399,7 +387,7 @@ async def _book(
     session: AsyncSession,
     job_id: uuid.UUID,
     bill: Bill,
-    source: prepare.Source,
+    found: Found,
     user_id: str,
 ) -> None:
     """Book what the phase cost, line by line, in place of what was held for it.
@@ -411,5 +399,5 @@ async def _book(
     """
     await _let_go(session, job_id, "booked")
     ledger = Ledger(session)
-    for amount, reason in bill.owed(source):
+    for amount, reason in bill.owed(found):
         await ledger.charge(uuid.UUID(user_id), amount, reason)

@@ -23,7 +23,7 @@ from lumina.domain.jobs import Pool, Stage
 from lumina.domain.money import Cents
 from lumina.domain.recipes import Phase
 from lumina.execution import pipeline
-from lumina.execution.stages import prepare
+from lumina.execution.stages.phase import Ask, Found
 from lumina.intelligence import translate
 from lumina.queue.queue import QueuedJob
 from lumina.state.ledger import Ledger
@@ -88,9 +88,7 @@ async def _started(maker: Any, **project: Any) -> tuple[uuid.UUID, uuid.UUID]:
         s.add(made)
         await s.flush()
         await Ledger(s).grant(user.id, Cents(GRANT))
-        ask = prepare.Brief(
-            brief="How the Webb telescope unfolds in space.", target_ms=20_000, language="en"
-        )
+        ask = Ask(brief="How the Webb telescope unfolds in space.", target_ms=20_000, language="en")
         await pipeline.start(s, made, ask, user_id=user.id, bill=BILL)
         await s.commit()
         return user.id, made.id
@@ -266,11 +264,11 @@ async def test_a_chain_started_again_lets_the_old_one_go(maker, translated) -> N
 
 def test_the_bill_never_books_more_than_it_held() -> None:
     bill = pipeline.Bill(fixed=((40, "listen"),), watching=30, translating=10)
-    heard = prepare.Source(brief="", target_ms=0, translated_ms=60 * 60_000)
+    heard = Found(brief="", target_ms=0, translated_ms=60 * 60_000)
     assert sum(int(a) for a, _ in bill.held()) == 80
     owed = dict((r, int(a)) for a, r in bill.owed(heard))
     assert owed == {"listen": 40, "translate": 10}, "unwatched is free, translation capped"
-    watched = prepare.Source(brief="", target_ms=0, watched=True)
+    watched = Found(brief="", target_ms=0, watched=True)
     assert dict((r, int(a)) for a, r in bill.owed(watched)) == {"listen": 40, "watch video": 30}
     assert pipeline.Bill.from_json(bill.to_json()) == bill
 
@@ -281,7 +279,7 @@ def test_a_join_books_each_caption_language_on_its_own_line(monkeypatch) -> None
 
     monkeypatch.setattr(pricing, "translate_price", lambda ms: Cents(ms // 1000))
     bill = pipeline.Bill(fixed=((5, "listen"),), translating=50)
-    joined = prepare.Source(brief="", target_ms=0, tracks={"my": 30_000, "en": 40_000})
+    joined = Found(brief="", target_ms=0, tracks={"my": 30_000, "en": 40_000})
     assert [(r, int(a)) for a, r in bill.owed(joined)] == [
         ("listen", 5),
         ("translate en", 40),
@@ -290,7 +288,7 @@ def test_a_join_books_each_caption_language_on_its_own_line(monkeypatch) -> None
 
 
 def test_what_a_step_hands_on_survives_the_trip_through_json() -> None:
-    source = prepare.Source(
+    source = Found(
         brief="b",
         target_ms=5,
         windows=[(1, 2)],
@@ -298,6 +296,6 @@ def test_what_a_step_hands_on_survives_the_trip_through_json() -> None:
         plan_id=uuid.uuid4(),
         grown=[0],
     )
-    assert prepare.Source.from_json(source.to_json()) == source
-    ask = prepare.Brief(brief="b", target_ms=5, language="my", pool=(uuid.uuid4(),), look="watch")
-    assert prepare.Brief.from_json(ask.to_json()) == ask
+    assert Found.from_json(source.to_json()) == source
+    ask = Ask(brief="b", target_ms=5, language="my", pool=(uuid.uuid4(),), look="watch")
+    assert Ask.from_json(ask.to_json()) == ask

@@ -57,6 +57,14 @@ _NEUTRALISED = {
     "generate_enabled": True,
     "public_base_url": "http://127.0.0.1:8000",
     "web_base_url": "http://127.0.0.1:5175",
+    #: The built-in engine orders. A developer who put Claude first for translation in `.env`
+    #: (to get round a spent Gemini quota) failed every test of the built-in order.
+    "ai_order": "",
+    "ai_order_write": "",
+    "ai_order_translate": "",
+    "ai_order_rank": "",
+    "ai_order_speech": "",
+    "ai_order_transcribe": "",
 }
 
 

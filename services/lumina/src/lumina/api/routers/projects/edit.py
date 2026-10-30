@@ -38,6 +38,7 @@ from lumina.domain.money import Cents
 from lumina.domain.recipes import Phase, spec
 from lumina.execution import pipeline, stages
 from lumina.execution.stages import prepare
+from lumina.execution.stages.phase import Ask
 from lumina.intelligence import pricing
 
 
@@ -207,7 +208,7 @@ async def join_clip(
     await pipeline.start(
         session,
         project,
-        prepare.Brief(
+        Ask(
             brief="",
             target_ms=length,
             language=project.language,

@@ -18,6 +18,7 @@ import pytest
 from lumina.db.models import Asset, Project
 from lumina.execution import stages
 from lumina.execution.stages import prepare
+from lumina.execution.stages.phase import Ask, Found
 from lumina.intelligence import moments, planner
 
 #: Three stretches of continuous Burmese speech, a minute apart, and nothing between.
@@ -41,7 +42,7 @@ def heard(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(moments, "ranked_by_model", no_model)
 
 
-async def _source(target_ms: int) -> prepare.Source:
+async def _source(target_ms: int) -> Found:
     """A clip's prepare steps up to the plan: heard, then its moments found."""
     project = Project(recipe="clip_long_video", language="my")
     asset = Asset(id=uuid.uuid4(), kind="video", width=1280, height=720, duration_ms=200_000)
@@ -50,8 +51,8 @@ async def _source(target_ms: int) -> prepare.Source:
         return asset
 
     ctx: Any = SimpleNamespace(session=SimpleNamespace(get=get))
-    ask = prepare.Brief(brief="x", target_ms=target_ms, language="my", source_asset_id=asset.id)
-    source = await prepare.hear(ctx, project, ask, prepare.Source(brief="x", target_ms=target_ms))
+    ask = Ask(brief="x", target_ms=target_ms, language="my", source_asset_id=asset.id)
+    source = await prepare.hear(ctx, project, ask, Found(brief="x", target_ms=target_ms))
     return await prepare.find_moments(ctx, project, ask, source)
 
 

@@ -37,7 +37,8 @@ from lumina.domain.money import Cents
 from lumina.domain.recipes import Phase, spec
 from lumina.domain.voice import Quality, quality_of
 from lumina.execution import dubtrack, pipeline, speak
-from lumina.execution.stages import prepare, speaking
+from lumina.execution.stages import speaking
+from lumina.execution.stages.phase import Ask
 from lumina.intelligence.pricing import (
     voice_at_draft,
     voice_price,
@@ -196,7 +197,8 @@ async def generate_voice(
     await pipeline.start(
         session,
         project,
-        prepare.Brief(brief="", target_ms=0, language=project.language),
+        #: Nothing to ask: the voice and the lines are the project's (`speaking.run`).
+        Ask(brief="", target_ms=0, language=project.language),
         user_id=channel.user_id,
         phase=Phase.VOICE,
         bill=pipeline.Bill(fixed=((int(price), "voice"),)),

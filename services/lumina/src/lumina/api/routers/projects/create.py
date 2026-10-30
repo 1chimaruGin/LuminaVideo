@@ -28,7 +28,7 @@ from lumina.domain.money import Cents
 from lumina.domain.plan import Recipe
 from lumina.domain.recipes import spec
 from lumina.execution import pipeline
-from lumina.execution.stages import prepare
+from lumina.execution.stages.phase import Ask
 from lumina.execution.transcribe import AUTO
 from lumina.intelligence import pricing, recap
 from lumina.intelligence.languages import (
@@ -258,7 +258,7 @@ async def create_project(
                 "Try Clip or Subtitle for a video you already have.",
             )
 
-    ask = prepare.Brief(
+    ask = Ask(
         brief=body.brief,
         target_ms=body.target_ms,
         language=body.language,

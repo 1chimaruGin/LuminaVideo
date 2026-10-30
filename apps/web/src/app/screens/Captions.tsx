@@ -42,6 +42,7 @@ import { messageOf } from '../../api/errors'
 import { useMediaLinkState } from '../../api/media'
 import { usePeaks } from '../peaks'
 import { type Playhead, playhead, usePlayhead, usePlayheadKey } from '../playhead'
+import { formatPosition, formatTimecode } from '../time'
 import type {
   BlurIn,
   CaptionLayoutOut,
@@ -1747,7 +1748,7 @@ export function Captions({ s }: { s: Studio }) {
     : edited
       ? `Your video comes back as you cut it — ${placed?.length ?? 0} ${
           placed?.length === 1 ? 'clip' : 'clips'
-        }, ${clock(duration)}.${
+        }, ${formatPosition(duration)}.${
           recapping
             ? ' A recap is spoken over it.'
             : dubbing
@@ -2371,7 +2372,7 @@ export function Captions({ s }: { s: Studio }) {
       id: `go-${c.id}`,
       group: 'Go to',
       label: `Line ${String(i + 1).padStart(2, '0')} — ${c.text.slice(0, 48)}`,
-      hint: clock(c.startMs),
+      hint: formatPosition(c.startMs),
       run: () => seek(inside(c.startMs, c.endMs)),
     })),
     { id: 'export', group: 'Finish', label: `Export the ${shapeWord(shape)} video`, run: () => s.exportVideo(shape) },
@@ -2509,9 +2510,9 @@ export function Captions({ s }: { s: Studio }) {
       </button>
       <span className="ed2-clock">
         <b>
-          <Now head={head} show={stamp} />
+          <Now head={head} show={formatTimecode} />
         </b>{' '}
-        / {clock(duration)}
+        / {formatPosition(duration)}
       </span>
     </div>
   )
@@ -2637,8 +2638,8 @@ export function Captions({ s }: { s: Studio }) {
                 <span className="ed2-head-end">
                   <small>
                     {fullMs && Math.abs(fullMs - duration) > 400
-                      ? `${clock(fullMs)} → ${clock(duration)}`
-                      : clock(duration)}
+                      ? `${formatPosition(fullMs)} → ${formatPosition(duration)}`
+                      : formatPosition(duration)}
                   </small>
                   <button
                     type="button"
@@ -2731,11 +2732,11 @@ export function Captions({ s }: { s: Studio }) {
                             type="checkbox"
                             checked={!keep}
                             onChange={() => toggleKeep(m.key)}
-                            aria-label={`${keep ? 'Cut' : 'Keep'} ${m.what} at ${clock(m.ms)}`}
+                            aria-label={`${keep ? 'Cut' : 'Keep'} ${m.what} at ${formatPosition(m.ms)}`}
                             title={keep ? 'Kept — tick to cut it with the rest' : 'Untick to keep this one'}
                           />
                           <button type="button" title={`Go to ${m.what}`} onClick={() => seek(m.ms)}>
-                            {clock(m.ms)}
+                            {formatPosition(m.ms)}
                             <small>{m.what}</small>
                           </button>
                         </span>
@@ -2780,7 +2781,7 @@ export function Captions({ s }: { s: Studio }) {
                               title={burntIn(c, tracks[0])}
                               onClick={() => seek(c.startMs)}
                             >
-                              {clock(c.startMs)}
+                              {formatPosition(c.startMs)}
                               {/* On screen for less than any caption can be read: the cut or
                                   the end of the video is what makes it short, not the words. */}
                               {c.endMs - c.startMs < 700 ? <small>cut short</small> : null}
@@ -3328,7 +3329,7 @@ export function Captions({ s }: { s: Studio }) {
                     <header className="ed2-line-head">
                       <span className="ed2-eyebrow">Line {String(focusAt + 1).padStart(2, '0')}</span>
                       <span className="ed2-num">
-                        {stamp(focus.startMs, 1)} – {stamp(focus.endMs, 1)}
+                        {formatTimecode(focus.startMs, 1)} – {formatTimecode(focus.endMs, 1)}
                       </span>
                       {closeInspect}
                     </header>
@@ -3499,7 +3500,7 @@ export function Captions({ s }: { s: Studio }) {
                         <header>
                           <b>Caption style</b>
                           <small>
-                            {cues.length} lines · {clock(duration)}
+                            {cues.length} lines · {formatPosition(duration)}
                           </small>
                         </header>
                         {/*
@@ -4219,7 +4220,7 @@ export function Captions({ s }: { s: Studio }) {
                 ]}
               />
               <span className="ed2-mini-clock">
-                <Now head={head} show={clock} />
+                <Now head={head} show={formatPosition} />
               </span>
             </section>
           </div>
@@ -4564,7 +4565,7 @@ function RowView({
         <div className="ed-n-col">
           {/* When it is said; a narration's lines are counted, since its pictures are. */}
           <button className="ed-n" onClick={onSeek} title="Jump the video here">
-            {onPicture ? String(index + 1).padStart(2, '0') : clock(cue.startMs)}
+            {onPicture ? String(index + 1).padStart(2, '0') : formatPosition(cue.startMs)}
           </button>
           {/* The pace card's "too fast", on the line it means: the words panel hides the
               timing column, where only the length's colour said so. "Cut short" when it is on
@@ -4934,7 +4935,7 @@ function TimelinePlayhead({
           })`,
         }}
       >
-        {stamp(Math.min(at, duration))}
+        {formatTimecode(Math.min(at, duration))}
       </b>
     </span>
   )
@@ -5393,17 +5394,17 @@ function Timeline({
           startMs = Math.min(Math.max(startMs, floor), ceiling - span)
           next = { id: cue.id, startMs, endMs: startMs + span }
           const stuck = pull === startMs || (push != null && push === startMs + span)
-          tell(startMs, `${stamp(startMs, 1)} – ${stamp(startMs + span, 1)} · ${shift(startMs - cue.startMs)}`, stuck)
+          tell(startMs, `${formatTimecode(startMs, 1)} – ${formatTimecode(startMs + span, 1)} · ${shift(startMs - cue.startMs)}`, stuck)
         } else if (edge === 'in') {
           const pull = snap(cue.startMs + by, [], cue.startMs)
           const startMs = Math.min(Math.max(pull ?? cue.startMs + by, floor), cue.endMs - 200)
           next = { id: cue.id, startMs, endMs: cue.endMs }
-          tell(startMs, `In ${stamp(startMs, 1)} · ${((cue.endMs - startMs) / 1000).toFixed(1)} s long`, pull === startMs)
+          tell(startMs, `In ${formatTimecode(startMs, 1)} · ${((cue.endMs - startMs) / 1000).toFixed(1)} s long`, pull === startMs)
         } else {
           const pull = snap(cue.endMs + by, [], cue.endMs)
           const endMs = Math.max(Math.min(pull ?? cue.endMs + by, ceiling), cue.startMs + 200)
           next = { id: cue.id, startMs: cue.startMs, endMs }
-          tell(endMs, `Out ${stamp(endMs, 1)} · ${((endMs - cue.startMs) / 1000).toFixed(1)} s long`, pull === endMs)
+          tell(endMs, `Out ${formatTimecode(endMs, 1)} · ${((endMs - cue.startMs) / 1000).toFixed(1)} s long`, pull === endMs)
         }
         place(next)
         //: The out edge shows its last frame with the line still up; the rest, the first.
@@ -5564,7 +5565,7 @@ function Timeline({
           <span className="ed2-ruler" aria-hidden="true">
             {marks.map((at) => (
               <i key={at} style={{ insetInlineStart: `${pct(at)}%` }}>
-                {clock(at)}
+                {formatPosition(at)}
               </i>
             ))}
           </span>
@@ -6050,8 +6051,8 @@ function BlurPanel({
           <div className="ed-layer-time ed-time-tight">
             {/* The arrow is held to the end, so a range that breaks reads start, then "→ end". */}
             <span>
-              {clock(b.start_ms ?? 0, true)} →{' '}
-              {b.end_ms == null ? 'end' : clock(b.end_ms, true)}
+              {formatPosition(b.start_ms ?? 0, true)} →{' '}
+              {b.end_ms == null ? 'end' : formatPosition(b.end_ms, true)}
             </span>
             <button
               type="button"
@@ -6182,7 +6183,7 @@ function ClipLane({
             width: `${((c.out_ms - c.in_ms) / total) * 100}%`,
           }}
           onPointerDown={() => onChoose(c.id)}
-          title={`Clip ${i + 1}: ${clock(c.in_ms, true)} – ${clock(c.out_ms, true)} of its video`}
+          title={`Clip ${i + 1}: ${formatPosition(c.in_ms, true)} – ${formatPosition(c.out_ms, true)} of its video`}
         >
           <Filmstrip
             video={sequence.videos.find((v) => v.asset_id === c.asset_id)}
@@ -8204,8 +8205,8 @@ function TextLayers({
           <div className="ed-layer-time ed-time-tight">
             {/* The arrow is held to the end, so a range that breaks reads start, then "→ end". */}
             <span>
-              {clock(l.start_ms ?? 0, true)} →{' '}
-              {l.end_ms == null ? 'end' : clock(l.end_ms, true)}
+              {formatPosition(l.start_ms ?? 0, true)} →{' '}
+              {l.end_ms == null ? 'end' : formatPosition(l.end_ms, true)}
             </span>
             <button
               type="button"
@@ -8583,22 +8584,6 @@ const Pause = () => (
   </svg>
 )
 
-/** `m:ss.cc` — the playhead's own reading, to the hundredth (or fewer `digits`). */
-function stamp(ms: number, digits = 2): string {
-  const total = Math.max(0, ms) / 1000
-  const m = Math.floor(total / 60)
-  return `${m}:${(total - m * 60).toFixed(digits).padStart(digits + 3, '0')}`
-}
-
-/** `m:ss`, or `m:ss.s` where tenths matter — cue timings do, a playhead does not. */
-function clock(ms: number, tenths = false): string {
-  const total = Math.max(0, ms) / 1000
-  const m = Math.floor(total / 60)
-  const s = total - m * 60
-  return tenths
-    ? `${m}:${s.toFixed(1).padStart(4, '0')}`
-    : `${m}:${String(Math.floor(s)).padStart(2, '0')}`
-}
 
 const DUB_WHY =
   'Your video comes back whole, in the voice you picked. The original speech is replaced.'
@@ -8958,19 +8943,19 @@ function MusicLane({
           s = Math.min(Math.max(0, s), span - MUSIC_MIN_MS)
           next = { start: s, end: Math.min(s + width, span), inMs }
           const stuck = pull === s || (push != null && push === s + width)
-          lanes.tell(s, `Comes in at ${stamp(s, 1)} · ${shift(s - start)}`, stuck)
+          lanes.tell(s, `Comes in at ${formatTimecode(s, 1)} · ${shift(s - start)}`, stuck)
         } else if (edge === 'in') {
           // The left edge trims into the file: the music under the bar stays where it was.
           const pull = lanes.snap(start + by, ends, start)
           const s = Math.min(Math.max(pull ?? start + by, 0, start - inMs), end - MUSIC_MIN_MS)
           const into = inMs + (s - start)
           next = { start: s, end, inMs: loop && length ? into % length : into }
-          lanes.tell(s, `Comes in at ${stamp(s, 1)} · ${stamp(next.inMs, 1)} into the track`, pull === s)
+          lanes.tell(s, `Comes in at ${formatTimecode(s, 1)} · ${formatTimecode(next.inMs, 1)} into the track`, pull === s)
         } else {
           const pull = lanes.snap(end + by, ends, end)
           const e2 = Math.max(start + MUSIC_MIN_MS, Math.min(pull ?? end + by, most))
           next = { start, end: e2, inMs }
-          lanes.tell(e2, `Stops at ${stamp(e2, 1)}`, pull === e2)
+          lanes.tell(e2, `Stops at ${formatTimecode(e2, 1)}`, pull === e2)
         }
         setDraft({ ...next, held: false })
       },

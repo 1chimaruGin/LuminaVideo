@@ -27,12 +27,8 @@ import type { Studio } from '../live'
 import { IconPlus } from '../icons'
 import { cssObject } from './Captions'
 import markUrl from '../../assets/lumina-disc-320.webp'
+import { formatLength } from '../time'
 
-/** `0:07`. Seconds only — nothing here runs to an hour. */
-export function clock(ms: number): string {
-  const total = Math.max(0, Math.round(ms / 1000))
-  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`
-}
 
 /** The export's family stack for some words in a typeface, so the preview draws in its face. */
 export function familyFor(
@@ -754,7 +750,7 @@ export function TextTab({
                   aria-label="Text"
                 />
                 <small>
-                  {clock(l.start_ms ?? 0)}–{l.end_ms == null ? 'end' : clock(l.end_ms)}
+                  {formatLength(l.start_ms ?? 0)}–{l.end_ms == null ? 'end' : formatLength(l.end_ms)}
                 </small>
                 <button
                   type="button"

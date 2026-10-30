@@ -23,22 +23,22 @@ from lumina.domain.plan import SceneState
 from lumina.execution import stages, subtitles
 from lumina.execution.stages import tracks
 from lumina.execution.stages._shared import Ctx
-from lumina.execution.stages.prepare import Brief, Source
+from lumina.execution.stages.phase import Ask, Found
 
 
-async def run(ctx: Ctx, stage: Stage, project: Project, ask: Brief, source: Source) -> Source:
+async def run(ctx: Ctx, stage: Stage, project: Project, ask: Ask, found: Found) -> Found:
     """One step of the join phase."""
     match stage:
         case Stage.TRANSCRIBE:
-            return await hear(ctx, project, ask, source)
+            return await hear(ctx, project, ask, found)
         case Stage.PLAN:
-            return await lay(ctx, project, ask, source)
+            return await lay(ctx, project, ask, found)
         case Stage.TRANSLATE:
-            return await translate(ctx, project, source)
+            return await translate(ctx, project, found)
     raise ValueError(f"{stage.value} is not a join step")
 
 
-async def hear(ctx: Ctx, project: Project, ask: Brief, source: Source) -> Source:
+async def hear(ctx: Ctx, project: Project, ask: Ask, found: Found) -> Found:
     asset = await ctx.session.get(Asset, ask.source_asset_id) if ask.source_asset_id else None
     if asset is None:
         raise StepFailedError("no such upload", status=404)
@@ -59,10 +59,10 @@ async def hear(ctx: Ctx, project: Project, ask: Brief, source: Source) -> Source
         )
     except subtitles.UnreadableSubtitlesError as exc:
         raise StepFailedError(str(exc)) from exc
-    return replace(source, heard=[x for x in heard["lines"] if str(x["text"]).strip()])
+    return replace(found, heard=[x for x in heard["lines"] if str(x["text"]).strip()])
 
 
-async def lay(ctx: Ctx, project: Project, ask: Brief, source: Source) -> Source:
+async def lay(ctx: Ctx, project: Project, ask: Ask, found: Found) -> Found:
     """The new upload's lines, added to the plan after the ones already there."""
     session = ctx.session
     existing = list(
@@ -70,7 +70,7 @@ async def lay(ctx: Ctx, project: Project, ask: Brief, source: Source) -> Source:
     )
     template = existing[0] if existing else None
     start_index = max((s.index for s in existing), default=-1) + 1
-    for i, line in enumerate(source.heard):
+    for i, line in enumerate(found.heard):
         text = str(line["text"]).strip()
         session.add(
             Scene(
@@ -95,24 +95,24 @@ async def lay(ctx: Ctx, project: Project, ask: Brief, source: Source) -> Source:
     #: Written now: the app's sessions do not autoflush, and translating finds the lines by
     #: querying for them, so unwritten ones would be skipped without a word.
     await session.flush()
-    return source
+    return found
 
 
-async def translate(ctx: Ctx, project: Project, source: Source) -> Source:
+async def translate(ctx: Ctx, project: Project, found: Found) -> Found:
     """A translated project shows its lines translated; the new ones too, in every caption
     language the video has, not just the main one — and each line from the language it is
     actually in, since the joined video need not be in the first one's."""
-    if not source.heard:
-        return source
+    if not found.heard:
+        return found
     channel = await ctx.session.get(Channel, project.channel_id)
     done: dict[str, int] = {}
     for code in list(project.caption_languages) or [project.language]:
         todo = await tracks.untranslated(ctx.session, project, code)
         done[code] = await tracks.translate_into(channel, code, todo)
-    return replace(source, tracks=done)
+    return replace(found, tracks=done)
 
 
-async def finish(ctx: Ctx, project: Project, ask: Brief, source: Source) -> None:
+async def finish(ctx: Ctx, project: Project, ask: Ask, found: Found) -> None:
     """The new upload, whole, on the end of the edit."""
     asset = await ctx.session.get(Asset, ask.source_asset_id) if ask.source_asset_id else None
     if asset is None:
