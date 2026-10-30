@@ -21,6 +21,7 @@ import { LoadError } from '../Trouble'
 /** What each stage is called in the interface. The API's names are for the API. */
 const STAGE_LABEL: Record<string, string> = {
   ingest: 'Reading your file',
+  audio: 'Getting the sound ready',
   transcribe: 'Listening',
   analyze: 'Finding the moments',
   plan: 'Planning',

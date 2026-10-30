@@ -50,8 +50,12 @@ _EXPORT = (Stage.CAPTIONS, Stage.COMPOSE)
 #: Every recipe's captions can be put into more languages: the lines translated, then shown.
 _TRACKS = (Stage.TRANSLATE,)
 
+#: An upload heard: its speech made ready (the render pool, ffmpeg), then sent to the engine
+#: that hears it (the light pool). Two steps because the two halves need different machines.
+_LISTEN = (Stage.AUDIO, Stage.TRANSCRIBE)
+
 #: Another upload joined on: heard, its lines laid on the plan, then translated.
-_JOIN = (Stage.TRANSCRIBE, Stage.PLAN, Stage.TRANSLATE)
+_JOIN = (*_LISTEN, Stage.PLAN, Stage.TRANSLATE)
 
 #: A voice: its lines spoken (the light pool, waiting on an engine), then put together (the
 #: render pool, ffmpeg). Two steps because the two halves need different machines.
@@ -182,7 +186,7 @@ RECIPES: dict[Recipe, RecipeSpec] = {
         RecipeSpec(
             Recipe.DUB,
             phases={
-                Phase.PREPARE: (Stage.TRANSCRIBE, Stage.PLAN, Stage.TRANSLATE),
+                Phase.PREPARE: (*_LISTEN, Stage.PLAN, Stage.TRANSLATE),
                 Phase.VOICE: _VOICE,
                 Phase.EXPORT: _EXPORT,
                 Phase.TRACKS: _TRACKS,
@@ -218,7 +222,7 @@ RECIPES: dict[Recipe, RecipeSpec] = {
         RecipeSpec(
             Recipe.RECAP,
             phases={
-                Phase.PREPARE: (Stage.TRANSCRIBE, Stage.WRITE, Stage.PLAN),
+                Phase.PREPARE: (*_LISTEN, Stage.WRITE, Stage.PLAN),
                 Phase.VOICE: _VOICE,
                 Phase.EXPORT: _EXPORT,
                 Phase.TRACKS: _TRACKS,
@@ -241,7 +245,7 @@ RECIPES: dict[Recipe, RecipeSpec] = {
         RecipeSpec(
             Recipe.CLIP_LONG_VIDEO,
             phases={
-                Phase.PREPARE: (Stage.TRANSCRIBE, Stage.ANALYZE, Stage.PLAN, Stage.TRANSLATE),
+                Phase.PREPARE: (*_LISTEN, Stage.ANALYZE, Stage.PLAN, Stage.TRANSLATE),
                 Phase.EXPORT: _EXPORT,
                 Phase.TRACKS: _TRACKS,
             },
@@ -261,7 +265,7 @@ RECIPES: dict[Recipe, RecipeSpec] = {
         RecipeSpec(
             Recipe.SUBTITLE_ONLY,
             phases={
-                Phase.PREPARE: (Stage.TRANSCRIBE, Stage.PLAN, Stage.TRANSLATE),
+                Phase.PREPARE: (*_LISTEN, Stage.PLAN, Stage.TRANSLATE),
                 Phase.EXPORT: _EXPORT,
                 Phase.TRACKS: _TRACKS,
                 Phase.JOIN: _JOIN,

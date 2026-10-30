@@ -267,6 +267,68 @@ async def test_a_generated_lane_still_gets_a_track_of_the_right_length(ctx, sess
     assert all(s.vo_asset_id is not None for s in scenes)
 
 
+async def test_an_upload_is_cut_in_the_render_pool_and_heard_from_the_light_pool(
+    ctx, session, tmp_path, monkeypatch
+):
+    """The render half decodes, measures and cuts, and stores the pieces; the light half
+    fetches them and waits on the engine — and never decodes anything itself."""
+    import wave
+
+    import numpy as np
+
+    from lumina.domain.assets import AssetKind
+    from lumina.execution import transcribe as tr
+    from lumina.execution.compose import ffmpeg
+    from lumina.platform.ai.hearing import Hears
+    from lumina.transcript.lines import Heard, Segment
+
+    if not ffmpeg.available():
+        pytest.skip("ffmpeg not installed")
+
+    #: Eleven seconds: a second of tone, a second of silence, over and over.
+    rate = 16_000
+    tone = (0.3 * np.sin(2 * np.pi * 220 * np.arange(rate) / rate) * 32767).astype(np.int16)
+    samples = np.concatenate([tone if i % 2 == 0 else np.zeros(rate, np.int16) for i in range(11)])
+    source = tmp_path / "upload.wav"
+    with wave.open(str(source), "wb") as sink:
+        sink.setnchannels(1)
+        sink.setsampwidth(2)
+        sink.setframerate(rate)
+        sink.writeframes(samples.tobytes())
+    upload = await ctx.assets.put_path(
+        source, kind=AssetKind.AUDIO, mime="audio/wav", duration_ms=11_000
+    )
+
+    heard_lengths: list[int] = []
+
+    class Hosted:
+        name = "hosted"
+        hears = Hears(timing="lines", detects=False, runs="hosted", longest_s=4)
+
+        async def hear(self, audio, *, language, duration_ms):
+            heard_lengths.append(duration_ms)
+            return Heard(lines=(Segment(f"Piece {len(heard_lengths)}.", 0, 900),))
+
+    monkeypatch.setattr(tr, "transcriber", lambda known_text="", language="en": Hosted())
+    monkeypatch.setattr(tr, "transcriber_named", lambda name: Hosted())
+    asked = {"asset_id": str(upload.id), "duration_ms": 11_000, "language": "en"}
+
+    prepared = await stages.prepare_audio(ctx, asked)
+    assert prepared["engine"] == "hosted" and prepared["voice"]
+    assert len(prepared["pieces"]) >= 3, "cut to what the engine takes"
+    assert heard_lengths == [], "the render half asks no hosted engine anything"
+
+    async def no_decoding(*_a, **_k):
+        raise AssertionError("the light half decoded audio")
+
+    monkeypatch.setattr(ffmpeg, "extract_audio", no_decoding)
+    out = await stages.transcribe(ctx, {**asked, "audio": prepared})
+
+    assert len(heard_lengths) == len(prepared["pieces"])
+    starts = [line["start_ms"] for line in out["lines"]]
+    assert starts == sorted(starts) and starts[-1] > 4_000, "each piece put back in its place"
+
+
 async def test_a_drawn_video_s_narration_is_spoken_then_put_together_in_the_render_pool(
     ctx, session
 ):

@@ -48,6 +48,8 @@ log = structlog.get_logger(__name__)
 async def run(ctx: Ctx, stage: Stage, project: Project, ask: Ask, source: Found) -> Found:
     """One step of the prepare phase."""
     match stage:
+        case Stage.AUDIO:
+            return await ready_audio(ctx, project, ask, source)
         case Stage.TRANSCRIBE:
             return await hear(ctx, project, ask, source)
         case Stage.ANALYZE:
@@ -171,44 +173,29 @@ async def write_recap(ctx: Ctx, project: Project, ask: Ask, source: Found) -> Fo
 # -------------------------------------------------------------------------------- listen
 
 
+async def ready_audio(ctx: Ctx, project: Project, ask: Ask, source: Found) -> Found:
+    """The upload's speech made ready to hear — decoded, measured and cut, in the render pool
+    (`stages.prepare_audio`) — for the step after to send to the engine that hears it."""
+    asset = await _video(ctx, ask)
+    #: What was said, in the language it was said in. Distinct from `project.language`, which
+    #: is what the captions come out as — the same for most projects, different for a
+    #: translation, and they drive different halves of the pipeline.
+    project.heard_in = project.source_language or project.language
+    prepared = await stages.prepare_audio(ctx, _listen_payload(project, ask, asset))
+    return replace(source, audio=prepared)
+
+
 async def hear(ctx: Ctx, project: Project, ask: Ask, source: Found) -> Found:
     """Turn an uploaded file into the lines its recipe is planned from.
 
     Returns the text to plan from and the target length, which for these lanes is measured
     rather than chosen — a subtitle track is exactly as long as the video is.
     """
-    asset = await _source_asset(ctx, ask)
-    # Both of these lanes cut and caption *frames*, so the source has to have some.
-    #
-    # Checked here rather than left to fail later, because it does not fail later: cutting an
-    # audio-only file succeeds and produces a 0x0 MP4 — a video with no picture, delivered to
-    # someone who cannot post it. A still is refused for the same reason from the other
-    # direction: nothing to transcribe, no moments to rank.
-    if asset.kind != AssetKind.VIDEO.value or not (asset.width and asset.height):
-        what = "an image" if asset.kind == AssetKind.IMAGE.value else "a sound file"
-        raise StepFailedError(
-            f"That is {what}. Subtitles and Clip need a video — something with a picture in it.",
-            status=400,
-        )
-
+    asset = await _video(ctx, ask)
     duration = asset.duration_ms or 0
-    #: What was said, in the language it was said in. Distinct from `project.language`, which
-    #: is what the captions come out as — the same for most projects, different for a
-    #: translation, and they drive different halves of the pipeline.
-    spoken = project.source_language or project.language
-    project.heard_in = spoken
-
     try:
         heard = await stages.transcribe(
-            ctx,
-            {
-                "asset_id": str(asset.id),
-                "duration_ms": duration,
-                "language": spoken,
-                "transcript_asset_id": str(ask.transcript_asset_id)
-                if ask.transcript_asset_id
-                else None,
-            },
+            ctx, {**_listen_payload(project, ask, asset), "audio": source.audio}
         )
     except subtitles.UnreadableSubtitlesError as exc:
         raise StepFailedError(str(exc)) from exc
@@ -593,3 +580,33 @@ async def _source_asset(ctx: Ctx, ask: Ask) -> Asset:
     if asset is None:
         raise StepFailedError("no such upload", status=404)
     return asset
+
+
+async def _video(ctx: Ctx, ask: Ask) -> Asset:
+    """The upload a listening recipe is made from, refused unless it is a video.
+
+    These lanes cut and caption *frames*, so the source has to have some — checked at the
+    start rather than left to fail later, because it does not fail later: cutting an
+    audio-only file succeeds and produces a 0x0 MP4 — a video with no picture, delivered to
+    someone who cannot post it. A still is refused for the same reason from the other
+    direction: nothing to transcribe, no moments to rank.
+    """
+    asset = await _source_asset(ctx, ask)
+    if asset.kind != AssetKind.VIDEO.value or not (asset.width and asset.height):
+        what = "an image" if asset.kind == AssetKind.IMAGE.value else "a sound file"
+        raise StepFailedError(
+            f"That is {what}. Subtitles and Clip need a video — something with a picture in it.",
+            status=400,
+        )
+    return asset
+
+
+def _listen_payload(project: Project, ask: Ask, asset: Asset) -> dict[str, Any]:
+    """What both halves of listening are told: the upload, its length, the language it is
+    spoken in (`Project.heard_in`), and the creator's subtitle file, if they gave one."""
+    return {
+        "asset_id": str(asset.id),
+        "duration_ms": asset.duration_ms or 0,
+        "language": project.heard_in or project.source_language or project.language,
+        "transcript_asset_id": str(ask.transcript_asset_id) if ask.transcript_asset_id else None,
+    }

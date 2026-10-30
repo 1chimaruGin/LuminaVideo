@@ -6,13 +6,14 @@ from __future__ import annotations
 import asyncio
 import json
 from pathlib import Path
+from typing import ClassVar
 
 import structlog
 
 from lumina.config import get_settings
 from lumina.intelligence.languages import get_pack
-from lumina.platform.ai.hearing import NoSpeechError
-from lumina.transcript.lines import Segment
+from lumina.platform.ai.hearing import Hears, NoSpeechError
+from lumina.transcript.lines import Heard, Segment
 
 log = structlog.get_logger(__name__)
 
@@ -31,14 +32,16 @@ class EvenSplit:
     """
 
     name = "even-split"
+    #: Hears nothing: the times are the text's share of the file.
+    hears: ClassVar[Hears] = Hears(timing="guessed", detects=False, runs="here")
 
     def __init__(self, known_text: str = "") -> None:
         self._text = known_text
 
-    async def transcribe(self, audio: Path, *, language: str, duration_ms: int) -> list[Segment]:
+    async def hear(self, audio: Path, *, language: str, duration_ms: int) -> Heard:
         sentences = [s.strip() for s in self._text.replace("\n", " ").split(".") if s.strip()]
         if not sentences:
-            return []
+            return Heard()
 
         # Weighted by length rather than split evenly: an even split visibly lags on a long
         # sentence, and a caption drifting out of sync is the first thing anyone notices.
@@ -49,7 +52,7 @@ class EvenSplit:
             share = round(duration_ms * len(s) / total) if total and duration_ms else 2500
             out.append(Segment(f"{s}.", at, max(600, share)))
             at += max(600, share)
-        return out
+        return Heard(lines=tuple(out))
 
 
 class LocalWhisper:
@@ -64,6 +67,7 @@ class LocalWhisper:
     """
 
     name = "faster-whisper"
+    hears: ClassVar[Hears] = Hears(timing="lines", detects=False, runs="here")
     _model: object | None = None
 
     def __init__(self, compute_type: str = "int8") -> None:
@@ -77,7 +81,7 @@ class LocalWhisper:
             log.info("transcribe.model.loaded", model=model_id)
         return LocalWhisper._model
 
-    async def transcribe(self, audio: Path, *, language: str, duration_ms: int) -> list[Segment]:
+    async def hear(self, audio: Path, *, language: str, duration_ms: int) -> Heard:
         pack = get_pack(language)
         # Decoding is CPU-bound and blocking. This runs on the render pool, whose whole job is
         # work like this, but it still must not sit on the event loop.
@@ -91,7 +95,7 @@ class LocalWhisper:
             raise NoSpeechError(configured=False)
         return await asyncio.to_thread(self._run, audio, _local_size(wanted), language)
 
-    def _run(self, audio: Path, model_id: str, language: str) -> list[Segment]:
+    def _run(self, audio: Path, model_id: str, language: str) -> Heard:
         model = self._load(model_id)
         segments, _info = model.transcribe(  # type: ignore[attr-defined]
             str(audio),
@@ -102,12 +106,9 @@ class LocalWhisper:
         out: list[Segment] = []
         for seg in segments:
             start = round(seg.start * 1000)
-            end = round(seg.end * 1000)
-            text = seg.text.strip()
-            if text:
-                out.append(Segment(text, start, max(200, end - start)))
+            out.append(Segment(seg.text, start, round(seg.end * 1000) - start))
         log.info("transcribe.whisper", segments=len(out), model=model_id)
-        return out
+        return Heard(lines=tuple(out))
 
 
 #: Hosted Whisper names its models the way OpenAI does; faster-whisper wants a bare size.
@@ -149,8 +150,10 @@ class Seamless:
     """
 
     name = "seamless"
+    #: Sentences with no times; the worker times the stretches of speech it splits on.
+    hears: ClassVar[Hears] = Hears(timing="stretches", detects=False, runs="here")
 
-    async def transcribe(self, audio: Path, *, language: str, duration_ms: int) -> list[Segment]:
+    async def hear(self, audio: Path, *, language: str, duration_ms: int) -> Heard:
         settings = get_settings()
         if not (settings.seamless_model_dir and settings.seamless_python):
             raise NoSpeechError(configured=False)
@@ -183,12 +186,11 @@ class Seamless:
 
         segments = [
             Segment(
-                text=str(seg["text"]).strip(),
+                text=str(seg["text"]),
                 start_ms=int(seg["start_ms"]),
                 duration_ms=int(seg["duration_ms"]),
             )
             for seg in body.get("segments", [])
-            if str(seg.get("text", "")).strip()
         ]
         log.info(
             "transcribe.local",
@@ -197,4 +199,4 @@ class Seamless:
             language=language,
             device=body.get("device"),
         )
-        return segments
+        return Heard(lines=tuple(segments))

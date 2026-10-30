@@ -23,7 +23,7 @@ async def test_even_split_weights_by_sentence_length() -> None:
     """An even split visibly lags on a long sentence, and a caption drifting out of sync with
     the voice is the first thing anyone notices."""
     text = "Hi. This one is considerably longer than the first sentence was."
-    out = await tr.EvenSplit(text).transcribe(Path(), language="en", duration_ms=10_000)
+    out = (await tr.EvenSplit(text).hear(Path(), language="en", duration_ms=10_000)).lines
 
     assert len(out) == 2
     assert out[1].duration_ms > out[0].duration_ms * 2
@@ -39,14 +39,14 @@ async def test_nothing_heard_is_nothing_returned() -> None:
     detected", padded out with filler beats. An empty result is a state the caller must handle;
     a plausible sentence is a fabrication that reaches the rendered video.
     """
-    out = await tr.EvenSplit("").transcribe(Path(), language="en", duration_ms=5_000)
-    assert out == []
+    out = await tr.EvenSplit("").hear(Path(), language="en", duration_ms=5_000)
+    assert out == tr.Heard()
 
 
 async def test_every_segment_has_a_positive_duration() -> None:
     """Zero-length segments become caption states with an empty `enable` window, which ffmpeg
     accepts and silently never shows."""
-    out = await tr.EvenSplit("A. B. C. D. E.").transcribe(Path(), language="en", duration_ms=900)
+    out = (await tr.EvenSplit("A. B. C. D. E.").hear(Path(), language="en", duration_ms=900)).lines
     assert all(s.duration_ms > 0 for s in out)
     assert all(s.end_ms > s.start_ms for s in out)
 

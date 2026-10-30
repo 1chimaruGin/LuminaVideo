@@ -6,17 +6,16 @@ from __future__ import annotations
 import asyncio
 import time
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, ClassVar, Literal
 
 import httpx
 import structlog
 
 from lumina.config import get_settings
 from lumina.intelligence.languages import get_pack
-from lumina.platform.ai.hearing import NoSpeechError
+from lumina.platform.ai.hearing import Hears, NoSpeechError, sent
 from lumina.platform.ai.speech import ELEVEN_SPENT, EmptyResponseError, NoVoiceError
 from lumina.transcript import lines
-from lumina.transcript.lines import Segment
 
 log = structlog.get_logger(__name__)
 
@@ -130,13 +129,17 @@ class Scribe:
     low-resource language is not silence, it is confident fluent nonsense that nobody in the
     room can check. That is worth paying more per hour for.
 
-    Words come back individually timed, so they are grouped into caption-length lines here
-    rather than handed on one word at a time.
+    Words come back individually timed, and are handed on as words: grouping them into lines
+    is `lines.finish`'s, the same as for every engine that times words.
     """
 
     name = "scribe"
+    #: Ten hours a file, as ElevenLabs's own guides put it (3 GB, far past ten hours of our
+    #: 16 kHz WAV) — not confirmed against the API reference. Always told the language here,
+    #: though the service can detect it.
+    hears: ClassVar[Hears] = Hears(timing="words", detects=False, runs="hosted", longest_s=36_000)
 
-    async def transcribe(self, audio: Path, *, language: str, duration_ms: int) -> list[Segment]:
+    async def hear(self, audio: Path, *, language: str, duration_ms: int) -> lines.Heard:
         import httpx
 
         settings = get_settings()
@@ -144,24 +147,28 @@ class Scribe:
         if not settings.elevenlabs_api_key:
             raise NoSpeechError(configured=False)
 
-        with audio.open("rb") as fh:
-            async with httpx.AsyncClient(timeout=httpx.Timeout(300.0, connect=15.0)) as client:
-                reply = await client.post(
-                    "https://api.elevenlabs.io/v1/speech-to-text",
-                    headers={"xi-api-key": settings.elevenlabs_api_key},
-                    files={"file": (audio.name, fh, "audio/wav")},
-                    data={
-                        "model_id": pack.asr.models["scribe"],
-                        "language_code": pack.asr.decode.get("language", language),
-                        "timestamps_granularity": "word",
-                    },
-                )
-        reply.raise_for_status()
+        async with httpx.AsyncClient(timeout=httpx.Timeout(300.0, connect=15.0)) as client:
+
+            async def send() -> httpx.Response:
+                #: Opened for each try: a retried request sends the file from its start.
+                with audio.open("rb") as fh:
+                    return await client.post(
+                        "https://api.elevenlabs.io/v1/speech-to-text",
+                        headers={"xi-api-key": settings.elevenlabs_api_key},
+                        files={"file": (audio.name, fh, "audio/wav")},
+                        data={
+                            "model_id": pack.asr.models["scribe"],
+                            "language_code": pack.asr.decode.get("language", language),
+                            "timestamps_granularity": "word",
+                        },
+                    )
+
+            reply = await sent(send, engine=self.name)
         words = [w for w in reply.json().get("words", []) if w.get("type") == "word"]
 
-        out = lines.group(lines.words_from(words), pack)
-        log.info("transcribe.hosted", engine="scribe", segments=len(out), language=language)
-        return out
+        heard = tuple(lines.words_from(words))
+        log.info("transcribe.hosted", engine="scribe", words=len(heard), language=language)
+        return lines.Heard(words=heard)
 
 
 # ------------------------------------------------------------------------- the creator's voice

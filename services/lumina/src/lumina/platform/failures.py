@@ -21,6 +21,7 @@ import httpx
 from lumina.domain.errors import VOICE_ALLOWANCE, FfmpegError, RejectedError, StepFailedError
 from lumina.intelligence.languages import UnsupportedLanguageError
 from lumina.platform.ai import limits
+from lumina.platform.ai.hearing import UnreadableAnswerError
 from lumina.platform.ai.speech import ELEVEN_SPENT, EmptyResponseError, NoVoiceError
 from lumina.platform.ai.vendors.google import EmptyMusicError
 
@@ -148,7 +149,7 @@ def transient(exc: BaseException) -> bool:
         #: A missing object stays missing; a connection or throttle comes back.
         code = str(getattr(exc, "response", {}).get("Error", {}).get("Code", ""))
         return code not in {"NoSuchKey", "404", "AccessDenied", "403", "NoSuchBucket"}
-    if isinstance(exc, EmptyResponseError | EmptyMusicError):
+    if isinstance(exc, EmptyResponseError | EmptyMusicError | UnreadableAnswerError):
         return True
     message = str(exc)
     if message.startswith(

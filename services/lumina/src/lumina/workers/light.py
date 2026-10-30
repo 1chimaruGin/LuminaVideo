@@ -11,7 +11,7 @@ from collections.abc import Awaitable, Callable
 from typing import Any
 
 from lumina.db.base import sessionmaker_for
-from lumina.domain.jobs import Pool, Stage
+from lumina.domain.jobs import STAGE_POOL, Pool, Stage
 from lumina.domain.recipes import RECIPES, Phase
 from lumina.execution import pipeline, stages
 from lumina.execution.providers.enabled import enabled
@@ -30,12 +30,19 @@ def providers() -> list[Any]:
 #: Every step any recipe prepares, joins or adds caption languages with. Queued only by
 #: `pipeline`, so each is a chain's step. (The voice's steps are queued by the draft too; see
 #: `handlers`.)
-CHAIN_STEPS = frozenset(
-    stage
-    for defined in RECIPES.values()
-    for phase in (Phase.PREPARE, Phase.JOIN, Phase.TRACKS)
-    for stage in defined.phases.get(phase, ())
-)
+def chain_steps(pool: Pool) -> frozenset[Stage]:
+    """The steps of those phases that `pool` runs — listening's first half is the render
+    pool's (`Stage.AUDIO`)."""
+    return frozenset(
+        stage
+        for defined in RECIPES.values()
+        for phase in (Phase.PREPARE, Phase.JOIN, Phase.TRACKS)
+        for stage in defined.phases.get(phase, ())
+        if STAGE_POOL[stage] is pool
+    )
+
+
+CHAIN_STEPS = chain_steps(Pool.LIGHT)
 
 StageFn = Callable[[stages.Ctx, dict[str, Any]], Awaitable[dict[str, Any]]]
 

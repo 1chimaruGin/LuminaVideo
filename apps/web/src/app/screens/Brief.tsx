@@ -1417,11 +1417,11 @@ type StepAt = 'done' | 'now' | 'todo' | 'failed'
  */
 const PREPARES: Record<string, string[]> = {
   explainer: ['plan', 'translate'],
-  dub: ['transcribe', 'plan', 'translate'],
+  dub: ['audio', 'transcribe', 'plan', 'translate'],
   narrate: ['write', 'plan', 'pictures', 'translate'],
-  recap: ['transcribe', 'write', 'plan'],
-  clip_long_video: ['transcribe', 'analyze', 'plan', 'translate'],
-  subtitle_only: ['transcribe', 'plan', 'translate'],
+  recap: ['audio', 'transcribe', 'write', 'plan'],
+  clip_long_video: ['audio', 'transcribe', 'analyze', 'plan', 'translate'],
+  subtitle_only: ['audio', 'transcribe', 'plan', 'translate'],
 }
 
 //: When two steps share a row, the row is as far along as the less finished of them.
@@ -1457,7 +1457,9 @@ function workSteps(
   const lines = scriptLines(w.script)
   const named = (stage: string): [string, string] | null => {
     switch (stage) {
-      case 'transcribe':
+      //: Listening is two steps — the sound made ready, then heard — and one row: hearing
+      //: shares the row it follows, which is done once both are.
+      case 'audio':
         return lane === 'recap' && !w.words
           ? ['Watching and listening', w.spoken ?? 'Working out the language']
           : listen

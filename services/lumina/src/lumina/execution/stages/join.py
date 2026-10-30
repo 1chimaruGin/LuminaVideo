@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import replace
+from typing import Any
 
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -31,6 +32,8 @@ from lumina.execution.stages.phase import Ask, Found
 async def run(ctx: Ctx, stage: Stage, project: Project, ask: Ask, found: Found) -> Found:
     """One step of the join phase."""
     match stage:
+        case Stage.AUDIO:
+            return await ready_audio(ctx, project, ask, found)
         case Stage.TRANSCRIBE:
             return await hear(ctx, project, ask, found)
         case Stage.PLAN:
@@ -43,28 +46,36 @@ async def run(ctx: Ctx, stage: Stage, project: Project, ask: Ask, found: Found) 
     raise ValueError(f"{stage.value} is not a join step")
 
 
+async def ready_audio(ctx: Ctx, project: Project, ask: Ask, found: Found) -> Found:
+    """The new upload's speech made ready to hear, in the render pool, as the first upload's
+    was (`stages.prepare_audio`)."""
+    prepared = await stages.prepare_audio(ctx, await _listen_payload(ctx, project, ask))
+    return replace(found, audio=prepared)
+
+
 async def hear(ctx: Ctx, project: Project, ask: Ask, found: Found) -> Found:
-    asset = await ctx.session.get(Asset, ask.source_asset_id) if ask.source_asset_id else None
-    if asset is None:
-        raise StepFailedError("no such upload", status=404)
-    #: Listened to as the first upload was — see `Project.heard_in`. Projects from before it
-    #: was kept fall back to the language that was heard.
-    heard_in = project.heard_in or project.source_language or project.language
     try:
         heard = await stages.transcribe(
-            ctx,
-            {
-                "asset_id": str(asset.id),
-                "duration_ms": asset.duration_ms,
-                "language": heard_in,
-                "transcript_asset_id": str(ask.transcript_asset_id)
-                if ask.transcript_asset_id
-                else None,
-            },
+            ctx, {**await _listen_payload(ctx, project, ask), "audio": found.audio}
         )
     except subtitles.UnreadableSubtitlesError as exc:
         raise StepFailedError(str(exc)) from exc
     return replace(found, heard=[x for x in heard["lines"] if str(x["text"]).strip()])
+
+
+async def _listen_payload(ctx: Ctx, project: Project, ask: Ask) -> dict[str, Any]:
+    """What both halves of listening to the new upload are told."""
+    asset = await ctx.session.get(Asset, ask.source_asset_id) if ask.source_asset_id else None
+    if asset is None:
+        raise StepFailedError("no such upload", status=404)
+    return {
+        "asset_id": str(asset.id),
+        "duration_ms": asset.duration_ms,
+        #: Listened to as the first upload was — see `Project.heard_in`. Projects from before
+        #: it was kept fall back to the language that was heard.
+        "language": project.heard_in or project.source_language or project.language,
+        "transcript_asset_id": str(ask.transcript_asset_id) if ask.transcript_asset_id else None,
+    }
 
 
 async def lay(ctx: Ctx, project: Project, ask: Ask, found: Found) -> Found:

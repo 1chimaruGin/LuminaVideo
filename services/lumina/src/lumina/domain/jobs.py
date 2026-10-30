@@ -17,6 +17,10 @@ class Stage(StrEnum):
     `domain.recipes.RECIPES`."""
 
     INGEST = "ingest"
+    #: An upload's speech made ready to hear: decoded, measured for where someone speaks, and
+    #: cut into pieces the engine takes — ffmpeg and numpy. Always followed by `TRANSCRIBE`.
+    AUDIO = "audio"
+    #: The pieces `AUDIO` made sent to the engine that hears them.
     TRANSCRIBE = "transcribe"
     #: Finds the moments worth keeping in a long video (Clip).
     ANALYZE = "analyze"
@@ -57,6 +61,9 @@ class Pool(StrEnum):
 
 STAGE_POOL: dict[Stage, Pool] = {
     Stage.INGEST: Pool.LIGHT,
+    #: Decoding a whole upload and measuring it: ffmpeg and numpy. An engine that runs on this
+    #: machine (local Whisper, Seamless) hears it here too.
+    Stage.AUDIO: Pool.CPU_RENDER,
     # Transcription is a model call, not local compute: the ASR runs behind an adapter like
     # any other provider, so this pool waits on IO rather than saturating a core.
     Stage.TRANSCRIBE: Pool.LIGHT,

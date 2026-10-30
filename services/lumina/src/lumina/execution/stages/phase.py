@@ -107,6 +107,10 @@ class Found:
     #: Recap: whether a model actually watched the video. Charged on this, not on the choice:
     #: a watch that failed fell back to stills, and the creator did not get what it costs.
     watched: bool = False
+    #: The upload's speech made ready to hear, by the step before transcription
+    #: (`listen.prepare_audio`): the engine it was cut for, its pieces and where someone speaks
+    #: — or, from an engine that runs here, what it heard.
+    audio: dict[str, Any] = field(default_factory=dict)
     #: The transcript as heard, line by line with timings and words — what the steps after
     #: transcription (moments, a recap, a joined clip's lines) work from.
     heard: list[dict[str, Any]] = field(default_factory=list)
@@ -143,6 +147,7 @@ _PLAIN_FOUND = (
     "lines",
     "words",
     "watched",
+    "audio",
     "heard",
     "grown",
     "translated_ms",

@@ -58,8 +58,13 @@ def spent(exc: BaseException) -> bool:
     """Whether a provider refused because the account has reached its usage limit."""
     if status_of(exc) not in (400, 429):
         return False
-    message = str(exc)
-    return any(marker in message for marker in _SPENT)
+    return says_spent(str(exc))
+
+
+def says_spent(text: str) -> bool:
+    """Whether a provider's own words say the account can spend no more — read off a reply's
+    body where the exception for it does not carry one."""
+    return any(marker in text for marker in _SPENT)
 
 
 def rest_after(exc: BaseException) -> float:

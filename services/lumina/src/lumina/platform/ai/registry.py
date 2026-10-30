@@ -6,13 +6,13 @@ order they are tried in comes from `order` — configuration first, then the mea
 
 from __future__ import annotations
 
-from collections.abc import Callable, Collection
+from collections.abc import Collection
 
 from lumina.config import get_settings
 from lumina.intelligence.languages import get_pack
 from lumina.platform.ai import order
 from lumina.platform.ai.fallback import Fallback
-from lumina.platform.ai.hearing import AUTO, Transcriber
+from lumina.platform.ai.hearing import AUTO, NoSpeechError, Transcriber
 from lumina.platform.ai.kinds import Need, SpeechEngine, TextModel
 from lumina.platform.ai.vendors import anthropic, elevenlabs, google, groq, local, openai
 
@@ -84,11 +84,15 @@ def speaking() -> set[str]:
     return {name for name, ok in have.items() if ok}
 
 
-def hearing() -> dict[str, Callable[[], Transcriber]]:
-    """The transcription engines this server has keys for, by the names language packs use."""
+def hearing() -> dict[str, type[Transcriber]]:
+    """The transcription engines this server has keys for, by the names language packs use.
+
+    In the order a file in no named language tries those that detect it (`Hears.detects`):
+    Gemini before Vertex, the speech model before the chat model asked for a transcript.
+    """
     settings = get_settings()
     google_cloud = bool(settings.google_credentials and settings.google_project)
-    have: dict[str, Callable[[], Transcriber]] = {}
+    have: dict[str, type[Transcriber]] = {}
     if groq.has_key():
         have["whisper"] = groq.HostedWhisper
     if openai.has_key():
@@ -114,7 +118,8 @@ def transcriber(known_text: str = "", language: str = "en") -> Transcriber:
 
     The **language pack** ranks the engines that can read its script — a fact about the
     language — unless `AI_ORDER_TRANSCRIBE` says otherwise, and the **keys** say which of them
-    this server has. The first that is both wanted and available wins.
+    this server has. The first that is both wanted and available wins. However long the
+    recording: one an engine cannot take whole is heard a piece at a time (`hearing.heard`).
 
     A language whose engines are all unconfigured falls back to the split rather than to
     another engine: Burmese lists only Scribe, and running Whisper on it instead would return
@@ -124,17 +129,30 @@ def transcriber(known_text: str = "", language: str = "en") -> Transcriber:
     have = hearing()
     if language == AUTO:
         #: Ranked by capability rather than by a pack, because there is no pack: only an engine
-        #: that detects the language itself can be handed a file nobody has classified. Whisper
-        #: is excluded on purpose — it takes one language for the whole file, which is exactly
-        #: the assumption `auto` exists to avoid.
-        wanted: tuple[str, ...] = ("gemini", "vertex")
+        #: that detects the language itself can be handed a file nobody has classified. Not
+        #: Whisper — it takes one language for the whole file, which is exactly the assumption
+        #: `auto` exists to avoid.
+        wanted = tuple(
+            name
+            for name in order.order("transcribe", pack=tuple(have))
+            if name in have and have[name].hears.detects
+        )
     else:
         wanted = order.order("transcribe", pack=get_pack(language).asr.engines)
     for name in wanted:
-        make = have.get(name)
-        if make is not None:
+        if (make := have.get(name)) is not None:
             return make()
     return local.EvenSplit(known_text)
+
+
+def transcriber_named(name: str) -> Transcriber:
+    """The engine of this name, which the step before chose and cut the recording for
+    (`stages.listen.prepare`) — not chosen again, so the two halves of hearing cannot pick
+    different engines. One this server has no key for says so, as it would have here."""
+    make = hearing().get(name)
+    if make is None:
+        raise NoSpeechError(configured=False)
+    return make()
 
 
 def speech_engine_for(pack_engines: tuple[str, ...]) -> str | None:

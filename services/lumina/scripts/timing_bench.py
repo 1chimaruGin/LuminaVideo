@@ -34,7 +34,7 @@ from pathlib import Path
 from lumina.execution import subtitles
 from lumina.execution.compose import ffmpeg
 from lumina.execution.transcribe import transcriber
-from lumina.intelligence.languages import supported
+from lumina.intelligence.languages import get_pack, supported
 from lumina.transcript import lines, speech
 from lumina.transcript.lines import Segment
 
@@ -147,7 +147,8 @@ async def main() -> int:
         ).segments
 
         engine = transcriber(language=args.language)
-        heard = await engine.transcribe(audio, language=args.language, duration_ms=duration)
+        raw = await engine.hear(audio, language=args.language, duration_ms=duration)
+        heard = lines.finish(raw, get_pack(args.language))
         fitted = lines.fit(heard, speech.speaking(wave) if wave is not None else None)
 
     print(f"── {args.media.name} · {engine.name} · {args.language}   (median / p90)")

@@ -56,6 +56,7 @@ from lumina.execution.stages.library import (
 )
 from lumina.execution.stages.listen import (
     analyze,
+    prepare_audio,
     transcribe,
 )
 from lumina.execution.stages.plan import (
@@ -100,6 +101,7 @@ __all__ = [
     "music",
     "placements",
     "plan",
+    "prepare_audio",
     "proxy",
     "queue_library_views",
     "release_cast_scenes",

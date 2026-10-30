@@ -13,15 +13,17 @@ from typing import Any
 from lumina.domain.jobs import Pool, Stage
 from lumina.execution import pipeline, stages
 from lumina.execution.stages import speaking
-from lumina.workers.light import stage_handler
+from lumina.workers.light import chain_steps, stage_handler
 from lumina.workers.runner import Worker, serve
 
 
 def handlers() -> dict[Stage, Callable[[dict[str, Any]], Awaitable[dict[str, Any]]]]:
     """What this pool runs. Everything CPU-bound, and why this pool exists: captions run
-    Chromium; compose, the editor's copies and a voice's track run ffmpeg. None of it belongs
-    anywhere near the light pool's event loop."""
+    Chromium; compose, the editor's copies, a voice's track and an upload's speech decoded to
+    be heard run ffmpeg. None of it belongs anywhere near the light pool's event loop."""
     return {
+        #: An upload's speech made ready to hear — a prepare or join step (`Stage.AUDIO`).
+        **{s: stage_handler(pipeline.step) for s in chain_steps(Pool.CPU_RENDER)},
         Stage.CAPTIONS: stage_handler(stages.captions),
         Stage.COMPOSE: stage_handler(stages.compose),
         Stage.PROXY: stage_handler(stages.proxy),

@@ -83,19 +83,22 @@ def hears(monkeypatch: pytest.MonkeyPatch):
     def install(*lines: str) -> None:
         from lumina.execution import transcribe as tr
 
-        class Heard:
+        class Engine:
             name = "test-engine"
+            hears = tr.Hears(timing="lines", detects=False, runs="here")
 
-            async def transcribe(self, audio, *, language, duration_ms):
+            async def hear(self, audio, *, language, duration_ms):
                 # Spread across the duration it is actually given, the way a real engine does.
                 # A fixture with its own fixed length makes every test that checks "the
                 # subtitles are as long as the video" measure the fixture instead.
                 per = max(1, duration_ms // max(1, len(lines)))
-                return [tr.Segment(text, i * per, per) for i, text in enumerate(lines)]
+                return tr.Heard(
+                    lines=tuple(tr.Segment(text, i * per, per) for i, text in enumerate(lines))
+                )
 
         # Matches the real factory's signature, including the language it now routes on —
         # a fixture that lags the thing it fakes fails every test for the wrong reason.
-        monkeypatch.setattr(tr, "transcriber", lambda known_text="", language="en": Heard())
+        monkeypatch.setattr(tr, "transcriber", lambda known_text="", language="en": Engine())
 
     return install
 

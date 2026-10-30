@@ -3019,7 +3019,12 @@ async def test_joining_answers_at_once_and_one_join_runs_at_a_time(
         assert started.status_code == 202, started.text
         joining = started.json()["phases"]["join"]
         assert joining["status"] == "running"
-        assert [s["stage"] for s in joining["steps"]] == ["transcribe", "plan", "translate"]
+        assert [s["stage"] for s in joining["steps"]] == [
+            "audio",
+            "transcribe",
+            "plan",
+            "translate",
+        ]
 
         again = await raw.post(f"/projects/{project_id}/clips", json=body)
         assert again.status_code == 409, "a second join waits for the first"
@@ -4269,13 +4274,14 @@ async def test_a_heard_line_comes_back_with_the_words_it_was_said_in(
         Word("fast.", 1_100, 1_600),
     )
 
-    class Heard:
+    class Engine:
         name = "test-engine"
+        hears = tr.Hears(timing="words", detects=False, runs="here")
 
-        async def transcribe(self, audio, *, language, duration_ms):
-            return [tr.Segment("Um, light is fast.", 100, 1_500, said)]
+        async def hear(self, audio, *, language, duration_ms):
+            return tr.Heard(lines=(tr.Segment("Um, light is fast.", 100, 1_500, said),))
 
-    monkeypatch.setattr(tr, "transcriber", lambda known_text="", language="en": Heard())
+    monkeypatch.setattr(tr, "transcriber", lambda known_text="", language="en": Engine())
     with clip.open("rb") as fh:
         up = (
             await api.post(

@@ -23,7 +23,7 @@ import asyncio
 import base64
 import json
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Any, ClassVar, Literal
 
 import httpx
 import structlog
@@ -31,7 +31,7 @@ from pydantic import BaseModel, ValidationError
 
 from lumina.config import get_settings
 from lumina.intelligence.languages import get_pack
-from lumina.platform.ai.hearing import AUTO, NoSpeechError
+from lumina.platform.ai.hearing import AUTO, Hears, NoSpeechError, UnreadableAnswerError, sent
 from lumina.platform.ai.kinds import Answer, Ask, Image, Need
 from lumina.platform.ai.speech import (
     EmptyResponseError,
@@ -312,8 +312,12 @@ class GoogleChirp:
     """
 
     name = "google"
+    #: Under a minute a request: the file goes inline to `:recognize`, which Google caps at one
+    #: minute of audio (or 10 MB). A longer recording is cut on its pauses (`hearing.heard`)
+    #: rather than sent through `batchRecognize`, which wants it in Cloud Storage first.
+    hears: ClassVar[Hears] = Hears(timing="words", detects=False, runs="hosted", longest_s=55)
 
-    async def transcribe(self, audio: Path, *, language: str, duration_ms: int) -> list[Segment]:
+    async def hear(self, audio: Path, *, language: str, duration_ms: int) -> lines.Heard:
         import base64
 
         import httpx
@@ -331,24 +335,27 @@ class GoogleChirp:
         host = "speech.googleapis.com" if where == "global" else f"{where}-speech.googleapis.com"
         recognizer = f"projects/{settings.google_project}/locations/{where}/recognizers/_"
 
+        body = {
+            "config": {
+                # Chirp 3 is newer and does not cover Burmese, so the model is the pack's
+                # rather than a constant here.
+                "model": pack.asr.models["google"],
+                # BCP-47 with a region, which is what v2 wants — the pack carries it.
+                "languageCodes": [pack.asr.decode.get("google", language)],
+                "features": {"enableWordTimeOffsets": True},
+                "autoDecodingConfig": {},
+            },
+            "content": base64.b64encode(raw).decode(),
+        }
         async with httpx.AsyncClient(timeout=httpx.Timeout(300.0, connect=15.0)) as client:
-            reply = await client.post(
-                f"https://{host}/v2/{recognizer}:recognize",
-                headers={"Authorization": f"Bearer {token}"},
-                json={
-                    "config": {
-                        # Chirp 3 is newer and does not cover Burmese, so the model is the
-                        # pack's rather than a constant here.
-                        "model": pack.asr.models["google"],
-                        # BCP-47 with a region, which is what v2 wants — the pack carries it.
-                        "languageCodes": [pack.asr.decode.get("google", language)],
-                        "features": {"enableWordTimeOffsets": True},
-                        "autoDecodingConfig": {},
-                    },
-                    "content": base64.b64encode(raw).decode(),
-                },
+            reply = await sent(
+                lambda: client.post(
+                    f"https://{host}/v2/{recognizer}:recognize",
+                    headers={"Authorization": f"Bearer {token}"},
+                    json=body,
+                ),
+                engine=self.name,
             )
-        reply.raise_for_status()
 
         words: list[dict[str, Any]] = []
         for result in reply.json().get("results", []):
@@ -362,9 +369,9 @@ class GoogleChirp:
                     }
                 )
 
-        out = lines.group(lines.words_from(words), pack)
-        log.info("transcribe.hosted", engine="google", segments=len(out), language=language)
-        return out
+        heard = tuple(lines.words_from(words))
+        log.info("transcribe.hosted", engine="google", words=len(heard), language=language)
+        return lines.Heard(words=heard)
 
 
 def _seconds(offset: object) -> float:
@@ -412,8 +419,12 @@ class VertexGemini:
     """
 
     name = "vertex"
+    #: Seven minutes: the file goes inline, and Vertex caps inline data at 15-20 MB a request
+    #: (its pages disagree) — about eight minutes of 16 kHz WAV before base64, less after. The
+    #: times are the model's own writing, not a measurement.
+    hears: ClassVar[Hears] = Hears(timing="guessed", detects=True, runs="hosted", longest_s=420)
 
-    async def transcribe(self, audio: Path, *, language: str, duration_ms: int) -> list[Segment]:
+    async def hear(self, audio: Path, *, language: str, duration_ms: int) -> lines.Heard:
         import base64
 
         import httpx
@@ -432,51 +443,52 @@ class VertexGemini:
             f"{pack.asr.models.get('vertex', settings.vertex_model)}:generateContent"
         )
 
-        async with httpx.AsyncClient(timeout=httpx.Timeout(300.0, connect=15.0)) as client:
-            reply = await client.post(
-                url,
-                headers={"Authorization": f"Bearer {token}"},
-                json={
-                    "contents": [
+        asked = {
+            "contents": [
+                {
+                    "role": "user",
+                    "parts": [
                         {
-                            "role": "user",
-                            "parts": [
-                                {
-                                    "inlineData": {
-                                        "mimeType": "audio/wav",
-                                        "data": base64.b64encode(raw).decode(),
-                                    }
-                                },
-                                {"text": _ASR_PROMPT.format(language=pack.english_name)},
-                            ],
-                        }
+                            "inlineData": {
+                                "mimeType": "audio/wav",
+                                "data": base64.b64encode(raw).decode(),
+                            }
+                        },
+                        {"text": _ASR_PROMPT.format(language=pack.english_name)},
                     ],
-                    # Deterministic: this is transcription, and a model free to paraphrase is
-                    # a model that will.
-                    "generationConfig": {"temperature": 0, "responseMimeType": "application/json"},
-                },
+                }
+            ],
+            # Deterministic: this is transcription, and a model free to paraphrase is a model
+            # that will.
+            "generationConfig": {"temperature": 0, "responseMimeType": "application/json"},
+        }
+        async with httpx.AsyncClient(timeout=httpx.Timeout(300.0, connect=15.0)) as client:
+            reply = await sent(
+                lambda: client.post(url, headers={"Authorization": f"Bearer {token}"}, json=asked),
+                engine=self.name,
             )
-        reply.raise_for_status()
 
-        body = reply.json()
+        #: An answer that cannot be read is a failure, said so — not a video with no speech in
+        #: it. An empty array is the model saying it heard none, which the prompt asks for.
         try:
-            text = body["candidates"][0]["content"]["parts"][0]["text"]
+            text = reply.json()["candidates"][0]["content"]["parts"][0]["text"]
             rows = json.loads(text)
-        except (KeyError, IndexError, json.JSONDecodeError):
-            log.warning("transcribe.vertex.unparseable", language=language)
-            return []
-
-        out: list[Segment] = []
-        for row in rows if isinstance(rows, list) else []:
-            said = str(row.get("text", "")).strip()
-            if not said:
-                continue
-            start = int(float(row.get("start", 0)) * 1000)
-            end = int(float(row.get("end", 0)) * 1000)
-            out.append(Segment(said, start, max(200, end - start)))
+            if not isinstance(rows, list):
+                raise TypeError(type(rows).__name__)
+            out = [
+                Segment(
+                    str(row.get("text", "")),
+                    int(float(row.get("start", 0)) * 1000),
+                    int((float(row.get("end", 0)) - float(row.get("start", 0))) * 1000),
+                )
+                for row in rows
+            ]
+        except (KeyError, IndexError, TypeError, ValueError, AttributeError) as exc:
+            log.warning("transcribe.vertex.unparseable", language=language, error=repr(exc)[:200])
+            raise UnreadableAnswerError(self.name) from exc
 
         log.info("transcribe.hosted", engine="vertex", segments=len(out), language=language)
-        return out
+        return lines.Heard(lines=tuple(out))
 
 
 _ASR_PROMPT = (
@@ -506,8 +518,10 @@ class GeminiHearing:
     """
 
     name = "gemini"
+    #: Uploaded through the Files API rather than inlined, so no request cap applies here.
+    hears: ClassVar[Hears] = Hears(timing="words", detects=True, runs="hosted")
 
-    async def transcribe(self, audio: Path, *, language: str, duration_ms: int) -> list[Segment]:
+    async def hear(self, audio: Path, *, language: str, duration_ms: int) -> lines.Heard:
 
         settings = get_settings()
         if not settings.gemini_api_key:
@@ -572,11 +586,11 @@ class GeminiHearing:
             # No timings came back, but the transcript did. One segment covering the file is
             # honest about having no alignment; inventing offsets from character counts is
             # not, and the caller can still edit and re-time it.
-            said = (getattr(interaction, "output_text", "") or "").strip()
-            log.info("transcribe.hosted", engine="gemini", segments=1 if said else 0, untimed=True)
-            return [Segment(said, 0, max(200, duration_ms))] if said else []
+            said = str(getattr(interaction, "output_text", "") or "")
+            log.info("transcribe.hosted", engine="gemini", untimed=True, language=language)
+            return lines.Heard(lines=(Segment(said, 0, duration_ms),))
 
-        out = lines.group(
+        heard = tuple(
             lines.words_from(
                 {
                     "text": str(getattr(w, "text", "")),
@@ -584,13 +598,10 @@ class GeminiHearing:
                     "end": _seconds(getattr(w, "end_offset", 0)),
                 }
                 for w in words
-            ),
-            #: `None` for `auto`: each line decides from its own script, so a Japanese line
-            #: and an English line in the same file are both joined correctly.
-            pack,
+            )
         )
-        log.info("transcribe.hosted", engine="gemini", segments=len(out), language=language)
-        return out
+        log.info("transcribe.hosted", engine="gemini", words=len(heard), language=language)
+        return lines.Heard(words=heard)
 
 
 # ----------------------------------------------------------------------------------- music

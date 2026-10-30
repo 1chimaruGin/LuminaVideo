@@ -24,7 +24,13 @@ from lumina.transcript import lines
 
 #: Kept under their old names: the stages, the routers and the tests ask `transcribe` for them.
 Segment = lines.Segment
+Heard = lines.Heard
 Transcriber = hearing.Transcriber
+Hears = hearing.Hears
+heard = hearing.heard
+heard_in = hearing.heard_in
+cut = hearing.cut
+UnreadableAnswerError = hearing.UnreadableAnswerError
 NoSpeechError = hearing.NoSpeechError
 AUTO = hearing.AUTO
 EvenSplit = local.EvenSplit
@@ -51,3 +57,8 @@ def can_hear(language: str) -> bool:
 def transcriber(known_text: str = "", language: str = "en") -> hearing.Transcriber:
     """The best engine this deployment has for this language. See `registry.transcriber`."""
     return registry.transcriber(known_text, language)
+
+
+def transcriber_named(name: str) -> hearing.Transcriber:
+    """The engine of this name. See `registry.transcriber_named`."""
+    return registry.transcriber_named(name)

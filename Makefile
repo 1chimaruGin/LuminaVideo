@@ -70,7 +70,7 @@ test: ## Run the python test suite against the test database, then the web app's
 
 e2e: ## Run the screen tests (Playwright) against their own API, worker and database
 	# Their own database, created by `make up`; `e2e/serve.sh` migrates it and starts the API
-	# and a light worker on it with no keys, so nothing a screen test does can spend money.
+	# and both workers on it with no keys, so nothing a screen test does can spend money.
 	@./infra/local/pg.sh up >/dev/null
 	pnpm --filter @lumina/web e2e
 
