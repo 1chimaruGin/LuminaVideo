@@ -70,6 +70,7 @@ from lumina.execution.stages.voice import (
     MADE_MUSIC_VOLUME,
     VOICE_ALLOWANCE,
     music,
+    speak_lines,
     voice,
 )
 
@@ -104,6 +105,7 @@ __all__ = [
     "release_cast_scenes",
     "sequence_of",
     "source_size",
+    "speak_lines",
     "transcribe",
     "voice",
 ]

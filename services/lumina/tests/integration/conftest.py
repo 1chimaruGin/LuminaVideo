@@ -66,24 +66,33 @@ _STARTS = [
 
 
 async def drain(
-    project_id: uuid.UUID, phase: str = "prepare", *, stage: Stage | None = None
+    project_id: uuid.UUID,
+    phase: str = "prepare",
+    *,
+    stage: Stage | tuple[Stage, ...] | None = None,
 ) -> dict[str, Any] | None:
-    """Run this project's queued chain steps until there are none left, as a light worker
-    would, and return the phase's record.
+    """Run this project's queued chain steps until there are none left, as the workers would,
+    and return the phase's record.
 
     Claimed by hand rather than out of the queue — claiming has its own tests, and the queue
     may hold other tests' work — but marked running first, as a claim does. Only a chain's
-    steps: a drawn video's own voice job is not this test's to run. Given a `stage`, that
-    stage's jobs instead — work queued beside the chains, such as a voice's preview.
+    steps: a drawn video's own voice job is not this test's to run. Given `stage`, those
+    stages' jobs instead — work queued beside the chains, such as a voice's preview. Each job
+    is run by its own pool's worker, as a voice's steps are: spoken in one, put together in
+    the other.
     """
-    from lumina.workers.light import handlers
+    from lumina.workers import light, render
     from lumina.workers.runner import Worker
 
     #: The worker's engine is cached for the process, and each test has its own event loop.
     get_engine.cache_clear()
     sessionmaker_for.cache_clear()
     maker = sessionmaker_for()
-    worker = Worker(Pool.LIGHT, handlers())
+    workers = {
+        Pool.LIGHT: Worker(Pool.LIGHT, light.handlers()),
+        Pool.CPU_RENDER: Worker(Pool.CPU_RENDER, render.handlers()),
+    }
+    stages = {stage} if isinstance(stage, Stage) else set(stage or ())
     try:
         for _ in range(MOST_JOBS):
             async with maker() as s:
@@ -94,8 +103,8 @@ async def drain(
                         Job.status == "queued",
                         Job.run_after <= func.now(),
                         Job.payload["run"].astext.is_not(None)
-                        if stage is None
-                        else Job.stage == stage.value,
+                        if not stages
+                        else Job.stage.in_([s.value for s in stages]),
                     )
                     .order_by(Job.created_at)
                 )
@@ -112,7 +121,7 @@ async def drain(
                     attempts=job.attempts,
                     idempotency_key=job.idempotency_key,
                 )
-            await worker._run_one(claimed)
+            await workers[claimed.pool]._run_one(claimed)
         async with maker() as s:
             project = await s.get(Project, project_id)
             found = ((project.phases if project is not None else None) or {}).get(phase)

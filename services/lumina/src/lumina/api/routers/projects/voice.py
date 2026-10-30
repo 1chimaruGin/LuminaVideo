@@ -75,10 +75,11 @@ async def dub_preview(
 
     The speaking is a job (`stages.speaking.preview`): a dub is a request per line against a
     per-minute allowance, and a long one outlived the request or ran into the allowance part
-    way through. Until the track is made this answers 202 with the job — asked again, the
-    same job, since its payload names these exact lines — and the client asks again. A job
-    that failed for good is answered with its sentence and queued again, so the next ask is
-    a fresh try.
+    way through. It queues the job that puts the track together (`speaking.audition`, in the
+    render pool). Until the track is made this answers 202 with whichever of the two is
+    running — asked again, the same jobs, since their payload names these exact lines — and
+    the client asks again. A job that failed for good is answered with its sentence and the
+    speaking queued again, so the next ask is a fresh try.
     """
     project = await session.get(Project, project_id)
     if project is None or project.channel_id != channel.id:
@@ -109,33 +110,40 @@ async def dub_preview(
         return Response(audio, media_type="audio/wav", headers={"Cache-Control": "no-store"})
 
     queue = Queue(session)
-    job_id = await queue.enqueue(
-        Stage.PREVIEW,
-        {
-            "project_id": str(project.id),
-            "voice": picked,
-            "upload": str(upload) if upload else None,
-            "key": key,
-        },
-        project=project.id,
+    asked = {
+        "project_id": str(project.id),
+        "voice": picked,
+        "upload": str(upload) if upload else None,
+        "key": key,
+    }
+    spoken = await session.get_one(
+        Job, await queue.enqueue(Stage.PREVIEW, asked, project=project.id)
     )
-    job = await session.get_one(Job, job_id)
+    #: Once the lines are spoken, the track is the audition's to make: that is the job to follow.
+    job = spoken
+    if JobStatus(spoken.status) is JobStatus.SUCCEEDED:
+        job = await session.get_one(
+            Job,
+            await queue.enqueue(Stage.AUDITION, speaking.audition_of(asked), project=project.id),
+        )
     #: Over for this job, yet there is no track: it failed, or it made one that has since been
-    #: let go (`state.retention`). Either way the next ask starts it again — a fresh try, with
-    #: its attempts back, since it is free and the creator asked again.
+    #: let go (`state.retention`). Either way the next ask starts again from the speaking — a
+    #: fresh try, with its attempts back, since it is free and the creator asked again. From
+    #: the speaking even when putting together failed, since a line it lacked is the speaking's
+    #: to make; the speaking queues the audition again.
     stopped = JobStatus(job.status) in TERMINAL_STATUSES
     error = job.error
     if stopped:
-        job.status, job.error, job.claimed_until = JobStatus.QUEUED.value, None, None
-        job.attempts = 0
-        await queue.notify(job.pool)
+        spoken.status, spoken.error, spoken.claimed_until = JobStatus.QUEUED.value, None, None
+        spoken.attempts = 0
+        await queue.notify(spoken.pool)
     await session.commit()
     if stopped and error:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, error)
     #: `error` while queued is a passing failure being retried — a speech allowance that
     #: refills every minute — said so the wait is explained.
     return JSONResponse(
-        {"job_id": str(job_id), "status": job.status, "error": error},
+        {"job_id": str(job.id), "status": job.status, "error": error},
         status_code=status.HTTP_202_ACCEPTED,
         headers={"Cache-Control": "no-store"},
     )
@@ -198,9 +206,10 @@ async def generate_voice(
 async def _revoice(session: Session, project: Project, user_id: uuid.UUID) -> None:
     """Speak a generated video again, in the voice now picked or at the pace now set.
 
-    Its narration is the `voice` stage's, made beside the pictures when it was drawn; this
-    queues that stage again — a new job, not the draft's, which has finished — and holds
-    what the draft's narration held. Lines already spoken in this voice come from the cache.
+    Its narration is the `speak` and `voice` stages', made beside the pictures when it was
+    drawn; this queues the speaking again — a new job, not the draft's, which has finished —
+    and holds what the draft's narration held. Lines already spoken in this voice come from
+    the cache.
     """
     plan_id = project.current_plan_id
     if not project.voice_id or plan_id is None:
@@ -216,7 +225,7 @@ async def _revoice(session: Session, project: Project, user_id: uuid.UUID) -> No
     if price > available:
         raise holds.short_of_credits("not enough credits for the voice", price, available)
     job = await Queue(session).enqueue(
-        Stage.VOICE,
+        Stage.SPEAK,
         {
             "plan_id": str(project.current_plan_id),
             "language": project.language,

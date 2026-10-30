@@ -59,9 +59,9 @@ FADE_MS = 40
 #: correct forty milliseconds is audible work for an inaudible gain.
 SLACK_MS = 120
 
-#: How many lines one track retimes at once when the creator changed the voice's pace.
-#: Each is an ffmpeg process, and the track is built in the light pool — see CLAUDE.md's
-#: known violations — so this keeps one dub from taking every core a worker has.
+#: How many lines one track retimes at once when the creator changed the voice's pace. Each
+#: is an ffmpeg process: a 274-line dub started 274 together, more than the render pool's
+#: one job at a time is meant to take.
 RETIME_AT_ONCE = 4
 
 
@@ -362,8 +362,7 @@ async def place(
     then sped up further, as before, or faded at the next line.
     """
     if speed != 1.0:
-        #: A few at a time, not every line at once: a 274-line dub was 274 ffmpeg processes
-        #: started together on the light worker, which has no room for CPU work.
+        #: A few at a time, not every line at once — see `RETIME_AT_ONCE`.
         retiming = asyncio.Semaphore(RETIME_AT_ONCE)
 
         async def retimed(clip: bytes) -> bytes:

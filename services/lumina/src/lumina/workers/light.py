@@ -28,7 +28,7 @@ def providers() -> list[Any]:
 
 
 #: Every step any recipe prepares, joins or adds caption languages with. Queued only by
-#: `pipeline`, so each is a chain's step. (The voice is queued by the draft too; see
+#: `pipeline`, so each is a chain's step. (The voice's steps are queued by the draft too; see
 #: `handlers`.)
 CHAIN_STEPS = frozenset(
     stage
@@ -71,8 +71,9 @@ def handlers() -> dict[Stage, Callable[[dict[str, Any]], Awaitable[dict[str, Any
         # `execution.pipeline`.
         **{s: stage_handler(pipeline.step) for s in CHAIN_STEPS},
         Stage.GENERATE: stage_handler(stages.generate),
-        #: Spoken on request as a phase of its own, or for a drawn video as its draft's job.
-        Stage.VOICE: stage_handler(pipeline.handler_or(stages.voice)),
+        #: A voice's lines spoken — on request as a phase of its own, or for a drawn video as
+        #: its draft's job. Put together in the render pool (`Stage.VOICE`).
+        Stage.SPEAK: stage_handler(pipeline.handler_or(stages.speak_lines)),
         Stage.MUSIC: stage_handler(stages.music),
         Stage.PREVIEW: stage_handler(speaking.preview),
     }

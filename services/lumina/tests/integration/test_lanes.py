@@ -2530,6 +2530,10 @@ async def test_a_voice_is_previewed_by_a_job_and_the_voice_reuses_it(
     broken["now"] = False
     assert (await api.get(preview, headers=auth(user_id))).status_code == 202, "tried again"
     await drained(project_id, stage=Stage.PREVIEW)
+    assert len(spoken) == 2, "spoken by the preview's first job"
+    putting = await api.get(preview, headers=auth(user_id))
+    assert putting.status_code == 202, "then put together by a job of its own"
+    await drained(project_id, stage=Stage.AUDITION)
     heard = await api.get(preview, headers=auth(user_id))
     assert heard.status_code == 200, heard.text
     assert heard.headers["content-type"] == "audio/wav"
@@ -2595,6 +2599,11 @@ async def test_a_dub_is_voiced_when_asked_and_knows_when_its_voice_is_out_of_dat
     assert plan["voice_state"] == "ready"
     assert len({s["vo_asset_id"] for s in plan["scenes"]}) == 1, "one track for the upload"
     assert sorted(spoken) == sorted([f"Ancient China {run}.", f"The sun is shining {run}."])
+    #: Two jobs: the lines spoken by the light pool, the track put together by the render pool
+    #: — whose worker is the only one that runs `voice`.
+    record = (await api.get(f"/projects/{project_id}", headers=auth(user_id))).json()
+    steps = record["phases"]["voice"]["steps"]
+    assert [(s["stage"], s["state"]) for s in steps] == [("speak", "done"), ("voice", "done")]
 
     #: Moved, not reworded: out of date in where its lines sit, with nothing to speak — so
     #: the editor can put it right by itself, for no quota.

@@ -118,7 +118,7 @@ async def comic_video(
         # queued and held here instead, together, as the draft would have.
         await session.flush()
         voice_job = await Queue(session).enqueue(
-            Stage.VOICE,
+            Stage.SPEAK,
             {"plan_id": str(plan.id), "language": language},
             project=project.id,
         )

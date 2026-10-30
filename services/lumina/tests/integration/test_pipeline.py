@@ -211,6 +211,7 @@ async def test_voice_then_compose_produces_a_playable_video(ctx, session, tmp_pa
     for s in scenes:
         await stages.generate(ctx, {"scene_id": str(s.id), "user_id": str(user.id)})
 
+    await stages.speak_lines(ctx, {"plan_id": str(plan.id), "language": "en"})
     await stages.voice(ctx, {"plan_id": str(plan.id), "language": "en"})
     assert all(s.vo_asset_id is not None for s in scenes)
 
@@ -242,6 +243,7 @@ async def test_dub_leaves_the_creators_own_audio_alone_when_nothing_can_speak(ct
     )
     await ctx.ledger.grant(user.id, Cents(1000))
 
+    await stages.speak_lines(ctx, {"plan_id": str(plan.id), "language": "my"})
     out = await stages.voice(ctx, {"plan_id": str(plan.id), "language": "my"})
 
     assert out["kept_source_audio"] is True
@@ -258,10 +260,28 @@ async def test_a_generated_lane_still_gets_a_track_of_the_right_length(ctx, sess
     user, plan, scenes = await _seed(session)
     await ctx.ledger.grant(user.id, Cents(1000))
 
+    await stages.speak_lines(ctx, {"plan_id": str(plan.id), "language": "en"})
     out = await stages.voice(ctx, {"plan_id": str(plan.id), "language": "en"})
 
     assert out["asset_id"], "a lane with no audio of its own needs a track"
     assert all(s.vo_asset_id is not None for s in scenes)
+
+
+async def test_a_drawn_video_s_narration_is_spoken_then_put_together_in_the_render_pool(
+    ctx, session
+):
+    """The draft's narration job speaks and puts nothing on the lines; it queues the job that
+    does, with the same ask, in the pool that runs ffmpeg."""
+    _user, plan, scenes = await _seed(session)
+    asked = {"plan_id": str(plan.id), "language": "en"}
+
+    out = await stages.speak_lines(ctx, {**asked, "job_id": str(uuid.uuid4())})
+
+    assert all(s.vo_asset_id is None for s in scenes), "speaking put a track on the lines"
+    queued = await session.get(Job, uuid.UUID(out["voice_job"]))
+    assert queued is not None
+    assert (queued.stage, queued.pool) == (Stage.VOICE.value, Pool.CPU_RENDER.value)
+    assert queued.payload == asked, "the runner's job id is not part of the ask"
 
 
 async def test_dub_speaks_the_translation_and_not_the_line_it_was_translated_from(ctx, session):
@@ -291,7 +311,8 @@ async def test_dub_speaks_the_translation_and_not_the_line_it_was_translated_fro
 
     ctx.router.submit = spy  # type: ignore[method-assign]
     try:
-        await stages.voice(ctx, {"plan_id": str(plan.id), "language": "my"})
+        #: The half that speaks; putting the track together asks no one anything.
+        await stages.speak_lines(ctx, {"plan_id": str(plan.id), "language": "my"})
     finally:
         ctx.router.submit = submit  # type: ignore[method-assign]
 
@@ -381,6 +402,7 @@ async def test_still_scenes_fading_between_them_keep_the_videos_length(ctx, sess
     await ctx.ledger.grant(user.id, Cents(1000))
     for s in scenes:
         await stages.generate(ctx, {"scene_id": str(s.id), "user_id": str(user.id)})
+    await stages.speak_lines(ctx, {"plan_id": str(plan.id), "language": "en"})
     await stages.voice(ctx, {"plan_id": str(plan.id), "language": "en"})
     plan.content = {**plan.content, "motion": {"camera": "still", "transition": "fade"}}
     await session.flush()

@@ -591,6 +591,7 @@ async def test_dubbing_hands_back_a_video_that_still_has_sound_on_it(ctx, sessio
         )
     await session.flush()
 
+    await stages.speak_lines(ctx, {"plan_id": str(plan.id), "language": "my"})
     await stages.voice(ctx, {"plan_id": str(plan.id), "language": "my"})
     out = await stages.compose(ctx, {"plan_id": str(plan.id), "aspect": "9:16"})
 
@@ -785,6 +786,7 @@ async def test_a_real_dub_comes_back_speaking_the_target_language(ctx, session, 
     await session.flush()
     await ctx.ledger.grant(user.id, Cents(1000))
 
+    await stages.speak_lines(ctx, {"plan_id": str(plan.id), "language": "my"})
     spoke = await stages.voice(ctx, {"plan_id": str(plan.id), "language": "my"})
     assert spoke["asset_id"], "nothing was spoken"
 
@@ -851,6 +853,40 @@ def _fresh_cues() -> tuple[str, list[speak.Cue]]:
     return run, [speak.Cue(f"{c.text} {run}", c.start_ms, c.duration_ms) for c in _dub_cues()]
 
 
+async def _built(session, assets, cues, **asked):
+    """A dub made as its two jobs make it: its lines spoken, then the track put together."""
+    await dubtrack.say(session, assets, cues, voice=asked["voice"], language=asked["language"])
+    return await dubtrack.build(session, assets, cues, **asked)
+
+
+async def test_a_track_is_put_together_only_from_lines_already_spoken(
+    ctx, session, monkeypatch
+) -> None:
+    """Putting a track together runs in the render pool, which never waits on a speech engine:
+    a line with no stored speech is the words having changed since, not a request to make."""
+    said: list[str] = []
+    _, cues = _fresh_cues()
+
+    async def counted(text, *, language, voice):
+        said.append(text)
+        return text.encode().ljust(64, b"\x00") * (speak.RATE // 32)
+
+    monkeypatch.setattr(speak, "say", counted)
+
+    with pytest.raises(dubtrack.UnspokenError):
+        await dubtrack.build(session, ctx.assets, cues, voice="Kore", language="my", total_ms=4_000)
+    assert said == [], "the half that puts the track together spoke"
+
+    assert await dubtrack.say(session, ctx.assets, cues, voice="Kore", language="my") == 2
+    _, made = await dubtrack.build(
+        session, ctx.assets, cues, voice="Kore", language="my", total_ms=4_000
+    )
+    assert made and len(said) == 2
+    assert await dubtrack.say(session, ctx.assets, cues, voice="Kore", language="my") == 0, (
+        "the track is made: nothing left to say"
+    )
+
+
 async def test_a_track_already_built_is_not_built_again(ctx, session, monkeypatch) -> None:
     """The point of the cache: the second call costs nothing — not one line spoken."""
     said: list[str] = []
@@ -862,10 +898,10 @@ async def test_a_track_already_built_is_not_built_again(ctx, session, monkeypatc
 
     monkeypatch.setattr(speak, "say", counted)
 
-    first, made_first = await dubtrack.build(
+    first, made_first = await _built(
         session, ctx.assets, cues, voice="Kore", language="my", total_ms=4_000
     )
-    second, made_second = await dubtrack.build(
+    second, made_second = await _built(
         session, ctx.assets, cues, voice="Kore", language="my", total_ms=4_000
     )
 
@@ -886,11 +922,9 @@ async def test_editing_a_line_speaks_that_line_and_no_other(ctx, session, monkey
 
     monkeypatch.setattr(speak, "say", counted)
 
-    before, _ = await dubtrack.build(
-        session, ctx.assets, cues, voice="Kore", language="my", total_ms=4_000
-    )
+    before, _ = await _built(session, ctx.assets, cues, voice="Kore", language="my", total_ms=4_000)
     edited = [speak.Cue(f"ပြင်ထားတဲ့စာ {run}", 0, 1500), cues[1]]
-    after, made = await dubtrack.build(
+    after, made = await _built(
         session, ctx.assets, edited, voice="Kore", language="my", total_ms=4_000
     )
 
@@ -912,11 +946,9 @@ async def test_retiming_a_line_places_it_again_without_speaking_it(
 
     monkeypatch.setattr(speak, "say", counted)
 
-    await dubtrack.build(session, ctx.assets, cues, voice="Kore", language="my", total_ms=4_000)
+    await _built(session, ctx.assets, cues, voice="Kore", language="my", total_ms=4_000)
     moved = [cues[0], speak.Cue(cues[1].text, 2500, 1500)]
-    _, made = await dubtrack.build(
-        session, ctx.assets, moved, voice="Kore", language="my", total_ms=4_000
-    )
+    _, made = await _built(session, ctx.assets, moved, voice="Kore", language="my", total_ms=4_000)
 
     assert made, "a moved line is a different track"
     assert len(said) == 2, "moving a line spoke it again"
@@ -994,6 +1026,7 @@ async def test_narrate_makes_a_video_as_long_as_the_script_takes_to_say(ctx, ses
     await session.flush()
     await ctx.ledger.grant(user.id, Cents(1000))
 
+    await stages.speak_lines(ctx, {"plan_id": str(plan.id), "language": "my"})
     spoke = await stages.voice(ctx, {"plan_id": str(plan.id), "language": "my"})
     assert spoke["asset_id"], "nothing was narrated"
 
@@ -1290,7 +1323,13 @@ async def test_a_narration_follows_its_pace_and_speaks_only_what_changed(ctx, se
             )
         )
 
-    await stages.voice(ctx, {"plan_id": str(plan.id), "language": "en"})
+    async def voiced() -> None:
+        """Both of the narration's jobs: its lines spoken, then put together."""
+        asked = {"plan_id": str(plan.id), "language": "en"}
+        await stages.speak_lines(ctx, asked)
+        await stages.voice(ctx, asked)
+
+    await voiced()
     gap = dubtrack.NARRATION_GAP_MS
     assert [s.duration_ms for s in await scenes()] == [1000 + gap] * 3
     assert await dubtrack.state(session, project, await scenes()) == "ready"
@@ -1300,7 +1339,7 @@ async def test_a_narration_follows_its_pace_and_speaks_only_what_changed(ctx, se
     project.dub_audio = {"speed": 2.0}
     assert await dubtrack.state(session, project, await scenes()) == "stale"
     assert await dubtrack.unspoken(session, project, await scenes()) == 0
-    await stages.voice(ctx, {"plan_id": str(plan.id), "language": "en"})
+    await voiced()
     assert all(450 + gap <= s.duration_ms <= 560 + gap for s in await scenes())
     assert len(said) == 3, "a new pace spoke lines again"
 
@@ -1308,7 +1347,7 @@ async def test_a_narration_follows_its_pace_and_speaks_only_what_changed(ctx, se
     first = (await scenes())[0]
     first.script_line = f"A new first line {run}."
     assert await dubtrack.unspoken(session, project, await scenes()) == 1
-    await stages.voice(ctx, {"plan_id": str(plan.id), "language": "en"})
+    await voiced()
     assert said[3:] == [f"A new first line {run}."]
     assert await dubtrack.state(session, project, await scenes()) == "ready"
 

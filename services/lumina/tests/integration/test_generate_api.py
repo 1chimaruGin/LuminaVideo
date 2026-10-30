@@ -283,7 +283,7 @@ async def test_comic_pages_become_narrated_scenes_kept_as_drawn_or_redrawn(
     async with client.maker() as s:
         assert await Ledger(s).balance(client.uid) == (100 - out["price"], out["price"], 0)
         spoken = select(Job).where(Job.project_id == uuid.UUID(out["project_id"]))
-        assert "voice" in {j.stage for j in (await s.scalars(spoken)).all()}
+        assert "speak" in {j.stage for j in (await s.scalars(spoken)).all()}
 
 
 async def test_narration_is_quoted_at_the_chosen_voices_own_rate(client):
@@ -782,7 +782,7 @@ async def test_a_story_can_be_voiced_again_from_the_editor(client):
     async with client.maker() as s:
         jobs = (
             await s.scalars(
-                select(Job).where(Job.stage == "voice", Job.project_id == uuid.UUID(pid))
+                select(Job).where(Job.stage == "speak", Job.project_id == uuid.UUID(pid))
             )
         ).all()
         assert len(jobs) == 2, "each press is a new narration, not the finished draft's"

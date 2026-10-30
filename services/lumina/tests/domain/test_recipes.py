@@ -7,7 +7,7 @@ behaviour changed — make that a decision, not a side effect of editing a row.
 
 from __future__ import annotations
 
-from lumina.domain.jobs import STAGE_POOL, Stage
+from lumina.domain.jobs import STAGE_POOL, Pool, Stage
 from lumina.domain.recipes import RECIPES, Phase, Recipe, spec
 
 E, D, N, R, C, S = (
@@ -85,6 +85,18 @@ def test_every_step_has_a_pool() -> None:
     for defined in RECIPES.values():
         for stage in defined.steps:
             assert stage in STAGE_POOL, stage
+
+
+def test_a_voice_is_spoken_in_the_light_pool_and_put_together_in_the_render_pool() -> None:
+    """Speaking waits on an engine; putting the track together is ffmpeg. Wherever a recipe
+    makes its voice, it is those two steps, in that order, each in its own pool."""
+    for recipe, defined in RECIPES.items():
+        for phase in (Phase.DRAFT, Phase.VOICE):
+            steps = defined.phases.get(phase, ())
+            if Stage.VOICE in steps:
+                assert steps[-2:] == (Stage.SPEAK, Stage.VOICE), (recipe, phase)
+    assert STAGE_POOL[Stage.SPEAK] is STAGE_POOL[Stage.PREVIEW] is Pool.LIGHT
+    assert STAGE_POOL[Stage.VOICE] is STAGE_POOL[Stage.AUDITION] is Pool.CPU_RENDER
 
 
 def test_an_unknown_recipe_is_treated_as_an_explainer() -> None:

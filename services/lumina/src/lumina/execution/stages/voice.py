@@ -14,6 +14,7 @@ from lumina.db.models import Asset, Project, Scene
 from lumina.db.models import Plan as PlanRow
 from lumina.domain import errors
 from lumina.domain.assets import AssetKind
+from lumina.domain.jobs import Stage
 from lumina.domain.plan import Tier
 from lumina.domain.recipes import spec
 from lumina.execution import dubtrack, speak
@@ -35,6 +36,7 @@ from lumina.execution.stages.scenes import (
 from lumina.execution.stages.sequence import (
     line_for,
 )
+from lumina.queue import Queue
 
 #: How loud made music sits under the voice. Lyria masters loud (about -12 LUFS against a
 #: narrator's -17), so lower than an upload's 30%.
@@ -79,8 +81,31 @@ async def music(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
     return {"asset_id": str(asset.id)}
 
 
+async def speak_lines(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
+    """A drawn video's narration, its light half: every line said and stored, then `voice`
+    queued with the same ask to put them together in the render pool.
+
+    The draft's hold stays on this job and is booked when it succeeds: the speech is what is
+    paid for, and it is made here. The track is put together from it for nothing, and a retry
+    of that half speaks nothing.
+    """
+    out = await _narrate(ctx, payload, dubtrack.Part.SPEAK)
+    project_id = await ctx.session.scalar(
+        select(PlanRow.project_id).where(PlanRow.id == uuid.UUID(str(payload["plan_id"])))
+    )
+    asked = {k: v for k, v in payload.items() if k != "job_id"}
+    job = await Queue(ctx.session).enqueue(Stage.VOICE, asked, project=project_id)
+    return {**out, "voice_job": str(job)}
+
+
 async def voice(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
-    """Narrate the whole plan in one pass, then split per scene.
+    """A drawn video's narration, its render half: put together from the lines `speak_lines`
+    stored. Speaks nothing."""
+    return await _narrate(ctx, payload, dubtrack.Part.BUILD)
+
+
+async def _narrate(ctx: Ctx, payload: dict[str, Any], part: dubtrack.Part) -> dict[str, Any]:
+    """Narrate the whole plan in one pass, then split per scene — the half `part` names.
 
     Two lanes arrive here from opposite directions, and the difference decides what happens
     when there is no real speech to write. Explainer and Recap generate every frame, so the
@@ -103,7 +128,7 @@ async def voice(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
     if not scenes:
         raise ValueError("nothing to narrate")
     try:
-        return await _voice(ctx, payload, scenes)
+        return await _voice(ctx, payload, scenes, part)
     except Exception as exc:
         if speak.is_quota(exc):
             raise RuntimeError(VOICE_ALLOWANCE) from exc
@@ -114,7 +139,10 @@ async def voice(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
 VOICE_ALLOWANCE = errors.VOICE_ALLOWANCE
 
 
-async def _voice(ctx: Ctx, payload: dict[str, Any], scenes: Any) -> dict[str, Any]:
+async def _voice(
+    ctx: Ctx, payload: dict[str, Any], scenes: Any, part: dubtrack.Part
+) -> dict[str, Any]:
+    speaking_part = part is dubtrack.Part.SPEAK
     project = await ctx.session.get(Project, await _plan_project(ctx, scenes[0].plan_id))
     speaking = project.language if project is not None else payload.get("language", "en")
     heard = (project.source_language if project is not None else None) or speaking
@@ -142,6 +170,9 @@ async def _voice(ctx: Ctx, payload: dict[str, Any], scenes: Any) -> dict[str, An
         #: back with the audio and are written onto the scenes before anything downstream —
         #: captions, compose — asks how long the video is.
         #: From the per-line cache, at the creator's pace and level — see `dubtrack.narration`.
+        if speaking_part:
+            spoken = await dubtrack.say_narration(ctx.session, ctx.assets, project, scenes)
+            return {"spoken": spoken}
         asset, spans = await dubtrack.narration(ctx.session, ctx.assets, project, scenes)
         at = 0
         for scene, span in zip(sorted(scenes, key=lambda s: s.index), spans, strict=True):
@@ -169,6 +200,7 @@ async def _voice(ctx: Ctx, payload: dict[str, Any], scenes: Any) -> dict[str, An
         for sc in scenes:
             by_upload.setdefault(sc.source_asset_id or project.source_asset_id, []).append(sc)
         made_any = False
+        spoken = 0
         for upload, group in by_upload.items():
             cues = [
                 speak.Cue(
@@ -183,6 +215,11 @@ async def _voice(ctx: Ctx, payload: dict[str, Any], scenes: Any) -> dict[str, An
                 footage = await ctx.session.get(Asset, upload)
                 if footage is not None and footage.duration_ms:
                     length = max(length, footage.duration_ms)
+            if speaking_part:
+                spoken += await dubtrack.say(
+                    ctx.session, ctx.assets, cues, voice=voice, language=speaking
+                )
+                continue
             dub_asset, made = await dubtrack.build(
                 ctx.session, ctx.assets, cues, voice=voice, language=speaking, total_ms=length
             )
@@ -196,8 +233,9 @@ async def _voice(ctx: Ctx, payload: dict[str, Any], scenes: Any) -> dict[str, An
             voice=voice,
             language=speaking,
             synthesized=made_any,
+            part=part.value,
         )
-        return {"tracks": len(by_upload)}
+        return {"spoken": spoken} if speaking_part else {"tracks": len(by_upload)}
 
     if speak.can_speak(speaking) and (voice := _voice_of(project)):
         cues = [
@@ -208,6 +246,11 @@ async def _voice(ctx: Ctx, payload: dict[str, Any], scenes: Any) -> dict[str, An
             )
             for s, at in zip(scenes, _laid_end_to_end(scenes), strict=True)
         ]
+        if speaking_part:
+            spoken = await dubtrack.say(
+                ctx.session, ctx.assets, cues, voice=voice, language=speaking
+            )
+            return {"spoken": spoken}
         #: The same track the creator auditioned, if they auditioned this voice on these
         #: lines. Speech is quota'd per request and a dub is one request per line, so
         #: re-synthesizing here spent a second full allowance to produce audio we already had
@@ -227,7 +270,7 @@ async def _voice(ctx: Ctx, payload: dict[str, Any], scenes: Any) -> dict[str, An
             language=speaking,
             synthesized=made,
         )
-    else:
+    elif speaking_part:
         job = GenJob(
             scene_id=scenes[0].id,
             modality=Modality.TEXT_TO_SPEECH,
@@ -240,17 +283,24 @@ async def _voice(ctx: Ctx, payload: dict[str, Any], scenes: Any) -> dict[str, An
         result = await _await(ctx, handle)
         if result.status is not ProviderStatus.SUCCEEDED:
             raise RuntimeError(result.error or "voice failed")
-        asset = await _speech(ctx, result, total_ms)
+        #: Nothing was spoken, so nothing is paid for: the narration held at approval goes
+        #: back. Settled as a success, it charged for a voice-over nobody heard.
+        if (
+            await _speech(ctx, result, total_ms) is None
+            and (hold := await _held(ctx, payload)) is not None
+        ):
+            await ctx.ledger.refund(hold, "nothing_voiced")
+        return {"spoken": 0}
+    else:
+        #: The router's speech is never real yet (`_speech`), so the half that speaks found
+        #: none, and there is nothing to put together.
+        asset = None
 
     if asset is None:
         # No adapter can say these words yet. A lane that kept the creator's footage still has
         # the creator's audio on it, and laying silence over that would take away a working
         # video to stand in for one we cannot make: leave `vo_asset_id` unset and compose
         # copies the original track through.
-        #: Nothing was spoken, so nothing is paid for: the narration held at approval goes
-        #: back. Settled as a success, it charged for a voice-over nobody heard.
-        if (hold := await _held(ctx, payload)) is not None:
-            await ctx.ledger.refund(hold, "nothing_voiced")
         if project is not None and spec(project.recipe).keeps_whole_source:
             log.info("stage.voice.kept_source", scenes=len(scenes), language=speaking)
             return {"asset_id": None, "kept_source_audio": True}

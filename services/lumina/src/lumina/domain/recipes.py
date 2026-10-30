@@ -53,6 +53,10 @@ _TRACKS = (Stage.TRANSLATE,)
 #: Another upload joined on: heard, its lines laid on the plan, then translated.
 _JOIN = (Stage.TRANSCRIBE, Stage.PLAN, Stage.TRANSLATE)
 
+#: A voice: its lines spoken (the light pool, waiting on an engine), then put together (the
+#: render pool, ffmpeg). Two steps because the two halves need different machines.
+_VOICE = (Stage.SPEAK, Stage.VOICE)
+
 
 @dataclass(frozen=True)
 class RecipeSpec:
@@ -167,7 +171,7 @@ RECIPES: dict[Recipe, RecipeSpec] = {
             Recipe.EXPLAINER,
             phases={
                 Phase.PREPARE: (Stage.PLAN, Stage.TRANSLATE),
-                Phase.DRAFT: (Stage.GENERATE, Stage.VOICE),
+                Phase.DRAFT: (Stage.GENERATE, *_VOICE),
                 Phase.EXPORT: _EXPORT,
                 Phase.TRACKS: _TRACKS,
             },
@@ -179,7 +183,7 @@ RECIPES: dict[Recipe, RecipeSpec] = {
             Recipe.DUB,
             phases={
                 Phase.PREPARE: (Stage.TRANSCRIBE, Stage.PLAN, Stage.TRANSLATE),
-                Phase.VOICE: (Stage.VOICE,),
+                Phase.VOICE: _VOICE,
                 Phase.EXPORT: _EXPORT,
                 Phase.TRACKS: _TRACKS,
                 Phase.JOIN: _JOIN,
@@ -199,8 +203,8 @@ RECIPES: dict[Recipe, RecipeSpec] = {
                 # Translated only when the form names a spoken language other than the one the
                 # script turned out to be in; otherwise the step finds nothing to do.
                 Phase.PREPARE: (Stage.WRITE, Stage.PLAN, Stage.PICTURES, Stage.TRANSLATE),
-                Phase.DRAFT: (Stage.VOICE,),
-                Phase.VOICE: (Stage.VOICE,),
+                Phase.DRAFT: _VOICE,
+                Phase.VOICE: _VOICE,
                 Phase.EXPORT: _EXPORT,
                 Phase.TRACKS: _TRACKS,
             },
@@ -215,7 +219,7 @@ RECIPES: dict[Recipe, RecipeSpec] = {
             Recipe.RECAP,
             phases={
                 Phase.PREPARE: (Stage.TRANSCRIBE, Stage.WRITE, Stage.PLAN),
-                Phase.VOICE: (Stage.VOICE,),
+                Phase.VOICE: _VOICE,
                 Phase.EXPORT: _EXPORT,
                 Phase.TRACKS: _TRACKS,
             },

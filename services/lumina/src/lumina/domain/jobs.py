@@ -28,6 +28,10 @@ class Stage(StrEnum):
     #: The creator's own pictures matched to the lines (Narrate).
     PICTURES = "pictures"
     GENERATE = "generate"  # per scene
+    #: The voice's lines spoken and stored, one request each — nothing put together. Always
+    #: followed by `VOICE`; see `execution.dubtrack`.
+    SPEAK = "speak"
+    #: The voice put together from lines `SPEAK` stored: placed, paced, levelled — ffmpeg.
     VOICE = "voice"
     CAPTIONS = "captions"
     COMPOSE = "compose"
@@ -37,8 +41,11 @@ class Stage(StrEnum):
     #: Music made for a video — see `stages.music`. Beside the work, like `PROXY`.
     MUSIC = "music"
     #: A dub spoken so a voice can be heard before it is chosen — see `stages.speaking.preview`.
-    #: Beside the work, like `PROXY`: free, and kept for the voice phase to reuse.
+    #: Beside the work, like `PROXY`: free, and kept for the voice phase to reuse. Speaks the
+    #: lines, as `SPEAK` does, and is followed by `AUDITION`.
     PREVIEW = "preview"
+    #: The preview's track put together from the lines `PREVIEW` spoke, as `VOICE` is.
+    AUDITION = "audition"
 
 
 #: Which worker pool runs each stage. Mixing these is the classic mistake that triples cost.
@@ -59,12 +66,15 @@ STAGE_POOL: dict[Stage, Pool] = {
     Stage.TRANSLATE: Pool.LIGHT,  # a model call
     Stage.PICTURES: Pool.LIGHT,  # stills are small; the matching is a model call
     Stage.GENERATE: Pool.LIGHT,  # we poll a vendor; we do not compute
-    Stage.VOICE: Pool.LIGHT,
+    Stage.SPEAK: Pool.LIGHT,  # a request per line to a speech engine
+    #: ffmpeg retimes, fits and levels the lines; a 274-line dub is hundreds of encodes.
+    Stage.VOICE: Pool.CPU_RENDER,
     Stage.CAPTIONS: Pool.CPU_RENDER,  # chromium rasterization
     Stage.COMPOSE: Pool.CPU_RENDER,  # ffmpeg
     Stage.PROXY: Pool.CPU_RENDER,  # ffmpeg
     Stage.MUSIC: Pool.LIGHT,  # a model call
-    Stage.PREVIEW: Pool.LIGHT,  # the voice's own work, so where the voice runs
+    Stage.PREVIEW: Pool.LIGHT,  # speaks, as SPEAK does
+    Stage.AUDITION: Pool.CPU_RENDER,  # puts together, as VOICE does
 }
 
 

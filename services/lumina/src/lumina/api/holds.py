@@ -61,11 +61,12 @@ async def held(session: AsyncSession, job_ids: list[uuid.UUID]) -> set[uuid.UUID
 
 async def voice_job(queue: Queue, project: Project) -> uuid.UUID | None:
     """The draft's narration job, for the lanes that speak at draft time — the same job on
-    every call, since enqueuing is idempotent."""
+    every call, since enqueuing is idempotent. The job that speaks, which holds what it costs
+    and queues the one that puts the track together (`stages.speak_lines`)."""
     if not spec(project.recipe).voices_at_draft:
         return None
     return await queue.enqueue(
-        Stage.VOICE,
+        Stage.SPEAK,
         {"plan_id": str(project.current_plan_id), "language": project.language},
         project=project.id,
     )
