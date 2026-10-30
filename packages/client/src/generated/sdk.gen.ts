@@ -673,7 +673,7 @@ export const projectsChooseVoice = <ThrowOnError extends boolean = false>(option
  * Switch Lane
  * Make a subtitled video a dub, or a dub a subtitled video again.
  *
- * Only between those two (`SWITCHABLE_LANES`): a dub is the subtitle with a voice speaking
+ * Only between those two (`RecipeSpec.switchable`): a dub is the subtitle with a voice speaking
  * its lines, so everything the creator did — the words, their timing, the edit, the look —
  * carries over untouched. Becoming a dub adds the voice tools; the voice is chosen and
  * generated there, as on any dub. Going back keeps the voice on the lines, unused — the

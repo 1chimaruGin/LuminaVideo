@@ -1348,7 +1348,7 @@ export type LuminaApiRoutersScriptAskIn = {
     target_ms?: number;
 };
 
-export type LuminaApiSchemasAskIn = {
+export type LuminaApiSchemasGenerateAskIn = {
     text: string;
 };
 
@@ -4231,7 +4231,7 @@ export type GenerateAnimateResponses = {
 export type GenerateAnimateResponse = GenerateAnimateResponses[keyof GenerateAnimateResponses];
 
 export type GenerateAskData = {
-    body: LuminaApiSchemasAskIn;
+    body: LuminaApiSchemasGenerateAskIn;
     headers?: {
         authorization?: string | null;
         'x-lumina-user'?: string | null;
