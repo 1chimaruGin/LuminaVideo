@@ -124,10 +124,11 @@ def split_points(wave: np.ndarray, *, max_ms: int) -> list[int]:
     refused politely: a larger file comes back as a 502, which reaches the creator as "that
     did not work" and tells nobody anything.
 
-    So a long file is cut. Where it is cut matters: slicing at a round number lands mid-word
-    about as often as not, and the two halves of that word are then two wrong transcriptions
-    rather than one right one. Each boundary is therefore nudged to the quietest 20 ms in the
-    half-minute before it, which on real speech is a pause between sentences.
+    So a long file is cut (`pieces`, for any engine with a limit). Where it is cut matters:
+    slicing at a round number lands mid-word about as often as not, and the two halves of that
+    word are then two wrong transcriptions rather than one right one. Each boundary is
+    therefore nudged to the quietest 20 ms in the half-minute before it, which on real speech
+    is a pause between sentences.
     """
     if wave.size == 0:
         return []
@@ -153,6 +154,51 @@ def split_points(wave: np.ndarray, *, max_ms: int) -> list[int]:
                 cuts.append(lo + int(np.argmin(loudness)) * window)
         at = cuts[-1] + step
     return cuts
+
+
+def pieces(audio: Path, into: Path, *, longest_ms: int) -> list[tuple[Path, int]]:
+    """A mono 16-bit PCM wav cut into pieces no longer than `longest_ms`, with their offsets.
+
+    Returns `[(path, offset_ms)]` — one entry, the file itself, when it already fits. The
+    offsets are what makes the result usable: each piece is heard as though it began at zero,
+    so every time an engine reports for it has to be moved back to where it belongs in the
+    video. Cut where `split_points` says, on a pause.
+    """
+    import itertools
+    import wave as wavefile
+
+    try:
+        with wavefile.open(str(audio), "rb") as handle:
+            frames = handle.getnframes()
+            rate = handle.getframerate()
+            channels = handle.getnchannels()
+            width = handle.getsampwidth()
+            if frames / rate * 1000 <= longest_ms:
+                return [(audio, 0)]
+            raw = handle.readframes(frames)
+    except (wavefile.Error, EOFError):
+        # Not a wav this can parse. Sent whole for the engine to judge — anything
+        # `extract_audio` produced is parseable, so in practice this is a caller that skipped
+        # it.
+        return [(audio, 0)]
+
+    samples = np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
+    if channels > 1:
+        samples = samples.reshape(-1, channels).mean(axis=1)
+
+    edges = [0, *split_points(samples, max_ms=longest_ms), samples.size]
+    out: list[tuple[Path, int]] = []
+    for i, (a, b) in enumerate(itertools.pairwise(edges)):
+        if b <= a:
+            continue
+        piece = into / f"piece{i:03d}.wav"
+        with wavefile.open(str(piece), "wb") as sink:
+            sink.setnchannels(1)
+            sink.setsampwidth(width)
+            sink.setframerate(rate)
+            sink.writeframes((samples[a:b] * 32768.0).astype(np.int16).tobytes())
+        out.append((piece, round(a / rate * 1000)))
+    return out
 
 
 def read_wav(path: Path) -> np.ndarray | None:

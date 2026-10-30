@@ -25,6 +25,57 @@ def chars(text: str, start_ms: int, step_ms: int = 100) -> list[Word]:
     return out
 
 
+def test_every_engine_s_lines_are_cleaned_the_same_way() -> None:
+    """Engines that time lines — Vertex, Seamless, Whisper on this machine — used to hand
+    their lines on as they came, so a loop or an invented "thank you" over music reached the
+    subtitles from those engines and not from the ones that time words."""
+    heard = lines.Heard(
+        lines=(
+            Segment("Second, but sent first.", 3_000, 1_000),
+            Segment(
+                "  I am the Emperor of the Lord of the Lord of the Lord of the Lord!  ", 0, 2_000
+            ),
+            Segment("Thank you. Thank you. Thank you.", 5_000, 1_000),
+            Segment("   ", 6_000, 500),
+            Segment("Said at once.", 7_000, 0),
+        )
+    )
+    out = lines.finish(heard, get_pack("en"))
+
+    assert [s.text for s in out] == [
+        "I am the Emperor of the Lord!",
+        "Second, but sent first.",
+        "Said at once.",
+    ], "loops collapsed, inventions and empty lines dropped, in the order they were said"
+    assert out[-1].duration_ms == lines.SHORTEST_MS, "a line timed at nothing still lasts"
+
+
+def test_a_line_that_is_only_a_loop_is_dropped_whichever_engine_heard_it() -> None:
+    """Judged on the words as heard. Judged after folding, as words were, nothing was left
+    to fold and the loop passed as one pass of itself — "of the Lord" over a music bed, from
+    every engine that times words."""
+    loop = "of the Lord of the Lord of the Lord of the Lord"
+    as_words = tuple(Word(w, i * 300, i * 300 + 250) for i, w in enumerate(loop.split()))
+    assert lines.finish(lines.Heard(words=as_words), get_pack("en")) == []
+    assert lines.finish(lines.Heard(lines=(Segment(loop, 0, 2_000),)), get_pack("en")) == []
+
+
+def test_words_are_grouped_into_lines_whichever_engine_timed_them() -> None:
+    """Grouping is the language's rules, not the engine's: the same words make the same lines
+    from Scribe, Chirp or Gemini."""
+    words = (
+        Word("Light", 0, 400),
+        Word("is", 400, 600),
+        Word("fast.", 600, 1_000),
+        Word("But", 2_500, 2_800),
+        Word("not", 2_800, 3_000),
+        Word("instant.", 3_000, 3_600),
+    )
+    out = lines.finish(lines.Heard(words=words), get_pack("en"))
+    assert [s.text for s in out] == ["Light is fast.", "But not instant."]
+    assert out[0].words == words[:3], "the timed words are kept, for cutting by word"
+
+
 def test_a_line_ends_at_the_sentence_not_where_the_clock_ran_out() -> None:
     """The real case: Gemini's own timings for a 9 s Chinese clip. A half-second pause after a
     full stop was too short for the old 700 ms rule, so the line ran on and was cut by the

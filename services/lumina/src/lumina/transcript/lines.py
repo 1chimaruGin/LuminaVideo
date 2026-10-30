@@ -106,6 +106,79 @@ class Word:
     end_ms: int
 
 
+@dataclass(frozen=True, slots=True)
+class Heard:
+    """What an engine heard, as it heard it — before any of it is a subtitle.
+
+    Words from an engine that times each word, lines from one that times lines (or writes them
+    with no times at all). Making either into subtitles is not the engine's business: it is
+    the same work whichever engine heard, so it is done once, by `finish`. Engines used to do
+    it themselves, each its own way, and only some of them were cleaned of what a speech model
+    invents.
+    """
+
+    words: tuple[Word, ...] = ()
+    lines: tuple[Segment, ...] = ()
+
+    def moved(self, by_ms: int) -> Heard:
+        """The same, said `by_ms` later: a piece of a recording, heard as though it began at
+        zero, put back where in the video it was cut from."""
+        if not by_ms:
+            return self
+        return Heard(
+            words=tuple(_later(w, by_ms) for w in self.words),
+            lines=tuple(
+                Segment(
+                    s.text,
+                    s.start_ms + by_ms,
+                    s.duration_ms,
+                    tuple(_later(w, by_ms) for w in s.words),
+                )
+                for s in self.lines
+            ),
+        )
+
+
+def _later(word: Word, by_ms: int) -> Word:
+    return Word(word.text, word.start_ms + by_ms, word.end_ms + by_ms)
+
+
+#: The shortest a heard line is taken to last: a line an engine timed at nothing still took
+#: a moment to say.
+SHORTEST_MS = 200
+
+
+def finish(heard: Heard, pack: LanguagePack | None) -> list[Segment]:
+    """What an engine heard, as subtitle lines — the same way whichever engine heard it.
+
+    Words are grouped into lines by the language's rules (`group`); lines are taken as the
+    engine made them. Either way each line is cleaned of the loops a speech model gets stuck
+    in, and one that reads as a model's invention — "Thanks for watching" over a music bed —
+    is dropped, as is one with nothing in it. Not yet put onto the voice: that needs the
+    recording (`fit`).
+
+    `pack` is None for a file heard in no named language.
+    """
+    out = group(heard.words, pack) if heard.words else []
+    for line in heard.lines:
+        if (said := _cleaned(line.text)) is None:
+            continue
+        out.append(Segment(said, line.start_ms, max(SHORTEST_MS, line.duration_ms), line.words))
+    return sorted(out, key=lambda s: s.start_ms)
+
+
+def _cleaned(text: str) -> str | None:
+    """A line's text with its loops folded away, or None for a line that was nothing else.
+
+    Asked of the text as heard, before folding: `looks_hallucinated` measures how much the
+    folding takes away, so asked afterwards it finds nothing to take and passes every loop.
+    """
+    said = text.strip()
+    if not said or looks_hallucinated(said):
+        return None
+    return collapse_loops(said)
+
+
 def words_from(raw: Iterable[dict[str, object]]) -> list[Word]:
     """Engine output (`text`, `start`, `end` in seconds) as words, in order, punctuation attached.
 
@@ -170,11 +243,10 @@ def group(words: Sequence[Word], pack: LanguagePack | None) -> list[Segment]:
     for run in lines:
         # Applied here so every word-timed engine gets it, not only the one that happened to
         # report its own doubt. A loop is a loop whoever wrote it.
-        said = collapse_loops(_join(run, spaced).strip())
-        if not said or looks_hallucinated(said):
+        if (said := _cleaned(_join(run, spaced))) is None:
             continue
         start = run[0].start_ms
-        out.append(Segment(said, start, max(200, run[-1].end_ms - start), tuple(run)))
+        out.append(Segment(said, start, max(SHORTEST_MS, run[-1].end_ms - start), tuple(run)))
     return out
 
 
