@@ -23,6 +23,7 @@ where an engine gives it, ignored where it does not.
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 
 import structlog
 
@@ -92,6 +93,30 @@ def collapse_loops(text: str) -> str:
             out.append(parts[i])
             i += 1
     return " ".join(out)
+
+
+def looping_lines(texts: Sequence[str]) -> set[int]:
+    """Which of these lines, in order, are one line said over and over.
+
+    The loop `collapse_loops` folds, one level up. A model cycling on a whole sentence writes
+    it a sentence at a time, and lines are cut at sentences, so "Thank you." three times over
+    a music bed arrives as three lines — each nothing but itself, passing every check made on
+    a line alone. A run of the same words as long as a loop has to be to count (`LOOP_AT`
+    passes of one word, `LOOP_AT_PHRASE` of more) is dropped whole, as a single line that is
+    only a loop is: nothing in it says which pass, if any, was really said.
+    """
+    keys = [" ".join(_WORD.findall(text.lower())) for text in texts]
+    drop: set[int] = set()
+    start = 0
+    for i in range(1, len(keys) + 1):
+        if i < len(keys) and keys[i] == keys[start]:
+            continue
+        run, key = i - start, keys[start]
+        enough = LOOP_AT if len(key.split()) == 1 else LOOP_AT_PHRASE
+        if key and run >= enough:
+            drop.update(range(start, i))
+        start = i
+    return drop
 
 
 def looks_hallucinated(text: str) -> bool:

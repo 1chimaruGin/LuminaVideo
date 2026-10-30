@@ -60,6 +60,33 @@ def test_a_line_that_is_only_a_loop_is_dropped_whichever_engine_heard_it() -> No
     assert lines.finish(lines.Heard(lines=(Segment(loop, 0, 2_000),)), get_pack("en")) == []
 
 
+def test_a_sentence_written_line_after_line_is_dropped_as_a_loop() -> None:
+    """A model cycling on a whole sentence writes it a sentence — a line — at a time, and each
+    line alone is fine. The run is the loop; what was said around it stays."""
+    said = ["We start here.", *["Thank you."] * 3, "And we end here."]
+    as_words = tuple(
+        Word(word, i * 1_500 + j * 300, i * 1_500 + j * 300 + 250)
+        for i, line in enumerate(said)
+        for j, word in enumerate(line.split())
+    )
+    out = lines.finish(lines.Heard(words=as_words), get_pack("en"))
+    assert [s.text for s in out] == ["We start here.", "And we end here."]
+
+
+def test_a_line_said_again_is_not_a_loop() -> None:
+    """People do repeat themselves: twice is speech, and a single word needs four passes —
+    "No. No. No." is emphasis, as `collapse_loops` already allows within a line."""
+    heard = lines.Heard(
+        lines=(
+            *(Segment("Thank you.", i * 1_000, 800) for i in range(2)),
+            *(Segment("No.", 2_000 + i * 1_000, 800) for i in range(3)),
+        )
+    )
+    assert [s.text for s in lines.finish(heard, get_pack("en"))] == ["Thank you."] * 2 + ["No."] * 3
+    four = lines.Heard(lines=tuple(Segment("No.", i * 1_000, 800) for i in range(4)))
+    assert lines.finish(four, get_pack("en")) == []
+
+
 def test_words_are_grouped_into_lines_whichever_engine_timed_them() -> None:
     """Grouping is the language's rules, not the engine's: the same words make the same lines
     from Scribe, Chirp or Gemini."""

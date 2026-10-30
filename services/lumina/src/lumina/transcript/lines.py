@@ -32,7 +32,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from lumina.intelligence.languages import LanguagePack, detect, get_pack
-from lumina.transcript.cleanup import collapse_loops, looks_hallucinated
+from lumina.transcript.cleanup import collapse_loops, looks_hallucinated, looping_lines
 from lumina.transcript.speech import WINDOW_MS
 
 #: A pause this long always ends a line. Below it, a pause is inside a sentence.
@@ -154,7 +154,8 @@ def finish(heard: Heard, pack: LanguagePack | None) -> list[Segment]:
     Words are grouped into lines by the language's rules (`group`); lines are taken as the
     engine made them. Either way each line is cleaned of the loops a speech model gets stuck
     in, and one that reads as a model's invention — "Thanks for watching" over a music bed —
-    is dropped, as is one with nothing in it. Not yet put onto the voice: that needs the
+    is dropped, as is one with nothing in it, and a run of lines that is one line written over
+    and over (`cleanup.looping_lines`). Not yet put onto the voice: that needs the
     recording (`fit`).
 
     `pack` is None for a file heard in no named language.
@@ -164,7 +165,11 @@ def finish(heard: Heard, pack: LanguagePack | None) -> list[Segment]:
         if (said := _cleaned(line.text)) is None:
             continue
         out.append(Segment(said, line.start_ms, max(SHORTEST_MS, line.duration_ms), line.words))
-    return sorted(out, key=lambda s: s.start_ms)
+    out.sort(key=lambda s: s.start_ms)
+    #: And a loop of whole lines — one sentence written pass after pass — which no check on a
+    #: line alone can see.
+    looping = looping_lines([s.text for s in out])
+    return [s for i, s in enumerate(out) if i not in looping]
 
 
 def _cleaned(text: str) -> str | None:
