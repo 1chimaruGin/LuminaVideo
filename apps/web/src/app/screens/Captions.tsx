@@ -41,6 +41,7 @@ import { API_BASE, assetUrl, fetchDubPreview } from '../../api/client'
 import { messageOf } from '../../api/errors'
 import { useMediaLinkState } from '../../api/media'
 import { usePeaks } from '../peaks'
+import { type Playhead, playhead, usePlayhead, usePlayheadKey } from '../playhead'
 import type {
   BlurIn,
   CaptionLayoutOut,
@@ -414,7 +415,11 @@ function SafeArea() {
 
 export function Captions({ s }: { s: Studio }) {
   const video = useRef<HTMLVideoElement>(null)
-  const [at, setAt] = useState(0)
+  //: The playhead, outside React state — see `playhead.ts`. This component reads it only
+  //: through what follows from it (the line on screen, the layers showing), so playing does
+  //: not re-render the whole editor every frame.
+  const head = useMemo(playhead, [])
+  const setAt = head.set
   const [playing, setPlaying] = useState(false)
   /*
    * Which export shape the preview is showing.
@@ -498,43 +503,71 @@ export function Captions({ s }: { s: Studio }) {
     () => (s.sequence?.clips.length ? placedOf(s.sequence.clips) : null),
     [s.sequence],
   )
+  /*
+   * Each line's last cue, kept while nothing about it changed: the rows redraw by comparing
+   * their cue, so a cue made afresh for every line after one line's edit redrew all of them.
+   */
+  const lastCues = useRef(new Map<string, Cue>())
   const cues: Cue[] = useMemo(() => {
-    if (placed) {
-      const out: Cue[] = []
-      for (const scene of s.scenes) {
-        const asset = scene.sourceAssetId ?? own
-        if (scene.sourceStartMs == null || !asset) continue
-        const start = scene.sourceStartMs
-        placeIn(placed, asset, start, start + scene.durationMs).forEach(({ span, clip }, k) =>
-          out.push({
-            id: k ? `${scene.id}~${k}` : scene.id,
-            sceneId: scene.id,
-            clip,
-            text: scene.line,
-            startMs: span[0],
-            endMs: span[1],
-            translations: scene.translations,
-            spokenLanguage: scene.spokenLanguage,
-          }),
-        )
-      }
-      return out.sort((a, b) => a.startMs - b.startMs)
+    const was = lastCues.current
+    const next = new Map<string, Cue>()
+    const keep = (cue: Cue): Cue => {
+      const old = was.get(cue.id)
+      const same =
+        old !== undefined &&
+        old.text === cue.text &&
+        old.startMs === cue.startMs &&
+        old.endMs === cue.endMs &&
+        old.clip === cue.clip &&
+        old.translations === cue.translations &&
+        old.spokenLanguage === cue.spokenLanguage &&
+        old.sceneId === cue.sceneId
+      const kept = same ? old : cue
+      next.set(cue.id, kept)
+      return kept
     }
-    let at = 0
-    return s.scenes.map((scene) => {
-      const start = scene.sourceStartMs ?? at
-      at = start + scene.durationMs
-      return {
-        id: scene.id,
-        sceneId: scene.id,
-        clip: null,
-        text: scene.line,
-        startMs: start,
-        endMs: start + scene.durationMs,
-        translations: scene.translations,
-        spokenLanguage: scene.spokenLanguage,
+    const made = madeCues()
+    lastCues.current = next
+    return made.map(keep)
+
+    function madeCues(): Cue[] {
+      if (placed) {
+        const out: Cue[] = []
+        for (const scene of s.scenes) {
+          const asset = scene.sourceAssetId ?? own
+          if (scene.sourceStartMs == null || !asset) continue
+          const start = scene.sourceStartMs
+          placeIn(placed, asset, start, start + scene.durationMs).forEach(({ span, clip }, k) =>
+            out.push({
+              id: k ? `${scene.id}~${k}` : scene.id,
+              sceneId: scene.id,
+              clip,
+              text: scene.line,
+              startMs: span[0],
+              endMs: span[1],
+              translations: scene.translations,
+              spokenLanguage: scene.spokenLanguage,
+            }),
+          )
+        }
+        return out.sort((a, b) => a.startMs - b.startMs)
       }
-    })
+      let at = 0
+      return s.scenes.map((scene) => {
+        const start = scene.sourceStartMs ?? at
+        at = start + scene.durationMs
+        return {
+          id: scene.id,
+          sceneId: scene.id,
+          clip: null,
+          text: scene.line,
+          startMs: start,
+          endMs: start + scene.durationMs,
+          translations: scene.translations,
+          spokenLanguage: scene.spokenLanguage,
+        }
+      })
+    }
   }, [s.scenes, placed, own])
 
   const duration = placed
@@ -547,11 +580,16 @@ export function Captions({ s }: { s: Studio }) {
    * until the saved times arrive, as the timeline holds the block.
    */
   const [dragged, setDragged] = useState<{ id: string; startMs: number; endMs: number } | null>(null)
-  const live =
-    cues.find((c) => {
-      const t = dragged?.id === c.id ? dragged : c
-      return at >= t.startMs && at < t.endMs
-    }) ?? null
+  //: The line on screen, by id: this re-renders when the line changes, not when the time does.
+  const liveId = usePlayheadKey(
+    head,
+    (at) =>
+      cues.find((c) => {
+        const t = dragged?.id === c.id ? dragged : c
+        return at >= t.startMs && at < t.endMs
+      })?.id ?? null,
+  )
+  const live = useMemo(() => cues.find((c) => c.id === liveId) ?? null, [cues, liveId])
   /*
    * The captions as the renderer draws them, for this shape and look — see `ExportFrame`.
    * Keyed on the words of every line, so an edit reaches the preview.
@@ -869,8 +907,6 @@ export function Captions({ s }: { s: Studio }) {
    * has no video element (its pictures are a plate), so its clock is the voice while that
    * plays, and the playhead otherwise. Held in a ref so the music's frame loop reads it fresh.
    */
-  const atNow = useRef(at)
-  atNow.current = at
   const playingNow = useRef(playing)
   playingNow.current = playing
   const musicClock = useRef<{ now: () => number; playing: () => boolean }>({
@@ -886,7 +922,7 @@ export function Captions({ s }: { s: Studio }) {
       }
       const voice = speech.current
       if (voice && voice.src && !voice.paused) return voice.currentTime * 1000
-      return atNow.current
+      return head.get()
     },
     playing: () => (video.current ? !video.current.paused : playingNow.current),
   }
@@ -1067,6 +1103,9 @@ export function Captions({ s }: { s: Studio }) {
     //: the picture moved it by the pixel the hand shook, and saved that.
     const slop = e.pointerType === 'mouse' ? 3 : 8
     let going = false
+    //: Shown once a frame, as the timeline's drags are: a pointer can move 120 times a second
+    //: or more, and each move re-rendered the whole editor.
+    let shown = 0
     el.onpointermove = (m) => {
       if (!going) {
         if (Math.hypot(m.clientX - from.x, m.clientY - from.y) < slop) return
@@ -1077,13 +1116,21 @@ export function Captions({ s }: { s: Studio }) {
         x: Math.abs(spanX) > 0.5 ? clamp(from.f.x + (m.clientX - from.x) / spanX, 0, 1) : from.f.x,
         y: Math.abs(spanY) > 0.5 ? clamp(from.f.y + (m.clientY - from.y) / spanY, 0, 1) : from.f.y,
       }
-      setMoving(last)
+      if (!shown)
+        shown = requestAnimationFrame(() => {
+          shown = 0
+          setMoving(last)
+        })
     }
     const done = () => {
       el.onpointermove = null
       el.onpointerup = null
       el.onpointercancel = null
-      if (last !== from.f) save.current(shapeNow.current, last)
+      cancelAnimationFrame(shown)
+      if (last !== from.f) {
+        setMoving(last)
+        save.current(shapeNow.current, last)
+      }
     }
     el.onpointerup = done
     el.onpointercancel = done
@@ -1186,7 +1233,6 @@ export function Captions({ s }: { s: Studio }) {
     if (!ctx) return
     canvas.height = 48
     canvas.width = Math.max(2, Math.round(48 * ratio))
-    let raf = 0
     const draw = () => {
       if (!(el instanceof HTMLVideoElement) || el.readyState >= 2) {
         //: Cover, centred — the backdrop is never letterboxed itself.
@@ -1196,10 +1242,43 @@ export function Captions({ s }: { s: Studio }) {
         ctx.filter = `blur(${backdropBlur.toFixed(2)}px) brightness(0.88)`
         ctx.drawImage(el, (canvas.width - w) / 2, (canvas.height - h) / 2, w, h)
       }
-      raf = requestAnimationFrame(draw)
     }
-    draw()
-    return () => cancelAnimationFrame(raf)
+    //: A still is drawn once, when it has loaded.
+    if (!(el instanceof HTMLVideoElement)) {
+      draw()
+      el.addEventListener('load', draw)
+      return () => el.removeEventListener('load', draw)
+    }
+    //: Footage every frame only while it plays — the blur filter is not cheap, and it used to run
+    //: every frame with the video paused, redrawing the same picture. Once more on each seek,
+    //: pause and load, so a paused frame is still the one under it.
+    let raf = 0
+    const run = () => {
+      draw()
+      raf = requestAnimationFrame(run)
+    }
+    const start = () => {
+      cancelAnimationFrame(raf)
+      run()
+    }
+    const stop = () => {
+      cancelAnimationFrame(raf)
+      draw()
+    }
+    const events: [string, () => void][] = [
+      ['playing', start],
+      ['pause', stop],
+      ['ended', stop],
+      ['seeked', draw],
+      ['loadeddata', draw],
+    ]
+    for (const [name, on] of events) el.addEventListener(name, on)
+    if (el.paused) draw()
+    else start()
+    return () => {
+      cancelAnimationFrame(raf)
+      for (const [name, on] of events) el.removeEventListener(name, on)
+    }
   }, [blurring, backdropBlur, natural, ratio, narrating, beat?.pictureUrl, beat?.pictureIsClip])
 
   /*
@@ -1289,16 +1368,27 @@ export function Captions({ s }: { s: Studio }) {
     const l = layers.find((x) => x.id === id)
     if (!l || !jump) return
     const start = l.start_ms ?? 0
+    const at = head.get()
     if (at < start || (l.end_ms != null && at >= l.end_ms)) seek(inside(start, l.end_ms))
   }
   const patchLayer = (id: string, patch: Partial<TextLayerIn>) =>
     editLayers(layers.map((l) => (l.id === id ? { ...l, ...patch } : l)))
   const moveLayer = (id: string, spot: { x: number; y: number }) =>
     editLayers(layers.map((l) => (l.id === id ? { ...l, at: { ...l.at, [shape]: spot } } : l)))
-  const showing = layers.filter(
-    (l) =>
-      (l.text ?? '').trim() && at >= (l.start_ms ?? 0) && (l.end_ms == null || at < l.end_ms),
+  //: The text layers on screen now, by id — re-rendered when one comes or goes, not each frame.
+  const showingIds = usePlayheadKey(head, (at) =>
+    layers
+      .filter(
+        (l) =>
+          (l.text ?? '').trim() && at >= (l.start_ms ?? 0) && (l.end_ms == null || at < l.end_ms),
+      )
+      .map((l) => l.id)
+      .join(' '),
   )
+  const showing = useMemo(() => {
+    const on = new Set(showingIds.split(' '))
+    return layers.filter((l) => on.has(l.id))
+  }, [layers, showingIds])
 
   /*
    * Blur regions: parts of the footage to hide — an old subtitle, a logo, a username. Placed
@@ -1328,7 +1418,10 @@ export function Captions({ s }: { s: Studio }) {
   //: A blur is on an upload, timed in that upload's clock — so it is matched against the clip
   //: playing now, and its times are read and set in that clip's own time.
   const blurAsset = clipNow?.asset_id ?? own
-  const blurAt = clipNow ? clipNow.in_ms + Math.max(0, at - clipNow.at) : at
+  const blurTime = useCallback(
+    (at: number) => (clipNow ? clipNow.in_ms + Math.max(0, at - clipNow.at) : at),
+    [clipNow],
+  )
   const addBlur = () => {
     //: Across the bottom of the picture, where a burnt-in subtitle nearly always is.
     const id = Math.random().toString(36).slice(2, 10)
@@ -1358,6 +1451,7 @@ export function Captions({ s }: { s: Studio }) {
     if (!b || !jump) return
     const start = b.start_ms ?? 0
     const upload = b.asset_id ?? own
+    const blurAt = blurTime(head.get())
     const showing = upload === blurAsset && blurAt >= start && (b.end_ms == null || blurAt < b.end_ms)
     if (showing) return
     if (!placed) {
@@ -1368,12 +1462,23 @@ export function Captions({ s }: { s: Studio }) {
     const hit = upload ? placeIn(placed, upload, start, b.end_ms ?? Number.MAX_SAFE_INTEGER)[0] : null
     if (hit) seek(inside(hit.span[0], hit.span[1]))
   }
-  const visibleBlurs = blurs.filter(
-    (b) =>
-      (b.asset_id ?? own) === blurAsset &&
-      blurAt >= (b.start_ms ?? 0) &&
-      (b.end_ms == null || blurAt < b.end_ms),
-  )
+  //: The regions on screen now, by id, as the text layers above.
+  const visibleBlurIds = usePlayheadKey(head, (at) => {
+    const blurAt = blurTime(at)
+    return blurs
+      .filter(
+        (b) =>
+          (b.asset_id ?? own) === blurAsset &&
+          blurAt >= (b.start_ms ?? 0) &&
+          (b.end_ms == null || blurAt < b.end_ms),
+      )
+      .map((b) => b.id)
+      .join(' ')
+  })
+  const visibleBlurs = useMemo(() => {
+    const on = new Set(visibleBlurIds.split(' '))
+    return blurs.filter((b) => on.has(b.id))
+  }, [blurs, visibleBlurIds])
 
   /**
    * A new line after line `i` (or before the first, for -1). Before any edit that is "after
@@ -1516,7 +1621,7 @@ export function Captions({ s }: { s: Studio }) {
     if (el) {
       if (el.paused) {
         //: From the start again once the end has been reached.
-        if (placedRef.current?.length && at >= durationRef.current - 50) seek(0)
+        if (placedRef.current?.length && head.get() >= durationRef.current - 50) seek(0)
         //: Refused while the source is still arriving, or by autoplay rules: the play button
         //: simply stays a play button, which says as much.
         void el.play().catch(() => {})
@@ -1534,7 +1639,7 @@ export function Captions({ s }: { s: Studio }) {
       return
     }
     setPlaying((was) => !was)
-  }, [dub.ref, dub.ready, at, seek])
+  }, [dub.ref, dub.ready, head, seek])
 
   /*
    * The clock, when there is no video to be one.
@@ -1575,7 +1680,9 @@ export function Captions({ s }: { s: Studio }) {
   useEffect(() => {
     //: Only when nothing else is keeping time — a video, or a narration that has loaded.
     if (!playing || video.current || (dub.ref.current && dub.ready)) return
-    const started = Date.now() - at
+    //: Started once per play, from wherever the playhead is. It used to depend on the time
+    //: itself, so every tick tore the timer down and built a new one.
+    const started = Date.now() - head.get()
     const tick = setInterval(() => {
       const now = Date.now() - started
       if (now >= duration) {
@@ -1586,7 +1693,7 @@ export function Captions({ s }: { s: Studio }) {
       setAt(now)
     }, 100)
     return () => clearInterval(tick)
-  }, [playing, duration, at, dub.ref, dub.ready])
+  }, [playing, duration, head, setAt, dub.ref, dub.ready])
 
   // Space plays and pauses, the arrows step a second — the shortcuts every editor has, and
   // the reason a captioner can work without reaching for the mouse. Ignored while typing, or
@@ -1597,6 +1704,7 @@ export function Captions({ s }: { s: Studio }) {
       if (el && (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT')) return
       //: The arrows step a frame (Shift: a second); J and L a second, K plays and pauses.
       if (e.metaKey || e.ctrlKey || e.altKey) return
+      const at = head.get()
       if (e.code === 'Space' || e.key.toLowerCase() === 'k') {
         e.preventDefault()
         toggle()
@@ -1628,7 +1736,7 @@ export function Captions({ s }: { s: Studio }) {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [toggle, seek, at, duration, cues, live, s])
+  }, [toggle, seek, head, duration, cues, live])
 
   /** What this screen is about to deliver, in the words of the lane it is in. Dub and
    *  Subtitle share this editor because they share the work, not the outcome — telling a
@@ -1996,7 +2104,7 @@ export function Captions({ s }: { s: Studio }) {
   /** Split the clip under the playhead, as the clip strip's own button does. */
   const splitHere = () => {
     if (!clips || !placed) return
-    const hit = clipAt(placed, at)
+    const hit = clipAt(placed, head.get())
     if (!hit) return
     const c = placed[hit.index]!
     if (hit.src - c.in_ms < 100 || c.out_ms - hit.src < 100) return
@@ -2270,7 +2378,13 @@ export function Captions({ s }: { s: Studio }) {
   ]
 
   //: The line the inspector is about: the one on screen, or in a gap the one just before it.
-  const focus = live ?? [...cues].reverse().find((c) => c.startMs <= at) ?? cues[0] ?? null
+  //: By id, as the line on screen: it changes when the playhead crosses a line, not each frame.
+  const lastStartedId = usePlayheadKey(head, (at) => {
+    for (let i = cues.length - 1; i >= 0; i--) if (cues[i]!.startMs <= at) return cues[i]!.id
+    return null
+  })
+  const focus =
+    live ?? cues.find((c) => c.id === lastStartedId) ?? cues[0] ?? null
   const focusAt = focus ? cues.indexOf(focus) : -1
   const focusText = focus ? burntIn(focus, tracks[0]) : ''
   const focusSecs = focus ? Math.max(0.001, (focus.endMs - focus.startMs) / 1000) : 1
@@ -2365,7 +2479,7 @@ export function Captions({ s }: { s: Studio }) {
       <button
         type="button"
         className="ed2-icon"
-        onClick={() => seek(Math.max(0, at - 1000))}
+        onClick={() => seek(Math.max(0, head.get() - 1000))}
         aria-label="Back one second"
         title="J"
       >
@@ -2385,7 +2499,7 @@ export function Captions({ s }: { s: Studio }) {
       <button
         type="button"
         className="ed2-icon"
-        onClick={() => seek(Math.min(duration, at + 1000))}
+        onClick={() => seek(Math.min(duration, head.get() + 1000))}
         aria-label="Forward one second"
         title="L"
       >
@@ -2394,7 +2508,10 @@ export function Captions({ s }: { s: Studio }) {
         </svg>
       </button>
       <span className="ed2-clock">
-        <b>{stamp(at)}</b> / {clock(duration)}
+        <b>
+          <Now head={head} show={stamp} />
+        </b>{' '}
+        / {clock(duration)}
       </span>
     </div>
   )
@@ -3096,7 +3213,7 @@ export function Captions({ s }: { s: Studio }) {
                             store={peeks}
                             cues={cues}
                             live={live}
-                            at={at}
+                            head={head}
                             draw={(cue, when) => (
                               <CaptionPage
                                 layout={layout}
@@ -3792,7 +3909,7 @@ export function Captions({ s }: { s: Studio }) {
                       styles={textStyles.data ?? []}
                       typefaces={fontData.data?.typefaces ?? []}
                       chosen={chosenLayer}
-                      at={at}
+                      head={head}
                       duration={duration}
                       onChoose={chooseLayer}
                       onAdd={addLayer}
@@ -3804,7 +3921,8 @@ export function Captions({ s }: { s: Studio }) {
                     <BlurPanel
                       regions={blurs}
                       chosen={chosenBlur}
-                      at={blurAt}
+                      head={head}
+                      toUpload={blurTime}
                       duration={duration}
                       available={framable}
                       onChoose={chooseBlur}
@@ -3994,7 +4112,7 @@ export function Captions({ s }: { s: Studio }) {
               ) : null}
               <Timeline
                 cues={cues}
-                at={at}
+                head={head}
                 duration={duration}
                 live={live?.id ?? null}
                 zoom={tlZoom}
@@ -4100,7 +4218,9 @@ export function Captions({ s }: { s: Studio }) {
                   },
                 ]}
               />
-              <span className="ed2-mini-clock">{clock(at)}</span>
+              <span className="ed2-mini-clock">
+                <Now head={head} show={clock} />
+              </span>
             </section>
           </div>
 
@@ -4761,16 +4881,19 @@ function PeekCaption({
   store,
   cues,
   live,
-  at,
+  head,
   draw,
 }: {
   store: ReturnType<typeof peekStore>
   cues: Cue[]
   live: Cue | null
-  at: number
+  head: Playhead
   draw: (cue: Cue | null, at: number) => React.ReactNode
 }) {
   const peek = useSyncExternalStore(store.subscribe, store.get)
+  //: The one thing on the picture that moves with every frame (a karaoke caption fills as the
+  //: line is said), so it follows the playhead itself rather than the whole editor doing so.
+  const at = usePlayhead(head)
   if (!peek) return draw(live, at)
   const cue =
     cues.find((c) => {
@@ -4778,6 +4901,48 @@ function PeekCaption({
       return peek.at >= t.startMs && peek.at < t.endMs
     }) ?? null
   return draw(cue, peek.at)
+}
+
+/**
+ * The timeline's playhead line, the one part of it that moves while playing. `line` is the
+ * element a drag also writes to directly (see `Timeline`).
+ */
+function TimelinePlayhead({
+  head,
+  duration,
+  pct,
+  line,
+}: {
+  head: Playhead
+  duration: number
+  pct: (ms: number) => number
+  line: React.RefObject<HTMLSpanElement | null>
+}) {
+  const at = usePlayhead(head)
+  return (
+    <span
+      ref={line}
+      className="ed2-playhead"
+      style={{ insetInlineStart: `${pct(Math.min(at, duration))}%` }}
+      aria-hidden="true"
+    >
+      {/* Kept inside the lanes at either end, where half of it would be cut off. */}
+      <b
+        style={{
+          transform: `translateX(${
+            pct(at) < 4 ? '-6px' : pct(at) > 96 ? 'calc(-100% + 6px)' : '-50%'
+          })`,
+        }}
+      >
+        {stamp(Math.min(at, duration))}
+      </b>
+    </span>
+  )
+}
+
+/** The playhead as a timecode: the only part of the transport that moves while playing. */
+function Now({ head, show }: { head: Playhead; show: (ms: number) => string }) {
+  return <>{show(usePlayhead(head))}</>
 }
 
 /** How far a drag has moved something, as the bubble over it says it: "+0.4 s". */
@@ -4799,7 +4964,7 @@ type Lane = {
 
 function Timeline({
   cues,
-  at,
+  head,
   duration,
   live,
   zoom,
@@ -4814,7 +4979,9 @@ function Timeline({
   onPeek,
 }: {
   cues: Cue[]
-  at: number
+  /** The playhead. Read where it is drawn and when it is needed — never as a prop that would
+   *  re-render every block on every frame. */
+  head: Playhead
   duration: number
   live: string | null
   /** How many screens wide the lanes are drawn — set from the toolbar above, or pinched. */
@@ -4963,16 +5130,23 @@ function Timeline({
   //: making themselves — only nudge when it has actually left the window.
   //: Nor while something is being dragged: the lanes scroll then only under the hand.
   const dragging = useRef(false)
+  //: Subscribed rather than re-run on a time prop: following the playhead re-rendered the whole
+  //: timeline every frame to do what is a scroll check.
   useEffect(() => {
-    const box = scroller.current
-    if (!box || zoom === 1 || !duration || pinching.current || dragging.current) return
-    const d = drawn(box)
-    const x = d.from + (at / duration) * d.width
-    const edge = box.clientWidth * 0.15
-    if (x < box.scrollLeft + edge || x > box.scrollLeft + box.clientWidth - edge) {
-      box.scrollTo({ left: x - box.clientWidth / 2, behavior: 'smooth' })
+    if (zoom === 1 || !duration) return
+    const keep = () => {
+      const box = scroller.current
+      if (!box || pinching.current || dragging.current) return
+      const d = drawn(box)
+      const x = d.from + (head.get() / duration) * d.width
+      const edge = box.clientWidth * 0.15
+      if (x < box.scrollLeft + edge || x > box.scrollLeft + box.clientWidth - edge) {
+        box.scrollTo({ left: x - box.clientWidth / 2, behavior: 'smooth' })
+      }
     }
-  }, [at, zoom, duration])
+    keep()
+    return head.subscribe(keep)
+  }, [head, zoom, duration])
 
   /*
    * One drag on the lanes — a caption's or the music's.
@@ -4984,8 +5158,6 @@ function Timeline({
    * be moved as far as the screen showed. And the move is applied once a frame, measured
    * against the track as it is then.
    */
-  const atNow = useRef(at)
-  atNow.current = at
   /*
    * The time over what is being dragged. On a phone the ruler is not drawn at all, and a line
    * was moved to "about there"; the bubble says where its edge is, to a tenth of a second,
@@ -5067,7 +5239,7 @@ function Timeline({
     onPeek(null)
     const p = playhead.current
     if (p) {
-      p.style.insetInlineStart = `${pct(Math.min(atNow.current, duration))}%`
+      p.style.insetInlineStart = `${pct(Math.min(head.get(), duration))}%`
       p.removeAttribute('data-peek')
     }
   }
@@ -5142,7 +5314,7 @@ function Timeline({
         dragging.current = true
         //: Stopped, as every editor stops: the preview is about to show the edge instead.
         onPause()
-        anchor.current = atNow.current
+        anchor.current = head.get()
         peekTo.current = null
         const m = snapMark.current
         if (m) {
@@ -5178,7 +5350,7 @@ function Timeline({
   const snap = (ms: number, to: number[] = [], from?: number) => {
     const near = (6 / ((rects.current ?? measure())?.track.width || 1)) * duration
     let best: number | null = null
-    for (const t of [anchor.current ?? atNow.current, ...to]) {
+    for (const t of [anchor.current ?? head.get(), ...to]) {
       if (from != null && Math.abs(t - from) <= near) continue
       if (Math.abs(ms - t) <= near && (best == null || Math.abs(ms - t) < Math.abs(ms - best))) best = t
     }
@@ -5437,23 +5609,7 @@ function Timeline({
 
           {/* Where the playhead was when a drag began: what its edges snap to. See `anchor`. */}
           <span className="ed2-snap-mark" ref={snapMark} hidden aria-hidden="true" />
-          <span
-            ref={playhead}
-            className="ed2-playhead"
-            style={{ insetInlineStart: `${pct(Math.min(at, duration))}%` }}
-            aria-hidden="true"
-          >
-            {/* Kept inside the lanes at either end, where half of it would be cut off. */}
-            <b
-              style={{
-                transform: `translateX(${
-                  pct(at) < 4 ? '-6px' : pct(at) > 96 ? 'calc(-100% + 6px)' : '-50%'
-                })`,
-              }}
-            >
-              {stamp(Math.min(at, duration))}
-            </b>
-          </span>
+          <TimelinePlayhead head={head} duration={duration} pct={pct} line={playhead} />
         </div>
       </div>
     </div>
@@ -5826,7 +5982,8 @@ const onTiming = (e: React.SyntheticEvent) =>
 function BlurPanel({
   regions,
   chosen,
-  at,
+  head,
+  toUpload,
   duration,
   available,
   onChoose,
@@ -5836,7 +5993,9 @@ function BlurPanel({
 }: {
   regions: BlurIn[]
   chosen: string | null
-  at: number
+  head: Playhead
+  /** The playhead in the time of the upload on screen — a blur is timed on its upload. */
+  toUpload: (ms: number) => number
   duration: number
   available: boolean
   onChoose: (id: string, jump?: boolean) => void
@@ -5844,6 +6003,9 @@ function BlurPanel({
   onPatch: (id: string, patch: Partial<BlurIn>) => void
   onRemove: (id: string) => void
 }) {
+  //: Its "Start here" and "End here" follow the playhead, so this re-renders as it moves — only
+  //: while the panel is open, and it is small.
+  const at = toUpload(usePlayhead(head))
   return (
     <section className="ed-layers" aria-label="Blur parts of the video">
       <header>
@@ -7964,7 +8126,7 @@ function TextLayers({
   styles,
   typefaces,
   chosen,
-  at,
+  head,
   duration,
   onChoose,
   onAdd,
@@ -7975,13 +8137,15 @@ function TextLayers({
   styles: TextStyleOut[]
   typefaces: TypefaceOut[]
   chosen: string | null
-  at: number
+  head: Playhead
   duration: number
   onChoose: (id: string, jump?: boolean) => void
   onAdd: () => void
   onPatch: (id: string, patch: Partial<TextLayerIn>) => void
   onRemove: (id: string) => void
 }) {
+  //: As `BlurPanel`'s: its timing buttons follow the playhead while the panel is open.
+  const at = usePlayhead(head)
   //: After the next paint, once for pointer and focus together — see the card below. No jump
   //: if either came from the timing row.
   const choosing = useRef(false)

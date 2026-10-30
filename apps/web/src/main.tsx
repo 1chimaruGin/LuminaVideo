@@ -80,9 +80,15 @@ function answered() {
  * Most failures here are a 401 before sign-in or a 409 the user needs to see — retrying
  * either just delays an answer the screen already knows how to show. The long-running work
  * is polled explicitly by the queries that care, not retried blindly by all of them.
+ *
+ * Nothing refetches just because the tab came back, and an answer is fresh for 30 seconds.
+ * Coming back to the editor used to refetch about nine queries at once — the plan, the edit,
+ * the server-side caption layout among them — and re-render the whole editor for answers that
+ * had not changed. What does change on its own is already polled while it runs (a phase, a
+ * render), and what the creator changes is invalidated by the mutation that changed it.
  */
 const qc: QueryClient = new QueryClient({
-  defaultOptions: { queries: { retry: false } },
+  defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false, staleTime: 30_000 } },
   queryCache: new QueryCache({
     onError: (error, query) => failed(error, query.queryKey),
     onSuccess: answered,

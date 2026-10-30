@@ -932,10 +932,25 @@ export function useLiveStudio() {
   const draft = useDraft(projectId)
   const startRender = useStartRender(projectId)
 
-  const scenes = useMemo(
-    () => (plan.data?.scenes ?? []).map((row) => toScene(row, picked.has(row.id))),
-    [plan.data, picked],
-  )
+  /*
+   * One `Scene` per server row, made again only when that row changed.
+   *
+   * A refetch keeps every unchanged row the identical object (TanStack's structural sharing),
+   * but mapping them all through `toScene` threw that away: one line saved, and every line on
+   * the screen was a new object, so every row in the editor re-rendered with its text boxes.
+   */
+  const sceneCache = useRef(new WeakMap<SceneOut, Scene>())
+  const scenes = useMemo(() => {
+    const cache = sceneCache.current
+    return (plan.data?.scenes ?? []).map((row) => {
+      const selected = picked.has(row.id)
+      const was = cache.get(row)
+      if (was && was.selected === selected) return was
+      const made = toScene(row, selected)
+      cache.set(row, made)
+      return made
+    })
+  }, [plan.data, picked])
 
   /** Which stages this recipe runs, from the server rather than a table that can drift. */
   const stages = useMemo(
