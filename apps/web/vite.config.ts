@@ -72,6 +72,9 @@ export default defineConfig({
         skipWaiting: true,
         clientsClaim: true,
         cleanupOutdatedCaches: true,
+        //: The design reference is built beside the app but is not part of it: precached, every
+        //: creator downloaded its page and 128 KB of script they will never open.
+        globIgnores: ['mock.html', 'assets/mock-*'],
       },
       // Jobs run for minutes and the tab will be closed. The service worker is what makes
       // "notify when the render finishes" possible at all.

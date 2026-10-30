@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from 'react'
 
 import { assetUrl } from '../../api/client'
 import { useFonts, useLanguages, useTextStyles } from '../../api/queries'
-import markUrl from '../../assets/lumina-disc.png'
+import markUrl from '../../assets/lumina-disc-320.webp'
 import type { Studio } from '../live'
 import { View } from '../Shell'
 import { IconCheck, IconMic, IconPlay, IconRefresh, IconUpload } from '../icons'

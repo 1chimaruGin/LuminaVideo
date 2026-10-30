@@ -6,33 +6,54 @@
  * Deliver — shown as four segments rather than a menu. Anything outside the funnel opens as
  * a sheet, so it stays a detour instead of becoming a rail.
  */
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import {
+  createContext,
+  lazy,
+  Suspense,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 import { createPortal } from 'react-dom'
 
 import { afterBrief, GENERATE_PAUSED, homeFor, stepsFor, type Screen } from './data'
 import { useLiveStudio, type Studio } from './live'
 import { Beta } from './Beta'
-import markUrl from '../assets/lumina-disc.png'
+import markUrl from '../assets/lumina-disc-320.webp'
 import { Menu } from './screens/Menu'
 import { Home } from './screens/Home'
 import { Start } from './screens/Start'
-import { Brief } from './screens/Brief'
-import { Board } from './screens/Board'
-import { Deliver } from './screens/Deliver'
 import { Projects } from './screens/Projects'
-import { Identity } from './screens/Identity'
-import { Credits } from './screens/Credits'
-import { Voice } from './screens/Voice'
 import { Auth } from './screens/Auth'
-import { Generate, generateUp } from './screens/Generate'
-import { Profile } from './screens/Profile'
-import { Script } from './screens/Script'
-import { Story } from './screens/Story'
-import { SceneDetail } from './screens/Scene'
-import { Clips } from './screens/Clips'
-import { Captions } from './screens/Captions'
 import { Welcome } from './screens/Welcome'
-import { VoiceLibrary } from './screens/VoiceLibrary'
+
+/*
+ * The rest of the screens load when they are first opened.
+ *
+ * Bundled together, the app was one 545 KB script: opening Home downloaded and parsed the
+ * 9,700-line editor, Generate and every other screen first. Home, the project list, the start
+ * of a new video and sign-in stay in the first download — they are where every visit begins.
+ * The editor and the brief are fetched as soon as the browser is idle (`Screen`), so opening a
+ * video does not wait on the network.
+ */
+const Brief = lazy(() => import('./screens/Brief').then((m) => ({ default: m.Brief })))
+const Board = lazy(() => import('./screens/Board').then((m) => ({ default: m.Board })))
+const Deliver = lazy(() => import('./screens/Deliver').then((m) => ({ default: m.Deliver })))
+const Identity = lazy(() => import('./screens/Identity').then((m) => ({ default: m.Identity })))
+const Credits = lazy(() => import('./screens/Credits').then((m) => ({ default: m.Credits })))
+const Voice = lazy(() => import('./screens/Voice').then((m) => ({ default: m.Voice })))
+const Generate = lazy(() => import('./screens/Generate').then((m) => ({ default: m.Generate })))
+const Profile = lazy(() => import('./screens/Profile').then((m) => ({ default: m.Profile })))
+const Script = lazy(() => import('./screens/Script').then((m) => ({ default: m.Script })))
+const Story = lazy(() => import('./screens/Story').then((m) => ({ default: m.Story })))
+const SceneDetail = lazy(() => import('./screens/Scene').then((m) => ({ default: m.SceneDetail })))
+const Clips = lazy(() => import('./screens/Clips').then((m) => ({ default: m.Clips })))
+const Captions = lazy(() => import('./screens/Captions').then((m) => ({ default: m.Captions })))
+const VoiceLibrary = lazy(() =>
+  import('./screens/VoiceLibrary').then((m) => ({ default: m.VoiceLibrary })),
+)
 import { preparingOf, useChannel, useProject, useProjects, useSession } from '../api/queries'
 import { Toasts } from './toasts'
 import { ConnectionBanner, ErrorBoundary, LoadError } from './Trouble'
@@ -148,10 +169,20 @@ export function App() {
           <button
             className="iconbtn back"
             onClick={() => {
-              //: Inside Generate, one step up its own path first: tool, category, home.
-              if (s.screen === 'generate' && generateUp()) return
-              if (s.canGoBack) s.back()
-              else s.go('home')
+              const leave = () => {
+                if (s.canGoBack) s.back()
+                else s.go('home')
+              }
+              //: Inside Generate, one step up its own path first: tool, category, home. Imported
+              //: here, not at the top, so Generate's code loads with its screen; on that screen
+              //: it is already loaded and this resolves at once.
+              if (s.screen === 'generate') {
+                void import('./screens/Generate').then((m) => {
+                  if (!m.generateUp()) leave()
+                })
+                return
+              }
+              leave()
             }}
             aria-label="Back"
           >
@@ -254,7 +285,10 @@ export function App() {
       <TopbarSlot.Provider value={slot}>
         <ActionSlot.Provider value={actionSlot}>
           <ErrorBoundary resetKey={s.screen}>
-            <Screen s={s} />
+            {/* Nothing while a screen's code arrives — a moment, and usually already here. */}
+            <Suspense fallback={null}>
+              <Screen s={s} />
+            </Suspense>
           </ErrorBoundary>
         </ActionSlot.Provider>
       </TopbarSlot.Provider>
@@ -619,6 +653,21 @@ export function openProject(s: Studio, id: string, recipe: string, exported: boo
 }
 
 function Screen({ s }: { s: Studio }) {
+  //: The editor and the brief, fetched once the first screen is up and the browser is idle:
+  //: kept out of the first download, but here before anyone opens a video.
+  useEffect(() => {
+    const fetchSoon = () => {
+      void import('./screens/Captions')
+      void import('./screens/Brief')
+    }
+    //: Not in older Safari, whatever the DOM types say.
+    if (typeof window.requestIdleCallback === 'function') {
+      const id = window.requestIdleCallback(fetchSoon, { timeout: 4000 })
+      return () => window.cancelIdleCallback(id)
+    }
+    const id = window.setTimeout(fetchSoon, 1500)
+    return () => window.clearTimeout(id)
+  }, [])
   /*
    * A new account is welcomed once, before its first home screen: no videos yet, and the
    * channel not marked as welcomed. Skipping counts — the mark is set either way — so this is

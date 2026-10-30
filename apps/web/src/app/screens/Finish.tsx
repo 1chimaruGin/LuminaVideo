@@ -26,7 +26,7 @@ import { wordTimings, type Scene } from '../data'
 import type { Studio } from '../live'
 import { IconPlus } from '../icons'
 import { cssObject } from './Captions'
-import markUrl from '../../assets/lumina-disc.png'
+import markUrl from '../../assets/lumina-disc-320.webp'
 
 /** `0:07`. Seconds only — nothing here runs to an hour. */
 export function clock(ms: number): string {

@@ -16,9 +16,25 @@
          without them they render as tofu. The real app loads faces per language pack,
          on activation, never all bundled together. -->
     <link
-      href="https://fonts.googleapis.com/css2?family=Geist:wght@300..700&family=Roboto:wght@500&family=Geist+Mono:wght@400..600&family=Space+Grotesk:wght@300..700&family=JetBrains+Mono:wght@400..600&family=Noto+Sans+Myanmar:wght@400;500;600&family=Noto+Sans+JP:wght@400;500;600&family=Noto+Sans+KR:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600&family=Noto+Sans+Thai:wght@400;500;600&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Geist:wght@300..700&family=Roboto:wght@500&family=Geist+Mono:wght@400..600&family=Space+Grotesk:wght@300..700&family=JetBrains+Mono:wght@400..600&family=Noto+Sans+Myanmar:wght@400;500;600&family=Noto+Sans+Thai:wght@400;500;600&display=swap"
       rel="stylesheet"
     />
+    <!-- Japanese, Korean and Chinese on their own, after the first paint: their stylesheet is
+         over a thousand subset faces — ~250 KB compressed, 95% of all the font CSS — and it
+         held up every page while it arrived. Their text shows in the system's font for that
+         moment, then in Noto. (`media="print"` loads it without blocking; `onload` applies it.) -->
+    <link
+      href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;600&family=Noto+Sans+KR:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600&display=swap"
+      rel="stylesheet"
+      media="print"
+      onload="this.media='all'"
+    />
+    <noscript>
+      <link
+        href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;600&family=Noto+Sans+KR:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600&display=swap"
+        rel="stylesheet"
+      />
+    </noscript>
     <title>Lumina Creator Studio</title>
     <!--
       The first frame, before any script or stylesheet has arrived: the app's own night and its

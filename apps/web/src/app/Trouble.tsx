@@ -19,7 +19,7 @@ import { useQueryClient } from '@tanstack/react-query'
 
 import { messageOf } from '../api/errors'
 import { useUnreachable } from '../api/signals'
-import markUrl from '../assets/lumina-disc.png'
+import markUrl from '../assets/lumina-disc-320.webp'
 import { IconRefresh } from './icons'
 
 /**

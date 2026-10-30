@@ -8,7 +8,7 @@
 import { useEffect, useState } from 'react'
 
 import { useJobs, useProjects, useSession } from '../../api/queries'
-import markUrl from '../../assets/lumina-disc.png'
+import markUrl from '../../assets/lumina-disc-320.webp'
 import { Beta } from '../Beta'
 import type { Screen } from '../data'
 import type { Studio } from '../live'
