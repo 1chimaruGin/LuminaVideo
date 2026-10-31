@@ -27,7 +27,7 @@ import { useIsMutating } from '@tanstack/react-query'
 import { messageOf } from '../../api/errors'
 import { playhead, usePlayheadKey } from '../playhead'
 import { formatPosition, formatTimecode } from '../time'
-import type { ClipIn, TextLayerIn } from '@lumina/client'
+import type { TextLayerIn } from '@lumina/client'
 import {
   useCaptionCover,
   useCaptionLayout,
@@ -59,17 +59,7 @@ import {
   IconType,
 } from '../icons'
 import { CommandBar, type Command } from '../CommandBar'
-import {
-  kept,
-  pauses,
-  savedMs,
-  spansFor,
-  spokenWords,
-  UNSPACED,
-  without,
-  type Span,
-  type Spoken,
-} from '../cut'
+import { UNSPACED } from '../cut'
 import {
   BlurArea,
   CaptionPage,
@@ -97,14 +87,13 @@ import { AudioPane, LinePane, LookPane, SelectionPane, VoicePane } from './capti
 import { useBlurs, useTextLayers } from './captions/layers'
 import { useClipPlayer, usePlaybackKeys, useTransport } from './captions/playback'
 import { TimeBar, VoiceLane } from './captions/timebar'
+import { useTranscriptCut } from './captions/transcriptCut'
 import { CleanupCard, PaceCard, WordsHead, WordsPeeks } from './captions/words'
 import { useLineFocus, useRetime } from './captions/timing'
 import { useViewZoom } from './captions/view'
 import {
   type Cue,
   type Framing,
-  type Token,
-  type WordPick,
   burntIn,
   clipAt,
   inside,
@@ -844,232 +833,40 @@ export function Captions({ s }: { s: Studio }) {
     insert: insertAfter,
   }
 
-  /*
-   * Editing by the transcript.
-   *
-   * The words of every line, measured or estimated (see `cut.ts`), and which of them the edit
-   * still plays. Selecting words and pressing Delete takes them out of the clips; the voice,
-   * captions and timeline follow by themselves because they all place themselves from the
-   * clips. Only on the lanes whose footage can be cut — a narration has no clips to cut.
-   */
-  const clips = s.sequence?.clips ?? null
-  const canCut = Boolean(clips && clips.length && !narrating)
+  //: Editing by the transcript, the clean-up, and the clip edits — see `captions/transcriptCut.ts`.
+  const {
+    clips,
+    canCut,
+    picked,
+    setPickedWords,
+    naming,
+    setNaming,
+    cutNote,
+    setCutNote,
+    tokens,
+    wordActs,
+    pickedWords,
+    pickedMs,
+    cutPicked,
+    editClips,
+    remember,
+    restoreCut,
+    cleanup,
+    chosenClip,
+    setChosenClip,
+    duplicateClip,
+    deleteClip,
+    moveClip,
+    cutSelection,
+    splitHere,
+  } = useTranscriptCut({ s, own, placed, clipNow, narrating, recapping, history, head, seek: (ms) => seek(ms) })
   //: Another video after this one: Subtitle and Dub, which caption and voice what is said in
   //: each. A Clip is the best moments and a Recap a story told over it, and a joined video's
   //: lines are neither — the server refuses it for them too.
   const canJoin = canCut && (s.recipe === 'subtitle_only' || s.recipe === 'dub')
-  const spoken = useMemo(
-    () => (canCut ? spokenWords(s.scenes, own, s.sourceLanguage ?? s.planLanguage) : []),
-    [canCut, s.scenes, own, s.sourceLanguage, s.planLanguage],
-  )
-  const cutIds = useMemo(
-    () => new Set(clips ? spoken.filter((w) => !kept(w, clips)).map((w) => w.id) : []),
-    [spoken, clips],
-  )
-  const [picked, setPickedWords] = useState<ReadonlySet<string>>(() => new Set())
-  //: The phone's "Translate as…" was tapped: the selection panel opens with the spelling box
-  //: open, one tap to typing. Over once the selection changes or goes.
-  const [naming, setNaming] = useState(false)
-  useEffect(() => setNaming(false), [picked])
-  const wordAnchor = useRef<string | null>(null)
-  const [cutNote, setCutNote] = useState<string | null>(null)
-  useEffect(() => {
-    if (!cutNote) return
-    const t = window.setTimeout(() => setCutNote(null), 5000)
-    return () => window.clearTimeout(t)
-  }, [cutNote])
-
-  /** Each line's words as tokens, kept stable while nothing about them changes so the
-   *  memoised rows do not redraw on every tick of the playhead. */
-  const tokens = useMemo(() => {
-    const out = new Map<string, Token[]>()
-    for (const w of spoken) {
-      const list = out.get(w.sceneId) ?? []
-      list.push({
-        id: w.id,
-        text: w.text,
-        cut: cutIds.has(w.id),
-        picked: picked.has(w.id),
-        filler: w.filler && !cutIds.has(w.id),
-        timed: w.timed,
-      })
-      out.set(w.sceneId, list)
-    }
-    return out
-  }, [spoken, cutIds, picked])
-
-  /** Where a word plays in the finished video — for jumping the preview to it. */
-  const wordAt = (w: Spoken) =>
-    placed ? (placeIn(placed, w.asset, w.startMs, w.endMs)[0]?.span[0] ?? null) : w.startMs
-
-  const pickWord = useCallback(
-    (id: string, how: WordPick) => {
-      if (cutIds.has(id)) return
-      setPickedWords((was) => {
-        //: A run, from the word the press or the last click started on: it replaces what was
-        //: selected, as dragging over text does.
-        if ((how === 'range' || how === 'drag') && wordAnchor.current) {
-          const a = spoken.findIndex((w) => w.id === wordAnchor.current)
-          const b = spoken.findIndex((w) => w.id === id)
-          if (a >= 0 && b >= 0) {
-            const next = new Set<string>()
-            for (let i = Math.min(a, b); i <= Math.max(a, b); i++) {
-              const w = spoken[i]!
-              if (!cutIds.has(w.id)) next.add(w.id)
-            }
-            return next
-          }
-        }
-        wordAnchor.current = id
-        if (how === 'toggle') {
-          const next = new Set(was)
-          if (next.has(id)) next.delete(id)
-          else next.add(id)
-          return next
-        }
-        //: A click on the one word already selected lets it go.
-        return was.size === 1 && was.has(id) ? new Set<string>() : new Set([id])
-      })
-    },
-    [spoken, cutIds],
-  )
-  const wordActs = useRef({ pick: pickWord, seekWord: (_id: string) => {} })
-  wordActs.current = {
-    pick: pickWord,
-    seekWord: (id: string) => {
-      const w = spoken.find((x) => x.id === id)
-      const ms = w ? wordAt(w) : null
-      if (ms != null) seek(ms + 20)
-    },
-  }
-
-  const remember = (texts: [string, string][] = []) => {
-    if (!clips) return
-    history.record({ kind: 'cut', clips: clips.map((c) => ({ ...c })), texts })
-  }
-  /** What each listed line says now — saved with an undo or redo so the other can restore it. */
-  const textsNow = (texts: [string, string][]): [string, string][] =>
-    texts.map(([id]) => [id, s.scenes.find((x) => x.id === id)?.line ?? ''])
-  /*
-   * A caption that says exactly what was said loses the words cut from the video, as it would
-   * in any editor that edits by the transcript. Only then: a caption in another language, or
-   * one the creator has reworded, is theirs, and is left as they wrote it.
-   */
-  const sameLanguage = !(s.sourceLanguage && s.sourceLanguage !== s.planLanguage)
-  const flat = (t: string) => t.replace(/\s+/g, ' ').trim()
-  const captionsAfter = (next: ClipIn[]): { edits: [string, string][]; undo: [string, string][] } => {
-    const edits: [string, string][] = []
-    const undo: [string, string][] = []
-    if (!sameLanguage || !clips) return { edits, undo }
-    for (const scene of s.scenes) {
-      const ws = spoken.filter((w) => w.sceneId === scene.id)
-      //: Only words the engine timed. Estimated words are spread across the line's own text, so
-      //: rewriting that text would move every estimate and the next cut would land elsewhere.
-      if (!ws.length || ws.some((w) => !w.timed)) continue
-      const before = ws.filter((w) => kept(w, clips))
-      const after = ws.filter((w) => kept(w, next))
-      if (after.length === before.length || !after.length) continue
-      const join = /\s/.test(scene.line) ? ' ' : ''
-      if (flat(scene.line) !== flat(before.map((w) => w.text).join(join))) continue
-      edits.push([scene.id, after.map((w) => w.text).join(join)])
-      undo.push([scene.id, scene.line])
-    }
-    return { edits, undo }
-  }
-  /** Take stretches out of the edit, remembering how it was so Undo can put it back. */
-  const takeOut = (spans: Span[], note: string) => {
-    if (!clips || !spans.length) return
-    const next = without(clips, spans)
-    if (!next.length) {
-      setCutNote('That would cut the whole video — keep at least one moment.')
-      return
-    }
-    const words = captionsAfter(next)
-    remember(words.undo)
-    s.setSequence(next)
-    for (const [id, text] of words.edits) s.setCaptionText(id, text)
-    setPickedWords(new Set())
-    setCutNote(note)
-  }
-  const pickedWords = spoken.filter((w) => picked.has(w.id))
-  /** Edits from the clip strip go through here, so ⌘Z undoes them as it undoes a cut. */
-  const editClips = (next: ClipIn[]) => {
-    remember()
-    s.setSequence(next)
-  }
-  const pickedMs = clips ? savedMs(clips, spansFor(spoken, picked)) : 0
-  const cutPicked = () => {
-    if (!pickedWords.length) return
-    takeOut(spansFor(spoken, picked), `Cut ${(pickedMs / 1000).toFixed(1)} s`)
-  }
-  //: What "Remove" in the clean-up offer takes out: every hesitation still playing, and the
-  //: long silences between words, trimmed to a breath. None on a recap: the film's own
-  //: dialogue is replaced by the recap's voice, and the "pauses" between its lines are the
-  //: picture — removing them cut minutes of the film.
-  const foundFillers = recapping ? [] : spoken.filter((w) => w.filler && !cutIds.has(w.id))
-  const foundQuiet = useMemo(
-    () =>
-      clips && !recapping
-        ? pauses(spoken.filter((w) => !cutIds.has(w.id))).filter((p) =>
-            clips.some((c) => c.asset_id === p.asset && p.startMs < c.out_ms && p.endMs > c.in_ms),
-          )
-        : [],
-    [spoken, cutIds, clips, recapping],
-  )
-  /*
-   * The ones the creator chose to keep, by the chip's tick: Remove leaves them in. A filler
-   * by its word, a pause by where it begins — both stay put while the words do.
-   */
-  const pauseKey = (p: Span) => `${p.asset}:${p.startMs}`
-  const [keepClean, setKeepClean] = useState<ReadonlySet<string>>(() => new Set())
-  const fillers = foundFillers.filter((w) => !keepClean.has(w.id))
-  const quiet = foundQuiet.filter((p) => !keepClean.has(pauseKey(p)))
-  const cleanupFound = foundFillers.length + foundQuiet.length
-  const cleanupSpans = [...spansFor(spoken, new Set(fillers.map((w) => w.id))), ...quiet]
-  /*
-   * Each filler and long pause the clean-up found, where it plays in the finished video, in
-   * order — listed as times to jump to, as the pace lists its lines, each with a tick to keep
-   * it. A count alone said how much would go and not what: an "um" worth keeping could not be
-   * found before Remove, nor left out of it.
-   */
-  const cleanupMarks = () => {
-    const at = (asset: string, startMs: number, endMs: number) =>
-      placed ? (placeIn(placed, asset, startMs, endMs)[0]?.span[0] ?? null) : startMs
-    const out: { key: string; ms: number; what: string }[] = []
-    for (const w of foundFillers) {
-      const ms = at(w.asset, w.startMs, w.endMs)
-      if (ms != null) out.push({ key: w.id, ms, what: `“${w.text}”` })
-    }
-    for (const p of foundQuiet) {
-      const ms = at(p.asset, p.startMs, p.endMs)
-      if (ms != null) out.push({ key: pauseKey(p), ms, what: `pause ${((p.endMs - p.startMs) / 1000).toFixed(1)} s` })
-    }
-    return out.sort((a, b) => a.ms - b.ms)
-  }
-  const toggleKeep = (key: string) =>
-    setKeepClean((was) => {
-      const next = new Set(was)
-      if (next.has(key)) next.delete(key)
-      else next.add(key)
-      return next
-    })
-  const cleanupMs = clips && cleanupSpans.length ? savedMs(clips, cleanupSpans) : 0
-  const cleanup = () => {
-    const parts = [
-      fillers.length ? `${fillers.length} ${fillers.length === 1 ? 'filler' : 'fillers'}` : '',
-      quiet.length ? `${quiet.length} long ${quiet.length === 1 ? 'pause' : 'pauses'}` : '',
-    ].filter(Boolean)
-    takeOut(cleanupSpans, `Removed ${parts.join(' and ')} · ${(cleanupMs / 1000).toFixed(1)} s`)
-  }
   /** Put a step back, returning how things are now — what the other of Undo and Redo restores. */
   const restore = (step: Step): Step | null => {
-    if (step.kind === 'cut') {
-      if (!clips) return null
-      const now: Step = { kind: 'cut', clips: clips.map((c) => ({ ...c })), texts: textsNow(step.texts) }
-      s.setSequence(step.clips)
-      for (const [id, text] of step.texts) s.setCaptionText(id, text)
-      return now
-    }
+    if (step.kind === 'cut') return restoreCut(step)
     if (step.kind === 'time') {
       const cue = cues.find((c) => c.id === step.id)
       if (!cue) return null
@@ -1096,63 +893,6 @@ export function Captions({ s }: { s: Studio }) {
     if (!music) return
     history.record({ kind: 'music', asset: music.asset_id, at: placementOf(music) })
     s.setDubAudio({ ...s.dubAudio, music: { ...music, ...at } })
-  }
-  /*
-   * The clip the timeline's buttons act on: the one last pressed, or else the one playing.
-   * Held here rather than in the clip lane, because the buttons that act on it — Cut,
-   * Duplicate, move — sit in the timeline's toolbar, above every lane.
-   */
-  const [chosenClip, setChosenClip] = useState<string | null>(null)
-  const clipIndexNow = clips
-    ? clips.findIndex((c) => c.id === (chosenClip && clips.some((x) => x.id === chosenClip) ? chosenClip : clipNow?.id))
-    : -1
-  /** The clip in play again, straight after itself — the same stretch shown twice. */
-  const duplicateClip = () => {
-    if (!clips || clipIndexNow < 0) return
-    const copy = { ...clips[clipIndexNow]!, id: Math.random().toString(36).slice(2, 10) }
-    const next = [...clips.slice(0, clipIndexNow + 1), copy, ...clips.slice(clipIndexNow + 1)]
-    remember()
-    s.setSequence(next)
-    setChosenClip(copy.id)
-    setCutNote(`Duplicated clip ${clipIndexNow + 1}`)
-  }
-  const deleteClip = () => {
-    if (!clips || clipIndexNow < 0 || clips.length < 2) return
-    remember()
-    s.setSequence(clips.filter((_, k) => k !== clipIndexNow))
-    setChosenClip(null)
-    setCutNote(`Deleted clip ${clipIndexNow + 1}`)
-  }
-  const moveClip = (by: -1 | 1) => {
-    const j = clipIndexNow + by
-    if (!clips || clipIndexNow < 0 || j < 0 || j >= clips.length) return
-    const next = [...clips]
-    ;[next[clipIndexNow], next[j]] = [next[j]!, next[clipIndexNow]!]
-    remember()
-    s.setSequence(next)
-    window.setTimeout(() => seek(placedOf(next)[j]!.at), 60)
-  }
-  /** The timeline's Cut: the words picked in the transcript, or else the chosen clip. */
-  const cutSelection = () => (picked.size ? cutPicked() : deleteClip())
-  /** Split the clip under the playhead, as the clip strip's own button does. */
-  const splitHere = () => {
-    if (!clips || !placed) return
-    const hit = clipAt(placed, head.get())
-    if (!hit) return
-    const c = placed[hit.index]!
-    if (hit.src - c.in_ms < 100 || c.out_ms - hit.src < 100) return
-    remember()
-    s.setSequence(
-      placed.flatMap((x, i) =>
-        i === hit.index
-          ? [
-              { id: x.id, asset_id: x.asset_id, in_ms: x.in_ms, out_ms: hit.src },
-              { id: Math.random().toString(36).slice(2, 10), asset_id: x.asset_id, in_ms: hit.src, out_ms: x.out_ms },
-            ]
-          : [{ id: x.id, asset_id: x.asset_id, in_ms: x.in_ms, out_ms: x.out_ms }],
-      ),
-    )
-    setCutNote('Split at the playhead')
   }
   const fullMs = useMemo(
     () => (s.sequence?.videos ?? []).reduce((n, v) => n + (v.asset_id === own ? v.duration_ms : 0), 0),
@@ -1280,7 +1020,7 @@ export function Captions({ s }: { s: Studio }) {
   const [paceOpen, setPaceOpen] = useState(false)
   //: Everything found, kept or not: with all of them ticked off, the card has to stay so they
   //: can be ticked back.
-  const hasClean = Boolean(canCut && cleanupFound)
+  const hasClean = Boolean(canCut && cleanup.found)
   const hasPace = Boolean(tooFast.size || s.paceFixed)
   //: The timeline's magnification: how many screens wide the lanes are drawn.
   const [tlZoom, setTlZoom] = useState(1)
@@ -1368,8 +1108,8 @@ export function Captions({ s }: { s: Studio }) {
           ...(picked.size
             ? [{ id: 'cut', group: 'Edit', label: `Cut the ${picked.size} selected ${picked.size === 1 ? 'word' : 'words'}`, keys: '⌫', run: cutPicked }]
             : []),
-          ...(cleanupSpans.length
-            ? [{ id: 'clean', group: 'Edit', label: 'Remove fillers and long pauses', hint: `${(cleanupMs / 1000).toFixed(1)} s`, run: cleanup }]
+          ...(cleanup.canRemove
+            ? [{ id: 'clean', group: 'Edit', label: 'Remove fillers and long pauses', hint: `${(cleanup.ms / 1000).toFixed(1)} s`, run: cleanup.remove }]
             : []),
           { id: 'dup', group: 'Edit', label: 'Duplicate the clip', keys: 'mod+D', run: duplicateClip },
           ...(clips && clips.length > 1
@@ -1666,10 +1406,10 @@ export function Captions({ s }: { s: Studio }) {
                 clean={
                   hasClean
                     ? {
-                        count: fillers.length + quiet.length,
-                        found: cleanupFound,
-                        kept: keepClean.size,
-                        ms: cleanupMs,
+                        count: cleanup.fillers + cleanup.pauses,
+                        found: cleanup.found,
+                        kept: cleanup.kept.size,
+                        ms: cleanup.ms,
                         open: cleanOpen,
                         onToggle: () => setCleanOpen((v) => !v),
                       }
@@ -1679,14 +1419,14 @@ export function Captions({ s }: { s: Studio }) {
               />
               {hasClean && cleanOpen ? (
                 <CleanupCard
-                  fillers={fillers.length}
-                  pauses={quiet.length}
-                  ms={cleanupMs}
-                  kept={keepClean}
-                  marks={cleanupMarks()}
-                  canRemove={cleanupSpans.length > 0}
-                  onToggle={toggleKeep}
-                  onRemove={cleanup}
+                  fillers={cleanup.fillers}
+                  pauses={cleanup.pauses}
+                  ms={cleanup.ms}
+                  kept={cleanup.kept}
+                  marks={cleanup.marks()}
+                  canRemove={cleanup.canRemove}
+                  onToggle={cleanup.toggle}
+                  onRemove={cleanup.remove}
                   onSeek={(ms) => seek(ms)}
                 />
               ) : null}

@@ -247,3 +247,110 @@ export function savedMs(clips: readonly ClipIn[], spans: readonly Span[]): numbe
   const length = (cs: readonly ClipIn[]) => cs.reduce((n, c) => n + c.out_ms - c.in_ms, 0)
   return length(clips) - length(without(clips, spans))
 }
+
+const flat = (t: string) => t.replace(/\s+/g, ' ').trim()
+
+/**
+ * The captions a cut rewrites, as `[scene, text]`: each with the words it now plays (`edits`),
+ * and as it read before (`undo`).
+ *
+ * A caption that says exactly what was said loses the words cut from the video, as it would in
+ * any editor that edits by the transcript. Only then: a caption in another language
+ * (`sameLanguage` false), or one the creator has reworded, is theirs, and is left as they wrote
+ * it. Only words the engine timed, too — estimated words are spread across the line's own
+ * text, so rewriting that text would move every estimate and the next cut would land
+ * elsewhere. A cut that would leave a line with no words leaves its caption alone.
+ */
+export function captionsAfter(
+  scenes: readonly { id: string; line: string }[],
+  words: readonly Spoken[],
+  clips: readonly ClipIn[],
+  next: readonly ClipIn[],
+  sameLanguage: boolean,
+): { edits: [string, string][]; undo: [string, string][] } {
+  const edits: [string, string][] = []
+  const undo: [string, string][] = []
+  if (!sameLanguage) return { edits, undo }
+  for (const scene of scenes) {
+    const ws = words.filter((w) => w.sceneId === scene.id)
+    if (!ws.length || ws.some((w) => !w.timed)) continue
+    const before = ws.filter((w) => kept(w, clips))
+    const after = ws.filter((w) => kept(w, next))
+    if (after.length === before.length || !after.length) continue
+    const join = /\s/.test(scene.line) ? ' ' : ''
+    if (flat(scene.line) !== flat(before.map((w) => w.text).join(join))) continue
+    edits.push([scene.id, after.map((w) => w.text).join(join)])
+    undo.push([scene.id, scene.line])
+  }
+  return { edits, undo }
+}
+
+/**
+ * A long pause's key, for keeping it out of the clean-up: where it begins, which stays put while
+ * the words do. A filler's is its word's id.
+ */
+export const pauseKey = (p: Span) => `${p.asset}:${p.startMs}`
+
+/**
+ * What the clean-up finds, and what its Remove would take out.
+ *
+ * Every hesitation still playing, and the long silences between words still in the edit,
+ * trimmed to a breath — less the ones the creator ticked to keep (`keep`, by `pauseKey` or
+ * word id). None on a recap: the film's own dialogue is replaced by the recap's voice, and the
+ * "pauses" between its lines are the picture — removing them cut minutes of the film.
+ */
+export function cleanupOf(
+  words: readonly Spoken[],
+  cut: ReadonlySet<string>,
+  clips: readonly ClipIn[] | null,
+  recap: boolean,
+  keep: ReadonlySet<string>,
+) {
+  const foundFillers = recap ? [] : words.filter((w) => w.filler && !cut.has(w.id))
+  const foundPauses =
+    clips && !recap
+      ? pauses(words.filter((w) => !cut.has(w.id))).filter((p) =>
+          clips.some((c) => c.asset_id === p.asset && p.startMs < c.out_ms && p.endMs > c.in_ms),
+        )
+      : []
+  const fillers = foundFillers.filter((w) => !keep.has(w.id))
+  const quiet = foundPauses.filter((p) => !keep.has(pauseKey(p)))
+  return {
+    foundFillers,
+    foundPauses,
+    fillers,
+    pauses: quiet,
+    spans: [...spansFor(words, new Set(fillers.map((w) => w.id))), ...quiet],
+  }
+}
+
+/**
+ * Each filler and long pause found, where it plays in the finished video (`at`; null where the
+ * edit no longer plays it), in order — a count alone said how much would go and not what: an
+ * "um" worth keeping could not be found before Remove, nor left out of it.
+ */
+export function cleanupMarks(
+  fillers: readonly Spoken[],
+  quiet: readonly Span[],
+  at: (asset: string, startMs: number, endMs: number) => number | null,
+): { key: string; ms: number; what: string }[] {
+  const out: { key: string; ms: number; what: string }[] = []
+  for (const w of fillers) {
+    const ms = at(w.asset, w.startMs, w.endMs)
+    if (ms != null) out.push({ key: w.id, ms, what: `“${w.text}”` })
+  }
+  for (const p of quiet) {
+    const ms = at(p.asset, p.startMs, p.endMs)
+    if (ms != null) out.push({ key: pauseKey(p), ms, what: `pause ${((p.endMs - p.startMs) / 1000).toFixed(1)} s` })
+  }
+  return out.sort((a, b) => a.ms - b.ms)
+}
+
+/** What the clean-up says it did: "Removed 3 fillers and 1 long pause · 2.4 s". */
+export function cleanupNote(fillers: number, quiet: number, ms: number): string {
+  const parts = [
+    fillers ? `${fillers} ${fillers === 1 ? 'filler' : 'fillers'}` : '',
+    quiet ? `${quiet} long ${quiet === 1 ? 'pause' : 'pauses'}` : '',
+  ].filter(Boolean)
+  return `Removed ${parts.join(' and ')} · ${(ms / 1000).toFixed(1)} s`
+}

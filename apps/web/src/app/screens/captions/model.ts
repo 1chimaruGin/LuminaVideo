@@ -85,6 +85,39 @@ export const fillZoom = (source: number, frame: number) =>
  */
 export type Placed = ClipIn & { at: number }
 
+/** The edit as clips, without where each lands (`at`). */
+const asClips = (placed: readonly Placed[]): ClipIn[] =>
+  placed.map((x) => ({ id: x.id, asset_id: x.asset_id, in_ms: x.in_ms, out_ms: x.out_ms }))
+
+//: How short a clip a split may leave: less is a sliver nobody meant to make.
+const MIN_SPLIT_MS = 100
+
+/**
+ * The edit with clip `index` split at `src` of its upload, the second part named `id`; null
+ * where that would leave a sliver under `MIN_SPLIT_MS` on either side.
+ */
+export function splitAt(placed: readonly Placed[], index: number, src: number, id: string): ClipIn[] | null {
+  const c = placed[index]
+  if (!c || src - c.in_ms < MIN_SPLIT_MS || c.out_ms - src < MIN_SPLIT_MS) return null
+  return asClips(placed).flatMap((x, i) =>
+    i === index ? [{ ...x, out_ms: src }, { id, asset_id: x.asset_id, in_ms: src, out_ms: x.out_ms }] : [x],
+  )
+}
+
+/** The edit with clip `index` played again straight after itself, the copy named `id`. */
+export const duplicated = (clips: readonly ClipIn[], index: number, id: string): ClipIn[] => [
+  ...clips.slice(0, index + 1),
+  { ...clips[index]!, id },
+  ...clips.slice(index + 1),
+]
+
+/** The edit with clips `i` and `j` swapped. */
+export function swapped(clips: readonly ClipIn[], i: number, j: number): ClipIn[] {
+  const next = [...clips]
+  ;[next[i], next[j]] = [next[j]!, next[i]!]
+  return next
+}
+
 /**
  * A time in the finished video, as the time in a line's own upload — where a line's timing is
  * stored, so a cut before it does not move it. Kept inside the clip it is shown in.
@@ -210,6 +243,43 @@ export type Cue = {
  * on its own, so two clicks left two loose words selected rather than the stretch between.
  */
 export type WordPick = 'only' | 'range' | 'toggle' | 'drag'
+
+/**
+ * The words selected after a press on word `id` (`how`), and the word the next run starts from.
+ *
+ * A run — Shift, or a drag — goes from the anchor, the word the last press started on, and
+ * replaces what was selected, as dragging over text does; words already cut are skipped. A
+ * toggle adds or takes away one word. A plain press selects that word alone, and a press on the
+ * one word already selected lets it go.
+ */
+export function pickWords(
+  was: ReadonlySet<string>,
+  words: readonly { id: string }[],
+  cut: ReadonlySet<string>,
+  anchor: string | null,
+  id: string,
+  how: WordPick,
+): { picked: ReadonlySet<string>; anchor: string | null } {
+  if ((how === 'range' || how === 'drag') && anchor) {
+    const a = words.findIndex((w) => w.id === anchor)
+    const b = words.findIndex((w) => w.id === id)
+    if (a >= 0 && b >= 0) {
+      const next = new Set<string>()
+      for (let i = Math.min(a, b); i <= Math.max(a, b); i++) {
+        const w = words[i]!
+        if (!cut.has(w.id)) next.add(w.id)
+      }
+      return { picked: next, anchor }
+    }
+  }
+  if (how === 'toggle') {
+    const next = new Set(was)
+    if (next.has(id)) next.delete(id)
+    else next.add(id)
+    return { picked: next, anchor: id }
+  }
+  return { picked: was.size === 1 && was.has(id) ? new Set<string>() : new Set([id]), anchor: id }
+}
 
 /** One spoken word as the transcript draws it. */
 export type Token = {
