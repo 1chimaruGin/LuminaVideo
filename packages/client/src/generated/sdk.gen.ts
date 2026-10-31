@@ -858,10 +858,11 @@ export const projectsSetTracks = <ThrowOnError extends boolean = false>(options:
  *
  * The speaking is a job (`stages.speaking.preview`): a dub is a request per line against a
  * per-minute allowance, and a long one outlived the request or ran into the allowance part
- * way through. Until the track is made this answers 202 with the job — asked again, the
- * same job, since its payload names these exact lines — and the client asks again. A job
- * that failed for good is answered with its sentence and queued again, so the next ask is
- * a fresh try.
+ * way through. It queues the job that puts the track together (`speaking.audition`, in the
+ * render pool). Until the track is made this answers 202 with whichever of the two is
+ * running — asked again, the same jobs, since their payload names these exact lines — and
+ * the client asks again. A job that failed for good is answered with its sentence and the
+ * speaking queued again, so the next ask is a fresh try.
  */
 export const projectsDubPreview = <ThrowOnError extends boolean = false>(options: Options<ProjectsDubPreviewData, ThrowOnError>) => {
     return (options.client ?? _heyApiClient).get<unknown, ProjectsDubPreviewError, ThrowOnError>({
