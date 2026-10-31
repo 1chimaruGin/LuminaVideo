@@ -105,21 +105,19 @@ import {
 } from './captions/Timeline'
 import { DUB_FADE_MS, useDubTrack, useMusicTrack, useOriginalLevel } from './captions/audio'
 import { useHistory } from './captions/history'
+import { useBackdrop, useFraming } from './captions/framing'
 import { useLineFocus, useRetime } from './captions/timing'
+import { useViewZoom } from './captions/view'
 import {
   type Cue,
   type DraggedLine,
-  FITTED,
   FRAME_MS,
   type Framing,
-  MAX_ZOOM,
   type Token,
   type WordPick,
   burntIn,
   clamp,
   clipAt,
-  fillZoom,
-  framed,
   inside,
   lineIn,
   onFrame,
@@ -135,7 +133,6 @@ import {
   CaptionWidth,
   EffectPicker,
   FormatPicker,
-  type FramingControls,
   Glossary,
   MAX_TRACKS,
   MusicPanel,
@@ -765,22 +762,22 @@ export function Captions({ s }: { s: Studio }) {
   //: server's layout states exactly and the video element measures.
   const ratio =
     shapeOf(shape).ratio ?? (layout ? layout.width / layout.height : (natural ?? 16 / 9))
-  const filled = natural ? fillZoom(natural, ratio) : 1
-  //: A narration's pictures cover the frame until the creator frames them — what the export
-  //: does too, for a shape never framed — so its starting point is fill, not fit.
-  const unframed = !s.framing[shape]
-  const stored: Framing = {
-    ...FITTED,
-    ...(narrating && unframed ? { zoom: filled } : {}),
-    ...(s.framing[shape] as Partial<Framing> | undefined),
-  }
-  const storedKey = JSON.stringify([shape, stored])
-  const [moving, setMoving] = useState<Framing | null>(null)
-  useEffect(() => setMoving(null), [storedKey])
-  const frame = moving ?? stored
   const framable =
     natural !== null && (narrating ? Boolean(beat?.pictureUrl) : Boolean(s.sourceVideo))
-  const box = framable && natural ? framed(natural, ratio, frame) : null
+  //: The preview's magnifier, and the footage's framing in the shape on screen — see
+  //: `captions/view.ts` and `captions/framing.ts`.
+  const { view, viewNow, fit, zoomView } = useViewZoom()
+  const framing = useFraming({
+    natural,
+    ratio,
+    shape,
+    narrating,
+    saved: s.framing[shape] as Partial<Framing> | undefined,
+    setFraming: s.setFraming,
+    framable,
+    viewNow,
+  })
+  const { frame, moving, box, filled, controls: framingControls, grab, stage } = framing
   /*
    * Where the caption is in this frame. On footage it is pinned to the picture, so changing
    * the shape or the framing keeps it on the same spot of it: 16:9 used to leave it where it had
@@ -802,246 +799,16 @@ export function Captions({ s }: { s: Studio }) {
     }
     s.setCaptionSpot({ x, bottom, ...onPicture(x, bottom, pinTo) })
   }
-  //: The background colour as it renders: a project saved with "black" is the colour black.
-  const bandColour = frame.background === 'black' ? '#000000' : frame.color
-  const isFill = Math.abs(frame.zoom - filled) < 0.01
-
-  //: Read through refs by the listeners below, which are bound once rather than per render.
-  const latest = useRef(frame)
-  latest.current = frame
-  const save = useRef(s.setFraming)
-  save.current = s.setFraming
-  const shapeNow = useRef(shape)
-  shapeNow.current = shape
-  const settle = useRef<number | undefined>(undefined)
-
-  /** Show a framing now, and save it once the hand has stopped moving. */
-  const nudge = useCallback((next: Framing) => {
-    setMoving(next)
-    window.clearTimeout(settle.current)
-    const aspect = shapeNow.current
-    settle.current = window.setTimeout(() => save.current(aspect, next), 350)
-  }, [])
-  useEffect(() => () => window.clearTimeout(settle.current), [])
-
-  //: How the picture sits in this shape and what fills around it — the Background panel's
-  //: controls. Absent until there is a picture whose own shape is known.
-  const framingControls: FramingControls | null = framable
-    ? {
-        fit: frame.zoom === 1,
-        fill: isFill,
-        covered: isFill || frame.zoom > filled,
-        //: Black was a third choice once; it is the colour black, which it still is.
-        background: frame.background === 'blur' ? 'blur' : 'color',
-        colour: bandColour,
-        blur: frame.blur,
-        zoom: frame.zoom,
-        onFit: () => nudge({ ...frame, zoom: 1, x: 0.5, y: 0.5 }),
-        onFill: () => nudge({ ...frame, zoom: filled, x: 0.5, y: 0.5 }),
-        onBackground: (b) =>
-          nudge(b === 'blur' ? { ...frame, background: 'blur' } : { ...frame, background: 'color', color: bandColour }),
-        onColour: (color) => nudge({ ...frame, background: 'color', color }),
-        onBlur: (blur) => nudge({ ...frame, background: 'blur', blur }),
-        onZoom: (zoom) => nudge({ ...frame, zoom }),
-      }
-    : null
-
-  /**
-   * Drag the picture. It follows the hand: moving right moves it right — along the room left
-   * beside it when it is fitted, and across the part hanging outside when it is filled.
-   */
-  const grab = (e: React.PointerEvent<HTMLElement>) => {
-    if (!box || e.button !== 0 || !framingNow.current) return
-    const el = e.currentTarget
-    const rect = (el.parentElement ?? el).getBoundingClientRect()
-    const from = { x: e.clientX, y: e.clientY, f: frame }
-    //: Pixels of travel per unit of x/y. Nothing to move along an axis the picture exactly
-    //: spans — a fitted 16:9 picture in a 9:16 frame only travels up and down.
-    const spanX = (1 - box.w) * rect.width
-    const spanY = (1 - box.h) * rect.height
-    el.setPointerCapture(e.pointerId)
-    let last = from.f
-    //: A press is a click until the hand has gone a few pixels, as on the timeline: a click on
-    //: the picture moved it by the pixel the hand shook, and saved that.
-    const slop = e.pointerType === 'mouse' ? 3 : 8
-    let going = false
-    //: Shown once a frame, as the timeline's drags are: a pointer can move 120 times a second
-    //: or more, and each move re-rendered the whole editor.
-    let shown = 0
-    el.onpointermove = (m) => {
-      if (!going) {
-        if (Math.hypot(m.clientX - from.x, m.clientY - from.y) < slop) return
-        going = true
-      }
-      last = {
-        ...from.f,
-        x: Math.abs(spanX) > 0.5 ? clamp(from.f.x + (m.clientX - from.x) / spanX, 0, 1) : from.f.x,
-        y: Math.abs(spanY) > 0.5 ? clamp(from.f.y + (m.clientY - from.y) / spanY, 0, 1) : from.f.y,
-      }
-      if (!shown)
-        shown = requestAnimationFrame(() => {
-          shown = 0
-          setMoving(last)
-        })
-    }
-    const done = () => {
-      el.onpointermove = null
-      el.onpointerup = null
-      el.onpointercancel = null
-      cancelAnimationFrame(shown)
-      if (last !== from.f) {
-        setMoving(last)
-        save.current(shapeNow.current, last)
-      }
-    }
-    el.onpointerup = done
-    el.onpointercancel = done
-  }
-
-  /*
-   * How close the editor is looking — a magnifier on the preview, not the export. Enlarges the
-   * frame itself (not a CSS transform), so every caption, layer, blur box and handle stays
-   * where it belongs and every drag keeps working; the stage scrolls once it is bigger than
-   * the space it has. Ctrl/⌘ + scroll — which is what a trackpad pinch sends — zooms it around
-   * the pointer.
-   */
-  const [view, setView] = useState(1)
-  const viewNow = useRef(1)
-  viewNow.current = view
-  const fit = useRef<HTMLDivElement>(null)
-  const anchor = useRef<{ x: number; y: number; ratio: number } | null>(null)
-  const zoomView = useCallback((next: number, at?: { x: number; y: number }) => {
-    const to = clamp(Math.round(next * 100) / 100, 1, 4)
-    const el = fit.current
-    if (el && to !== viewNow.current) {
-      //: Keep the point under the pointer (or the middle) where it is as the view grows.
-      const x = at?.x ?? el.clientWidth / 2
-      const y = at?.y ?? el.clientHeight / 2
-      anchor.current = { x, y, ratio: to / viewNow.current }
-    }
-    setView(to)
-  }, [])
-  useEffect(() => {
-    const el = fit.current
-    const a = anchor.current
-    if (!el || !a) return
-    anchor.current = null
-    el.scrollLeft = (el.scrollLeft + a.x) * a.ratio - a.x
-    el.scrollTop = (el.scrollTop + a.y) * a.ratio - a.y
-  }, [view])
-  useEffect(() => {
-    const el = fit.current
-    if (!el) return
-    const onWheel = (e: WheelEvent) => {
-      if (!(e.ctrlKey || e.metaKey)) return
-      e.preventDefault()
-      const box = el.getBoundingClientRect()
-      zoomView(viewNow.current * Math.exp(-e.deltaY * 0.0025), {
-        x: e.clientX - box.left,
-        y: e.clientY - box.top,
-      })
-    }
-    el.addEventListener('wheel', onWheel, { passive: false })
-    return () => el.removeEventListener('wheel', onWheel)
-  }, [zoomView])
-
-  /*
-   * Whether the picture can be moved and zoomed: only while its Background panel is in view.
-   * Any time, a scroll that passed over the video — a trackpad nudge on the way to the panel
-   * beside it — zoomed the export, and a click on the picture moved it, saved either way
-   * with nothing to show for it: a 16:9 video exported 6% zoomed into a corner of itself.
-   */
-  const framingNow = useRef(false)
-
-  //: Scroll over the picture adjusts the framing zoom — at 100% view, with the Background
-  //: panel in view. Once the view is zoomed in, plain scrolling pans around it instead, and
-  //: Ctrl/⌘ + scroll belongs to the view. Bound by hand because React's wheel listener is
-  //: passive.
-  const stage = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    const el = stage.current
-    if (!el || !framable) return
-    const onWheel = (e: WheelEvent) => {
-      //: Over the picture itself — the footage, or a narration's still or clip.
-      if (!(e.target instanceof HTMLElement) || !e.target.closest('[data-framed]')) return
-      if (!framingNow.current || e.ctrlKey || e.metaKey || viewNow.current > 1) return
-      e.preventDefault()
-      const f = latest.current
-      nudge({ ...f, zoom: clamp(f.zoom * Math.exp(-e.deltaY * 0.0015), 1, MAX_ZOOM) })
-    }
-    el.addEventListener('wheel', onWheel, { passive: false })
-    return () => el.removeEventListener('wheel', onWheel)
-  }, [framable, nudge])
-
-  /*
-   * The blurred backdrop, drawn from the playing video so it moves with it. Drawn small and
-   * stretched, which is what the export does too (`ffmpeg.place`) — a blur at an eighth of the
-   * size is the same picture at a fraction of the cost.
-   */
-  const backdrop = useRef<HTMLCanvasElement>(null)
-  const blurring = Boolean(box) && frame.background === 'blur'
-  //: The chosen strength, scaled as the export scales its sigma: 40 is the blur there was.
-  const backdropBlur = (2 * frame.blur) / 40
-  useEffect(() => {
-    const canvas = backdrop.current
-    //: The footage, or the narration's picture on screen — its clip, or the still as loaded.
-    const el: HTMLVideoElement | HTMLImageElement | null = narrating
-      ? beat?.pictureIsClip
-        ? plate.current
-        : stillPicture.current
-      : video.current
-    if (!blurring || !canvas || !el || !natural) return
-    const ctx = canvas.getContext('2d')
-    if (!ctx) return
-    canvas.height = 48
-    canvas.width = Math.max(2, Math.round(48 * ratio))
-    const draw = () => {
-      if (!(el instanceof HTMLVideoElement) || el.readyState >= 2) {
-        //: Cover, centred — the backdrop is never letterboxed itself.
-        const scale = Math.max(canvas.width / natural, canvas.height / 1)
-        const w = natural * scale
-        const h = scale
-        ctx.filter = `blur(${backdropBlur.toFixed(2)}px) brightness(0.88)`
-        ctx.drawImage(el, (canvas.width - w) / 2, (canvas.height - h) / 2, w, h)
-      }
-    }
-    //: A still is drawn once, when it has loaded.
-    if (!(el instanceof HTMLVideoElement)) {
-      draw()
-      el.addEventListener('load', draw)
-      return () => el.removeEventListener('load', draw)
-    }
-    //: Footage every frame only while it plays — the blur filter is not cheap, and it used to run
-    //: every frame with the video paused, redrawing the same picture. Once more on each seek,
-    //: pause and load, so a paused frame is still the one under it.
-    let raf = 0
-    const run = () => {
-      draw()
-      raf = requestAnimationFrame(run)
-    }
-    const start = () => {
-      cancelAnimationFrame(raf)
-      run()
-    }
-    const stop = () => {
-      cancelAnimationFrame(raf)
-      draw()
-    }
-    const events: [string, () => void][] = [
-      ['playing', start],
-      ['pause', stop],
-      ['ended', stop],
-      ['seeked', draw],
-      ['loadeddata', draw],
-    ]
-    for (const [name, on] of events) el.addEventListener(name, on)
-    if (el.paused) draw()
-    else start()
-    return () => {
-      cancelAnimationFrame(raf)
-      for (const [name, on] of events) el.removeEventListener(name, on)
-    }
-  }, [blurring, backdropBlur, natural, ratio, narrating, beat?.pictureUrl, beat?.pictureIsClip])
+  //: The blurred background, from the footage or the narration's picture on screen — its
+  //: clip, or the still as loaded.
+  const { canvas: backdrop, blurring } = useBackdrop({
+    on: Boolean(box),
+    frame,
+    natural,
+    ratio,
+    source: () => (narrating ? (beat?.pictureIsClip ? plate.current : stillPicture.current) : video.current),
+    sourceKey: JSON.stringify([narrating, beat?.pictureUrl ?? null, beat?.pictureIsClip ?? false]),
+  })
 
   /*
    * Text layers — as many as the creator wants, like subtitles: each its own words, look, size,
@@ -1894,7 +1661,7 @@ export function Captions({ s }: { s: Studio }) {
   //: The picture is moved and zoomed only while its Background panel is in view — see
   //: `framingNow`.
   const framingOn = framable && paneShown('background')
-  framingNow.current = framingOn
+  framing.now.current = framingOn
   useEffect(() => rememberPanel(INSPECT_KEY, inspectOpen), [inspectOpen])
   useEffect(() => rememberPanel(WORDS_KEY, wordsOpen), [wordsOpen])
   //: A word selection's actions live in the settings panel, so selecting words brings it back.
