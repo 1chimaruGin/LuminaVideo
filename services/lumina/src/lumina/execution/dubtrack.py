@@ -496,8 +496,8 @@ def speed_of(project: Project) -> float:
     return min(10.0, max(0.1, speed))
 
 
-#: The breath after each narrated line, counted as part of it so the cues stay contiguous —
-#: as `speak.narrate` has always done.
+#: The breath after each narrated line, counted as part of it so the cues stay contiguous: a
+#: caption stays on screen through the breath after its sentence rather than blinking off.
 NARRATION_GAP_MS = 220
 
 

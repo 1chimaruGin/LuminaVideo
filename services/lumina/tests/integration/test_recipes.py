@@ -630,7 +630,7 @@ async def _loudness(path) -> float:
     raise AssertionError("ffmpeg reported no mean_volume")
 
 
-async def test_a_dub_places_every_line_at_its_own_timestamp(monkeypatch):
+async def test_a_dub_places_every_line_at_its_own_timestamp():
     """The failure that makes a dub unwatchable, and it is not a crash.
 
     A translated line is rarely as long as the line it replaces, so a track built by laying
@@ -642,19 +642,14 @@ async def test_a_dub_places_every_line_at_its_own_timestamp(monkeypatch):
     """
     from lumina.execution import speak
 
-    #: A second of tone per call, whatever the text. The placement is what is under test, so
-    #: the engine is replaced with something whose output length is known exactly.
-    async def tone(text: str, *, language: str, voice: str) -> bytes:
-        return b"\x00\x40" * speak.RATE
-
-    monkeypatch.setattr(speak, "say", tone)
-
+    #: A second of tone per line, whatever the text. The placement is what is under test, so
+    #: the speech is something whose length is known exactly.
     cues = [
         speak.Cue("one", 0, 1000),
         speak.Cue("two", 5_000, 1000),
         speak.Cue("three", 9_000, 1000),
     ]
-    wav = await speak.dub(cues, language="my", voice="Kore", total_ms=11_000)
+    wav = await speak.place(cues, [b"\x00\x40" * speak.RATE] * 3, total_ms=11_000)
 
     pcm = wav[44:]
     assert len(pcm) == speak.RATE * speak.WIDTH * 11, "the track is not as long as the video"
@@ -670,7 +665,7 @@ async def test_a_dub_places_every_line_at_its_own_timestamp(monkeypatch):
     assert not loud_at(7_000), "a line drifted into the gap before it"
 
 
-async def test_a_line_too_long_for_its_window_is_sped_up_not_left_to_overrun(monkeypatch):
+async def test_a_line_too_long_for_its_window_is_sped_up_not_left_to_overrun():
     """A line that runs over the next one is the same desync by a different route.
 
     Only ever faster, and only so far: past 1.5x a voice stops sounding hurried and starts
@@ -679,13 +674,8 @@ async def test_a_line_too_long_for_its_window_is_sped_up_not_left_to_overrun(mon
     """
     from lumina.execution import speak
 
-    async def long(text: str, *, language: str, voice: str) -> bytes:
-        return b"\x00\x40" * (speak.RATE * 4)
-
-    monkeypatch.setattr(speak, "say", long)
-
-    wav = await speak.dub(
-        [speak.Cue("a long line", 0, 2_000)], language="my", voice="Kore", total_ms=4_000
+    wav = await speak.place(
+        [speak.Cue("a long line", 0, 2_000)], [b"\x00\x40" * (speak.RATE * 4)], total_ms=4_000
     )
     pcm = wav[44:]
 
@@ -801,7 +791,7 @@ async def test_a_real_dub_comes_back_speaking_the_target_language(ctx, session, 
     assert 7_500 <= probe.duration_ms <= 8_500, probe.duration_ms
 
 
-async def test_a_line_that_will_not_fit_is_cut_at_its_window_not_over_the_next_one(monkeypatch):
+async def test_a_line_that_will_not_fit_is_cut_at_its_window_not_over_the_next_one():
     """Two voices talking over each other, and a click where the first was cut off.
 
     Speeding a clip up is capped, so a line can still come back longer than the space before
@@ -812,13 +802,8 @@ async def test_a_line_that_will_not_fit_is_cut_at_its_window_not_over_the_next_o
     from lumina.execution import speak
 
     #: Four seconds of tone per line, into windows two seconds apart. Every line overruns.
-    async def long(text: str, *, language: str, voice: str) -> bytes:
-        return b"\x00\x40" * (speak.RATE * 4)
-
-    monkeypatch.setattr(speak, "say", long)
-
     cues = [speak.Cue(f"line {i}", i * 2_000, 1_800) for i in range(4)]
-    wav = await speak.dub(cues, language="my", voice="Kore", total_ms=10_000)
+    wav = await speak.place(cues, [b"\x00\x40" * (speak.RATE * 4)] * 4, total_ms=10_000)
     pcm = wav[44:]
 
     def sample_at(ms: int) -> int:

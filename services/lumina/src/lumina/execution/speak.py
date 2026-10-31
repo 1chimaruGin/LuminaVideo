@@ -287,49 +287,6 @@ async def as_pcm(data: bytes) -> bytes:
     return out
 
 
-async def narrate(
-    lines: list[str], *, language: str, voice: str, gap_ms: int = 220
-) -> tuple[bytes, list[int]]:
-    """Speak lines one after another, and report how long each one took.
-
-    The counterpart to `dub`, and the opposite problem. `dub` is given a clock and has to fit
-    speech into it. Here there is no clock until the speech exists: a line is as long as it
-    takes to say, and those lengths *become* the cue timings. So this returns the durations
-    alongside the audio, because the caller cannot lay out the video without them.
-
-    A short silence follows each line and is counted as part of it, so the cues stay
-    contiguous — a caption should still be on screen during the breath after its sentence,
-    not blink off into a gap the viewer reads as a glitch.
-    """
-    if not lines:
-        raise ValueError("nothing to narrate")
-
-    pace = _pace_for(language, voice)
-
-    async def one(text: str) -> bytes:
-        return await _with_retry(lambda: say(text, language=language, voice=voice), pace)
-
-    clips = await asyncio.gather(*(one(line) for line in lines))
-
-    breath = b"\x00\x00" * _samples(gap_ms)
-    track = bytearray()
-    spans: list[int] = []
-    for clip in clips:
-        track += clip + breath
-        spans.append(len(clip) // WIDTH * 1000 // RATE + gap_ms)
-
-    log.info("speak.narrate", lines=len(lines), voice=voice, language=language, ms=sum(spans))
-    return wav(bytes(track)), spans
-
-
-async def dub(cues: list[Cue], *, language: str, voice: str, total_ms: int) -> bytes:
-    """Every line spoken and placed, returned as one WAV: `lines`, then `place`."""
-    if not cues:
-        raise ValueError("nothing to say")
-    clips = await lines([c.text for c in cues], language=language, voice=voice)
-    return await place(cues, clips, total_ms=total_ms, language=language, voice=voice)
-
-
 async def lines(texts: list[str], *, language: str, voice: str) -> list[bytes]:
     """Each text spoken, as raw PCM, in order — the part that costs quota.
 

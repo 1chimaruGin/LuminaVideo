@@ -15,20 +15,15 @@ from lumina.db.models import Plan as PlanRow
 from lumina.domain import errors
 from lumina.domain.assets import AssetKind
 from lumina.domain.jobs import Stage
-from lumina.domain.plan import Tier
 from lumina.domain.recipes import spec
 from lumina.execution import dubtrack, speak
 from lumina.execution import music as music_mod
 from lumina.execution.compose import ffmpeg
-from lumina.execution.providers import GenJob, Modality, ProviderStatus
 from lumina.execution.stages._shared import (
     Ctx,
     _plan_project,
     _voice_of,
     log,
-)
-from lumina.execution.stages.fetch import (
-    _await,
 )
 from lumina.execution.stages.scenes import (
     _held,
@@ -142,13 +137,11 @@ async def _voice(
     project = await ctx.session.get(Project, await _plan_project(ctx, scenes[0].plan_id))
     speaking = project.language if project is not None else payload.get("language", "en")
     heard = (project.source_language if project is not None else None) or speaking
-    script = " ".join(line_for(s, speaking, heard) for s in scenes)
     total_ms = sum(s.duration_ms for s in scenes)
 
-    #: Spoken here rather than through the router because a dub is not one utterance: every
-    #: line has to land at its own cue, and the router's job shape — one prompt, one clip —
-    #: cannot express that. The generating lanes still go through the router, which is why
-    #: both paths exist below rather than one replacing the other.
+    #: Spoken through `speak`'s engines, never the generation router: a dub is not one
+    #: utterance — every line has to land at its own cue — and the router's job shape, one
+    #: prompt and one clip, cannot express that.
     asset: Any | None = None
     #: An explainer is timed by its voice too: each shot lasts as long as its line is said.
     plan_row = await ctx.session.get(PlanRow, scenes[0].plan_id)
@@ -267,29 +260,15 @@ async def _voice(
             synthesized=made,
         )
     elif speaking_part:
-        job = GenJob(
-            scene_id=scenes[0].id,
-            modality=Modality.TEXT_TO_SPEECH,
-            tier=Tier.IMAGE_MOTION,
-            prompt=script,
-            language=speaking,
-            duration_ms=total_ms,
-        )
-        handle, _estimate = await ctx.router.submit(job)
-        result = await _await(ctx, handle)
-        if result.status is not ProviderStatus.SUCCEEDED:
-            raise RuntimeError(result.error or "voice failed")
-        #: Nothing was spoken, so nothing is paid for: the narration held at approval goes
-        #: back. Settled as a success, it charged for a voice-over nobody heard.
-        if (
-            await _speech(ctx, result, total_ms) is None
-            and (hold := await _held(ctx, payload)) is not None
-        ):
+        #: No engine here speaks this language, or the project has no voice. Nothing is
+        #: spoken, so nothing is paid for: the narration held at approval goes back. Settled
+        #: as a success, it charged for a voice-over nobody heard.
+        if (hold := await _held(ctx, payload)) is not None:
             await ctx.ledger.refund(hold, "nothing_voiced")
         return {"spoken": 0}
     else:
-        #: The router's speech is never real yet (`_speech`), so the half that speaks found
-        #: none, and there is nothing to put together.
+        #: The half that speaks found nothing it could say, so there is nothing to put
+        #: together.
         asset = None
 
     if asset is None:
@@ -344,15 +323,3 @@ async def _track_length(ctx: Ctx, project: Project | None, cues: Sequence[speak.
         if source is not None and source.duration_ms:
             return max(longest, source.duration_ms)
     return longest
-
-
-async def _speech(ctx: Ctx, result: Any, total_ms: int) -> Any | None:
-    """The narration a provider actually produced, or None when none of it was real.
-
-    Returning None rather than a silent stand-in is what lets `voice` tell its two cases
-    apart. Deciding that inside this helper — where the provider result is — keeps the caller
-    from having to ask a vendor question it has no business asking (invariant 2).
-    """
-    if not result.url or str(result.url).startswith("fake://"):
-        return None
-    raise NotImplementedError("downloading real speech lands with the TTS adapter")

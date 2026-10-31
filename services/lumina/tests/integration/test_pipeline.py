@@ -22,7 +22,7 @@ from lumina.db.models import Channel, Job, Plan, Project, Scene, User
 from lumina.domain.jobs import Pool, Stage, idempotency_key
 from lumina.domain.money import Cents
 from lumina.domain.plan import SceneState, Tier
-from lumina.execution import stages
+from lumina.execution import speak, stages
 from lumina.execution.providers.fake import FakeProvider
 from lumina.execution.router import Router
 from lumina.queue import Queue
@@ -346,7 +346,9 @@ async def test_a_drawn_video_s_narration_is_spoken_then_put_together_in_the_rend
     assert queued.payload == asked, "the runner's job id is not part of the ask"
 
 
-async def test_dub_speaks_the_translation_and_not_the_line_it_was_translated_from(ctx, session):
+async def test_dub_speaks_the_translation_and_not_the_line_it_was_translated_from(
+    ctx, session, monkeypatch
+):
     """What gets spoken is the target language, and the two are trivial to swap.
 
     Captions shipped this exact bug once: the target was passed where the source belonged, the
@@ -357,7 +359,12 @@ async def test_dub_speaks_the_translation_and_not_the_line_it_was_translated_fro
     # A real dub: the project is in the language it is dubbed into. The subtitles are a
     # separate choice — English here — and must not decide what is spoken.
     user, plan, scenes = await _seed(
-        session, recipe="dub", language="my", source_language="ja", caption_languages=["en"]
+        session,
+        recipe="dub",
+        language="my",
+        source_language="ja",
+        caption_languages=["en"],
+        voice_id="Kore",
     )
     for i, scene in enumerate(scenes):
         scene.translations = {"my": f"မြန်မာ {i}"}
@@ -365,22 +372,21 @@ async def test_dub_speaks_the_translation_and_not_the_line_it_was_translated_fro
     await ctx.ledger.grant(user.id, Cents(1000))
 
     said: list[str] = []
-    submit = ctx.router.submit
 
-    async def spy(job):
-        said.append(job.prompt)
-        return await submit(job)
+    async def spy(text, *, language, voice):
+        said.append(text)
+        return b"\x00\x40" * speak.RATE
 
-    ctx.router.submit = spy  # type: ignore[method-assign]
-    try:
-        #: The half that speaks; putting the track together asks no one anything.
-        await stages.speak_lines(ctx, {"plan_id": str(plan.id), "language": "my"})
-    finally:
-        ctx.router.submit = submit  # type: ignore[method-assign]
+    monkeypatch.setattr(speak, "say", spy)
+    #: The suite runs with no speech key; what is under test is which line reaches the engine.
+    monkeypatch.setattr(speak, "can_speak", lambda language: True)
+
+    #: The half that speaks; putting the track together asks no one anything.
+    await stages.speak_lines(ctx, {"plan_id": str(plan.id), "language": "my"})
 
     assert said, "the stage never asked anyone to speak"
-    assert "မြန်မာ 0" in said[0], said[0]
-    assert "line 0" not in said[0], "it read out the Japanese it was supposed to replace"
+    assert "မြန်မာ 0" in said, said
+    assert not any("line" in s for s in said), "it read out the Japanese it was supposed to replace"
 
 
 async def _probe(path) -> str:

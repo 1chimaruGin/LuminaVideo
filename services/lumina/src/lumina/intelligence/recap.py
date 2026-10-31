@@ -70,7 +70,7 @@ PAUSE_MS = 300
 LINE_MIN_MS = 2_500
 #: How much of a scene the voice is given. A recap talks nearly all the time, so nearly all of
 #: it; the rest is the breaths between sentences. A sentence that still runs long is sped up to
-#: fit by `speak.dub`, by up to `speak.MAX_TEMPO`.
+#: fit by `speak.place`, by up to `speak.MAX_TEMPO`.
 SPEAKING_SHARE = 0.92
 #: How fast each language's voice *says* text, in characters a second, spaces included —
 #: measured with `scripts/speech_rate.py` on the pack's first Gemini voice (2026-10-19).
