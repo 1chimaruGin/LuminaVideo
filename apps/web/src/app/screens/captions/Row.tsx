@@ -601,6 +601,10 @@ function RowView({
  * A line's start or end, typed, with − and + either side: a tenth of a second a press, a second
  * with Shift, kept between the lines around it. `onStep` is told where a step landed, so the
  * preview can go to the frame that changed.
+ *
+ * `ms` is the time as last asked for, not as last saved: the caller holds presses ahead of the
+ * save, because a step on one edge has to carry the other edge as just set, which a field that
+ * only knows its own edge cannot do.
  */
 export function TimeStep({
   ms,
@@ -617,24 +621,9 @@ export function TimeStep({
   onChange: (ms: number) => void
   onStep: (ms: number) => void
 }) {
-  //: Where the presses have got to, ahead of the saved time: a line's time comes back only
-  //: once the save has, so three quick presses each stepped from the same place and moved
-  //: the line once. Let go when the saved time arrives at it.
-  const [ahead, setAhead] = useState<number | null>(null)
-  useEffect(() => {
-    if (ahead !== null && ms === ahead) setAhead(null)
-  }, [ms, ahead])
-  //: A save that fails or lands elsewhere must not leave the field stuck on the guess.
-  useEffect(() => {
-    if (ahead === null) return
-    const t = window.setTimeout(() => setAhead(null), 4000)
-    return () => window.clearTimeout(t)
-  }, [ahead])
-  const now = ahead ?? ms
   const step = (dir: 1 | -1) => (e: React.MouseEvent) => {
-    const next = Math.round(Math.min(Math.max(now + dir * (e.shiftKey ? 1000 : 100), min), max))
-    if (next === now) return
-    setAhead(next)
+    const next = Math.round(Math.min(Math.max(ms + dir * (e.shiftKey ? 1000 : 100), min), max))
+    if (next === ms) return
     onChange(next)
     onStep(next)
   }
@@ -644,17 +633,17 @@ export function TimeStep({
         type="button"
         aria-label={`${label} earlier`}
         title="0.1s earlier — Shift for a second"
-        disabled={now <= min}
+        disabled={ms <= min}
         onClick={step(-1)}
       >
         −
       </button>
-      <Timecode ms={now} min={min} max={max} label={label} onChange={onChange} />
+      <Timecode ms={ms} min={min} max={max} label={label} onChange={onChange} />
       <button
         type="button"
         aria-label={`${label} later`}
         title="0.1s later — Shift for a second"
-        disabled={now >= max}
+        disabled={ms >= max}
         onClick={step(1)}
       >
         +

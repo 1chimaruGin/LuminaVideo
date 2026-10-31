@@ -22,12 +22,18 @@ import { as, keys } from './_shared'
 export function useSceneMutation<A>(
   projectId: string | null,
   run: (args: A) => Promise<unknown>,
-  { costs = false, inline = false }: { costs?: boolean; inline?: boolean } = {},
+  {
+    costs = false,
+    inline = false,
+    queue,
+  }: { costs?: boolean; inline?: boolean; queue?: string } = {},
 ) {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: run,
     meta: { inline },
+    //: Mutations sharing a `queue` are sent one after another, each once the last has answered.
+    ...(queue ? { scope: { id: queue } } : {}),
     // Refetch rather than patching the cache by hand: the server is the only thing that
     // knows whether a worker also changed this scene while the request was in flight.
     onSuccess: () => {
@@ -56,6 +62,12 @@ export function useEditScene(projectId: string | null) {
           throwOnError: true,
         })
       ).data,
+    /*
+     * One after another, in the order they were made. Each edit carries a line's whole timing
+     * or text, so the last to land wins; sent side by side, three quick presses on + could
+     * land out of order and leave the line where the second put it.
+     */
+    { queue: `scene-edit:${projectId ?? ''}` },
   )
 }
 
