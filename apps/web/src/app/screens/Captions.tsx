@@ -48,8 +48,6 @@ import {
   IconBackground,
   IconBlur,
   IconCaptions,
-  IconChevron,
-  IconClock,
   IconClose,
   IconEar,
   IconFilmPlus,
@@ -60,7 +58,6 @@ import {
   IconMusic,
   IconPlay,
   IconScissors,
-  IconSpark,
   IconSpeak,
   IconTrash,
   IconType,
@@ -103,6 +100,7 @@ import { useBackdrop, useFraming } from './captions/framing'
 import { AudioPane, LinePane, LookPane, SelectionPane, VoicePane } from './captions/inspector'
 import { useBlurs, useTextLayers } from './captions/layers'
 import { useClipPlayer, usePlaybackKeys, useTransport } from './captions/playback'
+import { CleanupCard, PaceCard, WordsHead, WordsPeeks } from './captions/words'
 import { useLineFocus, useRetime } from './captions/timing'
 import { useViewZoom } from './captions/view'
 import {
@@ -440,7 +438,6 @@ export function Captions({ s }: { s: Studio }) {
   )
   const fixTiming = useFixTiming(s.projectId ?? '')
   const resetTiming = useResetTiming(s.projectId ?? '')
-  const pacing = fixTiming.isPending || resetTiming.isPending
 
   //: A recap is a dub whose words were written rather than heard: the same voice on the same
   //: windows over the same whole video, so it gets every one of the dub's controls.
@@ -1652,230 +1649,65 @@ export function Captions({ s }: { s: Studio }) {
               >
                 {narrating ? 'Lines' : recapping ? 'The recap' : 'What was said'}
               </button>
-              <header className="ed2-head">
-                {recapping || narrating ? (
-                  <div className="ed2-head-big">
-                    <h2>{recapping ? 'Check the recap' : 'A picture for every line'}</h2>
-                    <p>
-                      {recapping
-                        ? 'Read it once. Every word you fix here is free; the voice is made after.'
-                        : 'Your photos and clips, matched to the words. Swap any of them.'}
-                    </p>
-                  </div>
-                ) : (
-                  <b>What was said</b>
-                )}
-                {/* The same tools on every lane: the length, find and replace, put away. */}
-                <span className="ed2-head-end">
-                  <small>
-                    {fullMs && Math.abs(fullMs - duration) > 400
-                      ? `${formatPosition(fullMs)} → ${formatPosition(duration)}`
-                      : formatPosition(duration)}
-                  </small>
-                  <button
-                    type="button"
-                    className="ed2-icon sm"
-                    aria-pressed={finding}
-                    onClick={() => setFinding((v) => !v)}
-                    title="Find and replace"
-                    aria-label="Find and replace"
-                  >
-                    <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                      <circle cx="7" cy="7" r="5" stroke="currentColor" strokeWidth="1.5" />
-                      <path d="M11 11l3.5 3.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-                    </svg>
-                  </button>
-                  <button
-                    type="button"
-                    className="ed2-icon sm ed2-close"
-                    aria-label="Hide the words"
-                    title="Hide the words"
-                    onClick={() => (onPhone() ? setSheet(null) : setWordsOpen(false))}
-                  >
-                    <IconClose size={14} />
-                  </button>
-                </span>
-              </header>
-              {/*
-               * The clean-up and the pace, folded to one row of toggles over the lines; each opens
-               * its card under the row. Lines too fast to read are a fault in the words, and in
-               * the inspector's caption settings they were a tab away from them. The pace is in
-               * every lane — a recap's captions have to be read as much as any — the clean-up
-               * only where the footage's own speech stays.
-               */}
-              {hasClean || hasPace ? (
-                <div className="ed2-peeks">
-                  {hasClean ? (
-                    <button
-                      type="button"
-                      className="ed2-clean-peek"
-                      aria-expanded={cleanOpen}
-                      onClick={() => setCleanOpen((v) => !v)}
-                    >
-                      <IconSpark size={13} />
-                      Clean up · {fillers.length + quiet.length}
-                      {keepClean.size ? ` of ${cleanupFound}` : ''} · {(cleanupMs / 1000).toFixed(1)} s
-                      <IconChevron size={12} />
-                    </button>
-                  ) : null}
-                  {hasPace ? (
-                    <button
-                      type="button"
-                      className="ed2-clean-peek"
-                      aria-expanded={paceOpen}
-                      onClick={() => setPaceOpen((v) => !v)}
-                    >
-                      <IconClock size={13} />
-                      {tooFast.size ? `Pace · ${tooFast.size} too fast` : 'Pace fixed'}
-                      <IconChevron size={12} />
-                    </button>
-                  ) : null}
-                </div>
-              ) : null}
+              <WordsHead
+                title={recapping ? 'Check the recap' : narrating ? 'A picture for every line' : 'What was said'}
+                intro={
+                  recapping
+                    ? 'Read it once. Every word you fix here is free; the voice is made after.'
+                    : narrating
+                      ? 'Your photos and clips, matched to the words. Swap any of them.'
+                      : null
+                }
+                fullMs={fullMs}
+                duration={duration}
+                finding={finding}
+                onFind={() => setFinding((v) => !v)}
+                onHide={() => (onPhone() ? setSheet(null) : setWordsOpen(false))}
+              />
+              {/* The clean-up and the pace, folded to one row of toggles over the lines. */}
+              <WordsPeeks
+                clean={
+                  hasClean
+                    ? {
+                        count: fillers.length + quiet.length,
+                        found: cleanupFound,
+                        kept: keepClean.size,
+                        ms: cleanupMs,
+                        open: cleanOpen,
+                        onToggle: () => setCleanOpen((v) => !v),
+                      }
+                    : null
+                }
+                pace={hasPace ? { tooFast: tooFast.size, open: paceOpen, onToggle: () => setPaceOpen((v) => !v) } : null}
+              />
               {hasClean && cleanOpen ? (
-                <div className="ed2-clean">
-                  <IconSpark size={15} />
-                  <span>
-                    {!fillers.length && !quiet.length
-                      ? 'All kept'
-                      : fillers.length && quiet.length
-                        ? `${fillers.length + quiet.length} fillers and pauses`
-                        : fillers.length
-                          ? `${fillers.length} ${fillers.length === 1 ? 'filler' : 'fillers'}`
-                          : `${quiet.length} long ${quiet.length === 1 ? 'pause' : 'pauses'}`}
-                    {fillers.length || quiet.length ? ` · ${(cleanupMs / 1000).toFixed(1)} s` : ''}
-                    {keepClean.size ? ` · ${keepClean.size} kept` : ''}
-                    <small>Cuts “um”s and silences over a second from the video. Untick one to keep it.</small>
-                  </span>
-                  <button type="button" className="btn sm ai" onClick={cleanup} disabled={!cleanupSpans.length}>
-                    Remove
-                  </button>
-                  {/*
-                   * Which ones, as times to jump to — as the pace card lists its lines — each with
-                   * a tick: ticked is cut by Remove, unticked is kept.
-                   */}
-                  <div className="ed2-pace-lines ed2-clean-lines" role="list" aria-label="Fillers and pauses">
-                    {cleanupMarks().map((m) => {
-                      const keep = keepClean.has(m.key)
-                      return (
-                        <span key={m.key} role="listitem" className="chip ed2-pace-chip ed2-clean-chip" data-kept={keep || undefined}>
-                          <input
-                            type="checkbox"
-                            checked={!keep}
-                            onChange={() => toggleKeep(m.key)}
-                            aria-label={`${keep ? 'Cut' : 'Keep'} ${m.what} at ${formatPosition(m.ms)}`}
-                            title={keep ? 'Kept — tick to cut it with the rest' : 'Untick to keep this one'}
-                          />
-                          <button type="button" title={`Go to ${m.what}`} onClick={() => seek(m.ms)}>
-                            {formatPosition(m.ms)}
-                            <small>{m.what}</small>
-                          </button>
-                        </span>
-                      )
-                    })}
-                  </div>
-                </div>
+                <CleanupCard
+                  fillers={fillers.length}
+                  pauses={quiet.length}
+                  ms={cleanupMs}
+                  kept={keepClean}
+                  marks={cleanupMarks()}
+                  canRemove={cleanupSpans.length > 0}
+                  onToggle={toggleKeep}
+                  onRemove={cleanup}
+                  onSeek={(ms) => seek(ms)}
+                />
               ) : null}
               {hasPace && paceOpen ? (
-                  <section className="ed2-card ed2-pace" aria-label="Pace">
-                    <header>
-                      <b>Pace</b>
-                      {tooFast.size ? (
-                        <span className="ed2-badge">{tooFast.size} too fast</span>
-                      ) : (
-                        <small>Pace fixed</small>
-                      )}
-                    </header>
-                    {tooFast.size ? (
-                      <p className="ed2-card-p">
-                        {tooFast.size} {tooFast.size === 1 ? 'line goes' : 'lines go'} by faster than people can
-                        read {tooFast.size === 1 ? 'it' : 'them'} in{' '}
-                        {/* The English name alone: a native script mid-sentence, at this size,
-                            drew over the words beside it. */}
-                        {langs.data?.find((l) => l.code === s.planLanguage)?.english ?? s.planLanguage}.
-                      </p>
-                    ) : null}
-                    {/*
-                     * Which lines, as times to jump to — a count alone gave nothing to act on,
-                     * and after a fix it read as the button having done nothing.
-                     */}
-                    {tooFast.size ? (
-                      <div className="ed2-pace-lines" role="list" aria-label="Lines too fast">
-                        {cues
-                          .filter((c) => tooFast.has(c.id))
-                          .map((c) => (
-                            <button
-                              key={c.id}
-                              type="button"
-                              role="listitem"
-                              className="chip ed2-pace-chip"
-                              title={burntIn(c, tracks[0])}
-                              onClick={() => seek(c.startMs)}
-                            >
-                              {formatPosition(c.startMs)}
-                              {/* On screen for less than any caption can be read: the cut or
-                                  the end of the video is what makes it short, not the words. */}
-                              {c.endMs - c.startMs < 700 ? <small>cut short</small> : null}
-                            </button>
-                          ))}
-                      </div>
-                    ) : null}
-                    {tooFast.size && cutShort < tooFast.size && fixTiming.isSuccess && !pacing ? (
-                      <small className="ed2-card-note">
-                        Fixed what could be. {tooFast.size === 1 ? 'This line has' : 'These have'} no
-                        pause around {tooFast.size === 1 ? 'it' : 'them'} to borrow and{' '}
-                        {tooFast.size === 1 ? 'is' : 'are'} as short as the words allow — shorten the
-                        words by hand, or move the cut next to {tooFast.size === 1 ? 'it' : 'them'}.
-                      </small>
-                    ) : null}
-                    {tooFast.size && cutShort === tooFast.size ? (
-                      <small className="ed2-card-note">
-                        {tooFast.size === 1 ? 'It is' : 'They are'} on screen for under a second
-                        because a cut, or the end of the video, trims{' '}
-                        {tooFast.size === 1 ? 'it' : 'them'}. Move the cut, or delete the line.
-                      </small>
-                    ) : null}
-                    {tooFast.size && cutShort < tooFast.size ? (
-                      <>
-                        <button
-                          type="button"
-                          className="btn sm ai"
-                          disabled={pacing}
-                          title="Widen each caption into the silence around it, and shorten the ones still too long"
-                          onClick={() => fixTiming.mutate(true)}
-                        >
-                          {fixTiming.isPending && fixTiming.variables ? 'Fixing…' : 'Fix the pace'}
-                        </button>
-                        {/*
-                         * The same widening without the rewrite, for a creator who would rather
-                         * keep their wording and accept the pace.
-                         */}
-                        <button
-                          type="button"
-                          className="btn sm"
-                          disabled={pacing}
-                          title="Widen each caption into the silence around it, without changing any words"
-                          onClick={() => fixTiming.mutate(false)}
-                        >
-                          {fixTiming.isPending && !fixTiming.variables ? 'Fixing…' : 'Timing only — keep my words'}
-                        </button>
-                      </>
-                    ) : null}
-                    {s.paceFixed ? (
-                      <button
-                        type="button"
-                        className="btn sm quiet"
-                        disabled={pacing}
-                        title="Put back the timings and words as they were before the pace was fixed. Lines you changed by hand since stay as they are."
-                        onClick={() => resetTiming.mutate()}
-                      >
-                        {resetTiming.isPending ? 'Resetting…' : 'Reset pace'}
-                      </button>
-                    ) : null}
-                    <small className="ed2-card-note">
-                      Fixing shortens wording and moves lines apart. Reset pace puts them back.
-                    </small>
-                  </section>
+                <PaceCard
+                  tooFast={tooFast}
+                  cutShort={cutShort}
+                  cues={cues}
+                  track={tracks[0]}
+                  language={langs.data?.find((l) => l.code === s.planLanguage)?.english ?? s.planLanguage}
+                  fixed={fixTiming.isSuccess}
+                  fixing={fixTiming.isPending ? (fixTiming.variables ? 'reword' : 'timing') : null}
+                  resetting={resetTiming.isPending}
+                  canReset={Boolean(s.paceFixed)}
+                  onFix={(reword) => fixTiming.mutate(reword)}
+                  onReset={() => resetTiming.mutate()}
+                  onSeek={(ms) => seek(ms)}
+                />
               ) : null}
               {finding ? <div className="ed2-find">{finder.ui}</div> : null}
               <div className="ed-rows">
