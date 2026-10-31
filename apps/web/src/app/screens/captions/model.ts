@@ -85,6 +85,13 @@ export const fillZoom = (source: number, frame: number) =>
  */
 export type Placed = ClipIn & { at: number }
 
+/**
+ * A time in the finished video, as the time in a line's own upload — where a line's timing is
+ * stored, so a cut before it does not move it. Kept inside the clip it is shown in.
+ */
+export const toSource = (cue: { clip: Placed | null }, ms: number) =>
+  cue.clip ? clamp(cue.clip.in_ms + (ms - cue.clip.at), cue.clip.in_ms, cue.clip.out_ms) : ms
+
 export function placedOf(clips: ClipIn[]): Placed[] {
   let at = 0
   return clips.map((c) => {

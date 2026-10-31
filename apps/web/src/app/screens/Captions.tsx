@@ -105,6 +105,7 @@ import {
 } from './captions/Timeline'
 import { DUB_FADE_MS, useDubTrack, useMusicTrack, useOriginalLevel } from './captions/audio'
 import { useHistory } from './captions/history'
+import { useLineFocus, useRetime } from './captions/timing'
 import {
   type Cue,
   type DraggedLine,
@@ -419,30 +420,11 @@ export function Captions({ s }: { s: Studio }) {
         (s.sequence?.videos.find((v) => v.asset_id === own)?.duration_ms ?? 0) <= placed[0]!.out_ms),
   )
 
-  /** A time in the finished video, as the time in the cue's own upload. */
-  const toSource = (cue: Cue, ms: number) =>
-    cue.clip ? clamp(cue.clip.in_ms + (ms - cue.clip.at), cue.clip.in_ms, cue.clip.out_ms) : ms
-  /** Retime a line given finished-video times — stored in the time it was said. */
-  const placeCue = (id: string, startMs: number, durationMs: number, onFail?: () => void) => {
-    const cue = cues.find((c) => c.id === id)
-    if (!cue) return
-    const a = toSource(cue, startMs)
-    const b = toSource(cue, startMs + durationMs)
-    s.setCueTime(cue.sceneId, a, Math.max(200, b - a), onFail)
-  }
-  /** Retime a line — dragged, typed, or set to the playhead — so Undo can put it back. */
-  const retimeCue = (id: string, startMs: number, durationMs: number, onFail?: () => void) => {
-    const cue = cues.find((c) => c.id === id)
-    if (!cue) return
-    if (Math.round(startMs) === cue.startMs && Math.round(startMs + durationMs) === cue.endMs) return
-    const step: Step = { kind: 'time', id, startMs: cue.startMs, endMs: cue.endMs }
-    history.record(step)
-    //: Not saved, so nothing to take back.
-    placeCue(id, startMs, durationMs, () => {
-      history.forget(step)
-      onFail?.()
-    })
-  }
+  //: Undo and Redo: a cut, with any caption text it changed; a line moved or trimmed; the
+  //: music moved or trimmed. Put back by `restore`, below.
+  const history = useHistory<Step>()
+  const { undos, redos } = history
+  const { placeCue, retimeCue } = useRetime(cues, s.setCueTime, history)
   const retime = useRef(retimeCue)
   retime.current = retimeCue
 
@@ -1599,10 +1581,6 @@ export function Captions({ s }: { s: Studio }) {
   const [naming, setNaming] = useState(false)
   useEffect(() => setNaming(false), [picked])
   const wordAnchor = useRef<string | null>(null)
-  //: Undo and Redo: a cut, with any caption text it changed; a line moved or trimmed; the
-  //: music moved or trimmed. Put back by `restore`, below.
-  const history = useHistory<Step>()
-  const { undos, redos } = history
   const [cutNote, setCutNote] = useState<string | null>(null)
   useEffect(() => {
     if (!cutNote) return
@@ -2141,46 +2119,8 @@ export function Captions({ s }: { s: Studio }) {
     { id: 'export', group: 'Finish', label: `Export the ${shapeWord(shape)} video`, run: () => s.exportVideo(shape) },
   ]
 
-  //: The line the inspector is about: the one on screen, or in a gap the one just before it.
-  //: By id, as the line on screen: it changes when the playhead crosses a line, not each frame.
-  const lastStartedId = usePlayheadKey(head, (at) => {
-    for (let i = cues.length - 1; i >= 0; i--) if (cues[i]!.startMs <= at) return cues[i]!.id
-    return null
-  })
-  /*
-   * The timing the inspector's In and Out have asked for, ahead of the save.
-   *
-   * Retiming waits on the plan refetch, so without this each quick press stepped from the
-   * saved time, and a step on one edge sent the other edge as last saved — undoing a step on
-   * it still in flight. It also holds the inspector on the line: a step earlier moves the
-   * preview to a moment the saved line does not cover yet, so the inspector went to the line
-   * before, and the next press retimed that one. Held until the saved times arrive at it, the
-   * save is refused, or a few seconds if it lands somewhere else.
-   */
-  const [stepped, setStepped] = useState<{ id: string; startMs: number; endMs: number } | null>(null)
-  const steppedCue = stepped ? cues.find((c) => c.id === stepped.id) : undefined
-  const steppedLanded =
-    !!stepped && (!steppedCue || (steppedCue.startMs === stepped.startMs && steppedCue.endMs === stepped.endMs))
-  useEffect(() => {
-    if (steppedLanded) setStepped(null)
-  }, [steppedLanded])
-  useEffect(() => {
-    if (!stepped) return
-    const t = window.setTimeout(() => setStepped(null), 4000)
-    return () => window.clearTimeout(t)
-  }, [stepped])
-  const focus =
-    steppedCue ?? live ?? cues.find((c) => c.id === lastStartedId) ?? cues[0] ?? null
-  //: The focused line's edges as the inspector last set them.
-  const focusIn = stepped && focus?.id === stepped.id ? stepped.startMs : (focus?.startMs ?? 0)
-  const focusOut = stepped && focus?.id === stepped.id ? stepped.endMs : (focus?.endMs ?? 0)
-  const stepFocus = (startMs: number, endMs: number) => {
-    if (!focus) return
-    const asked = { id: focus.id, startMs, endMs }
-    setStepped(asked)
-    retimeCue(focus.id, startMs, endMs - startMs, () => setStepped((now) => (now === asked ? null : now)))
-  }
-  const focusAt = focus ? cues.indexOf(focus) : -1
+  //: The line the inspector is about, and its In and Out as last set there.
+  const { focus, focusAt, focusIn, focusOut, stepFocus } = useLineFocus(cues, live, head, retimeCue)
   const focusText = focus ? burntIn(focus, tracks[0]) : ''
   const focusSecs = focus ? Math.max(0.001, (focus.endMs - focus.startMs) / 1000) : 1
   const focusRate = Math.round(focusText.trim().length / focusSecs)

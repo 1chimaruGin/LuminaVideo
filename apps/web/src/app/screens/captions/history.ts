@@ -52,6 +52,8 @@ export const redone = <T>(h: History<T>, now: T | null): History<T> => ({
  * `restore` runs once, outside the state update, because it saves: an updater runs twice
  * under StrictMode and would send every Undo twice.
  */
+export type HistoryOf<T> = ReturnType<typeof useHistory<T>>
+
 export function useHistory<T>() {
   const [h, setH] = useState<History<T>>(emptyHistory)
   return {
