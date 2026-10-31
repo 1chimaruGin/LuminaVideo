@@ -22,6 +22,9 @@ DB_NAME="${LUMINA_PG_DB:-lumina}"
 # so sharing one database means a dev worker picks up a test's job, tries to compose a
 # seven-byte "PNG", and fails it. The failures are harmless and completely misleading.
 TEST_DB_NAME="${LUMINA_PG_TEST_DB:-${DB_NAME}_test}"
+# And one for the screen tests (`make e2e`), for the same reason the other way round: they run
+# a worker of their own, which would claim the Python suite's jobs.
+E2E_DB_NAME="${LUMINA_PG_E2E_DB:-${DB_NAME}_e2e}"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 PGDATA="${LUMINA_PG_DATA:-$ROOT/.data/pg}"
 
@@ -61,7 +64,7 @@ case "${1:-up}" in
       running || { tail -20 "$PGDATA/server.log"; exit 1; }
       echo "postgres up on :$PORT"
     fi
-    for db in "$DB_NAME" "$TEST_DB_NAME"; do
+    for db in "$DB_NAME" "$TEST_DB_NAME" "$E2E_DB_NAME"; do
       "$BIN/psql" -h 127.0.0.1 -p "$PORT" -U "$USER_NAME" -d postgres -tAc \
         "SELECT 1 FROM pg_database WHERE datname='$db'" | grep -q 1 \
         || "$BIN/createdb" -h 127.0.0.1 -p "$PORT" -U "$USER_NAME" "$db"

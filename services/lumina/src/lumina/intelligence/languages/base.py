@@ -14,7 +14,9 @@ Notes that will bite later if ignored:
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
+from types import MappingProxyType
 from typing import Literal, Protocol, runtime_checkable
 
 
@@ -194,6 +196,12 @@ ELEVEN_VOICES: tuple[Voice, ...] = (
 )
 
 
+#: The voices each engine offers when a pack does not name its own, by engine name.
+ENGINE_VOICES: Mapping[str, tuple[Voice, ...]] = MappingProxyType(
+    {"gemini": DEFAULT_VOICES, "openai": OPENAI_VOICES, "eleven": ELEVEN_VOICES}
+)
+
+
 @dataclass(frozen=True, slots=True)
 class TTSConfig:
     """How this language is spoken aloud.
@@ -217,15 +225,14 @@ class TTSConfig:
     alternates: tuple[str, ...] = ()
     #: What the preview says. One short, ordinary sentence in this language.
     sample: str = ""
-    voices: tuple[Voice, ...] = DEFAULT_VOICES
-    #: Which engines may speak this language, best first. The first one this server has a
-    #: key for is the one used, and its voices are the ones offered. Burmese lists Gemini
-    #: alone: it is the only engine measured to read it correctly.
+    #: Each speech engine's voices for this language, by the engine's name (`ai.registry`).
+    #: The Basic engine speaking offers its own; a Standard or Premium engine with none here
+    #: offers none for this language.
+    voices: Mapping[str, tuple[Voice, ...]] = field(default_factory=lambda: dict(ENGINE_VOICES))
+    #: Which engines may speak this language's Basic voices, best first. The first one this
+    #: server has a key for is the one used, and its voices are the ones offered. Burmese
+    #: lists Gemini alone: it is the only engine measured to read it correctly.
     engines: tuple[str, ...] = ("gemini",)
-    #: The voices offered when OpenAI is the engine speaking.
-    openai_voices: tuple[Voice, ...] = OPENAI_VOICES
-    #: The Standard and Premium voices — ElevenLabs. Empty means this language has none.
-    eleven_voices: tuple[Voice, ...] = ELEVEN_VOICES
     #: Whether any engine here has been confirmed to speak this language. False means the
     #: picker offers nothing rather than offering voices that will read it as gibberish.
     speakable: bool = False

@@ -16,7 +16,7 @@ import React from 'react'
 import { createPortal } from 'react-dom'
 
 import { hv, sx } from '../lib/sx'
-import logoUrl from '../assets/lumina-disc.png'
+import logoUrl from '../assets/lumina-disc-320.webp'
 
 /** Top bar, variant switcher, and the device shell with its (empty) content slots. */
 function PrototypeChrome({ v }: { v: any }) {

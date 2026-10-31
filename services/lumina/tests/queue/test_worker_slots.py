@@ -76,6 +76,31 @@ async def test_a_slow_job_does_not_hold_up_the_ones_behind_it(
     await asyncio.wait_for(loop, timeout=2)
 
 
+async def test_an_announced_job_is_claimed_without_waiting_for_the_idle_tick(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The idle tick is the fallback, not the way a new job is noticed."""
+    finished: list[str] = []
+
+    async def attempt(job: Any) -> None:
+        finished.append(job.payload["name"])
+
+    worker = Worker(Pool.LIGHT, {}, concurrency=2)
+    monkeypatch.setattr(runner, "Queue", _Queue)
+    monkeypatch.setattr(runner, "IDLE_TIMEOUT_S", 30.0)
+    monkeypatch.setattr(worker, "_attempt", attempt)
+    _Queue.pending[:] = []
+
+    loop = asyncio.create_task(worker._loop(_Session))
+    await asyncio.sleep(0.05)
+    _Queue.pending.append(_job("new", 0))
+    worker._listener.announced.set()
+    await asyncio.sleep(0.2)
+    assert finished == ["new"], "seen at once, not thirty seconds later"
+    worker._stop.set()
+    await asyncio.wait_for(loop, timeout=2)
+
+
 async def test_no_more_are_claimed_than_there_are_slots(monkeypatch: pytest.MonkeyPatch) -> None:
     running = 0
     most = 0

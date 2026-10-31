@@ -82,7 +82,7 @@ async def upload(
     # and content-addressing needs to read the bytes back to hash them.
     with tempfile.TemporaryDirectory(prefix="lumina-upload-") as tmp:
         target = Path(tmp) / "upload"
-        size = await _spill(file, target, limit)
+        size = await spill(file, target, limit)
         return await _store(session, user, target, kind, declared, size, file.filename)
 
 
@@ -161,7 +161,7 @@ async def _want_proxy(session: Any, asset: Any, kind: AssetKind, media: ffmpeg.P
     await Queue(session).enqueue(Stage.PROXY, {"asset_id": str(asset.id)})
 
 
-async def _spill(file: UploadFile, target: Path, limit: int) -> int:
+async def spill(file: UploadFile, target: Path, limit: int) -> int:
     """Stream the upload to disk, counting as it goes.
 
     The count is the enforcement. Content-Length is a claim by the sender, and a chunked

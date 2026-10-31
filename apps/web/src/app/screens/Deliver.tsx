@@ -28,6 +28,7 @@ import type { Studio } from '../live'
 import { View } from '../Shell'
 import { IconCheck, IconDownload, IconRefresh } from '../icons'
 import { Jobs } from './Jobs'
+import { formatLength } from '../time'
 
 /**
  * What a render is doing at this much progress — the stages' shares in `stages.py`
@@ -60,11 +61,6 @@ const titleOf = (f: ShapeInfo) => (LOOK[f.id] ? `${LOOK[f.id]} · ${f.name}` : f
 
 type Format = 'idle' | 'working' | 'ready' | 'stale' | 'failed'
 
-/** `m:ss`, for the finished video's length under the download. */
-function clock(seconds: number): string {
-  const t = Math.max(0, Math.round(seconds))
-  return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`
-}
 
 /*
  * The three shapes most videos go out in, always listed and in this order, as the redesign
@@ -439,7 +435,7 @@ export function Deliver({ s }: { s: Studio }) {
                       <>
                         {' '}
                         · {size.w} × {size.h}
-                        {size.t ? <> · {clock(size.t)}</> : null}
+                        {size.t ? <> · {formatLength(size.t * 1000)}</> : null}
                       </>
                     ) : null}
                   </span>
@@ -447,7 +443,7 @@ export function Deliver({ s }: { s: Studio }) {
                 {/* On a phone the download is in the dock at the foot of the window, and this
                     says what the file is in its place. */}
                 <span className="chip xp-ready-chip">
-                  Ready{size?.t ? ` · ${clock(size.t)}` : ''}
+                  Ready{size?.t ? ` · ${formatLength(size.t * 1000)}` : ''}
                 </span>
               </>
             ) : state === 'working' ? (

@@ -23,20 +23,23 @@ import {
 } from 'react'
 import { createPortal } from 'react-dom'
 
-import type { LanguageOut, TariffOut } from '@lumina/client'
+import type { LanguageOut, PhaseOut, TariffOut } from '@lumina/client'
 
 import { messageOf } from '../../api/errors'
 import { useMediaLink } from '../../api/media'
 import {
+  preparingOf,
   useCreateProject,
   useLanguages,
+  useProject,
   useProjects,
   useQuote,
+  useRetryJob,
   useTariff,
   useUpload,
 } from '../../api/queries'
 import { RECIPES, speakMs } from '../data'
-import { ago } from '../time'
+import { ago, formatLength } from '../time'
 import type { Studio } from '../live'
 import { useFindReplace } from '../FindReplace'
 import { HeaderAction, View } from '../Shell'
@@ -167,6 +170,14 @@ function Ask({ s, spec }: { s: Studio; spec: (typeof RECIPES)[number] }) {
 
   const upload = useUpload()
   const create = useCreateProject()
+  /*
+   * The project once it exists, while it is being prepared. Its steps run as jobs on the
+   * server, so this page shows them as they finish — and shows them again after a reload, or
+   * when the project is opened from the list before it is ready.
+   */
+  const made = useProject(s.projectId)
+  const preparing = preparingOf(made.data)
+  const retry = useRetryJob(s.projectId)
   const langs = useLanguages()
   const working = upload.isPending || create.isPending
   const takes = TAKES[spec.id] ?? PICTURE
@@ -235,7 +246,7 @@ function Ask({ s, spec }: { s: Studio; spec: (typeof RECIPES)[number] }) {
       out.push({
         assetId: id,
         title: p.title || 'Untitled',
-        length: p.source_duration_ms ? clock(p.source_duration_ms) : 'video',
+        length: p.source_duration_ms ? formatLength(p.source_duration_ms) : 'video',
       })
     }
     return out
@@ -367,7 +378,7 @@ function Ask({ s, spec }: { s: Studio; spec: (typeof RECIPES)[number] }) {
       for (const shot of shots) pool.push((await upload.mutateAsync(shot)).asset_id)
       const script = words ? await upload.mutateAsync(words) : null
       setPhase('working')
-      const plan = await create.mutateAsync({
+      const project = await create.mutateAsync({
         brief: text.trim() || file?.name || 'Untitled',
         /*
          * The name, sent as a name.
@@ -389,14 +400,9 @@ function Ask({ s, spec }: { s: Studio; spec: (typeof RECIPES)[number] }) {
         source_asset_ids: pool.length ? pool : reused ? [reused.assetId] : [],
         transcript_asset_id: script?.asset_id ?? null,
       })
-      s.setProjectId(plan.project_id)
-      //: A clip has nothing to confirm here: what was found is the moments, and they are
-      //: chosen on their own screen. Showing one moment's lines first, before the creator has
-      //: seen that there were others, read as "this is your clip" — a decision not yet made.
-      if (spec.id === 'clip_long_video') s.go('clips')
-      //: Generate's next step is the script itself, where every line can be changed — the
-      //: page that button on the brief promised ("Write the script").
-      if (spec.id === 'explainer') s.go('script')
+      //: Kept on the page, not navigated from: it is prepared in the background, and where
+      //: to go next is decided once it is ready (below).
+      s.setProjectId(project.id)
     } catch (err) {
       // The server's own words. It knows which task wanted what.
       setFailed(messageOf(err, 'That did not work. Try again.'))
@@ -429,12 +435,23 @@ function Ask({ s, spec }: { s: Studio; spec: (typeof RECIPES)[number] }) {
     },
   }
 
-  if (phase !== 'idle') {
+  if (phase !== 'idle' || preparing) {
+    const failedStep = preparing?.steps.find((step) => step.state === 'failed')
     return (
       <View>
+        <ReadyGoes s={s} lane={spec.id} ready={made.data?.phases?.prepare?.status === 'ready'} />
         <Working
+          preparation={made.data?.phases?.prepare ?? null}
+          retrying={retry.isPending}
+          onRetry={failedStep?.job_id ? () => retry.mutate(failedStep.job_id!) : null}
+          onStartOver={() => {
+            s.setProjectId(null)
+            create.reset()
+            setPhase('idle')
+          }}
           spec={spec}
-          phase={phase}
+          phase={phase === 'sending' ? 'sending' : 'working'}
+          translating={takes.required && !scripted && spec.id !== 'recap' && spoken !== into}
           file={file}
           length={length}
           shots={shots}
@@ -615,7 +632,7 @@ function Ask({ s, spec }: { s: Studio; spec: (typeof RECIPES)[number] }) {
                 />
                 <span>
                   {file
-                    ? `${describe(file)}${length !== null ? ` · ${clock(length)}` : ''}`
+                    ? `${describe(file)}${length !== null ? ` · ${formatLength(length)}` : ''}`
                     : `Already uploaded · ${reused!.length}`}
                   {' · name it here if you like'}
                 </span>
@@ -1163,21 +1180,27 @@ function GenerateBrief({
 }
 
 /**
- * While the first request runs: the file on the left, the steps up to the check on the right.
+ * While a project is made and prepared: the file on the left, the steps up to the check on
+ * the right.
  *
- * Creation is one request that listens, translates and plans before it answers, so this can
- * only show what the browser can see — the upload as bytes, then the first step after it as
- * running, timed by a clock that counts rather than predicts. The steps are the ones the
- * creator is waiting on now, ending at the check; what happens after it is not listed, so four
- * rows do not read as four things still to sit through.
+ * The upload is watched as bytes; after it, the steps are the server's own (`preparation`),
+ * each shown done only once the job that ran it said so, the running one timed by a clock that
+ * counts rather than predicts. Before the project exists they are the lane's usual steps, all
+ * waiting. The list ends at the check; what happens after it is not listed, so four rows do
+ * not read as four things still to sit through.
  *
- * It does not say the tab can be closed. This first step finishes inside the request that
- * started it, so closing the tab here is the one moment in the product where work could be
- * lost. Once the words are back the video is kept, and from then on it can.
+ * Once the upload is done the tab can be closed: preparing runs on the server, and the
+ * project reopens here — from a reload or from the list — until it is ready. A step that
+ * failed says why, and can be tried again without redoing the steps before it.
  */
 function Working({
+  preparation,
+  retrying,
+  onRetry,
+  onStartOver,
   spec,
   phase,
+  translating,
   file,
   length,
   shots,
@@ -1192,8 +1215,16 @@ function Working({
   priceKnown,
   included,
 }: {
+  /** The server's steps, once the project exists. */
+  preparation: PhaseOut | null
+  retrying: boolean
+  /** Tries the failed step again; null when nothing failed. */
+  onRetry: (() => void) | null
+  onStartOver: () => void
   spec: (typeof RECIPES)[number]
   phase: 'sending' | 'working'
+  /** Whether the words are translated, which is when translating gets a row of its own. */
+  translating: boolean
   file: File | null
   length: number | null
   shots: File[]
@@ -1212,7 +1243,9 @@ function Working({
   const says = WORKING[spec.id] ?? WORKING.explainer!
   const shown = file ?? shots[0] ?? null
   const uploading = phase === 'sending' && sent
+  const failed = preparation?.status === 'failed'
   const steps = workSteps(spec.id, {
+    preparation,
     phase,
     file,
     shots,
@@ -1221,6 +1254,7 @@ function Working({
     script,
     spoken,
     into,
+    translating,
     narrator,
   })
   const size = file
@@ -1251,7 +1285,7 @@ function Working({
                   {phase === 'working' || !shown
                     ? reused && !shown
                       ? `Already uploaded · ${reused.length}`
-                      : `Uploaded · ${[size, length !== null ? clock(length) : null].filter(Boolean).join(' · ')}`
+                      : `Uploaded · ${[size, length !== null ? formatLength(length) : null].filter(Boolean).join(' · ')}`
                     : 'Getting ready to upload…'}
                 </small>
               </>
@@ -1277,14 +1311,34 @@ function Working({
                 {step.note ? <small>{step.note}</small> : null}
               </span>
               <span className="bf-step-when">
-                {step.at === 'done' ? 'done' : step.at === 'now' ? <Since key={step.name} /> : ''}
+                {step.at === 'done' ? (
+                  'done'
+                ) : step.at === 'now' ? (
+                  <Since key={step.name} />
+                ) : step.at === 'failed' ? (
+                  'stopped'
+                ) : (
+                  ''
+                )}
               </span>
               <span className="sr-only">
-                {step.at === 'done' ? 'Done' : step.at === 'now' ? 'Running now' : 'Waiting'}
+                {step.at === 'done'
+                  ? 'Done'
+                  : step.at === 'now'
+                    ? 'Running now'
+                    : step.at === 'failed'
+                      ? 'Stopped'
+                      : 'Waiting'}
               </span>
             </li>
           ))}
         </ol>
+
+        {failed ? (
+          <p className="bf-work-failed" role="alert">
+            {preparation?.error ?? 'This stopped before it was ready.'} Nothing was charged.
+          </p>
+        ) : null}
 
         <div className="bf-work-note">
           <span className="bf-held">
@@ -1298,9 +1352,9 @@ function Working({
                   : 'Charged only once it has worked'}
           </span>
           <span className="bf-small">
-            {phase === 'sending'
+            {phase === 'sending' && !preparation
               ? 'Keep this tab open while it uploads.'
-              : 'Keep this tab open until it is ready. After that your video is kept.'}
+              : 'You can close this tab. It carries on, and opens from Your videos.'}
           </span>
         </div>
 
@@ -1308,9 +1362,21 @@ function Working({
          * The next step, named — and not pressable until it exists. The page opens it by itself
          * the moment the words are back, so this says where that is rather than waiting for a
          * press. There is no Stop: the server finishes a step it has started, and charges only
-         * if it worked.
+         * if it worked. A step that failed offers to try it again, or to start over.
          */}
-        <div className="bf-work-actions">
+        {failed ? (
+          <div className="bf-work-actions">
+            <button className="btn ghost" onClick={onStartOver}>
+              Start over
+            </button>
+            {onRetry ? (
+              <button className="btn primary" onClick={onRetry} disabled={retrying}>
+                {retrying ? 'Trying again…' : 'Try again'}
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+        <div className="bf-work-actions" hidden={failed}>
           <button className="btn primary" disabled title="Opens by itself when it is ready">
             {READY_TO[spec.id] ?? 'Check the words'}
           </button>
@@ -1320,20 +1386,59 @@ function Working({
   )
 }
 
+/**
+ * Where a new project goes once it is ready, for the lanes whose next step is another page.
+ *
+ * A clip has nothing to confirm here: what was found is the moments, and they are chosen on
+ * their own screen. Showing one moment's lines first, before the creator has seen that there
+ * were others, read as "this is your clip" — a decision not yet made. Generate's next step is
+ * the script itself, the page its button promised ("Write the script"). Every other lane
+ * stays: its words are checked on this page, which shows them once the plan arrives.
+ */
+function ReadyGoes({ s, lane, ready }: { s: Studio; lane: string; ready: boolean }) {
+  const gone = useRef(false)
+  useEffect(() => {
+    if (!ready || gone.current || s.screen !== 'recipe') return
+    if (lane === 'clip_long_video' || lane === 'explainer') {
+      gone.current = true
+      s.go(lane === 'explainer' ? 'script' : 'clips')
+    }
+  }, [ready, lane, s])
+  return null
+}
+
 /** One step on the working screen. */
-type WorkStep = { name: string; note: string; at: 'done' | 'now' | 'todo' }
+type WorkStep = { name: string; note: string; at: StepAt }
+type StepAt = 'done' | 'now' | 'todo' | 'failed'
+
+/*
+ * Each lane's prepare steps, as `domain/recipes.py` lists them — shown, all waiting, only in
+ * the moment before the project exists. The server's own list replaces this as soon as it does.
+ */
+const PREPARES: Record<string, string[]> = {
+  explainer: ['plan', 'translate'],
+  dub: ['audio', 'transcribe', 'plan', 'translate'],
+  narrate: ['write', 'plan', 'pictures', 'translate'],
+  recap: ['audio', 'transcribe', 'write', 'plan'],
+  clip_long_video: ['audio', 'transcribe', 'analyze', 'plan', 'translate'],
+  subtitle_only: ['audio', 'transcribe', 'plan', 'translate'],
+}
+
+//: When two steps share a row, the row is as far along as the less finished of them.
+const BEHIND: Record<StepAt, number> = { done: 0, todo: 1, now: 2, failed: 3 }
 
 /**
  * The steps up to the check, as the creator thinks of them, for one task.
  *
- * Words for what is happening, not the server's stage list: the server runs the first stages
- * inside one request, and these are the moments within it a person would name. Only the upload
- * is observed directly; the first step after it is marked as running and the rest as waiting,
- * because the browser cannot see the server move between them.
+ * The server's steps, in words a person would name — "Listening", not `transcribe`. A step
+ * nobody would name on its own (laying out the lines of a dub, translating a video that is not
+ * a translation) shares the row before it, which is done only once both are. Only the upload
+ * is watched from here; every later row is as the server reports it.
  */
 function workSteps(
   lane: string,
   w: {
+    preparation: PhaseOut | null
     phase: 'sending' | 'working'
     file: File | null
     shots: File[]
@@ -1342,6 +1447,7 @@ function workSteps(
     script: string
     spoken: string | null
     into: string
+    translating: boolean
     narrator: 'third' | 'first'
   },
 ): WorkStep[] {
@@ -1349,34 +1455,51 @@ function workSteps(
     ? ['Reading your subtitle file', w.words.name]
     : ['Listening', w.spoken ?? 'Working out the language']
   const lines = scriptLines(w.script)
-  const middle: [string, string][] =
-    lane === 'dub'
-      ? [listen, [`Translating to ${w.into}`, 'Line by line, for you to read first']]
-      : lane === 'recap'
-        ? [
-            w.words ? listen : ['Watching and listening', w.spoken ?? 'Working out the language'],
-            [
+  const named = (stage: string): [string, string] | null => {
+    switch (stage) {
+      //: Listening is two steps — the sound made ready, then heard — and one row: hearing
+      //: shares the row it follows, which is done once both are.
+      case 'audio':
+        return lane === 'recap' && !w.words
+          ? ['Watching and listening', w.spoken ?? 'Working out the language']
+          : listen
+      case 'analyze':
+        return ['Finding the moments', 'The parts worth posting']
+      case 'write':
+        return lane === 'recap'
+          ? [
               'Writing the story',
-              w.narrator === 'first'
-                ? 'As the main character tells it'
-                : 'As a storyteller tells it',
-            ],
-          ]
-        : lane === 'clip_long_video'
-          ? [listen, ['Finding the moments', 'The parts worth posting']]
-          : lane === 'narrate'
-            ? [
-                ['Reading your script', `${lines} ${lines === 1 ? 'line' : 'lines'}`],
-                w.shots.length || w.reused
-                  ? ['Matching pictures', 'Each under the line it suits']
-                  : ['Setting your lines', 'Over a styled background'],
-              ]
-            : lane === 'explainer'
-              ? [
-                  ['Writing the script', 'Free · you can change every line'],
-                  ['Splitting it into scenes', 'Nothing is drawn yet'],
-                ]
-              : [listen, ['Timing the lines', 'Split so they are easy to read']]
+              w.narrator === 'first' ? 'As the main character tells it' : 'As a storyteller tells it',
+            ]
+          : ['Reading your script', `${lines} ${lines === 1 ? 'line' : 'lines'}`]
+      case 'plan':
+        return lane === 'explainer'
+          ? ['Writing the script', 'Free · you can change every line']
+          : lane === 'subtitle_only'
+            ? ['Timing the lines', 'Split so they are easy to read']
+            : null
+      case 'pictures':
+        return w.shots.length || w.reused
+          ? ['Matching pictures', 'Each under the line it suits']
+          : ['Setting your lines', 'Over a styled background']
+      case 'translate':
+        return w.translating
+          ? [`Translating to ${w.into}`, 'Line by line, for you to read first']
+          : null
+      default:
+        return null
+    }
+  }
+  const server: { stage: string; at: StepAt }[] =
+    w.preparation?.steps.map((step) => ({ stage: step.stage, at: step.state })) ??
+    (PREPARES[lane] ?? []).map((stage) => ({ stage, at: 'todo' as StepAt }))
+  const middle: WorkStep[] = []
+  for (const step of server) {
+    const label = named(step.stage)
+    const last = middle[middle.length - 1]
+    if (label) middle.push({ name: label[0], note: label[1], at: step.at })
+    else if (last && BEHIND[step.at] > BEHIND[last.at]) last.at = step.at
+  }
   const sentSomething = Boolean(w.file || w.shots.length)
   const out: WorkStep[] = []
   if (sentSomething || w.reused) {
@@ -1391,9 +1514,9 @@ function workSteps(
     })
   }
   const started = out.length === 0 || out[0]!.at === 'done'
-  middle.forEach(([name, note], i) => {
-    out.push({ name, note, at: started && i === 0 ? 'now' : 'todo' })
-  })
+  //: Before the project exists, its first step is about to start once the upload is done.
+  if (!w.preparation && started && middle[0]) middle[0].at = 'now'
+  out.push(...middle)
   out.push({
     name: lane === 'clip_long_video' ? 'Ready to pick' : 'Ready to check',
     note: '',
@@ -1415,7 +1538,7 @@ function Since() {
     const tick = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(tick)
   }, [])
-  return <>{clock(now - began)}</>
+  return <>{formatLength(now - began)}</>
 }
 
 /** The disabled button on the working screen: where the page goes next, by task. */
@@ -1695,8 +1818,8 @@ function Confirm({ s, onNext }: { s: Studio; onNext: () => void }) {
     s.keepsWholeSource || (s.recipe === 'clip_long_video' && cutTo !== null)
       ? cutTo !== null
         ? //: Once it has been edited, "comes back whole" is no longer true.
-          `Cut to ${cutTo.clips} ${cutTo.clips === 1 ? 'clip' : 'clips'}, ${clock(cutTo.ms)}.`
-        : `Your video comes back whole, ${clock(seconds * 1000)}.`
+          `Cut to ${cutTo.clips} ${cutTo.clips === 1 ? 'clip' : 'clips'}, ${formatLength(cutTo.ms)}.`
+        : `Your video comes back whole, ${formatLength(seconds * 1000)}.`
       : `${seconds} seconds in all.`
 
   const pressLine = (id: string, play: boolean) => {
@@ -2003,7 +2126,7 @@ function WordsPlayer({
           {playing ? <IconPause size={14} /> : <IconPlay size={14} />}
         </button>
         <span className="bf-time">
-          <b>{clock(now)}</b> / {clock(total)}
+          <b>{formatLength(now)}</b> / {formatLength(total)}
         </span>
       </div>
       <p className="bf-small bf-player-say">Press a line to hear it.</p>
@@ -2204,11 +2327,6 @@ function Library({
 /** One video already uploaded, as the picker needs it. */
 type Reusable = { assetId: string; title: string; length: string }
 
-/** Minutes and seconds, for a label that has to fit on a chip. */
-function clock(ms: number): string {
-  const total = Math.round(ms / 1000)
-  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`
-}
 
 /** The card's heading, once the task is known: what it is asking for. */
 const TITLES: Record<string, string> = {

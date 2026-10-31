@@ -150,7 +150,8 @@ set to `https://app.<yourdomain>` or every "Start free" button on the landing pa
 9. **Rate limits**: not available through Cloudflare while `api.` is DNS-only — see blocker 4.
 10. **Backups**: Hetzner's server backups (+20% of the server price) cover the database and
     the media volume together; add a nightly `pg_dump` off-box when there is somewhere to put it.
-11. **Monitoring**: `SENTRY_DSN` is wired; a free uptime check on `GET /health`.
+11. **Monitoring**: error tracking is not wired yet (Sentry is the plan); a free uptime check
+    on `GET /health`.
 
 ## Cost at launch
 

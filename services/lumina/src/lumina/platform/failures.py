@@ -18,27 +18,28 @@ import asyncio
 
 import httpx
 
+from lumina.domain.errors import FfmpegError, RejectedError, StepFailedError
+from lumina.intelligence.languages import UnsupportedLanguageError
+from lumina.platform.ai import limits
+from lumina.platform.ai.hearing import UnreadableAnswerError
+from lumina.platform.ai.speech import (
+    FALTERED,
+    EmptyResponseError,
+    NoVoiceError,
+    SpeechBusyError,
+    SpeechFalteredError,
+    SpeechRefusedError,
+)
+from lumina.platform.ai.vendors.google import EmptyMusicError
+
 #: Statuses that mean "not now", not "never".
 _RETRYABLE = frozenset({408, 409, 425, 429, 500, 502, 503, 504, 529})
 
 
-def _status(exc: BaseException) -> int | None:
-    """The HTTP status a provider answered with, whichever SDK raised it."""
-    try:
-        from anthropic import APIStatusError
-    except ImportError:  # pragma: no cover
-        APIStatusError = ()  # type: ignore[misc,assignment]  # noqa: N806
-    try:
-        from google.genai.errors import APIError
-    except ImportError:  # pragma: no cover
-        APIError = ()  # type: ignore[misc,assignment]  # noqa: N806
-    if isinstance(exc, APIStatusError):
-        return int(exc.status_code)
-    if isinstance(exc, APIError):
-        return int(getattr(exc, "code", 0) or 0) or None
-    if isinstance(exc, httpx.HTTPStatusError):
-        return exc.response.status_code
-    return None
+#: A provider's status, and whether it means the account's limit is spent — shared with the
+#: registry's fallback, which moves on from a spent engine (`platform.ai.limits`).
+_status = limits.status_of
+_spent = limits.spent
 
 
 def _unreachable(exc: BaseException) -> bool:
@@ -68,6 +69,11 @@ def _service(exc: BaseException) -> str:
 
 def explain(exc: BaseException) -> tuple[int, str, str]:
     """`(status, sentence, log event)` for a request that failed unexpectedly."""
+    if isinstance(exc, SpeechRefusedError):
+        #: Worded by the engine that refused, which knows which kind of no it was.
+        return exc.status, exc.said, f"voice.{type(exc).__name__.lower()}"
+    if isinstance(exc, EmptyResponseError):
+        return 502, FALTERED, "voice.failed"
     status = _status(exc)
     if status is not None:
         what = _service(exc)
@@ -78,6 +84,13 @@ def explain(exc: BaseException) -> tuple[int, str, str]:
                 503,
                 f"The {what} service is not available right now. We are on it — try again later.",
                 f"{what}.refused",
+            )
+        if _spent(exc):
+            return (
+                503,
+                f"The {what} service has reached its usage limit. It works again once the "
+                "limit is raised.",
+                f"{what}.quota",
             )
         if status == 429:
             return (
@@ -100,37 +113,7 @@ def explain(exc: BaseException) -> tuple[int, str, str]:
         )
     if isinstance(exc, TimeoutError | asyncio.TimeoutError):
         return 504, "That took too long and was stopped. Try again.", "request.timeout"
-    if (voice := _voice_trouble(exc)) is not None:
-        return voice
     return 500, "Something went wrong on our side. Try again.", "request.crashed"
-
-
-def _voice_trouble(exc: BaseException) -> tuple[int, str, str] | None:
-    """The speech engines' own failures, which arrive as plain runtime errors."""
-    from lumina.execution.speak import ELEVEN_SPENT, EmptyResponseError
-
-    message = str(exc)
-    if _is_allowance(message):
-        return 503, message, "voice.allowance"
-    if message == ELEVEN_SPENT:
-        return 402, message, "voice.eleven_spent"
-    if message.startswith("OpenAI speech: the account has no credit left"):
-        return (
-            503,
-            "The voice service is not available right now. We are on it — try again later.",
-            "voice.no_credit",
-        )
-    if message.startswith("ElevenLabs speech 429"):
-        return (
-            503,
-            "The voice service is busy right now. Nothing was charged — try again in a minute.",
-            "voice.busy",
-        )
-    if message.startswith(("OpenAI speech", "ElevenLabs speech")) or isinstance(
-        exc, EmptyResponseError
-    ):
-        return 502, "The voice service did not answer properly. Try again.", "voice.failed"
-    return None
 
 
 def transient(exc: BaseException) -> bool:
@@ -141,60 +124,36 @@ def transient(exc: BaseException) -> bool:
     minute. Not: a refused key, a content-policy refusal, a bad request, our own bug, an
     account out of credit — those fail the same way every time, and each try may be paid for.
     """
-    from lumina.execution.music import EmptyMusicError
-    from lumina.execution.speak import EmptyResponseError
-
+    if isinstance(exc, SpeechRefusedError):
+        return isinstance(exc, SpeechBusyError | SpeechFalteredError)
     status = _status(exc)
     if status is not None:
-        return status in _RETRYABLE and "insufficient_quota" not in str(exc)
+        return status in _RETRYABLE and not _spent(exc)
     if _unreachable(exc) or isinstance(exc, TimeoutError | asyncio.TimeoutError):
         return True
     if _storage(exc):
         #: A missing object stays missing; a connection or throttle comes back.
         code = str(getattr(exc, "response", {}).get("Error", {}).get("Code", ""))
         return code not in {"NoSuchKey", "404", "AccessDenied", "403", "NoSuchBucket"}
-    if isinstance(exc, EmptyResponseError | EmptyMusicError):
+    if isinstance(exc, EmptyResponseError | EmptyMusicError | UnreadableAnswerError):
         return True
-    message = str(exc)
-    if message.startswith(
-        (
-            "OpenAI speech 429",
-            "OpenAI speech 5",
-            "ElevenLabs speech 429",
-            "ElevenLabs speech 5",
-            "Lyria music 429",
-            "Lyria music 5",
-        )
-    ):
-        return True
-    return _is_allowance(message)
-
-
-def _is_allowance(message: str) -> bool:
-    from lumina.execution.stages import VOICE_ALLOWANCE
-
-    return message == VOICE_ALLOWANCE
+    return str(exc).startswith(("Lyria music 429", "Lyria music 5"))
 
 
 def public(exc: BaseException) -> str:
     """The sentence a failed job leaves on the thing it was making."""
-    from lumina.execution.compose.ffmpeg import FfmpegError
-    from lumina.execution.speak import ELEVEN_SPENT, NoVoiceError
-    from lumina.execution.stages import RejectedError
-
     message = str(exc)
-    if _is_allowance(message) or message == ELEVEN_SPENT:
-        return message
-    if message.startswith("OpenAI speech: the account has no credit left"):
-        return "The voice service is not available right now. We are on it — try again later."
+    if isinstance(exc, SpeechRefusedError):
+        return exc.said
+    if isinstance(exc, StepFailedError):
+        #: Written for the creator by the step that refused — see `domain.errors`.
+        return exc.message
     if isinstance(exc, NoVoiceError):
         return "No voice can speak this language yet. Choose another language or voice."
     if isinstance(exc, RejectedError):
         return "The picture service refused this description. Change the words and try again."
     if isinstance(exc, FfmpegError):
         return "The video could not be put together. Try again; if it fails again, re-upload it."
-    from lumina.intelligence.languages import UnsupportedLanguageError
-
     if isinstance(exc, UnsupportedLanguageError):
         return f"Lumina does not support the language {exc.code!r} yet."
     if isinstance(exc, KeyError | FileNotFoundError):

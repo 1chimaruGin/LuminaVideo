@@ -10,6 +10,14 @@ Keyed by what actually determines the audio: the voice, and every line with its 
 caption or move a cue and the fingerprint changes, so the stale track is not served for words
 that are no longer on screen — which is the failure the naive version of this has, and it is
 worse than re-synthesizing, because the video ships saying something the captions do not.
+
+Making a voice is two jobs on two machines. `say` and `say_narration` speak the lines that have
+no speech stored yet and store each one — requests to an engine, so the light pool. `build` and
+`narration` put the track together from those stored lines — retimed, fitted, levelled by
+ffmpeg, so the render pool — and never speak: a line missing there means the words changed
+between the two jobs, and is `UnspokenError` rather than a speech request from the wrong pool.
+Each pair is called by the same stage code with the same lines (`stages.speaking`,
+`stages.voice`), so the two halves cannot disagree on what is said.
 """
 
 from __future__ import annotations
@@ -17,6 +25,7 @@ from __future__ import annotations
 import hashlib
 import uuid
 from collections.abc import Sequence
+from enum import StrEnum
 from typing import TYPE_CHECKING, Any
 
 import structlog
@@ -25,12 +34,32 @@ from sqlalchemy.dialects.postgresql import array
 
 from lumina.db.models import Asset, Project, Scene
 from lumina.domain.assets import AssetKind
+from lumina.domain.errors import StepFailedError
 from lumina.execution import speak
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
 
 log = structlog.get_logger(__name__)
+
+
+class Part(StrEnum):
+    """Which half of making a voice a job does — see the module docstring."""
+
+    #: The lines spoken and stored (`say`, `say_narration`).
+    SPEAK = "speak"
+    #: The track put together from them (`build`, `narration`).
+    BUILD = "build"
+
+
+class UnspokenError(StepFailedError):
+    """A line the track needs has no speech stored: its words changed after it was spoken."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "The lines changed while their voice was being made. Make the voice again.",
+            status=409,
+        )
 
 
 def fingerprint(
@@ -88,11 +117,12 @@ async def build(
     speed: float = 1.0,
     volume: float = 1.0,
 ) -> tuple[Asset, bool]:
-    """The dub for these lines, synthesized only if it has not been already.
+    """The dub for these lines, put together from their stored speech unless it has been
+    already. Speaks nothing: `say` first, in the light pool.
 
     Returns the asset and whether it had to be made. The caller wants to know: making one
-    spends quota and takes minutes, and a screen that cannot tell the difference will show a
-    progress message for work that finished instantly.
+    takes minutes, and a screen that cannot tell the difference will show a progress message
+    for work that finished instantly.
     """
     key = fingerprint(cues, voice=voice, language=language, speed=speed, volume=volume)
 
@@ -101,7 +131,7 @@ async def build(
         log.info("dubtrack.reused", voice=voice, language=language, lines=len(cues))
         return found, False
 
-    clips, spoken = await _lines(session, assets, cues, voice=voice, language=language)
+    clips = await _lines(session, assets, cues, voice=voice, language=language)
     audio = await speak.place(
         cues,
         clips,
@@ -121,8 +151,26 @@ async def build(
     #: is one re-synthesis rather than a wrong answer.
     _claim(asset, "dub", key)
     await session.flush()
-    log.info("dubtrack.built", voice=voice, language=language, lines=len(cues), spoken=spoken)
+    log.info("dubtrack.built", voice=voice, language=language, lines=len(cues))
     return asset, True
+
+
+async def say(
+    session: AsyncSession,
+    assets: Any,
+    cues: list[speak.Cue],
+    *,
+    voice: str,
+    language: str,
+    speed: float = 1.0,
+    volume: float = 1.0,
+) -> int:
+    """Speak and store whichever of these lines `build` will need and has no speech for —
+    none, when the very track is stored already. Returns how many were spoken."""
+    key = fingerprint(cues, voice=voice, language=language, speed=speed, volume=volume)
+    if await find(session, key) is not None:
+        return 0
+    return await _say(session, assets, [c.text for c in cues], voice=voice, language=language)
 
 
 def line_key(text: str, *, voice: str, language: str) -> str:
@@ -144,24 +192,62 @@ _WAV_HEADER = 44
 
 async def _lines(
     session: AsyncSession, assets: Any, cues: list[speak.Cue], *, voice: str, language: str
-) -> tuple[list[bytes], int]:
-    """Every cue's speech as raw PCM, speaking only the lines not already spoken.
+) -> list[bytes]:
+    """Every cue's stored speech as raw PCM, in cue order — `_say` having stored it.
+
+    Raises `UnspokenError` for a line with none rather than speaking it: this runs in the
+    render pool, which has no business waiting on a speech engine.
+    """
+    keys = [line_key(c.text, voice=voice, language=language) for c in cues]
+    pcm = await _stored_pcm(session, assets, set(keys))
+    if missing := {k for k in keys if k not in pcm}:
+        log.warning("dubtrack.unspoken", lines=len(cues), missing=len(missing))
+        raise UnspokenError
+    return [pcm[k] for k in keys]
+
+
+async def _say(
+    session: AsyncSession, assets: Any, texts: list[str], *, voice: str, language: str
+) -> int:
+    """Speak and store the lines with no stored speech that can be read. Returns how many.
 
     The whole-track fingerprint misses on any edit, and this is what keeps that miss cheap:
     each line's speech is stored under its own key, so correcting one subtitle out of
     thirty-six speaks one line, not thirty-six — one request against a per-minute quota,
     instead of minutes of waiting to re-say thirty-five lines that did not change.
-    Returns the clips in cue order, and how many lines had to be spoken.
+
+    Read rather than only looked up, so a line whose stored speech has gone is spoken again
+    here — where speaking belongs — and not found missing by the job putting the track together.
     """
-    keys = [line_key(c.text, voice=voice, language=language) for c in cues]
-    wanted_keys = set(keys)
+    keys = [line_key(t, voice=voice, language=language) for t in texts]
+    pcm = await _stored_pcm(session, assets, set(keys))
+    #: Each missing line once, however many times it is said.
+    wanted: dict[str, str] = {}
+    for key, text in zip(keys, texts, strict=True):
+        if key not in pcm:
+            wanted.setdefault(key, text)
+    if wanted:
+        spoken = await speak.lines(list(wanted.values()), language=language, voice=voice)
+        for key, clip in zip(wanted, spoken, strict=True):
+            asset = await assets.put_bytes(
+                speak.wav(clip),
+                kind=AssetKind.AUDIO,
+                mime="audio/wav",
+                duration_ms=len(clip) // speak.WIDTH * 1000 // speak.RATE,
+            )
+            _claim(asset, "dub_line", key)
+        await session.flush()
+    log.info("dubtrack.said", lines=len(texts), reused=len(texts) - len(wanted), spoken=len(wanted))
+    return len(wanted)
+
+
+async def _stored_pcm(session: AsyncSession, assets: Any, keys: set[str]) -> dict[str, bytes]:
+    """The stored speech of whichever of these lines has some that can be read, as raw PCM."""
     stored: dict[str, Asset] = {}
     for found in await session.scalars(
-        select(Asset).where(
-            Asset.kind == AssetKind.AUDIO.value, _matching("dub_line", list(wanted_keys))
-        )
+        select(Asset).where(Asset.kind == AssetKind.AUDIO.value, _matching("dub_line", list(keys)))
     ):
-        for key in _keys(found, "dub_line") & wanted_keys:
+        for key in _keys(found, "dub_line") & keys:
             stored[key] = found
     pcm: dict[str, bytes] = {}
     for key, asset in stored.items():
@@ -176,26 +262,7 @@ async def _lines(
             #: Not only a missing file: on object storage a missing key is a `ClientError`,
             #: which is neither, and it failed every dub that had one stale line.
             log.warning("dubtrack.line_unreadable", asset=str(asset.id), exc_info=True)
-
-    #: Each missing line once, however many times it is said.
-    wanted: dict[str, str] = {}
-    for key, cue in zip(keys, cues, strict=True):
-        if key not in pcm:
-            wanted.setdefault(key, cue.text)
-    if wanted:
-        spoken = await speak.lines(list(wanted.values()), language=language, voice=voice)
-        for key, clip in zip(wanted, spoken, strict=True):
-            asset = await assets.put_bytes(
-                speak.wav(clip),
-                kind=AssetKind.AUDIO,
-                mime="audio/wav",
-                duration_ms=len(clip) // speak.WIDTH * 1000 // speak.RATE,
-            )
-            _claim(asset, "dub_line", key)
-            pcm[key] = clip
-        await session.flush()
-    log.info("dubtrack.lines", lines=len(cues), reused=len(cues) - len(wanted), spoken=len(wanted))
-    return [pcm[k] for k in keys], len(wanted)
+    return pcm
 
 
 def uploads_of(project: Project, scenes: Sequence[Scene]) -> dict[uuid.UUID | None, list[Scene]]:
@@ -429,8 +496,8 @@ def speed_of(project: Project) -> float:
     return min(10.0, max(0.1, speed))
 
 
-#: The breath after each narrated line, counted as part of it so the cues stay contiguous —
-#: as `speak.narrate` has always done.
+#: The breath after each narrated line, counted as part of it so the cues stay contiguous: a
+#: caption stays on screen through the breath after its sentence rather than blinking off.
 NARRATION_GAP_MS = 220
 
 
@@ -470,21 +537,15 @@ async def narration(
     becomes its cue. Built from the per-line cache, so a reworded line is the only one spoken
     again; the pace and level are applied to the speech already made, so changing either
     speaks nothing and simply re-times the video. Returns the track and every line's span.
+    Speaks nothing itself: `say_narration` first, in the light pool.
     """
-    ordered = sorted(scenes, key=lambda s: s.index)
-    texts = [s.script_line for s in ordered]
-    language = narration_language(project)
-    voice = project.voice_id or ""
+    texts, voice, language, key = _narration_of(project, scenes)
     speed, volume = speed_of(project), volume_of(project)
-    key = narration_key(texts, voice=voice, language=language, speed=speed, volume=volume)
-
-    found = await session.scalar(
-        select(Asset).where(Asset.kind == AssetKind.AUDIO.value, _matching("narration", [key]))
-    )
-    if found is not None and (found.provenance or {}).get("spans"):
+    found = await _narrated_as(session, key)
+    if found is not None:
         return found, [int(x) for x in found.provenance["spans"]]
 
-    clips, _ = await _lines(
+    clips = await _lines(
         session, assets, [speak.Cue(t, 0, 0) for t in texts], voice=voice, language=language
     )
     if speed != 1.0:
@@ -507,7 +568,37 @@ async def narration(
     return asset, spans
 
 
-def _narrated(project: Project) -> bool:
-    from lumina.domain.plan import TIMED_BY_NARRATION, Recipe
+async def say_narration(
+    session: AsyncSession, assets: Any, project: Project, scenes: Sequence[Scene]
+) -> int:
+    """Speak and store whichever of a narration's lines `narration` will need and has no
+    speech for — none, when the very narration is stored already. Returns how many."""
+    texts, voice, language, key = _narration_of(project, scenes)
+    if await _narrated_as(session, key) is not None:
+        return 0
+    return await _say(session, assets, texts, voice=voice, language=language)
 
-    return Recipe(project.recipe) in TIMED_BY_NARRATION
+
+def _narration_of(project: Project, scenes: Sequence[Scene]) -> tuple[list[str], str, str, str]:
+    """A narration's lines in order, its voice, its language and its key."""
+    texts = [s.script_line for s in sorted(scenes, key=lambda s: s.index)]
+    language = narration_language(project)
+    voice = project.voice_id or ""
+    key = narration_key(
+        texts, voice=voice, language=language, speed=speed_of(project), volume=volume_of(project)
+    )
+    return texts, voice, language, key
+
+
+async def _narrated_as(session: AsyncSession, key: str) -> Asset | None:
+    """The narration stored under this key, with the spans it was timed by."""
+    found = await session.scalar(
+        select(Asset).where(Asset.kind == AssetKind.AUDIO.value, _matching("narration", [key]))
+    )
+    return found if found is not None and (found.provenance or {}).get("spans") else None
+
+
+def _narrated(project: Project) -> bool:
+    from lumina.domain.recipes import spec
+
+    return spec(project.recipe).timed_by_narration

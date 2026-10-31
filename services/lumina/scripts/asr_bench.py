@@ -30,7 +30,6 @@ import time
 import unicodedata
 from pathlib import Path
 
-from lumina.execution.lines import Segment
 from lumina.execution.transcribe import (
     Gemini,
     GoogleChirp,
@@ -42,6 +41,8 @@ from lumina.execution.transcribe import (
     VertexGemini,
 )
 from lumina.intelligence.languages import get_pack, supported
+from lumina.platform.ai.vendors.openai import OpenAIWhisper
+from lumina.transcript.lines import Segment, finish
 
 ENGINES: dict[str, type[Transcriber]] = {
     "whisper": HostedWhisper,
@@ -50,6 +51,7 @@ ENGINES: dict[str, type[Transcriber]] = {
     "gemini": Gemini,
     "vertex": VertexGemini,
     "seamless": Seamless,
+    "openai": OpenAIWhisper,
     "local-whisper": LocalWhisper,
 }
 
@@ -97,8 +99,9 @@ def score(heard: str, truth: str, *, spaced: bool) -> tuple[str, float]:
 
 async def run(engine: Transcriber, audio: Path, language: str) -> tuple[list[Segment], float]:
     started = time.monotonic()
-    out = await engine.transcribe(audio, language=language, duration_ms=0)
-    return out, time.monotonic() - started
+    heard = await engine.hear(audio, language=language, duration_ms=0)
+    #: As the pipeline makes them into lines, so engines are compared on what creators see.
+    return finish(heard, get_pack(language)), time.monotonic() - started
 
 
 async def main() -> int:

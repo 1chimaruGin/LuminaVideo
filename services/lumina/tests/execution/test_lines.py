@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import numpy as np
 
-from lumina.execution import lines
-from lumina.execution.lines import Segment, Word
-from lumina.execution.speech import SAMPLE_RATE, speaking
 from lumina.intelligence.languages import get_pack
+from lumina.transcript import lines
+from lumina.transcript.lines import Segment, Word
+from lumina.transcript.speech import SAMPLE_RATE, speaking
 
 
 def chars(text: str, start_ms: int, step_ms: int = 100) -> list[Word]:
@@ -23,6 +23,84 @@ def chars(text: str, start_ms: int, step_ms: int = 100) -> list[Word]:
         out.append(Word(ch, at, at + step_ms))
         at += step_ms
     return out
+
+
+def test_every_engine_s_lines_are_cleaned_the_same_way() -> None:
+    """Engines that time lines — Vertex, Seamless, Whisper on this machine — used to hand
+    their lines on as they came, so a loop or an invented "thank you" over music reached the
+    subtitles from those engines and not from the ones that time words."""
+    heard = lines.Heard(
+        lines=(
+            Segment("Second, but sent first.", 3_000, 1_000),
+            Segment(
+                "  I am the Emperor of the Lord of the Lord of the Lord of the Lord!  ", 0, 2_000
+            ),
+            Segment("Thank you. Thank you. Thank you.", 5_000, 1_000),
+            Segment("   ", 6_000, 500),
+            Segment("Said at once.", 7_000, 0),
+        )
+    )
+    out = lines.finish(heard, get_pack("en"))
+
+    assert [s.text for s in out] == [
+        "I am the Emperor of the Lord!",
+        "Second, but sent first.",
+        "Said at once.",
+    ], "loops collapsed, inventions and empty lines dropped, in the order they were said"
+    assert out[-1].duration_ms == lines.SHORTEST_MS, "a line timed at nothing still lasts"
+
+
+def test_a_line_that_is_only_a_loop_is_dropped_whichever_engine_heard_it() -> None:
+    """Judged on the words as heard. Judged after folding, as words were, nothing was left
+    to fold and the loop passed as one pass of itself — "of the Lord" over a music bed, from
+    every engine that times words."""
+    loop = "of the Lord of the Lord of the Lord of the Lord"
+    as_words = tuple(Word(w, i * 300, i * 300 + 250) for i, w in enumerate(loop.split()))
+    assert lines.finish(lines.Heard(words=as_words), get_pack("en")) == []
+    assert lines.finish(lines.Heard(lines=(Segment(loop, 0, 2_000),)), get_pack("en")) == []
+
+
+def test_a_sentence_written_line_after_line_is_dropped_as_a_loop() -> None:
+    """A model cycling on a whole sentence writes it a sentence — a line — at a time, and each
+    line alone is fine. The run is the loop; what was said around it stays."""
+    said = ["We start here.", *["Thank you."] * 3, "And we end here."]
+    as_words = tuple(
+        Word(word, i * 1_500 + j * 300, i * 1_500 + j * 300 + 250)
+        for i, line in enumerate(said)
+        for j, word in enumerate(line.split())
+    )
+    out = lines.finish(lines.Heard(words=as_words), get_pack("en"))
+    assert [s.text for s in out] == ["We start here.", "And we end here."]
+
+
+def test_a_line_said_again_is_not_a_loop() -> None:
+    """People do repeat themselves: twice is speech, and a single word needs four passes —
+    "No. No. No." is emphasis, as `collapse_loops` already allows within a line."""
+    heard = lines.Heard(
+        lines=(
+            *(Segment("Thank you.", i * 1_000, 800) for i in range(2)),
+            *(Segment("No.", 2_000 + i * 1_000, 800) for i in range(3)),
+        )
+    )
+    assert [s.text for s in lines.finish(heard, get_pack("en"))] == ["Thank you."] * 2 + ["No."] * 3
+    four = lines.Heard(lines=tuple(Segment("No.", i * 1_000, 800) for i in range(4)))
+    assert lines.finish(four, get_pack("en")) == []
+
+
+def test_words_are_grouped_into_lines_whichever_engine_timed_them() -> None:
+    """Grouping is the language's rules, not the engine's: the same words make the same lines
+    from Scribe, Chirp or Gemini."""
+    words = (
+        Word("Light", 0, 400),
+        Word("is", 400, 600),
+        Word("fast.", 600, 1_000),
+        Word("But", 2_500, 2_800),
+        Word("not", 2_800, 3_000),
+        Word("instant.", 3_000, 3_600),
+    )
+    out = lines.finish(lines.Heard(words=words), get_pack("en"))
+    assert [s.text for s in out] == ["Light is fast.", "But not instant."]
+    assert out[0].words == words[:3], "the timed words are kept, for cutting by word"
 
 
 def test_a_line_ends_at_the_sentence_not_where_the_clock_ran_out() -> None:

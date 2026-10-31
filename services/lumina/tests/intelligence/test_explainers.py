@@ -31,10 +31,10 @@ class _Client:
 
 
 def _use(monkeypatch: pytest.MonkeyPatch, client: _Client) -> None:
-    from lumina.platform import gemini
+    from lumina.platform.ai.vendors import google
 
     monkeypatch.setattr(get_settings(), "gemini_api_key", "g")
-    monkeypatch.setattr(gemini, "client", lambda *_: client)
+    monkeypatch.setattr(google, "client", lambda *_: client)
 
 
 def _written(lines: int) -> Any:

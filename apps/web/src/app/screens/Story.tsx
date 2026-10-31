@@ -20,12 +20,8 @@ import type { Studio } from '../live'
 import { HeaderAction, View } from '../Shell'
 import { IconPlus } from '../icons'
 import { Seg } from './Generate'
+import { formatLength } from '../time'
 
-/** `0:42`. */
-function clock(ms: number): string {
-  const total = Math.max(0, Math.round(ms / 1000))
-  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`
-}
 
 export function Story({ s }: { s: Studio }) {
   const scenes = s.scenes
@@ -64,7 +60,7 @@ export function Story({ s }: { s: Studio }) {
                 : 'The story'}
           </h1>
           <p>
-            {scenes.length} scenes · {clock(total)}
+            {scenes.length} scenes · {formatLength(total)}
             {awaiting
               ? explained
                 ? ' · Read it through, then make it. Nothing is spent until you press the button.'

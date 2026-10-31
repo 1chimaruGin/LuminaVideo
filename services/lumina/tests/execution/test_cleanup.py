@@ -7,7 +7,7 @@ confidently, in a loop.
 
 from __future__ import annotations
 
-from lumina.execution.cleanup import collapse_loops, looks_hallucinated
+from lumina.transcript.cleanup import collapse_loops, looks_hallucinated
 
 
 def test_the_observed_hallucination_collapses() -> None:

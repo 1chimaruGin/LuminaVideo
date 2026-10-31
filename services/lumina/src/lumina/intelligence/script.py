@@ -26,9 +26,8 @@ from enum import StrEnum
 import structlog
 from pydantic import BaseModel, Field
 
-from lumina.config import get_settings
 from lumina.intelligence.languages import get_pack
-from lumina.platform import gemini
+from lumina.platform import ai
 
 log = structlog.get_logger(__name__)
 
@@ -73,15 +72,6 @@ class Hook(BaseModel):
 
 class Hooks(BaseModel):
     hooks: list[Hook] = Field(min_length=3, max_length=6)
-
-
-class DraftedBeat(BaseModel):
-    beat: Beat
-    text: str
-
-
-class DraftedScript(BaseModel):
-    beats: list[DraftedBeat] = Field(min_length=3, max_length=16)
 
 
 class Timing(BaseModel):
@@ -198,36 +188,26 @@ REWRITES: dict[str, str] = {
 
 async def hooks(script: str, *, language: str = "en", count: int = 5) -> Hooks:
     """Five openings for the same script, each labelled by the pattern it uses."""
-    settings = get_settings()
-    if not settings.anthropic_api_key:
+    model = ai.text()
+    if model is None:
         return _offline_hooks(script, count)
-
-    from anthropic import AsyncAnthropic
 
     pack = get_pack(language)
-    client = AsyncAnthropic(api_key=settings.anthropic_api_key)
-    response = await client.messages.parse(
-        model=settings.planner_model,
-        max_tokens=4_000,
-        thinking={"type": "adaptive"},
+    ask = ai.Ask(
+        parts=[f"Write {count} hooks for this script:\n\n{script}"],
         system=[
-            {
-                "type": "text",
-                "text": (
-                    f"{_HOOK_SYSTEM}\n\n{pack.llm_profile.system_suffix}\n\n"
-                    "Patterns that work in this language:\n"
-                    + "\n".join(f"- {h}" for h in pack.llm_profile.hook_patterns)
-                ),
-                "cache_control": {"type": "ephemeral"},
-            }
+            f"{_HOOK_SYSTEM}\n\n{pack.llm_profile.system_suffix}\n\n"
+            "Patterns that work in this language:\n"
+            + "\n".join(f"- {h}" for h in pack.llm_profile.hook_patterns)
         ],
-        messages=[{"role": "user", "content": f"Write {count} hooks for this script:\n\n{script}"}],
-        output_format=Hooks,
+        cached=1,
+        think=True,
     )
-    if response.parsed_output is None:
+    out = (await model.structured(ask, Hooks)).value
+    if out is None:
         return _offline_hooks(script, count)
-    log.info("script.hooks", n=len(response.parsed_output.hooks))
-    return response.parsed_output
+    log.info("script.hooks", n=len(out.hooks), engine=model.name)
+    return out
 
 
 async def rewrite(line: str, operation: str, *, language: str = "en") -> str:
@@ -236,28 +216,18 @@ async def rewrite(line: str, operation: str, *, language: str = "en") -> str:
     if instruction is None:
         raise ValueError(f"unknown rewrite {operation!r}; expected one of {sorted(REWRITES)}")
 
-    settings = get_settings()
-    if not settings.anthropic_api_key:
+    model = ai.text()
+    if model is None:
         return _offline_rewrite(line, operation)
 
-    from anthropic import AsyncAnthropic
-
     pack = get_pack(language)
-    client = AsyncAnthropic(api_key=settings.anthropic_api_key)
-    response = await client.messages.create(
-        model=settings.planner_model,
+    ask = ai.Ask(
+        parts=[f"{instruction}\n\nLine:\n{line}"],
+        system=[f"{_REWRITE_SYSTEM}\n\n{pack.llm_profile.system_suffix}"],
         max_tokens=1_000,
-        system=[
-            {
-                "type": "text",
-                "text": f"{_REWRITE_SYSTEM}\n\n{pack.llm_profile.system_suffix}",
-                "cache_control": {"type": "ephemeral"},
-            }
-        ],
-        messages=[{"role": "user", "content": f"{instruction}\n\nLine:\n{line}"}],
+        cached=1,
     )
-    parts = [b.text for b in response.content if b.type == "text"]
-    out = "".join(parts).strip()
+    out = ((await model.text(ask)).value or "").strip()
     return out or line
 
 
@@ -296,40 +266,24 @@ async def ask(
     """The script with one change made, asked for in words — "make the hook funnier", "cut it
     to fifteen seconds". Free, like every other step before generation: changing words costs
     nothing compared with drawing the wrong scenes."""
-    settings = get_settings()
-    if not settings.anthropic_api_key:
+    model = ai.text()
+    if model is None:
         raise AskUnavailableError(
             "Asking for a change needs the writing model, which is not set up."
         )
 
-    from anthropic import AsyncAnthropic
-
     pack = get_pack(language)
-    client = AsyncAnthropic(api_key=settings.anthropic_api_key)
     listed = "\n".join(f"{i + 1}. [{kind}] {text}" for i, (kind, text) in enumerate(beats))
-    response = await client.messages.parse(
-        model=settings.planner_model,
-        max_tokens=4_000,
-        thinking={"type": "adaptive"},
-        system=[
-            {
-                "type": "text",
-                "text": f"{_ASK_SYSTEM}\n\n{pack.llm_profile.system_suffix}",
-                "cache_control": {"type": "ephemeral"},
-            }
+    ask = ai.Ask(
+        parts=[
+            f"Target length: about {round(target_ms / 1000)} seconds.\n\n"
+            f"Script:\n{listed}\n\nChange asked for: {instruction}"
         ],
-        messages=[
-            {
-                "role": "user",
-                "content": (
-                    f"Target length: about {round(target_ms / 1000)} seconds.\n\n"
-                    f"Script:\n{listed}\n\nChange asked for: {instruction}"
-                ),
-            }
-        ],
-        output_format=Asked,
+        system=[f"{_ASK_SYSTEM}\n\n{pack.llm_profile.system_suffix}"],
+        cached=1,
+        think=True,
     )
-    out = response.parsed_output
+    out = (await model.structured(ask, Asked)).value
     if out is None or not out.beats:
         raise AskUnavailableError(
             "That change could not be made just now. Try saying it another way."
@@ -468,43 +422,38 @@ async def post_copy(
     if not wanted:
         wanted = ["tiktok"]
 
-    settings = get_settings()
     #: Whichever model this server has: Claude, else Gemini — already the engine for the
     #: translations, the rewrites and the voice, so a server set up to dub has it — and only
     #: with neither, a deterministic draft from the script's own sentences.
-    if not settings.anthropic_api_key:
-        if settings.gemini_api_key:
-            return await _gemini_copy(title, script, language, wanted, texts=texts or [], kind=kind)
+    model = ai.text()
+    if model is None:
         return _offline_copy(title, script, wanted)
-
-    from anthropic import AsyncAnthropic
 
     pack = get_pack(language)
-    client = AsyncAnthropic(api_key=settings.anthropic_api_key)
-    response = await client.messages.parse(
-        model=settings.fast_model,
+    ask = ai.Ask(
+        parts=[
+            _copy_prompt(title, script, wanted, texts=texts or [], kind=kind, language=language)
+        ],
+        system=[f"{_COPY_SYSTEM}\n\n{pack.llm_profile.system_suffix}"],
+        tier="fast",
         max_tokens=3_000,
-        system=[
-            {
-                "type": "text",
-                "text": f"{_COPY_SYSTEM}\n\n{pack.llm_profile.system_suffix}",
-                "cache_control": {"type": "ephemeral"},
-            }
-        ],
-        messages=[
-            {
-                "role": "user",
-                "content": _copy_prompt(
-                    title, script, wanted, texts=texts or [], kind=kind, language=language
-                ),
-            }
-        ],
-        output_format=PostCopySet,
+        cached=1,
     )
-    if response.parsed_output is None:
+    #: A failed or empty answer is the offline draft rather than an error: the panel is a
+    #: suggestion, not a step.
+    try:
+        out = (await model.structured(ask, PostCopySet)).value
+    except Exception as exc:
+        log.warning("script.post_copy.failed", engine=model.name, error=str(exc)[:200])
         return _offline_copy(title, script, wanted)
-    log.info("script.post_copy", platforms=len(response.parsed_output.posts))
-    return _tidy(response.parsed_output.posts, title, script)
+    posts = [p for p in out.posts if p.platform in wanted] if out is not None else []
+    if not posts:
+        log.warning("script.post_copy.unusable", engine=model.name)
+        return _offline_copy(title, script, wanted)
+    for post in posts:
+        post.text = post.text[: PLATFORMS[post.platform][0]]
+    log.info("script.post_copy", platforms=len(posts), engine=model.name)
+    return _tidy(posts, title, script)
 
 
 def _copy_prompt(
@@ -535,48 +484,6 @@ def _copy_prompt(
         + "Write the description and hashtags for each of these:\n"
         + "\n".join(f"- {p}: {PLATFORMS[p][1]}" for p in wanted)
     )
-
-
-async def _gemini_copy(
-    title: str,
-    script: str,
-    language: str,
-    wanted: list[str],
-    *,
-    texts: list[str] | None = None,
-    kind: str = "",
-) -> list[PostCopyDraft]:
-    """The post copy from Gemini, with the same brief as Claude's. A failed or empty answer is
-    the offline draft rather than an error: the panel is a suggestion, not a step."""
-    from google.genai import types
-
-    pack = get_pack(language)
-    client = gemini.client()
-    try:
-        response = await client.aio.models.generate_content(
-            model=get_settings().gemini_model,
-            contents=_copy_prompt(
-                title, script, wanted, texts=texts or [], kind=kind, language=language
-            ),
-            config=types.GenerateContentConfig(
-                system_instruction=[_COPY_SYSTEM, pack.llm_profile.system_suffix],
-                response_mime_type="application/json",
-                response_schema=PostCopySet,
-                automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
-            ),
-        )
-    except Exception as exc:
-        log.warning("script.post_copy.gemini_failed", error=str(exc)[:200])
-        return _offline_copy(title, script, wanted)
-    out = response.parsed
-    posts = [p for p in out.posts if p.platform in wanted] if isinstance(out, PostCopySet) else []
-    if not posts:
-        log.warning("script.post_copy.gemini_unusable")
-        return _offline_copy(title, script, wanted)
-    for post in posts:
-        post.text = post.text[: PLATFORMS[post.platform][0]]
-    log.info("script.post_copy.gemini", platforms=len(posts))
-    return _tidy(posts, title, script)
 
 
 #: Past this a "hashtag" is a sentence with the spaces taken out — which a model writing in a

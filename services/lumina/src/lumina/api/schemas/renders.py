@@ -1,0 +1,99 @@
+"""Jobs and exports: what is queued, and the finished files with the words to post them with."""
+
+from __future__ import annotations
+
+import uuid
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from lumina.api.schemas.editing import Typeface
+
+
+class JobOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    stage: str
+    status: str
+    attempts: int
+    error: str | None
+
+
+class NewRender(BaseModel):
+    """Deliver. One storyboard, up to three aspects."""
+
+    aspects: list[str] = Field(default_factory=lambda: ["9:16"], min_length=1, max_length=3)
+    caption_style: str = "outline"
+    #: Where the captions sit, as a share of the frame measured up from the bottom edge. The
+    #: creator drags this on the preview; 0.16 is where it was hardcoded, which is right for
+    #: a talking head and wrong whenever the subject is standing in the lower third.
+    caption_bottom: float = Field(default=0.16, ge=0.02, le=0.85)
+    #: Caption size, as a multiplier on the default. The default is 5% of the frame's short
+    #: edge, which holds the same physical size across every export; this is taste on top.
+    #: The same range a text layer has; the editor offers 5 to 32, with 12 as the default.
+    caption_scale: float = Field(default=1.0, ge=0.4, le=3.0)
+    #: How wide the caption may run before it wraps, and where its middle sits — both shares
+    #: of the frame's width, set by resizing and dragging the caption's box on the preview.
+    #: 0.84 centred is the margin captions always had.
+    caption_width: float = Field(default=0.84, ge=0.3, le=0.96)
+    caption_x: float = Field(default=0.5, ge=0.0, le=1.0)
+    #: Where the caption was put on the *picture* — its middle, and its bottom up from the
+    #: picture's bottom edge, as shares of the picture. When given, they win over `caption_x`
+    #: and `caption_bottom` on footage, so the caption keeps its spot of the picture in every
+    #: shape and framing (`captions.on_frame`). Outside 0 to 1 for a caption in the band beside it.
+    caption_pic_x: float | None = Field(default=None, ge=-2.0, le=3.0)
+    caption_pic_bottom: float | None = Field(default=None, ge=-2.0, le=3.0)
+    #: Whether the caption highlights word by word as it is spoken.
+    #:
+    #: True is the short-form convention and what this shipped with. False holds each line
+    #: whole and still, which is what a documentary or anything a viewer *reads* wants — and
+    #: what someone asks for when the moving highlight is the thing they do not like.
+    caption_karaoke: bool = False
+    #: The captions' face, one of `GET /fonts` typefaces.
+    caption_typeface: Typeface = "sans"
+    #: The words' colour over the style's, as a text layer's is; None keeps the style's.
+    caption_color: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
+    caption_bold: bool = False
+    caption_italic: bool = False
+    #: The words' outline colour ("Stroke"); None keeps the style's own.
+    caption_stroke: str | None = Field(default=None, pattern=r"^(#[0-9a-fA-F]{6}|none)$")
+    #: Its thickness, in em of the caption's size; None keeps the style's.
+    caption_stroke_width: float | None = Field(default=None, ge=0.02, le=0.4)
+    #: A plate behind the words and a drop shadow, over the style's own. None keeps the style's.
+    caption_background: str | None = Field(default=None, pattern=r"^(#[0-9a-fA-F]{6}|none)$")
+    caption_background_opacity: float | None = Field(default=None, ge=0, le=1)
+    caption_shadow: str | None = Field(default=None, pattern=r"^(#[0-9a-fA-F]{6}|none)$")
+    caption_shadow_blur: float | None = Field(default=None, ge=0, le=1)
+    #: A second outline outside the first, and how far past it, in em; None draws none.
+    caption_ring: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
+    caption_ring_width: float | None = Field(default=None, ge=0.02, le=0.3)
+    #: The spoken word's colour in karaoke, over the style's own; None keeps the style's.
+    caption_highlight: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
+
+
+class RenderOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    aspect: str
+    status: str
+    asset_id: uuid.UUID | None
+    #: Made before the project's latest edits — the file is not what the editor shows.
+    stale: bool = False
+    #: How far along it is, 0 to 100; None while it waits for a worker.
+    progress: int | None = None
+    #: Why it did not finish, when it failed — a sentence to show as it is.
+    error: str | None = None
+
+
+class PostCopy(BaseModel):
+    """The caption and tags for one platform.
+
+    Per platform, not one blob reused three times: the length that works on TikTok reads as
+    truncated on YouTube, and hashtag conventions differ enough to matter.
+    """
+
+    platform: str
+    text: str
+    hashtags: list[str]
+    limit: int = Field(description="The platform's caption limit, so the UI can count down")

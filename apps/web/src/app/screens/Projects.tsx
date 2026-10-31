@@ -280,6 +280,10 @@ function Card({
           <span className="st-state" data-tone="good">
             Exported
           </span>
+        ) : project.phases?.prepare?.status === 'running' ? (
+          <span className="st-state">Preparing</span>
+        ) : project.phases?.prepare?.status === 'failed' ? (
+          <span className="st-state">Couldn&rsquo;t finish</span>
         ) : (
           <span className="st-state" data-tone={planned ? 'gold' : undefined}>
             {planned ? 'In progress' : 'Draft'}

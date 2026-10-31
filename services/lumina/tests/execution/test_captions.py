@@ -17,6 +17,7 @@ import pytest
 
 from lumina.execution.compose import captions as c
 from lumina.execution.compose import ffmpeg
+from lumina.execution.compose.captions.layers import _layer_html
 from lumina.execution.compose.ffmpeg import ASPECTS
 from lumina.intelligence.languages import get_pack
 
@@ -214,6 +215,34 @@ def test_overlay_filter_fills_the_gaps_between_captions(tmp_path) -> None:
     assert listing.rstrip().endswith("b.png'")
 
 
+def test_overlapping_captions_do_not_push_the_rest_of_the_track_late(tmp_path) -> None:
+    """Concat plays entries one after another, so a caption that overlapped the next delayed
+    every caption after it. A joined video's lines laid twice made the track 113 seconds longer
+    than the video, and the last captions came after it had ended. Each still now ends where
+    the next starts, and a twin with no time of its own is not shown."""
+    states = [
+        c.CaptionState(png=tmp_path / "a.png", start_ms=0, end_ms=2000),
+        c.CaptionState(png=tmp_path / "twin.png", start_ms=1000, end_ms=3000),
+        c.CaptionState(png=tmp_path / "b.png", start_ms=1000, end_ms=3000),
+        c.CaptionState(png=tmp_path / "z.png", start_ms=5000, end_ms=6000),
+    ]
+    c.overlay_filter(states, tmp_path, (64, 64), span_ms=8000)
+    rows: list[tuple[str, float]] = []
+    for line in (tmp_path / "captions.txt").read_text().splitlines():
+        if line.startswith("file "):
+            name = line.rsplit("/", 1)[-1].rstrip("'")
+        else:
+            rows.append((name, float(line.removeprefix("duration "))))
+
+    assert rows == [
+        ("a.png", 1.0),
+        ("b.png", 2.0),
+        ("cap-blank.png", 2.0),
+        ("z.png", 1.0),
+        ("cap-blank.png", 2.0),
+    ], "each caption at its own time, and the track exactly as long as the video"
+
+
 def test_overlay_filter_with_no_captions_and_no_reframe_is_empty(tmp_path) -> None:
     """Written as an early return because the ternary form binds to the second element and
     silently produces a tuple inside a tuple."""
@@ -352,8 +381,8 @@ def test_gold_outline_is_its_own_style() -> None:
 
 
 def test_a_text_layer_takes_an_outline_colour() -> None:
-    plain = c._layer_html(c.Layer(text="Hi", x=0.5, y=0.5, style="gold"), 1080)
-    own = c._layer_html(c.Layer(text="Hi", x=0.5, y=0.5, style="gold", stroke="#05070f"), 1080)
+    plain = _layer_html(c.Layer(text="Hi", x=0.5, y=0.5, style="gold"), 1080)
+    own = _layer_html(c.Layer(text="Hi", x=0.5, y=0.5, style="gold", stroke="#05070f"), 1080)
     assert "#05070f" not in plain
     assert "-webkit-text-stroke:0.055em #05070f" in own
 
@@ -368,14 +397,14 @@ def test_an_outline_thickness_applies_with_a_colour_or_to_the_style_s_own() -> N
     # Clamped as well as validated at the API: it is written into a stylesheet.
     huge = c.caption_page(1080, 1920, style="gold", stroke_width=9).css
     assert f"-webkit-text-stroke-width:{c.STROKE_MAX:.3f}em" in huge
-    layer = c._layer_html(c.Layer(text="Hi", x=0.5, y=0.5, style="gold", stroke_width=0.1), 1080)
+    layer = _layer_html(c.Layer(text="Hi", x=0.5, y=0.5, style="gold", stroke_width=0.1), 1080)
     assert "-webkit-text-stroke-width:0.100em" in layer
 
 
 def test_italic_slants_captions_and_text_layers() -> None:
     assert "font-style:italic" not in c.caption_page(1080, 1920, style="gold").css
     assert "font-style:italic" in c.caption_page(1080, 1920, style="gold", italic=True).css
-    layer = c._layer_html(c.Layer(text="Hi", x=0.5, y=0.5, italic=True), 1080)
+    layer = _layer_html(c.Layer(text="Hi", x=0.5, y=0.5, italic=True), 1080)
     assert "font-style:italic" in layer
 
 
@@ -398,7 +427,7 @@ def test_a_background_recolours_the_style_s_own_plate_and_keeps_its_shape() -> N
     news = c.caption_page(1080, 1920, style="news", background="#102030").css
     assert "background-color:rgba(16,32,48,0.90)" in news
     #: A drawn plate is redrawn in the colour, not swapped for a box.
-    tag = c._layer_html(c.Layer(text="Hi", x=0.5, y=0.5, style="tag", background="#1060ff"), 1080)
+    tag = _layer_html(c.Layer(text="Hi", x=0.5, y=0.5, style="tag", background="#1060ff"), 1080)
     assert "background-image:url(data:image/svg+xml," in tag
     assert "%231060ff" in tag and "padding:.22em .45em" not in tag
 
@@ -406,7 +435,7 @@ def test_a_background_recolours_the_style_s_own_plate_and_keeps_its_shape() -> N
 def test_a_shadow_on_a_style_without_one_is_a_drop_shadow() -> None:
     css = c.caption_page(1080, 1920, style="line", shadow="#000000", shadow_blur=0.5).css
     assert "text-shadow:0 .06em 0.50em #000000" in css
-    layer = c._layer_html(
+    layer = _layer_html(
         c.Layer(text="Hi", x=0.5, y=0.5, style="paper", shadow="#ff0000", background="#ffffff"),
         1080,
     )
@@ -422,7 +451,7 @@ def test_a_shadow_recolours_the_style_s_own_glow_and_keeps_its_shape() -> None:
     blurred = c.caption_page(1080, 1920, style="glow", shadow="#ff2266", shadow_blur=0.2).css
     assert "text-shadow:0 0 0.20em rgba(255,34,102,0.95)" in blurred
     #: Gold title's depth shadow, after the glow, stays as it was.
-    title = c._layer_html(c.Layer(text="Hi", x=0.5, y=0.5, shadow="#ff0000"), 1080)
+    title = _layer_html(c.Layer(text="Hi", x=0.5, y=0.5, shadow="#ff0000"), 1080)
     assert "text-shadow:0 0 0.32em rgba(255,0,0,0.55),0 .05em .18em rgba(0,0,0,.85)" in title
 
 
@@ -476,7 +505,7 @@ def test_a_second_outline_sits_outside_the_first() -> None:
     html = c.caption_html(line, 0, " ")
     assert html.count('<span class="w on">Hi</span>') == 3
     assert html.index('class="ln ring"') < html.index('class="ln edge"') < html.index('class="ln"')
-    layer = c._layer_html(c.Layer(text='Say "hi"', x=0.5, y=0.5, ring="#ff0000"), 1080)
+    layer = _layer_html(c.Layer(text='Say "hi"', x=0.5, y=0.5, ring="#ff0000"), 1080)
     assert "--ring-d:block" in layer and 'data-t="Say &quot;hi&quot;"' in layer
 
 

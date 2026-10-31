@@ -14,12 +14,10 @@ what this did before and is never worse than nothing.
 
 from __future__ import annotations
 
-import base64
-
 import structlog
 from pydantic import BaseModel
 
-from lumina.config import get_settings
+from lumina.platform import ai
 
 log = structlog.get_logger(__name__)
 
@@ -50,10 +48,11 @@ async def match(lines: list[str], stills: list[bytes]) -> list[int]:
     """A picture index for every line. `stills` are small JPEGs, one per picture."""
     if not lines or not stills:
         return in_order(len(lines), len(stills))
-    if len(stills) == 1 or not get_settings().anthropic_api_key:
+    model = ai.text(needs={"images"})
+    if len(stills) == 1 or model is None:
         return in_order(len(lines), len(stills))
     try:
-        placed = await _ask_claude(lines, stills)
+        placed = await _ask(model, lines, stills)
     except Exception as exc:  # matching is an improvement, never a reason to fail
         log.warning("footage.match_failed", error=str(exc)[:200])
         return in_order(len(lines), len(stills))
@@ -65,35 +64,15 @@ async def match(lines: list[str], stills: list[bytes]) -> list[int]:
     return picks
 
 
-async def _ask_claude(lines: list[str], stills: list[bytes]) -> Placement:
-    from anthropic import AsyncAnthropic
-
-    settings = get_settings()
-    content: list[dict[str, object]] = []
+async def _ask(model: ai.TextModel, lines: list[str], stills: list[bytes]) -> Placement:
+    parts: list[ai.Part] = []
     for i, still in enumerate(stills):
-        content.append({"type": "text", "text": f"Picture {i}:"})
-        content.append(
-            {
-                "type": "image",
-                "source": {
-                    "type": "base64",
-                    "media_type": "image/jpeg",
-                    "data": base64.b64encode(still).decode(),
-                },
-            }
-        )
+        parts += [f"Picture {i}:", ai.Image(still)]
     script = "\n".join(f"{i}. {line}" for i, line in enumerate(lines))
-    content.append({"type": "text", "text": f"Script ({len(lines)} lines):\n{script}"})
+    parts.append(f"Script ({len(lines)} lines):\n{script}")
 
-    client = AsyncAnthropic(api_key=settings.anthropic_api_key)
-    response = await client.messages.parse(
-        model=settings.fast_model,
-        max_tokens=4_000,
-        system=[{"type": "text", "text": SYSTEM, "cache_control": {"type": "ephemeral"}}],
-        messages=[{"role": "user", "content": content}],  # type: ignore[typeddict-item]
-        output_format=Placement,
-    )
-    out = response.parsed_output
+    ask = ai.Ask(parts=parts, system=[SYSTEM], tier="fast", cached=1)
+    out = (await model.structured(ask, Placement)).value
     if out is None:
-        raise RuntimeError(f"no placement returned ({getattr(response, 'stop_reason', None)})")
+        raise RuntimeError(f"no placement returned by {model.name}")
     return out

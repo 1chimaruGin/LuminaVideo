@@ -6,7 +6,7 @@
  * on screen unsaved, and they found out at export. A toast is the smallest honest answer for a
  * failure that has no place of its own on the screen. Failures that do have one (the brief's
  * button, the export, the voice bar) are shown there instead — see `meta.inline` in
- * `api/queries.ts`.
+ * `api/queries/_shared.ts`.
  *
  * A module-level store, so anything can raise one — the query cache in `main.tsx` runs
  * outside React — and one `<Toasts />` in the shell shows them.

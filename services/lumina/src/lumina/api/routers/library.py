@@ -15,8 +15,8 @@ import structlog
 from fastapi import APIRouter, HTTPException, status
 from sqlalchemy import func, select
 
+from lumina.api import holds
 from lumina.api.deps import CurrentChannel, CurrentUser, Session
-from lumina.api.routers.generate import _project
 from lumina.api.schemas import LibraryEdit, LibraryIn, LibraryItemOut, LibraryPriceOut
 from lumina.db.models import Asset, LibraryItem, Project, Scene
 from lumina.db.models import Plan as PlanRow
@@ -29,9 +29,13 @@ from lumina.intelligence import makers
 from lumina.intelligence.pricing import image_price, restyle_price
 from lumina.queue import Queue
 from lumina.state.ledger import Ledger
+from lumina.state.projects import new_project
 
 router = APIRouter(prefix="/library", tags=["library"])
 log = structlog.get_logger(__name__)
+
+#: What a creator is told when drawing a library item costs more than their balance.
+TO_DRAW = "not enough credits to draw this"
 
 #: The views a person is drawn in after the face, each from the face itself.
 VIEWS = [
@@ -109,20 +113,6 @@ async def _photo(session: Session, asset_id: uuid.UUID | None) -> Asset | None:
     return found
 
 
-async def _afford(session: Session, user_id: uuid.UUID, price: int) -> None:
-    available, _, _ = await Ledger(session).balance(user_id)
-    if price > available:
-        raise HTTPException(
-            status.HTTP_402_PAYMENT_REQUIRED,
-            {
-                "message": "not enough credits to draw this",
-                "needed": price,
-                "available": int(available),
-                "short_by": price - int(available),
-            },
-        )
-
-
 async def _draw(
     session: Session, item: LibraryItem, user_id: uuid.UUID, photo: Asset | None, language: str
 ) -> None:
@@ -195,9 +185,9 @@ async def create(
     photo = await _photo(session, body.photo_asset_id)
     if photo is None and not body.description.strip():
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "describe them, or add a photo")
-    await _afford(session, user.id, _price(body.kind, photo is not None))
+    await holds.afford(session, user.id, _price(body.kind, photo is not None), TO_DRAW)
     language = channel.language or "my"
-    project, plan = await _project(session, channel.id, body.name, language, "9:16", "library")
+    project, plan = await new_project(session, channel.id, body.name, language, "9:16", "library")
     count = 3 if body.kind == "person" else 1
     for i in range(count):
         session.add(
@@ -247,7 +237,7 @@ async def edit(
         item.look = body.look
     photo = await _photo(session, body.photo_asset_id)
     if body.redraw or photo is not None:
-        await _afford(session, user.id, _price(item.kind, photo is not None))
+        await holds.afford(session, user.id, _price(item.kind, photo is not None), TO_DRAW)
         await _draw(session, item, user.id, photo, channel.language or "my")
     await session.commit()
     return await _out(session, item)

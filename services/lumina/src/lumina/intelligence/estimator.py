@@ -65,25 +65,3 @@ def estimate_scene(providers: Iterable[Provider], plan: Plan, scene_index: int) 
         duration_ms=scene.duration_ms,
     )
     return cheapest(providers, job)[1]
-
-
-def estimate_plan(providers: Iterable[Provider], plan: Plan) -> Cents:
-    """What the whole plan costs at its current tiers.
-
-    Voice and captions are per-scene too, but they are charged at the preview tier for every
-    scene regardless of whether that scene is later upgraded — an upgraded scene reuses its
-    narration rather than re-reading it.
-    """
-    providers = list(providers)
-    total: int = sum(estimate_scene(providers, plan, i) for i in range(len(plan.scenes)))
-
-    voice = GenJob(
-        scene_id=plan.scenes[0].id,
-        modality=Modality.TEXT_TO_SPEECH,
-        tier=Tier.IMAGE_MOTION,
-        prompt=" ".join(s.script_line for s in plan.scenes),
-        language=plan.language,
-        duration_ms=min(60_000, plan.duration_ms),
-    )
-    total += cheapest(providers, voice)[1]
-    return Cents(total)

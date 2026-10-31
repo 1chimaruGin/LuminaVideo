@@ -11,27 +11,48 @@ from __future__ import annotations
 
 import pytest
 
-from lumina.execution import lines, transcribe
+from lumina.config import get_settings
+from lumina.execution import transcribe
 from lumina.intelligence.languages import get_pack, packs
+from lumina.transcript import lines
 
 
 @pytest.fixture
 def keys(monkeypatch):
     """Turn engines on and off by their environment, as a deployment would."""
 
-    def install(*, groq: str = "", eleven: str = "", local: str = "even-split") -> None:
-        settings = transcribe.get_settings()
+    def install(
+        *,
+        groq: str = "",
+        eleven: str = "",
+        local: str = "even-split",
+        gemini: str = "",
+        google_cloud: bool = False,
+    ) -> None:
+        settings = get_settings()
         monkeypatch.setattr(settings, "groq_api_key", groq)
         monkeypatch.setattr(settings, "elevenlabs_api_key", eleven)
         monkeypatch.setattr(settings, "asr_engine", local)
+        monkeypatch.setattr(settings, "gemini_api_key", gemini)
+        monkeypatch.setattr(settings, "openai_api_key", "")
+        monkeypatch.setattr(settings, "seamless_model_dir", "")
+        monkeypatch.setattr(settings, "ai_order_transcribe", "")
+        monkeypatch.setattr(settings, "google_credentials", "/tmp/sa.json" if google_cloud else "")
+        monkeypatch.setattr(settings, "google_project", "a-project" if google_cloud else "")
 
     return install
+
+
+async def _heard(engine, wav, *, language: str, duration_ms: int) -> list[lines.Segment]:
+    """What an engine heard, made into lines the way the pipeline makes them."""
+    raw = await engine.hear(wav, language=language, duration_ms=duration_ms)
+    return lines.finish(raw, get_pack(language))
 
 
 def test_every_language_names_an_engine_that_exists() -> None:
     """A pack asking for an engine nothing implements would fall through to the split
     silently, and the lane would refuse for a reason no error message explains."""
-    known = {"whisper", "scribe", "google", "vertex", "seamless", "gemini"}
+    known = {"whisper", "scribe", "google", "vertex", "seamless", "gemini", "openai"}
     for pack in packs():
         assert pack.asr.engines, f"{pack.code} names no engine"
         assert set(pack.asr.engines) <= known, f"{pack.code} wants {pack.asr.engines}"
@@ -63,6 +84,8 @@ def test_burmese_never_falls_back_to_whisper(keys) -> None:
     keys(groq="gsk-test")
     assert isinstance(transcribe.transcriber(language="my"), transcribe.EvenSplit)
     assert "whisper" not in get_pack("my").asr.engines
+    #: OpenAI's is Whisper too, so the same rule holds for it.
+    assert "openai" not in get_pack("my").asr.engines
 
 
 def test_burmese_uses_scribe_when_it_is_available(keys) -> None:
@@ -117,6 +140,74 @@ def test_a_local_model_stands_in_for_hosted_whisper(keys) -> None:
     assert isinstance(transcribe.transcriber(language="my"), transcribe.EvenSplit)
 
 
+ENGINES = (
+    transcribe.HostedWhisper,
+    transcribe.OpenAIWhisper,
+    transcribe.Scribe,
+    transcribe.GoogleChirp,
+    transcribe.VertexGemini,
+    transcribe.Gemini,
+    transcribe.LocalWhisper,
+    transcribe.Seamless,
+    transcribe.EvenSplit,
+)
+
+
+@pytest.mark.parametrize("engine", ENGINES, ids=lambda e: e.__name__)
+def test_every_engine_says_what_it_can_do(engine) -> None:
+    """The registry chooses by what an engine declares, so one that declares nothing — or
+    declares itself hosted while running here — would be chosen wrongly without a word."""
+    assert isinstance(engine.hears, transcribe.Hears)
+    local = engine in (transcribe.LocalWhisper, transcribe.Seamless, transcribe.EvenSplit)
+    assert engine.hears.runs == ("here" if local else "hosted")
+
+
+def test_a_file_in_no_named_language_goes_only_to_an_engine_that_detects_it(keys) -> None:
+    """Whisper and Scribe are told the language; handed `auto`, they would force one language
+    onto a file that may hold two. Only the engines that find the languages themselves."""
+    keys(groq="gsk-test", eleven="sk-test")
+    assert isinstance(transcribe.transcriber(language=transcribe.AUTO), transcribe.EvenSplit)
+    keys(groq="gsk-test", google_cloud=True)
+    assert isinstance(transcribe.transcriber(language=transcribe.AUTO), transcribe.VertexGemini)
+    keys(groq="gsk-test", google_cloud=True, gemini="g-test")
+    assert isinstance(transcribe.transcriber(language=transcribe.AUTO), transcribe.Gemini)
+
+
+def test_an_engine_with_a_limit_on_one_request_says_so() -> None:
+    """The engines sent the file inline, or under an upload cap, are heard a piece at a time
+    (`hearing.heard`); the ones that upload or run here take the whole recording."""
+    limited = {e.__name__ for e in ENGINES if e.hears.longest_s is not None}
+    assert limited == {"HostedWhisper", "OpenAIWhisper", "Scribe", "GoogleChirp", "VertexGemini"}
+    assert transcribe.GoogleChirp.hears.longest_s < 60, "under Google's one-minute cap"
+
+
+async def test_vertex_says_when_its_answer_cannot_be_read(monkeypatch, wav, keys) -> None:
+    """Not an empty transcript: that told the creator the video had no speech in it."""
+    from lumina.platform import failures
+    from lumina.platform.ai.vendors import google
+
+    keys(google_cloud=True)
+    monkeypatch.setattr(google, "_google_token", lambda path: "token")
+    _stub(monkeypatch, {"candidates": [{"content": {"parts": [{"text": "not json"}]}}]}, {})
+
+    with pytest.raises(transcribe.UnreadableAnswerError) as caught:
+        await transcribe.VertexGemini().hear(wav, language="my", duration_ms=1_000)
+    assert failures.transient(caught.value), "a model asked for JSON writes it anew next time"
+    assert failures.public(caught.value) == caught.value.message
+
+
+async def test_vertex_hearing_nothing_is_an_empty_answer(monkeypatch, wav, keys) -> None:
+    """An empty array is the model saying it heard no speech, which the prompt asks for."""
+    from lumina.platform.ai.vendors import google
+
+    keys(google_cloud=True)
+    monkeypatch.setattr(google, "_google_token", lambda path: "token")
+    _stub(monkeypatch, {"candidates": [{"content": {"parts": [{"text": "[]"}]}}]}, {})
+
+    heard = await transcribe.VertexGemini().hear(wav, language="my", duration_ms=1_000)
+    assert heard == transcribe.Heard()
+
+
 # ----------------------------------------------------------------- what the adapters parse
 
 
@@ -133,6 +224,8 @@ def _stub(monkeypatch, payload: dict, seen: dict) -> None:
     import httpx
 
     class Reply:
+        status_code = 200
+
         def json(self) -> dict:
             return payload
 
@@ -163,7 +256,7 @@ async def test_whisper_asks_for_the_language_rather_than_letting_it_guess(monkey
     seen: dict = {}
     _stub(monkeypatch, {"segments": [{"start": 0.5, "end": 2.0, "text": " Hello there. "}]}, seen)
 
-    out = await transcribe.HostedWhisper().transcribe(wav, language="ja", duration_ms=3000)
+    out = await _heard(transcribe.HostedWhisper(), wav, language="ja", duration_ms=3000)
 
     assert seen["data"]["language"] == "ja"
     assert seen["data"]["model"] == "whisper-large-v3-turbo"
@@ -171,6 +264,35 @@ async def test_whisper_asks_for_the_language_rather_than_letting_it_guess(monkey
     assert "groq.com" in seen["url"]
     # Trimmed, and in milliseconds.
     assert out == [lines.Segment(text="Hello there.", start_ms=500, duration_ms=1500)]
+
+
+async def test_openai_whisper_is_the_same_engine_at_openai(monkeypatch, wav, keys):
+    """Same request, same filters; OpenAI's address, key and timestamped model."""
+    keys()
+    monkeypatch.setattr(get_settings(), "openai_api_key", "sk-test")
+    seen: dict = {}
+    _stub(monkeypatch, {"segments": [{"start": 0.5, "end": 2.0, "text": " Hello there. "}]}, seen)
+
+    out = await _heard(transcribe.OpenAIWhisper(), wav, language="en", duration_ms=3000)
+
+    assert seen["url"] == "https://api.openai.com/v1/audio/transcriptions"
+    assert seen["headers"]["Authorization"] == "Bearer sk-test"
+    assert seen["data"]["model"] == "whisper-1", "the OpenAI model that returns timings"
+    assert seen["data"]["response_format"] == "verbose_json"
+    assert seen["data"]["language"] == "en"
+    assert out == [lines.Segment(text="Hello there.", start_ms=500, duration_ms=1500)]
+
+
+def test_openai_transcribes_where_nothing_measured_is_configured(monkeypatch, keys) -> None:
+    """Last in every list it is in: a server whose only key is OpenAI's still makes subtitles
+    in English, and Burmese still refuses rather than hallucinate."""
+    keys()
+    monkeypatch.setattr(get_settings(), "openai_api_key", "sk-test")
+    assert isinstance(transcribe.transcriber(language="en"), transcribe.OpenAIWhisper)
+    assert isinstance(transcribe.transcriber(language="my"), transcribe.EvenSplit)
+    keys(groq="gsk-test")
+    assert isinstance(transcribe.transcriber(language="en"), transcribe.HostedWhisper)
+    assert not isinstance(transcribe.transcriber(language="en"), transcribe.OpenAIWhisper)
 
 
 async def test_whisper_drops_the_empty_segments_it_emits_on_silence(monkeypatch, wav, keys):
@@ -185,7 +307,7 @@ async def test_whisper_drops_the_empty_segments_it_emits_on_silence(monkeypatch,
         },
         {},
     )
-    out = await transcribe.HostedWhisper().transcribe(wav, language="en", duration_ms=2000)
+    out = await _heard(transcribe.HostedWhisper(), wav, language="en", duration_ms=2000)
     assert [s.text for s in out] == ["Real words."]
 
 
@@ -206,7 +328,7 @@ async def test_scribe_groups_words_into_lines_on_the_pauses(monkeypatch, wav, ke
     seen: dict = {}
     _stub(monkeypatch, {"words": words}, seen)
 
-    out = await transcribe.Scribe().transcribe(wav, language="en", duration_ms=4000)
+    out = await _heard(transcribe.Scribe(), wav, language="en", duration_ms=4000)
 
     assert seen["data"]["timestamps_granularity"] == "word"
     assert [s.text for s in out] == ["Light is fast.", "But not instant."]
@@ -223,7 +345,7 @@ async def test_scribe_does_not_put_spaces_into_a_script_that_has_none(monkeypatc
         {"type": "word", "text": "စာ", "start": 0.5, "end": 0.9},
     ]
     _stub(monkeypatch, {"words": words}, {})
-    out = await transcribe.Scribe().transcribe(wav, language="my", duration_ms=1000)
+    out = await _heard(transcribe.Scribe(), wav, language="my", duration_ms=1000)
     assert [s.text for s in out] == ["မြန်မာစာ"]
 
 
@@ -234,7 +356,7 @@ async def test_scribe_breaks_a_speaker_who_never_pauses(monkeypatch, wav, keys):
         {"type": "word", "text": f"w{i}", "start": i * 0.4, "end": i * 0.4 + 0.4} for i in range(40)
     ]
     _stub(monkeypatch, {"words": words}, {})
-    out = await transcribe.Scribe().transcribe(wav, language="en", duration_ms=16_000)
+    out = await _heard(transcribe.Scribe(), wav, language="en", duration_ms=16_000)
     assert len(out) > 1
     assert all(s.duration_ms <= lines.MAX_MS + 500 for s in out)
 

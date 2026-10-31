@@ -73,14 +73,16 @@ def test_the_voice_s_quality_sets_its_price() -> None:
 
 
 def test_a_voice_name_says_which_engine_and_model_speak_it() -> None:
-    from lumina.domain.voice import Quality, eleven, named, quality_of
+    from lumina.domain.voice import Quality, named
+    from lumina.platform.ai import voice_named, voice_quality
 
-    assert quality_of(None) is quality_of("Kore") is quality_of("openai:ash") is Quality.BASIC
-    assert eleven("eleven:abc") == ("eleven_v4", "abc")
-    assert eleven("eleven-turbo:abc") == ("eleven_v4_turbo", "abc")
-    assert eleven("Kore") is None and eleven("openai:ash") is None
+    quality = voice_quality
+    assert quality(None) is quality("Kore") is quality("openai:ash") is Quality.BASIC
+    assert voice_named("eleven:abc") == ("eleven", "abc", "eleven_v4")
+    assert voice_named("eleven-turbo:abc") == ("eleven", "abc", "eleven_v4_turbo")
+    assert voice_named("Kore")[0] == "gemini" and voice_named("openai:ash")[0] == "openai"
     assert named("abc", Quality.PREMIUM) == "eleven:abc"
-    assert quality_of(named("abc", Quality.STANDARD)) is Quality.STANDARD
+    assert quality(named("abc", Quality.STANDARD)) is Quality.STANDARD
 
 
 def test_a_recap_is_charged_from_its_first_minute() -> None:

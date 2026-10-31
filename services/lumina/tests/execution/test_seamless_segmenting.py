@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from lumina.execution import speech
+from lumina.transcript import speech
 
 
 def build(

@@ -591,6 +591,7 @@ async def test_dubbing_hands_back_a_video_that_still_has_sound_on_it(ctx, sessio
         )
     await session.flush()
 
+    await stages.speak_lines(ctx, {"plan_id": str(plan.id), "language": "my"})
     await stages.voice(ctx, {"plan_id": str(plan.id), "language": "my"})
     out = await stages.compose(ctx, {"plan_id": str(plan.id), "aspect": "9:16"})
 
@@ -629,7 +630,7 @@ async def _loudness(path) -> float:
     raise AssertionError("ffmpeg reported no mean_volume")
 
 
-async def test_a_dub_places_every_line_at_its_own_timestamp(monkeypatch):
+async def test_a_dub_places_every_line_at_its_own_timestamp():
     """The failure that makes a dub unwatchable, and it is not a crash.
 
     A translated line is rarely as long as the line it replaces, so a track built by laying
@@ -641,19 +642,14 @@ async def test_a_dub_places_every_line_at_its_own_timestamp(monkeypatch):
     """
     from lumina.execution import speak
 
-    #: A second of tone per call, whatever the text. The placement is what is under test, so
-    #: the engine is replaced with something whose output length is known exactly.
-    async def tone(text: str, *, language: str, voice: str) -> bytes:
-        return b"\x00\x40" * speak.RATE
-
-    monkeypatch.setattr(speak, "say", tone)
-
+    #: A second of tone per line, whatever the text. The placement is what is under test, so
+    #: the speech is something whose length is known exactly.
     cues = [
         speak.Cue("one", 0, 1000),
         speak.Cue("two", 5_000, 1000),
         speak.Cue("three", 9_000, 1000),
     ]
-    wav = await speak.dub(cues, language="my", voice="Kore", total_ms=11_000)
+    wav = await speak.place(cues, [b"\x00\x40" * speak.RATE] * 3, total_ms=11_000)
 
     pcm = wav[44:]
     assert len(pcm) == speak.RATE * speak.WIDTH * 11, "the track is not as long as the video"
@@ -669,7 +665,7 @@ async def test_a_dub_places_every_line_at_its_own_timestamp(monkeypatch):
     assert not loud_at(7_000), "a line drifted into the gap before it"
 
 
-async def test_a_line_too_long_for_its_window_is_sped_up_not_left_to_overrun(monkeypatch):
+async def test_a_line_too_long_for_its_window_is_sped_up_not_left_to_overrun():
     """A line that runs over the next one is the same desync by a different route.
 
     Only ever faster, and only so far: past 1.5x a voice stops sounding hurried and starts
@@ -678,13 +674,8 @@ async def test_a_line_too_long_for_its_window_is_sped_up_not_left_to_overrun(mon
     """
     from lumina.execution import speak
 
-    async def long(text: str, *, language: str, voice: str) -> bytes:
-        return b"\x00\x40" * (speak.RATE * 4)
-
-    monkeypatch.setattr(speak, "say", long)
-
-    wav = await speak.dub(
-        [speak.Cue("a long line", 0, 2_000)], language="my", voice="Kore", total_ms=4_000
+    wav = await speak.place(
+        [speak.Cue("a long line", 0, 2_000)], [b"\x00\x40" * (speak.RATE * 4)], total_ms=4_000
     )
     pcm = wav[44:]
 
@@ -785,6 +776,7 @@ async def test_a_real_dub_comes_back_speaking_the_target_language(ctx, session, 
     await session.flush()
     await ctx.ledger.grant(user.id, Cents(1000))
 
+    await stages.speak_lines(ctx, {"plan_id": str(plan.id), "language": "my"})
     spoke = await stages.voice(ctx, {"plan_id": str(plan.id), "language": "my"})
     assert spoke["asset_id"], "nothing was spoken"
 
@@ -799,7 +791,7 @@ async def test_a_real_dub_comes_back_speaking_the_target_language(ctx, session, 
     assert 7_500 <= probe.duration_ms <= 8_500, probe.duration_ms
 
 
-async def test_a_line_that_will_not_fit_is_cut_at_its_window_not_over_the_next_one(monkeypatch):
+async def test_a_line_that_will_not_fit_is_cut_at_its_window_not_over_the_next_one():
     """Two voices talking over each other, and a click where the first was cut off.
 
     Speeding a clip up is capped, so a line can still come back longer than the space before
@@ -810,13 +802,8 @@ async def test_a_line_that_will_not_fit_is_cut_at_its_window_not_over_the_next_o
     from lumina.execution import speak
 
     #: Four seconds of tone per line, into windows two seconds apart. Every line overruns.
-    async def long(text: str, *, language: str, voice: str) -> bytes:
-        return b"\x00\x40" * (speak.RATE * 4)
-
-    monkeypatch.setattr(speak, "say", long)
-
     cues = [speak.Cue(f"line {i}", i * 2_000, 1_800) for i in range(4)]
-    wav = await speak.dub(cues, language="my", voice="Kore", total_ms=10_000)
+    wav = await speak.place(cues, [b"\x00\x40" * (speak.RATE * 4)] * 4, total_ms=10_000)
     pcm = wav[44:]
 
     def sample_at(ms: int) -> int:
@@ -851,6 +838,40 @@ def _fresh_cues() -> tuple[str, list[speak.Cue]]:
     return run, [speak.Cue(f"{c.text} {run}", c.start_ms, c.duration_ms) for c in _dub_cues()]
 
 
+async def _built(session, assets, cues, **asked):
+    """A dub made as its two jobs make it: its lines spoken, then the track put together."""
+    await dubtrack.say(session, assets, cues, voice=asked["voice"], language=asked["language"])
+    return await dubtrack.build(session, assets, cues, **asked)
+
+
+async def test_a_track_is_put_together_only_from_lines_already_spoken(
+    ctx, session, monkeypatch
+) -> None:
+    """Putting a track together runs in the render pool, which never waits on a speech engine:
+    a line with no stored speech is the words having changed since, not a request to make."""
+    said: list[str] = []
+    _, cues = _fresh_cues()
+
+    async def counted(text, *, language, voice):
+        said.append(text)
+        return text.encode().ljust(64, b"\x00") * (speak.RATE // 32)
+
+    monkeypatch.setattr(speak, "say", counted)
+
+    with pytest.raises(dubtrack.UnspokenError):
+        await dubtrack.build(session, ctx.assets, cues, voice="Kore", language="my", total_ms=4_000)
+    assert said == [], "the half that puts the track together spoke"
+
+    assert await dubtrack.say(session, ctx.assets, cues, voice="Kore", language="my") == 2
+    _, made = await dubtrack.build(
+        session, ctx.assets, cues, voice="Kore", language="my", total_ms=4_000
+    )
+    assert made and len(said) == 2
+    assert await dubtrack.say(session, ctx.assets, cues, voice="Kore", language="my") == 0, (
+        "the track is made: nothing left to say"
+    )
+
+
 async def test_a_track_already_built_is_not_built_again(ctx, session, monkeypatch) -> None:
     """The point of the cache: the second call costs nothing — not one line spoken."""
     said: list[str] = []
@@ -862,10 +883,10 @@ async def test_a_track_already_built_is_not_built_again(ctx, session, monkeypatc
 
     monkeypatch.setattr(speak, "say", counted)
 
-    first, made_first = await dubtrack.build(
+    first, made_first = await _built(
         session, ctx.assets, cues, voice="Kore", language="my", total_ms=4_000
     )
-    second, made_second = await dubtrack.build(
+    second, made_second = await _built(
         session, ctx.assets, cues, voice="Kore", language="my", total_ms=4_000
     )
 
@@ -886,11 +907,9 @@ async def test_editing_a_line_speaks_that_line_and_no_other(ctx, session, monkey
 
     monkeypatch.setattr(speak, "say", counted)
 
-    before, _ = await dubtrack.build(
-        session, ctx.assets, cues, voice="Kore", language="my", total_ms=4_000
-    )
+    before, _ = await _built(session, ctx.assets, cues, voice="Kore", language="my", total_ms=4_000)
     edited = [speak.Cue(f"ပြင်ထားတဲ့စာ {run}", 0, 1500), cues[1]]
-    after, made = await dubtrack.build(
+    after, made = await _built(
         session, ctx.assets, edited, voice="Kore", language="my", total_ms=4_000
     )
 
@@ -912,11 +931,9 @@ async def test_retiming_a_line_places_it_again_without_speaking_it(
 
     monkeypatch.setattr(speak, "say", counted)
 
-    await dubtrack.build(session, ctx.assets, cues, voice="Kore", language="my", total_ms=4_000)
+    await _built(session, ctx.assets, cues, voice="Kore", language="my", total_ms=4_000)
     moved = [cues[0], speak.Cue(cues[1].text, 2500, 1500)]
-    _, made = await dubtrack.build(
-        session, ctx.assets, moved, voice="Kore", language="my", total_ms=4_000
-    )
+    _, made = await _built(session, ctx.assets, moved, voice="Kore", language="my", total_ms=4_000)
 
     assert made, "a moved line is a different track"
     assert len(said) == 2, "moving a line spoke it again"
@@ -994,6 +1011,7 @@ async def test_narrate_makes_a_video_as_long_as_the_script_takes_to_say(ctx, ses
     await session.flush()
     await ctx.ledger.grant(user.id, Cents(1000))
 
+    await stages.speak_lines(ctx, {"plan_id": str(plan.id), "language": "my"})
     spoke = await stages.voice(ctx, {"plan_id": str(plan.id), "language": "my"})
     assert spoke["asset_id"], "nothing was narrated"
 
@@ -1290,7 +1308,13 @@ async def test_a_narration_follows_its_pace_and_speaks_only_what_changed(ctx, se
             )
         )
 
-    await stages.voice(ctx, {"plan_id": str(plan.id), "language": "en"})
+    async def voiced() -> None:
+        """Both of the narration's jobs: its lines spoken, then put together."""
+        asked = {"plan_id": str(plan.id), "language": "en"}
+        await stages.speak_lines(ctx, asked)
+        await stages.voice(ctx, asked)
+
+    await voiced()
     gap = dubtrack.NARRATION_GAP_MS
     assert [s.duration_ms for s in await scenes()] == [1000 + gap] * 3
     assert await dubtrack.state(session, project, await scenes()) == "ready"
@@ -1300,7 +1324,7 @@ async def test_a_narration_follows_its_pace_and_speaks_only_what_changed(ctx, se
     project.dub_audio = {"speed": 2.0}
     assert await dubtrack.state(session, project, await scenes()) == "stale"
     assert await dubtrack.unspoken(session, project, await scenes()) == 0
-    await stages.voice(ctx, {"plan_id": str(plan.id), "language": "en"})
+    await voiced()
     assert all(450 + gap <= s.duration_ms <= 560 + gap for s in await scenes())
     assert len(said) == 3, "a new pace spoke lines again"
 
@@ -1308,7 +1332,7 @@ async def test_a_narration_follows_its_pace_and_speaks_only_what_changed(ctx, se
     first = (await scenes())[0]
     first.script_line = f"A new first line {run}."
     assert await dubtrack.unspoken(session, project, await scenes()) == 1
-    await stages.voice(ctx, {"plan_id": str(plan.id), "language": "en"})
+    await voiced()
     assert said[3:] == [f"A new first line {run}."]
     assert await dubtrack.state(session, project, await scenes()) == "ready"
 

@@ -59,7 +59,7 @@ async def test_the_music_is_the_audio_part_of_the_answer(monkeypatch: pytest.Mon
             ]
         },
     )
-    monkeypatch.setattr(music.httpx, "AsyncClient", _client_answering(answer, seen))
+    monkeypatch.setattr(httpx, "AsyncClient", _client_answering(answer, seen))
     assert await music.compose("calm piano") == mp3
     assert seen[0].url.path.endswith(f"{get_settings().music_model}:generateContent")
     assert seen[0].headers["x-goog-api-key"] == "g-test"
@@ -69,11 +69,11 @@ async def test_a_busy_lyria_is_retried_and_a_refusal_is_said(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(get_settings(), "gemini_api_key", "g-test")
-    monkeypatch.setattr(music.httpx, "AsyncClient", _client_answering(httpx.Response(429), []))
+    monkeypatch.setattr(httpx, "AsyncClient", _client_answering(httpx.Response(429), []))
     with pytest.raises(RuntimeError, match="429"):
         await music.compose("x")
     no_audio = httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": "no"}]}}]})
-    monkeypatch.setattr(music.httpx, "AsyncClient", _client_answering(no_audio, []))
+    monkeypatch.setattr(httpx, "AsyncClient", _client_answering(no_audio, []))
     with pytest.raises(music.MusicError):
         await music.compose("x")
 

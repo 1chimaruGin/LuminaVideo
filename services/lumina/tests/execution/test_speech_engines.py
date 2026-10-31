@@ -58,6 +58,114 @@ def test_a_gemini_voice_is_carried_across_by_kind() -> None:
     assert not speak.is_voice("en", "nobody")
 
 
+def test_every_voice_name_says_which_engine_speaks_it_and_with_which_model() -> None:
+    """The names every project already stores, read by the engines' own declarations — not
+    by a branch per vendor — and written back the same way."""
+    from lumina.platform import ai
+
+    assert ai.voice_named("Kore") == ("gemini", "Kore", "")
+    assert ai.voice_named("openai:coral") == ("openai", "coral", "")
+    assert ai.voice_named("eleven-turbo:M9Zx") == ("eleven", "M9Zx", "eleven_v4_turbo")
+    assert ai.voice_named("eleven:M9Zx") == ("eleven", "M9Zx", "eleven_v4")
+    for engine in ai.speech_engines():
+        for _model, quality in ai.speech_engine(engine).speaks.names.values():
+            named = ai.voice_name(engine, "someone", quality)
+            assert ai.voice_named(named)[:2] == (engine, "someone"), named
+
+
+def test_no_two_engines_answer_to_one_name() -> None:
+    """One prefix, one engine — and exactly one engine whose voices go by bare names."""
+    from lumina.platform import ai
+
+    prefixes = [p for e in ai.speech_engines() for p in ai.speech_engine(e).speaks.names]
+    assert len(prefixes) == len(set(prefixes))
+    assert prefixes.count("") == 1
+
+
+def test_natural_voices_are_offered_once_per_quality_with_the_name_they_go_by(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Burmese has its own: native speakers, each at Standard and Premium. None without the
+    engine's key here."""
+    from lumina.domain.voice import Quality
+
+    assert speak.natural_voices_for("my") == []
+    monkeypatch.setattr(get_settings(), "elevenlabs_api_key", "sk-test")
+    natural = speak.natural_voices_for("my")
+    moe = [(q, name) for q, name, v in natural if v.name == "Moe Moe"]
+    assert moe == [
+        (Quality.STANDARD, "eleven-turbo:ClAtsC1ukzT6U0XgCO4c"),
+        (Quality.PREMIUM, "eleven:ClAtsC1ukzT6U0XgCO4c"),
+    ]
+    assert all(speak.is_voice("my", name) for _q, name, _v in natural)
+
+
+async def test_a_new_engine_is_one_entry_in_the_registry(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Nothing above the registry names a vendor: an engine that declares its names, and a
+    pack that lists its voices, is spoken through without a line changed anywhere else."""
+    from typing import ClassVar
+
+    from lumina.domain.voice import Quality
+    from lumina.intelligence.languages import get_pack
+    from lumina.intelligence.languages.base import Voice
+    from lumina.platform.ai import registry
+    from lumina.platform.ai.kinds import Speaks
+
+    asked: dict[str, str] = {}
+
+    import asyncio
+
+    from lumina.platform.ai.kinds import Pacing
+
+    in_flight = {"now": 0, "most": 0}
+
+    class Newcomer:
+        name = "newcomer"
+        speaks: ClassVar[Speaks] = Speaks(names={"new": ("new-v1", Quality.STANDARD)})
+        container = "pcm"
+        lift = None
+
+        def ready(self) -> bool:
+            return True
+
+        def pacing(self) -> Pacing:
+            return Pacing(per_minute=600, at_once=2)
+
+        async def say(self, text: str, *, language: str, voice: str, model: str = "") -> bytes:
+            asked.update(voice=voice, model=model)
+            in_flight["now"] += 1
+            in_flight["most"] = max(in_flight["most"], in_flight["now"])
+            await asyncio.sleep(0.01)
+            in_flight["now"] -= 1
+            return b"\x01\x00" * 240
+
+    monkeypatch.setitem(registry._SPEAKERS, "newcomer", Newcomer)  # type: ignore[arg-type]
+    pack = get_pack("en")
+    monkeypatch.setitem(pack.tts.voices, "newcomer", (Voice("v9", "Clear", "female", "Nova"),))
+
+    assert "new:v9" in {name for _q, name, _v in speak.natural_voices_for("en")}
+    assert speak.is_voice("en", "new:v9")
+    assert await speak.say("Hello there.", language="en", voice="new:v9") == b"\x01\x00" * 240
+    assert asked == {"voice": "v9", "model": "new-v1"}
+    #: Its limits are its own, and kept the same way every engine's are.
+    assert speak._pace_for("en", "new:v9").rpm == 600
+    await speak.lines([f"Line {i}." for i in range(12)], language="en", voice="new:v9")
+    assert in_flight["most"] == 2, "never more at once than the engine takes"
+
+
+@pytest.mark.usefixtures("both_keys")
+def test_each_engine_is_paced_on_its_own_allowance(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Gemini's ten a minute for Burmese, OpenAI's far larger one for English, and the natural
+    voices' own — each read from what the engine says, not from a list of vendors here."""
+    settings = get_settings()
+    monkeypatch.setattr(settings, "speech_rpm", 10)
+    monkeypatch.setattr(settings, "openai_speech_rpm", 200)
+    monkeypatch.setattr(settings, "elevenlabs_rpm", 120)
+    assert speak._pace_for("my", "Kore").rpm == 10
+    assert speak._pace_for("en", "Kore").rpm == 200, "a Gemini voice carried to OpenAI"
+    assert speak._pace_for("my", "eleven:M9Zx").rpm == 120
+
+
 def test_a_line_is_not_reused_across_engines(monkeypatch: pytest.MonkeyPatch) -> None:
     settings = get_settings()
     monkeypatch.setattr(settings, "gemini_api_key", "g-test")
@@ -104,14 +212,28 @@ async def test_out_of_credit_is_not_retried_as_a_rate_limit(
     monkeypatch.setattr(
         httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(answer), **kw)
     )
-    with pytest.raises(RuntimeError, match="no credit") as caught:
+    from lumina.platform import failures
+
+    with pytest.raises(speak.SpeechSpentError) as caught:
         await speak.say("Hi.", language="en", voice="Kore")
-    assert not speak.is_quota(caught.value)
+    assert not failures.transient(caught.value), "waiting does not put credit on the account"
+    assert "insufficient_quota" not in failures.public(caught.value), "the vendor's words stay out"
 
 
-def test_openai_rate_limit_wait_is_read() -> None:
-    exc = RuntimeError("OpenAI speech 429 Rate limit reached. Please try again in 1.5s.")
-    assert speak.is_quota(exc)
+@pytest.mark.usefixtures("both_keys")
+async def test_openai_rate_limit_wait_is_read(monkeypatch: pytest.MonkeyPatch) -> None:
+    def answer(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            429, json={"error": {"message": "Rate limit reached. Please try again in 1.5s."}}
+        )
+
+    real = httpx.AsyncClient
+    monkeypatch.setattr(
+        httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(answer), **kw)
+    )
+    with pytest.raises(speak.SpeechBusyError) as caught:
+        await speak.say("Hi.", language="en", voice="Kore")
+    assert caught.value.retry_after == 2.5, "the service's wait, and a little more"
 
 
 #: The real client, kept before any test swaps it, so a test can swap it more than once.
@@ -166,17 +288,17 @@ async def test_a_spent_allowance_says_so_and_a_busy_one_waits_a_moment(
     _eleven(
         monkeypatch, lambda r: httpx.Response(401, json={"detail": {"status": "quota_exceeded"}})
     )
-    with pytest.raises(RuntimeError) as spent:
+    with pytest.raises(speak.SpeechSpentError) as spent:
         await speak.say("hi", language="en", voice="eleven:VOICE1")
-    assert str(spent.value) == speak.ELEVEN_SPENT
+    assert failures.public(spent.value) == speak.ELEVEN_SPENT
     assert not failures.transient(spent.value), "waiting does not bring a month's allowance back"
     assert failures.explain(spent.value)[:2] == (402, speak.ELEVEN_SPENT)
 
     _eleven(monkeypatch, lambda r: httpx.Response(429, json={"detail": "too_many_concurrent"}))
-    with pytest.raises(RuntimeError) as busy:
+    with pytest.raises(speak.SpeechBusyError) as busy:
         await speak.say("hi", language="en", voice="eleven:VOICE1")
-    assert speak.is_quota(busy.value) and failures.transient(busy.value)
-    assert speak._retry_after(busy.value) == 3.0, "a short wait, not a quota's half minute"
+    assert failures.transient(busy.value)
+    assert busy.value.retry_after == 3.0, "a short wait, not a quota's half minute"
 
 
 async def test_a_long_dub_queues_for_elevenlabs_instead_of_asking_all_at_once(
@@ -218,7 +340,6 @@ async def test_a_long_dub_queues_for_elevenlabs_instead_of_asking_all_at_once(
 def test_busy_is_not_an_allowance_used_up() -> None:
     from lumina.platform import failures
 
-    busy = RuntimeError("ElevenLabs speech 429 busy; try again in 2s")
-    assert speak.is_busy(busy)
+    busy = speak.SpeechBusyError("eleven", "429 too_many_concurrent", retry_after=3.0)
     status, sentence, _ = failures.explain(busy)
     assert status == 503 and "busy" in sentence and "allowance" not in sentence

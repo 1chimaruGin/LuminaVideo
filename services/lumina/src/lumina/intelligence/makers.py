@@ -8,16 +8,37 @@ usable, and testable, with no model at all.
 
 from __future__ import annotations
 
-import base64
 import re
-from typing import Any, Literal
+from typing import Literal
 
 import structlog
 from pydantic import BaseModel
 
-from lumina.config import get_settings
+from lumina.intelligence import explainers
+from lumina.intelligence.languages import prompt_name
+from lumina.intelligence.trends import TRENDS
+from lumina.platform import ai
 
 log = structlog.get_logger(__name__)
+
+
+async def _ask[T: BaseModel](
+    schema: type[T], system: str, said: str | list[ai.Part], *, max_tokens: int
+) -> T | None:
+    """One quick structured answer from whichever model this server has — Claude, else Gemini.
+    None when neither is set up or the answer is unusable; every caller has its own offline
+    answer for that. Callers check `ai.available()` first where skipping the work matters."""
+    model = ai.text()
+    if model is None:
+        return None
+    ask = ai.Ask(
+        parts=[said] if isinstance(said, str) else said,
+        system=[system],
+        tier="fast",
+        max_tokens=max_tokens,
+    )
+    return (await model.structured(ask, schema)).value
+
 
 #: How each look reads as an image prompt. English: the picture models follow English best,
 #: whatever language the words on screen are in.
@@ -31,18 +52,6 @@ LOOKS: dict[str, str] = {
     "manga": "black and white manga illustration, clean ink lines, screentone shading",
     "bright": "bright, friendly children's book illustration, soft rounded shapes, warm colours",
     "news": "clean realistic news photograph, well lit, neutral, documentary framing",
-}
-
-
-#: The languages a video can be written in, said to the model in full — a bare "my" reads as
-#: the English word as easily as the code for Burmese.
-LANGUAGE_NAMES: dict[str, str] = {
-    "my": "Burmese (Myanmar script)",
-    "en": "English",
-    "th": "Thai",
-    "ja": "Japanese",
-    "ko": "Korean",
-    "zh": "Chinese (Simplified)",
 }
 
 
@@ -97,28 +106,20 @@ async def picture_prompts(lines: list[str], look: str, language: str) -> list[st
     Without a model, the line itself becomes the picture's subject — rough, but it draws the
     right thing, and nothing is charged for writing that was not done.
     """
-    settings = get_settings()
-    if not settings.anthropic_api_key or not lines:
+    if not ai.available() or not lines:
         return [offline_prompt(line, look) for line in lines]
 
-    from anthropic import AsyncAnthropic
-
-    client = AsyncAnthropic(api_key=settings.anthropic_api_key)
     numbered = "\n".join(f"{i + 1}. {line}" for i, line in enumerate(lines))
-    response = await client.messages.parse(
-        model=settings.fast_model,
+    out = await _ask(
+        _Prompts,
+        "You write image prompts for a vertical short video. For each numbered line of "
+        "the script, write one English prompt describing the single picture shown while "
+        "that line is spoken: subject, setting, light, framing. Keep people, places and "
+        "objects consistent from line to line. No text or captions in the picture. "
+        f"Style for every prompt: {LOOKS.get(look, LOOKS['cinematic'])}.",
+        f"Script ({language}):\n{numbered}",
         max_tokens=4_000,
-        system=(
-            "You write image prompts for a vertical short video. For each numbered line of "
-            "the script, write one English prompt describing the single picture shown while "
-            "that line is spoken: subject, setting, light, framing. Keep people, places and "
-            "objects consistent from line to line. No text or captions in the picture. "
-            f"Style for every prompt: {LOOKS.get(look, LOOKS['cinematic'])}."
-        ),
-        messages=[{"role": "user", "content": f"Script ({language}):\n{numbered}"}],
-        output_format=_Prompts,
     )
-    out = response.parsed_output
     if out is None or len(out.prompts) != len(lines):
         log.warning("makers.prompts.mismatch", lines=len(lines))
         return [offline_prompt(line, look) for line in lines]
@@ -211,34 +212,20 @@ async def ad_lines(
     its length is cut by the platform mid-offer.
     """
     count = AD_LINES.get(seconds, 5)
-    settings = get_settings()
-    if not settings.anthropic_api_key:
+    if not ai.available():
         return offline_ad(product, offer, language, count)
 
-    from anthropic import AsyncAnthropic
-
-    client = AsyncAnthropic(api_key=settings.anthropic_api_key)
-    response = await client.messages.parse(
-        model=settings.fast_model,
+    out = await _ask(
+        _Ad,
+        "You write short spoken ads for small shops in Myanmar, for TikTok and Facebook. "
+        f"Write exactly {count} short lines in the language given: a hook, why it is good, "
+        "the offer if there is one, and a call to buy. Warm and natural, never shouting. "
+        f"Each line is one short sentence of at most {max_chars} characters, so the "
+        f"whole ad is said in {seconds} seconds — count them; a longer line runs the ad "
+        "past its length and is cut off.",
+        f"Language: {prompt_name(language)}\nProduct: {product}\nOffer: {offer or 'none'}",
         max_tokens=2_000,
-        system=(
-            "You write short spoken ads for small shops in Myanmar, for TikTok and Facebook. "
-            f"Write exactly {count} short lines in the language given: a hook, why it is good, "
-            "the offer if there is one, and a call to buy. Warm and natural, never shouting. "
-            f"Each line is one short sentence of at most {max_chars} characters, so the "
-            f"whole ad is said in {seconds} seconds — count them; a longer line runs the ad "
-            "past its length and is cut off."
-        ),
-        messages=[
-            {
-                "role": "user",
-                "content": f"Language: {LANGUAGE_NAMES.get(language, language)}\n"
-                f"Product: {product}\nOffer: {offer or 'none'}",
-            }
-        ],
-        output_format=_Ad,
     )
-    out = response.parsed_output
     lines = [line.strip() for line in (out.lines if out else []) if line.strip()][:count]
     if len(lines) < count:
         log.warning("makers.ad.short", got=len(lines), wanted=count)
@@ -284,47 +271,23 @@ async def comic_lines(pages: list[bytes], language: str, max_chars: int = 60) ->
     `pages` are small JPEGs, big enough to read the speech bubbles. Without a model each page
     is only numbered — the storyboard is where the creator writes their own words then.
     """
-    settings = get_settings()
-    if not settings.anthropic_api_key or not pages:
+    if not ai.available() or not pages:
         return offline_comic(len(pages), language)
 
-    from anthropic import AsyncAnthropic
-
-    content: list[dict[str, object]] = []
+    content: list[ai.Part] = []
     for i, page in enumerate(pages):
-        content.append({"type": "text", "text": f"Page {i + 1}:"})
-        content.append(
-            {
-                "type": "image",
-                "source": {
-                    "type": "base64",
-                    "media_type": "image/jpeg",
-                    "data": base64.b64encode(page).decode(),
-                },
-            }
-        )
-    content.append(
-        {
-            "type": "text",
-            "text": f"Narrate these {len(pages)} pages in "
-            f"{LANGUAGE_NAMES.get(language, language)}.",
-        }
-    )
-    client = AsyncAnthropic(api_key=settings.anthropic_api_key)
-    response = await client.messages.parse(
-        model=settings.fast_model,
+        content += [f"Page {i + 1}:", ai.Image(page)]
+    content.append(f"Narrate these {len(pages)} pages in {prompt_name(language)}.")
+    out = await _ask(
+        _Pages,
+        "You narrate comic and manga pages for a short vertical video. For each page, in "
+        "order, write exactly one line a narrator says while that page is on screen: what "
+        "happens, carrying the key words from its speech bubbles. Read the panels in the "
+        "page's own order (right to left for manga). Keep names consistent. Write in the "
+        f"language given, natural and spoken. Each line at most {max_chars} characters.",
+        content,
         max_tokens=4_000,
-        system=(
-            "You narrate comic and manga pages for a short vertical video. For each page, in "
-            "order, write exactly one line a narrator says while that page is on screen: what "
-            "happens, carrying the key words from its speech bubbles. Read the panels in the "
-            "page's own order (right to left for manga). Keep names consistent. Write in the "
-            f"language given, natural and spoken. Each line at most {max_chars} characters."
-        ),
-        messages=[{"role": "user", "content": content}],  # type: ignore[typeddict-item]
-        output_format=_Pages,
     )
-    out = response.parsed_output
     lines = [line.strip() for line in (out.lines if out else [])]
     if len(lines) != len(pages) or not all(lines):
         log.warning("makers.comic.mismatch", pages=len(pages), got=len(lines))
@@ -391,9 +354,6 @@ def _settled(asked: ToolAsked, text: str) -> ToolAsked:
     """What Ask set up, made usable: an explainer or a trend the studio has — a kind the model
     made up opens the nearest thing that exists rather than nothing — an explainer with a
     topic, the creator's own words when the model gave none, and a note with no stray markup."""
-    from lumina.intelligence import explainers
-    from lumina.intelligence.trends import TRENDS
-
     out = asked.model_copy(update={"note": _LINK_TAIL.sub("", asked.note).strip()})
     if out.tool == "explainer":
         if out.kind not in explainers.PACKS:
@@ -407,63 +367,52 @@ def _settled(asked: ToolAsked, text: str) -> ToolAsked:
 
 async def ask(text: str, language: str) -> ToolAsked:
     """Read a request and set up the one tool that makes it."""
-    settings = get_settings()
-    if not settings.anthropic_api_key:
+    if not ai.available():
         return guess(text)
 
-    from anthropic import AsyncAnthropic
-
-    client = AsyncAnthropic(api_key=settings.anthropic_api_key)
     try:
-        response = await _ask_claude(client, settings.fast_model, text, language)
+        out = await _ask(
+            ToolAsked,
+            _ASK_SYSTEM,
+            f"Language: {prompt_name(language)}\nRequest: {text}",
+            max_tokens=3_000,
+        )
     except Exception:
         # Asking is a shortcut, never a wall: if the model is down, the words still open
         # the tool they most plainly mean.
         log.warning("makers.ask.failed", exc_info=True)
         return guess(text)
-    return _settled(response.parsed_output or guess(text), text)
+    return _settled(out or guess(text), text)
 
 
-async def _ask_claude(client: Any, model: str, text: str, language: str) -> Any:
-    return await client.messages.parse(
-        model=model,
-        max_tokens=3_000,
-        system=(
-            "You set up Lumina, a video studio for creators in Myanmar. Pick the ONE tool that "
-            "makes what the creator asks for, and fill in only what their words give you:\n"
-            "- photo: Photo to video — one photo of theirs comes to life with a camera move. "
-            "`prompt`: what should move, if they said.\n"
-            "- script: Video from a script — a script becomes a narrated video. `script`: the "
-            "script, word for word if they gave one; if they asked for a video about a topic, "
-            "write a short script (5 to 8 sentences) in their language.\n"
-            "- ad: Shop ad — product photos become an ad. `product`, and `offer` if named.\n"
-            "- talk: Talking avatar — a presenter says words on camera. `words`: what is said, "
-            "written in their language if they described it.\n"
-            "- comic: Comic to video — comic or manga pages become narrated scenes.\n"
-            "- image: AI image — a picture from a description. `prompt`: the picture, in "
-            "English, detailed.\n"
-            "- explainer: a 15-second explainer of real facts, looked up first — space, how "
-            "something is made or works, chemistry, history before 1950, generals and kings, "
-            "dark facts. Pick it, not script, whenever they want something explained. `kind`: "
-            "space, how_made, chemistry, history, generals or dark_facts. `prompt`: the topic "
-            "as one short question, in their language.\n"
-            "- trend: a trend clip from one photo of theirs. `kind`: glam (they spin into a "
-            "shimmering gold Burmese longyi), earth_zoom (the camera flies up from them to "
-            "space), old_photo (an old black-and-white photo comes alive in colour) or heart "
-            "(a couple makes a heart with their hands).\n"
-            "`note`: one short, warm sentence in the creator's language saying what you set up "
-            "and the one thing left to do: add a photo (photo, trend), product photos (ad), or "
-            "the pages (comic); for script, talk, image and explainer nothing needs adding, so "
-            "say they can check it and press the button. Never promise a result."
-        ),
-        messages=[
-            {
-                "role": "user",
-                "content": f"Language: {LANGUAGE_NAMES.get(language, language)}\nRequest: {text}",
-            }
-        ],
-        output_format=ToolAsked,
-    )
+_ASK_SYSTEM = (
+    "You set up Lumina, a video studio for creators in Myanmar. Pick the ONE tool that "
+    "makes what the creator asks for, and fill in only what their words give you:\n"
+    "- photo: Photo to video — one photo of theirs comes to life with a camera move. "
+    "`prompt`: what should move, if they said.\n"
+    "- script: Video from a script — a script becomes a narrated video. `script`: the "
+    "script, word for word if they gave one; if they asked for a video about a topic, "
+    "write a short script (5 to 8 sentences) in their language.\n"
+    "- ad: Shop ad — product photos become an ad. `product`, and `offer` if named.\n"
+    "- talk: Talking avatar — a presenter says words on camera. `words`: what is said, "
+    "written in their language if they described it.\n"
+    "- comic: Comic to video — comic or manga pages become narrated scenes.\n"
+    "- image: AI image — a picture from a description. `prompt`: the picture, in "
+    "English, detailed.\n"
+    "- explainer: a 15-second explainer of real facts, looked up first — space, how "
+    "something is made or works, chemistry, history before 1950, generals and kings, "
+    "dark facts. Pick it, not script, whenever they want something explained. `kind`: "
+    "space, how_made, chemistry, history, generals or dark_facts. `prompt`: the topic "
+    "as one short question, in their language.\n"
+    "- trend: a trend clip from one photo of theirs. `kind`: glam (they spin into a "
+    "shimmering gold Burmese longyi), earth_zoom (the camera flies up from them to "
+    "space), old_photo (an old black-and-white photo comes alive in colour) or heart "
+    "(a couple makes a heart with their hands).\n"
+    "`note`: one short, warm sentence in the creator's language saying what you set up "
+    "and the one thing left to do: add a photo (photo, trend), product photos (ad), or "
+    "the pages (comic); for script, talk, image and explainer nothing needs adding, so "
+    "say they can check it and press the button. Never promise a result."
+)
 
 
 # ------------------------------------------------------------------------------ write it
@@ -489,38 +438,25 @@ async def write_script(idea: str, kind: str, language: str, max_chars: int) -> l
     script that runs long costs a second minute of voice the price never showed. Without a
     model the idea itself is the script: rough, but every word is theirs.
     """
-    settings = get_settings()
-    if not settings.anthropic_api_key:
+    if not ai.available():
         return [idea.strip()]
 
-    from anthropic import AsyncAnthropic
-
-    client = AsyncAnthropic(api_key=settings.anthropic_api_key)
     try:
-        response = await client.messages.parse(
-            model=settings.fast_model,
+        out = await _ask(
+            _Script,
+            "You write scripts for short vertical videos by creators in Myanmar. Write "
+            f"{KINDS.get(kind, KINDS['explainer'])}. Write in the language given, even "
+            "when the idea is in another — natural and spoken, one sentence per line, each "
+            "line one scene. Keep the whole script "
+            f"under {max_chars} characters — count them. Do not invent facts, names or "
+            "numbers the creator did not give unless the kind is fiction."
+            + (SPOKEN_BURMESE if language == "my" else ""),
+            f"Language: {prompt_name(language)}\nIdea: {idea}",
             max_tokens=4_000,
-            system=(
-                "You write scripts for short vertical videos by creators in Myanmar. Write "
-                f"{KINDS.get(kind, KINDS['explainer'])}. Write in the language given, even "
-                "when the idea is in another — natural and spoken, one sentence per line, each "
-                "line one scene. Keep the whole script "
-                f"under {max_chars} characters — count them. Do not invent facts, names or "
-                "numbers the creator did not give unless the kind is fiction."
-                + (SPOKEN_BURMESE if language == "my" else "")
-            ),
-            messages=[
-                {
-                    "role": "user",
-                    "content": f"Language: {LANGUAGE_NAMES.get(language, language)}\nIdea: {idea}",
-                }
-            ],
-            output_format=_Script,
         )
     except Exception:
         log.warning("makers.write.failed", exc_info=True)
         return [idea.strip()]
-    out = response.parsed_output
     lines = [line.strip() for line in (out.lines if out else []) if line.strip()]
     return lines or [idea.strip()]
 
@@ -572,40 +508,32 @@ async def ideas(scenes: list[tuple[str, str]], language: str) -> list[Idea]:
     """Up to three changes that would lift this video, each to one scene: `scenes` is each
     scene's line and what its picture shows, in order. Ideas only — nothing is made until the
     creator presses "Do it" and sees the price."""
-    settings = get_settings()
-    if not settings.anthropic_api_key or not scenes:
+    if not ai.available() or not scenes:
         return offline_ideas(scenes)
 
-    from anthropic import AsyncAnthropic
-
-    client = AsyncAnthropic(api_key=settings.anthropic_api_key)
     listing = "\n".join(
         f"{i}. says: {line}\n   shows: {shows}" for i, (line, shows) in enumerate(scenes)
     )
     try:
-        response = await client.messages.parse(
-            model=settings.fast_model,
+        out = await _ask(
+            _Ideas,
+            "You are an editor helping a creator in Myanmar improve a short vertical video. "
+            "Suggest up to three changes, each to one scene (by its number), each a "
+            "different scene:\n"
+            "- move: the still picture becomes a moving video clip. Best for the opening "
+            "hook or the most dramatic moment.\n"
+            "- talk: the person in the picture says the scene's line, lips in sync. Only "
+            "for a picture that clearly shows one person's face.\n"
+            "- restyle: the picture is redrawn as anime, manga, old_film or watercolour. "
+            "Only when that look suits the story.\n"
+            "`title`: at most seven plain English words naming the scene by what it shows, "
+            "for example 'Turn the market shot into anime' or 'Let the monk say his line'.",
+            f"Language of the video: {language}\n{listing}",
             max_tokens=2_000,
-            system=(
-                "You are an editor helping a creator in Myanmar improve a short vertical video. "
-                "Suggest up to three changes, each to one scene (by its number), each a "
-                "different scene:\n"
-                "- move: the still picture becomes a moving video clip. Best for the opening "
-                "hook or the most dramatic moment.\n"
-                "- talk: the person in the picture says the scene's line, lips in sync. Only "
-                "for a picture that clearly shows one person's face.\n"
-                "- restyle: the picture is redrawn as anime, manga, old_film or watercolour. "
-                "Only when that look suits the story.\n"
-                "`title`: at most seven plain English words naming the scene by what it shows, "
-                "for example 'Turn the market shot into anime' or 'Let the monk say his line'."
-            ),
-            messages=[{"role": "user", "content": f"Language of the video: {language}\n{listing}"}],
-            output_format=_Ideas,
         )
     except Exception:
         log.warning("makers.ideas.failed", exc_info=True)
         return offline_ideas(scenes)
-    out = response.parsed_output
     picked = [
         i
         for i in (out.ideas if out else [])
@@ -648,13 +576,9 @@ def offline_reference(description: str, kind: str, look: str) -> str:
 async def reference_prompt(description: str, kind: str, look: str) -> str:
     """The picture prompt for a library item, in English, from the creator's own words in any
     language: a clear head-and-shoulders portrait for a person, a wide empty view for a place."""
-    settings = get_settings()
-    if not settings.anthropic_api_key or not description.strip():
+    if not ai.available() or not description.strip():
         return offline_reference(description, kind, look)
 
-    from anthropic import AsyncAnthropic
-
-    client = AsyncAnthropic(api_key=settings.anthropic_api_key)
     what = (
         "a reference portrait of this person: head and shoulders, facing the camera, plain "
         "softly lit background, every detail of face, hair and clothes the creator gave"
@@ -662,21 +586,17 @@ async def reference_prompt(description: str, kind: str, look: str) -> str:
         else "a reference picture of this place: a wide establishing view, no people"
     )
     try:
-        response = await client.messages.parse(
-            model=settings.fast_model,
+        out = await _ask(
+            _Reference,
+            "You write one English image prompt for a video creator in Myanmar. Describe "
+            f"{what}. Keep what they said; add nothing that changes who or what it is. "
+            f"Style: {reference_style(look)}. One paragraph.",
+            description,
             max_tokens=800,
-            system=(
-                "You write one English image prompt for a video creator in Myanmar. Describe "
-                f"{what}. Keep what they said; add nothing that changes who or what it is. "
-                f"Style: {reference_style(look)}. One paragraph."
-            ),
-            messages=[{"role": "user", "content": description}],
-            output_format=_Reference,
         )
     except Exception:
         log.warning("makers.reference.failed", exc_info=True)
         return offline_reference(description, kind, look)
-    out = response.parsed_output
     return (
         out.prompt.strip()
         if out and out.prompt.strip()
@@ -713,39 +633,26 @@ async def cast_in(lines: list[str], cast: list[tuple[str, str, str]]) -> list[li
     scene of the sky shows nobody, and is drawn without anyone forced into it."""
     if not cast or not lines:
         return [[] for _ in lines]
-    settings = get_settings()
-    if not settings.anthropic_api_key:
+    if not ai.available():
         return offline_cast(lines, cast)
 
-    from anthropic import AsyncAnthropic
-
-    client = AsyncAnthropic(api_key=settings.anthropic_api_key)
     members = "\n".join(f"{i}. {n} ({k}): {d}" for i, (n, k, d) in enumerate(cast))
     numbered = "\n".join(f"{i}. {line}" for i, line in enumerate(lines))
     try:
-        response = await client.messages.parse(
-            model=settings.fast_model,
+        out = await _ask(
+            _Presence,
+            "A short video is made of scenes, one per line of its script. For each line, "
+            "say which of the creator's characters and places its picture should show — by "
+            "their numbers — so they are drawn the same in every scene. Include someone "
+            "only when the line is about them or plainly happens where they are; the "
+            "narrator ('I', 'me') is the character named 'Me' if there is one. Return one "
+            "list per line, in order, the same number of lists as lines.",
+            f"Characters and places:\n{members}\n\nLines:\n{numbered}",
             max_tokens=2_000,
-            system=(
-                "A short video is made of scenes, one per line of its script. For each line, "
-                "say which of the creator's characters and places its picture should show — by "
-                "their numbers — so they are drawn the same in every scene. Include someone "
-                "only when the line is about them or plainly happens where they are; the "
-                "narrator ('I', 'me') is the character named 'Me' if there is one. Return one "
-                "list per line, in order, the same number of lists as lines."
-            ),
-            messages=[
-                {
-                    "role": "user",
-                    "content": f"Characters and places:\n{members}\n\nLines:\n{numbered}",
-                }
-            ],
-            output_format=_Presence,
         )
     except Exception:
         log.warning("makers.cast.failed", exc_info=True)
         return offline_cast(lines, cast)
-    out = response.parsed_output
     if not out or len(out.lines) != len(lines):
         return offline_cast(lines, cast)
     return [[i for i in row if 0 <= i < len(cast)] for row in out.lines]
@@ -772,39 +679,26 @@ async def find_cast(lines: list[str], language: str) -> list[CastMember]:
     """The people and places that appear in more than one line of a story — at most four —
     so each can be drawn once and kept the same. Nothing without a model: a story is still
     made, each scene drawn on its own."""
-    settings = get_settings()
-    if not settings.anthropic_api_key or len(lines) < 2:
+    if not ai.available() or len(lines) < 2:
         return []
 
-    from anthropic import AsyncAnthropic
-
-    client = AsyncAnthropic(api_key=settings.anthropic_api_key)
     numbered = "\n".join(f"{i + 1}. {line}" for i, line in enumerate(lines))
     try:
-        response = await client.messages.parse(
-            model=settings.fast_model,
+        out = await _ask(
+            _Cast,
+            "A short video is made of scenes, one per line of its script. List the "
+            "characters and places that appear in two or more lines — the ones a viewer "
+            "would notice changing if each scene drew them differently. At most four, the "
+            "most important first; none is a fine answer. `name`: as the script calls them, "
+            "in the script's own language, short. `description`: how to draw them, in "
+            "English — for a person their age, build, face, hair and clothes; for a place "
+            "what it is and looks like — specific enough that two drawings from it match. "
+            "The narrator ('I') counts as a character only if the story shows them.",
+            f"Language: {prompt_name(language)}\n{numbered}",
             max_tokens=1_500,
-            system=(
-                "A short video is made of scenes, one per line of its script. List the "
-                "characters and places that appear in two or more lines — the ones a viewer "
-                "would notice changing if each scene drew them differently. At most four, the "
-                "most important first; none is a fine answer. `name`: as the script calls them, "
-                "in the script's own language, short. `description`: how to draw them, in "
-                "English — for a person their age, build, face, hair and clothes; for a place "
-                "what it is and looks like — specific enough that two drawings from it match. "
-                "The narrator ('I') counts as a character only if the story shows them."
-            ),
-            messages=[
-                {
-                    "role": "user",
-                    "content": f"Language: {LANGUAGE_NAMES.get(language, language)}\n{numbered}",
-                }
-            ],
-            output_format=_Cast,
         )
     except Exception:
         log.warning("makers.cast.find_failed", exc_info=True)
         return []
-    out = response.parsed_output
     members = [m for m in (out.members if out else []) if m.name.strip() and m.description.strip()]
     return members[:4]

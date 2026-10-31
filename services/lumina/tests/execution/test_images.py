@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 
 from lumina.execution.compose import ffmpeg
+from lumina.execution.compose.ffmpeg import frame
 
 ROOT = next(p for p in Path(__file__).resolve().parents if (p / "infra" / "docker").is_dir())
 
@@ -33,9 +34,9 @@ def test_the_mark_is_found_where_the_images_put_it(tmp_path: Path, monkeypatch) 
     """In the image the code is at /app/src and the mark at /app/logo: four levels up, not the
     repository's six. Found by searching, so both work."""
     app = tmp_path / "app"
-    module = app / "src" / "lumina" / "execution" / "compose" / "ffmpeg.py"
+    module = app / "src" / "lumina" / "execution" / "compose" / "ffmpeg" / "frame.py"
     module.parent.mkdir(parents=True)
     (app / "logo").mkdir()
     (app / "logo" / ffmpeg.MARK_FILE).write_bytes(b"png")
-    monkeypatch.setattr(ffmpeg, "__file__", str(module))
-    assert ffmpeg._find_own_logo() == app / "logo" / ffmpeg.MARK_FILE
+    monkeypatch.setattr(frame, "__file__", str(module))
+    assert frame._find_own_logo() == app / "logo" / ffmpeg.MARK_FILE

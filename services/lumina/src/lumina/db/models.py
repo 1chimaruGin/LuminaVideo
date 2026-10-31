@@ -196,6 +196,10 @@ class Project(Base, TimestampMixin):
     current_plan_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("plans.id", use_alter=True, name="fk_projects_current_plan")
     )
+    #: The recipe phases run as chains of jobs, step by step, keyed by phase — `prepare`,
+    #: `voice`, `join` — see `execution.pipeline`. A phase with no record has nothing to wait
+    #: for: every project made before the pipeline existed was prepared inside its request.
+    phases: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
 
 
 class Plan(Base, TimestampMixin):

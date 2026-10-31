@@ -395,9 +395,13 @@ async def test_a_story_drawn_gets_music_made_for_it(client, tmp_path, monkeypatc
     from lumina.execution.providers.fake import FakeProvider
     from lumina.execution.router import Router
     from lumina.intelligence.pricing import MUSIC
+    from lumina.platform.ai import registry
     from lumina.state.assets import AssetStore, LocalBlobs
 
     monkeypatch.setattr(get_settings(), "gemini_api_key", "g-test")
+    #: The key is for Lyria. The story's writing stays on its offline draft: this test is
+    #: about the music, and a text model here would be a real request to Google.
+    monkeypatch.setattr(registry, "text_engines", dict)
     async with client.maker() as s:
         await Ledger(s).grant(client.uid, Cents(900))
         await s.commit()

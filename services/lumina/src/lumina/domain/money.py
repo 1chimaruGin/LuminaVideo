@@ -17,7 +17,3 @@ def cents(value: int) -> Cents:
 
 def add(*values: Cents) -> Cents:
     return Cents(sum(values))
-
-
-def format_cents(value: Cents) -> str:
-    return f"${value / 100:,.2f}"

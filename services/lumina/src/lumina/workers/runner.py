@@ -19,14 +19,14 @@ import structlog
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from lumina.db.base import sessionmaker_for
+from lumina.db.base import get_engine, sessionmaker_for
 from lumina.db.models import LedgerEntry, Render, Scene
 from lumina.domain.jobs import Pool, Stage
 from lumina.domain.money import Cents
 from lumina.domain.plan import SceneState
 from lumina.platform import failures
 from lumina.queue import Queue
-from lumina.queue.queue import MAX_ATTEMPTS, STOPPED
+from lumina.queue.queue import MAX_ATTEMPTS, STOPPED, Listener
 from lumina.state.ledger import Ledger
 
 #: States a scene can legally move to FAILED from. A scene that already reached FINAL keeps
@@ -61,6 +61,8 @@ class Worker:
         self.handlers = handlers
         self.concurrency = concurrency
         self._stop = asyncio.Event()
+        #: Set by the NOTIFY listener when a job is enqueued for this pool (see `run`).
+        self._listener = Listener(pool)
         #: What is running now, so a stop can hand it back rather than let it be killed.
         self._inflight: set[asyncio.Task[None]] = set()
         #: The ids of those jobs, whose leases the heartbeat renews.
@@ -83,11 +85,14 @@ class Worker:
             "worker.start", pool=self.pool.value, stages=sorted(s.value for s in self.handlers)
         )
         sm = sessionmaker_for()
+        #: Best effort: without it the worker still finds every job on its idle tick.
+        await self._listener.start(get_engine())
         beating = asyncio.create_task(self._heartbeat())
         try:
             await self._loop(sm)
         finally:
             beating.cancel()
+            await self._listener.close()
 
     async def _heartbeat(self) -> None:
         """Renew the lease on every job this worker is running, until it stops."""
@@ -116,8 +121,12 @@ class Worker:
         reaped_at = 0.0
         #: Set when a job finishes, so its slot is filled at once, not at the next idle tick.
         freed = asyncio.Event()
+        announced = self._listener.announced
         while not self._stop.is_set():
             freed.clear()
+            #: Cleared before claiming, so a NOTIFY for a job this claim misses still wakes
+            #: the next wait.
+            announced.clear()
             free = self.concurrency - len(self._inflight)
             jobs: list[Any] = []
             async with sm() as session:
@@ -151,12 +160,16 @@ class Worker:
                     running=len(self._inflight),
                 )
 
-            # Wait for a slot to free, a stop, or the idle tick — NOTIFYs can be missed across
-            # a reconnect, and reaped jobs are runnable without anyone announcing them.
+            # Wait for a new job's NOTIFY, a slot to free, a stop, or the idle tick — NOTIFYs
+            # can be missed across a reconnect, and reaped jobs are runnable without anyone
+            # announcing them. A NOTIFY with no free slot waits for the slot instead.
             stop = asyncio.ensure_future(self._stop.wait())
             slot = asyncio.ensure_future(freed.wait())
+            waits = {stop, slot}
+            if len(self._inflight) < self.concurrency:
+                waits.add(asyncio.ensure_future(announced.wait()))
             _, pending = await asyncio.wait(
-                {stop, slot}, timeout=IDLE_TIMEOUT_S, return_when=asyncio.FIRST_COMPLETED
+                waits, timeout=IDLE_TIMEOUT_S, return_when=asyncio.FIRST_COMPLETED
             )
             for waiting in pending:
                 waiting.cancel()
@@ -262,7 +275,15 @@ class Worker:
         await self._release(session, job)
         await self._mark_scene(session, job, error)
         await self._mark_render(session, job, error)
+        await self._mark_phase(session, job, error)
         await self._unstrand(session, job)
+
+    async def _mark_phase(self, session: AsyncSession, job: Any, error: str) -> None:
+        """A step of a recipe's chain failed for good: the project says which, and why."""
+        from lumina.execution import pipeline
+
+        if pipeline.is_step(job.payload):
+            await pipeline.failed(session, job.payload, error)
 
     async def _unstrand(self, session: AsyncSession, job: Any) -> None:
         """A library character's picture failed for good: the scenes waiting for it stop

@@ -24,8 +24,8 @@ import re
 import unicodedata
 from dataclasses import dataclass, replace
 
-from lumina.execution.lines import seen
 from lumina.intelligence.languages import get_pack
+from lumina.transcript.lines import seen
 
 #: Never leave two cues touching. A caption that swaps at the exact frame the next begins
 #: reads as a flicker rather than as two lines.
@@ -133,10 +133,6 @@ class Verdict:
     @property
     def tight(self) -> bool:
         return self.cue.visible_ms * TOLERANCE < self.needed_ms
-
-    @property
-    def short_by_ms(self) -> int:
-        return max(0, self.needed_ms - self.cue.visible_ms)
 
     @property
     def budget(self) -> int:

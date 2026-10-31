@@ -19,8 +19,8 @@ says, and which voices suit it are all read off the language pack, never branche
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import random
-import re
 import struct
 import time
 from collections import deque
@@ -31,12 +31,12 @@ from typing import Any
 import httpx
 import structlog
 
-from lumina.config import get_settings
-from lumina.domain.voice import Quality, quality_of
-from lumina.domain.voice import eleven as eleven_of
+from lumina.domain.voice import Quality
 from lumina.intelligence.languages import get_pack
 from lumina.intelligence.languages.base import Voice
-from lumina.platform import gemini
+from lumina.platform import ai
+from lumina.platform.ai import speech as speech_ai
+from lumina.platform.ai.vendors import elevenlabs
 
 log = structlog.get_logger(__name__)
 
@@ -60,34 +60,26 @@ FADE_MS = 40
 #: correct forty milliseconds is audible work for an inaudible gain.
 SLACK_MS = 120
 
-
-class NoVoiceError(RuntimeError):
-    """No engine here can speak this language.
-
-    Distinct from a failed request: this is knowable before anything is sent, and the caller
-    should say so rather than retry.
-    """
-
-    def __init__(self, language: str, *, configured: bool = True) -> None:
-        self.language = language
-        self.configured = configured
-        super().__init__(
-            f"no speech engine is configured for {language}"
-            if configured
-            else "no speech engine is configured"
-        )
+#: How many lines one track retimes at once when the creator changed the voice's pace. Each
+#: is an ffmpeg process: a 274-line dub started 274 together, more than the render pool's
+#: one job at a time is meant to take.
+RETIME_AT_ONCE = 4
 
 
-class EmptyResponseError(RuntimeError):
-    """The engine answered without any audio in it.
-
-    Its own type because it is retryable and almost nothing else here is: a bad voice name or
-    a malformed request fails the same way every time, and this one succeeds on the next
-    attempt.
-    """
-
-    def __init__(self, model: str) -> None:
-        super().__init__(f"{model} returned no audio")
+#: Kept under their old names: the API, the stages and the tests ask `speak` for them. They
+#: live with the engines now (`platform.ai.speech`), which raise and read them.
+NoVoiceError = speech_ai.NoVoiceError
+EmptyResponseError = speech_ai.EmptyResponseError
+SpeechRefusedError = speech_ai.SpeechRefusedError
+SpeechBusyError = speech_ai.SpeechBusyError
+SpeechSpentError = speech_ai.SpeechSpentError
+SpeechFalteredError = speech_ai.SpeechFalteredError
+SpeechRejectedError = speech_ai.SpeechRejectedError
+ELEVEN_SPENT = speech_ai.ELEVEN_SPENT
+_SPENT = speech_ai.SPENT
+_is_spent = speech_ai.is_spent
+_mark_spent = speech_ai.mark_spent
+eleven_left = elevenlabs.eleven_left
 
 
 @dataclass(frozen=True, slots=True)
@@ -102,20 +94,18 @@ class Cue:
 def engine_for(language: str) -> str | None:
     """Which engine speaks this language on this server, or None if none can.
 
-    The pack lists the engines that read it well, best first; the first one with a key here
-    wins. Read per call rather than once, so adding a key is a restart and not a migration.
+    The pack lists the engines that read it well, best first, and `AI_ORDER_SPEECH` can replace
+    that list; the first one with a key here wins. Read per call rather than once, so adding a
+    key is a restart and not a migration.
     """
     pack = get_pack(language)
     if not pack.tts.speakable:
         return None
-    settings = get_settings()
-    keys = {"openai": settings.openai_api_key, "gemini": settings.gemini_api_key}
-    return next((e for e in pack.tts.engines if keys.get(e)), None)
+    return ai.speech_engine_for(pack.tts.engines)
 
 
 def _voices_of(language: str, engine: str) -> tuple[Voice, ...]:
-    tts = get_pack(language).tts
-    return tts.openai_voices if engine == "openai" else tts.voices
+    return tuple(get_pack(language).tts.voices.get(engine, ()))
 
 
 def voices_for(language: str) -> tuple[Voice, ...]:
@@ -130,53 +120,23 @@ def voices_for(language: str) -> tuple[Voice, ...]:
     return _voices_of(language, engine_for(language) or pack.tts.engines[0])
 
 
-def eleven_voices_for(language: str) -> tuple[Voice, ...]:
-    """The Standard and Premium voices for a language — ElevenLabs's — or nothing when this
-    server has no ElevenLabs key or the language is not one anything here can speak."""
+def natural_voices_for(language: str) -> list[tuple[Quality, str, Voice]]:
+    """The Standard and Premium voices for a language: each voice once per quality its engine
+    speaks it at, with the name it goes by at that quality — so the picker can switch quality
+    and keep who is speaking. Nothing from an engine this server has no key for, or for a
+    language nothing here can speak."""
     tts = get_pack(language).tts
-    if not tts.speakable or not get_settings().elevenlabs_api_key:
-        return ()
-    return tts.eleven_voices
-
-
-#: What a creator is told when the month's ElevenLabs allowance is used up. Said the same way
-#: by the voice picker, a failed dub and the API's error handling.
-ELEVEN_SPENT = (
-    "Standard and Premium voices are unavailable until next month's allowance. Choose a Basic "
-    "voice to carry on."
-)
-
-#: Credits left this month, and when that was asked: `(asked_at, left)`.
-_ELEVEN_LEFT: list[Any] = [0.0, None]
-
-
-async def eleven_left() -> int | None:
-    """ElevenLabs credits left this month, or None when that cannot be told.
-
-    Asked at most every five minutes — the picker calls this on every open, and the answer
-    moves only as dubs are spoken. None (no key, the service unreachable) is read as "not
-    known to be spent": a picker that hides every natural voice because one status request
-    failed would be a worse mistake than a dub that fails with the reason.
-    """
-    key = get_settings().elevenlabs_api_key
-    if not key:
-        return None
-    now = time.monotonic()
-    if now - _ELEVEN_LEFT[0] < 300:
-        return _ELEVEN_LEFT[1]  # type: ignore[no-any-return]
-    try:
-        async with httpx.AsyncClient(timeout=httpx.Timeout(10.0)) as client:
-            response = await client.get(
-                "https://api.elevenlabs.io/v1/user/subscription", headers={"xi-api-key": key}
-            )
-            response.raise_for_status()
-            body = response.json()
-        left: int | None = int(body["character_limit"]) - int(body["character_count"])
-    except Exception:
-        log.warning("speak.eleven_left_unknown", exc_info=True)
-        left = None
-    _ELEVEN_LEFT[:] = [now, left]
-    return left
+    if not tts.speakable:
+        return []
+    out: list[tuple[Quality, str, Voice]] = []
+    for quality in (Quality.STANDARD, Quality.PREMIUM):
+        for engine in ai.speech_engines(quality):
+            if ai.speech_engine(engine).ready():
+                out += [
+                    (quality, ai.voice_name(engine, v.id, quality), v)
+                    for v in _voices_of(language, engine)
+                ]
+    return out
 
 
 def can_speak(language: str) -> bool:
@@ -197,47 +157,52 @@ def is_voice(language: str, voice: str, own: str | None = None) -> bool:
     language moved to OpenAI still has a voice — `speaker` carries it across — and refusing
     it would strand every such project with "no voice" it never removed.
     """
-    tts = get_pack(language).tts
-    if not tts.speakable:
+    if not get_pack(language).tts.speakable:
         return False
     #: The creator's own voice, made in Lumina — any language the engine speaks.
     if own is not None and voice == own:
         return True
-    if quality_of(voice) is not Quality.BASIC:
-        return voice.partition(":")[2] in {v.id for v in tts.eleven_voices}
-    named = {v.id for v in tts.voices} | {v.id for v in tts.openai_voices}
-    return voice.split(":", 1)[-1] in named
+    engine, voice_id, _model = ai.voice_named(voice)
+    if ai.voice_quality(voice) is not Quality.BASIC:
+        return voice_id in {v.id for v in _voices_of(language, engine)}
+    #: Any Basic engine's: a Basic voice is carried to whichever engine speaks the language.
+    return voice_id in {
+        v.id for basic in ai.speech_engines(Quality.BASIC) for v in _voices_of(language, basic)
+    }
 
 
 def speaker(language: str, voice: str) -> str:
     """The voice that will actually speak, named so its engine is part of the name.
 
-    Gemini voices keep their bare names, so every line cached before OpenAI existed is still
-    found. OpenAI voices are `openai:<name>`. Every cache key is built from this, which is what
-    keeps one dub from mixing two engines: lines spoken by Gemini as "Kore" are never reused
-    once the language is spoken by OpenAI, because the name being looked up has changed.
+    Each engine names its voices its own way (`ai.voice_named`): Gemini's keep their bare
+    names, so every line cached before a second engine existed is still found; OpenAI's are
+    `openai:<name>`. Every cache key is built from this, which is what keeps one dub from
+    mixing two engines: lines spoken by Gemini as "Kore" are never reused once the language
+    is spoken by OpenAI, because the name being looked up has changed.
 
-    A voice from the other engine is carried across by kind — the n-th female voice becomes
-    the n-th female voice — so a project keeps a voice that sounds like what was chosen.
+    A Basic voice from another engine is carried across by kind — the n-th female voice
+    becomes the n-th female voice — so a project keeps a voice that sounds like what was
+    chosen.
 
-    An ElevenLabs voice is its own engine and is spoken as named: the creator paid for that
-    voice at that quality, and there is no other engine to carry it to.
+    A Standard or Premium voice is its own engine's and is spoken as named: the creator paid
+    for that voice at that quality, and there is no other engine to carry it to.
     """
-    if quality_of(voice) is not Quality.BASIC:
+    if ai.voice_quality(voice) is not Quality.BASIC:
         return voice
-    engine = engine_for(language) or "gemini"
-    bare = voice.split(":", 1)[-1]
-    tts = get_pack(language).tts
-    mine, theirs = (
-        (tts.openai_voices, tts.voices) if engine == "openai" else (tts.voices, tts.openai_voices)
-    )
+    basics = ai.speech_engines(Quality.BASIC)
+    engine = engine_for(language) or basics[0]
+    _named_for, bare, _model = ai.voice_named(voice)
+    mine = _voices_of(language, engine)
     if not any(v.id == bare for v in mine):
-        source = next((v for v in theirs if v.id == bare), None)
-        if source is not None and mine:
-            same = [v for v in theirs if v.gender == source.gender]
-            target = [v for v in mine if v.gender == source.gender] or list(mine)
-            bare = target[min(same.index(source), len(target) - 1)].id
-    return f"openai:{bare}" if engine == "openai" else bare
+        for other in basics:
+            theirs = _voices_of(language, other)
+            source = next((v for v in theirs if v.id == bare), None)
+            if source is not None and mine:
+                same = [v for v in theirs if v.gender == source.gender]
+                target = [v for v in mine if v.gender == source.gender] or list(mine)
+                bare = target[min(same.index(source), len(target) - 1)].id
+                break
+    return ai.voice_name(engine, bare)
 
 
 def sample_text(language: str) -> str:
@@ -251,182 +216,20 @@ async def say(text: str, *, language: str, voice: str) -> bytes:
     Returns the samples rather than a file because the caller is assembling a timeline out of
     them and every write to disk in between is a temp file to clean up and a decode to redo.
     """
-    named = speaker(language, voice)
-    if (spec := eleven_of(named)) is not None:
-        model, voice_id = spec
-        return await _say_eleven(text, language=language, model=model, voice=voice_id)
-    if named.startswith("openai:"):
-        return await _say_openai(text, language=language, voice=named.split(":", 1)[1])
-    voice = named
-
-    from google.genai import types
-
-    settings = get_settings()
-    if not settings.gemini_api_key:
-        raise NoVoiceError(language, configured=False)
-
-    pack = get_pack(language)
-    if not pack.tts.speakable:
-        raise NoVoiceError(language)
-
-    client = gemini.client()
-    #: The primary, then whatever the pack says can stand in for it. Quota is counted per
-    #: model, so this is a second allowance rather than a second attempt at the same one —
-    #: which is the difference between a dub that finishes and one that stops half way with
-    #: "that voice could not be prepared".
-    chain = (
-        pack.tts.models.get("gemini", "gemini-3.1-flash-tts-preview"),
-        *pack.tts.alternates,
-    )
-
-    exhausted: Exception | None = None
-    silent = False
-    #: Skip what is known to be out of quota. Without this every line in a dub pays a round
-    #: trip to a model that has already refused — thirty-six wasted requests on a thirty-six
-    #: line video, each one a chance to be counted against the allowance again.
-    usable = [m for m in chain if not _is_spent(m)] or [chain[-1]]
-    for model in usable:
-        try:
-            response = await client.aio.models.generate_content(
-                model=model,
-                contents=pack.normalize(text),
-                config=types.GenerateContentConfig(
-                    response_modalities=["AUDIO"],
-                    speech_config=types.SpeechConfig(
-                        voice_config=types.VoiceConfig(
-                            prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name=voice)
-                        )
-                    ),
-                ),
-            )
-        except Exception as exc:
-            #: Only quota moves us down the chain. A bad voice name or a malformed request
-            #: fails identically on every model, and walking the whole list to discover that
-            #: turns one clear error into three slow ones.
-            if not is_quota(exc):
-                raise
-            exhausted = exc
-            _mark_spent(model, _retry_after(exc) or 60.0)
-            if model == usable[-1]:
-                break
-            log.info(
-                "speak.exhausted", model=model, falling_back_to=usable[usable.index(model) + 1]
-            )
-            continue
-
-        spoken = _audio_of(response)
-        if spoken is not None:
-            return await as_pcm(spoken)
-        #: An answer with no audio in it. Measured on Burmese against the same model and the
-        #: same line, this succeeds on the next attempt three times out of three — so it is a
-        #: transient, not a refusal, and reporting it as a failure would give up on a line the
-        #: engine was perfectly willing to speak.
-        log.info("speak.no_audio", model=model, language=language)
-        silent = True
-
-    if silent:
-        raise EmptyResponseError(chain[0])
-    if exhausted is not None:
-        raise exhausted
-    raise EmptyResponseError(chain[0])
-
-
-#: ElevenLabs slots, per event loop: a semaphore belongs to the loop it was first used on, and
-#: the server has one loop while tests make many.
-_ELEVEN_SLOTS: dict[int, asyncio.Semaphore] = {}
-
-
-def _eleven_slot() -> asyncio.Semaphore:
-    """A place in the queue for ElevenLabs, shared by every request on this server.
-
-    Without it a dub asked for all its lines at once: sixty-four requests against a plan that
-    takes five, nearly all refused, every refusal retried at the same instant three seconds
-    later and refused again, until the dub failed having spoken almost nothing.
-    """
-    loop = id(asyncio.get_running_loop())
-    gate = _ELEVEN_SLOTS.get(loop)
-    if gate is None:
-        gate = _ELEVEN_SLOTS[loop] = asyncio.Semaphore(
-            max(1, get_settings().elevenlabs_concurrency)
-        )
-    return gate
-
-
-async def _say_eleven(text: str, *, language: str, model: str, voice: str) -> bytes:
-    """One utterance from ElevenLabs, as raw PCM in the same shape Gemini returns.
-
-    `pcm_24000` is 24 kHz, 16-bit, mono — `RATE` and `WIDTH` — and measured at the same
-    loudness as Gemini (about -17 LUFS), so unlike OpenAI it needs no lift. The language is
-    named rather than detected: a Burmese line with "Like" and "Subscribe" in it must still
-    be read as Burmese.
-    """
-    settings = get_settings()
-    if not settings.elevenlabs_api_key:
-        raise NoVoiceError(language, configured=False)
-    async with (
-        _eleven_slot(),
-        httpx.AsyncClient(timeout=httpx.Timeout(60.0, connect=10.0)) as client,
-    ):
-        response = await client.post(
-            f"https://api.elevenlabs.io/v1/text-to-speech/{voice}",
-            params={"output_format": "pcm_24000"},
-            headers={"xi-api-key": settings.elevenlabs_api_key},
-            json={
-                "text": get_pack(language).normalize(text),
-                "model_id": model,
-                "language_code": language,
-            },
-        )
-    if response.status_code == 200 and response.content:
-        return response.content
-    if response.status_code == 200:
-        raise EmptyResponseError(model)
-    body = response.text[:300]
-    if "quota_exceeded" in body:
-        #: The month's allowance, not a rate: waiting does not bring it back, so this is not
-        #: phrased as a 429 the retry loop would sit on.
-        _ELEVEN_LEFT[:] = [time.monotonic(), 0]
-        raise RuntimeError(ELEVEN_SPENT)
-    if response.status_code == 429:
-        #: Too many at once for the plan — gone in a moment. Worded so `_retry_after` reads
-        #: a short wait rather than a quota's half minute.
-        raise RuntimeError("ElevenLabs speech 429 busy; try again in 2s")
-    raise RuntimeError(f"ElevenLabs speech {response.status_code} {body}")
-
-
-async def _say_openai(text: str, *, language: str, voice: str) -> bytes:
-    """One utterance from OpenAI, as raw PCM in the same shape Gemini returns.
-
-    `pcm` is 24 kHz, 16-bit, mono, little-endian — exactly `RATE` and `WIDTH` — so nothing
-    downstream knows which engine spoke. Called over plain HTTP, as the hosted Whisper is,
-    rather than through another SDK.
-    """
-    settings = get_settings()
-    if not settings.openai_api_key:
-        raise NoVoiceError(language, configured=False)
-    async with httpx.AsyncClient(timeout=httpx.Timeout(60.0, connect=10.0)) as client:
-        response = await client.post(
-            "https://api.openai.com/v1/audio/speech",
-            headers={"Authorization": f"Bearer {settings.openai_api_key}"},
-            json={
-                "model": settings.openai_tts_model,
-                "voice": voice,
-                "input": get_pack(language).normalize(text),
-                "response_format": "pcm",
-            },
-        )
-    if response.status_code == 200 and response.content:
-        return await _filtered(response.content, OPENAI_LIFT)
-    if response.status_code == 200:
-        raise EmptyResponseError(settings.openai_tts_model)
-    body = response.text[:300]
-    if "insufficient_quota" in body:
-        #: Out of credit, not out of breath: waiting does not help, and the retry loop must
-        #: not read the 429 as a rate limit. Phrased without the status for that reason.
-        raise RuntimeError(
-            "OpenAI speech: the account has no credit left. Add credit at platform.openai.com."
-        )
-    raise RuntimeError(f"OpenAI speech {response.status_code} {body}")
+    #: A scene with no words is silence, not a request. Gemini answers an empty line with a
+    #: 400 or with no audio on every model in the chain, so one blank scene failed the whole
+    #: dub as "the voice service did not answer properly".
+    if not text.strip():
+        return b""
+    #: The voice says whose it is, and with which model — see `ai.voice_named`.
+    name, voice_id, model = ai.voice_named(speaker(language, voice))
+    engine = ai.speech_engine(name)
+    async with _place(name, engine.pacing().at_once):
+        spoken = await engine.say(text, language=language, voice=voice_id, model=model)
+    #: Every engine's audio made the same shape and loudness, so nothing downstream knows which
+    #: engine spoke.
+    pcm = spoken if engine.container == "pcm" else await as_pcm(spoken)
+    return await _filtered(pcm, engine.lift) if engine.lift else pcm
 
 
 def strip_wav(data: bytes) -> bytes | None:
@@ -484,63 +287,6 @@ async def as_pcm(data: bytes) -> bytes:
     return out
 
 
-def _audio_of(response: Any) -> bytes | None:
-    """The samples in a response, or None if it carried none.
-    Walked rather than indexed. A refusal comes back as a well-formed response with no audio
-    in it — `finish_reason` OTHER and an empty `parts` — and `candidates[0].content.parts[0]`
-    raises a `TypeError` from inside the SDK on that shape, which reads like a bug in this
-    file rather than a line the engine declined to read.
-    """
-    for candidate in response.candidates or ():
-        for part in (candidate.content.parts if candidate.content else None) or ():
-            if part.inline_data and part.inline_data.data:
-                return bytes(part.inline_data.data)
-    return None
-
-
-async def narrate(
-    lines: list[str], *, language: str, voice: str, gap_ms: int = 220
-) -> tuple[bytes, list[int]]:
-    """Speak lines one after another, and report how long each one took.
-
-    The counterpart to `dub`, and the opposite problem. `dub` is given a clock and has to fit
-    speech into it. Here there is no clock until the speech exists: a line is as long as it
-    takes to say, and those lengths *become* the cue timings. So this returns the durations
-    alongside the audio, because the caller cannot lay out the video without them.
-
-    A short silence follows each line and is counted as part of it, so the cues stay
-    contiguous — a caption should still be on screen during the breath after its sentence,
-    not blink off into a gap the viewer reads as a glitch.
-    """
-    if not lines:
-        raise ValueError("nothing to narrate")
-
-    pace = _pace_for(language, voice)
-
-    async def one(text: str) -> bytes:
-        return await _with_retry(lambda: say(text, language=language, voice=voice), pace)
-
-    clips = await asyncio.gather(*(one(line) for line in lines))
-
-    breath = b"\x00\x00" * _samples(gap_ms)
-    track = bytearray()
-    spans: list[int] = []
-    for clip in clips:
-        track += clip + breath
-        spans.append(len(clip) // WIDTH * 1000 // RATE + gap_ms)
-
-    log.info("speak.narrate", lines=len(lines), voice=voice, language=language, ms=sum(spans))
-    return wav(bytes(track)), spans
-
-
-async def dub(cues: list[Cue], *, language: str, voice: str, total_ms: int) -> bytes:
-    """Every line spoken and placed, returned as one WAV: `lines`, then `place`."""
-    if not cues:
-        raise ValueError("nothing to say")
-    clips = await lines([c.text for c in cues], language=language, voice=voice)
-    return await place(cues, clips, total_ms=total_ms, language=language, voice=voice)
-
-
 async def lines(texts: list[str], *, language: str, voice: str) -> list[bytes]:
     """Each text spoken, as raw PCM, in order — the part that costs quota.
 
@@ -582,7 +328,14 @@ async def place(
     then sped up further, as before, or faded at the next line.
     """
     if speed != 1.0:
-        clips = list(await asyncio.gather(*(_atempo(c, speed) for c in clips)))
+        #: A few at a time, not every line at once — see `RETIME_AT_ONCE`.
+        retiming = asyncio.Semaphore(RETIME_AT_ONCE)
+
+        async def retimed(clip: bytes) -> bytes:
+            async with retiming:
+                return await _atempo(clip, speed)
+
+        clips = list(await asyncio.gather(*(retimed(c) for c in clips)))
     track = bytearray(_samples(total_ms) * WIDTH)
     trimmed = 0
 
@@ -629,12 +382,6 @@ async def _gain(pcm: bytes, volume: float) -> bytes:
     return await _filtered(pcm, f"volume={max(0.0, volume):.3f}")
 
 
-#: How much quieter OpenAI speaks than Gemini, measured on the same sentence: -29.5 LUFS
-#: against -17.8. Lifted by a fixed amount rather than normalised per line, so the natural
-#: rise and fall between lines survives; the limiter keeps a loud syllable from clipping.
-OPENAI_LIFT = "volume=11.5dB,alimiter=limit=0.89:level=disabled"
-
-
 async def _filtered(pcm: bytes, chain: str) -> bytes:
     """Raw speech through an ffmpeg audio filter, same format and same length out."""
     proc = await asyncio.create_subprocess_exec(
@@ -667,27 +414,6 @@ async def _filtered(pcm: bytes, chain: str) -> bytes:
     return out if proc.returncode == 0 and len(out) == len(pcm) else pcm
 
 
-#: Models known to be out of quota, and when it is worth asking them again. Per process and
-#: deliberately short-lived: the allowance may be per minute or per day and the error does not
-#: always say which, so this is a way to stop hammering a closed door rather than a record of
-#: when it opens.
-_SPENT: dict[str, float] = {}
-
-
-def _is_spent(model: str) -> bool:
-    until = _SPENT.get(model)
-    if until is None:
-        return False
-    if time.monotonic() >= until:
-        del _SPENT[model]
-        return False
-    return True
-
-
-def _mark_spent(model: str, seconds: float) -> None:
-    _SPENT[model] = time.monotonic() + min(max(seconds, 5.0), 120.0)
-
-
 class _Pace:
     """Lets at most `rpm` calls start in any sixty-second window.
 
@@ -716,14 +442,27 @@ class _Pace:
 
 
 def _pace_for(language: str, voice: str = "") -> _Pace:
-    """The allowance of whichever engine will speak — Gemini's free ten a minute, OpenAI's
-    far larger one, or ElevenLabs's. Pacing OpenAI at Gemini's rate would make a forty-line
-    dub take four minutes for no reason."""
-    settings = get_settings()
-    if quality_of(voice) is not Quality.BASIC:
-        return _Pace(settings.elevenlabs_rpm)
-    rpm = settings.openai_speech_rpm if engine_for(language) == "openai" else settings.speech_rpm
-    return _Pace(rpm)
+    """The allowance of whichever engine will speak, as it declares it (`Pacing`)."""
+    name, _voice_id, _model = ai.voice_named(speaker(language, voice))
+    return _Pace(ai.speech_engine(name).pacing().per_minute)
+
+
+#: Places in the queue for each engine that takes only so many requests at once, per event
+#: loop: a semaphore belongs to the loop it was first used on, and the server has one loop
+#: while tests make many.
+_AT_ONCE: dict[tuple[int, str], asyncio.Semaphore] = {}
+
+
+def _place(engine: str, at_once: int | None) -> contextlib.AbstractAsyncContextManager[Any]:
+    """A place in `engine`'s queue, shared by every request on this server — or no queue,
+    for an engine only its minute's count limits."""
+    if at_once is None:
+        return contextlib.nullcontext()
+    key = (id(asyncio.get_running_loop()), engine)
+    gate = _AT_ONCE.get(key)
+    if gate is None:
+        gate = _AT_ONCE[key] = asyncio.Semaphore(max(1, at_once))
+    return gate
 
 
 async def _with_retry(call: Callable[[], Awaitable[bytes]], pace: _Pace) -> bytes:
@@ -745,66 +484,27 @@ async def _with_retry(call: Callable[[], Awaitable[bytes]], pace: _Pace) -> byte
                 raise
             log.info("speak.retry_empty", attempt=attempt + 1)
             await asyncio.sleep(1.5)
-        # Broad on purpose: the SDK raises one class for every HTTP error, so what a failure
-        # *is* has to be read off the message either way — see `_retry_after`.
-        except Exception as exc:
-            after = _retry_after(exc) or _server_wobble(exc)
-            if after is None or attempt == _RETRIES - 1:
+        #: Busy: as long as the service says. Faltered — a 5xx, or a dropped connection — the
+        #: request did not land and the allowance is untouched: a moment. Seen for real
+        #: mid-dub, where a single 500 with thirty-five lines already spoken would otherwise
+        #: have thrown them all away. Spent and rejected answer the same way every time, and
+        #: go straight up.
+        except (SpeechBusyError, SpeechFalteredError, httpx.TransportError) as exc:
+            if attempt == _RETRIES - 1:
                 raise
+            after = exc.retry_after if isinstance(exc, SpeechBusyError) else 2.0
             #: Spread out, not all at once: lines refused together and retried after the same
             #: wait were refused together again. Up to half again, at random, and longer each
             #: time.
             after = min(70.0, after * (1 + attempt * 0.5) * random.uniform(1.0, 1.5))
-            log.info("speak.throttled", wait_s=round(after, 1), attempt=attempt + 1)
+            log.info(
+                "speak.throttled",
+                wait_s=round(after, 1),
+                attempt=attempt + 1,
+                why=type(exc).__name__,
+            )
             await asyncio.sleep(after)
     raise RuntimeError("unreachable")
-
-
-def is_busy(exc: BaseException) -> bool:
-    """Whether ElevenLabs turned this away for having too many requests at once — a moment's
-    wait, not an allowance used up."""
-    return str(exc).startswith("ElevenLabs speech 429")
-
-
-def is_quota(exc: BaseException) -> bool:
-    """Whether this failure was the per-minute request allowance running out.
-
-    Public because the API says something different for it: every other failure is ours to
-    explain, and this one is the creator's key to raise.
-    """
-    return _retry_after(exc) is not None
-
-
-def _server_wobble(exc: BaseException) -> float | None:
-    """A short wait if the service failed on its own account, None otherwise.
-
-    Separate from quota because it means something different and is handled differently: the
-    allowance has not been spent, the request simply did not land, and the service's own
-    advice is to try again. Seen for real mid-dub — a single 500 with thirty-five lines
-    already synthesized would otherwise throw all of them away.
-    """
-    text = str(exc)
-    codes = ("500 INTERNAL", "502 ", "503 ", "504 ", "speech 500", "speech 502", "speech 503")
-    return 2.0 if any(code in text for code in codes) else None
-
-
-def _retry_after(exc: BaseException) -> float | None:
-    """Seconds to wait, if this is a rate limit. None if it is any other failure.
-
-    Read out of the message rather than the exception type: the SDK raises one class for every
-    4xx, so the status is the only thing that distinguishes "slow down" from "that voice does
-    not exist", and retrying the second forever would hang the request.
-    """
-    text = str(exc)
-    if "429" not in text and "RESOURCE_EXHAUSTED" not in text:
-        return None
-    found = (
-        re.search(r"retry in ([0-9.]+)s", text)
-        or re.search(r"retryDelay'?: '?([0-9.]+)s", text)
-        # OpenAI: "Please try again in 1.234s."
-        or re.search(r"try again in ([0-9.]+)s", text)
-    )
-    return min(float(found.group(1)) + 1 if found else 30.0, 65.0)
 
 
 #: Enough to ride out a couple of quota windows, and not so many that a genuinely failing

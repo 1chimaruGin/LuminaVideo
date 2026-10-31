@@ -823,6 +823,19 @@
   color: var(--ink-3);
   font-feature-settings: 'tnum';
 }
+/* A step that stopped: the one the sentence below is about. */
+.bf-step[data-state='failed'] .bf-step-mark {
+  border-color: var(--bad);
+}
+.bf-step[data-state='failed'] .bf-step-what b,
+.bf-step[data-state='failed'] .bf-step-when {
+  color: var(--bad);
+}
+.bf-work-failed {
+  margin: 0;
+  font: 450 13.5px/1.5 var(--ui);
+  color: var(--bad);
+}
 
 .bf-work-note {
   display: flex;

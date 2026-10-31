@@ -59,13 +59,15 @@ async def user_id(maker):
 
 
 @pytest.fixture
-async def api(maker):
+async def api(maker, prepared):
+    """Creating a project waits for it to be prepared (`conftest.Prepared`)."""
+
     async def override():
         async with maker() as s:
             yield s
 
     app.dependency_overrides[get_session] = override
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
+    async with AsyncClient(transport=prepared(ASGITransport(app=app)), base_url="http://test") as c:
         yield c
     app.dependency_overrides.clear()
 
@@ -2475,6 +2477,74 @@ def test_a_download_is_named_after_the_video_in_any_script() -> None:
     assert unquote(utf8) == "မြန်မာ 1016.mp4"
 
 
+async def test_a_voice_is_previewed_by_a_job_and_the_voice_reuses_it(
+    api, user_id, clip, hears, drained, monkeypatch
+):
+    """Hearing a voice before choosing it is speech for the whole video, so it is a job: asked
+    for, the answer is 202 until the track is made — the same job however often it is asked —
+    then the audio. A job that failed says why, and the next ask tries again. Voicing the dub
+    afterwards in the same voice reuses the track heard rather than speaking it twice."""
+    from lumina.domain.jobs import Stage
+    from lumina.execution import speak
+
+    spoken: list[str] = []
+    broken = {"now": True}
+
+    async def fake_say(text, *, language, voice):
+        if broken["now"]:
+            raise ValueError("the engine refused it")
+        spoken.append(text)
+        return hashlib.sha256(text.encode()).digest() * (speak.RATE // 16)
+
+    monkeypatch.setattr(speak, "say", fake_say)
+    run = uuid.uuid4().hex[:8]
+    hears(f"Heard first {run}.", f"Heard second {run}.")
+    up = await api.post(
+        "/uploads", headers=auth(user_id), files={"file": ("v.mp4", clip.read_bytes(), "video/mp4")}
+    )
+    made = await api.post(
+        "/projects",
+        headers=auth(user_id),
+        json={
+            "brief": "d",
+            "recipe": "dub",
+            "language": "my",
+            "source_asset_id": up.json()["asset_id"],
+        },
+    )
+    assert made.status_code == 201, made.text
+    project_id = uuid.UUID(made.json()["project_id"])
+    await api.put(f"/projects/{project_id}/voice/Kore", headers=auth(user_id))
+    preview = f"/projects/{project_id}/dub-preview?voice=Kore"
+
+    asked = await api.get(preview, headers=auth(user_id))
+    assert asked.status_code == 202, asked.text
+    again = await api.get(preview, headers=auth(user_id))
+    assert again.json()["job_id"] == asked.json()["job_id"], "one job for the same lines"
+
+    await drained(project_id, stage=Stage.PREVIEW)
+    failed = await api.get(preview, headers=auth(user_id))
+    assert failed.status_code == 503, "the job's own sentence, not a wait for ever"
+    assert failed.json()["detail"]
+
+    broken["now"] = False
+    assert (await api.get(preview, headers=auth(user_id))).status_code == 202, "tried again"
+    await drained(project_id, stage=Stage.PREVIEW)
+    assert len(spoken) == 2, "spoken by the preview's first job"
+    putting = await api.get(preview, headers=auth(user_id))
+    assert putting.status_code == 202, "then put together by a job of its own"
+    await drained(project_id, stage=Stage.AUDITION)
+    heard = await api.get(preview, headers=auth(user_id))
+    assert heard.status_code == 200, heard.text
+    assert heard.headers["content-type"] == "audio/wav"
+    assert len(spoken) == 2
+
+    voiced = await api.post(f"/projects/{project_id}/voice", headers=auth(user_id))
+    assert voiced.status_code == 200, voiced.text
+    assert voiced.json()["voice_state"] == "ready"
+    assert len(spoken) == 2, "the track heard is the track used"
+
+
 async def test_a_dub_is_voiced_when_asked_and_knows_when_its_voice_is_out_of_date(
     api, user_id, clip, hears, monkeypatch
 ):
@@ -2529,6 +2599,11 @@ async def test_a_dub_is_voiced_when_asked_and_knows_when_its_voice_is_out_of_dat
     assert plan["voice_state"] == "ready"
     assert len({s["vo_asset_id"] for s in plan["scenes"]}) == 1, "one track for the upload"
     assert sorted(spoken) == sorted([f"Ancient China {run}.", f"The sun is shining {run}."])
+    #: Two jobs: the lines spoken by the light pool, the track put together by the render pool
+    #: — whose worker is the only one that runs `voice`.
+    record = (await api.get(f"/projects/{project_id}", headers=auth(user_id))).json()
+    steps = record["phases"]["voice"]["steps"]
+    assert [(s["stage"], s["state"]) for s in steps] == [("speak", "done"), ("voice", "done")]
 
     #: Moved, not reworded: out of date in where its lines sit, with nothing to speak — so
     #: the editor can put it right by itself, for no quota.
@@ -2896,6 +2971,72 @@ async def test_a_joined_video_is_captioned_in_every_language_after_the_first_end
     assert ((h * 60 + m) * 60 + s) * 1000 + ms == ends_ms + 500
 
 
+async def test_joining_answers_at_once_and_one_join_runs_at_a_time(
+    api, user_id, clip, tmp_path, drained
+):
+    """The raw contract, with a client that does not wait: 202 and the join phase's steps, a
+    second join refused while the first runs (it would supersede it, and that video would
+    never arrive), and the clip on the end of the edit once the steps have run."""
+    from lumina.execution.compose import ffmpeg
+
+    async def upload(name: str, data: bytes, mime: str) -> str:
+        r = await api.post("/uploads", headers=auth(user_id), files={"file": (name, data, mime)})
+        assert r.status_code == 201, r.text
+        return r.json()["asset_id"]
+
+    made = await api.post(
+        "/projects",
+        headers=auth(user_id),
+        json={
+            "brief": "a",
+            "recipe": "subtitle_only",
+            "language": "en",
+            "source_asset_id": await upload("a.mp4", clip.read_bytes(), "video/mp4"),
+            "transcript_asset_id": await upload(
+                "a.srt", b"1\n00:00:00,100 --> 00:00:00,900\nHello.\n", ""
+            ),
+        },
+    )
+    assert made.status_code == 201, made.text
+    project_id = made.json()["project_id"]
+
+    other = tmp_path / "second.mp4"
+    await ffmpeg.run(
+        "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=30:duration=2",
+        "-f", "lavfi", "-i", "sine=frequency=660:duration=2",
+        "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", "-shortest", str(other),
+    )  # fmt: skip
+    body = {
+        "asset_id": await upload("b.mp4", other.read_bytes(), "video/mp4"),
+        "transcript_asset_id": await upload(
+            "b.srt", b"1\n00:00:00,500 --> 00:00:01,500\nThanks for watching.\n", ""
+        ),
+    }
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://test", headers=auth(user_id)
+    ) as raw:
+        started = await raw.post(f"/projects/{project_id}/clips", json=body)
+        assert started.status_code == 202, started.text
+        joining = started.json()["phases"]["join"]
+        assert joining["status"] == "running"
+        assert [s["stage"] for s in joining["steps"]] == [
+            "audio",
+            "transcribe",
+            "plan",
+            "translate",
+        ]
+
+        again = await raw.post(f"/projects/{project_id}/clips", json=body)
+        assert again.status_code == 409, "a second join waits for the first"
+
+        record = await drained(uuid.UUID(project_id), "join")
+        assert record is not None and record["status"] == "ready"
+        clips = (await raw.get(f"/projects/{project_id}/sequence")).json()["clips"]
+        assert len(clips) == 2 and clips[1]["asset_id"] == body["asset_id"]
+        plan = (await raw.get(f"/projects/{project_id}/plan")).json()
+        assert "Thanks for watching." in [s["script_line"] for s in plan["scenes"]]
+
+
 async def test_a_joined_video_is_heard_as_the_first_was_and_keeps_its_word_timings(
     api, user_id, clip, tmp_path, monkeypatch
 ):
@@ -2959,6 +3100,119 @@ async def test_a_joined_video_is_heard_as_the_first_was_and_keeps_its_word_timin
     plan = (await api.get(f"/projects/{project_id}/plan", headers=auth(user_id))).json()
     new = next(s for s in plan["scenes"] if s["script_line"] == "谢谢观看。")
     assert [w[0] for w in new["words"]] == ["谢谢", "观看"]
+
+
+async def test_a_video_joined_again_after_a_failed_join_has_its_lines_once(
+    api, user_id, clip, tmp_path, monkeypatch
+):
+    """A join whose translating failed had already laid the video's lines; adding the video
+    again laid them a second time. Every caption then sat on its twin, and the export's
+    captions drifted later with each pair until the last ones fell off the end."""
+    from lumina.execution.compose import ffmpeg
+    from lumina.intelligence import translate
+
+    _fake_translator(monkeypatch)
+    project_id = await _subtitled(api, user_id, clip)
+    shown = await api.post(f"/projects/{project_id}/tracks/th", headers=auth(user_id))
+    assert shown.status_code == 200, shown.text
+
+    other = tmp_path / "second.mp4"
+    await ffmpeg.run(
+        "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=30:duration=2",
+        "-f", "lavfi", "-i", "sine=frequency=550:duration=2",
+        "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", "-shortest", str(other),
+    )  # fmt: skip
+    video = await api.post(
+        "/uploads",
+        headers=auth(user_id),
+        files={"file": ("b.mp4", other.read_bytes(), "video/mp4")},
+    )
+    srt = await api.post(
+        "/uploads",
+        headers=auth(user_id),
+        files={"file": ("b.srt", b"1\n00:00:00,100 --> 00:00:00,900\nJoined line.\n", "")},
+    )
+    body = {"asset_id": video.json()["asset_id"], "transcript_asset_id": srt.json()["asset_id"]}
+
+    class Broken:
+        name = "broken"
+
+        async def translate(self, lines, *, source, target, keep=(), names=None):
+            raise translate.TranslationUnavailableError("The translation came back short.")
+
+    monkeypatch.setattr(translate, "translator", Broken)
+    failed = await api.post(f"/projects/{project_id}/clips", headers=auth(user_id), json=body)
+    assert failed.status_code == 422, failed.text
+    plan = (await api.get(f"/projects/{project_id}/plan", headers=auth(user_id))).json()
+    assert "Joined line." not in [s["script_line"] for s in plan["scenes"]], (
+        "no lines left behind for a video that never joined the edit"
+    )
+
+    _fake_translator(monkeypatch)
+    joined = await api.post(f"/projects/{project_id}/clips", headers=auth(user_id), json=body)
+    assert joined.status_code == 200, joined.text
+
+    plan = (await api.get(f"/projects/{project_id}/plan", headers=auth(user_id))).json()
+    lines = [s for s in plan["scenes"] if s["script_line"] == "Joined line."]
+    assert len(lines) == 1, "the video's line once, not once per attempt"
+    assert lines[0]["translations"].get("th"), "and translated by the join that worked"
+
+
+async def test_a_failed_join_tried_again_lays_its_lines_and_adds_the_video(
+    api, user_id, clip, tmp_path, monkeypatch, drained
+):
+    """Its lines came off the plan when it failed; trying the failed step again carries on from
+    there, so that step lays them again before translating, and the video joins the edit."""
+    from lumina.execution.compose import ffmpeg
+    from lumina.intelligence import translate
+
+    _fake_translator(monkeypatch)
+    project_id = await _subtitled(api, user_id, clip)
+    shown = await api.post(f"/projects/{project_id}/tracks/th", headers=auth(user_id))
+    assert shown.status_code == 200, shown.text
+
+    other = tmp_path / "third.mp4"
+    await ffmpeg.run(
+        "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=30:duration=2",
+        "-f", "lavfi", "-i", "sine=frequency=770:duration=2",
+        "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", "-shortest", str(other),
+    )  # fmt: skip
+    video = await api.post(
+        "/uploads",
+        headers=auth(user_id),
+        files={"file": ("c.mp4", other.read_bytes(), "video/mp4")},
+    )
+    srt = await api.post(
+        "/uploads",
+        headers=auth(user_id),
+        files={"file": ("c.srt", b"1\n00:00:00,100 --> 00:00:00,900\nRetried line.\n", "")},
+    )
+    body = {"asset_id": video.json()["asset_id"], "transcript_asset_id": srt.json()["asset_id"]}
+
+    class Broken:
+        name = "broken"
+
+        async def translate(self, lines, *, source, target, keep=(), names=None):
+            raise translate.TranslationUnavailableError("The translation came back short.")
+
+    monkeypatch.setattr(translate, "translator", Broken)
+    failed = await api.post(f"/projects/{project_id}/clips", headers=auth(user_id), json=body)
+    assert failed.status_code == 422, failed.text
+    joining = (await api.get(f"/projects/{project_id}", headers=auth(user_id))).json()
+    job_id = next(s["job_id"] for s in joining["phases"]["join"]["steps"] if s["error"])
+
+    _fake_translator(monkeypatch)
+    retried = await api.post(f"/jobs/{job_id}/retry", headers=auth(user_id))
+    assert retried.status_code == 200, retried.text
+    record = await drained(uuid.UUID(project_id), "join")
+    assert record is not None and record["status"] == "ready", record
+
+    plan = (await api.get(f"/projects/{project_id}/plan", headers=auth(user_id))).json()
+    lines = [s for s in plan["scenes"] if s["script_line"] == "Retried line."]
+    assert len(lines) == 1, "laid again by the step tried again"
+    assert lines[0]["translations"].get("th")
+    cut = (await api.get(f"/projects/{project_id}/sequence", headers=auth(user_id))).json()
+    assert video.json()["asset_id"] in [c["asset_id"] for c in cut["clips"]], "and on the edit"
 
 
 async def test_a_video_is_joined_onto_subtitles_and_dubs_only(api, user_id, clip, maker):
@@ -4011,7 +4265,7 @@ async def test_a_heard_line_comes_back_with_the_words_it_was_said_in(
     """The editor cuts the video by its transcript, so every heard line carries its words and
     the moment each was said — on the source's clock, whatever happens to the line's edges."""
     from lumina.execution import transcribe as tr
-    from lumina.execution.lines import Word
+    from lumina.transcript.lines import Word
 
     said = (
         Word("Um,", 100, 400),
@@ -4020,13 +4274,14 @@ async def test_a_heard_line_comes_back_with_the_words_it_was_said_in(
         Word("fast.", 1_100, 1_600),
     )
 
-    class Heard:
+    class Engine:
         name = "test-engine"
+        hears = tr.Hears(timing="words", detects=False, runs="here")
 
-        async def transcribe(self, audio, *, language, duration_ms):
-            return [tr.Segment("Um, light is fast.", 100, 1_500, said)]
+        async def hear(self, audio, *, language, duration_ms):
+            return tr.Heard(lines=(tr.Segment("Um, light is fast.", 100, 1_500, said),))
 
-    monkeypatch.setattr(tr, "transcriber", lambda known_text="", language="en": Heard())
+    monkeypatch.setattr(tr, "transcriber", lambda known_text="", language="en": Engine())
     with clip.open("rb") as fh:
         up = (
             await api.post(

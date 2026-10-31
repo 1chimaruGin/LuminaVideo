@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from lumina.execution import timing
-from lumina.execution.lines import seen
+from lumina.transcript.lines import seen
 
 
 def test_latin_text_inside_another_script_is_read_at_latin_speed() -> None:

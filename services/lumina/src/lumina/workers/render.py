@@ -7,26 +7,39 @@ cost decides margin, which is why it runs on dedicated hardware rather than a hy
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Awaitable, Callable
+from typing import Any
 
 from lumina.domain.jobs import Pool, Stage
-from lumina.execution import stages
-from lumina.workers.light import stage_handler
+from lumina.execution import pipeline, stages
+from lumina.execution.stages import speaking
+from lumina.workers.light import chain_steps, stage_handler
 from lumina.workers.runner import Worker, serve
 
 
-async def main() -> None:
-    handlers = {
-        # Both are CPU-bound and both are why this pool exists: captions run Chromium,
-        # compose runs ffmpeg. Neither belongs anywhere near the light pool's event loop.
+def handlers() -> dict[Stage, Callable[[dict[str, Any]], Awaitable[dict[str, Any]]]]:
+    """What this pool runs. Everything CPU-bound, and why this pool exists: captions run
+    Chromium; compose, the editor's copies, a voice's track and an upload's speech decoded to
+    be heard run ffmpeg. None of it belongs anywhere near the light pool's event loop."""
+    return {
+        #: An upload's speech made ready to hear — a prepare or join step (`Stage.AUDIO`).
+        **{s: stage_handler(pipeline.step) for s in chain_steps(Pool.CPU_RENDER)},
         Stage.CAPTIONS: stage_handler(stages.captions),
         Stage.COMPOSE: stage_handler(stages.compose),
         Stage.PROXY: stage_handler(stages.proxy),
+        #: A voice put together from the lines the light pool spoke (`Stage.SPEAK`) — the
+        #: voice phase's last step, or a drawn video's narration.
+        Stage.VOICE: stage_handler(pipeline.handler_or(stages.voice)),
+        Stage.AUDITION: stage_handler(speaking.audition),
     }
+
+
+async def main() -> None:
     #: One at a time. Each compose is a full-HD encode that already uses every core, so a
     #: second alongside it buys no speed — and two of them at once took the machine's memory
     #: (two shapes of a 7:24 video, ~5 GB each), which killed everything else running with
     #: it. Shapes asked for together are made one after the other instead.
-    await serve(Worker(Pool.CPU_RENDER, handlers, concurrency=1))
+    await serve(Worker(Pool.CPU_RENDER, handlers(), concurrency=1))
 
 
 if __name__ == "__main__":

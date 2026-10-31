@@ -14,12 +14,14 @@ from fastapi import APIRouter, HTTPException, Query, status
 from sqlalchemy import or_, select
 from sqlalchemy.sql.elements import ColumnElement
 
+from lumina.api import holds
 from lumina.api.deps import CurrentUser, Session, owned_project
 from lumina.api.schemas import JobOut
 from lumina.db.models import Channel, Job, LedgerEntry, Plan, Project, Render, Scene, User
 from lumina.domain.jobs import JobStatus
 from lumina.domain.money import Cents
 from lumina.domain.plan import SceneState
+from lumina.execution import pipeline
 from lumina.queue import Queue
 from lumina.state.ledger import Ledger
 
@@ -80,15 +82,7 @@ async def retry(job_id: uuid.UUID, session: Session, user: CurrentUser) -> Job:
         ledger = Ledger(session)
         available, _, _ = await ledger.balance(user.id)
         if owed > available:
-            raise HTTPException(
-                status.HTTP_402_PAYMENT_REQUIRED,
-                {
-                    "message": "not enough credits to try that again",
-                    "needed": int(owed),
-                    "available": int(available),
-                    "short_by": int(owed) - int(available),
-                },
-            )
+            raise holds.short_of_credits("not enough credits to try that again", owed, available)
         await ledger.reserve(user.id, Cents(owed), job_id=job.id)
 
     #: What the failure marked, unmarked: the export goes back to waiting and the card to
@@ -103,6 +97,8 @@ async def retry(job_id: uuid.UUID, session: Session, user: CurrentUser) -> Job:
         scene = await session.get(Scene, uuid.UUID(str(scene_id)))
         if scene is not None and scene.state == SceneState.FAILED.value:
             scene.error = None
+    if pipeline.is_step(job.payload or {}):
+        await pipeline.resumed(session, job.payload)
 
     job.status = JobStatus.QUEUED.value
     job.error = None

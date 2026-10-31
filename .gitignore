@@ -14,6 +14,10 @@ node_modules/
 dist/
 .vite/
 *.tsbuildinfo
+# The screen tests' own media, clip and results (`make e2e`).
+apps/web/e2e/.run/
+apps/web/test-results/
+apps/web/playwright-report/
 
 # env & secrets
 .env
@@ -42,3 +46,5 @@ client_secret_*.json
 # The example clips the Generate pages play: part of the app, not output.
 !apps/web/public/generate/**/*.mp4
 !apps/marketing/assets/v/*.mp4
+
+CLAUDE.md

@@ -10,7 +10,14 @@ from __future__ import annotations
 
 import pytest
 
-from lumina.intelligence.translate import ClaudeTranslator, _glossary, _holds
+from lumina.intelligence.translate import ModelTranslator, _glossary, _holds
+from lumina.platform.ai.vendors.anthropic import Claude
+
+
+def _translator() -> ModelTranslator:
+    """A translator over one engine. Which does not matter: the glossary is the translator's,
+    checked on whatever the engine said — and `_ask`, the engine's part, is replaced."""
+    return ModelTranslator(Claude())
 
 
 @pytest.mark.parametrize(
@@ -66,9 +73,9 @@ async def test_a_dropped_term_is_re_asked_rather_than_shipped(monkeypatch) -> No
             return [line.replace("Computer", "ကွန်ပျူတာ") for line in lines]
         return [line.replace("Computer", "Computer") for line in lines]
 
-    monkeypatch.setattr(ClaudeTranslator, "_ask", flaky)
+    monkeypatch.setattr(ModelTranslator, "_ask", flaky)
 
-    out = await ClaudeTranslator().translate(
+    out = await _translator().translate(
         ["Use a Computer.", "No term here."],
         source="en",
         target="my",
@@ -86,10 +93,8 @@ async def test_nothing_is_re_asked_when_every_term_survived(monkeypatch) -> None
         tries.append(insist)
         return list(lines)
 
-    monkeypatch.setattr(ClaudeTranslator, "_ask", clean)
-    await ClaudeTranslator().translate(
-        ["Use a Computer."], source="en", target="my", keep=("Computer",)
-    )
+    monkeypatch.setattr(ModelTranslator, "_ask", clean)
+    await _translator().translate(["Use a Computer."], source="en", target="my", keep=("Computer",))
     assert tries == [None], "one call, no retry"
 
 
@@ -101,8 +106,8 @@ async def test_a_term_the_source_never_used_is_not_demanded_of_the_output(monkey
         tries.append(insist)
         return ["ဘာသာပြန်ထားသည်။"]
 
-    monkeypatch.setattr(ClaudeTranslator, "_ask", clean)
-    await ClaudeTranslator().translate(
+    monkeypatch.setattr(ModelTranslator, "_ask", clean)
+    await _translator().translate(
         ["A line with no terms in it."], source="en", target="my", keep=("Computer", "GPU")
     )
     assert tries == [None]
@@ -125,8 +130,8 @@ async def test_a_name_spelled_another_way_is_re_asked(monkeypatch) -> None:
             return [line.replace("Kyaw Kyaw", "ချော့ချော့") for line in lines]
         return [line.replace("Kyaw Kyaw", "ကျော်ကျော်") for line in lines]
 
-    monkeypatch.setattr(ClaudeTranslator, "_ask", drifting)
-    out = await ClaudeTranslator().translate(
+    monkeypatch.setattr(ModelTranslator, "_ask", drifting)
+    out = await _translator().translate(
         ["Kyaw Kyaw is here.", "Nobody named."],
         source="en",
         target="my",
@@ -144,8 +149,8 @@ async def test_a_name_in_its_saved_spelling_is_not_re_asked(monkeypatch) -> None
         tries.append(insist)
         return ["ကျော်ကျော် ရောက်ပြီ။"]
 
-    monkeypatch.setattr(ClaudeTranslator, "_ask", right)
-    await ClaudeTranslator().translate(
+    monkeypatch.setattr(ModelTranslator, "_ask", right)
+    await _translator().translate(
         ["Kyaw Kyaw is here."], source="en", target="my", names={"Kyaw Kyaw": "ကျော်ကျော်"}
     )
     assert tries == [None]
@@ -154,7 +159,8 @@ async def test_a_name_in_its_saved_spelling_is_not_re_asked(monkeypatch) -> None
 def test_the_channel_glossary_splits_into_kept_terms_and_names() -> None:
     from types import SimpleNamespace
 
-    from lumina.api.routers.projects import _glossary_of, _names_of
+    from lumina.state.channels import glossary_of as _glossary_of
+    from lumina.state.channels import names_of as _names_of
 
     channel = SimpleNamespace(
         identity={
@@ -179,6 +185,7 @@ def _answering(monkeypatch, term: str) -> None:
 
     from lumina.config import get_settings
     from lumina.intelligence import translate
+    from lumina.platform.ai.vendors import google
 
     monkeypatch.setattr(get_settings(), "gemini_api_key", "g")
 
@@ -188,7 +195,7 @@ def _answering(monkeypatch, term: str) -> None:
     fake = SimpleNamespace(
         aio=SimpleNamespace(models=SimpleNamespace(generate_content=generate_content))
     )
-    monkeypatch.setattr(translate.gemini, "client", lambda: fake)
+    monkeypatch.setattr(google, "client", lambda: fake)
 
 
 @pytest.mark.parametrize(

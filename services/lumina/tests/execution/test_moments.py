@@ -94,12 +94,13 @@ async def test_find_returns_the_best_first_and_no_more_than_it_keeps() -> None:
     assert {"start_ms", "end_ms", "score", "line", "reason"} <= set(found[0])
 
 
-class _Gemini:
-    """Settings with a Gemini key, so the real ranker asks `_ask_gemini` — which each test
-    replaces. Nothing leaves the machine."""
+def _gemini(monkeypatch: pytest.MonkeyPatch, answer: Any) -> None:
+    """A Gemini key, so the real ranker picks Gemini and asks `_ask` — which `answer` replaces.
+    Nothing leaves the machine."""
+    from lumina.config import get_settings
 
-    gemini_api_key = "test"
-    anthropic_api_key = None
+    monkeypatch.setattr(get_settings(), "gemini_api_key", "test")
+    monkeypatch.setattr(m, "_ask", answer)
 
 
 async def test_a_model_s_ranking_is_used_and_its_bad_answers_dropped(
@@ -108,7 +109,7 @@ async def test_a_model_s_ranking_is_used_and_its_bad_answers_dropped(
     """Numbers that are not candidates, and the same one twice, are ignored — not an error."""
     spans = m.spans(m.said(_lines(*_talk(0, 6), *_talk(60_000, 6))), target_ms=30_000)
 
-    async def answer(prompt: str, suffix: str) -> m._Picks:
+    async def answer(model: Any, prompt: str, suffix: str) -> m._Picks:
         return m._Picks(
             picks=[
                 m._Pick(index=2, score=91, reason="A strong opinion."),
@@ -117,8 +118,7 @@ async def test_a_model_s_ranking_is_used_and_its_bad_answers_dropped(
             ]
         )
 
-    monkeypatch.setattr(m, "get_settings", _Gemini)
-    monkeypatch.setattr(m, "_ask_gemini", answer)
+    _gemini(monkeypatch, answer)
     out = await REAL_RANKER(spans, "my")
 
     assert out is not None and len(out) == 1
@@ -133,12 +133,11 @@ async def test_a_detected_language_is_ranked_rather_than_crashing(
     language pack. Looking one up crashed planning with a bare 500 — "That did not work"."""
     seen: list[str] = []
 
-    async def answer(prompt: str, suffix: str) -> m._Picks:
+    async def answer(model: Any, prompt: str, suffix: str) -> m._Picks:
         seen.append(suffix)
         return m._Picks(picks=[m._Pick(index=1, score=70, reason="Good.")])
 
-    monkeypatch.setattr(m, "get_settings", _Gemini)
-    monkeypatch.setattr(m, "_ask_gemini", answer)
+    _gemini(monkeypatch, answer)
     spans = m.spans(m.said(_lines(*_talk(0, 6))), target_ms=30_000)
 
     out = await REAL_RANKER(spans, "auto")
@@ -149,11 +148,10 @@ async def test_a_detected_language_is_ranked_rather_than_crashing(
 async def test_a_model_that_fails_is_no_ranking_rather_than_an_error(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    async def broken(prompt: str, suffix: str) -> m._Picks:
+    async def broken(model: Any, prompt: str, suffix: str) -> m._Picks:
         raise RuntimeError("network")
 
-    monkeypatch.setattr(m, "get_settings", _Gemini)
-    monkeypatch.setattr(m, "_ask_gemini", broken)
+    _gemini(monkeypatch, broken)
     spans = m.spans(m.said(_lines(*_talk(0, 6), *_talk(60_000, 6))), target_ms=30_000)
 
     #: None, which `find` answers with the measured ranking (covered above).

@@ -70,11 +70,13 @@ class ChinesePack:
             "whisper": "whisper-large-v3-turbo",
             "scribe": "scribe_v1",
             "seamless": "seamless-m4t-v2-large",
+            #: The one OpenAI model that returns segment timings.
+            "openai": "whisper-1",
             "google": "chirp_3",
             "vertex": "gemini-2.5-flash",
         },
         decode={"language": "zh", "google": "cmn-Hans-CN"},
-        engines=("whisper", "gemini", "scribe", "google", "vertex", "seamless"),
+        engines=("whisper", "gemini", "scribe", "google", "vertex", "seamless", "openai"),
     )
 
     tts = TTSConfig(

@@ -11,10 +11,12 @@ from collections.abc import Awaitable, Callable
 from typing import Any
 
 from lumina.db.base import sessionmaker_for
-from lumina.domain.jobs import Pool, Stage
-from lumina.execution import stages
+from lumina.domain.jobs import STAGE_POOL, Pool, Stage
+from lumina.domain.recipes import RECIPES, Phase
+from lumina.execution import pipeline, stages
 from lumina.execution.providers.enabled import enabled
 from lumina.execution.router import Router
+from lumina.execution.stages import speaking
 from lumina.state.assets import AssetStore
 from lumina.state.ledger import Ledger
 from lumina.workers.runner import Worker, serve
@@ -24,6 +26,23 @@ def providers() -> list[Any]:
     """Only what PROVIDERS_ENABLED names — the same list the routes price with."""
     return list(enabled())
 
+
+#: Every step any recipe prepares, joins or adds caption languages with. Queued only by
+#: `pipeline`, so each is a chain's step. (The voice's steps are queued by the draft too; see
+#: `handlers`.)
+def chain_steps(pool: Pool) -> frozenset[Stage]:
+    """The steps of those phases that `pool` runs — listening's first half is the render
+    pool's (`Stage.AUDIO`)."""
+    return frozenset(
+        stage
+        for defined in RECIPES.values()
+        for phase in (Phase.PREPARE, Phase.JOIN, Phase.TRACKS)
+        for stage in defined.phases.get(phase, ())
+        if STAGE_POOL[stage] is pool
+    )
+
+
+CHAIN_STEPS = chain_steps(Pool.LIGHT)
 
 StageFn = Callable[[stages.Ctx, dict[str, Any]], Awaitable[dict[str, Any]]]
 
@@ -50,18 +69,25 @@ def stage_handler(fn: StageFn) -> Callable[[dict[str, Any]], Awaitable[dict[str,
     return run
 
 
-async def main() -> None:
-    handlers = {
-        # Everything IO-bound: planning, transcription, ranking, ingest and provider polling.
+def handlers() -> dict[Stage, Callable[[dict[str, Any]], Awaitable[dict[str, Any]]]]:
+    """What this pool runs. Everything IO-bound: planning, transcription, ranking, ingest and
+    provider polling."""
+    return {
         Stage.INGEST: stage_handler(stages.ingest),
-        Stage.TRANSCRIBE: stage_handler(stages.transcribe),
-        Stage.ANALYZE: stage_handler(stages.analyze),
-        Stage.PLAN: stage_handler(stages.plan),
+        # The steps of the prepare and join phases, each one job of a chain — see
+        # `execution.pipeline`.
+        **{s: stage_handler(pipeline.step) for s in CHAIN_STEPS},
         Stage.GENERATE: stage_handler(stages.generate),
-        Stage.VOICE: stage_handler(stages.voice),
+        #: A voice's lines spoken — on request as a phase of its own, or for a drawn video as
+        #: its draft's job. Put together in the render pool (`Stage.VOICE`).
+        Stage.SPEAK: stage_handler(pipeline.handler_or(stages.speak_lines)),
         Stage.MUSIC: stage_handler(stages.music),
+        Stage.PREVIEW: stage_handler(speaking.preview),
     }
-    await serve(Worker(Pool.LIGHT, handlers, concurrency=32))
+
+
+async def main() -> None:
+    await serve(Worker(Pool.LIGHT, handlers(), concurrency=32))
 
 
 if __name__ == "__main__":

@@ -283,7 +283,7 @@ async def test_comic_pages_become_narrated_scenes_kept_as_drawn_or_redrawn(
     async with client.maker() as s:
         assert await Ledger(s).balance(client.uid) == (100 - out["price"], out["price"], 0)
         spoken = select(Job).where(Job.project_id == uuid.UUID(out["project_id"]))
-        assert "voice" in {j.stage for j in (await s.scalars(spoken)).all()}
+        assert "speak" in {j.stage for j in (await s.scalars(spoken)).all()}
 
 
 async def test_narration_is_quoted_at_the_chosen_voices_own_rate(client):
@@ -774,14 +774,15 @@ async def test_a_story_can_be_voiced_again_from_the_editor(client):
     r = await client.post("/generate/story", json={"kind": "kids", "script": "One. Two. Three."})
     pid = r.json()["project_id"]
     assert (await client.put(f"/projects/{pid}/voice/Kore")).status_code == 200
+    #: Accepted: the voice is the draft's own job, queued, not spoken in the request.
     first = await client.post(f"/projects/{pid}/voice")
-    assert first.status_code == 200, first.text
+    assert first.status_code == 202, first.text
     again = await client.post(f"/projects/{pid}/voice")
-    assert again.status_code == 200, again.text
+    assert again.status_code == 202, again.text
     async with client.maker() as s:
         jobs = (
             await s.scalars(
-                select(Job).where(Job.stage == "voice", Job.project_id == uuid.UUID(pid))
+                select(Job).where(Job.stage == "speak", Job.project_id == uuid.UUID(pid))
             )
         ).all()
         assert len(jobs) == 2, "each press is a new narration, not the finished draft's"
@@ -832,7 +833,7 @@ async def test_a_trend_is_one_photo_and_one_premium_clip(client, tmp_path):
 
 async def test_a_trend_made_at_premium_carries_it_to_its_job(client, tmp_path):
     """Premium is the creator's pick, kept on the plan, and what the job is made at."""
-    from lumina.execution import stages
+    from lumina.execution.stages.scenes import _extra
 
     async with client.maker() as s:
         await Ledger(s).grant(client.uid, Cents(900))
@@ -851,7 +852,7 @@ async def test_a_trend_made_at_premium_carries_it_to_its_job(client, tmp_path):
     async with client.maker() as s:
         scene = await s.get(Scene, uuid.UUID(r.json()["scene_id"]))
         ctx = SimpleNamespace(session=s)
-        assert await stages._extra(ctx, scene, None) == {"quality": "premium"}  # type: ignore[arg-type]
+        assert await _extra(ctx, scene, None) == {"quality": "premium"}  # type: ignore[arg-type]
 
 
 async def test_an_explainer_is_written_shown_then_made_as_moving_shots(

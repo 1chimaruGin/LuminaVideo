@@ -22,7 +22,7 @@ honest — the caption appears exactly while someone is speaking — and it is t
 available. Handing back one caption for the whole file, or inventing offsets by counting
 characters, would both be worse.
 
-The splitting itself lives in `lumina.execution.speech`, on numpy rather than torch, so the
+The splitting itself lives in `lumina.transcript.speech`, on numpy rather than torch, so the
 one piece of load-bearing logic here is tested by the ordinary suite instead of being skipped
 wherever torch is absent — which is everywhere except this environment.
 """
@@ -41,7 +41,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 import torch
 import torchaudio
 
-from lumina.execution.speech import SAMPLE_RATE, find_speech
+from lumina.transcript.speech import SAMPLE_RATE, find_speech
 
 #: BCP-47 to the three-letter codes Seamless uses.
 #: Greedy decoding. Beam search at width 5 was three times slower and produced *character for

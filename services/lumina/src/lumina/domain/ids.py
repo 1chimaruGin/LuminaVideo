@@ -18,7 +18,3 @@ AssetId = NewType("AssetId", uuid.UUID)
 JobId = NewType("JobId", uuid.UUID)
 RenderId = NewType("RenderId", uuid.UUID)
 LedgerEntryId = NewType("LedgerEntryId", uuid.UUID)
-
-
-def new_id() -> uuid.UUID:
-    return uuid.uuid4()

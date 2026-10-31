@@ -22,7 +22,7 @@ from lumina.db.models import Channel, Job, Plan, Project, Scene, User
 from lumina.domain.jobs import Pool, Stage, idempotency_key
 from lumina.domain.money import Cents
 from lumina.domain.plan import SceneState, Tier
-from lumina.execution import stages
+from lumina.execution import speak, stages
 from lumina.execution.providers.fake import FakeProvider
 from lumina.execution.router import Router
 from lumina.queue import Queue
@@ -211,6 +211,7 @@ async def test_voice_then_compose_produces_a_playable_video(ctx, session, tmp_pa
     for s in scenes:
         await stages.generate(ctx, {"scene_id": str(s.id), "user_id": str(user.id)})
 
+    await stages.speak_lines(ctx, {"plan_id": str(plan.id), "language": "en"})
     await stages.voice(ctx, {"plan_id": str(plan.id), "language": "en"})
     assert all(s.vo_asset_id is not None for s in scenes)
 
@@ -242,6 +243,7 @@ async def test_dub_leaves_the_creators_own_audio_alone_when_nothing_can_speak(ct
     )
     await ctx.ledger.grant(user.id, Cents(1000))
 
+    await stages.speak_lines(ctx, {"plan_id": str(plan.id), "language": "my"})
     out = await stages.voice(ctx, {"plan_id": str(plan.id), "language": "my"})
 
     assert out["kept_source_audio"] is True
@@ -258,13 +260,95 @@ async def test_a_generated_lane_still_gets_a_track_of_the_right_length(ctx, sess
     user, plan, scenes = await _seed(session)
     await ctx.ledger.grant(user.id, Cents(1000))
 
+    await stages.speak_lines(ctx, {"plan_id": str(plan.id), "language": "en"})
     out = await stages.voice(ctx, {"plan_id": str(plan.id), "language": "en"})
 
     assert out["asset_id"], "a lane with no audio of its own needs a track"
     assert all(s.vo_asset_id is not None for s in scenes)
 
 
-async def test_dub_speaks_the_translation_and_not_the_line_it_was_translated_from(ctx, session):
+async def test_an_upload_is_cut_in_the_render_pool_and_heard_from_the_light_pool(
+    ctx, session, tmp_path, monkeypatch
+):
+    """The render half decodes, measures and cuts, and stores the pieces; the light half
+    fetches them and waits on the engine — and never decodes anything itself."""
+    import wave
+
+    import numpy as np
+
+    from lumina.domain.assets import AssetKind
+    from lumina.execution import transcribe as tr
+    from lumina.execution.compose import ffmpeg
+    from lumina.platform.ai.hearing import Hears
+    from lumina.transcript.lines import Heard, Segment
+
+    if not ffmpeg.available():
+        pytest.skip("ffmpeg not installed")
+
+    #: Eleven seconds: a second of tone, a second of silence, over and over.
+    rate = 16_000
+    tone = (0.3 * np.sin(2 * np.pi * 220 * np.arange(rate) / rate) * 32767).astype(np.int16)
+    samples = np.concatenate([tone if i % 2 == 0 else np.zeros(rate, np.int16) for i in range(11)])
+    source = tmp_path / "upload.wav"
+    with wave.open(str(source), "wb") as sink:
+        sink.setnchannels(1)
+        sink.setsampwidth(2)
+        sink.setframerate(rate)
+        sink.writeframes(samples.tobytes())
+    upload = await ctx.assets.put_path(
+        source, kind=AssetKind.AUDIO, mime="audio/wav", duration_ms=11_000
+    )
+
+    heard_lengths: list[int] = []
+
+    class Hosted:
+        name = "hosted"
+        hears = Hears(timing="lines", detects=False, runs="hosted", longest_s=4)
+
+        async def hear(self, audio, *, language, duration_ms):
+            heard_lengths.append(duration_ms)
+            return Heard(lines=(Segment(f"Piece {len(heard_lengths)}.", 0, 900),))
+
+    monkeypatch.setattr(tr, "transcriber", lambda known_text="", language="en": Hosted())
+    monkeypatch.setattr(tr, "transcriber_named", lambda name: Hosted())
+    asked = {"asset_id": str(upload.id), "duration_ms": 11_000, "language": "en"}
+
+    prepared = await stages.prepare_audio(ctx, asked)
+    assert prepared["engine"] == "hosted" and prepared["voice"]
+    assert len(prepared["pieces"]) >= 3, "cut to what the engine takes"
+    assert heard_lengths == [], "the render half asks no hosted engine anything"
+
+    async def no_decoding(*_a, **_k):
+        raise AssertionError("the light half decoded audio")
+
+    monkeypatch.setattr(ffmpeg, "extract_audio", no_decoding)
+    out = await stages.transcribe(ctx, {**asked, "audio": prepared})
+
+    assert len(heard_lengths) == len(prepared["pieces"])
+    starts = [line["start_ms"] for line in out["lines"]]
+    assert starts == sorted(starts) and starts[-1] > 4_000, "each piece put back in its place"
+
+
+async def test_a_drawn_video_s_narration_is_spoken_then_put_together_in_the_render_pool(
+    ctx, session
+):
+    """The draft's narration job speaks and puts nothing on the lines; it queues the job that
+    does, with the same ask, in the pool that runs ffmpeg."""
+    _user, plan, scenes = await _seed(session)
+    asked = {"plan_id": str(plan.id), "language": "en"}
+
+    out = await stages.speak_lines(ctx, {**asked, "job_id": str(uuid.uuid4())})
+
+    assert all(s.vo_asset_id is None for s in scenes), "speaking put a track on the lines"
+    queued = await session.get(Job, uuid.UUID(out["voice_job"]))
+    assert queued is not None
+    assert (queued.stage, queued.pool) == (Stage.VOICE.value, Pool.CPU_RENDER.value)
+    assert queued.payload == asked, "the runner's job id is not part of the ask"
+
+
+async def test_dub_speaks_the_translation_and_not_the_line_it_was_translated_from(
+    ctx, session, monkeypatch
+):
     """What gets spoken is the target language, and the two are trivial to swap.
 
     Captions shipped this exact bug once: the target was passed where the source belonged, the
@@ -275,7 +359,12 @@ async def test_dub_speaks_the_translation_and_not_the_line_it_was_translated_fro
     # A real dub: the project is in the language it is dubbed into. The subtitles are a
     # separate choice — English here — and must not decide what is spoken.
     user, plan, scenes = await _seed(
-        session, recipe="dub", language="my", source_language="ja", caption_languages=["en"]
+        session,
+        recipe="dub",
+        language="my",
+        source_language="ja",
+        caption_languages=["en"],
+        voice_id="Kore",
     )
     for i, scene in enumerate(scenes):
         scene.translations = {"my": f"မြန်မာ {i}"}
@@ -283,21 +372,21 @@ async def test_dub_speaks_the_translation_and_not_the_line_it_was_translated_fro
     await ctx.ledger.grant(user.id, Cents(1000))
 
     said: list[str] = []
-    submit = ctx.router.submit
 
-    async def spy(job):
-        said.append(job.prompt)
-        return await submit(job)
+    async def spy(text, *, language, voice):
+        said.append(text)
+        return b"\x00\x40" * speak.RATE
 
-    ctx.router.submit = spy  # type: ignore[method-assign]
-    try:
-        await stages.voice(ctx, {"plan_id": str(plan.id), "language": "my"})
-    finally:
-        ctx.router.submit = submit  # type: ignore[method-assign]
+    monkeypatch.setattr(speak, "say", spy)
+    #: The suite runs with no speech key; what is under test is which line reaches the engine.
+    monkeypatch.setattr(speak, "can_speak", lambda language: True)
+
+    #: The half that speaks; putting the track together asks no one anything.
+    await stages.speak_lines(ctx, {"plan_id": str(plan.id), "language": "my"})
 
     assert said, "the stage never asked anyone to speak"
-    assert "မြန်မာ 0" in said[0], said[0]
-    assert "line 0" not in said[0], "it read out the Japanese it was supposed to replace"
+    assert "မြန်မာ 0" in said, said
+    assert not any("line" in s for s in said), "it read out the Japanese it was supposed to replace"
 
 
 async def _probe(path) -> str:
@@ -381,6 +470,7 @@ async def test_still_scenes_fading_between_them_keep_the_videos_length(ctx, sess
     await ctx.ledger.grant(user.id, Cents(1000))
     for s in scenes:
         await stages.generate(ctx, {"scene_id": str(s.id), "user_id": str(user.id)})
+    await stages.speak_lines(ctx, {"plan_id": str(plan.id), "language": "en"})
     await stages.voice(ctx, {"plan_id": str(plan.id), "language": "en"})
     plan.content = {**plan.content, "motion": {"camera": "still", "transition": "fade"}}
     await session.flush()

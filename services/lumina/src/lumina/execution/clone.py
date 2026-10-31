@@ -16,10 +16,9 @@ import asyncio
 import tempfile
 from pathlib import Path
 
-import httpx
 import structlog
 
-from lumina.config import get_settings
+from lumina.platform.ai.vendors import elevenlabs
 
 log = structlog.get_logger(__name__)
 
@@ -30,8 +29,9 @@ MAX_SECONDS = 180
 MIN_SECONDS = 20
 
 
-class CloneError(RuntimeError):
-    """A recording that could not be made into a voice, in words a creator can act on."""
+#: A recording that could not be made into a voice, in words a creator can act on. One class
+#: for preparing the recording here and for ElevenLabs refusing it, so a route catches both.
+CloneError = elevenlabs.CloneError
 
 
 async def _ffmpeg(*args: str) -> tuple[int, str]:
@@ -89,48 +89,13 @@ async def prepare(source: Path, work: Path) -> tuple[Path, float]:
 
 async def make(audio: Path, *, name: str, description: str = "") -> str:
     """A new voice in the account from a prepared recording. Returns its ElevenLabs id."""
-    settings = get_settings()
-    if not settings.elevenlabs_api_key:
-        raise CloneError("Voice cloning is not set up on this server.")
     sound = await asyncio.to_thread(audio.read_bytes)
-    async with httpx.AsyncClient(timeout=httpx.Timeout(120.0, connect=10.0)) as client:
-        response = await client.post(
-            "https://api.elevenlabs.io/v1/voices/add",
-            headers={"xi-api-key": settings.elevenlabs_api_key},
-            data={
-                "name": name[:100],
-                "description": description[:500],
-                "remove_background_noise": "true",
-            },
-            files={"files": ("voice.mp3", sound, "audio/mpeg")},
-        )
-    if response.status_code == 200:
-        voice_id = str(response.json().get("voice_id") or "")
-        if voice_id:
-            log.info("clone.made", voice=voice_id)
-            return voice_id
-    body = response.text[:300]
-    log.warning("clone.refused", status=response.status_code, body=body)
-    if "voice_limit" in body or "too_many_voices" in body:
-        raise CloneError("The voice library is full right now. Try again later.")
-    if response.status_code in (401, 403):
-        raise CloneError("Voice cloning is not available on this server's plan.")
-    raise CloneError("That recording could not be made into a voice. Try again in a minute.")
+    return await elevenlabs.add_voice(sound, name=name, description=description)
 
 
 async def remove(voice_id: str) -> None:
     """Delete a voice from the account. Gone already is fine — the outcome is the same."""
-    settings = get_settings()
-    if not settings.elevenlabs_api_key:
-        return
-    async with httpx.AsyncClient(timeout=httpx.Timeout(30.0, connect=10.0)) as client:
-        response = await client.delete(
-            f"https://api.elevenlabs.io/v1/voices/{voice_id}",
-            headers={"xi-api-key": settings.elevenlabs_api_key},
-        )
-    if response.status_code not in (200, 204, 404):
-        log.warning("clone.remove_failed", voice=voice_id, status=response.status_code)
-        raise CloneError("Your voice could not be deleted just now. Try again in a minute.")
+    await elevenlabs.remove_voice(voice_id)
 
 
 def tempdir() -> tempfile.TemporaryDirectory[str]:

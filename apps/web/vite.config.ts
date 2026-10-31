@@ -1,3 +1,4 @@
+/// <reference types="vitest/config" />
 import { defineConfig, type PluginOption } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
@@ -72,6 +73,9 @@ export default defineConfig({
         skipWaiting: true,
         clientsClaim: true,
         cleanupOutdatedCaches: true,
+        //: The design reference is built beside the app but is not part of it: precached, every
+        //: creator downloaded its page and 128 KB of script they will never open.
+        globIgnores: ['mock.html', 'assets/mock-*'],
       },
       // Jobs run for minutes and the tab will be closed. The service worker is what makes
       // "notify when the render finishes" possible at all.
@@ -104,4 +108,6 @@ export default defineConfig({
     port: 5173,
     proxy: { '/api': { target: 'http://localhost:8000', changeOrigin: true } },
   },
+  //: Vitest is for the logic beside the code; `e2e/` is Playwright's (`pnpm e2e`).
+  test: { include: ['src/**/*.test.ts'] },
 })

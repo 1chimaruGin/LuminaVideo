@@ -34,7 +34,6 @@ stage after this one runs as it would in production.
 from __future__ import annotations
 
 import asyncio
-import base64
 import tempfile
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -42,7 +41,6 @@ from itertools import pairwise
 from pathlib import Path
 from typing import Any, Literal, Protocol
 
-import httpx
 import structlog
 from pydantic import BaseModel, ValidationError
 
@@ -52,6 +50,8 @@ from lumina.intelligence import translate
 from lumina.intelligence.languages import detect, get_pack
 from lumina.intelligence.languages.base import split_sentences
 from lumina.intelligence.moments import Said
+from lumina.platform import ai
+from lumina.platform.ai.vendors import google
 
 log = structlog.get_logger(__name__)
 
@@ -70,7 +70,7 @@ PAUSE_MS = 300
 LINE_MIN_MS = 2_500
 #: How much of a scene the voice is given. A recap talks nearly all the time, so nearly all of
 #: it; the rest is the breaths between sentences. A sentence that still runs long is sped up to
-#: fit by `speak.dub`, by up to `speak.MAX_TEMPO`.
+#: fit by `speak.place`, by up to `speak.MAX_TEMPO`.
 SPEAKING_SHARE = 0.92
 #: How fast each language's voice *says* text, in characters a second, spaces included —
 #: measured with `scripts/speech_rate.py` on the pack's first Gemini voice (2026-10-19).
@@ -121,10 +121,6 @@ class Slot:
     @property
     def length(self) -> int:
         return self.end_ms - self.start_ms
-
-    @property
-    def middle_ms(self) -> int:
-        return (self.start_ms + self.end_ms) // 2
 
 
 @dataclass(frozen=True, slots=True)
@@ -298,9 +294,7 @@ class Watching:
     name = "watch"
 
     async def evidence(self, source: Path, slots: Sequence[Slot]) -> list[Seen]:
-        from lumina.platform import gemini
-
-        client = gemini.client(gemini.LONG_TIMEOUT_S)
+        client = google.client(google.LONG_TIMEOUT_S)
         with tempfile.TemporaryDirectory(prefix="lumina-watch-") as tmp:
             small = await ffmpeg.watchable(source, Path(tmp) / "watch.mp4")
             handle = await client.aio.files.upload(
@@ -361,12 +355,8 @@ def engine() -> str | None:
     "wrote" every recap as the video's own transcript — Chinese lines, a Chinese voice and
     Chinese captions on a project the creator had asked to be recapped in Burmese.
     """
-    settings = get_settings()
-    if settings.anthropic_api_key:
-        return "claude"
-    if settings.gemini_api_key:
-        return "gemini"
-    return None
+    model = ai.text()
+    return model.name if model is not None else None
 
 
 def writes() -> bool:
@@ -915,68 +905,24 @@ async def _ask[T: BaseModel](
 ) -> T | None:
     """One structured answer from whichever engine writes recaps. Text parts are read as
     text and byte parts as JPEG stills, in the order given."""
-    settings = get_settings()
-    if engine() == "claude":
-        from anthropic import AsyncAnthropic
-
-        content: list[dict[str, object]] = [
-            {"type": "text", "text": p}
-            if isinstance(p, str)
-            else {
-                "type": "image",
-                "source": {
-                    "type": "base64",
-                    "media_type": "image/jpeg",
-                    "data": base64.b64encode(p).decode(),
-                },
-            }
-            for p in parts
-        ]
-        blocks: list[dict[str, object]] = [
-            {"type": "text", "text": text} for text in system if text
-        ]
-        blocks[0]["cache_control"] = {"type": "ephemeral"}
-        response = await AsyncAnthropic(api_key=settings.anthropic_api_key).messages.parse(
-            model=settings.fast_model if fast else settings.planner_model,
-            max_tokens=4_000 if fast else 16_000,
-            system=blocks,  # type: ignore[arg-type]
-            messages=[{"role": "user", "content": content}],  # type: ignore[typeddict-item]
-            output_format=schema,
-        )
-        return response.parsed_output
-
-    from google.genai import types
-
-    contents = [
-        types.Part.from_text(text=p)
-        if isinstance(p, str)
-        else types.Part.from_bytes(data=p, mime_type="image/jpeg")
-        for p in parts
-    ]
-    config = types.GenerateContentConfig(
-        system_instruction=[text for text in system if text],
-        response_mime_type="application/json",
-        response_schema=schema,
+    model = ai.text()
+    if model is None:
+        return None
+    ask = ai.Ask(
+        parts=[p if isinstance(p, str) else ai.Image(p) for p in parts],
+        system=system,
+        tier="fast" if fast else "smart",
+        max_tokens=4_000 if fast else 16_000,
+        #: The first block is the task's own instructions, the same for every recap.
+        cached=1,
         #: Warmer than translation's zero: telling a story well is a choice among good
         #: phrasings, not a search for the one right one.
-        temperature=0.7 if not fast else 0.3,
-        automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
+        temperature=0.3 if fast else 0.7,
+        #: Streamed on Gemini for the reason translation is: a long answer asked for whole
+        #: never came back. See `ai.vendors.google.streamed`.
+        stream=True,
     )
-    #: Streamed, and retried once on a stall, for the reason translation is: a long answer
-    #: asked for whole never came back. See `translate._streamed`.
-    text = ""
-    for attempt in range(1, translate.STREAM_ATTEMPTS + 1):
-        try:
-            text, _ = await translate._streamed(settings.gemini_model, contents, config)
-            break
-        except httpx.TransportError:
-            if attempt == translate.STREAM_ATTEMPTS:
-                raise
-            log.warning("recap.stalled", attempt=attempt)
-    try:
-        return schema.model_validate_json(text) if text.strip() else None
-    except ValidationError:
-        return None
+    return (await model.structured(ask, schema)).value
 
 
 class _Watched(BaseModel):
@@ -1046,7 +992,7 @@ async def _watched(handle: Any, scenes: Sequence[Slot]) -> list[str]:
     )
     contents: list[Any] = [clip, types.Part.from_text(text=asked)]
     for _ in range(2):
-        text, _version = await translate._streamed(get_settings().gemini_model, contents, config)
+        text, _version = await google.streamed(contents, config)
         try:
             out = _Watched.model_validate_json(text) if text.strip() else None
         except ValidationError:

@@ -28,7 +28,6 @@ _NEUTRALISED = {
     "gemini_api_key": "",
     "openai_api_key": "",
     "fal_api_key": "",
-    "replicate_api_token": "",
     "stripe_secret_key": "",
     "stripe_webhook_secret": "",
     "google_client_id": "",
@@ -58,6 +57,16 @@ _NEUTRALISED = {
     "generate_enabled": True,
     "public_base_url": "http://127.0.0.1:8000",
     "web_base_url": "http://127.0.0.1:5175",
+    #: The built-in engine orders. A developer who put Claude first for translation in `.env`
+    #: (to get round a spent Gemini quota) failed every test of the built-in order.
+    "ai_order": "",
+    "ai_order_write": "",
+    "ai_order_translate": "",
+    "ai_order_rank": "",
+    "ai_order_speech": "",
+    "ai_order_transcribe": "",
+    #: Off, as it ships: a test that wants an engine to hand over turns it on itself.
+    "ai_fallback": False,
 }
 
 
@@ -74,19 +83,22 @@ def hears(monkeypatch: pytest.MonkeyPatch):
     def install(*lines: str) -> None:
         from lumina.execution import transcribe as tr
 
-        class Heard:
+        class Engine:
             name = "test-engine"
+            hears = tr.Hears(timing="lines", detects=False, runs="here")
 
-            async def transcribe(self, audio, *, language, duration_ms):
+            async def hear(self, audio, *, language, duration_ms):
                 # Spread across the duration it is actually given, the way a real engine does.
                 # A fixture with its own fixed length makes every test that checks "the
                 # subtitles are as long as the video" measure the fixture instead.
                 per = max(1, duration_ms // max(1, len(lines)))
-                return [tr.Segment(text, i * per, per) for i, text in enumerate(lines)]
+                return tr.Heard(
+                    lines=tuple(tr.Segment(text, i * per, per) for i, text in enumerate(lines))
+                )
 
         # Matches the real factory's signature, including the language it now routes on —
         # a fixture that lags the thing it fakes fails every test for the wrong reason.
-        monkeypatch.setattr(tr, "transcriber", lambda known_text="", language="en": Heard())
+        monkeypatch.setattr(tr, "transcriber", lambda known_text="", language="en": Engine())
 
     return install
 
@@ -111,3 +123,25 @@ def _pinned_settings(monkeypatch: pytest.MonkeyPatch) -> None:
         if name in keep:
             continue
         monkeypatch.setattr(settings, name, value, raising=False)
+
+
+@pytest.fixture(autouse=True)
+def _no_real_models(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Refuse to build a real Claude or Gemini client during a test.
+
+    Blank keys are not enough on their own. A test that sets a Gemini key for one thing —
+    music, say — also switches on every feature that may now fall back to Gemini, and the
+    first anyone heard of it was a request to Google from the suite, rejected only because the
+    key was fake. A test that wants a model fakes it, which patches over this.
+    """
+    if os.environ.get("REAL_TTS"):
+        return
+    import anthropic
+
+    from lumina.platform.ai.vendors import google
+
+    def refuse(*_: object, **__: object) -> None:
+        raise AssertionError("a test reached a real model client; fake it in the test")
+
+    monkeypatch.setattr(google, "client", refuse)
+    monkeypatch.setattr(anthropic, "AsyncAnthropic", refuse)
