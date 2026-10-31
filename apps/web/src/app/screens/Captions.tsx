@@ -43,23 +43,19 @@ import { SHAPES, shapeOf, shapeWord } from '../data'
 import type { Studio } from '../live'
 import { useFindReplace } from '../FindReplace'
 import { HeaderAction, useTopbarSlot, View } from '../Shell'
-import { comboText, Keys } from '../Keys'
+import { comboText } from '../Keys'
 import {
   IconBackground,
   IconBlur,
   IconCaptions,
   IconClose,
   IconEar,
-  IconFilmPlus,
   IconInfo,
   IconKeep,
-  IconLayers,
   IconLines,
   IconMusic,
   IconPlay,
-  IconScissors,
   IconSpeak,
-  IconTrash,
   IconType,
 } from '../icons'
 import { CommandBar, type Command } from '../CommandBar'
@@ -100,6 +96,7 @@ import { useBackdrop, useFraming } from './captions/framing'
 import { AudioPane, LinePane, LookPane, SelectionPane, VoicePane } from './captions/inspector'
 import { useBlurs, useTextLayers } from './captions/layers'
 import { useClipPlayer, usePlaybackKeys, useTransport } from './captions/playback'
+import { TimeBar, VoiceLane } from './captions/timebar'
 import { CleanupCard, PaceCard, WordsHead, WordsPeeks } from './captions/words'
 import { useLineFocus, useRetime } from './captions/timing'
 import { useViewZoom } from './captions/view'
@@ -2277,146 +2274,28 @@ export function Captions({ s }: { s: Studio }) {
             </nav>
 
             <section className="ed2-time" aria-label="Timeline">
-              <div className="ed2-time-bar">
-                <div className="ed2-bar-side">
-                {canCut ? (
-                  <>
-                    <button type="button" className="ed2-tl" onClick={splitHere} title="Split the clip at the playhead (S)">
-                      Split <kbd>S</kbd>
-                    </button>
-                    <button
-                      type="button"
-                      className="ed2-tl"
-                      onClick={cutSelection}
-                      disabled={!picked.size && !(clips && clips.length > 1)}
-                      title={`${picked.size ? 'Cut the selected words' : 'Cut the chosen clip'} (⌫)`}
-                    >
-                      Cut <kbd>⌫</kbd>
-                    </button>
-                    <button
-                      type="button"
-                      className="ed2-tl"
-                      onClick={duplicateClip}
-                      title={`Play the chosen clip twice (${comboText('mod+D')})`}
-                    >
-                      Duplicate <Keys combo="mod+D" />
-                    </button>
-                    <i className="ed2-sep" aria-hidden="true" />
-                  </>
-                ) : null}
-                {canJoin ? (
-                  <label className="ed2-tl" data-busy={s.joining || undefined} title="Another video after this one">
-                    {s.joining ? 'Adding…' : 'Add Video'}
-                    <input
-                      type="file"
-                      accept="video/*,.srt,.vtt"
-                      multiple
-                      hidden
-                      disabled={s.joining}
-                      onChange={(e) => {
-                        void addVideo(e.target.files)
-                        e.target.value = ''
-                      }}
-                    />
-                  </label>
-                ) : null}
-                </div>
-                {/* A phone's edits: icons, on the play bar's left, where the toolbar is not. */}
-                {canCut ? (
-                  <span className="ed2-phone-edits">
-                    <button type="button" aria-label="Split" title="Split the clip at the playhead" onClick={splitHere}>
-                      <IconScissors size={18} />
-                    </button>
-                    <button
-                      type="button"
-                      aria-label="Delete"
-                      title={picked.size ? 'Cut the selected words' : 'Delete the chosen clip'}
-                      disabled={!picked.size && !(clips && clips.length > 1)}
-                      onClick={cutSelection}
-                    >
-                      <IconTrash size={18} />
-                    </button>
-                    <button type="button" aria-label="Duplicate" title="Play the chosen clip twice" onClick={duplicateClip}>
-                      <IconLayers size={18} />
-                    </button>
-                    {/* Another video after this one, as the toolbar's "Add Video". */}
-                    {canJoin ? (
-                      <label
-                        aria-label="Add a video"
-                        title="Another video after this one"
-                        data-busy={s.joining || undefined}
-                      >
-                        <IconFilmPlus size={18} />
-                        <input
-                          type="file"
-                          accept="video/*,.srt,.vtt"
-                          multiple
-                          hidden
-                          disabled={s.joining}
-                          onChange={(e) => {
-                            void addVideo(e.target.files)
-                            e.target.value = ''
-                          }}
-                        />
-                      </label>
-                    ) : null}
-                  </span>
-                ) : null}
-                {transport}
-                {/*
-                 * A phone's undo and redo, at the play bar's right, within a thumb's reach of
-                 * the edits they take back. The header's undo was the length of the screen
-                 * away, and redo was not there at all. On every lane: a line or the music
-                 * dragged out of place is taken back here too, not only a cut.
-                 */}
-                {canCut || undos.length || redos.length ? (
-                  <span className="ed2-phone-edits ed2-phone-history">
-                    <button
-                      type="button"
-                      aria-label="Undo"
-                      disabled={!undos.length}
-                      onClick={undoLast}
-                    >
-                      <svg width="18" height="18" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                        <path d="M5 6h6a3 3 0 010 6H8M5 6l2.5-2.5M5 6l2.5 2.5" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
-                      </svg>
-                    </button>
-                    <button
-                      type="button"
-                      aria-label="Redo"
-                      disabled={!redos.length}
-                      onClick={redoLast}
-                    >
-                      <svg width="18" height="18" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                        <path d="M11 6H5a3 3 0 000 6h3M11 6L8.5 3.5M11 6L8.5 8.5" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
-                      </svg>
-                    </button>
-                  </span>
-                ) : null}
-                <div className="ed2-bar-side ed2-bar-end">
-                <span className="ed2-keys">
-                  <span>
-                    <kbd>J</kbd> <kbd>K</kbd> <kbd>L</kbd> shuttle
-                  </span>
-                  <span>
-                    <kbd>←</kbd> <kbd>→</kbd> one frame
-                  </span>
-                </span>
-                <button type="button" className="ed2-tl" onClick={() => setTlZoom(1)} title="The whole video at once">
-                  Fit
-                </button>
-                <input
-                  className="ed2-zoom"
-                  type="range"
-                  min={1}
-                  max={8}
-                  step={0.5}
-                  value={tlZoom}
-                  onChange={(e) => setTlZoom(Number(e.target.value))}
-                  aria-label="Zoom the timeline"
-                />
-                </div>
-              </div>
+              <TimeBar
+                edits={
+                  canCut
+                    ? {
+                        onSplit: splitHere,
+                        onCut: cutSelection,
+                        words: picked.size > 0,
+                        canCut: picked.size > 0 || Boolean(clips && clips.length > 1),
+                        onDuplicate: duplicateClip,
+                      }
+                    : null
+                }
+                join={canJoin ? { busy: s.joining, onAdd: (files) => void addVideo(files) } : null}
+                transport={transport}
+                history={
+                  canCut || undos.length || redos.length
+                    ? { canUndo: undos.length > 0, canRedo: redos.length > 0, onUndo: undoLast, onRedo: redoLast }
+                    : null
+                }
+                zoom={tlZoom}
+                onZoom={setTlZoom}
+              />
               {joinProblem || s.joinStopped ? (
                 <p className="ed2-problem">{joinProblem ?? s.joinStopped}</p>
               ) : null}
@@ -2453,26 +2332,14 @@ export function Captions({ s }: { s: Studio }) {
                         : 'Add a voice: speak these subtitles in a new voice',
                     onLabel: voiceMade ? () => setHearDub((was) => !was) : () => openPane('voice'),
                     node: voiceMade ? (
-                      <div className="ed2-voice-lane" data-off={!hearDub || undefined} data-working={dub.working || undefined}>
-                        {cues.map((c) => {
-                          //: A dropped line's voice stays where it was dropped until the save
-                          //: lands; while dragged, the timeline moves it (`data-cue`).
-                          const t = dragged?.id === c.id ? dragged : c
-                          return (
-                            <span
-                              key={c.id}
-                              data-cue={c.id}
-                              className="ed-voice-line"
-                              data-stale={s.voiceState === 'stale' || undefined}
-                              style={{
-                                left: `${(t.startMs / Math.max(duration, 1)) * 100}%`,
-                                width: `${((t.endMs - t.startMs) / Math.max(duration, 1)) * 100}%`,
-                              }}
-                              title={c.text}
-                            />
-                          )
-                        })}
-                      </div>
+                      <VoiceLane
+                        cues={cues}
+                        dragged={dragged}
+                        duration={duration}
+                        hearing={hearDub}
+                        working={dub.working}
+                        stale={s.voiceState === 'stale'}
+                      />
                     ) : (
                       <button
                         type="button"
