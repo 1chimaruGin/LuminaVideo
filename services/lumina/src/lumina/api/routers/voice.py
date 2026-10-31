@@ -161,12 +161,10 @@ async def try_voice(language: str, channel: CurrentChannel, text: str = "") -> R
         pcm = await speak.say(words, language=language, voice=name)
     except speak.NoVoiceError as exc:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(exc)) from exc
-    except Exception as exc:
-        if speak.is_busy(exc):
-            raise HTTPException(
-                status.HTTP_503_SERVICE_UNAVAILABLE, "The voice service is busy — try again."
-            ) from exc
-        raise
+    except speak.SpeechBusyError as exc:
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE, "The voice service is busy — try again."
+        ) from exc
     _TRIES[channel.id] = (today, used + 1)
     return Response(
         speak.wav(pcm),

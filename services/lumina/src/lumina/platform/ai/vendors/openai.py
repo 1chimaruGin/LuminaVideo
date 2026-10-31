@@ -7,6 +7,7 @@ do not justify a dependency, and `httpx.AsyncClient` is the seam the tests alrea
 from __future__ import annotations
 
 import base64
+import re
 from typing import Any, ClassVar, Literal
 
 import httpx
@@ -16,7 +17,14 @@ from lumina.config import get_settings
 from lumina.domain.voice import Quality
 from lumina.intelligence.languages import LanguagePack, get_pack
 from lumina.platform.ai.kinds import Answer, Ask, Image, Need, Speaks
-from lumina.platform.ai.speech import EmptyResponseError, NoVoiceError
+from lumina.platform.ai.speech import (
+    EmptyResponseError,
+    NoVoiceError,
+    SpeechBusyError,
+    SpeechFalteredError,
+    SpeechRejectedError,
+    SpeechSpentError,
+)
 from lumina.platform.ai.vendors.groq import HostedWhisper
 
 CHAT_URL = "https://api.openai.com/v1/chat/completions"
@@ -168,13 +176,27 @@ class OpenAIVoice:
         if response.status_code == 200:
             raise EmptyResponseError(model)
         body = response.text[:300]
+        detail = f"{response.status_code} {body}"
         if "insufficient_quota" in body:
-            #: Out of credit, not out of breath: waiting does not help, and the retry loop must
-            #: not read the 429 as a rate limit. Phrased without the status for that reason.
-            raise RuntimeError(
-                "OpenAI speech: the account has no credit left. Add credit at platform.openai.com."
-            )
-        raise RuntimeError(f"OpenAI speech {response.status_code} {body}")
+            #: Out of credit, not out of breath: a 429 like a rate limit, and waiting does not
+            #: help. The account needs credit at platform.openai.com.
+            raise SpeechSpentError(self.name, detail)
+        if response.status_code == 429:
+            #: "Please try again in 1.234s." — or the header, or half a minute.
+            named = re.search(r"try again in ([0-9.]+)s", body)
+            wait = float(named.group(1)) + 1 if named else _header_wait(response) or 30.0
+            raise SpeechBusyError(self.name, detail, retry_after=min(wait, 65.0))
+        if response.status_code >= 500:
+            raise SpeechFalteredError(self.name, detail)
+        raise SpeechRejectedError(self.name, detail)
+
+
+def _header_wait(response: httpx.Response) -> float | None:
+    """The seconds a refusal's `Retry-After` names, when it names them."""
+    try:
+        return float(response.headers.get("retry-after", "")) + 1
+    except ValueError:
+        return None
 
 
 def _content(ask: Ask) -> str | list[dict[str, Any]]:

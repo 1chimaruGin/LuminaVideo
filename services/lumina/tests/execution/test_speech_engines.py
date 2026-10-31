@@ -182,14 +182,28 @@ async def test_out_of_credit_is_not_retried_as_a_rate_limit(
     monkeypatch.setattr(
         httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(answer), **kw)
     )
-    with pytest.raises(RuntimeError, match="no credit") as caught:
+    from lumina.platform import failures
+
+    with pytest.raises(speak.SpeechSpentError) as caught:
         await speak.say("Hi.", language="en", voice="Kore")
-    assert not speak.is_quota(caught.value)
+    assert not failures.transient(caught.value), "waiting does not put credit on the account"
+    assert "insufficient_quota" not in failures.public(caught.value), "the vendor's words stay out"
 
 
-def test_openai_rate_limit_wait_is_read() -> None:
-    exc = RuntimeError("OpenAI speech 429 Rate limit reached. Please try again in 1.5s.")
-    assert speak.is_quota(exc)
+@pytest.mark.usefixtures("both_keys")
+async def test_openai_rate_limit_wait_is_read(monkeypatch: pytest.MonkeyPatch) -> None:
+    def answer(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            429, json={"error": {"message": "Rate limit reached. Please try again in 1.5s."}}
+        )
+
+    real = httpx.AsyncClient
+    monkeypatch.setattr(
+        httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(answer), **kw)
+    )
+    with pytest.raises(speak.SpeechBusyError) as caught:
+        await speak.say("Hi.", language="en", voice="Kore")
+    assert caught.value.retry_after == 2.5, "the service's wait, and a little more"
 
 
 #: The real client, kept before any test swaps it, so a test can swap it more than once.
@@ -244,17 +258,17 @@ async def test_a_spent_allowance_says_so_and_a_busy_one_waits_a_moment(
     _eleven(
         monkeypatch, lambda r: httpx.Response(401, json={"detail": {"status": "quota_exceeded"}})
     )
-    with pytest.raises(RuntimeError) as spent:
+    with pytest.raises(speak.SpeechSpentError) as spent:
         await speak.say("hi", language="en", voice="eleven:VOICE1")
-    assert str(spent.value) == speak.ELEVEN_SPENT
+    assert failures.public(spent.value) == speak.ELEVEN_SPENT
     assert not failures.transient(spent.value), "waiting does not bring a month's allowance back"
     assert failures.explain(spent.value)[:2] == (402, speak.ELEVEN_SPENT)
 
     _eleven(monkeypatch, lambda r: httpx.Response(429, json={"detail": "too_many_concurrent"}))
-    with pytest.raises(RuntimeError) as busy:
+    with pytest.raises(speak.SpeechBusyError) as busy:
         await speak.say("hi", language="en", voice="eleven:VOICE1")
-    assert speak.is_quota(busy.value) and failures.transient(busy.value)
-    assert speak._retry_after(busy.value) == 3.0, "a short wait, not a quota's half minute"
+    assert failures.transient(busy.value)
+    assert busy.value.retry_after == 3.0, "a short wait, not a quota's half minute"
 
 
 async def test_a_long_dub_queues_for_elevenlabs_instead_of_asking_all_at_once(
@@ -296,7 +310,6 @@ async def test_a_long_dub_queues_for_elevenlabs_instead_of_asking_all_at_once(
 def test_busy_is_not_an_allowance_used_up() -> None:
     from lumina.platform import failures
 
-    busy = RuntimeError("ElevenLabs speech 429 busy; try again in 2s")
-    assert speak.is_busy(busy)
+    busy = speak.SpeechBusyError("eleven", "429 too_many_concurrent", retry_after=3.0)
     status, sentence, _ = failures.explain(busy)
     assert status == 503 and "busy" in sentence and "allowance" not in sentence

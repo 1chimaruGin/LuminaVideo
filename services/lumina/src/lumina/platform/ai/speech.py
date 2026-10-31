@@ -1,14 +1,101 @@
-"""What every speech engine shares: its errors, and how a refusal for quota is read.
+"""What every speech engine shares: its errors — each kind of refusal a type of its own — and
+how an SDK's error is read as one.
 
-Here rather than in `execution.speak` because the vendor engines raise and read these, and
-`speak` is what calls the engines. `speak` keeps every name below under its old spelling, so
-nothing that asked `speak` for them had to change.
+Here rather than in `execution.speak` because the vendor engines raise these, and `speak` is
+what calls the engines. Every engine says *which* no it got as one of the four refusals below,
+so the retry in `speak` and the wording in `platform.failures` read a type, not a message: they
+used to match "OpenAI speech 429" and "ElevenLabs speech 5" by their opening words.
 """
 
 from __future__ import annotations
 
 import re
 import time
+from typing import ClassVar
+
+from lumina.domain.errors import VOICE_ALLOWANCE
+from lumina.platform.ai import limits
+
+#: What a creator reads when the voice service is busy, failing, or out of what it can spend
+#: for a while — none of it theirs to fix but the waiting.
+BUSY = "The voice service is busy right now. Nothing was charged — try again in a minute."
+FALTERED = "The voice service did not answer properly. Try again."
+UNAVAILABLE = "The voice service is not available right now. We are on it — try again later."
+
+
+class SpeechRefusedError(RuntimeError):
+    """A speech engine said no to a line — and which kind of no, as a type.
+
+    Carries the sentence a creator reads (`said`) and the status a request that met it answers
+    with; the engine's own words (`detail`) go to the log, never to the screen.
+    """
+
+    status: ClassVar[int] = 502
+
+    def __init__(self, engine: str, detail: str, *, said: str = FALTERED) -> None:
+        super().__init__(f"{engine} speech: {detail}"[:400])
+        self.engine = engine
+        self.detail = detail
+        self.said = said
+
+
+class SpeechBusyError(SpeechRefusedError):
+    """Too many requests for now — a per-minute allowance, or too many at once. Waited out
+    for as long as the service says (`retry_after`), then asked again."""
+
+    status = 503
+
+    def __init__(self, engine: str, detail: str, *, retry_after: float, said: str = BUSY) -> None:
+        super().__init__(engine, detail, said=said)
+        self.retry_after = retry_after
+
+
+class SpeechSpentError(SpeechRefusedError):
+    """What the account can spend is used up — a month's allowance, a balance at zero, a
+    day's quota. Waiting does not bring it back, so it is never asked again."""
+
+    status = 503
+
+    def __init__(
+        self, engine: str, detail: str, *, said: str = UNAVAILABLE, status: int = 503
+    ) -> None:
+        super().__init__(engine, detail, said=said)
+        self.status = status  # type: ignore[misc]
+
+
+class SpeechFalteredError(SpeechRefusedError):
+    """The engine failed on its own account — a 5xx. The allowance is untouched and the
+    request did not land: asked again shortly."""
+
+
+class SpeechRejectedError(SpeechRefusedError):
+    """The request itself was refused — a voice that does not exist, a bad key. It fails the
+    same way every time, and is never asked again."""
+
+
+def refusal(
+    engine: str, exc: BaseException, *, busy_said: str = VOICE_ALLOWANCE
+) -> SpeechRefusedError | None:
+    """An SDK's error as the refusal it is, or None for one that is not a refusal at all — a
+    dropped connection, which the job's own retry is for.
+
+    Read off the status where the SDK gives one, and its message where it does not: the SDK
+    raises one class for every 4xx, so the status is what tells "slow down" from "that voice
+    does not exist". A 429 that names a day's quota or a spend cap is spent, not busy.
+    """
+    text = str(exc)
+    status = limits.status_of(exc)
+    if status is None and (lead := re.match(r"\s*(\d{3})\b", text)):
+        status = int(lead.group(1))
+    if status == 429 or "RESOURCE_EXHAUSTED" in text:
+        if limits.says_spent(text):
+            return SpeechSpentError(engine, text)
+        return SpeechBusyError(engine, text, retry_after=retry_after(exc) or 30.0, said=busy_said)
+    if status is not None and status >= 500:
+        return SpeechFalteredError(engine, text)
+    if status is not None and status >= 400:
+        return SpeechRejectedError(engine, text)
+    return None
 
 
 class NoVoiceError(RuntimeError):
@@ -49,12 +136,8 @@ ELEVEN_SPENT = (
 
 
 def retry_after(exc: BaseException) -> float | None:
-    """Seconds to wait, if this is a rate limit. None if it is any other failure.
-
-    Read out of the message rather than the exception type: the SDK raises one class for every
-    4xx, so the status is the only thing that distinguishes "slow down" from "that voice does
-    not exist", and retrying the second forever would hang the request.
-    """
+    """Seconds a rate limit says to wait, read out of its message — capped, so a bad number
+    cannot hang the request. None if it is no rate limit. See `refusal`."""
     text = str(exc)
     if "429" not in text and "RESOURCE_EXHAUSTED" not in text:
         return None
@@ -65,15 +148,6 @@ def retry_after(exc: BaseException) -> float | None:
         or re.search(r"try again in ([0-9.]+)s", text)
     )
     return min(float(found.group(1)) + 1 if found else 30.0, 65.0)
-
-
-def is_quota(exc: BaseException) -> bool:
-    """Whether this failure was the per-minute request allowance running out.
-
-    Public because the API says something different for it: every other failure is ours to
-    explain, and this one is the creator's key to raise.
-    """
-    return retry_after(exc) is not None
 
 
 #: Models known to be out of quota, and when it is worth asking them again. Per process and

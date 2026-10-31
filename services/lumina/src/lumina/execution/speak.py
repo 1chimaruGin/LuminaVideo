@@ -26,6 +26,7 @@ from collections import deque
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
+import httpx
 import structlog
 
 from lumina.config import get_settings
@@ -68,9 +69,12 @@ RETIME_AT_ONCE = 4
 #: live with the engines now (`platform.ai.speech`), which raise and read them.
 NoVoiceError = speech_ai.NoVoiceError
 EmptyResponseError = speech_ai.EmptyResponseError
+SpeechRefusedError = speech_ai.SpeechRefusedError
+SpeechBusyError = speech_ai.SpeechBusyError
+SpeechSpentError = speech_ai.SpeechSpentError
+SpeechFalteredError = speech_ai.SpeechFalteredError
+SpeechRejectedError = speech_ai.SpeechRejectedError
 ELEVEN_SPENT = speech_ai.ELEVEN_SPENT
-is_quota = speech_ai.is_quota
-_retry_after = speech_ai.retry_after
 _SPENT = speech_ai.SPENT
 _is_spent = speech_ai.is_spent
 _mark_spent = speech_ai.mark_spent
@@ -508,38 +512,27 @@ async def _with_retry(call: Callable[[], Awaitable[bytes]], pace: _Pace) -> byte
                 raise
             log.info("speak.retry_empty", attempt=attempt + 1)
             await asyncio.sleep(1.5)
-        # Broad on purpose: the SDK raises one class for every HTTP error, so what a failure
-        # *is* has to be read off the message either way — see `_retry_after`.
-        except Exception as exc:
-            after = _retry_after(exc) or _server_wobble(exc)
-            if after is None or attempt == _RETRIES - 1:
+        #: Busy: as long as the service says. Faltered — a 5xx, or a dropped connection — the
+        #: request did not land and the allowance is untouched: a moment. Seen for real
+        #: mid-dub, where a single 500 with thirty-five lines already spoken would otherwise
+        #: have thrown them all away. Spent and rejected answer the same way every time, and
+        #: go straight up.
+        except (SpeechBusyError, SpeechFalteredError, httpx.TransportError) as exc:
+            if attempt == _RETRIES - 1:
                 raise
+            after = exc.retry_after if isinstance(exc, SpeechBusyError) else 2.0
             #: Spread out, not all at once: lines refused together and retried after the same
             #: wait were refused together again. Up to half again, at random, and longer each
             #: time.
             after = min(70.0, after * (1 + attempt * 0.5) * random.uniform(1.0, 1.5))
-            log.info("speak.throttled", wait_s=round(after, 1), attempt=attempt + 1)
+            log.info(
+                "speak.throttled",
+                wait_s=round(after, 1),
+                attempt=attempt + 1,
+                why=type(exc).__name__,
+            )
             await asyncio.sleep(after)
     raise RuntimeError("unreachable")
-
-
-def is_busy(exc: BaseException) -> bool:
-    """Whether ElevenLabs turned this away for having too many requests at once — a moment's
-    wait, not an allowance used up."""
-    return str(exc).startswith("ElevenLabs speech 429")
-
-
-def _server_wobble(exc: BaseException) -> float | None:
-    """A short wait if the service failed on its own account, None otherwise.
-
-    Separate from quota because it means something different and is handled differently: the
-    allowance has not been spent, the request simply did not land, and the service's own
-    advice is to try again. Seen for real mid-dub — a single 500 with thirty-five lines
-    already synthesized would otherwise throw all of them away.
-    """
-    text = str(exc)
-    codes = ("500 INTERNAL", "502 ", "503 ", "504 ", "speech 500", "speech 502", "speech 503")
-    return 2.0 if any(code in text for code in codes) else None
 
 
 #: Enough to ride out a couple of quota windows, and not so many that a genuinely failing

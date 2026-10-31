@@ -127,12 +127,8 @@ async def _narrate(ctx: Ctx, payload: dict[str, Any], part: dubtrack.Part) -> di
     ).all()
     if not scenes:
         raise ValueError("nothing to narrate")
-    try:
-        return await _voice(ctx, payload, scenes, part)
-    except Exception as exc:
-        if speak.is_quota(exc):
-            raise RuntimeError(VOICE_ALLOWANCE) from exc
-        raise
+    #: A speech allowance run out says so itself — `speak.SpeechBusyError`, worded for the creator.
+    return await _voice(ctx, payload, scenes, part)
 
 
 #: Said the same way wherever speech runs out. Defined in `domain.errors`.

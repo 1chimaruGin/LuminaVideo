@@ -16,7 +16,15 @@ from lumina.domain.voice import ELEVEN
 from lumina.intelligence.languages import get_pack
 from lumina.platform.ai.hearing import Hears, NoSpeechError, sent
 from lumina.platform.ai.kinds import Speaks
-from lumina.platform.ai.speech import ELEVEN_SPENT, EmptyResponseError, NoVoiceError
+from lumina.platform.ai.speech import (
+    ELEVEN_SPENT,
+    EmptyResponseError,
+    NoVoiceError,
+    SpeechBusyError,
+    SpeechFalteredError,
+    SpeechRejectedError,
+    SpeechSpentError,
+)
 from lumina.transcript import lines
 
 log = structlog.get_logger(__name__)
@@ -119,16 +127,18 @@ class ElevenVoice:
         if response.status_code == 200:
             raise EmptyResponseError(model)
         body = response.text[:300]
+        detail = f"{response.status_code} {body}"
         if "quota_exceeded" in body:
-            #: The month's allowance, not a rate: waiting does not bring it back, so this is not
-            #: phrased as a 429 the retry loop would sit on.
+            #: The month's allowance, not a rate: waiting does not bring it back. A price, not
+            #: a fault — the creator can choose a Basic voice and carry on.
             _LEFT[:] = [time.monotonic(), 0]
-            raise RuntimeError(ELEVEN_SPENT)
+            raise SpeechSpentError(self.name, detail, said=ELEVEN_SPENT, status=402)
         if response.status_code == 429:
-            #: Too many at once for the plan — gone in a moment. Worded so `retry_after` reads
-            #: a short wait rather than a quota's half minute.
-            raise RuntimeError("ElevenLabs speech 429 busy; try again in 2s")
-        raise RuntimeError(f"ElevenLabs speech {response.status_code} {body}")
+            #: Too many at once for the plan — gone in a moment, not a quota's half minute.
+            raise SpeechBusyError(self.name, detail, retry_after=3.0)
+        if response.status_code >= 500:
+            raise SpeechFalteredError(self.name, detail)
+        raise SpeechRejectedError(self.name, detail)
 
 
 class Scribe:

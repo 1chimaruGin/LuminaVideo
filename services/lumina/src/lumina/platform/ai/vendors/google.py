@@ -37,10 +37,10 @@ from lumina.platform.ai.kinds import Answer, Ask, Image, Need, Speaks
 from lumina.platform.ai.speech import (
     EmptyResponseError,
     NoVoiceError,
-    is_quota,
+    SpeechBusyError,
     is_spent,
     mark_spent,
-    retry_after,
+    refusal,
 )
 from lumina.transcript import lines
 from lumina.transcript.lines import Segment
@@ -126,7 +126,7 @@ class GeminiVoice:
             *pack.tts.alternates,
         )
 
-        exhausted: Exception | None = None
+        exhausted: SpeechBusyError | None = None
         silent = False
         #: Skip what is known to be out of quota. Without this every line in a dub pays a round
         #: trip to a model that has already refused — thirty-six wasted requests on a thirty-six
@@ -146,14 +146,20 @@ class GeminiVoice:
                         ),
                     ),
                 )
+            # Broad on purpose: the SDK raises one class for every HTTP error, so what a failure
+            # *is* has to be read off it — `refusal` does, and anything it cannot read (a
+            # dropped connection) goes up as it came.
             except Exception as exc:
-                #: Only quota moves us down the chain. A bad voice name or a malformed request
-                #: fails identically on every model, and walking the whole list to discover that
-                #: turns one clear error into three slow ones.
-                if not is_quota(exc):
+                said_no = refusal(self.name, exc)
+                if said_no is None:
                     raise
-                exhausted = exc
-                mark_spent(each, retry_after(exc) or 60.0)
+                #: Only a busy model moves us down the chain. A bad voice name or a malformed
+                #: request fails identically on every model, and walking the whole list to
+                #: discover that turns one clear error into three slow ones.
+                if not isinstance(said_no, SpeechBusyError):
+                    raise said_no from exc
+                exhausted = said_no
+                mark_spent(each, said_no.retry_after)
                 if each == usable[-1]:
                     break
                 log.info(
