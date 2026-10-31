@@ -125,6 +125,62 @@ export function clipAt(placed: Placed[], ms: number): { index: number; src: numb
   return { index: last, src: placed[last]!.out_ms - 1 }
 }
 
+/**
+ * What to do with the video at `t` ms into the upload playing, as clip `index` of the edit.
+ *
+ * - `at`: carry on; the playhead is at `ms` of the finished video.
+ * - `next`: the clip is over — on to the next, at `src` of its upload (`sameUpload`: by
+ *   seeking, else by switching source), the playhead at its start.
+ * - `end`: the edit is over; stop, the playhead at its end.
+ * - `back`: the element is well before the clip (a seek landed short); put it at its start.
+ */
+export type EditStep =
+  | { kind: 'at'; ms: number }
+  | { kind: 'next'; index: number; src: number; at: number; sameUpload: boolean }
+  | { kind: 'end' }
+  | { kind: 'back'; src: number }
+
+//: How close to a clip's end counts as there: a time update or frame lands a little short.
+const END_SLACK_MS = 10
+//: How far before a clip the element may be before it is put back: a seek lands a little early.
+const BEFORE_SLACK_MS = 150
+
+export function stepEdit(list: readonly Placed[], index: number, t: number): EditStep {
+  const c = list[Math.min(index, list.length - 1)]!
+  if (t >= c.out_ms - END_SLACK_MS) {
+    const next = list[index + 1]
+    if (!next) return { kind: 'end' }
+    return { kind: 'next', index: index + 1, src: next.in_ms, at: next.at, sameUpload: next.asset_id === c.asset_id }
+  }
+  if (t < c.in_ms - BEFORE_SLACK_MS) return { kind: 'back', src: c.in_ms }
+  return { kind: 'at', ms: Math.round(c.at + Math.max(0, t - c.in_ms)) }
+}
+
+/**
+ * The retime `[` (start here) or `]` (end here) asks for at `at`: on the line on screen, or in
+ * a gap on the line coming up — so marking the start of a line you can hear approaching works
+ * without selecting it first. Kept between the lines either side, and at least 200 ms long.
+ */
+export function markEdge(
+  cues: readonly Cue[],
+  live: Cue | null,
+  at: number,
+  edge: '[' | ']',
+  duration: number,
+): { id: string; startMs: number; durationMs: number } | null {
+  const target = live ?? cues.find((c) => c.startMs >= at)
+  if (!target) return null
+  const i = cues.indexOf(target)
+  if (edge === '[') {
+    const floor = cues[i - 1]?.endMs ?? 0
+    const start = Math.min(Math.max(at, floor), target.endMs - 200)
+    return { id: target.id, startMs: start, durationMs: target.endMs - start }
+  }
+  const ceiling = cues[i + 1]?.startMs ?? duration
+  const end = Math.max(Math.min(at, ceiling), target.startMs + 200)
+  return { id: target.id, startMs: target.startMs, durationMs: end - target.startMs }
+}
+
 /** One frame at 30 fps — what the arrow keys step. */
 export const FRAME_MS = 1000 / 30
 

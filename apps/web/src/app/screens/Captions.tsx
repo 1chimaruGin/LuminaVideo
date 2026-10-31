@@ -25,7 +25,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useIsMutating } from '@tanstack/react-query'
 import { messageOf } from '../../api/errors'
-import { useMediaLinkState } from '../../api/media'
 import { playhead, usePlayheadKey } from '../playhead'
 import { formatPosition, formatTimecode } from '../time'
 import type { ClipIn, TextLayerIn } from '@lumina/client'
@@ -84,13 +83,11 @@ import {
   CaptionPage,
   ExportFrame,
   LayerBox,
-  type Peek,
   PeekCaption,
   STYLE_DEFAULTS,
   SafeArea,
   cssObject,
   exportPx,
-  peekStore,
 } from './captions/Preview'
 import { CueText, CutLine, Insert, Row, TimeStep } from './captions/Row'
 import {
@@ -107,17 +104,15 @@ import { DUB_FADE_MS, useDubTrack, useMusicTrack, useOriginalLevel } from './cap
 import { useHistory } from './captions/history'
 import { useBackdrop, useFraming } from './captions/framing'
 import { useBlurs, useTextLayers } from './captions/layers'
+import { useClipPlayer, usePlaybackKeys, useTransport } from './captions/playback'
 import { useLineFocus, useRetime } from './captions/timing'
 import { useViewZoom } from './captions/view'
 import {
   type Cue,
-  type DraggedLine,
-  FRAME_MS,
   type Framing,
   type Token,
   type WordPick,
   burntIn,
-  clamp,
   clipAt,
   inside,
   lineIn,
@@ -494,127 +489,16 @@ export function Captions({ s }: { s: Studio }) {
       setHearDub(true)
   }, [s.recipe, s.voiceState])
   const speech = useRef<HTMLAudioElement>(null)
-  /*
-   * Playing the edit. The video element holds one upload at a time; which one, and from where,
-   * comes from the clip at the playhead. At a clip's end it jumps — within the same upload
-   * by seeking, to another by switching source — so the preview plays the finished video, not
-   * the raw upload with the cut-out parts still in it.
-   */
-  const [clipIndex, setClipIndex] = useState(0)
-  const clipNow = placed ? (placed[Math.min(clipIndex, placed.length - 1)] ?? null) : null
-  //: Fetched from where it is stored — object storage near the viewer, or the API — in the
-  //: mode that storage needs (see `api/media.ts`).
-  //: The light copy where one has been made (`stages.proxy`): the same moments in a fraction of
-  //: the bytes, with a keyframe every second, so play starts at once and seeks land where asked.
-  //: Exports never use it.
-  const playable = (id: string | null) =>
-    (id && s.sequence?.videos.find((v) => v.asset_id === id)?.proxy_asset_id) || id
-  const playing$ = useMediaLinkState(playable(clipNow ? clipNow.asset_id : s.sourceAssetId))
-  const playingLink = playing$.link
-  const playingSrc = playingLink?.url ?? null
-
-  /*
-   * Whether the video has actually arrived — so a frame that is still empty says so.
-   *
-   * It used to stay black with nothing on it: the browser held the request back for seconds
-   * at a time (and, with other tabs open, for as long as they stayed open), and the captions
-   * and text drew over an empty frame as if that were the video. Now the frame says it is
-   * loading; a video that has not arrived in a few seconds is asked for again, twice, and
-   * after that the creator gets a button rather than a black box.
-   */
-  const [vidState, setVidState] = useState<'loading' | 'ready' | 'failed'>('loading')
-  const tries = useRef(0)
-  //: No link to load from at all — the request for it failed, after its own retries. Said
-  //: as a failure, not as "Loading the video…" for as long as the tab stays open.
-  const linkFailed = !playingSrc && Boolean(playing$.error)
-  useEffect(() => {
-    if (linkFailed) setVidState('failed')
-  }, [linkFailed])
-  useEffect(() => {
-    setVidState('loading')
-    tries.current = 0
-    if (!playingSrc) return
-    let timer = 0
-    const check = () => {
-      const el = video.current
-      if (!el || el.readyState >= 2) return
-      if (tries.current < 2) {
-        tries.current += 1
-        el.load()
-        timer = window.setTimeout(check, 6000)
-      } else {
-        setVidState('failed')
-      }
-    }
-    timer = window.setTimeout(check, 5000)
-    return () => window.clearTimeout(timer)
-  }, [playingSrc])
-  /*
-   * A fresh link, not the same one again.
-   *
-   * The commonest reason a video stops loading after a while is that its signed link has
-   * expired, and reloading the element only asks for the expired address a third time. The
-   * link is asked for anew; a new address reloads the element by itself, and the same one is
-   * loaded again once it has arrived.
-   */
-  const reloadVideo = () => {
-    tries.current = 0
-    setVidState('loading')
-    playing$.retry()
-    video.current?.load()
-  }
-  const placedRef = useRef(placed)
-  placedRef.current = placed
-  const indexRef = useRef(clipIndex)
-  indexRef.current = clipIndex
-  const durationRef = useRef(0)
-  //: A seek waiting for the next upload to load: where to land, and whether to keep playing.
-  const pendingSeek = useRef<{ src: number; play: boolean } | null>(null)
-  useEffect(() => {
-    if (placed && clipIndex >= placed.length) setClipIndex(Math.max(0, placed.length - 1))
-  }, [placed, clipIndex])
-
-  //: A drag on the timeline is showing the picture (`peekAt`): the video is where the drag is,
-  //: and the screen's clock stays where it was until the drag ends.
-  const peeking = useRef(false)
-  const peeks = useMemo(peekStore, [])
-
-  /** Keep the playhead in the edit: map the element's time to the finished video's, and step
-   *  over every cut. Called on each frame while playing and on every time update. */
-  const follow = useCallback((el: HTMLVideoElement) => {
-    if (peeking.current) return
-    const list = placedRef.current
-    if (!list?.length) {
-      setAt(Math.round(el.currentTime * 1000))
-      return
-    }
-    if (pendingSeek.current) return
-    const c = list[Math.min(indexRef.current, list.length - 1)]!
-    const t = el.currentTime * 1000
-    if (t >= c.out_ms - 10) {
-      const nextIndex = indexRef.current + 1
-      const next = list[nextIndex]
-      if (!next) {
-        el.pause()
-        setAt(durationRef.current)
-        return
-      }
-      if (next.asset_id === c.asset_id) {
-        el.currentTime = next.in_ms / 1000
-      } else {
-        pendingSeek.current = { src: next.in_ms, play: !el.paused }
-      }
-      indexRef.current = nextIndex
-      setClipIndex(nextIndex)
-      setAt(next.at)
-      return
-    }
-    if (t < c.in_ms - 150) {
-      el.currentTime = c.in_ms / 1000
-      return
-    }
-    setAt(Math.round(c.at + Math.max(0, t - c.in_ms)))
-  }, [])
+  //: The upload the video element holds, stepping over the cuts — see `captions/playback.ts`.
+  const player = useClipPlayer({
+    video,
+    placed,
+    own: s.sourceAssetId,
+    proxyOf: (id) => s.sequence?.videos.find((v) => v.asset_id === id)?.proxy_asset_id,
+    duration,
+    setAt,
+  })
+  const { clipNow, playingLink, playingSrc, vidState, reloadVideo, follow, pendingSeek } = player
 
   //: Why Export is held back, if it is. A dub exports the voice it generated, so it waits for
   //: one that says what the subtitles say now — the server refuses otherwise, and shipping
@@ -912,216 +796,17 @@ export function Captions({ s }: { s: Studio }) {
     },
   })
 
-  durationRef.current = duration
-  //: `quiet`: the picture only, the screen's clock left where it is — see `peeking`.
-  const seek = useCallback(
-    (ms: number, quiet = false) => {
-      const el = video.current
-      const list = placedRef.current
-      if (list?.length) {
-        //: Into the edit: the clip at that moment, and the moment in its upload.
-        const hit = clipAt(list, clamp(ms, 0, Math.max(0, durationRef.current - 1)))
-        if (hit) {
-          if (hit.index !== indexRef.current) {
-            const sameUpload = list[hit.index]!.asset_id === list[indexRef.current]?.asset_id
-            if (sameUpload && el) el.currentTime = hit.src / 1000
-            else pendingSeek.current = { src: hit.src, play: el ? !el.paused : false }
-            indexRef.current = hit.index
-            setClipIndex(hit.index)
-          } else if (el) {
-            el.currentTime = hit.src / 1000
-          }
-          const speech = dub.ref.current
-          if (speech && dub.ready) speech.currentTime = hit.src / 1000
-        }
-        if (!quiet) setAt(ms)
-        return
-      }
-      if (el) el.currentTime = Math.max(0, ms / 1000)
-      //: Scrubbing has to move the voice as well, or the picture jumps and the speech
-      //: carries on from where it was.
-      const speech = dub.ref.current
-      if (speech && dub.ready) speech.currentTime = Math.max(0, ms / 1000)
-      if (!quiet) setAt(ms)
-    },
-    [dub.ref, dub.ready],
-  )
-
-  //: Every frame while playing, so a cut is stepped over on time — a time update fires only a
-  //: few times a second, which would show a quarter-second of what was cut out.
-  useEffect(() => {
-    if (!playing || !placed) return
-    let raf = 0
-    const tick = () => {
-      if (video.current) follow(video.current)
-      raf = requestAnimationFrame(tick)
-    }
-    raf = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(raf)
-  }, [playing, placed, follow])
-
-  /*
-   * A drag on the timeline showing the picture at `ms`, with the dragged line where it now
-   * is; null when the drag ends. The video is moved directly (`seek` quietly). One asked for
-   * while the last is still finding its frame waits for it, and only the newest is kept — a
-   * fast drag never queues seeks up behind the hand.
-   */
-  const peekWant = useRef<number | null>(null)
-  //: The caption on the picture follows at most every 80ms: drawing it measures it, and once a
-  //: frame that was a phone's second of work in every few dragged. The video follows each frame.
-  const peekShown = useRef<{ next: Peek; timer: number }>({ next: null, timer: 0 })
-  const peekAt = (ms: number | null, line?: DraggedLine) => {
-    const shown = peekShown.current
-    if (ms == null) {
-      peeking.current = false
-      peekWant.current = null
-      window.clearTimeout(shown.timer)
-      shown.timer = 0
-      peeks.set(null)
-      return
-    }
-    peeking.current = true
-    if (line) {
-      shown.next = { at: ms, line }
-      if (!shown.timer) {
-        if (!peeks.get()) peeks.set(shown.next)
-        shown.timer = window.setTimeout(() => {
-          shown.timer = 0
-          if (peeking.current) peeks.set(shown.next)
-        }, 80)
-      }
-    }
-    if (video.current?.seeking) peekWant.current = ms
-    else seek(ms, true)
-  }
-  const peekSeeked = () => {
-    const want = peekWant.current
-    if (!peeking.current || want == null) return
-    peekWant.current = null
-    seek(want, true)
-  }
-
-  const toggle = useCallback(() => {
-    const el = video.current
-    if (el) {
-      if (el.paused) {
-        //: From the start again once the end has been reached.
-        if (placedRef.current?.length && head.get() >= durationRef.current - 50) seek(0)
-        //: Refused while the source is still arriving, or by autoplay rules: the play button
-        //: simply stays a play button, which says as much.
-        void el.play().catch(() => {})
-      } else el.pause()
-      return
-    }
-    //: No video on a narrated project — the pictures are stills. If the narration is loaded
-    //: it is the thing being played, and the pictures follow it; otherwise the bare clock
-    //: below runs so the preview still moves before any voice has been made.
-    const speech = dub.ref.current
-    if (speech && dub.ready) {
-      if (speech.paused) void speech.play().catch(() => {})
-      else speech.pause()
-      setPlaying(speech.paused)
-      return
-    }
-    setPlaying((was) => !was)
-  }, [dub.ref, dub.ready, head, seek])
-
-  /*
-   * The clock, when there is no video to be one.
-   *
-   * Every other lane inherits time from the footage it is previewing. A narrated video has no
-   * footage yet — it is a script, a voice and a pile of pictures — so pressing play advanced
-   * nothing and the preview sat on the first line forever.
-   *
-   * Real time, sampled, rather than a frame counter: the beats come from measured speech, so
-   * the preview should drift the same way the render will.
-   */
-  /*
-   * The narration drives everything when it is playing.
-   *
-   * One clock or the pictures and the voice drift apart — they were two independent timers,
-   * so a line could be on screen while a different one was being spoken. The audio is the
-   * authority because it is the thing whose length is real: a beat lasts exactly as long as
-   * its line took to say.
-   */
-  useEffect(() => {
-    const speech = dub.ref.current
-    if (!speech || !dub.ready) return
-    const follow = () => setAt(Math.round(speech.currentTime * 1000))
-    const started = () => setPlaying(true)
-    const stopped = () => setPlaying(false)
-    speech.addEventListener('timeupdate', follow)
-    speech.addEventListener('play', started)
-    speech.addEventListener('pause', stopped)
-    speech.addEventListener('ended', stopped)
-    return () => {
-      speech.removeEventListener('timeupdate', follow)
-      speech.removeEventListener('play', started)
-      speech.removeEventListener('pause', stopped)
-      speech.removeEventListener('ended', stopped)
-    }
-  }, [dub.ref, dub.ready])
-
-  useEffect(() => {
-    //: Only when nothing else is keeping time — a video, or a narration that has loaded.
-    if (!playing || video.current || (dub.ref.current && dub.ready)) return
-    //: Started once per play, from wherever the playhead is. It used to depend on the time
-    //: itself, so every tick tore the timer down and built a new one.
-    const started = Date.now() - head.get()
-    const tick = setInterval(() => {
-      const now = Date.now() - started
-      if (now >= duration) {
-        setAt(duration)
-        setPlaying(false)
-        return
-      }
-      setAt(now)
-    }, 100)
-    return () => clearInterval(tick)
-  }, [playing, duration, head, setAt, dub.ref, dub.ready])
-
-  // Space plays and pauses, the arrows step a second — the shortcuts every editor has, and
-  // the reason a captioner can work without reaching for the mouse. Ignored while typing, or
-  // space would insert a character instead of pausing.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const el = e.target as HTMLElement | null
-      if (el && (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT')) return
-      //: The arrows step a frame (Shift: a second); J and L a second, K plays and pauses.
-      if (e.metaKey || e.ctrlKey || e.altKey) return
-      const at = head.get()
-      if (e.code === 'Space' || e.key.toLowerCase() === 'k') {
-        e.preventDefault()
-        toggle()
-      } else if (e.code === 'ArrowRight') seek(Math.min(duration, at + (e.shiftKey ? 1000 : FRAME_MS)))
-      else if (e.code === 'ArrowLeft') seek(Math.max(0, at - (e.shiftKey ? 1000 : FRAME_MS)))
-      else if (e.key.toLowerCase() === 'l') seek(Math.min(duration, at + 1000))
-      else if (e.key.toLowerCase() === 'j') seek(Math.max(0, at - 1000))
-      /*
-       * Mark in and out while listening — the way captioning is actually done. You hear the
-       * line begin, you press `[`. Both act on the cue currently on screen, or on the next
-       * one when the playhead is in a gap, so marking the start of a line you can hear
-       * approaching works without selecting it first.
-       */
-      else if (e.key === '[' || e.key === ']') {
-        const target = live ?? cues.find((c) => c.startMs >= at)
-        if (!target) return
-        e.preventDefault()
-        const i = cues.indexOf(target)
-        if (e.key === '[') {
-          const floor = cues[i - 1]?.endMs ?? 0
-          const start = Math.min(Math.max(at, floor), target.endMs - 200)
-          retime.current(target.id, start, target.endMs - start)
-        } else {
-          const ceiling = cues[i + 1]?.startMs ?? duration
-          const end = Math.max(Math.min(at, ceiling), target.startMs + 200)
-          retime.current(target.id, target.startMs, end - target.startMs)
-        }
-      }
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [toggle, seek, head, duration, cues, live])
+  //: Seek, play and pause, the picture under a timeline drag, and the keys.
+  const { seek, toggle, peekAt, peekSeeked, peeks } = useTransport({
+    video,
+    head,
+    playing,
+    setPlaying,
+    duration,
+    player,
+    dub,
+  })
+  usePlaybackKeys({ toggle, seek, head, duration, cues, live, retime })
 
   /** What this screen is about to deliver, in the words of the lane it is in. Dub and
    *  Subtitle share this editor because they share the work, not the outcome — telling a
@@ -2483,15 +2168,10 @@ export function Captions({ s }: { s: Studio }) {
                       onTimeUpdate={(e) => follow(e.currentTarget)}
                       onPlay={() => setPlaying(true)}
                       onPause={() => setPlaying(false)}
-                      onLoadedData={() => setVidState('ready')}
+                      onLoadedData={player.onLoadedData}
                       onSeeked={peekSeeked}
-                      onError={() => {
-                        //: Once more by itself; after that the button below.
-                        if (tries.current < 2) {
-                          tries.current += 1
-                          window.setTimeout(() => video.current?.load(), 800)
-                        } else setVidState('failed')
-                      }}
+                      //: Once more by itself; after that the button below.
+                      onError={player.onError}
                     />
                     {vidState !== 'ready' ? (
                       <div className="ed-vid-wait" data-failed={vidState === 'failed' || undefined}>
