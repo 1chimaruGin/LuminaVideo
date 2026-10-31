@@ -33,7 +33,7 @@ from lumina.config import get_settings
 from lumina.domain.voice import Quality
 from lumina.intelligence.languages import get_pack
 from lumina.platform.ai.hearing import AUTO, Hears, NoSpeechError, UnreadableAnswerError, sent
-from lumina.platform.ai.kinds import Answer, Ask, Image, Need, Speaks
+from lumina.platform.ai.kinds import Answer, Ask, Image, Need, Pacing, Speaks
 from lumina.platform.ai.speech import (
     EmptyResponseError,
     NoVoiceError,
@@ -105,6 +105,10 @@ class GeminiVoice:
 
     def ready(self) -> bool:
         return has_key()
+
+    def pacing(self) -> Pacing:
+        #: The free tier's ten a minute by default (`SPEECH_RPM`).
+        return Pacing(per_minute=get_settings().speech_rpm)
 
     async def say(self, text: str, *, language: str, voice: str, model: str = "") -> bytes:
         from google.genai import types

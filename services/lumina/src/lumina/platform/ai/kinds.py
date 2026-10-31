@@ -110,6 +110,18 @@ class Speaks:
         return frozenset(quality for _model, quality in self.names.values())
 
 
+@dataclass(frozen=True, slots=True)
+class Pacing:
+    """How fast a speech engine may be asked, as this server's settings for it say — read
+    by `execution.speak`, which paces and queues every engine the same way."""
+
+    #: Requests it allows in any minute: speech quotas count requests, not characters, and a
+    #: dub is a request per line.
+    per_minute: int
+    #: Requests it takes at once, or None when only the minute's count limits it.
+    at_once: int | None = None
+
+
 class SpeechEngine(Protocol):
     """A vendor that speaks one line.
 
@@ -130,6 +142,10 @@ class SpeechEngine(Protocol):
 
     def ready(self) -> bool:
         """Whether this server has what the engine needs to speak — its key."""
+        ...
+
+    def pacing(self) -> Pacing:
+        """How fast it may be asked, read per call so a changed setting is a restart."""
         ...
 
     async def say(self, text: str, *, language: str, voice: str, model: str = "") -> bytes: ...

@@ -113,6 +113,12 @@ async def test_a_new_engine_is_one_entry_in_the_registry(monkeypatch: pytest.Mon
 
     asked: dict[str, str] = {}
 
+    import asyncio
+
+    from lumina.platform.ai.kinds import Pacing
+
+    in_flight = {"now": 0, "most": 0}
+
     class Newcomer:
         name = "newcomer"
         speaks: ClassVar[Speaks] = Speaks(names={"new": ("new-v1", Quality.STANDARD)})
@@ -122,8 +128,15 @@ async def test_a_new_engine_is_one_entry_in_the_registry(monkeypatch: pytest.Mon
         def ready(self) -> bool:
             return True
 
+        def pacing(self) -> Pacing:
+            return Pacing(per_minute=600, at_once=2)
+
         async def say(self, text: str, *, language: str, voice: str, model: str = "") -> bytes:
             asked.update(voice=voice, model=model)
+            in_flight["now"] += 1
+            in_flight["most"] = max(in_flight["most"], in_flight["now"])
+            await asyncio.sleep(0.01)
+            in_flight["now"] -= 1
             return b"\x01\x00" * 240
 
     monkeypatch.setitem(registry._SPEAKERS, "newcomer", Newcomer)  # type: ignore[arg-type]
@@ -134,6 +147,23 @@ async def test_a_new_engine_is_one_entry_in_the_registry(monkeypatch: pytest.Mon
     assert speak.is_voice("en", "new:v9")
     assert await speak.say("Hello there.", language="en", voice="new:v9") == b"\x01\x00" * 240
     assert asked == {"voice": "v9", "model": "new-v1"}
+    #: Its limits are its own, and kept the same way every engine's are.
+    assert speak._pace_for("en", "new:v9").rpm == 600
+    await speak.lines([f"Line {i}." for i in range(12)], language="en", voice="new:v9")
+    assert in_flight["most"] == 2, "never more at once than the engine takes"
+
+
+@pytest.mark.usefixtures("both_keys")
+def test_each_engine_is_paced_on_its_own_allowance(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Gemini's ten a minute for Burmese, OpenAI's far larger one for English, and the natural
+    voices' own — each read from what the engine says, not from a list of vendors here."""
+    settings = get_settings()
+    monkeypatch.setattr(settings, "speech_rpm", 10)
+    monkeypatch.setattr(settings, "openai_speech_rpm", 200)
+    monkeypatch.setattr(settings, "elevenlabs_rpm", 120)
+    assert speak._pace_for("my", "Kore").rpm == 10
+    assert speak._pace_for("en", "Kore").rpm == 200, "a Gemini voice carried to OpenAI"
+    assert speak._pace_for("my", "eleven:M9Zx").rpm == 120
 
 
 def test_a_line_is_not_reused_across_engines(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -16,7 +16,7 @@ from pydantic import BaseModel, ValidationError
 from lumina.config import get_settings
 from lumina.domain.voice import Quality
 from lumina.intelligence.languages import LanguagePack, get_pack
-from lumina.platform.ai.kinds import Answer, Ask, Image, Need, Speaks
+from lumina.platform.ai.kinds import Answer, Ask, Image, Need, Pacing, Speaks
 from lumina.platform.ai.speech import (
     EmptyResponseError,
     NoVoiceError,
@@ -154,6 +154,11 @@ class OpenAIVoice:
 
     def ready(self) -> bool:
         return has_key()
+
+    def pacing(self) -> Pacing:
+        #: Far more than Gemini's: pacing it at Gemini's rate made a forty-line dub take four
+        #: minutes for no reason (`OPENAI_SPEECH_RPM`).
+        return Pacing(per_minute=get_settings().openai_speech_rpm)
 
     async def say(self, text: str, *, language: str, voice: str, model: str = "") -> bytes:
         settings = get_settings()

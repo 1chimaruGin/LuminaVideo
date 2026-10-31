@@ -3,7 +3,6 @@ cloned voice, and Scribe for transcription."""
 
 from __future__ import annotations
 
-import asyncio
 import time
 from pathlib import Path
 from typing import Any, ClassVar, Literal
@@ -15,7 +14,7 @@ from lumina.config import get_settings
 from lumina.domain.voice import ELEVEN
 from lumina.intelligence.languages import get_pack
 from lumina.platform.ai.hearing import Hears, NoSpeechError, sent
-from lumina.platform.ai.kinds import Speaks
+from lumina.platform.ai.kinds import Pacing, Speaks
 from lumina.platform.ai.speech import (
     ELEVEN_SPENT,
     EmptyResponseError,
@@ -67,25 +66,6 @@ async def eleven_left() -> int | None:
     return left
 
 
-#: ElevenLabs slots, per event loop: a semaphore belongs to the loop it was first used on, and
-#: the server has one loop while tests make many.
-_SLOTS: dict[int, asyncio.Semaphore] = {}
-
-
-def _slot() -> asyncio.Semaphore:
-    """A place in the queue for ElevenLabs, shared by every request on this server.
-
-    Without it a dub asked for all its lines at once: sixty-four requests against a plan that
-    takes five, nearly all refused, every refusal retried at the same instant three seconds
-    later and refused again, until the dub failed having spoken almost nothing.
-    """
-    loop = id(asyncio.get_running_loop())
-    gate = _SLOTS.get(loop)
-    if gate is None:
-        gate = _SLOTS[loop] = asyncio.Semaphore(max(1, get_settings().elevenlabs_concurrency))
-    return gate
-
-
 class ElevenVoice:
     """`pcm_24000` is 24 kHz, 16-bit, mono, and measured at the same loudness as Gemini (about
     -17 LUFS), so unlike OpenAI it needs no lift."""
@@ -102,16 +82,23 @@ class ElevenVoice:
     def ready(self) -> bool:
         return has_key()
 
+    def pacing(self) -> Pacing:
+        #: A plan takes a handful of requests at once and refuses the rest. Asked for all its
+        #: lines together, a dub was refused nearly whole, every refusal retried at the same
+        #: instant and refused again, until it failed having spoken almost nothing.
+        settings = get_settings()
+        return Pacing(
+            per_minute=settings.elevenlabs_rpm, at_once=max(1, settings.elevenlabs_concurrency)
+        )
+
     async def say(self, text: str, *, language: str, voice: str, model: str = "") -> bytes:
         """One utterance. The language is named rather than detected: a Burmese line with
         "Like" and "Subscribe" in it must still be read as Burmese."""
         settings = get_settings()
         if not settings.elevenlabs_api_key:
             raise NoVoiceError(language, configured=False)
-        async with (
-            _slot(),
-            httpx.AsyncClient(timeout=httpx.Timeout(60.0, connect=10.0)) as client,
-        ):
+        #: Queued by `speak` to as many at once as `pacing` says.
+        async with httpx.AsyncClient(timeout=httpx.Timeout(60.0, connect=10.0)) as client:
             response = await client.post(
                 f"{API}/text-to-speech/{voice}",
                 params={"output_format": "pcm_24000"},

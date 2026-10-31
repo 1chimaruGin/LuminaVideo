@@ -19,17 +19,18 @@ says, and which voices suit it are all read off the language pack, never branche
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import random
 import struct
 import time
 from collections import deque
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from typing import Any
 
 import httpx
 import structlog
 
-from lumina.config import get_settings
 from lumina.domain.voice import Quality
 from lumina.intelligence.languages import get_pack
 from lumina.intelligence.languages.base import Voice
@@ -223,7 +224,8 @@ async def say(text: str, *, language: str, voice: str) -> bytes:
     #: The voice says whose it is, and with which model — see `ai.voice_named`.
     name, voice_id, model = ai.voice_named(speaker(language, voice))
     engine = ai.speech_engine(name)
-    spoken = await engine.say(text, language=language, voice=voice_id, model=model)
+    async with _place(name, engine.pacing().at_once):
+        spoken = await engine.say(text, language=language, voice=voice_id, model=model)
     #: Every engine's audio made the same shape and loudness, so nothing downstream knows which
     #: engine spoke.
     pcm = spoken if engine.container == "pcm" else await as_pcm(spoken)
@@ -483,14 +485,27 @@ class _Pace:
 
 
 def _pace_for(language: str, voice: str = "") -> _Pace:
-    """The allowance of whichever engine will speak — Gemini's free ten a minute, OpenAI's
-    far larger one, or ElevenLabs's. Pacing OpenAI at Gemini's rate would make a forty-line
-    dub take four minutes for no reason."""
-    settings = get_settings()
-    if ai.voice_quality(voice) is not Quality.BASIC:
-        return _Pace(settings.elevenlabs_rpm)
-    rpm = settings.openai_speech_rpm if engine_for(language) == "openai" else settings.speech_rpm
-    return _Pace(rpm)
+    """The allowance of whichever engine will speak, as it declares it (`Pacing`)."""
+    name, _voice_id, _model = ai.voice_named(speaker(language, voice))
+    return _Pace(ai.speech_engine(name).pacing().per_minute)
+
+
+#: Places in the queue for each engine that takes only so many requests at once, per event
+#: loop: a semaphore belongs to the loop it was first used on, and the server has one loop
+#: while tests make many.
+_AT_ONCE: dict[tuple[int, str], asyncio.Semaphore] = {}
+
+
+def _place(engine: str, at_once: int | None) -> contextlib.AbstractAsyncContextManager[Any]:
+    """A place in `engine`'s queue, shared by every request on this server — or no queue,
+    for an engine only its minute's count limits."""
+    if at_once is None:
+        return contextlib.nullcontext()
+    key = (id(asyncio.get_running_loop()), engine)
+    gate = _AT_ONCE.get(key)
+    if gate is None:
+        gate = _AT_ONCE[key] = asyncio.Semaphore(max(1, at_once))
+    return gate
 
 
 async def _with_retry(call: Callable[[], Awaitable[bytes]], pace: _Pace) -> bytes:
