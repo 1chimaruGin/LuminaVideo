@@ -28,7 +28,7 @@ import { messageOf } from '../../api/errors'
 import { useMediaLinkState } from '../../api/media'
 import { playhead, usePlayheadKey } from '../playhead'
 import { formatPosition, formatTimecode } from '../time'
-import type { BlurIn, ClipIn, TextLayerIn } from '@lumina/client'
+import type { ClipIn, TextLayerIn } from '@lumina/client'
 import {
   useCaptionCover,
   useCaptionLayout,
@@ -106,6 +106,7 @@ import {
 import { DUB_FADE_MS, useDubTrack, useMusicTrack, useOriginalLevel } from './captions/audio'
 import { useHistory } from './captions/history'
 import { useBackdrop, useFraming } from './captions/framing'
+import { useBlurs, useTextLayers } from './captions/layers'
 import { useLineFocus, useRetime } from './captions/timing'
 import { useViewZoom } from './captions/view'
 import {
@@ -841,173 +842,28 @@ export function Captions({ s }: { s: Studio }) {
     const code = languageOf(l.text ?? '', langs, s.planLanguage)
     return langs.find((x) => x.code === code)?.ink_shifts[l.typeface ?? 'sans'] ?? 0
   }
-  const [layers, setLayers] = useState<TextLayerIn[]>(s.textLayers)
-  const layersKey = JSON.stringify(s.textLayers)
-  const editingLayers = useRef(false)
-  useEffect(() => {
-    if (!editingLayers.current) setLayers(s.textLayers)
-  }, [layersKey])
-  const saveLayers = useRef(s.setTextLayers)
-  saveLayers.current = s.setTextLayers
-  const layerTimer = useRef<number | undefined>(undefined)
-  const editLayers = useCallback((next: TextLayerIn[]) => {
-    setLayers(next)
-    editingLayers.current = true
-    window.clearTimeout(layerTimer.current)
-    layerTimer.current = window.setTimeout(() => {
-      editingLayers.current = false
-      saveLayers.current(next)
-    }, 400)
-  }, [])
-  useEffect(() => () => window.clearTimeout(layerTimer.current), [])
-  const [chosenLayer, setChosenLayer] = useState<string | null>(null)
-
-  /** Where a layer sits in the shape on screen, borrowing another shape's spot if it has none
-   *  here — the same fallback the renderer uses. */
-  const spotOf = (l: TextLayerIn) =>
-    l.at?.[shape] ?? Object.values(l.at ?? {})[0] ?? { x: 0.5, y: 0.15 }
-  const addLayer = () => {
-    //: Into the band above a fitted picture, stepping down so new layers do not stack exactly.
-    const top = box ? Math.max(0.08, box.top / 2) : 0.15
-    const y = clamp(top + 0.07 * (layers.length % 6), 0.05, 0.95)
-    const id = Math.random().toString(36).slice(2, 10)
-    editLayers([
-      ...layers,
-      {
-        id,
-        text: 'Your text',
-        style: 'title',
-        size: 1,
-        color: null,
-        bold: false,
-        typeface: 'sans',
-        start_ms: 0,
-        end_ms: null,
-        at: { [shape]: { x: 0.5, y } },
-      },
-    ])
-    setChosenLayer(id)
-  }
-  /** Pick a layer — and, if it is not on screen at the playhead, go to where it is. */
-  //: `jump`: put the preview inside the text's window, so choosing it shows it. Not for a press
-  //: on its timing row — "End here" read the playhead after the jump, so an edge could only
-  //: ever move inward.
-  const chooseLayer = (id: string, jump = true) => {
-    setChosenLayer(id)
-    const l = layers.find((x) => x.id === id)
-    if (!l || !jump) return
-    const start = l.start_ms ?? 0
-    const at = head.get()
-    if (at < start || (l.end_ms != null && at >= l.end_ms)) seek(inside(start, l.end_ms))
-  }
-  const patchLayer = (id: string, patch: Partial<TextLayerIn>) =>
-    editLayers(layers.map((l) => (l.id === id ? { ...l, ...patch } : l)))
-  const moveLayer = (id: string, spot: { x: number; y: number }) =>
-    editLayers(layers.map((l) => (l.id === id ? { ...l, at: { ...l.at, [shape]: spot } } : l)))
-  //: The text layers on screen now, by id — re-rendered when one comes or goes, not each frame.
-  const showingIds = usePlayheadKey(head, (at) =>
-    layers
-      .filter(
-        (l) =>
-          (l.text ?? '').trim() && at >= (l.start_ms ?? 0) && (l.end_ms == null || at < l.end_ms),
-      )
-      .map((l) => l.id)
-      .join(' '),
-  )
-  const showing = useMemo(() => {
-    const on = new Set(showingIds.split(' '))
-    return layers.filter((l) => on.has(l.id))
-  }, [layers, showingIds])
-
-  /*
-   * Blur regions: parts of the footage to hide — an old subtitle, a logo, a username. Placed
-   * on the picture rather than the frame (the renderer blurs the source before framing it),
-   * so a region drawn on the TikTok preview covers the same thing in the YouTube export.
-   */
-  const [blurs, setBlurs] = useState<BlurIn[]>(s.blurRegions)
-  const blursKey = JSON.stringify(s.blurRegions)
-  const editingBlurs = useRef(false)
-  useEffect(() => {
-    if (!editingBlurs.current) setBlurs(s.blurRegions)
-  }, [blursKey])
-  const saveBlurs = useRef(s.setBlurRegions)
-  saveBlurs.current = s.setBlurRegions
-  const blurTimer = useRef<number | undefined>(undefined)
-  const editBlurs = useCallback((next: BlurIn[]) => {
-    setBlurs(next)
-    editingBlurs.current = true
-    window.clearTimeout(blurTimer.current)
-    blurTimer.current = window.setTimeout(() => {
-      editingBlurs.current = false
-      saveBlurs.current(next)
-    }, 400)
-  }, [])
-  useEffect(() => () => window.clearTimeout(blurTimer.current), [])
-  const [chosenBlur, setChosenBlur] = useState<string | null>(null)
-  //: A blur is on an upload, timed in that upload's clock — so it is matched against the clip
-  //: playing now, and its times are read and set in that clip's own time.
-  const blurAsset = clipNow?.asset_id ?? own
-  const blurTime = useCallback(
-    (at: number) => (clipNow ? clipNow.in_ms + Math.max(0, at - clipNow.at) : at),
-    [clipNow],
-  )
-  const addBlur = () => {
-    //: Across the bottom of the picture, where a burnt-in subtitle nearly always is.
-    const id = Math.random().toString(36).slice(2, 10)
-    editBlurs([
-      ...blurs,
-      {
-        id,
-        shape: 'rounded',
-        x: 0.1,
-        y: 0.78,
-        w: 0.8,
-        h: 0.14,
-        strength: 40,
-        start_ms: 0,
-        end_ms: null,
-        asset_id: placed ? blurAsset : null,
-      },
-    ])
-    setChosenBlur(id)
-  }
-  const patchBlur = (id: string, patch: Partial<BlurIn>) =>
-    editBlurs(blurs.map((b) => (b.id === id ? { ...b, ...patch } : b)))
-  //: `jump` as `chooseLayer`'s: not from the timing row, whose buttons read the playhead.
-  const chooseBlur = (id: string, jump = true) => {
-    setChosenBlur(id)
-    const b = blurs.find((x) => x.id === id)
-    if (!b || !jump) return
-    const start = b.start_ms ?? 0
-    const upload = b.asset_id ?? own
-    const blurAt = blurTime(head.get())
-    const showing = upload === blurAsset && blurAt >= start && (b.end_ms == null || blurAt < b.end_ms)
-    if (showing) return
-    if (!placed) {
-      seek(inside(start, b.end_ms))
-      return
-    }
-    //: Where its window lands in the edit, if anywhere is still in it.
-    const hit = upload ? placeIn(placed, upload, start, b.end_ms ?? Number.MAX_SAFE_INTEGER)[0] : null
-    if (hit) seek(inside(hit.span[0], hit.span[1]))
-  }
-  //: The regions on screen now, by id, as the text layers above.
-  const visibleBlurIds = usePlayheadKey(head, (at) => {
-    const blurAt = blurTime(at)
-    return blurs
-      .filter(
-        (b) =>
-          (b.asset_id ?? own) === blurAsset &&
-          blurAt >= (b.start_ms ?? 0) &&
-          (b.end_ms == null || blurAt < b.end_ms),
-      )
-      .map((b) => b.id)
-      .join(' ')
-  })
-  const visibleBlurs = useMemo(() => {
-    const on = new Set(visibleBlurIds.split(' '))
-    return blurs.filter((b) => on.has(b.id))
-  }, [blurs, visibleBlurIds])
+  //: Text on the video and blurs, edited in place and saved once the editing pauses — see
+  //: `captions/layers.ts`. `seek` is defined further down; these call it only when a choice
+  //: is made.
+  const { layers, editLayers, chosenLayer, setChosenLayer, addLayer, chooseLayer, patchLayer, moveLayer, showing, spotOf } =
+    useTextLayers({
+      saved: s.textLayers,
+      save: s.setTextLayers,
+      shape,
+      top: box ? box.top : null,
+      head,
+      seek: (ms) => seek(ms),
+    })
+  const { blurs, editBlurs, chosenBlur, setChosenBlur, blurTime, addBlur, patchBlur, chooseBlur, visibleBlurs } =
+    useBlurs({
+      saved: s.blurRegions,
+      save: s.setBlurRegions,
+      clipNow,
+      placed,
+      own,
+      head,
+      seek: (ms) => seek(ms),
+    })
 
   /**
    * A new line after line `i` (or before the first, for -1). Before any edit that is "after
