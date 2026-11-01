@@ -45,18 +45,21 @@ import structlog
 from pydantic import BaseModel, ValidationError
 
 from lumina.config import get_settings
+from lumina.domain.errors import StepFailedError
 from lumina.execution.compose import ffmpeg
 from lumina.intelligence import translate
 from lumina.intelligence.languages import detect, get_pack
 from lumina.intelligence.languages.base import split_sentences
 from lumina.intelligence.moments import Said
-from lumina.platform import ai
+from lumina.platform import ai, failures
 from lumina.platform.ai.vendors import google
 
 log = structlog.get_logger(__name__)
 
 #: Who tells the recap: a storyteller who knows the whole story, or its main character.
-Narrator = Literal["third", "first"]
+#: Who tells a recap: a storyteller, the lead as "I", a storyteller acting the scenes out, or
+#: one narrator voicing every character's lines.
+Narrator = Literal["third", "first", "retell", "voiced"]
 Gender = Literal["female", "male"]
 
 #: How long a scene aims to be, and the most and least it may be: long enough to tell what
@@ -107,6 +110,12 @@ EMPTY_ONE_IN = 15
 CHUNK_MS = 300_000
 #: Chunks written at once. The same bound translation uses, for the same rate limits.
 PARALLEL = 4
+#: The most of a recap's chunks that may fall back to their transcript before the recap is
+#: refused rather than handed back. One chunk of a long video told as its dialogue is a rough
+#: patch; a recap that is mostly dialogue is not a recap. A 3½-minute retell is one chunk, and
+#: when Gemini dropped that one call it came back as the episode's lines translated, spoken at
+#: 1.5x with a third of the video silent — and the step said it had succeeded.
+MOST_UNTOLD = 0.2
 #: Above this many characters the whole transcript is not sent to the outline pass in full.
 OUTLINE_CHARS = 120_000
 #: A passage this far over its budget is tightened rather than left for the voice to rush.
@@ -205,10 +214,11 @@ def spoken_cps(language: str, speech: str | None = None) -> float:
     return next(iter(rates.values()), None) or get_pack(language).typography.cps
 
 
-def budget(slot: Slot, language: str, speech: str | None = None) -> int:
+def budget(slot: Slot, language: str, speech: str | None = None, pace: float = 1.0) -> int:
     """How many characters of `language` the voice can say in a scene, at the measured pace of
-    the engine that will say them (`speech`), when it is known."""
-    cps = spoken_cps(language, speech)
+    the engine that will say them (`speech`), when it is known — times `pace`, for a narration
+    spoken faster than the voice's own (`PACE`)."""
+    cps = spoken_cps(language, speech) * pace
     return max(8, round(slot.length / 1000 * SPEAKING_SHARE * cps))
 
 
@@ -511,7 +521,7 @@ async def write(
     if on_lead is not None:
         on_lead(written.lead)
     passages = await _in_language(written.passages, language=language, keep=keep, names=names)
-    passages = await _fitted(scenes, passages, language, speech)
+    passages = await _fitted(scenes, passages, language, speech, PACE[narrator])
     out = [
         sentence
         for scene, passage in zip(scenes, passages, strict=True)
@@ -658,61 +668,138 @@ class _Outline(BaseModel):
 
 SYSTEM = """You are the narrator of a recap: you tell the story of a video, scene by scene, in
 a voice spoken over the video itself from its first second to its last. This is the craft of
-movie and drama recap channels — a storyteller who makes the viewer want to know what happens
+movie and drama recap channels — a narrator who makes the viewer want to know what happens
 next — not a dub, a translation or a summary.
 
 You are given the video's scenes in order. You do not see the dialogue: each scene comes as
-an analyst's notes — what happens, what it means, and at most one line worth quoting — with
-its time and a character budget for your passage. Tell the story those notes describe.
+an analyst's notes, with its time and a character budget for your passage. Tell what those
+notes describe, the way your narration below asks.
 
-Rules, in order of importance:
+Rules for every narration, in order of importance:
 1. Return exactly one passage per scene, in the same order. Never merge or split scenes.
 2. Write in the recap's language only. The notes are in English; never translate them line
    by line — retell them.
-3. Tell the story; do not recount the conversation. Say what a scene *means* in the story
-   ("He threatens her, and she laughs in his face"). Use the key line, in your own words,
-   only when it turns the story.
-4. Give the story its reasons: why people do what they do, what they want, what they hide,
-   what has changed, what is at stake. Feelings and intentions are yours to tell.
-5. Connect it. Each passage follows from the one before and leads into the next: "But she has
-   no idea who is waiting for her at home." Use the outline to set up what is coming.
-6. Fill each budget. Aim for 90-100% of its characters: the voice talks through nearly all of
+3. Fill each budget. Aim for 90-100% of its characters: the voice talks through nearly all of
    the video, and a short passage leaves dead air. Far under budget is as much a failure as far
    over it.
-7. Stay on the picture. What you tell in a scene happens in that scene, so the voice matches
+4. Stay on the picture. What you tell in a scene happens in that scene, so the voice matches
    what the viewer sees.
-8. Name people, as the outline spells them, and introduce each briefly the first time they
-   appear. Keep one tense throughout.
-9. No filler and no talk about the video: no "tension rises", "things get complicated", "in
+5. Keep one tense throughout.
+6. No filler and no talk about the video: no "tension rises", "things get complicated", "in
    this scene", "the video shows".
-10. Leave a passage empty only where the original must be heard — a key line, a song. At most
+7. Leave a passage empty only where the original must be heard — a key line, a song. At most
    one scene in fifteen.
-11. Plain spoken sentences, each ending with a full stop or its equivalent. No headings, no
-   timestamps, no speaker labels, no lists.
-12. At most one sentence of reported speech a scene ("X says…", "Y asks…"). Turn an exchange
-   into what it means for the story.
-13. In the first part, set up the premise from the outline in a sentence or two before the
-   story begins."""
+8. Plain spoken sentences, each ending with a full stop or its equivalent. No headings, no
+   timestamps, no speaker labels, no lists."""
+
+#: How a storyteller tells it, in either person: what the story means, not who said what.
+_STORY = """How to tell it:
+- Tell the story; do not recount the conversation. Say what a scene *means* in the story ("He
+  threatens her, and she laughs in his face"). Use the key line, in your own words, only when
+  it turns the story.
+- Give the story its reasons: why people do what they do, what they want, what they hide, what
+  has changed, what is at stake. Feelings and intentions are yours to tell.
+- Connect it. Each passage follows from the one before and leads into the next: "But she has
+  no idea who is waiting for her at home." Use the outline to set up what is coming.
+- Name people, as the outline spells them, and introduce each briefly the first time they
+  appear.
+- At most one sentence of reported speech a scene ("X says…", "Y asks…"). Turn an exchange
+  into what it means for the story.
+- In the first part, set up the premise from the outline in a sentence or two before the story
+  begins."""
 
 #: How each narrator tells it, added to `SYSTEM`.
 VOICES: dict[Narrator, str] = {
-    "third": """Tell it in the third person, as a storyteller who knows the whole story: name
-the characters, say what they feel and want, and hint at what is coming. The vivid present
-tense suits a recap: "Shen Yi has no idea who just walked into her life." """,
-    "first": """Tell it in the first person, as the main character (the lead named in the
-outline), telling their own story to a friend: "I", my thoughts, my feelings, what I want.
+    "third": _STORY
+    + """
+
+Tell it in the third person, as a storyteller who knows the whole story: name the characters,
+say what they feel and want, and hint at what is coming. The vivid present tense suits a
+recap: "Shen Yi has no idea who just walked into her life." """,
+    "first": _STORY
+    + """
+
+Tell it in the first person, as the main character (the lead named in the outline), telling
+their own story to a friend: "I", my thoughts, my feelings, what I want.
 - Call people what they are to me, then by name: "my husband, Gu Huai'an", then "he" or "my
   husband" — never a title and full name every time, which sounds like a report about
   strangers. The outline's people say who each one is to me.
 - Open the way someone starts their own story — "I woke up inside a novel I had once read,
   married to a soldier" — never by introducing myself ("I, Shen Yi, am…").
 - What I said to someone is a clause at most ("I told her to stop bowing her head"); spend the
-  words on what happens and what I feel. Rule 12 counts my own words too.
+  words on what happens and what I feel. The one sentence of reported speech a scene counts
+  my own words too.
 - Tell only what I see, hear and come to learn; what I could not know is told as what I find
   out, or left out.
 - Keep the past tense of someone telling their own story: "I never thought a soldier would
   end up at my door." """,
+    #: The short-drama channels' retell, after a reference recap studied on 2 November: 49 of
+    #: its 79 sentences were speech or thought, closed the spoken way, at 25 characters a
+    #: second — the opposite of the storyteller's "what it means".
+    "retell": """How to tell it: as a fast retell, the way short-drama recap channels do — a
+storyteller in the third person who acts each scene out, what people say, how the others react
+and what the lead is thinking, quickly and with relish, like telling a friend what happened.
+- Act out the exchanges. Give what people say as speech in your own words, then how the other
+  reacts: "The shopkeeper swears it cost him a hundred and fifty thousand — and his eyes pop
+  when this guy says he will take all twenty." Several lines of speech in a scene is right.
+- Say what the lead thinks, as their own words, where it carries the plan or the joke: "He
+  thinks: no fuel, no charging — this beats any horse in the old world."
+- Call the lead "this guy" (a woman: "this girl") nearly every time, and everyone else by what
+  they are — the shopkeeper, the big soldier, the girl in white. A name only where the story
+  needs one.
+- Keep every number exact: prices, counts, deadlines, what money is left.
+- No premise and no setup. Start in the action: the viewer is following a series and this is
+  its next part.
+- Speak to the viewer at a turn — a reveal, a deal, a threat — and at the very end, which
+  stops just as something is about to happen.
+- One beat after the next, quickly. No reflection and no "what it means"; the scene says it.""",
+    #: The narrated dub, after a second reference studied on 2 November: one voice saying the
+    #: episode's own lines in the characters' words ("I", "you"), each change of speaker
+    #: announced first — 164 lines in 13 minutes, at an ordinary pace, never to the viewer.
+    "voiced": """How to tell it: as one narrator voicing the whole episode — the characters' own
+lines, spoken as they say them, with a few words of narration to say who speaks and what they
+do. Not a retelling and not a summary: the scene, played.
+- Say the lines themselves, in the characters' own words and person: "Has your mother been
+  poisoned? I am an alchemist." Not "He asks whether…", not "…, he says".
+- Before each change of speaker, a short tag in narration that names them and what they do —
+  "Gu Qing turns to the apes and says.", "The third one objects at once." — ended with a full
+  stop, never a colon or a dash. Then the line, with nothing after it.
+- Fit the budget. A scene usually has more lines than its time can carry: keep the ones that
+  turn it, say the others in fewer words, and drop greetings and repeats. Tags stay a few words
+  long. A line said in the time it has is worth more than every line said too fast.
+- A thought is tagged the same way — "Gu Qing is astonished inside:" — then the thought in
+  their own words.
+- Between exchanges, a sentence of what happens, only where the picture needs it: who arrives,
+  who leaves, what is handed over.
+- Name people as the outline spells them, or by what they are where they have no name — the
+  mother ape, the old ox.
+- Keep the scene's order, and every line that matters to it. Leave out greetings, repetition
+  and filler, never a turn of the story.
+- No premise, no setup, no hook and nothing said to the viewer: start in the scene, as the next
+  part of a series, and stop where it stops.""",
 }
+
+#: What the first part of each narration is told to open with. A narrated dub has no narrator
+#: of its own to hook anyone: it starts on the scene's first line.
+OPENINGS: dict[Narrator, str] = {
+    "third": "Open with a hook that makes the viewer stay.",
+    "first": "Open with a hook that makes the viewer stay.",
+    "retell": "Open with a hook that makes the viewer stay.",
+    "voiced": "Start in the scene, on its first line.",
+}
+
+#: What the last part is told to end with. A retell and a narrated dub are one part of a
+#: series: they stop on what is coming, or where the scene stops, and do not end the story.
+ENDINGS: dict[Narrator, str] = {
+    "third": "End the story.",
+    "first": "End the story.",
+    "retell": "Stop just as something is about to happen.",
+    "voiced": "Stop where the scene stops; do not sum it up.",
+}
+
+#: The narrations heard, not read: the channels they are modelled on put no words of theirs on
+#: screen, so their captions start hidden. One switch on the Captions panel brings them back.
+UNCAPTIONED: frozenset[Narrator] = frozenset({"retell", "voiced"})
 
 OUTLINE = """You read the transcript of a video, marked in parts, and write the plan a narrator
 will tell its recap from, one part at a time.
@@ -746,6 +833,58 @@ For every scene, in English:
 Return exactly one note per scene, in order. Use the names as the outline spells them. Under
 60 words a note: the narrator needs the story, not the script."""
 
+#: The analyst's brief for a retell, which acts the scenes out: the narrator needs the exchange
+#: itself — who says what, the numbers, the lead's thoughts — where `UNDERSTAND` withholds it.
+UNDERSTAND_RETELL = """You are a story analyst preparing notes for a recap narrator, who will
+never see the dialogue — only your notes — and who retells each scene by acting it out. You are
+given one part of a video, scene by scene: everything said in it (in the video's own language,
+one line per line) and stills from across it or a description by someone who watched it, with
+the outline of the whole story.
+
+For every scene, in English:
+- events: the scene beat by beat as it plays — who says what to whom, paraphrased and in order,
+  how the others react, and what the lead thinks or plans. Keep every number exactly: prices,
+  counts, deadlines, money left.
+- meaning: a few words on what it sets up, or empty.
+- key_line: empty.
+
+Return exactly one note per scene, in order. Use the names as the outline spells them. Under
+120 words a note: the beats that matter, not every line."""
+
+#: The analyst's brief for a narrated dub: every line that matters, with who says it, close to
+#: the words — the narrator says them as the characters.
+UNDERSTAND_VOICED = """You are a story analyst preparing notes for a narrator who will voice a
+video's characters, one line after another, and will never see the dialogue — only your notes.
+You are given one part of a video, scene by scene: everything said in it (in the video's own
+language, one line per line) and stills from across it or a description by someone who watched
+it, with the outline of the whole story.
+
+For every scene, in English:
+- events: the scene's lines in order, each as "Speaker: the line", translated closely — their
+  words, their person ("I", "you"), their tone — and in brackets what someone does, where the
+  picture needs saying: "[Gu Qing turns to the apes] Gu Qing: Has your mother been poisoned?"
+  Name each speaker as the outline spells them, or by what they are. Keep every number exactly.
+  Leave out only greetings, repetition and filler.
+- meaning: empty.
+- key_line: empty.
+
+Return exactly one note per scene, in order. Under 160 words a note."""
+
+#: The analyst's brief for each narrator.
+NOTES: dict[Narrator, str] = {
+    "third": UNDERSTAND,
+    "first": UNDERSTAND,
+    "retell": UNDERSTAND_RETELL,
+    "voiced": UNDERSTAND_VOICED,
+}
+
+#: How much faster than the voice's natural pace each narrator is written, and spoken
+#: (`dub_audio.speed`). A retell is fast talk: the reference ran at 25 characters a second
+#: of Burmese, 1.5 times what Gemini says unhurried. A narrated dub too, by choice (2
+#: November): its reference spoke at an ordinary pace, but a scene's lines would not fit in
+#: it — written at that pace, a test run came out 25% over and the voice rushed most lines.
+PACE: dict[Narrator, float] = {"third": 1.0, "first": 1.0, "retell": 1.5, "voiced": 1.5}
+
 #: How a recap sounds in its language — the narrator's register, not the captions'.
 #:
 #: Used *instead of* the language pack's own suffix for this lane. The packs are written for
@@ -772,9 +911,72 @@ subtitle Burmese.
 }
 
 
-def style_for(language: str) -> str:
-    """How a recap in `language` should sound: its recap style, or its pack's own suffix."""
-    return STYLES.get(language) or get_pack(language).llm_profile.system_suffix
+#: How a retell sounds in its language, where it differs from the storyteller's `STYLES`. A
+#: language with no entry here is told in its `STYLES` register.
+RETELL_STYLES: dict[str, str] = {
+    "my": """Write in the spoken Burmese of the short-drama recap channels that act the story
+out: quick, chatty and a little cheeky — never written or literary Burmese, never subtitle
+Burmese.
+- The lead is ဒီကောင် (a woman: ဒီကောင်မလေး) nearly every time. Everyone else by role, the
+  spoken way: ဆိုင်ရှင်ကောင်လေး၊ စစ်သည်ကြီး၊ အဖြူဝတ် ကောင်မလေး၊ ဟိုရွာသား.
+- Close speech the spoken way, with no quotation marks: … ဆိုပြီး ပြောလိုက်တယ်၊ … တဲ့၊
+  … လို့ မေးလိုက်တာ. Thoughts: ဒီကောင် စိတ်ထဲက … ဆိုပြီး တွေးလိုက်တယ်.
+- Reactions as a narrator says them: မျက်လုံးကြီး ပြူးသွားရော၊ ဝမ်းသာအားရ ဖြစ်သွားတယ်၊
+  ခိုးပြုံးလိုက်တယ်၊ မထီမဲ့မြင်နဲ့ ဝင်လှောင်တယ်.
+- Run the beats on: ဒါနဲ့၊ ဒီအချိန်မှာပဲ၊ ဒါတင် မကသေးဘူး၊ စကားအရှည်မခံဘဲ၊ တန်း.
+- Spoken endings: ပေါ့၊ ရော၊ တော့တာပဲ၊ လိုက်တယ်၊ တာပေါ့ — never သည်၊ ၏၊ ၍၊ ၌၊ မည်.
+- ပရိသတ်ကြီးရေ at a turn and at the end of the part — a few times a video, never every line.
+- Money and counts as a Burmese speaker says them: သိန်း၊ သောင်း၊ အစီး ၂၀.
+- Unicode only, never Zawgyi.""",
+}
+
+
+#: How a narrated dub sounds in its language: plain narration around the characters' own
+#: speech. A language with no entry here is told in its `STYLES` register.
+VOICED_STYLES: dict[str, str] = {
+    "my": """Write in spoken Burmese, as Burmese narrated-dub channels voice a drama: plain,
+steady narration around the characters' own speech — not literary Burmese, not subtitle
+Burmese, and not a storyteller's asides.
+- The tag comes first, ended with ။ — never a dash or a colon — then the line: ဂွမ်ချင်းက
+  မျောက်တွေဘက် လှည့်ပြီး ပြောလိုက်ပါတယ်။ then the line by itself, with no ဆိုပြီး၊ တဲ့ or
+  လို့ after it.
+- Narration ends plainly in ပါတယ် — ပြောလိုက်ပါတယ်၊ ကန့်ကွက်လိုက်ပါတယ်၊ အံ့ဩသွားကြပါတယ်.
+- The characters speak as people speak: ငါ / မင်း between equals and to inferiors, ကျွန်တော် /
+  ကျွန်မ and ရှင် / ခင်ဗျား upward; ကွာ၊ ဟေ့၊ ကဲ where they would say them.
+- A thought: X က စိတ်ထဲမှာ … then the thought in their words.
+- Names as the outline spells them; ranks and roles as Burmese drama says them: ဆရာကြီး၊
+  ဆီနီယာအစ်မ၊ ဂိုဏ်းချုပ်.
+- Never ပရိသတ်ကြီးရေ, never a hook: the narrator is never heard as themself.
+- Unicode only, never Zawgyi.""",
+}
+
+#: Each narrator's own register, where it has one, before the storyteller's `STYLES`.
+_NARRATOR_STYLES: dict[Narrator, dict[str, str]] = {
+    "retell": RETELL_STYLES,
+    "voiced": VOICED_STYLES,
+}
+
+
+def style_for(language: str, narrator: Narrator = "third") -> str:
+    """How a recap in `language` should sound: the narrator's own style where it has one
+    (`_NARRATOR_STYLES`), else the recap style, else the language pack's own suffix."""
+    own = _NARRATOR_STYLES.get(narrator, {}).get(language)
+    return own or STYLES.get(language) or get_pack(language).llm_profile.system_suffix
+
+
+def _unwritten(cause: Exception) -> Exception:
+    """What a recap that could not be written fails with (`MOST_UNTOLD`).
+
+    The engine's own error when it is one that passes — a dropped connection, a busy server —
+    so the queue writes the recap again (`failures.transient`). Otherwise a sentence for the
+    creator: an engine that twice answered with something unusable will most likely do it
+    again, and each try is paid for.
+    """
+    if failures.transient(cause):
+        return cause
+    return StepFailedError(
+        "I could not write the recap this time. Try again in a few minutes.", status=502
+    )
 
 
 def _gender(said: str) -> Gender | None:
@@ -859,14 +1061,16 @@ class ModelRecapper:
         """Every scene's passage, and the lead's gender as the outline read it. `kept` is the
         channel's "Keep as-is" list, given to every pass that writes a name; `spellings` the
         saved names the video says, put first on the outline's names. A chunk that fails falls
-        back to its transcript, and the rest still stands."""
+        back to its transcript and the rest still stands — unless more than `MOST_UNTOLD` of
+        them do, and then the recap fails (`_unwritten`) rather than come back as dialogue."""
         groups = chunks(scenes)
         outline = _with_saved(
             await self._outline(scenes, groups, language=language, heard=heard, kept=kept),
             spellings,
         )
         gate = asyncio.Semaphore(PARALLEL)
-        system = [SYSTEM, VOICES[narrator], style_for(language)]
+        system = [SYSTEM, VOICES[narrator], style_for(language, narrator)]
+        failed: list[Exception] = []
 
         async def one(k: int, group: list[int]) -> list[str]:
             mine = [scenes[i] for i in group]
@@ -880,6 +1084,7 @@ class ModelRecapper:
                         outline=outline,
                         part=part,
                         kept=kept,
+                        narrator=narrator,
                     )
                     return await self._tell(
                         mine,
@@ -890,12 +1095,17 @@ class ModelRecapper:
                         system=system,
                         kept=kept,
                         speech=speech,
+                        narrator=narrator,
                     )
-                except Exception as exc:  # one chunk must not lose the recap
+                except Exception as exc:  # one chunk must not lose the recap — see below
                     log.warning("recap.chunk_failed", chunk=k, error=str(exc)[:200])
+                    failed.append(exc)
                     return [scene.said for scene in mine]
 
         written = await asyncio.gather(*(one(k, g) for k, g in enumerate(groups)))
+        if len(failed) > len(groups) * MOST_UNTOLD:
+            log.warning("recap.unwritten", failed=len(failed), chunks=len(groups))
+            raise _unwritten(failed[0])
         return Told(
             [passage for part in written for passage in part],
             lead=_gender(outline.lead_gender) if outline is not None else None,
@@ -952,6 +1162,7 @@ class ModelRecapper:
         outline: _Outline | None,
         part: tuple[int, int],
         kept: str = "",
+        narrator: Narrator = "third",
     ) -> list[_Note]:
         """The first pass: what each scene of a chunk is, as a story, from its dialogue and
         stills.
@@ -977,7 +1188,7 @@ class ModelRecapper:
         parts.append(f"Write the {len(scenes)} notes.")
 
         for _ in range(2):
-            out = await self._ask(parts, system=[UNDERSTAND], schema=_Notes)
+            out = await self._ask(parts, system=[NOTES[narrator]], schema=_Notes)
             if out is not None and len(out.notes) == len(scenes):
                 return list(out.notes)
             got = len(out.notes) if out is not None else 0
@@ -1000,6 +1211,7 @@ class ModelRecapper:
         system: list[str],
         kept: str = "",
         speech: str | None = None,
+        narrator: Narrator = "third",
     ) -> list[str]:
         """The second pass: a chunk's passages, told from its notes alone — no dialogue, no
         stills — retried once with the reason when the answer does not fit."""
@@ -1009,10 +1221,10 @@ class ModelRecapper:
             header.append(kept)
         header.append(
             f"This is part {part[0]} of {part[1]}."
-            + (" Open with a hook that makes the viewer stay." if part[0] == 1 else "")
-            + (" End the story." if part[0] == part[1] else "")
+            + (f" {OPENINGS[narrator]}" if part[0] == 1 else "")
+            + (f" {ENDINGS[narrator]}" if part[0] == part[1] else "")
         )
-        budgets = [budget(scene, language, speech) for scene in scenes]
+        budgets = [budget(scene, language, speech, PACE[narrator]) for scene in scenes]
         lines = []
         for i, (scene, note, room) in enumerate(zip(scenes, notes, budgets, strict=True)):
             text = (
@@ -1221,21 +1433,25 @@ def _thin(out: _Passages, budgets: Sequence[int]) -> str:
 
 
 async def _fitted(
-    scenes: Sequence[Slot], texts: list[str], language: str, speech: str | None = None
+    scenes: Sequence[Slot],
+    texts: list[str],
+    language: str,
+    speech: str | None = None,
+    pace: float = 1.0,
 ) -> list[str]:
     """Passages tightened that cannot be said in their scenes, through the same rewrite
     captions use. Unchanged when no engine is set up to do it."""
     over = [
         i
         for i, (scene, text) in enumerate(zip(scenes, texts, strict=True))
-        if len(text) > budget(scene, language, speech) * OVER_BUDGET
+        if len(text) > budget(scene, language, speech, pace) * OVER_BUDGET
     ]
     if not over:
         return texts
     try:
         tightened = await translate.condense(
             [texts[i] for i in over],
-            [budget(scenes[i], language, speech) for i in over],
+            [budget(scenes[i], language, speech, pace) for i in over],
             language=language,
         )
     except Exception as exc:  # a long passage is still a passage

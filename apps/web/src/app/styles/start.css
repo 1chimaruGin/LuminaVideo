@@ -757,7 +757,10 @@
 }
 .st-told-row {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  /* One row, a column per choice — two ways to look, four narrators — however many there are.
+     A phone stacks them (below). */
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   gap: 10px;
 }
 .st-teller {
@@ -911,7 +914,8 @@
     padding: 24px 16px;
   }
   .st-told-row {
-    grid-template-columns: minmax(0, 1fr);
+    grid-auto-flow: row;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   /*
    * The button in the thumb zone. The card is the content on a phone, so its footer holds to

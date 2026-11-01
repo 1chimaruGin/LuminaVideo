@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from itertools import pairwise
 from pathlib import Path
 
@@ -226,7 +227,7 @@ def test_an_answer_in_the_video_s_language_is_refused() -> None:
     assert "not in en" in _problem(_Passages(passages=japanese), 3, "en")
 
 
-@pytest.mark.parametrize("narrator", ["third", "first"])
+@pytest.mark.parametrize("narrator", ["third", "first", "retell", "voiced"])
 async def test_the_recap_is_told_by_the_narrator_chosen(monkeypatch, narrator) -> None:
     """Storytelling, in the person the creator picked: the writer is briefed as that narrator,
     and told what happens in the parts around its own so the story runs on across chunks."""
@@ -266,12 +267,13 @@ async def test_the_recap_is_told_by_the_narrator_chosen(monkeypatch, narrator) -
     assert written and all(w.text.startswith("Shen Yi") for w in written)
     assert groups > 2 and len(briefs) == groups, "one call per part"
     assert all(recap.VOICES[narrator] in b for b in briefs)
-    other = "first" if narrator == "third" else "third"
-    assert not any(recap.VOICES[other] in b for b in briefs)
+    for other in recap.VOICES.keys() - {narrator}:
+        assert not any(recap.VOICES[other] in b for b in briefs)
     middle = next(h for h in headers if f"part 2 of {groups}" in h)
     assert "What has happened so far:\nThey meet." in middle
     assert "This part: They argue." in middle and "Coming next: They marry." in middle
-    assert "Open with a hook" in next(h for h in headers if f"part 1 of {groups}" in h)
+    assert recap.OPENINGS[narrator] in next(h for h in headers if f"part 1 of {groups}" in h)
+    assert recap.ENDINGS[narrator] in next(h for h in headers if f"part {groups} of" in h)
     #: Two passes: the analyst reads the dialogue, the teller only the analyst's notes.
     assert len(understood) == groups
     assert any("line 0" in p for p in understood[0] if isinstance(p, str))
@@ -337,6 +339,115 @@ def test_the_first_person_calls_people_what_they_are_to_the_narrator() -> None:
     assert "lead_gender" in recap.OUTLINE and "who they are to the lead" in recap.OUTLINE
 
 
+async def test_a_retell_acts_the_dialogue_out_fast(monkeypatch) -> None:
+    """The analyst keeps the exchange and the numbers, where a storyteller's never sees them;
+    the teller gets room for a voice half as fast again, the retell's Burmese register, and a
+    last part that stops on what is coming instead of ending."""
+    noted: list[str] = []
+    headers: list[str] = []
+    systems: list[list[str]] = []
+    budgets: list[str] = []
+    lines = [Said(f"line {i}", i * 20_000, i * 20_000 + 5_000) for i in range(3)]
+
+    async def fake_ask(parts, *, system, schema, fast):
+        if schema is recap._Outline:
+            return recap._Outline(outline="He buys up a city.", names=[], lead_gender="male")
+        if schema is recap._Notes:
+            noted.extend(system)
+            n = sum(1 for p in parts if isinstance(p, str) and p.startswith("Scene "))
+            return recap._Notes(notes=[recap._Note(events="He buys all 20 vans.", meaning="")] * n)
+        systems.append(system)
+        headers.append(parts[0])
+        budgets.extend(re.findall(r"\[(\d+) chars\]", parts[1]))
+        n = parts[1].count("Scene ")
+        return recap._Passages(passages=["ဒီကောင်က အစီး ၂၀ လုံး ယူမယ် ဆိုပြီး ပြောလိုက်တယ်။ " * 9] * n)
+
+    _writes_with(monkeypatch, fake_ask)
+    await recap.write(None, lines, duration_ms=60_000, language="my", heard="zh", narrator="retell")
+
+    assert noted == [recap.UNDERSTAND_RETELL]
+    assert "who says what" in recap.UNDERSTAND_RETELL and "number" in recap.UNDERSTAND_RETELL
+    assert all(recap.RETELL_STYLES["my"] in s for s in systems)
+    assert "Stop just as something is about to happen." in headers[-1]
+    assert "End the story." not in headers[-1]
+    scenes = recap.slots(lines, 60_000)
+    assert [int(b) for b in budgets] == [budget(s, "my", None, 1.5) for s in scenes]
+    assert budget(scenes[0], "my", None, 1.5) > budget(scenes[0], "my")
+
+
+def _failing_teller(fail):
+    """An engine that outlines and notes every chunk, and tells each through `fail(header)`:
+    an exception to raise for that chunk, or None to tell it."""
+
+    async def fake_ask(parts, *, system, schema, fast):
+        if schema is recap._Outline:
+            return recap._Outline(outline="He buys up a city.", names=[])
+        if schema is recap._Notes:
+            n = sum(1 for p in parts if isinstance(p, str) and p.startswith("Scene "))
+            return recap._Notes(notes=[recap._Note(events="He buys the vans.", meaning="")] * n)
+        if (exc := fail(parts[0])) is not None:
+            raise exc
+        n = parts[1].count("Scene ")
+        return recap._Passages(passages=["He buys every van in the yard. " * 12] * n)
+
+    return fake_ask
+
+
+async def test_a_dropped_call_fails_the_recap_so_the_queue_writes_it_again(monkeypatch) -> None:
+    """A 3½-minute retell is one chunk. Gemini dropped that call, and the recap came back as
+    the episode's dialogue translated — and the step said it had succeeded."""
+    import httpx
+
+    from lumina.platform import failures
+
+    dropped = httpx.RemoteProtocolError("Server disconnected without sending a response.")
+    _writes_with(monkeypatch, _failing_teller(lambda header: dropped))
+    lines = [Said(f"line {i}", i * 20_000, i * 20_000 + 5_000) for i in range(10)]
+
+    with pytest.raises(httpx.RemoteProtocolError) as raised:
+        await recap.write(None, lines, duration_ms=209_000, language="my", heard="zh")
+    assert failures.transient(raised.value), "the queue tries it again"
+
+
+async def test_an_answer_unusable_twice_fails_with_a_sentence_and_no_retry(monkeypatch) -> None:
+    from lumina.domain.errors import StepFailedError
+    from lumina.platform import failures
+
+    _writes_with(monkeypatch, _failing_teller(lambda header: RuntimeError("no usable recap")))
+    lines = [Said(f"line {i}", i * 20_000, i * 20_000 + 5_000) for i in range(10)]
+
+    with pytest.raises(StepFailedError) as raised:
+        await recap.write(None, lines, duration_ms=209_000, language="my", heard="zh")
+    assert "could not write the recap" in raised.value.message
+    assert not failures.transient(raised.value)
+
+
+async def test_one_failed_chunk_of_a_long_recap_is_told_as_its_transcript(monkeypatch) -> None:
+    """A rough patch in a long video is still a recap; the rest stands."""
+    lines = [Said(f"line {i}", i * 20_000, i * 20_000 + 5_000) for i in range(90)]
+    groups = len(chunks(slots(lines, 1_800_000)))
+    assert groups >= 5
+    one_part = f"part 2 of {groups}"
+
+    def fail(header: str) -> Exception | None:
+        return RuntimeError("no usable recap") if one_part in header else None
+
+    _writes_with(monkeypatch, _failing_teller(fail))
+
+    written = await recap.write(None, lines, duration_ms=1_800_000, language="en", heard="en")
+    assert any(w.text.startswith("line ") for w in written), "the failed part is its dialogue"
+    assert any("every van" in w.text for w in written), "the other parts are the recap"
+
+
+def test_only_a_retell_takes_the_retell_style() -> None:
+    assert recap.style_for("my", "retell") == recap.RETELL_STYLES["my"]
+    assert recap.style_for("my", "voiced") == recap.VOICED_STYLES["my"]
+    assert recap.style_for("en", "voiced") == recap.style_for("en")
+    assert recap.style_for("my", "third") == recap.style_for("my", "first") == recap.STYLES["my"]
+    #: No retell register for English yet: it is told in its recap register instead.
+    assert recap.style_for("en", "retell") == recap.style_for("en")
+
+
 def test_a_burmese_recap_is_told_in_recap_burmese_not_subtitle_burmese() -> None:
     """The pack's own suffix asks for caption-short sentences — the delivery of a dub."""
     from lumina.intelligence.languages import get_pack
@@ -399,10 +510,52 @@ def test_the_analyst_notes_what_changes_not_who_said_what() -> None:
 
 
 def test_the_premise_is_planned_and_then_told_first() -> None:
-    """A drama set inside a novel was recapped without ever saying so."""
+    """A drama set inside a novel was recapped without ever saying so. A storyteller, in
+    either person, sets it up; a retell is the next part of a series, and starts in the action."""
     assert "the premise a viewer must know" in recap.OUTLINE
-    assert "set up the premise" in recap.SYSTEM
-    assert "At most one sentence of reported speech a scene" in recap.SYSTEM
+    for narrator in ("third", "first"):
+        assert "set up the premise" in recap.VOICES[narrator]
+        assert "At most one sentence of reported speech a scene" in recap.VOICES[narrator]
+    for serial in ("retell", "voiced"):
+        assert "No premise" in recap.VOICES[serial]
+        assert "reported speech" not in recap.VOICES[serial]
+
+
+async def test_one_voice_says_each_character_s_own_lines(monkeypatch) -> None:
+    """The narrated dub: the analyst keeps every line with who says it, the teller voices them
+    in the characters' own words with a tag before each speaker, written for a voice half as
+    fast again, and no hook or ending of a narrator's own."""
+    noted: list[str] = []
+    systems: list[list[str]] = []
+    headers: list[str] = []
+    budgets: list[str] = []
+    lines = [Said(f"line {i}", i * 20_000, i * 20_000 + 5_000) for i in range(3)]
+
+    async def fake_ask(parts, *, system, schema, fast):
+        if schema is recap._Outline:
+            return recap._Outline(outline="An alchemist cures an ape.", names=["Gu Qing"])
+        if schema is recap._Notes:
+            noted.extend(system)
+            n = sum(1 for p in parts if isinstance(p, str) and p.startswith("Scene "))
+            note = recap._Note(events="Gu Qing: Has your mother been poisoned?", meaning="")
+            return recap._Notes(notes=[note] * n)
+        systems.append(system)
+        headers.append(parts[0])
+        budgets.extend(re.findall(r"\[(\d+) chars\]", parts[1]))
+        n = parts[1].count("Scene ")
+        line = "ဂွမ်ချင်းက ပြောလိုက်ပါတယ်။ မင်းတို့အမေ အဆိပ်ခတ်ခံထားရတာလား။ "
+        return recap._Passages(passages=[line * 11] * n)
+
+    _writes_with(monkeypatch, fake_ask)
+    await recap.write(None, lines, duration_ms=60_000, language="my", heard="zh", narrator="voiced")
+
+    assert noted == [recap.UNDERSTAND_VOICED]
+    assert '"Speaker: the line"' in recap.UNDERSTAND_VOICED
+    assert all(recap.VOICED_STYLES["my"] in s for s in systems)
+    assert "Open with a hook" not in headers[0] and recap.OPENINGS["voiced"] in headers[0]
+    scenes = recap.slots(lines, 60_000)
+    assert recap.PACE["voiced"] == 1.5
+    assert [int(b) for b in budgets] == [budget(s, "my", None, 1.5) for s in scenes]
 
 
 async def test_every_pass_is_asked_of_the_smart_tier(monkeypatch) -> None:

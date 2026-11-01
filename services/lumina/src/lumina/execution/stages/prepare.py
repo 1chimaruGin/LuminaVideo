@@ -163,6 +163,10 @@ async def write_recap(ctx: Ctx, project: Project, ask: Ask, source: Found) -> Fo
     #: over nearly all of the video, and dialogue under commentary is two people speaking at
     #: once.
     project.dub_audio = {"original": "off"}
+    #: Written for a voice faster than its own (`recap.PACE`), so spoken that fast — a speed
+    #: the creator can still change on the voice's panel.
+    if (pace := recap.PACE[ask.narrator]) != 1.0:
+        project.dub_audio = {**project.dub_audio, "speed": pace}
     #: Only a first-person recap is spoken *as* someone; a storyteller can be any voice.
     project.narrator_gender = (leads[0] if leads else None) if ask.narrator == "first" else None
     return replace(
@@ -532,6 +536,12 @@ async def finish(ctx: Ctx, project: Project, ask: Ask, source: Found) -> None:
             scene.state = SceneState.PREVIEW_READY.value
 
     await place_windows(ctx, plan_id, source)
+
+    if spec(project.recipe).writes_over_source and ask.narrator in recap.UNCAPTIONED:
+        #: Heard, not read — see `recap.UNCAPTIONED`.
+        row = await session.get(PlanRow, plan_id)
+        if row is not None:
+            row.content = {**row.content, "captions": False}
 
     if source.moments and project.source_asset_id is not None:
         #: Clip, as first cut: the chosen moments are the project's edit — the same sequence

@@ -203,9 +203,10 @@ class NewProject(BaseModel):
     #: this is set nothing is transcribed: reading it is exact, free, and needs no speech
     #: engine. Listening is the fallback, not the default.
     transcript_asset_id: uuid.UUID | None = None
-    #: Recap only: who tells it — a storyteller in the third person, or the main character in
-    #: the first. Ignored by every other lane.
-    narrator: Literal["third", "first"] = "third"
+    #: Recap only: who tells it — a storyteller in the third person, the main character in the
+    #: first, a storyteller acting the scenes out, fast ("retell"), or one narrator voicing
+    #: every character's own lines ("voiced"). Ignored by every other lane.
+    narrator: Literal["third", "first", "retell", "voiced"] = "third"
     #: Recap only: how the video is looked at — stills from across each scene, or watched
     #: whole by a model, sound and all, which costs more. Ignored by every other lane.
     look: Literal["frames", "watch"] = "frames"

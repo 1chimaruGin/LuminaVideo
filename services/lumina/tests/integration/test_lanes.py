@@ -3957,6 +3957,70 @@ def _long_clip(tmp_path: Path, seconds: int) -> Path:
     return out
 
 
+async def test_a_retell_is_spoken_fast_with_no_words_on_screen(api, user_id, tmp_path, hears):
+    """The short-drama channels' retell: written for a voice half as fast again, spoken that
+    fast, over no original sound and with no captions — each a setting the creator can undo."""
+    from lumina.intelligence import recap
+
+    run = uuid.uuid4().hex[:8]
+    hears(*(f"Part {i}: he buys all twenty vans for one lakh each {run}." for i in range(4)))
+    video = _long_clip(tmp_path, 30)
+    up = await api.post(
+        "/uploads",
+        headers=auth(user_id),
+        files={"file": ("part13.mp4", video.read_bytes(), "video/mp4")},
+    )
+    made = await api.post(
+        "/projects",
+        headers=auth(user_id),
+        json={
+            "brief": "Part 13",
+            "recipe": "recap",
+            "language": "en",
+            "source_language": "auto",
+            "source_asset_id": up.json()["asset_id"],
+            "narrator": "retell",
+        },
+    )
+    assert made.status_code == 201, made.text
+    plan = made.json()
+    assert plan["dub_audio"]["original"] == "off"
+    assert plan["dub_audio"]["speed"] == recap.PACE["retell"] == 1.5
+    assert plan["captions_shown"] is False
+
+
+async def test_a_narrated_dub_has_no_words_on_screen_and_a_fast_voice(
+    api, user_id, tmp_path, hears
+):
+    """One voice for every character: heard, not read, so captions start hidden — and spoken
+    half as fast again, as a retell is, so a scene's lines fit."""
+    run = uuid.uuid4().hex[:8]
+    hears(*(f"Line {i}: has your mother been poisoned {run}?" for i in range(4)))
+    video = _long_clip(tmp_path, 30)
+    up = await api.post(
+        "/uploads",
+        headers=auth(user_id),
+        files={"file": ("part40.mp4", video.read_bytes(), "video/mp4")},
+    )
+    made = await api.post(
+        "/projects",
+        headers=auth(user_id),
+        json={
+            "brief": "Part 40",
+            "recipe": "recap",
+            "language": "en",
+            "source_language": "auto",
+            "source_asset_id": up.json()["asset_id"],
+            "narrator": "voiced",
+        },
+    )
+    assert made.status_code == 201, made.text
+    plan = made.json()
+    assert plan["captions_shown"] is False
+    assert plan["dub_audio"]["original"] == "off"
+    assert plan["dub_audio"]["speed"] == 1.5
+
+
 async def test_a_recap_is_written_over_the_whole_video_and_voiced_like_a_dub(
     api, user_id, tmp_path, hears, monkeypatch
 ):

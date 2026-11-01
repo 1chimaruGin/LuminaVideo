@@ -668,7 +668,7 @@ export type NewProject = {
     target_ms?: number;
     source_asset_id?: string | null;
     transcript_asset_id?: string | null;
-    narrator?: 'third' | 'first';
+    narrator?: 'third' | 'first' | 'retell' | 'voiced';
     look?: 'frames' | 'watch';
 };
 
