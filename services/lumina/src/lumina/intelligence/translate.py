@@ -136,6 +136,13 @@ BATCH = 80
 #: trip per-minute rate limits on a free-tier key.
 LANES = 4
 
+#: Lines per `condense` request. Fewer than `BATCH`: what is condensed is the long lines —
+#: a recap's passages run to several hundred characters — so the answer per line is longer.
+CONDENSE_BATCH = 20
+#: Room for one `condense` answer. Twenty long Burmese passages come to about 8,000 tokens
+#: at two characters a token; this is twice that, so a full batch is never cut off.
+CONDENSE_TOKENS = 16_000
+
 
 class _Checked:
     """The guarantees, applied to whatever an engine returns.
@@ -602,6 +609,33 @@ async def condense(lines: list[str], budgets: list[int], *, language: str) -> li
     if model is None:
         return list(lines)
 
+    lanes = asyncio.Semaphore(LANES)
+
+    async def batch(start: int) -> list[str]:
+        async with lanes:
+            return await _condensed(
+                model,
+                lines[start : start + CONDENSE_BATCH],
+                budgets[start : start + CONDENSE_BATCH],
+                language=language,
+            )
+
+    done = await asyncio.gather(*(batch(i) for i in range(0, len(lines), CONDENSE_BATCH)))
+    kept = [line for part in done for line in part]
+    log.info(
+        "condense",
+        language=language,
+        lines=len(lines),
+        shortened=sum(1 for a, b in zip(lines, kept, strict=True) if a != b),
+    )
+    return kept
+
+
+async def _condensed(
+    model: ai.TextModel, lines: list[str], budgets: list[int], *, language: str
+) -> list[str]:
+    """One batch of `condense`: its lines tightened, or as they were when the answer cannot
+    be used."""
     pack = get_pack(language)
     asked = "\n".join(
         f"{i + 1}. [{budget} chars] {line}"
@@ -611,6 +645,13 @@ async def condense(lines: list[str], budgets: list[int], *, language: str) -> li
         parts=[f"Tighten these {len(lines)} lines to their budgets.\n\n{asked}"],
         system=[_CONDENSE, pack.llm_profile.system_suffix],
         temperature=0.0,
+        #: Room for the answer, and streamed on Gemini. At the default 4,000 tokens a recap's
+        #: Burmese passages — several hundred characters each, at about two characters a
+        #: token — were cut off mid-string, the JSON could not be read, and every passage
+        #: stayed as long as it was (1 November: "EOF while parsing… column 4715"; again on
+        #: the 2nd at column 7876).
+        max_tokens=CONDENSE_TOKENS,
+        stream=True,
     )
     out = (await model.structured(ask, _Lines)).value
     if out is None or len(out.lines) != len(lines):
@@ -622,17 +663,10 @@ async def condense(lines: list[str], budgets: list[int], *, language: str) -> li
     #: A rewrite that left the target language is not a shortening, it is a different bug —
     #: and it would be burnt into the video. Each line is kept only if it is still in the
     #: language it started in and actually shorter.
-    kept = [
+    return [
         new if (len(new) < len(old) and _still_written_in(new, old, language)) else old
         for old, new in zip(lines, out.lines, strict=True)
     ]
-    log.info(
-        "condense",
-        language=language,
-        lines=len(lines),
-        shortened=sum(1 for a, b in zip(lines, kept, strict=True) if a != b),
-    )
-    return kept
 
 
 _EXPAND = """You extend a short narration script so it fills the time the creator asked for.
