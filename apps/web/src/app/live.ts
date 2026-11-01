@@ -335,6 +335,9 @@ export function useLiveStudio() {
     //: play it. Read from the project rather than held in the screen: a refresh must not
     //: silently un-choose a voice the render is going to use.
     voiceId: projects.data?.find((p) => p.id === projectId)?.voice_id ?? null,
+    //: Who says "I" in a first-person recap, so the voice picker can say when a voice does
+    //: not match them. Null for every other narration.
+    narratorGender: projects.data?.find((p) => p.id === projectId)?.narrator_gender ?? null,
     setRecipe,
     balance: credits.data?.available ?? 0,
     //: Whether `balance` is a real number. Never asked successfully, it is not 0 — it is

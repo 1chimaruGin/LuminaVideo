@@ -111,5 +111,11 @@ def test_a_voice_is_spoken_in_the_light_pool_and_put_together_in_the_render_pool
     assert STAGE_POOL[Stage.VOICE] is STAGE_POOL[Stage.AUDITION] is Pool.CPU_RENDER
 
 
+def test_only_a_recap_fills_its_windows_with_voice() -> None:
+    """A recap talks over the whole video with the original off, so a short line is dead air;
+    in every other recipe the same gap is a pause in what was said, and is kept."""
+    assert [r for r, d in RECIPES.items() if d.fills_windows] == [Recipe.RECAP]
+
+
 def test_an_unknown_recipe_is_treated_as_an_explainer() -> None:
     assert spec("no-such-lane") is RECIPES[E]

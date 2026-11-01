@@ -163,13 +163,16 @@ class Settings(BaseSettings):
 
     #: Which engines, in which order. Comma-separated engine names, e.g. "claude,gemini,openai".
     #: Unset, every task keeps the order it was measured with (see `platform.ai.order`): writing
-    #: tries Claude first, translation and ranking Gemini first, and speech and transcription
-    #: follow each language pack. `AI_ORDER` replaces the text defaults for every task; an
-    #: `AI_ORDER_<TASK>` replaces one task's order, language packs included.
+    #: tries Claude first, translation, ranking and recaps Gemini first, and speech and
+    #: transcription follow each language pack. `AI_ORDER` replaces the text
+    #: defaults for every task; an `AI_ORDER_<TASK>` replaces one task's order, language packs
+    #: included. Unset, `AI_ORDER_RECAP` takes `AI_ORDER_WRITE`, which chose recaps' engine
+    #: before they had an order of their own.
     ai_order: str = Field(default="", alias="AI_ORDER")
     ai_order_write: str = Field(default="", alias="AI_ORDER_WRITE")
     ai_order_translate: str = Field(default="", alias="AI_ORDER_TRANSLATE")
     ai_order_rank: str = Field(default="", alias="AI_ORDER_RANK")
+    ai_order_recap: str = Field(default="", alias="AI_ORDER_RECAP")
     ai_order_speech: str = Field(default="", alias="AI_ORDER_SPEECH")
     ai_order_transcribe: str = Field(default="", alias="AI_ORDER_TRANSCRIBE")
     #: When a text engine's quota or spend cap is used up, move on to the next engine in the

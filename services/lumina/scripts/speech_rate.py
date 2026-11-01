@@ -7,7 +7,8 @@ the voice could carry and came out short and general.
 
 Speaks a few narration-like sentences per language through the real engine, the pack's first
 voice, and prints characters (spaces included, as a budget counts them) over seconds of audio.
-Run when voices or engines change, and copy the numbers into `recap.SPOKEN_CPS`:
+Run when voices or engines change, and copy the numbers into `recap.SPOKEN_CPS`, under the
+engine that spoke them (`speak.engine_for`, or `AI_ORDER_SPEECH` to measure another):
 
     uv run python scripts/speech_rate.py
 """

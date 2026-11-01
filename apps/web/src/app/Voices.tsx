@@ -54,6 +54,7 @@ export function Voices({
   language,
   picked,
   priceKey,
+  speaksAs = null,
   children,
 }: {
   projectId: string
@@ -62,6 +63,12 @@ export function Voices({
   picked: string | null
   /** Changes when the lines do — when this video's voice price can change. */
   priceKey: string
+  /**
+   * Who the lines say "I" as, in a first-person recap: that gender's voices are listed first,
+   * and a voice of the other is named as a mismatch. Warned, not refused — a creator may want
+   * it — but never silent: a man's voice saying a woman's "I" is wrong in every line.
+   */
+  speaksAs?: 'female' | 'male' | null
   /** More controls on the same row, after the sample button — the dub's Generate button. */
   children?: ReactNode
 }) {
@@ -128,6 +135,10 @@ export function Voices({
   const usable = shown.filter((v) => !v.unavailable)
   const blocked = shown.filter((v) => v.unavailable)
   const rate = (q: Quality) => all.find((v) => v.quality === q)?.per_minute ?? 0
+  //: The narrator's own gender first, when the lines are told as one person.
+  const genders = speaksAs === 'male' ? [GENDERS[1], GENDERS[0]] : GENDERS
+  const pickedGender = all.find((v) => v.id === picked)?.gender ?? null
+  const mismatch = speaksAs !== null && pickedGender !== null && pickedGender !== speaksAs
 
   return (
     <div className="voices-wrap">
@@ -182,7 +193,7 @@ export function Voices({
              * a dub has to match is the person on screen. In the label as well as the group, so
              * the closed select still says it once one is picked: "Firm · Female".
              */}
-            {GENDERS.map(([gender, heading]) => {
+            {genders.map(([gender, heading]) => {
               const these = usable.filter((v) => v.gender === gender)
               return these.length ? (
                 <optgroup key={gender} label={heading}>
@@ -232,6 +243,12 @@ export function Voices({
           {children}
         </span>
       </label>
+      {mismatch ? (
+        <p className="voice-mismatch" role="note">
+          This recap is told by its lead, a {speaksAs === 'female' ? 'woman' : 'man'}, as “I”. A{' '}
+          {speaksAs === 'female' ? 'female' : 'male'} voice will sound like them.
+        </p>
+      ) : null}
     </div>
   )
 }

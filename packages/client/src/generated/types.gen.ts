@@ -846,6 +846,7 @@ export type ProjectOut = {
     exported_at?: string | null;
     edited_at?: string | null;
     voice_id?: string | null;
+    narrator_gender?: ('female' | 'male') | null;
     framing?: {
         [key: string]: FramingIn;
     };

@@ -59,6 +59,9 @@ class ProjectOut(BaseModel):
     #: Which voice this dub is spoken in, so reopening the project shows the choice that was
     #: made rather than an unanswered picker.
     voice_id: str | None = None
+    #: Who says "I" in a first-person recap, so the picker can say when a voice does not
+    #: match. Null for every other narration, and when the story did not show it.
+    narrator_gender: Literal["female", "male"] | None = None
     #: Where the picture sits in each export shape, keyed by aspect. A shape that is missing
     #: is a centred fill.
     framing: dict[str, FramingIn] = Field(default_factory=dict)

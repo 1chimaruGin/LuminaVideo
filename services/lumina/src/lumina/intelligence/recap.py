@@ -39,7 +39,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from itertools import pairwise
 from pathlib import Path
-from typing import Any, Literal, Protocol
+from typing import Any, Literal, Protocol, runtime_checkable
 
 import structlog
 from pydantic import BaseModel, ValidationError
@@ -57,6 +57,7 @@ log = structlog.get_logger(__name__)
 
 #: Who tells the recap: a storyteller who knows the whole story, or its main character.
 Narrator = Literal["third", "first"]
+Gender = Literal["female", "male"]
 
 #: How long a scene aims to be, and the most and least it may be: long enough to tell what
 #: happens in it rather than repeat what is said, short enough that the narration is still
@@ -72,20 +73,24 @@ LINE_MIN_MS = 2_500
 #: it; the rest is the breaths between sentences. A sentence that still runs long is sped up to
 #: fit by `speak.place`, by up to `speak.MAX_TEMPO`.
 SPEAKING_SHARE = 0.92
-#: How fast each language's voice *says* text, in characters a second, spaces included —
-#: measured with `scripts/speech_rate.py` on the pack's first Gemini voice (2026-10-19).
+#: How fast each language's voice *says* text, in characters a second, spaces included, by
+#: the speech engine saying it — measured with `scripts/speech_rate.py` on the pack's first
+#: voice of each (2026-10-19). Burmese was measured again on 1 November on a written recap's
+#: own lines, which are said faster than the script's samples: Gemini 16.2, ElevenLabs 14.9.
+#: Sized at the old 14.7, an ElevenLabs recap left 13% of its video silent.
 #:
 #: Not `typography.cps`, which is how fast a viewer *reads*. The two differ in both
 #: directions: Burmese is said at 1.6x its reading pace, so recaps sized from reading came out
 #: half as long as the voice could carry; Chinese and Japanese are said at about two thirds of
-#: theirs. A language not measured here falls back to its reading pace.
-SPOKEN_CPS: dict[str, float] = {
-    "en": 13.8,
-    "ja": 5.4,
-    "ko": 6.8,
-    "my": 14.7,
-    "th": 9.4,
-    "zh": 4.9,
+#: theirs. An engine not measured for a language takes the language's first; a language not
+#: measured at all falls back to its reading pace.
+SPOKEN_CPS: dict[str, dict[str, float]] = {
+    "en": {"gemini": 13.8},
+    "ja": {"gemini": 5.4},
+    "ko": {"gemini": 6.8},
+    "my": {"gemini": 16.2, "eleven": 14.9},
+    "th": {"gemini": 9.4},
+    "zh": {"gemini": 4.9},
 }
 #: A still about this often across a scene, and never fewer or more than these — enough to see
 #: what *happens* in it, not just where it is.
@@ -191,9 +196,19 @@ def slots(
     return out
 
 
-def budget(slot: Slot, language: str) -> int:
-    """How many characters of `language` the voice can say in a scene, at its measured pace."""
-    cps = SPOKEN_CPS.get(language) or get_pack(language).typography.cps
+def spoken_cps(language: str, speech: str | None = None) -> float:
+    """How fast `speech` (a speech engine's name) says `language`, in characters a second —
+    see `SPOKEN_CPS` for what stands in where it was never measured."""
+    rates = SPOKEN_CPS.get(language, {})
+    if speech in rates:
+        return rates[speech]
+    return next(iter(rates.values()), None) or get_pack(language).typography.cps
+
+
+def budget(slot: Slot, language: str, speech: str | None = None) -> int:
+    """How many characters of `language` the voice can say in a scene, at the measured pace of
+    the engine that will say them (`speech`), when it is known."""
+    cps = spoken_cps(language, speech)
     return max(8, round(slot.length / 1000 * SPEAKING_SHARE * cps))
 
 
@@ -347,16 +362,91 @@ def can_watch() -> bool:
     return bool(get_settings().gemini_api_key)
 
 
-def engine() -> str | None:
-    """Which model writes the recap: Claude where it is set up, Gemini otherwise, or none.
+@dataclass(frozen=True)
+class Told:
+    """A recap's passages, one per scene, and what the writer learnt about who tells them."""
 
-    Gemini is not a lesser fallback here: it is what most deployments of this product run on,
-    and with Claude as the only writer a deployment with a Gemini key and no Anthropic one
-    "wrote" every recap as the video's own transcript — Chinese lines, a Chinese voice and
-    Chinese captions on a project the creator had asked to be recapped in Burmese.
+    passages: list[str]
+    #: The lead's gender, as the outline read it from the story; None when it could not tell.
+    #: A first-person recap says "I" as the lead, and in Burmese that word is ကျွန်မ or
+    #: ကျွန်တော် — a recap written as a woman and spoken by a man's voice is wrong in every line.
+    lead: Gender | None = None
+
+
+@runtime_checkable
+class Recapper(Protocol):
+    """What writes a recap's passages, one per scene. No vendor concepts above this line.
+
+    Same shape as `translate.Translator`, for the same reason: nothing that asks for a recap
+    knows which engine wrote it, and a test can hand in its own.
     """
-    model = ai.text()
-    return model.name if model is not None else None
+
+    @property
+    def name(self) -> str: ...
+
+    #: Whether it looks at the video. The file is fetched and its stills taken only for one
+    #: that does.
+    looks: bool
+
+    async def passages(
+        self,
+        scenes: Sequence[Slot],
+        seen: Sequence[Seen],
+        *,
+        language: str,
+        heard: str,
+        narrator: Narrator,
+        kept: str = "",
+        spellings: Sequence[str] = (),
+        speech: str | None = None,
+    ) -> Told: ...
+
+
+class NoRecapper:
+    """What runs when no model is set up: the transcript in its scenes.
+
+    Never a recap, but always a correctly shaped plan, so every stage after this one runs as it
+    would in production — and the passages, in the video's language, are translated into the
+    recap's after (`_in_language`) where a translator is set up.
+    """
+
+    name = "none"
+    looks = False
+
+    async def passages(
+        self,
+        scenes: Sequence[Slot],
+        seen: Sequence[Seen],
+        *,
+        language: str,
+        heard: str,
+        narrator: Narrator,
+        kept: str = "",
+        spellings: Sequence[str] = (),
+        speech: str | None = None,
+    ) -> Told:
+        return Told([scene.said for scene in scenes])
+
+
+def recapper() -> Recapper:
+    """The engine for this server: the first of the "recap" order (`AI_ORDER_RECAP`, else
+    `AI_ORDER_WRITE`, else `AI_ORDER`, else Gemini, Claude, OpenAI — see `ai.order.BUILT_IN`)
+    that has a key here and can look at stills, or `NoRecapper` when none can.
+
+    Stills, because the analyst is shown them: an engine that cannot read images would be
+    handed every chunk's frames and fail every chunk. Any engine in the order, never only one:
+    with Claude the only writer, a deployment with a Gemini key and no Anthropic one "wrote"
+    every recap as the video's own transcript — Chinese lines, a Chinese voice and Chinese
+    captions on a project the creator had asked to be recapped in Burmese.
+    """
+    model = ai.text("recap", needs={"images"})
+    return NoRecapper() if model is None else ModelRecapper(model)
+
+
+def engine() -> str | None:
+    """Which model writes the recap, or None when none is set up."""
+    writer = recapper()
+    return writer.name if writer.looks else None
 
 
 def writes() -> bool:
@@ -377,6 +467,8 @@ async def write(
     keep: Sequence[str] = (),
     names: dict[str, str] | None = None,
     on_look: Callable[[Look | None], None] | None = None,
+    speech: str | None = None,
+    on_lead: Callable[[Gender | None], None] | None = None,
 ) -> list[Written]:
     """A recap of the whole video, in `language`, told by `narrator`, as timed sentences.
 
@@ -390,32 +482,36 @@ async def write(
 
     `on_look` is told how the video was actually looked at — "watch", "frames", or None when
     not at all — which is what the creator is charged for.
+
+    `speech` is the engine that will say it, when known: each scene is written to what that
+    engine says in the time (`budget`), since engines differ by more than the slack a line
+    has. `on_lead` is told the lead's gender, as the outline read it (`Told.lead`).
     """
     scenes = slots(lines, duration_ms)
     if not scenes:
         return []
     names = names or {}
+    writer = recapper()
     seen: list[Seen] = [Seen() for _ in scenes]
-    passages: list[str]
-    if writes():
-        if source is not None:
-            seen, used = await _looked(source, scenes, look)
-            if on_look is not None:
-                on_look(used)
-        kept, spellings = _kept(scenes, keep, names)
-        passages = await _written(
-            scenes,
-            seen,
-            language=language,
-            heard=heard,
-            narrator=narrator,
-            kept=kept,
-            spellings=spellings,
-        )
-    else:
-        passages = _offline(scenes)
-    passages = await _in_language(passages, language=language, keep=keep, names=names)
-    passages = await _fitted(scenes, passages, language)
+    if writer.looks and source is not None:
+        seen, used = await _looked(source, scenes, look)
+        if on_look is not None:
+            on_look(used)
+    kept, spellings = _kept(scenes, keep, names)
+    written = await writer.passages(
+        scenes,
+        seen,
+        language=language,
+        heard=heard,
+        narrator=narrator,
+        kept=kept,
+        spellings=spellings,
+        speech=speech,
+    )
+    if on_lead is not None:
+        on_lead(written.lead)
+    passages = await _in_language(written.passages, language=language, keep=keep, names=names)
+    passages = await _fitted(scenes, passages, language, speech)
     out = [
         sentence
         for scene, passage in zip(scenes, passages, strict=True)
@@ -448,11 +544,6 @@ async def _looked(
             continue
         return seen, name
     return [Seen() for _ in scenes], None
-
-
-def _offline(scenes: Sequence[Slot]) -> list[str]:
-    """The transcript in its scenes: not a recap, but the right shape — see the module note."""
-    return [scene.said for scene in scenes]
 
 
 def _kept(
@@ -558,6 +649,8 @@ class _Outline(BaseModel):
     people: list[str] = []
     #: Whose story it is: the first-person narrator, when the recap is told as one.
     lead: str = ""
+    #: The lead's gender, "female" or "male", or empty — read leniently by `_gender`.
+    lead_gender: str = ""
     #: What happens in each part, one summary per part, in order: what a chunk is told came
     #: before it and comes after it, so the story runs on across chunks written in parallel.
     parts: list[str] = []
@@ -595,7 +688,11 @@ Rules, in order of importance:
 10. Leave a passage empty only where the original must be heard — a key line, a song. At most
    one scene in fifteen.
 11. Plain spoken sentences, each ending with a full stop or its equivalent. No headings, no
-   timestamps, no speaker labels, no lists."""
+   timestamps, no speaker labels, no lists.
+12. At most one sentence of reported speech a scene ("X says…", "Y asks…"). Turn an exchange
+   into what it means for the story.
+13. In the first part, set up the premise from the outline in a sentence or two before the
+   story begins."""
 
 #: How each narrator tells it, added to `SYSTEM`.
 VOICES: dict[Narrator, str] = {
@@ -603,21 +700,34 @@ VOICES: dict[Narrator, str] = {
 the characters, say what they feel and want, and hint at what is coming. The vivid present
 tense suits a recap: "Shen Yi has no idea who just walked into her life." """,
     "first": """Tell it in the first person, as the main character (the lead named in the
-outline): "I", my thoughts, my feelings, what I want; everyone else by name. Tell only what I
-see, hear and come to learn; what I could not know is told as what I find out, or left out.
-Keep the past tense of someone telling their own story: "I never thought a soldier would end
-up at my door." """,
+outline), telling their own story to a friend: "I", my thoughts, my feelings, what I want.
+- Call people what they are to me, then by name: "my husband, Gu Huai'an", then "he" or "my
+  husband" — never a title and full name every time, which sounds like a report about
+  strangers. The outline's people say who each one is to me.
+- Open the way someone starts their own story — "I woke up inside a novel I had once read,
+  married to a soldier" — never by introducing myself ("I, Shen Yi, am…").
+- What I said to someone is a clause at most ("I told her to stop bowing her head"); spend the
+  words on what happens and what I feel. Rule 12 counts my own words too.
+- Tell only what I see, hear and come to learn; what I could not know is told as what I find
+  out, or left out.
+- Keep the past tense of someone telling their own story: "I never thought a soldier would
+  end up at my door." """,
 }
 
 OUTLINE = """You read the transcript of a video, marked in parts, and write the plan a narrator
 will tell its recap from, one part at a time.
 
 All in the recap's language:
-- outline: the whole story in a few sentences — who the people are, what happens, in order,
-  and how it ends.
+- outline: first the premise a viewer must know to follow it — the genre and the setup (for
+  example: she has woken up inside a novel she once read, and knows how it ends) — then the
+  whole story in a few sentences — who the people are, what happens, in order, and how it
+  ends.
 - names: the people, places and things that recur, spelled as the recap should spell them.
-- people: one line per main character — their name, who they are and what they want.
+- people: one line per main character — their name, who they are to the lead (husband,
+  sister-in-law, rival) and what they want.
 - lead: the name of the main character, whose story this is.
+- lead_gender: "female" or "male" — the lead's, as the story shows it — or empty when it does
+  not show it. In English, whatever the recap's language.
 - parts: one summary per part, in order, exactly as many as there are parts — what happens in
   that part and how it moves the story on."""
 
@@ -627,8 +737,8 @@ said in it (in the video's own language, one line per line) and stills from acro
 description by someone who watched it, with the outline of the whole story.
 
 For every scene, in English:
-- events: what happens, concretely — who does what, to whom, and the gist of what they argue
-  about, reveal or decide. Summarise the conversation; never transcribe it.
+- events: what happens and what it changes in the story — a decision, a reveal, a shift in
+  power or feeling. Never who-said-what: no reported speech, no exchange of lines.
 - meaning: why it matters — what people want, feel or hide, what has changed, what it sets up.
 - key_line: the single line of dialogue that most turns the story, paraphrased in English, or
   empty. Most scenes have none.
@@ -654,7 +764,9 @@ subtitle Burmese.
   ဘာဖြစ်လာမလဲဆိုတော့…၊ ဒါဟာ အစပဲ ရှိပါသေးတယ်.
 - Speak to the viewer now and then — ကြည့်ရှုသူတို့ရေ… — once in a while, never every line.
 - In the third person, the lead may be ကျွန်တော်တို့ ဇာတ်လိုက် or ဇာတ်လိုက်မလေး as well as their
-  name. In the first person, use ကျွန်မ if the lead is a woman and ကျွန်တော် if a man.
+  name. In the first person, use ကျွန်မ if the lead is a woman and ကျွန်တော် if a man; call
+  people what they are to me — ကျွန်မအမျိုးသား၊ ကျွန်မယောက္ခမ — and keep the plain ပါတယ်
+  endings of someone telling their own story, not a storyteller's လေရဲ့.
 - Use ordinary Burmese for ordinary words; keep names as the outline spells them.
 - Unicode only, never Zawgyi.""",
 }
@@ -665,102 +777,17 @@ def style_for(language: str) -> str:
     return STYLES.get(language) or get_pack(language).llm_profile.system_suffix
 
 
-async def _written(
-    scenes: Sequence[Slot],
-    seen: Sequence[Seen],
-    *,
-    language: str,
-    heard: str,
-    narrator: Narrator,
-    kept: str = "",
-    spellings: Sequence[str] = (),
-) -> list[str]:
-    """Every scene's passage, written chunk by chunk in two passes: the chunk is understood
-    from its dialogue and stills, then told from that understanding alone. `kept` is the
-    channel's "Keep as-is" list, given to every pass that writes a name.
-
-    Two passes because a writer who sees the dialogue retells it. Shown every line of an
-    argument, the model narrated it line by line — he threatens, she laughs, he says — which
-    is a dub with a narrator's voice. The teller sees only what the scenes mean, so it has to
-    tell a story. A chunk that fails falls back to its transcript, and the rest still stands.
-    """
-    groups = chunks(scenes)
-    outline = _with_saved(
-        await _outline(scenes, groups, language=language, heard=heard, kept=kept), spellings
-    )
-    gate = asyncio.Semaphore(PARALLEL)
-    system = [SYSTEM, VOICES[narrator], style_for(language)]
-
-    async def one(k: int, group: list[int]) -> list[str]:
-        mine = [scenes[i] for i in group]
-        part = (k + 1, len(groups))
-        async with gate:
-            try:
-                notes = await _understand(
-                    mine,
-                    [seen[i] for i in group],
-                    heard=heard,
-                    outline=outline,
-                    part=part,
-                    kept=kept,
-                )
-                return await _tell(
-                    mine,
-                    notes,
-                    language=language,
-                    outline=outline,
-                    part=part,
-                    system=system,
-                    kept=kept,
-                )
-            except Exception as exc:  # one chunk must not lose the recap
-                log.warning("recap.chunk_failed", chunk=k, error=str(exc)[:200])
-                return [scene.said for scene in mine]
-
-    written = await asyncio.gather(*(one(k, g) for k, g in enumerate(groups)))
-    return [passage for part in written for passage in part]
-
-
-async def _outline(
-    scenes: Sequence[Slot],
-    groups: Sequence[Sequence[int]],
-    *,
-    language: str,
-    heard: str,
-    kept: str = "",
-) -> _Outline | None:
-    """The plot, the people and what happens in each part, so each chunk is written knowing
-    the whole story — what came before it, and what is coming.
-
-    This is where the recap's names are first spelled, so the channel's saved spellings are
-    given here, and the ones the video says are put on its name list whatever came back:
-    every later pass is told to spell names as the outline does."""
-    marked: list[str] = []
-    for k, group in enumerate(groups):
-        first, last = scenes[group[0]], scenes[group[-1]]
-        marked.append(
-            f"=== Part {k + 1} of {len(groups)} "
-            f"({_clock(first.start_ms)} to {_clock(last.end_ms)}) ==="
-        )
-        for i in group:
-            if scenes[i].said.strip():
-                marked.append(f"[{_clock(scenes[i].start_ms)}] {scenes[i].said}")
-    if not any(s.said.strip() for s in scenes):
+def _gender(said: str) -> Gender | None:
+    """The outline's `lead_gender`, read the way a model may write it ("Female", "a woman").
+    Anything else is None: a voice is never chosen against a guess."""
+    words = said.strip().lower().split()
+    if not words:
         return None
-    transcript = "\n".join(marked)[:OUTLINE_CHARS]
-    asked = (
-        f"The video is in {_named(heard)}. The recap is in {_named(language)}. "
-        f"There are {len(groups)} parts.\n\n" + (f"{kept}\n\n" if kept else "") + transcript
-    )
-    try:
-        out = await _ask([asked], system=[OUTLINE], schema=_Outline, fast=True)
-    except Exception as exc:  # the chunks can still be written without it
-        log.warning("recap.outline_failed", error=str(exc)[:200])
-        return None
-    if out is not None and len(out.parts) != len(groups):
-        #: Summaries that do not line up with the parts would tell a chunk the wrong "so far".
-        out = out.model_copy(update={"parts": []})
-    return out
+    if words[-1] in ("female", "woman", "girl"):
+        return "female"
+    if words[-1] in ("male", "man", "boy"):
+        return "male"
+    return None
 
 
 def _with_saved(outline: _Outline | None, spellings: Sequence[str]) -> _Outline | None:
@@ -793,136 +820,277 @@ def _context(outline: _Outline | None, part: tuple[int, int]) -> list[str]:
     return out
 
 
-async def _understand(
-    scenes: Sequence[Slot],
-    seen: Sequence[Seen],
-    *,
-    heard: str,
-    outline: _Outline | None,
-    part: tuple[int, int],
-    kept: str = "",
-) -> list[_Note]:
-    """The first pass: what each scene of a chunk is, as a story, from its dialogue and stills.
+class ModelRecapper:
+    """A recap written by any text engine — Claude, Gemini, OpenAI, whatever the "recap" order
+    picks. Every call is the same request whichever engine receives it, so a bench comparing
+    two engines is comparing the engines and not two differently-worded prompts.
 
-    Falls back to notes made of the dialogue itself when no usable answer comes, so the chunk
-    is still told — less well, but in the recap's language and on its scenes.
+    Written chunk by chunk in two passes, after one pass over the whole transcript for the plot:
+    each chunk is understood from its dialogue and stills, then told from that understanding
+    alone. Two passes because a writer who sees the dialogue retells it. Shown every line of an
+    argument, the model narrated it line by line — he threatens, she laughs, he says — which is
+    a dub with a narrator's voice. The teller sees only what the scenes mean, so it has to tell
+    a story.
     """
-    header = [f"The video is in {_named(heard)}.", *_context(outline, part)]
-    if kept:
-        header.append(kept)
-    header.append(f"This is part {part[0]} of {part[1]}.")
-    parts: list[str | bytes] = ["\n\n".join(header)]
-    for i, (scene, look) in enumerate(zip(scenes, seen, strict=True)):
-        said = " / ".join(x for x in scene.said.splitlines() if x.strip()) or "(nothing said)"
-        when = f"{_clock(scene.start_ms)} to {_clock(scene.end_ms)}"
-        text = f"Scene {i + 1} [{when}]\n   said: {said}"
-        if look.description:
-            text += f"\n   shows: {look.description}"
-        if look.frames:
-            text += f"\n   stills, in order ({len(look.frames)}):"
-        parts.append(text)
-        parts.extend(look.frames)
-    parts.append(f"Write the {len(scenes)} notes.")
 
-    for _ in range(2):
-        out = await _ask(parts, system=[UNDERSTAND], schema=_Notes, fast=False)
-        if out is not None and len(out.notes) == len(scenes):
-            return list(out.notes)
-        got = len(out.notes) if out is not None else 0
-        log.warning("recap.notes_unusable", part=part[0], got=got, expected=len(scenes))
-        parts = [
-            *parts,
-            f"That answer had {got} notes for {len(scenes)} scenes. Return exactly one per scene.",
-        ]
-    return [_Note(events=scene.said.replace("\n", " / "), meaning="") for scene in scenes]
+    looks = True
 
+    def __init__(self, engine: ai.TextModel) -> None:
+        self.engine = engine
 
-async def _tell(
-    scenes: Sequence[Slot],
-    notes: Sequence[_Note],
-    *,
-    language: str,
-    outline: _Outline | None,
-    part: tuple[int, int],
-    system: list[str],
-    kept: str = "",
-) -> list[str]:
-    """The second pass: a chunk's passages, told from its notes alone — no dialogue, no stills
-    — retried once with the reason when the answer does not fit."""
-    header = [f"Tell the recap in {_named(language)}, and only in {_named(language)}."]
-    header.extend(_context(outline, part))
-    if kept:
-        header.append(kept)
-    header.append(
-        f"This is part {part[0]} of {part[1]}."
-        + (" Open with a hook that makes the viewer stay." if part[0] == 1 else "")
-        + (" End the story." if part[0] == part[1] else "")
-    )
-    budgets = [budget(scene, language) for scene in scenes]
-    lines = []
-    for i, (scene, note, room) in enumerate(zip(scenes, notes, budgets, strict=True)):
-        text = (
-            f"Scene {i + 1} [{_clock(scene.start_ms)} to {_clock(scene.end_ms)}] "
-            f"[{room} chars]\n   events: {note.events or '(nothing happens)'}"
+    @property
+    def name(self) -> str:
+        #: Read, not kept: with `AI_FALLBACK` the engine is several in turn, and its name is
+        #: whichever would answer now.
+        return self.engine.name
+
+    async def passages(
+        self,
+        scenes: Sequence[Slot],
+        seen: Sequence[Seen],
+        *,
+        language: str,
+        heard: str,
+        narrator: Narrator,
+        kept: str = "",
+        spellings: Sequence[str] = (),
+        speech: str | None = None,
+    ) -> Told:
+        """Every scene's passage, and the lead's gender as the outline read it. `kept` is the
+        channel's "Keep as-is" list, given to every pass that writes a name; `spellings` the
+        saved names the video says, put first on the outline's names. A chunk that fails falls
+        back to its transcript, and the rest still stands."""
+        groups = chunks(scenes)
+        outline = _with_saved(
+            await self._outline(scenes, groups, language=language, heard=heard, kept=kept),
+            spellings,
         )
-        if note.meaning:
-            text += f"\n   meaning: {note.meaning}"
-        if note.key_line:
-            text += f"\n   key line: {note.key_line}"
-        lines.append(text)
-    parts: list[str | bytes] = [
-        "\n\n".join(header),
-        "\n\n".join(lines),
-        f"Tell the {len(scenes)} passages, in {_named(language)}.",
-    ]
+        gate = asyncio.Semaphore(PARALLEL)
+        system = [SYSTEM, VOICES[narrator], style_for(language)]
 
-    problem = ""
-    out: _Passages | None = None
-    for attempt in range(2):
-        out = await _ask(parts, system=system, schema=_Passages, fast=False)
-        broken = _problem(out, len(scenes), language)
-        thin = "" if broken or out is None else _thin(out, budgets)
-        problem = broken or thin
-        if out is not None and not problem:
-            return list(out.passages)
-        log.warning("recap.chunk_unusable", part=part[0], problem=problem)
-        #: Short passages are still a recap. Kept on the last try rather than thrown away:
-        #: the fallback is the transcript, in the video's own language.
-        if attempt == 1 and out is not None and not broken:
-            return list(out.passages)
-        #: Said back in the same request rather than as a conversation, so both engines can
-        #: take it the same way.
-        parts = [
-            *parts,
-            f"Your previous answer was: {out.model_dump_json() if out else '(no answer)'}\n"
-            f"That cannot be used: {problem}. Try again.",
+        async def one(k: int, group: list[int]) -> list[str]:
+            mine = [scenes[i] for i in group]
+            part = (k + 1, len(groups))
+            async with gate:
+                try:
+                    notes = await self._understand(
+                        mine,
+                        [seen[i] for i in group],
+                        heard=heard,
+                        outline=outline,
+                        part=part,
+                        kept=kept,
+                    )
+                    return await self._tell(
+                        mine,
+                        notes,
+                        language=language,
+                        outline=outline,
+                        part=part,
+                        system=system,
+                        kept=kept,
+                        speech=speech,
+                    )
+                except Exception as exc:  # one chunk must not lose the recap
+                    log.warning("recap.chunk_failed", chunk=k, error=str(exc)[:200])
+                    return [scene.said for scene in mine]
+
+        written = await asyncio.gather(*(one(k, g) for k, g in enumerate(groups)))
+        return Told(
+            [passage for part in written for passage in part],
+            lead=_gender(outline.lead_gender) if outline is not None else None,
+        )
+
+    async def _outline(
+        self,
+        scenes: Sequence[Slot],
+        groups: Sequence[Sequence[int]],
+        *,
+        language: str,
+        heard: str,
+        kept: str = "",
+    ) -> _Outline | None:
+        """The plot, the people and what happens in each part, so each chunk is written knowing
+        the whole story — what came before it, and what is coming.
+
+        This is where the recap's names are first spelled, so the channel's saved spellings are
+        given here, and the ones the video says are put on its name list whatever came back:
+        every later pass is told to spell names as the outline does."""
+        marked: list[str] = []
+        for k, group in enumerate(groups):
+            first, last = scenes[group[0]], scenes[group[-1]]
+            marked.append(
+                f"=== Part {k + 1} of {len(groups)} "
+                f"({_clock(first.start_ms)} to {_clock(last.end_ms)}) ==="
+            )
+            for i in group:
+                if scenes[i].said.strip():
+                    marked.append(f"[{_clock(scenes[i].start_ms)}] {scenes[i].said}")
+        if not any(s.said.strip() for s in scenes):
+            return None
+        transcript = "\n".join(marked)[:OUTLINE_CHARS]
+        asked = (
+            f"The video is in {_named(heard)}. The recap is in {_named(language)}. "
+            f"There are {len(groups)} parts.\n\n" + (f"{kept}\n\n" if kept else "") + transcript
+        )
+        try:
+            out = await self._ask([asked], system=[OUTLINE], schema=_Outline)
+        except Exception as exc:  # the chunks can still be written without it
+            log.warning("recap.outline_failed", error=str(exc)[:200])
+            return None
+        if out is not None and len(out.parts) != len(groups):
+            #: Summaries out of line with the parts would tell a chunk the wrong "so far".
+            out = out.model_copy(update={"parts": []})
+        return out
+
+    async def _understand(
+        self,
+        scenes: Sequence[Slot],
+        seen: Sequence[Seen],
+        *,
+        heard: str,
+        outline: _Outline | None,
+        part: tuple[int, int],
+        kept: str = "",
+    ) -> list[_Note]:
+        """The first pass: what each scene of a chunk is, as a story, from its dialogue and
+        stills.
+
+        Falls back to notes made of the dialogue itself when no usable answer comes, so the
+        chunk is still told — less well, but in the recap's language and on its scenes.
+        """
+        header = [f"The video is in {_named(heard)}.", *_context(outline, part)]
+        if kept:
+            header.append(kept)
+        header.append(f"This is part {part[0]} of {part[1]}.")
+        parts: list[str | bytes] = ["\n\n".join(header)]
+        for i, (scene, look) in enumerate(zip(scenes, seen, strict=True)):
+            said = " / ".join(x for x in scene.said.splitlines() if x.strip()) or "(nothing said)"
+            when = f"{_clock(scene.start_ms)} to {_clock(scene.end_ms)}"
+            text = f"Scene {i + 1} [{when}]\n   said: {said}"
+            if look.description:
+                text += f"\n   shows: {look.description}"
+            if look.frames:
+                text += f"\n   stills, in order ({len(look.frames)}):"
+            parts.append(text)
+            parts.extend(look.frames)
+        parts.append(f"Write the {len(scenes)} notes.")
+
+        for _ in range(2):
+            out = await self._ask(parts, system=[UNDERSTAND], schema=_Notes)
+            if out is not None and len(out.notes) == len(scenes):
+                return list(out.notes)
+            got = len(out.notes) if out is not None else 0
+            log.warning("recap.notes_unusable", part=part[0], got=got, expected=len(scenes))
+            parts = [
+                *parts,
+                f"That answer had {got} notes for {len(scenes)} scenes. "
+                "Return exactly one per scene.",
+            ]
+        return [_Note(events=scene.said.replace("\n", " / "), meaning="") for scene in scenes]
+
+    async def _tell(
+        self,
+        scenes: Sequence[Slot],
+        notes: Sequence[_Note],
+        *,
+        language: str,
+        outline: _Outline | None,
+        part: tuple[int, int],
+        system: list[str],
+        kept: str = "",
+        speech: str | None = None,
+    ) -> list[str]:
+        """The second pass: a chunk's passages, told from its notes alone — no dialogue, no
+        stills — retried once with the reason when the answer does not fit."""
+        header = [f"Tell the recap in {_named(language)}, and only in {_named(language)}."]
+        header.extend(_context(outline, part))
+        if kept:
+            header.append(kept)
+        header.append(
+            f"This is part {part[0]} of {part[1]}."
+            + (" Open with a hook that makes the viewer stay." if part[0] == 1 else "")
+            + (" End the story." if part[0] == part[1] else "")
+        )
+        budgets = [budget(scene, language, speech) for scene in scenes]
+        lines = []
+        for i, (scene, note, room) in enumerate(zip(scenes, notes, budgets, strict=True)):
+            text = (
+                f"Scene {i + 1} [{_clock(scene.start_ms)} to {_clock(scene.end_ms)}] "
+                f"[{room} chars]\n   events: {note.events or '(nothing happens)'}"
+            )
+            if note.meaning:
+                text += f"\n   meaning: {note.meaning}"
+            if note.key_line:
+                text += f"\n   key line: {note.key_line}"
+            lines.append(text)
+        parts: list[str | bytes] = [
+            "\n\n".join(header),
+            "\n\n".join(lines),
+            f"Tell the {len(scenes)} passages, in {_named(language)}.",
         ]
-    raise RuntimeError(problem or "no usable recap")
 
+        problem = ""
+        out: _Passages | None = None
+        for attempt in range(2):
+            out = await self._ask(parts, system=system, schema=_Passages)
+            broken = _problem(out, len(scenes), language)
+            thin = "" if broken or out is None else _thin(out, budgets)
+            problem = broken or thin
+            if out is not None and not problem:
+                return list(out.passages)
+            log.warning("recap.chunk_unusable", part=part[0], problem=problem)
+            #: Short passages are still a recap. Kept on the last try rather than thrown away:
+            #: the fallback is the transcript, in the video's own language.
+            if attempt == 1 and out is not None and not broken:
+                return list(out.passages)
+            #: Said back in the same request rather than as a conversation, so both engines can
+            #: take it the same way.
+            previous = out.model_dump_json() if out else "(no answer)"
+            parts = [
+                *parts,
+                f"Your previous answer was: {previous}\nThat cannot be used: {problem}. Try again.",
+            ]
+        raise RuntimeError(problem or "no usable recap")
 
-async def _ask[T: BaseModel](
-    parts: Sequence[str | bytes], *, system: list[str], schema: type[T], fast: bool
-) -> T | None:
-    """One structured answer from whichever engine writes recaps. Text parts are read as
-    text and byte parts as JPEG stills, in the order given."""
-    model = ai.text()
-    if model is None:
-        return None
-    ask = ai.Ask(
-        parts=[p if isinstance(p, str) else ai.Image(p) for p in parts],
-        system=system,
-        tier="fast" if fast else "smart",
-        max_tokens=4_000 if fast else 16_000,
-        #: The first block is the task's own instructions, the same for every recap.
-        cached=1,
-        #: Warmer than translation's zero: telling a story well is a choice among good
-        #: phrasings, not a search for the one right one.
-        temperature=0.3 if fast else 0.7,
-        #: Streamed on Gemini for the reason translation is: a long answer asked for whole
-        #: never came back. See `ai.vendors.google.streamed`.
-        stream=True,
-    )
-    return (await model.structured(ask, schema)).value
+    async def _ask[T: BaseModel](
+        self, parts: Sequence[str | bytes], *, system: list[str], schema: type[T]
+    ) -> T | None:
+        """One structured answer from this engine. Text parts are read as text and byte parts
+        as JPEG stills, in the order given.
+
+        Every pass on the smart tier, the outline too: the outline is where the recap's premise,
+        its lead and the spelling of every name are decided, which is no place to save. With
+        the outline on the fast tier, a recap of a drama set inside a novel never said so; with
+        it on the smart tier and the premise asked for (`OUTLINE`), the same video's recap
+        opened on it — the two changed together, so which did more is not known.
+
+        Logs which model answered, by the version the vendor reports: the model setting is an
+        alias by default, so without this a recap that read differently after a deploy would
+        have no record of what wrote it."""
+        ask = ai.Ask(
+            parts=[p if isinstance(p, str) else ai.Image(p) for p in parts],
+            system=system,
+            tier="smart",
+            max_tokens=16_000,
+            #: The first block is the task's own instructions, the same for every recap.
+            cached=1,
+            #: Warmer than translation's zero: telling a story well is a choice among good
+            #: phrasings, not a search for the one right one.
+            temperature=0.7,
+            #: Streamed on Gemini for the reason translation is: a long answer asked for whole
+            #: never came back. See `ai.vendors.google.streamed`.
+            stream=True,
+        )
+        answer = await self.engine.structured(ask, schema)
+        log.info(
+            "recap.asked",
+            step=schema.__name__.strip("_").lower(),
+            engine=self.engine.name,
+            model=answer.model,
+            answered=answer.value is not None,
+        )
+        return answer.value
 
 
 class _Watched(BaseModel):
@@ -1052,20 +1220,22 @@ def _thin(out: _Passages, budgets: Sequence[int]) -> str:
     return ""
 
 
-async def _fitted(scenes: Sequence[Slot], texts: list[str], language: str) -> list[str]:
+async def _fitted(
+    scenes: Sequence[Slot], texts: list[str], language: str, speech: str | None = None
+) -> list[str]:
     """Passages tightened that cannot be said in their scenes, through the same rewrite
     captions use. Unchanged when no engine is set up to do it."""
     over = [
         i
         for i, (scene, text) in enumerate(zip(scenes, texts, strict=True))
-        if len(text) > budget(scene, language) * OVER_BUDGET
+        if len(text) > budget(scene, language, speech) * OVER_BUDGET
     ]
     if not over:
         return texts
     try:
         tightened = await translate.condense(
             [texts[i] for i in over],
-            [budget(scenes[i], language) for i in over],
+            [budget(scenes[i], language, speech) for i in over],
             language=language,
         )
     except Exception as exc:  # a long passage is still a passage

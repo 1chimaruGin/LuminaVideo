@@ -30,7 +30,7 @@ from lumina.domain.errors import StepFailedError
 from lumina.domain.jobs import Stage
 from lumina.domain.plan import SceneState
 from lumina.domain.recipes import spec
-from lumina.execution import compose, stages, subtitles
+from lumina.execution import compose, speak, stages, subtitles
 from lumina.execution.compose import ffmpeg
 from lumina.execution.stages._shared import Ctx
 from lumina.execution.stages.phase import Ask, Found
@@ -127,6 +127,7 @@ async def write_recap(ctx: Ctx, project: Project, ask: Ask, source: Found) -> Fo
     keep = channels.glossary_of(channel) if channel else []
     names = channels.names_of(channel, project.language) if channel else {}
     looked: list[recap.Look | None] = []
+    leads: list[recap.Gender | None] = []
     with tempfile.TemporaryDirectory(prefix="lumina-recap-") as tmp:
         video: Path | None = None
         if recap.writes():
@@ -143,6 +144,10 @@ async def write_recap(ctx: Ctx, project: Project, ask: Ask, source: Found) -> Fo
             keep=keep,
             names=names,
             on_look=looked.append,
+            #: Written to the pace of the voice that will say it, as far as it is known yet.
+            #: A voice chosen later from another engine is still fitted by `speak.place`.
+            speech=speak.engine_speaking(project.language, project.voice_id),
+            on_lead=leads.append,
         )
     if not written:
         raise StepFailedError(
@@ -158,6 +163,8 @@ async def write_recap(ctx: Ctx, project: Project, ask: Ask, source: Found) -> Fo
     #: over nearly all of the video, and dialogue under commentary is two people speaking at
     #: once.
     project.dub_audio = {"original": "off"}
+    #: Only a first-person recap is spoken *as* someone; a storyteller can be any voice.
+    project.narrator_gender = (leads[0] if leads else None) if ask.narrator == "first" else None
     return replace(
         source,
         brief=" ".join(w.text for w in written),

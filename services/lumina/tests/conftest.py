@@ -63,6 +63,7 @@ _NEUTRALISED = {
     "ai_order_write": "",
     "ai_order_translate": "",
     "ai_order_rank": "",
+    "ai_order_recap": "",
     "ai_order_speech": "",
     "ai_order_transcribe": "",
     #: Off, as it ships: a test that wants an engine to hand over turns it on itself.

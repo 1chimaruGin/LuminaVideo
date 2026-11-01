@@ -9405,6 +9405,17 @@ button.pipe-go:focus-visible {
   gap: 10px;
   min-width: 0;
 }
+/* A voice of the other gender from a first-person recap's narrator: said, not refused. */
+.voice-mismatch {
+  margin: 0;
+  padding-block: 6px;
+  padding-inline: 10px;
+  border: 1px solid color-mix(in srgb, var(--warn, #e8a33d) 45%, var(--line));
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--warn, #e8a33d) 10%, transparent);
+  color: var(--ink-2);
+  font-size: 12px;
+}
 .voice-quality {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));

@@ -124,6 +124,27 @@ def test_built_in_orders_are_what_each_task_was_measured_with(monkeypatch) -> No
     assert order.order("write") == ("claude", "gemini", "openai")
     assert order.order("translate") == ("gemini", "claude", "openai")
     assert order.order("rank") == ("gemini", "claude", "openai")
+    assert order.order("recap") == ("gemini", "claude", "openai")
+
+
+def test_a_recap_order_changes_recaps_and_nothing_else(monkeypatch) -> None:
+    _order(monkeypatch, ai_order_recap="gemini, openai")
+    assert order.order("recap") == ("gemini", "openai")
+    assert order.order("write") == ("claude", "gemini", "openai")
+
+
+def test_unset_a_recap_follows_the_write_order_it_used_to_share(monkeypatch) -> None:
+    """A server that chose its recap engine through `AI_ORDER_WRITE` keeps that engine."""
+    _order(monkeypatch, ai_order="openai", ai_order_write="gemini")
+    assert order.order("recap") == ("gemini",)
+    _order(monkeypatch, ai_order_recap="claude")
+    assert order.order("recap") == ("claude",)
+    assert order.order("write") == ("gemini",)
+
+
+def test_with_neither_set_a_recap_takes_the_server_order(monkeypatch) -> None:
+    _order(monkeypatch, ai_order="openai, gemini")
+    assert order.order("recap") == ("openai", "gemini")
 
 
 def test_a_language_pack_list_wins_over_the_server_order(monkeypatch) -> None:

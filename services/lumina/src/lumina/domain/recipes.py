@@ -84,6 +84,11 @@ class RecipeSpec:
     #: Its clock comes from the narration rather than the footage: a line is as long as it
     #: takes to say, and the picture adapts to the voice.
     timed_by_narration: bool = False
+    #: Its voice fills each line's window, slowed a little where it comes in short
+    #: (`speak.MIN_TEMPO`). A recap talks over the whole video with the original off, so a
+    #: line that ended early left dead air — 13% of one recap, up to 4.6 s at a time; in a dub
+    #: the same gap is a pause the speaker took, and is kept.
+    fills_windows: bool = False
     #: It can move to another switchable lane after it exists (a subtitle becomes a dub by
     #: adding the voice, and goes back by removing it).
     switchable: bool = False
@@ -231,6 +236,7 @@ RECIPES: dict[Recipe, RecipeSpec] = {
             writes_over_source=True,
             keeps_whole_source=True,
             plays_edit=True,
+            fills_windows=True,
             progress=(
                 Stage.INGEST,
                 Stage.TRANSCRIBE,
