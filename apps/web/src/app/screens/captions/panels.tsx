@@ -562,13 +562,120 @@ export type Format = {
  * Captions and text layers share it so the two are styled the same way, and the rows after
  * Stroke — background, shadow — have one place to go.
  */
+/**
+ * Font and size, bold and italic — on the panel, above the format button, rather than inside
+ * its pop-up: they are what is changed most, and the pop-up made every change of font a trip
+ * past every preset. Captions and text layers share it as they share the pop-up.
+ *
+ * The size as a stepper: − and + either side of the number, a tenth at a time as A− and A+
+ * always stepped; the number is the same setting, read and set as a size (12 is 1×), so the
+ * three always agree.
+ */
+export function FormatBasics({
+  value,
+  typefaces,
+  sizes,
+  onChange,
+  noun,
+  sizeLabel,
+}: {
+  value: Pick<Format, 'size' | 'typeface' | 'bold' | 'italic'>
+  typefaces: TypefaceOut[]
+  /** The smallest and largest multiplier this kind of text allows. */
+  sizes: [number, number]
+  onChange: (patch: Partial<Format>) => void
+  /** What the text is, for the buttons' names: "Smaller captions", "Bigger text". */
+  noun: string
+  /** The size group's name: "Caption size", "Text size". */
+  sizeLabel: string
+}) {
+  const step = (by: number) => onChange({ size: Math.round((value.size + by) * 10) / 10 })
+  return (
+    <div className="fmt-basics">
+      {/*
+       * Bold and italic with the font they style, so neither row runs past a narrow card:
+       * all five controls in one row wrapped italic onto a line of its own.
+       */}
+      <div className="fmt-row">
+        <span>Font</span>
+        <select
+          className="ed-layer-font"
+          aria-label="Font"
+          value={value.typeface}
+          onChange={(e) => onChange({ typeface: e.target.value })}
+        >
+          {(typefaces.length ? typefaces : [{ id: 'sans', name: 'Sans' }]).map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.name}
+            </option>
+          ))}
+        </select>
+        <button
+          type="button"
+          className="fmt-bold"
+          aria-pressed={value.bold}
+          title="Bold"
+          onClick={() => onChange({ bold: !value.bold })}
+        >
+          <b>B</b>
+        </button>
+        {/*
+         * Slanted by the browser where the face has no italic of its own — which is every
+         * Burmese and Thai face here. Drawn the same way in the export, which is Chromium.
+         */}
+        <button
+          type="button"
+          className="fmt-bold"
+          aria-pressed={value.italic}
+          title="Italic"
+          onClick={() => onChange({ italic: !value.italic })}
+        >
+          <i>I</i>
+        </button>
+      </div>
+      <div className="fmt-row">
+        <span>Size</span>
+        <span className="ed-size" role="group" aria-label={sizeLabel}>
+          <button
+            type="button"
+            onClick={() => step(-0.1)}
+            disabled={value.size <= sizes[0]}
+            aria-label={`Smaller ${noun}`}
+          >
+            −
+          </button>
+          <select
+            className="ed-layer-font fmt-size"
+            aria-label="Size"
+            title="Size"
+            value={sizeStep(value.size)}
+            onChange={(e) => onChange({ size: Number(e.target.value) / SIZE_STEPS })}
+          >
+            {sizeOptions(sizes, value.size).map((n) => (
+              <option key={n} value={n}>
+                {n % 1 ? n.toFixed(1) : n}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            onClick={() => step(0.1)}
+            disabled={value.size >= sizes[1]}
+            aria-label={`Bigger ${noun}`}
+          >
+            +
+          </button>
+        </span>
+      </div>
+    </div>
+  )
+}
+
 export function FormatPicker({
   label,
   value,
   looks,
-  typefaces,
   effect,
-  sizes,
   onChange,
   inline = false,
 }: {
@@ -576,11 +683,8 @@ export function FormatPicker({
   value: Format
   /** Every preset, each drawn as it burns in. */
   looks: Look[]
-  typefaces: TypefaceOut[]
   /** How the words move — captions only; a text layer is drawn whole. */
   effect?: { value: string; onChange: (id: string) => void }
-  /** The smallest and largest multiplier this kind of text allows. */
-  sizes: [number, number]
   onChange: (patch: Partial<Format>) => void
   /**
    * Open in place, at the card's full width, pushing what is below down — for the narrow
@@ -695,65 +799,7 @@ export function FormatPicker({
             </>
           ) : null}
 
-          <b className="fmt-title fmt-rule">Basic</b>
-          <label className="fmt-row">
-            <span>Font</span>
-            <select
-              className="ed-layer-font"
-              value={value.typeface}
-              onChange={(e) => onChange({ typeface: e.target.value })}
-            >
-              {(typefaces.length ? typefaces : [{ id: 'sans', name: 'Sans' }]).map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <div className="fmt-row">
-            <span>Format</span>
-            {/*
-             * Size as a number: 12 is the base size (1×), each step a twelfth. The
-             * same setting as A− and A+ on the row, so the two always agree; a size those left
-             * between steps is listed as it is rather than snapped.
-             */}
-            <select
-              className="ed-layer-font fmt-size"
-              aria-label="Size"
-              title="Size"
-              value={sizeStep(value.size)}
-              onChange={(e) => onChange({ size: Number(e.target.value) / SIZE_STEPS })}
-            >
-              {sizeOptions(sizes, value.size).map((n) => (
-                <option key={n} value={n}>
-                  {n % 1 ? n.toFixed(1) : n}
-                </option>
-              ))}
-            </select>
-            <button
-              type="button"
-              className="fmt-bold"
-              aria-pressed={value.bold}
-              title="Bold"
-              onClick={() => onChange({ bold: !value.bold })}
-            >
-              <b>B</b>
-            </button>
-            {/*
-             * Slanted by the browser where the face has no italic of its own — which is every
-             * Burmese and Thai face here. Drawn the same way in the export, which is Chromium.
-             */}
-            <button
-              type="button"
-              className="fmt-bold"
-              aria-pressed={value.italic}
-              title="Italic"
-              onClick={() => onChange({ italic: !value.italic })}
-            >
-              <i>I</i>
-            </button>
-          </div>
-
+          {/* Font, size, bold and italic are on the panel, above this button (`FormatBasics`). */}
           <div className="fmt-head">
             <b>Style</b>
             <button
@@ -1467,33 +1513,26 @@ export function TextLayers({
               Whole video
             </button>
           </div>
-          <div className="ed-layer-tools">
-            {/* Size as the caption's is set: smaller and bigger, a tenth at a time. */}
-            <small className="ed-layer-label">Size</small>
-            <span className="ed-size" role="group" aria-label="Text size">
-              <button
-                type="button"
-                onClick={() =>
-                  onPatch(l.id, { size: clampSize((l.size ?? 1) - 0.1) })
-                }
-                disabled={(l.size ?? 1) <= SIZE_MIN}
-                aria-label="Smaller text"
-              >
-                A−
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  onPatch(l.id, { size: clampSize((l.size ?? 1) + 0.1) })
-                }
-                disabled={(l.size ?? 1) >= SIZE_MAX}
-                aria-label="Bigger text"
-              >
-                A+
-              </button>
-              <small className="ed-layer-size">{(l.size ?? 1).toFixed(1)}×</small>
-            </span>
-          </div>
+          <FormatBasics
+            noun="text"
+            sizeLabel="Text size"
+            typefaces={typefaces}
+            sizes={[SIZE_MIN, SIZE_MAX]}
+            value={{
+              size: l.size ?? 1,
+              typeface: l.typeface ?? 'sans',
+              bold: Boolean(l.bold),
+              italic: Boolean(l.italic),
+            }}
+            onChange={(p) =>
+              onPatch(l.id, {
+                ...(p.size !== undefined ? { size: clampSize(p.size) } : {}),
+                ...(p.typeface !== undefined ? { typeface: p.typeface } : {}),
+                ...(p.bold !== undefined ? { bold: p.bold } : {}),
+                ...(p.italic !== undefined ? { italic: p.italic } : {}),
+              })
+            }
+          />
           <div className="ed-layer-tools">
             {/*
              * The look, chosen the way a caption's is: drawn in the style it selects — with
@@ -1502,14 +1541,12 @@ export function TextLayers({
             <FormatPicker
               inline
               label="Text format"
-              typefaces={typefaces}
               looks={styles.map((x) => ({
                 id: x.id,
                 name: x.name,
                 style: { ...cssObject(x.css), fontSize: '13px', lineHeight: 1 },
                 defaults: x.defaults,
               }))}
-              sizes={[SIZE_MIN, SIZE_MAX]}
               value={{
                 style: l.style ?? 'title',
                 size: l.size ?? 1,

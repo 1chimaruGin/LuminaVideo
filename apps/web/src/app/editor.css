@@ -2577,10 +2577,55 @@
 .ed2-style-row .ed-size {
   justify-self: start;
 }
-/* Full width, after the rows above it in the card — Size and Width, then the look. */
+/* Full width, after the rows above it in the card — Width, then the look. */
 .ed2-style-row .look.fmt-inline,
 .ed-layer-tools .look.fmt-inline {
   grid-column: 1 / -1;
+}
+/* Font with B and I, then Size as − number +: on the card above the look button, full width. */
+.fmt-basics {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+}
+/* Two short rows that never wrap: Font with B and I, then Size as − number +. */
+.fmt-basics .fmt-row {
+  flex-wrap: nowrap;
+  gap: 6px;
+}
+/* "Font" and "Size" are short words: a narrower name column than the pop-up's rows. */
+.fmt-basics .fmt-row > span:first-child {
+  width: 40px;
+}
+/* The font list gives way first, so B and I stay on its row however narrow the card. */
+.fmt-basics .fmt-row .ed-layer-font:not(.fmt-size) {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+/* Only the row's name is a fixed column; the − number + group sizes to what it holds. */
+.fmt-basics .fmt-row > .ed-size {
+  width: auto;
+}
+/* − and + alike, either side of the number — not the small A− and large A+ of the old row. */
+.fmt-basics .ed-size button {
+  font-size: 15px;
+  line-height: 1;
+}
+.fmt-basics .fmt-bold {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+}
+.fmt-basics .fmt-bold[aria-pressed='true'] {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 .ed-layer-tools:has(.fmt-inline) {
   flex-wrap: wrap;
