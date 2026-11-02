@@ -3632,10 +3632,9 @@ button.pipe-go:focus-visible {
   color: var(--ink);
 }
 
-.ed-layer-font option {
-  background: var(--panel);
-  color: var(--ink);
-}
+/* The open list takes the page's solid option colours (`redesign.css`, native controls).
+   This list once painted its options with `--panel`, which is all but transparent: drawn over
+   the browser's white list it came out white, with the light ink nearly invisible on it. */
 
 
 /*

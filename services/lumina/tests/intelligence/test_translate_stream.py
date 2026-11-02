@@ -16,6 +16,9 @@ import pytest
 from lumina.intelligence.translate import ModelTranslator, TranslationUnavailableError
 from lumina.platform.ai.vendors import google
 
+#: `google.client` as written, before `conftest` swaps it for one that refuses.
+_REAL_CLIENT = google.client
+
 
 def _gemini(monkeypatch, answers: list[list[str] | Exception]) -> list[int]:
     """A Gemini that streams each answer in turn — the pieces of its text, or an error."""
@@ -44,6 +47,22 @@ async def _ask() -> list[str]:
     return await ModelTranslator(google.Gemini())._ask(
         ["你好。", "再见。"], source="zh", target="en", keep=(), insist=None
     )
+
+
+def test_gemini_is_asked_through_httpx_even_with_aiohttp_installed(monkeypatch) -> None:
+    """edge-tts installs aiohttp, and the SDK then talks through it unless given a transport.
+    A stall through aiohttp is not an `httpx.TransportError` — so it was not asked again — and
+    its timeout covers the whole answer, which cut long ones off at two minutes."""
+    import aiohttp  # noqa: F401 — installed, which is what made the SDK switch
+
+    from lumina.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "gemini_api_key", "g-test")
+    #: The real builder, kept before the suite's guard replaced it. Building asks nobody.
+    made = _REAL_CLIENT()
+    api = made.aio._api_client
+    assert api._use_aiohttp() is False
+    assert type(api._async_httpx_client).__name__ == "AsyncHttpxClient"
 
 
 async def test_the_answer_is_put_together_from_its_pieces(monkeypatch) -> None:

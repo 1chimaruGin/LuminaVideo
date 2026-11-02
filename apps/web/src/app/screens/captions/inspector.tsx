@@ -19,6 +19,7 @@ import { type Cue, inside, lineIn } from './model'
 import {
   CaptionWidth,
   EffectPicker,
+  FormatBasics,
   FormatPicker,
   MAX_TRACKS,
   MusicPanel,
@@ -310,7 +311,7 @@ export function LookPane({
   lines: number
   duration: number
   onCover: (level: Studio['captionCover']) => void
-  typefaces: ComponentProps<typeof FormatPicker>['typefaces']
+  typefaces: ComponentProps<typeof FormatBasics>['typefaces']
   styles: TextStyleOut[]
   tracks: string[]
   languages: LanguageOut[]
@@ -406,38 +407,29 @@ export function LookPane({
           ) : null}
         </div>
         <div className="ed2-style-row ed-layer-tools">
-          {/* Size as a text layer's is set: smaller and bigger, a tenth at a time. */}
-          <span className="ed2-size-label">Size</span>
-          <span className="ed-size" role="group" aria-label="Caption size">
-            <button
-              type="button"
-              onClick={() => s.setCaptionScale(Math.round((s.captionScale - 0.1) * 10) / 10)}
-              disabled={s.captionScale <= SIZE_MIN}
-              aria-label="Smaller captions"
-            >
-              A−
-            </button>
-            <button
-              type="button"
-              onClick={() => s.setCaptionScale(Math.round((s.captionScale + 0.1) * 10) / 10)}
-              disabled={s.captionScale >= SIZE_MAX}
-              aria-label="Bigger captions"
-            >
-              A+
-            </button>
-            <small className="ed-layer-size">{s.captionScale.toFixed(1)}×</small>
-          </span>
           {/*
            * How wide the lines may run before they wrap, as a share of the frame — set here
            * rather than by handles on an invisible box over the picture.
            */}
           <span className="ed2-size-label">Width</span>
           <CaptionWidth value={s.captionWidth} onCommit={(width) => s.setCaptionBox({ width })} />
-          {/* Preset, font, fill, outline, plate and shadow — behind one button. */}
+          <FormatBasics
+            noun="captions"
+            sizeLabel="Caption size"
+            typefaces={typefaces}
+            sizes={[SIZE_MIN, SIZE_MAX]}
+            value={{
+              size: s.captionScale,
+              typeface: s.captionTypeface,
+              bold: s.captionBold,
+              italic: s.captionItalic,
+            }}
+            onChange={s.setCaptionFormat}
+          />
+          {/* Preset, fill, outline, plate and shadow — behind one button, under font and size. */}
           <FormatPicker
             inline
             label="Caption format"
-            typefaces={typefaces}
             //: The renderer's own list and CSS — the one text layers use — so every preset is
             //: offered to both, drawn as it burns in.
             looks={styles.map((c) => ({
@@ -446,7 +438,6 @@ export function LookPane({
               style: { ...cssObject(c.css), fontSize: '13px', lineHeight: 1 },
               defaults: c.defaults,
             }))}
-            sizes={[SIZE_MIN, SIZE_MAX]}
             value={{
               style: s.captionStyle,
               size: s.captionScale,

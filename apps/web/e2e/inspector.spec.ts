@@ -31,15 +31,17 @@ test('Shift all moves every line, a bigger caption is kept, and the original sou
   await expect.poll(starts, { message: 'every line half a second later' }).toEqual([1500, 4500, 7500])
   await expect(shift.getByRole('button', { name: /^Reset/ })).toBeEnabled()
 
+  //: + beside the size, on the card above the look button — the size read as a number, 12
+  //: being 1×, and a tenth more being 13.2.
   const size = page.getByRole('group', { name: 'Caption size' })
-  const before = (await size.locator('.ed-layer-size').textContent())!
+  const scale = Number(await size.getByLabel('Size').inputValue()) / 12
   await size.getByRole('button', { name: 'Bigger captions' }).click()
-  const bigger = `${(Number(before.replace('×', '')) + 0.1).toFixed(1)}×`
-  await expect(size.locator('.ed-layer-size')).toHaveText(bigger)
+  const bigger = String(Math.round(Math.round((scale + 0.1) * 10) / 10 * 12 * 10) / 10)
+  await expect(size.getByLabel('Size')).toHaveValue(bigger)
 
   await page.reload()
   await rail.getByRole('button', { name: 'Captions' }).click()
-  await expect(page.getByRole('group', { name: 'Caption size' }).locator('.ed-layer-size')).toHaveText(bigger)
+  await expect(page.getByRole('group', { name: 'Caption size' }).getByLabel('Size')).toHaveValue(bigger)
 
   await rail.getByRole('button', { name: 'Audio' }).click()
   const original = page.getByRole('region', { name: 'Original audio' })
