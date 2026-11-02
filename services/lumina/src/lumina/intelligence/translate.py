@@ -349,7 +349,10 @@ class ModelTranslator(_Checked):
                 )
             ],
             system=[_SYSTEM, pack.llm_profile.for_translation],
-            max_tokens=8_000,
+            #: Room for the thinking as well as the answer: Claude counts both against this,
+            #: and at 8,000 a batch of 57 Burmese lines, thought about against rules 8-10,
+            #: was cut off mid-line (2 November).
+            max_tokens=16_000,
             # Claude: `_SYSTEM` is byte-identical for every request, so it reads at cache
             # prices. The language-specific half goes below the breakpoint, where it belongs.
             cached=1,
@@ -521,7 +524,15 @@ Rules, in order of importance:
 7. A caption row holds a limited number of characters. When a translation is longer than
    that, put one newline in it where a reader would pause — after a phrase or clause, never
    inside a word or a name — so the two rows are about the same length. A line that fits on
-   one row has no newline. Never more than one newline in a line."""
+   one row has no newline. Never more than one newline in a line.
+8. Translate what is meant. An idiom or a set phrase becomes the expression the target
+   language uses for the same thing, never its words one by one: 铁饭碗, an "iron rice bowl",
+   is a secure job for life, not a bowl made of iron.
+9. The lines are a transcript of speech and may be misheard. A word or a name that makes no
+   sense in the scene is most likely a near-sounding one that does: translate what the speaker
+   most likely said, from the lines around it, and spell each name the same way throughout.
+10. A short reply ("Yes.", "Want to.", "Nice name.") becomes a complete, natural sentence in
+   the target language, carrying over what it answers from the line before."""
 
 
 #: Word-boundary matching for terms written in a script that has word boundaries. Burmese and

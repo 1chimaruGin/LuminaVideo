@@ -85,6 +85,13 @@ def client(timeout_s: int = TEXT_TIMEOUT_S) -> genai.Client:
             retry_options=types.HttpRetryOptions(
                 attempts=3, initial_delay=2.0, max_delay=20.0, http_status_codes=list(RETRY_ON)
             ),
+            #: httpx, always. The SDK talks through aiohttp whenever it is installed — and
+            #: edge-tts installs it — unless handed a transport of its own. Through aiohttp a
+            #: stall is no `httpx.TransportError`, so `streamed` stopped asking again and the
+            #: queue stopped retrying, and the timeout covers the whole answer instead of
+            #: each wait for its next piece: a long recap or translation was cut off at two
+            #: minutes however steadily it was arriving (2 November).
+            async_client_args={"transport": httpx.AsyncHTTPTransport()},
         ),
     )
 

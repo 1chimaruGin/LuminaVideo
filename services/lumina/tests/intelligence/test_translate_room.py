@@ -22,6 +22,15 @@ def test_a_translation_is_told_to_keep_what_a_line_says() -> None:
     assert "short enough to read" not in translate._SYSTEM
 
 
+def test_a_translation_is_told_what_a_line_means_not_only_what_it_says() -> None:
+    """On 2 November a subtitle track came back with 铁饭碗 as an iron cup, 顾村长 — a
+    mishearing of 顾团长 — as a village, and "Nice name." as "the name hurts"."""
+    rules = translate._SYSTEM
+    assert "never its words one by one" in rules, "idioms by their sense"
+    assert "may be misheard" in rules and "most likely said" in rules
+    assert "complete, natural sentence" in rules, "a short reply made whole"
+
+
 @pytest.mark.parametrize("code", ["my", "zh", "ja", "ko", "th", "en"])
 def test_no_language_tells_its_translator_to_keep_sentences_short(code: str) -> None:
     """The brevity stays where it belongs — hooks, scripts, captions written to fit — and
