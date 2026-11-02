@@ -51,6 +51,15 @@ def test_the_voice_and_the_language_are_part_of_it() -> None:
     assert dubtrack.fingerprint(_cues(), voice="Kore", language="th") != base
 
 
+def test_a_track_filled_to_its_windows_is_another_track() -> None:
+    """A recap's voice is slowed into its windows and a dub's is not: the same lines in the
+    same voice must not hand one the other's track."""
+    base = dubtrack.fingerprint(_cues(), voice="Kore", language="my")
+
+    assert dubtrack.fingerprint(_cues(), voice="Kore", language="my", fill=False) == base
+    assert dubtrack.fingerprint(_cues(), voice="Kore", language="my", fill=True) != base
+
+
 def test_two_scripts_cannot_collide_by_moving_a_boundary() -> None:
     """Joining the fields with a separator would let a line containing that separator hash the
     same as a different pair of lines. Subtitles are user text — assuming a character will

@@ -52,8 +52,10 @@ TRANSLATE_PER_MINUTE = Cents(1)  #: each subtitle language beyond the one spoken
 #: Narration or dub, per started minute of speech, by the quality the creator chose
 #: (`domain.voice`). About three times what each engine costs us — Gemini 3.8 Flash ≈$0.014,
 #: ElevenLabs v4 Turbo ≈$0.04, v4 ≈$0.08 a minute — so every tier keeps the same margin and
-#: the cheapest stays within reach of creators in Myanmar.
+#: the cheapest stays within reach of creators in Myanmar. Free costs us nothing, and the
+#: creator nothing (Microsoft Edge's voices).
 VOICE_PER_MINUTE: dict[Quality, Cents] = {
+    Quality.FREE: Cents(0),
     Quality.BASIC: Cents(5),
     Quality.STANDARD: Cents(10),
     Quality.PREMIUM: Cents(20),
@@ -122,7 +124,7 @@ def recap_watch_price(ms: int) -> Cents:
 
 def voice_price(total_ms: int, voice: str | None = None) -> Cents:
     """What narrating or dubbing `total_ms` of speech costs in this voice: per started minute,
-    never zero, at the rate of the voice's quality."""
+    at the rate of the voice's quality — never zero, except in a Free voice."""
     minutes = max(1, -(-max(0, total_ms) // 60_000))
     return Cents(minutes * int(VOICE_PER_MINUTE[ai.voice_quality(voice)]))
 

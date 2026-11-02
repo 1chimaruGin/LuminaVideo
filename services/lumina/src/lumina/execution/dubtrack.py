@@ -35,6 +35,7 @@ from sqlalchemy.dialects.postgresql import array
 from lumina.db.models import Asset, Project, Scene
 from lumina.domain.assets import AssetKind
 from lumina.domain.errors import StepFailedError
+from lumina.domain.recipes import spec
 from lumina.execution import speak
 
 if TYPE_CHECKING:
@@ -69,6 +70,7 @@ def fingerprint(
     language: str,
     speed: float = 1.0,
     volume: float = 1.0,
+    fill: bool = False,
 ) -> str:
     """What makes this dub this dub.
 
@@ -90,6 +92,10 @@ def fingerprint(
         digest.update(f"speed:{speed:.2f}".encode())
     if volume != 1.0:
         digest.update(f"volume:{volume:.2f}".encode())
+    #: The same lines filled to their windows are a different track — and a recap made before
+    #: filling must not be handed back with its gaps.
+    if fill:
+        digest.update(b"fill")
     for cue in cues:
         digest.update(f"{cue.start_ms}:{cue.duration_ms}:{len(cue.text)}:{cue.text}".encode())
     return digest.hexdigest()
@@ -116,15 +122,17 @@ async def build(
     total_ms: int,
     speed: float = 1.0,
     volume: float = 1.0,
+    fill: bool = False,
 ) -> tuple[Asset, bool]:
     """The dub for these lines, put together from their stored speech unless it has been
-    already. Speaks nothing: `say` first, in the light pool.
+    already. Speaks nothing: `say` first, in the light pool. `fill` slows a line that comes in
+    short toward its window (`speak.place`) — see `fills`.
 
     Returns the asset and whether it had to be made. The caller wants to know: making one
     takes minutes, and a screen that cannot tell the difference will show a progress message
     for work that finished instantly.
     """
-    key = fingerprint(cues, voice=voice, language=language, speed=speed, volume=volume)
+    key = fingerprint(cues, voice=voice, language=language, speed=speed, volume=volume, fill=fill)
 
     found = await find(session, key)
     if found is not None:
@@ -140,6 +148,7 @@ async def build(
         voice=voice,
         speed=speed,
         volume=volume,
+        fill=fill,
     )
     asset = await assets.put_bytes(
         audio, kind=AssetKind.AUDIO, mime="audio/wav", duration_ms=total_ms
@@ -164,10 +173,11 @@ async def say(
     language: str,
     speed: float = 1.0,
     volume: float = 1.0,
+    fill: bool = False,
 ) -> int:
     """Speak and store whichever of these lines `build` will need and has no speech for —
     none, when the very track is stored already. Returns how many were spoken."""
-    key = fingerprint(cues, voice=voice, language=language, speed=speed, volume=volume)
+    key = fingerprint(cues, voice=voice, language=language, speed=speed, volume=volume, fill=fill)
     if await find(session, key) is not None:
         return 0
     return await _say(session, assets, [c.text for c in cues], voice=voice, language=language)
@@ -353,6 +363,7 @@ async def state(session: AsyncSession, project: Project, scenes: Sequence[Scene]
             language=project.language,
             speed=speed_of(project),
             volume=volume_of(project),
+            fill=fills(project),
         )
         if track is None or want not in _keys(track, "dub"):
             return "stale"
@@ -485,6 +496,11 @@ def volume_of(project: Project) -> float:
     except (TypeError, ValueError):
         return 1.0
     return min(2.0, max(0.0, volume))
+
+
+def fills(project: Project) -> bool:
+    """Whether this project's voice fills each line's window (`RecipeSpec.fills_windows`)."""
+    return spec(project.recipe).fills_windows
 
 
 def speed_of(project: Project) -> float:

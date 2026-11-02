@@ -30,7 +30,7 @@ from lumina.domain.errors import StepFailedError
 from lumina.domain.jobs import Stage
 from lumina.domain.plan import SceneState
 from lumina.domain.recipes import spec
-from lumina.execution import compose, stages, subtitles
+from lumina.execution import compose, speak, stages, subtitles
 from lumina.execution.compose import ffmpeg
 from lumina.execution.stages._shared import Ctx
 from lumina.execution.stages.phase import Ask, Found
@@ -127,6 +127,7 @@ async def write_recap(ctx: Ctx, project: Project, ask: Ask, source: Found) -> Fo
     keep = channels.glossary_of(channel) if channel else []
     names = channels.names_of(channel, project.language) if channel else {}
     looked: list[recap.Look | None] = []
+    leads: list[recap.Gender | None] = []
     with tempfile.TemporaryDirectory(prefix="lumina-recap-") as tmp:
         video: Path | None = None
         if recap.writes():
@@ -143,6 +144,10 @@ async def write_recap(ctx: Ctx, project: Project, ask: Ask, source: Found) -> Fo
             keep=keep,
             names=names,
             on_look=looked.append,
+            #: Written to the pace of the voice that will say it, as far as it is known yet.
+            #: A voice chosen later from another engine is still fitted by `speak.place`.
+            speech=speak.engine_speaking(project.language, project.voice_id),
+            on_lead=leads.append,
         )
     if not written:
         raise StepFailedError(
@@ -158,6 +163,12 @@ async def write_recap(ctx: Ctx, project: Project, ask: Ask, source: Found) -> Fo
     #: over nearly all of the video, and dialogue under commentary is two people speaking at
     #: once.
     project.dub_audio = {"original": "off"}
+    #: Written for a voice faster than its own (`recap.PACE`), so spoken that fast — a speed
+    #: the creator can still change on the voice's panel.
+    if (pace := recap.PACE[ask.narrator]) != 1.0:
+        project.dub_audio = {**project.dub_audio, "speed": pace}
+    #: Only a first-person recap is spoken *as* someone; a storyteller can be any voice.
+    project.narrator_gender = (leads[0] if leads else None) if ask.narrator == "first" else None
     return replace(
         source,
         brief=" ".join(w.text for w in written),
@@ -495,6 +506,9 @@ async def translate_plan(ctx: Ctx, project: Project, source: Found) -> Found:
                     target=project.language,
                     keep=channels.glossary_of(channel) if channel else [],
                     names=channels.names_of(channel, project.language) if channel else {},
+                    #: A dub's or a narration's lines are said in their time, a subtitle's
+                    #: read in it — and a voice says more in a second than a reader reads.
+                    spoken=spec(project.recipe).speaks,
                 )
             except translate.TranslationUnavailableError as exc:
                 raise StepFailedError(str(exc)) from exc
@@ -525,6 +539,12 @@ async def finish(ctx: Ctx, project: Project, ask: Ask, source: Found) -> None:
             scene.state = SceneState.PREVIEW_READY.value
 
     await place_windows(ctx, plan_id, source)
+
+    if spec(project.recipe).writes_over_source and ask.narrator in recap.UNCAPTIONED:
+        #: Heard, not read — see `recap.UNCAPTIONED`.
+        row = await session.get(PlanRow, plan_id)
+        if row is not None:
+            row.content = {**row.content, "captions": False}
 
     if source.moments and project.source_asset_id is not None:
         #: Clip, as first cut: the chosen moments are the project's edit — the same sequence

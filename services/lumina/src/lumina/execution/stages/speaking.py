@@ -110,6 +110,7 @@ async def speak(ctx: Ctx, project: Project, part: dubtrack.Part) -> None:
                 language=project.language,
                 speed=dubtrack.speed_of(project),
                 volume=dubtrack.volume_of(project),
+                fill=dubtrack.fills(project),
             )
             continue
         track, _made = await dubtrack.build(
@@ -121,6 +122,7 @@ async def speak(ctx: Ctx, project: Project, part: dubtrack.Part) -> None:
             total_ms=total,
             speed=dubtrack.speed_of(project),
             volume=dubtrack.volume_of(project),
+            fill=dubtrack.fills(project),
         )
         for scene in group:
             scene.vo_asset_id = track.id
@@ -169,6 +171,7 @@ async def preview(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
         language=project.language,
         speed=dubtrack.speed_of(project),
         volume=dubtrack.volume_of(project),
+        fill=dubtrack.fills(project),
     )
     queue = Queue(ctx.session)
     job_id = await queue.enqueue(Stage.AUDITION, audition_of(payload), project=project.id)
@@ -207,6 +210,7 @@ async def audition(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
         total_ms=total,
         speed=dubtrack.speed_of(project),
         volume=dubtrack.volume_of(project),
+        fill=dubtrack.fills(project),
     )
     log.info("voice.previewed", project=str(project.id), voice=payload["voice"], made=made)
     return {"asset_id": str(track.id), "made": made}

@@ -52,6 +52,11 @@ WIDTH = 2
 #: than a line that runs slightly long — an overrun costs sync, a chipmunk costs the video.
 MAX_TEMPO = 1.5
 
+#: The slowest a line is played to fill its window, where the recipe asks for that
+#: (`RecipeSpec.fills_windows`). A tenth slower still sounds like the voice taking its time;
+#: much past it the voice starts to drawl. What is left of a window after that stays quiet.
+MIN_TEMPO = 0.9
+
 #: How long the ramp to silence is on a line that had to be cut short. Long enough not to
 #: click, short enough not to swallow a word.
 FADE_MS = 40
@@ -125,11 +130,23 @@ def natural_voices_for(language: str) -> list[tuple[Quality, str, Voice]]:
     speaks it at, with the name it goes by at that quality — so the picker can switch quality
     and keep who is speaking. Nothing from an engine this server has no key for, or for a
     language nothing here can speak."""
+    return _named_voices(language, (Quality.STANDARD, Quality.PREMIUM))
+
+
+def free_voices_for(language: str) -> list[tuple[Quality, str, Voice]]:
+    """The Free voices for a language, by the names they are spoken as — offered beside
+    Basic's rather than in their place. Nothing while no Free engine is turned on here."""
+    return _named_voices(language, (Quality.FREE,))
+
+
+def _named_voices(
+    language: str, qualities: tuple[Quality, ...]
+) -> list[tuple[Quality, str, Voice]]:
     tts = get_pack(language).tts
     if not tts.speakable:
         return []
     out: list[tuple[Quality, str, Voice]] = []
-    for quality in (Quality.STANDARD, Quality.PREMIUM):
+    for quality in qualities:
         for engine in ai.speech_engines(quality):
             if ai.speech_engine(engine).ready():
                 out += [
@@ -205,6 +222,14 @@ def speaker(language: str, voice: str) -> str:
     return ai.voice_name(engine, bare)
 
 
+def engine_speaking(language: str, voice: str | None = None) -> str | None:
+    """The engine that will say `language` in `voice` — the language's own engine while no
+    voice is chosen — or None when none can. What a recap is written to the pace of."""
+    if voice:
+        return ai.voice_named(speaker(language, voice))[0]
+    return engine_for(language)
+
+
 def sample_text(language: str) -> str:
     """The sentence a voice preview reads, in the language being previewed."""
     return get_pack(language).tts.sample
@@ -249,15 +274,24 @@ def strip_wav(data: bytes) -> bytes | None:
     return None
 
 
+def is_mp3(data: bytes) -> bool:
+    """Whether these bytes are an MP3: an ID3 tag first, or straight into an MPEG audio frame
+    (eleven set bits of frame sync, then layer III)."""
+    if data.startswith(b"ID3"):
+        return True
+    return len(data) >= 2 and data[0] == 0xFF and (data[1] & 0xE6) == 0xE2
+
+
 async def as_pcm(data: bytes) -> bytes:
     """Samples as `RATE` Hz 16-bit mono, whatever an engine wrapped them in.
 
     Newer Gemini speech models answer with a whole WAV file where the earlier ones sent bare
     samples. Treated as samples, its header is forty-four bytes of noise — a click at the
     start of every line, and the whole narration sounding as if it crackled. A file already
-    in our format is unwrapped; one in any other is converted.
+    in our format is unwrapped; one in any other is converted, and so is an MP3 — Edge only
+    ever answers in one (`ai.vendors.edge`), and read as samples it is loud static.
     """
-    if not data.startswith(b"RIFF"):
+    if not (data.startswith(b"RIFF") or is_mp3(data)):
         return data
     bare = strip_wav(data)
     if bare is not None:
@@ -315,6 +349,7 @@ async def place(
     voice: str = "",
     speed: float = 1.0,
     volume: float = 1.0,
+    fill: bool = False,
 ) -> bytes:
     """Write each line's speech at its own timestamp into one silent track, as a WAV.
 
@@ -325,7 +360,8 @@ async def place(
 
     `speed` is the creator's pace for the whole voice, applied to every line before it is
     fitted to its slot — pitch kept, so faster is not higher. A line that still runs long is
-    then sped up further, as before, or faded at the next line.
+    then sped up further, as before, or faded at the next line. With `fill`, a line that comes
+    in short is slowed toward its slot as well, as far as `MIN_TEMPO`.
     """
     if speed != 1.0:
         #: A few at a time, not every line at once — see `RETIME_AT_ONCE`.
@@ -355,7 +391,7 @@ async def place(
         )
         room_ms = max(0, room_ms)
 
-        fitted = await _fit(clip, room_ms)
+        fitted = await _fit(clip, room_ms, fill=fill)
         at = _samples(cue.start_ms) * WIDTH
         if at >= len(track):
             continue
@@ -533,18 +569,23 @@ def _faded(pcm: bytes) -> bytes:
     return bytes(out)
 
 
-async def _fit(pcm: bytes, window_ms: int) -> bytes:
-    """Speed a clip up if it overruns its window, within reason.
+async def _fit(pcm: bytes, window_ms: int, *, fill: bool = False) -> bytes:
+    """Speed a clip up if it overruns its window, within reason — and with `fill`, slow one
+    that comes in short, within less.
 
-    Only ever faster, never slower. A line that comes in short leaves a gap, and a gap in a
-    dub reads as a pause the speaker took; a line that comes in long talks over the next one,
-    which reads as a bug.
+    A line that comes in long talks over the next one, which reads as a bug, so it is always
+    sped up. One that comes in short leaves a gap: in a dub that reads as a pause the speaker
+    took, and is left; in a recap, which talks over the whole video with the original off, it
+    is dead air, so the caller asks for `fill`.
     """
     spoken_ms = len(pcm) // WIDTH * 1000 // RATE
-    if window_ms <= 0 or spoken_ms <= window_ms + SLACK_MS:
+    if window_ms <= 0 or spoken_ms <= 0:
         return pcm
-
-    return await _atempo(pcm, min(spoken_ms / window_ms, MAX_TEMPO))
+    if spoken_ms > window_ms + SLACK_MS:
+        return await _atempo(pcm, min(spoken_ms / window_ms, MAX_TEMPO))
+    if fill and spoken_ms < window_ms - SLACK_MS:
+        return await _atempo(pcm, max(spoken_ms / window_ms, MIN_TEMPO))
+    return pcm
 
 
 async def _atempo(pcm: bytes, tempo: float) -> bytes:

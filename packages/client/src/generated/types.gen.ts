@@ -668,7 +668,7 @@ export type NewProject = {
     target_ms?: number;
     source_asset_id?: string | null;
     transcript_asset_id?: string | null;
-    narrator?: 'third' | 'first';
+    narrator?: 'third' | 'first' | 'retell' | 'voiced';
     look?: 'frames' | 'watch';
 };
 
@@ -846,6 +846,7 @@ export type ProjectOut = {
     exported_at?: string | null;
     edited_at?: string | null;
     voice_id?: string | null;
+    narrator_gender?: ('female' | 'male') | null;
     framing?: {
         [key: string]: FramingIn;
     };
@@ -1328,7 +1329,7 @@ export type VoiceOut = {
     mine?: boolean;
     unavailable?: string | null;
     name?: string;
-    quality?: 'basic' | 'standard' | 'premium';
+    quality?: 'free' | 'basic' | 'standard' | 'premium';
     per_minute?: number;
 };
 
@@ -1336,6 +1337,7 @@ export type VoiceOut = {
  * What one video's voice costs at each quality, in credits.
  */
 export type VoicePriceOut = {
+    free?: number;
     basic: number;
     standard: number;
     premium: number;

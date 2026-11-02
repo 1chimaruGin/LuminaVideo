@@ -206,11 +206,22 @@ async def _voice(
                     length = max(length, footage.duration_ms)
             if speaking_part:
                 spoken += await dubtrack.say(
-                    ctx.session, ctx.assets, cues, voice=voice, language=speaking
+                    ctx.session,
+                    ctx.assets,
+                    cues,
+                    voice=voice,
+                    language=speaking,
+                    fill=dubtrack.fills(project),
                 )
                 continue
             dub_asset, made = await dubtrack.build(
-                ctx.session, ctx.assets, cues, voice=voice, language=speaking, total_ms=length
+                ctx.session,
+                ctx.assets,
+                cues,
+                voice=voice,
+                language=speaking,
+                total_ms=length,
+                fill=dubtrack.fills(project),
             )
             made_any = made_any or made
             for sc in group:
@@ -237,7 +248,12 @@ async def _voice(
         ]
         if speaking_part:
             spoken = await dubtrack.say(
-                ctx.session, ctx.assets, cues, voice=voice, language=speaking
+                ctx.session,
+                ctx.assets,
+                cues,
+                voice=voice,
+                language=speaking,
+                fill=project is not None and dubtrack.fills(project),
             )
             return {"spoken": spoken}
         #: The same track the creator auditioned, if they auditioned this voice on these
@@ -251,6 +267,7 @@ async def _voice(
             voice=voice,
             language=speaking,
             total_ms=await _track_length(ctx, project, cues),
+            fill=project is not None and dubtrack.fills(project),
         )
         log.info(
             "stage.voice.spoken",

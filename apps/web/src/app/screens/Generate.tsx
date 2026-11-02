@@ -447,8 +447,8 @@ const CATEGORIES: Category[] = [
 const OWN = [
   ['subtitle_only', 'Subtitles'],
   ['dub', 'Dub'],
-  ['clip_long_video', 'Clips'],
   ['recap', 'Recap'],
+  ['clip_long_video', 'Clips'],
 ] as const
 
 /** `lib`: the library — `shelf`, a new `person` or `place`, or one item by its id. */

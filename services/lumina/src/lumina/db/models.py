@@ -172,6 +172,10 @@ class Project(Base, TimestampMixin):
     dub_audio: Mapped[dict[str, Any]] = mapped_column(
         JSONB, default=dict, server_default=text("'{}'::jsonb"), nullable=False
     )
+    #: Who says "I" in a recap told in the first person — "female" or "male", as the writer
+    #: read the lead — so the voice picker can say when a voice does not match. Null for any
+    #: other narration, and when the story did not show it.
+    narrator_gender: Mapped[str | None] = mapped_column(String(8))
     #: Where the picture sits inside each export shape, keyed by aspect: `{x, y, zoom}`.
     #: Missing means a centred fill, which is what every render did before this existed.
     framing: Mapped[dict[str, Any]] = mapped_column(

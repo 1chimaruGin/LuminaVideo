@@ -148,8 +148,20 @@ async def voices(language: str, channel: CurrentChannel) -> list[VoiceOut]:
     fact.
     """
     basic = int(VOICE_PER_MINUTE[Quality.BASIC])
+    #: Free: spoken as named (`edge:my-MM-NilarNeural`), at no charge, beside Basic's voices.
     out = [
-        VoiceOut(id=v.id, character=v.character, gender=v.gender, per_minute=basic)
+        VoiceOut(
+            id=name,
+            character=v.character,
+            gender=v.gender,
+            name=v.name,
+            quality=quality.value,
+            per_minute=int(VOICE_PER_MINUTE[quality]),
+        )
+        for quality, name, v in speak.free_voices_for(language)
+    ]
+    out += [
+        VoiceOut(id=v.id, character=v.character, gender=v.gender, name=v.name, per_minute=basic)
         for v in speak.voices_for(language)
     ]
     #: Standard and Premium: the same ElevenLabs voices, once per quality, so the picker can

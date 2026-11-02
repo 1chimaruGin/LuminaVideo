@@ -59,6 +59,9 @@ class ProjectOut(BaseModel):
     #: Which voice this dub is spoken in, so reopening the project shows the choice that was
     #: made rather than an unanswered picker.
     voice_id: str | None = None
+    #: Who says "I" in a first-person recap, so the picker can say when a voice does not
+    #: match. Null for every other narration, and when the story did not show it.
+    narrator_gender: Literal["female", "male"] | None = None
     #: Where the picture sits in each export shape, keyed by aspect. A shape that is missing
     #: is a centred fill.
     framing: dict[str, FramingIn] = Field(default_factory=dict)
@@ -118,8 +121,9 @@ class VoiceOut(BaseModel):
     unavailable: str | None = None
     #: The voice's own name where it has one ("Moe Moe"); empty for Gemini's and OpenAI's.
     name: str = ""
-    #: Basic, Standard or Premium — which decides the engine and the price (`domain.voice`).
-    quality: Literal["basic", "standard", "premium"] = "basic"
+    #: Free, Basic, Standard or Premium — which decides the engine and the price
+    #: (`domain.voice`).
+    quality: Literal["free", "basic", "standard", "premium"] = "basic"
     #: What it costs, in credits per minute of speech.
     per_minute: int = 0
 
@@ -200,9 +204,10 @@ class NewProject(BaseModel):
     #: this is set nothing is transcribed: reading it is exact, free, and needs no speech
     #: engine. Listening is the fallback, not the default.
     transcript_asset_id: uuid.UUID | None = None
-    #: Recap only: who tells it — a storyteller in the third person, or the main character in
-    #: the first. Ignored by every other lane.
-    narrator: Literal["third", "first"] = "third"
+    #: Recap only: who tells it — a storyteller in the third person, the main character in the
+    #: first, a storyteller acting the scenes out, fast ("retell"), or one narrator voicing
+    #: every character's own lines ("voiced"). Ignored by every other lane.
+    narrator: Literal["third", "first", "retell", "voiced"] = "third"
     #: Recap only: how the video is looked at — stills from across each scene, or watched
     #: whole by a model, sound and all, which costs more. Ignored by every other lane.
     look: Literal["frames", "watch"] = "frames"
@@ -211,6 +216,8 @@ class NewProject(BaseModel):
 class VoicePriceOut(BaseModel):
     """What one video's voice costs at each quality, in credits."""
 
+    #: Always nothing — said so the picker's Free card reads like the others.
+    free: int = 0
     basic: int
     standard: int
     premium: int

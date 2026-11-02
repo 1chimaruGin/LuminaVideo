@@ -66,7 +66,7 @@ async def test_a_dropped_term_is_re_asked_rather_than_shipped(monkeypatch) -> No
     first pass gets one more chance, with the term named."""
     tries: list[list[str]] = []
 
-    async def flaky(self, lines, *, source, target, keep, insist, whole=False, names=None):
+    async def flaky(self, lines, *, source, target, keep, insist, whole=False, names=None, **_):
         tries.append(list(lines))
         if insist is None:
             # First pass: translates the term, which is the mistake.
@@ -89,7 +89,7 @@ async def test_a_dropped_term_is_re_asked_rather_than_shipped(monkeypatch) -> No
 async def test_nothing_is_re_asked_when_every_term_survived(monkeypatch) -> None:
     tries: list[object] = []
 
-    async def clean(self, lines, *, source, target, keep, insist, whole=False, names=None):
+    async def clean(self, lines, *, source, target, keep, insist, whole=False, names=None, **_):
         tries.append(insist)
         return list(lines)
 
@@ -102,7 +102,7 @@ async def test_a_term_the_source_never_used_is_not_demanded_of_the_output(monkey
     """Otherwise every line would be re-asked for every term in a long glossary."""
     tries: list[object] = []
 
-    async def clean(self, lines, *, source, target, keep, insist, whole=False, names=None):
+    async def clean(self, lines, *, source, target, keep, insist, whole=False, names=None, **_):
         tries.append(insist)
         return ["ဘာသာပြန်ထားသည်။"]
 
@@ -124,7 +124,7 @@ async def test_a_name_spelled_another_way_is_re_asked(monkeypatch) -> None:
     saved spelling is checked for, not the source term, and only that line is asked again."""
     tries: list[tuple[list[str], object, object]] = []
 
-    async def drifting(self, lines, *, source, target, keep, insist, whole=False, names=None):
+    async def drifting(self, lines, *, source, target, keep, insist, whole=False, names=None, **_):
         tries.append((list(lines), insist, names))
         if insist is None:
             return [line.replace("Kyaw Kyaw", "ချော့ချော့") for line in lines]
@@ -145,7 +145,7 @@ async def test_a_name_spelled_another_way_is_re_asked(monkeypatch) -> None:
 async def test_a_name_in_its_saved_spelling_is_not_re_asked(monkeypatch) -> None:
     tries: list[object] = []
 
-    async def right(self, lines, *, source, target, keep, insist, whole=False, names=None):
+    async def right(self, lines, *, source, target, keep, insist, whole=False, names=None, **_):
         tries.append(insist)
         return ["ကျော်ကျော် ရောက်ပြီ။"]
 

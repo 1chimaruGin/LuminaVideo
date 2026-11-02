@@ -100,6 +100,48 @@ def test_natural_voices_are_offered_once_per_quality_with_the_name_they_go_by(
     assert all(speak.is_voice("my", name) for _q, name, _v in natural)
 
 
+def test_every_basic_voice_is_offered_and_the_old_six_keep_their_places() -> None:
+    """Gemini's and OpenAI's whole sets, each voice female or male. The six of each offered
+    before stay first and in order: a voice moves between the two as the n-th of its gender,
+    so their places are what keep a project on the voice it had."""
+    from lumina.intelligence.languages.base import DEFAULT_VOICES, OPENAI_VOICES
+
+    assert len(DEFAULT_VOICES) == 29 and len(OPENAI_VOICES) == 13
+    old_gemini = ["Kore", "Puck", "Charon", "Aoede", "Sulafat", "Achird"]
+    assert [v.id for v in DEFAULT_VOICES[:6]] == old_gemini
+    women = [v.id for v in OPENAI_VOICES if v.gender == "female"]
+    men = [v.id for v in OPENAI_VOICES if v.gender == "male"]
+    assert women[:3] == ["coral", "nova", "shimmer"] and men[:3] == ["ash", "echo", "onyx"]
+    for voices in (DEFAULT_VOICES, OPENAI_VOICES):
+        assert all(v.gender in ("female", "male") for v in voices)
+        assert len({v.id for v in voices}) == len(voices)
+
+
+@pytest.mark.usefixtures("both_keys")
+def test_a_new_voice_is_carried_across_by_its_place_too() -> None:
+    assert speak.speaker("en", "Zephyr") == "openai:marin"  # fourth female → fourth female
+    assert speak.speaker("en", "Fenrir") == "openai:cedar"  # fourth male → fourth male
+    #: More of Gemini's than of OpenAI's: a late one lands on OpenAI's last of its kind.
+    assert speak.speaker("en", "Vindemiatrix") == "openai:sage"
+
+
+def test_a_burmese_dub_has_more_than_one_woman_to_speak_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The library's Burmese speakers are nine men and one woman, so a female dub had only Moe
+    Moe. The multilingual voices follow the native ones, which stay first in each gender."""
+    from lumina.domain.voice import Quality
+
+    monkeypatch.setattr(get_settings(), "elevenlabs_api_key", "sk-test")
+    standard = [v for q, _name, v in speak.natural_voices_for("my") if q is Quality.STANDARD]
+    women = [v.name for v in standard if v.gender == "female"]
+    men = [v.name for v in standard if v.gender == "male"]
+
+    assert women == ["Moe Moe", "Sarah", "Jessica", "Alice", "Laura"]
+    assert men[0] == "Zayar" and men[-4:] == ["Liam", "Brian", "George", "Chris"]
+    assert len({v.id for v in standard}) == len(standard), "no voice listed twice"
+
+
 async def test_a_new_engine_is_one_entry_in_the_registry(monkeypatch: pytest.MonkeyPatch) -> None:
     """Nothing above the registry names a vendor: an engine that declares its names, and a
     pack that lists its voices, is spoken through without a line changed anywhere else."""

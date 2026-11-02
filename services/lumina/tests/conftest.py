@@ -63,10 +63,14 @@ _NEUTRALISED = {
     "ai_order_write": "",
     "ai_order_translate": "",
     "ai_order_rank": "",
+    "ai_order_recap": "",
     "ai_order_speech": "",
     "ai_order_transcribe": "",
     #: Off, as it ships: a test that wants an engine to hand over turns it on itself.
     "ai_fallback": False,
+    #: Off, as it ships: a developer who turned Edge on in `.env` would otherwise send the
+    #: suite's lines to Microsoft. A test that wants it turns it on, with its own fake.
+    "edge_tts_enabled": False,
 }
 
 

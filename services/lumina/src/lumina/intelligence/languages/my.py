@@ -29,6 +29,8 @@ import re
 from itertools import pairwise
 
 from lumina.intelligence.languages.base import (
+    EDGE_MULTILINGUAL,
+    ELEVEN_VOICES,
     ENGINE_VOICES,
     ASRConfig,
     PromptProfile,
@@ -178,11 +180,14 @@ class BurmesePack:
         speakable=True,
         voices={
             **ENGINE_VOICES,
-            #: Native Burmese speakers from the ElevenLabs voice library, the only Burmese
-            #: voices there. Nine are male: a female dub has Moe Moe, until voices are designed
-            #: for it.
+            #: Native Burmese speakers from the ElevenLabs voice library first — the only
+            #: Burmese voices there, nine of them male — then its multilingual voices, which v4
+            #: reads Burmese in with the accent the text gives them. Without those a female
+            #: dub had one voice, Moe Moe (2 November). Native first in each gender, so the
+            #: picker's first choice is still a Burmese speaker.
             "eleven": (
                 Voice("ClAtsC1ukzT6U0XgCO4c", "Warm, proud", "female", "Moe Moe"),
+                *(v for v in ELEVEN_VOICES if v.gender == "female"),
                 Voice("M9ZxXsceMdJnjsiiIWd0", "Calm storyteller", "male", "Zayar"),
                 Voice("tGgbDq1Z0OkBbTkRRJju", "Friendly, casual", "male", "Kyaw"),
                 Voice("mnph4rMdwrTVnPxDFk4A", "Calm explainer", "male", "Ye Min"),
@@ -192,6 +197,16 @@ class BurmesePack:
                 Voice("SJln1elQbixPrcJtbY6L", "Confident", "male", "Aung"),
                 Voice("PEyJFwiwCKyMokfpa6LJ", "Upbeat", "male", "Zin Ko"),
                 Voice("FzT1SPFNDDIoBDwgjXxI", "Patient, calm", "male", "Htet"),
+                *(v for v in ELEVEN_VOICES if v.gender == "male"),
+            ),
+            #: Edge's two Burmese voices, then its multilingual ones — female before male, the
+            #: native voice first in each, so the Free tier's first choice is a Burmese speaker.
+            #: Said at 13.7 and 15.4 characters a second on the repo's samples (2 November).
+            "edge": (
+                Voice("my-MM-NilarNeural", "Friendly", "female", "Nilar"),
+                *(v for v in EDGE_MULTILINGUAL if v.gender == "female"),
+                Voice("my-MM-ThihaNeural", "Friendly", "male", "Thiha"),
+                *(v for v in EDGE_MULTILINGUAL if v.gender == "male"),
             ),
         },
     )
@@ -200,6 +215,10 @@ class BurmesePack:
         system_suffix=(
             "Write in natural spoken Burmese (မြန်မာ). Use Unicode, never Zawgyi. Keep "
             "sentences short — a caption line is on screen for about two seconds. Do not "
+            "transliterate English words that have ordinary Burmese equivalents."
+        ),
+        translation_suffix=(
+            "Write in natural spoken Burmese (မြန်မာ). Use Unicode, never Zawgyi. Do not "
             "transliterate English words that have ordinary Burmese equivalents."
         ),
         hook_patterns=(

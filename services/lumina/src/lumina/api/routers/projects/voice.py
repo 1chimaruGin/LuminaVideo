@@ -104,6 +104,7 @@ async def dub_preview(
         language=project.language,
         speed=dubtrack.speed_of(project),
         volume=dubtrack.volume_of(project),
+        fill=dubtrack.fills(project),
     )
     track = await dubtrack.find(session, key)
     if track is not None:

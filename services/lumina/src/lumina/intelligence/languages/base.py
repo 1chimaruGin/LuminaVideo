@@ -155,6 +155,14 @@ class Voice:
 #: Shared rather than per-language because the engine's voices are not per-language: the same
 #: voice reads Burmese, Japanese and English, taking its accent from the text it is given. A
 #: pack overrides this only if some voice is genuinely wrong for its language.
+#:
+#: Gemini's prebuilt voices, with the gender and the word for each that Google's own voice
+#: catalogue gives (`GET /v1beta/voices`, 2 November). The first six are the ones offered
+#: before then, in their old order: a voice is carried to another engine as the n-th of its
+#: gender (`speak.speaker`), so the order of those six is what keeps every project made since
+#: on the voice it had. Twenty-nine of the thirty: Pulcherrima is neither female nor male in
+#: Google's catalogue, and every voice offered is one or the other, so a dub can match the
+#: person on screen.
 DEFAULT_VOICES: tuple[Voice, ...] = (
     Voice("Kore", "Firm", "female"),
     Voice("Puck", "Upbeat", "male"),
@@ -162,19 +170,53 @@ DEFAULT_VOICES: tuple[Voice, ...] = (
     Voice("Aoede", "Breezy", "female"),
     Voice("Sulafat", "Warm", "female"),
     Voice("Achird", "Friendly", "male"),
+    Voice("Zephyr", "Bright", "female"),
+    Voice("Leda", "Youthful", "female"),
+    Voice("Callirrhoe", "Easy-going", "female"),
+    Voice("Autonoe", "Enthusiastic", "female"),
+    Voice("Despina", "Smooth", "female"),
+    Voice("Erinome", "Clear", "female"),
+    Voice("Laomedeia", "Upbeat", "female"),
+    Voice("Achernar", "Soft", "female"),
+    Voice("Gacrux", "Mature", "female"),
+    Voice("Vindemiatrix", "Gentle", "female"),
+    Voice("Fenrir", "Excitable", "male"),
+    Voice("Orus", "Firm", "male"),
+    Voice("Enceladus", "Breathy", "male"),
+    Voice("Iapetus", "Clear", "male"),
+    Voice("Umbriel", "Easy-going", "male"),
+    Voice("Algieba", "Smooth", "male"),
+    Voice("Algenib", "Gravelly", "male"),
+    Voice("Rasalgethi", "Measured", "male"),
+    Voice("Alnilam", "Commanding", "male"),
+    Voice("Schedar", "Even", "male"),
+    Voice("Zubenelgenubi", "Casual", "male"),
+    Voice("Sadachbia", "Lively", "male"),
+    Voice("Sadaltager", "Knowledgeable", "male"),
 )
 
 
-#: OpenAI's voices, in the same order of gender as `DEFAULT_VOICES` — three female, then
-#: three male — so a project made with a Gemini voice keeps a voice of the same kind when its
-#: language moves to OpenAI (`speak.speaker`).
+#: OpenAI's voices, each matched to a Gemini voice of the same gender by its place among them
+#: — the first three female and three male in their old order — so a project made with a
+#: Gemini voice keeps a voice of the same kind when its language moves to OpenAI
+#: (`speak.speaker`). All thirteen `gpt-4o-mini-tts` speaks. OpenAI gives no genders; the
+#: seven added on 2 November were placed by measuring each voice's pitch (sage 192 Hz and marin
+#: 175 Hz female; cedar, verse, ballad, fable and alloy 101-147 Hz male — alloy, once called
+#: neutral, measured male). OpenAI recommends marin and cedar for quality.
 OPENAI_VOICES: tuple[Voice, ...] = (
     Voice("coral", "Warm", "female"),
     Voice("nova", "Bright", "female"),
     Voice("shimmer", "Soft", "female"),
+    Voice("marin", "Natural", "female"),
+    Voice("sage", "Gentle", "female"),
     Voice("ash", "Firm", "male"),
     Voice("echo", "Calm", "male"),
     Voice("onyx", "Deep", "male"),
+    Voice("cedar", "Natural", "male"),
+    Voice("verse", "Expressive", "male"),
+    Voice("ballad", "Soft-spoken", "male"),
+    Voice("fable", "Storyteller", "male"),
+    Voice("alloy", "Balanced", "male"),
 )
 
 
@@ -196,9 +238,25 @@ ELEVEN_VOICES: tuple[Voice, ...] = (
 )
 
 
+#: Microsoft Edge's multilingual voices (`ai.vendors.edge`): they read most languages, taking
+#: the accent from the text, as Gemini's do. The four the service describes for conversation,
+#: two female and then two male. A pack with Edge voices native to it puts those first.
+EDGE_MULTILINGUAL: tuple[Voice, ...] = (
+    Voice("en-US-AvaMultilingualNeural", "Expressive", "female", "Ava"),
+    Voice("en-US-EmmaMultilingualNeural", "Cheerful", "female", "Emma"),
+    Voice("en-US-AndrewMultilingualNeural", "Warm", "male", "Andrew"),
+    Voice("en-US-BrianMultilingualNeural", "Casual", "male", "Brian"),
+)
+
+
 #: The voices each engine offers when a pack does not name its own, by engine name.
 ENGINE_VOICES: Mapping[str, tuple[Voice, ...]] = MappingProxyType(
-    {"gemini": DEFAULT_VOICES, "openai": OPENAI_VOICES, "eleven": ELEVEN_VOICES}
+    {
+        "gemini": DEFAULT_VOICES,
+        "openai": OPENAI_VOICES,
+        "eleven": ELEVEN_VOICES,
+        "edge": EDGE_MULTILINGUAL,
+    }
 )
 
 
@@ -246,6 +304,17 @@ class PromptProfile:
     system_suffix: str
     hook_patterns: tuple[str, ...]
     examples: tuple[str, ...] = ()
+    #: The same register for translation, without the brevity `system_suffix` asks for. A
+    #: translation is not written to fit: it says what the line says, and the lines that run
+    #: long are shortened afterwards against their own timing (`translate.condense`). Told to
+    #: keep every sentence short with no timing to go on, the model trimmed every line — and
+    #: a dub, said 1.6x faster than read, came out too short for its voice (2 November).
+    #: Empty means `system_suffix`.
+    translation_suffix: str = ""
+
+    @property
+    def for_translation(self) -> str:
+        return self.translation_suffix or self.system_suffix
 
 
 @runtime_checkable

@@ -567,6 +567,7 @@ export function VoicePane({
             language={s.planLanguage}
             picked={s.voiceId}
             priceKey={`${lines}:${lastEndMs}:${s.voiceState}`}
+            speaksAs={s.narratorGender}
           >
             {voiced ? (
               <button

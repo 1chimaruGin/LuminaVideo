@@ -261,6 +261,34 @@ async def test_paces_far_from_natural_still_come_out_the_length_asked() -> None:
 
 
 @needs_ffmpeg
+async def test_a_short_line_is_slowed_into_its_window_only_when_asked() -> None:
+    """A recap talks over the whole video with the original off, so a line that ends early is
+    dead air: with `fill` it is slowed toward its window, never past `MIN_TEMPO`. A dub's short
+    line is a pause the speaker took, and is left as it was."""
+    import math
+
+    from lumina.execution import speak
+
+    def tone(seconds: float) -> bytes:
+        return b"".join(
+            int(8000 * math.sin(2 * math.pi * 440 * i / speak.RATE)).to_bytes(
+                2, "little", signed=True
+            )
+            for i in range(int(speak.RATE * seconds))
+        )
+
+    def ms(pcm: bytes) -> int:
+        return len(pcm) // speak.WIDTH * 1000 // speak.RATE
+
+    assert ms(await speak._fit(tone(3), 3300)) == 3000, "no fill: left alone"
+    assert 3250 <= ms(await speak._fit(tone(3), 3300, fill=True)) <= 3350, "filled to its window"
+    #: Three seconds in a six-second window would want half speed; it stops at MIN_TEMPO.
+    capped = ms(await speak._fit(tone(3), 6000, fill=True))
+    assert 3000 / speak.MIN_TEMPO - 50 <= capped <= 3000 / speak.MIN_TEMPO + 50, capped
+    assert ms(await speak._fit(tone(3), 3050, fill=True)) == 3000, "within slack: left alone"
+
+
+@needs_ffmpeg
 async def test_the_voice_is_as_loud_as_set_and_never_wraps() -> None:
     """Half and double the level, the track the same length — and turned up past full scale it
     saturates, where wrapping round would turn the loudest syllables into noise."""

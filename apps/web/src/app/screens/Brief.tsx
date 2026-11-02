@@ -218,7 +218,7 @@ function Ask({ s, spec }: { s: Studio; spec: (typeof RECIPES)[number] }) {
   const [spoken, setSpoken] = useState(AUTO)
   const [into, setInto] = useState(s.language)
   //: Recap only: whose voice tells it.
-  const [narrator, setNarrator] = useState<'third' | 'first'>('third')
+  const [narrator, setNarrator] = useState<Teller>('third')
   //: Recap only: how the video is looked at — stills, or watched whole by a model.
   const [look, setLook] = useState<'frames' | 'watch'>('frames')
   //: No speech engine on this server, so the words have to come from a file. Known before the
@@ -1234,7 +1234,7 @@ function Working({
   /** The spoken language's name, or null while it is still to be worked out. */
   spoken: string | null
   into: string
-  narrator: 'third' | 'first'
+  narrator: Teller
   sent: { sent: number; total: number } | null | undefined
   credits: string
   priceKnown: boolean
@@ -1448,7 +1448,7 @@ function workSteps(
     spoken: string | null
     into: string
     translating: boolean
-    narrator: 'third' | 'first'
+    narrator: Teller
   },
 ): WorkStep[] {
   const listen: [string, string] = w.words
@@ -1469,7 +1469,7 @@ function workSteps(
         return lane === 'recap'
           ? [
               'Writing the story',
-              w.narrator === 'first' ? 'As the main character tells it' : 'As a storyteller tells it',
+              TELLERS.find((t) => t.id === w.narrator)?.writing ?? 'As a storyteller tells it',
             ]
           : ['Reading your script', `${lines} ${lines === 1 ? 'line' : 'lines'}`]
       case 'plan':
@@ -1624,10 +1624,39 @@ const LOOKS: { id: 'frames' | 'watch'; name: string; hint: string }[] = [
   },
 ]
 
-/** Recap's two narrators, with the line that shows the difference. */
-const TELLERS: { id: 'third' | 'first'; name: string; hint: string }[] = [
-  { id: 'third', name: 'A storyteller', hint: 'Third person — “then he finds the letter”' },
-  { id: 'first', name: 'The main character', hint: 'First person — “then I find the letter”' },
+/** Who tells a recap (`intelligence.recap.Narrator`). */
+type Teller = 'third' | 'first' | 'retell' | 'voiced'
+
+/**
+ * Recap's narrators, each with a few words on how it tells the story, and what the progress
+ * row says while one is written. Short on purpose: four cards share one row, and an example
+ * sentence under each made the row two rows deep.
+ */
+const TELLERS: { id: Teller; name: string; hint: string; writing: string }[] = [
+  {
+    id: 'third',
+    name: 'A storyteller',
+    hint: 'Third person',
+    writing: 'As a storyteller tells it',
+  },
+  {
+    id: 'first',
+    name: 'The main character',
+    hint: 'First person',
+    writing: 'As the main character tells it',
+  },
+  {
+    id: 'retell',
+    name: 'A fast retell',
+    hint: 'Acts the dialogue out, fast',
+    writing: 'Acting it out, fast',
+  },
+  {
+    id: 'voiced',
+    name: 'One voice for everyone',
+    hint: 'Each character’s own lines',
+    writing: 'Voicing every character',
+  },
 ]
 
 /** What the one text box holds on a task. */
