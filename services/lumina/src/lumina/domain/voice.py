@@ -26,6 +26,10 @@ from enum import StrEnum
 
 
 class Quality(StrEnum):
+    #: No charge: voices that cost nothing to speak — Microsoft Edge's (`ai.vendors.edge`).
+    #: Their own tier rather than Basic, so they sit beside Basic's voices instead of taking
+    #: their place, and each is spoken by the voice it names.
+    FREE = "free"
     BASIC = "basic"
     STANDARD = "standard"
     PREMIUM = "premium"

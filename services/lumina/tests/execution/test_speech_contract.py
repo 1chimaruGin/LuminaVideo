@@ -26,13 +26,15 @@ from types import SimpleNamespace
 from typing import Any
 
 import httpx
+import multidict
 import pytest
+import yarl
 
 from lumina.config import get_settings
 from lumina.execution import speak
 from lumina.platform import ai, failures
 from lumina.platform.ai import speech
-from lumina.platform.ai.vendors import elevenlabs, google, openai
+from lumina.platform.ai.vendors import edge, elevenlabs, google, openai
 
 #: The line every engine is asked to say.
 LINE = "Light is fast."
@@ -68,6 +70,8 @@ class Case:
     answer: Callable[[pytest.MonkeyPatch, str], dict[str, Any]]
     voice: str
     model: str = ""
+    #: Kinds of no this engine's service has no way to say — Edge has no account to spend.
+    never: frozenset[str] = frozenset()
 
 
 def _setting(monkeypatch: pytest.MonkeyPatch, **values: str) -> None:
@@ -186,6 +190,50 @@ def _gemini(monkeypatch: pytest.MonkeyPatch, kind: str) -> dict[str, Any]:
     return seen
 
 
+def _edge(monkeypatch: pytest.MonkeyPatch, kind: str) -> dict[str, Any]:
+    """The edge-tts library, stood in for: it streams audio pieces, or raises. Its real answer
+    is an MP3 (tested on its own in `test_edge_voice`); a WAV here keeps the samples exact."""
+    import aiohttp
+    import edge_tts
+    from edge_tts import exceptions
+
+    def blocked() -> Exception:
+        info = aiohttp.RequestInfo(
+            url=yarl.URL("wss://speech.platform.bing.com/"),
+            method="GET",
+            headers=multidict.CIMultiDictProxy(multidict.CIMultiDict()),
+        )
+        return aiohttp.ClientResponseError(info, (), status=403, message=VENDOR_WORDS)
+
+    replies: dict[str, Any] = {
+        "said": [speak.wav(SAMPLES)],
+        "busy": blocked(),
+        "faltered": exceptions.WebSocketError(VENDOR_WORDS),
+        "rejected": ValueError(f"Invalid voice '{VENDOR_WORDS}'."),
+        "empty": exceptions.NoAudioReceived(VENDOR_WORDS),
+    }
+    seen: dict[str, Any] = {}
+
+    class Communicate:
+        def __init__(self, text: str, voice: str, **_: Any) -> None:
+            reply = replies[kind]
+            #: The library checks the voice's name as it is made, before asking anyone.
+            if isinstance(reply, ValueError):
+                raise reply
+            seen.update(text=text, voice=voice)
+
+        async def stream(self) -> Any:
+            reply = replies[kind]
+            if isinstance(reply, Exception):
+                raise reply
+            for data in reply:
+                yield {"type": "audio", "data": data}
+                yield {"type": "SentenceBoundary", "offset": 0, "duration": 0, "text": ""}
+
+    monkeypatch.setattr(edge_tts, "Communicate", Communicate)
+    return seen
+
+
 CASES: dict[str, Case] = {
     "gemini": Case(
         make=google.GeminiVoice,
@@ -208,6 +256,15 @@ CASES: dict[str, Case] = {
         answer=_eleven,
         voice="21m00Tcm4TlvDq8ikWAM",
         model="eleven_multilingual_v2",
+    ),
+    #: No key: the setting is what turns it on, and off is "not set up".
+    "edge": Case(
+        make=edge.EdgeVoice,
+        configure=lambda mp: mp.setattr(get_settings(), "edge_tts_enabled", True),
+        unset=lambda mp: mp.setattr(get_settings(), "edge_tts_enabled", False),
+        answer=_edge,
+        voice="en-US-AvaMultilingualNeural",
+        never=frozenset({"spent"}),
     ),
 }
 
@@ -274,6 +331,8 @@ async def test_each_kind_of_no_comes_back_as_its_type(name, kind, monkeypatch) -
     above the engine is gone, so an engine that raises the wrong type is a dub that waits on
     a spent account or gives up on a busy one."""
     case = CASES[name]
+    if kind in case.never:
+        pytest.skip(f"{name} has no way to say {kind}")
     case.configure(monkeypatch)
     case.answer(monkeypatch, kind)
     expected, retried = KINDS[kind]

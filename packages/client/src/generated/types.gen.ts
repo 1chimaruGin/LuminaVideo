@@ -1329,7 +1329,7 @@ export type VoiceOut = {
     mine?: boolean;
     unavailable?: string | null;
     name?: string;
-    quality?: 'basic' | 'standard' | 'premium';
+    quality?: 'free' | 'basic' | 'standard' | 'premium';
     per_minute?: number;
 };
 
@@ -1337,6 +1337,7 @@ export type VoiceOut = {
  * What one video's voice costs at each quality, in credits.
  */
 export type VoicePriceOut = {
+    free?: number;
     basic: number;
     standard: number;
     premium: number;

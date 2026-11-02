@@ -15,7 +15,7 @@ from lumina.platform.ai import order
 from lumina.platform.ai.fallback import Fallback
 from lumina.platform.ai.hearing import AUTO, NoSpeechError, Transcriber
 from lumina.platform.ai.kinds import Need, SpeechEngine, TextModel
-from lumina.platform.ai.vendors import anthropic, elevenlabs, google, groq, local, openai
+from lumina.platform.ai.vendors import anthropic, edge, elevenlabs, google, groq, local, openai
 
 
 def text_engines() -> dict[str, TextModel]:
@@ -71,6 +71,8 @@ _SPEAKERS: dict[str, type[SpeechEngine]] = {
     "gemini": google.GeminiVoice,
     "openai": openai.OpenAIVoice,
     "eleven": elevenlabs.ElevenVoice,
+    #: The Free tier's voices, off unless `EDGE_TTS_ENABLED` — see `vendors.edge` for why.
+    "edge": edge.EdgeVoice,
 }
 
 

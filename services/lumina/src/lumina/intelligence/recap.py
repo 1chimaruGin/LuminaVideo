@@ -80,7 +80,12 @@ SPEAKING_SHARE = 0.92
 #: the speech engine saying it — measured with `scripts/speech_rate.py` on the pack's first
 #: voice of each (2026-10-19). Burmese was measured again on 1 November on a written recap's
 #: own lines, which are said faster than the script's samples: Gemini 16.2, ElevenLabs 14.9.
-#: Sized at the old 14.7, an ElevenLabs recap left 13% of its video silent.
+#: Sized at the old 14.7, an ElevenLabs recap left 13% of its video silent. Edge was measured
+#: on 2 November with the script, on its samples only (a recap's lines are a creator's words,
+#: and Edge would be a new place to send them): Burmese by Nilar at 11.8, and Thiha said the
+#: same text about 12% faster, so 12.5 between them; the rest by Ava, the multilingual voice
+#: every other language is offered first. Low rather than high on purpose: a recap written
+#: short is slowed to fill its time (`speak.place`), one written long is rushed.
 #:
 #: Not `typography.cps`, which is how fast a viewer *reads*. The two differ in both
 #: directions: Burmese is said at 1.6x its reading pace, so recaps sized from reading came out
@@ -88,12 +93,12 @@ SPEAKING_SHARE = 0.92
 #: theirs. An engine not measured for a language takes the language's first; a language not
 #: measured at all falls back to its reading pace.
 SPOKEN_CPS: dict[str, dict[str, float]] = {
-    "en": {"gemini": 13.8},
-    "ja": {"gemini": 5.4},
-    "ko": {"gemini": 6.8},
-    "my": {"gemini": 16.2, "eleven": 14.9},
-    "th": {"gemini": 9.4},
-    "zh": {"gemini": 4.9},
+    "en": {"gemini": 13.8, "edge": 15.5},
+    "ja": {"gemini": 5.4, "edge": 6.1},
+    "ko": {"gemini": 6.8, "edge": 7.9},
+    "my": {"gemini": 16.2, "eleven": 14.9, "edge": 12.5},
+    "th": {"gemini": 9.4, "edge": 13.0},
+    "zh": {"gemini": 4.9, "edge": 4.4},
 }
 #: A still about this often across a scene, and never fewer or more than these — enough to see
 #: what *happens* in it, not just where it is.
@@ -741,12 +746,12 @@ storyteller in the third person who acts each scene out, what people say, how th
 and what the lead is thinking, quickly and with relish, like telling a friend what happened.
 - Act out the exchanges. Give what people say as speech in your own words, then how the other
   reacts: "The shopkeeper swears it cost him a hundred and fifty thousand — and his eyes pop
-  when this guy says he will take all twenty." Several lines of speech in a scene is right.
+  when the guy says he will take all twenty." Several lines of speech in a scene is right.
 - Say what the lead thinks, as their own words, where it carries the plan or the joke: "He
   thinks: no fuel, no charging — this beats any horse in the old world."
-- Call the lead "this guy" (a woman: "this girl") nearly every time, and everyone else by what
-  they are — the shopkeeper, the big soldier, the girl in white. A name only where the story
-  needs one.
+- Call the lead "the guy" (a woman: "the girl") nearly every time, and everyone else by what
+  they are — the shopkeeper, the big soldier, the girl in white. "The guy" alone is only ever
+  the lead. A name only where the story needs one.
 - Keep every number exact: prices, counts, deadlines, what money is left.
 - No premise and no setup. Start in the action: the viewer is following a series and this is
   its next part.
@@ -917,10 +922,11 @@ RETELL_STYLES: dict[str, str] = {
     "my": """Write in the spoken Burmese of the short-drama recap channels that act the story
 out: quick, chatty and a little cheeky — never written or literary Burmese, never subtitle
 Burmese.
-- The lead is ဒီကောင် (a woman: ဒီကောင်မလေး) nearly every time. Everyone else by role, the
-  spoken way: ဆိုင်ရှင်ကောင်လေး၊ စစ်သည်ကြီး၊ အဖြူဝတ် ကောင်မလေး၊ ဟိုရွာသား.
+- The lead is ကောင်လေး (a woman: ကောင်မလေး) nearly every time — never ဒီကောင်. Everyone else
+  by role, the spoken way, always with the word that says who: ဆိုင်ရှင်၊ စစ်သည်ကြီး၊ အဖြူဝတ်
+  ကောင်မလေး၊ ဟိုရွာသား. A bare ကောင်လေး or ကောင်မလေး is only ever the lead.
 - Close speech the spoken way, with no quotation marks: … ဆိုပြီး ပြောလိုက်တယ်၊ … တဲ့၊
-  … လို့ မေးလိုက်တာ. Thoughts: ဒီကောင် စိတ်ထဲက … ဆိုပြီး တွေးလိုက်တယ်.
+  … လို့ မေးလိုက်တာ. Thoughts: ကောင်လေး စိတ်ထဲက … ဆိုပြီး တွေးလိုက်တယ်.
 - Reactions as a narrator says them: မျက်လုံးကြီး ပြူးသွားရော၊ ဝမ်းသာအားရ ဖြစ်သွားတယ်၊
   ခိုးပြုံးလိုက်တယ်၊ မထီမဲ့မြင်နဲ့ ဝင်လှောင်တယ်.
 - Run the beats on: ဒါနဲ့၊ ဒီအချိန်မှာပဲ၊ ဒါတင် မကသေးဘူး၊ စကားအရှည်မခံဘဲ၊ တန်း.

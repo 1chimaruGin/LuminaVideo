@@ -30,6 +30,9 @@ def test_the_numbers_are_the_ones_on_the_pricing_page() -> None:
     assert INCLUDED_MS == 120_000
     assert (int(LISTEN_PER_MINUTE), int(TRANSLATE_PER_MINUTE)) == (1, 1)
     assert {q.value: int(c) for q, c in VOICE_PER_MINUTE.items()} == {
+        #: Not on the page: offered only where a server turns Edge on (`EDGE_TTS_ENABLED`).
+        #: The page's "from 5 credits a minute" is wrong on a server that does.
+        "free": 0,
         "basic": 5,
         "standard": 10,
         "premium": 20,

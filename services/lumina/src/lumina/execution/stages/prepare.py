@@ -506,6 +506,9 @@ async def translate_plan(ctx: Ctx, project: Project, source: Found) -> Found:
                     target=project.language,
                     keep=channels.glossary_of(channel) if channel else [],
                     names=channels.names_of(channel, project.language) if channel else {},
+                    #: A dub's or a narration's lines are said in their time, a subtitle's
+                    #: read in it — and a voice says more in a second than a reader reads.
+                    spoken=spec(project.recipe).speaks,
                 )
             except translate.TranslationUnavailableError as exc:
                 raise StepFailedError(str(exc)) from exc

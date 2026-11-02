@@ -29,9 +29,12 @@ import { useChooseVoice, useVoicePrice, useVoices } from '../api/queries'
 
 type Quality = NonNullable<VoiceOut['quality']>
 
-/** The qualities, cheapest first, with what each one is in a few words. */
+/** The qualities, cheapest first, with what each one is in a few words. Free is offered only
+ * where the server has free voices turned on (`EDGE_TTS_ENABLED`). */
 const QUALITIES: readonly { id: Quality; label: string; hint: string }[] = [
-  { id: 'basic', label: 'Basic', hint: 'Clear · lowest price' },
+  //: How each sounds, not what it costs: the card's own price line says that.
+  { id: 'free', label: 'Free', hint: 'Clear' },
+  { id: 'basic', label: 'Basic', hint: 'Clear' },
   { id: 'standard', label: 'Standard', hint: 'Natural' },
   { id: 'premium', label: 'Premium', hint: 'Most natural' },
 ]
@@ -40,6 +43,7 @@ const QUALITIES: readonly { id: Quality; label: string; hint: string }[] = [
 function qualityOf(id: string | null): Quality {
   if (id?.startsWith('eleven-turbo:')) return 'standard'
   if (id?.startsWith('eleven:')) return 'premium'
+  if (id?.startsWith('edge:')) return 'free'
   return 'basic'
 }
 
@@ -112,9 +116,10 @@ export function Voices({
   const all = useMemo(() => voices.data ?? [], [voices.data])
   const offered = (q: Quality) => all.some((v) => v.quality === q && !v.mine)
   const open = (q: Quality) => all.some((v) => v.quality === q && !v.mine && !v.unavailable)
-  const quality: Quality = picked
-    ? qualityOf(picked)
-    : (looking ?? (open('standard') ? 'standard' : 'basic'))
+  //: The picked voice's own quality, as the server lists it; read from its name only for a
+  //: voice not in the list (one saved before its engine was turned off).
+  const pickedQuality = picked ? (all.find((v) => v.id === picked)?.quality ?? qualityOf(picked)) : null
+  const quality: Quality = pickedQuality ?? looking ?? (open('standard') ? 'standard' : 'basic')
 
   if (!all.length) return null
 
@@ -142,7 +147,7 @@ export function Voices({
 
   return (
     <div className="voices-wrap">
-      {offered('standard') || offered('premium') ? (
+      {offered('free') || offered('standard') || offered('premium') ? (
         <div className="voice-quality" role="radiogroup" aria-label="Voice quality">
           {QUALITIES.filter((q) => offered(q.id)).map((q) => (
             <button
@@ -162,7 +167,11 @@ export function Voices({
               <small>{q.hint}</small>
               {/* This video's price at that quality, once known; the rate until then. */}
               <em>
-                {prices.data ? `${prices.data[q.id]} credits` : `${rate(q.id)} credits / min`}
+                {q.id === 'free'
+                  ? 'No charge'
+                  : prices.data
+                    ? `${prices.data[q.id]} credits`
+                    : `${rate(q.id)} credits / min`}
               </em>
             </button>
           ))}

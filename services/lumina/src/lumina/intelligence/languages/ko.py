@@ -89,6 +89,10 @@ class KoreanPack:
             "on screen for about two seconds. Use 해요체 unless the source is clearly formal. "
             "Keep the spacing rules (띄어쓰기) correct."
         ),
+        translation_suffix=(
+            "Write in natural spoken Korean (한국어). Use 해요체 unless the source is clearly "
+            "formal. Keep the spacing rules (띄어쓰기) correct."
+        ),
         hook_patterns=(
             "Open with the consequence, then explain how it happened.",
             "Ask the question the viewer already has.",

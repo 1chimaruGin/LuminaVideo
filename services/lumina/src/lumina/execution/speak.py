@@ -130,11 +130,23 @@ def natural_voices_for(language: str) -> list[tuple[Quality, str, Voice]]:
     speaks it at, with the name it goes by at that quality — so the picker can switch quality
     and keep who is speaking. Nothing from an engine this server has no key for, or for a
     language nothing here can speak."""
+    return _named_voices(language, (Quality.STANDARD, Quality.PREMIUM))
+
+
+def free_voices_for(language: str) -> list[tuple[Quality, str, Voice]]:
+    """The Free voices for a language, by the names they are spoken as — offered beside
+    Basic's rather than in their place. Nothing while no Free engine is turned on here."""
+    return _named_voices(language, (Quality.FREE,))
+
+
+def _named_voices(
+    language: str, qualities: tuple[Quality, ...]
+) -> list[tuple[Quality, str, Voice]]:
     tts = get_pack(language).tts
     if not tts.speakable:
         return []
     out: list[tuple[Quality, str, Voice]] = []
-    for quality in (Quality.STANDARD, Quality.PREMIUM):
+    for quality in qualities:
         for engine in ai.speech_engines(quality):
             if ai.speech_engine(engine).ready():
                 out += [
@@ -262,15 +274,24 @@ def strip_wav(data: bytes) -> bytes | None:
     return None
 
 
+def is_mp3(data: bytes) -> bool:
+    """Whether these bytes are an MP3: an ID3 tag first, or straight into an MPEG audio frame
+    (eleven set bits of frame sync, then layer III)."""
+    if data.startswith(b"ID3"):
+        return True
+    return len(data) >= 2 and data[0] == 0xFF and (data[1] & 0xE6) == 0xE2
+
+
 async def as_pcm(data: bytes) -> bytes:
     """Samples as `RATE` Hz 16-bit mono, whatever an engine wrapped them in.
 
     Newer Gemini speech models answer with a whole WAV file where the earlier ones sent bare
     samples. Treated as samples, its header is forty-four bytes of noise — a click at the
     start of every line, and the whole narration sounding as if it crackled. A file already
-    in our format is unwrapped; one in any other is converted.
+    in our format is unwrapped; one in any other is converted, and so is an MP3 — Edge only
+    ever answers in one (`ai.vendors.edge`), and read as samples it is loud static.
     """
-    if not data.startswith(b"RIFF"):
+    if not (data.startswith(b"RIFF") or is_mp3(data)):
         return data
     bare = strip_wav(data)
     if bare is not None:

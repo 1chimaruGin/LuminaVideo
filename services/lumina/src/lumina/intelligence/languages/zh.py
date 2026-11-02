@@ -93,6 +93,10 @@ class ChinesePack:
             "caption line is on screen for about two seconds. Do not insert spaces between "
             "words. Use 。，！？ rather than ASCII punctuation."
         ),
+        translation_suffix=(
+            "Write in natural spoken Simplified Chinese (简体中文). Do not insert spaces between "
+            "words. Use 。，！？ rather than ASCII punctuation."
+        ),
         hook_patterns=(
             "Open with the consequence, then explain how it happened.",
             "Ask the question the viewer already has.",

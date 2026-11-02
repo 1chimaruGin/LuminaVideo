@@ -113,7 +113,7 @@ class _Fake(_Checked):
         self.replies = replies
         self.asked: list[bool] = []
 
-    async def _ask(self, lines, *, source, target, keep, insist, whole=False, names=None):
+    async def _ask(self, lines, *, source, target, keep, insist, whole=False, names=None, **_):
         self.asked.append(whole)
         return self.replies.pop(0)
 
@@ -141,7 +141,7 @@ class _Counting(_Checked):
     def __init__(self) -> None:
         self.batches: list[list[str]] = []
 
-    async def _ask(self, lines, *, source, target, keep, insist, whole=False, names=None):
+    async def _ask(self, lines, *, source, target, keep, insist, whole=False, names=None, **_):
         self.batches.append(list(lines))
         return [f"MY:{line}" for line in lines]
 

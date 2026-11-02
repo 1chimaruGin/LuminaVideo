@@ -1825,7 +1825,7 @@ async def test_a_second_caption_track_shares_the_first_track_s_timings(
     class Shouty:
         name = "fake"
 
-        async def translate(self, lines, *, source, target, keep=(), names=None):
+        async def translate(self, lines, *, source, target, keep=(), names=None, **_):
             return [f"[{target}] {line}" for line in lines]
 
     monkeypatch.setattr(translate, "translator", Shouty)
@@ -1870,7 +1870,7 @@ async def test_adding_a_track_twice_does_not_translate_it_twice(api, user_id, cl
     class Counting:
         name = "fake"
 
-        async def translate(self, lines, *, source, target, keep=(), names=None):
+        async def translate(self, lines, *, source, target, keep=(), names=None, **_):
             calls["n"] += 1
             return [f"[{target}] {line}" for line in lines]
 
@@ -2865,7 +2865,7 @@ def _fake_translator(monkeypatch) -> dict[str, int]:
     class Fake:
         name = "fake"
 
-        async def translate(self, lines, *, source, target, keep=(), names=None):
+        async def translate(self, lines, *, source, target, keep=(), names=None, **_):
             calls["n"] += 1
             return [f"[{target}] {line}" for line in lines]
 
@@ -3137,7 +3137,7 @@ async def test_a_video_joined_again_after_a_failed_join_has_its_lines_once(
     class Broken:
         name = "broken"
 
-        async def translate(self, lines, *, source, target, keep=(), names=None):
+        async def translate(self, lines, *, source, target, keep=(), names=None, **_):
             raise translate.TranslationUnavailableError("The translation came back short.")
 
     monkeypatch.setattr(translate, "translator", Broken)
@@ -3192,7 +3192,7 @@ async def test_a_failed_join_tried_again_lays_its_lines_and_adds_the_video(
     class Broken:
         name = "broken"
 
-        async def translate(self, lines, *, source, target, keep=(), names=None):
+        async def translate(self, lines, *, source, target, keep=(), names=None, **_):
             raise translate.TranslationUnavailableError("The translation came back short.")
 
     monkeypatch.setattr(translate, "translator", Broken)
@@ -4305,7 +4305,7 @@ async def test_a_dub_in_a_standard_voice_is_charged_the_standard_rate(
     )
     assert chosen.status_code == 200, chosen.text
     quoted = (await api.get(f"/projects/{project_id}/voice-price", headers=auth(user_id))).json()
-    assert quoted == {"basic": 5, "standard": 10, "premium": 20}
+    assert quoted == {"free": 0, "basic": 5, "standard": 10, "premium": 20}
     before = await _spent(api, user_id)
     voiced = await api.post(f"/projects/{project_id}/voice", headers=auth(user_id))
     assert voiced.status_code == 200, voiced.text

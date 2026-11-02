@@ -110,6 +110,10 @@ class JapanesePack:
             "is on screen for about two seconds. Use です・ます form unless the source is "
             "clearly casual. Do not insert spaces between words."
         ),
+        translation_suffix=(
+            "Write in natural spoken Japanese (日本語). Use です・ます form unless the source is "
+            "clearly casual. Do not insert spaces between words."
+        ),
         hook_patterns=(
             "Open with the consequence, then explain how it happened.",
             "Ask the question the viewer already has.",

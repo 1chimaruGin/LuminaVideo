@@ -151,6 +151,13 @@ class Settings(BaseSettings):
     #: Its speech allowance is hundreds a minute even on the first tier; this only keeps a
     #: forty-line dub from arriving as forty simultaneous requests.
     openai_speech_rpm: int = Field(default=200, alias="OPENAI_SPEECH_RPM")
+    #: Microsoft Edge's read-aloud voices (`ai.vendors.edge`): free and keyless, so this is
+    #: what turns them on. Off by default — unofficial, no SLA, terms that may not allow
+    #: commercial use, and every line sent to Microsoft. On, they are the picker's Free tier,
+    #: beside Basic's voices.
+    edge_tts_enabled: bool = Field(default=False, alias="EDGE_TTS_ENABLED")
+    #: Lines a minute asked of it. Low: it turns an address away with 403s when asked often.
+    edge_speech_rpm: int = Field(default=20, alias="EDGE_SPEECH_RPM")
     #: OpenAI as a text engine (plans, scripts, translation…), smart and fast. No default on
     #: purpose: a server that has an OpenAI key for speech does not start spending it on text
     #: until someone names the models here.

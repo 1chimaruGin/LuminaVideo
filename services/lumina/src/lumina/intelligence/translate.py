@@ -45,6 +45,7 @@ from __future__ import annotations
 
 import asyncio
 import re
+from collections.abc import Sequence
 from typing import Protocol, runtime_checkable
 
 import httpx
@@ -81,6 +82,8 @@ class Translator(Protocol):
         target: str,
         keep: tuple[str, ...] = (),
         names: dict[str, str] | None = None,
+        seconds: Sequence[float] | None = None,
+        spoken: bool = False,
     ) -> list[str]: ...
 
 
@@ -113,6 +116,8 @@ class NoTranslator:
         target: str,
         keep: tuple[str, ...] = (),
         names: dict[str, str] | None = None,
+        seconds: Sequence[float] | None = None,
+        spoken: bool = False,
     ) -> list[str]:
         #: Which keys would fix it is for whoever runs the server, in the log; the creator
         #: is told what they can do, which is wait.
@@ -165,6 +170,8 @@ class _Checked:
         insist: list[str] | None,
         whole: bool = False,
         names: dict[str, str] | None = None,
+        seconds: list[float] | None = None,
+        spoken: bool = False,
     ) -> list[str]:
         raise NotImplementedError
 
@@ -176,8 +183,14 @@ class _Checked:
         target: str,
         keep: tuple[str, ...] = (),
         names: dict[str, str] | None = None,
+        seconds: Sequence[float] | None = None,
+        spoken: bool = False,
     ) -> list[str]:
-        """Translate a whole track: deduplicated, batched, and checked batch by batch."""
+        """Translate a whole track: deduplicated, batched, and checked batch by batch.
+
+        `seconds`, one per line, is how long each is on screen, and `spoken` whether it will
+        be said (a dub) or read (captions) in that time — so each line is fitted to its own
+        room instead of trimmed on a guess (`_ask_text`)."""
         if not lines:
             return []
 
@@ -187,13 +200,25 @@ class _Checked:
         # to come back different. Consistency and a smaller bill from the same change.
         unique = list(dict.fromkeys(lines))
         batches = [unique[i : i + BATCH] for i in range(0, len(unique), BATCH)]
+        #: A repeated line goes with the time it first has: the time is a hint, and one
+        #: translation serves every repeat.
+        room: dict[str, float] = {}
+        if seconds is not None:
+            for line, s in zip(lines, seconds, strict=True):
+                room.setdefault(line, s)
 
         gate = asyncio.Semaphore(LANES)
 
         async def run(batch: list[str]) -> list[str]:
             async with gate:
                 return await self._batch(
-                    batch, source=source, target=target, keep=keep, names=names or {}
+                    batch,
+                    source=source,
+                    target=target,
+                    keep=keep,
+                    names=names or {},
+                    seconds=[room[line] for line in batch] if room else None,
+                    spoken=spoken,
                 )
 
         done = await asyncio.gather(*(run(b) for b in batches))
@@ -215,13 +240,22 @@ class _Checked:
         target: str,
         keep: tuple[str, ...],
         names: dict[str, str],
+        seconds: list[float] | None = None,
+        spoken: bool = False,
     ) -> list[str]:
         #: Every term and what it must come out as: a kept term as itself, a name as its
         #: saved spelling. One table, so both are checked the same way. Only names this batch
         #: actually says can be checked; the rest go to the prompt as possibly misheard.
         wanted = {t: t for t in keep} | _said(names, lines)
         out = await self._ask(
-            lines, source=source, target=target, keep=keep, insist=None, names=names
+            lines,
+            source=source,
+            target=target,
+            keep=keep,
+            insist=None,
+            names=names,
+            seconds=seconds,
+            spoken=spoken,
         )
 
         # Checked, not hoped for. A dropped term is the failure the glossary exists to stop,
@@ -255,6 +289,8 @@ class _Checked:
                 insist=sorted({t for terms in missing.values() for t in terms}),
                 whole=bool(untranslated),
                 names=names,
+                seconds=[seconds[i] for i in missing] if seconds is not None else None,
+                spoken=spoken,
             )
             for (i, _), line in zip(missing.items(), redo, strict=True):
                 out[i] = line
@@ -294,6 +330,8 @@ class ModelTranslator(_Checked):
         insist: list[str] | None,
         whole: bool = False,
         names: dict[str, str] | None = None,
+        seconds: list[float] | None = None,
+        spoken: bool = False,
     ) -> list[str]:
         pack = get_pack(target)
         ask = ai.Ask(
@@ -306,9 +344,11 @@ class ModelTranslator(_Checked):
                     insist=insist,
                     whole=whole,
                     names=names,
+                    seconds=seconds,
+                    spoken=spoken,
                 )
             ],
-            system=[_SYSTEM, pack.llm_profile.system_suffix],
+            system=[_SYSTEM, pack.llm_profile.for_translation],
             max_tokens=8_000,
             # Claude: `_SYSTEM` is byte-identical for every request, so it reads at cache
             # prices. The language-specific half goes below the breakpoint, where it belongs.
@@ -345,7 +385,15 @@ class ModelTranslator(_Checked):
             target=target,
             lines=len(lines),
         )
-        return _checked_lines(out.lines, len(lines), source=source, target=target)
+        got = out.lines
+        if seconds is not None:
+            #: The time each line was shown with is the model's to read, not to repeat.
+            got = [_TIMED.sub("", line, count=1) for line in got]
+        return _checked_lines(got, len(lines), source=source, target=target)
+
+
+#: A line's time as `_ask_text` shows it — "[3.2 s] " — should a model echo it back.
+_TIMED = re.compile(r"^\s*\[\d+(?:\.\d+)?\s*s\]\s*")
 
 
 def _ask_text(
@@ -357,12 +405,31 @@ def _ask_text(
     insist: list[str] | None,
     whole: bool,
     names: dict[str, str] | None = None,
+    seconds: list[float] | None = None,
+    spoken: bool = False,
 ) -> str:
     """The request, identical whichever engine receives it — so a bench comparing two
-    engines is comparing the engines and not two differently-worded prompts."""
+    engines is comparing the engines and not two differently-worded prompts.
+
+    With `seconds`, each line goes with how long it is on screen, and the request says whether
+    it will be spoken or read in that time: Burmese is said about 1.6 times faster than it is
+    read, so the same window holds very different lengths of each (rule 3)."""
+    timed = seconds is not None
     return (
         f"Translate from {_name(source)} ({source}) to {_name(target)} ({target}).\n"
         f"Return exactly {len(lines)} lines, in order.\n"
+        + (
+            "Each line starts with how long it is on screen, in brackets; that is not part "
+            "of the line, and not part of its translation. The translation will be "
+            + (
+                "spoken aloud by a voice in that time — a voice says more in a second than a "
+                "reader reads.\n"
+                if spoken
+                else "read as a caption in that time.\n"
+            )
+            if timed
+            else ""
+        )
         + _row_rule(target)
         + _glossary(keep, insist, *_split(names or {}, lines))
         + (
@@ -372,7 +439,10 @@ def _ask_text(
             else ""
         )
         + "\n"
-        + "\n".join(f"{i + 1}. {line}" for i, line in enumerate(lines))
+        + "\n".join(
+            f"{i + 1}. [{seconds[i]:.1f} s] {line}" if seconds is not None else f"{i + 1}. {line}"
+            for i, line in enumerate(lines)
+        )
     )
 
 
@@ -439,8 +509,11 @@ Rules, in order of importance:
    one long line into two rows with a newline, as below, is not splitting it.)
 2. Output only the translation. No commentary, no notes, no transliteration, no brackets,
    no quotation marks that were not in the source.
-3. Keep each line short enough to read in about the time the original takes to say. Prefer a
-   shorter natural phrasing over a literal one that will not fit.
+3. Translate each line completely and naturally, as it would be said in the target language.
+   Never leave out what a line says to make it shorter. Where a line shows how long it is on
+   screen, fit it to that time: a tighter natural phrasing where a literal one plainly would
+   not fit, never a shorter meaning. Lines that still run long are shortened afterwards,
+   against their exact timing.
 4. Preserve names, numbers and units. Do not localise currencies or measurements.
 5. If a line is a sound effect, a speaker label, or otherwise not speech, translate it the way
    subtitlers do rather than describing it.
@@ -824,8 +897,10 @@ async def translate_segments(
     target: str,
     keep: list[str] | None = None,
     names: dict[str, str] | None = None,
+    spoken: bool = False,
 ) -> list[Segment]:
-    """Translate timed text, keeping every timing exactly as it was.
+    """Translate timed text, keeping every timing exactly as it was — each line fitted to its
+    own time, as speech (`spoken`, a dub's or a narration's) or as a caption to read.
 
     A no-op when the languages match, which is the common case — most projects are not
     translations, and the caller should not have to check.
@@ -835,7 +910,13 @@ async def translate_segments(
 
     said = [s.text for s in segments]
     done = await translator().translate(
-        said, source=source, target=target, keep=tuple(keep or ()), names=names
+        said,
+        source=source,
+        target=target,
+        keep=tuple(keep or ()),
+        names=names,
+        seconds=[s.duration_ms / 1000 for s in segments],
+        spoken=spoken,
     )
     return [
         Segment(text=text, start_ms=s.start_ms, duration_ms=s.duration_ms)

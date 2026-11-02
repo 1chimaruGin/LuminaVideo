@@ -71,6 +71,7 @@ class EnglishPack:
             "Write in plain, spoken English. Short sentences. No jargon unless the source "
             "uses it. Each scene's script line must be speakable in its allotted duration."
         ),
+        translation_suffix=("Write in plain, spoken English. No jargon unless the source uses it."),
         hook_patterns=(
             "Open with the surprising consequence, not the setup.",
             "Ask the question the viewer already has.",

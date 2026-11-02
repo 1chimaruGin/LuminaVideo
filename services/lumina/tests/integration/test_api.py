@@ -156,7 +156,7 @@ async def test_a_caption_language_is_shown_only_once_it_is_translated(
     class Fake:
         name = "fake"
 
-        async def translate(self, lines, *, source, target, keep=(), names=None):
+        async def translate(self, lines, *, source, target, keep=(), names=None, **_):
             return [f"[{target}] {line}" for line in lines]
 
     monkeypatch.setattr(translate, "translator", Fake)

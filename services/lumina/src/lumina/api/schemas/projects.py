@@ -121,8 +121,9 @@ class VoiceOut(BaseModel):
     unavailable: str | None = None
     #: The voice's own name where it has one ("Moe Moe"); empty for Gemini's and OpenAI's.
     name: str = ""
-    #: Basic, Standard or Premium — which decides the engine and the price (`domain.voice`).
-    quality: Literal["basic", "standard", "premium"] = "basic"
+    #: Free, Basic, Standard or Premium — which decides the engine and the price
+    #: (`domain.voice`).
+    quality: Literal["free", "basic", "standard", "premium"] = "basic"
     #: What it costs, in credits per minute of speech.
     per_minute: int = 0
 
@@ -215,6 +216,8 @@ class NewProject(BaseModel):
 class VoicePriceOut(BaseModel):
     """What one video's voice costs at each quality, in credits."""
 
+    #: Always nothing — said so the picker's Free card reads like the others.
+    free: int = 0
     basic: int
     standard: int
     premium: int

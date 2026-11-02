@@ -102,6 +102,10 @@ class ThaiPack:
             "on screen for about two seconds. Use spaces only where Thai uses them, at phrase "
             "boundaries, never between every word."
         ),
+        translation_suffix=(
+            "Write in natural spoken Thai (ภาษาไทย). Use spaces only where Thai uses them, at "
+            "phrase boundaries, never between every word."
+        ),
         hook_patterns=(
             "Open with the consequence, then explain how it happened.",
             "Ask the question the viewer already has.",

@@ -18,7 +18,7 @@ import { View } from '../Shell'
 import { Ribbon } from './Voice'
 
 type Who = 'all' | 'female' | 'male'
-type Tier = 'all' | 'basic' | 'standard' | 'premium'
+type Tier = 'all' | 'free' | 'basic' | 'standard' | 'premium'
 
 const VOICED = new Set(['dub', 'recap', 'narrate'])
 
@@ -115,7 +115,11 @@ export function VoiceLibrary({ s }: { s: Studio }) {
               ))}
             </span>
             <span className="vs-seg" role="radiogroup" aria-label="Quality">
-              {(['all', 'basic', 'standard', 'premium'] as const).map((t) => (
+              {/* Free only where the server offers it: a filter that always comes up empty
+                  reads as something broken. */}
+              {(['all', 'free', 'basic', 'standard', 'premium'] as const)
+                .filter((t) => t !== 'free' || all.some((v) => v.quality === 'free'))
+                .map((t) => (
                 <button
                   key={t}
                   type="button"
@@ -224,7 +228,7 @@ export function VoiceLibrary({ s }: { s: Studio }) {
                   quiet={chosen !== v.id && playing !== v.id}
                 />
                 <span className="vs-tier" data-q={v.quality}>
-                  {tierName(v.quality)} · {v.per_minute} a minute
+                  {tierName(v.quality)} · {priceOf(v.per_minute, 'a minute')}
                 </span>
               </button>
             ))}
@@ -258,7 +262,7 @@ export function VoiceLibrary({ s }: { s: Studio }) {
             </small>
           </span>
           <span className="vs-bar-price">
-            {tierName(picked.quality)} · {picked.per_minute} credits a minute
+            {tierName(picked.quality)} · {priceOf(picked.per_minute, 'credits a minute')}
           </span>
           {forVideo ? (
             <button
@@ -279,6 +283,10 @@ export function VoiceLibrary({ s }: { s: Studio }) {
 }
 
 const tierName = (q: string | undefined) => (q ? q[0]!.toUpperCase() + q.slice(1) : 'Basic')
+
+/** A voice's rate, or "no charge" for a Free voice rather than "0 a minute". */
+const priceOf = (perMinute: number | undefined, unit: string) =>
+  perMinute ? `${perMinute} ${unit}` : 'no charge'
 
 /** "Female · Warm, proud": who is speaking, then how — for a named voice, its character. */
 function whoOf(v: { mine?: boolean; gender?: string | null; name?: string; character: string }) {

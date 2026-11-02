@@ -360,7 +360,7 @@ async def test_a_retell_acts_the_dialogue_out_fast(monkeypatch) -> None:
         headers.append(parts[0])
         budgets.extend(re.findall(r"\[(\d+) chars\]", parts[1]))
         n = parts[1].count("Scene ")
-        return recap._Passages(passages=["ဒီကောင်က အစီး ၂၀ လုံး ယူမယ် ဆိုပြီး ပြောလိုက်တယ်။ " * 9] * n)
+        return recap._Passages(passages=["ကောင်လေးက အစီး ၂၀ လုံး ယူမယ် ဆိုပြီး ပြောလိုက်တယ်။ " * 9] * n)
 
     _writes_with(monkeypatch, fake_ask)
     await recap.write(None, lines, duration_ms=60_000, language="my", heard="zh", narrator="retell")
@@ -437,6 +437,14 @@ async def test_one_failed_chunk_of_a_long_recap_is_told_as_its_transcript(monkey
     written = await recap.write(None, lines, duration_ms=1_800_000, language="en", heard="en")
     assert any(w.text.startswith("line ") for w in written), "the failed part is its dialogue"
     assert any("every van" in w.text for w in written), "the other parts are the recap"
+
+
+def test_a_burmese_retell_calls_its_lead_the_guy() -> None:
+    """ကောင်လေး, the guy — not ဒီကောင်, this guy — and no one else by that word alone."""
+    style = recap.RETELL_STYLES["my"]
+    assert "The lead is ကောင်လေး (a woman: ကောင်မလေး)" in style
+    assert "never ဒီကောင်" in style and "only ever the lead" in style
+    assert '"the guy"' in recap.VOICES["retell"] and "this guy" not in recap.VOICES["retell"]
 
 
 def test_only_a_retell_takes_the_retell_style() -> None:
@@ -626,7 +634,7 @@ async def test_a_passage_not_in_the_recap_s_language_is_translated_into_it(monke
     class Fake:
         name = "fake"
 
-        async def translate(self, lines, *, source, target, keep=(), names=None):
+        async def translate(self, lines, *, source, target, keep=(), names=None, **_):
             asked.append((source, target, list(lines)))
             return ["ဘာသာပြန်ထားသည်။" for _ in lines]
 
@@ -863,7 +871,7 @@ async def test_a_stray_passage_is_translated_with_the_saved_names(monkeypatch) -
     class Fake:
         name = "fake"
 
-        async def translate(self, lines, *, source, target, keep=(), names=None):
+        async def translate(self, lines, *, source, target, keep=(), names=None, **_):
             got.update(keep=keep, names=names)
             return ["ဂူဟွိုင်းအန်း ရပ်လိုက်။" for _ in lines]
 
