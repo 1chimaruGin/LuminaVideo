@@ -52,6 +52,13 @@ export const LANES: {
     from: 'From a video',
   },
   {
+    id: 'recap',
+    name: 'Recap',
+    short: 'A story told over your whole video',
+    line: 'A story told over your whole video',
+    from: 'From a video',
+  },
+  {
     id: 'clip_long_video',
     name: 'Clip',
     short: 'The best moments of a long video',
@@ -64,13 +71,6 @@ export const LANES: {
     short: 'Your script, read over your footage',
     line: 'Your script, read over your footage',
     from: 'From a script',
-  },
-  {
-    id: 'recap',
-    name: 'Recap',
-    short: 'A story told over your whole video',
-    line: 'A story told over your whole video',
-    from: 'From a video',
   },
   {
     id: 'explainer',
@@ -165,7 +165,7 @@ export function Start({ s, onNext }: { s: Studio; onNext: () => void }) {
 
 /** The tasks by what they start from, for the card before one is pointed at. */
 const GROUPS: [string, string[]][] = [
-  ['From a video you have', ['subtitle_only', 'dub', 'clip_long_video', 'recap']],
+  ['From a video you have', ['subtitle_only', 'dub', 'recap', 'clip_long_video']],
   ['From your script', ['narrate']],
   ['From an idea, a link or a picture', ['explainer']],
 ]
