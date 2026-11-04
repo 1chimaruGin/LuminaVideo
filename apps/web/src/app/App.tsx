@@ -6,7 +6,7 @@
  * when one of its screens is opened. Each screen moves from the second list to the first as its
  * new version lands, and the old shell goes when the list is empty.
  */
-import { lazy, Suspense, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, type ReactNode } from 'react'
 
 import { preparingOf, useChannel, useProject, useProjects } from '../api/queries'
 import { SignIn } from '../features/auth/SignIn'
@@ -15,7 +15,7 @@ import { Frame } from '../frame/Frame'
 import { isLane } from '../features/make/lanes'
 import { stepsFor, type Screen } from './data'
 import { useLiveStudio, type Studio } from './live'
-import { ErrorBoundary } from './Trouble'
+import { ErrorBoundary, LoadError } from './Trouble'
 
 const LegacyApp = lazy(() => import('./Shell').then((m) => ({ default: m.LegacyApp })))
 //: Home is where most visits start, so it comes with the first download; the rest load when opened.
@@ -108,8 +108,24 @@ export function App() {
       </Frame>
     )
   }
-  if (s.signedIn && !s.unreachable && isRebuilt(s, preparing))
-    return <Rebuilt s={s} preparing={preparing} />
+  //: A saved session the server could not be asked about: said as that, with a way to ask
+  //: again — a sign-in form here would claim the session had gone when it may be fine.
+  if (s.unreachable) {
+    return (
+      <Frame s={s} title="Can’t reach Lumina" bare>
+        <div className="ui-broken" role="alert">
+          <h1>Can’t reach Lumina</h1>
+          <p>Check your connection. It tries again by itself every few seconds.</p>
+          <LoadError
+            error={s.sessionError}
+            onRetry={s.retrySession}
+            what="Lumina did not answer."
+          />
+        </div>
+      </Frame>
+    )
+  }
+  if (s.signedIn && isRebuilt(s, preparing)) return <Rebuilt s={s} preparing={preparing} />
   return <Legacy s={s} />
 }
 
@@ -125,6 +141,11 @@ function Rebuilt({ s, preparing }: { s: Studio; preparing: boolean }) {
     channel.data != null &&
     !(channel.data.identity as { welcomed?: boolean } | undefined)?.welcomed &&
     projects.data?.length === 0
+  //: A new screen opens at its top, not wherever the last one was left.
+  const at = `${s.screen}:${s.projectId ?? ''}`
+  useEffect(() => {
+    window.scrollTo({ top: 0 })
+  }, [at])
   const [screen, title] = fresh
     ? [<Welcome key="welcome" s={s} />, 'Welcome']
     : rebuilt(s, preparing)

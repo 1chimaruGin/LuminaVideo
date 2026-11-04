@@ -332,3 +332,63 @@
   cursor: default;
   opacity: 0.45;
 }
+
+/* ------------------------------------------------------------- trouble */
+
+/* A screen that threw: the mark, a sentence, and the ways out. */
+.lv .ui-broken {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  max-width: 460px;
+  margin: 72px auto;
+  padding: 36px 28px 28px;
+  border-radius: var(--r-panel);
+  background: rgba(22, 23, 28, 0.86);
+  box-shadow: inset 0 0 0 1px var(--line);
+  text-align: center;
+}
+.lv .ui-broken img {
+  width: 56px;
+  height: 56px;
+  margin-bottom: 6px;
+}
+.lv .ui-broken h1 {
+  font-size: 22px;
+  font-weight: 560;
+  letter-spacing: -0.02em;
+}
+.lv .ui-broken p {
+  color: var(--ink-2);
+  font-size: 14px;
+}
+.lv .ui-broken-acts {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+.lv.ui-whole {
+  display: grid;
+  min-height: 100dvh;
+  padding: 0 16px;
+  background: #07080b;
+}
+
+/* A load that failed, in the place the list would have been. */
+.lv .ui-loaderr {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(255, 120, 100, 0.06);
+  box-shadow: inset 0 0 0 1px rgba(255, 120, 100, 0.25);
+  color: var(--ink-2);
+  font-size: 13.5px;
+}
+.lv .ui-loaderr.compact {
+  padding: 8px 10px;
+}

@@ -71,7 +71,8 @@ export function Profile({ s }: { s: Studio }) {
 
   //: Opened from the credits pill: straight to the credits, without a slide down the page.
   useEffect(() => {
-    if (s.screen === 'credits') go('credits', false)
+    //: After the frame has put the new screen at its top.
+    if (s.screen === 'credits') requestAnimationFrame(() => go('credits', false))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [s.screen])
 
