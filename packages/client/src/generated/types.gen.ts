@@ -626,6 +626,11 @@ export type MotionIn = {
     transition?: 'cut' | 'fade';
 };
 
+export type MusicAsk = {
+    prompt: string;
+    mood?: Array<string>;
+};
+
 /**
  * New music for a video, in place of what it has.
  */
@@ -633,7 +638,23 @@ export type MusicIn = {
     mood?: string;
 };
 
+/**
+ * A track made in the studio: its audio is `/assets/{asset_id}`.
+ */
+export type MusicMade = {
+    asset_id: string;
+    prompt: string;
+    duration_ms: number;
+    created_at: string;
+    job_id?: string;
+};
+
 export type MusicOut = {
+    price: number;
+};
+
+export type MusicStarted = {
+    job_id: string;
     price: number;
 };
 
@@ -1049,6 +1070,25 @@ export type SignUp = {
     password: string;
     display_name?: string | null;
     language?: string;
+};
+
+export type SpeechIn = {
+    text: string;
+    language: string;
+    voice: string;
+};
+
+/**
+ * One script, spoken: its audio is `/assets/{asset_id}`.
+ */
+export type SpeechOut = {
+    asset_id: string;
+    text: string;
+    voice: string;
+    language: string;
+    duration_ms: number;
+    credits: number;
+    created_at: string;
 };
 
 /**
@@ -3980,6 +4020,7 @@ export type ChannelTryVoiceData = {
     query: {
         language: string;
         text?: string;
+        voice?: string;
     };
     url: '/channel/voice/try';
 };
@@ -5353,6 +5394,122 @@ export type LibraryEditResponses = {
 };
 
 export type LibraryEditResponse = LibraryEditResponses[keyof LibraryEditResponses];
+
+export type StudioSpokenData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/studio/speech';
+};
+
+export type StudioSpokenErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type StudioSpokenError = StudioSpokenErrors[keyof StudioSpokenErrors];
+
+export type StudioSpokenResponses = {
+    /**
+     * Successful Response
+     */
+    200: Array<SpeechOut>;
+};
+
+export type StudioSpokenResponse = StudioSpokenResponses[keyof StudioSpokenResponses];
+
+export type StudioSpeakScriptData = {
+    body: SpeechIn;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/studio/speech';
+};
+
+export type StudioSpeakScriptErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type StudioSpeakScriptError = StudioSpeakScriptErrors[keyof StudioSpeakScriptErrors];
+
+export type StudioSpeakScriptResponses = {
+    /**
+     * Successful Response
+     */
+    201: SpeechOut;
+};
+
+export type StudioSpeakScriptResponse = StudioSpeakScriptResponses[keyof StudioSpeakScriptResponses];
+
+export type StudioTracksData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/studio/music';
+};
+
+export type StudioTracksErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type StudioTracksError = StudioTracksErrors[keyof StudioTracksErrors];
+
+export type StudioTracksResponses = {
+    /**
+     * Successful Response
+     */
+    200: Array<MusicMade>;
+};
+
+export type StudioTracksResponse = StudioTracksResponses[keyof StudioTracksResponses];
+
+export type StudioMakeMusicData = {
+    body: MusicAsk;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/studio/music';
+};
+
+export type StudioMakeMusicErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type StudioMakeMusicError = StudioMakeMusicErrors[keyof StudioMakeMusicErrors];
+
+export type StudioMakeMusicResponses = {
+    /**
+     * Successful Response
+     */
+    202: MusicStarted;
+};
+
+export type StudioMakeMusicResponse = StudioMakeMusicResponses[keyof StudioMakeMusicResponses];
 
 export type AdminGiveCreditsData = {
     body: GrantIn;

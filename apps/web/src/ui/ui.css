@@ -87,6 +87,16 @@
   }
 }
 
+/* Read by screen readers, not shown. */
+.lv .sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
 /* ---------------------------------------------------------------- buttons */
 
 /* The one main action on a screen: white, lit from above. */

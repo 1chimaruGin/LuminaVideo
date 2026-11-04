@@ -11,7 +11,7 @@ import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query, status
-from sqlalchemy import or_, select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.sql.elements import ColumnElement
 
 from lumina.api import holds
@@ -113,7 +113,8 @@ async def retry(job_id: uuid.UUID, session: Session, user: CurrentUser) -> Job:
 
 
 def _theirs(user: User) -> ColumnElement[bool]:
-    """Jobs on this user's projects, directly or through one of their scenes."""
+    """Jobs on this user's projects, directly or through one of their scenes — and jobs on no
+    project at all (the Voice studio's music) that were asked for by this user."""
     projects = (
         select(Project.id)
         .join(Channel, Channel.id == Project.channel_id)
@@ -122,7 +123,12 @@ def _theirs(user: User) -> ColumnElement[bool]:
     scenes = (
         select(Scene.id).join(Plan, Plan.id == Scene.plan_id).where(Plan.project_id.in_(projects))
     )
-    return or_(Job.project_id.in_(projects), Job.scene_id.in_(scenes))
+    own = and_(
+        Job.project_id.is_(None),
+        Job.scene_id.is_(None),
+        Job.payload["user_id"].astext == str(user.id),
+    )
+    return or_(Job.project_id.in_(projects), Job.scene_id.in_(scenes), own)
 
 
 async def _job(session: Session, job_id: uuid.UUID, user: User) -> Job:

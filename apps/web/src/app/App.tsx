@@ -23,9 +23,11 @@ const Projects = lazy(() =>
   import('../features/projects/Projects').then((m) => ({ default: m.Projects })),
 )
 const Make = lazy(() => import('../features/make/Make').then((m) => ({ default: m.Make })))
+const Voice = lazy(() => import('../features/voice/Voice').then((m) => ({ default: m.Voice })))
 
 /** The rebuilt screens. */
-const REBUILT: ReadonlySet<Screen> = new Set(['home', 'projects'])
+//: `voices` is the old voice library's address; the studio's Voice Creation is where it went.
+const REBUILT: ReadonlySet<Screen> = new Set(['home', 'projects', 'voice', 'voices'])
 
 /**
  * Whether this screen is drawn by the new frame: one of the rebuilt screens, a task's first step, or — while a video is
@@ -46,6 +48,9 @@ function rebuilt(s: Studio): [ReactNode, string | undefined] {
   switch (s.screen) {
     case 'projects':
       return [<Projects s={s} />, 'Projects']
+    case 'voice':
+    case 'voices':
+      return [<Voice s={s} />, 'Voice']
     default:
       return [<Home s={s} />, undefined]
   }

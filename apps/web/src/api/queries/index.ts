@@ -136,3 +136,4 @@ export {
   useExplainerPrice,
   useMakeExplainer,
 } from './generate'
+export { useSpoken, useSpeak, useStudioTracks, useMakeTrack, useJob } from './studio'
