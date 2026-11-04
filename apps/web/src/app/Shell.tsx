@@ -48,10 +48,8 @@ const Brief = lazy(() => import('./screens/Brief').then((m) => ({ default: m.Bri
 const Board = lazy(() => import('./screens/Board').then((m) => ({ default: m.Board })))
 const Deliver = lazy(() => import('./screens/Deliver').then((m) => ({ default: m.Deliver })))
 const Identity = lazy(() => import('./screens/Identity').then((m) => ({ default: m.Identity })))
-const Credits = lazy(() => import('./screens/Credits').then((m) => ({ default: m.Credits })))
 const Voice = lazy(() => import('./screens/Voice').then((m) => ({ default: m.Voice })))
 const Generate = lazy(() => import('./screens/Generate').then((m) => ({ default: m.Generate })))
-const Profile = lazy(() => import('./screens/Profile').then((m) => ({ default: m.Profile })))
 const Script = lazy(() => import('./screens/Script').then((m) => ({ default: m.Script })))
 const Story = lazy(() => import('./screens/Story').then((m) => ({ default: m.Story })))
 const SceneDetail = lazy(() => import('./screens/Scene').then((m) => ({ default: m.SceneDetail })))
@@ -644,14 +642,10 @@ function Screen({ s }: { s: Studio }) {
       return <Deliver s={s} />
     case 'identity':
       return <Identity s={s} />
-    case 'credits':
-      return <Credits balance={s.balanceKnown ? s.balance : null} onBuy={s.buy} />
     case 'voice':
       return <Voice s={s} />
     case 'voices':
       return <VoiceLibrary s={s} />
-    case 'profile':
-      return <Profile s={s} onSignOut={s.signOut} />
     case 'generate':
       //: Paused: a saved link or a stale tab lands on Home instead.
       if (GENERATE_PAUSED) {

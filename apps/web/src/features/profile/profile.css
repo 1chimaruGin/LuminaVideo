@@ -1,0 +1,685 @@
+/*
+ * Profile, in the parts Home, Projects and Voice are made of: a quiet settings page — who you
+ * are and your credits up top, a short list on the left that follows your reading, and one
+ * hairline card per section. Labels left, values in the middle, actions right, on every row.
+ *
+ * Every class is `pf-`, under `.lv`. The old account sheet used `acct-`.
+ */
+
+.lv .pf {
+  padding-bottom: 56px;
+  animation: pf-in 0.5s var(--ease) both;
+}
+@keyframes pf-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+/* ------------------------------------------------------------------ head */
+
+.lv .pf-head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 22px;
+  align-items: center;
+  margin-top: 40px;
+}
+.lv .pf-av {
+  display: grid;
+  place-items: center;
+  width: 84px;
+  height: 84px;
+  border-radius: 50%;
+  background: linear-gradient(160deg, #3a3a42, #17171c);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.16),
+    0 20px 40px -20px rgba(0, 0, 0, 0.9);
+  font-size: 26px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+.lv .pf-eyebrow {
+  color: var(--ink-3);
+  font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.lv .pf-who h1 {
+  margin-top: 6px;
+  overflow: hidden;
+  font-size: clamp(28px, 2vw + 12px, 40px);
+  font-weight: 500;
+  line-height: 1.1;
+  letter-spacing: -0.035em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lv .pf-who p {
+  margin-top: 6px;
+  overflow: hidden;
+  color: var(--ink-2);
+  font-size: 14.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lv .pf-bal {
+  display: grid;
+  grid-template-columns: auto auto;
+  grid-template-rows: auto auto;
+  column-gap: 20px;
+  align-items: center;
+  padding: 14px 14px 14px 20px;
+  border-radius: 18px;
+  background: rgba(22, 23, 28, 0.86);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+}
+.lv .pf-bal small {
+  color: var(--ink-3);
+  font-size: 12px;
+}
+.lv .pf-bal b {
+  grid-row: 2;
+  color: var(--acc);
+  font-size: 24px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.lv .pf-bal .ui-go {
+  grid-column: 2;
+  grid-row: 1 / 3;
+  height: 42px;
+}
+
+/* ------------------------------------------------------- list and cards */
+
+.lv .pf-layout {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: 28px;
+  align-items: start;
+  margin-top: 32px;
+}
+.lv .pf-nav {
+  position: sticky;
+  top: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.lv .pf-nav button {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  height: 42px;
+  padding: 0 12px;
+  border-radius: 12px;
+  color: var(--ink-2);
+  font-size: 14px;
+  text-align: left;
+  white-space: nowrap;
+  transition:
+    background 0.2s,
+    color 0.2s;
+}
+.lv .pf-nav button:hover {
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--ink);
+}
+.lv .pf-nav button[aria-current='true'] {
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+}
+.lv .pf-nav svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+.lv .pf-nav .pf-out {
+  margin-top: 14px;
+  color: var(--ink-3);
+}
+
+.lv .pf-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+.lv .pf-card {
+  scroll-margin-top: 24px;
+  padding: 8px 22px 16px;
+  border-radius: 20px;
+  background: rgba(22, 23, 28, 0.86);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+}
+.lv .pf-card > header {
+  padding: 16px 0 12px;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+.lv .pf-card h2 {
+  font-size: 17px;
+  font-weight: 600;
+}
+.lv .pf-card header small {
+  display: block;
+  margin-top: 3px;
+  color: var(--ink-3);
+  font-size: 13px;
+}
+
+/* ------------------------------------------------------------------- rows */
+
+.lv .pf-row {
+  display: grid;
+  grid-template-columns: 170px minmax(0, 1fr) auto;
+  gap: 16px;
+  align-items: center;
+  min-height: 60px;
+  padding: 9px 0;
+}
+.lv .pf-row + .pf-row {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+.lv .pf-l {
+  color: var(--ink-3);
+  font-size: 13.5px;
+}
+.lv .pf-v {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  font-size: 14.5px;
+  overflow-wrap: anywhere;
+}
+.lv .pf-end {
+  display: flex;
+  justify-content: flex-end;
+}
+.lv .pf-note {
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+.lv .pf-bad {
+  color: var(--bad);
+}
+.lv .pf-mute {
+  color: var(--ink-3);
+  font-size: 13.5px;
+}
+.lv .pf-dots {
+  color: var(--ink-2);
+  letter-spacing: 0.12em;
+}
+.lv .pf-acts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.lv .pf-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.lv .pf-tag {
+  display: inline-flex;
+  white-space: nowrap;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 999px;
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 500;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+}
+.lv .pf-tag button {
+  color: var(--ink-3);
+  font-size: 15px;
+  line-height: 1;
+}
+.lv .pf-tag button:hover {
+  color: var(--ink);
+}
+.lv .pf-sn {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  color: var(--ink);
+  font-size: 14.5px;
+}
+.lv .pf-ic {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+}
+.lv .pf-sm {
+  height: 38px;
+  padding: 0 18px;
+  font-size: 13.5px;
+}
+.lv .pf-skel {
+  width: 180px;
+  height: 28px;
+  border-radius: 999px;
+}
+
+/* Fields: a well, as the start bar's. */
+.lv .pf :is(input[type='password'], input[type='email'], input[type='number'], input:not([type])) {
+  height: 40px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--well);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+  outline: none;
+  font-size: 14px;
+}
+.lv .pf input::placeholder {
+  color: var(--ink-4);
+}
+.lv .pf input:focus {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.4);
+}
+.lv .pf-form {
+  align-items: start;
+}
+.lv .pf-form .pf-l {
+  padding-top: 10px;
+}
+.lv .pf-fields {
+  gap: 8px;
+}
+
+/* ---------------------------------------------------------------- credits */
+
+.lv .pf-plan {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 16px 0;
+}
+.lv .pf-plan > span {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.03);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07);
+}
+.lv .pf-plan small {
+  color: var(--ink-3);
+  font-size: 12px;
+}
+.lv .pf-plan b {
+  font-size: 22px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.lv .pf-gold {
+  color: var(--acc);
+}
+.lv .pf-buy {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 16px;
+  align-items: center;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.03);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07);
+}
+.lv .pf-buy > span:first-child {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.lv .pf-buy b {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14.5px;
+  font-weight: 560;
+}
+.lv .pf-buy small {
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+.lv .pf-buy a {
+  color: var(--ink-2);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.lv .pf-pay {
+  display: flex;
+  gap: 6px;
+}
+.lv .pf-pay span {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 8px;
+  color: var(--ink-3);
+  font-size: 12px;
+  font-weight: 500;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+}
+.lv .pf-costs {
+  margin-top: 10px;
+}
+.lv .pf-more {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+  padding: 12px 2px;
+  color: var(--ink-2);
+  font-size: 13.5px;
+  text-align: left;
+}
+.lv .pf-more::after {
+  content: '';
+  width: 7px;
+  height: 7px;
+  margin-left: auto;
+  border-right: 1.6px solid currentColor;
+  border-bottom: 1.6px solid currentColor;
+  transform: translateY(-2px) rotate(45deg);
+  transition: transform 0.25s var(--ease);
+}
+.lv .pf-more[aria-expanded='true']::after {
+  transform: translateY(1px) rotate(-135deg);
+}
+.lv .pf-more small {
+  color: var(--ink-4);
+  font-size: 12px;
+}
+.lv .pf-more:hover {
+  color: var(--ink);
+}
+.lv .pf-more-sm {
+  justify-content: center;
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+.lv .pf-more-sm::after {
+  display: none;
+}
+.lv .pf-sub3 {
+  margin: 14px 0 4px;
+  color: var(--ink-3);
+  font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.lv .pf-hist {
+  display: flex;
+  flex-direction: column;
+}
+.lv .pf-h {
+  display: grid;
+  grid-template-columns: 90px minmax(0, 1fr) auto;
+  gap: 14px;
+  align-items: center;
+  padding: 11px 2px;
+  font-size: 13.5px;
+}
+.lv .pf-h-2 {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.lv .pf-h + .pf-h {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+.lv .pf-h small {
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+.lv .pf-h span {
+  overflow: hidden;
+  color: var(--ink-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lv .pf-h b {
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.lv .pf-plus {
+  color: var(--acc);
+}
+.lv .pf-skel-row {
+  height: 40px;
+  margin: 3px 0;
+  border-radius: 10px;
+}
+.lv .pf-empty {
+  padding: 10px 2px;
+}
+.lv .pf-admin {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 14px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07);
+}
+.lv .pf-admin > b {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14.5px;
+  font-weight: 560;
+}
+.lv .pf-admin > small {
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+.lv .pf-admin form {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) 100px minmax(0, 1fr) auto;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+/* ------------------------------------------------------- notifications */
+
+.lv .pf-togs {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 14px;
+}
+.lv .pf-tog {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 14px;
+  align-items: center;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.03);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07);
+}
+.lv .pf-tog[aria-disabled='true'] {
+  cursor: default;
+}
+.lv .pf-tog > span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.lv .pf-tog b {
+  font-size: 13.5px;
+  font-weight: 560;
+}
+.lv .pf-tog small {
+  color: var(--ink-3);
+  font-size: 12px;
+}
+.lv .pf-tog input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.lv .pf-tog i {
+  position: relative;
+  width: 40px;
+  height: 24px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+}
+.lv .pf-tog i::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.45);
+}
+
+/* --------------------------------------------------------------- danger */
+
+.lv .pf-danger {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 16px;
+  align-items: center;
+  margin-top: 12px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: rgba(229, 72, 77, 0.05);
+  box-shadow: inset 0 0 0 1px rgba(229, 72, 77, 0.28);
+}
+.lv .pf-danger > span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.lv .pf-danger b {
+  font-size: 14px;
+  font-weight: 560;
+}
+.lv .pf-danger small {
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+.lv .pf-danger-form {
+  display: flex;
+  flex-direction: column;
+  grid-column: 1 / -1;
+  gap: 8px;
+}
+.lv .pf-danger-form .pf-acts {
+  justify-content: flex-start;
+}
+.lv .pf-del {
+  height: 38px;
+  padding: 0 16px;
+  border-radius: 999px;
+  color: #ff8a8e;
+  font-size: 13px;
+  font-weight: 560;
+  white-space: nowrap;
+  box-shadow: inset 0 0 0 1px rgba(229, 72, 77, 0.5);
+}
+.lv .pf-del:hover:not(:disabled) {
+  background: rgba(229, 72, 77, 0.12);
+}
+.lv .pf-del:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* ------------------------------------------------------------- narrower */
+
+@media (max-width: 1000px) {
+  .lv .pf-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+  }
+  .lv .pf-nav {
+    position: static;
+    flex-direction: row;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .lv .pf-nav::-webkit-scrollbar {
+    display: none;
+  }
+  .lv .pf-nav button {
+    flex: none;
+  }
+  .lv .pf-nav .pf-out {
+    margin: 0 0 0 8px;
+  }
+}
+@media (max-width: 760px) {
+  .lv .pf-head {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 14px;
+    margin-top: 24px;
+  }
+  .lv .pf-av {
+    width: 60px;
+    height: 60px;
+    font-size: 19px;
+  }
+  .lv .pf-bal {
+    grid-column: 1 / -1;
+  }
+  .lv .pf-card {
+    padding: 6px 16px 14px;
+  }
+  .lv .pf-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px 12px;
+  }
+  .lv .pf-row .pf-l {
+    grid-column: 1 / -1;
+  }
+  .lv .pf-row:has(.pf-acts) .pf-end {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+  }
+  .lv .pf-plan {
+    gap: 8px;
+  }
+  .lv .pf-plan > span {
+    padding: 11px 12px;
+  }
+  .lv .pf-plan b {
+    font-size: 18px;
+  }
+  .lv .pf-danger {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: start;
+  }
+  .lv .pf-buy {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lv .pf-h {
+    grid-template-columns: 70px minmax(0, 1fr) auto;
+  }
+  .lv .pf-admin form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

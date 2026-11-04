@@ -144,3 +144,31 @@ export const IconGlobe = () => (
     <path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" />
   </Line>
 )
+export const IconUser = () => (
+  <Line>
+    <circle cx="12" cy="8" r="4" />
+    <path d="M4 21a8 8 0 0 1 16 0" />
+  </Line>
+)
+export const IconCoin = () => (
+  <Line>
+    <circle cx="12" cy="12" r="9" />
+    <path d="M12 7v10M9 9.5c0-1 1.3-1.8 3-1.8s3 .8 3 1.8-1.3 1.6-3 2-3 1-3 2 1.3 1.8 3 1.8 3-.8 3-1.8" />
+  </Line>
+)
+export const IconBell = () => (
+  <Line>
+    <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10 21h4" />
+  </Line>
+)
+export const IconLock = () => (
+  <Line>
+    <rect x="4" y="10" width="16" height="11" rx="2" />
+    <path d="M8 10V7a4 4 0 0 1 8 0v3" />
+  </Line>
+)
+export const IconOut = () => (
+  <Line>
+    <path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h11" />
+  </Line>
+)

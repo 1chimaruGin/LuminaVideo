@@ -1,0 +1,865 @@
+/**
+ * Profile: who you are and your credits up top, a short list on the left that follows your
+ * reading, and one quiet card per section (`research/ui/app/profile.*`).
+ *
+ * Credits are a section here, not a screen of their own: the credits pill opens this page at
+ * "Plan & credits". What has no backend yet — payments, connected channels, notifications,
+ * a second Studio language — is drawn switched off, with the reason, so the page does not
+ * change shape when it arrives.
+ */
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+
+import type { LedgerEntryOut, TariffOut } from '@lumina/client'
+
+import { downloadMyData } from '../../api/client'
+import { messageOf } from '../../api/errors'
+import {
+  useAccount,
+  useChangePassword,
+  useDeleteAccount,
+  useDeleteVoice,
+  useGiveCredits,
+  useHistory,
+  useLinkProvider,
+  useMyVoice,
+  useSession,
+  useTariff,
+  useUnlinkProvider,
+} from '../../api/queries'
+import type { Studio } from '../../app/live'
+import { MarkInstagram, MarkTikTok, MarkYouTube } from '../../app/brand-icons'
+import { Skeleton } from '../../ui/Img'
+import { IconBell, IconCoin, IconLink, IconLock, IconOut, IconUser } from '../../ui/icons'
+import './profile.css'
+
+/** The server's support address (`lumina.api.failures.SUPPORT`). */
+const SUPPORT = 'support@lumina-video.app'
+/** The marketing site, where the Privacy policy and the Terms live. */
+const SITE = 'https://lumina-video.app'
+
+const SECTIONS = [
+  { id: 'account', name: 'Account', icon: IconUser },
+  { id: 'credits', name: 'Plan & credits', icon: IconCoin },
+  { id: 'connected', name: 'Connected accounts', icon: IconLink },
+  { id: 'notify', name: 'Notifications', icon: IconBell },
+  { id: 'privacy', name: 'Privacy & data', icon: IconLock },
+] as const
+type Section = (typeof SECTIONS)[number]['id']
+
+/** Up to two initials, from the name's first and last words. */
+export function initials(name: string): string {
+  const firsts = name
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((w) => [...w][0] ?? '')
+  if (!firsts.length) return '?'
+  return [firsts[0], firsts.length > 1 ? firsts.at(-1) : ''].join('').toUpperCase()
+}
+
+export function Profile({ s }: { s: Studio }) {
+  const session = useSession().data
+  const email = session?.email ?? ''
+  const name = session?.display_name?.trim() || s.channel?.name?.trim() || email.split('@')[0] || ''
+  const [current, setCurrent] = useState<Section>(s.screen === 'credits' ? 'credits' : 'account')
+  const body = useRef<HTMLDivElement>(null)
+
+  const go = (id: Section, smooth = true) => {
+    setCurrent(id)
+    const el = body.current?.querySelector<HTMLElement>(`#pf-${id}`)
+    el?.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'start' })
+  }
+
+  //: Opened from the credits pill: straight to the credits, without a slide down the page.
+  useEffect(() => {
+    if (s.screen === 'credits') go('credits', false)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [s.screen])
+
+  //: The list on the left follows the section being read.
+  useEffect(() => {
+    const cards = SECTIONS.map((x) => body.current?.querySelector<HTMLElement>(`#pf-${x.id}`))
+    const seen = new IntersectionObserver(
+      (entries) => {
+        const top = entries
+          .filter((e) => e.isIntersecting)
+          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0]
+        if (top) setCurrent(top.target.id.slice(3) as Section)
+      },
+      { rootMargin: '-15% 0px -70% 0px' },
+    )
+    cards.forEach((c) => c && seen.observe(c))
+    return () => seen.disconnect()
+  }, [])
+
+  return (
+    <div className="pf">
+      <div className="pf-head">
+        <span className="pf-av" aria-hidden="true">
+          {initials(name)}
+        </span>
+        <div className="pf-who">
+          <span className="pf-eyebrow">Profile</span>
+          <h1>{name || 'Your account'}</h1>
+          <p>{[email, 'Beta plan'].filter(Boolean).join(' · ')}</p>
+        </div>
+        <div className="pf-bal">
+          <small>Credits</small>
+          <b>{s.balanceKnown ? s.balance.toLocaleString() : '—'}</b>
+          <button type="button" className="ui-go" onClick={() => go('credits')}>
+            Buy credits
+          </button>
+        </div>
+      </div>
+
+      <div className="pf-layout">
+        <nav className="pf-nav" aria-label="Profile sections">
+          {SECTIONS.map(({ id, name: label, icon: Icon }) => (
+            <button
+              key={id}
+              type="button"
+              aria-current={current === id || undefined}
+              onClick={() => go(id)}
+            >
+              <Icon />
+              <span>{label}</span>
+            </button>
+          ))}
+          <button type="button" className="pf-out" onClick={s.signOut}>
+            <IconOut />
+            <span>Sign out</span>
+          </button>
+        </nav>
+
+        <div className="pf-body" ref={body}>
+          <Card id="account" title="Account">
+            <Row label="Name">{name || '—'}</Row>
+            <Row label="Email">{email || '—'}</Row>
+            <SignedInWith />
+            <PasswordRow />
+            <Row label="Studio language" end={<span className="ui-soon">More soon</span>}>
+              English
+            </Row>
+          </Card>
+
+          <Card
+            id="credits"
+            title="Plan & credits"
+            sub="Every tool takes credits as it works. You only pay for what you make, and a failed step is refunded."
+          >
+            <Credits balance={s.balanceKnown ? s.balance : null} onChanged={() => s.buy(0)} />
+          </Card>
+
+          <Card
+            id="connected"
+            title="Connected accounts"
+            sub="Post finished videos straight to your channels."
+          >
+            {(
+              [
+                ['TikTok', <MarkTikTok size={17} key="t" />],
+                ['YouTube', <MarkYouTube size={17} key="y" />],
+                ['Instagram', <MarkInstagram size={17} key="i" />],
+              ] as const
+            ).map(([n, mark]) => (
+              <Row
+                key={n}
+                label={
+                  <span className="pf-sn">
+                    <span className="pf-ic">{mark}</span>
+                    {n}
+                  </span>
+                }
+                end={<span className="ui-soon">Soon</span>}
+              >
+                <span className="pf-mute">Not connected</span>
+              </Row>
+            ))}
+          </Card>
+
+          <Card
+            id="notify"
+            title="Notifications"
+            sub="Needs an email service, which is not connected yet."
+          >
+            <div className="pf-togs">
+              <Toggle
+                b="A video is ready"
+                small="When an export finishes, so you can close the tab"
+              />
+              <Toggle b="Something needs you" small="A script or a word check waits for you" />
+              <Toggle b="Credits running low" small="When fewer than 200 are left" />
+            </div>
+          </Card>
+
+          <Card id="privacy" title="Privacy & data">
+            <VoiceRow />
+            <Row
+              label="Privacy and terms"
+              end={
+                <a className="ui-chip" href={`${SITE}/privacy`} target="_blank" rel="noreferrer">
+                  Read
+                </a>
+              }
+            >
+              <span className="pf-mute">What we keep, and why</span>
+            </Row>
+            <Row
+              label="Help"
+              end={
+                <a className="ui-chip" href={`mailto:${SUPPORT}`}>
+                  Write to us
+                </a>
+              }
+            >
+              <span className="pf-mute">{SUPPORT}</span>
+            </Row>
+            <DownloadRow />
+            <DeleteBox email={email} onDeleted={s.signOut} />
+          </Card>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function Card({
+  id,
+  title,
+  sub,
+  children,
+}: {
+  id: Section
+  title: string
+  sub?: string
+  children: ReactNode
+}) {
+  return (
+    <section className="pf-card" id={`pf-${id}`} aria-labelledby={`pf-${id}-h`}>
+      <header>
+        <h2 id={`pf-${id}-h`}>{title}</h2>
+        {sub ? <small>{sub}</small> : null}
+      </header>
+      {children}
+    </section>
+  )
+}
+
+/** Label left, value in the middle, the action right — the same on every row. */
+function Row({
+  label,
+  children,
+  end,
+  note,
+}: {
+  label: ReactNode
+  children?: ReactNode
+  end?: ReactNode
+  /** A line under the value: what just happened, or what went wrong. */
+  note?: ReactNode
+}) {
+  return (
+    <div className="pf-row">
+      <span className="pf-l">{label}</span>
+      <span className="pf-v">
+        {children}
+        {note ? <small className="pf-note">{note}</small> : null}
+      </span>
+      <span className="pf-end">{end}</span>
+    </div>
+  )
+}
+
+/** A switch for something that cannot be sent yet: off, and not pressable. */
+function Toggle({ b, small }: { b: string; small: string }) {
+  return (
+    <label className="pf-tog" aria-disabled="true">
+      <span>
+        <b>{b}</b>
+        <small>{small}</small>
+      </span>
+      <input type="checkbox" disabled checked={false} readOnly />
+      <i aria-hidden="true" />
+    </label>
+  )
+}
+
+/* ------------------------------------------------------------- account */
+
+const PROVIDER_NAMES: Record<string, string> = {
+  google: 'Google',
+  github: 'GitHub',
+  apple: 'Apple',
+}
+const named = (id: string) => PROVIDER_NAMES[id] ?? id
+
+/** Why a "join a provider" round trip came back, from `#/profile?linked=…`. */
+function linkedOutcome(): string | null {
+  const q = new URLSearchParams(window.location.hash.split('?')[1] ?? '')
+  const linked = q.get('linked')
+  if (!linked) return null
+  if (linked === 'elsewhere') return 'That account is already joined to a different Lumina account.'
+  if (linked === 'failed') return 'That did not go through. Try again.'
+  return `${named(linked)} is joined — you can sign in with it now.`
+}
+
+/** The ways this account signs in, each removable unless it is the last; and the ones to add. */
+function SignedInWith() {
+  const account = useAccount()
+  const link = useLinkProvider()
+  const unlink = useUnlinkProvider()
+  const [outcome] = useState(linkedOutcome)
+  const a = account.data
+  const ways = a ? a.linked.length + (a.has_password ? 1 : 0) : 0
+  const error = link.error ?? unlink.error
+  return (
+    <Row
+      label="Sign in"
+      note={
+        error ? <span className="pf-bad">{messageOf(error) ?? 'That did not work.'}</span> : outcome
+      }
+      end={
+        a?.linkable.length ? (
+          <span className="pf-acts">
+            {a.linkable.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                className="ui-chip"
+                disabled={link.isPending}
+                onClick={() => link.mutate(p.id)}
+              >
+                Add {p.name}
+              </button>
+            ))}
+          </span>
+        ) : null
+      }
+    >
+      {!a ? (
+        <Skeleton className="pf-skel" />
+      ) : (
+        <span className="pf-chips">
+          {a.has_password ? <span className="pf-tag">Email and password</span> : null}
+          {a.linked.map((l) => (
+            <span key={l.provider} className="pf-tag">
+              {named(l.provider)}
+              {ways > 1 ? (
+                <button
+                  type="button"
+                  aria-label={`Take ${named(l.provider)} off`}
+                  title={`Take ${named(l.provider)} off`}
+                  disabled={unlink.isPending}
+                  onClick={() => unlink.mutate(l.provider)}
+                >
+                  ×
+                </button>
+              ) : null}
+            </span>
+          ))}
+        </span>
+      )}
+    </Row>
+  )
+}
+
+/** Change it, or set a first one: an account made with Google or GitHub has none. */
+function PasswordRow() {
+  const account = useAccount()
+  const change = useChangePassword()
+  const [open, setOpen] = useState(false)
+  const [current, setCurrent] = useState('')
+  const [next, setNext] = useState('')
+  const [done, setDone] = useState(false)
+  const has = account.data?.has_password ?? true
+  const submit = (e: FormEvent) => {
+    e.preventDefault()
+    change.mutate(
+      { ...(has ? { current } : {}), new: next },
+      {
+        onSuccess: () => {
+          setOpen(false)
+          setCurrent('')
+          setNext('')
+          setDone(true)
+        },
+      },
+    )
+  }
+  if (open) {
+    return (
+      <form className="pf-row pf-form" onSubmit={submit}>
+        <span className="pf-l">Password</span>
+        <span className="pf-v pf-fields">
+          {has ? (
+            <input
+              type="password"
+              autoComplete="current-password"
+              placeholder="Current password"
+              aria-label="Current password"
+              value={current}
+              onChange={(e) => setCurrent(e.target.value)}
+              required
+            />
+          ) : null}
+          <input
+            type="password"
+            autoComplete="new-password"
+            placeholder="New password · 8 or more"
+            aria-label="New password"
+            minLength={8}
+            value={next}
+            onChange={(e) => setNext(e.target.value)}
+            required
+          />
+          {change.error ? (
+            <small className="pf-note pf-bad">
+              {messageOf(change.error) ?? 'That did not work.'}
+            </small>
+          ) : null}
+        </span>
+        <span className="pf-end pf-acts">
+          <button type="button" className="ui-chip" onClick={() => setOpen(false)}>
+            Cancel
+          </button>
+          <button
+            type="submit"
+            className="ui-go pf-sm"
+            disabled={change.isPending || next.length < 8}
+          >
+            {change.isPending ? 'Saving…' : 'Save'}
+          </button>
+        </span>
+      </form>
+    )
+  }
+  return (
+    <Row
+      label="Password"
+      note={done ? 'Changed. Use the new one next time you sign in.' : null}
+      end={
+        <button
+          type="button"
+          className="ui-chip"
+          onClick={() => {
+            setDone(false)
+            setOpen(true)
+          }}
+        >
+          {has ? 'Change' : 'Set a password'}
+        </button>
+      }
+    >
+      {has ? (
+        <span className="pf-dots">••••••••••</span>
+      ) : (
+        <span className="pf-mute">None yet</span>
+      )}
+    </Row>
+  )
+}
+
+/* ------------------------------------------------------------- credits */
+
+/** What one ledger entry means, in words; null for the bookkeeping rows nobody needs to read. */
+export function describe(entry: LedgerEntryOut): { what: string; delta: number } | null {
+  const reason = entry.reason ?? ''
+  switch (entry.kind) {
+    case 'grant':
+      return {
+        what: reason === 'welcome' ? 'Welcome credits' : 'Credits added',
+        delta: entry.amount,
+      }
+    case 'reserve': {
+      const what =
+        reason === 'listen'
+          ? 'Listening to a video'
+          : reason === 'find moments'
+            ? 'Finding the moments'
+            : reason === 'write script'
+              ? 'Writing a narration'
+              : reason === 'write recap'
+                ? 'Writing a recap'
+                : reason === 'speech'
+                  ? 'Text to speech'
+                  : reason.startsWith('translate')
+                    ? 'Translating'
+                    : 'Making a video'
+      return { what, delta: -entry.amount }
+    }
+    case 'refund':
+      return {
+        what:
+          reason === 'policy_rejection'
+            ? 'Refunded · request refused'
+            : reason === 'project_deleted'
+              ? 'Refunded · video deleted'
+              : 'Refunded · a step failed',
+        delta: entry.amount,
+      }
+    default:
+      //: A commit settles a hold already shown: the money moved when it was set aside.
+      return null
+  }
+}
+
+/** Spent this calendar month: held, less what came back. */
+export function usedThisMonth(entries: LedgerEntryOut[], now = new Date()): number {
+  const from = new Date(now.getFullYear(), now.getMonth(), 1).getTime()
+  let used = 0
+  for (const e of entries) {
+    if (new Date(e.created_at).getTime() < from) continue
+    if (e.kind === 'reserve') used += e.amount
+    else if (e.kind === 'refund') used -= e.amount
+  }
+  return Math.max(0, used)
+}
+
+function day(iso: string): string {
+  const d = new Date(iso)
+  const today = new Date()
+  const y = new Date(today)
+  y.setDate(today.getDate() - 1)
+  if (d.toDateString() === today.toDateString()) return 'Today'
+  if (d.toDateString() === y.toDateString()) return 'Yesterday'
+  return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
+}
+
+/** The price list, in the words a creator uses — from the server's own numbers. */
+function prices(t: TariffOut): [string, string][] {
+  return [
+    [`First ${t.included_minutes} minutes of every video`, 'Included'],
+    ['Listening, a minute after that', `${t.listen_per_minute}`],
+    ['Each extra caption language, a minute', `${t.translate_per_minute}`],
+    ['Voice, a minute · Standard', `${t.voice_standard_per_minute}`],
+    ['Voice, a minute · Premium', `${t.voice_premium_per_minute}`],
+    ['Export, each shape', `${t.export_minimum} + ${t.export_per_minute} a minute`],
+    ['Clip · finding the moments', `${t.find_moments}`],
+    ['Narrate · writing the script', `${t.write_script}`],
+    ['Recap · writing it, a minute', `${t.recap_per_minute}`],
+    ['Series · one scene drawn', `${t.draft}`],
+  ]
+}
+
+const SHOWN = 8
+
+function Credits({ balance, onChanged }: { balance: number | null; onChanged: () => void }) {
+  const history = useHistory()
+  const tariff = useTariff()
+  const account = useAccount()
+  const [all, setAll] = useState(false)
+  const [costs, setCosts] = useState(false)
+  const entries = history.data ?? []
+  const rows = entries
+    .map((e) => ({ e, d: describe(e) }))
+    .filter((r): r is { e: LedgerEntryOut; d: { what: string; delta: number } } => r.d !== null)
+  const shown = all ? rows : rows.slice(0, SHOWN)
+  return (
+    <>
+      <div className="pf-plan">
+        <span>
+          <small>Plan</small>
+          <b>Beta</b>
+        </span>
+        <span>
+          <small>Credits left</small>
+          <b className="pf-gold">{balance === null ? '—' : balance.toLocaleString()}</b>
+        </span>
+        <span>
+          <small>Used this month</small>
+          <b>{history.data ? usedThisMonth(entries).toLocaleString() : '—'}</b>
+        </span>
+      </div>
+
+      <div className="pf-buy">
+        <span>
+          <b>
+            Buy credits <span className="ui-soon">Soon</span>
+          </b>
+          <small>
+            Payments open soon. Need credits now? Write to{' '}
+            <a href={`mailto:${SUPPORT}`}>{SUPPORT}</a>.
+          </small>
+        </span>
+        <span className="pf-pay" aria-label="Ways to pay, once open">
+          <span>KBZPay</span>
+          <span>WavePay</span>
+          <span>Card</span>
+        </span>
+      </div>
+
+      {tariff.data ? (
+        <div className="pf-costs">
+          <button
+            type="button"
+            className="pf-more"
+            aria-expanded={costs}
+            onClick={() => setCosts((c) => !c)}
+          >
+            What things cost
+            <small>in credits</small>
+          </button>
+          {costs ? (
+            <div className="pf-hist">
+              {prices(tariff.data).map(([what, n]) => (
+                <div className="pf-h pf-h-2" key={what}>
+                  <span>{what}</span>
+                  <b>{n}</b>
+                </div>
+              ))}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
+      <h3 className="pf-sub3">History</h3>
+      {history.isLoading ? (
+        <div className="pf-hist">
+          <Skeleton className="pf-skel-row" />
+          <Skeleton className="pf-skel-row" />
+          <Skeleton className="pf-skel-row" />
+        </div>
+      ) : !rows.length ? (
+        <p className="pf-mute pf-empty">Nothing yet. What you spend and get back shows here.</p>
+      ) : (
+        <div className="pf-hist">
+          {shown.map(({ e, d }) => (
+            <div className="pf-h" key={e.id}>
+              <small>{day(e.created_at)}</small>
+              <span>{d.what}</span>
+              <b className={d.delta > 0 ? 'pf-plus' : undefined}>
+                {d.delta > 0 ? '+' : '−'}
+                {Math.abs(d.delta).toLocaleString()}
+              </b>
+            </div>
+          ))}
+          {rows.length > SHOWN ? (
+            <button type="button" className="pf-more pf-more-sm" onClick={() => setAll((a) => !a)}>
+              {all ? 'Show fewer' : `Show all ${rows.length}`}
+            </button>
+          ) : null}
+        </div>
+      )}
+
+      {account.data?.is_admin ? <GiveCredits onGiven={onChanged} /> : null}
+    </>
+  )
+}
+
+/** For the team (`LUMINA_ADMIN_EMAILS`): give an account credits while payments are not in. */
+function GiveCredits({ onGiven }: { onGiven: () => void }) {
+  const give = useGiveCredits()
+  const session = useSession().data
+  const [email, setEmail] = useState('')
+  const [amount, setAmount] = useState('1000')
+  const [reason, setReason] = useState('')
+  const n = Number(amount)
+  return (
+    <div className="pf-admin">
+      <b>
+        Give credits <span className="pf-tag">Team only</span>
+      </b>
+      <small>One credit is one US cent. It shows in their history with your reason.</small>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault()
+          give.mutate(
+            { email: email || session?.email || '', amount: n, reason: reason || 'grant' },
+            { onSuccess: onGiven },
+          )
+        }}
+      >
+        <input
+          type="email"
+          placeholder="Their email · empty gives to you"
+          aria-label="Their email"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+        />
+        <input
+          type="number"
+          min={1}
+          max={1000000}
+          step={1}
+          aria-label="Credits"
+          value={amount}
+          onChange={(e) => setAmount(e.target.value)}
+          required
+        />
+        <input
+          placeholder="Reason · e.g. beta tester"
+          aria-label="Reason"
+          maxLength={80}
+          value={reason}
+          onChange={(e) => setReason(e.target.value)}
+        />
+        <button type="submit" className="ui-go pf-sm" disabled={give.isPending || !(n > 0)}>
+          {give.isPending ? 'Giving…' : `Give ${n > 0 ? n.toLocaleString() : ''}`}
+        </button>
+      </form>
+      {give.data ? (
+        <small className="pf-note">
+          Gave {n.toLocaleString()} credits to {give.data.email} — their balance is now{' '}
+          {give.data.balance.toLocaleString()}.
+        </small>
+      ) : null}
+      {give.error ? (
+        <small className="pf-note pf-bad">{messageOf(give.error) ?? 'That did not work.'}</small>
+      ) : null}
+    </div>
+  )
+}
+
+/* ------------------------------------------------------------- privacy */
+
+/** The cloned voice, if there is one: only this account can use it, and it can go any time. */
+function VoiceRow() {
+  const mine = useMyVoice()
+  const remove = useDeleteVoice()
+  const [asking, setAsking] = useState(false)
+  if (!mine.data) {
+    return (
+      <Row label="Your voice">
+        <span className="pf-mute">No cloned voice</span>
+      </Row>
+    )
+  }
+  return (
+    <Row
+      label="Your voice"
+      note={
+        remove.isError ? (
+          <span className="pf-bad">
+            {messageOf(remove.error, 'It could not be deleted. Try again.')}
+          </span>
+        ) : null
+      }
+      end={
+        asking ? (
+          <span className="pf-acts">
+            <button type="button" className="ui-chip" onClick={() => setAsking(false)}>
+              Keep
+            </button>
+            <button
+              type="button"
+              className="pf-del"
+              disabled={remove.isPending}
+              onClick={() => remove.mutate(undefined, { onSettled: () => setAsking(false) })}
+            >
+              {remove.isPending ? 'Deleting…' : 'Delete for good'}
+            </button>
+          </span>
+        ) : (
+          <button type="button" className="ui-chip" onClick={() => setAsking(true)}>
+            Delete voice
+          </button>
+        )
+      }
+    >
+      {mine.data.name} · only you can use it
+    </Row>
+  )
+}
+
+/** Everything the account holds, as one file — fetched with the session, saved by the browser. */
+function DownloadRow() {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  return (
+    <Row
+      label="Your data"
+      note={error ? <span className="pf-bad">{error}</span> : null}
+      end={
+        <button
+          type="button"
+          className="ui-chip"
+          disabled={busy}
+          onClick={() => {
+            setBusy(true)
+            setError(null)
+            downloadMyData()
+              .catch((e: unknown) =>
+                setError(e instanceof Error ? e.message : 'That did not work.'),
+              )
+              .finally(() => setBusy(false))
+          }}
+        >
+          {busy ? 'Gathering…' : 'Download'}
+        </button>
+      }
+    >
+      <span className="pf-mute">Your videos’ words, settings and credit history, as one file</span>
+    </Row>
+  )
+}
+
+/**
+ * Leaving. Typed, not clicked: the account's email, and its password when it has one — so a
+ * tap in the wrong place cannot do it.
+ */
+function DeleteBox({ email, onDeleted }: { email: string; onDeleted: () => void }) {
+  const account = useAccount()
+  const remove = useDeleteAccount()
+  const [open, setOpen] = useState(false)
+  const [typed, setTyped] = useState('')
+  const [password, setPassword] = useState('')
+  const has = account.data?.has_password ?? true
+  const matches = typed.trim().toLowerCase() === email.toLowerCase() && email !== ''
+  return (
+    <div className="pf-danger">
+      <span>
+        <b>Delete account</b>
+        <small>
+          Removes your videos, their files, your voice and your credits. This can’t be undone.
+        </small>
+      </span>
+      {open ? (
+        <form
+          className="pf-danger-form"
+          onSubmit={(e) => {
+            e.preventDefault()
+            remove.mutate({ email: typed, ...(has ? { password } : {}) }, { onSuccess: onDeleted })
+          }}
+        >
+          <input
+            type="email"
+            placeholder={`Type ${email} to confirm`}
+            aria-label="Your account's email"
+            value={typed}
+            onChange={(e) => setTyped(e.target.value)}
+            required
+          />
+          {has ? (
+            <input
+              type="password"
+              autoComplete="current-password"
+              placeholder="Your password"
+              aria-label="Your password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
+            />
+          ) : null}
+          {remove.error ? (
+            <small className="pf-bad">{messageOf(remove.error) ?? 'That did not work.'}</small>
+          ) : null}
+          <span className="pf-acts">
+            <button type="button" className="ui-chip" onClick={() => setOpen(false)}>
+              Keep my account
+            </button>
+            <button
+              type="submit"
+              className="pf-del"
+              disabled={!matches || (has && !password) || remove.isPending}
+            >
+              {remove.isPending ? 'Deleting…' : 'Delete forever'}
+            </button>
+          </span>
+        </form>
+      ) : (
+        <button type="button" className="pf-del" onClick={() => setOpen(true)}>
+          Delete account
+        </button>
+      )}
+    </div>
+  )
+}
