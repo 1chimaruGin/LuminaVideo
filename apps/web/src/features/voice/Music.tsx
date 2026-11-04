@@ -107,12 +107,14 @@ export function Music() {
 
       <div className="vx-tracks">
         {working ? (
-          <div
-            className="vx-mtrack vx-rim"
-            data-wait
-            style={{ '--c': '#7fd8ff' } as React.CSSProperties}
-          >
-            <span className="vx-disc" data-spin />
+          <div className="vx-row vx-track" data-wait>
+            <span className="vx-tile" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="round">
+                <path d="M9 18V6l11-2v12" />
+                <circle cx="6" cy="18" r="3" />
+                <circle cx="17" cy="16" r="3" />
+              </svg>
+            </span>
             <span className="vx-ht">
               <b>{prompt || 'New music'}</b>
               <small>Composing · about a minute</small>
@@ -120,23 +122,22 @@ export function Music() {
             <span className="vx-wait-bar" aria-hidden="true" />
           </div>
         ) : null}
-        {tracks.data?.map((t, k) => (
-          <div
-            key={`${t.asset_id}:${t.created_at}`}
-            className="vx-mtrack vx-rim"
-            style={{ '--c': '#7fd8ff' } as React.CSSProperties}
-          >
-            <span
-              className="vx-disc"
-              style={{ '--h': `${(k * 80 + 200) % 360}deg` } as React.CSSProperties}
-            />
+        {tracks.data?.map((t) => (
+          <div key={`${t.asset_id}:${t.created_at}`} className="vx-row vx-track">
+            <span className="vx-tile" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="round">
+                <path d="M9 18V6l11-2v12" />
+                <circle cx="6" cy="18" r="3" />
+                <circle cx="17" cy="16" r="3" />
+              </svg>
+            </span>
             <span className="vx-ht">
               <b>{t.prompt}</b>
               <small>
                 {formatLength(t.duration_ms)} · {ago(t.created_at)}
               </small>
             </span>
-            <Wave id={`music:${t.asset_id}`} bars={90} height={40} />
+            <Wave id={`music:${t.asset_id}`} src={assetUrl(t.asset_id)} height={36} />
             <Play id={`music:${t.asset_id}`} src={assetUrl(t.asset_id)} label="this music" />
             <a
               className="vx-iconbtn"

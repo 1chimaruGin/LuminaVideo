@@ -6,7 +6,7 @@
  * are in the row, shut, so the studio's shape is clear and nothing pretends to work. The tool
  * open last is remembered on this device.
  */
-import { useEffect, useMemo, useState, type CSSProperties } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 
 import { useChannel, useLanguages } from '../../api/queries'
 import type { Studio } from '../../app/live'
@@ -72,29 +72,17 @@ export function Voice({ s }: { s: Studio }) {
               className="vx-tool"
               aria-selected={x.id === t.id}
               aria-disabled={!x.ready || undefined}
-              title={x.ready ? x.line : `${x.name} is being built`}
-              style={{ '--c': x.colour } as CSSProperties}
+              title={x.ready ? undefined : `${x.name} is being built`}
               onClick={() => x.ready && setTool(x.id)}
             >
-              <span className="vx-ring">{x.icon}</span>
-              <span className="vx-tool-name">{x.name}</span>
-              {x.ready ? null : <span className="ui-soon">Soon</span>}
+              <span className="vx-tool-icon">{x.icon}</span>
+              <b>{x.name}</b>
+              {x.ready ? <small>{x.line}</small> : <span className="ui-soon">Soon</span>}
             </button>
           ))}
         </div>
 
-        <article
-          className="vx-ws vx-rim"
-          style={{ '--c': t.colour } as CSSProperties}
-          role="tabpanel"
-        >
-          <header className="vx-wsh">
-            <span className="vx-ring vx-ring-big">{t.icon}</span>
-            <span>
-              <h2>{t.name}</h2>
-              <small>{t.line}</small>
-            </span>
-          </header>
+        <article className="vx-ws" role="tabpanel" aria-label={t.name}>
           <div className="vx-wsb" key={t.id}>
             {t.id === 'create' ? (
               <Create language={lang} languages={speakable} onLanguage={setLanguage} />

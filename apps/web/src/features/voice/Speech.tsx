@@ -13,7 +13,7 @@ import { messageOf } from '../../api/errors'
 import { useSpeak, useSpoken, useVoices } from '../../api/queries'
 import { ago, formatLength } from '../../app/time'
 import { Play, Wave } from './audio'
-import { nameOf, VoicePick, voiceLine } from './voices'
+import { bareName, nameOf, VoicePick, voiceLine } from './voices'
 
 const MAX = 5000
 /** Characters a second when a language does not say: a middling reading pace. */
@@ -105,16 +105,16 @@ export function Speech({
         {spoken.data?.length ? (
           <div className="vx-hist">
             {spoken.data.map((x) => (
-              <div key={`${x.asset_id}:${x.created_at}`} className="vx-hrow">
+              <div key={`${x.asset_id}:${x.created_at}`} className="vx-row vx-said">
                 <Play id={`speech:${x.asset_id}`} src={assetUrl(x.asset_id)} label="this speech" />
                 <span className="vx-ht">
                   <b lang={x.language}>{x.text}</b>
                   <small>
-                    {names.get(x.voice) ?? x.voice.replace(/^[a-z-]+:/, '')} ·{' '}
-                    {formatLength(x.duration_ms)} · {ago(x.created_at)}
+                    {names.get(x.voice) ?? bareName(x.voice)} · {formatLength(x.duration_ms)} ·{' '}
+                    {ago(x.created_at)}
                   </small>
                 </span>
-                <Wave id={`speech:${x.asset_id}`} bars={40} height={26} />
+                <Wave id={`speech:${x.asset_id}`} src={assetUrl(x.asset_id)} height={28} />
                 <a
                   className="vx-iconbtn"
                   href={downloadUrl(x.asset_id, `speech-${x.created_at.slice(0, 10)}`)}
@@ -163,22 +163,7 @@ export function Speech({
         <h3 className="vx-sub">
           Settings <span className="ui-soon">Soon</span>
         </h3>
-        {(
-          [
-            ['Steadiness', 'More feeling', 'More even'],
-            ['Sounds like the voice', 'Looser', 'Closer'],
-            ['Expression', 'Plain', 'Big'],
-          ] as const
-        ).map(([n, l, r]) => (
-          <label key={n} className="vx-slider" aria-disabled="true">
-            <b>{n}</b>
-            <input type="range" disabled defaultValue={50} />
-            <span>
-              <small>{l}</small>
-              <small>{r}</small>
-            </span>
-          </label>
-        ))}
+        <p className="vx-quiet">How steady, how close to the voice, and how much expression.</p>
       </aside>
     </div>
   )

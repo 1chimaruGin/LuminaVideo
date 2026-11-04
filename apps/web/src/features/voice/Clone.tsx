@@ -120,7 +120,7 @@ export function Clone({
                 {short ? ` · at least ${MIN_SECONDS} seconds are needed` : ''}
               </small>
             </span>
-            <Wave id="clone:take" bars={60} />
+            <Wave id="clone:take" src={take.url} height={36} />
           </div>
           <label className="vx-field">
             <small>Name it</small>

@@ -11,7 +11,6 @@ export type Tool = {
   id: ToolId
   name: string
   line: string
-  colour: string
   icon: ReactNode
   ready: boolean
 }
@@ -34,8 +33,7 @@ export const TOOLS: Tool[] = [
   {
     id: 'create',
     name: 'Voice Creation',
-    line: 'Clone your voice or pick one',
-    colour: '#ff9fd8',
+    line: 'Clone or pick one',
     ready: true,
     icon: svg(
       <>
@@ -47,16 +45,14 @@ export const TOOLS: Tool[] = [
   {
     id: 'tts',
     name: 'Text to Speech',
-    line: 'Type it, hear it in any voice',
-    colour: '#a99bff',
+    line: 'Type it, hear it',
     ready: true,
     icon: svg(<path d="M4 11v2M8 8v8M12 4v16M16 8v8M20 11v2" />),
   },
   {
     id: 'sfx',
     name: 'Sound Effects',
-    line: 'Any sound from a sentence',
-    colour: '#ffb347',
+    line: 'A sound from words',
     ready: false,
     icon: svg(
       <>
@@ -68,8 +64,7 @@ export const TOOLS: Tool[] = [
   {
     id: 'video',
     name: 'Image & Video',
-    line: 'Voice, sound and music for a clip',
-    colour: '#4fb5f0',
+    line: 'Sound for a clip',
     ready: false,
     icon: svg(
       <>
@@ -82,7 +77,6 @@ export const TOOLS: Tool[] = [
     id: 'isolate',
     name: 'Voice Isolator',
     line: 'Take the noise out',
-    colour: '#39c07f',
     ready: false,
     icon: svg(
       <>
@@ -94,8 +88,7 @@ export const TOOLS: Tool[] = [
   {
     id: 'changer',
     name: 'Voice Changer',
-    line: 'Your acting, another voice',
-    colour: '#ef7752',
+    line: 'Your take, another voice',
     ready: false,
     icon: svg(
       <>
@@ -107,8 +100,7 @@ export const TOOLS: Tool[] = [
   {
     id: 'music',
     name: 'Music',
-    line: 'A track that fits your video',
-    colour: '#7fd8ff',
+    line: 'A track for your video',
     ready: true,
     icon: svg(
       <>
@@ -121,16 +113,14 @@ export const TOOLS: Tool[] = [
   {
     id: 'stt',
     name: 'Speech to Text',
-    line: 'Words and timings from audio',
-    colour: '#ffe2a8',
+    line: 'Words and their times',
     ready: true,
     icon: svg(<path d="M4 6h10M4 10h16M4 14h8M16 15v5M14 17h4" />),
   },
   {
     id: 'books',
     name: 'Audiobooks',
-    line: 'A whole book, every character voiced',
-    colour: '#c3a5ff',
+    line: 'A whole book, read',
     ready: false,
     icon: svg(<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2zM4 19V5M8 7h7" />),
   },

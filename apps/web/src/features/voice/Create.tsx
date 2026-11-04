@@ -9,7 +9,7 @@ import type { VoiceOut } from '@lumina/client'
 import { messageOf } from '../../api/errors'
 import { useDeleteVoice, useMyVoice, useVoices } from '../../api/queries'
 import { Skeleton } from '../../ui/Img'
-import { Play, Wave } from './audio'
+import { Play } from './audio'
 import { Clone } from './Clone'
 import { Face, grouped, nameOf, sampleOf, voiceLine } from './voices'
 
@@ -55,15 +55,9 @@ export function Create({
   return (
     <>
       <div className="vx-cards">
-        <article className="vx-opt vx-rim" style={{ '--c': '#ff9fd8' } as React.CSSProperties}>
-          <span className="vx-orb" aria-hidden="true">
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.8"
-              strokeLinecap="round"
-            >
+        <article className="vx-opt">
+          <span className="vx-opt-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="round">
               <rect x="9" y="3" width="6" height="11" rx="3" />
               <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
             </svg>
@@ -83,17 +77,12 @@ export function Create({
           </span>
         </article>
 
-        <article
-          className="vx-opt vx-rim"
-          style={{ '--c': '#a99bff' } as React.CSSProperties}
-          aria-disabled="true"
-        >
-          <span className="vx-ico" aria-hidden="true">
+        <article className="vx-opt" aria-disabled="true">
+          <span className="vx-opt-icon" aria-hidden="true">
             <svg
               viewBox="0 0 24 24"
               fill="none"
               stroke="currentColor"
-              strokeWidth="1.8"
               strokeLinecap="round"
               strokeLinejoin="round"
             >
@@ -104,55 +93,48 @@ export function Create({
           <b>
             Design a voice <span className="ui-soon">Soon</span>
           </b>
-          <small>Describe it and get three to choose from.</small>
-          <label className="vx-field">
-            <input
-              disabled
-              placeholder="A warm, calm older storyteller"
-              aria-label="Describe the voice"
-            />
-          </label>
-          <button type="button" className="ui-go" disabled>
-            Make 3 voices
-          </button>
+          <small>Describe the voice you want, and choose from three made for you.</small>
         </article>
 
-        <article className="vx-opt vx-rim" style={{ '--c': '#7fd8ff' } as React.CSSProperties}>
-          <span className="vx-ico" aria-hidden="true">
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.8"
-              strokeLinecap="round"
-            >
+        <article className="vx-opt">
+          <span className="vx-opt-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="round">
               <path d="M4 19V5M9 19V5M14 19l-1-14M18 19l2-14" />
             </svg>
           </span>
           <b>Pick from the library</b>
           <small>
             {library.length
-              ? `${library.length} narrators and characters for ${languages.find((l) => l.code === language)?.name ?? language}, ready to use.`
+              ? `${library.length} narrators and characters in ${nameOfLanguage(language)}, ready to use.`
               : 'Narrators and characters, ready in every language we speak.'}
           </small>
-          <span className="vx-faces" aria-hidden="true">
-            {library.slice(0, 5).map((v) => (
-              <Face key={v.id} id={v.id} name={nameOf(v)} size="xs" />
-            ))}
+          <span className="vx-acts">
+            <button type="button" className="ui-chip" onClick={() => setBrowsing(true)}>
+              Browse voices
+            </button>
           </span>
-          <button
-            type="button"
-            className="ui-chip"
-            aria-expanded={browsing}
-            onClick={() => setBrowsing((b) => !b)}
-          >
-            {browsing ? 'Hide the library' : 'Browse voices'}
-          </button>
         </article>
       </div>
 
       <div className="vx-subhead">
-        <h3>{browsing ? 'The library' : 'Your voices'}</h3>
+        <div className="vx-tabs" role="tablist" aria-label="Voices">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={!browsing}
+            onClick={() => setBrowsing(false)}
+          >
+            Your voices <b>{own.length}</b>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={browsing}
+            onClick={() => setBrowsing(true)}
+          >
+            Library <b>{library.length}</b>
+          </button>
+        </div>
         <label className="vx-lang">
           <span className="sr-only">Language</span>
           <select value={language} onChange={(e) => onLanguage(e.target.value)}>
@@ -220,22 +202,21 @@ function Mine({
       {voices.map(({ v, language }) => {
         const clone = v.id.startsWith('eleven')
         return (
-          <div
-            key={v.id}
-            className="vx-vrow vx-rim"
-            style={{ '--c': clone ? '#ff9fd8' : '#a99bff' } as React.CSSProperties}
-          >
+          <div key={v.id} className="vx-row">
             <Face id={v.id} name={nameOf(v)} />
             <span className="vx-ht">
               <b>{nameOf(v)}</b>
               <small>
-                <i className={v.unavailable ? 'vx-dot-wait' : 'vx-dot-ok'} />
-                {v.unavailable ??
-                  `${clone ? 'Every language' : languageName(language)} · ${voiceLine(v)}`}
+                {v.unavailable ? <i className="vx-dot-wait" /> : null}
+                {v.unavailable ?? voiceLine(v)}
               </small>
             </span>
-            <Wave id={`sample:${v.id}:${language}`} bars={48} height={30} />
-            {v.unavailable ? null : (
+            <span className="vx-tag" lang={clone ? undefined : language}>
+              {clone ? 'Every language' : languageName(language)}
+            </span>
+            {v.unavailable ? (
+              <span />
+            ) : (
               <Play
                 id={`sample:${v.id}:${language}`}
                 src={sampleOf(v, language)}
@@ -295,11 +276,11 @@ function Library({ voices, language }: { voices: VoiceOut[]; language: string })
           <h4>{heading}</h4>
           <div className="vx-lib-grid">
             {vs.map((v) => (
-              <div key={v.id} className="vx-lib-card">
+              <div key={v.id} className="vx-row vx-row-sm">
                 <Face id={v.id} name={nameOf(v)} />
                 <span className="vx-ht">
                   <b>{nameOf(v)}</b>
-                  <small>{voiceLine(v)}</small>
+                  <small>{voiceLine(v, false)}</small>
                 </span>
                 <Play
                   id={`sample:${v.id}:${language}`}

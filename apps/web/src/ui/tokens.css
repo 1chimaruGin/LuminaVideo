@@ -55,7 +55,7 @@
   margin: 0;
 }
 
-.lv :is(button, input, select) {
+.lv :is(button, input, select, textarea) {
   font: inherit;
   color: inherit;
 }

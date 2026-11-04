@@ -21,24 +21,11 @@ export function sampleOf(v: VoiceOut, language: string): string | (() => Promise
 /** What a voice is called on a row: its own name, or what it sounds like. */
 export const nameOf = (v: VoiceOut) => v.name || v.character
 
-/** A round face for a voice that has no picture: its initial on a colour all its own. */
-export function Face({
-  id,
-  name,
-  size = 'md',
-}: {
-  id: string
-  name: string
-  size?: 'xs' | 'md' | 'lg'
-}) {
-  let h = 0
-  for (const ch of id) h = (h * 33 + ch.charCodeAt(0)) % 360
+/** A voice's mark where it has no picture: its initial, in the same grey circle as the
+ *  account's own. */
+export function Face({ name, size = 'md' }: { id?: string; name: string; size?: 'xs' | 'md' }) {
   return (
-    <span
-      className={`vx-face vx-face-${size}`}
-      style={{ '--h': h } as React.CSSProperties}
-      aria-hidden="true"
-    >
+    <span className={`vx-face vx-face-${size}`} aria-hidden="true">
       {(name.trim()[0] ?? '·').toUpperCase()}
     </span>
   )
@@ -51,8 +38,9 @@ const QUALITY: Record<string, string> = {
   premium: 'Premium',
 }
 
-/** The voice's kind on one line: "Female · Premium · 20 credits a minute". */
-export function voiceLine(v: VoiceOut): string {
+/** The voice's kind on one line: "Female · Premium · 20 credits a minute" — without the
+ *  quality where a heading already says it. */
+export function voiceLine(v: VoiceOut, quality = true): string {
   return [
     v.mine
       ? v.character || 'Your voice'
@@ -61,7 +49,7 @@ export function voiceLine(v: VoiceOut): string {
         : v.gender === 'male'
           ? 'Male'
           : null,
-    QUALITY[v.quality ?? 'basic'],
+    quality ? QUALITY[v.quality ?? 'basic'] : null,
     v.per_minute ? `${v.per_minute} credits a minute` : 'no charge',
   ]
     .filter(Boolean)
@@ -161,4 +149,10 @@ export function VoicePick({
       ) : null}
     </div>
   )
+}
+
+/** A voice's name from its id alone, for a voice no longer in the list shown: `house:m1` → M1. */
+export const bareName = (id: string) => {
+  const [prefix, rest] = id.includes(':') ? id.split(/:(.*)/) : ['', id]
+  return prefix === 'house' ? (rest ?? id).toUpperCase() : (rest ?? id)
 }
