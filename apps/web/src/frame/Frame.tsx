@@ -27,7 +27,7 @@ const PLACES: { id: string; name: string; icon: () => ReactNode; go?: Screen; so
   { id: 'projects', name: 'Projects', icon: IconProjects, go: 'projects' },
   { id: 'series', name: 'Series', icon: IconSeries, soon: true },
   { id: 'voice', name: 'Voice', icon: IconMic, go: 'voice' },
-  { id: 'library', name: 'Library', icon: IconLibrary, soon: true },
+  { id: 'library', name: 'Library', icon: IconLibrary, go: 'library' },
 ]
 
 /** Which place a screen belongs to, for the bar's highlight. */
@@ -36,6 +36,8 @@ const PLACE_OF: Partial<Record<Screen, string>> = {
   projects: 'projects',
   voice: 'voice',
   voices: 'voice',
+  library: 'library',
+  identity: 'library',
 }
 
 const SITE = 'https://lumina-video.app'

@@ -4,6 +4,8 @@
  */
 import { useEffect, useState } from 'react'
 
+import type { MusicMade } from '@lumina/client'
+
 import { assetUrl, downloadUrl } from '../../api/client'
 import { messageOf } from '../../api/errors'
 import { useJob, useMakeTrack, useStudioTracks } from '../../api/queries'
@@ -123,39 +125,7 @@ export function Music() {
           </div>
         ) : null}
         {tracks.data?.map((t) => (
-          <div key={`${t.asset_id}:${t.created_at}`} className="vx-row vx-track">
-            <span className="vx-tile" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="round">
-                <path d="M9 18V6l11-2v12" />
-                <circle cx="6" cy="18" r="3" />
-                <circle cx="17" cy="16" r="3" />
-              </svg>
-            </span>
-            <span className="vx-ht">
-              <b>{t.prompt}</b>
-              <small>
-                {formatLength(t.duration_ms)} · {ago(t.created_at)}
-              </small>
-            </span>
-            <Wave id={`music:${t.asset_id}`} src={assetUrl(t.asset_id)} height={36} />
-            <Play id={`music:${t.asset_id}`} src={assetUrl(t.asset_id)} label="this music" />
-            <a
-              className="vx-iconbtn"
-              href={downloadUrl(t.asset_id, `music-${t.created_at.slice(0, 10)}`)}
-              aria-label="Download"
-            >
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <path d="M12 4v11m-5-5 5 5 5-5M5 20h14" />
-              </svg>
-            </a>
-          </div>
+          <Track key={`${t.asset_id}:${t.created_at}`} t={t} />
         ))}
         {!working && tracks.data && !tracks.data.length ? (
           <p className="vx-quiet">
@@ -164,5 +134,44 @@ export function Music() {
         ) : null}
       </div>
     </>
+  )
+}
+
+/** One track made in Music: its wave, play, and the file. Also listed in the Library. */
+export function Track({ t }: { t: MusicMade }) {
+  return (
+    <div className="vx-row vx-track">
+      <span className="vx-tile" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="round">
+          <path d="M9 18V6l11-2v12" />
+          <circle cx="6" cy="18" r="3" />
+          <circle cx="17" cy="16" r="3" />
+        </svg>
+      </span>
+      <span className="vx-ht">
+        <b>{t.prompt}</b>
+        <small>
+          {formatLength(t.duration_ms)} · {ago(t.created_at)}
+        </small>
+      </span>
+      <Wave id={`music:${t.asset_id}`} src={assetUrl(t.asset_id)} height={36} />
+      <Play id={`music:${t.asset_id}`} src={assetUrl(t.asset_id)} label="this music" />
+      <a
+        className="vx-iconbtn"
+        href={downloadUrl(t.asset_id, `music-${t.created_at.slice(0, 10)}`)}
+        aria-label="Download"
+      >
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <path d="M12 4v11m-5-5 5 5 5-5M5 20h14" />
+        </svg>
+      </a>
+    </div>
   )
 }

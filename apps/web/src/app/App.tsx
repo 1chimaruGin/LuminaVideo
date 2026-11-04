@@ -24,6 +24,9 @@ const Projects = lazy(() =>
 )
 const Make = lazy(() => import('../features/make/Make').then((m) => ({ default: m.Make })))
 const Voice = lazy(() => import('../features/voice/Voice').then((m) => ({ default: m.Voice })))
+const Library = lazy(() =>
+  import('../features/library/Library').then((m) => ({ default: m.Library })),
+)
 const Profile = lazy(() =>
   import('../features/profile/Profile').then((m) => ({ default: m.Profile })),
 )
@@ -38,6 +41,8 @@ const REBUILT: ReadonlySet<Screen> = new Set([
   'voices',
   'profile',
   'credits',
+  'library',
+  'identity',
 ])
 
 /**
@@ -62,6 +67,9 @@ function rebuilt(s: Studio): [ReactNode, string | undefined] {
     case 'voice':
     case 'voices':
       return [<Voice s={s} />, 'Voice']
+    case 'library':
+    case 'identity':
+      return [<Library s={s} />, 'Library']
     case 'profile':
     case 'credits':
       return [<Profile s={s} />, 'Profile']

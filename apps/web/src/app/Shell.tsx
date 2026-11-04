@@ -47,7 +47,6 @@ import { Welcome } from './screens/Welcome'
 const Brief = lazy(() => import('./screens/Brief').then((m) => ({ default: m.Brief })))
 const Board = lazy(() => import('./screens/Board').then((m) => ({ default: m.Board })))
 const Deliver = lazy(() => import('./screens/Deliver').then((m) => ({ default: m.Deliver })))
-const Identity = lazy(() => import('./screens/Identity').then((m) => ({ default: m.Identity })))
 const Voice = lazy(() => import('./screens/Voice').then((m) => ({ default: m.Voice })))
 const Generate = lazy(() => import('./screens/Generate').then((m) => ({ default: m.Generate })))
 const Script = lazy(() => import('./screens/Script').then((m) => ({ default: m.Script })))
@@ -363,6 +362,7 @@ const TITLES: Record<Screen, string> = {
   deliver: 'Export',
   projects: 'Your videos',
   identity: 'Identity kit',
+  library: 'Library',
   credits: 'Credits',
   voice: 'Your voice',
   voices: 'Voices',
@@ -640,8 +640,6 @@ function Screen({ s }: { s: Studio }) {
       return <Captions s={s} />
     case 'deliver':
       return <Deliver s={s} />
-    case 'identity':
-      return <Identity s={s} />
     case 'voice':
       return <Voice s={s} />
     case 'voices':

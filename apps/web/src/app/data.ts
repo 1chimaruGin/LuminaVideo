@@ -345,6 +345,7 @@ export type Screen =
   | 'voices'
   | 'auth'
   | 'profile'
+  | 'library'
   | 'generate'
 
 /**

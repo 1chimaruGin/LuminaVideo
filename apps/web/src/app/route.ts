@@ -93,6 +93,7 @@ const SCREENS = new Set<Screen>([
   'credits',
   'voice',
   'voices',
+  'library',
   'generate',
 ])
 
