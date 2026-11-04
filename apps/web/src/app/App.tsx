@@ -27,6 +27,7 @@ const Voice = lazy(() => import('../features/voice/Voice').then((m) => ({ defaul
 const Library = lazy(() =>
   import('../features/library/Library').then((m) => ({ default: m.Library })),
 )
+const Welcome = lazy(() => import('../features/home/Welcome').then((m) => ({ default: m.Welcome })))
 const Profile = lazy(() =>
   import('../features/profile/Profile').then((m) => ({ default: m.Profile })),
 )
@@ -43,6 +44,7 @@ const REBUILT: ReadonlySet<Screen> = new Set([
   'credits',
   'library',
   'identity',
+  'start',
 ])
 
 /**
@@ -97,7 +99,7 @@ export function App() {
 function Rebuilt({ s }: { s: Studio }) {
   /*
    * A new account is welcomed once, before its first home: no videos yet, and the channel not
-   * marked as welcomed. The welcome is still the old screen's.
+   * marked as welcomed. Skipping marks it too, so it is never shown twice.
    */
   const channel = useChannel()
   const projects = useProjects()
@@ -106,8 +108,7 @@ function Rebuilt({ s }: { s: Studio }) {
     channel.data != null &&
     !(channel.data.identity as { welcomed?: boolean } | undefined)?.welcomed &&
     projects.data?.length === 0
-  if (fresh) return <Legacy s={s} />
-  const [screen, title] = rebuilt(s)
+  const [screen, title] = fresh ? [<Welcome key="welcome" s={s} />, 'Welcome'] : rebuilt(s)
   return (
     <Frame s={s} title={title}>
       {/* Around the screen, not the frame, so a screen that throws leaves the way out. Nothing
