@@ -4,6 +4,7 @@
  * `app/screens/captions`; this page gives it the new look (`editor.css`) and none of the old
  * shell's sheets.
  */
+import '../../ui/legacy.css'
 import '../make/make.css'
 import './editor.css'
 

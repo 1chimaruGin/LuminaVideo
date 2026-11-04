@@ -28,6 +28,10 @@ const Library = lazy(() =>
   import('../features/library/Library').then((m) => ({ default: m.Library })),
 )
 const Editor = lazy(() => import('../features/editor/Editor').then((m) => ({ default: m.Editor })))
+const Export = lazy(() => import('../features/export/Export').then((m) => ({ default: m.Export })))
+const Moments = lazy(() =>
+  import('../features/export/Export').then((m) => ({ default: m.Moments })),
+)
 const Welcome = lazy(() => import('../features/home/Welcome').then((m) => ({ default: m.Welcome })))
 const Profile = lazy(() =>
   import('../features/profile/Profile').then((m) => ({ default: m.Profile })),
@@ -55,7 +59,7 @@ const REBUILT: ReadonlySet<Screen> = new Set([
 function isRebuilt(s: Studio, preparing: boolean): boolean {
   if (REBUILT.has(s.screen)) return true
   if (!isLane(s.recipe)) return false
-  if (s.screen === 'captions') return true
+  if (s.screen === 'captions' || s.screen === 'deliver' || s.screen === 'clips') return true
   return s.screen === 'recipe' || (preparing && stepsFor(s.recipe).includes(s.screen))
 }
 
@@ -64,6 +68,12 @@ function rebuilt(s: Studio, preparing: boolean): [ReactNode, string | undefined]
   //: The editor once the video is ready; while it is prepared, the task page shows the work.
   if (isLane(s.recipe) && s.screen === 'captions' && !preparing) {
     return [<Editor key={s.projectId} s={s} />, s.project || 'Editor']
+  }
+  if (isLane(s.recipe) && s.screen === 'deliver' && !preparing) {
+    return [<Export key={s.projectId} s={s} />, 'Export']
+  }
+  if (isLane(s.recipe) && s.screen === 'clips' && !preparing) {
+    return [<Moments key={s.projectId} s={s} onNext={() => s.go('captions')} />, 'Moments']
   }
   if (isLane(s.recipe) && !REBUILT.has(s.screen)) {
     //: Keyed by the task, so another task's page starts with its own form.

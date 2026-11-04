@@ -17,7 +17,7 @@
 import { useRef, useState } from 'react'
 
 import type { Studio } from '../live'
-import { HeaderAction, View } from '../Shell'
+import { Bar, videoMeta } from '../../features/make/Bar'
 import { IconCheck, IconPause, IconPlay } from '../icons'
 
 type Moment = Studio['moments'][number]
@@ -109,21 +109,27 @@ export function Clips({ s, onNext }: { s: Studio; onNext: () => void }) {
 
   if (!found)
     return (
-      <View full>
+      <div className="tk mm-page">
+        <Bar s={s} here="clips" title={s.project || 'Untitled'} meta={videoMeta(s)} />
         {/* Nothing to list yet: one sentence about where the moments come from. */}
         <div className="mm-empty">
           <h1>Looking for moments</h1>
           <p>This lane starts from a long video. Upload one and the moments show up here.</p>
         </div>
-      </View>
+      </div>
     )
 
   return (
-    <View full>
-      {/* The way on, at the header's right where the redesign puts it: the ticks are the
-          choosing, and the count on the button is what they come to. */}
-      <HeaderAction>
-        <button className="btn primary sm" onClick={onNext} disabled={!chosen.length}>
+    <div className="tk mm-page">
+      {/* The way on, in the task's bar: the ticks are the choosing, and the count on the
+          button is what they come to. */}
+      <Bar
+        s={s}
+        here="clips"
+        title={s.project || 'Untitled'}
+        meta={videoMeta(s)}
+        next={
+        <button type="button" className="ui-go tk-next" onClick={onNext} disabled={!chosen.length}>
           {chosen.length ? (
             <>
               Edit the clip · <span className="mm-num">{chosen.length}</span>
@@ -132,7 +138,8 @@ export function Clips({ s, onNext }: { s: Studio; onNext: () => void }) {
             'Nothing to cut'
           )}
         </button>
-      </HeaderAction>
+        }
+      />
 
       <div className="mm">
         <section className="mm-stage" aria-label="Player">
@@ -263,6 +270,6 @@ export function Clips({ s, onNext }: { s: Studio; onNext: () => void }) {
           </div>
         </aside>
       </div>
-    </View>
+    </div>
   )
 }
