@@ -367,40 +367,23 @@
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 12px;
 }
-.lv .tk-sel {
-  position: relative;
-  display: block;
-}
-.lv .tk-sel select {
-  width: 100%;
+.lv .tk-selbtn {
   height: 42px;
-  padding: 0 38px 0 14px;
+  padding: 0 12px 0 14px;
   border-radius: 12px;
   color: var(--ink);
-  font: inherit;
   font-size: 14px;
   background: rgba(255, 255, 255, 0.04);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
-  appearance: none;
-  cursor: pointer;
+  transition: box-shadow 0.2s;
 }
-.lv .tk-sel select:focus-visible {
+.lv .tk-selbtn:hover,
+.lv .tk-selbtn[aria-expanded='true'] {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.3);
+}
+.lv .tk-selbtn:focus-visible {
   outline: none;
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.4);
-}
-.lv .tk-sel option,
-.lv .tk-sel optgroup {
-  color: #fff;
-  background: #1a1b20;
-}
-.lv .tk-sel svg {
-  position: absolute;
-  top: 13px;
-  right: 12px;
-  width: 16px;
-  height: 16px;
-  color: var(--ink-3);
-  pointer-events: none;
 }
 
 .lv .tk-script {

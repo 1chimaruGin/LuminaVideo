@@ -12,8 +12,9 @@ import type { LanguageOut } from '@lumina/client'
 import { useLanguages, useProjects, useTariff } from '../../api/queries'
 import { speakMs } from '../../app/data'
 import type { Studio } from '../../app/live'
+import { type Choice, type ChoiceGroup, Select } from '../../ui/Select'
 import { formatLength } from '../../app/time'
-import { IconClose, IconDown, IconFilm, IconUpload } from '../../ui/icons'
+import { IconClose, IconFilm, IconUpload } from '../../ui/icons'
 import {
   ACCEPTS,
   accepts,
@@ -498,31 +499,31 @@ function Pick({
   const top = options.filter(common)
   const rest = options.filter((l) => !common(l))
   //: Its own name first — a Burmese creator looks for မြန်မာ — then the English for one they do not read.
-  const name = (l: LanguageOut) => (l.name === l.english ? l.name : `${l.name} · ${l.english}`)
+  const choice = (l: LanguageOut): Choice => ({
+    value: l.code,
+    label: l.name,
+    hint: l.name === l.english ? undefined : l.english,
+    lang: l.code,
+  })
+  const groups: ChoiceGroup[] = [
+    {
+      choices: [...(auto ? [{ value: AUTO, label: 'Detect it for me' }] : []), ...top.map(choice)],
+    },
+    ...(rest.length ? [{ label: 'Also available', choices: rest.map(choice) }] : []),
+  ]
   return (
-    <label className="tk-f">
-      <span className="tk-l">{label}</span>
-      <span className="tk-sel">
-        <select value={value} onChange={(e) => onChange(e.target.value)}>
-          {auto ? <option value={AUTO}>Detect it for me</option> : null}
-          {top.map((l) => (
-            <option key={l.code} value={l.code}>
-              {name(l)}
-            </option>
-          ))}
-          {rest.length ? (
-            <optgroup label="Also available">
-              {rest.map((l) => (
-                <option key={l.code} value={l.code}>
-                  {name(l)}
-                </option>
-              ))}
-            </optgroup>
-          ) : null}
-        </select>
-        <IconDown />
+    <div className="tk-f">
+      <span className="tk-l" aria-hidden="true">
+        {label}
       </span>
-    </label>
+      <Select
+        className="tk-selbtn"
+        label={label}
+        value={value}
+        groups={groups}
+        onChange={onChange}
+      />
+    </div>
   )
 }
 

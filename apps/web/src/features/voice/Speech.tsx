@@ -12,8 +12,9 @@ import { assetUrl, downloadUrl } from '../../api/client'
 import { messageOf } from '../../api/errors'
 import { useSpeak, useSpoken, useVoices } from '../../api/queries'
 import { ago, formatLength } from '../../app/time'
+import { Select } from '../../ui/Select'
 import { Play, Wave } from './audio'
-import { bareName, nameOf, VoicePick, voiceLine } from './voices'
+import { bareName, languageGroups, nameOf, VoicePick, voiceLine } from './voices'
 
 const MAX = 5000
 /** Characters a second when a language does not say: a middling reading pace. */
@@ -72,16 +73,13 @@ export function Speech({
           />
           <div className="vx-sbar">
             <VoicePick voices={all} value={voice} language={language} onPick={setVoice} />
-            <label className="vx-lang">
-              <span className="sr-only">Language</span>
-              <select value={language} onChange={(e) => onLanguage(e.target.value)}>
-                {languages.map((l) => (
-                  <option key={l.code} value={l.code}>
-                    {l.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <Select
+              className="vx-langbtn"
+              label="Language"
+              value={language}
+              groups={languageGroups(languages)}
+              onChange={onLanguage}
+            />
             <span className="vx-count">
               {text.length.toLocaleString()} / {MAX.toLocaleString()}
             </span>

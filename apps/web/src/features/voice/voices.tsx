@@ -4,9 +4,10 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
 
-import type { VoiceOut } from '@lumina/client'
+import type { LanguageOut, VoiceOut } from '@lumina/client'
 
 import { tryMyVoice, voiceSampleUrl } from '../../api/client'
+import type { Choice, ChoiceGroup } from '../../ui/Select'
 import { IconDown } from '../../ui/icons'
 import { Play } from './audio'
 
@@ -155,4 +156,23 @@ export function VoicePick({
 export const bareName = (id: string) => {
   const [prefix, rest] = id.includes(':') ? id.split(/:(.*)/) : ['', id]
   return prefix === 'house' ? (rest ?? id).toUpperCase() : (rest ?? id)
+}
+
+/** Languages as a dropdown's groups: the ones most made in first, each in its own script with
+ *  its English name under it. */
+export function languageGroups(languages: LanguageOut[]): ChoiceGroup[] {
+  const choice = (l: LanguageOut): Choice => ({
+    value: l.code,
+    label: l.name,
+    hint: l.english !== l.name ? l.english : undefined,
+    lang: l.code,
+  })
+  const top = languages.filter((l) => l.common_target)
+  const rest = languages.filter((l) => !l.common_target)
+  return top.length && rest.length
+    ? [
+        { label: 'Most used', choices: top.map(choice) },
+        { label: 'All languages', choices: rest.map(choice) },
+      ]
+    : [{ choices: languages.map(choice) }]
 }

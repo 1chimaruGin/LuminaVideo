@@ -4,14 +4,15 @@
  */
 import { useState } from 'react'
 
-import type { VoiceOut } from '@lumina/client'
+import type { LanguageOut, VoiceOut } from '@lumina/client'
 
 import { messageOf } from '../../api/errors'
 import { useDeleteVoice, useMyVoice, useVoices } from '../../api/queries'
 import { Skeleton } from '../../ui/Img'
+import { Select } from '../../ui/Select'
 import { Play } from './audio'
 import { Clone } from './Clone'
-import { Face, grouped, nameOf, sampleOf, voiceLine } from './voices'
+import { Face, grouped, languageGroups, nameOf, sampleOf, voiceLine } from './voices'
 
 /** Where the trained voices were trained: the language they are found in, whatever is picked
  *  (`ai.vendors.house.SPEAKERS`). */
@@ -26,7 +27,7 @@ export function Create({
   onLanguage,
 }: {
   language: string
-  languages: { code: string; name: string }[]
+  languages: LanguageOut[]
   onLanguage: (code: string) => void
 }) {
   const mine = useMyVoice()
@@ -135,16 +136,13 @@ export function Create({
             Library <b>{library.length}</b>
           </button>
         </div>
-        <label className="vx-lang">
-          <span className="sr-only">Language</span>
-          <select value={language} onChange={(e) => onLanguage(e.target.value)}>
-            {languages.map((l) => (
-              <option key={l.code} value={l.code}>
-                {l.name}
-              </option>
-            ))}
-          </select>
-        </label>
+        <Select
+          className="vx-langbtn"
+          label="Language"
+          value={language}
+          groups={languageGroups(languages)}
+          onChange={onLanguage}
+        />
       </div>
 
       {voices.isLoading ? (

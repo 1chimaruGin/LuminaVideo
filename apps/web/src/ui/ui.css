@@ -195,3 +195,136 @@
     animation: none;
   }
 }
+
+/* -------------------------------------------------------------- dropdown */
+
+/* `Select`: the button takes its look from the screen (`className`); the menu is the Studio's
+   own dark glass, whatever the operating system draws its own lists in. */
+.lv .ui-select {
+  position: relative;
+}
+.lv .ui-select-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  text-align: left;
+  cursor: pointer;
+}
+.lv .ui-select-now {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lv .ui-select-btn > svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  color: var(--ink-3);
+  transition: transform 0.25s var(--ease);
+}
+.lv .ui-select-btn[aria-expanded='true'] > svg {
+  transform: rotate(180deg);
+}
+.lv .ui-menu {
+  position: fixed;
+  z-index: 200;
+  display: flex;
+  flex-direction: column;
+  padding: 6px;
+  border-radius: 16px;
+  background: rgba(24, 25, 31, 0.97);
+  -webkit-backdrop-filter: blur(24px) saturate(1.3);
+  backdrop-filter: blur(24px) saturate(1.3);
+  box-shadow:
+    0 30px 60px -20px rgba(0, 0, 0, 0.9),
+    inset 0 0 0 1px var(--line-2);
+  animation: ui-menu-in 0.2s var(--ease);
+}
+@keyframes ui-menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+.lv .ui-menu-find {
+  flex: none;
+  height: 38px;
+  margin-bottom: 4px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 10px;
+  outline: 0;
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.lv .ui-menu-find::placeholder {
+  color: var(--ink-3);
+}
+.lv .ui-menu-list {
+  overflow-y: auto;
+  outline: none;
+  scrollbar-width: thin;
+}
+.lv .ui-menu-head {
+  display: block;
+  padding: 10px 10px 4px;
+  color: var(--ink-3);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.lv .ui-opt {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-height: 38px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  color: var(--ink-2);
+  text-align: left;
+}
+.lv .ui-opt > span {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+}
+.lv .ui-opt b {
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lv .ui-opt b:lang(my) {
+  line-height: 1.9;
+}
+.lv .ui-opt small {
+  color: var(--ink-3);
+  font-size: 12px;
+}
+.lv .ui-opt[data-active] {
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.07);
+}
+.lv .ui-opt[aria-selected='true'] {
+  color: var(--ink);
+}
+.lv .ui-opt > svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  color: var(--ink);
+}
+.lv .ui-menu-none {
+  padding: 12px 10px;
+  color: var(--ink-3);
+  font-size: 13px;
+}

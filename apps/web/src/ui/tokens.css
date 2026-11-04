@@ -23,7 +23,7 @@
   /* A sunken well: the nav, the start bar. */
   --well: rgba(0, 0, 0, 0.18);
   --glass: rgba(14, 15, 19, 0.72);
-  --glass-pop: rgba(26, 28, 38, 0.86);
+  --glass-pop: rgba(24, 25, 31, 0.97);
   /* Gold: selection, the current step, credits. Never a button. */
   --acc: #e6c58a;
   --bad: #ff8a80;
