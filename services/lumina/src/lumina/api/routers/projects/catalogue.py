@@ -43,6 +43,7 @@ from lumina.intelligence.languages import (
 from lumina.intelligence.pricing import (
     VOICE_PER_MINUTE,
 )
+from lumina.platform.ai.vendors import house
 from lumina.state import channels
 
 
@@ -138,7 +139,7 @@ async def recipes() -> list[RecipeOut]:
 
 
 @router.get("/voices", response_model=list[VoiceOut])
-async def voices(language: str, channel: CurrentChannel) -> list[VoiceOut]:
+async def voices(language: str, session: Session, channel: CurrentChannel) -> list[VoiceOut]:
     """The voices a dub can be spoken in, for one target language.
 
     The creator's own recorded voice is listed alongside the engine's, and listed even when
@@ -208,6 +209,25 @@ async def voices(language: str, channel: CurrentChannel) -> list[VoiceOut]:
                 unavailable="Recorded, not made yet — finish it in Your voice",
             )
         )
+
+    #: Our trained voices, for the accounts allowed them: in the creator's own group, after
+    #: the voice they made. Listed while their server is down, with the reason, as above.
+    trained = await channels.house_speakers(session, channel, language)
+    running = house.HouseVoice().ready()
+    at = 1 if made is not None else 0
+    out[at:at] = [
+        VoiceOut(
+            id=house.name_of(v),
+            character="Trained voice",
+            gender=v.gender,
+            name=v.name,
+            mine=True,
+            quality=Quality.PREMIUM.value,
+            per_minute=int(VOICE_PER_MINUTE[Quality.PREMIUM]),
+            unavailable=None if running else "The trained voices' server is not set up here",
+        )
+        for v in trained
+    ]
     return out
 
 

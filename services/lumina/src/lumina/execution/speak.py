@@ -24,7 +24,7 @@ import random
 import struct
 import time
 from collections import deque
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Collection
 from dataclasses import dataclass
 from typing import Any
 
@@ -167,7 +167,7 @@ def can_speak(language: str) -> bool:
     return engine_for(language) is not None
 
 
-def is_voice(language: str, voice: str, own: str | None = None) -> bool:
+def is_voice(language: str, voice: str, own: Collection[str] = ()) -> bool:
     """Whether `voice` names a voice of any engine this language lists.
 
     Wider than `voices_for` on purpose: a project saved with a Gemini voice before its
@@ -176,8 +176,9 @@ def is_voice(language: str, voice: str, own: str | None = None) -> bool:
     """
     if not get_pack(language).tts.speakable:
         return False
-    #: The creator's own voice, made in Lumina — any language the engine speaks.
-    if own is not None and voice == own:
+    #: The creator's own voices — the one made in Lumina, any language the engine speaks, and
+    #: the trained voices their account is allowed — as `state.channels.own_voices` lists them.
+    if voice in own:
         return True
     engine, voice_id, _model = ai.voice_named(voice)
     if ai.voice_quality(voice) is not Quality.BASIC:

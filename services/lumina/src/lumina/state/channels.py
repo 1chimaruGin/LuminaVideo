@@ -5,9 +5,12 @@ from __future__ import annotations
 
 from typing import Any
 
-from lumina.db.models import Channel
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from lumina.db.models import Channel, User
 from lumina.domain import voice as voice_names
 from lumina.domain.voice import Quality
+from lumina.platform.ai.vendors import house
 
 
 def clone_of(channel: Channel) -> dict[str, Any] | None:
@@ -20,6 +23,27 @@ def clone_name(channel: Channel) -> str | None:
     """How the channel's voice is named wherever a voice is chosen: `eleven:<id>`."""
     made = clone_of(channel)
     return voice_names.named(str(made["id"]), Quality.PREMIUM) if made else None
+
+
+async def house_speakers(
+    session: AsyncSession, channel: Channel, language: str
+) -> list[house.HouseSpeaker]:
+    """The trained voices this channel's account may choose that speak `language` — none for
+    an account `HOUSE_VOICES_FOR` does not list."""
+    user = await session.get(User, channel.user_id)
+    if user is None or not house.allowed(user.email):
+        return []
+    return house.speakers_for(language)
+
+
+async def own_voices(session: AsyncSession, channel: Channel, language: str) -> list[str]:
+    """Every voice that is this channel's own to choose in `language`, by name: the one made in
+    Lumina and the trained voices its account is allowed. What `speak.is_voice` accepts beyond
+    the library's."""
+    made = clone_name(channel)
+    return ([made] if made else []) + [
+        house.name_of(s) for s in await house_speakers(session, channel, language)
+    ]
 
 
 def glossary_of(channel: Channel) -> list[str]:
