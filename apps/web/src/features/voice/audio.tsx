@@ -2,16 +2,7 @@
  * Sound in the Voice studio: one thing plays at a time, its wave fills as it plays, and every
  * play button says what it would play.
  */
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useId,
-  useMemo,
-  useRef,
-  useState,
-} from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 
 type Player = {
@@ -132,8 +123,8 @@ const STEP = 4
 /**
  * A sound's waveform: thin bars mirrored about the middle, read from the sound itself when
  * there is a file to read (`src`), or drawn from `id` until then — the same id, the same
- * shape. Quiet at rest, in the window's own grey; the part already heard lights up in the
- * studio's colours while it plays.
+ * shape. Thin grey lines at rest; the part already heard turns white as it plays (the
+ * Premium look, 3 November: no rainbow, no bouncing).
  */
 export function Wave({ id, src, height = 34 }: { id: string; src?: string; height?: number }) {
   const { playing, at } = usePlayer()
@@ -141,7 +132,6 @@ export function Wave({ id, src, height = 34 }: { id: string; src?: string; heigh
   const [width, setWidth] = useState(0)
   const [seen, setSeen] = useState(false)
   const real = usePeaks(seen ? src : undefined)
-  const gradient = `vx-wg-${useId().replace(/:/g, '')}`
 
   useEffect(() => {
     const el = box.current
@@ -164,20 +154,6 @@ export function Wave({ id, src, height = 34 }: { id: string; src?: string; heigh
     <span className="vx-wave" ref={box} style={{ height }} aria-hidden="true">
       {count ? (
         <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`}>
-          <defs>
-            <linearGradient
-              id={gradient}
-              x1="0"
-              x2={width}
-              y1="0"
-              y2="0"
-              gradientUnits="userSpaceOnUse"
-            >
-              <stop offset="0" stopColor="#7fd8ff" />
-              <stop offset="0.55" stopColor="#a99bff" />
-              <stop offset="1" stopColor="#ff9fd8" />
-            </linearGradient>
-          </defs>
           {bars.map((a, k) => {
             const h = Math.max(BAR, Math.round(a * height))
             const lit = k < heard * count
@@ -189,8 +165,7 @@ export function Wave({ id, src, height = 34 }: { id: string; src?: string; heigh
                 width={BAR}
                 height={h}
                 rx={BAR / 2}
-                fill={lit ? `url(#${gradient})` : 'currentColor'}
-                opacity={lit ? 1 : undefined}
+                fill={lit ? '#fff' : 'currentColor'}
               />
             )
           })}
