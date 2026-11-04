@@ -17,6 +17,7 @@ import { assetUrl } from '../../api/client'
 import { plate } from '../../app/steps'
 import { useLight } from '../../ui/connection'
 import { Img } from '../../ui/Img'
+import { Still } from '../../ui/Still'
 
 export function Poster({
   project: p,
@@ -60,19 +61,8 @@ function Attempts({
   const next = () => setAttempt((n) => n + 1)
 
   if (file && asVideo) {
-    return (
-      <span className={`ui-img${className ? ` ${className}` : ''}`} style={{ background: tint }}>
-        <video
-          // Half a second in: frame zero of real footage is often black, or a fade from it.
-          src={`${assetUrl(file)}#t=0.5`}
-          muted
-          playsInline
-          preload="metadata"
-          aria-hidden="true"
-          onError={next}
-        />
-      </span>
-    )
+    //: Taken as a sharp still at the box's size: a video drawn small comes out as noise.
+    return <Still src={assetUrl(file)} tint={tint} className={className} onFail={next} />
   }
   return (
     <Img
