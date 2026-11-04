@@ -28,6 +28,8 @@ export type Choice = {
   hint?: string
   /** The script the label is in, so it is set in its own font. */
   lang?: string
+  /** Listed, with its reason in `hint`, but not pickable. */
+  disabled?: boolean
 }
 
 export type ChoiceGroup = { label?: string; choices: Choice[] }
@@ -79,6 +81,12 @@ export function Select({
     [groups, q],
   )
   const flat = useMemo(() => shown.flatMap((g) => g.choices), [shown])
+  const pickable = (i: number) => Boolean(flat[i] && !flat[i]!.disabled)
+  /** The next row the keyboard can land on, from `from` in direction `by`. */
+  const nextFrom = (from: number, by: 1 | -1) => {
+    for (let i = from + by; i >= 0 && i < flat.length; i += by) if (pickable(i)) return i
+    return from
+  }
 
   const close = (refocus = true) => {
     setOpen(false)
@@ -157,20 +165,20 @@ export function Select({
       close()
     } else if (e.key === 'ArrowDown') {
       e.preventDefault()
-      setActive((a) => Math.min(last, a + 1))
+      setActive((a) => nextFrom(Math.min(a, last), 1))
     } else if (e.key === 'ArrowUp') {
       e.preventDefault()
-      setActive((a) => Math.max(0, a - 1))
+      setActive((a) => nextFrom(a, -1))
     } else if (e.key === 'Home') {
       e.preventDefault()
-      setActive(0)
+      setActive(nextFrom(-1, 1))
     } else if (e.key === 'End') {
       e.preventDefault()
-      setActive(last)
+      setActive(nextFrom(flat.length, -1))
     } else if (e.key === 'Enter') {
       e.preventDefault()
       const c = flat[active]
-      if (c) pick(c)
+      if (c && !c.disabled) pick(c)
     } else if (e.key === 'Tab') {
       close(false)
     }
@@ -234,8 +242,10 @@ export function Select({
                           data-k={at}
                           data-active={at === active || undefined}
                           aria-selected={c.value === value}
-                          onMouseEnter={() => setActive(at)}
-                          onClick={() => pick(c)}
+                          aria-disabled={c.disabled || undefined}
+                          disabled={c.disabled}
+                          onMouseEnter={() => !c.disabled && setActive(at)}
+                          onClick={() => !c.disabled && pick(c)}
                         >
                           <span>
                             <b lang={c.lang}>{c.label}</b>

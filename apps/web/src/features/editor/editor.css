@@ -1,0 +1,6113 @@
+/*
+ * The editor, in the new frame.
+ *
+ * The rules the editor's parts need, taken from the old shell's sheets (`app.css`, `editor.css`,
+ * `redesign.css`) — only those whose every class the editor still draws — and scoped to `.lv`, so
+ * none of the old sheets loads here. The old sheets' variables get the new look's values below,
+ * and the last section restyles what the new look changes: graphite panels with hairline edges,
+ * grey type, champagne only for the selection, and the one white pill.
+ */
+
+.lv {
+  --pad: 40px;
+  --r: 14px;
+  --r-lg: 20px;
+  --ui: var(--font);
+  --display: var(--font);
+  --mono: 'Geist Mono', ui-monospace, 'SF Mono', monospace;
+  --accent: #e6c58a;
+  --accent-2: #c9a76b;
+  --accent-ink: #1a1206;
+  --accent-soft: rgba(230, 197, 138, 0.12);
+  --accent-line: rgba(230, 197, 138, 0.5);
+  --ring: 0 0 0 3px rgba(230, 197, 138, 0.3);
+  --bad-line: rgba(255, 120, 100, 0.3);
+  --bg-2: #0e0f13;
+  --panel-solid: #16171c;
+  --shadow:
+    0 1px 1px rgba(0, 0, 0, 0.25), 0 8px 24px -10px rgba(0, 0, 0, 0.55),
+    0 30px 70px -30px rgba(0, 0, 0, 0.75);
+  --glass-fill: rgba(22, 23, 28, 0.86);
+  --glass-blur: blur(20px) saturate(140%);
+  --glass-hi: inset 0 0 0 1px rgba(255, 255, 255, 0.07);
+  --aurora: linear-gradient(90deg, #3ee6ff, #8b7bff, #ff5fd2, #8b7bff, #3ee6ff);
+  --t-fast: 0.15s;
+  --t-base: 0.26s;
+  --t-slow: 0.42s;
+  --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+  --spring: linear(
+    0,
+    0.157 4.2%,
+    0.512 9.6%,
+    0.86 15.6%,
+    1.04 21.4%,
+    1.1 26.7%,
+    1.07 33%,
+    1.01 41%,
+    0.99 52%,
+    1
+  );
+}
+
+/* ============================================================ the editor's parts */
+
+.lv .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  height: 52px;
+  padding: 0 22px;
+  border-radius: var(--r);
+  background: var(--panel-solid);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  font: 500 16px/1 var(--ui);
+  white-space: nowrap;
+  transition:
+    transform 0.08s,
+    border-color 0.15s,
+    background 0.15s;
+}
+.lv .btn:hover {
+  border-color: var(--line-2);
+}
+.lv .btn:active {
+  transform: translateY(1px);
+}
+.lv .btn.block {
+  width: 100%;
+}
+.lv .btn.sm {
+  height: 40px;
+  padding: 0 14px;
+  font-size: 14.5px;
+  border-radius: 12px;
+}
+.lv .btn.primary {
+  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  border-color: transparent;
+  color: var(--accent-ink);
+  font-weight: 600;
+  box-shadow: 0 8px 30px -8px rgba(255, 138, 61, 0.6);
+}
+.lv .btn.primary:hover {
+  filter: brightness(1.06);
+}
+.lv .btn.primary:disabled {
+  background: var(--panel-solid);
+  color: var(--ink-4);
+  box-shadow: none;
+  cursor: not-allowed;
+}
+.lv .btn.quiet {
+  background: transparent;
+  border-color: transparent;
+  color: var(--ink-3);
+}
+.lv .btn.quiet:hover {
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.08);
+}
+.lv .chip {
+  /* Laid out as a row so a chip can carry a spinner beside its label without the two
+     stacking or the text shifting off centre. */
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 15px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--ink-2);
+  font: 450 14px/1 var(--ui);
+  transition:
+    border-color 0.15s,
+    color 0.15s;
+}
+.lv .chip:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.lv .chip[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+.lv .chip small {
+  margin-inline-start: 6px;
+  font: 500 11.5px/1 var(--mono);
+  color: var(--ink-4);
+}
+
+.lv .chip[aria-pressed='true'] small {
+  color: var(--accent);
+}
+.lv .stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.lv .clip {
+  display: grid;
+  grid-template-columns: 74px minmax(0, 1fr) auto;
+  gap: 14px;
+  align-items: center;
+  padding: 14px 16px;
+  border-top: 1px solid var(--line);
+}
+.lv .clip:first-child {
+  border-top: 0;
+}
+.lv .pane {
+  border-radius: var(--r);
+  border: 1px solid var(--line);
+  background: var(--panel);
+  padding: 16px 18px;
+}
+.lv .pane + .pane {
+  margin-top: 12px;
+}
+.lv .pane h3 {
+  margin: 0 0 4px;
+  font: 600 14px/1 var(--mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.lv .pane textarea,
+.lv .pane input[type='text'] {
+  width: 100%;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--ink);
+  font: 400 15px/1.6 var(--ui);
+  padding: 10px 12px;
+  resize: vertical;
+}
+.lv .pane textarea:focus,
+.lv .pane input:focus {
+  outline: 0;
+  border-color: rgba(230, 197, 138, 0.45);
+}
+.lv .words {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.lv .word {
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.05);
+  font: 450 14px/1 var(--ui);
+  color: var(--ink-2);
+}
+.lv .word[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.lv .word small {
+  display: block;
+  margin-top: 4px;
+  font: 500 10px/1 var(--mono);
+  color: var(--ink-4);
+}
+.lv .btn:disabled,
+.lv .btn[aria-disabled='true'] {
+  opacity: 0.4;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
+.lv .lang {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.lv .lang > span {
+  font: 500 11px/1 var(--mono);
+  color: var(--ink-4);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.lv .lang select {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--ink);
+  /* Headroom for the scripts that stack. Burmese and Thai put medials, tone marks and the
+     asat above and below the base — the packs ask for 1.75 line height for exactly this
+     reason — and a native select will not grow its line box to fit. The control's height
+     comes from its padding, so the taller line costs nothing on Latin and leaves the marks
+     somewhere to go in the one picker a Burmese creator has to read. */
+  font: 500 14px/1.75 var(--ui);
+  cursor: pointer;
+  transition: border-color 0.14s;
+}
+
+.lv .lang select:hover {
+  border-color: var(--accent-line);
+}
+
+.lv .lang select:focus-visible {
+  outline: none;
+  border-color: var(--accent-line);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.lv .ed-layer-font {
+  padding: 4px 6px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink-3);
+  font: 500 12px/1.4 var(--ui);
+  cursor: pointer;
+}
+
+.lv .ed-layer-font:hover {
+  border-color: var(--accent-line);
+  color: var(--ink);
+}
+.lv .ed {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.lv .ed-shift {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+
+.lv .ed-shift .ed-shift-reset i {
+  font-style: normal;
+  color: var(--accent);
+}
+.lv .ed-shift .ed-shift-reset:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.lv .ed-shift small {
+  font: 500 10.5px/1 var(--mono);
+  color: var(--ink-4);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  margin-inline-end: 2px;
+}
+
+.lv .ed-shift button {
+  padding: 6px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink-3);
+  font: 500 12px/1 var(--mono);
+  cursor: pointer;
+  transition:
+    border-color 0.14s,
+    color 0.14s;
+}
+
+.lv .ed-shift button:hover {
+  border-color: var(--accent-line);
+  color: var(--ink);
+}
+
+.lv .ed-stage {
+  position: relative;
+  display: grid;
+  /* The picture, the transport, and — for footage — the clips. */
+  grid-template-rows: minmax(0, 1fr) auto auto;
+  /*
+   * Play button, track, clock — the transport's columns, declared here so the clips row
+   * can share them through `subgrid`. Then the clips track is exactly as long as the
+   * caption track above it and the same moment sits at the same x on both: the clips bar
+   * used to run the full width, under the play button and the clock as well, so a video's
+   * 7:24 ended at a different place on each.
+   */
+  grid-template-columns: 42px minmax(0, 1fr) auto;
+  column-gap: 14px;
+  row-gap: 10px;
+  min-width: 0;
+  min-height: 0;
+  padding: 10px var(--pad) 12px;
+  /* So the transport can rearrange itself by how wide the track actually is. */
+  container: stage / inline-size;
+}
+
+.lv .ed-stage > * {
+  grid-column: 1 / -1;
+}
+.lv .ed-fit {
+  /* As tall as the stage row actually offers: the vertical frame is the one that
+     needs it, and it was leaving most of a wide column empty. Declared here rather than on
+     the frame because the container is what has to be measurable — the frame reads it back
+     through `100cqh`. */
+  /* No cap of its own on a wide layout: the stage row is the limit, and on a tall window a
+     cap of 64vh left a 9:16 frame shorter than the room it had. */
+  --out-h: 100000px;
+  container-type: size;
+  display: grid;
+  /* `safe`: once the zoomed frame is bigger than the stage it starts at the edge and scrolls,
+     instead of centring and pushing its top-left out of reach. */
+  place-items: safe center;
+  overflow: auto;
+  overscroll-behavior: contain;
+  min-width: 0;
+  min-height: 0;
+}
+
+.lv .ed-video {
+  /* The export ratio as a number, because it is arithmetic here rather than a declaration:
+     the two sides are computed from each other, so only one of them may be stated. */
+  --arn: calc(9 / 16);
+
+  /*
+   * Contain, not clamp. The height is the smaller of the row and the viewport budget; the
+   * width is the smaller of the row and what that height allows at this ratio; and the height
+   * is then re-derived from the width that survived. Whichever axis runs out first decides
+   * both, so the frame is always exactly the shape being exported.
+   *
+   * Stating `width` and `height` from a single source is what keeps it honest. `aspect-ratio`
+   * alongside independent `max-width`/`max-height` is the version this replaced, and there the
+   * clamps contradicted each other: a short window kept the full width, dropped the height,
+   * and drew a 9:16 export as a 1.4:1 landscape box.
+   */
+  --fit-h: min(100cqh, var(--out-h));
+  --fit-w: min(100cqw, calc(var(--fit-h) * var(--arn)));
+  /* `--view` is the editor's magnifier (set on .ed-fit), never the export. */
+  width: calc(var(--fit-w) * var(--view, 1));
+  height: calc(var(--fit-w) / var(--arn) * var(--view, 1));
+  flex: none;
+
+  container-type: size;
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: var(--r);
+  border: 1px solid var(--line);
+  background: #08090b;
+}
+.lv .ed-video video {
+  /* Absolute, so the percentages resolve against the frame's padding box — the size it was
+     actually given. As an in-flow grid item it sized itself against the ratio-derived height
+     the frame had already been denied, and overflowed the bottom of its own box. */
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.lv .ed-video video[data-framed] {
+  inset: auto;
+  object-fit: fill;
+  touch-action: none;
+  user-select: none;
+}
+.lv .ed-video video[data-framing],
+.lv .ed-plate [data-framing] {
+  cursor: grab;
+}
+
+.lv .ed-video video[data-framed][data-moving] {
+  cursor: grabbing;
+}
+
+.lv .ed-seg {
+  display: inline-flex;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  overflow: hidden;
+}
+
+.lv .ed-seg button {
+  padding: 6px 10px;
+  border: 0;
+  background: transparent;
+  color: var(--ink-3);
+  font: 500 12px/1 var(--ui);
+  cursor: pointer;
+}
+
+.lv .ed-seg button + button {
+  border-inline-start: 1px solid var(--line);
+}
+
+.lv .ed-seg button[aria-pressed='true'] {
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+
+.lv .ed-seg button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.lv .ed-video:has(video[data-framed]) {
+  background: #000;
+}
+.lv .ed-backdrop {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.lv .ed-layer-box {
+  position: absolute;
+  max-width: 90%;
+  width: max-content;
+  transform: translate(-50%, -50%);
+  /* As the renderer: a one-weight face is never given a smeared synthetic bold. */
+  font-synthesis-weight: none;
+  text-align: center;
+  text-wrap: balance;
+  white-space: pre-wrap;
+  line-height: var(--lead, 1.4);
+  font-family: var(--ui);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  outline: 1px dashed transparent;
+  outline-offset: 4px;
+  z-index: 2;
+}
+
+.lv .ed-layer-box:hover,
+.lv .ed-layer-box[data-chosen='true'] {
+  outline-color: rgba(230, 197, 138, 0.65);
+}
+
+.lv .ed-layer-box[data-dragging='true'] {
+  cursor: grabbing;
+}
+.lv .ed-layer-h {
+  --d: var(--lh, 40px);
+  position: absolute;
+  width: var(--d);
+  height: var(--d);
+  box-sizing: border-box;
+  border: calc(var(--d) * 0.14) solid #e6c58a;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 calc(var(--d) * 0.3) rgba(0, 0, 0, 0.5);
+  touch-action: none;
+  z-index: 3;
+}
+.lv .ed-layer-h[data-corner='nw'],
+.lv .ed-layer-h[data-corner='se'] {
+  cursor: nwse-resize;
+}
+.lv .ed-layer-h[data-corner='ne'],
+.lv .ed-layer-h[data-corner='sw'] {
+  cursor: nesw-resize;
+}
+.lv .ed-layer-h[data-corner='nw'] {
+  top: calc(-4px - var(--d) / 2);
+  left: calc(-4px - var(--d) / 2);
+}
+.lv .ed-layer-h[data-corner='ne'] {
+  top: calc(-4px - var(--d) / 2);
+  right: calc(-4px - var(--d) / 2);
+}
+.lv .ed-layer-h[data-corner='sw'] {
+  bottom: calc(-4px - var(--d) / 2);
+  left: calc(-4px - var(--d) / 2);
+}
+.lv .ed-layer-h[data-corner='se'] {
+  bottom: calc(-4px - var(--d) / 2);
+  right: calc(-4px - var(--d) / 2);
+}
+.lv .ed-layer-box > span {
+  display: inline-block;
+  position: relative;
+}
+
+.lv .ed-layer-box > span,
+.lv .look-now em[data-t] {
+  isolation: isolate;
+}
+
+.lv .look-now em[data-t] {
+  position: relative;
+}
+.lv .look-now em[data-t]::before {
+  line-height: 22px;
+  text-align: center;
+}
+
+.lv .ed-layer-box > span::before,
+.lv .look-now em[data-t]::before {
+  content: attr(data-t);
+  display: var(--ring-d, none);
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  color: var(--ring-c);
+  text-shadow: none;
+  -webkit-text-stroke: var(--ring-w) var(--ring-c);
+  paint-order: stroke fill;
+}
+
+.lv .ed-layers {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.lv .ed-layers header {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.lv .ed-layers header b {
+  font: 600 13px/1 var(--ui);
+  color: var(--ink);
+}
+
+.lv .ed-layers header small {
+  flex: 1;
+  font: 400 12px/1 var(--ui);
+  color: var(--ink-4);
+}
+
+.lv .ed-layers header button,
+.lv .ed-layers header .ed-music-pick,
+.lv .ed-layer-tools button,
+.lv .ed-layer-time button {
+  padding: 5px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink-3);
+  font: 500 12px/1 var(--ui);
+  cursor: pointer;
+}
+
+.lv .ed-layers header button:hover,
+.lv .ed-layers header .ed-music-pick:hover,
+.lv .ed-layer-tools button:hover,
+.lv .ed-layer-time button:hover:not(:disabled) {
+  border-color: var(--accent-line);
+  color: var(--ink);
+}
+
+.lv .ed-layer-time button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.lv .ed-layer {
+  display: grid;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: #0c0d10;
+}
+
+.lv .ed-layer[data-chosen='true'] {
+  border-color: var(--accent-line);
+}
+
+.lv .ed-layer textarea {
+  resize: vertical;
+  min-height: 30px;
+  padding: 6px 8px;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  background: #0a0b0e;
+  color: var(--ink);
+  font: 400 13px/1.4 var(--ui);
+}
+
+.lv .ed-layer-tools,
+.lv .ed-layer-time {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.lv .ed-layer-tools select {
+  padding: 5px 6px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: #0a0b0e;
+  color: var(--ink);
+  font: 500 12px/1 var(--ui);
+}
+
+.lv .ed-layer-tools label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.lv .ed-layer-tools label small {
+  font: 400 11px/1 var(--ui);
+  color: var(--ink-4);
+}
+
+.lv .ed-layer-tools input[type='range'] {
+  width: 76px;
+  accent-color: var(--accent);
+}
+
+.lv .ed-layer-tools input[type='color'] {
+  width: 28px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: none;
+  cursor: pointer;
+}
+
+.lv .ed-layer-tools button[aria-pressed='true'] {
+  border-color: var(--accent);
+  color: var(--ink);
+}
+
+.lv .ed-layer-tools .ed-seg button[data-face='serif'] {
+  font-family: 'Noto Serif', Georgia, serif;
+}
+.lv .look {
+  position: relative;
+  flex: none;
+}
+.lv .look .look-now {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 10px 0 6px;
+}
+.lv .look .look-now::after {
+  content: '';
+  width: 6px;
+  height: 6px;
+  margin-inline-start: 2px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: translateY(-2px) rotate(45deg);
+  opacity: 0.6;
+}
+.lv .look .look-now span {
+  font: 500 12px/1 var(--ui);
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+.lv .look em {
+  display: inline-grid;
+  place-items: center;
+  min-width: 34px;
+  height: 22px;
+  font-style: normal;
+  border-radius: 5px;
+}
+.lv .look .look-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 20;
+  display: grid;
+  gap: 2px;
+  min-width: 200px;
+  padding: 6px;
+  border-radius: 12px;
+  border: 1px solid var(--line-2);
+  background: rgba(24, 25, 31, 0.98);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.5);
+}
+.lv .look .look-menu[data-side='right'] {
+  left: auto;
+  right: 0;
+}
+.lv .look .look-menu > button {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) 16px;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink-2);
+  text-align: left;
+}
+.lv .look .look-menu > button:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+.lv .look .look-menu > button[aria-checked='true'] {
+  color: var(--ink);
+}
+.lv .look .look-menu > button[aria-checked='true'] svg {
+  color: var(--accent);
+}
+.lv .look .look-menu > button span {
+  font: 500 13px/1.2 var(--ui);
+}
+.lv .look.fmt .look-now {
+  position: relative;
+}
+.lv .fmt-dot {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.lv .look .fmt-menu {
+  min-width: 300px;
+  max-width: calc(100vw - 32px);
+  gap: 8px;
+  padding: 12px;
+}
+.lv .fmt-title {
+  font: 600 12px/1 var(--ui);
+  color: var(--ink-2);
+}
+.lv .fmt-rule {
+  margin-top: 4px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.lv .fmt-presets {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.lv .look .fmt-menu .fmt-presets button {
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  padding: 8px 4px 6px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--ink-3);
+  cursor: pointer;
+}
+.lv .look .fmt-menu .fmt-presets button:hover {
+  border-color: var(--line-2);
+}
+.lv .look .fmt-menu .fmt-presets button[aria-checked='true'] {
+  border-color: var(--accent-line);
+  color: var(--ink);
+}
+.lv .fmt-effects {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.lv .look .fmt-menu .fmt-effects .effect-demo {
+  height: 22px;
+  align-items: center;
+}
+.lv .fmt-presets span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 500 10.5px/1.2 var(--ui);
+}
+
+.lv .fmt-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+}
+.lv .fmt-row > span {
+  width: 74px;
+  flex: none;
+  font: 500 12px/1 var(--ui);
+  color: var(--ink-3);
+}
+.lv .fmt-row .ed-layer-font {
+  flex: 1;
+}
+.lv .fmt-row input[type='range'] {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--accent);
+}
+.lv .fmt-row small {
+  min-width: 36px;
+  font: 500 11px/1 var(--mono);
+  color: var(--ink-4);
+  text-align: right;
+}
+.lv .fmt-row .fmt-size {
+  flex: none;
+  min-width: 58px;
+}
+.lv .look .fmt-menu .fmt-bold {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+}
+.lv .look .fmt-menu .fmt-bold[aria-pressed='true'] {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.lv .fmt-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 4px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.lv .fmt-head b {
+  font: 600 12px/1 var(--ui);
+  color: var(--ink-2);
+}
+.lv .look .fmt-menu .fmt-head button {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink-3);
+}
+.lv .look .fmt-menu .fmt-head button:disabled {
+  opacity: 0.35;
+}
+
+.lv .ed-layer-size {
+  margin-inline-start: 4px;
+  font: 500 11.5px/1 var(--mono);
+  color: var(--ink-3);
+  min-width: 30px;
+}
+
+.lv .ed-layer-del {
+  margin-inline-start: auto;
+}
+
+.lv .ed-layer-time span {
+  font: 500 12px/1 var(--mono);
+  color: var(--ink-3);
+  margin-inline-end: 4px;
+}
+.lv .ed-nudge {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 3px;
+}
+
+.lv .ed-nudge-steps {
+  display: flex;
+  gap: 3px;
+}
+
+.lv .ed-nudge-steps button {
+  flex: 1;
+  height: 18px;
+  padding: 0;
+  border-radius: 5px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink-3);
+  font: 500 13px/1 var(--mono);
+  cursor: pointer;
+}
+
+.lv .ed-nudge-steps button:hover:not(:disabled) {
+  border-color: var(--accent-line);
+  color: var(--ink);
+}
+
+.lv .ed-nudge-steps button:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+.lv .ed-find {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.lv .ed-find input {
+  flex: 1 1 130px;
+  min-width: 0;
+  padding: 7px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: #0c0d10;
+  color: var(--ink);
+  font: 400 13px/1.2 var(--ui);
+}
+
+.lv .ed-find input:focus {
+  outline: none;
+  border-color: var(--accent-line);
+}
+
+.lv .ed-find-arrow {
+  color: var(--ink-4);
+}
+
+.lv .ed-find button {
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink-3);
+  font: 500 12.5px/1 var(--ui);
+  cursor: pointer;
+}
+
+.lv .ed-find button[aria-pressed='true'] {
+  border-color: var(--accent);
+  color: var(--ink);
+}
+
+.lv .ed-find button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.lv .ed-find .ed-find-go:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+.lv .ed-find-nav {
+  display: inline-flex;
+  gap: 4px;
+}
+.lv .ed-find-count {
+  min-width: 52px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.lv .ed-find-count,
+.lv .ed-find-done {
+  font: 500 12px/1 var(--mono);
+  color: var(--ink-3);
+}
+
+.lv .ed-find-done {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink-2, var(--ink));
+}
+
+.lv .ed-find-error {
+  color: #ff8a80;
+  font: 400 12px/1.3 var(--ui);
+}
+.lv .ed-cue[data-match='true'] {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+.lv .ed-cue[data-match='current'] {
+  box-shadow: inset 3px 0 0 var(--accent);
+  background: var(--accent-soft);
+}
+.lv .ed-blurs {
+  position: absolute;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.lv .ed-blur-box {
+  position: absolute;
+  pointer-events: auto;
+  cursor: grab;
+  touch-action: none;
+  background: rgba(255, 255, 255, 0.02);
+  outline: 1px dashed transparent;
+  outline-offset: 2px;
+}
+
+.lv .ed-blur-box:hover,
+.lv .ed-blur-box[data-chosen='true'] {
+  outline-color: rgba(230, 197, 138, 0.75);
+}
+
+.lv .ed-blur-h {
+  position: absolute;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 2px solid #08090b;
+  touch-action: none;
+}
+
+.lv .ed-blur-h[data-corner='nw'] {
+  left: -6px;
+  top: -6px;
+  cursor: nwse-resize;
+}
+
+.lv .ed-blur-h[data-corner='ne'] {
+  right: -6px;
+  top: -6px;
+  cursor: nesw-resize;
+}
+
+.lv .ed-blur-h[data-corner='sw'] {
+  left: -6px;
+  bottom: -6px;
+  cursor: nesw-resize;
+}
+
+.lv .ed-blur-h[data-corner='se'] {
+  right: -6px;
+  bottom: -6px;
+  cursor: nwse-resize;
+}
+
+.lv .ed-blur-n {
+  font: 600 12px/1 var(--ui);
+  color: var(--ink-3);
+  margin-inline-end: 2px;
+}
+.lv .ed-blur-tools {
+  flex-wrap: nowrap;
+  /* A grid item, which would otherwise be as wide as everything in it laid end to end. */
+  min-width: 0;
+}
+.lv .ed-blur-tools label {
+  flex: 1;
+  min-width: 0;
+}
+.lv .ed-blur-tools input[type='range'] {
+  flex: 1;
+  width: auto;
+  min-width: 40px;
+}
+.lv .ed-blur-tools .ed-layer-del {
+  flex: none;
+}
+.lv .ed-time-tight {
+  gap: 3px;
+  min-width: 0;
+}
+.lv .ed-time-tight span {
+  flex: none;
+  width: min-content;
+  font-size: 11px;
+  line-height: 1.3;
+  margin-inline-end: 2px;
+}
+.lv .ed-layer-time.ed-time-tight button {
+  flex: none;
+  padding: 5px 5px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.lv .ed-layers header button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.lv .ed-viewzoom {
+  position: absolute;
+  top: 18px;
+  right: calc(var(--pad) + 4px);
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: rgba(8, 11, 24, 0.85);
+  backdrop-filter: blur(6px);
+}
+
+.lv .ed-viewzoom span {
+  min-width: 42px;
+  text-align: center;
+  font: 500 12px/1 var(--mono);
+  color: var(--ink-3);
+}
+
+.lv .ed-viewzoom button {
+  min-width: 26px;
+  height: 26px;
+  padding: 0 7px;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink-3);
+  font: 500 13px/1 var(--ui);
+  cursor: pointer;
+}
+
+.lv .ed-viewzoom button:hover:not(:disabled) {
+  border-color: var(--accent-line);
+  color: var(--ink);
+}
+
+.lv .ed-viewzoom button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.lv .ed-clip-edge {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 8px;
+  cursor: ew-resize;
+  background: rgba(255, 255, 255, 0.12);
+  touch-action: none;
+}
+
+.lv .ed-clip-edge[data-side='in'] {
+  left: 0;
+}
+
+.lv .ed-clip-edge[data-side='out'] {
+  right: 0;
+}
+
+.lv .ed-clip-edge:hover {
+  background: var(--accent);
+}
+.lv .ed-voice-line {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  min-width: 3px;
+  padding: 0;
+  border-radius: 4px;
+  border: 1px solid rgba(94, 214, 160, 0.6);
+  background: rgba(94, 214, 160, 0.3);
+  cursor: pointer;
+}
+.lv .ed-voice-line[data-stale] {
+  border-color: color-mix(in srgb, var(--warn, #d9b373) 70%, transparent);
+  background: color-mix(in srgb, var(--warn, #d9b373) 25%, transparent);
+}
+.lv .ed-music-pick[data-busy] {
+  opacity: 0.6;
+  cursor: progress;
+}
+.lv .ed-music-checks {
+  padding-top: 18px;
+  gap: 6px;
+}
+.lv .ed-music-reset {
+  align-self: flex-start;
+  padding: 2px 0;
+  font: 500 12px/1.3 var(--ui);
+  color: var(--accent);
+}
+.lv .ed-music-reset:hover {
+  text-decoration: underline;
+}
+
+.lv .chip.primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.lv .ed-export {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+  pointer-events: none;
+  z-index: 2;
+  /*
+   * Undo what the app sets on <body>, which the renderer's blank page does not have. The UI
+   * font's stylistic sets and `optimizeLegibility` change glyph widths, and a balanced line
+   * then breaks somewhere else — a Burmese title broke at a space here and inside a word in
+   * the export. Measured: with these reset, both break at the same character.
+   */
+  font-feature-settings: normal;
+  font-variant: normal;
+  text-rendering: auto;
+  letter-spacing: normal;
+  word-spacing: normal;
+}
+
+.lv .ed-export .ed-layer-box {
+  pointer-events: auto;
+}
+.lv .ed-export .cappage {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.lv .ed-cap-grab {
+  pointer-events: auto;
+  cursor: grab;
+  touch-action: none;
+  border-radius: 12px;
+  outline: 3px dashed transparent;
+  outline-offset: 10px;
+}
+
+.lv .ed-cap-grab:hover,
+.lv .ed-cap-grab:focus-visible {
+  outline-color: rgba(230, 197, 138, 0.55);
+}
+
+.lv .ed-cap-grab[data-dragging] {
+  cursor: grabbing;
+}
+
+.lv .ed-cap-ghost {
+  padding: 0.4em 0.8em;
+  border: 3px dashed rgba(230, 197, 138, 0.45);
+  border-radius: 12px;
+  color: rgba(255, 255, 255, 0.55);
+  font: 500 34px/1.3 var(--ui);
+}
+
+.lv .ed-novideo {
+  display: grid;
+  place-items: center;
+  gap: 8px;
+  padding: 24px;
+  color: var(--ink-4);
+  font: 400 13.5px/1.4 var(--ui);
+  text-align: center;
+}
+.lv .ed-error {
+  margin: 0;
+  padding: 9px var(--pad);
+  border-bottom: 1px solid var(--line);
+  background: rgba(255, 120, 100, 0.09);
+  color: #ffb4a8;
+  font: 400 13px/1.45 var(--ui);
+}
+.lv .ed-error[data-inline='true'] {
+  margin: 0 0 16px;
+  padding: 10px 13px;
+  border: 1px solid rgba(255, 120, 100, 0.3);
+  border-radius: var(--r);
+}
+.lv .ed-gloss {
+  position: relative;
+  flex: none;
+}
+
+.lv .ed-gloss-open {
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink-3);
+  font: 500 12px/1 var(--ui);
+  cursor: pointer;
+  transition:
+    border-color 0.14s,
+    color 0.14s;
+}
+
+.lv .ed-gloss-open:hover,
+.lv .ed-gloss-open[aria-expanded='true'] {
+  border-color: var(--accent-line);
+  color: var(--ink);
+}
+.lv .ed-gloss .ed-gloss-panel {
+  position: absolute;
+  inset-inline-end: 0;
+  top: calc(100% + 8px);
+  z-index: 20;
+  width: min(340px, calc(100vw - 32px));
+  padding: 14px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: #0a0d1c;
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(10px);
+}
+.lv .ed-gloss .ed-gloss-panel[data-side='left'] {
+  inset-inline-end: auto;
+  left: 0;
+}
+
+.lv .ed-gloss-panel p {
+  margin: 0 0 12px;
+  font: 400 12.5px/1.55 var(--ui);
+  color: var(--ink-4);
+}
+
+.lv .ed-gloss-panel p b {
+  color: var(--ink-3);
+  font-weight: 500;
+}
+
+.lv .ed-gloss-terms {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.lv .ed-gloss-terms em {
+  font: 400 12.5px/1 var(--ui);
+  color: var(--ink-4);
+  font-style: normal;
+}
+
+.lv .ed-gloss-terms > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 5px 5px 9px;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--ink-2);
+  font: 500 12.5px/1 var(--ui);
+}
+
+.lv .ed-gloss-terms > span button {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-4);
+  cursor: pointer;
+}
+
+.lv .ed-gloss-terms > span button:hover {
+  color: #ffb4a8;
+}
+
+.lv .ed-gloss-add {
+  display: flex;
+  gap: 6px;
+}
+
+.lv .ed-gloss-add input {
+  flex: 1;
+  min-width: 0;
+  padding: 7px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink);
+  font: 400 13px/1.3 var(--ui);
+}
+
+.lv .ed-gloss-add input:focus {
+  outline: none;
+  border-color: var(--accent-line);
+}
+
+.lv .ed-gloss-add button {
+  flex: none;
+  padding: 7px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink-3);
+  font: 500 12.5px/1 var(--ui);
+  cursor: pointer;
+}
+
+.lv .ed-gloss-add button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.lv .ed-gloss-terms small,
+.lv .ed-name small {
+  font: 600 10px/1 var(--mono);
+  color: var(--ink-4);
+  letter-spacing: 0.04em;
+}
+.lv .ed-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  font: 400 12px/1.4 var(--ui);
+  color: var(--ink-3);
+}
+
+.lv .ed-name input {
+  flex: 1 1 180px;
+  min-width: 0;
+  padding: 6px 8px;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink);
+  font: 400 12.5px/1.3 var(--ui);
+}
+
+.lv .ed-name input:focus {
+  outline: none;
+  border-color: var(--accent-line);
+}
+
+.lv .ed-name button {
+  flex: none;
+  padding: 6px 10px;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink-3);
+  font: 500 11.5px/1 var(--ui);
+  cursor: pointer;
+}
+
+.lv .ed-name button:first-of-type:not(:disabled) {
+  border-color: var(--accent-line);
+  color: var(--accent);
+}
+
+.lv .ed-name em {
+  flex-basis: 100%;
+  font-style: normal;
+  color: #ffb4a8;
+}
+
+.lv .ed-name button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.lv .ed-keep {
+  justify-self: start;
+  margin-top: 2px;
+  padding: 5px 9px;
+  border-radius: 7px;
+  border: 1px dashed var(--accent-line);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font: 500 11.5px/1.3 var(--ui);
+  cursor: pointer;
+}
+
+.lv .ed-cue-lines {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.lv .ed-cue-lines textarea[data-sub='true'] {
+  font-size: 13px;
+  color: var(--ink-3);
+}
+.lv .ed-size {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+
+.lv .ed-size button {
+  padding: 6px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink-4);
+  font: 500 11.5px/1 var(--mono);
+  cursor: pointer;
+  transition:
+    border-color 0.14s,
+    color 0.14s,
+    background 0.14s;
+}
+
+.lv .ed-size button:hover:not(:disabled) {
+  border-color: var(--accent-line);
+  color: var(--ink);
+}
+
+.lv .ed-size button {
+  width: 30px;
+  font-family: var(--ui);
+}
+
+.lv .ed-size button:first-child {
+  font-size: 11px;
+}
+
+.lv .ed-size button:last-child {
+  font-size: 16px;
+}
+
+.lv .ed-size button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.lv .ed-scroll {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+}
+
+.lv .ed-block {
+  container: ed-cue / inline-size;
+  position: absolute;
+  top: 13px;
+  /* Stops above the ruler rather than covering it. */
+  bottom: 16px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 6px;
+  min-width: 6px;
+  border-radius: 6px;
+  border: 1px solid var(--accent-line);
+  background: linear-gradient(180deg, rgba(230, 197, 138, 0.3), rgba(230, 197, 138, 0.16));
+  cursor: grab;
+  touch-action: none;
+  overflow: hidden;
+  transition:
+    background 0.14s,
+    border-color 0.14s;
+}
+.lv .ed-block em {
+  font: 400 10.5px/1 var(--ui);
+  font-style: normal;
+  color: var(--accent-ink);
+  opacity: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.lv .ed-block[data-live='true'] em,
+.lv .ed-block:hover em {
+  opacity: 0.85;
+}
+
+.lv .ed-block:hover {
+  background: rgba(230, 197, 138, 0.34);
+}
+
+.lv .ed-block[data-live='true'] {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.lv .ed-block[data-dragging='true'] {
+  cursor: grabbing;
+  background: var(--accent);
+  border-color: #fff;
+  z-index: 3;
+}
+
+@container ed-cue (min-width: 96px) {
+  .lv .ed-block em {
+    opacity: 0.85;
+  }
+}
+
+.lv .ed-block[data-live='true'] b,
+.lv .ed-block[data-dragging='true'] b {
+  color: var(--accent-ink);
+}
+.lv .ed-edge {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: min(10px, 33%);
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+.lv .ed-edge[data-side='in'] {
+  inset-inline-start: -2px;
+}
+
+.lv .ed-edge[data-side='out'] {
+  inset-inline-end: -2px;
+}
+
+.lv .ed-block:hover .ed-edge::after {
+  content: '';
+  position: absolute;
+  inset-block: 4px;
+  inset-inline-start: 4px;
+  width: 2px;
+  border-radius: 1px;
+  background: #fff;
+  opacity: 0.75;
+}
+.lv .ed-rows {
+  padding: 0 14px 10px;
+}
+.lv .ed-cue {
+  /*
+   * Three columns, and exactly three children — the header above declares `# | LINE | IN OUT
+   * LENGTH` and the row has to be the same shape or it is not a table.
+   *
+   * It had four: the remove button sat between the number and the text, so it took the LINE
+   * column, the text was pushed into the times column, and the timecodes wrapped onto a
+   * second row under the number. Measured, the header's columns were 30/409/168 and the
+   * row's were 30/114/461 — nothing lined up with the heading above it. The button is lifted
+   * out of the grid below rather than given a fourth column, because it is a control on the
+   * row, not a field of it.
+   */
+  position: relative;
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) 200px;
+  align-items: start;
+  gap: 10px;
+  padding: 7px 8px;
+  border-radius: 10px;
+  /* A hairline between rows rather than a box around each: nine boxes is nine things to
+     look at, one rule per row is a table. The transparent sides keep the selected state
+     from shifting anything sideways. */
+  border: 1px solid transparent;
+  border-bottom-color: var(--line);
+  transition:
+    background 0.14s,
+    border-color 0.14s;
+}
+
+.lv .ed-cue:last-child {
+  border-bottom-color: transparent;
+}
+
+.lv .ed-cue:hover {
+  background: rgba(255, 255, 255, 0.025);
+}
+.lv .ed-cue[data-live='true'] {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+}
+
+.lv .ed-n {
+  padding: 7px 0 0;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  font: 500 11.5px/1 var(--mono);
+  color: var(--ink-4);
+  text-align: start;
+}
+
+.lv .ed-cue[data-live='true'] .ed-n {
+  color: var(--accent);
+}
+
+.lv .ed-cue textarea {
+  width: 100%;
+  min-height: 34px;
+  padding: 7px 9px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink);
+  font: 400 14px/1.45 var(--ui);
+  /* No grip. `field-sizing: content` already grows the box to the text, so the handle did
+     nothing but draw a diagonal scratch in the corner of all nine rows. */
+  resize: none;
+  field-sizing: content;
+}
+
+.lv .ed-cue textarea:hover {
+  border-color: var(--line);
+}
+
+.lv .ed-cue textarea:focus {
+  outline: none;
+  border-color: var(--accent-line);
+  background: var(--panel);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.lv .ed-cue-time {
+  display: flex;
+  /* Level with the timecodes, which sit under their − + rather than beside them. */
+  align-items: flex-end;
+  gap: 5px;
+  flex: none;
+  padding-top: 6px;
+}
+
+.lv .ed-cue-time > i {
+  font-style: normal;
+  color: var(--ink-4);
+  font-size: 11px;
+}
+.lv .ed-cue-time > i,
+.lv .ed-cue-time > .ed-len {
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding-top: 21px;
+}
+.lv .ed-clockfield {
+  display: inline-flex;
+  /*
+   * Baseline, not stretch.
+   *
+   * The separators were flex items centred in a box taller than the text, which put the colon
+   * halfway up the digits and left the full stop needing a hand-tuned nudge to sit anywhere
+   * sensible — `0:04.6` came out as `0 ˙ 04 ˙ 6`, two identical floating marks. Aligning on
+   * the baseline hands the job back to the font, which already knows where a colon and a full
+   * stop belong relative to a numeral.
+   */
+  align-items: baseline;
+  gap: 0;
+  padding: 1px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: rgba(6, 9, 20, 0.55);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  font: 500 11.5px/1 var(--mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
+  transition:
+    border-color 0.14s,
+    box-shadow 0.14s;
+}
+
+.lv .ed-clockfield:hover {
+  border-color: var(--line-2);
+}
+
+.lv .ed-clockfield:focus-within {
+  border-color: var(--accent);
+  box-shadow:
+    0 0 0 3px var(--accent-soft),
+    inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+.lv .ed-clockfield > i {
+  font-style: normal;
+  color: var(--ink-4);
+}
+
+.lv .ed-seg {
+  position: relative;
+  /* `inline-block`, so the segment's own text sits on the field's baseline along with the
+     separators. Room above and below for the spinner marks, which live inside the segment —
+     hung off the outside they read as spikes growing out of the border. */
+  display: inline-block;
+  padding: 7px 3px;
+  border-radius: 6px;
+  text-align: center;
+  cursor: ns-resize;
+  outline: none;
+  transition:
+    background 0.12s,
+    color 0.12s;
+}
+
+.lv .ed-seg:hover {
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--ink);
+}
+.lv .ed-seg:focus {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.lv .ed-seg > u {
+  position: absolute;
+  inset: 2px 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+
+.lv .ed-seg:hover:not(:focus) > u {
+  opacity: 1;
+}
+
+.lv .ed-seg > u::before,
+.lv .ed-seg > u::after {
+  content: '';
+  position: absolute;
+  inset-inline-start: 50%;
+  margin-inline-start: -2.5px;
+  border-inline: 2.5px solid transparent;
+}
+
+.lv .ed-seg > u::before {
+  top: 0;
+  border-bottom: 3px solid var(--accent);
+}
+
+.lv .ed-seg > u::after {
+  bottom: 0;
+  border-top: 3px solid var(--accent);
+}
+
+.lv .ed-arrow {
+  color: var(--ink-4);
+  font-size: 11px;
+  font-style: normal;
+}
+
+.lv .ed-len {
+  width: 44px;
+  text-align: end;
+  font: 500 11.5px/1 var(--mono);
+  color: var(--ink-4);
+  font-variant-numeric: tabular-nums;
+}
+.lv .ed-len[data-warn='true'] {
+  color: #ffb4a8;
+}
+@media (max-width: 1000px) {
+  .lv .ed-stage {
+    padding-bottom: 10px;
+  }
+  .lv .ed-fit {
+    --out-h: min(42vh, 340px);
+    height: var(--out-h);
+  }
+
+  .lv .ed-cue {
+    grid-template-columns: 26px minmax(0, 1fr);
+  }
+
+  .lv .ed-cue-time {
+    grid-column: 2;
+    padding-top: 0;
+  }
+}
+.lv .cue-lang {
+  display: inline-block;
+  margin-inline-end: 7px;
+  padding: 1px 5px;
+  border-radius: 5px;
+  border: 1px solid var(--line);
+  background: transparent;
+  font: 500 9.5px/1.4 var(--mono);
+  font-style: normal;
+  color: var(--ink-4);
+  vertical-align: 1px;
+  cursor: pointer;
+  transition:
+    border-color 0.14s,
+    color 0.14s;
+}
+
+.lv .cue-lang:hover {
+  border-color: var(--accent-line);
+  color: var(--ink);
+}
+.lv .cue-lang[aria-pressed='true'] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.lv .ed-cue-ref {
+  margin: 2px 0 0;
+  padding: 0 9px;
+  color: var(--ink-4);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.lv .ed-insert {
+  display: block;
+  width: 100%;
+  height: 14px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+
+.lv .ed-insert:hover,
+.lv .ed-insert:focus-visible {
+  opacity: 1;
+}
+
+.lv .ed-insert span {
+  display: block;
+  position: relative;
+  margin: 0 var(--pad);
+  border-top: 1px dashed var(--accent-line);
+  font: 500 10px/14px var(--mono);
+  color: var(--accent);
+  text-align: center;
+}
+.lv .ed-drop {
+  /*
+   * Lifted out of the row's grid — see `.ed-cue`. It is a control on the row, not a column of
+   * it, and leaving it in the flow shifted every field one place to the right.
+   *
+   * Hidden until the row is hovered or the button is focused, so thirty rows are thirty lines
+   * of text rather than thirty delete buttons; `focus-visible` keeps it reachable by keyboard.
+   */
+  position: absolute;
+  top: 7px;
+  right: 8px;
+  z-index: 1;
+  opacity: 0;
+  transition: opacity 0.14s ease;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: none;
+  color: var(--ink-4);
+  font: 400 15px/1 var(--ui);
+  cursor: pointer;
+  opacity: 0;
+  transition:
+    opacity 0.12s,
+    border-color 0.14s,
+    color 0.14s;
+}
+
+.lv .ed-cue:hover .ed-drop,
+.lv .ed-cue:hover .ed-drop,
+.lv .ed-drop:focus-visible {
+  opacity: 1;
+}
+
+.lv .ed-drop:focus-visible {
+  opacity: 1;
+}
+
+.lv .ed-drop:hover {
+  border-color: #ff8a76;
+  color: #ffb4a8;
+}
+.lv .linky {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: 500 13.5px/1.3 var(--ui);
+  cursor: pointer;
+  text-underline-offset: 3px;
+}
+
+.lv .linky:hover:not(:disabled) {
+  text-decoration: underline;
+}
+
+.lv .linky:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.lv .voices {
+  min-width: 220px;
+}
+
+.lv .voices-pick {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.lv .voices-pick select {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--ink);
+  font: 500 14px/1.75 var(--ui);
+  cursor: pointer;
+}
+
+.lv .voice-play {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+  color: var(--ink-3);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.lv .voice-play:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.lv .voice-play:hover:not(:disabled),
+.lv .voice-play[data-on='true'] {
+  color: var(--accent);
+  border-color: var(--accent-line);
+}
+.lv .ed-dub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px 20px;
+}
+
+.lv .ed-dub > header {
+  flex-basis: 100%;
+}
+
+.lv .ed-dub .voices {
+  margin-top: 0;
+}
+.lv .ed-dub > header .ed-remove-voice {
+  margin-left: auto;
+  font-size: 12px;
+}
+.lv .look .subs-menu {
+  min-width: 300px;
+  max-width: calc(100vw - 32px);
+  gap: 10px;
+  padding: 12px;
+}
+.lv .subs-list {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lv .subs-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+}
+.lv .subs-list li[data-main='true'] {
+  border-color: var(--accent-line);
+}
+.lv .subs-n {
+  font: 500 11px/1 var(--mono);
+  color: var(--ink-4);
+}
+.lv .subs-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 500 13px/1.75 var(--ui);
+  color: var(--ink-2);
+}
+.lv .subs-list small {
+  font: 600 10px/1 var(--ui);
+  color: var(--accent);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.lv .subs-acts {
+  display: inline-flex;
+  gap: 2px;
+}
+.lv .look .subs-menu .subs-acts button {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink-3);
+}
+.lv .look .subs-menu .subs-acts button:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--ink);
+}
+.lv .look .subs-menu .subs-acts button:disabled {
+  opacity: 0.3;
+}
+.lv .look.subs-add .look-now {
+  width: 100%;
+  height: 34px;
+  padding: 0 12px;
+  justify-content: space-between;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: transparent;
+  cursor: pointer;
+}
+.lv .look.subs-add .look-now:hover:not(:disabled) {
+  border-color: var(--accent-line);
+}
+.lv .look.subs-add .look-now:hover:not(:disabled) span {
+  color: var(--ink);
+}
+.lv .look.subs-add .look-now:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+.lv .look.subs-add .look-menu {
+  position: static;
+  margin-top: 6px;
+  max-height: 240px;
+  overflow-y: auto;
+  box-shadow: none;
+}
+.lv .look.subs-add .look-menu > button {
+  grid-template-columns: minmax(0, 1fr);
+  padding: 6px 10px;
+}
+.lv .look.subs-add .look-menu > button span {
+  line-height: 1.7;
+}
+.lv .subs-note {
+  font: 400 11.5px/1.4 var(--ui);
+  color: var(--ink-4);
+}
+.lv .subs-problem {
+  color: #ffb4a8;
+}
+.lv .subs-original {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  font: 500 12.5px/1.3 var(--ui);
+  color: var(--ink-2);
+}
+.lv .subs-original small {
+  display: block;
+  margin-top: 3px;
+  font: 400 11.5px/1.4 var(--ui);
+  color: var(--ink-4);
+}
+.lv .subs-switch {
+  position: relative;
+  flex: none;
+  width: 34px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  cursor: pointer;
+  transition:
+    background 0.14s,
+    border-color 0.14s;
+}
+.lv .subs-switch i {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--ink-3);
+  transition:
+    transform 0.14s,
+    background 0.14s;
+}
+.lv .subs-switch[aria-checked='true'] {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+}
+.lv .subs-switch[aria-checked='true'] i {
+  transform: translateX(14px);
+  background: var(--accent);
+}
+.lv .ed-dubmix {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.lv .ed-dubmix-voice {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.lv .ed-speed {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.lv .ed-speed > span {
+  font: 500 11px/1.3 var(--mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-4);
+}
+.lv .ed-speed-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 46px;
+}
+.lv .ed-speed-row input[type='range'] {
+  width: 100%;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.lv .ed-speed-box {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 10px;
+  height: 38px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+}
+.lv .ed-speed-box:focus-within {
+  border-color: var(--accent);
+}
+.lv .ed-speed-box input {
+  width: 3.4em;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: 500 14px/1 var(--mono);
+  outline: none;
+  -moz-appearance: textfield;
+}
+.lv .ed-speed-box input::-webkit-inner-spin-button,
+.lv .ed-speed-box input::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+.lv .ed-speed-box i {
+  font: 500 13px/1 var(--mono);
+  font-style: normal;
+  color: var(--ink-3);
+}
+.lv .ed-original-level[data-off] {
+  opacity: 0.4;
+  pointer-events: none;
+}
+.lv .ed-dubmix-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px;
+  /* Top, so the two halves of a row — Speed and Volume, a choice and its Volume — start on
+     one line whatever is under each. */
+  align-items: start;
+}
+.lv .ed-dubmix-row > .lang {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.lv .ed-dubmix select {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--ink);
+  font: 500 14px/1.4 var(--ui);
+}
+.lv .ed-dubmix-fade {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font: 500 12.5px/1.3 var(--ui);
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.lv .ed-dubmix-fade input {
+  accent-color: var(--accent);
+}
+.lv .ed-dubmix-fade[data-off] {
+  opacity: 0.45;
+  cursor: default;
+}
+.lv .voices-pick {
+  flex-wrap: wrap;
+}
+.lv .voices-pick .ed-gen {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+.lv .voices .voices-pick select {
+  width: auto;
+  flex: 1 1 0;
+  min-width: 150px;
+}
+.lv .ed-hear-note {
+  display: block;
+  margin-top: -2px;
+  font: 400 11px/1.4 var(--ui);
+  color: var(--ink-4);
+}
+@media (max-width: 720px) {
+  .lv .ed-dub {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+.lv .pane,
+.lv .ed-video,
+.lv .ed-gloss-panel {
+  position: relative;
+  border-color: transparent;
+}
+
+.lv .pane::before,
+.lv .ed-video::before,
+.lv .ed-gloss-panel::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  background: conic-gradient(
+    from var(--spin),
+    rgba(230, 197, 138, 0.7),
+    rgba(122, 162, 255, 0.42),
+    rgba(196, 132, 255, 0.46),
+    rgba(110, 231, 168, 0.34),
+    rgba(230, 197, 138, 0.7)
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  /*
+   * Every surface turns, all the time.
+   *
+   * Measured before assuming otherwise: 23 rimmed surfaces on the Your-videos screen render
+   * at 42fps, and the same page with every rim removed renders at 42fps. The gradient costs
+   * nothing worth trading the look for — what makes that page slower than 60 is the machine,
+   * not this. Hover only brightens it and speeds it up.
+   */
+  animation: spin-ring 18s linear infinite;
+  opacity: 0.5;
+  transition: opacity 0.35s ease;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.lv .pane:focus-within::before {
+  opacity: 0.95;
+  animation: spin-ring 14s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lv .pane::before,
+  .lv .ed-video::before,
+  .lv .ed-gloss-panel::before {
+    animation: none;
+  }
+}
+.lv .spinner {
+  width: 12px;
+  height: 12px;
+  flex: none;
+  border-radius: 50%;
+  border: 1.5px solid var(--line-2);
+  border-top-color: var(--accent);
+  animation: spinner 0.7s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lv .spinner {
+    animation: spinner-rest 1.4s ease-in-out infinite;
+  }
+}
+.lv .ed-plate {
+  position: absolute;
+  inset: 0;
+  background: #08090b;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+.lv .ed-plate video,
+.lv .ed-plate-still {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  background-size: cover;
+  background-position: center;
+}
+.lv .ratio-icon {
+  display: block;
+  flex: none;
+  border: 1.5px solid currentColor;
+  border-radius: 3px;
+  opacity: 0.8;
+}
+.lv .ratio-icon[data-original] {
+  border-style: dashed;
+}
+.lv .blur-shape {
+  display: block;
+  width: 24px;
+  height: 15px;
+  border: 1.5px solid var(--ink-3);
+  background: rgba(200, 215, 255, 0.14);
+}
+.lv .blur-shape[data-shape='rect'] {
+  border-radius: 2px;
+}
+.lv .blur-shape[data-shape='rounded'] {
+  border-radius: 5px;
+}
+.lv .blur-shape[data-shape='ellipse'] {
+  border-radius: 50%;
+}
+.lv .look .effect-demo {
+  display: inline-flex;
+  gap: 3px;
+  white-space: nowrap;
+  font: 700 12px/1 var(--ui);
+  color: #fff;
+}
+.lv .effect-demo i {
+  font-style: normal;
+}
+.lv .effect-demo[data-effect='karaoke'] i:first-child {
+  opacity: 0.42;
+}
+.lv .effect-demo[data-effect='karaoke'] i:last-child {
+  color: var(--accent);
+}
+.lv .colour {
+  position: relative;
+  flex: none;
+}
+.lv .colour .colour-now {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: transparent;
+  cursor: pointer;
+}
+.lv .colour .colour-now:hover,
+.lv .colour .colour-now[aria-expanded='true'] {
+  border-color: var(--accent-line);
+}
+.lv .colour-now i {
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.25);
+}
+.lv .colour-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 30;
+  display: grid;
+  gap: 10px;
+  width: 220px;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line-2);
+  background: rgba(24, 25, 31, 0.98);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.5);
+}
+.lv .colour-menu[data-align='left'] {
+  right: auto;
+  left: 0;
+}
+.lv .colour .colour-now:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.lv .colour-menu .react-colorful {
+  width: 100%;
+  height: 160px;
+}
+.lv .colour-presets {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+}
+.lv .colour .colour-presets button {
+  height: 22px;
+  padding: 0;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  cursor: pointer;
+}
+.lv .colour-none,
+.lv .colour .colour-presets button.colour-none {
+  background: linear-gradient(
+    to top right,
+    transparent calc(50% - 1px),
+    #ff5c5c calc(50% - 1px),
+    #ff5c5c calc(50% + 1px),
+    transparent calc(50% + 1px)
+  );
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.35);
+}
+.lv .colour-presets button[aria-pressed='true'] {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.lv .colour-hex {
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: #0c0d10;
+  color: var(--ink);
+  font: 500 13px/1.2 var(--mono);
+  text-transform: lowercase;
+}
+.lv .colour-hex:focus {
+  outline: none;
+  border-color: var(--accent-line);
+}
+.lv .ed-vid-wait {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 10px;
+  color: var(--ink-3);
+  font: 500 13px/1.3 var(--ui);
+  pointer-events: none;
+}
+.lv .ed-vid-wait[data-failed] {
+  pointer-events: auto;
+  color: var(--ink-2);
+}
+.lv .ed-vid-wait button {
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--accent-line);
+  background: var(--accent-soft);
+  color: var(--ink);
+  font: 500 13px/1 var(--ui);
+  cursor: pointer;
+}
+.lv .ed-cue {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 104px;
+}
+.lv .subs-menu {
+  position: relative;
+  display: inline-flex;
+}
+.lv .subs-menu > .btn i {
+  font-style: normal;
+  font-size: 10px;
+  opacity: 0.7;
+}
+
+.lv .ed-n-col {
+  display: grid;
+  gap: 6px;
+  justify-items: center;
+  align-content: start;
+}
+.lv .ed-pic {
+  display: block;
+  width: 28px;
+  height: 40px;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel-solid);
+  cursor: pointer;
+  transition:
+    border-color 0.2s ease,
+    transform 0.2s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.lv .ed-pic:hover,
+.lv .ed-pic:focus-visible {
+  border-color: var(--accent);
+  transform: scale(1.06);
+  outline: none;
+}
+.lv .ed-pic img,
+.lv .ed-pic video,
+.lv .pic-opt img,
+.lv .pic-opt video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}
+
+.lv .pic-sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+}
+.lv .pic-scrim {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  background: rgba(3, 5, 12, 0.6);
+  backdrop-filter: blur(4px);
+  animation: pic-fade 0.2s ease both;
+  cursor: default;
+}
+.lv .pic-card {
+  position: relative;
+  width: min(560px, 100%);
+  max-height: min(78vh, 720px);
+  overflow: auto;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--panel-solid);
+  box-shadow: 0 30px 80px -30px rgba(0, 0, 0, 0.8);
+  animation: pic-rise 0.26s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+.lv .pic-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+  font: 600 15px/1.2 var(--ui);
+  color: var(--ink);
+}
+.lv .pic-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 10px;
+}
+.lv .pic-opt {
+  position: relative;
+  aspect-ratio: 9 / 16;
+  padding: 0;
+  overflow: hidden;
+  border: 2px solid transparent;
+  border-radius: 12px;
+  background: #000;
+  cursor: pointer;
+  transition:
+    border-color 0.2s ease,
+    transform 0.2s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.lv .pic-opt:hover {
+  transform: translateY(-2px);
+}
+.lv .pic-opt.on {
+  border-color: var(--accent);
+}
+.lv .pic-check {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+@media (prefers-reduced-motion: reduce) {
+  .lv .pic-card,
+  .lv .pic-scrim {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+.lv .pic-grid > * {
+  animation: card-in var(--t-slow) var(--ease-out) both;
+  animation-delay: calc(var(--i, 0) * 45ms);
+}
+.lv .pic-grid > :nth-child(2) {
+  --i: 1;
+}
+.lv .pic-grid > :nth-child(3) {
+  --i: 2;
+}
+.lv .pic-grid > :nth-child(4) {
+  --i: 3;
+}
+.lv .pic-grid > :nth-child(5) {
+  --i: 4;
+}
+.lv .pic-grid > :nth-child(6) {
+  --i: 5;
+}
+.lv .pic-grid > :nth-child(7) {
+  --i: 6;
+}
+.lv .pic-grid > :nth-child(n + 8) {
+  --i: 7;
+}
+.lv .btn,
+.lv .chip {
+  transition:
+    transform var(--t-fast) var(--ease-spring),
+    border-color var(--t-fast) ease,
+    background var(--t-fast) ease,
+    filter var(--t-fast) ease,
+    box-shadow var(--t-base) ease;
+}
+.lv .btn:active:not(:disabled),
+.lv .chip:active {
+  transform: scale(0.97);
+}
+.lv .btn.primary:hover:not(:disabled) {
+  box-shadow: 0 10px 28px -14px rgba(255, 150, 60, 0.75);
+}
+@media (prefers-reduced-motion: reduce) {
+  .lv .pic-grid > * {
+    animation: none !important;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lv .btn,
+  .lv .chip {
+    transition: none !important;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lv .btn:active,
+  .lv .chip:active {
+    transform: none;
+  }
+}
+.lv .ed-music header small[data-bad] {
+  color: var(--bad);
+}
+.lv .voices-wrap {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.lv .voice-mismatch {
+  margin: 0;
+  padding-block: 6px;
+  padding-inline: 10px;
+  border: 1px solid color-mix(in srgb, var(--warn, #d9b373) 45%, var(--line));
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--warn, #d9b373) 10%, transparent);
+  color: var(--ink-2);
+  font-size: 12px;
+}
+.lv .voice-quality {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+  gap: 6px;
+}
+.lv .voice-quality button {
+  display: grid;
+  gap: 2px;
+  justify-items: start;
+  text-align: left;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+  color: var(--ink-3);
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    color 0.15s ease,
+    background 0.15s ease;
+}
+.lv .voice-quality button b {
+  font: 600 13px/1.2 var(--ui);
+  color: var(--ink);
+}
+.lv .voice-quality button small {
+  font: 400 11px/1.3 var(--ui);
+}
+.lv .voice-quality button em {
+  font: 600 11.5px/1.3 var(--ui);
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
+}
+.lv .voice-quality button:hover:not(:disabled) {
+  border-color: var(--accent-line);
+}
+.lv .voice-quality button[aria-checked='true'] {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--panel));
+}
+.lv .voice-quality button[aria-checked='true'] em {
+  color: var(--accent);
+}
+.lv .voice-quality button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.lv .voice-quality button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lv .voice-quality button {
+    transition: none;
+  }
+}
+.lv .btn {
+  position: relative;
+  height: 48px;
+  padding: 0 22px;
+  border-radius: 999px;
+  font: 540 15px/1 var(--ui);
+  letter-spacing: -0.005em;
+  color: var(--ink);
+  background: var(--glass-fill);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(18px) saturate(180%);
+  -webkit-backdrop-filter: blur(18px) saturate(180%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    0 8px 22px -10px rgba(0, 0, 0, 0.7);
+  transition:
+    background 0.12s var(--ease),
+    border-color 0.12s var(--ease),
+    box-shadow 0.2s var(--ease),
+    transform 0.32s var(--spring);
+}
+.lv .btn:hover {
+  border-color: rgba(255, 255, 255, 0.2);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.05));
+}
+.lv .btn:active {
+  transform: scale(0.97);
+  transition-duration: 0s;
+}
+.lv .btn.sm {
+  height: 36px;
+  padding: 0 15px;
+  font-size: 13.5px;
+  border-radius: 999px;
+}
+.lv .btn.primary {
+  overflow: hidden;
+  color: #07080d;
+  font-weight: 560;
+  border-color: transparent;
+  background: linear-gradient(180deg, #ffffff 0%, #f1f2f7 48%, #dfe2ea 100%);
+  box-shadow:
+    inset 0 1px 0 #fff,
+    inset 0 -2px 5px rgba(20, 24, 40, 0.12),
+    0 0 0 1px rgba(255, 255, 255, 0.35),
+    0 12px 32px -12px rgba(255, 255, 255, 0.5);
+}
+.lv .btn.primary::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(
+    105deg,
+    transparent 35%,
+    rgba(255, 255, 255, 0.6) 50%,
+    transparent 65%
+  );
+  background-size: 260% 100%;
+  background-position: 130% 0;
+  /* A plain highlight, not a blend: a blended layer re-blends what is under it each frame. */
+  opacity: 0;
+  transition:
+    background-position 0.9s var(--ease),
+    opacity 0.2s var(--ease);
+}
+.lv .btn.primary:hover {
+  filter: none;
+  background: linear-gradient(180deg, #ffffff 0%, #f5f6fa 48%, #e4e7ee 100%);
+}
+.lv .btn.primary:hover::before {
+  opacity: 1;
+  background-position: -30% 0;
+}
+.lv .btn.primary:disabled {
+  color: var(--ink-4);
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: none;
+  transform: none;
+}
+.lv .btn.quiet {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  color: var(--ink-3);
+}
+.lv .btn.quiet:hover {
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.07);
+  transform: none;
+}
+.lv .btn.ai {
+  color: #fff;
+  border: 1px solid transparent;
+  background:
+    linear-gradient(180deg, rgba(30, 28, 48, 0.94), rgba(16, 16, 28, 0.94)) padding-box,
+    var(--aurora) border-box;
+  background-size:
+    100% 100%,
+    300% 100%;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 0 26px -8px rgba(139, 123, 255, 0.65),
+    0 0 40px -18px rgba(62, 230, 255, 0.5);
+}
+.lv .chip {
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  font: 500 13.5px/1 var(--ui);
+}
+.lv .chip:hover {
+  border-color: rgba(255, 255, 255, 0.22);
+  color: var(--ink);
+}
+.lv .chip[aria-pressed='true'] {
+  border-color: rgba(255, 214, 150, 0.45);
+  background: linear-gradient(180deg, rgba(230, 197, 138, 0.2), rgba(230, 197, 138, 0.08));
+  color: #ffd48e;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 236, 200, 0.18),
+    0 0 18px -8px rgba(230, 197, 138, 0.6);
+}
+@media (prefers-reduced-motion: reduce) {
+  .lv .btn {
+    transition: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lv .btn.ai {
+    animation: none;
+  }
+}
+.lv .btn:not(:disabled):hover {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 10px 24px -12px rgba(0, 0, 0, 0.75);
+}
+.lv .btn.primary:not(:disabled):hover {
+  box-shadow:
+    inset 0 1px 0 #fff,
+    inset 0 -2px 5px rgba(20, 24, 40, 0.12),
+    0 0 0 1px rgba(255, 255, 255, 0.4),
+    0 14px 32px -12px rgba(255, 255, 255, 0.45);
+}
+.lv .pic-opt:hover {
+  transform: none;
+}
+.lv .btn.ai:not(:disabled):hover {
+  animation: lu-aurora 7s linear infinite;
+}
+.lv .btn,
+.lv .chip,
+.lv .ed2-words,
+.lv .ed2-inspect,
+.lv .ed2-time {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+.lv .ed2 {
+  --ed2-words: clamp(330px, 26.4vw, 400px);
+  --ed2-inspect: clamp(300px, 22.2vw, 340px);
+  --ed2-rail: 72px;
+  --ed2-time: 236px;
+  --ed2-gold: #e6c58a;
+  --ed2-surface: #1d1e24;
+  --ed2-panel: rgba(16, 17, 21, 0.86);
+  position: relative;
+}
+
+.lv .ed2-grid {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: var(--ed2-words) minmax(0, 1fr) var(--ed2-inspect) var(--ed2-rail);
+  grid-template-rows: minmax(0, 1fr) var(--ed2-time);
+  grid-template-areas:
+    'words center inspect rail'
+    'time time time rail';
+}
+.lv .ed2-rail {
+  grid-area: rail;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 10px 5px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: none;
+  border-inline-start: 1px solid var(--line);
+  background: var(--ed2-panel);
+}
+.lv .ed2-rail button {
+  /* The rail's width, never more: a button wider than the rail scrolled it sideways. */
+  width: 100%;
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  padding: 9px 2px 7px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--ink-3);
+  cursor: pointer;
+  transition:
+    background 0.12s var(--ease),
+    color 0.12s var(--ease);
+}
+.lv .ed2-rail button span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 500 10.5px/1 var(--ui);
+}
+.lv .ed2-rail button:hover {
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.06);
+}
+.lv .ed2-rail button[aria-pressed='true'] {
+  color: var(--ed2-gold);
+  background: rgba(230, 197, 138, 0.1);
+}
+.lv .ed2-rail button:focus-visible {
+  outline: none;
+  box-shadow: var(--ring);
+}
+
+.lv .ed2 kbd,
+.lv .ed2-top kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  box-sizing: border-box;
+  border-radius: 5px;
+  font: 500 10.5px/1 var(--mono);
+  color: var(--ink-2);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.05));
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    0 1px 0 rgba(0, 0, 0, 0.5);
+  vertical-align: 1px;
+}
+.lv .ed2-num {
+  font-family: var(--mono);
+  font-feature-settings: 'tnum', 'zero';
+}
+.lv .ed2-eyebrow {
+  font: 560 11.5px/1 var(--ui);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.lv .ed2-link {
+  justify-self: start;
+  padding: 0;
+  font: 500 12.5px/1.4 var(--ui);
+  color: var(--ed2-gold);
+  text-align: start;
+}
+.lv .ed2-link:hover {
+  color: #ffd08a;
+}
+.lv .ed2-link[aria-pressed='true'] {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.lv .ed2-icon {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  color: var(--ink-2);
+  transition:
+    background 0.12s var(--ease),
+    color 0.12s var(--ease);
+}
+.lv .ed2-icon.sm {
+  width: 28px;
+  height: 28px;
+}
+.lv .ed2-icon:hover:not(:disabled) {
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.07);
+}
+.lv .ed2-icon:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.lv .ed2-icon[aria-pressed='true'] {
+  color: var(--ed2-gold);
+  background: rgba(230, 197, 138, 0.1);
+}
+.lv .ed2-ring {
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.02));
+}
+.lv .ed2-top {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.lv .ed2-saved {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  margin-inline-end: 8px;
+  font: 500 12.5px/1 var(--ui);
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+.lv .ed2-saved i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--good);
+}
+.lv .ed2-saved[data-busy] i {
+  background: var(--ed2-gold);
+  animation: ed2-pulse 1s ease-in-out infinite;
+}
+.lv .ed2-top-mid {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  justify-content: center;
+}
+.lv .ed2-redo {
+  margin-inline-end: 6px;
+}
+.lv .ed2-export {
+  white-space: nowrap;
+}
+.lv .ed2-words {
+  grid-area: words;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-inline-end: 1px solid var(--line);
+  background: var(--ed2-panel);
+  backdrop-filter: blur(20px) saturate(150%);
+  -webkit-backdrop-filter: blur(20px) saturate(150%);
+}
+.lv .ed2-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 18px 10px;
+}
+.lv .ed2-head > b {
+  font: 560 11.5px/1 var(--ui);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.lv .ed2-head-end {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.lv .ed2-head-end small {
+  font: 500 12.5px/1 var(--mono);
+  color: var(--ink-3);
+}
+.lv .ed2-head-big {
+  display: grid;
+  gap: 8px;
+}
+.lv .ed2-head-big h2 {
+  margin: 0;
+  font: 580 20px/1.2 var(--display);
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+.lv .ed2-head-big p {
+  margin: 0;
+  font: 420 13px/1.5 var(--ui);
+  color: var(--ink-3);
+}
+
+.lv .ed2-clean {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 18px 10px;
+  padding: 10px 10px 10px 14px;
+  border-radius: 12px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.02));
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+.lv .ed2-clean > svg {
+  color: var(--ed2-gold);
+  flex: none;
+}
+.lv .ed2-clean > span {
+  flex: 1;
+  font: 420 13px/1.35 var(--ui);
+  color: var(--ink);
+}
+.lv .ed2-clean .btn.sm {
+  height: 32px;
+  padding: 0 14px;
+  font-size: 13px;
+}
+.lv .ed2-clean > span small {
+  display: block;
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+.lv .ed2-clean {
+  flex-wrap: wrap;
+}
+.lv .ed2-clean-lines {
+  flex-basis: 100%;
+}
+.lv .ed2-clean-lines .ed2-pace-chip {
+  border-color: rgba(230, 197, 138, 0.35);
+}
+.lv .ed2-clean-chip {
+  padding: 0 10px 0 7px;
+}
+.lv .ed2-clean-chip input {
+  width: 13px;
+  height: 13px;
+  margin: 0;
+  accent-color: var(--ed2-gold);
+  cursor: pointer;
+}
+.lv .ed2-clean-chip button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 100%;
+  font: inherit;
+  color: inherit;
+}
+.lv .ed2-clean-chip[data-kept] {
+  border-color: rgba(255, 255, 255, 0.12);
+  color: var(--ink-3);
+}
+.lv .ed2-clean-chip[data-kept] small {
+  text-decoration: line-through;
+}
+.lv .ed2-peeks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin: 0 18px 8px;
+}
+.lv .ed2-clean-peek {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  font: 450 12px/1.3 var(--ui);
+  color: var(--ink-3);
+  cursor: pointer;
+  transition: color 0.12s var(--ease);
+}
+.lv .ed2-clean-peek:hover,
+.lv .ed2-clean-peek:focus-visible,
+.lv .ed2-clean-peek[aria-expanded='true'] {
+  color: var(--ink);
+}
+.lv .ed2-clean-peek > svg:first-child {
+  color: var(--ed2-gold);
+}
+.lv .ed2-clean-peek > svg:last-child {
+  transform: rotate(90deg);
+  transition: transform 0.15s var(--ease);
+}
+.lv .ed2-clean-peek[aria-expanded='true'] > svg:last-child {
+  transform: rotate(-90deg);
+}
+.lv .ed2-pace {
+  margin: 0 18px 10px;
+  padding: 14px;
+}
+.lv .ed2-find {
+  padding: 0 4px 6px;
+}
+
+.lv .ed2-words .ed-rows {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 6px 12px;
+}
+.lv .ed2-words .ed-cue {
+  grid-template-columns: 44px minmax(0, 1fr);
+  gap: 10px;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 12px;
+  transition: background 0.15s var(--ease);
+}
+.lv .ed2-words .ed-cue:hover {
+  background: rgba(255, 255, 255, 0.02);
+}
+.lv .ed2-words .ed-cue[data-live='true'] {
+  border: 0;
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent-line);
+}
+.lv .ed2-words .ed-n {
+  padding-top: 4px;
+  font: 500 11.5px/1 var(--mono);
+  color: var(--ink-3);
+}
+.lv .ed2-words .ed-cue[data-live='true'] .ed-n {
+  color: var(--ed2-gold);
+}
+.lv .ed2-words .ed-cue-time {
+  grid-column: 2;
+  padding-top: 2px;
+}
+.lv .ed2-words .ed-cue .ed-cue-time {
+  display: none;
+}
+.lv .ed2-words .ed-insert {
+  height: 8px;
+}
+.lv .ed-fast {
+  display: none;
+}
+.lv .ed2-words .ed-fast {
+  display: block;
+  padding: 2px 5px;
+  border-radius: 5px;
+  background: rgba(255, 180, 168, 0.12);
+  color: #ffb4a8;
+  font: 600 9.5px/1.2 var(--ui);
+  white-space: nowrap;
+}
+.lv .ed2-words .ed-drop {
+  top: 10px;
+  right: 12px;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+}
+.lv .ed2-said-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+.lv .ed2-said-row .ed2-said {
+  flex: 1;
+  min-width: 0;
+}
+.lv .ed2-said-row[data-hidden] {
+  height: 0;
+  justify-content: flex-end;
+  position: relative;
+  z-index: 1;
+}
+.lv .ed2-edit {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  /* Clear of the bin beside it (`.ed2-words .ed-drop`): its width and a 4px gap. */
+  margin: 0 30px 0 0;
+  border-radius: 8px;
+  color: var(--ink-4);
+  opacity: 0;
+  transition:
+    opacity 0.12s var(--ease),
+    color 0.12s var(--ease),
+    background 0.12s var(--ease);
+}
+.lv .ed-cue:hover .ed2-edit,
+.lv .ed-cue:focus-within .ed2-edit {
+  opacity: 1;
+}
+.lv .ed2-edit:hover {
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.07);
+}
+.lv .ed2-said {
+  margin: 0;
+  font: 420 15px/1.65 var(--ui);
+  color: var(--ink);
+  text-wrap: pretty;
+  user-select: none;
+}
+.lv .ed2-said[data-guessed] {
+  color: var(--ink-2);
+}
+.lv .ed2-w {
+  padding: 2px 1px;
+  margin: 0 -1px;
+  border-radius: 4px;
+  cursor: text;
+  transition:
+    background 0.12s var(--ease),
+    color 0.12s var(--ease);
+}
+.lv .ed2-w:hover {
+  background: rgba(255, 255, 255, 0.07);
+}
+.lv .ed2-w[data-filler] {
+  color: #868ca1;
+  text-decoration: underline dotted rgba(230, 197, 138, 0.6);
+  text-underline-offset: 4px;
+}
+.lv .ed2-w[data-picked] {
+  background: rgba(230, 197, 138, 0.28);
+  color: #fff;
+  text-decoration: none;
+}
+.lv .ed2-w[data-cut] {
+  cursor: default;
+  color: #4a4b52;
+  text-decoration: line-through;
+  text-decoration-color: rgba(242, 139, 139, 0.7);
+}
+.lv .ed2-w[data-cut]:hover {
+  background: none;
+}
+.lv .ed2-cutline {
+  opacity: 0.8;
+}
+.lv .ed2-cutline small {
+  font: 500 11.5px/1 var(--ui);
+  color: #f28b8b;
+}
+.lv .ed2-tr {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font: 420 13px/1.7 var(--ui);
+  color: var(--ink-3);
+  cursor: text;
+}
+
+.lv .ed2-hint {
+  flex: none;
+  margin: 0;
+  padding: 10px 18px;
+  border-top: 1px solid var(--line);
+  font: 420 12.5px/1.6 var(--ui);
+  color: var(--ink-3);
+}
+.lv .ed2-center {
+  grid-area: center;
+  container: ed2-center / inline-size;
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-bottom: 14px;
+}
+.lv .ed2-tools {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 14px 16px 0;
+  pointer-events: none;
+}
+.lv .ed2-tools > * {
+  pointer-events: auto;
+}
+@container ed2-center (max-width: 940px) {
+  .lv .ed2-tool-name {
+    display: none;
+  }
+}
+.lv .ed2-tools-end {
+  margin-inline-start: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.lv .ed2-tool {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 0 9px;
+  border-radius: 8px;
+  font: 520 12.5px/1 var(--ui);
+  color: #a9aab0;
+  transition:
+    background 0.12s var(--ease),
+    color 0.12s var(--ease);
+}
+.lv .ed2-tool:hover {
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.06);
+}
+.lv .ed2-tool[aria-pressed='true'] {
+  color: var(--ed2-gold);
+  background: rgba(230, 197, 138, 0.1);
+}
+.lv .ed2-seg {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+.lv .ed2-seg button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 14px;
+  border-radius: 999px;
+  font: 520 13px/1 var(--ui);
+  color: var(--ink-3);
+  white-space: nowrap;
+  transition:
+    background 0.2s var(--ease),
+    color 0.12s var(--ease);
+}
+.lv .ed2-seg button:hover {
+  color: var(--ink);
+}
+.lv .ed2-seg button[aria-checked='true'],
+.lv .ed2-seg button[aria-selected='true'],
+.lv .ed2-seg button[data-on] {
+  color: var(--ink);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.07));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    0 3px 10px rgba(0, 0, 0, 0.45);
+}
+.lv .ed2-shape {
+  position: relative;
+}
+.lv .ed2-shape-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  z-index: 30;
+  width: 300px;
+  padding: 8px;
+  display: grid;
+  gap: 2px;
+  border-radius: 16px;
+  background: linear-gradient(180deg, rgba(40, 41, 48, 0.92), rgba(18, 20, 30, 0.96));
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(28px) saturate(180%);
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 30px 80px -20px rgba(0, 0, 0, 0.8);
+}
+.lv .ed2-shape-menu[data-side='left'] {
+  left: 0;
+}
+.lv .ed2-shape-menu[data-side='right'] {
+  right: 0;
+}
+.lv .ed2-shape-menu > button {
+  display: grid;
+  grid-template-columns: 22px auto 1fr;
+  align-items: center;
+  gap: 10px;
+  height: 38px;
+  padding: 0 10px;
+  border-radius: 10px;
+  text-align: start;
+  font: 500 13px/1 var(--ui);
+  color: var(--ink);
+}
+.lv .ed2-shape-menu > button:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+.lv .ed2-shape-menu > button[aria-checked='true'] {
+  color: var(--ed2-gold);
+  background: rgba(230, 197, 138, 0.1);
+}
+.lv .ed2-shape-menu > button .ratio-icon {
+  justify-self: center;
+}
+.lv .ed2-shape-menu > button small {
+  justify-self: end;
+  font: 450 12px/1 var(--ui);
+  color: var(--ink-3);
+}
+.lv .ed2-shape-fit {
+  display: grid;
+  gap: 10px;
+  margin-top: 6px;
+  padding: 10px 4px 2px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+.lv .ed2-shape-fit .ed2-seg {
+  display: flex;
+}
+.lv .ed2-shape-fit .ed2-seg button {
+  flex: 1;
+  justify-content: center;
+  padding: 0 8px;
+}
+.lv .ed2-shape-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.lv .ed2-shape-row small,
+.lv .ed2-shape-note {
+  font: 450 12px/1.4 var(--ui);
+  color: var(--ink-3);
+}
+.lv .ed2-shape-row input[type='range'] {
+  flex: 1;
+  accent-color: var(--ed2-gold);
+}
+.lv .ed2-inspect .ed2-shape-fit {
+  gap: 14px;
+  margin: 0;
+  padding: 14px 18px 18px;
+  border-top: 0;
+}
+.lv .ed2-inspect .ed2-shape-fit .ed2-shape-note b {
+  color: var(--ink);
+  font-weight: 560;
+}
+.lv .ed2-inspect .ed2-shape-row > small:first-child {
+  flex: none;
+  width: 66px;
+  color: var(--ink-2);
+}
+.lv .ed2-inspect .ed2-shape-row .ed2-seg {
+  flex: 1;
+}
+.lv .ed2-shape-fit .ed2-seg button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.lv .ed2-bg-part {
+  display: grid;
+  gap: 10px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+.lv .ed2-bg-head {
+  font: 560 11px/1 var(--ui);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.lv .ed2-bg-part .ed2-seg {
+  display: flex;
+}
+.lv .ed2-bg-part .ed2-seg button {
+  flex: 1;
+  justify-content: center;
+}
+.lv .ed2-bg-num {
+  flex: none;
+  min-width: 34px;
+  text-align: end;
+  font: 500 11.5px/1 var(--mono);
+  color: var(--ink-3);
+}
+.lv .ed2-inspect .ed2-shape-row > small.ed2-bg-num {
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+.lv .ed2-bg-part[data-off] .ed2-shape-row {
+  opacity: 0.45;
+}
+.lv .ed2-inspect .ed2-shape-row > small:not(:first-child) {
+  font-size: 11.5px;
+  color: var(--ink-4);
+}
+
+.lv .ed2-view {
+  flex: 1;
+  min-height: 0;
+  grid-template-rows: minmax(0, 1fr);
+  row-gap: 0;
+  /* A little air above the picture, now nothing sits between it and the header. */
+  padding-top: 12px;
+  padding-bottom: 0;
+  background: none;
+}
+.lv .ed2-view .ed-video {
+  border-radius: 18px;
+  border-color: rgba(255, 255, 255, 0.06);
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55);
+}
+.lv .ed2-view .ed-viewzoom {
+  top: auto;
+  bottom: 6px;
+  opacity: 0;
+  transition: opacity 0.15s var(--ease);
+}
+.lv .ed2-view:hover .ed-viewzoom,
+.lv .ed2-view .ed-viewzoom:focus-within,
+.lv .ed2-view:has(.ed-fit[style*='--view: 1.']) .ed-viewzoom,
+.lv .ed2-view:has(.ed-fit[style*='--view: 2']) .ed-viewzoom,
+.lv .ed2-view:has(.ed-fit[style*='--view: 3']) .ed-viewzoom,
+.lv .ed2-view:has(.ed-fit[style*='--view: 4']) .ed-viewzoom {
+  opacity: 1;
+}
+
+.lv .ed2-transport {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+.lv .ed2-play.btn {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.lv .ed2-clock {
+  margin-inline-start: 6px;
+  font: 500 13px/1 var(--mono);
+  font-feature-settings: 'tnum', 'zero';
+  color: var(--ink-2);
+}
+.lv .ed2-clock b {
+  font-weight: 500;
+  color: var(--ink);
+}
+.lv .ed2-safe {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+}
+.lv .ed2-safe > span {
+  position: absolute;
+  background: repeating-linear-gradient(
+    135deg,
+    rgba(242, 139, 139, 0.22) 0 6px,
+    transparent 6px 12px
+  );
+}
+.lv .ed2-safe-side {
+  right: 0;
+  top: 34%;
+  bottom: 20%;
+  width: 20%;
+  border-inline-start: 1px dashed rgba(242, 139, 139, 0.6);
+}
+.lv .ed2-safe-foot {
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 17%;
+  border-top: 1px dashed rgba(242, 139, 139, 0.6);
+}
+.lv .ed2-safe i {
+  position: absolute;
+  top: -16px;
+  right: 6px;
+  font: 500 10px/1 var(--ui);
+  font-style: normal;
+  color: #f28b8b;
+  white-space: nowrap;
+}
+.lv .ed2-safe-foot i {
+  top: -15px;
+  right: auto;
+  left: 8px;
+}
+.lv .ed2-inspect {
+  grid-area: inspect;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-inline-start: 1px solid var(--line);
+  background: var(--ed2-panel);
+  backdrop-filter: blur(20px) saturate(150%);
+  -webkit-backdrop-filter: blur(20px) saturate(150%);
+}
+.lv .ed2-line {
+  display: grid;
+  gap: 18px;
+  align-content: start;
+  padding: 18px;
+}
+.lv .ed2-line-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.lv .ed2-line-head .ed2-num {
+  margin-inline-start: auto;
+}
+.lv .ed2-line-head .ed2-close {
+  align-self: center;
+}
+.lv .ed2-pane-head .ed2-close {
+  margin-inline-start: auto;
+}
+.lv .ed2-line-head .ed2-num {
+  font-size: 12.5px;
+  color: var(--ink-3);
+}
+.lv .ed2-field {
+  display: grid;
+  gap: 8px;
+}
+.lv .ed2-field > span,
+.lv .ed2-lab {
+  font: 500 12.5px/1.4 var(--ui);
+  color: var(--ink-3);
+}
+.lv .ed2-field textarea {
+  width: 100%;
+  min-height: 90px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.035);
+  box-shadow:
+    inset 0 1px 3px rgba(0, 0, 0, 0.4),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.04);
+  color: var(--ink);
+  font: 420 14px/1.6 var(--ui);
+  resize: vertical;
+  field-sizing: content;
+}
+.lv .ed2-field textarea:hover {
+  border-color: rgba(255, 255, 255, 0.2);
+}
+.lv .ed2-field textarea:focus {
+  outline: none;
+  border-color: var(--accent-line);
+  box-shadow: var(--ring);
+}
+.lv .ed2-also-line {
+  margin: -8px 0 0;
+  font: 420 13px/1.6 var(--ui);
+  color: var(--ink-3);
+}
+.lv .ed2-voice,
+.lv .ed2-group {
+  display: grid;
+  gap: 10px;
+}
+.lv .ed2-group {
+  gap: 8px;
+}
+.lv .ed2-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font: 420 13px/1.5 var(--ui);
+  color: var(--ink);
+}
+.lv .ed2-voice small {
+  margin: 0;
+  font: 420 12.5px/1.5 var(--ui);
+  color: var(--ink-3);
+}
+.lv .ed2-rule {
+  height: 1px;
+  margin: 0;
+  border: 0;
+  background: var(--line);
+}
+.lv .ed2-inout {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.lv .ed2-tc {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.02));
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+.lv .ed2-tc > span {
+  font: 500 12.5px/1 var(--ui);
+  color: var(--ink-3);
+}
+.lv .ed2-tc .ed-clockfield {
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  font: 500 13px/1 var(--mono);
+  color: var(--ink);
+}
+.lv .ed2-tc .ed-clockfield:focus-within {
+  box-shadow: none;
+}
+.lv .ed2-tc-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.lv .ed2-tc-step button {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--ink-2);
+  font: 600 13px/1 var(--ui);
+  cursor: pointer;
+}
+.lv .ed2-tc-step button:hover:not(:disabled) {
+  border-color: var(--accent-line);
+  color: var(--ink);
+}
+.lv .ed2-tc-step button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.lv .ed2-tc .ed-clockfield .ed-seg {
+  padding: 3px 1px;
+  border: 0;
+  overflow: visible;
+}
+.lv .ed2-read {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font: 500 12.5px/1.4 var(--ui);
+  color: var(--ink-3);
+}
+.lv .ed2-read i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--good);
+}
+.lv .ed2-read[data-warn] {
+  color: #ffb4a8;
+}
+.lv .ed2-read[data-warn] i {
+  background: #f28b8b;
+}
+.lv .ed2-looks {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+.lv .ed2-looks button {
+  display: grid;
+  place-items: center;
+  height: 44px;
+  overflow: hidden;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.02));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  transition: border-color 0.12s var(--ease);
+}
+.lv .ed2-looks button:hover {
+  border-color: rgba(255, 255, 255, 0.22);
+}
+.lv .ed2-looks button[aria-checked='true'] {
+  border-color: var(--accent-line);
+}
+.lv .ed2-looks em {
+  font-style: normal;
+  white-space: nowrap;
+}
+.lv .ed2-sel {
+  display: grid;
+  gap: 12px;
+  padding: 18px;
+  animation: ed2-in 0.24s var(--ease) both;
+}
+.lv .ed2-sel p {
+  margin: 0;
+  font: 420 16px/1.5 var(--ui);
+  color: var(--ink);
+}
+.lv .ed2-sel .btn {
+  width: 100%;
+  justify-content: center;
+}
+.lv .ed2-sel small {
+  font: 450 12.5px/1.5 var(--ui);
+  color: var(--ink-3);
+}
+.lv .ed2-sel .btn.primary kbd {
+  background: rgba(0, 0, 0, 0.08);
+  color: #333;
+  border-color: rgba(0, 0, 0, 0.15);
+  box-shadow: none;
+}
+.lv .ed2-name {
+  display: flex;
+  gap: 8px;
+}
+.lv .ed2-name input {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.035);
+  color: var(--ink);
+  font: 420 13.5px/1 var(--ui);
+}
+.lv .ed2-name input:focus {
+  outline: none;
+  border-color: var(--accent-line);
+}
+.lv .ed2-name .btn {
+  width: auto;
+}
+.lv .ed2-pane {
+  padding-bottom: 16px;
+}
+.lv .ed2-pane-head {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 14px 10px 10px;
+  background: linear-gradient(180deg, rgba(11, 12, 20, 0.98) 70%, rgba(11, 12, 20, 0));
+}
+.lv .ed2-pane-head b {
+  font: 560 11.5px/1 var(--ui);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.lv .ed2-shift {
+  padding: 10px 16px;
+}
+.lv .ed2-shift .ed-shift {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: center;
+  gap: 6px;
+}
+.lv .ed2-shift .ed-shift small {
+  grid-row: 1;
+  grid-column: 1 / 4;
+}
+.lv .ed2-shift .ed-shift .ed-shift-reset {
+  grid-row: 1;
+  grid-column: 4;
+  justify-self: end;
+  white-space: nowrap;
+}
+.lv .ed2-shift .ed-shift button:not(.ed-shift-reset) {
+  padding: 6px 0;
+}
+.lv .ed2-card {
+  display: grid;
+  gap: 12px;
+  margin: 0 12px 10px;
+  padding: 16px;
+  border-radius: 18px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.015));
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+.lv .ed2-card > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.lv .ed2-card > header b {
+  font: 590 14px/1.2 var(--ui);
+  color: var(--ink);
+}
+.lv .ed2-card > header small {
+  font: 500 12px/1 var(--ui);
+  color: var(--ink-3);
+}
+.lv .ed2-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(242, 139, 139, 0.35);
+  background: rgba(242, 139, 139, 0.1);
+  font: 520 11.5px/1 var(--ui);
+  color: #ffb4a8;
+}
+.lv .ed2-badge::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #f28b8b;
+}
+.lv .ed2-card-p,
+.lv .ed2-card-note {
+  margin: 0;
+  font: 420 12.5px/1.5 var(--ui);
+  color: var(--ink-3);
+}
+.lv .ed2-card-p {
+  color: var(--ink-2);
+}
+.lv .ed2-card .btn.sm {
+  width: 100%;
+  justify-content: center;
+}
+.lv .ed2-style-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.lv .ed2-subs .subs-menu {
+  display: grid;
+  gap: 8px;
+}
+.lv .ed2-gloss {
+  display: block;
+}
+.lv .ed2-gloss > div {
+  display: grid;
+  gap: 10px;
+}
+.lv .ed2-gloss p {
+  margin: 0;
+  font: 420 12.5px/1.5 var(--ui);
+  color: var(--ink-3);
+}
+.lv .ed2-gloss .ed-gloss-add {
+  order: 2;
+}
+.lv .ed2-gloss p:nth-of-type(2) {
+  order: 3;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.lv .ed2-gloss .ed-gloss-names {
+  order: 4;
+}
+.lv .ed2-time {
+  grid-area: time;
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--line);
+  background: var(--ed2-panel);
+  backdrop-filter: blur(20px) saturate(150%);
+  -webkit-backdrop-filter: blur(20px) saturate(150%);
+}
+.lv .ed2-time-bar {
+  flex: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  height: 48px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--line);
+}
+.lv .ed2-bar-side {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.lv .ed2-bar-end {
+  justify-content: flex-end;
+}
+.lv .ed2-time-bar .ed2-transport {
+  gap: 6px;
+}
+.lv .ed2-time-bar .ed2-play.btn {
+  width: 36px;
+  height: 36px;
+}
+@media (min-width: 761px) {
+  .lv .ed2-center > .ed2-transport {
+    display: none;
+  }
+}
+.lv .ed2-tl {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex: none;
+  height: 30px;
+  padding: 0 9px;
+  border-radius: 8px;
+  font: 520 12.5px/1 var(--ui);
+  color: #a9aab0;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background 0.12s var(--ease),
+    color 0.12s var(--ease);
+}
+.lv .ed2-tl:hover:not(:disabled) {
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.06);
+}
+.lv .ed2-tl:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.lv .ed2-tl[aria-pressed='true'] {
+  color: var(--ed2-gold);
+  background: rgba(230, 197, 138, 0.1);
+}
+.lv .ed2-tl[data-busy] {
+  opacity: 0.6;
+  cursor: progress;
+}
+.lv .ed2-sep {
+  flex: none;
+  width: 1px;
+  height: 18px;
+  margin: 0 6px;
+  background: var(--line-2);
+}
+.lv .ed2-keys {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  margin-inline-end: 12px;
+  font: 500 12.5px/1 var(--ui);
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+.lv .ed2-zoom {
+  flex: none;
+  width: 110px;
+  accent-color: var(--ed2-gold);
+}
+.lv .ed2-problem {
+  margin: 4px 16px 0;
+  font: 450 12.5px/1.4 var(--ui);
+  color: #ffb4a8;
+}
+
+.lv .ed2-lanes {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr);
+}
+.lv .ed2-drag-time {
+  position: absolute;
+  top: 0;
+  z-index: 8;
+  transform: translate(-50%, calc(-100% - 6px));
+  padding: 4px 8px;
+  border-radius: 7px;
+  background: rgba(14, 16, 26, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  font: 500 11.5px/1.2 var(--mono);
+  color: var(--ink);
+  white-space: nowrap;
+  pointer-events: none;
+}
+.lv .ed2-drag-time[hidden] {
+  display: none;
+}
+.lv .ed2-drag-time[data-snapped] {
+  border-color: var(--ed2-gold);
+  color: var(--ed2-gold);
+}
+.lv .ed2-playhead[data-peek] b {
+  visibility: hidden;
+}
+.lv .ed2-snap-mark {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 5;
+  margin-inline-start: -0.5px;
+  border-inline-start: 1px dashed rgba(255, 255, 255, 0.4);
+  pointer-events: none;
+}
+.lv .ed2-snap-mark[hidden] {
+  display: none;
+}
+.lv .ed2-snap-mark[data-snapped] {
+  border-inline-start: 2px solid var(--ed2-gold);
+  margin-inline-start: -1px;
+  box-shadow: 0 0 8px rgba(230, 197, 138, 0.6);
+}
+.lv .ed2-lane-names {
+  display: flex;
+  flex-direction: column;
+  padding-top: 6px;
+  border-inline-end: 1px solid var(--line);
+}
+.lv .ed2-lane-names > * {
+  display: flex;
+  align-items: center;
+  padding-inline-start: 16px;
+  font: 500 12.5px/1 var(--ui);
+  color: var(--ink-3);
+  text-align: start;
+}
+.lv .ed2-lane-names > :nth-child(1) {
+  height: 22px;
+}
+.lv .ed2-lane-names > :nth-child(2) {
+  height: 34px;
+}
+.lv .ed2-lane-names > [data-on] {
+  color: var(--ed2-gold);
+}
+.lv .ed2-lane-names > [data-off] {
+  color: #4a4b52;
+}
+.lv .ed2-lane-names > button:hover {
+  color: var(--ink);
+}
+.lv .ed2-scroll {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 0 16px;
+}
+.lv .ed2-track {
+  position: relative;
+  min-width: 100%;
+  min-height: 100%;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  padding: 6px 0 0;
+  cursor: ew-resize;
+  touch-action: none;
+}
+.lv .ed2-lane,
+.lv .ed2-lane-names > * {
+  flex: none;
+  height: 34px;
+}
+.lv .ed2-lane-names > [data-lane='video'],
+.lv .ed2-lane[data-lane='video'] {
+  height: 46px;
+}
+.lv .ed2-lane-names > [data-lane='music'],
+.lv .ed2-lane[data-lane='music'] {
+  height: 26px;
+}
+.lv .ed2-lane {
+  position: relative;
+}
+.lv .ed2-ruler {
+  position: relative;
+  flex: none;
+  height: 22px;
+  pointer-events: none;
+}
+.lv .ed2-ruler i {
+  position: absolute;
+  bottom: 6px;
+  font: 500 10.5px/1 var(--mono);
+  font-style: normal;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+.lv .ed2-lane .ed-block {
+  top: 3px;
+  bottom: 3px;
+  min-width: 0;
+  padding: 0;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: var(--ed2-surface);
+  box-sizing: border-box;
+}
+.lv .ed2-lane .ed-block em {
+  opacity: 1;
+  padding: 0 8px;
+  font: 500 11px/1 var(--ui);
+  color: var(--ink-2);
+}
+.lv .ed2-lane .ed-block:hover {
+  background: #262a3a;
+}
+.lv .ed2-lane .ed-block[data-live='true'] {
+  border-color: rgba(230, 197, 138, 0.6);
+  background: var(--ed2-surface);
+}
+.lv .ed2-lane .ed-block[data-live='true'] em,
+.lv .ed2-lane .ed-block[data-dragging='true'] em {
+  color: var(--ink);
+}
+.lv .ed2-lane .ed-block[data-dragging='true'] {
+  border-color: var(--ed2-gold);
+  background: #2a2a34;
+}
+.lv .ed2-voice-lane {
+  position: absolute;
+  inset: 0;
+}
+.lv .ed2-voice-lane .ed-voice-line {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  cursor: inherit;
+}
+.lv .ed2-voice-lane[data-off] .ed-voice-line {
+  opacity: 0.35;
+}
+.lv .ed2-voice-lane[data-working] {
+  animation: ed2-pulse 1.2s ease-in-out infinite;
+}
+.lv .ed2-lane:has(> .ed2-lane-ask) {
+  display: flex;
+  align-items: center;
+}
+.lv .ed2-lane-ask {
+  position: sticky;
+  left: 0;
+  padding: 4px 8px;
+  border-radius: 6px;
+  font: 500 11.5px/1 var(--ui);
+  color: var(--ink-3);
+  cursor: pointer;
+}
+.lv .ed2-lane-ask:hover {
+  color: var(--ed2-gold);
+  background: rgba(230, 197, 138, 0.08);
+}
+.lv .ed2-clips {
+  position: absolute;
+  inset: 3px 0;
+}
+.lv .ed2-clip {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  min-width: 6px;
+  box-sizing: border-box;
+  border-radius: 7px;
+  overflow: hidden;
+  background: linear-gradient(170deg, #4a3326 0%, #2a1d1a 50%, #13151d 100%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  cursor: inherit;
+}
+.lv .ed2-clip::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(90deg, transparent 0 46px, rgba(0, 0, 0, 0.35) 46px 47px);
+  pointer-events: none;
+}
+.lv .ed2-clip[data-upload='1'] {
+  background: linear-gradient(170deg, #3b2742 0%, #24203a 50%, #11121b 100%);
+}
+.lv .ed2-clip[data-upload='2'] {
+  background: linear-gradient(170deg, #1d2c3f 0%, #182133 50%, #0f1219 100%);
+}
+.lv .ed2-clip[data-upload='3'] {
+  background: linear-gradient(170deg, #22392f 0%, #18261f 50%, #0f1412 100%);
+}
+.lv .ed2-clip[data-chosen] {
+  box-shadow: inset 0 0 0 1.5px rgba(230, 197, 138, 0.7);
+}
+.lv .ed2-clip .ed-clip-edge {
+  z-index: 1;
+  width: 7px;
+  background: transparent;
+}
+.lv .ed2-clip:hover .ed-clip-edge,
+.lv .ed2-clip[data-chosen] .ed-clip-edge {
+  background: rgba(255, 255, 255, 0.14);
+}
+.lv .ed2-clip .ed-clip-edge:hover {
+  background: var(--ed2-gold);
+}
+.lv .ed2-music {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  display: flex;
+  align-items: center;
+  min-width: 6px;
+  box-sizing: border-box;
+  padding: 0 8px;
+  border-radius: 7px;
+  border: 1px solid rgba(95, 211, 160, 0.35);
+  background: rgba(95, 211, 160, 0.14);
+  font: 500 10.5px/18px var(--ui);
+  color: #5fd3a0;
+  overflow: hidden;
+  cursor: grab;
+  touch-action: none;
+}
+.lv .ed2-music:hover {
+  background: rgba(95, 211, 160, 0.2);
+}
+.lv .ed2-music[data-dragging] {
+  cursor: grabbing;
+  border-color: #5fd3a0;
+  background: rgba(95, 211, 160, 0.26);
+  z-index: 3;
+}
+.lv .ed2-music-wave {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  height: calc(100% - 4px);
+  fill: #5fd3a0;
+  opacity: 0.32;
+  pointer-events: none;
+}
+.lv .ed2-music[data-dragging] .ed2-music-wave {
+  opacity: 0.45;
+}
+.lv .ed2-music em {
+  position: relative;
+  font-style: normal;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+.lv .ed2-music-seam {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-left: 1px dashed rgba(95, 211, 160, 0.45);
+  pointer-events: none;
+}
+.lv .ed2-music .ed-edge {
+  z-index: 1;
+}
+.lv .ed2-music:hover .ed-edge::after,
+.lv .ed2-music[data-dragging] .ed-edge::after {
+  content: '';
+  position: absolute;
+  inset-block: 3px;
+  inset-inline-start: 4px;
+  width: 2px;
+  border-radius: 1px;
+  background: #5fd3a0;
+}
+@media (pointer: coarse) {
+  .lv .ed2-lane .ed-edge {
+    width: min(16px, 33%);
+  }
+}
+
+.lv .ed2-playhead {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 6;
+  width: 2px;
+  margin-inline-start: -1px;
+  background: var(--ink);
+  box-shadow: 0 0 10px rgba(255, 255, 255, 0.45);
+  pointer-events: none;
+}
+.lv .ed2-playhead b {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 5px;
+  background: var(--ink);
+  color: #07080d;
+  font: 600 10.5px/18px var(--mono);
+  white-space: nowrap;
+}
+.lv .ed2-mini-clock {
+  display: none;
+}
+.lv .ed2-phone-tools,
+.lv .ed2-phone-edits,
+.lv .ed2-tl-zoom,
+.lv .ed2-selbar {
+  display: none;
+}
+.lv .ed2-toast {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--ed2-time) + 16px);
+  z-index: 40;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  height: 44px;
+  padding: 0 8px 0 16px;
+  border-radius: 999px;
+  font: 500 13.5px/1 var(--ui);
+  color: var(--ink);
+  background: linear-gradient(180deg, rgba(40, 41, 48, 0.85), rgba(22, 24, 36, 0.85));
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 24px 60px -16px rgba(0, 0, 0, 0.8);
+  animation: ed2-up 0.32s var(--ease) both;
+}
+.lv .ed2-toast .btn {
+  height: 32px;
+}
+.lv .ed2[data-lane='recap'] .ed2-head,
+.lv .ed2[data-lane='narrate'] .ed2-head {
+  align-items: flex-end;
+  padding: 20px 18px 12px;
+}
+.lv .ed2[data-lane='recap'] .ed2-head .ed2-link,
+.lv .ed2[data-lane='narrate'] .ed2-head .ed2-link {
+  white-space: nowrap;
+}
+@media (min-width: 761px) {
+  .lv .ed2[data-lane='narrate'] .ed2-words .ed-cue {
+    grid-template-columns: 112px minmax(0, 1fr);
+    align-items: center;
+  }
+}
+@media (min-width: 761px) {
+  .lv .ed2[data-lane='narrate'] .ed-n-col {
+    grid-auto-flow: column;
+    justify-content: start;
+    align-items: center;
+    gap: 14px;
+  }
+}
+@media (min-width: 761px) {
+  .lv .ed2[data-lane='narrate'] .ed-pic {
+    width: 64px;
+    height: 64px;
+    border-radius: 12px;
+  }
+}
+@media (max-width: 1180px) {
+  .lv .ed2 {
+    --ed2-words: 300px;
+    --ed2-inspect: 280px;
+  }
+  .lv .ed2-keys {
+    display: none;
+  }
+  .lv .ed2-top .ed2-saved {
+    display: none;
+  }
+}
+@media (max-width: 1100px) {
+  .lv .ed2-bar-side .ed2-tl kbd,
+  .lv .ed2-bar-side .ed2-tl .keys {
+    display: none;
+  }
+}
+@media (max-width: 960px) {
+  .lv .ed2 {
+    --ed2-words: clamp(280px, 36vw, 340px);
+  }
+  .lv .ed2-grid,
+  .lv .ed2[data-lane='recap'] .ed2-grid,
+  .lv .ed2[data-lane='narrate'] .ed2-grid {
+    grid-template-columns: var(--ed2-words) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto minmax(0, 0.8fr) var(--ed2-time);
+    grid-template-areas:
+      'words center'
+      'words rail'
+      'words inspect'
+      'time time';
+  }
+  .lv .ed2-inspect {
+    border-inline-start: 0;
+    border-top: 0;
+  }
+  .lv .ed2-rail {
+    position: relative;
+    z-index: 6;
+    flex-direction: row;
+    gap: 2px;
+    padding: 6px 8px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    border-inline-start: 0;
+    border-top: 1px solid var(--line);
+  }
+  .lv .ed2-rail button {
+    width: auto;
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 10px;
+  }
+  .lv .ed2-rail button span {
+    font-size: 11.5px;
+  }
+}
+.lv .ed2-words-tab {
+  display: none;
+}
+@media (min-width: 761px) {
+  .lv .ed2[data-inspect='closed'] {
+    --ed2-inspect: 0px;
+  }
+}
+@media (min-width: 761px) {
+  .lv .ed2[data-inspect='closed'] .ed2-inspect {
+    display: none;
+  }
+}
+@media (min-width: 761px) {
+  .lv .ed2[data-words='closed'] {
+    --ed2-words: 30px;
+  }
+}
+@media (min-width: 761px) {
+  .lv .ed2[data-words='closed'] .ed2-words {
+    padding: 0;
+    overflow: hidden;
+  }
+}
+@media (min-width: 761px) {
+  .lv .ed2[data-words='closed'] .ed2-words > :not(.ed2-words-tab) {
+    display: none;
+  }
+}
+@media (min-width: 761px) {
+  .lv .ed2[data-words='closed'] .ed2-words-tab {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+    padding: 18px 0;
+    border: 0;
+    background: none;
+    color: var(--ink-3);
+    cursor: pointer;
+    writing-mode: vertical-rl;
+    transform: rotate(180deg);
+    font: 560 11px/1 var(--ui);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    transition:
+      color 0.12s var(--ease),
+      background 0.12s var(--ease);
+  }
+}
+@media (min-width: 761px) {
+  .lv .ed2[data-words='closed'] .ed2-words-tab:hover {
+    color: var(--ink);
+    background: rgba(255, 255, 255, 0.04);
+  }
+}
+@media (min-width: 761px) and (max-width: 960px) {
+  .lv .ed2[data-inspect='closed'] .ed2-grid {
+    grid-template-rows: minmax(0, 1fr) auto 0 var(--ed2-time);
+  }
+}
+@media (max-width: 760px) {
+  .lv .ed2 {
+    --ed2-time: auto;
+  }
+  .lv .ed2-grid,
+  .lv .ed2[data-lane='recap'] .ed2-grid,
+  .lv .ed2[data-lane='narrate'] .ed2-grid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto auto;
+    grid-template-areas:
+      'center'
+      'time'
+      'tools';
+  }
+  .lv .ed2[data-sheet] .ed2-grid {
+    grid-template-areas:
+      'center'
+      'time'
+      'sheet';
+  }
+  .lv .ed2[data-sheet] .ed2-phone-tools,
+  .lv .ed2[data-sheet] .ed2-lanes,
+  .lv .ed2[data-sheet] .ed2-mini-clock {
+    display: none;
+  }
+  .lv .ed2-top-mid,
+  .lv .ed2-cmd-icon,
+  .lv .ed2:has(.ed2-phone-history) .ed2-undo,
+  .lv .ed2-redo {
+    display: none;
+  }
+  .lv .ed2-top {
+    justify-content: flex-end;
+  }
+
+  .lv .ed2-center {
+    min-height: 180px;
+    padding: 0;
+    gap: 0;
+  }
+  .lv .ed2-tools {
+    inset: 8px auto auto 8px;
+    padding: 0;
+    scale: 0.85;
+    transform-origin: top left;
+  }
+  .lv .ed2-view .ed-viewzoom {
+    display: none;
+  }
+  .lv .ed2-view {
+    display: block;
+    height: 100%;
+    padding: 0;
+  }
+  .lv .ed2-view .ed-fit {
+    --out-h: 100000px;
+    height: 100%;
+    box-sizing: border-box;
+    padding: 14px 0;
+  }
+  .lv .ed2-view .ed-video {
+    border-radius: 14px;
+  }
+  .lv .ed2-center > .ed2-transport {
+    display: none;
+  }
+  .lv .ed2-time {
+    padding: 0 0 6px;
+    border-top: 0;
+    background: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  .lv .ed2-time-bar {
+    display: flex;
+    justify-content: center;
+    gap: 6px;
+    height: 48px;
+    padding: 0 8px;
+    border-bottom: 0;
+  }
+  .lv .ed2-phone-edits {
+    display: flex;
+    flex: none;
+    gap: 2px;
+    margin-inline-end: auto;
+  }
+  .lv .ed2-phone-edits label[data-busy] {
+    opacity: 0.5;
+    pointer-events: none;
+  }
+  .lv .ed2-phone-edits button,
+  .lv .ed2-phone-edits label {
+    cursor: pointer;
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    color: var(--ink-2);
+  }
+  .lv .ed2-phone-edits button:active:not(:disabled),
+  .lv .ed2-phone-edits label:active {
+    background: rgba(255, 255, 255, 0.08);
+  }
+  .lv .ed2-phone-edits button:disabled {
+    opacity: 0.35;
+  }
+  .lv .ed2-phone-edits + .ed2-transport {
+    margin-inline-end: auto;
+  }
+  .lv .ed2-phone-history {
+    margin-inline: 0;
+  }
+  .lv .ed2:has(.ed2-phone-history) .ed2-time-bar .ed2-transport > .ed2-icon {
+    display: none;
+  }
+  .lv .ed2-time-bar .ed2-clock {
+    font-size: 12px;
+  }
+  .lv .ed2-time-bar .ed2-bar-side,
+  .lv .ed2-lane-names,
+  .lv .ed2-ruler,
+  .lv .ed2-problem,
+  .lv .ed2-playhead b {
+    display: none;
+  }
+  .lv .ed2-lanes {
+    display: block;
+    position: relative;
+    margin: 0 12px;
+  }
+  .lv .ed2-track {
+    flex: none;
+    min-width: calc(100% - var(--tl-runout));
+    padding: 0;
+  }
+  .lv .ed2-scroll {
+    --tl-runout: 20px;
+    display: flex;
+  }
+  .lv .ed2-scroll::after {
+    content: '';
+    flex: none;
+    width: var(--tl-runout);
+  }
+  .lv .ed2-tl-zoom {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    z-index: 3;
+    display: flex;
+    flex-direction: column-reverse;
+    gap: 2px;
+    padding: 1px;
+    border-radius: 8px;
+    background: rgba(14, 16, 26, 0.85);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+  }
+  .lv .ed2-tl-zoom button {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 22px;
+    border-radius: 7px;
+    font: 500 16px/1 var(--ui);
+    color: var(--ink-2);
+    /* A long press on − is Fit; the phone's own menu must not open over it. */
+    -webkit-touch-callout: none;
+    user-select: none;
+  }
+  .lv .ed2-tl-zoom button:active:not(:disabled) {
+    background: rgba(255, 255, 255, 0.1);
+  }
+  .lv .ed2-tl-zoom button:disabled {
+    opacity: 0.35;
+  }
+  .lv .ed2-lane {
+    height: 24px;
+  }
+  .lv .ed2-lane .ed-block em {
+    font-size: 10px;
+  }
+  .lv .ed2-clip {
+    border-radius: 5px;
+  }
+  .lv .ed2-playhead {
+    margin-inline-start: -1px;
+    border-radius: 2px;
+  }
+  .lv .ed2-rail {
+    display: none;
+  }
+  .lv .ed2-phone-tools {
+    grid-area: tools;
+    display: flex;
+    gap: 2px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--line);
+    background: var(--bg-2);
+  }
+  .lv .ed2-phone-tools::-webkit-scrollbar {
+    display: none;
+  }
+  .lv .ed2-phone-tools button {
+    flex: none;
+    width: 62px;
+    display: grid;
+    justify-items: center;
+    gap: 5px;
+    padding: 8px 0 6px;
+    border-radius: 12px;
+    color: var(--ink-2);
+  }
+  .lv .ed2-phone-tools button span {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font: 500 11px/1 var(--ui);
+  }
+  .lv .ed2-phone-tools button[aria-pressed='true'] {
+    color: var(--ink);
+    background: rgba(255, 255, 255, 0.08);
+  }
+  .lv .ed2-phone-tools button[aria-pressed='true'] svg {
+    color: var(--ed2-gold);
+  }
+  .lv .ed2-phone-tools button:disabled {
+    opacity: 0.35;
+  }
+  .lv .ed2-words,
+  .lv .ed2-inspect {
+    grid-area: sheet;
+    max-height: 58dvh;
+    border: 0;
+    border-top: 1px solid var(--line);
+    border-radius: 18px 18px 0 0;
+    background: var(--bg-2);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  .lv .ed2-words {
+    height: 58dvh;
+  }
+  .lv .ed2:not([data-sheet='words']) .ed2-words,
+  .lv .ed2:not([data-sheet='pane']) .ed2-inspect {
+    display: none;
+  }
+  .lv .ed2-head {
+    padding: 14px 16px 8px;
+  }
+  .lv .ed2-words-tab {
+    display: none;
+  }
+  .lv .ed2-clean {
+    margin: 14px 16px 4px;
+  }
+  .lv .ed2-peeks {
+    margin: 12px 16px 2px;
+  }
+  .lv .ed2-words .ed-rows {
+    padding: 4px 4px 90px;
+  }
+  .lv .ed2-words .ed-cue {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 3px;
+    padding: 8px 12px;
+  }
+  .lv .ed2-words .ed-cue[data-live='true'] {
+    background: var(--accent-soft);
+  }
+  .lv .ed2-words .ed-n-col {
+    justify-items: start;
+    align-content: center;
+    /* As tall as the pencil and the bin, which share its row. */
+    min-height: 26px;
+  }
+  .lv .ed2-words .ed-drop {
+    top: 8px;
+  }
+  .lv .ed2-words .ed2-said-row .ed2-edit {
+    position: absolute;
+    top: 8px;
+    right: 42px;
+    margin: 0;
+  }
+  .lv .ed2-words .ed2-said-row[data-hidden] {
+    position: static;
+  }
+  .lv .ed2-said {
+    font-size: 15.5px;
+    line-height: 1.75;
+  }
+  .lv .ed2-hint {
+    display: none;
+  }
+  .lv .ed2-pane-head {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: var(--bg-2);
+  }
+  .lv .ed-layer-h::after,
+  .lv .ed-blur-h::after,
+  .lv .ed-cap-h::after {
+    content: '';
+    position: absolute;
+    inset: -10px;
+  }
+
+  .lv .ed2-selbar {
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    bottom: 16px;
+    z-index: 45;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 8px 8px 16px;
+    /* Not a pill: on a narrow phone the count and four buttons wrap to a second row. */
+    flex-wrap: wrap;
+    border-radius: 22px;
+    font: 420 13px/1.4 var(--ui);
+    color: var(--ink);
+    background: linear-gradient(180deg, rgba(40, 41, 48, 0.85), rgba(22, 24, 36, 0.9));
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    backdrop-filter: blur(28px) saturate(180%);
+    -webkit-backdrop-filter: blur(28px) saturate(180%);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.12),
+      0 30px 80px -20px rgba(0, 0, 0, 0.8);
+  }
+  .lv .ed2-selbar > span {
+    flex: 1;
+  }
+  .lv .ed2-toast {
+    position: fixed;
+    bottom: calc(96px + env(safe-area-inset-bottom));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lv .ed2-saved[data-busy] i,
+  .lv .ed2-voice-lane[data-working] {
+    animation: none;
+  }
+}
+.lv .cmdk-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgba(4, 5, 9, 0.45);
+}
+.lv .cmdk {
+  position: absolute;
+  left: 50%;
+  top: 12vh;
+  width: min(620px, calc(100vw - 32px));
+  transform: translateX(-50%);
+  padding: 8px;
+  border-radius: 18px;
+  background: linear-gradient(180deg, rgba(40, 41, 48, 0.7), rgba(18, 20, 30, 0.82));
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(28px) saturate(180%);
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 40px 100px -20px rgba(0, 0, 0, 0.85);
+  animation: cmdk-in 0.18s var(--ease) both;
+}
+.lv .cmdk-in {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 50px;
+  padding: 0 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  color: var(--ink-3);
+}
+.lv .cmdk-in input:focus-visible {
+  box-shadow: none;
+}
+.lv .cmdk-in input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: 420 16px/1 var(--ui);
+  outline: none;
+}
+.lv .cmdk-list {
+  max-height: min(56vh, 460px);
+  overflow-y: auto;
+  padding: 6px 0;
+}
+.lv .cmdk-group {
+  padding: 10px 12px 4px;
+  font: 560 11px/1 var(--ui);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink-4);
+}
+.lv .cmdk-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 40px;
+  padding: 0 12px;
+  border-radius: 10px;
+  text-align: start;
+  font: 480 14px/1 var(--ui);
+  color: var(--ink);
+}
+.lv .cmdk-item span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.lv .cmdk-item small {
+  font: 500 12px/1 var(--mono);
+  color: var(--ink-3);
+}
+.lv .cmdk-item[aria-selected='true'] {
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+.lv .cmdk-none {
+  margin: 0;
+  padding: 18px 12px;
+  color: var(--ink-3);
+}
+.lv .cmdk-foot {
+  display: flex;
+  gap: 16px;
+  padding: 10px 12px 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  font: 450 12px/1 var(--ui);
+  color: var(--ink-4);
+}
+.lv .cmdk kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 6px;
+  font: 500 11px/1 var(--mono);
+  color: var(--ink-2);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.05));
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+.lv .ed-voice-line {
+  border: 0;
+  background: rgba(255, 255, 255, 0.55);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='20' viewBox='0 0 48 20'%3E%3Cpath d='M0 10 C3 6 5 4 8 7 C10 9 12 2 15 3 C18 4 19 8 22 6 C25 4 27 1 30 4 C33 7 35 5 38 3 C41 1 44 6 48 10 C44 14 41 19 38 17 C35 15 33 13 30 16 C27 19 25 16 22 14 C19 12 18 16 15 17 C12 18 10 11 8 13 C5 16 3 14 0 10Z' fill='%23000'/%3E%3C/svg%3E")
+    repeat-x center / 48px 100%;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='20' viewBox='0 0 48 20'%3E%3Cpath d='M0 10 C3 6 5 4 8 7 C10 9 12 2 15 3 C18 4 19 8 22 6 C25 4 27 1 30 4 C33 7 35 5 38 3 C41 1 44 6 48 10 C44 14 41 19 38 17 C35 15 33 13 30 16 C27 19 25 16 22 14 C19 12 18 16 15 17 C12 18 10 11 8 13 C5 16 3 14 0 10Z' fill='%23000'/%3E%3C/svg%3E")
+    repeat-x center / 48px 100%;
+  transition:
+    opacity 0.15s var(--ease),
+    filter 0.15s var(--ease);
+}
+.lv .ed-voice-line:hover {
+  filter: brightness(1.2);
+}
+.lv .ed-voice-line[data-stale] {
+  background: linear-gradient(90deg, #8a7a5a, #b08a4a);
+  filter: saturate(0.6);
+}
+
+.lv .ed2-voice-links {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 2px 0 6px;
+}
+.lv .ed2-voice-links .linky {
+  font: 520 12.5px/1 var(--ui);
+}
+.lv .ed2-voice-links .linky:first-child {
+  color: var(--accent);
+}
+.lv .ed2-ratio {
+  display: inline-grid;
+  justify-items: center;
+  align-content: center;
+  gap: 5px;
+  min-width: 52px;
+  min-height: 52px;
+  padding: 8px 8px 7px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(22, 24, 34, 0.82);
+  backdrop-filter: blur(14px) saturate(150%);
+  -webkit-backdrop-filter: blur(14px) saturate(150%);
+  color: var(--ink);
+  font: 520 11.5px/1 var(--ui);
+  font-feature-settings: 'tnum';
+  cursor: pointer;
+  transition:
+    background 0.12s var(--ease),
+    border-color 0.12s var(--ease);
+}
+.lv .ed2-ratio:hover {
+  background: rgba(36, 39, 54, 0.9);
+  border-color: rgba(255, 255, 255, 0.2);
+}
+.lv .ed2-ratio[aria-expanded='true'] {
+  border-color: var(--accent-line);
+}
+.lv .ed2-ratio:focus-visible {
+  outline: none;
+  box-shadow: var(--ring);
+}
+.lv .ed2-ratio .ratio-icon {
+  border-radius: 3px;
+  color: var(--ink-2);
+}
+.lv .ed2-ratio svg {
+  color: var(--ink-2);
+}
+.lv .ed2-style-row {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 10px 12px;
+}
+.lv .ed2-size-label {
+  font: 500 12px/1 var(--ui);
+  color: var(--ink-3);
+}
+.lv .ed2-style-row .ed-size {
+  justify-self: start;
+}
+.lv .ed2-style-row .look.fmt-inline,
+.lv .ed-layer-tools .look.fmt-inline {
+  grid-column: 1 / -1;
+}
+.lv .fmt-basics {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+}
+.lv .fmt-basics .fmt-row {
+  flex-wrap: nowrap;
+  gap: 6px;
+}
+.lv .fmt-basics .fmt-row > span:first-child {
+  width: 40px;
+}
+.lv .fmt-basics .fmt-row .ed-layer-font:not(.fmt-size) {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.lv .fmt-basics .fmt-row > .ed-size {
+  width: auto;
+}
+.lv .fmt-basics .ed-size button {
+  font-size: 15px;
+  line-height: 1;
+}
+.lv .fmt-basics .fmt-bold {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+}
+.lv .fmt-basics .fmt-bold[aria-pressed='true'] {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.lv .ed-layer-tools:has(.fmt-inline) {
+  flex-wrap: wrap;
+}
+.lv .ed-layer-tools .look.fmt-inline {
+  flex: 1 1 100%;
+}
+.lv .look.fmt-inline {
+  width: 100%;
+  min-width: 0;
+}
+.lv .look.fmt-inline .look-now {
+  width: 100%;
+  height: 46px;
+  padding: 0 14px 0 8px;
+  gap: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.035);
+}
+.lv .look.fmt-inline .look-now:hover {
+  border-color: rgba(255, 255, 255, 0.18);
+}
+.lv .look.fmt-inline .look-now[aria-expanded='true'] {
+  border-color: rgba(230, 197, 138, 0.45);
+}
+.lv .look.fmt-inline .look-now em {
+  min-width: 40px;
+  height: 28px;
+}
+.lv .look.fmt-inline .look-now span {
+  flex: 1;
+  text-align: left;
+  font: 520 13.5px/1 var(--ui);
+  color: var(--ink);
+}
+.lv .look.fmt-inline .look-now small {
+  font: 500 12px/1 var(--ui);
+  color: var(--ink-3);
+}
+.lv .look.fmt-inline .look-now[aria-expanded='true']::after {
+  transform: translateY(1px) rotate(-135deg);
+}
+.lv .look.fmt-inline .fmt-dot {
+  top: 8px;
+  right: 8px;
+}
+.lv .look.fmt-inline .fmt-menu {
+  position: static;
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  box-sizing: border-box;
+  margin-top: 10px;
+  padding: 14px;
+  gap: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.025);
+  box-shadow: none;
+}
+.lv .look.fmt-inline .fmt-presets {
+  grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
+}
+.lv .look.fmt-inline .fmt-menu .fmt-presets button {
+  padding: 10px 4px 8px;
+}
+.lv .look.fmt-inline .fmt-effects {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.lv .look.fmt-inline .fmt-row {
+  flex-wrap: wrap;
+  min-height: 34px;
+}
+.lv .look.fmt-inline .fmt-row > span {
+  width: 80px;
+}
+.lv .look.fmt-inline .fmt-row .ed-layer-font {
+  min-width: 0;
+  height: 34px;
+}
+.lv .look.fmt-inline .fmt-menu .fmt-bold {
+  width: 34px;
+  height: 34px;
+}
+.lv .look.fmt-inline .fmt-row input[type='range'] {
+  flex: 1 1 90px;
+}
+.lv .look.fmt-inline .fmt-presets {
+  grid-template-columns: repeat(auto-fill, minmax(68px, 1fr));
+  gap: 6px;
+}
+.lv .look.fmt-inline .fmt-menu .fmt-presets button {
+  padding: 8px 2px 6px;
+}
+.lv .look.fmt-inline .fmt-row {
+  flex-wrap: nowrap;
+  gap: 6px;
+}
+.lv .look.fmt-inline .fmt-row > span {
+  width: 62px;
+}
+.lv .look.fmt-inline .fmt-row .fmt-size {
+  min-width: 54px;
+}
+.lv .look.fmt-inline .fmt-menu .fmt-bold {
+  width: 32px;
+  flex: none;
+}
+.lv .look.fmt-inline .fmt-row input[type='range'] {
+  flex: 1 1 40px;
+  min-width: 40px;
+}
+.lv .look.fmt-inline .fmt-row small {
+  min-width: 34px;
+}
+.lv .ed-cap-grab {
+  position: relative;
+  width: 100%;
+  box-sizing: border-box;
+  outline-width: calc(var(--cap-h, 48px) * 0.09);
+  outline-offset: calc(var(--cap-h, 48px) * 0.3);
+}
+.lv .ed-cap-grab > .cap {
+  transform: scale(var(--cap-stretch, 1));
+  transform-origin: center bottom;
+}
+.lv .ed-cap-grab[data-dragging] {
+  outline-color: rgba(230, 197, 138, 0.75);
+}
+.lv .ed-cap-h {
+  --o: calc(var(--cap-h, 48px) * -0.5 - var(--cap-h, 48px) * 0.3);
+  position: absolute;
+  z-index: 2;
+  width: var(--cap-h, 48px);
+  height: var(--cap-h, 48px);
+  box-sizing: border-box;
+  border: calc(var(--cap-h, 48px) * 0.14) solid #e6c58a;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 calc(var(--cap-h, 48px) * 0.3) rgba(0, 0, 0, 0.5);
+  opacity: 0;
+  pointer-events: auto;
+  touch-action: none;
+  transition: opacity 0.15s ease;
+}
+.lv .ed-cap-grab[data-dragging] .ed-cap-h,
+.lv .ed-cap-grab[data-chosen] .ed-cap-h {
+  opacity: 1;
+}
+.lv .ed-cap-grab:not([data-chosen]):not([data-dragging]) .ed-cap-h {
+  pointer-events: none;
+}
+.lv .ed-cap-h[data-h='tl'] {
+  top: var(--o);
+  left: var(--o);
+  cursor: nwse-resize;
+}
+.lv .ed-cap-h[data-h='tr'] {
+  top: var(--o);
+  right: var(--o);
+  cursor: nesw-resize;
+}
+.lv .ed-cap-h[data-h='bl'] {
+  bottom: var(--o);
+  left: var(--o);
+  cursor: nesw-resize;
+}
+.lv .ed-cap-h[data-h='br'] {
+  bottom: var(--o);
+  right: var(--o);
+  cursor: nwse-resize;
+}
+.lv .ed-cap-grab,
+.lv .ed-cap-grab:hover,
+.lv .ed-cap-grab:focus-visible,
+.lv .ed-cap-grab[data-dragging],
+.lv .ed-cap-grab[data-chosen] {
+  outline: none;
+}
+.lv .ed-cap-grab > .cap:first-child {
+  position: relative;
+  outline: calc(var(--cap-h, 48px) * 0.05) dashed transparent;
+  outline-offset: calc(var(--cap-h, 48px) * 0.22);
+}
+.lv .ed-cap-grab {
+  pointer-events: none;
+}
+.lv .ed-cap-grab > .cap,
+.lv .ed-cap-grab > .ed-cap-ghost {
+  pointer-events: auto;
+}
+.lv .ed-cap-grab:hover > .cap:first-child,
+.lv .ed-cap-grab:focus-visible > .cap:first-child,
+.lv .ed-cap-grab[data-dragging] > .cap:first-child,
+.lv .ed-cap-grab[data-chosen] > .cap:first-child {
+  outline-color: rgba(230, 197, 138, 0.75);
+}
+.lv .ed2-effect .look-menu {
+  min-width: 250px;
+}
+.lv .ed2-effect .look-menu > button span {
+  display: grid;
+  gap: 3px;
+  font: 500 13px/1.2 var(--ui);
+}
+.lv .ed2-effect .look-menu > button span small {
+  font: 400 11.5px/1.3 var(--ui);
+  color: var(--ink-3);
+}
+.lv .ed2-effect .look-now .effect-demo {
+  min-width: 52px;
+  justify-content: center;
+}
+.lv .ed-cap-width {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.lv .ed-cap-width input[type='range'] {
+  flex: 1;
+  min-width: 0;
+  width: auto;
+  accent-color: var(--ed2-gold);
+}
+.lv .ed-cap-grab > .cap .ed-cap-h {
+  --d: calc(var(--cap-h, 48px) * 0.62);
+  --o: calc(var(--cap-h, 48px) * -0.22 - var(--d) / 2);
+  width: var(--d);
+  height: var(--d);
+  border-width: calc(var(--d) * 0.16);
+}
+.lv .keys {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  vertical-align: 1px;
+}
+.lv .ed2 kbd,
+.lv .ed2-top kbd,
+.lv .cmdk kbd {
+  min-width: 19px;
+  height: 19px;
+  padding: 0 5px;
+  border-radius: 5px;
+  font: 560 10.5px/1 var(--ui);
+  letter-spacing: 0.01em;
+  color: var(--ink-2);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.04));
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-bottom-color: rgba(0, 0, 0, 0.45);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+.lv .ed-cap-guide {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 0;
+  border-left: calc(var(--cap-h, 48px) * 0.16) dashed rgba(230, 197, 138, 0.9);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.lv .ed-export .cappage {
+  --cap-h: 48px;
+}
+.lv .ed-cap-grab[data-dragging] {
+  will-change: transform;
+}
+.lv .ed-cap-h {
+  transition:
+    opacity 0.15s ease,
+    scale 0.12s ease;
+}
+.lv .ed-cap-h:hover {
+  scale: 1.25;
+}
+.lv .ed-cap-guide {
+  filter: drop-shadow(0 0 calc(var(--cap-h, 48px) * 0.1) rgba(0, 0, 0, 0.85));
+}
+.lv .ed2-clip,
+.lv .ed2-clip[data-upload='1'],
+.lv .ed2-clip[data-upload='2'],
+.lv .ed2-clip[data-upload='3'] {
+  background: linear-gradient(180deg, #1c1f2b, #12141c);
+}
+.lv .ed2-clip::after {
+  background: none;
+}
+.lv .ed2-film {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.lv .ed2-film > span {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background-repeat: no-repeat;
+  box-shadow: inset -1px 0 0 rgba(0, 0, 0, 0.45);
+}
+.lv .ed2-clip[data-chosen]::after {
+  box-shadow: inset 0 0 0 1.5px rgba(230, 197, 138, 0.85);
+  border-radius: inherit;
+}
+.lv .ed2-pace-lines {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: 6px;
+  max-height: calc(26px * 4 + 6px * 3);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.lv .ed2-pace-chip {
+  height: 26px;
+  padding: 0 10px;
+  gap: 6px;
+  font: 500 12px/1 var(--mono);
+  font-variant-numeric: tabular-nums;
+  border-color: rgba(242, 139, 139, 0.35);
+}
+.lv .ed2-pace-chip small {
+  font: 500 10.5px/1 var(--ui);
+  color: var(--ink-3);
+}
+.lv .ed2-lane-names > button {
+  cursor: pointer;
+  gap: 5px;
+}
+.lv .ed2-lane-names > button[data-off]::after {
+  content: '+';
+  font: 500 13px/1 var(--ui);
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+.lv .ed2-lane-names > button[data-off]:hover {
+  color: var(--ink-2);
+}
+.lv .ed2-lane-names > button[data-off]:hover::after {
+  opacity: 1;
+}
+.lv .ed-cap-cover {
+  position: absolute;
+  border-radius: 24px;
+  pointer-events: none;
+}
+.lv .ed2-cover {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+@keyframes spin-ring {
+  to {
+    --spin: 360deg;
+  }
+}
+
+@keyframes spinner {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes spinner-rest {
+  50% {
+    opacity: 0.35;
+  }
+}
+@keyframes pic-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes pic-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.98);
+  }
+}
+@keyframes card-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.985);
+  }
+}
+@keyframes lu-aurora {
+  to {
+    background-position:
+      0 0,
+      300% 0;
+  }
+}
+@keyframes ed2-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+@keyframes ed2-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+@keyframes ed2-up {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 10px);
+  }
+}
+@keyframes cmdk-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -6px) scale(0.985);
+  }
+}
+/* ============================================================ the new look */
+
+/* The bar: the task's own, with the editor's ⌘K, undo and redo beside Saved. */
+.lv .ed-page .tk-bar {
+  grid-template-columns: auto auto minmax(0, 1fr) auto auto auto auto;
+}
+.lv .ed-page .tk-next {
+  grid-column: auto;
+  white-space: nowrap;
+}
+.lv .ed-page .ed2-top {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.lv .ed-page .ed2-icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  color: var(--ink-2);
+  transition:
+    background 0.2s,
+    color 0.2s;
+}
+.lv .ed-page .ed2-icon:hover:not(:disabled) {
+  background: var(--fill);
+  color: var(--ink);
+}
+.lv .ed-page .ed2-icon:disabled {
+  opacity: 0.35;
+}
+.lv .ed2-num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* The editor: one panel under the bar, as tall as the screen leaves it. */
+.lv .ed-page > .ed2 {
+  --ed2-gold: #e6c58a;
+  --ed2-surface: #1d1e24;
+  --ed2-panel: rgba(16, 17, 21, 0.86);
+  height: max(600px, calc(100dvh - 280px));
+  margin-top: 14px;
+  overflow: hidden;
+  border-radius: var(--r-panel);
+  background: var(--panel);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+/* Links that open more: grey and underlined, not gold — gold is for what is chosen. */
+.lv .ed-page .linky {
+  color: var(--ink-2);
+  text-decoration: underline;
+  text-decoration-color: rgba(255, 255, 255, 0.25);
+  text-underline-offset: 3px;
+}
+.lv .ed-page .linky:hover {
+  color: var(--ink);
+}
+
+@media (max-width: 1240px) {
+  .lv .ed-page .tk-bar {
+    grid-template-columns: auto auto minmax(0, 1fr) auto auto auto;
+  }
+}
+@media (max-width: 760px) {
+  /* Back, the video and Export on the first row, the steps under them; undo and redo are in
+     the editor's own bar on a phone. */
+  .lv .ed-page .tk-bar {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .lv .ed-page .ed2-top {
+    display: none;
+  }
+  .lv .ed-page .tk-next {
+    grid-row: 1;
+    grid-column: 3;
+    height: 38px;
+    padding: 0 16px;
+  }
+  /* Wider than a phone's panel: it starts at the left and scrolls, rather than spilling out. */
+  .lv .ed-page .ed2-time-bar {
+    justify-content: flex-start;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .lv .ed-page .ed2-time-bar::-webkit-scrollbar {
+    display: none;
+  }
+  .lv .ed-page > .ed2 {
+    height: auto;
+    overflow: visible;
+  }
+}
+.lv .ed-page .ed2-export {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+/* The one white pill is the new look's main button, here as everywhere. */
+.lv .ed-page .btn.primary {
+  background: linear-gradient(#fff 0%, #f2f3f7 50%, #e2e5ec 100%);
+  color: #111;
+  box-shadow:
+    inset 0 1px 0 #fff,
+    inset 0 -2px 5px rgba(20, 24, 40, 0.12),
+    0 10px 26px -12px rgba(0, 0, 0, 0.5);
+  filter: none;
+}
+.lv .ed-page .btn.primary:hover:not(:disabled) {
+  box-shadow:
+    inset 0 1px 0 #fff,
+    inset 0 -2px 5px rgba(20, 24, 40, 0.12),
+    0 12px 28px -12px rgba(0, 0, 0, 0.6);
+}
+.lv .ed-page .btn.primary:disabled {
+  background: var(--fill);
+  color: var(--ink-4);
+  box-shadow: none;
+}
+.lv .ed-page .btn:not(.primary) {
+  background: var(--fill);
+  border-color: transparent;
+}
+.lv .ed-page .btn:not(.primary):hover:not(:disabled) {
+  background: var(--fill-hover);
+}
+
+/* "Fonts, colours and more", "Browse every voice": grey links, not gold. */
+.lv .ed-page :is(.ed2-link, .linky, .ed2-voice-links .linky) {
+  color: var(--ink-2);
+  text-decoration: underline;
+  text-decoration-color: rgba(255, 255, 255, 0.25);
+  text-underline-offset: 3px;
+}
+.lv .ed-page :is(.ed2-link, .linky):hover {
+  color: var(--ink);
+}
+
+/* Sliders: a white thumb on a grey track. */
+.lv .ed-page input[type='range'] {
+  accent-color: #fff;
+}
+
+/* The Studio's dropdown, as a well in the panels. */
+.lv .ed-sel {
+  width: 100%;
+  height: 38px;
+  padding: 0 10px 0 12px;
+  border-radius: 10px;
+  background: var(--well);
+  box-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.25),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+  font-size: 13.5px;
+}
+.lv .ed-sel:hover {
+  box-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.25),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.22);
+}
+.lv .ui-select:has(> .fmt-size) {
+  width: 72px;
+}
+.lv .fmt-row .ui-select:has(> .ed-layer-font) {
+  flex: 1;
+  min-width: 0;
+}
+.lv .voices-pick .ui-select {
+  flex: 1;
+  min-width: 0;
+}
+
+/* "Generate voice" and the other main chips: white, as the one main action of their panel. */
+.lv .ed-page .chip.primary {
+  background: linear-gradient(#fff 0%, #f2f3f7 50%, #e2e5ec 100%);
+  border-color: transparent;
+  color: #111;
+  box-shadow: inset 0 1px 0 #fff;
+}
+.lv .ed-page .chip.primary:hover:not(:disabled) {
+  filter: none;
+  background: #fff;
+}
+
+/* The dropdowns fill their place in the old grids, and shorten their label rather than push. */
+.lv .lang > .ui-select,
+.lv .ed-dubmix .ui-select {
+  width: 100%;
+  min-width: 0;
+}
+.lv .voices .voices-pick .ui-select {
+  flex: 1 1 0;
+  min-width: 150px;
+}
+.lv .ed-sel {
+  min-width: 0;
+}
+.lv .ed-sel .ui-select-now {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lv .ed-page .voice-quality {
+  grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
+}
+.lv .ed-page .ed-sel {
+  color: var(--ink);
+  font-weight: 500;
+}
+.lv .ed-page input[type='checkbox'] {
+  accent-color: #fff;
+}

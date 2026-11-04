@@ -60,6 +60,7 @@ export function Bar({
   title,
   meta,
   locked = false,
+  tools,
   next,
 }: {
   s: Studio
@@ -69,6 +70,8 @@ export function Bar({
   meta: string
   /** Steps shut: no video yet, or one still being prepared. */
   locked?: boolean
+  /** The step's own small tools, beside Saved: the editor's ⌘K, undo and redo. */
+  tools?: ReactNode
   /** The button that moves it on; none where the step has its own (the form). */
   next?: ReactNode
 }) {
@@ -118,6 +121,7 @@ export function Bar({
           {saving ? 'Saving…' : 'Saved'}
         </span>
       ) : null}
+      {tools ?? null}
       {next ?? null}
     </div>
   )

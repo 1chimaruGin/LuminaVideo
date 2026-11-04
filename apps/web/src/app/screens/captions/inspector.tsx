@@ -29,6 +29,7 @@ import {
   VoiceSpeed,
 } from './panels'
 import { STYLE_DEFAULTS, cssObject } from './Preview'
+import { Select } from '../../../ui/Select'
 import { CueText, TimeStep } from './Row'
 
 /** Words picked in the transcript: what to do with them — spell, keep, or cut. */
@@ -694,18 +695,23 @@ export function AudioPane({
             <div className="ed-dubmix-row">
               {dubbing ? (
                 <div className="ed-dubmix-voice">
-                  <label className="lang">
+                  <div className="lang">
                     <span>When the voice speaks</span>
-                    <select
+                    <Select
+                      className="ed-sel"
+                      label="When the voice speaks"
                       value={s.dubAudio.original}
-                      onChange={(e) =>
-                        s.setDubAudio({ ...s.dubAudio, original: e.target.value === 'off' ? 'off' : 'under' })
-                      }
-                    >
-                      <option value="under">Muted under the voice</option>
-                      <option value="off">Muted throughout</option>
-                    </select>
-                  </label>
+                      groups={[
+                        {
+                          choices: [
+                            { value: 'under', label: 'Muted under the voice' },
+                            { value: 'off', label: 'Muted throughout' },
+                          ],
+                        },
+                      ]}
+                      onChange={(v) => s.setDubAudio({ ...s.dubAudio, original: v === 'off' ? 'off' : 'under' })}
+                    />
+                  </div>
                   <label className="ed-dubmix-fade" data-off={s.dubAudio.original === 'off' || undefined}>
                     <input
                       type="checkbox"

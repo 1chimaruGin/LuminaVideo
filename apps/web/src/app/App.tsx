@@ -27,6 +27,7 @@ const Voice = lazy(() => import('../features/voice/Voice').then((m) => ({ defaul
 const Library = lazy(() =>
   import('../features/library/Library').then((m) => ({ default: m.Library })),
 )
+const Editor = lazy(() => import('../features/editor/Editor').then((m) => ({ default: m.Editor })))
 const Welcome = lazy(() => import('../features/home/Welcome').then((m) => ({ default: m.Welcome })))
 const Profile = lazy(() =>
   import('../features/profile/Profile').then((m) => ({ default: m.Profile })),
@@ -54,11 +55,16 @@ const REBUILT: ReadonlySet<Screen> = new Set([
 function isRebuilt(s: Studio, preparing: boolean): boolean {
   if (REBUILT.has(s.screen)) return true
   if (!isLane(s.recipe)) return false
+  if (s.screen === 'captions') return true
   return s.screen === 'recipe' || (preparing && stepsFor(s.recipe).includes(s.screen))
 }
 
 /** Each rebuilt screen, and the name its browser tab gets. */
-function rebuilt(s: Studio): [ReactNode, string | undefined] {
+function rebuilt(s: Studio, preparing: boolean): [ReactNode, string | undefined] {
+  //: The editor once the video is ready; while it is prepared, the task page shows the work.
+  if (isLane(s.recipe) && s.screen === 'captions' && !preparing) {
+    return [<Editor key={s.projectId} s={s} />, s.project || 'Editor']
+  }
   if (isLane(s.recipe) && !REBUILT.has(s.screen)) {
     //: Keyed by the task, so another task's page starts with its own form.
     return [<Make key={s.recipe} s={s} lane={s.recipe} />, s.projectId ? s.project : 'New video']
@@ -92,11 +98,12 @@ export function App() {
       </Frame>
     )
   }
-  if (s.signedIn && !s.unreachable && isRebuilt(s, preparing)) return <Rebuilt s={s} />
+  if (s.signedIn && !s.unreachable && isRebuilt(s, preparing))
+    return <Rebuilt s={s} preparing={preparing} />
   return <Legacy s={s} />
 }
 
-function Rebuilt({ s }: { s: Studio }) {
+function Rebuilt({ s, preparing }: { s: Studio; preparing: boolean }) {
   /*
    * A new account is welcomed once, before its first home: no videos yet, and the channel not
    * marked as welcomed. Skipping marks it too, so it is never shown twice.
@@ -108,7 +115,9 @@ function Rebuilt({ s }: { s: Studio }) {
     channel.data != null &&
     !(channel.data.identity as { welcomed?: boolean } | undefined)?.welcomed &&
     projects.data?.length === 0
-  const [screen, title] = fresh ? [<Welcome key="welcome" s={s} />, 'Welcome'] : rebuilt(s)
+  const [screen, title] = fresh
+    ? [<Welcome key="welcome" s={s} />, 'Welcome']
+    : rebuilt(s, preparing)
   return (
     <Frame s={s} title={title}>
       {/* Around the screen, not the frame, so a screen that throws leaves the way out. Nothing
