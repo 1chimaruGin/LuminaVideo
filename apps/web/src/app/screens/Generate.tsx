@@ -63,7 +63,8 @@ import type {
   ToolAsked as Asked,
 } from '@lumina/client'
 import type { Studio } from '../live'
-import { openProject, View } from '../Shell'
+import { View } from '../Shell'
+import { openProject } from '../steps'
 import { LibraryCard, LibraryItemPage, LibraryShelf } from './Library'
 import { startLane } from './Start'
 

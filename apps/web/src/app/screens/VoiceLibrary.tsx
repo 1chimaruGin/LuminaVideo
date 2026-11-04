@@ -63,7 +63,7 @@ export function VoiceLibrary({ s }: { s: Studio }) {
     let src = voiceSampleUrl(id, language)
     if (isMine) {
       try {
-        src = (await tryMyVoice(language, '')).url
+        src = (await tryMyVoice(language, '', id)).url
       } catch {
         setPlaying(null)
         return

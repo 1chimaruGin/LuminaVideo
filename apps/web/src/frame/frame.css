@@ -1,0 +1,476 @@
+/* The frame: Theme, glass window, top bar, footer. */
+
+.lv.fr {
+  position: relative;
+  isolation: isolate;
+  min-height: 100vh;
+  background: #03040a;
+}
+
+/* ------------------------------------------------------------------ Theme */
+
+.lv .fr-bg {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  background: #03040a;
+}
+.lv .fr-bg-layer {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 1.2s ease;
+}
+.lv .fr-bg-layer[data-on] {
+  opacity: 1;
+}
+.lv .fr-bg-fill,
+.lv .fr-bg-soft,
+.lv .fr-bg-sharp {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+/* The thumbnail, stretched and softened: the right colours in the first frame. */
+.lv .fr-bg-soft {
+  filter: blur(28px) saturate(1.15);
+  transform: scale(1.15);
+}
+.lv .fr-bg-sharp {
+  animation: fr-in 1.1s ease both;
+}
+.lv .fr-bg-shade {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.18), transparent 30%, rgba(0, 0, 0, 0.25));
+}
+.lv .fr-stars {
+  position: absolute;
+  inset: 0;
+  opacity: 0.35;
+}
+.lv .fr-stars i {
+  position: absolute;
+  width: 2px;
+  height: 2px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 6px 1px rgba(200, 220, 255, 0.8);
+  animation: fr-twinkle 3.2s ease-in-out infinite alternate;
+}
+
+@keyframes fr-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes fr-twinkle {
+  from {
+    opacity: 0.15;
+    transform: scale(0.6);
+  }
+}
+@keyframes fr-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+
+/* ----------------------------------------------------------------- window */
+
+.lv .fr-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+  padding-block: 40px 84px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+/* Wide: a gutter of about 5.5% of the window each side, so the Theme always frames it, up to
+   1680px — past that, lines of text grow too long to read. */
+.lv .fr-win,
+.lv .fr-foot {
+  width: min(calc(100% - 2 * max(0px, 5.5vw - 16px)), 1680px);
+  background: var(--glass);
+  border: 1px solid var(--line-2);
+  -webkit-backdrop-filter: blur(50px) saturate(170%);
+  backdrop-filter: blur(50px) saturate(170%);
+}
+.lv .fr-win {
+  position: relative;
+  min-height: calc(100vh - 124px);
+  padding: 28px 36px 36px;
+  border-radius: var(--r-win);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 40px 100px -30px rgba(0, 0, 0, 0.8);
+  animation: fr-rise 0.9s var(--ease) both;
+}
+
+/* ---------------------------------------------------------------- top bar */
+
+.lv .fr-top {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.lv .fr-logo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 18px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+.lv .fr-logo img {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+}
+.lv .fr-nav,
+.lv .fr-tabbar {
+  display: flex;
+  gap: 2px;
+  margin-left: 18px;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--well);
+  box-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.25),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+.lv :is(.fr-nav, .fr-tabbar) button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 38px;
+  padding: 0 15px;
+  border-radius: 999px;
+  color: var(--ink-2);
+  font-size: 14px;
+  font-weight: 500;
+  transition:
+    color 0.3s,
+    background 0.3s;
+}
+.lv :is(.fr-nav, .fr-tabbar) button:hover:not(:disabled) {
+  color: var(--ink);
+}
+.lv :is(.fr-nav, .fr-tabbar) button[aria-current] {
+  color: #111;
+  background: linear-gradient(#fff, #eceef3);
+  box-shadow:
+    inset 0 1px 0 #fff,
+    0 6px 16px -6px rgba(0, 0, 0, 0.45);
+}
+.lv :is(.fr-nav, .fr-tabbar) button:disabled {
+  color: var(--ink-4);
+  cursor: default;
+}
+.lv :is(.fr-nav, .fr-tabbar) svg {
+  width: 17px;
+  height: 17px;
+}
+.lv .fr-tabbar {
+  display: none;
+}
+.lv .fr-sp {
+  flex: 1;
+}
+.lv .fr-credits i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--acc);
+}
+.lv .fr-credits {
+  font-variant-numeric: tabular-nums;
+}
+.lv .fr-me {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  flex: none;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.16);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* The Theme picker. */
+.lv .fr-theme {
+  position: relative;
+}
+.lv .fr-pop {
+  position: absolute;
+  top: 50px;
+  right: 0;
+  z-index: 30;
+  width: 400px;
+  max-width: calc(100vw - 32px);
+  padding: 16px;
+  border-radius: 28px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: var(--glass-pop);
+  -webkit-backdrop-filter: blur(50px) saturate(180%);
+  backdrop-filter: blur(50px) saturate(180%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    0 30px 60px -20px rgba(0, 0, 0, 0.6);
+  animation: fr-pop 0.25s var(--ease) both;
+}
+.lv .fr-pop b {
+  display: block;
+  font-weight: 600;
+}
+.lv .fr-pop small {
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+.lv .fr-themes {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+.lv .fr-themes button {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 11.5px;
+  text-align: left;
+  color: var(--ink-2);
+}
+.lv .fr-themes i {
+  display: block;
+  aspect-ratio: 3 / 2;
+  border-radius: 12px;
+  box-shadow: inset 0 0 0 1px var(--line-2);
+  transition: box-shadow 0.2s;
+}
+.lv .fr-themes button:hover i {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.5);
+}
+.lv .fr-themes button[aria-pressed='true'] {
+  color: var(--ink);
+}
+.lv .fr-themes button[aria-pressed='true'] i {
+  box-shadow: 0 0 0 2px #fff;
+}
+@keyframes fr-pop {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.98);
+  }
+}
+
+/* Said under the bar when Lumina cannot be reached; the old app's words, the new look. */
+.lv .conn-note {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 16px 0 0;
+  padding: 12px 16px;
+  border-radius: 16px;
+  background: rgba(255, 138, 128, 0.1);
+  color: var(--ink);
+  font-size: 13.5px;
+}
+.lv .conn-note .spinner {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid var(--ink-4);
+  border-top-color: var(--ink);
+  animation: fr-spin 0.8s linear infinite;
+}
+@keyframes fr-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Toasts, bottom centre. */
+.lv .toasts {
+  position: fixed;
+  left: 50%;
+  bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+  z-index: 50;
+  display: grid;
+  gap: 8px;
+  width: min(440px, calc(100vw - 32px));
+  transform: translateX(-50%);
+}
+.lv .toast {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 12px 12px 16px;
+  border-radius: 16px;
+  border: 1px solid var(--line-2);
+  background: var(--glass-pop);
+  -webkit-backdrop-filter: blur(30px);
+  backdrop-filter: blur(30px);
+  font-size: 13.5px;
+  animation: fr-pop 0.3s var(--ease) both;
+}
+.lv .toast-text {
+  flex: 1;
+}
+.lv .toast-act {
+  font-weight: 600;
+}
+.lv .toast-close {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  color: var(--ink-3);
+}
+
+/* ----------------------------------------------------------------- footer */
+
+.lv .fr-foot {
+  padding: 34px 40px 20px;
+  border-radius: 24px;
+  color: var(--ink-2);
+  animation: fr-rise 0.9s 0.1s var(--ease) both;
+}
+.lv .fr-foot-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.45fr);
+  gap: 40px;
+}
+.lv .fr-foot-brand p {
+  max-width: 306px;
+  margin: 14px 0 0;
+  color: var(--ink-3);
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+.lv .fr-foot-cols {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 24px;
+}
+.lv .fr-foot-cols h3 {
+  margin-bottom: 8px;
+  color: var(--ink);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.lv .fr-foot-cols :is(a, button) {
+  display: block;
+  padding: 4px 0;
+  color: var(--ink-3);
+  font-size: 13.5px;
+  text-align: left;
+  overflow-wrap: anywhere;
+  transition: color 0.2s;
+}
+.lv .fr-foot-cols :is(a, button):hover {
+  color: var(--ink);
+}
+.lv .fr-foot-base {
+  margin-top: 30px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+
+/* ------------------------------------------------------------------ sizes */
+
+@media (max-width: 1100px) {
+  .lv .fr-nav span {
+    display: none;
+  }
+  .lv .fr-nav button {
+    padding: 0 12px;
+  }
+}
+
+@media (max-width: 760px) {
+  .lv .fr-stage {
+    padding-block: 20px 110px;
+  }
+  .lv .fr-win {
+    padding: 18px 16px 22px;
+    border-radius: 32px;
+  }
+  /* The places move under the thumb. */
+  .lv .fr-nav {
+    display: none;
+  }
+  .lv .fr-tabbar {
+    position: fixed;
+    z-index: 30;
+    left: max(16px, env(safe-area-inset-left, 0px));
+    right: max(16px, env(safe-area-inset-right, 0px));
+    bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+    display: flex;
+    justify-content: space-between;
+    margin: 0;
+    padding: 6px;
+    background: rgba(40, 40, 52, 0.55);
+    border: 1px solid var(--line-2);
+    -webkit-backdrop-filter: blur(30px) saturate(180%);
+    backdrop-filter: blur(30px) saturate(180%);
+  }
+  .lv .fr-tabbar button {
+    flex: 1;
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    height: 52px;
+    padding: 0;
+    font-size: 10.5px;
+  }
+  .lv .fr-theme-btn span,
+  .lv .fr-credits {
+    display: none;
+  }
+  .lv .fr-theme-btn {
+    width: 38px;
+    padding: 0;
+    justify-content: center;
+  }
+  .lv .fr-pop {
+    position: fixed;
+    top: 84px;
+    left: 16px;
+    right: 16px;
+    width: auto;
+  }
+  .lv .fr-foot {
+    padding: 24px 20px 16px;
+    border-radius: 28px;
+  }
+  .lv .fr-foot-top {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 26px;
+  }
+  .lv .fr-foot-cols {
+    gap: 12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lv .fr-win,
+  .lv .fr-foot,
+  .lv .fr-pop,
+  .lv .fr-bg-sharp {
+    animation: none;
+  }
+  .lv .fr-bg-layer {
+    transition: none;
+  }
+}

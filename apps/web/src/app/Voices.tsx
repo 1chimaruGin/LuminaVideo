@@ -99,7 +99,8 @@ export function Voices({
     if (own) {
       setPlaying(true)
       try {
-        src = (await tryMyVoice(language, '')).url
+        //: Which one: the voice they made, or one of the trained voices their account has.
+        src = (await tryMyVoice(language, '', picked)).url
       } catch {
         setPlaying(false)
         return
@@ -187,12 +188,12 @@ export function Voices({
           >
             <option value="">Choose a voice…</option>
             {usable.some((v) => v.mine) ? (
-              <optgroup label="Your voice">
+              <optgroup label={usable.filter((v) => v.mine).length > 1 ? 'Your voices' : 'Your voice'}>
                 {usable
                   .filter((v) => v.mine)
                   .map((v) => (
                     <option key={v.id} value={v.id}>
-                      {v.name || 'My voice'} · Your voice
+                      {v.name || 'My voice'} · {v.character || 'Your voice'}
                     </option>
                   ))}
               </optgroup>

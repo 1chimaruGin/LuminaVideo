@@ -1,0 +1,187 @@
+/* The shared parts: pictures, clips, placeholders, buttons. Every rule is under `.lv`. */
+
+/* --------------------------------------------------------------- pictures */
+
+.lv .ui-img {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  background: var(--fill);
+}
+.lv .ui-img > :is(img, video) {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.lv .ui-img > img:not(.ui-img-blur) {
+  opacity: 0;
+  transition: opacity 0.45s var(--ease);
+}
+.lv .ui-img[data-state='ready'] > img {
+  opacity: 1;
+}
+.lv .ui-img-blur {
+  filter: blur(14px) saturate(1.2);
+  transform: scale(1.12);
+}
+/* A sheen that starts only once the wait is long enough to notice, so a quick load never
+   flickers through it. */
+.lv .ui-img[data-state='wait']::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    100deg,
+    transparent 30%,
+    rgba(255, 255, 255, 0.07) 50%,
+    transparent 70%
+  );
+  background-size: 250% 100%;
+  /* Hidden through the delay (no backwards fill); the keyframes show it once it runs. */
+  animation: ui-sheen 1.6s linear 0.35s infinite;
+  opacity: 0;
+}
+
+.lv .ui-clip {
+  position: relative;
+  display: block;
+  overflow: hidden;
+}
+.lv .ui-clip > .ui-img {
+  position: absolute;
+  inset: 0;
+}
+.lv .ui-clip > video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 0.35s var(--ease);
+}
+.lv .ui-clip > video[data-moving] {
+  opacity: 1;
+}
+
+.lv .ui-skel {
+  display: block;
+  border-radius: 12px;
+  background:
+    linear-gradient(100deg, transparent 30%, rgba(255, 255, 255, 0.06) 50%, transparent 70%) 0 0 /
+      250% 100%,
+    var(--fill);
+  animation: ui-sheen 1.6s linear infinite;
+}
+
+@keyframes ui-sheen {
+  0% {
+    opacity: 1;
+    background-position: 150% 0;
+  }
+  100% {
+    opacity: 1;
+    background-position: -100% 0;
+  }
+}
+
+/* ---------------------------------------------------------------- buttons */
+
+/* The one main action on a screen: white, lit from above. */
+.lv .ui-go {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  height: 44px;
+  padding: 0 22px;
+  border-radius: 999px;
+  background: linear-gradient(#fff 0%, #f2f3f7 50%, #e2e5ec 100%);
+  color: #111;
+  font-weight: 600;
+  font-size: 14.5px;
+  white-space: nowrap;
+  box-shadow:
+    inset 0 1px 0 #fff,
+    inset 0 -2px 5px rgba(20, 24, 40, 0.12),
+    0 10px 26px -12px rgba(0, 0, 0, 0.5);
+  transition: transform 0.3s var(--ease);
+}
+.lv .ui-go:hover {
+  transform: translateY(-1px);
+}
+.lv .ui-go:active {
+  transform: translateY(1px) scale(0.98);
+}
+.lv .ui-go:disabled {
+  opacity: 0.45;
+  transform: none;
+  cursor: default;
+}
+
+/* Everything else you can press: a quiet pill. */
+.lv .ui-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 38px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: var(--fill);
+  color: var(--ink-2);
+  font-size: 13.5px;
+  white-space: nowrap;
+  transition:
+    background 0.2s,
+    color 0.2s;
+}
+.lv .ui-chip:hover {
+  background: var(--fill-hover);
+  color: var(--ink);
+}
+.lv .ui-chip svg {
+  width: 17px;
+  height: 17px;
+}
+
+.lv .ui-round {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--fill);
+  color: var(--ink-2);
+  transition: background 0.2s;
+}
+.lv .ui-round:hover {
+  background: var(--fill-hover);
+  color: var(--ink);
+}
+.lv .ui-round svg {
+  width: 19px;
+  height: 19px;
+}
+
+.lv .ui-soon {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--fill);
+  color: var(--ink-3);
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lv .ui-img > img,
+  .lv .ui-clip > video {
+    transition: none;
+  }
+  .lv .ui-img[data-state='wait']::after,
+  .lv .ui-skel {
+    animation: none;
+  }
+}

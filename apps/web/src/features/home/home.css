@@ -1,0 +1,650 @@
+/* Home. Loaded with the Home screen only. */
+
+.lv .hm {
+  --lab: 74px;
+  --row: 44px;
+  animation: hm-in 0.5s var(--ease) both;
+}
+@keyframes hm-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+.lv .hm-hello {
+  margin-top: 44px;
+  color: var(--ink-2);
+}
+.lv .hm-h1 {
+  margin-top: 6px;
+  font-size: clamp(30px, 2.4vw + 12px, 46px);
+  font-weight: 500;
+  line-height: 1.08;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+
+/* -------------------------------------------------------------- start bar */
+
+.lv .hm-start {
+  margin-top: 24px;
+}
+.lv .hm-ask {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 8px 8px 12px;
+  border-radius: 26px;
+  background: var(--well);
+  box-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.25),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+  transition: box-shadow 0.25s;
+}
+.lv .hm-ask:focus-within {
+  box-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.25),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.28);
+}
+.lv .hm-ask[data-over] {
+  box-shadow:
+    inset 0 0 0 1.5px var(--acc),
+    0 0 40px -10px rgba(230, 197, 138, 0.5);
+}
+.lv .hm-ask-text {
+  flex: 1;
+  min-width: 0;
+  height: 48px;
+  padding: 0 8px;
+  border: 0;
+  outline: 0;
+  background: none;
+  font-size: 17px;
+}
+/* The bar's own edge lights up on focus (`:focus-within`), so the box inside needs no ring. */
+.lv .hm-ask-text:focus-visible {
+  outline: none;
+}
+.lv .hm-ask-text::placeholder {
+  color: var(--ink-3);
+}
+.lv .hm-go {
+  height: 48px;
+  padding: 0 24px;
+  font-size: 15px;
+}
+.lv .hm-file {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 45%;
+  padding: 6px 6px 6px 12px;
+  border-radius: 14px;
+  background: var(--fill);
+  font-size: 13.5px;
+}
+.lv .hm-file b {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 560;
+}
+.lv .hm-file small {
+  flex: none;
+  color: var(--ink-3);
+}
+.lv .hm-file button {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  flex: none;
+  border-radius: 50%;
+  color: var(--ink-3);
+}
+.lv .hm-file button:hover {
+  background: var(--fill);
+  color: var(--ink);
+}
+.lv .hm-file svg {
+  width: 14px;
+  height: 14px;
+}
+
+.lv .hm-offers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  color: var(--ink-2);
+  font-size: 13.5px;
+  animation: hm-in 0.35s var(--ease) both;
+}
+.lv .hm-offers > span {
+  margin-right: 4px;
+}
+.lv .hm-offer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px 8px 10px;
+  border-radius: 16px;
+  background: var(--fill);
+  color: var(--ink);
+  transition: background 0.2s;
+}
+.lv .hm-offer:hover {
+  background: var(--fill-hover);
+}
+.lv .hm-offer svg {
+  width: 18px;
+  height: 18px;
+  color: var(--ink-2);
+}
+.lv .hm-offer b {
+  font-weight: 560;
+}
+.lv .hm-offer small {
+  color: var(--ink-3);
+  font-size: 12px;
+}
+.lv .hm-note {
+  margin-top: 10px;
+  color: var(--acc);
+  font-size: 13px;
+}
+
+/* ------------------------------------------------------------------ tasks */
+
+.lv .hm-tasks {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 18px;
+}
+.lv .hm-task {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 4px 10px;
+  border-radius: 24px;
+  text-align: center;
+  transition: background 0.25s;
+}
+.lv .hm-task-icon {
+  display: grid;
+  place-items: center;
+  width: 66px;
+  height: 66px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.04);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+  transition:
+    transform 0.5s var(--ease),
+    box-shadow 0.3s,
+    color 0.3s,
+    background 0.3s;
+}
+.lv .hm-task-icon svg {
+  width: 27px;
+  height: 27px;
+  stroke-width: 1.6;
+}
+.lv .hm-task:hover:not([aria-disabled]) .hm-task-icon {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.4);
+  transform: translateY(-2px);
+}
+.lv .hm-task:active:not([aria-disabled]) .hm-task-icon {
+  color: #111;
+  background: #f2f2f4;
+  box-shadow: none;
+}
+.lv .hm-task b {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+  font-size: 14.5px;
+  font-weight: 560;
+}
+.lv .hm-task small {
+  color: var(--ink-2);
+  font-size: 12px;
+  line-height: 1.3;
+  opacity: 0.8;
+}
+.lv .hm-task[aria-disabled] {
+  cursor: default;
+}
+.lv .hm-task[aria-disabled] .hm-task-icon {
+  color: var(--ink-3);
+}
+
+/* -------------------------------------------------------------- this week */
+
+.lv .hm-week {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 290px;
+  gap: 14px;
+  margin-top: 28px;
+}
+.lv .hm-week-alone {
+  grid-template-columns: minmax(0, 1fr);
+}
+.lv .hm-board,
+.lv .hm-insp {
+  border-radius: var(--r-panel);
+  background: var(--panel);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.lv .hm-board {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 18px 18px 12px;
+}
+.lv .hm-h {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  font-size: 17px;
+  font-weight: 600;
+}
+.lv .hm-h span {
+  color: var(--ink-3);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.lv .hm-scroll {
+  margin-top: 10px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.lv .hm-scroll::-webkit-scrollbar {
+  display: none;
+}
+.lv .hm-grid {
+  position: relative;
+  min-width: 600px;
+  padding-bottom: 6px;
+}
+.lv .hm-days,
+.lv .hm-track {
+  display: grid;
+  grid-template-columns: var(--lab) minmax(0, 1fr);
+}
+.lv .hm-days {
+  grid-template-columns: var(--lab) repeat(7, minmax(0, 1fr));
+  padding-bottom: 8px;
+}
+.lv .hm-days span {
+  padding-left: 6px;
+  color: var(--ink-3);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.lv .hm-days .hm-today {
+  color: var(--ink);
+  font-weight: 600;
+}
+.lv .hm-track {
+  min-height: 50px;
+  border-top: 1px solid var(--line);
+}
+.lv .hm-track > b {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--ink-2);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.lv .hm-track > b::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--c);
+}
+.lv .hm-lane {
+  position: relative;
+  height: calc(var(--rows, 1) * var(--row) + 16px);
+  background: repeating-linear-gradient(
+    90deg,
+    transparent 0,
+    transparent calc(100% / 7 - 1px),
+    rgba(255, 255, 255, 0.06) calc(100% / 7 - 1px),
+    rgba(255, 255, 255, 0.06) calc(100% / 7)
+  );
+}
+.lv .hm-bar {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 10px 0 4px;
+  border-radius: 999px;
+  border: 1px solid var(--line-2);
+  background: #1c1d23;
+  font-size: 12.5px;
+  font-weight: 560;
+  text-align: left;
+  overflow: hidden;
+  transition:
+    transform 0.35s var(--ease),
+    background 0.25s,
+    border-color 0.25s;
+}
+.lv .hm-bar::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 8px;
+  bottom: 8px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--c);
+}
+.lv .hm-bar:hover {
+  transform: translateY(-1px);
+  background: #24252c;
+}
+.lv .hm-bar[aria-pressed='true'] {
+  border-color: rgba(255, 255, 255, 0.7);
+  background: #2a2b33;
+}
+.lv .hm-bar > span:last-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lv .hm-bar-pic {
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.4);
+}
+.lv .hm-bar {
+  z-index: 1;
+}
+/* Now: a line through the week, with a dot on top; today's column is lit faintly. */
+.lv .hm-now {
+  position: absolute;
+  top: 26px;
+  bottom: 0;
+  left: calc(var(--lab) + (100% - var(--lab)) * var(--at));
+  width: 2px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.85);
+  pointer-events: none;
+}
+.lv .hm-now::before {
+  content: '';
+  position: absolute;
+  top: -4px;
+  left: -3px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 10px rgba(255, 255, 255, 0.6);
+}
+.lv .hm-today-band {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--lab) + (100% - var(--lab)) * var(--day) / 7);
+  width: calc((100% - var(--lab)) / 7);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.03);
+  pointer-events: none;
+}
+.lv .hm-empty {
+  padding: 26px 0 26px var(--lab);
+  border-top: 1px solid var(--line);
+  color: var(--ink-3);
+  font-size: 13.5px;
+}
+.lv .hm-trouble {
+  gap: 10px;
+  align-items: flex-start;
+  color: var(--ink-2);
+  font-size: 13.5px;
+}
+.lv .hm-trouble b {
+  color: var(--ink);
+  font-size: 15px;
+}
+
+.lv .hm-skel-name {
+  width: 52px;
+  height: 12px;
+  align-self: center;
+}
+.lv .hm-skel-bar {
+  position: absolute;
+  top: 12px;
+  height: 36px;
+  border-radius: 999px;
+}
+
+/* The video to pick up. */
+.lv .hm-insp {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+}
+.lv .hm-insp-kick {
+  padding: 0 4px;
+  color: var(--ink-3);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.lv .hm-insp-pic,
+.lv .hm-skel-pic {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 20px;
+}
+.lv .hm-insp h3 {
+  padding: 0 4px;
+  font-size: 17px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.lv .hm-insp-sub {
+  margin-top: 2px;
+  padding: 0 4px;
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+.lv .hm-skel-line {
+  height: 16px;
+  width: 80%;
+}
+.lv .hm-skel-line.short {
+  width: 50%;
+}
+.lv .hm-checks {
+  margin: 0;
+  padding: 0 4px;
+  list-style: none;
+}
+.lv .hm-checks li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 0;
+  color: var(--ink-3);
+  font-size: 13.5px;
+}
+.lv .hm-checks li::before {
+  content: '';
+  width: 18px;
+  height: 18px;
+  flex: none;
+  border-radius: 50%;
+  border: 1.5px solid var(--ink-4);
+}
+.lv .hm-checks li[data-state] {
+  color: var(--ink);
+}
+.lv .hm-checks li[data-state='done']::before {
+  border-color: rgba(255, 255, 255, 0.8);
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 12.5 3.2 3.2L17 9'/%3E%3C/svg%3E")
+    center / 13px no-repeat;
+}
+.lv .hm-checks li[data-state='now']::before {
+  border-color: var(--acc);
+  background: radial-gradient(circle, var(--acc) 0 3.5px, transparent 4px);
+}
+.lv .hm-insp-go {
+  width: 100%;
+  margin-top: auto;
+}
+
+/* ---------------------------------------------------------- made with us */
+
+.lv .hm-made-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 40px;
+}
+.lv .hm-made-head h2 {
+  font-size: 17px;
+  font-weight: 600;
+}
+.lv .hm-made-head span {
+  color: var(--ink-3);
+  font-size: 13px;
+}
+.lv .hm-made-row {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 14px;
+}
+.lv .hm-made-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  text-align: left;
+}
+.lv .hm-made-clip {
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  border-radius: var(--r-card);
+  background: #000;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.12),
+    0 18px 36px -20px rgba(0, 0, 0, 0.8);
+  transition: transform 0.5s var(--ease);
+}
+.lv .hm-made-card:hover .hm-made-clip,
+.lv .hm-made-card[aria-pressed='true'] .hm-made-clip {
+  transform: translateY(-3px);
+}
+.lv .hm-made-card b {
+  font-size: 13.5px;
+  font-weight: 560;
+  line-height: 1.25;
+}
+.lv .hm-made-card small {
+  display: block;
+  margin-top: 1px;
+  color: var(--ink-3);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+/* ------------------------------------------------------------------ sizes */
+
+@media (max-width: 1100px) {
+  .lv .hm-tasks {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 1000px) {
+  .lv .hm-week {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lv .hm-insp {
+    display: grid;
+    grid-template-columns: 150px minmax(0, 1fr);
+    align-items: start;
+  }
+  .lv .hm-insp :is(.hm-checks, .hm-insp-go, .hm-insp-kick) {
+    grid-column: 1 / -1;
+  }
+  .lv .hm-made-row {
+    grid-auto-flow: column;
+    grid-template-columns: none;
+    grid-auto-columns: 150px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+}
+
+@media (max-width: 760px) {
+  .lv .hm-hello {
+    margin-top: 28px;
+  }
+  .lv .hm-ask {
+    flex-wrap: wrap;
+    border-radius: 22px;
+  }
+  .lv .hm-ask-text {
+    flex-basis: calc(100% - 60px);
+  }
+  .lv .hm-file {
+    order: 3;
+    max-width: 100%;
+    flex-basis: 100%;
+  }
+  .lv .hm-go {
+    order: 4;
+    width: 100%;
+  }
+  .lv .hm-tasks {
+    gap: 2px;
+  }
+  .lv .hm-task-icon {
+    width: 54px;
+    height: 54px;
+  }
+  .lv .hm-task small,
+  .lv .hm-task .ui-soon {
+    display: none;
+  }
+  .lv .hm-grid {
+    min-width: 720px;
+  }
+  /* The board scrolls sideways; the lane names stay put. */
+  .lv .hm-track > b {
+    position: sticky;
+    left: 0;
+    z-index: 2;
+    background: linear-gradient(90deg, #14151a 82%, transparent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lv .hm,
+  .lv .hm-offers {
+    animation: none;
+  }
+}

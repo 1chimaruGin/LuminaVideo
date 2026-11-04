@@ -1,0 +1,110 @@
+/**
+ * The Studio, at the top.
+ *
+ * The app is being rebuilt screen by screen. A rebuilt screen draws in the new frame (`Frame`);
+ * every other one still draws in the old shell, which is loaded — with its stylesheets — only
+ * when one of its screens is opened. Each screen moves from the second list to the first as its
+ * new version lands, and the old shell goes when the list is empty.
+ */
+import { lazy, Suspense, type ReactNode } from 'react'
+
+import { preparingOf, useChannel, useProject, useProjects } from '../api/queries'
+import { SignIn } from '../features/auth/SignIn'
+import { Home } from '../features/home/Home'
+import { Frame } from '../frame/Frame'
+import { isLane } from '../features/make/lanes'
+import { stepsFor, type Screen } from './data'
+import { useLiveStudio, type Studio } from './live'
+import { ErrorBoundary } from './Trouble'
+
+const LegacyApp = lazy(() => import('./Shell').then((m) => ({ default: m.LegacyApp })))
+//: Home is where most visits start, so it comes with the first download; the rest load when opened.
+const Projects = lazy(() =>
+  import('../features/projects/Projects').then((m) => ({ default: m.Projects })),
+)
+const Make = lazy(() => import('../features/make/Make').then((m) => ({ default: m.Make })))
+
+/** The rebuilt screens. */
+const REBUILT: ReadonlySet<Screen> = new Set(['home', 'projects'])
+
+/**
+ * Whether this screen is drawn by the new frame: one of the rebuilt screens, a task's first step, or — while a video is
+ * still being prepared — any step of its task, which shows the work until there is something to show.
+ */
+function isRebuilt(s: Studio, preparing: boolean): boolean {
+  if (REBUILT.has(s.screen)) return true
+  if (!isLane(s.recipe)) return false
+  return s.screen === 'recipe' || (preparing && stepsFor(s.recipe).includes(s.screen))
+}
+
+/** Each rebuilt screen, and the name its browser tab gets. */
+function rebuilt(s: Studio): [ReactNode, string | undefined] {
+  if (isLane(s.recipe) && !REBUILT.has(s.screen)) {
+    //: Keyed by the task, so another task's page starts with its own form.
+    return [<Make key={s.recipe} s={s} lane={s.recipe} />, s.projectId ? s.project : 'New video']
+  }
+  switch (s.screen) {
+    case 'projects':
+      return [<Projects s={s} />, 'Projects']
+    default:
+      return [<Home s={s} />, undefined]
+  }
+}
+
+export function App() {
+  const s = useLiveStudio()
+  const preparing = Boolean(preparingOf(useProject(s.signedIn ? s.projectId : null).data))
+  //: A saved session being checked: the night and the mark the page opened on (`index.html`).
+  if (s.checking) return <Boot />
+  if (!s.signedIn && !s.unreachable) {
+    return (
+      <Frame s={s} title="Sign in" bare>
+        <SignIn onDone={s.signIn} />
+      </Frame>
+    )
+  }
+  if (s.signedIn && !s.unreachable && isRebuilt(s, preparing)) return <Rebuilt s={s} />
+  return <Legacy s={s} />
+}
+
+function Rebuilt({ s }: { s: Studio }) {
+  /*
+   * A new account is welcomed once, before its first home: no videos yet, and the channel not
+   * marked as welcomed. The welcome is still the old screen's.
+   */
+  const channel = useChannel()
+  const projects = useProjects()
+  const fresh =
+    s.screen === 'home' &&
+    channel.data != null &&
+    !(channel.data.identity as { welcomed?: boolean } | undefined)?.welcomed &&
+    projects.data?.length === 0
+  if (fresh) return <Legacy s={s} />
+  const [screen, title] = rebuilt(s)
+  return (
+    <Frame s={s} title={title}>
+      {/* Around the screen, not the frame, so a screen that throws leaves the way out. Nothing
+          while a screen's code arrives: the frame is already up, and it is usually a moment. */}
+      <ErrorBoundary resetKey={s.screen}>
+        <Suspense fallback={null}>{screen}</Suspense>
+      </ErrorBoundary>
+    </Frame>
+  )
+}
+
+/** The old shell, fetched the first time it is needed. Its code is large; the mark shows meanwhile. */
+function Legacy({ s }: { s: Studio }) {
+  return (
+    <Suspense fallback={<Boot />}>
+      <LegacyApp s={s} />
+    </Suspense>
+  )
+}
+
+function Boot() {
+  return (
+    <div className="boot" aria-busy="true" aria-label="Opening Lumina">
+      <img src="/icon-192.png" alt="" />
+    </div>
+  )
+}
