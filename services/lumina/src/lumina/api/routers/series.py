@@ -245,7 +245,7 @@ class ShowIn(ToldIn):
     #: sent), the look, the roles, the other languages, how much moves and how long it runs.
     sample_id: uuid.UUID | None = None
     recipe: dict[str, Any] | None = None
-    look: Literal["sample", "clay", "water", "minimal"] = "clay"
+    look: Literal["sample", "clay", "water", "minimal", "cave"] = "clay"
     roles: list[RoleIn] = Field(default=[], max_length=4)
     also: list[str] = Field(default=[], max_length=6)
     #: How much moves: every shot, some (animated and still pictures together), or none.

@@ -130,14 +130,24 @@ RECIPE = rc.Recipe(
 SCRIPT = rc.Script(
     title="The Kind Snack",
     point="Feeding monkeys hurts them.",
-    cast=[rc.Cast(id="animal", description="A long-tailed macaque with olive-grey fur.")],
+    cast=[rc.Cast(id="animal", description="A long-tailed macaque with olive-grey fur."),
+          rc.Cast(id="ranger", description="An older park ranger, grey beard, green cap.")],
     shots=[
         rc.Shot(say="Handing a monkey a snack feels kind.", who=["visitor", "animal"],
-                picture="A visitor offers a chip to a monkey.", motion="The monkey takes it."),
-        rc.Shot(say="Soon it waits by the road.", who=["animal"],
-                picture="A monkey sits by a road.", motion="A car passes."),
+                picture="A visitor offers a chip to a monkey.", motion="The monkey takes it.",
+                place="The visitor on the left facing right; the monkey on a wall at the right.",
+                steps=["The visitor holds out the chip", "The monkey reaches and takes it"],
+                props="One chip: the visitor's hand, then the monkey's.",
+                ends="The monkey eats on the wall; the visitor smiles.",
+                rule="Exactly one visitor and one monkey."),
+        rc.Shot(say="Soon it waits by the road.", who=["animal", "ranger"],
+                picture="A monkey sits by a road; a ranger watches.", motion="A car passes.",
+                place="The monkey at the roadside on the left; the ranger far right.",
+                steps=["A car passes", "The monkey turns its head after it"]),
         rc.Shot(say="So keep your snacks hidden.", who=["visitor"],
-                picture="The visitor zips his bag.", motion="He walks away."),
+                picture="The visitor zips his bag.", motion="He walks away.",
+                place="The visitor in the middle, facing the viewer.",
+                steps=["He zips his bag", "He turns and walks away"]),
     ],
 )
 
@@ -337,6 +347,8 @@ async def test_an_episode_is_made_like_the_sample_step_by_step(
     #: drawn again and says why.
     assert all(f"pic_{k}" in out["files"] for k in range(3)), (out["files"], out["board"], out["problem"])
     assert {"sheet_visitor", "sheet_animal"} <= set(out["files"])
+    #: The ranger is no role, only someone the script needed: drawn once all the same.
+    assert "sheet_ranger" in out["files"]
     assert out["board"][1] == {"ok": False, "why": "No road."} and out["board"][0]["ok"]
 
     r = await api.post(f"/series/episodes/{eid}/pictures/2", json={"change": "make him smile"},
@@ -425,6 +437,13 @@ def test_the_writer_is_held_to_short_plain_lines():
     assert any("ghost" in w for w in wrong)
     assert any("animal" in w for w in wrong)  # the topic's animal was not described
     assert rc.problems(SCRIPT, 3, roles) == []
+    #: A shot that moves says where everyone is and what happens, step by step.
+    vague = SCRIPT.model_copy(update={"shots": [SCRIPT.shots[0].model_copy(
+        update={"place": "", "steps": []}), *SCRIPT.shots[1:]]})  # fmt: skip
+    assert any("Shot 1 moves" in w for w in rc.problems(vague, 3, roles))
+    still = vague.model_copy(update={"shots": [vague.shots[0].model_copy(update={"moves": False}),
+                                               *vague.shots[1:]]})  # fmt: skip
+    assert rc.problems(still, 3, roles) == []
     assert rc.shots_for(60, "en") == 13 and rc.shots_for(60, "my") == 12
 
 
@@ -432,6 +451,28 @@ def test_a_sample_look_is_the_samples_own_and_the_others_are_ours():
     assert rc.look_prompt("sample", RECIPE) == "Flat 2D chibi cartoon."
     assert "clay" in rc.look_prompt("clay", RECIPE)
     assert "watercolour" in rc.look_prompt("water")
+    cave = rc.look_prompt("cave")
+    assert "white filled round heads" in cave and "stick arms" in cave
+
+
+def test_a_clip_is_told_who_is_where_and_what_happens_second_by_second():
+    """The clip's prompt, whole and in order: never "the same characters" and one action, which
+    let two people merge into one."""
+    shot = SCRIPT.shots[0].model_dump()
+    cast = {"visitor": "A young man in a yellow hat.", "animal": "A long-tailed macaque."}
+    prompt = like._clip_prompt(shot, cast, "cave", RECIPE, 4.8)
+    order = ["about 5 seconds", "white filled round heads", "VISITOR: A young man in a yellow hat",
+             "ANIMAL: A long-tailed macaque", "Where they are: The visitor on the left",
+             "Objects: One chip", "[0-2s] The visitor holds out the chip.",
+             "[2-5s] The monkey reaches and takes it.", "It ends with: The monkey eats",
+             "Rule: Exactly one visitor", "never merge"]  # fmt: skip
+    at = [prompt.find(x) for x in order]
+    assert -1 not in at and at == sorted(at), (prompt, at)
+    assert "same characters" not in prompt
+    #: An old script with only its one line of motion still makes a prompt.
+    old = like._clip_prompt({"motion": "A car passes.", "who": ["animal"]}, cast, "clay", RECIPE,
+                            2.4)  # fmt: skip
+    assert "[0-2s] A car passes." in old and "ANIMAL:" in old
 
 
 async def test_a_clip_already_paid_for_is_waited_out_through_a_dropped_connection(
@@ -457,6 +498,7 @@ async def test_a_clip_already_paid_for_is_waited_out_through_a_dropped_connectio
         ctx = _ctx(s, tmp_path)
         pic = await ctx.assets.put_bytes(b"\x89PNG\r\n\x1a\n" + b"\0" * 32, kind=AssetKind.IMAGE,
                                          mime="image/png")  # fmt: skip
-        result = await like._clip(ctx, str(pic.id), "The duck waddles.", "clay", RECIPE, 3.0, 1)
+        result = await like._clip(ctx, str(pic.id), {"motion": "The duck waddles."}, {}, "clay",
+                                  RECIPE, 3.0, 1)  # fmt: skip
         submitted = ctx.router.providers[0]._submissions
     assert result is not None and tries["n"] == 2 and submitted == 1

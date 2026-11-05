@@ -1219,7 +1219,7 @@ export type ShowIn = {
     recipe?: {
         [key: string]: unknown;
     } | null;
-    look?: 'sample' | 'clay' | 'water' | 'minimal';
+    look?: 'sample' | 'clay' | 'water' | 'minimal' | 'cave';
     roles?: Array<RoleIn>;
     also?: Array<string>;
     motion?: 'all' | 'some' | 'stills';

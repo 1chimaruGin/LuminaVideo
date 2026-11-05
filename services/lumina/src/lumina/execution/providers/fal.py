@@ -107,9 +107,11 @@ PREMIUM: dict[tuple[Modality, Tier], Model] = {
 #: "turbo"`): H3 Max Turbo, fal's faster H3, at the exact length of each line — 1.75c a second
 #: on fal's price list of 5 Nov 2026, half H3 Max's. Every shot of a minute-long episode moves
 #: for about $1.40; in the test it kept a clay cast steady across 20 shots.
+#: At 768P, as we ask for it: $0.04 a second from 16 Nov 2026 ($0.028 in the offer before it;
+#: the $0.0175 once quoted here is the 480P price).
 TURBO: dict[tuple[Modality, Tier], Model] = {
     (Modality.IMAGE_TO_VIDEO, Tier.PREMIUM_VIDEO): Model(
-        "minimax/h3-max-turbo/image-to-video", 0.0175, "seconds"
+        "minimax/h3-max-turbo/image-to-video", 0.04, "seconds"
     ),
 }
 
@@ -185,12 +187,15 @@ def _seconds(job: GenJob, model: Model) -> int:
     return min(asked, LTX_MAX_FRAMES // LTX_FPS)
 
 
-def _motion(model: Model) -> dict[str, Any]:
+def _motion(model: Model, job: GenJob | None = None) -> dict[str, Any]:
     """What H3 and Wan each take besides the prompt and the length. Both silent: the
-    narration and the music are the video's sound."""
+    narration and the music are the video's sound. H3 rewrites a short prompt into a fuller one
+    first; a prompt already written out in full (`extra["expand"] = "off"`: who is where, what
+    happens when, how it ends) is taken as it is, since a rewrite can undo exactly that."""
     if "wan-3.0" in model.endpoint:
         return {"resolution": "720p", "audio": False, "enable_safety_checker": True}
-    return {"resolution": "768P", "prompt_expansion_mode": "balanced"}
+    expand = job is None or job.extra.get("expand") != "off"
+    return {"resolution": "768P", "prompt_expansion_mode": "balanced" if expand else "disabled"}
 
 
 @dataclass
@@ -311,7 +316,7 @@ class FalProvider:
                 "aspect_ratio": job.aspect.value,
                 "duration": _seconds(job, model),
             }
-            out.update(_motion(model))
+            out.update(_motion(model, job))
         elif job.modality is Modality.IMAGE_TO_IMAGE:
             if not job.ref_urls:
                 raise ProviderError(self.name, "an edit needs the picture to edit", retryable=False)
@@ -334,7 +339,7 @@ class FalProvider:
                 if "h3-max-turbo" in model.endpoint:
                     #: The line's own length, to a tenth of a second (it may run ~0.7 s over).
                     out["duration"] = round(min(10.0, max(1.0, job.duration_ms / 1000)), 1)
-                out.update(_motion(model))
+                out.update(_motion(model, job))
                 if "wan-3.0" in model.endpoint:
                     out["start_image_url"] = out.pop("image_url")
                     out["aspect_ratio"] = job.aspect.value

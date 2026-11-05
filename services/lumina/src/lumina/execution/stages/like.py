@@ -331,6 +331,14 @@ async def _board(
         else:
             files[key] = await _sheet(ctx, {**role, "description": cast.get(role["id"], "")},
                                       plan["look"], recipe)  # fmt: skip
+    #: Everyone else the script gave a card (a passer-by, a painter) is drawn once too, so they
+    #: look the same in every picture they are in.
+    roles = {r["id"] for r in plan.get("roles", [])}
+    for c in episode.film.get("cast", []):
+        if c["id"] not in roles and f"sheet_{c['id']}" not in files:
+            files[f"sheet_{c['id']}"] = await _sheet(
+                ctx, {"title": c["id"], "description": c["description"]}, plan["look"], recipe
+            )
     episode.files = dict(files)
     shots = episode.film["shots"]
     checks: list[dict[str, Any]] = list((episode.timing or {}).get("board") or [{}] * len(shots))
@@ -362,11 +370,49 @@ def _shot_prompt(shot: dict[str, Any], cast: dict[str, str], look: str, recipe: 
         if with_refs
         else ""
     )
+    place = f" Where they are: {shot['place']}" if shot.get("place") else ""
+    props = f" {shot['props']}." if shot.get("props") else ""
     return (
-        f"{lead}{shot['picture']} {who} Style: {rc.look_prompt(look, recipe)}. Vertical 9:16 "
-        "frame, the subject in the upper two thirds, the bottom fifth calm and plain (subtitles "
-        "go there). One clear moment. No text, letters, numbers or logos anywhere."
+        f"{lead}{shot['picture']} {who}{place}{props} Only these characters appear, each once. "
+        f"Style: {rc.look_prompt(look, recipe)}. Vertical 9:16 frame, the subject in the upper "
+        "two thirds, the bottom fifth calm and plain (subtitles go there). One clear moment. No "
+        "text, letters, numbers or logos anywhere."
     )
+
+
+def _clip_prompt(shot: dict[str, Any], cast: dict[str, str], look: str, recipe: rc.Recipe,
+                 seconds: float) -> str:  # fmt: skip
+    """What a video model is told to do with one picture, whole and in a fixed order, the way
+    stickman-video-director writes its clips (`research/stickman-video-director`): the length,
+    the look, everyone in it described in full (never "the same characters"), where they stand,
+    what happens second by second, who holds what, how it ends, and what must never happen.
+    A video model knows only the picture and these words: a shot that said only "he leans
+    closer" had two people merge into one."""
+    steps = shot.get("steps") or [shot.get("motion", "")]
+    n = max(1, len(steps))
+    edges = [round(seconds * k / n) for k in range(n + 1)]
+    edges[-1] = max(edges[-1], 1)
+    timed = " ".join(
+        f"[{a}-{max(b, a + 1)}s] {step.strip().rstrip('.')}." for a, b, step in
+        zip(edges, edges[1:], steps, strict=False)
+    )  # fmt: skip
+    who = " ".join(f"{w.upper()}: {cast[w].strip().rstrip('.')}." for w in shot.get("who", [])
+                   if cast.get(w))  # fmt: skip
+    parts = [
+        f"Vertical 9:16 animation, about {seconds:.0f} seconds, one continuous shot, no cuts.",
+        f"Style, unchanged from first frame to last: {rc.look_prompt(look, recipe).rstrip('.')}.",
+        f"Who and what is in the shot, and nothing more: {who}" if who else "",
+        f"Where they are: {shot['place'].strip().rstrip('.')}." if shot.get("place") else "",
+        f"Objects: {shot['props'].strip().rstrip('.')}." if shot.get("props") else "",
+        f"What happens: {timed}",
+        f"It ends with: {shot['ends'].strip().rstrip('.')}." if shot.get("ends") else "",
+        f"Rule: {shot['rule'].strip().rstrip('.')}." if shot.get("rule") else "",
+        "Every character keeps the same face, body, clothes and colours throughout. Characters "
+        "never merge, overlap or pass through each other; nobody enters or leaves; no extra "
+        "people, limbs or copies of any object; the camera stays still or drifts gently. No "
+        "text, letters, numbers, subtitles, logos or speech bubbles.",
+    ]
+    return " ".join(x for x in parts if x)
 
 
 async def _drawn_and_checked(ctx: Ctx, episode: Episode, plan: dict[str, Any], recipe: rc.Recipe,
@@ -447,13 +493,14 @@ async def _animate(
         (await ctx.assets.put_bytes(speak.wav(track), kind=AssetKind.AUDIO, mime="audio/wav")).id
     )
     shots = episode.film["shots"]
+    cast = _cast_of(episode, plan)
     moving = [k for k in sorted(_moving(plan, shots)) if f"pic_{k}" in files
               and f"clip_{k}" not in files]  # fmt: skip
     sem = asyncio.Semaphore(AT_ONCE)
 
     async def one(k: int) -> tuple[int, Any]:
         async with sem:
-            return k, await _clip(ctx, files[f"pic_{k}"], shots[k]["motion"], plan["look"], recipe,
+            return k, await _clip(ctx, files[f"pic_{k}"], shots[k], cast, plan["look"], recipe,
                                   lengths[k] + CLIP_PAD_S, k)  # fmt: skip
 
     for k, result in await asyncio.gather(*(one(k) for k in moving)):
@@ -480,8 +527,9 @@ async def _clip_again(ctx: Ctx, episode: Episode, plan: dict[str, Any], recipe: 
     lengths = (episode.timing or {}).get("lengths") or []
     if f"pic_{k}" not in files or k >= len(lengths):
         raise rc.RecipeError("That shot has no picture to move yet.")
-    result = await _clip(ctx, files[f"pic_{k}"], episode.film["shots"][k]["motion"], plan["look"],
-                         recipe, lengths[k] + CLIP_PAD_S, k + 1000)  # fmt: skip
+    result = await _clip(ctx, files[f"pic_{k}"], episode.film["shots"][k],
+                         _cast_of(episode, plan), plan["look"], recipe, lengths[k] + CLIP_PAD_S,
+                         k + 1000)  # fmt: skip
     if result is None:
         raise rc.RecipeError("That clip could not be made just now. Try again.")
     files[f"clip_{k}"] = await _keep(ctx, result, k)
@@ -623,21 +671,22 @@ async def _picture(
     return None
 
 
-async def _clip(ctx: Ctx, pic: str, motion: str, look: str, recipe: rc.Recipe, seconds: float,
-                seed: int) -> Any | None:  # fmt: skip
+async def _clip(ctx: Ctx, pic: str, shot: dict[str, Any], cast: dict[str, str], look: str,
+                recipe: rc.Recipe, seconds: float, seed: int) -> Any | None:  # fmt: skip
     """One picture moved for `seconds`, keeping its look and its cast."""
+    seconds = min(10.0, max(2.0, seconds))
     job = GenJob(
         scene_id=uuid.uuid4(),  # type: ignore[arg-type]
         modality=Modality.IMAGE_TO_VIDEO,
         tier=Tier.PREMIUM_VIDEO,
-        prompt=f"{motion} Keep the {rc.look_prompt(look, recipe)} and the same characters. "
-        "No text.",
+        prompt=_clip_prompt(shot, cast, look, recipe, seconds),
         language="en",
         aspect=Aspect.VERTICAL,
-        duration_ms=int(min(10.0, max(2.0, seconds)) * 1000),
+        duration_ms=int(seconds * 1000),
         ref_urls=(await _inline(ctx, pic),),
         seed=seed,
-        extra={"quality": "turbo"},
+        #: Written out in full: taken as it is, not rewritten by the model first.
+        extra={"quality": "turbo", "expand": "off"},
     )
     try:
         handle, _ = await ctx.router.submit(job)

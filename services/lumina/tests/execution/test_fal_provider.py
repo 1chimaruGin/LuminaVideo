@@ -277,6 +277,10 @@ def test_turbo_moves_a_still_for_exactly_as_long_as_its_line() -> None:
     body = p.body(turbo)
     assert body["duration"] == 4.3 and body["resolution"] == "768P"
     assert body["image_url"].startswith("data:image/jpeg")
-    assert int(p.estimate(turbo)) == 9  # 5 s billed x 1.75c, rounded up
+    assert int(p.estimate(turbo)) == 20  # 5 s billed x 4c at 768P
     long = replace(video(Tier.PREMIUM_VIDEO, ms=9_600), extra={"quality": "turbo"})
     assert p.body(long)["duration"] == 9.6
+    #: H3 rewrites a short prompt first, but takes one written out in full as it is.
+    assert body["prompt_expansion_mode"] == "balanced"
+    whole = replace(turbo, extra={"quality": "turbo", "expand": "off"})
+    assert p.body(whole)["prompt_expansion_mode"] == "disabled"

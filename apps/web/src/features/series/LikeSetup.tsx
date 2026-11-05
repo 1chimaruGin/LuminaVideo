@@ -25,7 +25,7 @@ import type { Studio } from '../../app/live'
 import { IconBack, IconUpload } from '../../ui/icons'
 import { languageName, ToldFields, useTold } from './told'
 
-type Look = 'sample' | 'clay' | 'water' | 'minimal'
+type Look = 'sample' | 'clay' | 'water' | 'minimal' | 'cave'
 type Motion = 'all' | 'some' | 'stills'
 type Beat = { name: string; share: number; does: string }
 type Role = {
@@ -71,12 +71,19 @@ const LOOKS: { key: Look; name: string; line: string; pic?: string }[] = [
     line: 'Ink lines, lots of air',
     pic: '/series/looks/minimal.jpg',
   },
+  {
+    key: 'cave',
+    name: 'Cave drawing',
+    line: 'Stick figures, firelight',
+    pic: '/series/looks/cave.jpg',
+  },
 ]
 const LOOK_IN: Record<Look, string> = {
   sample: 'the sample’s look',
   clay: '3D clay',
   water: 'watercolour',
   minimal: 'a minimal hand-drawn style',
+  cave: 'a cave-drawing style',
 }
 
 export function LikeSetup({

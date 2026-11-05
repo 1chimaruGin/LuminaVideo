@@ -49,8 +49,15 @@ LOOKS: dict[str, str] = {
     "muted colours, gentle ink outlines",
     "minimal": "minimal hand-drawn style: black ink pen lines on white paper, two or three flat "
     "accent colours, lots of white space, simple shapes",
+    #: The drawing grammar of the Prehistoric style in stickman-video-director
+    #: (`research/stickman-video-director`, MIT): the grammar is fixed, never one face, so each
+    #: character is told apart by their cast card (hair, marks, one accessory).
+    "cave": "crude hand-drawn 2D cartoon: irregular black outlines, white filled round heads, "
+    "thin black stick arms and legs, simple expressive cartoon eyes, brows and mouths, clothes "
+    "of rough animal hide, earthy ochre and brown prehistoric scenery with small warm firelight "
+    "accents, subtle paper texture; flat 2D, never photo-real skin or glossy 3D",
 }
-LookKey = Literal["sample", "clay", "water", "minimal"]
+LookKey = Literal["sample", "clay", "water", "minimal", "cave"]
 
 
 def look_prompt(key: str, recipe: Recipe | None = None) -> str:
@@ -215,11 +222,38 @@ async def research(topic: str, recipe: Recipe) -> survive.Facts:
 
 class Shot(BaseModel):
     say: str = Field(description="One whole sentence the narrator says over this shot.")
-    who: list[str] = Field(default=[], description="Ids of the roles in this picture.")
+    who: list[str] = Field(
+        default=[],
+        description="Ids of everyone and everything with a card in this picture: the roles and "
+        "the other characters in 'cast'. No one appears who is not listed here.",
+    )
     picture: str = Field(description="What the first frame shows: composition, who, where.")
     motion: str = Field(
         description="ONE simple action in the next seconds (someone grabs a bag, steps back), "
-        "and any gentle camera move. Never a cut."
+        "and any gentle camera move, in one short line. Never a cut."
+    )
+    place: str = Field(
+        default="",
+        description="Where each one in 'who' stands and which way they face, e.g. 'the farmer "
+        "on the left facing right; the painter on the right at the wall facing left; open "
+        "ground between them'. With two or more people, always the space between them.",
+    )
+    steps: list[str] = Field(
+        default=[],
+        description="The motion as 2 or 3 small physical actions, in order, each a few words "
+        "(he lifts the pot; sparkles flicker on it; the painter blinks). Concrete body actions, "
+        "never one shape turning into another.",
+    )
+    props: str = Field(
+        default="",
+        description="Who holds each object at the start and at the end, e.g. 'one blue pot, in "
+        "the farmer's right hand throughout'. Empty when no object matters.",
+    )
+    ends: str = Field(default="", description="What the last moment shows: where everyone is.")
+    rule: str = Field(
+        default="",
+        description="The one thing that must stay true the whole time, e.g. 'exactly two "
+        "people, who never touch'.",
     )
     moves: bool = Field(
         default=True,
@@ -232,8 +266,9 @@ class Shot(BaseModel):
 class Cast(BaseModel):
     id: str
     description: str = Field(
-        description="Who this character is for this topic: species or kind of person, age, "
-        "clothes, colours, props. Never how they are drawn."
+        description="A card that tells this character apart from every other: species or kind "
+        "of person, age, build, hair, eyebrows and eyes, any facial mark, clothes and colours, "
+        "and one accessory of their own (a spear, a bone in the hair). Never how they are drawn."
     )
 
 
@@ -241,7 +276,9 @@ class Script(BaseModel):
     title: str
     point: str = Field(description="The one thing the viewer learns, in one sentence.")
     cast: list[Cast] = Field(
-        default=[], description="A description for each role that changes with the topic."
+        default=[],
+        description="A card for each role that changes with the topic, and for every other "
+        "person or animal who appears in any picture (a short new id, e.g. 'painter').",
     )
     shots: list[Shot]
 
@@ -261,7 +298,16 @@ Exactly {shots} shots. Every picture is a living moment that can move: "motion" 
 action that happens in a few seconds. {moving}
 Use the roles' ids in "who". For each role that changes with the topic ({topic_roles}),
 describe the character this topic needs in "cast". The characters that stay ({every_roles})
-are as described."""
+are as described. Anyone else who appears, even once (a passer-by, a painter), gets a card in
+"cast" with an id of their own, and is named in "who" wherever they appear.
+
+A video model moves each picture knowing only what you write, so for every shot that moves
+also write where everyone stands ("place"), the motion as 2 or 3 small "steps", who holds what
+("props"), how it "ends", and the one "rule" that stays true. Keep it simple enough to move
+cleanly: the motion belongs to one character while the others only react where they stand;
+people never touch, lean into or cross each other, and keep open space between them; nobody
+enters or leaves; the camera stays still or drifts gently. A shot that needs two people to
+meet is two shots, or a still."""
 
 #: About how long one shot's sentence takes to say, with its pause, as measured in the runs of
 #: 5-6 Nov 2026: M1 Burmese 4.9 s a line (69 s for 14), the English narrator 4.9 s (98 s for 20).
@@ -302,11 +348,13 @@ def problems(script: Script, shots: int, roles: list[Role]) -> list[str]:
     numbers = sum(len(_NUMBER.findall(s.say)) for s in script.shots)
     if numbers > 3:
         out.append(f"The narration has {numbers} numbers; keep 3 at most.")
-    ids = {r.id for r in roles}
+    ids = {r.id for r in roles} | {c.id for c in script.cast}
     for k, s in enumerate(script.shots):
         strange = [w for w in s.who if w not in ids]
         if strange:
             out.append(f"Shot {k + 1} names roles that do not exist: {strange}.")
+        if s.moves and not (s.place and s.steps):
+            out.append(f"Shot {k + 1} moves: give its 'place' and 2 or 3 'steps'.")
     wanted = {r.id for r in roles if r.when == "topic"}
     given = {c.id for c in script.cast}
     if wanted - given:
@@ -346,7 +394,7 @@ async def write(
         try:
             answer = await model.structured(
                 ai.Ask(
-                    parts=[ask], system=[system], max_tokens=10_000, think=True, timeout_s=TIMEOUT_S
+                    parts=[ask], system=[system], max_tokens=16_000, think=True, timeout_s=TIMEOUT_S
                 ),
                 Script,
             )
@@ -362,9 +410,10 @@ async def write(
         log.info("recipe.write_again", problems=wrong[:6], attempt=attempt)
         ask += "\n\nYour last draft broke these rules; write it again:\n- " + "\n- ".join(wrong)
     assert script is not None
-    ids = {r.id for r in roles}
+    ids = {r.id for r in roles} | {c.id for c in script.cast}
     for s in script.shots:
         s.who = [w for w in s.who if w in ids][:3]
+        s.steps = s.steps[:3]
     return script
 
 

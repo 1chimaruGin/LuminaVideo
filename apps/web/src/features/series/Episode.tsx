@@ -45,6 +45,7 @@ function lookName(e: EpisodeOut): string {
       clay: '3D clay',
       water: 'Watercolour',
       minimal: 'Minimal hand-drawn',
+      cave: 'Cave drawing',
     }[look] ?? 'Made like your sample'
   )
 }
