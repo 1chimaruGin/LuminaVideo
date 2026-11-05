@@ -96,13 +96,23 @@ class Review(BaseModel):
     who: str = Field(
         description="Who does what to whom: each person you heard of and what they did."
     )
-    lost: list[Note] = Field(default=[], description="Every place a viewer is lost.")
-    ok: bool = Field(description="True only if anyone could retell it after hearing it once.")
+    lost: list[Note] = Field(
+        default=[],
+        description="Only where a viewer loses the thread or gets who-did-what wrong: these "
+        "send the script back to the writer.",
+    )
+    better: list[Note] = Field(
+        default=[], description="Smaller things that would make it better; shown, not sent back."
+    )
+    ok: bool = Field(
+        description="True when 'lost' is empty and your retelling matches what the writer meant."
+    )
 
 
 _LISTEN = """You are a viewer. You hear this narration once, with no pictures, and nothing else.
 First retell the story in two plain sentences, and say who did what to whom, from the words
-alone. Then list every place where a viewer is lost, with its line number:
+alone. Then list, under "lost", only the places where a viewer loses the thread or gets who did what
+wrong, with the line number:
 - someone who appears without being introduced, is never named, or whose job changes (a
   farmer who paints; "the traders above" when we only met one trader)
 - two things confused: two products, two clubs, two different prices
@@ -113,8 +123,9 @@ alone. Then list every place where a viewer is lost, with its line number:
 - a line that says what a line of the sample video says, even in other words or with other
   nouns ("why hunt, when others can hunt for you?" copies "why work, when others can work for
   you?"): the sample's own telling is given after the narration
-Say ok only if anyone could retell the story after hearing it once and the retelling matches
-what the writer meant (given last). Be strict: a confused viewer scrolls away."""
+Anything smaller (a word that could be clearer, a beat that could be stronger) goes under
+"better", not "lost". Say ok when nothing is lost and your retelling matches what the writer
+meant (given last). Be strict about "lost": a confused viewer scrolls away."""
 
 
 async def listen(lines: list[str], point: str, sample: str = "") -> Review | None:

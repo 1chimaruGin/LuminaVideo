@@ -1748,6 +1748,9 @@
 .lv .rc-director[data-ok] {
   box-shadow: inset 0 0 0 1px var(--line);
 }
+.lv .rc-better {
+  color: var(--ink-3);
+}
 .lv .rc-lines {
   display: grid;
   gap: 8px;

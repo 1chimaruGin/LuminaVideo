@@ -37,6 +37,7 @@ type Review = {
   retell: string
   who: string
   lost: { shot: number; what: string }[]
+  better?: { shot: number; what: string }[]
   ok: boolean
 }
 type Film = {
@@ -148,6 +149,18 @@ function Story({ f }: { f: Film }) {
                 </li>
               ))}
             </ul>
+          ) : null}
+          {d.better?.length ? (
+            <>
+              <small>Could be better</small>
+              <ul className="rc-better">
+                {d.better.map((n, k) => (
+                  <li key={k}>
+                    {n.shot ? <b>Line {n.shot}</b> : null} {n.what}
+                  </li>
+                ))}
+              </ul>
+            </>
           ) : null}
         </div>
       ) : null}

@@ -651,3 +651,27 @@ def test_a_short_episode_keeps_few_people_and_few_steps():
     assert any("5 people" in w and "2 at most" in w for w in wrong)  # one role that stays + one
     assert any("7 steps" in w and "4 at most" in w for w in wrong)
     assert rc.chain_most(13) == 4 and rc.chain_most(40) == 7 and rc.chain_most(6) == 4
+
+
+async def test_polish_notes_are_shown_but_do_not_send_the_script_back(monkeypatch):
+    """Only a place where a viewer loses the thread sends the script back: a director that
+    lists every polish note as 'lost' never passes anything and burns every draft."""
+    asked: list[str] = []
+
+    class Writer:
+        async def structured(self, ask, cls):
+            asked.append(ask.parts[0])
+            return SimpleNamespace(value=SCRIPT)
+
+    polish = dr.Review(retell="A man feeds a monkey; it waits by roads.", who="He feeds it.",
+                       lost=[], better=[dr.Note(shot=3, what="Say where he hides them.")],
+                       ok=False)  # fmt: skip
+
+    async def listen(lines, point, sample=""):
+        return polish
+
+    monkeypatch.setattr(rc.ai, "text", lambda *a, **k: Writer())
+    monkeypatch.setattr(rc, "shots_for", lambda *_: 3)
+    monkeypatch.setattr(dr, "listen", listen)
+    _, review = await rc.write("Feeding monkeys", "- facts", RECIPE, RECIPE.roles, 14, "en")
+    assert len(asked) == 1 and review is polish and review.better

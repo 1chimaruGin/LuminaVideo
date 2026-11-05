@@ -477,7 +477,7 @@ async def write(
             #: Only a draft that keeps the rules is worth the director's ear.
             heard = await dr.listen(lines, draft.point, sample)
             kept = (draft, heard)
-            if heard is None or heard.ok:
+            if heard is None or heard.ok or not heard.lost:
                 break
             wrong = dr.notes(heard)
         log.info("recipe.write_again", problems=wrong[:6], attempt=attempt)
