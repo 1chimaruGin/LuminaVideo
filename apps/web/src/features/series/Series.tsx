@@ -76,7 +76,8 @@ function writePlace(p: Place) {
 }
 
 export function Series({ s }: { s: Studio }) {
-  //: Home's Series task, or its start bar with a topic typed: a new episode, the topic filled in.
+  //: Home's start bar with a topic typed: a new episode, the topic filled in. (Its Series task
+  //: with nothing typed sends no seed, so it opens the shows, as the Series tab does.)
   const [seed] = useState(() => s.seed)
   const [place, setPlace] = useState<Place>(() => {
     const p = readPlace()

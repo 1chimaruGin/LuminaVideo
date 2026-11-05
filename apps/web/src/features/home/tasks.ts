@@ -49,7 +49,6 @@ export function startTask(s: Studio, id: string, given?: { file: File | null; te
     s.go('voice')
     return
   }
-  //: A new episode, its topic whatever was typed: Series reads the seed once.
   if (id === 'series_like') {
     //: Series reads the file as a sample (`features/series/Like`).
     s.setSeed({ file: given?.file ?? null, text: '' })
@@ -57,7 +56,9 @@ export function startTask(s: Studio, id: string, given?: { file: File | null; te
     return
   }
   if (id === 'series') {
-    s.setSeed(given?.text ? { file: null, text: given.text } : { file: null, text: '' })
+    //: A topic typed on Home: straight to a new episode with it. Nothing typed: the same page
+    //: as the Series tab, the creator's shows, not the newest show's topic page.
+    s.setSeed(given?.text.trim() ? { file: null, text: given.text.trim() } : null)
     s.go('series')
     return
   }
