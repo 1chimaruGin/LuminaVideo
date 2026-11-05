@@ -273,31 +273,50 @@
   font-size: 14px;
 }
 
+/* One dashed box with all three ways in: drop, browse, or one uploaded before. */
 .lv .tk-drop {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: 10px;
+  align-items: center;
   margin-top: 18px;
+  padding-bottom: 6px;
+  border-radius: 16px;
+  border: 1.5px dashed rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.025);
+  transition:
+    border-color 0.2s,
+    background 0.2s;
+}
+.lv .tk-drop:has(.tk-zone:hover),
+.lv .tk-sheet[data-over] .tk-drop {
+  border-color: rgba(255, 255, 255, 0.4);
+  background: rgba(255, 255, 255, 0.05);
 }
 .lv .tk-zone {
   display: grid;
   justify-items: center;
   gap: 6px;
   width: 100%;
-  padding: 30px 16px;
-  border-radius: 16px;
-  border: 1.5px dashed rgba(255, 255, 255, 0.18);
-  background: rgba(255, 255, 255, 0.025);
+  padding: 30px 16px 14px;
   color: var(--ink-2);
-  transition:
-    border-color 0.2s,
-    background 0.2s;
 }
-.lv .tk-zone:hover,
-.lv .tk-sheet[data-over] .tk-zone {
-  border-color: rgba(255, 255, 255, 0.4);
-  background: rgba(255, 255, 255, 0.05);
+.lv .tk-drop:not(:has(.tk-mine)) .tk-zone {
+  padding-bottom: 24px;
+}
+.lv .tk-mine {
+  margin-bottom: 14px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  color: var(--ink-2);
+  font-size: 12.5px;
+  text-decoration: underline;
+  text-decoration-color: rgba(255, 255, 255, 0.25);
+  text-underline-offset: 3px;
+  transition: color 0.2s;
+}
+.lv .tk-mine:hover {
+  color: var(--ink);
+  text-decoration-color: rgba(255, 255, 255, 0.6);
 }
 .lv .tk-zone svg {
   width: 26px;
@@ -568,6 +587,37 @@
 }
 .lv .tk-tog input:focus-visible + i {
   box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.6);
+}
+
+/* Subtitles the creator already has: a row with a button that opens the file. */
+.lv .tk-subs {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  margin-top: 18px;
+  padding: 12px 12px 12px 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.03);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+.lv .tk-subs[data-needed] {
+  box-shadow: inset 0 0 0 1px rgba(255, 196, 107, 0.45);
+}
+.lv .tk-subs > span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.lv .tk-subs b {
+  font-size: 13.5px;
+  font-weight: 560;
+  overflow-wrap: anywhere;
+}
+.lv .tk-subs small {
+  color: var(--ink-3);
+  font-size: 12px;
 }
 
 .lv .tk-problem {

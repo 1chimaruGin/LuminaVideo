@@ -200,9 +200,10 @@ export function Form({
                 or <u>browse</u> · MP4 or MOV, up to 4 GB
               </small>
             </button>
+            {/* In the box, as the third way in: a pill floating under it read as something else. */}
             {mine.length ? (
-              <button type="button" className="ui-chip" onClick={() => setBrowsing(true)}>
-                From your videos · {mine.length}
+              <button type="button" className="tk-mine" onClick={() => setBrowsing(true)}>
+                or pick one you uploaded before · {mine.length}
               </button>
             ) : null}
           </div>
@@ -379,30 +380,34 @@ export function Form({
 
         {/* Not "advanced": with no speech engine this is the only way in, and reading a file is exact where listening guesses. */}
         {fromVideo ? (
-          <label className="tk-tog" data-needed={deaf || undefined}>
+          <div className="tk-subs" data-needed={(deaf && !words) || undefined}>
             <span>
-              <b>I have the subtitle file</b>
+              <b>{words ? words.name : 'Already have subtitles?'}</b>
               <small>
                 {words
-                  ? `${words.name} · used instead of listening`
+                  ? 'Used instead of listening · costs nothing'
                   : deaf
-                    ? 'Needed — this server cannot listen to speech yet. .srt, .vtt or .txt'
-                    : '.srt, .vtt or .txt — used instead of listening, and costs nothing'}
+                    ? 'Needed — this server cannot listen to speech yet'
+                    : 'Use your .srt, .vtt or .txt instead of listening. It costs nothing.'}
               </small>
             </span>
-            <input
-              type="checkbox"
-              checked={Boolean(words)}
-              onChange={(e) => {
-                if (e.target.checked) wordPicker.current?.click()
-                else {
+            {words ? (
+              <button
+                type="button"
+                className="ui-chip"
+                onClick={() => {
                   set({ words: null })
                   if (wordPicker.current) wordPicker.current.value = ''
-                }
-              }}
-            />
-            <i aria-hidden="true" />
-          </label>
+                }}
+              >
+                Remove
+              </button>
+            ) : (
+              <button type="button" className="ui-chip" onClick={() => wordPicker.current?.click()}>
+                Add the file
+              </button>
+            )}
+          </div>
         ) : null}
 
         {problem ? (
