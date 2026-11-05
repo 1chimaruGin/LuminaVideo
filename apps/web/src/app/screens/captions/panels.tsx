@@ -1650,8 +1650,10 @@ export function MusicPanel({
           </label>
         )}
       </header>
+      {/* One to a row, as the voice's Speed and Volume are: beside the checkboxes, the slider
+          was too short to set. */}
       {music ? (
-        <div className="ed-dubmix-row">
+        <div className="ed-dubmix">
           <SliderField
             label="Volume"
             name="Music volume"
