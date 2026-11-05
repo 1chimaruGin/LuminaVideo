@@ -571,3 +571,30 @@ async def test_the_writer_writes_again_until_the_director_follows_it(monkeypatch
     assert len(drafts) == 2 and review is REVIEW
     assert "Shot 2: Who is the ranger?" in drafts[1] and "A viewer retold it as" in drafts[1]
     assert script.shots[0].move == "push_in"
+
+
+async def test_a_rewrite_that_fails_keeps_the_draft_before_it(monkeypatch):
+    """The third draft of the first Stone Age episode was cut off mid-answer and the whole step
+    failed, losing two good drafts. Now the last draft that kept the rules is kept, with the
+    director's notes on it, and the rewrite is given the draft it is fixing."""
+    asked: list[str] = []
+
+    class Writer:
+        async def structured(self, ask, cls):
+            asked.append(ask.parts[0])
+            if len(asked) == 2:
+                raise ValueError("Invalid JSON: EOF while parsing a string")
+            return SimpleNamespace(value=SCRIPT)
+
+    unsure = dr.Review(retell="Someone feeds a monkey.", who="?", ok=False,
+                       lost=[dr.Note(shot=1, what="Who is he?")])  # fmt: skip
+
+    async def listen(lines, point):
+        return unsure
+
+    monkeypatch.setattr(rc.ai, "text", lambda *a, **k: Writer())
+    monkeypatch.setattr(rc, "shots_for", lambda *_: 3)
+    monkeypatch.setattr(dr, "listen", listen)
+    script, review = await rc.write("Feeding monkeys", "- facts", RECIPE, RECIPE.roles, 14, "en")
+    assert script.title == SCRIPT.title and review is unsure
+    assert "Your last draft:" in asked[1] and '"title":"The Kind Snack"' in asked[1]

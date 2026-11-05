@@ -54,9 +54,9 @@ LOOKS: dict[str, str] = {
     #: (`research/stickman-video-director`, MIT): the grammar is fixed, never one face, so each
     #: character is told apart by their cast card (hair, marks, one accessory).
     "cave": "deadpan 2D comedy cartoon: thin, slightly wobbly black outlines, flat colour with "
-    "little shading; cavemen with white filled round heads, messy spiky black hair, thick "
-    "brows, stubble and half-closed bored or sideways eyes, small bodies in spotted or brown "
-    "animal-hide wraps, thin black stick arms and legs, small feet; a quiet low-detail rocky "
+    "little shading; cave people with white filled round heads, messy spiky black hair, "
+    "thick brows, stubble on the men only, and half-closed bored or sideways eyes, small "
+    "bodies in spotted or brown animal-hide wraps, thin black stick arms and legs, small feet; a quiet low-detail rocky "
     "desert and cave mouth in pale sand and beige, soft warm daylight; never cute, never "
     "saturated orange, never photo-real skin or glossy 3D",
 }
@@ -419,37 +419,51 @@ async def write(
         + "\n".join(f"- {r.id} ({r.title}, {r.when}): {r.line} {r.description}" for r in roles)
         + f"\n\nTopic: {topic}\n\nFact sheet (checked):\n{sheet}"
     )
-    script: Script | None = None
-    review: dr.Review | None = None
     sample = _sample_words(recipe)
+    base = ask
+    #: The last draft that kept the rules, with what the director made of it: kept when a
+    #: later draft fails or breaks the rules again, so a rewrite never loses a good draft.
+    kept: tuple[Script, dr.Review | None] | None = None
+    last: Script | None = None
     for attempt in range(DRAFTS):
         try:
             answer = await model.structured(
-                ai.Ask(
-                    parts=[ask], system=[system], max_tokens=16_000, think=True, timeout_s=TIMEOUT_S
-                ),
+                ai.Ask(parts=[ask], system=[system], max_tokens=WRITE_TOKENS, think=True,
+                       timeout_s=TIMEOUT_S),
                 Script,
-            )
+            )  # fmt: skip
+            draft = answer.value
         except Exception as exc:
-            log.warning("recipe.write_failed", exc_info=True)
-            raise RecipeError("Could not write the script just now. Try again.") from exc
-        script = answer.value
-        if script is None or not script.shots:
-            raise RecipeError("Could not write the script just now. Try again.")
-        lines = [s.say for s in script.shots]
+            log.warning("recipe.write_failed", attempt=attempt, exc_info=True)
+            if last is None:
+                raise RecipeError("Could not write the script just now. Try again.") from exc
+            break
+        if draft is None or not draft.shots:
+            if last is None:
+                raise RecipeError("Could not write the script just now. Try again.")
+            break
+        last = draft
+        lines = [s.say for s in draft.shots]
         wrong = [
-            *problems(script, shots, roles),
+            *problems(draft, shots, roles),
             *dr.copied(lines, sample),
-            *dr.rhythm([s.size for s in script.shots]),
+            *dr.rhythm([s.size for s in draft.shots]),
         ]
         if not wrong:
             #: Only a draft that keeps the rules is worth the director's ear.
-            review = await dr.listen(lines, script.point)
-            if review is None or review.ok:
+            heard = await dr.listen(lines, draft.point)
+            kept = (draft, heard)
+            if heard is None or heard.ok:
                 break
-            wrong = dr.notes(review)
+            wrong = dr.notes(heard)
         log.info("recipe.write_again", problems=wrong[:6], attempt=attempt)
-        ask += "\n\nYour last draft has these problems; write it again:\n- " + "\n- ".join(wrong)
+        #: The draft goes back with its notes, so the next one fixes it rather than starting
+        #: over and making new mistakes.
+        ask = (
+            f"{base}\n\nYour last draft:\n{draft.model_dump_json()}\n\nIt has these problems. "
+            "Fix them, keep what works, and write the whole script again:\n- " + "\n- ".join(wrong)
+        )
+    script, review = kept if kept is not None else (last, None)
     assert script is not None
     ids = {r.id for r in roles} | {c.id for c in script.cast}
     for s in script.shots:
@@ -461,6 +475,8 @@ async def write(
 
 #: Drafts the writer gets: the first, and two more with the rules' and the director's notes.
 DRAFTS = 3
+#: Room for thinking and a whole script: just under what the SDK sends without streaming.
+WRITE_TOKENS = 20_000
 
 
 def _sample_words(recipe: Recipe) -> str:
