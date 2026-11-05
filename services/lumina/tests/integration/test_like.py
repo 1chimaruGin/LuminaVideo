@@ -122,8 +122,13 @@ RECIPE = rc.Recipe(
     ending="Asks the viewer to stop.",
     look="Flat 2D chibi cartoon.",
     roles=[
-        rc.Role(id="visitor", title="The visitor", line="Means well.", when="every",
-                description="A young man in a yellow hat."),
+        rc.Role(
+            id="visitor",
+            title="The visitor",
+            line="Means well.",
+            when="every",
+            description="A young man in a yellow hat.",
+        ),
         rc.Role(id="animal", title="The animal", line="Cute but wild.", when="topic"),
     ],
     ideas=["Feeding ducks bread"],
@@ -133,26 +138,41 @@ RECIPE = rc.Recipe(
 SCRIPT = rc.Script(
     title="The Kind Snack",
     point="Feeding monkeys hurts them.",
-    cast=[rc.Cast(id="animal", description="A long-tailed macaque with olive-grey fur."),
-          rc.Cast(id="ranger", description="An older park ranger, grey beard, green cap.")],
+    cast=[
+        rc.Cast(id="animal", description="A long-tailed macaque with olive-grey fur."),
+        rc.Cast(id="ranger", description="An older park ranger, grey beard, green cap."),
+    ],
     shots=[
-        rc.Shot(say="Handing a monkey a snack feels kind.", who=["visitor", "animal"],
-                picture="A visitor offers a chip to a monkey.", motion="The monkey takes it.",
-                size="close",
-                place="The visitor on the left facing right; the monkey on a wall at the right.",
-                steps=["The visitor holds out the chip", "The monkey reaches and takes it"],
-                props="One chip: the visitor's hand, then the monkey's.",
-                ends="The monkey eats on the wall; the visitor smiles.",
-                rule="Exactly one visitor and one monkey."),
-        rc.Shot(say="Soon it waits by the road.", who=["animal", "ranger"],
-                picture="A monkey sits by a road; a ranger watches.", motion="A car passes.",
-                size="wide", move="pan_left",
-                place="The monkey at the roadside on the left; the ranger far right.",
-                steps=["A car passes", "The monkey turns its head after it"]),
-        rc.Shot(say="So keep your snacks hidden.", who=["visitor"],
-                picture="The visitor zips his bag.", motion="He walks away.",
-                place="The visitor in the middle, facing the viewer.",
-                steps=["He zips his bag", "He turns and walks away"]),
+        rc.Shot(
+            say="Handing a monkey a snack feels kind.",
+            who=["visitor", "animal"],
+            picture="A visitor offers a chip to a monkey.",
+            motion="The monkey takes it.",
+            size="close",
+            place="The visitor on the left facing right; the monkey on a wall at the right.",
+            steps=["The visitor holds out the chip", "The monkey reaches and takes it"],
+            props="One chip: the visitor's hand, then the monkey's.",
+            ends="The monkey eats on the wall; the visitor smiles.",
+            rule="Exactly one visitor and one monkey.",
+        ),
+        rc.Shot(
+            say="Soon it waits by the road.",
+            who=["animal", "ranger"],
+            picture="A monkey sits by a road; a ranger watches.",
+            motion="A car passes.",
+            size="wide",
+            move="pan_left",
+            place="The monkey at the roadside on the left; the ranger far right.",
+            steps=["A car passes", "The monkey turns its head after it"],
+        ),
+        rc.Shot(
+            say="So keep your snacks hidden.",
+            who=["visitor"],
+            picture="The visitor zips his bag.",
+            motion="He walks away.",
+            place="The visitor in the middle, facing the viewer.",
+            steps=["He zips his bag", "He turns and walks away"],
+        ),
     ],
 )
 
@@ -164,8 +184,15 @@ REVIEW = dr.Review(retell="A man feeds a monkey; it learns to wait by roads.", w
 @pytest.fixture
 def stood_in(monkeypatch) -> dict[str, list]:
     """Claude, Gemini, speech and music answered here; what each was asked, recorded."""
-    asked: dict[str, list] = {"study": [], "research": [], "write": [], "localize": [],
-                              "check": [], "said": [], "music": []}
+    asked: dict[str, list] = {
+        "study": [],
+        "research": [],
+        "write": [],
+        "localize": [],
+        "check": [],
+        "said": [],
+        "music": [],
+    }
 
     async def study(frames, shots, transcript, length_s):
         asked["study"].append((len(frames), shots, transcript, length_s))
@@ -173,8 +200,9 @@ def stood_in(monkeypatch) -> dict[str, list]:
 
     async def research(topic, recipe):
         asked["research"].append(topic)
-        return survive.Facts(sheet="- Fed monkeys bite.\nNever say: all monkeys bite.",
-                             sources=["cdc.gov"])
+        return survive.Facts(
+            sheet="- Fed monkeys bite.\nNever say: all monkeys bite.", sources=["cdc.gov"]
+        )
 
     async def write(topic, sheet, recipe, roles, seconds, language, motion="all"):
         asked["write"].append((topic, seconds, language, [r.id for r in roles]))
@@ -193,8 +221,11 @@ def stood_in(monkeypatch) -> dict[str, list]:
         asked["check"].append(say)
         #: The second picture shows the wrong thing the first time it is drawn.
         wrong = say.startswith("Soon") and asked["check"].count(say) == 1
-        return rc.Verdict(ok=not wrong, why="No road." if wrong else "",
-                          picture="A monkey on a roadside wall." if wrong else "")
+        return rc.Verdict(
+            ok=not wrong,
+            why="No road." if wrong else "",
+            picture="A monkey on a roadside wall." if wrong else "",
+        )
 
     async def lines(texts, *, language, voice):
         asked["said"].append((language, list(texts)))

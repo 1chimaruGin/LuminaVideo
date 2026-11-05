@@ -55,10 +55,11 @@ LOOKS: dict[str, str] = {
     #: character is told apart by their cast card (hair, marks, one accessory).
     "cave": "deadpan 2D comedy cartoon: thin, slightly wobbly black outlines, flat colour with "
     "little shading; cave people with white filled round heads, messy spiky black hair, "
-    "thick brows, stubble on the men only, and half-closed bored or sideways eyes, small "
-    "bodies in spotted or brown animal-hide wraps, thin black stick arms and legs, small feet; a quiet low-detail rocky "
-    "desert and cave mouth in pale sand and beige, soft warm daylight; never cute, never "
-    "saturated orange, never photo-real skin or glossy 3D",
+    "thick brows, stubble on the men only, and half-closed bored or sideways eyes, "
+    "small bodies in spotted or brown animal-hide wraps, thin black stick arms and "
+    "legs, small feet; a quiet low-detail rocky desert and cave mouth in pale sand and "
+    "beige, soft warm daylight; never cute, never saturated orange, never photo-real "
+    "skin or glossy 3D",
 }
 LookKey = Literal["sample", "clay", "water", "minimal", "cave"]
 
