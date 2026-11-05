@@ -5084,9 +5084,8 @@ button.pipe-go:focus-visible {
   opacity: 0.6;
   cursor: progress;
 }
-/* The music's checks stand beside its volume, lined up with the slider's label. */
+/* The music's checks, under its volume. */
 .ed-music-checks {
-  padding-top: 18px;
   gap: 6px;
 }
 .ed-music-reset {
@@ -5108,6 +5107,11 @@ button.pipe-go:focus-visible {
   border-color: var(--accent);
   background: var(--accent);
   color: var(--accent-ink);
+}
+/* `.chip:hover` turns the label the accent — on an accent button, orange on orange. */
+.chip.primary:hover:not(:disabled) {
+  color: var(--accent-ink);
+  filter: brightness(1.08);
 }
 
 .ed-clips-head {
@@ -7350,6 +7354,12 @@ button.pipe-go:focus-visible {
   flex-basis: 100%;
 }
 
+/* The voice's Speed and Volume take the whole width, as the original's and the music's do:
+   as an item of this row they shrank to the slider's least. */
+.ed-dub > .ed-dubmix {
+  flex-basis: 100%;
+}
+
 .ed-dub .voices {
   margin-top: 0;
 }
@@ -7591,24 +7601,10 @@ button.pipe-go:focus-visible {
   color: var(--ink-3);
 }
 
-/* Original audio and Voice speed side by side; the speed needs less room than the sentence. */
 /* The original's volume, out of play while it is muted throughout. */
 .ed-original-level[data-off] {
   opacity: 0.4;
   pointer-events: none;
-}
-.ed-dubmix-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 10px;
-  /* Top, so the two halves of a row — Speed and Volume, a choice and its Volume — start on
-     one line whatever is under each. */
-  align-items: start;
-}
-.ed-dubmix-row > .lang {
-  display: grid;
-  gap: 6px;
-  min-width: 0;
 }
 .ed-dubmix select {
   width: 100%;
@@ -7662,14 +7658,34 @@ button.pipe-go:focus-visible {
   cursor: default;
 }
 
-/* Generate, at the end of the voice row — see `Voices`' children. Its own width, so the voice
-   select takes what is left; it wraps under the select only when the panel is too narrow. */
+/* Generate, under the voice row — see `Voices`' children. The panel never had room for it
+   beside the select, so it wrapped anyway, as a short pill hanging off the left. Now a row of
+   its own, the select's height and corners, so the two read as one control. */
 .voices-pick {
   flex-wrap: wrap;
 }
 .voices-pick .ed-gen {
-  flex: 0 0 auto;
+  flex: 1 1 100%;
+  height: 46px;
+  border-radius: 10px;
+  font-weight: 600;
   white-space: nowrap;
+}
+/* Waiting for a voice, or already up to date: plainly out of play, not a faded orange that
+   reads as brown. */
+.voices-pick .ed-gen:disabled {
+  opacity: 1;
+  border-color: var(--line);
+  background: var(--panel);
+  color: var(--ink-4);
+  cursor: default;
+}
+/* At work: still the thing happening, so lit, just not pressable. */
+.voices-pick .ed-gen[aria-busy='true'] {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+  color: var(--ink);
+  cursor: progress;
 }
 /* The select takes what the buttons leave, not the whole row: `.lang select` sets
    `width: 100%`, which on a wrapping row claimed a line of its own and pushed the sample
