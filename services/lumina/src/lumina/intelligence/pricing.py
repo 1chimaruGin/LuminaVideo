@@ -93,6 +93,19 @@ SERIES_MAKE = Cents(50)
 #: The same with a person or a historic figure as "you": a portrait, then every picture of
 #: them drawn from it — about ten pictures, each drawn from a reference.
 SERIES_MAKE_CAST = Cents(80)
+#: Made like a creator's sample (`intelligence.recipe`), priced from what each step cost in the
+#: test that shaped it (`research/recipe`): reading a sample (Claude on ~80 frames and the
+#: narration, Gemini hearing it) ~10c; a show's 2-4 cast sheets ~8c; a storyboard of ~20
+#: pictures, each checked and some drawn again, ~45c; clips at 1.75c a second; the voices, music
+#: and render ~10c, and each further language ~8c.
+RECIPE_STUDY = Cents(10)
+RECIPE_CAST = Cents(10)
+RECIPE_BOARD = Cents(60)
+RECIPE_REDRAW = Cents(3)
+#: Per second of moving video, held from the episode's length before the clips are made.
+RECIPE_ANIMATE_PER_S = Cents(3)
+RECIPE_MAKE = Cents(20)
+RECIPE_LANGUAGE = Cents(15)
 #: No scene is ever priced below this multiple of what the cheapest provider charges us. The
 #: tariff is set from the vendor's price on the day; when a vendor reprices, this keeps a
 #: finished scene from quietly becoming one we pay the creator to make.

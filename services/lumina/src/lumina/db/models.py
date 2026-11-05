@@ -315,6 +315,28 @@ class LibraryItem(Base, TimestampMixin):
     )
 
 
+class Sample(Base, TimestampMixin):
+    """A video a creator loves, read as a recipe (`intelligence.recipe`): what kind of story it
+    tells, its beats, pace, look, roles and narration — never its content. A show made from it
+    copies the recipe, so the sample can go and the show keeps working."""
+
+    __tablename__ = "samples"
+
+    id: Mapped[uuid.UUID] = _pk()
+    channel_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("channels.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    video_asset_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("assets.id"))
+    #: The file's name as it was uploaded, to show the creator which one it was.
+    name: Mapped[str] = mapped_column(String(200), nullable=False, default="")
+    #: studying, ready, failed.
+    state: Mapped[str] = mapped_column(String(16), nullable=False, default="studying")
+    recipe: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, nullable=False)
+    #: A dozen of its shots, as `[{"asset_id": ..., "at": seconds}]`, to show beside the recipe.
+    strip: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list, nullable=False)
+    problem: Mapped[str | None] = mapped_column(Text)
+
+
 class Show(Base, TimestampMixin):
     """A Series show: named once, with its format, who "you" is, its look, its voice and its
     languages. Every episode made in it starts from these; the creator brings only the topic."""
@@ -335,6 +357,18 @@ class Show(Base, TimestampMixin):
     language: Mapped[str] = mapped_column(String(16), nullable=False, default="en")
     subtitles: Mapped[str | None] = mapped_column(String(16))
     voice: Mapped[str] = mapped_column(String(64), nullable=False, default="")
+    #: Made like a sample (format `recipe`): the sample it came from, the recipe as the creator
+    #: left it, its roles (`[{"id", "title", "line", "when": "every"|"topic", "description",
+    #: "sheet": asset id, "ref": asset id}]`), the other languages every episode is also made
+    #: in, how much of it moves (`all`, `key`, `stills`) and how long an episode runs.
+    sample_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("samples.id", ondelete="SET NULL")
+    )
+    recipe: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, nullable=False)
+    roles: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list, nullable=False)
+    also: Mapped[list[str]] = mapped_column(JSONB, default=list, nullable=False)
+    motion: Mapped[str] = mapped_column(String(8), nullable=False, default="all")
+    seconds: Mapped[int] = mapped_column(Integer, nullable=False, default=60)
 
 
 class Episode(Base, TimestampMixin):
@@ -379,6 +413,8 @@ class Episode(Base, TimestampMixin):
     video_asset_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("assets.id"))
     #: Why the last step did not finish, in words for the creator.
     problem: Mapped[str | None] = mapped_column(Text)
+    #: The same episode in its show's other languages: `{"en": "<video asset id>", ...}`.
+    versions: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, nullable=False)
 
 
 class Job(Base, TimestampMixin):

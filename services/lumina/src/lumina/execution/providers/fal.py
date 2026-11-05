@@ -103,6 +103,16 @@ PREMIUM: dict[tuple[Modality, Tier], Model] = {
     ),
 }
 
+#: What a series made like a sample moves its pictures with (`GenJob.extra["quality"] ==
+#: "turbo"`): H3 Max Turbo, fal's faster H3, at the exact length of each line — 1.75c a second
+#: on fal's price list of 5 Nov 2026, half H3 Max's. Every shot of a minute-long episode moves
+#: for about $1.40; in the test it kept a clay cast steady across 20 shots.
+TURBO: dict[tuple[Modality, Tier], Model] = {
+    (Modality.IMAGE_TO_VIDEO, Tier.PREMIUM_VIDEO): Model(
+        "minimax/h3-max-turbo/image-to-video", 0.0175, "seconds"
+    ),
+}
+
 #: The trend tools. A face swap is a fraction of a cent; motion transfer (Kling motion
 #: control) is billed per second of the video copied, lip sync (LatentSync) per second spoken.
 MODELS[(Modality.FACE_SWAP, Tier.IMAGE_MOTION)] = Model("fal-ai/face-swap", 0.001, "images")
@@ -168,6 +178,8 @@ def _seconds(job: GenJob, model: Model) -> int:
         "fal-ai/kling-video/v2.6/standard/motion-control",
     ):
         return asked  # as long as the recording, or the moves copied, to the second
+    if "h3-max-turbo" in model.endpoint:
+        return min(asked, 10)  # any length up to 10 s here, billed by the second
     if "wan-3.0" in model.endpoint or "h3-max" in model.endpoint:
         return 5 if asked <= 7 else 10
     return min(asked, LTX_MAX_FRAMES // LTX_FPS)
@@ -227,6 +239,8 @@ class FalProvider:
         key = (job.modality, job.tier)
         if job.extra.get("quality") == "premium" and key in PREMIUM:
             return PREMIUM[key]
+        if job.extra.get("quality") == "turbo" and key in TURBO:
+            return TURBO[key]
         found = MODELS.get(key)
         if found is None:
             raise ProviderError(self.name, f"no model for {job.modality.value} at {job.tier.value}")
@@ -317,6 +331,9 @@ class FalProvider:
             out = {"prompt": job.prompt, "image_url": job.ref_urls[0]}
             if "h3-max" in model.endpoint or "wan-3.0" in model.endpoint:
                 out["duration"] = _seconds(job, model)
+                if "h3-max-turbo" in model.endpoint:
+                    #: The line's own length, to a tenth of a second (it may run ~0.7 s over).
+                    out["duration"] = round(min(10.0, max(1.0, job.duration_ms / 1000)), 1)
                 out.update(_motion(model))
                 if "wan-3.0" in model.endpoint:
                     out["start_image_url"] = out.pop("image_url")

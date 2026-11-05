@@ -13,19 +13,27 @@ import type {
   FormatOut,
   MakeIn,
   PricesOut,
+  RedrawIn,
+  SampleOut,
   ShowEdit,
   ShowIn,
   ShowOut,
 } from '@lumina/client'
 import {
+  seriesAnimate,
+  seriesBoard,
   seriesEdit,
   seriesEditShow,
   seriesEpisode,
   seriesEpisodes,
   seriesFormats,
   seriesMake,
+  seriesNewSample,
   seriesNewShow,
+  seriesOneSample,
   seriesPrices,
+  seriesReclip,
+  seriesRedraw,
   seriesRemove,
   seriesRemoveShow,
   seriesResearchAgain,
@@ -35,6 +43,7 @@ import {
 } from '@lumina/client'
 
 import '../client'
+import { uploadFile } from '../upload'
 import { INLINE, as } from './_shared'
 
 const EPISODES = ['series', 'episodes'] as const
@@ -42,7 +51,51 @@ const SHOWS = ['series', 'shows'] as const
 const episodeKey = (id: string) => ['series', 'episode', id] as const
 
 /** The states in which a step is running, and the episode is asked about again. */
-export const WORKING = new Set(['researching', 'writing', 'making', 'rendering'])
+export const WORKING = new Set([
+  'researching',
+  'writing',
+  'making',
+  'rendering',
+  'drawing',
+  'animating',
+])
+
+const sampleKey = (id: string) => ['series', 'sample', id] as const
+
+/** A video the creator loves, sent up and then read as a recipe. */
+export function useNewSample() {
+  const qc = useQueryClient()
+  return useMutation({
+    meta: INLINE,
+    mutationFn: async (file: File) => {
+      const up = await uploadFile(file)
+      return as<SampleOut>(
+        (
+          await seriesNewSample({
+            body: { asset_id: up.asset_id, name: file.name },
+            throwOnError: true,
+          })
+        ).data,
+      )
+    },
+    onSuccess: (x) => {
+      qc.setQueryData(sampleKey(x.id), x)
+      void qc.invalidateQueries({ queryKey: ['credits'] })
+    },
+  })
+}
+
+/** A sample, asked about every few seconds while it is being read. */
+export function useSample(id: string | null) {
+  return useQuery({
+    queryKey: sampleKey(id ?? ''),
+    enabled: Boolean(id),
+    queryFn: async () =>
+      as<SampleOut>((await seriesOneSample({ path: { sample_id: id! }, throwOnError: true })).data),
+    refetchInterval: (q) =>
+      (q.state.data as SampleOut | undefined)?.state === 'studying' ? 3000 : false,
+  })
+}
 
 export function useSeriesFormats() {
   return useQuery({
@@ -164,6 +217,41 @@ export function useEpisodeStep(id: string) {
     mutationFn: async (step: 'research' | 'write') => {
       const call = step === 'research' ? seriesResearchAgain : seriesWrite
       return as<EpisodeOut>((await call({ path: { episode_id: id }, throwOnError: true })).data)
+    },
+    onSuccess: settle,
+  })
+}
+
+/** Made like a sample: the storyboard drawn, one picture again, every picture moved, one clip again. */
+export function useRecipeStep(id: string) {
+  const settle = useSettle()
+  return useMutation({
+    meta: INLINE,
+    mutationFn: async (
+      ask:
+        | { step: 'board' }
+        | { step: 'animate' }
+        | { step: 'redraw'; shot: number; body: RedrawIn }
+        | { step: 'reclip'; shot: number },
+    ) => {
+      const path = { episode_id: id }
+      if (ask.step === 'board')
+        return as<EpisodeOut>((await seriesBoard({ path, throwOnError: true })).data)
+      if (ask.step === 'animate')
+        return as<EpisodeOut>((await seriesAnimate({ path, throwOnError: true })).data)
+      if (ask.step === 'redraw')
+        return as<EpisodeOut>(
+          (
+            await seriesRedraw({
+              path: { ...path, shot: ask.shot },
+              body: ask.body,
+              throwOnError: true,
+            })
+          ).data,
+        )
+      return as<EpisodeOut>(
+        (await seriesReclip({ path: { ...path, shot: ask.shot }, throwOnError: true })).data,
+      )
     },
     onSuccess: settle,
   })

@@ -28,14 +28,45 @@ import {
 } from '../../api/queries'
 import type { Studio } from '../../app/live'
 import { IconBack, IconCheck, IconSeries, IconSpark } from '../../ui/icons'
+import { Board, Clips, RecipeScript, Versions } from './RecipeSteps'
 import { languageName, ToldFields, useTold } from './told'
 import { isCast, whoName } from './who'
 
 const STEPS = ['Topic', 'Facts', 'Script', 'Pictures & voice', 'Watch'] as const
+/** Made like a sample, the pictures are approved before anything moves (`RecipeSteps`). */
+const LIKE_STEPS = ['Topic', 'Facts', 'Script', 'Storyboard', 'Animate', 'Watch'] as const
+
+/** A series made like a sample is known by its look, not by who "you" is. */
+function lookName(e: EpisodeOut): string {
+  const look = (e.character as { look?: string } | null)?.look ?? ''
+  return (
+    {
+      sample: 'Like the sample',
+      clay: '3D clay',
+      water: 'Watercolour',
+      minimal: 'Minimal hand-drawn',
+    }[look] ?? 'Made like your sample'
+  )
+}
 
 /** Which step an episode is at, by its state. */
 function stepOf(e: EpisodeOut | null): number {
   if (!e) return 0
+  if (e.format === 'recipe')
+    return (
+      {
+        researching: 1,
+        facts: 1,
+        writing: 2,
+        script: 2,
+        drawing: 3,
+        board: 3,
+        animating: 4,
+        clips: 4,
+        rendering: 5,
+        ready: 5,
+      }[e.state] ?? (e.facts ? 1 : 0)
+    )
   switch (e.state) {
     case 'researching':
     case 'facts':
@@ -88,11 +119,13 @@ export function Episode({
           <b>{title}</b>
           <small>
             {showName ?? formatName}
-            {e ? ` · ${whoName(e.character)} · ${languageName(e.language)}` : ''}
+            {e
+              ? ` · ${e.format === 'recipe' ? lookName(e) : whoName(e.character)} · ${languageName(e.language)}`
+              : ''}
           </small>
         </span>
         <nav className="tk-steps" aria-label="Steps">
-          {STEPS.map((label, i) => {
+          {(e?.format === 'recipe' ? LIKE_STEPS : STEPS).map((label, i) => {
             const done = i < at || (e?.state === 'ready' && i === at)
             return (
               <span key={label} className="tk-step">
@@ -125,8 +158,14 @@ export function Episode({
           <Working e={e} />
         ) : e.state === 'facts' ? (
           <Facts e={e} />
+        ) : e.state === 'script' && e.format === 'recipe' ? (
+          <RecipeScript e={e} />
         ) : e.state === 'script' ? (
           <Script s={s} e={e} />
+        ) : e.state === 'board' ? (
+          <Board e={e} />
+        ) : e.state === 'clips' ? (
+          <Clips e={e} />
         ) : e.state === 'ready' ? (
           <Watch s={s} e={e} formatName={showName ?? formatName} onLike={() => onLike(e)} />
         ) : (
@@ -211,6 +250,22 @@ const WORK: Record<string, { h: string; rows: [string, string][] }> = {
   rendering: {
     h: 'Putting the video together',
     rows: [['Every frame', 'Stick, the clock, the captions, the sound']],
+  },
+  drawing: {
+    h: 'Drawing the storyboard',
+    rows: [
+      ['The cast', 'This topic’s characters, in the series’ look'],
+      ['A picture for every line', 'Drawn from the cast’s sheets'],
+      ['Checked against its line', 'A wrong one is drawn again'],
+    ],
+  },
+  animating: {
+    h: 'Recording the voice and moving the pictures',
+    rows: [
+      ['The voice', 'Every line, to time each shot'],
+      ['The clips', 'Each picture moved for as long as its line'],
+      ['Music', 'Quiet, under the voice'],
+    ],
   },
 }
 
@@ -523,10 +578,13 @@ function Watch({
           >
             Make one like this
           </button>
-          <button type="button" className="ui-chip" onClick={() => setAgain((a) => !a)}>
-            {again ? 'Keep this one' : 'Another voice or language'}
-          </button>
+          {e.format === 'recipe' ? null : (
+            <button type="button" className="ui-chip" onClick={() => setAgain((a) => !a)}>
+              {again ? 'Keep this one' : 'Another voice or language'}
+            </button>
+          )}
         </div>
+        {e.format === 'recipe' ? <Versions e={e} /> : null}
         {again ? (
           <Told
             s={s}

@@ -24,7 +24,8 @@ try {
   cpSync(join(here, 'public'), pub, { recursive: true })
   cpSync(resolve(filesDir), join(pub, 'ep'), { recursive: true })
   const serveUrl = await bundle({ entryPoint: join(here, 'src/index.ts'), publicDir: pub })
-  const composition = await selectComposition({ serveUrl, id: 'Survive', inputProps })
+  //: Which composition draws it: the episode's props name it; Could You Survive? is the default.
+  const composition = await selectComposition({ serveUrl, id: inputProps.composition || 'Survive', inputProps })
   let last = -1
   await renderMedia({
     composition,

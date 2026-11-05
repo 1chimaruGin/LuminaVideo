@@ -348,7 +348,7 @@ export type EpisodeIn = {
     language?: string;
     voice?: string;
     subtitles?: string | null;
-    format?: 'survive';
+    format?: 'survive' | 'recipe';
     topic: string;
     show_id?: string | null;
     character?: CharacterIn;
@@ -377,6 +377,16 @@ export type EpisodeOut = {
     problem: string | null;
     created_at: string;
     updated_at: string;
+    files?: {
+        [key: string]: unknown;
+    };
+    board?: Array<{
+        [key: string]: unknown;
+    }>;
+    versions?: {
+        [key: string]: unknown;
+    };
+    lengths?: Array<number>;
 };
 
 /**
@@ -436,6 +446,7 @@ export type FormatOut = {
     question?: string;
     placeholder?: string;
     how?: Array<HowStep>;
+    listed?: boolean;
 };
 
 /**
@@ -929,6 +940,13 @@ export type PostCopyIn = {
 export type PricesOut = {
     research: number;
     write: number;
+    study: number;
+    cast: number;
+    board: number;
+    redraw: number;
+    animate_per_s: number;
+    finish: number;
+    language: number;
     make: number;
     make_cast: number;
 };
@@ -996,6 +1014,10 @@ export type RecipeOut = {
     needs_source: boolean;
 };
 
+export type RedrawIn = {
+    change?: string;
+};
+
 export type RenderOut = {
     id: string;
     aspect: string;
@@ -1014,6 +1036,43 @@ export type RewriteIn = {
 
 export type RewriteOut = {
     line: string;
+};
+
+/**
+ * A role of a series made like a sample: who fills it, said in words, and the picture
+ * they are drawn from when the creator has one (a Library character, an upload).
+ */
+export type RoleIn = {
+    id: string;
+    title: string;
+    line?: string;
+    when?: 'every' | 'topic';
+    description?: string;
+    library_item_id?: string | null;
+    asset_id?: string | null;
+};
+
+/**
+ * A video the creator uploaded (`/uploads`), to be read as a recipe.
+ */
+export type SampleIn = {
+    asset_id: string;
+    name?: string;
+};
+
+export type SampleOut = {
+    id: string;
+    name: string;
+    state: string;
+    video_asset_id: string | null;
+    recipe: {
+        [key: string]: unknown;
+    };
+    strip: Array<{
+        [key: string]: unknown;
+    }>;
+    problem: string | null;
+    created_at: string;
 };
 
 /**
@@ -1154,8 +1213,17 @@ export type ShowIn = {
     voice?: string;
     subtitles?: string | null;
     name: string;
-    format?: 'survive';
+    format?: 'survive' | 'recipe';
     character?: CharacterIn;
+    sample_id?: string | null;
+    recipe?: {
+        [key: string]: unknown;
+    } | null;
+    look?: 'sample' | 'clay' | 'water' | 'minimal';
+    roles?: Array<RoleIn>;
+    also?: Array<string>;
+    motion?: 'all' | 'key' | 'stills';
+    seconds?: number;
 };
 
 export type ShowOut = {
@@ -1170,6 +1238,16 @@ export type ShowOut = {
     subtitles: string | null;
     voice: string;
     episodes: number;
+    sample_id?: string | null;
+    recipe?: {
+        [key: string]: unknown;
+    };
+    roles?: Array<{
+        [key: string]: unknown;
+    }>;
+    also?: Array<string>;
+    motion?: string;
+    seconds?: number;
     latest: string | null;
     latest_video_asset_id: string | null;
     created_at: string;
@@ -5630,6 +5708,66 @@ export type SeriesNewShowResponses = {
 
 export type SeriesNewShowResponse = SeriesNewShowResponses[keyof SeriesNewShowResponses];
 
+export type SeriesNewSampleData = {
+    body: SampleIn;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/series/samples';
+};
+
+export type SeriesNewSampleErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type SeriesNewSampleError = SeriesNewSampleErrors[keyof SeriesNewSampleErrors];
+
+export type SeriesNewSampleResponses = {
+    /**
+     * Successful Response
+     */
+    201: SampleOut;
+};
+
+export type SeriesNewSampleResponse = SeriesNewSampleResponses[keyof SeriesNewSampleResponses];
+
+export type SeriesOneSampleData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        sample_id: string;
+    };
+    query?: never;
+    url: '/series/samples/{sample_id}';
+};
+
+export type SeriesOneSampleErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type SeriesOneSampleError = SeriesOneSampleErrors[keyof SeriesOneSampleErrors];
+
+export type SeriesOneSampleResponses = {
+    /**
+     * Successful Response
+     */
+    200: SampleOut;
+};
+
+export type SeriesOneSampleResponse = SeriesOneSampleResponses[keyof SeriesOneSampleResponses];
+
 export type SeriesRemoveShowData = {
     body?: never;
     headers?: {
@@ -5966,6 +6104,132 @@ export type SeriesMakeResponses = {
 };
 
 export type SeriesMakeResponse = SeriesMakeResponses[keyof SeriesMakeResponses];
+
+export type SeriesBoardData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        episode_id: string;
+    };
+    query?: never;
+    url: '/series/episodes/{episode_id}/board';
+};
+
+export type SeriesBoardErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type SeriesBoardError = SeriesBoardErrors[keyof SeriesBoardErrors];
+
+export type SeriesBoardResponses = {
+    /**
+     * Successful Response
+     */
+    200: EpisodeOut;
+};
+
+export type SeriesBoardResponse = SeriesBoardResponses[keyof SeriesBoardResponses];
+
+export type SeriesRedrawData = {
+    body: RedrawIn;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        episode_id: string;
+        shot: number;
+    };
+    query?: never;
+    url: '/series/episodes/{episode_id}/pictures/{shot}';
+};
+
+export type SeriesRedrawErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type SeriesRedrawError = SeriesRedrawErrors[keyof SeriesRedrawErrors];
+
+export type SeriesRedrawResponses = {
+    /**
+     * Successful Response
+     */
+    200: EpisodeOut;
+};
+
+export type SeriesRedrawResponse = SeriesRedrawResponses[keyof SeriesRedrawResponses];
+
+export type SeriesAnimateData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        episode_id: string;
+    };
+    query?: never;
+    url: '/series/episodes/{episode_id}/animate';
+};
+
+export type SeriesAnimateErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type SeriesAnimateError = SeriesAnimateErrors[keyof SeriesAnimateErrors];
+
+export type SeriesAnimateResponses = {
+    /**
+     * Successful Response
+     */
+    200: EpisodeOut;
+};
+
+export type SeriesAnimateResponse = SeriesAnimateResponses[keyof SeriesAnimateResponses];
+
+export type SeriesReclipData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        episode_id: string;
+        shot: number;
+    };
+    query?: never;
+    url: '/series/episodes/{episode_id}/clips/{shot}';
+};
+
+export type SeriesReclipErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type SeriesReclipError = SeriesReclipErrors[keyof SeriesReclipErrors];
+
+export type SeriesReclipResponses = {
+    /**
+     * Successful Response
+     */
+    200: EpisodeOut;
+};
+
+export type SeriesReclipResponse = SeriesReclipResponses[keyof SeriesReclipResponses];
 
 export type StudioSpokenData = {
     body?: never;

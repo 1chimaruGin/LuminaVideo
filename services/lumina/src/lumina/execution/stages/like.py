@@ -1,0 +1,684 @@
+"""Make one like this: a sample studied, and the episodes of a show made in its recipe.
+
+    study (a sample)          what the video is: its shots, its narration, then its recipe
+    cast (a show)             each role's sheet, drawn once in the show's look
+
+    an episode, each a step the creator starts and then checks:
+    research → facts → write → script → board → the storyboard → animate → the clips
+             → make → the video, in every language the show is made in (`render`)
+
+The storyboard comes before anything moves because moving is what costs: a wrong picture is
+cheap to draw again, a wrong clip is not. Every picture is drawn from the sheets of the roles
+in it, by the provider strongest at keeping a cast (`want: cast`), and checked against its
+line; a wrong one is drawn once more. Clips are H3 Max Turbo (`quality: turbo`), each as long
+as its line. The narration is spoken before the clips are made, so each clip can be.
+
+The look, the roles, the languages and how much moves are the show's, copied onto the episode
+when it starts (`Episode.character`), so a show changed later never changes an episode under
+way. See `intelligence.recipe` for what Claude and Gemini each do.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import base64
+import tempfile
+import uuid
+from itertools import pairwise
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+
+import httpx
+import structlog
+
+from lumina.db.base import sessionmaker_for
+from lumina.db.models import Episode, Sample, Show
+from lumina.domain.assets import AssetKind
+from lumina.domain.errors import StepFailedError
+from lumina.domain.jobs import Stage
+from lumina.domain.plan import Aspect, Tier
+from lumina.execution import music as music_mod
+from lumina.execution import speak
+from lumina.execution import transcribe as hear
+from lumina.execution.compose import ffmpeg
+from lumina.execution.providers import GenJob
+from lumina.execution.providers.base import Modality, ProviderStatus, data_uri
+from lumina.execution.stages._shared import Ctx
+from lumina.execution.stages.fetch import _await, _materialise
+from lumina.intelligence import recipe as rc
+from lumina.queue import Queue
+
+log = structlog.get_logger(__name__)
+
+#: Shots looked at when a sample is studied, and the dozen kept to show beside its recipe.
+MAX_FRAMES = 80
+STRIP = 12
+#: A cut this soon after the last is the same shot flickering, not a new one.
+MIN_SHOT_S = 0.4
+#: Pictures and clips asked for at once: provider calls that take seconds to a minute each.
+AT_ONCE = 3
+#: Silence after each line of the narration.
+GAP_S = 0.25
+#: Waits on a clip already asked for, through dropped connections, before giving it up.
+WAIT_TRIES = 4
+#: A clip runs a little past its line, so the cut never lands before the words end.
+CLIP_PAD_S = 0.4
+
+#: Where each episode step leaves it, and where it goes back to if it fails.
+AFTER = {"research": "facts", "write": "script", "board": "board", "animate": "clips",
+         "make": "rendering"}  # fmt: skip
+BEFORE = {"research": "failed", "write": "facts", "board": "script", "animate": "board",
+          "make": "clips", "redraw": "board", "reclip": "clips"}  # fmt: skip
+
+
+# ------------------------------------------------------------------------- samples
+
+
+async def study(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
+    """A sample read as a recipe: its shots found, its narration heard, a frame of each shot
+    and the narration given to Claude, and a dozen frames kept to show beside it."""
+    sample = await ctx.session.get(Sample, uuid.UUID(str(payload["sample_id"])))
+    if sample is None or sample.video_asset_id is None:
+        return {"skipped": "gone"}
+    try:
+        with tempfile.TemporaryDirectory(prefix="lumina-sample-") as tmp:
+            root = Path(tmp)
+            video = await ctx.assets.save_to(sample.video_asset_id, root / "sample.mp4")
+            length = (await ffmpeg.probe_duration_ms(video)) / 1000
+            transcript = await _heard(root, video, length)
+            cuts = await _cuts(video, length)
+            frames = await _frames(root, video, cuts)
+            tiles = await _tiles(root, frames)
+            strip = []
+            for k in _spread(len(frames), STRIP):
+                asset = await ctx.assets.put_bytes(
+                    frames[k][1], kind=AssetKind.IMAGE, mime="image/jpeg"
+                )
+                strip.append({"asset_id": str(asset.id), "at": round(frames[k][0], 1)})
+            shots = "\n".join(f"{a:.1f}-{b:.1f}" for a, b in cuts)
+            recipe = await rc.study(tiles, shots, transcript, length)
+    except Exception as exc:
+        await _sample_failed(sample.id, exc)
+        if isinstance(exc, rc.RecipeError):
+            raise StepFailedError(str(exc)) from exc
+        raise
+    sample.recipe = recipe.model_dump()
+    sample.strip = strip
+    sample.state = "ready"
+    sample.problem = None
+    log.info("stage.like.studied", sample=str(sample.id), shots=len(cuts), roles=len(recipe.roles))
+    return {"shots": len(cuts)}
+
+
+async def _sample_failed(sample_id: uuid.UUID, exc: Exception) -> None:
+    message = (
+        str(exc)
+        if isinstance(exc, (rc.RecipeError, StepFailedError))
+        else "Something went wrong while reading this video. Try again."
+    )
+    async with sessionmaker_for()() as fresh:
+        sample = await fresh.get(Sample, sample_id)
+        if sample is not None:
+            sample.state = "failed"
+            sample.problem = message
+            await fresh.commit()
+
+
+async def _heard(root: Path, video: Path, length: float) -> str:
+    """What the narrator says, in ten-second pieces with their times; nothing when there is no
+    speech (a sample with only music is still a sample)."""
+    audio = root / "audio.wav"
+    try:
+        #: A video with no sound at all has no audio to take out: nothing is heard.
+        await _ffmpeg("-i", str(video), "-vn", "-ac", "1", "-ar", "16000", str(audio))
+        engine = hear.transcriber(language=hear.AUTO)
+        heard = await hear.heard(engine, audio, language=hear.AUTO, duration_ms=int(length * 1000))
+    except Exception:
+        log.warning("stage.like.not_heard", exc_info=True)
+        return ""
+    timed = [(w.start_ms, w.text) for w in heard.words] or [
+        (s.start_ms, s.text) for s in heard.lines
+    ]
+    pieces: dict[int, list[str]] = {}
+    for ms, text in timed:
+        pieces.setdefault(int(ms // 10_000) * 10, []).append(text)
+    return "\n".join(f"[{k}s] {' '.join(v)}" for k, v in sorted(pieces.items()))
+
+
+async def _cuts(video: Path, length: float) -> list[tuple[float, float]]:
+    """Where its shots begin and end: ffmpeg's scene change score over a small copy."""
+    proc = await asyncio.create_subprocess_exec(
+        "ffmpeg", "-hide_banner", "-i", str(video), "-an",
+        "-vf", "scale=240:-2,select='gt(scene,0.3)',showinfo", "-f", "null", "-",
+        stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
+    )  # fmt: skip
+    _, err = await proc.communicate()
+    times = [0.0]
+    for line in err.decode(errors="ignore").splitlines():
+        if "pts_time:" in line:
+            t = float(line.split("pts_time:")[1].split()[0])
+            if t - times[-1] >= MIN_SHOT_S:
+                times.append(t)
+    times.append(length)
+    return [(a, b) for a, b in pairwise(times) if b - a >= MIN_SHOT_S / 2]
+
+
+def _spread(n: int, k: int) -> list[int]:
+    """k indexes spread evenly over n (all of them when there are fewer)."""
+    if n <= k:
+        return list(range(n))
+    return [round(i * (n - 1) / (k - 1)) for i in range(k)]
+
+
+async def _frames(
+    root: Path, video: Path, cuts: list[tuple[float, float]]
+) -> list[tuple[float, bytes]]:
+    """One frame from the middle of each shot (of at most MAX_FRAMES, spread evenly), labelled
+    with its number and the second it starts, as Claude reads them."""
+    out = []
+    for n, k in enumerate(_spread(len(cuts), MAX_FRAMES)):
+        a, b = cuts[k]
+        path = root / f"f{n:03d}.jpg"
+        label = f"{k + 1} @{a:.0f}s"
+        await _ffmpeg(
+            "-ss", f"{(a + b) / 2:.2f}", "-i", str(video), "-frames:v", "1",
+            "-vf", f"scale=300:-2,drawtext=text='{label}':x=4:y=4:fontsize=16:fontcolor=yellow:"
+            "box=1:boxcolor=black", "-q:v", "4", str(path),
+        )  # fmt: skip
+        if path.exists():
+            out.append((a, path.read_bytes()))
+    return out
+
+
+async def _tiles(root: Path, frames: list[tuple[float, bytes]]) -> list[bytes]:
+    """The frames four across and five down, so 80 shots are four pictures, not eighty."""
+    tiles = []
+    for t in range(0, len(frames), 20):
+        group = root / f"t{t}"
+        group.mkdir()
+        for j, (_, data) in enumerate(frames[t : t + 20]):
+            (group / f"{j:02d}.jpg").write_bytes(data)
+        out = root / f"tile{t}.jpg"
+        await _ffmpeg(
+            "-pattern_type", "glob", "-i", str(group / "*.jpg"),
+            "-vf", "scale=300:-2,tile=4x5", "-frames:v", "1", "-q:v", "4", str(out),
+        )  # fmt: skip
+        tiles.append(out.read_bytes())
+    return tiles
+
+
+async def _ffmpeg(*args: str) -> None:
+    proc = await asyncio.create_subprocess_exec(
+        "ffmpeg", "-loglevel", "error", "-y", *args,
+        stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
+    )  # fmt: skip
+    _, err = await proc.communicate()
+    if proc.returncode != 0:
+        raise RuntimeError(f"ffmpeg: {err.decode(errors='ignore')[-300:]}")
+
+
+# ------------------------------------------------------------------------- shows
+
+
+async def cast(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
+    """Each role that stays in every episode, drawn once in the show's look — from the
+    creator's own picture when they gave one (a Library character, an upload), from its
+    description when not."""
+    show = await ctx.session.get(Show, uuid.UUID(str(payload["show_id"])))
+    if show is None:
+        return {"skipped": "gone"}
+    recipe = rc.Recipe.model_validate(show.recipe)
+    roles = [dict(r) for r in show.roles]
+    #: Only the roles that stay: one that changes with the topic is drawn for each episode,
+    #: from what its topic needs (a duck for a duck story), never in advance.
+    for role in roles:
+        if role.get("when") == "every" and not role.get("sheet"):
+            role["sheet"] = await _sheet(ctx, role, show.look, recipe)
+    show.roles = roles
+    return {"sheets": len(roles)}
+
+
+async def _sheet(ctx: Ctx, role: dict[str, Any], look: str, recipe: rc.Recipe) -> str:
+    """One character, whole, alone, in the look: the asset every picture of them is drawn from."""
+    refs: tuple[str, ...] = ()
+    if role.get("ref"):
+        refs = (await _inline(ctx, role["ref"]),)
+    who = role.get("description") or role.get("title", "a character")
+    prompt = (
+        ("The same character as in the reference image (same face, body, hair, clothes, colours "
+         "and props), redrawn. " if refs else "")
+        + f"Character sheet: one character, full body, standing, facing the viewer, alone on a "
+        f"plain background. {who}. Style: {rc.look_prompt(look, recipe)}. No text, letters or "
+        "numbers."
+    )  # fmt: skip
+    result = await _picture(ctx, prompt, refs, Aspect.VERTICAL, seed=1)
+    if result is None:
+        raise rc.RecipeError(f"{role.get('title', 'A character')} could not be drawn. Try again.")
+    return await _keep(ctx, result, 0)
+
+
+# ------------------------------------------------------------------------ episodes
+
+
+def made_like(episode: Episode) -> bool:
+    return episode.format == "recipe"
+
+
+async def step(ctx: Ctx, episode: Episode, name: str, payload: dict[str, Any]) -> dict[str, Any]:
+    """One step of an episode made in a recipe; see the module's docstring."""
+    plan = dict(episode.character or {})
+    recipe = rc.Recipe.model_validate(plan.get("recipe") or {})
+    roles = [rc.Role.model_validate(r) for r in plan.get("roles", [])]
+    if name == "research":
+        facts = await rc.research(episode.topic, recipe)
+        if facts.refused:
+            raise rc.RecipeError(facts.refused)
+        episode.facts, episode.sources = facts.sheet, facts.sources
+        episode.state = AFTER[name]
+        return {"sources": len(facts.sources)}
+    if name == "write":
+        script = await rc.write(
+            episode.topic, episode.facts, recipe, roles, int(plan.get("seconds", 60)),
+            episode.language,
+        )  # fmt: skip
+        film = script.model_dump()
+        film["spoken"] = await rc.localize([s.say for s in script.shots], episode.language)
+        episode.film = film
+        episode.title = script.title
+        #: A new script draws new pictures and clips; the sheets of the roles that stay are kept.
+        episode.files = {k: v for k, v in (episode.files or {}).items() if k.startswith("sheet_")}
+        episode.state = AFTER[name]
+        return {"shots": len(script.shots)}
+    if name == "board":
+        return await _board(ctx, episode, plan, recipe)
+    if name == "redraw":
+        return await _redraw(
+            ctx, episode, plan, recipe, int(payload["shot"]), payload.get("change")
+        )
+    if name == "animate":
+        return await _animate(ctx, episode, plan, recipe)
+    if name == "reclip":
+        return await _clip_again(ctx, episode, plan, recipe, int(payload["shot"]))
+    if name == "make":
+        return await _make(ctx, episode, plan, payload)
+    raise ValueError(f"no step {name!r}")
+
+
+def _cast_of(episode: Episode, plan: dict[str, Any]) -> dict[str, str]:
+    """Each role's description for this episode: the show's for those that stay, the script's
+    for those that change with the topic."""
+    out = {r["id"]: r.get("description", "") for r in plan.get("roles", [])}
+    for c in (episode.film or {}).get("cast", []):
+        out[c["id"]] = c["description"]
+    return out
+
+
+async def _board(
+    ctx: Ctx, episode: Episode, plan: dict[str, Any], recipe: rc.Recipe
+) -> dict[str, Any]:
+    """The storyboard: this topic's characters drawn, then a picture for every line, each
+    checked against it and drawn once more if it is wrong."""
+    files = dict(episode.files or {})
+    cast = _cast_of(episode, plan)
+    for role in plan.get("roles", []):
+        key = f"sheet_{role['id']}"
+        if key in files:
+            continue
+        if role.get("when") == "every" and role.get("sheet"):
+            files[key] = role["sheet"]
+        else:
+            files[key] = await _sheet(ctx, {**role, "description": cast.get(role["id"], "")},
+                                      plan["look"], recipe)  # fmt: skip
+    episode.files = dict(files)
+    shots = episode.film["shots"]
+    checks: list[dict[str, Any]] = list((episode.timing or {}).get("board") or [{}] * len(shots))
+    wanted = [k for k in range(len(shots)) if f"pic_{k}" not in files]
+    sem = asyncio.Semaphore(AT_ONCE)
+
+    async def one(k: int) -> tuple[int, Any, dict[str, Any]]:
+        async with sem:
+            return k, *await _drawn_and_checked(ctx, episode, plan, recipe, k, files, cast)
+
+    for k, result, verdict in await asyncio.gather(*(one(k) for k in wanted)):
+        if result is not None:
+            files[f"pic_{k}"] = await _keep(ctx, result, k)
+        checks[k] = verdict
+    if not any(f"pic_{k}" in files for k in range(len(shots))):
+        raise rc.RecipeError("The pictures could not be drawn just now. Try again.")
+    episode.files = dict(files)
+    episode.timing = {**(episode.timing or {}), "board": checks}
+    episode.state = AFTER["board"]
+    return {"pictures": len(wanted)}
+
+
+def _shot_prompt(shot: dict[str, Any], cast: dict[str, str], look: str, recipe: rc.Recipe,
+                 with_refs: bool) -> str:  # fmt: skip
+    who = " ".join(f"{w}: {cast.get(w, '')}." for w in shot.get("who", []))
+    lead = (
+        "Use the character(s) in the reference image(s) exactly as they are: the same face, "
+        "body, colours and clothes. "
+        if with_refs
+        else ""
+    )
+    return (
+        f"{lead}{shot['picture']} {who} Style: {rc.look_prompt(look, recipe)}. Vertical 9:16 "
+        "frame, the subject in the upper two thirds, the bottom fifth calm and plain (subtitles "
+        "go there). One clear moment. No text, letters, numbers or logos anywhere."
+    )
+
+
+async def _drawn_and_checked(ctx: Ctx, episode: Episode, plan: dict[str, Any], recipe: rc.Recipe,
+                             k: int, files: dict[str, str], cast: dict[str, str],
+                             change: str | None = None) -> tuple[Any, dict[str, Any]]:  # fmt: skip
+    shot = dict(episode.film["shots"][k])
+    if change:
+        shot["picture"] = f"{shot['picture']} Change: {change}"
+    refs = tuple([await _inline(ctx, files[f"sheet_{w}"]) for w in shot.get("who", [])
+                  if f"sheet_{w}" in files][:4])  # fmt: skip
+    result = await _picture(ctx, _shot_prompt(shot, cast, plan["look"], recipe, bool(refs)), refs,
+                            Aspect.VERTICAL, seed=k + 1)  # fmt: skip
+    if result is None:
+        return None, {"ok": False, "why": "It could not be drawn; the picture before is shown."}
+    image = await _bytes_of(ctx, result)
+    verdict = await rc.check(image, shot["say"], shot["picture"], cast)
+    if verdict.ok or not verdict.picture:
+        return result, {"ok": True}
+    again = {**shot, "picture": verdict.picture}
+    second = await _picture(ctx, _shot_prompt(again, cast, plan["look"], recipe, bool(refs)), refs,
+                            Aspect.VERTICAL, seed=k + 101)  # fmt: skip
+    return (second or result), {"ok": False, "why": verdict.why}
+
+
+async def _redraw(ctx: Ctx, episode: Episode, plan: dict[str, Any], recipe: rc.Recipe, k: int,
+                  change: str | None) -> dict[str, Any]:  # fmt: skip
+    """One picture of the storyboard drawn again, with the creator's change if they gave one.
+    Its clip, if there was one, goes too: it showed the old picture."""
+    files = dict(episode.files or {})
+    result, verdict = await _drawn_and_checked(
+        ctx, episode, plan, recipe, k, files, _cast_of(episode, plan), change
+    )
+    if result is None:
+        raise rc.RecipeError("That picture could not be drawn just now. Try again.")
+    files[f"pic_{k}"] = await _keep(ctx, result, k)
+    files.pop(f"clip_{k}", None)
+    checks = list((episode.timing or {}).get("board") or [])
+    if k < len(checks):
+        checks[k] = {**verdict, "redrawn": True}
+    episode.files = dict(files)
+    episode.timing = {**(episode.timing or {}), "board": checks}
+    episode.state = "board" if episode.state in ("drawing", "board") else episode.state
+    return {"shot": k}
+
+
+def _moving(plan: dict[str, Any], n: int) -> set[int]:
+    """Which shots move: all of them, the opening, the turn and the ending, or none."""
+    motion = plan.get("motion", "all")
+    if motion == "stills":
+        return set()
+    if motion == "key":
+        return {0, n // 2, n - 1}
+    return set(range(n))
+
+
+async def _animate(
+    ctx: Ctx, episode: Episode, plan: dict[str, Any], recipe: rc.Recipe
+) -> dict[str, Any]:
+    """The narration spoken, then each picture that moves made into a clip as long as its line,
+    and music for the whole."""
+    files = dict(episode.files or {})
+    spoken = episode.film["spoken"]
+    pcm = await speak.lines(spoken, language=episode.language, voice=episode.voice)
+    lengths = [len(a) / (speak.RATE * speak.WIDTH) for a in pcm]
+    track, beats, length = _track(spoken, pcm)
+    files[f"voice_{episode.language}"] = str(
+        (await ctx.assets.put_bytes(speak.wav(track), kind=AssetKind.AUDIO, mime="audio/wav")).id
+    )
+    shots = episode.film["shots"]
+    moving = [k for k in sorted(_moving(plan, len(shots))) if f"pic_{k}" in files
+              and f"clip_{k}" not in files]  # fmt: skip
+    sem = asyncio.Semaphore(AT_ONCE)
+
+    async def one(k: int) -> tuple[int, Any]:
+        async with sem:
+            return k, await _clip(ctx, files[f"pic_{k}"], shots[k]["motion"], plan["look"], recipe,
+                                  lengths[k] + CLIP_PAD_S, k)  # fmt: skip
+
+    for k, result in await asyncio.gather(*(one(k) for k in moving)):
+        if result is not None:
+            files[f"clip_{k}"] = await _keep(ctx, result, k)
+    if "music" not in files:
+        score = await music_mod.compose(
+            f"Instrumental underscore for a short narrated explainer. {recipe.sound} Quiet under "
+            "a voice, no vocals, no sudden hits."
+        )
+        files["music"] = str(
+            (await ctx.assets.put_bytes(score, kind=AssetKind.AUDIO, mime="audio/mpeg")).id
+        )
+    episode.files = dict(files)
+    episode.timing = {**(episode.timing or {}), "lengths": lengths,
+                      "voices": {episode.language: {"beats": beats, "length": length}}}  # fmt: skip
+    episode.state = AFTER["animate"]
+    return {"clips": len(moving), "length": length}
+
+
+async def _clip_again(ctx: Ctx, episode: Episode, plan: dict[str, Any], recipe: rc.Recipe,
+                      k: int) -> dict[str, Any]:  # fmt: skip
+    files = dict(episode.files or {})
+    lengths = (episode.timing or {}).get("lengths") or []
+    if f"pic_{k}" not in files or k >= len(lengths):
+        raise rc.RecipeError("That shot has no picture to move yet.")
+    result = await _clip(ctx, files[f"pic_{k}"], episode.film["shots"][k]["motion"], plan["look"],
+                         recipe, lengths[k] + CLIP_PAD_S, k + 1000)  # fmt: skip
+    if result is None:
+        raise rc.RecipeError("That clip could not be made just now. Try again.")
+    files[f"clip_{k}"] = await _keep(ctx, result, k)
+    episode.files = dict(files)
+    episode.state = "clips"
+    return {"shot": k}
+
+
+async def _make(
+    ctx: Ctx, episode: Episode, plan: dict[str, Any], payload: dict[str, Any]
+) -> dict[str, Any]:
+    """The video's parts in each language the episode is made in — the spoken one and the
+    show's others: the same pictures and clips, the words put into each language, voiced and
+    timed — then one render for each, queued."""
+    timing = dict(episode.timing or {})
+    voices = dict(timing.get("voices") or {})
+    files = dict(episode.files or {})
+    languages = [episode.language, *[x for x in plan.get("also", []) if x != episode.language]]
+    for lang in languages[1:]:
+        if lang in voices:
+            continue
+        said = await rc.localize([s["say"] for s in episode.film["shots"]], lang)
+        voice = speak.voices_for(lang)
+        if not voice:
+            log.warning("stage.like.cannot_speak", language=lang)
+            continue
+        pcm = await speak.lines(said, language=lang, voice=voice[0].id)
+        track, beats, length = _track(said, pcm)
+        files[f"voice_{lang}"] = str(
+            (
+                await ctx.assets.put_bytes(speak.wav(track), kind=AssetKind.AUDIO, mime="audio/wav")
+            ).id
+        )
+        voices[lang] = {"beats": beats, "length": length}
+    episode.files = dict(files)
+    episode.timing = {**timing, "voices": voices}
+    episode.versions = {}
+    episode.video_asset_id = None
+    episode.state = AFTER["make"]
+    for lang in voices:
+        await Queue(ctx.session).enqueue(
+            Stage.EPISODE,
+            {
+                "episode_id": str(episode.id),
+                "user_id": payload.get("user_id"),
+                "made": payload.get("job_id"),
+                "language": lang,
+            },
+        )
+    return {"languages": list(voices)}
+
+
+def _track(said: list[str], pcm: list[bytes]) -> tuple[bytes, list[dict[str, Any]], float]:
+    """The lines as one track with a breath after each, and each line's time."""
+    size = int(speak.RATE * speak.WIDTH * GAP_S)
+    gap = b"\x00" * (size - size % speak.WIDTH)
+    track, beats, at = b"", [], 0.0
+    for text, audio in zip(said, pcm, strict=True):
+        seconds = len(audio) / (speak.RATE * speak.WIDTH)
+        beats.append({"text": text, "start": round(at, 3), "end": round(at + seconds, 3)})
+        track += audio + gap
+        at += seconds + GAP_S
+    return track, beats, round(at, 3)
+
+
+# ------------------------------------------------------------------------ the render
+
+
+def props(episode: Episode, language: str) -> dict[str, Any]:
+    """What the `Recipe` composition is given for one language's version: each shot's time and
+    its clip or picture, the words shown, and the sound."""
+    timing = episode.timing or {}
+    voice = (timing.get("voices") or {})[language]
+    files = episode.files or {}
+    shots, last_pic = [], None
+    for k, beat in enumerate(voice["beats"]):
+        pic = f"pic_{k}" if f"pic_{k}" in files else last_pic
+        last_pic = pic or last_pic
+        end = voice["beats"][k + 1]["start"] if k + 1 < len(voice["beats"]) else voice["length"]
+        shots.append({"start": beat["start"], "end": end, "pic": f"{pic}.png" if pic else None,
+                      "clip": f"clip_{k}.mp4" if f"clip_{k}" in files else None})  # fmt: skip
+    return {
+        "composition": "Recipe",
+        "length": voice["length"],
+        "shots": shots,
+        "subs": [{"text": b["text"], "start": b["start"], "end": b["end"]} for b in voice["beats"]],
+        "voice": f"voice_{language}.wav",
+        "music": "music.mp3" if "music" in files else None,
+        "language": language,
+    }
+
+
+def file_names(episode: Episode, language: str) -> dict[str, str]:
+    """The stored files the render needs, by the name the composition loads them by."""
+    out = {}
+    for name, asset_id in (episode.files or {}).items():
+        if name.startswith("pic_"):
+            out[f"{name}.png"] = asset_id
+        elif name.startswith("clip_"):
+            out[f"{name}.mp4"] = asset_id
+        elif name == f"voice_{language}":
+            out[f"{name}.wav"] = asset_id
+        elif name == "music":
+            out["music.mp3"] = asset_id
+    return out
+
+
+# ------------------------------------------------------------------------- helpers
+
+
+async def _picture(
+    ctx: Ctx, prompt: str, refs: tuple[str, ...], aspect: Aspect, seed: int
+) -> Any | None:
+    """A picture from whichever provider keeps a cast best, asked twice with new seeds before
+    giving up on it."""
+    for attempt in range(2):
+        job = GenJob(
+            scene_id=uuid.uuid4(),  # type: ignore[arg-type]
+            modality=Modality.IMAGE_TO_IMAGE if refs else Modality.TEXT_TO_IMAGE,
+            tier=Tier.IMAGE_MOTION,
+            prompt=prompt,
+            language="en",
+            aspect=aspect,
+            ref_urls=refs,
+            seed=seed + attempt * 1000,
+            extra={"want": "cast"},
+        )
+        try:
+            handle, _ = await ctx.router.submit(job)
+            result = await _await(ctx, handle)
+        except Exception:
+            log.warning("stage.like.picture_retry", attempt=attempt, exc_info=True)
+            continue
+        if result.status is ProviderStatus.SUCCEEDED and result.url:
+            return result
+        log.warning(
+            "stage.like.picture_failed", status=str(result.status), error=(result.error or "")[:200]
+        )
+    return None
+
+
+async def _clip(ctx: Ctx, pic: str, motion: str, look: str, recipe: rc.Recipe, seconds: float,
+                seed: int) -> Any | None:  # fmt: skip
+    """One picture moved for `seconds`, keeping its look and its cast."""
+    job = GenJob(
+        scene_id=uuid.uuid4(),  # type: ignore[arg-type]
+        modality=Modality.IMAGE_TO_VIDEO,
+        tier=Tier.PREMIUM_VIDEO,
+        prompt=f"{motion} Keep the {rc.look_prompt(look, recipe)} and the same characters. "
+        "No text.",
+        language="en",
+        aspect=Aspect.VERTICAL,
+        duration_ms=int(min(10.0, max(2.0, seconds)) * 1000),
+        ref_urls=(await _inline(ctx, pic),),
+        seed=seed,
+        extra={"quality": "turbo"},
+    )
+    try:
+        handle, _ = await ctx.router.submit(job)
+    except Exception:
+        log.warning("stage.like.clip_failed", exc_info=True)
+        return None
+    #: The clip is paid for once it is asked for: a dropped connection while waiting for it is
+    #: waited out on the same job, never asked for (and paid for) again.
+    for attempt in range(WAIT_TRIES):
+        try:
+            result = await _await(ctx, handle)
+            break
+        except httpx.TransportError:
+            log.warning("stage.like.clip_wait_again", attempt=attempt)
+            await asyncio.sleep(5 * (attempt + 1))
+        except Exception:
+            log.warning("stage.like.clip_failed", exc_info=True)
+            return None
+    else:
+        return None
+    if result.status is ProviderStatus.SUCCEEDED and result.url:
+        return result
+    log.warning(
+        "stage.like.clip_failed", status=str(result.status), error=(result.error or "")[:200]
+    )
+    return None
+
+
+async def _inline(ctx: Ctx, asset_id: str) -> str:
+    """A stored picture as providers take a reference: its bytes, inline."""
+    data = await ctx.assets.read(uuid.UUID(asset_id))
+    return data_uri(data, "image/png" if data[:4] == b"\x89PNG" else "image/jpeg")
+
+
+async def _bytes_of(ctx: Ctx, result: Any) -> bytes:
+    """A provider's picture as bytes, to check before it is kept — without the database: the
+    storyboard draws several at once, and one session cannot be written from all of them."""
+    url = str(result.url or "")
+    if url.startswith("data:"):
+        return base64.b64decode(url.partition(",")[2])
+    if url.startswith(("https://", "http://")):
+        async with httpx.AsyncClient(timeout=120) as client:
+            got = await client.get(url, follow_redirects=True)
+            got.raise_for_status()
+            return got.content
+    #: The fake provider's pictures have no bytes until they are kept; nothing to look at.
+    return b""
+
+
+async def _keep(ctx: Ctx, result: Any, index: int) -> str:
+    """A provider's result stored as our own asset; its id."""
+    asset = await _materialise(ctx, result, SimpleNamespace(index=index))  # type: ignore[arg-type]
+    return str(asset.id)
+
+
+__all__ = ["cast", "file_names", "made_like", "props", "step", "study"]

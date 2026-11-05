@@ -3,6 +3,7 @@
  * the defaults here only let the studio open without one.
  */
 import { Composition } from 'remotion'
+import { Recipe, recipeMetadata, type RecipeProps } from './Recipe'
 import { Survive, surviveMetadata, type SurviveProps } from './Survive'
 
 const EMPTY: SurviveProps = {
@@ -14,9 +15,30 @@ const EMPTY: SurviveProps = {
   clock: { label: 'SURVIVAL CLOCK', limit: '24:00', last: "YOU'D LAST" },
 }
 
+const NOTHING: RecipeProps = {
+  dir: 'ep',
+  length: 1,
+  shots: [{ start: 0, end: 1, pic: null, clip: null }],
+  subs: [],
+  voice: 'voice.wav',
+  music: null,
+  language: 'en',
+}
+
 export function Root() {
   return (
-    <Composition
+    <>
+      <Composition
+        id="Recipe"
+        component={Recipe}
+        width={1080}
+        height={1920}
+        fps={30}
+        durationInFrames={30}
+        defaultProps={NOTHING}
+        calculateMetadata={recipeMetadata}
+      />
+      <Composition
       id="Survive"
       component={Survive}
       width={1080}
@@ -26,5 +48,6 @@ export function Root() {
       defaultProps={EMPTY}
       calculateMetadata={surviveMetadata}
     />
+    </>
   )
 }

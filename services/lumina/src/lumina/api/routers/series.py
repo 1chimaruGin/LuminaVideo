@@ -15,6 +15,7 @@ for them, as coming.
 
 from __future__ import annotations
 
+import math
 import uuid
 from datetime import datetime
 from typing import Any, Literal
@@ -25,13 +26,21 @@ from sqlalchemy import select
 
 from lumina.api import holds
 from lumina.api.deps import CurrentChannel, CurrentUser, Session
-from lumina.db.models import Episode, LibraryItem, Show
+from lumina.db.models import Asset, Episode, LibraryItem, Sample, Show
 from lumina.domain.jobs import Stage
 from lumina.domain.money import Cents
 from lumina.execution import speak
+from lumina.intelligence import recipe as rc
 from lumina.intelligence import survive
 from lumina.intelligence.languages import get_pack
 from lumina.intelligence.pricing import (
+    RECIPE_ANIMATE_PER_S,
+    RECIPE_BOARD,
+    RECIPE_CAST,
+    RECIPE_LANGUAGE,
+    RECIPE_MAKE,
+    RECIPE_REDRAW,
+    RECIPE_STUDY,
     SERIES_MAKE,
     SERIES_MAKE_CAST,
     SERIES_RESEARCH,
@@ -62,6 +71,8 @@ class FormatOut(BaseModel):
     placeholder: str = ""
     #: How an episode of it is made, step by step, as shown beside the work.
     how: list[HowStep] = []
+    #: Shown among the formats to start a series from; a sample's recipe is started elsewhere.
+    listed: bool = True
 
 
 FORMATS = [
@@ -119,6 +130,40 @@ FORMATS = [
         ],
     ),
     FormatOut(
+        id="recipe",
+        name="Made like your sample",
+        line="A series in the recipe of a video you love: its kind of story, its beats and pace.",
+        look="The look you chose",
+        ready=True,
+        listed=False,
+        ideas=[],
+        question="A topic for your series, told the way your sample tells its story.",
+        placeholder="Feeding monkeys at temples",
+        how=[
+            HowStep(step="Topic", says="Anything that fits your sample's recipe."),
+            HowStep(
+                step="Facts",
+                says="Lumina searches the web and writes a fact sheet with its sources. You "
+                "check it.",
+            ),
+            HowStep(
+                step="Script",
+                says="Written in your sample's beats and pace, short and plain, then put into "
+                "your language. You approve every line.",
+            ),
+            HowStep(
+                step="Storyboard",
+                says="A picture for every line, drawn from your cast sheets and checked against "
+                "its line. Redraw any of them: nothing moves yet, so it costs little.",
+            ),
+            HowStep(step="Animate", says="Every approved picture moves for as long as its line."),
+            HowStep(
+                step="Watch",
+                says="The video in your language, and in each other language of the series.",
+            ),
+        ],
+    ),
+    FormatOut(
         id="long_con",
         name="The Long Con",
         line="A myth people still believe, followed step by step to whoever started it.",
@@ -150,6 +195,15 @@ PRICES = {"research": SERIES_RESEARCH, "write": SERIES_WRITE, "make": SERIES_MAK
 class PricesOut(BaseModel):
     research: int
     write: int
+    #: Made like a sample: reading it, the cast, the storyboard, a picture drawn again, each
+    #: second of moving video, the video, and each further language.
+    study: int
+    cast: int
+    board: int
+    redraw: int
+    animate_per_s: int
+    finish: int
+    language: int
     #: With Stick as "you", and with anyone drawn into the pictures.
     make: int
     make_cast: int
@@ -169,11 +223,33 @@ class ToldIn(BaseModel):
     subtitles: str | None = None
 
 
+class RoleIn(BaseModel):
+    """A role of a series made like a sample: who fills it, said in words, and the picture
+    they are drawn from when the creator has one (a Library character, an upload)."""
+
+    id: str = Field(min_length=1, max_length=16, pattern=r"^[a-z0-9]+$")
+    title: str = Field(min_length=1, max_length=60)
+    line: str = Field(default="", max_length=200)
+    when: Literal["every", "topic"] = "every"
+    description: str = Field(default="", max_length=500)
+    library_item_id: str | None = None
+    asset_id: str | None = None
+
+
 class ShowIn(ToldIn):
     name: str = Field(min_length=1, max_length=80)
-    format: Literal["survive"] = "survive"
+    format: Literal["survive", "recipe"] = "survive"
     #: Who "you" is in every episode; the look of the pictures follows from it.
     character: CharacterIn = CharacterIn()
+    #: Made like a sample: which one, its recipe as the creator left it (the sample's when not
+    #: sent), the look, the roles, the other languages, how much moves and how long it runs.
+    sample_id: uuid.UUID | None = None
+    recipe: dict[str, Any] | None = None
+    look: Literal["sample", "clay", "water", "minimal"] = "clay"
+    roles: list[RoleIn] = Field(default=[], max_length=4)
+    also: list[str] = Field(default=[], max_length=6)
+    motion: Literal["all", "key", "stills"] = "all"
+    seconds: int = Field(default=60, ge=30, le=180)
 
 
 class ShowEdit(BaseModel):
@@ -198,6 +274,14 @@ class ShowOut(BaseModel):
     subtitles: str | None
     voice: str
     episodes: int
+    #: Made like a sample (format `recipe`): its recipe, roles with their sheets, other
+    #: languages, how much moves and how long an episode runs.
+    sample_id: str | None = None
+    recipe: dict[str, Any] = {}
+    roles: list[dict[str, Any]] = []
+    also: list[str] = []
+    motion: str = "all"
+    seconds: int = 60
     #: The newest episode's title, and its video when it has one, for the show's card.
     latest: str | None
     latest_video_asset_id: str | None
@@ -206,7 +290,9 @@ class ShowOut(BaseModel):
 
 
 class EpisodeIn(ToldIn):
-    format: Literal["survive"] = "survive"
+    #: An episode on its own is Could You Survive?; in a show, the show's format (`recipe` for
+    #: one made like a sample), which is only ever taken from the show.
+    format: Literal["survive", "recipe"] = "survive"
     topic: str = Field(min_length=3, max_length=200)
     #: The show it belongs to: its format, "you", look, voice and languages are the show's,
     #: and what is sent for them here is not used.
@@ -246,6 +332,13 @@ class EpisodeOut(BaseModel):
     problem: str | None
     created_at: datetime
     updated_at: datetime
+    #: Made like a sample: the stored pictures and clips by name (`pic_3`, `clip_3`, sheets),
+    #: the storyboard's checks, and the video in each other language.
+    files: dict[str, Any] = {}
+    board: list[dict[str, Any]] = []
+    versions: dict[str, Any] = {}
+    #: How long each line is said for, once the voice is made: what a clip made again costs.
+    lengths: list[float] = []
 
 
 def _out(e: Episode) -> EpisodeOut:
@@ -268,6 +361,10 @@ def _out(e: Episode) -> EpisodeOut:
         problem=e.problem,
         created_at=e.created_at,
         updated_at=e.updated_at,
+        files=dict(e.files or {}) if e.format == "recipe" else {},
+        board=list((e.timing or {}).get("board") or []) if e.format == "recipe" else [],
+        versions=dict(e.versions or {}),
+        lengths=list((e.timing or {}).get("lengths") or []) if e.format == "recipe" else [],
     )
 
 
@@ -278,7 +375,17 @@ async def formats(user: CurrentUser) -> list[FormatOut]:
 
 @router.get("/prices", response_model=PricesOut)
 async def prices(user: CurrentUser) -> PricesOut:
-    return PricesOut(**{k: int(v) for k, v in PRICES.items()}, make_cast=int(SERIES_MAKE_CAST))
+    return PricesOut(
+        **{k: int(v) for k, v in PRICES.items()},
+        make_cast=int(SERIES_MAKE_CAST),
+        study=int(RECIPE_STUDY),
+        cast=int(RECIPE_CAST),
+        board=int(RECIPE_BOARD),
+        redraw=int(RECIPE_REDRAW),
+        animate_per_s=int(RECIPE_ANIMATE_PER_S),
+        finish=int(RECIPE_MAKE),
+        language=int(RECIPE_LANGUAGE),
+    )
 
 
 async def _character(session: Any, channel: Any, character: CharacterIn) -> survive.Character:
@@ -350,6 +457,12 @@ async def _show_out(session: Any, show: Show) -> ShowOut:
         subtitles=show.subtitles,
         voice=show.voice,
         episodes=len(rows),
+        sample_id=str(show.sample_id) if show.sample_id else None,
+        recipe=dict(show.recipe or {}),
+        roles=list(show.roles or []),
+        also=list(show.also or []),
+        motion=show.motion,
+        seconds=show.seconds,
         latest=(latest.title or latest.topic) if latest else None,
         latest_video_asset_id=(
             str(latest.video_asset_id) if latest and latest.video_asset_id else None
@@ -375,10 +488,21 @@ async def shows(session: Session, channel: CurrentChannel) -> list[ShowOut]:
 
 
 @router.post("/shows", response_model=ShowOut, status_code=status.HTTP_201_CREATED)
-async def new_show(body: ShowIn, session: Session, channel: CurrentChannel) -> ShowOut:
-    """A show set up: nothing is made or charged until its first episode."""
-    chosen = await _character(session, channel, body.character)
+async def new_show(
+    body: ShowIn, session: Session, user: CurrentUser, channel: CurrentChannel
+) -> ShowOut:
+    """A show set up. Nothing is charged until its first episode — except, for one made like a
+    sample, drawing its cast's sheets, which starts at once."""
     told = await _told(session, channel, body, strict=True)
+    if body.format == "recipe":
+        show = await _recipe_show(session, channel, body, told)
+        session.add(show)
+        await session.flush()
+        await _hold(session, user, RECIPE_CAST, {"step": "cast", "show_id": str(show.id)})
+        await session.commit()
+        await session.refresh(show)
+        return await _show_out(session, show)
+    chosen = await _character(session, channel, body.character)
     show = Show(
         channel_id=channel.id,
         name=body.name.strip(),
@@ -393,6 +517,153 @@ async def new_show(body: ShowIn, session: Session, channel: CurrentChannel) -> S
     await session.commit()
     await session.refresh(show)
     return await _show_out(session, show)
+
+
+async def _recipe_show(session: Any, channel: Any, body: ShowIn, told: ToldIn) -> Show:
+    """A show made like a sample: the recipe checked, each role's own picture found."""
+    sample = await session.get(Sample, body.sample_id) if body.sample_id else None
+    if sample is None or sample.channel_id != channel.id:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "pick a sample you studied")
+    if sample.state != "ready":
+        raise HTTPException(status.HTTP_409_CONFLICT, "that sample is still being read")
+    try:
+        recipe = rc.Recipe.model_validate(body.recipe or sample.recipe)
+    except Exception as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "that recipe is not complete") from exc
+    if not body.roles:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "say who is in it")
+    roles = []
+    for role in body.roles:
+        if (
+            role.when == "every"
+            and len(role.description.strip()) < 3
+            and not (role.library_item_id or role.asset_id)
+        ):
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, f"say who {role.title} is")
+        out = role.model_dump(exclude={"library_item_id", "asset_id"})
+        out["ref"] = await _role_picture(session, channel, role)
+        roles.append(out)
+    for lang in body.also:
+        try:
+            get_pack(lang)
+        except Exception as exc:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, f"{lang} is not offered") from exc
+    return Show(
+        channel_id=channel.id,
+        name=body.name.strip(),
+        format="recipe",
+        character={"kind": "recipe"},
+        look=body.look,
+        language=told.language,
+        voice=told.voice,
+        subtitles=told.subtitles,
+        sample_id=sample.id,
+        recipe=recipe.model_dump(),
+        roles=roles,
+        also=[x for x in dict.fromkeys(body.also) if x != told.language],
+        motion=body.motion,
+        seconds=body.seconds,
+    )
+
+
+async def _role_picture(session: Any, channel: Any, role: RoleIn) -> str | None:
+    """The picture a role is drawn from, when the creator gave one: a drawn Library
+    character's full body, or an image they uploaded."""
+    if role.library_item_id:
+        try:
+            item = await session.get(LibraryItem, uuid.UUID(role.library_item_id))
+        except ValueError:
+            item = None
+        views = [v for v in (item.views or []) if v] if item else []
+        if item is None or item.channel_id != channel.id or not views:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "pick one of your characters")
+        return str(item.views[2] if len(item.views) > 2 and item.views[2] else views[0])
+    if role.asset_id:
+        try:
+            asset = await session.get(Asset, uuid.UUID(role.asset_id))
+        except ValueError:
+            asset = None
+        if asset is None or not str(asset.mime).startswith("image/"):
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "upload a picture of them")
+        return str(asset.id)
+    return None
+
+
+async def _hold(session: Any, user: Any, price: Cents, payload: dict[str, Any]) -> None:
+    """Hold a price and queue the Series step that spends it; refunded if the step fails."""
+    ledger = Ledger(session)
+    available, _, _ = await ledger.balance(user.id)
+    if price > available:
+        raise holds.short_of_credits("not enough credits for this step", price, available)
+    job = await Queue(session).enqueue(
+        Stage.SERIES, {**payload, "user_id": str(user.id), "asked": uuid.uuid4().hex}
+    )
+    await ledger.reserve(user.id, price, job_id=job)
+
+
+# ------------------------------------------------------------------------- samples
+
+
+class SampleIn(BaseModel):
+    """A video the creator uploaded (`/uploads`), to be read as a recipe."""
+
+    asset_id: uuid.UUID
+    name: str = Field(default="", max_length=200)
+
+
+class SampleOut(BaseModel):
+    id: str
+    name: str
+    state: str
+    video_asset_id: str | None
+    recipe: dict[str, Any]
+    strip: list[dict[str, Any]]
+    problem: str | None
+    created_at: datetime
+
+
+def _sample_out(x: Sample) -> SampleOut:
+    return SampleOut(
+        id=str(x.id),
+        name=x.name,
+        state=x.state,
+        video_asset_id=str(x.video_asset_id) if x.video_asset_id else None,
+        recipe=dict(x.recipe or {}),
+        strip=list(x.strip or []),
+        problem=x.problem,
+        created_at=x.created_at,
+    )
+
+
+#: A sample longer than this is not a short video's recipe; reading it would cost for nothing.
+SAMPLE_MAX_MS = 6 * 60 * 1000
+
+
+@router.post("/samples", response_model=SampleOut, status_code=status.HTTP_201_CREATED)
+async def new_sample(
+    body: SampleIn, session: Session, user: CurrentUser, channel: CurrentChannel
+) -> SampleOut:
+    """A sample to be read: its recipe is written by a job, and the page asks until it is."""
+    asset = await session.get(Asset, body.asset_id)
+    if asset is None or not str(asset.mime).startswith("video/"):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "upload a video")
+    if (asset.duration_ms or 0) > SAMPLE_MAX_MS:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "a sample can be up to 6 minutes long")
+    sample = Sample(channel_id=channel.id, video_asset_id=asset.id, name=body.name.strip()[:200])
+    session.add(sample)
+    await session.flush()
+    await _hold(session, user, RECIPE_STUDY, {"step": "study", "sample_id": str(sample.id)})
+    await session.commit()
+    await session.refresh(sample)
+    return _sample_out(sample)
+
+
+@router.get("/samples/{sample_id}", response_model=SampleOut)
+async def one_sample(sample_id: uuid.UUID, session: Session, channel: CurrentChannel) -> SampleOut:
+    sample = await session.get(Sample, sample_id)
+    if sample is None or sample.channel_id != channel.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no such sample")
+    return _sample_out(sample)
 
 
 @router.get("/shows/{show_id}", response_model=ShowOut)
@@ -463,9 +734,18 @@ async def episode(episode_id: uuid.UUID, session: Session, channel: CurrentChann
     return _out(await _mine(session, channel, episode_id))
 
 
-async def _step(session: Any, user: Any, episode: Episode, step: str, working: str) -> None:
+async def _step(
+    session: Any,
+    user: Any,
+    episode: Episode,
+    step: str,
+    working: str,
+    price: Cents | None = None,
+    extra: dict[str, Any] | None = None,
+) -> None:
     """Hold the step's price, move the episode on, and queue the step."""
-    price: Cents = PRICES[step]
+    if price is None:
+        price = PRICES[step]
     #: Anyone but Stick is drawn into the pictures from a portrait: a cast costs more.
     if step == "make" and (episode.character or {}).get("kind", "stick") != "stick":
         price = SERIES_MAKE_CAST
@@ -483,6 +763,7 @@ async def _step(session: Any, user: Any, episode: Episode, step: str, working: s
             "step": step,
             #: Asking for a step again is new work, not the same job queued twice.
             "asked": uuid.uuid4().hex,
+            **(extra or {}),
         },
     )
     await ledger.reserve(user.id, price, job_id=job)
@@ -500,7 +781,16 @@ async def start(
         show = await _my_show(session, channel, body.show_id)
         fmt, character, look = show.format, dict(show.character or {}), show.look
         told = ToldIn(language=show.language, voice=show.voice, subtitles=show.subtitles)
+        if show.format == "recipe":
+            #: The show's plan, copied: a show changed later never changes an episode under way.
+            character = {"kind": "recipe", "look": show.look, "recipe": dict(show.recipe),
+                         "roles": list(show.roles), "also": list(show.also),
+                         "motion": show.motion, "seconds": show.seconds}  # fmt: skip
     else:
+        if body.format == "recipe":
+            raise HTTPException(
+                status.HTTP_400_BAD_REQUEST, "an episode made like a sample is in its series"
+            )
         chosen = await _character(session, channel, body.character)
         fmt, character, look = body.format, chosen.model_dump(), chosen.look
         told = await _told(session, channel, body, strict=False)
@@ -571,11 +861,14 @@ async def write(
 ) -> EpisodeOut:
     """The facts are checked: the script written from them (or written again)."""
     episode = await _mine(session, channel, episode_id)
-    if episode.state not in ("facts", "script", "ready") or not episode.facts.strip():
+    later = ("facts", "script", "board", "clips", "ready")
+    if episode.state not in later or not episode.facts.strip():
         raise HTTPException(status.HTTP_409_CONFLICT, "the facts come first")
-    #: A new script draws new pictures: the old ones showed the old lines.
-    keep = {"voice", "music", "you"}
-    episode.files = {k: v for k, v in (episode.files or {}).items() if k in keep}
+    #: A new script draws new pictures: the old ones showed the old lines. (Made like a sample,
+    #: the step itself keeps what it can: the sheets of the roles that stay.)
+    if episode.format != "recipe":
+        keep = {"voice", "music", "you"}
+        episode.files = {k: v for k, v in (episode.files or {}).items() if k in keep}
     await _step(session, user, episode, "write", "writing")
     await session.commit()
     await session.refresh(episode)
@@ -592,6 +885,8 @@ async def make(
 ) -> EpisodeOut:
     """The script is checked: pictures, voice, music and subtitles made, then the video."""
     episode = await _mine(session, channel, episode_id)
+    if episode.format == "recipe":
+        return await _finish(session, user, episode)
     if episode.state not in ("script", "ready"):
         raise HTTPException(status.HTTP_409_CONFLICT, "the script comes first")
     told = await _told(session, channel, body, strict=True)
@@ -611,10 +906,119 @@ async def make(
     return _out(episode)
 
 
+# ------------------------------------------------------- made like a sample: the rest
+
+
+#: The states in which a step is running.
+WORKING = ("researching", "writing", "making", "rendering", "drawing", "animating")
+
+
+def _plan(episode: Episode) -> dict[str, Any]:
+    if episode.format != "recipe":
+        raise HTTPException(status.HTTP_409_CONFLICT, "only a series made like a sample does this")
+    return dict(episode.character or {})
+
+
+@router.post("/episodes/{episode_id}/board", response_model=EpisodeOut)
+async def board(
+    episode_id: uuid.UUID, session: Session, user: CurrentUser, channel: CurrentChannel
+) -> EpisodeOut:
+    """The script is checked: a picture for every line, drawn and checked."""
+    episode = await _mine(session, channel, episode_id)
+    _plan(episode)
+    if episode.state not in ("script", "board") or not (episode.film or {}).get("shots"):
+        raise HTTPException(status.HTTP_409_CONFLICT, "the script comes first")
+    await _step(session, user, episode, "board", "drawing", RECIPE_BOARD)
+    await session.commit()
+    await session.refresh(episode)
+    return _out(episode)
+
+
+class RedrawIn(BaseModel):
+    change: str = Field(default="", max_length=300)
+
+
+@router.post("/episodes/{episode_id}/pictures/{shot}", response_model=EpisodeOut)
+async def redraw(
+    episode_id: uuid.UUID,
+    shot: int,
+    body: RedrawIn,
+    session: Session,
+    user: CurrentUser,
+    channel: CurrentChannel,
+) -> EpisodeOut:
+    """One picture of the storyboard drawn again, with the creator's change."""
+    episode = await _mine(session, channel, episode_id)
+    _plan(episode)
+    if episode.state != "board" or not 0 <= shot < len((episode.film or {}).get("shots", [])):
+        raise HTTPException(status.HTTP_409_CONFLICT, "pictures are changed on the storyboard")
+    await _step(session, user, episode, "redraw", "drawing", RECIPE_REDRAW,
+                {"shot": shot, "change": body.change.strip() or None})  # fmt: skip
+    await session.commit()
+    await session.refresh(episode)
+    return _out(episode)
+
+
+def _moving_seconds(episode: Episode, plan: dict[str, Any]) -> int:
+    """How many seconds of video will move, from the episode's length and how much of it moves
+    — what the clips are held at before the voice gives each its exact length."""
+    seconds = int(plan.get("seconds", 60))
+    share = {"all": 1.0, "key": 0.2, "stills": 0.0}.get(str(plan.get("motion", "all")), 1.0)
+    #: Languages that run long run long: a minute planned is about 85 s in Burmese.
+    stretch = 1.0 if episode.language == "en" else 1.45
+    return math.ceil(seconds * share * stretch)
+
+
+@router.post("/episodes/{episode_id}/animate", response_model=EpisodeOut)
+async def animate(
+    episode_id: uuid.UUID, session: Session, user: CurrentUser, channel: CurrentChannel
+) -> EpisodeOut:
+    """The storyboard is approved: the narration spoken, and every picture that moves moved."""
+    episode = await _mine(session, channel, episode_id)
+    plan = _plan(episode)
+    if episode.state != "board":
+        raise HTTPException(status.HTTP_409_CONFLICT, "the storyboard comes first")
+    price = Cents(int(RECIPE_ANIMATE_PER_S) * _moving_seconds(episode, plan))
+    await _step(session, user, episode, "animate", "animating", price)
+    await session.commit()
+    await session.refresh(episode)
+    return _out(episode)
+
+
+@router.post("/episodes/{episode_id}/clips/{shot}", response_model=EpisodeOut)
+async def reclip(
+    episode_id: uuid.UUID, shot: int, session: Session, user: CurrentUser, channel: CurrentChannel
+) -> EpisodeOut:
+    """One shot moved again."""
+    episode = await _mine(session, channel, episode_id)
+    _plan(episode)
+    lengths = (episode.timing or {}).get("lengths") or []
+    if episode.state != "clips" or not 0 <= shot < len(lengths):
+        raise HTTPException(status.HTTP_409_CONFLICT, "clips are made again once they are made")
+    price = Cents(int(RECIPE_ANIMATE_PER_S) * math.ceil(lengths[shot] + 0.4))
+    await _step(session, user, episode, "reclip", "animating", price, {"shot": shot})
+    await session.commit()
+    await session.refresh(episode)
+    return _out(episode)
+
+
+async def _finish(session: Any, user: Any, episode: Episode) -> EpisodeOut:
+    """The clips are approved: the video, in its language and the show's others."""
+    plan = _plan(episode)
+    if episode.state not in ("clips", "ready"):
+        raise HTTPException(status.HTTP_409_CONFLICT, "the clips come first")
+    others = [x for x in plan.get("also", []) if x != episode.language]
+    price = Cents(int(RECIPE_MAKE) + int(RECIPE_LANGUAGE) * len(others))
+    await _step(session, user, episode, "make", "rendering", price)
+    await session.commit()
+    await session.refresh(episode)
+    return _out(episode)
+
+
 @router.delete("/episodes/{episode_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def remove(episode_id: uuid.UUID, session: Session, channel: CurrentChannel) -> None:
     episode = await _mine(session, channel, episode_id)
-    if episode.state in ("researching", "writing", "making", "rendering"):
+    if episode.state in WORKING:
         raise HTTPException(status.HTTP_409_CONFLICT, "wait for the step that is running")
     await session.delete(episode)
     await session.commit()

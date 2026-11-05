@@ -1,0 +1,334 @@
+/**
+ * The steps of an episode made like a sample (`research/ui/app` #make-monkey), after its facts:
+ *
+ *   Script      every line, in the show's language and as written, with what its picture shows
+ *               and what will move in it
+ *   Storyboard  a picture for every line, drawn from the cast's sheets and checked against its
+ *               line; any of them drawn again with a change — nothing moves yet, so it is cheap
+ *   Clips       every picture that moves, moved; any of them made again
+ *   Watch       the video, in the show's language and each of its others
+ */
+import { useState, type ReactNode } from 'react'
+
+import type { EpisodeOut } from '@lumina/client'
+
+import { assetUrl, downloadUrl } from '../../api/client'
+import { messageOf, shortfallOf } from '../../api/errors'
+import { useEpisodeStep, useMakeEpisode, useRecipeStep, useSeriesPrices } from '../../api/queries'
+import { languageName } from './told'
+
+type Shot = { say: string; who: string[]; picture: string; motion: string }
+type Film = {
+  title?: string
+  shots?: Shot[]
+  spoken?: string[]
+  cast?: { id: string; description: string }[]
+}
+type Check = { ok?: boolean; why?: string; redrawn?: boolean }
+
+const film = (e: EpisodeOut) => (e.film ?? {}) as Film
+const plan = (e: EpisodeOut) =>
+  (e.character ?? {}) as {
+    motion?: string
+    seconds?: number
+    also?: string[]
+    roles?: { id: string; title: string }[]
+  }
+
+function Problem({ error }: { error: unknown }) {
+  if (!error) return null
+  const short = shortfallOf(error)
+  return (
+    <p className="tk-problem" role="alert">
+      {short
+        ? `This step needs ${short.needed} credits and you have ${short.available}.`
+        : messageOf(error)}
+    </p>
+  )
+}
+
+function Foot({ cost, children }: { cost: string; children: ReactNode }) {
+  return (
+    <footer className="rc-foot">
+      <span className="tk-cost">{cost}</span>
+      <span className="sr-acts">{children}</span>
+    </footer>
+  )
+}
+
+/** Seconds of video that will move, as the server holds them before the voice is made. */
+function movingSeconds(e: EpisodeOut): number {
+  const p = plan(e)
+  const share = { all: 1, key: 0.2, stills: 0 }[p.motion ?? 'all'] ?? 1
+  return Math.ceil((p.seconds ?? 60) * share * (e.language === 'en' ? 1 : 1.45))
+}
+
+export function RecipeScript({ e }: { e: EpisodeOut }) {
+  const prices = useSeriesPrices()
+  const step = useEpisodeStep(e.id)
+  const draw = useRecipeStep(e.id)
+  const f = film(e)
+  const roles = Object.fromEntries((plan(e).roles ?? []).map((r) => [r.id, r.title]))
+  return (
+    <div className="rc">
+      <header className="rc-head">
+        <h2>{f.title || 'The script'}</h2>
+        <p>
+          {f.shots?.length ?? 0} lines, each with its picture. Read them, then the storyboard is
+          drawn. Nothing moves until you approve the pictures.
+        </p>
+      </header>
+      {e.problem ? <p className="tk-problem">{e.problem}</p> : null}
+      {f.cast?.length ? (
+        <div className="rc-cast">
+          {f.cast.map((c) => (
+            <span key={c.id}>
+              <b>{roles[c.id] ?? c.id}, for this topic</b>
+              {c.description}
+            </span>
+          ))}
+        </div>
+      ) : null}
+      <ol className="rc-lines">
+        {(f.shots ?? []).map((s, k) => (
+          <li key={k}>
+            <span className="rc-n">{k + 1}</span>
+            <div>
+              {f.spoken?.[k] && f.spoken[k] !== s.say ? (
+                <>
+                  <p lang={e.language} className="rc-said">
+                    {f.spoken[k]}
+                  </p>
+                  <small>{s.say}</small>
+                </>
+              ) : (
+                <p className="rc-said">{s.say}</p>
+              )}
+              <small className="rc-pic">
+                <b>Picture</b> {s.picture}
+              </small>
+              <small className="rc-pic">
+                <b>Moves</b> {s.motion}
+              </small>
+            </div>
+          </li>
+        ))}
+      </ol>
+      <Problem error={draw.error ?? step.error} />
+      <Foot cost={prices.data ? `The storyboard · ${prices.data.board} credits` : ''}>
+        <button
+          type="button"
+          className="ui-chip"
+          disabled={step.isPending}
+          onClick={() => step.mutate('write')}
+        >
+          Write again
+        </button>
+        <button
+          type="button"
+          className="ui-go"
+          disabled={draw.isPending}
+          onClick={() => draw.mutate({ step: 'board' })}
+        >
+          {draw.isPending ? 'Starting…' : 'Draw the storyboard'}
+        </button>
+      </Foot>
+    </div>
+  )
+}
+
+export function Board({ e }: { e: EpisodeOut }) {
+  const prices = useSeriesPrices()
+  const ask = useRecipeStep(e.id)
+  const [open, setOpen] = useState<number | null>(null)
+  const [change, setChange] = useState('')
+  const f = film(e)
+  const files = (e.files ?? {}) as Record<string, string>
+  const checks = (e.board ?? []) as Check[]
+  const again = checks.filter((c) => c && c.ok === false).length
+  const seconds = movingSeconds(e)
+  return (
+    <div className="rc">
+      <header className="rc-head">
+        <h2>{f.shots?.length ?? 0} pictures, one for each line</h2>
+        <p>
+          Nothing moves yet, so changing a picture here costs little.{' '}
+          {again ? `${again} were drawn again after the check. ` : ''}
+          When they’re right, every shot is animated.
+        </p>
+      </header>
+      {e.problem ? <p className="tk-problem">{e.problem}</p> : null}
+      <ol className="rc-board">
+        {(f.shots ?? []).map((s, k) => (
+          <li key={k} data-again={checks[k]?.ok === false || undefined}>
+            <span className="rc-pic9">
+              {files[`pic_${k}`] ? (
+                <img src={assetUrl(files[`pic_${k}`]!)} alt="" loading="lazy" />
+              ) : null}
+              <b>{k + 1}</b>
+              {checks[k]?.ok === false ? <i title={checks[k]?.why}>Drawn again</i> : null}
+            </span>
+            <p lang={e.language}>{f.spoken?.[k] ?? s.say}</p>
+            <small>{s.motion}</small>
+            {open === k ? (
+              <div className="rc-change">
+                <input
+                  value={change}
+                  autoFocus
+                  maxLength={300}
+                  placeholder="What to change, e.g. “he looks worried”"
+                  onChange={(ev) => setChange(ev.target.value)}
+                />
+                <button
+                  type="button"
+                  className="ui-go"
+                  disabled={ask.isPending}
+                  onClick={() =>
+                    ask.mutate(
+                      { step: 'redraw', shot: k, body: { change } },
+                      {
+                        onSuccess: () => {
+                          setOpen(null)
+                          setChange('')
+                        },
+                      },
+                    )
+                  }
+                >
+                  Draw again{prices.data ? ` · ${prices.data.redraw}` : ''}
+                </button>
+              </div>
+            ) : (
+              <button type="button" className="ui-chip" onClick={() => setOpen(k)}>
+                Redraw
+              </button>
+            )}
+          </li>
+        ))}
+      </ol>
+      <Problem error={ask.error} />
+      <Foot
+        cost={
+          prices.data
+            ? `Moving the pictures · about ${seconds * prices.data.animate_per_s} credits for ${seconds} s`
+            : ''
+        }
+      >
+        <button
+          type="button"
+          className="ui-go"
+          disabled={ask.isPending}
+          onClick={() => ask.mutate({ step: 'animate' })}
+        >
+          {ask.isPending
+            ? 'Starting…'
+            : plan(e).motion === 'stills'
+              ? 'Record the voice'
+              : 'Animate the shots'}
+        </button>
+      </Foot>
+    </div>
+  )
+}
+
+export function Clips({ e }: { e: EpisodeOut }) {
+  const prices = useSeriesPrices()
+  const ask = useRecipeStep(e.id)
+  const make = useMakeEpisode(e.id)
+  const f = film(e)
+  const files = (e.files ?? {}) as Record<string, string>
+  const others = (plan(e).also ?? []).filter((x) => x !== e.language)
+  const lengths = e.lengths ?? []
+  return (
+    <div className="rc">
+      <header className="rc-head">
+        <h2>Every shot, moving</h2>
+        <p>Each picture moves for as long as its line. Hover to play. Make any of them again.</p>
+      </header>
+      {e.problem ? <p className="tk-problem">{e.problem}</p> : null}
+      <ol className="rc-board">
+        {(f.shots ?? []).map((s, k) => (
+          <li key={k}>
+            <span className="rc-pic9">
+              {files[`clip_${k}`] ? (
+                <video
+                  src={assetUrl(files[`clip_${k}`]!)}
+                  poster={files[`pic_${k}`] ? assetUrl(files[`pic_${k}`]!) : undefined}
+                  muted
+                  loop
+                  playsInline
+                  preload="none"
+                  onPointerEnter={(ev) => void ev.currentTarget.play().catch(() => {})}
+                  onPointerLeave={(ev) => ev.currentTarget.pause()}
+                />
+              ) : files[`pic_${k}`] ? (
+                <img src={assetUrl(files[`pic_${k}`]!)} alt="" loading="lazy" />
+              ) : null}
+              <b>{k + 1}</b>
+            </span>
+            <p lang={e.language}>{f.spoken?.[k] ?? s.say}</p>
+            {files[`clip_${k}`] ? (
+              <button
+                type="button"
+                className="ui-chip"
+                disabled={ask.isPending}
+                onClick={() => ask.mutate({ step: 'reclip', shot: k })}
+              >
+                Make again
+                {prices.data && lengths[k]
+                  ? ` · ${Math.ceil(lengths[k]! + 0.4) * prices.data.animate_per_s}`
+                  : ''}
+              </button>
+            ) : (
+              <small>A picture with a slow camera move</small>
+            )}
+          </li>
+        ))}
+      </ol>
+      <Problem error={ask.error ?? make.error} />
+      <Foot
+        cost={
+          prices.data
+            ? `The video · ${prices.data.finish + others.length * prices.data.language} credits${others.length ? `, in ${others.length + 1} languages` : ''}`
+            : ''
+        }
+      >
+        <button
+          type="button"
+          className="ui-go"
+          disabled={make.isPending}
+          onClick={() =>
+            make.mutate({ language: e.language, voice: e.voice || 'auto', subtitles: null })
+          }
+        >
+          {make.isPending ? 'Starting…' : 'Make the video'}
+        </button>
+      </Foot>
+    </div>
+  )
+}
+
+/** The other languages it was made in, each to watch and download. */
+export function Versions({ e }: { e: EpisodeOut }) {
+  const versions = Object.entries((e.versions ?? {}) as Record<string, string>).filter(
+    ([lang]) => lang !== e.language,
+  )
+  const waiting = (plan(e).also ?? []).filter((x) => x !== e.language && !(e.versions ?? {})[x])
+  if (!versions.length && !waiting.length) return null
+  const file = (e.title || 'episode').replace(/[^\w\- ]+/g, '').slice(0, 50) || 'episode'
+  return (
+    <div className="rc-versions">
+      <span className="tk-l">Also in</span>
+      {versions.map(([lang, id]) => (
+        <a key={lang} className="ui-chip" href={downloadUrl(id, `${file} (${lang})`)}>
+          {languageName(lang)} · Download
+        </a>
+      ))}
+      {waiting.map((lang) => (
+        <span key={lang} className="ui-chip" aria-disabled="true">
+          {languageName(lang)} · on its way
+        </span>
+      ))}
+    </div>
+  )
+}

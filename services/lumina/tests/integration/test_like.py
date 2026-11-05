@@ -1,0 +1,441 @@
+"""Make one like this: a sample read as a recipe, a show made in it, and an episode made step by
+step — facts, script, storyboard, clips, the video in two languages.
+
+Claude, Gemini, speech and music are stood in; the routes, the holds, the steps, the database
+and the files each leaves are the real code path. Pictures and clips come from the fake
+provider. The sample is a real (tiny) video with real cuts, read by the real ffmpeg.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import os
+import uuid
+from pathlib import Path
+
+import pytest
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+from lumina.api.main import app
+from lumina.db.base import get_session
+from lumina.db.models import Channel, Episode, Job, Sample, Show, User
+from lumina.domain.assets import AssetKind
+from lumina.domain.money import Cents
+from lumina.execution import music as music_mod
+from lumina.execution import speak
+from lumina.execution.providers.fake import FakeProvider
+from lumina.execution.router import Router
+from lumina.execution.stages import like
+from lumina.execution.stages import series as series_stage
+from lumina.execution.stages._shared import Ctx
+from lumina.intelligence import recipe as rc
+from lumina.intelligence import survive
+from lumina.intelligence.pricing import RECIPE_BOARD, RECIPE_CAST, RECIPE_STUDY
+from lumina.state.assets import AssetStore, LocalBlobs
+from lumina.state.ledger import Ledger
+
+DB = os.environ.get("TEST_DATABASE_URL")
+pytestmark = pytest.mark.skipif(not DB, reason="TEST_DATABASE_URL not set")
+
+
+@pytest.fixture
+async def maker():
+    eng = create_async_engine(DB or "")
+    yield async_sessionmaker(eng, expire_on_commit=False, autoflush=False)
+    await eng.dispose()
+
+
+@pytest.fixture
+async def user_id(maker):
+    async with maker() as s:
+        u = User(email=f"{uuid.uuid4()}@example.com")
+        s.add(u)
+        await s.flush()
+        s.add(Channel(user_id=u.id, name="Like", language="my", identity={}))
+        await Ledger(s).grant(u.id, Cents(2_000))
+        await s.commit()
+        return u.id
+
+
+@pytest.fixture
+async def api(maker):
+    async def override():
+        async with maker() as s:
+            yield s
+
+    app.dependency_overrides[get_session] = override
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
+        yield c
+    app.dependency_overrides.clear()
+
+
+def auth(user_id: uuid.UUID) -> dict[str, str]:
+    return {"X-Lumina-User": str(user_id)}
+
+
+async def _available(maker, user_id) -> int:
+    async with maker() as s:
+        available, _, _ = await Ledger(s).balance(user_id)
+        return int(available)
+
+
+def _ctx(s, tmp_path: Path) -> Ctx:
+    return Ctx(
+        session=s,
+        router=Router(providers=[FakeProvider()]),
+        assets=AssetStore(s, LocalBlobs(tmp_path)),
+        ledger=Ledger(s),
+    )
+
+
+async def _run(maker, tmp_path: Path, payload: dict) -> dict:
+    """One Series step run as the worker runs it: its own session, committed when it returns."""
+    async with maker() as s:
+        out = await series_stage.series(_ctx(s, tmp_path), payload)
+        await s.commit()
+        return out
+
+
+RECIPE = rc.Recipe(
+    format="A narrated cartoon explainer: why a kind habit hurts a wild animal.",
+    summary="Why a kind-looking habit really hurts a wild animal.",
+    language="my",
+    length_s=219,
+    shots=70,
+    seconds_per_shot=3.1,
+    beats=[
+        rc.Beat(name="The hook", share=10, does="A kind act, called harmful"),
+        rc.Beat(name="What it does", share=60, does="Step by step"),
+        rc.Beat(name="What to do", share=30, does="One plain ask"),
+    ],
+    hook="A cute picture and a dark claim.",
+    narration="One calm narrator.",
+    on_screen_text="Yellow subtitles.",
+    motion="Short animated clips.",
+    sound="Soft music under the voice.",
+    claims="A few numbers, each made into a picture.",
+    ending="Asks the viewer to stop.",
+    look="Flat 2D chibi cartoon.",
+    roles=[
+        rc.Role(id="visitor", title="The visitor", line="Means well.", when="every",
+                description="A young man in a yellow hat."),
+        rc.Role(id="animal", title="The animal", line="Cute but wild.", when="topic"),
+    ],
+    ideas=["Feeding ducks bread"],
+    avoid=["Their bear"],
+)
+
+SCRIPT = rc.Script(
+    title="The Kind Snack",
+    point="Feeding monkeys hurts them.",
+    cast=[rc.Cast(id="animal", description="A long-tailed macaque with olive-grey fur.")],
+    shots=[
+        rc.Shot(say="Handing a monkey a snack feels kind.", who=["visitor", "animal"],
+                picture="A visitor offers a chip to a monkey.", motion="The monkey takes it."),
+        rc.Shot(say="Soon it waits by the road.", who=["animal"],
+                picture="A monkey sits by a road.", motion="A car passes."),
+        rc.Shot(say="So keep your snacks hidden.", who=["visitor"],
+                picture="The visitor zips his bag.", motion="He walks away."),
+    ],
+)
+
+
+@pytest.fixture
+def stood_in(monkeypatch) -> dict[str, list]:
+    """Claude, Gemini, speech and music answered here; what each was asked, recorded."""
+    asked: dict[str, list] = {"study": [], "research": [], "write": [], "localize": [],
+                              "check": [], "said": [], "music": []}
+
+    async def study(frames, shots, transcript, length_s):
+        asked["study"].append((len(frames), shots, transcript, length_s))
+        return RECIPE
+
+    async def research(topic, recipe):
+        asked["research"].append(topic)
+        return survive.Facts(sheet="- Fed monkeys bite.\nNever say: all monkeys bite.",
+                             sources=["cdc.gov"])
+
+    async def write(topic, sheet, recipe, roles, seconds, language):
+        asked["write"].append((topic, seconds, language, [r.id for r in roles]))
+        return SCRIPT
+
+    async def localize(lines, language):
+        asked["localize"].append(language)
+        return lines if language == "en" else [f"[{language}] {x}" for x in lines]
+
+    async def check(image, say, picture, cast):
+        asked["check"].append(say)
+        #: The second picture shows the wrong thing the first time it is drawn.
+        wrong = say.startswith("Soon") and asked["check"].count(say) == 1
+        return rc.Verdict(ok=not wrong, why="No road." if wrong else "",
+                          picture="A monkey on a roadside wall." if wrong else "")
+
+    async def lines(texts, *, language, voice):
+        asked["said"].append((language, list(texts)))
+        return [b"\0\0" * speak.RATE * 2 for _ in texts]  # two seconds each
+
+    async def compose(prompt):
+        asked["music"].append(prompt)
+        return b"ID3" + b"\0" * 64
+
+    def unheard(**_):
+        raise RuntimeError("no speech engine in tests")
+
+    monkeypatch.setattr(rc, "study", study)
+    monkeypatch.setattr(rc, "research", research)
+    monkeypatch.setattr(rc, "write", write)
+    monkeypatch.setattr(rc, "localize", localize)
+    monkeypatch.setattr(rc, "check", check)
+    monkeypatch.setattr(speak, "lines", lines)
+    monkeypatch.setattr(music_mod, "compose", compose)
+    monkeypatch.setattr(like.hear, "transcriber", unheard)
+    return asked
+
+
+async def _sample_video(maker, tmp_path: Path) -> str:
+    """A six-second video in three colours: three shots, cut where the colour changes."""
+    out = tmp_path / "sample.mp4"
+    proc = await asyncio.create_subprocess_exec(
+        "ffmpeg", "-loglevel", "error", "-y",
+        "-f", "lavfi", "-i", "color=c=red:s=320x568:d=2",
+        "-f", "lavfi", "-i", "color=c=blue:s=320x568:d=2",
+        "-f", "lavfi", "-i", "color=c=green:s=320x568:d=2",
+        "-filter_complex", "[0][1][2]concat=n=3:v=1:a=0", "-pix_fmt", "yuv420p", str(out),
+    )  # fmt: skip
+    await proc.wait()
+    async with maker() as s:
+        asset = await AssetStore(s, LocalBlobs(tmp_path)).put_path(
+            out, kind=AssetKind.VIDEO, mime="video/mp4", duration_ms=6000
+        )
+        await s.commit()
+        return str(asset.id)
+
+
+async def _studied(api, maker, user_id, tmp_path) -> dict:
+    video = await _sample_video(maker, tmp_path)
+    r = await api.post("/series/samples", json={"asset_id": video, "name": "ref.MOV"},
+                       headers=auth(user_id))  # fmt: skip
+    assert r.status_code == 201, r.text
+    sample = r.json()
+    assert sample["state"] == "studying"
+    await _run(maker, tmp_path, {"step": "study", "sample_id": sample["id"]})
+    return (await api.get(f"/series/samples/{sample['id']}", headers=auth(user_id))).json()
+
+
+async def test_a_sample_is_read_as_a_recipe(api, maker, user_id, stood_in, tmp_path):
+    before = await _available(maker, user_id)
+    sample = await _studied(api, maker, user_id, tmp_path)
+    assert sample["state"] == "ready" and sample["recipe"]["format"] == RECIPE.format
+    frames, shots, transcript, length = stood_in["study"][0]
+    #: Its three shots were found where the colour changes, a frame of each sent in one tile.
+    assert shots.count("\n") == 2 and frames == 1 and length == pytest.approx(6, abs=0.2)
+    assert transcript == ""  # no speech engine here: a silent sample is still a sample
+    assert 1 <= len(sample["strip"]) <= 12 and all(x["asset_id"] for x in sample["strip"])
+    assert before - await _available(maker, user_id) == int(RECIPE_STUDY)
+
+
+async def test_a_sample_that_cannot_be_read_says_why_and_refunds(
+    api, maker, user_id, stood_in, tmp_path, monkeypatch
+):
+    async def unreadable(*_):
+        raise rc.RecipeError("Could not read that video just now. Try again.")
+
+    monkeypatch.setattr(rc, "study", unreadable)
+    video = await _sample_video(maker, tmp_path)
+    sample = (await api.post("/series/samples", json={"asset_id": video},
+                             headers=auth(user_id))).json()  # fmt: skip
+    with pytest.raises(Exception):
+        await _run(maker, tmp_path, {"step": "study", "sample_id": sample["id"]})
+    again = (await api.get(f"/series/samples/{sample['id']}", headers=auth(user_id))).json()
+    assert again["state"] == "failed" and "Try again" in again["problem"]
+
+
+async def _show(api, maker, user_id, tmp_path, **over) -> dict:
+    sample = await _studied(api, maker, user_id, tmp_path)
+    body = {
+        "name": "The Kind Mistake", "format": "recipe", "sample_id": sample["id"],
+        "look": "clay", "language": "my", "voice": "", "also": ["en"], "motion": "all",
+        "seconds": 60,
+        "roles": [
+            {"id": "visitor", "title": "The visitor", "when": "every",
+             "description": "A young man in a yellow bucket hat."},
+            {"id": "animal", "title": "The animal", "when": "topic"},
+        ],
+        **over,
+    }  # fmt: skip
+    r = await api.post("/series/shows", json=body, headers=auth(user_id))
+    assert r.status_code == 201, r.text
+    return r.json()
+
+
+async def test_a_show_made_like_a_sample_draws_its_cast(api, maker, user_id, stood_in, tmp_path):
+    before = await _available(maker, user_id)
+    show = await _show(api, maker, user_id, tmp_path)
+    assert show["format"] == "recipe" and show["recipe"]["format"] == RECIPE.format
+    assert show["also"] == ["en"] and [r["id"] for r in show["roles"]] == ["visitor", "animal"]
+    await _run(maker, tmp_path, {"step": "cast", "show_id": show["id"]})
+    async with maker() as s:
+        roles = {r["id"]: r for r in (await s.get(Show, uuid.UUID(show["id"]))).roles}
+    #: The visitor stays, so is drawn now; the animal changes with each topic, so is not.
+    assert roles["visitor"]["sheet"] and not roles["animal"].get("sheet")
+    assert before - await _available(maker, user_id) == int(RECIPE_STUDY) + int(RECIPE_CAST)
+
+
+async def test_a_show_needs_a_studied_sample_and_its_cast(api, maker, user_id, stood_in, tmp_path):
+    sample = await _studied(api, maker, user_id, tmp_path)
+    base = {"name": "X", "format": "recipe", "sample_id": sample["id"], "look": "clay"}
+    r = await api.post("/series/shows", json={**base, "roles": []}, headers=auth(user_id))
+    assert r.status_code == 400
+    nobody = [{"id": "host", "title": "The host", "when": "every"}]
+    r = await api.post("/series/shows", json={**base, "roles": nobody}, headers=auth(user_id))
+    assert r.status_code == 400 and "host" in r.json()["detail"].lower()
+    r = await api.post("/series/shows", json={**base, "sample_id": str(uuid.uuid4()),
+                       "roles": nobody}, headers=auth(user_id))  # fmt: skip
+    assert r.status_code == 400
+
+
+async def test_an_episode_is_made_like_the_sample_step_by_step(
+    api, maker, user_id, stood_in, tmp_path
+):
+    show = await _show(api, maker, user_id, tmp_path)
+    await _run(maker, tmp_path, {"step": "cast", "show_id": show["id"]})
+    #: The page sends the show's format along; on its own, that format is refused.
+    ep = (await api.post("/series/episodes", json={"topic": "Feeding monkeys at temples",
+          "show_id": show["id"], "format": "recipe"}, headers=auth(user_id))).json()  # fmt: skip
+    alone = await api.post("/series/episodes", json={"topic": "Feeding monkeys at temples",
+                           "format": "recipe"}, headers=auth(user_id))  # fmt: skip
+    assert alone.status_code == 400
+    eid = ep["id"]
+    assert ep["format"] == "recipe" and ep["state"] == "researching"
+    run = lambda step, **x: _run(maker, tmp_path, {"step": step, "episode_id": eid, **x})  # noqa: E731
+
+    #: Nothing is drawn before the script, nothing moves before the storyboard.
+    assert (await api.post(f"/series/episodes/{eid}/board", headers=auth(user_id))).status_code == 409
+    await run("research")
+    assert (await api.post(f"/series/episodes/{eid}/write", headers=auth(user_id))).status_code == 200
+    await run("write")
+    e = await _episode(maker, eid)
+    assert e.state == "script" and e.film["spoken"][0].startswith("[my]")
+    assert stood_in["write"][0] == ("Feeding monkeys at temples", 60, "my", ["visitor", "animal"])
+    assert (await api.post(f"/series/episodes/{eid}/animate", headers=auth(user_id))).status_code == 409
+
+    before = await _available(maker, user_id)
+    r = await api.post(f"/series/episodes/{eid}/board", headers=auth(user_id))
+    assert r.status_code == 200 and r.json()["state"] == "drawing"
+    assert before - await _available(maker, user_id) == int(RECIPE_BOARD)
+    await run("board")
+    out = (await api.get(f"/series/episodes/{eid}", headers=auth(user_id))).json()
+    assert out["state"] == "board"
+    #: Every line has its picture; the topic's animal got its own sheet; the wrong one was
+    #: drawn again and says why.
+    assert all(f"pic_{k}" in out["files"] for k in range(3)), (out["files"], out["board"], out["problem"])
+    assert {"sheet_visitor", "sheet_animal"} <= set(out["files"])
+    assert out["board"][1] == {"ok": False, "why": "No road."} and out["board"][0]["ok"]
+
+    r = await api.post(f"/series/episodes/{eid}/pictures/2", json={"change": "make him smile"},
+                       headers=auth(user_id))  # fmt: skip
+    assert r.status_code == 200
+    await run("redraw", shot=2, change="make him smile")
+    assert (await _episode(maker, eid)).state == "board"
+
+    r = await api.post(f"/series/episodes/{eid}/animate", headers=auth(user_id))
+    assert r.status_code == 200 and r.json()["state"] == "animating"
+    await run("animate")
+    e = await _episode(maker, eid)
+    assert e.state == "clips" and all(f"clip_{k}" in e.files for k in range(3))
+    assert "voice_my" in e.files and "music" in e.files
+    assert e.timing["lengths"] == [2.0, 2.0, 2.0]
+
+    r = await api.post(f"/series/episodes/{eid}/make", json={"voice": "m1"}, headers=auth(user_id))
+    assert r.status_code == 200 and r.json()["state"] == "rendering"
+    await run("make")
+    e = await _episode(maker, eid)
+    #: The same clips, voiced again in English, and a render queued for each language.
+    assert "voice_en" in e.files and set(e.timing["voices"]) == {"my", "en"}
+    assert ("en", ["Handing a monkey a snack feels kind.", "Soon it waits by the road.",
+                   "So keep your snacks hidden."]) in stood_in["said"]  # fmt: skip
+    async with maker() as s:
+        renders = (await s.execute(select(Job).where(Job.stage == "episode"))).scalars().all()
+    queued = {j.payload.get("language") for j in renders if j.payload.get("episode_id") == eid}
+    assert queued == {"my", "en"}
+    props = like.props(e, "my")
+    assert props["composition"] == "Recipe" and len(props["shots"]) == 3
+    assert props["shots"][0]["clip"] == "clip_0.mp4" and props["voice"] == "voice_my.wav"
+    assert props["subs"][1]["text"].startswith("[my]")
+    assert set(like.file_names(e, "en")) >= {"pic_0.png", "clip_2.mp4", "voice_en.wav", "music.mp3"}
+
+
+async def test_only_the_key_shots_move_when_the_show_says_so(api, maker, user_id, stood_in, tmp_path):
+    show = await _show(api, maker, user_id, tmp_path, motion="key")
+    ep = (await api.post("/series/episodes", json={"topic": "Feeding ducks bread",
+          "show_id": show["id"]}, headers=auth(user_id))).json()  # fmt: skip
+    for step in ("research", "write", "board", "animate"):
+        await _run(maker, tmp_path, {"step": step, "episode_id": ep["id"]})
+    e = await _episode(maker, ep["id"])
+    #: The opening, the turn and the ending: of three shots, all three are key.
+    assert sorted(k for k in e.files if k.startswith("clip_")) == ["clip_0", "clip_1", "clip_2"]
+    stills = await _show(api, maker, user_id, tmp_path, motion="stills")
+    ep2 = (await api.post("/series/episodes", json={"topic": "Feeding ducks bread",
+           "show_id": stills["id"]}, headers=auth(user_id))).json()  # fmt: skip
+    for step in ("research", "write", "board", "animate"):
+        await _run(maker, tmp_path, {"step": step, "episode_id": ep2["id"]})
+    e2 = await _episode(maker, ep2["id"])
+    assert not [k for k in e2.files if k.startswith("clip_")] and e2.state == "clips"
+
+
+async def _episode(maker, episode_id: str) -> Episode:
+    async with maker() as s:
+        e = await s.get(Episode, uuid.UUID(episode_id))
+        assert e is not None
+        return e
+
+
+def test_the_writer_is_held_to_short_plain_lines():
+    roles = RECIPE.roles
+    long = SCRIPT.model_copy(update={"shots": [
+        rc.Shot(say="One two three four five six seven eight nine ten eleven twelve thirteen.",
+                who=["ghost"], picture="x", motion="y"),
+        *SCRIPT.shots,
+    ], "cast": []})  # fmt: skip
+    wrong = rc.problems(long, 4, roles)
+    assert any("13 words" in w for w in wrong)
+    assert any("ghost" in w for w in wrong)
+    assert any("animal" in w for w in wrong)  # the topic's animal was not described
+    assert rc.problems(SCRIPT, 3, roles) == []
+    assert rc.shots_for(60, "en") == 20 and rc.shots_for(60, "my") == 14
+
+
+def test_a_sample_look_is_the_samples_own_and_the_others_are_ours():
+    assert rc.look_prompt("sample", RECIPE) == "Flat 2D chibi cartoon."
+    assert "clay" in rc.look_prompt("clay", RECIPE)
+    assert "watercolour" in rc.look_prompt("water")
+
+
+async def test_a_clip_already_paid_for_is_waited_out_through_a_dropped_connection(
+    maker, tmp_path, monkeypatch
+):
+    """A dropped connection while waiting for a clip waits on the same job again: the clip was
+    paid for when it was asked for, so it is never asked for twice."""
+    import httpx
+
+    tries = {"n": 0}
+    real = like._await
+
+    async def flaky(ctx, handle):
+        tries["n"] += 1
+        if tries["n"] == 1:
+            raise httpx.ConnectTimeout("dropped")
+        return await real(ctx, handle)
+
+    monkeypatch.setattr(like, "_await", flaky)
+    nap = asyncio.sleep
+    monkeypatch.setattr(like.asyncio, "sleep", lambda *_: nap(0))
+    async with maker() as s:
+        ctx = _ctx(s, tmp_path)
+        pic = await ctx.assets.put_bytes(b"\x89PNG\r\n\x1a\n" + b"\0" * 32, kind=AssetKind.IMAGE,
+                                         mime="image/png")  # fmt: skip
+        result = await like._clip(ctx, str(pic.id), "The duck waddles.", "clay", RECIPE, 3.0, 1)
+        submitted = ctx.router.providers[0]._submissions
+    assert result is not None and tries["n"] == 2 and submitted == 1

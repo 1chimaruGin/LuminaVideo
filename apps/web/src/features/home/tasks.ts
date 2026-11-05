@@ -26,12 +26,17 @@ const ALL: Task[] = [
   { id: 'clip_long_video', name: 'Clip', line: 'Long video to shorts', icon: IconClip },
   { id: 'narrate', name: 'Narrate', line: 'Your script, read aloud', icon: IconNarrate },
   { id: 'voice', name: 'Your voice', line: 'Record once', icon: IconVoice },
+  //: Offered for a dropped video, never as a task of its own: its recipe, the creator's topic.
+  { id: 'series_like', name: 'A series like it', line: 'Its recipe, your topic', icon: IconSeries },
 ]
 
 /** Only the lanes this server runs; Series and Your voice always show. */
 export const TASKS = ALL.filter(
   (t) => t.id === 'series' || t.id === 'voice' || RECIPES.some((r) => r.id === t.id),
 )
+
+/** What a dropped file can be offered as: every task, and the series made like it. */
+export const OFFERS = ALL.filter((t) => TASKS.includes(t) || t.id === 'series_like')
 
 export const taskName = (id: string) => ALL.find((t) => t.id === id)?.name ?? id
 
@@ -45,6 +50,12 @@ export function startTask(s: Studio, id: string, given?: { file: File | null; te
     return
   }
   //: A new episode, its topic whatever was typed: Series reads the seed once.
+  if (id === 'series_like') {
+    //: Series reads the file as a sample (`features/series/Like`).
+    s.setSeed({ file: given?.file ?? null, text: '' })
+    s.go('series')
+    return
+  }
   if (id === 'series') {
     s.setSeed(given?.text ? { file: null, text: given.text } : { file: null, text: '' })
     s.go('series')

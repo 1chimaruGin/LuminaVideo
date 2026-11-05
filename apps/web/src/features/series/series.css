@@ -1135,3 +1135,770 @@
     margin: 0 auto;
   }
 }
+
+/* ------------------------------------------------ make one like this */
+
+.lv .lk-l {
+  display: block;
+  color: var(--ink-3);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.lv .lk-up {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  align-items: start;
+  gap: 16px;
+  margin-top: 24px;
+}
+.lv .lk-drop {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  gap: 24px;
+  padding: 20px;
+  border-radius: 26px;
+  background: rgba(22, 23, 28, 0.86);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+}
+.lv .lk-drop.lk-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 320px;
+  border: 1.5px dashed rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.02);
+  text-align: center;
+  cursor: pointer;
+  transition:
+    border-color 0.2s,
+    background 0.2s;
+}
+.lv .lk-drop.lk-empty:hover,
+.lv .lk-drop.lk-empty[data-over] {
+  border-color: rgba(255, 255, 255, 0.5);
+  background: rgba(255, 255, 255, 0.05);
+}
+.lv .lk-up-ico {
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  margin-bottom: 6px;
+  border-radius: 50%;
+  background: var(--fill);
+}
+.lv .lk-up-ico svg {
+  width: 24px;
+  height: 24px;
+}
+.lv .lk-empty b {
+  font-size: 17px;
+  font-weight: 600;
+}
+.lv .lk-empty small {
+  color: var(--ink-3);
+  font-size: 13px;
+}
+.lv .lk-file {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.lv .lk-file video,
+.lv .lk-file-wait {
+  display: block;
+  width: 100%;
+  aspect-ratio: 9 / 16;
+  border-radius: 18px;
+  background: #000;
+  object-fit: cover;
+  box-shadow: inset 0 0 0 1px var(--line-2);
+}
+.lv .lk-fmeta b {
+  font-size: 14px;
+  font-weight: 600;
+  word-break: break-all;
+}
+.lv .lk-watch {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  padding-top: 6px;
+}
+.lv .lk-prog {
+  overflow: hidden;
+  height: 6px;
+  border-radius: 99px;
+  background: var(--fill);
+}
+.lv .lk-prog i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #9fd6ff, var(--acc));
+  transition: width 1s linear;
+}
+.lv .lk-feed {
+  display: grid;
+  gap: 4px;
+}
+.lv .lk-feed li {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  transition:
+    background 0.3s,
+    opacity 0.3s;
+}
+.lv .lk-feed li[data-s='wait'] {
+  opacity: 0.45;
+}
+.lv .lk-feed li[data-s='now'] {
+  background: var(--panel);
+}
+.lv .lk-feed b {
+  display: block;
+  font-size: 14.5px;
+  font-weight: 560;
+}
+.lv .lk-feed small {
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+.lv .lk-mark {
+  width: 20px;
+  height: 20px;
+  margin-top: 1px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.28);
+}
+.lv .lk-feed li[data-s='now'] .lk-mark {
+  border-color: var(--acc);
+  background: radial-gradient(circle, var(--acc) 0 3.5px, transparent 4px);
+}
+.lv .lk-feed li[data-s='ok'] .lk-mark {
+  border-color: rgba(255, 255, 255, 0.8);
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 12.5 3.2 3.2L17 9'/%3E%3C/svg%3E")
+    center/13px no-repeat;
+}
+.lv .lk-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: auto;
+}
+.lv .lk-acts small {
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+.lv .lk-side {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.lv .lk-box {
+  padding: 18px 20px;
+  border-radius: 22px;
+  background: rgba(22, 23, 28, 0.86);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.lv .lk-takes {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+}
+.lv .lk-takes li {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding-left: 16px;
+}
+.lv .lk-takes li::before {
+  content: '';
+  position: absolute;
+  top: 7px;
+  left: 0;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--acc);
+}
+.lv .lk-takes b {
+  font-size: 14px;
+  font-weight: 560;
+}
+.lv .lk-takes small {
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+.lv .lk-never p {
+  margin-top: 10px;
+  color: var(--ink-2);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+.lv .lk-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+.lv .lk-strip span {
+  position: relative;
+  aspect-ratio: 16 / 10;
+  border-radius: 9px;
+  background: center/cover;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.lv .lk-strip b {
+  position: absolute;
+  bottom: 4px;
+  left: 5px;
+  padding: 1px 5px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.6);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+.lv .lk-what {
+  margin-bottom: 14px;
+  font-size: 15px;
+  line-height: 1.5;
+}
+.lv .lk-share {
+  display: flex;
+  gap: 3px;
+  height: 6px;
+  margin-bottom: 10px;
+}
+.lv .lk-share i {
+  border-radius: 99px;
+  background: var(--acc);
+}
+.lv .lk-share i:nth-child(even) {
+  background: rgba(230, 197, 138, 0.55);
+}
+.lv .lk-beats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.lv .lk-beats li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--panel);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.lv .lk-beats b {
+  display: flex;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.lv .lk-beats em {
+  color: var(--acc);
+  font-style: normal;
+}
+.lv .lk-beats small {
+  color: var(--ink-3);
+  font-size: 11.5px;
+  line-height: 1.35;
+}
+.lv .lk-topics {
+  margin-top: 12px;
+}
+.lv .lk-looks {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.lv .lk-looks button {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 6px 10px;
+  border-radius: 16px;
+  background: var(--panel);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+  text-align: left;
+  transition:
+    background 0.2s,
+    box-shadow 0.2s;
+}
+.lv .lk-looks button[aria-pressed='true'] {
+  background: var(--fill);
+  box-shadow: inset 0 0 0 1.5px var(--ink);
+}
+.lv .lk-looks span {
+  aspect-ratio: 4 / 5;
+  margin-bottom: 6px;
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.05) center/cover;
+}
+.lv .lk-looks b {
+  padding-inline: 4px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.lv .lk-looks small {
+  padding-inline: 4px;
+  color: var(--ink-3);
+  font-size: 11.5px;
+  line-height: 1.3;
+}
+.lv .lk-row2 {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 10px 16px;
+}
+.lv .lk-row2 > span {
+  min-width: 70px;
+  color: var(--ink-3);
+  font-size: 13px;
+}
+.lv .lk-also {
+  margin-top: 14px;
+}
+.lv .lk-not ul {
+  display: grid;
+  gap: 6px;
+  padding-left: 18px;
+  color: var(--ink-2);
+  font-size: 13.5px;
+  list-style: disc;
+}
+.lv .lk-cast {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  align-items: start;
+  gap: 16px;
+  margin-top: 24px;
+}
+.lv .lk-roles {
+  display: grid;
+  gap: 12px;
+}
+.lv .lk-role {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr);
+  gap: 20px;
+  padding: 16px;
+  border-radius: 22px;
+  background: rgba(22, 23, 28, 0.86);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.lv .lk-sheet {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  aspect-ratio: 2 / 3;
+  padding: 10px;
+  border-radius: 16px;
+  background: var(--panel);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--ink-3);
+  font-size: 12px;
+  text-align: center;
+}
+.lv .lk-sheet img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 10px;
+}
+.lv .lk-rbody {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.lv .lk-rbody > p {
+  font-size: 15px;
+  font-weight: 560;
+}
+.lv .lk-when {
+  margin-left: 8px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--fill);
+  color: var(--ink-2);
+  font-size: 10.5px;
+  font-style: normal;
+  letter-spacing: 0.04em;
+}
+.lv .lk-when.topic {
+  background: var(--acc);
+  color: #111;
+}
+.lv .lk-desc textarea {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 12px 14px;
+  border: 0;
+  border-radius: 14px;
+  outline: none;
+  background: var(--well);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13.5px;
+  line-height: 1.5;
+  resize: vertical;
+}
+.lv .lk-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.lv .lk-grid button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 76px;
+  padding: 6px;
+  border-radius: 12px;
+  background: var(--panel);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.lv .lk-grid button[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 1.5px var(--ink);
+}
+.lv .lk-grid img {
+  width: 60px;
+  height: 60px;
+  border-radius: 9px;
+  object-fit: cover;
+  object-position: 50% 20%;
+}
+.lv .lk-grid small {
+  color: var(--ink-2);
+  font-size: 11px;
+}
+.lv .lk-dropsm {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 18px;
+  border: 1.5px dashed rgba(255, 255, 255, 0.25);
+  border-radius: 14px;
+  text-align: center;
+  cursor: pointer;
+}
+.lv .lk-dropsm svg {
+  width: 22px;
+  height: 22px;
+  color: var(--ink-2);
+}
+.lv .lk-dropsm b {
+  font-size: 14px;
+  font-weight: 600;
+}
+.lv .lk-dropsm small {
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+.lv .lk-whennote {
+  color: var(--ink-3);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.lv .lk-band {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 20px;
+  width: 100%;
+  margin-top: 14px;
+  padding: 18px 22px;
+  border-radius: 22px;
+  background: linear-gradient(120deg, rgba(255, 255, 255, 0.06), rgba(230, 197, 138, 0.08));
+  box-shadow: inset 0 0 0 1px var(--line-2);
+  text-align: left;
+}
+.lv .lk-band:hover {
+  background: linear-gradient(120deg, rgba(255, 255, 255, 0.1), rgba(230, 197, 138, 0.12));
+}
+.lv .lk-bt {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+}
+.lv .lk-bt b {
+  font-size: 18px;
+  font-weight: 600;
+}
+.lv .lk-bt small {
+  max-width: 60ch;
+  color: var(--ink-2);
+  font-size: 13.5px;
+}
+.lv .lk-bt .ui-go {
+  margin-top: 8px;
+}
+.lv .lk-bpics {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.lv .lk-bpics img {
+  width: 64px;
+  aspect-ratio: 4 / 5;
+  border-radius: 12px;
+  object-fit: cover;
+}
+.lv .lk-bpics i {
+  color: var(--ink-3);
+  font-style: normal;
+}
+
+/* ------------------------------------------- an episode made like a sample */
+
+.lv .rc {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.lv .rc-head h2 {
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.lv .rc-head p {
+  max-width: 70ch;
+  margin-top: 6px;
+  color: var(--ink-2);
+}
+.lv .rc-cast {
+  display: grid;
+  gap: 6px;
+}
+.lv .rc-cast span {
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--panel);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--ink-2);
+  font-size: 13px;
+}
+.lv .rc-cast b {
+  display: block;
+  color: var(--acc);
+  font-size: 12px;
+}
+.lv .rc-lines {
+  display: grid;
+  gap: 8px;
+}
+.lv .rc-lines li {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr);
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(22, 23, 28, 0.86);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.lv .rc-n {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--fill);
+  font-size: 12px;
+  font-weight: 600;
+}
+.lv .rc-said {
+  font-size: 15px;
+  line-height: 1.55;
+}
+.lv .rc-lines small {
+  display: block;
+  margin-top: 4px;
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+.lv .rc-pic b {
+  color: var(--ink-2);
+  font-weight: 600;
+}
+.lv .rc-board {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 12px;
+}
+.lv .rc-board li {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 6px 6px 10px;
+  border-radius: 16px;
+  background: rgba(22, 23, 28, 0.86);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.lv .rc-board li[data-again] {
+  box-shadow: inset 0 0 0 1px rgba(230, 197, 138, 0.45);
+}
+.lv .rc-pic9 {
+  position: relative;
+  overflow: hidden;
+  aspect-ratio: 9 / 16;
+  border-radius: 11px;
+  background: var(--panel);
+}
+.lv .rc-pic9 img,
+.lv .rc-pic9 video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.lv .rc-pic9 b {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.6);
+  font-size: 11px;
+  font-weight: 600;
+}
+.lv .rc-pic9 i {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  left: 6px;
+  padding: 3px 7px;
+  border-radius: 999px;
+  background: var(--acc);
+  color: #111;
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 600;
+  text-align: center;
+}
+.lv .rc-board p {
+  padding-inline: 4px;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.lv .rc-board small {
+  padding-inline: 4px;
+  color: var(--ink-3);
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+.lv .rc-board .ui-chip {
+  align-self: flex-start;
+  margin: auto 4px 0;
+}
+.lv .rc-change {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: auto;
+}
+.lv .rc-change input {
+  height: 34px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 10px;
+  outline: none;
+  background: var(--well);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+  color: var(--ink);
+  font-size: 12.5px;
+}
+.lv .rc-foot {
+  position: sticky;
+  bottom: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 18px;
+  border-radius: 18px;
+  background: var(--glass-pop);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+}
+.lv .rc-foot .tk-cost {
+  margin-right: auto;
+}
+.lv .rc-versions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+@media (max-width: 1000px) {
+  .lv .lk-up,
+  .lv .lk-cast {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lv .lk-looks {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 640px) {
+  .lv .lk-drop {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lv .lk-beats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .lv .lk-role {
+    grid-template-columns: 96px minmax(0, 1fr);
+    gap: 14px;
+  }
+  .lv .lk-band {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lv .rc-board {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* A chip that is chosen (length, motion, languages, ideas, roles): a white ring, as elsewhere. */
+.lv .sr .ui-chip[aria-pressed='true'] {
+  background: var(--fill-hover);
+  box-shadow: inset 0 0 0 1.5px var(--ink);
+  color: var(--ink);
+}
+.lv .lk-beats,
+.lv .lk-feed,
+.lv .lk-takes,
+.lv .rc-lines,
+.lv .rc-board {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* "See the recipe" under the steps it waits for, not under the video. */
+.lv .lk-drop > .lk-acts {
+  grid-column: 2;
+}
+@media (max-width: 640px) {
+  .lv .lk-drop > .lk-acts {
+    grid-column: 1;
+  }
+}

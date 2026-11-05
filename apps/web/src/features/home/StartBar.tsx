@@ -11,7 +11,7 @@ import { useRef, useState, type DragEvent } from 'react'
 import type { Studio } from '../../app/live'
 import { IconClose, IconUpload } from '../../ui/icons'
 import { offersFor, readStart, type Reading } from './start'
-import { startTask, TASKS } from './tasks'
+import { OFFERS, startTask } from './tasks'
 
 export function StartBar({ s }: { s: Studio }) {
   const [text, setText] = useState('')
@@ -150,7 +150,7 @@ function Offers({
     <div className="hm-offers" aria-live="polite">
       <span>{said}</span>
       {offers.map((id) => {
-        const t = TASKS.find((x) => x.id === id)
+        const t = OFFERS.find((x) => x.id === id)
         if (!t) return null
         return (
           <button key={id} type="button" className="hm-offer" onClick={() => onPick(id)}>

@@ -40,7 +40,7 @@ export function readStart(text: string, file: File | null): Reading {
 export function offersFor(reading: Reading): string[] {
   switch (reading.kind) {
     case 'video':
-      return ['subtitle_only', 'dub', 'recap', 'clip_long_video']
+      return ['subtitle_only', 'dub', 'recap', 'clip_long_video', 'series_like']
     case 'picture':
     case 'script':
       return ['narrate']

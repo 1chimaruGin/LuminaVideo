@@ -1,0 +1,416 @@
+"""Make one like this: a creator's sample video read as a recipe, and episodes written in it.
+
+A creator brings a short video they love. It is read — one frame for each of its shots, and
+what its narrator says — and written down as a *recipe*: what kind of story it tells, its beats
+and their share of the time, how fast it cuts, how it is told, the roles in it, its look. Never
+its content: its characters, its words and its jokes are listed as what must not be copied.
+
+A show made from the recipe then writes each episode in it, on the creator's own topic, in the
+look they chose and with their cast. What was learned in the test that shaped this
+(`research/recipe`): a recipe copied faithfully copies the sample's overload too, so the
+writer here keeps the recipe's beats and pace but holds every episode to plain words, short
+sentences and few numbers; and every picture is checked against its line.
+
+Who does what, as everywhere in Lumina: Claude reads the sample, looks the facts up, writes
+the script and checks the pictures; Gemini puts the words into other languages.
+"""
+
+from __future__ import annotations
+
+import re
+from typing import Literal
+
+import structlog
+from pydantic import BaseModel, Field
+
+from lumina.intelligence import survive
+from lumina.intelligence.languages import get_pack, prompt_name
+from lumina.platform import ai
+from lumina.platform.ai.vendors import anthropic
+
+log = structlog.get_logger(__name__)
+
+WRITER = ("claude",)
+IMAGES: tuple[Literal["images"], ...] = ("images",)
+TRANSLATOR = ("gemini",)
+TIMEOUT_S = 240
+
+#: A step that cannot go on, in words for the creator. The Series stage already turns this
+#: into the reason an episode stopped.
+RecipeError = survive.SurviveError
+
+#: The looks a show can be drawn in, as the image model is told them. `sample` is described by
+#: the recipe itself; the others are Lumina's own.
+LOOKS: dict[str, str] = {
+    "clay": "soft 3D clay-animation look, like a handmade stop-motion film: rounded clay "
+    "characters with fingerprint texture, warm sunlight, shallow depth of field, rich but gentle "
+    "colours",
+    "water": "soft watercolour storybook illustration: loose washes on textured paper, warm "
+    "muted colours, gentle ink outlines",
+    "minimal": "minimal hand-drawn style: black ink pen lines on white paper, two or three flat "
+    "accent colours, lots of white space, simple shapes",
+}
+LookKey = Literal["sample", "clay", "water", "minimal"]
+
+
+def look_prompt(key: str, recipe: Recipe | None = None) -> str:
+    """How every picture of a show is drawn, in the image model's words."""
+    if key == "sample" and recipe is not None and recipe.look.strip():
+        return recipe.look.strip()
+    return LOOKS.get(key, LOOKS["clay"])
+
+
+# ------------------------------------------------------------------------- the recipe
+
+
+class Beat(BaseModel):
+    name: str = Field(description="A short name for this part, e.g. 'The hook'.")
+    share: int = Field(description="Its rough share of the video, in percent.")
+    does: str = Field(description="What it does for the viewer, in a few plain words.")
+
+
+class Role(BaseModel):
+    id: str = Field(description="A short lowercase id, e.g. 'animal'.")
+    title: str = Field(description="The role as the creator reads it, e.g. 'The animal'.")
+    line: str = Field(description="What the role does in the story, in one short sentence.")
+    when: Literal["every", "topic"] = Field(
+        description="'every': the same character in every episode (a host, a recurring face). "
+        "'topic': changes with each episode's topic (the animal the story is about)."
+    )
+    description: str = Field(
+        default="",
+        description="A NEW character for this role, different from the sample's own: who they "
+        "are (species or kind of person, age, clothes, colours, props), never how they are "
+        "drawn. Never the sample's character, their look, their clothes or their name. Empty "
+        "for a role that changes with the topic.",
+    )
+
+
+class Recipe(BaseModel):
+    format: str = Field(description="One sentence: what kind of video this is.")
+    summary: str = Field(
+        description="The same for the creator, plain and short, e.g. 'A narrated cartoon "
+        "explainer: why a kind-looking habit really hurts a wild animal.'"
+    )
+    language: str = Field(description="The narration's language, as a code: 'my', 'en', 'ja'.")
+    length_s: float
+    shots: int
+    seconds_per_shot: float
+    beats: list[Beat]
+    hook: str = Field(description="How the first 3 seconds stop the scroll.")
+    narration: str = Field(description="One narrator or voices; tone; sentence length.")
+    on_screen_text: str = Field(description="Subtitles, labels, bubbles: where and how.")
+    motion: str = Field(description="Stills, camera moves or animated clips, and how often.")
+    sound: str
+    claims: str = Field(description="How many facts and numbers, and how they land.")
+    ending: str = Field(description="How it ends: advice, a question, a call to action.")
+    look: str = Field(description="The visual style in words an image model can follow.")
+    roles: list[Role] = Field(description="2-4 roles: who appears and what each does.")
+    ideas: list[str] = Field(
+        description="4 new topics that fit this format, each a few words, none the sample's."
+    )
+    avoid: list[str] = Field(
+        description="What is this creator's own and must never be copied: their characters, "
+        "their topic, their lines, their jokes, their channel name — each in a few plain words."
+    )
+
+
+_STUDY = """You study a short video a creator liked, so that a studio can make NEW videos like it:
+the same kind of story, the same beats in the same order, the same pace and way of telling, but
+on other topics, with other characters, in a look the creator chooses. Write down the recipe,
+never the content. You get one frame for each of its shots (each labelled with its number and
+the second it starts), the list of its shots, and what its narrator says (machine-heard, with
+times; it may be in any language).
+
+Be exact about what you can see and hear: count the shots, time the beats from the transcript.
+Roles are generic ("the animal", "the visitor", "the expert"), never the sample's own
+characters, and each role's description is a NEW character a creator could use — never the
+sample's own (not its suited visitor, not its bear). A role that is the story's subject changes
+with the topic ('topic'); a recurring figure who could be the same every week is 'every'.
+The ideas are new topics in the same format, plain and safe: nothing about real people who
+died, wars, self-harm or medicine.
+Everything you write is for a creator who is not a film-maker: short, plain words."""
+
+
+async def study(frames: list[bytes], shots: str, transcript: str, length_s: float) -> Recipe:
+    """The sample read as a recipe, by Claude, from its frames and its narration."""
+    model = ai.text(only=WRITER, needs=IMAGES)
+    if model is None:
+        raise RecipeError("Samples are read with Claude, which this server does not have.")
+    parts: list[ai.Part] = [ai.Image(f) for f in frames]
+    parts.append(
+        f"Length: {length_s:.1f} s.\n\nShots (start-end, seconds):\n{shots}\n\n"
+        f"What the narrator says:\n{transcript or '(no narration was heard)'}"
+    )
+    try:
+        answer = await model.structured(
+            ai.Ask(parts=parts, system=[_STUDY], max_tokens=8_000, think=True, timeout_s=TIMEOUT_S),
+            Recipe,
+        )
+    except Exception as exc:
+        log.warning("recipe.study_failed", exc_info=True)
+        raise RecipeError("Could not read that video just now. Try again.") from exc
+    if answer.value is None or not answer.value.beats:
+        raise RecipeError("Could not read that video just now. Try again.")
+    recipe = answer.value
+    #: Ids the stage and the page can rely on: short, lowercase, unique.
+    seen: set[str] = set()
+    for k, role in enumerate(recipe.roles[:4]):
+        rid = re.sub(r"[^a-z0-9]+", "", role.id.lower())[:16] or f"role{k + 1}"
+        while rid in seen:
+            rid += str(k)
+        seen.add(rid)
+        role.id = rid
+    recipe.roles = recipe.roles[:4]
+    return recipe
+
+
+# -------------------------------------------------------------------------- facts
+
+
+_RESEARCH = """You research the facts for one episode of a short explainer video in this format:
+{format} Its parts, in order: {beats}.
+Search the web. Rely on government agencies, universities, scientific and medical bodies,
+encyclopedias and newspapers — never forums, blogs or videos.
+Answer with the fact sheet only — no introduction, no closing remarks — in English, as plain
+lines starting with '- ', in the order of the parts, each with the number reliable sources give
+where there is one. Then a line starting 'Never say:' listing what the video must not claim.
+Last, a line 'Sources:' and under it, one per line, the address of every page you actually took
+a fact from. Leave out anything you cannot confirm. If the topic is about a real person who
+died, a current war, self-harm, or anything that would teach someone to hurt people, answer
+only: REFUSED: and one short reason."""
+
+
+async def research(topic: str, recipe: Recipe) -> survive.Facts:
+    """The web searched for the topic by Claude, in the recipe's parts."""
+    if not anthropic.has_key():
+        raise RecipeError("Facts are looked up with Claude, which this server does not have.")
+    system = _RESEARCH.format(
+        format=recipe.format, beats="; ".join(f"{b.name} ({b.does})" for b in recipe.beats)
+    )
+    try:
+        sheet, urls = await anthropic.research(
+            system, f"Search the web, then write the fact sheet. Topic: {topic}"
+        )
+    except anthropic.RefusedError:
+        return survive.Facts(sheet="", sources=[], refused="That topic is not one we cover.")
+    except Exception as exc:
+        log.warning("recipe.research_failed", exc_info=True)
+        raise RecipeError("Could not look the facts up just now. Try again.") from exc
+    if sheet.upper().startswith("REFUSED"):
+        reason = sheet.split(":", 1)[-1].strip() or "That topic is not one we cover."
+        return survive.Facts(sheet="", sources=[], refused=reason)
+    sheet, used = survive._sources_of(sheet, urls)
+    if not sheet or not used:
+        raise RecipeError("Nothing reliable was found on that. Try another topic.")
+    return survive.Facts(sheet=sheet, sources=used[:12])
+
+
+# ------------------------------------------------------------------------- script
+
+
+class Shot(BaseModel):
+    say: str = Field(description="One whole sentence the narrator says over this shot.")
+    who: list[str] = Field(default=[], description="Ids of the roles in this picture.")
+    picture: str = Field(description="What the first frame shows: composition, who, where.")
+    motion: str = Field(
+        description="ONE simple action in the next seconds (someone grabs a bag, steps back), "
+        "and any gentle camera move. Never a cut."
+    )
+
+
+class Cast(BaseModel):
+    id: str
+    description: str = Field(
+        description="Who this character is for this topic: species or kind of person, age, "
+        "clothes, colours, props. Never how they are drawn."
+    )
+
+
+class Script(BaseModel):
+    title: str
+    point: str = Field(description="The one thing the viewer learns, in one sentence.")
+    cast: list[Cast] = Field(
+        default=[], description="A description for each role that changes with the topic."
+    )
+    shots: list[Shot]
+
+
+_WRITE = """You write one episode of a vertical video series, following the recipe below, which was
+taken from a video the creator liked. Keep its beats in the same order with roughly their share
+of the time, its hook style, its single offscreen narrator and its ending. New topic, nothing of
+the original's characters, lines or jokes (see "avoid").
+
+Simple above all: one clear point; plain everyday words; each shot is ONE whole sentence of at
+most 12 words; at most 3 numbers in the whole episode; tell it as what happens to the
+characters, never "a study found"; no list of facts — choose the 3 or 4 that matter. Use only
+facts from the fact sheet, and nothing it says never to say.
+
+Exactly {shots} shots. Every picture is a living moment that can move: "motion" is ONE simple
+action that happens in a few seconds. Use the roles' ids in "who". For each role that changes
+with the topic ({topic_roles}), describe the character this topic needs in "cast". The
+characters that stay ({every_roles}) are as described."""
+
+#: About how long one shot's sentence takes to say: Burmese, like other languages that run long
+#: when spoken, took 40% longer than the English draft in the test (`research/recipe/story1`).
+SECONDS_PER_SHOT = {"en": 3.0}
+SLOW_SECONDS_PER_SHOT = 4.3
+
+
+def shots_for(seconds: int, language: str) -> int:
+    """How many shots an episode of this length has in this language."""
+    per = SECONDS_PER_SHOT.get(language, SLOW_SECONDS_PER_SHOT)
+    return max(6, min(40, round(seconds / per)))
+
+
+_NUMBER = re.compile(r"\d[\d,.]*")
+
+
+def problems(script: Script, shots: int, roles: list[Role]) -> list[str]:
+    """What breaks the simplicity rules, said so the writer can fix it."""
+    out: list[str] = []
+    if abs(len(script.shots) - shots) > 2:
+        out.append(f"There are {len(script.shots)} shots; write exactly {shots}.")
+    for k, s in enumerate(script.shots):
+        n = len(s.say.split())
+        if n > 12:
+            out.append(f'Shot {k + 1} has {n} words: "{s.say}". Make it 12 or fewer.')
+    numbers = sum(len(_NUMBER.findall(s.say)) for s in script.shots)
+    if numbers > 3:
+        out.append(f"The narration has {numbers} numbers; keep 3 at most.")
+    ids = {r.id for r in roles}
+    for k, s in enumerate(script.shots):
+        strange = [w for w in s.who if w not in ids]
+        if strange:
+            out.append(f"Shot {k + 1} names roles that do not exist: {strange}.")
+    wanted = {r.id for r in roles if r.when == "topic"}
+    given = {c.id for c in script.cast}
+    if wanted - given:
+        out.append(f"Describe these roles for this topic in 'cast': {sorted(wanted - given)}.")
+    return out
+
+
+async def write(
+    topic: str, sheet: str, recipe: Recipe, roles: list[Role], seconds: int, language: str
+) -> Script:
+    """The episode's script, in the recipe, from the checked fact sheet: asked once more if the
+    first draft breaks the simplicity rules, then tidied."""
+    model = ai.text(only=WRITER)
+    if model is None:
+        raise RecipeError("Scripts are written with Claude, which this server does not have.")
+    shots = shots_for(seconds, language)
+    system = _WRITE.format(
+        shots=shots,
+        topic_roles=", ".join(r.id for r in roles if r.when == "topic") or "none",
+        every_roles=", ".join(r.id for r in roles if r.when == "every") or "none",
+    )
+    ask = (
+        f"Recipe:\n{recipe.model_dump_json(indent=1)}\n\n"
+        f"Roles:\n"
+        + "\n".join(f"- {r.id} ({r.title}, {r.when}): {r.line} {r.description}" for r in roles)
+        + f"\n\nTopic: {topic}\n\nFact sheet (checked):\n{sheet}"
+    )
+    script: Script | None = None
+    for attempt in range(2):
+        try:
+            answer = await model.structured(
+                ai.Ask(
+                    parts=[ask], system=[system], max_tokens=10_000, think=True, timeout_s=TIMEOUT_S
+                ),
+                Script,
+            )
+        except Exception as exc:
+            log.warning("recipe.write_failed", exc_info=True)
+            raise RecipeError("Could not write the script just now. Try again.") from exc
+        script = answer.value
+        if script is None or not script.shots:
+            raise RecipeError("Could not write the script just now. Try again.")
+        wrong = problems(script, shots, roles)
+        if not wrong:
+            break
+        log.info("recipe.write_again", problems=wrong[:6], attempt=attempt)
+        ask += "\n\nYour last draft broke these rules; write it again:\n- " + "\n- ".join(wrong)
+    assert script is not None
+    ids = {r.id for r in roles}
+    for s in script.shots:
+        s.who = [w for w in s.who if w in ids][:3]
+    return script
+
+
+# --------------------------------------------------------------------- languages
+
+
+async def localize(lines: list[str], language: str) -> list[str]:
+    """The narration as a native narrator says it in `language`: by Gemini, pinned. Numbers are
+    written as words, because these lines are read aloud and shown as they are said."""
+    if language == "en":
+        return lines
+    model = ai.text("translate", only=TRANSLATOR)
+    if model is None:
+        raise RecipeError("This needs Gemini to put it into another language.")
+    style = get_pack(language).llm_profile.for_translation
+    system = (
+        f"Put each line of this narration into natural, everyday spoken {prompt_name(language)}, "
+        "as a native documentary narrator would say it: calm, short, the meaning and not the "
+        "words. Write every number as words, as it is said. Keep the same number of lines, in "
+        f"order. {style}"
+    )
+
+    class Lines(BaseModel):
+        lines: list[str]
+
+    try:
+        answer = await model.structured(
+            ai.Ask(
+                parts=["\n".join(f"{k + 1}. {x}" for k, x in enumerate(lines))],
+                system=[system],
+                max_tokens=8_000,
+                timeout_s=TIMEOUT_S,
+            ),
+            Lines,
+        )
+    except Exception as exc:
+        log.warning("recipe.localize_failed", exc_info=True)
+        raise RecipeError("Could not put it into that language just now. Try again.") from exc
+    out = answer.value.lines if answer.value else []
+    if len(out) != len(lines):
+        raise RecipeError("Could not put it into that language just now. Try again.")
+    return [re.sub(r"^\s*\d+[.)]\s*", "", x).strip() for x in out]
+
+
+# ------------------------------------------------------------------------- checks
+
+
+class Verdict(BaseModel):
+    ok: bool
+    why: str = ""
+    picture: str = Field(default="", description="A corrected description, when it is wrong.")
+
+
+async def check(image: bytes, say: str, picture: str, cast: dict[str, str]) -> Verdict:
+    """Claude looks at a picture beside its line: does it show what is said, with the cast as
+    described, without words or broken bodies? A check that cannot run passes the picture —
+    a missing check must never stop an episode."""
+    model = ai.text(only=WRITER, needs=IMAGES)
+    if model is None:
+        return Verdict(ok=True)
+    question = (
+        f'Narration while this picture is on screen: "{say}". It should show: {picture}. '
+        f"Recurring characters: {cast}. Is it right: it shows what is said, as one picture, with "
+        "no readable text or numbers, no broken anatomy, and the characters as described? If "
+        "not, say why in one sentence and give a corrected description."
+    )
+    try:
+        answer = await model.structured(
+            ai.Ask(
+                parts=[ai.Image(image, "image/png"), question],
+                tier="fast",
+                max_tokens=1_000,
+                timeout_s=120,
+            ),
+            Verdict,
+        )
+    except Exception:
+        log.warning("recipe.check_failed", exc_info=True)
+        return Verdict(ok=True)
+    return answer.value or Verdict(ok=True)

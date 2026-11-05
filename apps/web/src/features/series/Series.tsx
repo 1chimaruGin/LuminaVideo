@@ -30,6 +30,8 @@ import { Still } from '../../ui/Still'
 import { IconClose } from '../../ui/icons'
 import { PlayerProvider } from '../voice/audio'
 import { Episode } from './Episode'
+import { Like } from './Like'
+import { LikeSetup } from './LikeSetup'
 import { NewEpisode } from './NewEpisode'
 import { PILOT } from './pilots'
 import { Setup } from './Setup'
@@ -78,7 +80,8 @@ export function Series({ s }: { s: Studio }) {
   const [seed] = useState(() => s.seed)
   const [place, setPlace] = useState<Place>(() => {
     const p = readPlace()
-    return Object.keys(p).length ? p : seed ? { new: 'pick' } : {}
+    //: A video dropped on Home: read it as a sample. A topic typed there: a new episode.
+    return Object.keys(p).length ? p : seed?.file ? { sample: 'new' } : seed ? { new: 'pick' } : {}
   })
   const { setSeed } = s
   useEffect(() => {
@@ -104,6 +107,26 @@ export function Series({ s }: { s: Studio }) {
 
   let page
   if (place.e) page = <Episode s={s} id={place.e} onBack={home} onLike={like} />
+  else if (place.sample)
+    //: A video the creator loves, sent and read ("new" until it has been sent).
+    page = (
+      <Like
+        sample={place.sample === 'new' ? null : place.sample}
+        file={place.sample === 'new' ? (seed?.file ?? null) : null}
+        onBack={home}
+        onStudied={(id) => go({ sample: id })}
+        onRead={(id) => go({ recipe: id })}
+      />
+    )
+  else if (place.recipe)
+    page = (
+      <LikeSetup
+        s={s}
+        sample={place.recipe}
+        onBack={() => go({ sample: place.recipe! })}
+        onCreated={(show, topic) => go({ new: show.id, topic })}
+      />
+    )
   else if (place.setup || place.edit)
     page = (
       <Setup
@@ -122,7 +145,7 @@ export function Series({ s }: { s: Studio }) {
         //: "pick": none named (from Home) — the newest show, or on its own.
         show={place.new === 'pick' ? null : place.new}
         like={place.like ?? null}
-        topic={seed?.text ?? ''}
+        topic={place.topic ?? seed?.text ?? ''}
         onBack={home}
         onOpen={(id) => go({ e: id })}
         onEditShow={(id) => go({ edit: id })}
@@ -193,6 +216,22 @@ function Shelf({ go, onLike }: { go: (p: Place) => void; onLike: (e: EpisodeOut)
             </small>
           </button>
         </div>
+        <button type="button" className="lk-band" onClick={() => go({ sample: 'new' })}>
+          <span className="lk-bt">
+            <span className="sr-eyebrow">New</span>
+            <b>Have a video you love? Make your own series like it.</b>
+            <small>
+              Upload it. Lumina writes down how it’s made, then makes episodes that way, with your
+              topic and your characters.
+            </small>
+            <span className="ui-go">Upload a video</span>
+          </span>
+          <span className="lk-bpics" aria-hidden="true">
+            <img src="/series/looks/water.jpg" alt="" />
+            <i>→</i>
+            <img src="/series/looks/clay.jpg" alt="" />
+          </span>
+        </button>
       </section>
 
       {mine.length ? (
@@ -251,15 +290,17 @@ function Shelf({ go, onLike }: { go: (p: Place) => void; onLike: (e: EpisodeOut)
         <div className="sr-grid">
           {formats.isLoading
             ? [0, 1, 2, 3].map((i) => <Skeleton key={i} className="sr-skel" />)
-            : (formats.data ?? []).map((f) => (
-                <Format
-                  key={f.id}
-                  f={f}
-                  onStart={() => go({ setup: f.id })}
-                  onOne={() => go({ new: 'own' })}
-                  onWatch={() => setWatching(f)}
-                />
-              ))}
+            : (formats.data ?? [])
+                .filter((f) => f.listed !== false)
+                .map((f) => (
+                  <Format
+                    key={f.id}
+                    f={f}
+                    onStart={() => go({ setup: f.id })}
+                    onOne={() => go({ new: 'own' })}
+                    onWatch={() => setWatching(f)}
+                  />
+                ))}
         </div>
         <p className="sr-note">
           Every pilot here was made with Lumina. More formats arrive as each one is ready.
@@ -295,11 +336,14 @@ function ShowCard({
 }) {
   const who = whoOf(x.character)
   const pic = WHO.find((w) => w.id === who.kind)?.pic
+  const sheet = (x.roles ?? []).map((r) => (r as { sheet?: string }).sheet).find(Boolean)
   return (
     <article className="sr-show">
       <span className="sr-show-pic" aria-hidden="true">
         {x.latest_video_asset_id ? (
           <Still src={assetUrl(x.latest_video_asset_id)} at={2} />
+        ) : sheet ? (
+          <img src={assetUrl(sheet)} alt="" />
         ) : (
           <img
             src={pic ? `/series/who/${pic}.webp` : `/series/${PILOT[x.format] ?? 'survive'}.webp`}

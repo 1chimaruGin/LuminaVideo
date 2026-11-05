@@ -266,3 +266,17 @@ async def test_a_face_swap_answers_with_one_image() -> None:
     two = ("data:image/jpeg;base64,AAAA", "data:image/jpeg;base64,BBBB")
     result = await p.poll(await p.submit(job(Modality.FACE_SWAP, Tier.IMAGE_MOTION, ref_urls=two)))
     assert result.status is ProviderStatus.SUCCEEDED and result.kind is AssetKind.IMAGE
+
+
+def test_turbo_moves_a_still_for_exactly_as_long_as_its_line() -> None:
+    """A series made like a sample moves each picture for its line's length, to a tenth of a
+    second, and pays by the second — not H3 Max's five or ten."""
+    p = FalProvider(api_key="k")
+    turbo = replace(video(Tier.PREMIUM_VIDEO, ms=4300), extra={"quality": "turbo"})
+    assert p.model(turbo).endpoint == "minimax/h3-max-turbo/image-to-video"
+    body = p.body(turbo)
+    assert body["duration"] == 4.3 and body["resolution"] == "768P"
+    assert body["image_url"].startswith("data:image/jpeg")
+    assert int(p.estimate(turbo)) == 9  # 5 s billed x 1.75c, rounded up
+    long = replace(video(Tier.PREMIUM_VIDEO, ms=9_600), extra={"quality": "turbo"})
+    assert p.body(long)["duration"] == 9.6

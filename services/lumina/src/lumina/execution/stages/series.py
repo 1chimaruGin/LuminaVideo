@@ -36,6 +36,7 @@ from lumina.execution import speak
 from lumina.execution.compose import ffmpeg
 from lumina.execution.providers import GenJob
 from lumina.execution.providers.base import Modality, ProviderStatus, data_uri
+from lumina.execution.stages import like
 from lumina.execution.stages._shared import Ctx
 from lumina.execution.stages.fetch import _await, _materialise
 from lumina.intelligence import survive
@@ -61,11 +62,18 @@ BEFORE = {"research": "failed", "write": "facts", "make": "script", "render": "s
 async def series(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
     """One light-pool step of an episode: `research`, `write` or `make`."""
     step = str(payload["step"])
+    #: A sample studied, or a show's cast drawn: not an episode's step.
+    if step == "study":
+        return await like.study(ctx, payload)
+    if step == "cast":
+        return await like.cast(ctx, payload)
     episode = await ctx.session.get(Episode, uuid.UUID(str(payload["episode_id"])))
     if episode is None:
         return {"skipped": "gone"}
     try:
-        if step == "research":
+        if like.made_like(episode):
+            out = await like.step(ctx, episode, step, payload)
+        elif step == "research":
             out = await _research(episode)
         elif step == "write":
             out = await _write(episode)
@@ -93,7 +101,7 @@ async def _went_wrong(episode_id: uuid.UUID, step: str, exc: Exception) -> None:
     async with sessionmaker_for()() as fresh:
         episode = await fresh.get(Episode, episode_id)
         if episode is not None:
-            episode.state = BEFORE[step]
+            episode.state = (like.BEFORE if like.made_like(episode) else BEFORE).get(step, "failed")
             episode.problem = message
             await fresh.commit()
 
@@ -422,19 +430,24 @@ async def render(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
     episode = await ctx.session.get(Episode, uuid.UUID(str(payload["episode_id"])))
     if episode is None:
         return {"skipped": "gone"}
+    language = str(payload.get("language") or episode.language)
     try:
-        asset = await _render(ctx, episode)
+        asset = await _render(ctx, episode, language)
     except Exception as exc:
-        await _went_wrong(episode.id, "render", exc)
+        #: Another language's version failing leaves the main one standing.
+        if language == episode.language:
+            await _went_wrong(episode.id, "render", exc)
         raise
-    episode.video_asset_id = asset.id
-    episode.state = AFTER["render"]
-    episode.problem = None
+    episode.versions = {**(episode.versions or {}), language: str(asset.id)}
+    if language == episode.language:
+        episode.video_asset_id = asset.id
+        episode.state = AFTER["render"]
+        episode.problem = None
     log.info("stage.episode", episode=str(episode.id), asset=str(asset.id))
     return {"asset_id": str(asset.id)}
 
 
-async def _render(ctx: Ctx, episode: Episode) -> Any:
+async def _render(ctx: Ctx, episode: Episode, language: str = "") -> Any:
     if not (MOTION_DIR / "node_modules").exists():
         raise StepFailedError("The video renderer is not installed on this server.")
     node = shutil.which("node")
@@ -444,11 +457,17 @@ async def _render(ctx: Ctx, episode: Episode) -> Any:
         root = Path(tmp)
         files = root / "files"
         files.mkdir()
-        for name, asset_id in (episode.files or {}).items():
-            ext = "wav" if name == "voice" else "mp3" if name == "music" else "png"
-            await ctx.assets.save_to(uuid.UUID(asset_id), files / f"{name}.{ext}")
+        if like.made_like(episode):
+            for name, asset_id in like.file_names(episode, language).items():
+                await ctx.assets.save_to(uuid.UUID(asset_id), files / name)
+            given: dict[str, Any] = like.props(episode, language)
+        else:
+            for name, asset_id in (episode.files or {}).items():
+                ext = "wav" if name == "voice" else "mp3" if name == "music" else "png"
+                await ctx.assets.save_to(uuid.UUID(asset_id), files / f"{name}.{ext}")
+            given = dict(episode.timing or {})
         props = root / "props.json"
-        props.write_text(json.dumps(episode.timing))
+        props.write_text(json.dumps(given))
         out = root / "episode.mp4"
         proc = await asyncio.create_subprocess_exec(
             node,

@@ -8,6 +8,7 @@ import { useMemo, useState } from 'react'
 
 import type { EpisodeOut, FormatOut, ShowOut } from '@lumina/client'
 
+import { assetUrl } from '../../api/client'
 import { messageOf, shortfallOf } from '../../api/errors'
 import {
   useEpisode,
@@ -106,7 +107,12 @@ function Form({
   const f =
     formats.find((x) => x.id === (show?.format ?? like?.format)) ?? formats.find((x) => x.ready)!
   const you = show ? whoOf(show.character) : own
-  const picture = useWhoPicture(you)
+  //: A series made like a sample: its recipe's ideas, its cast's first sheet, its roles.
+  const made = show?.format === 'recipe' ? show : null
+  const roles = (made?.roles ?? []) as { title: string; when: string; sheet?: string }[]
+  const sheet = roles.map((r) => r.sheet).find(Boolean)
+  const whoPicture = useWhoPicture(you)
+  const picture = made ? (sheet ? assetUrl(sheet) : null) : whoPicture
   const n = show ? show.episodes + 1 : null
   const told = show ?? like
   const missing = topic.trim().length < 3 ? 'Pick or type a topic' : show ? null : whoMissing(own)
@@ -182,7 +188,7 @@ function Form({
             <span>{f.name}</span>
           </div>
           <div className="sr-ideas2">
-            {f.ideas.map((idea) => (
+            {(made ? ((made.recipe as { ideas?: string[] }).ideas ?? []) : f.ideas).map((idea) => (
               <button
                 key={idea}
                 type="button"
@@ -229,12 +235,23 @@ function Form({
           <div className="sr-topic">{topic.trim() || 'No topic yet'}</div>
           <div className="sr-checks">
             <div className={topic.trim().length >= 3 ? 'ok' : 'now'}>Topic</div>
-            <div className="ok">
-              You: {whoName(characterIn(you))}
-              <small>
-                {show ? 'The show’s, the same in every episode' : 'Chosen for this one'}
-              </small>
-            </div>
+            {made ? (
+              <div className="ok">
+                Cast: {roles.map((r) => r.title).join(', ')}
+                <small>
+                  {roles.some((r) => r.when === 'topic')
+                    ? 'Those that change with the topic are drawn for this one'
+                    : 'The same in every episode'}
+                </small>
+              </div>
+            ) : (
+              <div className="ok">
+                You: {whoName(characterIn(you))}
+                <small>
+                  {show ? 'The show’s, the same in every episode' : 'Chosen for this one'}
+                </small>
+              </div>
+            )}
             <div className="ok">
               {told ? `Spoken in ${languageName(told.language)}` : 'Voice and language'}
               <small>
@@ -258,9 +275,11 @@ function Form({
           <small className="sr-cost">
             {missing ??
               (prices.data
-                ? `Facts · ${prices.data.research} credits now · the video later · ${
-                    cast ? prices.data.make_cast : prices.data.make
-                  }`
+                ? made
+                  ? `Facts · ${prices.data.research} credits now · each step after says its price`
+                  : `Facts · ${prices.data.research} credits now · the video later · ${
+                      cast ? prices.data.make_cast : prices.data.make
+                    }`
                 : '')}
           </small>
           <button
