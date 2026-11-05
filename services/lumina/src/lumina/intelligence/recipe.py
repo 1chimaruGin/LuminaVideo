@@ -143,7 +143,9 @@ content; a genre — cavemen, a cartoon farm, space — and a drawing style are 
 A role that is the story's subject changes
 with the topic ('topic'); a recurring figure who could be the same every week is 'every'.
 The ideas are new topics in the same format, plain and safe: nothing about real people who
-died, wars, self-harm or medicine.
+died, wars, self-harm or medicine. Never quote the sample's lines anywhere in the recipe, not
+even its hook: say what kind of line it is ("a tempting question about easy money"), because a
+quoted line is one the writer will copy.
 Everything you write is for a creator who is not a film-maker: short, plain words."""
 
 
@@ -298,13 +300,19 @@ of the time, its hook style, its single offscreen narrator and its ending. New t
 the original's characters, lines or jokes (see "avoid"): never reuse a line, a phrase or a name
 quoted anywhere in the recipe — write your own.
 
+The recipe describes the sample's own telling: take the kind of each part (a tempting question,
+a promise, a twist), never its words or the shape of its lines.
+
 Write the outline first, then the shots from it. The outline: name everyone who appears and
-give each ONE job (a farmer farms, a painter paints); the ONE thing the story is about and who
-offers it to whom; the chain of 4 to 7 steps, each "who does what to whom, and so what", each
-caused by the one before; the ending, and which step sets it up; and the whole story in two
-sentences a child could repeat. Then the shots show every step of the chain, in order:
-- a character is named, and seen doing their job, before they matter; the narration calls
-  them by name, and their job never changes
+give each ONE job (a farmer farms, a painter paints) — the roles' characters and at most
+{extra} more, because each one needs a line to be introduced; the ONE thing the story is
+about and who offers it to whom; the chain of {steps} steps, each "who does what to whom,
+and so what", each caused by the one before; the ending, and which step sets it up; and
+the whole story in two sentences a child could repeat. Then the shots show every step of the
+chain, in order:
+- a character is introduced, by name and with their job, in the line where they first appear
+  ("Zog, who ran the Shell Club, ..."); the narration calls them by that name, and their job
+  never changes
 - one thing on offer, one club, one price: never two products or two schemes
 - never explain or define ("A pyramid scheme is…", "This is called…"): show it happening to
   the characters; the lesson is what happened to them, said in one line
@@ -384,6 +392,19 @@ def problems(script: Script, shots: int, roles: list[Role]) -> list[str]:
             out.append(f"Shot {k + 1} names roles that do not exist: {strange}.")
         if s.moves and not (s.place and s.steps):
             out.append(f"Shot {k + 1} moves: give its 'place' and 2 or 3 'steps'.")
+    if script.outline is not None:
+        people = len(script.outline.people)
+        most = sum(r.when == "every" for r in roles) + EXTRA_PEOPLE
+        if people > most:
+            out.append(
+                f"The outline has {people} people; {shots} short lines can introduce {most} at "
+                "most. Cut the others, or give their part to someone already there."
+            )
+        if len(script.outline.chain) > chain_most(shots):
+            out.append(
+                f"The chain has {len(script.outline.chain)} steps; {shots} lines tell "
+                f"{chain_most(shots)} at most. Keep the steps that matter."
+            )
     wanted = {r.id for r in roles if r.when == "topic"}
     given = {c.id for c in script.cast}
     if wanted - given:
@@ -410,6 +431,8 @@ async def write(
     shots = shots_for(seconds, language)
     system = _WRITE.format(
         shots=shots,
+        extra=EXTRA_PEOPLE,
+        steps=f"{CHAIN_MIN} to {chain_most(shots)}",
         moving=_MOVING.get(motion, _MOVING["all"]),
         topic_roles=", ".join(r.id for r in roles if r.when == "topic") or "none",
         every_roles=", ".join(r.id for r in roles if r.when == "every") or "none",
@@ -452,7 +475,7 @@ async def write(
         ]
         if not wrong:
             #: Only a draft that keeps the rules is worth the director's ear.
-            heard = await dr.listen(lines, draft.point)
+            heard = await dr.listen(lines, draft.point, sample)
             kept = (draft, heard)
             if heard is None or heard.ok:
                 break
@@ -472,6 +495,16 @@ async def write(
         s.steps = s.steps[:3]
         s.move = dr.settle(s.move, s.moves)
     return script, review
+
+
+#: People beyond the show's own who can be introduced in one short episode, and the steps
+#: of the story: each step takes about three lines to show (13 lines tell 4 steps).
+EXTRA_PEOPLE = 1
+CHAIN_MIN = 3
+
+
+def chain_most(shots: int) -> int:
+    return max(CHAIN_MIN + 1, min(7, shots // 3))
 
 
 #: Drafts the writer gets: the first, and two more with the rules' and the director's notes.

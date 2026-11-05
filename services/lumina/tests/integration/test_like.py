@@ -592,7 +592,7 @@ async def test_the_writer_writes_again_until_the_director_follows_it(monkeypatch
         REVIEW,
     ])  # fmt: skip
 
-    async def listen(lines, point):
+    async def listen(lines, point, sample=""):
         return next(heard)
 
     monkeypatch.setattr(rc.ai, "text", lambda *a, **k: Writer())
@@ -620,7 +620,7 @@ async def test_a_rewrite_that_fails_keeps_the_draft_before_it(monkeypatch):
     unsure = dr.Review(retell="Someone feeds a monkey.", who="?", ok=False,
                        lost=[dr.Note(shot=1, what="Who is he?")])  # fmt: skip
 
-    async def listen(lines, point):
+    async def listen(lines, point, sample=""):
         return unsure
 
     monkeypatch.setattr(rc.ai, "text", lambda *a, **k: Writer())
@@ -629,3 +629,25 @@ async def test_a_rewrite_that_fails_keeps_the_draft_before_it(monkeypatch):
     script, review = await rc.write("Feeding monkeys", "- facts", RECIPE, RECIPE.roles, 14, "en")
     assert script.title == SCRIPT.title and review is unsure
     assert "Your last draft:" in asked[1] and '"title":"The Kind Snack"' in asked[1]
+
+
+def test_a_short_episode_keeps_few_people_and_few_steps():
+    """Thirteen lines of twelve words cannot introduce six people or tell seven steps: the Balm
+    Club's drafts tried, and the director lost track of all of them."""
+    crowd = rc.Script.model_validate(
+        {
+            **SCRIPT.model_dump(),
+            "outline": {
+                "people": [{"id": x, "name": x.title(), "job": "x"}
+                           for x in ("tonk", "zarg", "pebba", "gorp", "pip")],
+                "thing": "Zarg sells Tonk a place in the Balm Club.",
+                "chain": [f"step {k}" for k in range(7)],
+                "ending": "Tonk recruits Pip.",
+                "retell": "Tonk joins and loses.",
+            },
+        }
+    )  # fmt: skip
+    wrong = rc.problems(crowd, 13, RECIPE.roles)
+    assert any("5 people" in w and "2 at most" in w for w in wrong)  # one role that stays + one
+    assert any("7 steps" in w and "4 at most" in w for w in wrong)
+    assert rc.chain_most(13) == 4 and rc.chain_most(40) == 7 and rc.chain_most(6) == 4

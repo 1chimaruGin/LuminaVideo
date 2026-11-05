@@ -110,12 +110,14 @@ alone. Then list every place where a viewer is lost, with its line number:
 - a line that explains or defines instead of showing something happen to someone ("A pyramid
   scheme is…", "Studies show…")
 - an ending or twist that nothing earlier set up
-- a line that sounds like a slogan lifted from somewhere else
+- a line that says what a line of the sample video says, even in other words or with other
+  nouns ("why hunt, when others can hunt for you?" copies "why work, when others can work for
+  you?"): the sample's own telling is given after the narration
 Say ok only if anyone could retell the story after hearing it once and the retelling matches
 what the writer meant (given last). Be strict: a confused viewer scrolls away."""
 
 
-async def listen(lines: list[str], point: str) -> Review | None:
+async def listen(lines: list[str], point: str, sample: str = "") -> Review | None:
     """The director hears the narration as a viewer would. None when Claude cannot be asked:
     the script is then shown without the director's notes rather than not at all."""
     model = ai.text(only=WRITER)
@@ -125,7 +127,10 @@ async def listen(lines: list[str], point: str) -> Review | None:
     try:
         answer = await model.structured(
             ai.Ask(
-                parts=[f"The narration:\n{heard}\n\nWhat the writer meant: {point}"],
+                parts=[
+                    f"The narration:\n{heard}\n\nThe sample video, as its recipe tells it "
+                    f"(never to be copied):\n{sample or '(none)'}\n\nWhat the writer meant: {point}"
+                ],
                 system=[_LISTEN],
                 max_tokens=3_000,
                 timeout_s=TIMEOUT_S,
