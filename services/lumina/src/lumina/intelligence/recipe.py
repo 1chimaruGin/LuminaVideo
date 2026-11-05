@@ -52,10 +52,12 @@ LOOKS: dict[str, str] = {
     #: The drawing grammar of the Prehistoric style in stickman-video-director
     #: (`research/stickman-video-director`, MIT): the grammar is fixed, never one face, so each
     #: character is told apart by their cast card (hair, marks, one accessory).
-    "cave": "crude hand-drawn 2D cartoon: irregular black outlines, white filled round heads, "
-    "thin black stick arms and legs, simple expressive cartoon eyes, brows and mouths, clothes "
-    "of rough animal hide, earthy ochre and brown prehistoric scenery with small warm firelight "
-    "accents, subtle paper texture; flat 2D, never photo-real skin or glossy 3D",
+    "cave": "deadpan 2D comedy cartoon: thin, slightly wobbly black outlines, flat colour with "
+    "little shading; cavemen with white filled round heads, messy spiky black hair, thick "
+    "brows, stubble and half-closed bored or sideways eyes, small bodies in spotted or brown "
+    "animal-hide wraps, thin black stick arms and legs, small feet; a quiet low-detail rocky "
+    "desert and cave mouth in pale sand and beige, soft warm daylight; never cute, never "
+    "saturated orange, never photo-real skin or glossy 3D",
 }
 LookKey = Literal["sample", "clay", "water", "minimal", "cave"]
 
