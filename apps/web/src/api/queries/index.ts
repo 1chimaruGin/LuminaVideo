@@ -137,3 +137,15 @@ export {
   useMakeExplainer,
 } from './generate'
 export { useSpoken, useSpeak, useStudioTracks, useMakeTrack, useJob } from './studio'
+export {
+  WORKING,
+  useDeleteEpisode,
+  useEditEpisode,
+  useEpisode,
+  useEpisodeStep,
+  useEpisodes,
+  useMakeEpisode,
+  useSeriesFormats,
+  useSeriesPrices,
+  useStartEpisode,
+} from './series'

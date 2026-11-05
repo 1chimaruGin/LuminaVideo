@@ -11,7 +11,7 @@ import { useRef, useState, type DragEvent } from 'react'
 import type { Studio } from '../../app/live'
 import { IconClose, IconUpload } from '../../ui/icons'
 import { offersFor, readStart, type Reading } from './start'
-import { SERIES_SOON, startTask, TASKS } from './tasks'
+import { startTask, TASKS } from './tasks'
 
 export function StartBar({ s }: { s: Studio }) {
   const [text, setText] = useState('')
@@ -24,10 +24,6 @@ export function StartBar({ s }: { s: Studio }) {
   const offers = offersFor(reading)
 
   const begin = (task: string) => {
-    if (task === 'series') {
-      setNote(SERIES_SOON)
-      return
-    }
     startTask(s, task, { file, text: text.trim() })
   }
 

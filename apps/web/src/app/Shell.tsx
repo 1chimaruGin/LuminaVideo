@@ -363,6 +363,7 @@ const TITLES: Record<Screen, string> = {
   projects: 'Your videos',
   identity: 'Identity kit',
   library: 'Library',
+  series: 'Series',
   credits: 'Credits',
   voice: 'Your voice',
   voices: 'Voices',

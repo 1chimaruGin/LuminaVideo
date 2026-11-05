@@ -25,7 +25,7 @@ import './frame.css'
 const PLACES: { id: string; name: string; icon: () => ReactNode; go?: Screen; soon?: boolean }[] = [
   { id: 'home', name: 'Home', icon: IconHome, go: 'home' },
   { id: 'projects', name: 'Projects', icon: IconProjects, go: 'projects' },
-  { id: 'series', name: 'Series', icon: IconSeries, soon: true },
+  { id: 'series', name: 'Series', icon: IconSeries, go: 'series' },
   { id: 'voice', name: 'Voice', icon: IconMic, go: 'voice' },
   { id: 'library', name: 'Library', icon: IconLibrary, go: 'library' },
 ]
@@ -37,6 +37,7 @@ const PLACE_OF: Partial<Record<Screen, string>> = {
   voice: 'voice',
   voices: 'voice',
   library: 'library',
+  series: 'series',
   identity: 'library',
 }
 

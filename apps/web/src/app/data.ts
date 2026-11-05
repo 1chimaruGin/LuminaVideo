@@ -346,6 +346,7 @@ export type Screen =
   | 'auth'
   | 'profile'
   | 'library'
+  | 'series'
   | 'generate'
 
 /**

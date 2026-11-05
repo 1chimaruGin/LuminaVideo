@@ -330,6 +330,40 @@ export type EffectIn = {
 };
 
 /**
+ * What the creator may change at a check: the facts, and the script's spoken lines.
+ */
+export type EpisodeEdit = {
+    facts?: string | null;
+    beats?: Array<string> | null;
+    title?: string | null;
+};
+
+export type EpisodeIn = {
+    format?: 'survive';
+    topic: string;
+};
+
+export type EpisodeOut = {
+    id: string;
+    format: string;
+    title: string;
+    topic: string;
+    state: string;
+    language: string;
+    subtitles: string | null;
+    voice: string;
+    facts: string;
+    sources: Array<string>;
+    film: {
+        [key: string]: unknown;
+    };
+    video_asset_id: string | null;
+    problem: string | null;
+    created_at: string;
+    updated_at: string;
+};
+
+/**
  * An explainer: a topic, researched and written into 3 or 4 lines over real footage.
  */
 export type ExplainerIn = {
@@ -374,6 +408,15 @@ export type FontsOut = {
     typefaces: Array<TypefaceOut>;
     languages: Array<FontLanguageOut>;
     faces: Array<FaceOut>;
+};
+
+export type FormatOut = {
+    id: string;
+    name: string;
+    line: string;
+    look: string;
+    ready: boolean;
+    ideas: Array<string>;
 };
 
 /**
@@ -582,6 +625,15 @@ export type MagicIn = {
     face_asset_id?: string | null;
     video_asset_id?: string | null;
     consent?: boolean;
+};
+
+/**
+ * How it is told: the language it is narrated in, its voice, and the line under it.
+ */
+export type MakeIn = {
+    language?: string;
+    voice: string;
+    subtitles?: string | null;
 };
 
 /**
@@ -851,6 +903,12 @@ export type PostCopyIn = {
     platforms?: Array<string> | null;
     texts?: Array<string>;
     kind?: string;
+};
+
+export type PricesOut = {
+    research: number;
+    write: number;
+    make: number;
 };
 
 export type ProjectOut = {
@@ -5394,6 +5452,308 @@ export type LibraryEditResponses = {
 };
 
 export type LibraryEditResponse = LibraryEditResponses[keyof LibraryEditResponses];
+
+export type SeriesFormatsData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/series/formats';
+};
+
+export type SeriesFormatsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type SeriesFormatsError = SeriesFormatsErrors[keyof SeriesFormatsErrors];
+
+export type SeriesFormatsResponses = {
+    /**
+     * Successful Response
+     */
+    200: Array<FormatOut>;
+};
+
+export type SeriesFormatsResponse = SeriesFormatsResponses[keyof SeriesFormatsResponses];
+
+export type SeriesPricesData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/series/prices';
+};
+
+export type SeriesPricesErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type SeriesPricesError = SeriesPricesErrors[keyof SeriesPricesErrors];
+
+export type SeriesPricesResponses = {
+    /**
+     * Successful Response
+     */
+    200: PricesOut;
+};
+
+export type SeriesPricesResponse = SeriesPricesResponses[keyof SeriesPricesResponses];
+
+export type SeriesEpisodesData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/series/episodes';
+};
+
+export type SeriesEpisodesErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type SeriesEpisodesError = SeriesEpisodesErrors[keyof SeriesEpisodesErrors];
+
+export type SeriesEpisodesResponses = {
+    /**
+     * Successful Response
+     */
+    200: Array<EpisodeOut>;
+};
+
+export type SeriesEpisodesResponse = SeriesEpisodesResponses[keyof SeriesEpisodesResponses];
+
+export type SeriesStartData = {
+    body: EpisodeIn;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/series/episodes';
+};
+
+export type SeriesStartErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type SeriesStartError = SeriesStartErrors[keyof SeriesStartErrors];
+
+export type SeriesStartResponses = {
+    /**
+     * Successful Response
+     */
+    201: EpisodeOut;
+};
+
+export type SeriesStartResponse = SeriesStartResponses[keyof SeriesStartResponses];
+
+export type SeriesRemoveData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        episode_id: string;
+    };
+    query?: never;
+    url: '/series/episodes/{episode_id}';
+};
+
+export type SeriesRemoveErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type SeriesRemoveError = SeriesRemoveErrors[keyof SeriesRemoveErrors];
+
+export type SeriesRemoveResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type SeriesRemoveResponse = SeriesRemoveResponses[keyof SeriesRemoveResponses];
+
+export type SeriesEpisodeData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        episode_id: string;
+    };
+    query?: never;
+    url: '/series/episodes/{episode_id}';
+};
+
+export type SeriesEpisodeErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type SeriesEpisodeError = SeriesEpisodeErrors[keyof SeriesEpisodeErrors];
+
+export type SeriesEpisodeResponses = {
+    /**
+     * Successful Response
+     */
+    200: EpisodeOut;
+};
+
+export type SeriesEpisodeResponse = SeriesEpisodeResponses[keyof SeriesEpisodeResponses];
+
+export type SeriesEditData = {
+    body: EpisodeEdit;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        episode_id: string;
+    };
+    query?: never;
+    url: '/series/episodes/{episode_id}';
+};
+
+export type SeriesEditErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type SeriesEditError = SeriesEditErrors[keyof SeriesEditErrors];
+
+export type SeriesEditResponses = {
+    /**
+     * Successful Response
+     */
+    200: EpisodeOut;
+};
+
+export type SeriesEditResponse = SeriesEditResponses[keyof SeriesEditResponses];
+
+export type SeriesResearchAgainData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        episode_id: string;
+    };
+    query?: never;
+    url: '/series/episodes/{episode_id}/research';
+};
+
+export type SeriesResearchAgainErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type SeriesResearchAgainError = SeriesResearchAgainErrors[keyof SeriesResearchAgainErrors];
+
+export type SeriesResearchAgainResponses = {
+    /**
+     * Successful Response
+     */
+    200: EpisodeOut;
+};
+
+export type SeriesResearchAgainResponse = SeriesResearchAgainResponses[keyof SeriesResearchAgainResponses];
+
+export type SeriesWriteData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        episode_id: string;
+    };
+    query?: never;
+    url: '/series/episodes/{episode_id}/write';
+};
+
+export type SeriesWriteErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type SeriesWriteError = SeriesWriteErrors[keyof SeriesWriteErrors];
+
+export type SeriesWriteResponses = {
+    /**
+     * Successful Response
+     */
+    200: EpisodeOut;
+};
+
+export type SeriesWriteResponse = SeriesWriteResponses[keyof SeriesWriteResponses];
+
+export type SeriesMakeData = {
+    body: MakeIn;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        episode_id: string;
+    };
+    query?: never;
+    url: '/series/episodes/{episode_id}/make';
+};
+
+export type SeriesMakeErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type SeriesMakeError = SeriesMakeErrors[keyof SeriesMakeErrors];
+
+export type SeriesMakeResponses = {
+    /**
+     * Successful Response
+     */
+    200: EpisodeOut;
+};
+
+export type SeriesMakeResponse = SeriesMakeResponses[keyof SeriesMakeResponses];
 
 export type StudioSpokenData = {
     body?: never;

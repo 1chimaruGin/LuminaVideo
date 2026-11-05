@@ -221,9 +221,11 @@ function Verdict({ text, since, last }: { text: string; since: number; last: str
   )
 }
 
-/** A prop is drawn on the same paper as the backgrounds: multiplied, so its paper disappears into theirs. */
+/** A prop is drawn on paper of its own: multiplied, so its ink sits in the scene, and its paper faded out toward
+ *  its edges, so no square of a slightly different paper shows around it. */
+const FADE = 'radial-gradient(closest-side, #000 62%, transparent 100%)'
 function Picture({ name, dir, style }: { name: string; dir: string; style: CSSProperties }) {
-  return <Img src={staticFile(`${dir}/${name}.png`)} style={{ position: 'absolute', mixBlendMode: 'multiply', ...style }} />
+  return <Img src={staticFile(`${dir}/${name}.png`)} style={{ position: 'absolute', mixBlendMode: 'multiply', maskImage: FADE, WebkitMaskImage: FADE, ...style }} />
 }
 
 // --------------------------------------------------------------------- film

@@ -1,0 +1,135 @@
+/**
+ * Series: the formats, and episodes made in checked steps (`/series`).
+ *
+ * An episode is followed while a step is running — every few seconds — and left alone while it
+ * waits for the creator's check.
+ */
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+
+import type { EpisodeEdit, EpisodeOut, FormatOut, MakeIn, PricesOut } from '@lumina/client'
+import {
+  seriesEdit,
+  seriesEpisode,
+  seriesEpisodes,
+  seriesFormats,
+  seriesMake,
+  seriesPrices,
+  seriesRemove,
+  seriesResearchAgain,
+  seriesStart,
+  seriesWrite,
+} from '@lumina/client'
+
+import '../client'
+import { INLINE, as } from './_shared'
+
+const EPISODES = ['series', 'episodes'] as const
+const episodeKey = (id: string) => ['series', 'episode', id] as const
+
+/** The states in which a step is running, and the episode is asked about again. */
+export const WORKING = new Set(['researching', 'writing', 'making', 'rendering'])
+
+export function useSeriesFormats() {
+  return useQuery({
+    queryKey: ['series', 'formats'],
+    queryFn: async () => as<FormatOut[]>((await seriesFormats({ throwOnError: true })).data),
+    staleTime: 60 * 60 * 1000,
+  })
+}
+
+export function useSeriesPrices() {
+  return useQuery({
+    queryKey: ['series', 'prices'],
+    queryFn: async () => as<PricesOut>((await seriesPrices({ throwOnError: true })).data),
+    staleTime: 60 * 60 * 1000,
+  })
+}
+
+export function useEpisodes() {
+  return useQuery({
+    queryKey: EPISODES,
+    queryFn: async () => as<EpisodeOut[]>((await seriesEpisodes({ throwOnError: true })).data),
+    refetchInterval: (q) =>
+      (q.state.data as EpisodeOut[] | undefined)?.some((e) => WORKING.has(e.state)) ? 5000 : false,
+  })
+}
+
+export function useEpisode(id: string | null) {
+  return useQuery({
+    queryKey: episodeKey(id ?? ''),
+    enabled: Boolean(id),
+    queryFn: async () =>
+      as<EpisodeOut>((await seriesEpisode({ path: { episode_id: id! }, throwOnError: true })).data),
+    refetchInterval: (q) =>
+      WORKING.has((q.state.data as EpisodeOut | undefined)?.state ?? '') ? 3000 : false,
+  })
+}
+
+/** What every step's answer does: the episode as it now is, the list and the balance. */
+function useSettle() {
+  const qc = useQueryClient()
+  return (e: EpisodeOut) => {
+    qc.setQueryData(episodeKey(e.id), e)
+    void qc.invalidateQueries({ queryKey: EPISODES })
+    void qc.invalidateQueries({ queryKey: ['credits'] })
+  }
+}
+
+export function useStartEpisode() {
+  const settle = useSettle()
+  return useMutation({
+    meta: INLINE,
+    mutationFn: async (topic: string) =>
+      as<EpisodeOut>((await seriesStart({ body: { topic }, throwOnError: true })).data),
+    onSuccess: settle,
+  })
+}
+
+export function useEditEpisode(id: string) {
+  const settle = useSettle()
+  return useMutation({
+    meta: INLINE,
+    mutationFn: async (body: EpisodeEdit) =>
+      as<EpisodeOut>(
+        (await seriesEdit({ path: { episode_id: id }, body, throwOnError: true })).data,
+      ),
+    onSuccess: settle,
+  })
+}
+
+/** The facts looked up again, or the script written from the checked facts. */
+export function useEpisodeStep(id: string) {
+  const settle = useSettle()
+  return useMutation({
+    meta: INLINE,
+    mutationFn: async (step: 'research' | 'write') => {
+      const call = step === 'research' ? seriesResearchAgain : seriesWrite
+      return as<EpisodeOut>((await call({ path: { episode_id: id }, throwOnError: true })).data)
+    },
+    onSuccess: settle,
+  })
+}
+
+export function useMakeEpisode(id: string) {
+  const settle = useSettle()
+  return useMutation({
+    meta: INLINE,
+    mutationFn: async (body: MakeIn) =>
+      as<EpisodeOut>(
+        (await seriesMake({ path: { episode_id: id }, body, throwOnError: true })).data,
+      ),
+    onSuccess: settle,
+  })
+}
+
+export function useDeleteEpisode() {
+  const qc = useQueryClient()
+  return useMutation({
+    meta: INLINE,
+    mutationFn: async (id: string) => {
+      await seriesRemove({ path: { episode_id: id }, throwOnError: true })
+      return id
+    },
+    onSuccess: () => void qc.invalidateQueries({ queryKey: EPISODES }),
+  })
+}

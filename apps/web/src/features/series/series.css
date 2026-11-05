@@ -1,0 +1,513 @@
+/*
+ * Series, in the parts the other pages are made of: the page head, hairline rows and cards
+ * with real pictures (here the pilots, playing), and an episode's workspace in the task pages'
+ * own shell (`make.css`: the bar, the form card, how it is made, the work card).
+ *
+ * Every class is `sr-`, under `.lv`.
+ */
+
+.lv .sr {
+  padding-bottom: 56px;
+  animation: sr-in 0.5s var(--ease) both;
+}
+@keyframes sr-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+/* ------------------------------------------------------------------ head */
+
+.lv .sr-head {
+  margin-top: 40px;
+}
+.lv .sr-eyebrow {
+  color: var(--ink-3);
+  font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.lv .sr-head h1 {
+  max-width: 22ch;
+  margin-top: 8px;
+  font-size: clamp(30px, 2.4vw + 12px, 46px);
+  font-weight: 500;
+  line-height: 1.08;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+.lv .sr-head p {
+  max-width: 62ch;
+  margin-top: 12px;
+  color: var(--ink-2);
+}
+
+.lv .sr-sec {
+  margin-top: 34px;
+}
+.lv .sr-sub {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.lv .sr-sub h2 {
+  font-size: 17px;
+  font-weight: 600;
+}
+.lv .sr-sub > span {
+  color: var(--ink-3);
+  font-size: 13px;
+}
+.lv .sr-note {
+  margin-top: 14px;
+  color: var(--ink-3);
+  font-size: 13px;
+}
+
+/* --------------------------------------------------------- your episodes */
+
+.lv .sr-rows {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+  gap: 10px;
+}
+.lv .sr-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 14px 10px 10px;
+  border-radius: 16px;
+  background: rgba(22, 23, 28, 0.86);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07);
+  text-align: left;
+  transition:
+    box-shadow 0.2s,
+    transform 0.3s var(--ease);
+}
+.lv .sr-row:hover {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
+  transform: translateY(-1px);
+}
+.lv .sr-th {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  width: 54px;
+  height: 72px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.05);
+}
+.lv .sr-th img,
+.lv .sr-th .ui-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.lv .sr-t {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.lv .sr-t b {
+  overflow: hidden;
+  font-size: 14.5px;
+  font-weight: 560;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lv .sr-t small {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+.lv .sr-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--acc);
+  animation: sr-pulse 1.4s ease-in-out infinite;
+}
+@keyframes sr-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+.lv .sr-tag {
+  padding: 4px 10px;
+  border-radius: 999px;
+  color: var(--ink-3);
+  font-size: 11.5px;
+  white-space: nowrap;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+}
+
+/* --------------------------------------------------------------- formats */
+
+.lv .sr-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+.lv .sr-skel {
+  aspect-ratio: 9 / 15;
+  border-radius: 18px;
+}
+.lv .sr-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 8px 8px 14px;
+  border-radius: 20px;
+  background: rgba(22, 23, 28, 0.86);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07);
+}
+.lv .sr-pic {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  aspect-ratio: 9 / 13;
+  max-width: 100%;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.04);
+}
+.lv .sr-pic video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.6s var(--ease);
+}
+.lv .sr-pic:hover video {
+  transform: scale(1.03);
+}
+.lv .sr-badge {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(10, 11, 14, 0.72);
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: 600;
+  backdrop-filter: blur(6px);
+}
+.lv .sr-watch {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.92);
+  color: #111;
+  opacity: 0;
+  transform: translateY(4px);
+  transition:
+    opacity 0.25s,
+    transform 0.3s var(--ease);
+}
+.lv .sr-watch svg {
+  width: 18px;
+  height: 18px;
+  margin-left: 2px;
+}
+.lv .sr-pic:hover .sr-watch,
+.lv .sr-pic:focus-visible .sr-watch {
+  opacity: 1;
+  transform: none;
+}
+.lv .sr-ct {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 0 6px;
+}
+.lv .sr-ct b {
+  font-size: 15px;
+  font-weight: 600;
+}
+.lv .sr-ct small {
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.lv .sr-look {
+  margin-top: 2px;
+  color: var(--ink-3);
+  font-size: 12px;
+}
+.lv .sr-card .sr-acts {
+  margin-top: auto;
+  padding: 0 6px;
+}
+.lv .sr-card .ui-go {
+  height: 40px;
+  padding: 0 18px;
+  font-size: 14px;
+}
+
+/* The pilot, with its sound, over the page. */
+.lv .sr-lb {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  display: grid;
+  place-items: center;
+  padding: 24px 16px;
+  background: rgba(5, 6, 8, 0.78);
+  backdrop-filter: blur(8px);
+  animation: sr-in 0.3s var(--ease) both;
+}
+.lv .sr-lb-box {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(380px, 100%);
+}
+.lv .sr-lb-box video {
+  width: 100%;
+  max-height: 78dvh;
+  border-radius: 18px;
+  background: #000;
+}
+.lv .sr-lb-t {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.lv .sr-lb-t b {
+  font-weight: 600;
+}
+.lv .sr-lb-t small {
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+.lv .sr-lb-x {
+  position: absolute;
+  top: -10px;
+  right: -10px;
+}
+
+/* -------------------------------------------------------- the workspace */
+
+.lv .sr-ep {
+  padding-bottom: 56px;
+}
+.lv .sr-wait {
+  padding: 60px 0;
+  color: var(--ink-3);
+  text-align: center;
+}
+.lv .sr-input {
+  width: 100%;
+  height: 48px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--well);
+  box-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.25),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+  outline: none;
+  font-size: 15px;
+}
+.lv .sr-input:focus {
+  box-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.25),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.3);
+}
+.lv .sr-input::placeholder {
+  color: var(--ink-4);
+}
+.lv .sr-ideas {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.lv .sr-ideas button {
+  padding: 11px 14px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.03);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  color: var(--ink-2);
+  font-size: 13.5px;
+  text-align: left;
+  transition:
+    box-shadow 0.2s,
+    color 0.2s;
+}
+.lv .sr-ideas button:hover {
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2);
+}
+.lv .sr-ideas button[aria-pressed='true'] {
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.6);
+}
+.lv .sr-facts {
+  field-sizing: content;
+  min-height: 300px;
+  max-height: 70vh;
+  font-size: 14px;
+  line-height: 1.65;
+}
+.lv .sr-sources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+.lv .sr-sources span {
+  padding: 3px 10px;
+  border-radius: 999px;
+  color: var(--ink-3);
+  font-size: 12px;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+}
+.lv .sr-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.lv .sr-beats {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 18px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.lv .sr-beats li {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+.lv .sr-beats time {
+  padding-top: 11px;
+  color: var(--ink-3);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+.lv .sr-beats li > span {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.lv .sr-beats textarea {
+  /* As tall as its line, where the browser can: a line cut off mid-word cannot be checked. */
+  field-sizing: content;
+  min-height: 46px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.03);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  outline: none;
+  font-size: 14.5px;
+  line-height: 1.5;
+  resize: vertical;
+}
+.lv .sr-beats textarea:focus {
+  background: var(--well);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.3);
+}
+.lv .sr-beats small {
+  padding-left: 2px;
+  color: var(--ink-3);
+  font-size: 12px;
+}
+.lv .sr-pics {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--ink-2);
+  font-size: 13px;
+}
+.lv .sr-pics b {
+  margin-right: 6px;
+  color: var(--ink-3);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.lv .sr-told {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 18px;
+}
+.lv .sr-told .vx-pick {
+  width: 100%;
+}
+
+/* Watch: the video beside what it is, and what can be done with it. */
+.lv .sr-watchpage {
+  display: grid;
+  grid-template-columns: minmax(260px, 380px) minmax(0, 1fr);
+  gap: 22px;
+  align-items: start;
+}
+.lv .sr-player {
+  width: 100%;
+  aspect-ratio: 9 / 16;
+  border-radius: 20px;
+  background: #000;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.lv .sr-done .sr-acts {
+  margin-top: 16px;
+}
+
+/* ------------------------------------------------------------- narrower */
+
+@media (max-width: 1100px) {
+  .lv .sr-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 760px) {
+  .lv .sr-head {
+    margin-top: 24px;
+  }
+  .lv .sr-rows {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lv .sr-tag {
+    display: none;
+  }
+  .lv .sr-grid {
+    gap: 10px;
+  }
+  .lv .sr-ideas,
+  .lv .sr-told,
+  .lv .sr-watchpage {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lv .sr-player {
+    max-width: 360px;
+    margin: 0 auto;
+  }
+}

@@ -19,7 +19,7 @@ import {
 export type Task = { id: string; name: string; line: string; icon: () => ReactNode; soon?: boolean }
 
 const ALL: Task[] = [
-  { id: 'series', name: 'Series', line: 'Topic in, episode out', icon: IconSeries, soon: true },
+  { id: 'series', name: 'Series', line: 'Topic in, episode out', icon: IconSeries },
   { id: 'subtitle_only', name: 'Subtitle', line: 'Captions, any language', icon: IconSubtitle },
   { id: 'dub', name: 'Dub', line: 'New voice and language', icon: IconDub },
   { id: 'recap', name: 'Recap', line: 'Commentary over a film', icon: IconRecap },
@@ -42,6 +42,12 @@ export const SERIES_SOON =
 export function startTask(s: Studio, id: string, given?: { file: File | null; text: string }) {
   if (id === 'voice') {
     s.go('voice')
+    return
+  }
+  //: A new episode, its topic whatever was typed: Series reads the seed once.
+  if (id === 'series') {
+    s.setSeed(given?.text ? { file: null, text: given.text } : { file: null, text: '' })
+    s.go('series')
     return
   }
   s.setSeed(given ?? null)

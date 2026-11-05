@@ -32,6 +32,7 @@ const Export = lazy(() => import('../features/export/Export').then((m) => ({ def
 const Moments = lazy(() =>
   import('../features/export/Export').then((m) => ({ default: m.Moments })),
 )
+const Series = lazy(() => import('../features/series/Series').then((m) => ({ default: m.Series })))
 const Welcome = lazy(() => import('../features/home/Welcome').then((m) => ({ default: m.Welcome })))
 const Profile = lazy(() =>
   import('../features/profile/Profile').then((m) => ({ default: m.Profile })),
@@ -50,6 +51,7 @@ const REBUILT: ReadonlySet<Screen> = new Set([
   'library',
   'identity',
   'start',
+  'series',
 ])
 
 /**
@@ -85,6 +87,8 @@ function rebuilt(s: Studio, preparing: boolean): [ReactNode, string | undefined]
     case 'voice':
     case 'voices':
       return [<Voice s={s} />, 'Voice']
+    case 'series':
+      return [<Series s={s} />, 'Series']
     case 'library':
     case 'identity':
       return [<Library s={s} />, 'Library']
