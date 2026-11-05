@@ -37,6 +37,7 @@ from lumina.intelligence.pricing import (
     RECIPE_ANIMATE_PER_S,
     RECIPE_BOARD,
     RECIPE_CAST,
+    RECIPE_ENGINE_PER_S,
     RECIPE_LANGUAGE,
     RECIPE_MAKE,
     RECIPE_REDRAW,
@@ -192,6 +193,29 @@ FORMATS = [
 PRICES = {"research": SERIES_RESEARCH, "write": SERIES_WRITE, "make": SERIES_MAKE}
 
 
+class EngineOut(BaseModel):
+    """A model the pictures can be moved with, as the storyboard offers it."""
+
+    id: str
+    name: str
+    model: str
+    line: str
+    per_s: int
+
+
+#: The engines, cheapest first; the first is what an episode moves with unless the creator
+#: picks another.
+ENGINES = [
+    ("standard", "Standard", "HeyGen", "Good motion, the most for your credits"),
+    ("premium", "Premium", "MiniMax H3 Turbo", "Smoother, steadier motion"),
+    ("ultra", "Ultra", "MiniMax H3 Max", "The finest detail and motion"),
+]
+
+
+class AnimateIn(BaseModel):
+    engine: Literal["standard", "premium", "ultra"] = "standard"
+
+
 class PricesOut(BaseModel):
     research: int
     write: int
@@ -202,6 +226,7 @@ class PricesOut(BaseModel):
     board: int
     redraw: int
     animate_per_s: int
+    engines: list[EngineOut] = []
     finish: int
     language: int
     #: With Stick as "you", and with anyone drawn into the pictures.
@@ -384,6 +409,10 @@ async def prices(user: CurrentUser) -> PricesOut:
         board=int(RECIPE_BOARD),
         redraw=int(RECIPE_REDRAW),
         animate_per_s=int(RECIPE_ANIMATE_PER_S),
+        engines=[
+            EngineOut(id=k, name=n, model=m, line=line, per_s=int(RECIPE_ENGINE_PER_S[k]))
+            for k, n, m, line in ENGINES
+        ],
         finish=int(RECIPE_MAKE),
         language=int(RECIPE_LANGUAGE),
     )
@@ -974,15 +1003,21 @@ def _moving_seconds(episode: Episode, plan: dict[str, Any]) -> int:
 
 @router.post("/episodes/{episode_id}/animate", response_model=EpisodeOut)
 async def animate(
-    episode_id: uuid.UUID, session: Session, user: CurrentUser, channel: CurrentChannel
+    episode_id: uuid.UUID,
+    session: Session,
+    user: CurrentUser,
+    channel: CurrentChannel,
+    body: AnimateIn | None = None,
 ) -> EpisodeOut:
-    """The storyboard is approved: the narration spoken, and every picture that moves moved."""
+    """The storyboard is approved: the narration spoken, and every picture that moves moved, by
+    the engine the creator picked (Standard unless they picked another)."""
     episode = await _mine(session, channel, episode_id)
     plan = _plan(episode)
     if episode.state != "board":
         raise HTTPException(status.HTTP_409_CONFLICT, "the storyboard comes first")
-    price = Cents(int(RECIPE_ANIMATE_PER_S) * _moving_seconds(episode, plan))
-    await _step(session, user, episode, "animate", "animating", price)
+    engine = (body or AnimateIn()).engine
+    price = Cents(int(RECIPE_ENGINE_PER_S[engine]) * _moving_seconds(episode, plan))
+    await _step(session, user, episode, "animate", "animating", price, {"engine": engine})
     await session.commit()
     await session.refresh(episode)
     return _out(episode)
@@ -994,11 +1029,13 @@ async def reclip(
 ) -> EpisodeOut:
     """One shot moved again."""
     episode = await _mine(session, channel, episode_id)
-    _plan(episode)
+    plan = _plan(episode)
     lengths = (episode.timing or {}).get("lengths") or []
     if episode.state != "clips" or not 0 <= shot < len(lengths):
         raise HTTPException(status.HTTP_409_CONFLICT, "clips are made again once they are made")
-    price = Cents(int(RECIPE_ANIMATE_PER_S) * math.ceil(lengths[shot] + 0.4))
+    #: Made again by the engine the rest were made with.
+    per_s = RECIPE_ENGINE_PER_S.get(str(plan.get("engine", "standard")), RECIPE_ANIMATE_PER_S)
+    price = Cents(int(per_s) * math.ceil(lengths[shot] + 0.4))
     await _step(session, user, episode, "reclip", "animating", price, {"shot": shot})
     await session.commit()
     await session.refresh(episode)

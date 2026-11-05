@@ -58,6 +58,10 @@ MAX_FRAMES = 80
 STRIP = 12
 #: A cut this soon after the last is the same shot flickering, not a new one.
 MIN_SHOT_S = 0.4
+#: The engines a creator moves the pictures with, chosen on the storyboard, as fal is asked
+#: for them (`GenJob.extra["quality"]`): HeyGen, H3 Max Turbo, H3 Max.
+ENGINES = {"standard": "standard", "premium": "turbo", "ultra": "max"}
+
 #: Pictures and clips asked for at once: provider calls that take seconds to a minute each.
 AT_ONCE = 3
 #: Silence after each line of the narration.
@@ -301,6 +305,8 @@ async def step(ctx: Ctx, episode: Episode, name: str, payload: dict[str, Any]) -
             ctx, episode, plan, recipe, int(payload["shot"]), payload.get("change")
         )
     if name == "animate":
+        engine = str(payload.get("engine") or plan.get("engine") or "standard")
+        episode.character = plan = {**plan, "engine": engine}
         return await _animate(ctx, episode, plan, recipe)
     if name == "reclip":
         return await _clip_again(ctx, episode, plan, recipe, int(payload["shot"]))
@@ -507,7 +513,7 @@ async def _animate(
     async def one(k: int) -> tuple[int, Any]:
         async with sem:
             return k, await _clip(ctx, files[f"pic_{k}"], shots[k], cast, plan["look"], recipe,
-                                  lengths[k] + CLIP_PAD_S, k)  # fmt: skip
+                                  lengths[k] + CLIP_PAD_S, k, plan.get("engine"))  # fmt: skip
 
     for k, result in await asyncio.gather(*(one(k) for k in moving)):
         if result is not None:
@@ -535,7 +541,7 @@ async def _clip_again(ctx: Ctx, episode: Episode, plan: dict[str, Any], recipe: 
         raise rc.RecipeError("That shot has no picture to move yet.")
     result = await _clip(ctx, files[f"pic_{k}"], episode.film["shots"][k],
                          _cast_of(episode, plan), plan["look"], recipe, lengths[k] + CLIP_PAD_S,
-                         k + 1000)  # fmt: skip
+                         k + 1000, plan.get("engine"))  # fmt: skip
     if result is None:
         raise rc.RecipeError("That clip could not be made just now. Try again.")
     files[f"clip_{k}"] = await _keep(ctx, result, k)
@@ -681,8 +687,9 @@ async def _picture(
 
 
 async def _clip(ctx: Ctx, pic: str, shot: dict[str, Any], cast: dict[str, str], look: str,
-                recipe: rc.Recipe, seconds: float, seed: int) -> Any | None:  # fmt: skip
-    """One picture moved for `seconds`, keeping its look and its cast."""
+                recipe: rc.Recipe, seconds: float, seed: int,
+                engine: str | None = None) -> Any | None:  # fmt: skip
+    """One picture moved for `seconds` by the chosen engine, keeping its look and its cast."""
     seconds = min(10.0, max(2.0, seconds))
     job = GenJob(
         scene_id=uuid.uuid4(),  # type: ignore[arg-type]
@@ -695,7 +702,7 @@ async def _clip(ctx: Ctx, pic: str, shot: dict[str, Any], cast: dict[str, str], 
         ref_urls=(await _inline(ctx, pic),),
         seed=seed,
         #: Written out in full: taken as it is, not rewritten by the model first.
-        extra={"quality": "turbo", "expand": "off"},
+        extra={"quality": ENGINES.get(engine or "standard", "standard"), "expand": "off"},
     )
     try:
         handle, _ = await ctx.router.submit(job)

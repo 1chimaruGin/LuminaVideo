@@ -103,10 +103,9 @@ PREMIUM: dict[tuple[Modality, Tier], Model] = {
     ),
 }
 
-#: What a series made like a sample moves its pictures with (`GenJob.extra["quality"] ==
-#: "turbo"`): H3 Max Turbo, fal's faster H3, at the exact length of each line — 1.75c a second
-#: on fal's price list of 5 Nov 2026, half H3 Max's. Every shot of a minute-long episode moves
-#: for about $1.40; in the test it kept a clay cast steady across 20 shots.
+#: Premium, when a series made like a sample is moved with it (`GenJob.extra["quality"] ==
+#: "turbo"`; Standard is HeyGen, Ultra is H3 Max): H3 Max Turbo, fal's faster H3, at the exact
+#: length of each line. In the test it kept a clay cast steady across 20 shots.
 #: At 768P, as we ask for it: $0.04 a second from 16 Nov 2026 ($0.028 in the offer before it;
 #: the $0.0175 once quoted here is the 480P price).
 TURBO: dict[tuple[Modality, Tier], Model] = {
@@ -114,6 +113,17 @@ TURBO: dict[tuple[Modality, Tier], Model] = {
         "minimax/h3-max-turbo/image-to-video", 0.04, "seconds"
     ),
 }
+
+#: Standard, the default a series moves its pictures with (`GenJob.extra["quality"] ==
+#: "standard"`): HeyGen Video, built on MiniMax H3 and tuned by HeyGen, from the picture as
+#: its first frame — $0.02 a second at 768p (fal, regular price from 1 Nov 2026), in whole
+#: seconds from 5 to 15. It kept a cast right in the October tests at an eighth of H3's price.
+STANDARD: dict[tuple[Modality, Tier], Model] = {
+    (Modality.IMAGE_TO_VIDEO, Tier.PREMIUM_VIDEO): Model(
+        "heygen/heygen-video/image-to-video", 0.02, "seconds"
+    ),
+}
+HEYGEN_MIN_S, HEYGEN_MAX_S = 5, 15
 
 #: The trend tools. A face swap is a fraction of a cent; motion transfer (Kling motion
 #: control) is billed per second of the video copied, lip sync (LatentSync) per second spoken.
@@ -182,6 +192,8 @@ def _seconds(job: GenJob, model: Model) -> int:
         return asked  # as long as the recording, or the moves copied, to the second
     if "h3-max-turbo" in model.endpoint:
         return min(asked, 10)  # any length up to 10 s here, billed by the second
+    if "heygen-video" in model.endpoint:
+        return max(HEYGEN_MIN_S, min(HEYGEN_MAX_S, asked))  # whole seconds, 5 at the least
     if "wan-3.0" in model.endpoint or "h3-max" in model.endpoint:
         return 5 if asked <= 7 else 10
     return min(asked, LTX_MAX_FRAMES // LTX_FPS)
@@ -246,6 +258,8 @@ class FalProvider:
             return PREMIUM[key]
         if job.extra.get("quality") == "turbo" and key in TURBO:
             return TURBO[key]
+        if job.extra.get("quality") == "standard" and key in STANDARD:
+            return STANDARD[key]
         found = MODELS.get(key)
         if found is None:
             raise ProviderError(self.name, f"no model for {job.modality.value} at {job.tier.value}")
@@ -334,7 +348,17 @@ class FalProvider:
                     self.name, "image-to-video needs the scene's still", retryable=False
                 )
             out = {"prompt": job.prompt, "image_url": job.ref_urls[0]}
-            if "h3-max" in model.endpoint or "wan-3.0" in model.endpoint:
+            if "heygen-video" in model.endpoint:
+                #: Its own sound is made too; the video's is the narration, so it goes unused.
+                #: A prompt written out in full is taken as it is (see `_motion`).
+                expand = job.extra.get("expand") != "off"
+                out.update(
+                    duration=_seconds(job, model),
+                    resolution="768p",
+                    prompt_enhancement="turbo" if expand else "disabled",
+                    enable_safety_checker=True,
+                )
+            elif "h3-max" in model.endpoint or "wan-3.0" in model.endpoint:
                 out["duration"] = _seconds(job, model)
                 if "h3-max-turbo" in model.endpoint:
                     #: The line's own length, to a tenth of a second (it may run ~0.7 s over).

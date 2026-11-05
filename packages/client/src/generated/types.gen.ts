@@ -20,6 +20,10 @@ export type AdPriceOut = {
     price: number;
 };
 
+export type AnimateIn = {
+    engine?: 'standard' | 'premium' | 'ultra';
+};
+
 export type AskBeatIn = {
     kind: string;
     text: string;
@@ -333,6 +337,17 @@ export type EffectIn = {
     aspect?: '9:16' | '1:1' | '16:9';
     consent?: boolean;
     quality?: 'standard' | 'premium';
+};
+
+/**
+ * A model the pictures can be moved with, as the storyboard offers it.
+ */
+export type EngineOut = {
+    id: string;
+    name: string;
+    model: string;
+    line: string;
+    per_s: number;
 };
 
 /**
@@ -945,6 +960,7 @@ export type PricesOut = {
     board: number;
     redraw: number;
     animate_per_s: number;
+    engines?: Array<EngineOut>;
     finish: number;
     language: number;
     make: number;
@@ -6169,7 +6185,7 @@ export type SeriesRedrawResponses = {
 export type SeriesRedrawResponse = SeriesRedrawResponses[keyof SeriesRedrawResponses];
 
 export type SeriesAnimateData = {
-    body?: never;
+    body?: AnimateIn | null;
     headers?: {
         authorization?: string | null;
         'x-lumina-user'?: string | null;

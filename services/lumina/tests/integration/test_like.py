@@ -9,6 +9,7 @@ provider. The sample is a real (tiny) video with real cuts, read by the real ffm
 from __future__ import annotations
 
 import asyncio
+import math
 import os
 import uuid
 from pathlib import Path
@@ -675,3 +676,50 @@ async def test_polish_notes_are_shown_but_do_not_send_the_script_back(monkeypatc
     monkeypatch.setattr(dr, "listen", listen)
     _, review = await rc.write("Feeding monkeys", "- facts", RECIPE, RECIPE.roles, 14, "en")
     assert len(asked) == 1 and review is polish and review.better
+
+
+async def test_the_creator_picks_the_engine_on_the_storyboard(
+    api, maker, user_id, stood_in, tmp_path, monkeypatch
+):
+    """Standard (HeyGen) unless another is picked; the pick sets the price per second, moves
+    every clip, and makes any clip again."""
+    show = await _show(api, maker, user_id, tmp_path, motion="some", language="en", also=[])
+    ep = (await api.post("/series/episodes", json={"topic": "Feeding ducks bread",
+          "show_id": show["id"]}, headers=auth(user_id))).json()  # fmt: skip
+    for step in ("research", "write", "board"):
+        await _run(maker, tmp_path, {"step": step, "episode_id": ep["id"]})
+    prices = (await api.get("/series/prices", headers=auth(user_id))).json()
+    models = [(x["id"], x["model"]) for x in prices["engines"]]
+    assert models == [
+        ("standard", "HeyGen"),
+        ("premium", "MiniMax H3 Turbo"),
+        ("ultra", "MiniMax H3 Max"),
+    ]
+    per_s = {x["id"]: x["per_s"] for x in prices["engines"]}
+    assert per_s["standard"] == prices["animate_per_s"] < per_s["premium"] < per_s["ultra"]
+
+    asked: list[str] = []
+    real = like._clip
+
+    async def clip(*a, **k):
+        asked.append(a[-1] if len(a) > 8 else k.get("engine"))
+        return await real(*a, **k)
+
+    monkeypatch.setattr(like, "_clip", clip)
+    before = await _available(maker, user_id)
+    r = await api.post(f"/series/episodes/{ep['id']}/animate", json={"engine": "premium"},
+                       headers=auth(user_id))  # fmt: skip
+    assert r.status_code == 200, r.text
+    held = before - await _available(maker, user_id)
+    assert held == per_s["premium"] * math.ceil(60 * rc.SOME_MOVE)
+    await _run(maker, tmp_path, {"step": "animate", "episode_id": ep["id"], "engine": "premium"})
+    e = await _episode(maker, ep["id"])
+    assert e.character["engine"] == "premium" and asked == ["premium"]
+    #: Made again by the same engine, at its price.
+    before = await _available(maker, user_id)
+    r = await api.post(f"/series/episodes/{ep['id']}/clips/0", headers=auth(user_id))
+    assert r.status_code == 200, r.text
+    assert before - await _available(maker, user_id) == per_s["premium"] * math.ceil(2.0 + 0.4)
+    bad = await api.post(f"/series/episodes/{ep['id']}/animate", json={"engine": "sora"},
+                         headers=auth(user_id))  # fmt: skip
+    assert bad.status_code in (409, 422)

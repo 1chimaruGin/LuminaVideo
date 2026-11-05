@@ -102,8 +102,15 @@ RECIPE_STUDY = Cents(10)
 RECIPE_CAST = Cents(10)
 RECIPE_BOARD = Cents(60)
 RECIPE_REDRAW = Cents(3)
-#: Per second of moving video, held from the episode's length before the clips are made.
-RECIPE_ANIMATE_PER_S = Cents(3)
+#: Per second of moving video, held from the episode's length before the clips are made, by
+#: the engine the creator picks on the storyboard: about half again what each costs us from
+#: 16 Nov 2026 (HeyGen $0.02, H3 Max Turbo $0.04, H3 Max $0.08 a second, `providers.fal`).
+RECIPE_ENGINE_PER_S: dict[str, Cents] = {
+    "standard": Cents(3),
+    "premium": Cents(6),
+    "ultra": Cents(12),
+}
+RECIPE_ANIMATE_PER_S = RECIPE_ENGINE_PER_S["standard"]
 RECIPE_MAKE = Cents(20)
 RECIPE_LANGUAGE = Cents(15)
 #: No scene is ever priced below this multiple of what the cheapest provider charges us. The

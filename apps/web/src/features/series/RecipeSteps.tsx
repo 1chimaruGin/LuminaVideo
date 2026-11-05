@@ -51,8 +51,10 @@ type Film = {
 type Check = { ok?: boolean; why?: string; redrawn?: boolean }
 
 const film = (e: EpisodeOut) => (e.film ?? {}) as Film
+type Engine = 'standard' | 'premium' | 'ultra'
 const plan = (e: EpisodeOut) =>
   (e.character ?? {}) as {
+    engine?: Engine
     motion?: string
     seconds?: number
     also?: string[]
@@ -266,6 +268,10 @@ export function Board({ e }: { e: EpisodeOut }) {
   const checks = (e.board ?? []) as Check[]
   const again = checks.filter((c) => c && c.ok === false).length
   const seconds = movingSeconds(e)
+  const moves = plan(e).motion !== 'stills'
+  const engines = prices.data?.engines ?? []
+  const [engine, setEngine] = useState<Engine>(plan(e).engine ?? 'standard')
+  const chosen = engines.find((x) => x.id === engine)
   return (
     <div className="rc">
       <header className="rc-head">
@@ -330,11 +336,32 @@ export function Board({ e }: { e: EpisodeOut }) {
           </li>
         ))}
       </ol>
+      {moves && engines.length ? (
+        <section className="rc-engines" aria-label="What moves the pictures">
+          <span className="tk-l">Moved with</span>
+          <div className="rc-engine-list">
+            {engines.map((x) => (
+              <button
+                key={x.id}
+                type="button"
+                className="rc-engine"
+                aria-pressed={engine === x.id}
+                onClick={() => setEngine(x.id as Engine)}
+              >
+                <b>{x.name}</b>
+                <small>{x.model}</small>
+                <span>{x.line}</span>
+                <em>about {seconds * x.per_s} credits</em>
+              </button>
+            ))}
+          </div>
+        </section>
+      ) : null}
       <Problem error={ask.error} />
       <Foot
         cost={
-          prices.data
-            ? `Moving the pictures · about ${seconds * prices.data.animate_per_s} credits for ${seconds} s`
+          moves && chosen
+            ? `Moving the pictures · ${chosen.name} · about ${seconds * chosen.per_s} credits for ${seconds} s`
             : ''
         }
       >
@@ -342,7 +369,7 @@ export function Board({ e }: { e: EpisodeOut }) {
           type="button"
           className="ui-go"
           disabled={ask.isPending}
-          onClick={() => ask.mutate({ step: 'animate' })}
+          onClick={() => ask.mutate({ step: 'animate', engine })}
         >
           {ask.isPending
             ? 'Starting…'
@@ -363,6 +390,9 @@ export function Clips({ e }: { e: EpisodeOut }) {
   const files = (e.files ?? {}) as Record<string, string>
   const others = (plan(e).also ?? []).filter((x) => x !== e.language)
   const lengths = e.lengths ?? []
+  const perS =
+    prices.data?.engines?.find((x) => x.id === (plan(e).engine ?? 'standard'))?.per_s ??
+    prices.data?.animate_per_s
   return (
     <div className="rc">
       <header className="rc-head">
@@ -399,9 +429,7 @@ export function Clips({ e }: { e: EpisodeOut }) {
                 onClick={() => ask.mutate({ step: 'reclip', shot: k })}
               >
                 Make again
-                {prices.data && lengths[k]
-                  ? ` · ${Math.ceil(lengths[k]! + 0.4) * prices.data.animate_per_s}`
-                  : ''}
+                {perS && lengths[k] ? ` · ${Math.ceil(lengths[k]! + 0.4) * perS}` : ''}
               </button>
             ) : (
               <small>A picture with a slow camera move</small>

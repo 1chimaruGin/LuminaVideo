@@ -284,3 +284,22 @@ def test_turbo_moves_a_still_for_exactly_as_long_as_its_line() -> None:
     assert body["prompt_expansion_mode"] == "balanced"
     whole = replace(turbo, extra={"quality": "turbo", "expand": "off"})
     assert p.body(whole)["prompt_expansion_mode"] == "disabled"
+
+
+def test_standard_moves_a_still_with_heygen_for_whole_seconds_five_at_least() -> None:
+    """Standard, the default engine of a series: HeyGen from the picture as its first frame,
+    in whole seconds from 5 to 15, a full prompt taken as it is."""
+    p = FalProvider(api_key="k")
+    job = replace(
+        video(Tier.PREMIUM_VIDEO, ms=3_400), extra={"quality": "standard", "expand": "off"}
+    )
+    assert p.model(job).endpoint == "heygen/heygen-video/image-to-video"
+    body = p.body(job)
+    assert body["duration"] == 5 and body["resolution"] == "768p"
+    assert body["prompt_enhancement"] == "disabled" and body["image_url"].startswith("data:")
+    assert int(p.estimate(job)) == 10  # 5 s at 2c
+    long = replace(job, duration_ms=17_200)
+    assert p.body(long)["duration"] == 15
+    #: Ultra is H3 Max, at its own price.
+    ultra = replace(job, extra={"quality": "max"})
+    assert p.model(ultra).endpoint == "minimax/h3-max/image-to-video"

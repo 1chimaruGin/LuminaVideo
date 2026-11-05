@@ -230,7 +230,7 @@ export function useRecipeStep(id: string) {
     mutationFn: async (
       ask:
         | { step: 'board' }
-        | { step: 'animate' }
+        | { step: 'animate'; engine?: 'standard' | 'premium' | 'ultra' }
         | { step: 'redraw'; shot: number; body: RedrawIn }
         | { step: 'reclip'; shot: number },
     ) => {
@@ -238,7 +238,15 @@ export function useRecipeStep(id: string) {
       if (ask.step === 'board')
         return as<EpisodeOut>((await seriesBoard({ path, throwOnError: true })).data)
       if (ask.step === 'animate')
-        return as<EpisodeOut>((await seriesAnimate({ path, throwOnError: true })).data)
+        return as<EpisodeOut>(
+          (
+            await seriesAnimate({
+              path,
+              body: { engine: ask.engine ?? 'standard' },
+              throwOnError: true,
+            })
+          ).data,
+        )
       if (ask.step === 'redraw')
         return as<EpisodeOut>(
           (

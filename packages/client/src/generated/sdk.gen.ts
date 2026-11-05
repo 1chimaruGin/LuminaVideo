@@ -2401,12 +2401,17 @@ export const seriesRedraw = <ThrowOnError extends boolean = false>(options: Opti
 
 /**
  * Animate
- * The storyboard is approved: the narration spoken, and every picture that moves moved.
+ * The storyboard is approved: the narration spoken, and every picture that moves moved, by
+ * the engine the creator picked (Standard unless they picked another).
  */
 export const seriesAnimate = <ThrowOnError extends boolean = false>(options: Options<SeriesAnimateData, ThrowOnError>) => {
     return (options.client ?? _heyApiClient).post<SeriesAnimateResponse, SeriesAnimateError, ThrowOnError>({
         url: '/series/episodes/{episode_id}/animate',
-        ...options
+        ...options,
+        headers: {
+            'Content-Type': 'application/json',
+            ...options?.headers
+        }
     });
 };
 
