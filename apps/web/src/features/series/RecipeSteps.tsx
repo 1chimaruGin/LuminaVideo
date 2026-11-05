@@ -17,7 +17,7 @@ import { messageOf, shortfallOf } from '../../api/errors'
 import { useEpisodeStep, useMakeEpisode, useRecipeStep, useSeriesPrices } from '../../api/queries'
 import { languageName } from './told'
 
-type Shot = { say: string; who: string[]; picture: string; motion: string }
+type Shot = { say: string; who: string[]; picture: string; motion: string; moves?: boolean }
 type Film = {
   title?: string
   shots?: Shot[]
@@ -56,10 +56,16 @@ function Foot({ cost, children }: { cost: string; children: ReactNode }) {
   )
 }
 
+/** Whether a shot stays a picture: none move, or only those the writer marked do. */
+function stillShot(e: EpisodeOut, s: Shot): boolean {
+  const m = plan(e).motion ?? 'all'
+  return m === 'stills' || (m === 'some' && s.moves === false)
+}
+
 /** Seconds of video that will move, as the server holds them before the voice is made. */
 function movingSeconds(e: EpisodeOut): number {
   const p = plan(e)
-  const share = { all: 1, key: 0.2, stills: 0 }[p.motion ?? 'all'] ?? 1
+  const share = { all: 1, some: 0.35, stills: 0 }[p.motion ?? 'all'] ?? 1
   return Math.ceil((p.seconds ?? 60) * share * (e.language === 'en' ? 1 : 1.45))
 }
 
@@ -74,8 +80,11 @@ export function RecipeScript({ e }: { e: EpisodeOut }) {
       <header className="rc-head">
         <h2>{f.title || 'The script'}</h2>
         <p>
-          {f.shots?.length ?? 0} lines, each with its picture. Read them, then the storyboard is
-          drawn. Nothing moves until you approve the pictures.
+          {f.shots?.length ?? 0} lines, each with its picture
+          {plan(e).motion === 'some'
+            ? `; ${(f.shots ?? []).filter((x) => !stillShot(e, x)).length} of them move, the rest are stills`
+            : ''}
+          . Read them, then the storyboard is drawn. Nothing moves until you approve the pictures.
         </p>
       </header>
       {e.problem ? <p className="tk-problem">{e.problem}</p> : null}
@@ -107,9 +116,15 @@ export function RecipeScript({ e }: { e: EpisodeOut }) {
               <small className="rc-pic">
                 <b>Picture</b> {s.picture}
               </small>
-              <small className="rc-pic">
-                <b>Moves</b> {s.motion}
-              </small>
+              {stillShot(e, s) ? (
+                <small className="rc-pic">
+                  <b>Still</b> A picture with a slow camera move
+                </small>
+              ) : (
+                <small className="rc-pic">
+                  <b>Moves</b> {s.motion}
+                </small>
+              )}
             </div>
           </li>
         ))}
@@ -154,7 +169,11 @@ export function Board({ e }: { e: EpisodeOut }) {
         <p>
           Nothing moves yet, so changing a picture here costs little.{' '}
           {again ? `${again} were drawn again after the check. ` : ''}
-          When they’re right, every shot is animated.
+          {plan(e).motion === 'some'
+            ? 'When they’re right, the shots marked to move are animated; the stills stay as they are.'
+            : plan(e).motion === 'stills'
+              ? 'When they’re right, the voice is recorded and each picture gets a slow camera move.'
+              : 'When they’re right, every shot is animated.'}
         </p>
       </header>
       {e.problem ? <p className="tk-problem">{e.problem}</p> : null}
@@ -167,6 +186,7 @@ export function Board({ e }: { e: EpisodeOut }) {
               ) : null}
               <b>{k + 1}</b>
               {checks[k]?.ok === false ? <i title={checks[k]?.why}>Drawn again</i> : null}
+              {stillShot(e, s) ? <em>Still</em> : null}
             </span>
             <p lang={e.language}>{f.spoken?.[k] ?? s.say}</p>
             <small>{s.motion}</small>

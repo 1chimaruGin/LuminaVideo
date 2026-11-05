@@ -1222,7 +1222,7 @@ export type ShowIn = {
     look?: 'sample' | 'clay' | 'water' | 'minimal';
     roles?: Array<RoleIn>;
     also?: Array<string>;
-    motion?: 'all' | 'key' | 'stills';
+    motion?: 'all' | 'some' | 'stills';
     seconds?: number;
 };
 

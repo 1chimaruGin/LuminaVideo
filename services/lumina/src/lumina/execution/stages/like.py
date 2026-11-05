@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import math
 import tempfile
 import uuid
 from itertools import pairwise
@@ -280,7 +281,7 @@ async def step(ctx: Ctx, episode: Episode, name: str, payload: dict[str, Any]) -
     if name == "write":
         script = await rc.write(
             episode.topic, episode.facts, recipe, roles, int(plan.get("seconds", 60)),
-            episode.language,
+            episode.language, str(plan.get("motion", "all")),
         )  # fmt: skip
         film = script.model_dump()
         film["spoken"] = await rc.localize([s.say for s in script.shots], episode.language)
@@ -411,13 +412,24 @@ async def _redraw(ctx: Ctx, episode: Episode, plan: dict[str, Any], recipe: rc.R
     return {"shot": k}
 
 
-def _moving(plan: dict[str, Any], n: int) -> set[int]:
-    """Which shots move: all of them, the opening, the turn and the ending, or none."""
+#: When only some shots move, never more than this share of them.
+SOME_AT_MOST = 0.45
+
+
+def _moving(plan: dict[str, Any], shots: list[dict[str, Any]]) -> set[int]:
+    """Which shots move: all of them; none; or, animated and still together, the ones the
+    writer marked as needing motion — the opening always — up to SOME_AT_MOST of them, and the
+    opening, the turn and the ending if it marked none."""
+    n = len(shots)
     motion = plan.get("motion", "all")
     if motion == "stills":
         return set()
-    if motion == "key":
-        return {0, n // 2, n - 1}
+    if motion in ("some", "key"):
+        marked = [k for k, s in enumerate(shots) if s.get("moves")]
+        if not marked:
+            return {0, n // 2, n - 1}
+        cap = max(3, math.ceil(n * SOME_AT_MOST))
+        return set(sorted({0, *marked})[:cap])
     return set(range(n))
 
 
@@ -435,7 +447,7 @@ async def _animate(
         (await ctx.assets.put_bytes(speak.wav(track), kind=AssetKind.AUDIO, mime="audio/wav")).id
     )
     shots = episode.film["shots"]
-    moving = [k for k in sorted(_moving(plan, len(shots))) if f"pic_{k}" in files
+    moving = [k for k in sorted(_moving(plan, shots)) if f"pic_{k}" in files
               and f"clip_{k}" not in files]  # fmt: skip
     sem = asyncio.Semaphore(AT_ONCE)
 

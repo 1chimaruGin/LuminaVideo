@@ -26,7 +26,7 @@ import { IconBack, IconUpload } from '../../ui/icons'
 import { languageName, ToldFields, useTold } from './told'
 
 type Look = 'sample' | 'clay' | 'water' | 'minimal'
-type Motion = 'all' | 'key' | 'stills'
+type Motion = 'all' | 'some' | 'stills'
 type Beat = { name: string; share: number; does: string }
 type Role = {
   id: string
@@ -154,7 +154,7 @@ function Form({
     [languages.data, t.told.language],
   )
   const moving =
-    { all: 1, key: 0.2, stills: 0 }[motion] * seconds * (t.told.language === 'en' ? 1 : 1.45)
+    { all: 1, some: 0.35, stills: 0 }[motion] * seconds * (t.told.language === 'en' ? 1 : 1.45)
   const perEpisode = prices.data
     ? prices.data.research +
       prices.data.write +
@@ -346,7 +346,7 @@ function Form({
                   {(
                     [
                       ['all', 'Every shot moves'],
-                      ['key', 'Key shots move'],
+                      ['some', 'Animated + still pictures'],
                       ['stills', 'Pictures only'],
                     ] as [Motion, string][]
                   ).map(([k, n]) => (
@@ -365,8 +365,8 @@ function Form({
               <p className="tk-note">
                 {motion === 'all'
                   ? 'Each picture moves for as long as its line.'
-                  : motion === 'key'
-                    ? 'The opening, the turn and the ending move; the rest are pictures with a slow camera move.'
+                  : motion === 'some'
+                    ? 'The writer marks the shots where something happens, about a third: those move, the rest are pictures with a slow camera move.'
                     : 'Pictures with a slow camera move, no clips.'}
                 {perEpisode ? ` About ${perEpisode} credits an episode.` : ''}
               </p>

@@ -110,8 +110,10 @@ class Recipe(BaseModel):
         description="4 new topics that fit this format, each a few words, none the sample's."
     )
     avoid: list[str] = Field(
-        description="What is this creator's own and must never be copied: their characters, "
-        "their topic, their lines, their jokes, their channel name — each in a few plain words."
+        description="What is this creator's own and must never be copied: their named or "
+        "recognisable characters, their topic, their lines, their jokes, their channel name — "
+        "each in a few plain words. Never the look, the drawing style, the era or the kind of "
+        "setting (cavemen, a farm, space): those are a genre anyone may use."
     )
 
 
@@ -125,7 +127,9 @@ times; it may be in any language).
 Be exact about what you can see and hear: count the shots, time the beats from the transcript.
 Roles are generic ("the animal", "the visitor", "the expert"), never the sample's own
 characters, and each role's description is a NEW character a creator could use — never the
-sample's own (not its suited visitor, not its bear). A role that is the story's subject changes
+sample's own (not its suited visitor, not its bear). What must not be copied is this creator's
+content; a genre — cavemen, a cartoon farm, space — and a drawing style are not theirs to keep.
+A role that is the story's subject changes
 with the topic ('topic'); a recurring figure who could be the same every week is 'every'.
 The ideas are new topics in the same format, plain and safe: nothing about real people who
 died, wars, self-harm or medicine.
@@ -217,6 +221,12 @@ class Shot(BaseModel):
         description="ONE simple action in the next seconds (someone grabs a bag, steps back), "
         "and any gentle camera move. Never a cut."
     )
+    moves: bool = Field(
+        default=True,
+        description="When only some shots move: true where something happens that a still "
+        "picture cannot show (an action, an arrival, a reaction); false where a still with a "
+        "slow camera move says it as well.",
+    )
 
 
 class Cast(BaseModel):
@@ -239,7 +249,8 @@ class Script(BaseModel):
 _WRITE = """You write one episode of a vertical video series, following the recipe below, which was
 taken from a video the creator liked. Keep its beats in the same order with roughly their share
 of the time, its hook style, its single offscreen narrator and its ending. New topic, nothing of
-the original's characters, lines or jokes (see "avoid").
+the original's characters, lines or jokes (see "avoid"): never reuse a line, a phrase or a name
+quoted anywhere in the recipe — write your own.
 
 Simple above all: one clear point; plain everyday words; each shot is ONE whole sentence of at
 most 12 words; at most 3 numbers in the whole episode; tell it as what happens to the
@@ -247,14 +258,27 @@ characters, never "a study found"; no list of facts — choose the 3 or 4 that m
 facts from the fact sheet, and nothing it says never to say.
 
 Exactly {shots} shots. Every picture is a living moment that can move: "motion" is ONE simple
-action that happens in a few seconds. Use the roles' ids in "who". For each role that changes
-with the topic ({topic_roles}), describe the character this topic needs in "cast". The
-characters that stay ({every_roles}) are as described."""
+action that happens in a few seconds. {moving}
+Use the roles' ids in "who". For each role that changes with the topic ({topic_roles}),
+describe the character this topic needs in "cast". The characters that stay ({every_roles})
+are as described."""
 
-#: About how long one shot's sentence takes to say: Burmese, like other languages that run long
-#: when spoken, took 40% longer than the English draft in the test (`research/recipe/story1`).
-SECONDS_PER_SHOT = {"en": 3.0}
-SLOW_SECONDS_PER_SHOT = 4.3
+#: About how long one shot's sentence takes to say, with its pause, as measured in the runs of
+#: 5-6 Nov 2026: M1 Burmese 4.9 s a line (69 s for 14), the English narrator 4.9 s (98 s for 20).
+SECONDS_PER_SHOT = {"en": 4.6}
+SLOW_SECONDS_PER_SHOT = 4.9
+
+
+#: When only some shots move: about this share of them, the opening always among them.
+SOME_MOVE = 0.35
+
+_MOVING = {
+    "all": "Every shot moves; set 'moves' true for all of them.",
+    "some": "Only some shots move, about a third: set 'moves' true for the opening and for the "
+    "shots where something happens that a still cannot show (an action, an arrival, a "
+    "reaction); false for the rest, which are stills with a slow camera move.",
+    "stills": "No shot moves; set 'moves' false for all of them.",
+}
 
 
 def shots_for(seconds: int, language: str) -> int:
@@ -291,7 +315,13 @@ def problems(script: Script, shots: int, roles: list[Role]) -> list[str]:
 
 
 async def write(
-    topic: str, sheet: str, recipe: Recipe, roles: list[Role], seconds: int, language: str
+    topic: str,
+    sheet: str,
+    recipe: Recipe,
+    roles: list[Role],
+    seconds: int,
+    language: str,
+    motion: str = "all",
 ) -> Script:
     """The episode's script, in the recipe, from the checked fact sheet: asked once more if the
     first draft breaks the simplicity rules, then tidied."""
@@ -301,6 +331,7 @@ async def write(
     shots = shots_for(seconds, language)
     system = _WRITE.format(
         shots=shots,
+        moving=_MOVING.get(motion, _MOVING["all"]),
         topic_roles=", ".join(r.id for r in roles if r.when == "topic") or "none",
         every_roles=", ".join(r.id for r in roles if r.when == "every") or "none",
     )

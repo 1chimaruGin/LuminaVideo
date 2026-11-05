@@ -157,8 +157,13 @@ def stood_in(monkeypatch) -> dict[str, list]:
         return survive.Facts(sheet="- Fed monkeys bite.\nNever say: all monkeys bite.",
                              sources=["cdc.gov"])
 
-    async def write(topic, sheet, recipe, roles, seconds, language):
+    async def write(topic, sheet, recipe, roles, seconds, language, motion="all"):
         asked["write"].append((topic, seconds, language, [r.id for r in roles]))
+        asked.setdefault("motion", []).append(motion)
+        if motion == "some":
+            #: The writer marks the shots that need motion: here only the first.
+            return SCRIPT.model_copy(update={"shots": [
+                s.model_copy(update={"moves": k == 0}) for k, s in enumerate(SCRIPT.shots)]})  # fmt: skip
         return SCRIPT
 
     async def localize(lines, language):
@@ -367,15 +372,22 @@ async def test_an_episode_is_made_like_the_sample_step_by_step(
     assert set(like.file_names(e, "en")) >= {"pic_0.png", "clip_2.mp4", "voice_en.wav", "music.mp3"}
 
 
-async def test_only_the_key_shots_move_when_the_show_says_so(api, maker, user_id, stood_in, tmp_path):
-    show = await _show(api, maker, user_id, tmp_path, motion="key")
+async def test_animated_and_still_moves_only_the_shots_the_writer_marked(
+    api, maker, user_id, stood_in, tmp_path
+):
+    show = await _show(api, maker, user_id, tmp_path, motion="some")
     ep = (await api.post("/series/episodes", json={"topic": "Feeding ducks bread",
           "show_id": show["id"]}, headers=auth(user_id))).json()  # fmt: skip
     for step in ("research", "write", "board", "animate"):
         await _run(maker, tmp_path, {"step": step, "episode_id": ep["id"]})
     e = await _episode(maker, ep["id"])
-    #: The opening, the turn and the ending: of three shots, all three are key.
-    assert sorted(k for k in e.files if k.startswith("clip_")) == ["clip_0", "clip_1", "clip_2"]
+    assert stood_in["motion"][-1] == "some"
+    #: The writer marked only the opening: it moves, the other two are stills.
+    assert sorted(k for k in e.files if k.startswith("clip_")) == ["clip_0"]
+    assert all(f"pic_{k}" in e.files for k in range(3)) and e.state == "clips"
+    props = like.props(e, "my")
+    assert [s["clip"] for s in props["shots"]] == ["clip_0.mp4", None, None]
+
     stills = await _show(api, maker, user_id, tmp_path, motion="stills")
     ep2 = (await api.post("/series/episodes", json={"topic": "Feeding ducks bread",
            "show_id": stills["id"]}, headers=auth(user_id))).json()  # fmt: skip
@@ -383,6 +395,15 @@ async def test_only_the_key_shots_move_when_the_show_says_so(api, maker, user_id
         await _run(maker, tmp_path, {"step": step, "episode_id": ep2["id"]})
     e2 = await _episode(maker, ep2["id"])
     assert not [k for k in e2.files if k.startswith("clip_")] and e2.state == "clips"
+
+
+def test_some_shots_move_is_capped_and_never_empty():
+    plan = {"motion": "some"}
+    shots = [{"moves": True} for _ in range(10)]
+    assert len(like._moving(plan, shots)) == 5  # at most 45% of ten, rounded up
+    assert like._moving(plan, [{"moves": False}] * 9) == {0, 4, 8}  # none marked
+    assert 0 in like._moving(plan, [{"moves": False}, {"moves": True}, {"moves": False}])
+    assert like._moving({"motion": "all"}, shots) == set(range(10))
 
 
 async def _episode(maker, episode_id: str) -> Episode:
@@ -404,7 +425,7 @@ def test_the_writer_is_held_to_short_plain_lines():
     assert any("ghost" in w for w in wrong)
     assert any("animal" in w for w in wrong)  # the topic's animal was not described
     assert rc.problems(SCRIPT, 3, roles) == []
-    assert rc.shots_for(60, "en") == 20 and rc.shots_for(60, "my") == 14
+    assert rc.shots_for(60, "en") == 13 and rc.shots_for(60, "my") == 12
 
 
 def test_a_sample_look_is_the_samples_own_and_the_others_are_ours():

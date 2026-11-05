@@ -248,7 +248,8 @@ class ShowIn(ToldIn):
     look: Literal["sample", "clay", "water", "minimal"] = "clay"
     roles: list[RoleIn] = Field(default=[], max_length=4)
     also: list[str] = Field(default=[], max_length=6)
-    motion: Literal["all", "key", "stills"] = "all"
+    #: How much moves: every shot, some (animated and still pictures together), or none.
+    motion: Literal["all", "some", "stills"] = "all"
     seconds: int = Field(default=60, ge=30, le=180)
 
 
@@ -963,7 +964,9 @@ def _moving_seconds(episode: Episode, plan: dict[str, Any]) -> int:
     """How many seconds of video will move, from the episode's length and how much of it moves
     — what the clips are held at before the voice gives each its exact length."""
     seconds = int(plan.get("seconds", 60))
-    share = {"all": 1.0, "key": 0.2, "stills": 0.0}.get(str(plan.get("motion", "all")), 1.0)
+    share = {"all": 1.0, "some": rc.SOME_MOVE, "stills": 0.0}.get(
+        str(plan.get("motion", "all")), 1.0
+    )
     #: Languages that run long run long: a minute planned is about 85 s in Burmese.
     stretch = 1.0 if episode.language == "en" else 1.45
     return math.ceil(seconds * share * stretch)
