@@ -15,7 +15,9 @@ faceless channel honest (and inside YouTube's rules on mass-produced content):
    pictures to sketch.
 
 Then `localize` puts the spoken words and the words on screen into the language it is narrated
-in, and `subtitle` writes the line under each beat in a second language.
+in, and `subtitle` writes the line under each beat in a second language — both in the
+translation order (`platform.ai.order`: Gemini first, measured best on Burmese), while the
+script itself is written in the writing order.
 """
 
 from __future__ import annotations
@@ -58,6 +60,13 @@ PROP = (
     "illustrator's sketchbook drawing, alone in the middle of plain warm off-white paper with "
     "nothing else around it. No text, no people."
 )
+
+
+#: Who does what, by the creator's rule (5 Nov 2026): Claude checks the facts and writes the
+#: story, the script and every prompt; Gemini translates — measured best on Burmese
+#: (`platform.ai.order`). Pinned, so neither falls back to the other.
+WRITER = ("claude",)
+TRANSLATOR = ("gemini",)
 
 
 class SurviveError(Exception):
@@ -239,9 +248,9 @@ _WRITE = (
 
 async def write(topic: str, sheet: str) -> Film:
     """The script, from the checked fact sheet."""
-    model = ai.text()
+    model = ai.text(only=WRITER)
     if model is None:
-        raise SurviveError("No writer is set up on this server.")
+        raise SurviveError("This needs its engine (Claude to write, Gemini to translate).")
     try:
         answer = await model.structured(
             ai.Ask(
@@ -342,9 +351,9 @@ class Screen(BaseModel):
 async def localize(film: Film, language: str) -> Screen:
     """The episode said and shown in `language`: the beats as a native narrator would say
     them, and the words on screen to match."""
-    model = ai.text()
+    model = ai.text("translate", only=TRANSLATOR)
     if model is None:
-        raise SurviveError("No writer is set up on this server.")
+        raise SurviveError("This needs its engine (Claude to write, Gemini to translate).")
     shots = [
         {
             "card": s.card.model_dump() if s.card else None,
@@ -391,9 +400,9 @@ class _Lines(BaseModel):
 
 async def subtitle(beats: list[str], language: str) -> list[str]:
     """The line under each beat, in `language`: short, easy to read at a glance."""
-    model = ai.text()
+    model = ai.text("translate", only=TRANSLATOR)
     if model is None:
-        raise SurviveError("No writer is set up on this server.")
+        raise SurviveError("This needs its engine (Claude to write, Gemini to translate).")
     system = (
         f"Write the {prompt_name(language)} subtitle for each numbered line of a calm, "
         "dry-humoured explainer, as a native subtitler would: natural everyday language, short "

@@ -342,12 +342,16 @@ async def test_an_episode_is_put_into_burmese_said_and_shown(monkeypatch):
                 "stand-in",
             )
 
-    monkeypatch.setattr(survive.ai, "text", lambda *a, **k: Writer())
+    tasks: list = []
+    monkeypatch.setattr(survive.ai, "text", lambda *a, **k: tasks.append((a, k)) or Writer())
     screen = await survive.localize(FILM, "my")
     assert screen.beats == ["တစ်", "နှစ်", "သုံး"]
     assert len(screen.cards) == len(screen.stats) == len(screen.verdicts) == len(FILM.shots)
     assert screen.verdicts[2] == "နာရီပိုင်း"
     assert survive._style("my") in asked[0].system[0]
+    #: Put into another language in the translation order (Gemini first for Burmese), not the
+    #: writing one.
+    assert tasks == [(("translate",), {"only": ("gemini",)})]
 
 
 async def test_a_light_picture_is_kept_and_a_dark_one_is_not(tmp_path):
