@@ -205,7 +205,7 @@ export type ChannelOut = {
 };
 
 export type CharacterIn = {
-    kind?: 'stick' | 'person' | 'historic' | 'library';
+    kind?: 'stick' | 'beanie' | 'cozy' | 'historic' | 'caveman' | 'custom' | 'library';
     description?: string;
     library_item_id?: string | null;
 };
@@ -348,7 +348,6 @@ export type EpisodeIn = {
     format?: 'survive';
     topic: string;
     character?: CharacterIn;
-    look?: 'sketch' | 'painted' | 'photo';
 };
 
 export type EpisodeOut = {

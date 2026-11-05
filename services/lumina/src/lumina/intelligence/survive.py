@@ -40,8 +40,9 @@ TIMEOUT_S = 120
 POSES = ("stand", "hug", "hunch", "brace", "diagram", "shiver", "toss", "sit", "shrug")
 Pose = Literal["stand", "hug", "hunch", "brace", "diagram", "shiver", "toss", "sit", "shrug"]
 
-#: How the pictures of an episode are drawn, one look for all of them. Sketchbook is the show's
-#: own look and Stick's; painted and photo-real carry a person or a historic figure.
+#: How the pictures of an episode are drawn, one look for all of them. The cartoon looks and
+#: their characters are adapted from kaomei/stickman-video-director (MIT, styles 2B, 3, 4 and
+#: 5), which tested them on video models; Stick's sketchbook is the show's own.
 LOOKS = {
     "sketch": (
         "Hand-drawn illustration in black ink on warm off-white paper: loose, confident pen lines, "
@@ -49,18 +50,32 @@ LOOKS = {
         "from an illustrator's sketchbook. No text or letters, no border or frame; the picture "
         "fills the whole frame edge to edge."
     ),
-    "painted": (
-        "Rich painterly digital illustration, like a frame from an animated film: soft brush "
-        "texture, warm cinematic light, clear shapes, a strong sense of place. No text or "
-        "letters, no border or frame; the picture fills the whole frame edge to edge."
+    "pop": (
+        "Full-colour 2D cartoon story scene, like a frame from a modern animated short: rich "
+        "cinematic environment, warm volumetric light, soft depth of field, smooth clean vector "
+        "shapes."
     ),
-    "photo": (
-        "Photorealistic, as if shot on a 35mm lens in natural light, a real place in real "
-        "detail, gentle depth of field. No text or letters, no border or frame; the picture "
-        "fills the whole frame edge to edge."
+    "cozy": (
+        "Full-colour 2D cartoon story environment with clear cartoon contours, gentle atmospheric "
+        "light and depth, cinematic framing; warm, calm colours."
+    ),
+    "history": (
+        "Polished 2D cel-shaded historical cartoon: clean thick black outlines, softly shaded "
+        "period clothing and props, sunlit full-colour painterly landscapes and architecture of "
+        "the time and place."
+    ),
+    "cave": (
+        "Bold hand-drawn 2D cartoon with earthy prehistoric surroundings — rock, grass, fire, "
+        "animal hides — warm fire accents, expressive comic staging."
     ),
 }
-Look = Literal["sketch", "painted", "photo"]
+Look = Literal["sketch", "pop", "cozy", "history", "cave"]
+#: Said of every cartoon picture: what the video models get wrong when not told.
+CARTOON_AVOID = (
+    "No visible text, letters, numbers, logos or watermarks; no speech bubbles; no photorealistic "
+    "faces or skin; no 3D CGI; no extra limbs; no duplicate or extra characters; no border or "
+    "frame — the picture fills the whole frame edge to edge."
+)
 #: Said of every picture in an episode whose "you" is Stick: he is drawn on top by code.
 NOBODY = "No people and no animals in the picture."
 #: Where the words sit, said of every scene: the top and the bottom stay calm.
@@ -70,12 +85,57 @@ CALM = (
 )
 
 
+@dataclass(frozen=True, slots=True)
+class Cast:
+    """A ready-made "you": the design repeated in every picture of them, and their look."""
+
+    name: str
+    look: Look
+    design: str
+    #: Whether the writer dresses them for the story's time and place.
+    dressed: bool = False
+
+
+CASTS: dict[str, Cast] = {
+    "beanie": Cast(
+        "Red Beanie",
+        "pop",
+        "a minimalist 2D cartoon stick figure with a white round head and two small black dot "
+        "eyes, wearing a bright red beanie (smooth rounded knit, no pom-pom) and a yellow "
+        "T-shirt, dark shorts, simple black stick arms and legs — exactly two of each",
+    ),
+    "cozy": Cast(
+        "Cozy",
+        "cozy",
+        "a minimalist 2D cartoon character with a white filled round head, two small dark oval "
+        "eyes, simple eyebrow strokes and a short curved mouth; a slim white tapered torso with "
+        "a dark outline; dark single-line arms and legs, exactly two of each, small dark rounded "
+        "hands and feet; no hair or clothing accessories",
+    ),
+    "historic": Cast(
+        "Historical",
+        "history",
+        "a 2D cartoon man with a round white head joined to his clothed shoulders by a short "
+        "white neck, about four head-heights tall; two solid black vertical oval eyes, simple "
+        "eyebrows and mouth, subtle cheek shading; thin black arms and legs, exactly two of "
+        "each, each ending in a small solid black mitten-shaped palm with no fingers",
+        dressed=True,
+    ),
+    "caveman": Cast(
+        "Caveman",
+        "cave",
+        "a 2D cartoon caveman with a white filled round head, an expressive cartoon face, "
+        "bold hand-drawn outlines, black stick arms and legs — exactly two of each",
+        dressed=True,
+    ),
+}
+
+
 class Character(BaseModel):
     """Who "you" is in an episode: Stick, drawn by code, or someone drawn in the pictures."""
 
-    kind: Literal["stick", "person", "historic", "library"] = "stick"
-    #: Who they are, for a person or a historic figure: "a woman in her thirties in hiking
-    #: clothes", "a Roman legionary in AD 79".
+    kind: Literal["stick", "beanie", "cozy", "historic", "caveman", "custom", "library"] = "stick"
+    #: Who they are, for one the creator describes: "a girl with a ponytail and a green coat".
     description: str = ""
     #: A character of the creator's Library, drawn already.
     library_item_id: str | None = None
@@ -84,6 +144,27 @@ class Character(BaseModel):
     def drawn(self) -> bool:
         """Whether they appear in the pictures — everyone but Stick, who is drawn on top."""
         return self.kind != "stick"
+
+    @property
+    def look(self) -> Look:
+        if self.kind == "stick":
+            return "sketch"
+        return CASTS[self.kind].look if self.kind in CASTS else "cozy"
+
+    def design(self, costume: str = "") -> str:
+        """Who they are, as every picture of them says it — and dressed for the story."""
+        if self.kind in CASTS:
+            cast = CASTS[self.kind]
+            dress = f", dressed as {costume.strip()}" if cast.dressed and costume.strip() else ""
+            return cast.design + dress
+        #: Described by the creator, drawn in the cozy cartoon's grammar so it never turns
+        #: into an uncanny realistic person.
+        who = self.description.strip() or "an ordinary person"
+        return (
+            f"a minimalist 2D cartoon character — {who} — with a white filled round head, two "
+            "small dark oval eyes and a simple expressive face, dark single-line arms and legs, "
+            "exactly two of each"
+        )
 
 
 #: Who does what, by the creator's rule (5 Nov 2026): Claude checks the facts and writes the
@@ -220,6 +301,10 @@ class Picture(BaseModel):
 
 class Film(BaseModel):
     title: str
+    costume: str = Field(
+        default="",
+        description="What 'you' wears in this story, when the writer is asked to dress them.",
+    )
     music: str = Field(description="The score, in one sentence for a music model.")
     limit: str = Field(description="The clock's end, as HH:MM — e.g. 24:00.")
     wind: bool = Field(description="Wind under the whole episode: somewhere cold or stormy.")
@@ -288,11 +373,23 @@ _STICK = (
 
 def _you(character: Character) -> str:
     """Who "you" is, for the writer, when it is not Stick."""
-    who = character.description.strip() or "an ordinary adult"
+    cast = CASTS.get(character.kind)
+    who = (
+        f"a cartoon character ({cast.name})"
+        if cast
+        else character.description.strip() or "an ordinary person"
+    )
+    dress = (
+        "costume: one sentence on what they wear for this story's time and place — period "
+        "clothing, headwear, one recognisable accessory (for a caveman, animal hides).\n"
+        if cast and cast.dressed
+        else ""
+    )
     return (
         f"YOU are {who}. They appear in every picture where you is true, doing what the line "
-        "says (shivering, gasping, sitting down) — the same person throughout. Leave stick as "
-        "'stand' and every effect false: the pictures show it all.\n"
+        "says (shivering, gasping, sitting down) — the same character throughout; never "
+        "describe what they look like. Leave stick as 'stand' and every effect false: the "
+        "pictures show it all.\n" + dress
     )
 
 

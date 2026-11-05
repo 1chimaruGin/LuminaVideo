@@ -366,10 +366,11 @@
   gap: 8px;
 }
 .lv .sr-who button {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 11px 14px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px 8px 8px;
   border-radius: 12px;
   background: rgba(255, 255, 255, 0.03);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
@@ -381,6 +382,32 @@
 }
 .lv .sr-who button[aria-checked='true'] {
   box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.6);
+}
+.lv .sr-who button > span:last-child {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.lv .sr-who-pic {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  width: 52px;
+  height: 52px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.05);
+}
+.lv .sr-who-pic img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.lv .sr-who-pic i {
+  color: var(--ink-3);
+  font-size: 22px;
+  font-style: normal;
+  font-weight: 300;
 }
 .lv .sr-who b {
   font-size: 13.5px;

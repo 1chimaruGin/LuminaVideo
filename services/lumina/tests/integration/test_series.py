@@ -401,19 +401,20 @@ async def test_a_person_as_you_is_drawn_once_and_then_in_every_picture_with_them
         "/series/episodes",
         json={
             "topic": "A night on the ice",
-            "character": {"kind": "historic", "description": "a 1920s polar explorer"},
-            "look": "painted",
+            "character": {"kind": "historic"},
         },
         headers=auth(user_id),
     )
     assert r.status_code == 201, r.text
     ep = r.json()
-    assert ep["character"]["kind"] == "historic" and ep["look"] == "painted"
+    #: The look follows the character: a historical cartoon.
+    assert ep["character"]["kind"] == "historic" and ep["look"] == "history"
     await _run(maker, tmp_path, series_stage.series, ep["id"], step="research")
     await _run(maker, tmp_path, series_stage.series, ep["id"], step="write")
 
     film = FILM.model_copy(
         update={
+            "costume": "a 1920s polar explorer's fur parka and goggles",
             "pictures": [
                 survive.Picture(name="ice", kind="scene", prompt="You on the ice.", you=True),
                 survive.Picture(name="flag", kind="prop", prompt="A flag."),
@@ -441,23 +442,27 @@ async def test_a_person_as_you_is_drawn_once_and_then_in_every_picture_with_them
     jobs: list = []
     real = series_stage._draw
 
-    async def draw(ctx, picture, index, look, character, reference):
-        jobs.append((picture.name, look, bool(reference) and picture.you))
-        return await real(ctx, picture, index, look, character, reference)
+    async def draw(ctx, picture, index, look, character, reference, design=""):
+        jobs.append((picture.name, look, bool(reference) and picture.you, design))
+        return await real(ctx, picture, index, look, character, reference, design)
 
     monkeypatch.setattr(series_stage, "_draw", draw)
     await _run(maker, tmp_path, series_stage.series, ep["id"], step="make", user_id=str(user_id))
     made = await _episode(maker, ep["id"])
     #: The portrait first, then the scene with them in it drawn from it; the prop on its own.
-    assert jobs[0] == ("you", "painted", False)
-    assert ("ice", "painted", True) in jobs and ("flag", "painted", False) in jobs
+    #: Every picture of them repeats the character's design, dressed for the story.
+    assert jobs[0][:3] == ("you", "history", False) and "fur parka" in jobs[0][3]
+    assert [j[:3] for j in jobs[1:]] in (
+        [("ice", "history", True), ("flag", "history", False)],
+        [("flag", "history", False), ("ice", "history", True)],
+    )
     assert "you" in made.files and made.timing["stick"] is False
 
 
-async def test_a_person_needs_saying_who_they_are(api, user_id):
+async def test_your_own_character_needs_saying_who_they_are(api, user_id):
     r = await api.post(
         "/series/episodes",
-        json={"topic": "A night on the ice", "character": {"kind": "person"}},
+        json={"topic": "A night on the ice", "character": {"kind": "custom"}},
         headers=auth(user_id),
     )
     assert r.status_code == 400
@@ -501,11 +506,11 @@ async def test_a_picture_that_fails_twice_leaves_its_line_on_the_picture_before(
     real = series_stage._draw
     tries: list = []
 
-    async def draw(ctx, picture, index, look, character, reference):
+    async def draw(ctx, picture, index, look, character, reference, design=""):
         if picture.name == "p2":
             tries.append(index)
             raise survive.SurviveError("refused")
-        return await real(ctx, picture, index, look, character, reference)
+        return await real(ctx, picture, index, look, character, reference, design)
 
     monkeypatch.setattr(series_stage, "_draw", draw)
     await _run(maker, tmp_path, series_stage.series, ep["id"], step="make", user_id=str(user_id))

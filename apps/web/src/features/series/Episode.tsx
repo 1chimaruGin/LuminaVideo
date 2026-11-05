@@ -165,13 +165,7 @@ function site(source: string): string {
 /** Who "you" is, in a word, for the bar. */
 function whoName(e: EpisodeOut): string {
   const kind = (e.character as { kind?: string })?.kind ?? 'stick'
-  return kind === 'stick'
-    ? 'Stick'
-    : kind === 'historic'
-      ? 'Historic figure'
-      : kind === 'library'
-        ? 'Your character'
-        : 'A person'
+  return WHO.find((w) => w.id === kind)?.name ?? 'Stick'
 }
 
 function languageName(code: string): string {
@@ -219,44 +213,34 @@ function Problem({ error, fallback }: { error: unknown; fallback?: string }) {
 
 // ------------------------------------------------------------------ topic
 
-type Kind = 'stick' | 'person' | 'historic' | 'library'
-type LookId = 'sketch' | 'painted' | 'photo'
+type Kind = 'stick' | 'beanie' | 'cozy' | 'historic' | 'caveman' | 'custom' | 'library'
 
-const WHO: { id: Kind; name: string; line: string; look: LookId }[] = [
+/** Who "you" can be. The pictures of the cartoon characters are frames from the style demos of
+ *  Stickman Video Director (MIT), whose styles they are adapted from: `public/series/who/`. */
+const WHO: { id: Kind; name: string; line: string; pic?: string }[] = [
   {
     id: 'stick',
     name: 'Stick',
-    line: 'The show’s stickman, drawn the same in every shot',
-    look: 'sketch',
+    line: 'Sketchbook stickman, drawn the same every shot',
+    pic: 'stick',
   },
   {
-    id: 'person',
-    name: 'A person',
-    line: 'Anyone you describe, the same face in every picture',
-    look: 'photo',
+    id: 'beanie',
+    name: 'Red Beanie',
+    line: 'Modern explainer in bright story scenes',
+    pic: 'beanie',
   },
+  { id: 'cozy', name: 'Cozy', line: 'Round-head character in warm everyday scenes', pic: 'cozy' },
   {
     id: 'historic',
-    name: 'A historic figure',
-    line: 'Someone from another time, as they were',
-    look: 'painted',
+    name: 'Historical',
+    line: 'Dressed for the time and place of the story',
+    pic: 'historic',
   },
-  {
-    id: 'library',
-    name: 'From your Library',
-    line: 'A character you have already made',
-    look: 'painted',
-  },
+  { id: 'caveman', name: 'Caveman', line: 'Animal hides, fire and comic timing', pic: 'caveman' },
+  { id: 'custom', name: 'Describe your own', line: 'Drawn in the same cartoon style' },
+  { id: 'library', name: 'From your Library', line: 'A character you have already made' },
 ]
-const LOOKS: [LookId, string][] = [
-  ['sketch', 'Sketchbook'],
-  ['painted', 'Painted'],
-  ['photo', 'Photo-real'],
-]
-const EXAMPLE: Partial<Record<Kind, string>> = {
-  person: 'A woman in her thirties in hiking clothes and a red jacket',
-  historic: 'A Roman legionary in AD 79, in armour and a red tunic',
-}
 
 function Topic({ initial, onStarted }: { initial: string; onStarted: (id: string) => void }) {
   const formats = useSeriesFormats()
@@ -267,14 +251,13 @@ function Topic({ initial, onStarted }: { initial: string; onStarted: (id: string
   const [kind, setKind] = useState<Kind>('stick')
   const [who, setWho] = useState('')
   const [item, setItem] = useState<string | null>(null)
-  const [look, setLook] = useState<LookId>('sketch')
   const ideas = formats.data?.find((f) => f.id === 'survive')?.ideas ?? []
   //: Characters of the Library that are drawn and can be "you".
   const cast = (library.data ?? []).filter((x) => x.kind === 'person' && x.views.some(Boolean))
   const missing =
     topic.trim().length < 3
       ? 'Pick or type a situation'
-      : (kind === 'person' || kind === 'historic') && who.trim().length < 3
+      : kind === 'custom' && who.trim().length < 3
         ? 'Say who they are'
         : kind === 'library' && !item
           ? 'Pick a character'
@@ -284,10 +267,9 @@ function Topic({ initial, onStarted }: { initial: string; onStarted: (id: string
     start.mutate(
       {
         topic: topic.trim(),
-        look,
         character: {
           kind,
-          description: kind === 'person' || kind === 'historic' ? who.trim() : '',
+          description: kind === 'custom' ? who.trim() : '',
           library_item_id: kind === 'library' ? item : null,
         },
       },
@@ -337,25 +319,27 @@ function Topic({ initial, onStarted }: { initial: string; onStarted: (id: string
               type="button"
               role="radio"
               aria-checked={kind === w.id}
-              onClick={() => {
-                setKind(w.id)
-                setLook(w.look)
-              }}
+              onClick={() => setKind(w.id)}
             >
-              <b>{w.name}</b>
-              <small>{w.line}</small>
+              <span className="sr-who-pic" aria-hidden="true">
+                {w.pic ? <img src={`/series/who/${w.pic}.webp`} alt="" /> : <i>+</i>}
+              </span>
+              <span>
+                <b>{w.name}</b>
+                <small>{w.line}</small>
+              </span>
             </button>
           ))}
         </div>
       </div>
-      {kind === 'person' || kind === 'historic' ? (
+      {kind === 'custom' ? (
         <label className="tk-f">
           <span className="tk-l">Who they are</span>
           <input
             className="sr-input"
             value={who}
             maxLength={300}
-            placeholder={EXAMPLE[kind]}
+            placeholder="A girl with a ponytail, a green raincoat and red boots"
             onChange={(ev) => setWho(ev.target.value)}
           />
         </label>
@@ -384,23 +368,6 @@ function Topic({ initial, onStarted }: { initial: string; onStarted: (id: string
           )}
         </div>
       ) : null}
-      <div className="tk-f">
-        <span className="tk-l">Look</span>
-        <div className="sr-looks" role="radiogroup" aria-label="Look">
-          {LOOKS.map(([id, name]) => (
-            <button
-              key={id}
-              type="button"
-              role="radio"
-              aria-checked={look === id}
-              onClick={() => setLook(id)}
-            >
-              {name}
-            </button>
-          ))}
-        </div>
-      </div>
-
       <Problem error={start.error} />
       <footer>
         <span className="tk-cost">

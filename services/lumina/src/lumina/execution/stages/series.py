@@ -128,13 +128,15 @@ async def _make(ctx: Ctx, episode: Episode, payload: dict[str, Any]) -> dict[str
     files = dict(episode.files or {})
 
     character = survive.Character.model_validate(episode.character or {})
-    look = episode.look if episode.look in survive.LOOKS else "sketch"
+    look = character.look
+    #: Who they are, as every picture of them repeats it — dressed for this story.
+    design = character.design(film.costume)
 
     #: Whoever "you" is, drawn once, so every picture of them is drawn from the same face.
     portrait: str | None = None
     if character.drawn:
         if "you" not in files:
-            files["you"] = await _portrait(ctx, episode, character, look)
+            files["you"] = await _portrait(ctx, episode, character, look, design)
         portrait = files["you"]
 
     #: Pictures next, all at once: each is a provider call that takes seconds. Kept one at a
@@ -142,7 +144,7 @@ async def _make(ctx: Ctx, episode: Episode, payload: dict[str, Any]) -> dict[str
     reference = await _reference(ctx, portrait) if portrait else None
     wanted = [p for p in film.pictures if p.name not in files]
     drawn = await asyncio.gather(
-        *(_draw_twice(ctx, p, k, look, character, reference) for k, p in enumerate(wanted))
+        *(_draw_twice(ctx, p, k, look, character, reference, design) for k, p in enumerate(wanted))
     )
     for k, (p, result) in enumerate(zip(wanted, drawn, strict=True)):
         if result is None:
@@ -241,20 +243,25 @@ async def _draw(
     look: str,
     character: survive.Character,
     reference: str | None,
+    design: str = "",
 ) -> Any:
     """One picture in the episode's look: the provider's result, to be kept. A picture with
-    "you" in it is drawn from their portrait, so it is the same person in every scene."""
+    "you" in it is drawn from their portrait, with their design said again, so it is the same
+    character in every scene."""
     scene = picture.kind == "scene"
-    style = survive.LOOKS[look]
+    style = survive.LOOKS.get(look, survive.LOOKS["sketch"])
+    cartoon = look != "sketch"
+    avoid = f" {survive.CARTOON_AVOID}" if cartoon else ""
+    calm = f" {survive.CALM}" if scene else ""
     with_you = bool(reference) and picture.you and character.drawn
     if with_you:
         prompt = (
-            "The person in the reference image — the same face, hair, build and clothes — in "
-            f"this scene: {picture.prompt} {style} {survive.CALM}"
+            f"The character in the reference image, drawn exactly as there — {design}. In this "
+            f"scene: {picture.prompt} {style}{calm}{avoid}"
         )
     else:
         nobody = "" if character.drawn else f" {survive.NOBODY}"
-        prompt = f"{picture.prompt} {style}{nobody}" + (f" {survive.CALM}" if scene else "")
+        prompt = f"{picture.prompt} {style}{nobody}{calm}{avoid}"
     job = GenJob(
         scene_id=uuid.uuid4(),  # type: ignore[arg-type]
         modality=Modality.IMAGE_TO_IMAGE if with_you else Modality.TEXT_TO_IMAGE,
@@ -287,17 +294,22 @@ async def _draw_twice(
     look: str,
     character: survive.Character,
     reference: str | None,
+    design: str = "",
 ) -> Any | None:
     """A picture, asked for again with a new seed if the first try fails; None if both do."""
     for attempt in range(2):
         try:
-            return await _draw(ctx, picture, index + attempt * 100, look, character, reference)
+            return await _draw(
+                ctx, picture, index + attempt * 100, look, character, reference, design
+            )
         except Exception:
             log.warning("stage.series.picture_retry", picture=picture.name, attempt=attempt)
     return None
 
 
-async def _portrait(ctx: Ctx, episode: Episode, character: survive.Character, look: str) -> str:
+async def _portrait(
+    ctx: Ctx, episode: Episode, character: survive.Character, look: str, design: str
+) -> str:
     """ "You", drawn once — or taken from the creator's Library — as the asset every picture of
     them is drawn from."""
     if character.kind == "library" and character.library_item_id:
@@ -307,16 +319,15 @@ async def _portrait(ctx: Ctx, episode: Episode, character: survive.Character, lo
             raise survive.SurviveError("That character is not ready in your Library.")
         #: The full body when there is one: it shows the clothes as well as the face.
         return str(views[2] if len(item.views) > 2 and item.views[2] else views[0])
-    who = character.description.strip() or "an ordinary adult"
     sitter = survive.Picture(
         name="you",
         kind="scene",
         prompt=(
-            f"A full-length portrait of {who}, standing, facing the viewer, the whole figure "
-            "from head to feet, against a plain light background."
+            f"Character design: {design}. Standing, the whole figure from head to feet, facing "
+            "the viewer, alone on a plain light background."
         ),
     )
-    result = await _draw(ctx, sitter, 0, look, survive.Character(kind="person"), None)
+    result = await _draw(ctx, sitter, 0, look, character, None, design)
     return str((await _materialise(ctx, result, SimpleNamespace(index=0))).id)
 
 

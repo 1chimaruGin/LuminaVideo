@@ -109,7 +109,7 @@ class PricesOut(BaseModel):
 
 
 class CharacterIn(BaseModel):
-    kind: Literal["stick", "person", "historic", "library"] = "stick"
+    kind: Literal["stick", "beanie", "cozy", "historic", "caveman", "custom", "library"] = "stick"
     description: str = Field(default="", max_length=300)
     library_item_id: str | None = None
 
@@ -117,9 +117,8 @@ class CharacterIn(BaseModel):
 class EpisodeIn(BaseModel):
     format: Literal["survive"] = "survive"
     topic: str = Field(min_length=3, max_length=200)
-    #: Who "you" is, and the look the pictures are drawn in.
+    #: Who "you" is; the look of the pictures follows from it.
     character: CharacterIn = CharacterIn()
-    look: Literal["sketch", "painted", "photo"] = "sketch"
 
 
 class EpisodeEdit(BaseModel):
@@ -245,7 +244,7 @@ async def start(
     """A new episode from a topic: its facts are looked up first."""
     topic = body.topic.strip()
     character = body.character
-    if character.kind in ("person", "historic") and len(character.description.strip()) < 3:
+    if character.kind == "custom" and len(character.description.strip()) < 3:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "say who they are")
     if character.kind == "library":
         item = (
@@ -266,8 +265,8 @@ async def start(
         title=topic[:120],
         language="en",
         state="researching",
-        character=survive.Character.model_validate(character.model_dump()).model_dump(),
-        look=body.look,
+        character=(chosen := survive.Character.model_validate(character.model_dump())).model_dump(),
+        look=chosen.look,
     )
     session.add(episode)
     await session.flush()
