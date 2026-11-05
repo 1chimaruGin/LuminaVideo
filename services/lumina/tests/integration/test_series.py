@@ -298,3 +298,14 @@ def test_the_script_is_made_safe_to_draw():
 
 def test_prices_are_held_before_each_step():
     assert int(SERIES_RESEARCH) > 0 and int(SERIES_WRITE) > 0 and int(SERIES_MAKE) > 0
+
+
+def test_only_the_pages_used_and_really_searched_are_sources():
+    sheet = (
+        "- It is hot (Mayo Clinic).\nNever say: an exact time.\nSources:\n"
+        "- https://www.mayoclinic.org/heat-stroke\n- https://made.up/page\n"
+    )
+    searched = ["https://www.quora.com/x", "https://www.mayoclinic.org/heat-stroke"]
+    text, used = survive._sources_of(sheet, searched)
+    assert used == ["https://www.mayoclinic.org/heat-stroke"]
+    assert "Sources:" not in text and text.endswith("Never say: an exact time.")

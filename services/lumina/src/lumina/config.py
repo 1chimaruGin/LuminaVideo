@@ -141,6 +141,9 @@ class Settings(BaseSettings):
     #: The quick judgements: which picture suits a line, which moment to rank first when
     #: Gemini is not set, a post's caption and hashtags. Short answers to narrow questions,
     #: where the cheapest model does as well as the dearest.
+    #: Claude for looking facts up on the web: the most careful model, because a fact sheet is
+    #: what keeps a faceless channel honest.
+    research_model: str = Field(default="claude-opus-5-5", alias="RESEARCH_MODEL")
     fast_model: str = Field(default="claude-haiku-5-5", alias="FAST_MODEL")
 
     #: OpenAI, for speech in the languages it reads well — every pack but Burmese lists it

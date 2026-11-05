@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 from typing import TYPE_CHECKING, Any
+from urllib.parse import urlparse
 
 from pydantic import BaseModel
 
@@ -81,3 +82,71 @@ def _content(ask: Ask) -> str | list[dict[str, Any]]:
         else {"type": "text", "text": p}
         for p in ask.parts
     ]
+
+
+#: A searching turn the server paused (its own loop has a cap) is sent back to go on; this many
+#: times at most.
+CONTINUATIONS = 5
+
+
+class RefusedError(Exception):
+    """Claude declined the request; the reason, when the API gave one."""
+
+
+async def research(system: str, question: str, *, timeout_s: int = 300) -> tuple[str, list[str]]:
+    """An answer looked up on the web with Claude's own search, and the pages it cites.
+
+    The sources are the addresses of the pages its text cites; when it cites none, those its
+    searches returned. A paused turn is continued, never re-asked: the answer so far is sent
+    back and the server resumes where it was.
+    """
+    from anthropic import AsyncAnthropic
+
+    client = AsyncAnthropic(api_key=get_settings().anthropic_api_key, timeout=timeout_s)
+    messages: list[dict[str, Any]] = [{"role": "user", "content": question}]
+    text, cited, found = "", [], []
+    so_far: list[Any] = []
+    for _ in range(CONTINUATIONS + 1):
+        response = await client.beta.messages.create(
+            model=get_settings().research_model,
+            max_tokens=16_000,
+            system=system,
+            messages=messages,  # type: ignore[arg-type]
+            tools=[{"type": "web_search_20260209", "name": "web_search", "max_uses": 8}],  # type: ignore[list-item]
+            output_config={"effort": "high"},
+            #: A request declined by a safeguard is answered by the next model instead.
+            betas=["server-side-fallback-2026-07-01"],
+            fallbacks="default",  # type: ignore[arg-type]
+        )
+        so_far.extend(response.content)
+        for block in response.content:
+            if block.type == "text":
+                text += block.text
+                for c in getattr(block, "citations", None) or []:
+                    url = getattr(c, "url", None)
+                    if url and url not in cited:
+                        cited.append(url)
+            elif block.type == "web_search_tool_result":
+                #: A list of results on success; an error object otherwise, which is skipped.
+                results = block.content if isinstance(block.content, list) else []
+                for r in results:
+                    url = getattr(r, "url", None)
+                    if url and url not in found:
+                        found.append(url)
+        if response.stop_reason == "refusal":
+            details = getattr(response, "stop_details", None)
+            raise RefusedError(getattr(details, "explanation", None) or "declined")
+        if response.stop_reason != "pause_turn":
+            break
+        #: Everything said so far goes back, and the server resumes the turn.
+        messages = [
+            {"role": "user", "content": question},
+            {"role": "assistant", "content": so_far},
+        ]
+    return text.strip(), cited or found
+
+
+def site(url: str) -> str:
+    """ "nih.gov" from a page's address."""
+    host = urlparse(url).hostname or url
+    return host.removeprefix("www.")

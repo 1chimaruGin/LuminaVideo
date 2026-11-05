@@ -150,6 +150,15 @@ export function Episode({
   )
 }
 
+/** "nih.gov" from a page's address; an older episode's source is already just the site. */
+function site(source: string): string {
+  try {
+    return new URL(source).hostname.replace(/^www\./, '')
+  } catch {
+    return source
+  }
+}
+
 function languageName(code: string): string {
   try {
     return new Intl.DisplayNames(['en'], { type: 'language' }).of(code) ?? code
@@ -263,7 +272,7 @@ const WORK: Record<string, { h: string; rows: [string, string][] }> = {
   researching: {
     h: 'Looking up the facts',
     rows: [
-      ['Searching', 'Medical and science sources, agencies, encyclopedias'],
+      ['Searching the web', 'Medical and science sources, agencies, encyclopedias'],
       ['Writing the fact sheet', 'Only what reliable sources agree on'],
     ],
   },
@@ -357,7 +366,9 @@ function Facts({ e }: { e: EpisodeOut }) {
       {e.sources.length ? (
         <div className="sr-sources" aria-label="Sources">
           {e.sources.map((x) => (
-            <span key={x}>{x}</span>
+            <a key={x} href={x} target="_blank" rel="noreferrer" title={x}>
+              {site(x)}
+            </a>
           ))}
         </div>
       ) : null}
@@ -633,7 +644,9 @@ function Watch({ s, e }: { s: Studio; e: EpisodeOut }) {
             onMake={(body) => make.mutate(body)}
           />
         ) : null}
-        {e.sources.length ? <p className="tk-note">Facts from {e.sources.join(', ')}.</p> : null}
+        {e.sources.length ? (
+          <p className="tk-note">Facts from {[...new Set(e.sources.map(site))].join(', ')}.</p>
+        ) : null}
       </section>
     </div>
   )

@@ -27,11 +27,9 @@ from typing import Literal
 import structlog
 from pydantic import BaseModel, Field
 
-from lumina.config import get_settings
-from lumina.intelligence.explainers import _sources
 from lumina.intelligence.languages import get_pack, prompt_name
 from lumina.platform import ai
-from lumina.platform.ai.vendors import google
+from lumina.platform.ai.vendors import anthropic
 
 log = structlog.get_logger(__name__)
 
@@ -71,16 +69,19 @@ class Facts:
 _RESEARCH = (
     'You research the facts for a short, calm, dry-humoured explainer called "Could You '
     'Survive?": a person is dropped into an extreme situation, and the video says, minute by '
-    "minute, what happens to their body and why. Use Google Search. Rely on medical and "
+    "minute, what happens to their body and why. Search the web. Rely on medical and "
     "science sources, government agencies, encyclopedias, universities and newspapers — never "
     "forums, blogs or videos.\n"
-    "Write a fact sheet in English, as plain lines starting with '- ':\n"
+    "Answer with the fact sheet only — no introduction, no closing remarks — in English, as "
+    "plain lines starting with '- ':\n"
     "- the conditions, with exact numbers (temperature, depth, time, distance);\n"
     "- what happens to the body, in time order, each with the number reliable sources give;\n"
     "- one surprising thing most people do not know (the twist);\n"
     "- how long a person would last, if reliable sources say; if they do not agree, say so — "
     "the verdict then gives a range in words, never an invented number.\n"
-    "End with a line starting 'Never say:' listing what the video must not claim. Leave out "
+    "Then a line starting 'Never say:' listing what the video must not claim. Last, a line "
+    "'Sources:' and under it, one per line, the address of every page you actually took a fact "
+    "from — never a page you set aside as unreliable. Leave out "
     "anything you cannot confirm. Nothing gory. If the topic is about a real person who died, "
     "a current war, self-harm, or anything that would teach someone to hurt people, answer only: "
     "REFUSED: and one short reason."
@@ -88,39 +89,39 @@ _RESEARCH = (
 
 
 async def research(topic: str) -> Facts:
-    """The web searched for the topic, and a fact sheet written from what was found."""
-    if not get_settings().gemini_api_key:
-        raise SurviveError("Facts are looked up with Gemini, which this server does not have.")
-    from google.genai import types
-
-    client = google.client(TIMEOUT_S)
-    sheet, sources = "", []
-    #: Searching is the model's choice on each call: asked again when it found no sources.
-    for _ in range(2):
-        try:
-            found = await client.aio.models.generate_content(
-                model=get_settings().gemini_model,
-                contents=f"Search the web, then write the fact sheet. Situation: {topic}",
-                config=types.GenerateContentConfig(
-                    system_instruction=_RESEARCH,
-                    tools=[types.Tool(google_search=types.GoogleSearch())],
-                    temperature=0.2,
-                ),
-            )
-        except Exception as exc:
-            log.warning("survive.research_failed", exc_info=True)
-            raise SurviveError("Could not look the facts up just now. Try again.") from exc
-        sheet = (found.text or "").strip()
-        if sheet.upper().startswith("REFUSED"):
-            reason = sheet.split(":", 1)[-1].strip() or "That topic is not one we cover."
-            return Facts(sheet="", sources=[], refused=reason)
-        sources = _sources(found)
-        if sheet and sources:
-            break
-    if not sheet or not sources:
+    """The web searched for the topic by Claude, and a fact sheet written from what it read."""
+    if not anthropic.has_key():
+        raise SurviveError("Facts are looked up with Claude, which this server does not have.")
+    try:
+        sheet, urls = await anthropic.research(
+            _RESEARCH, f"Search the web, then write the fact sheet. Situation: {topic}"
+        )
+    except anthropic.RefusedError:
+        return Facts(sheet="", sources=[], refused="That topic is not one we cover.")
+    except Exception as exc:
+        log.warning("survive.research_failed", exc_info=True)
+        raise SurviveError("Could not look the facts up just now. Try again.") from exc
+    if sheet.upper().startswith("REFUSED"):
+        reason = sheet.split(":", 1)[-1].strip() or "That topic is not one we cover."
+        return Facts(sheet="", sources=[], refused=reason)
+    sheet, used = _sources_of(sheet, urls)
+    if not sheet or not used:
         raise SurviveError("Nothing reliable was found on that. Try another situation.")
-    log.info("survive.researched", topic=topic, sources=len(sources))
-    return Facts(sheet=sheet, sources=sources)
+    log.info("survive.researched", topic=topic, sources=len(used), searched=len(urls))
+    return Facts(sheet=sheet, sources=used[:10])
+
+
+_URL = re.compile(r"https?://[^\s)>\]]+")
+
+
+def _sources_of(sheet: str, searched: list[str]) -> tuple[str, list[str]]:
+    """The sheet without its closing 'Sources:' list, and the pages that list names — only
+    those the searches really returned, so an address the writer made up never shows."""
+    head, _, tail = sheet.partition("\nSources:")
+    named = [u.rstrip(".,;") for u in _URL.findall(tail)]
+    seen = set(searched)
+    used = [u for u in dict.fromkeys(named) if u in seen or u.rstrip("/") in seen]
+    return head.strip(), used
 
 
 # -------------------------------------------------------------------------- script
