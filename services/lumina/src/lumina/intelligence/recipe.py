@@ -23,6 +23,7 @@ from typing import Literal
 import structlog
 from pydantic import BaseModel, Field
 
+from lumina.intelligence import director as dr
 from lumina.intelligence import survive
 from lumina.intelligence.languages import get_pack, prompt_name
 from lumina.platform import ai
@@ -230,6 +231,8 @@ class Shot(BaseModel):
         "the other characters in 'cast'. No one appears who is not listed here.",
     )
     picture: str = Field(description="What the first frame shows: composition, who, where.")
+    size: dr.Size = Field(default="medium", description="How close the camera is.")
+    move: dr.Move = Field(default="push_in", description="How the camera moves through the shot.")
     motion: str = Field(
         description="ONE simple action in the next seconds (someone grabs a bag, steps back), "
         "and any gentle camera move, in one short line. Never a cut."
@@ -276,6 +279,9 @@ class Cast(BaseModel):
 
 class Script(BaseModel):
     title: str
+    outline: dr.Outline | None = Field(
+        default=None, description="The story before its lines: written first, the lines follow it."
+    )
     point: str = Field(description="The one thing the viewer learns, in one sentence.")
     cast: list[Cast] = Field(
         default=[],
@@ -290,6 +296,20 @@ taken from a video the creator liked. Keep its beats in the same order with roug
 of the time, its hook style, its single offscreen narrator and its ending. New topic, nothing of
 the original's characters, lines or jokes (see "avoid"): never reuse a line, a phrase or a name
 quoted anywhere in the recipe — write your own.
+
+Write the outline first, then the shots from it. The outline: name everyone who appears and
+give each ONE job (a farmer farms, a painter paints); the ONE thing the story is about and who
+offers it to whom; the chain of 4 to 7 steps, each "who does what to whom, and so what", each
+caused by the one before; the ending, and which step sets it up; and the whole story in two
+sentences a child could repeat. Then the shots show every step of the chain, in order:
+- a character is named, and seen doing their job, before they matter; the narration calls
+  them by name, and their job never changes
+- one thing on offer, one club, one price: never two products or two schemes
+- never explain or define ("A pyramid scheme is…", "This is called…"): show it happening to
+  the characters; the lesson is what happened to them, said in one line
+- an ending or a twist follows from a step the viewer already saw; if the recipe ends on a
+  twist, plant its reason earlier
+- money, food or anything of value is seen moving: from whose hands to whose
 
 Simple above all: one clear point; plain everyday words; each shot is ONE whole sentence of at
 most 12 words; at most 3 numbers in the whole episode; tell it as what happens to the
@@ -308,8 +328,14 @@ also write where everyone stands ("place"), the motion as 2 or 3 small "steps", 
 ("props"), how it "ends", and the one "rule" that stays true. Keep it simple enough to move
 cleanly: the motion belongs to one character while the others only react where they stand;
 people never touch, lean into or cross each other, and keep open space between them; nobody
-enters or leaves; the camera stays still or drifts gently. A shot that needs two people to
-meet is two shots, or a still."""
+enters or leaves. A shot that needs two people to meet is two shots, or a still.
+
+You are also the director. For each shot choose its "size" (wide, medium, close) and the
+camera's "move" (still, push_in, pull_out, pan_left, pan_right, tilt_up, tilt_down). Open on
+the hook close or medium; a new place opens wide; a reaction, a decision or a key object is
+close; never the same size three shots running. A shot that moves keeps the camera still or
+pushes in (the characters carry the motion); a still picture gets the move that suits its
+mood. Keep each character on the same side of the frame from shot to shot unless they cross."""
 
 #: About how long one shot's sentence takes to say, with its pause, as measured in the runs of
 #: 5-6 Nov 2026: M1 Burmese 4.9 s a line (69 s for 14), the English narrator 4.9 s (98 s for 20).
@@ -372,9 +398,11 @@ async def write(
     seconds: int,
     language: str,
     motion: str = "all",
-) -> Script:
-    """The episode's script, in the recipe, from the checked fact sheet: asked once more if the
-    first draft breaks the simplicity rules, then tidied."""
+) -> tuple[Script, dr.Review | None]:
+    """The episode's script, in the recipe, from the checked fact sheet, and what the director
+    made of it: written again while it breaks the simplicity rules, copies the sample, cuts
+    flat or loses the director (at most DRAFTS times), then tidied. The last review is kept
+    either way, so the creator sees what is still unclear before anything is drawn."""
     model = ai.text(only=WRITER)
     if model is None:
         raise RecipeError("Scripts are written with Claude, which this server does not have.")
@@ -392,7 +420,9 @@ async def write(
         + f"\n\nTopic: {topic}\n\nFact sheet (checked):\n{sheet}"
     )
     script: Script | None = None
-    for attempt in range(2):
+    review: dr.Review | None = None
+    sample = _sample_words(recipe)
+    for attempt in range(DRAFTS):
         try:
             answer = await model.structured(
                 ai.Ask(
@@ -406,17 +436,39 @@ async def write(
         script = answer.value
         if script is None or not script.shots:
             raise RecipeError("Could not write the script just now. Try again.")
-        wrong = problems(script, shots, roles)
+        lines = [s.say for s in script.shots]
+        wrong = [
+            *problems(script, shots, roles),
+            *dr.copied(lines, sample),
+            *dr.rhythm([s.size for s in script.shots]),
+        ]
         if not wrong:
-            break
+            #: Only a draft that keeps the rules is worth the director's ear.
+            review = await dr.listen(lines, script.point)
+            if review is None or review.ok:
+                break
+            wrong = dr.notes(review)
         log.info("recipe.write_again", problems=wrong[:6], attempt=attempt)
-        ask += "\n\nYour last draft broke these rules; write it again:\n- " + "\n- ".join(wrong)
+        ask += "\n\nYour last draft has these problems; write it again:\n- " + "\n- ".join(wrong)
     assert script is not None
     ids = {r.id for r in roles} | {c.id for c in script.cast}
     for s in script.shots:
         s.who = [w for w in s.who if w in ids][:3]
         s.steps = s.steps[:3]
-    return script
+        s.move = dr.settle(s.move, s.moves)
+    return script, review
+
+
+#: Drafts the writer gets: the first, and two more with the rules' and the director's notes.
+DRAFTS = 3
+
+
+def _sample_words(recipe: Recipe) -> str:
+    """Everything the recipe says about the sample's own telling, which quotes its lines."""
+    return " ".join(
+        [recipe.format, recipe.summary, recipe.hook, recipe.narration, recipe.on_screen_text,
+         recipe.claims, recipe.ending, *recipe.avoid, *(b.does for b in recipe.beats)]
+    )  # fmt: skip
 
 
 # --------------------------------------------------------------------- languages

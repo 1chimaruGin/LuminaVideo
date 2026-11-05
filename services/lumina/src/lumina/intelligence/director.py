@@ -1,0 +1,276 @@
+"""The director: whether a viewer will follow the story, and where the camera is.
+
+A script can keep every rule of length and still be nonsense to someone hearing it once: two
+things on sale, a farmer who paints, a lesson read out like a textbook, a twist nobody saw
+coming (the first caveman episode, 6 Nov 2026). So before a picture is paid for, the director
+
+  listens   Claude hears only the narration, once, as a viewer would, and retells it; then
+            says every place where a viewer is lost (`listen`)
+  compares  every line with the words of the sample's recipe: four words in a row that are
+            the sample's own are a copied line (`copied`), checked by code, not trusted to a
+            prompt
+  frames    each shot has a size and a camera move, and the cut has a rhythm: never the same
+            size three times running, the hook up close, a shot that moves keeps the camera
+            calm so the characters carry the motion (`rhythm`, `settle`)
+
+The writer (`recipe.write`) writes the outline first and the shots from it, then rewrites with
+the director's notes until the director follows it, at most twice.
+"""
+
+from __future__ import annotations
+
+import re
+from typing import Literal, cast
+
+import structlog
+from pydantic import BaseModel, Field
+
+from lumina.platform import ai
+
+log = structlog.get_logger(__name__)
+
+WRITER = ("claude",)
+TIMEOUT_S = 120
+
+Size = Literal["wide", "medium", "close"]
+Move = Literal["still", "push_in", "pull_out", "pan_left", "pan_right", "tilt_up", "tilt_down"]
+
+#: How a picture is framed, in the image model's words.
+SIZES: dict[str, str] = {
+    "wide": "Wide shot: the whole place and everyone in it, small in the frame",
+    "medium": "Medium shot: the characters from the knees up",
+    "close": "Close-up: one face or one object fills most of the frame",
+}
+#: How the camera moves through a shot, in the video model's words.
+MOVES: dict[str, str] = {
+    "still": "The camera does not move",
+    "push_in": "The camera pushes in slowly and steadily",
+    "pull_out": "The camera pulls back slowly and steadily",
+    "pan_left": "The camera pans slowly to the left",
+    "pan_right": "The camera pans slowly to the right",
+    "tilt_up": "The camera tilts slowly up",
+    "tilt_down": "The camera tilts slowly down",
+}
+#: A shot that moves: the characters carry the motion. A camera that also travels makes the
+#: video model redraw the place as it goes, and the cast drifts with it.
+CALM: frozenset[str] = frozenset({"still", "push_in"})
+
+
+# ------------------------------------------------------------------------ the outline
+
+
+class Person(BaseModel):
+    id: str = Field(description="The id used in 'who' and 'cast'.")
+    name: str = Field(description="A short name the narration calls them by, e.g. 'Grub'.")
+    job: str = Field(
+        description="Their ONE job in this story, e.g. 'the hunter who gets talked into it'."
+    )
+
+
+class Outline(BaseModel):
+    """The story before its lines, written first so the lines follow it."""
+
+    people: list[Person] = Field(description="Everyone who appears, each named, one job each.")
+    thing: str = Field(
+        description="The ONE thing the story is about, and who offers it to whom, e.g. 'Kog "
+        "sells Grub a place in the Shell Club for his winter meat'."
+    )
+    chain: list[str] = Field(
+        description="4 to 7 steps, in order, each 'who does what to whom, and so what', each "
+        "caused by the one before."
+    )
+    ending: str = Field(description="How it ends, and which step of the chain sets it up.")
+    retell: str = Field(description="The whole story in two plain sentences a child could repeat.")
+
+
+# ---------------------------------------------------------------------- listening
+
+
+class Note(BaseModel):
+    shot: int = Field(default=0, description="The line's number, from 1; 0 for the whole story.")
+    what: str = Field(description="What loses the viewer there, and how to fix it, briefly.")
+
+
+class Review(BaseModel):
+    retell: str = Field(description="The story as you understood it, in two plain sentences.")
+    who: str = Field(
+        description="Who does what to whom: each person you heard of and what they did."
+    )
+    lost: list[Note] = Field(default=[], description="Every place a viewer is lost.")
+    ok: bool = Field(description="True only if anyone could retell it after hearing it once.")
+
+
+_LISTEN = """You are a viewer. You hear this narration once, with no pictures, and nothing else.
+First retell the story in two plain sentences, and say who did what to whom, from the words
+alone. Then list every place where a viewer is lost, with its line number:
+- someone who appears without being introduced, is never named, or whose job changes (a
+  farmer who paints; "the traders above" when we only met one trader)
+- two things confused: two products, two clubs, two different prices
+- a step that does not follow from the one before, or a "why?" the story never answers
+- a line that explains or defines instead of showing something happen to someone ("A pyramid
+  scheme is…", "Studies show…")
+- an ending or twist that nothing earlier set up
+- a line that sounds like a slogan lifted from somewhere else
+Say ok only if anyone could retell the story after hearing it once and the retelling matches
+what the writer meant (given last). Be strict: a confused viewer scrolls away."""
+
+
+async def listen(lines: list[str], point: str) -> Review | None:
+    """The director hears the narration as a viewer would. None when Claude cannot be asked:
+    the script is then shown without the director's notes rather than not at all."""
+    model = ai.text(only=WRITER)
+    if model is None:
+        return None
+    heard = "\n".join(f"{k + 1}. {x}" for k, x in enumerate(lines))
+    try:
+        answer = await model.structured(
+            ai.Ask(
+                parts=[f"The narration:\n{heard}\n\nWhat the writer meant: {point}"],
+                system=[_LISTEN],
+                max_tokens=3_000,
+                timeout_s=TIMEOUT_S,
+            ),
+            Review,
+        )
+    except Exception:
+        log.warning("director.listen_failed", exc_info=True)
+        return None
+    return answer.value
+
+
+def notes(review: Review) -> list[str]:
+    """The director's notes as the writer is given them."""
+    out = [f"Shot {n.shot}: {n.what}" if n.shot else n.what for n in review.lost]
+    return [*out, f'A viewer retold it as: "{review.retell}" Make it match what you meant.']
+
+
+# ------------------------------------------------------------------------- copying
+
+_WORD = re.compile(r"[a-z0-9']+")
+#: Runs made only of these say nothing of their own ("and then he was in the").
+_SMALL = frozenset(
+    [
+        "a",
+        "an",
+        "the",
+        "and",
+        "or",
+        "but",
+        "so",
+        "to",
+        "of",
+        "in",
+        "on",
+        "at",
+        "for",
+        "with",
+        "from",
+        "by",
+        "is",
+        "are",
+        "was",
+        "were",
+        "be",
+        "been",
+        "it",
+        "its",
+        "he",
+        "she",
+        "they",
+        "them",
+        "his",
+        "her",
+        "their",
+        "you",
+        "your",
+        "we",
+        "our",
+        "i",
+        "me",
+        "my",
+        "this",
+        "that",
+        "these",
+        "those",
+        "as",
+        "if",
+        "then",
+        "than",
+        "not",
+        "no",
+        "do",
+        "does",
+        "did",
+        "have",
+        "has",
+        "had",
+        "will",
+        "would",
+        "can",
+        "could",
+        "just",
+        "very",
+        "all",
+        "one",
+    ]
+)
+RUN = 4
+
+
+def _runs(text: str) -> set[tuple[str, ...]]:
+    words = _WORD.findall(text.lower().replace("\u2019", "'"))
+    return {
+        tuple(words[k : k + RUN])
+        for k in range(len(words) - RUN + 1)
+        if sum(w not in _SMALL for w in words[k : k + RUN]) >= 2
+    }
+
+
+def copied(lines: list[str], sample: str) -> list[str]:
+    """Each line that shares four words in a row with the sample's own words (its recipe, which
+    quotes it): the writer is told to write its own, and here it is held to that."""
+    theirs = _runs(sample)
+    out = []
+    for k, line in enumerate(lines):
+        shared = _runs(line) & theirs
+        if shared:
+            words = " ".join(sorted(shared)[0])
+            out.append(f'Shot {k + 1} copies the sample ("…{words}…"): write a line of your own.')
+    return out
+
+
+# -------------------------------------------------------------------------- framing
+
+
+def rhythm(sizes: list[str]) -> list[str]:
+    """Where the cut goes flat: the same size three times running, or a hook seen from afar."""
+    out = []
+    if sizes and sizes[0] == "wide":
+        out.append("Shot 1 is the hook: make it close or medium, not wide.")
+    for k in range(2, len(sizes)):
+        if sizes[k] == sizes[k - 1] == sizes[k - 2]:
+            out.append(f"Shots {k - 1}-{k + 1} are all {sizes[k]}: change the size of one of them.")
+    return out
+
+
+def settle(move: str, moves: bool) -> Move:
+    """The camera move a shot is made with: a shot that moves keeps the camera calm."""
+    if move not in MOVES or (moves and move not in CALM):
+        return "push_in"
+    return cast(Move, move)
+
+
+__all__ = [
+    "MOVES",
+    "SIZES",
+    "Move",
+    "Outline",
+    "Person",
+    "Review",
+    "Size",
+    "copied",
+    "listen",
+    "notes",
+    "rhythm",
+    "settle",
+]

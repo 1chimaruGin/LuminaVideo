@@ -26,7 +26,14 @@ import {
   useVideoConfig,
 } from 'remotion'
 
-export type RecipeShot = { start: number; end: number; pic: string | null; clip: string | null }
+export type RecipeShot = {
+  start: number
+  end: number
+  pic: string | null
+  clip: string | null
+  /** The director's camera move for a still: push_in, pull_out, pan_left, pan_right, tilt_up, tilt_down, still. */
+  move?: string
+}
 export type RecipeProps = {
   dir: string
   length: number
@@ -66,12 +73,36 @@ function face(language: string): string {
   return faces[lang]!
 }
 
-function Still({ src, frames }: { src: string; frames: number }) {
+/** Where a still's camera starts and ends: its scale, and how far across or up it has moved, in percent. A pan or
+ *  a tilt is made on a picture scaled up enough that its edge never shows. */
+const MOVES: Record<string, { scale: [number, number]; x: [number, number]; y: [number, number] }> = {
+  still: { scale: [1.0, 1.02], x: [0, 0], y: [0, 0] },
+  push_in: { scale: [1.0, 1.1], x: [0, 0], y: [0, 0] },
+  pull_out: { scale: [1.1, 1.0], x: [0, 0], y: [0, 0] },
+  pan_left: { scale: [1.12, 1.12], x: [4, -4], y: [0, 0] },
+  pan_right: { scale: [1.12, 1.12], x: [-4, 4], y: [0, 0] },
+  tilt_up: { scale: [1.12, 1.12], x: [0, 0], y: [-4, 4] },
+  tilt_down: { scale: [1.12, 1.12], x: [0, 0], y: [4, -4] },
+}
+
+function Still({ src, frames, move }: { src: string; frames: number; move?: string }) {
   const frame = useCurrentFrame()
-  const scale = interpolate(frame, [0, Math.max(1, frames)], [1.0, 1.08])
+  const m = MOVES[move ?? 'push_in'] ?? MOVES.push_in!
+  const span = [0, Math.max(1, frames)]
+  const scale = interpolate(frame, span, m.scale)
+  const x = interpolate(frame, span, m.x)
+  const y = interpolate(frame, span, m.y)
   return (
     <AbsoluteFill style={{ overflow: 'hidden' }}>
-      <Img src={src} style={{ width: '100%', height: '100%', objectFit: 'cover', transform: `scale(${scale})` }} />
+      <Img
+        src={src}
+        style={{
+          width: '100%',
+          height: '100%',
+          objectFit: 'cover',
+          transform: `translate(${x}%, ${y}%) scale(${scale})`,
+        }}
+      />
     </AbsoluteFill>
   )
 }
@@ -80,7 +111,7 @@ function Shot({ dir, shot, frames }: { dir: string; shot: RecipeShot; frames: nu
   return (
     <AbsoluteFill style={{ backgroundColor: '#000' }}>
       {/* The picture under its clip: if a longer line outlasts the clip, the picture holds instead of black. */}
-      {shot.pic ? <Still src={staticFile(`${dir}/${shot.pic}`)} frames={frames} /> : null}
+      {shot.pic ? <Still src={staticFile(`${dir}/${shot.pic}`)} frames={frames} move={shot.clip ? 'still' : shot.move} /> : null}
       {shot.clip ? (
         <OffthreadVideo
           src={staticFile(`${dir}/${shot.clip}`)}

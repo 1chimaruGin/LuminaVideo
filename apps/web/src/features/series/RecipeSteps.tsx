@@ -17,12 +17,35 @@ import { messageOf, shortfallOf } from '../../api/errors'
 import { useEpisodeStep, useMakeEpisode, useRecipeStep, useSeriesPrices } from '../../api/queries'
 import { languageName } from './told'
 
-type Shot = { say: string; who: string[]; picture: string; motion: string; moves?: boolean }
+type Shot = {
+  say: string
+  who: string[]
+  picture: string
+  motion: string
+  moves?: boolean
+  size?: string
+  move?: string
+}
+type Outline = {
+  people: { id: string; name: string; job: string }[]
+  thing: string
+  chain: string[]
+  ending: string
+  retell: string
+}
+type Review = {
+  retell: string
+  who: string
+  lost: { shot: number; what: string }[]
+  ok: boolean
+}
 type Film = {
   title?: string
   shots?: Shot[]
   spoken?: string[]
   cast?: { id: string; description: string }[]
+  outline?: Outline | null
+  director?: Review | null
 }
 type Check = { ok?: boolean; why?: string; redrawn?: boolean }
 
@@ -69,6 +92,69 @@ function movingSeconds(e: EpisodeOut): number {
   return Math.ceil((p.seconds ?? 60) * share * (e.language === 'en' ? 1 : 1.45))
 }
 
+const SIZE: Record<string, string> = { wide: 'Wide', medium: 'Medium', close: 'Close-up' }
+const MOVE: Record<string, string> = {
+  still: 'camera still',
+  push_in: 'pushes in',
+  pull_out: 'pulls back',
+  pan_left: 'pans left',
+  pan_right: 'pans right',
+  tilt_up: 'tilts up',
+  tilt_down: 'tilts down',
+}
+
+/** The story before its lines, and what the director heard in them: read first, because a
+ *  story a viewer cannot follow is not saved by its pictures. */
+function Story({ f }: { f: Film }) {
+  const o = f.outline
+  const d = f.director
+  if (!o && !d) return null
+  return (
+    <section className="rc-story">
+      {o ? (
+        <div className="rc-outline">
+          <span className="tk-l">The story</span>
+          <p>{o.retell}</p>
+          <ul className="rc-people">
+            {o.people.map((x) => (
+              <li key={x.id}>
+                <b>{x.name}</b> {x.job}
+              </li>
+            ))}
+          </ul>
+          <ol className="rc-chain">
+            {o.chain.map((x, k) => (
+              <li key={k}>{x}</li>
+            ))}
+          </ol>
+          <small>
+            <b>Ends</b> {o.ending}
+          </small>
+        </div>
+      ) : null}
+      {d ? (
+        <div className="rc-director" data-ok={d.ok || undefined}>
+          <span className="tk-l">
+            {d.ok ? 'The director followed it' : 'The director still has notes'}
+          </span>
+          <p>
+            <b>Heard once, it’s:</b> {d.retell}
+          </p>
+          {d.lost.length ? (
+            <ul>
+              {d.lost.map((n, k) => (
+                <li key={k}>
+                  {n.shot ? <b>Line {n.shot}</b> : null} {n.what}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+      ) : null}
+    </section>
+  )
+}
+
 export function RecipeScript({ e }: { e: EpisodeOut }) {
   const prices = useSeriesPrices()
   const step = useEpisodeStep(e.id)
@@ -88,6 +174,7 @@ export function RecipeScript({ e }: { e: EpisodeOut }) {
         </p>
       </header>
       {e.problem ? <p className="tk-problem">{e.problem}</p> : null}
+      <Story f={f} />
       {f.cast?.length ? (
         <div className="rc-cast">
           {f.cast.map((c) => (
@@ -114,7 +201,11 @@ export function RecipeScript({ e }: { e: EpisodeOut }) {
                 <p className="rc-said">{s.say}</p>
               )}
               <small className="rc-pic">
-                <b>Picture</b> {s.picture}
+                <b>Picture</b>
+                {s.size
+                  ? ` ${SIZE[s.size] ?? s.size}, ${MOVE[s.move ?? ''] ?? 'camera still'}. `
+                  : ' '}
+                {s.picture}
               </small>
               {stillShot(e, s) ? (
                 <small className="rc-pic">

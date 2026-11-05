@@ -12,6 +12,7 @@ import asyncio
 import os
 import uuid
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -20,8 +21,9 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from lumina.api.main import app
 from lumina.db.base import get_session
-from lumina.db.models import Channel, Episode, Job, Sample, Show, User
+from lumina.db.models import Channel, Episode, Job, Show, User
 from lumina.domain.assets import AssetKind
+from lumina.domain.errors import StepFailedError
 from lumina.domain.money import Cents
 from lumina.execution import music as music_mod
 from lumina.execution import speak
@@ -30,6 +32,7 @@ from lumina.execution.router import Router
 from lumina.execution.stages import like
 from lumina.execution.stages import series as series_stage
 from lumina.execution.stages._shared import Ctx
+from lumina.intelligence import director as dr
 from lumina.intelligence import recipe as rc
 from lumina.intelligence import survive
 from lumina.intelligence.pricing import RECIPE_BOARD, RECIPE_CAST, RECIPE_STUDY
@@ -135,6 +138,7 @@ SCRIPT = rc.Script(
     shots=[
         rc.Shot(say="Handing a monkey a snack feels kind.", who=["visitor", "animal"],
                 picture="A visitor offers a chip to a monkey.", motion="The monkey takes it.",
+                size="close",
                 place="The visitor on the left facing right; the monkey on a wall at the right.",
                 steps=["The visitor holds out the chip", "The monkey reaches and takes it"],
                 props="One chip: the visitor's hand, then the monkey's.",
@@ -142,6 +146,7 @@ SCRIPT = rc.Script(
                 rule="Exactly one visitor and one monkey."),
         rc.Shot(say="Soon it waits by the road.", who=["animal", "ranger"],
                 picture="A monkey sits by a road; a ranger watches.", motion="A car passes.",
+                size="wide", move="pan_left",
                 place="The monkey at the roadside on the left; the ranger far right.",
                 steps=["A car passes", "The monkey turns its head after it"]),
         rc.Shot(say="So keep your snacks hidden.", who=["visitor"],
@@ -150,6 +155,10 @@ SCRIPT = rc.Script(
                 steps=["He zips his bag", "He turns and walks away"]),
     ],
 )
+
+
+REVIEW = dr.Review(retell="A man feeds a monkey; it learns to wait by roads.", who="He feeds it.",
+                   lost=[], ok=True)  # fmt: skip
 
 
 @pytest.fixture
@@ -172,9 +181,9 @@ def stood_in(monkeypatch) -> dict[str, list]:
         asked.setdefault("motion", []).append(motion)
         if motion == "some":
             #: The writer marks the shots that need motion: here only the first.
-            return SCRIPT.model_copy(update={"shots": [
-                s.model_copy(update={"moves": k == 0}) for k, s in enumerate(SCRIPT.shots)]})  # fmt: skip
-        return SCRIPT
+            marked = [s.model_copy(update={"moves": k == 0}) for k, s in enumerate(SCRIPT.shots)]
+            return SCRIPT.model_copy(update={"shots": marked}), REVIEW
+        return SCRIPT, REVIEW
 
     async def localize(lines, language):
         asked["localize"].append(language)
@@ -261,7 +270,7 @@ async def test_a_sample_that_cannot_be_read_says_why_and_refunds(
     video = await _sample_video(maker, tmp_path)
     sample = (await api.post("/series/samples", json={"asset_id": video},
                              headers=auth(user_id))).json()  # fmt: skip
-    with pytest.raises(Exception):
+    with pytest.raises(StepFailedError):
         await _run(maker, tmp_path, {"step": "study", "sample_id": sample["id"]})
     again = (await api.get(f"/series/samples/{sample['id']}", headers=auth(user_id))).json()
     assert again["state"] == "failed" and "Try again" in again["problem"]
@@ -327,14 +336,17 @@ async def test_an_episode_is_made_like_the_sample_step_by_step(
     run = lambda step, **x: _run(maker, tmp_path, {"step": step, "episode_id": eid, **x})  # noqa: E731
 
     #: Nothing is drawn before the script, nothing moves before the storyboard.
-    assert (await api.post(f"/series/episodes/{eid}/board", headers=auth(user_id))).status_code == 409
+    post = lambda step: api.post(f"/series/episodes/{eid}/{step}", headers=auth(user_id))  # noqa: E731
+    assert (await post("board")).status_code == 409
     await run("research")
-    assert (await api.post(f"/series/episodes/{eid}/write", headers=auth(user_id))).status_code == 200
+    assert (await post("write")).status_code == 200
     await run("write")
     e = await _episode(maker, eid)
     assert e.state == "script" and e.film["spoken"][0].startswith("[my]")
+    #: What the director made of it is kept with the script, to read before anything is drawn.
+    assert e.film["director"]["ok"] and e.film["director"]["retell"].startswith("A man")
     assert stood_in["write"][0] == ("Feeding monkeys at temples", 60, "my", ["visitor", "animal"])
-    assert (await api.post(f"/series/episodes/{eid}/animate", headers=auth(user_id))).status_code == 409
+    assert (await post("animate")).status_code == 409
 
     before = await _available(maker, user_id)
     r = await api.post(f"/series/episodes/{eid}/board", headers=auth(user_id))
@@ -345,7 +357,7 @@ async def test_an_episode_is_made_like_the_sample_step_by_step(
     assert out["state"] == "board"
     #: Every line has its picture; the topic's animal got its own sheet; the wrong one was
     #: drawn again and says why.
-    assert all(f"pic_{k}" in out["files"] for k in range(3)), (out["files"], out["board"], out["problem"])
+    assert all(f"pic_{k}" in out["files"] for k in range(3)), (out["files"], out["problem"])
     assert {"sheet_visitor", "sheet_animal"} <= set(out["files"])
     #: The ranger is no role, only someone the script needed: drawn once all the same.
     assert "sheet_ranger" in out["files"]
@@ -380,6 +392,7 @@ async def test_an_episode_is_made_like_the_sample_step_by_step(
     props = like.props(e, "my")
     assert props["composition"] == "Recipe" and len(props["shots"]) == 3
     assert props["shots"][0]["clip"] == "clip_0.mp4" and props["voice"] == "voice_my.wav"
+    assert props["shots"][1]["move"] == "pan_left"  # the director's move, for the renderer
     assert props["subs"][1]["text"].startswith("[my]")
     assert set(like.file_names(e, "en")) >= {"pic_0.png", "clip_2.mp4", "voice_en.wav", "music.mp3"}
 
@@ -502,3 +515,59 @@ async def test_a_clip_already_paid_for_is_waited_out_through_a_dropped_connectio
                                   RECIPE, 3.0, 1)  # fmt: skip
         submitted = ctx.router.providers[0]._submissions
     assert result is not None and tries["n"] == 2 and submitted == 1
+
+
+# ------------------------------------------------------------------------- the director
+
+
+def test_the_director_catches_a_line_copied_from_the_sample():
+    """The caveman episode said "Why work so hard, he asked, when others can work for you?",
+    the sample's own line, quoted in its recipe's hook without quote marks."""
+    sample = (
+        "A cheerful worker meets a grinning recruiter holding glittering stones, and the first "
+        "line is a tempting question: why work when others can work for you?"
+    )
+    lines = ["Grub hunted deer every morning.",
+             "Why work so hard, he asked, when others can work for you?",
+             "He was in the cave and then he was out."]  # fmt: skip
+    found = dr.copied(lines, sample)
+    assert len(found) == 1 and found[0].startswith("Shot 2 copies")
+    #: Small words alone ("and then he was") are nobody's own.
+    assert dr.copied(["And then he was in the cave."], "and then he was in the river") == []
+
+
+def test_the_director_keeps_the_cut_varied_and_the_camera_calm_when_things_move():
+    assert dr.rhythm(["close", "wide", "medium", "close"]) == []
+    flat = dr.rhythm(["wide", "medium", "medium", "medium"])
+    assert any("Shot 1" in x for x in flat) and any("Shots 2-4" in x for x in flat)
+    assert dr.settle("pan_left", moves=True) == "push_in"  # the characters carry the motion
+    assert dr.settle("pan_left", moves=False) == "pan_left"  # a still may travel
+    assert dr.settle("zoom", moves=False) == "push_in"
+
+
+async def test_the_writer_writes_again_until_the_director_follows_it(monkeypatch):
+    """A draft that keeps every rule but loses a viewer is written again with the director's
+    notes; the notes the director gave last are kept."""
+    drafts: list[str] = []
+
+    class Writer:
+        async def structured(self, ask, cls):
+            drafts.append(ask.parts[0])
+            return SimpleNamespace(value=SCRIPT.model_copy(update={"cast": SCRIPT.cast}))
+
+    heard = iter([
+        dr.Review(retell="Someone feeds something.", who="?", ok=False,
+                  lost=[dr.Note(shot=2, what="Who is the ranger? He is never introduced.")]),
+        REVIEW,
+    ])  # fmt: skip
+
+    async def listen(lines, point):
+        return next(heard)
+
+    monkeypatch.setattr(rc.ai, "text", lambda *a, **k: Writer())
+    monkeypatch.setattr(rc, "shots_for", lambda *_: 3)
+    monkeypatch.setattr(dr, "listen", listen)
+    script, review = await rc.write("Feeding monkeys", "- facts", RECIPE, RECIPE.roles, 14, "en")
+    assert len(drafts) == 2 and review is REVIEW
+    assert "Shot 2: Who is the ranger?" in drafts[1] and "A viewer retold it as" in drafts[1]
+    assert script.shots[0].move == "push_in"

@@ -47,6 +47,7 @@ from lumina.execution.providers import GenJob
 from lumina.execution.providers.base import Modality, ProviderStatus, data_uri
 from lumina.execution.stages._shared import Ctx
 from lumina.execution.stages.fetch import _await, _materialise
+from lumina.intelligence import director as dr
 from lumina.intelligence import recipe as rc
 from lumina.queue import Queue
 
@@ -279,11 +280,13 @@ async def step(ctx: Ctx, episode: Episode, name: str, payload: dict[str, Any]) -
         episode.state = AFTER[name]
         return {"sources": len(facts.sources)}
     if name == "write":
-        script = await rc.write(
+        script, review = await rc.write(
             episode.topic, episode.facts, recipe, roles, int(plan.get("seconds", 60)),
             episode.language, str(plan.get("motion", "all")),
         )  # fmt: skip
         film = script.model_dump()
+        #: What the director made of it, shown with the script before anything is drawn.
+        film["director"] = review.model_dump() if review else None
         film["spoken"] = await rc.localize([s.say for s in script.shots], episode.language)
         episode.film = film
         episode.title = script.title
@@ -372,8 +375,10 @@ def _shot_prompt(shot: dict[str, Any], cast: dict[str, str], look: str, recipe: 
     )
     place = f" Where they are: {shot['place']}" if shot.get("place") else ""
     props = f" {shot['props']}." if shot.get("props") else ""
+    size = f"{dr.SIZES.get(shot.get('size', ''), dr.SIZES['medium'])}. "
     return (
-        f"{lead}{shot['picture']} {who}{place}{props} Only these characters appear, each once. "
+        f"{lead}{size}{shot['picture']} {who}{place}{props} Only these characters appear, each "
+        "once. "
         f"Style: {rc.look_prompt(look, recipe)}. Vertical 9:16 frame, the subject in the upper "
         "two thirds, the bottom fifth calm and plain (subtitles go there). One clear moment. No "
         "text, letters, numbers or logos anywhere."
@@ -407,10 +412,11 @@ def _clip_prompt(shot: dict[str, Any], cast: dict[str, str], look: str, recipe: 
         f"What happens: {timed}",
         f"It ends with: {shot['ends'].strip().rstrip('.')}." if shot.get("ends") else "",
         f"Rule: {shot['rule'].strip().rstrip('.')}." if shot.get("rule") else "",
+        f"Camera: {dr.MOVES[dr.settle(str(shot.get('move', 'still')), True)]}, never cutting.",
         "Every character keeps the same face, body, clothes and colours throughout. Characters "
         "never merge, overlap or pass through each other; nobody enters or leaves; no extra "
-        "people, limbs or copies of any object; the camera stays still or drifts gently. No "
-        "text, letters, numbers, subtitles, logos or speech bubbles.",
+        "people, limbs or copies of any object. No text, letters, numbers, subtitles, logos or "
+        "speech bubbles.",
     ]
     return " ".join(x for x in parts if x)
 
@@ -605,12 +611,15 @@ def props(episode: Episode, language: str) -> dict[str, Any]:
     voice = (timing.get("voices") or {})[language]
     files = episode.files or {}
     shots, last_pic = [], None
+    planned = (episode.film or {}).get("shots") or []
     for k, beat in enumerate(voice["beats"]):
         pic = f"pic_{k}" if f"pic_{k}" in files else last_pic
         last_pic = pic or last_pic
         end = voice["beats"][k + 1]["start"] if k + 1 < len(voice["beats"]) else voice["length"]
+        move = planned[k].get("move", "push_in") if k < len(planned) else "push_in"
         shots.append({"start": beat["start"], "end": end, "pic": f"{pic}.png" if pic else None,
-                      "clip": f"clip_{k}.mp4" if f"clip_{k}" in files else None})  # fmt: skip
+                      "clip": f"clip_{k}.mp4" if f"clip_{k}" in files else None,
+                      "move": move})  # fmt: skip
     return {
         "composition": "Recipe",
         "length": voice["length"],
