@@ -315,6 +315,43 @@ class LibraryItem(Base, TimestampMixin):
     )
 
 
+class Episode(Base, TimestampMixin):
+    """One episode of a Series format, made in checked steps (`lumina.series`).
+
+    Topic, then a fact sheet the creator checks, then a script they check, then its pictures,
+    voice and music, then the video. Each step is a job; what it made is kept here — the facts
+    as text the creator may edit, the script (`film`) as the shots the composition draws, the
+    files by name — so a step can be run again without the ones before it.
+    """
+
+    __tablename__ = "episodes"
+
+    id: Mapped[uuid.UUID] = _pk()
+    channel_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("channels.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    #: Which format: `survive`.
+    format: Mapped[str] = mapped_column(String(24), nullable=False)
+    title: Mapped[str] = mapped_column(String(200), nullable=False, default="")
+    topic: Mapped[str] = mapped_column(Text, nullable=False)
+    #: The language it is narrated in, and the one under it (none: no subtitles).
+    language: Mapped[str] = mapped_column(String(16), nullable=False, default="en")
+    subtitles: Mapped[str | None] = mapped_column(String(16))
+    voice: Mapped[str] = mapped_column(String(64), nullable=False, default="")
+    #: Where it is: researching, facts, writing, script, making, rendering, ready, failed.
+    state: Mapped[str] = mapped_column(String(16), nullable=False, default="researching")
+    facts: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    sources: Mapped[list[str]] = mapped_column(JSONB, default=list, nullable=False)
+    film: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, nullable=False)
+    #: What was made for it, by name: `{"plateau": "<asset id>", "voice": ..., "music": ...}`.
+    files: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, nullable=False)
+    #: The timed beats and everything else the composition is given (`motion/src/Survive.tsx`).
+    timing: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, nullable=False)
+    video_asset_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("assets.id"))
+    #: Why the last step did not finish, in words for the creator.
+    problem: Mapped[str | None] = mapped_column(Text)
+
+
 class Job(Base, TimestampMixin):
     """One execution of one stage. Also the queue table — see lumina.queue."""
 

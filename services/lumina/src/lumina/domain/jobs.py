@@ -50,6 +50,10 @@ class Stage(StrEnum):
     PREVIEW = "preview"
     #: The preview's track put together from the lines `PREVIEW` spoke, as `VOICE` is.
     AUDITION = "audition"
+    #: A Series episode's research, writing and making (`execution.stages.series`).
+    SERIES = "series"
+    #: A Series episode drawn by its composition (Remotion, in Chromium).
+    EPISODE = "episode"
 
 
 #: Which worker pool runs each stage. Mixing these is the classic mistake that triples cost.
@@ -82,6 +86,8 @@ STAGE_POOL: dict[Stage, Pool] = {
     Stage.MUSIC: Pool.LIGHT,  # a model call
     Stage.PREVIEW: Pool.LIGHT,  # speaks, as SPEAK does
     Stage.AUDITION: Pool.CPU_RENDER,  # puts together, as VOICE does
+    Stage.SERIES: Pool.LIGHT,  # model and provider calls
+    Stage.EPISODE: Pool.CPU_RENDER,  # chromium drawing every frame
 }
 
 

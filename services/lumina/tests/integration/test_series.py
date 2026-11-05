@@ -1,0 +1,300 @@
+"""Series episodes, step by step: facts, script, then pictures, voice and music, then the render.
+
+The research, the writer, the speech engine and the music model are stood in for; the routes,
+the holds, the steps and what each leaves on the episode are the real code path. Pictures come
+from the fake provider."""
+
+from __future__ import annotations
+
+import os
+import uuid
+from pathlib import Path
+
+import pytest
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+from lumina.api.main import app
+from lumina.db.base import get_session
+from lumina.db.models import Channel, Episode, Job, User
+from lumina.domain.errors import StepFailedError
+from lumina.domain.money import Cents
+from lumina.execution import music as music_mod
+from lumina.execution import speak
+from lumina.execution.providers.fake import FakeProvider
+from lumina.execution.router import Router
+from lumina.execution.stages import series as series_stage
+from lumina.execution.stages._shared import Ctx
+from lumina.intelligence import survive
+from lumina.intelligence.pricing import SERIES_MAKE, SERIES_RESEARCH, SERIES_WRITE
+from lumina.state.assets import AssetStore, LocalBlobs
+from lumina.state.ledger import Ledger
+
+DB = os.environ.get("TEST_DATABASE_URL")
+pytestmark = pytest.mark.skipif(not DB, reason="TEST_DATABASE_URL not set")
+
+
+@pytest.fixture
+async def maker():
+    eng = create_async_engine(DB or "")
+    yield async_sessionmaker(eng, expire_on_commit=False, autoflush=False)
+    await eng.dispose()
+
+
+@pytest.fixture
+async def user_id(maker):
+    async with maker() as s:
+        u = User(email=f"{uuid.uuid4()}@example.com")
+        s.add(u)
+        await s.flush()
+        s.add(Channel(user_id=u.id, name="Series", language="en", identity={}))
+        await Ledger(s).grant(u.id, Cents(200))
+        await s.commit()
+        return u.id
+
+
+@pytest.fixture
+async def api(maker):
+    async def override():
+        async with maker() as s:
+            yield s
+
+    app.dependency_overrides[get_session] = override
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
+        yield c
+    app.dependency_overrides.clear()
+
+
+def auth(user_id: uuid.UUID) -> dict[str, str]:
+    return {"X-Lumina-User": str(user_id)}
+
+
+async def _available(maker, user_id) -> int:
+    async with maker() as s:
+        available, _, _ = await Ledger(s).balance(user_id)
+        return int(available)
+
+
+async def _run(maker, tmp_path: Path, fn, episode_id: str, **payload) -> dict:
+    """One step run as the worker runs it: its own session, committed when it returns."""
+    async with maker() as s:
+        ctx = Ctx(
+            session=s,
+            router=Router(providers=[FakeProvider()]),
+            assets=AssetStore(s, LocalBlobs(tmp_path)),
+            ledger=Ledger(s),
+        )
+        out = await fn(ctx, {"episode_id": episode_id, **payload})
+        await s.commit()
+        return out
+
+
+async def _episode(maker, episode_id: str) -> Episode:
+    async with maker() as s:
+        e = await s.get(Episode, uuid.UUID(episode_id))
+        assert e is not None
+        return e
+
+
+FILM = survive.Film(
+    title="A night on the ice",
+    music="Sparse, cool ambient.",
+    limit="24:00",
+    wind=True,
+    beats=["Could you survive a night on the ice?", "Minus thirty.", "Verdict: hours."],
+    shots=[
+        survive.Shot(
+            bg="ice",
+            clock="00:00",
+            health=1,
+            stick="stand",
+            card=survive.Card(kicker="Could you survive", big="A night on the ice"),
+            props=[survive.PropUse(name="flag", place="stand")],
+        ),
+        survive.Shot(bg="ice", clock="00:20", health=0.6, stick="hug", breath=True),
+        survive.Shot(bg="paper", clock="03:00", health=0.1, stick="sit", verdict="Hours"),
+    ],
+    pictures=[
+        survive.Picture(name="ice", kind="scene", prompt="A flat plain of ice."),
+        survive.Picture(name="flag", kind="prop", prompt="A flag on a pole."),
+    ],
+)
+
+
+@pytest.fixture
+def stood_in(monkeypatch) -> dict[str, list]:
+    """Research, writing, speech and music answered here; what each was asked, recorded."""
+    asked: dict[str, list] = {"research": [], "write": [], "said": [], "music": []}
+
+    async def research(topic):
+        asked["research"].append(topic)
+        return survive.Facts(
+            sheet="- It is minus thirty.\nNever say: an exact time.", sources=["nasa.gov"]
+        )
+
+    async def write(topic, sheet):
+        asked["write"].append(sheet)
+        return survive.tidy(FILM)
+
+    async def lines(texts, *, language, voice):
+        asked["said"].append(list(texts))
+        return [b"\0\0" * speak.RATE for _ in texts]
+
+    async def compose(prompt):
+        asked["music"].append(prompt)
+        return b"ID3" + b"\0" * 64
+
+    async def subtitle(beats, language):
+        return [f"[{language}] {b}" for b in beats]
+
+    monkeypatch.setattr(survive, "research", research)
+    monkeypatch.setattr(survive, "write", write)
+    monkeypatch.setattr(survive, "subtitle", subtitle)
+    monkeypatch.setattr(speak, "lines", lines)
+    monkeypatch.setattr(music_mod, "compose", compose)
+    return asked
+
+
+async def test_an_episode_is_made_in_checked_steps(api, maker, user_id, stood_in, tmp_path):
+    before = await _available(maker, user_id)
+    r = await api.post(
+        "/series/episodes", json={"topic": "A night on the ice"}, headers=auth(user_id)
+    )
+    assert r.status_code == 201, r.text
+    ep = r.json()
+    assert ep["state"] == "researching"
+    assert before - await _available(maker, user_id) == int(SERIES_RESEARCH)
+
+    #: The facts, looked up; the creator corrects them before the script is written.
+    await _run(maker, tmp_path, series_stage.series, ep["id"], step="research")
+    assert (await _episode(maker, ep["id"])).state == "facts"
+    r = await api.patch(
+        f"/series/episodes/{ep['id']}",
+        json={"facts": "- It is minus thirty-one."},
+        headers=auth(user_id),
+    )
+    assert r.status_code == 200 and r.json()["facts"] == "- It is minus thirty-one."
+
+    r = await api.post(f"/series/episodes/{ep['id']}/write", headers=auth(user_id))
+    assert r.status_code == 200 and r.json()["state"] == "writing"
+    await _run(maker, tmp_path, series_stage.series, ep["id"], step="write")
+    assert stood_in["write"] == ["- It is minus thirty-one."]
+    written = await _episode(maker, ep["id"])
+    assert written.state == "script" and written.title == "A night on the ice"
+
+    #: A spoken line corrected at the script's check.
+    beats = list(written.film["beats"])
+    beats[1] = "Minus thirty-one."
+    r = await api.patch(
+        f"/series/episodes/{ep['id']}", json={"beats": beats}, headers=auth(user_id)
+    )
+    assert r.status_code == 200, r.text
+
+    voice = (
+        await api.get("/projects/voices", params={"language": "en"}, headers=auth(user_id))
+    ).json()[0]["id"]
+    held = await _available(maker, user_id)
+    r = await api.post(
+        f"/series/episodes/{ep['id']}/make",
+        json={"language": "en", "voice": voice, "subtitles": "my"},
+        headers=auth(user_id),
+    )
+    assert r.status_code == 200, r.text
+    assert held - await _available(maker, user_id) == int(SERIES_MAKE)
+
+    await _run(maker, tmp_path, series_stage.series, ep["id"], step="make", user_id=str(user_id))
+
+    made = await _episode(maker, ep["id"])
+    assert made.state == "rendering"
+    assert stood_in["said"] == [beats]
+    assert set(made.files) == {"ice", "flag", "voice", "music"}
+    timing = made.timing
+    #: One second a line, a short gap between.
+    assert [b["start"] for b in timing["beats"]] == [0.0, 1.35, 2.7]
+    assert timing["length"] == 3.7
+    assert timing["beats"][1]["words"][0]["w"] == "Minus"
+    assert timing["subs"]["1"] == "[my] Minus thirty-one."
+    assert timing["clock"]["limit"] == "24:00" and timing["wind"] is True
+    assert timing["shots"][0]["props"] == [{"name": "flag", "place": "stand"}]
+    async with maker() as s:
+        render = await s.scalar(
+            select(Job).where(Job.stage == "episode", Job.payload["episode_id"].astext == ep["id"])
+        )
+        assert render is not None and render.pool == "cpu-render"
+
+
+async def test_a_step_that_fails_puts_the_episode_back_with_the_reason(
+    api, maker, user_id, monkeypatch, tmp_path
+):
+    async def refused(topic):
+        return survive.Facts(sheet="", sources=[], refused="That topic is not one we cover.")
+
+    monkeypatch.setattr(survive, "research", refused)
+    ep = (
+        await api.post(
+            "/series/episodes", json={"topic": "Something we refuse"}, headers=auth(user_id)
+        )
+    ).json()
+    with pytest.raises(StepFailedError):
+        await _run(maker, tmp_path, series_stage.series, ep["id"], step="research")
+    back = await _episode(maker, ep["id"])
+    assert back.state == "failed" and back.problem == "That topic is not one we cover."
+    #: And it can be asked again from there.
+    r = await api.post(f"/series/episodes/{ep['id']}/research", headers=auth(user_id))
+    assert r.status_code == 200 and r.json()["state"] == "researching"
+
+
+async def test_steps_are_asked_in_order_and_only_by_their_owner(api, maker, user_id):
+    ep = (
+        await api.post(
+            "/series/episodes", json={"topic": "A night on the ice"}, headers=auth(user_id)
+        )
+    ).json()
+    #: No script before the facts.
+    r = await api.post(f"/series/episodes/{ep['id']}/write", headers=auth(user_id))
+    assert r.status_code == 409
+    other = uuid.uuid4()
+    async with maker() as s:
+        u = User(id=other, email=f"{other}@example.com")
+        s.add(u)
+        await s.flush()
+        s.add(Channel(user_id=other, name="Other", language="en", identity={}))
+        await s.commit()
+    r = await api.get(f"/series/episodes/{ep['id']}", headers=auth(other))
+    assert r.status_code == 404
+
+
+async def test_a_step_is_refused_without_the_credits_for_it(api, maker, user_id):
+    async with maker() as s:
+        available, _, _ = await Ledger(s).balance(user_id)
+        await Ledger(s).charge(user_id, Cents(int(available) - 2), reason="test")
+        await s.commit()
+    r = await api.post(
+        "/series/episodes", json={"topic": "A night on the ice"}, headers=auth(user_id)
+    )
+    assert r.status_code == 402
+
+
+def test_the_script_is_made_safe_to_draw():
+    messy = FILM.model_copy(
+        update={
+            "beats": [*FILM.beats, "One more line."],
+            "shots": [
+                FILM.shots[0].model_copy(update={"bg": "Nowhere", "clock": "00:10"}),
+                FILM.shots[1].model_copy(update={"clock": "00:05", "health": 0.9}),
+            ],
+            "pictures": [*FILM.pictures, survive.Picture(name="paper", kind="scene", prompt="x")],
+        }
+    )
+    film = survive.tidy(messy)
+    assert len(film.shots) == len(film.beats) == 4
+    #: An unknown picture is the first scene; the clock never goes back; health never rises.
+    assert film.shots[0].bg == "ice"
+    assert [s.clock for s in film.shots[:2]] == ["00:10", "00:10"]
+    assert film.shots[1].health <= film.shots[0].health
+    assert "paper" not in [p.name for p in film.pictures]
+
+
+def test_prices_are_held_before_each_step():
+    assert int(SERIES_RESEARCH) > 0 and int(SERIES_WRITE) > 0 and int(SERIES_MAKE) > 0
