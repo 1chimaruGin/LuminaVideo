@@ -142,11 +142,17 @@ async def _make(ctx: Ctx, episode: Episode, payload: dict[str, Any]) -> dict[str
     reference = await _reference(ctx, portrait) if portrait else None
     wanted = [p for p in film.pictures if p.name not in files]
     drawn = await asyncio.gather(
-        *(_draw(ctx, p, k, look, character, reference) for k, p in enumerate(wanted))
+        *(_draw_twice(ctx, p, k, look, character, reference) for k, p in enumerate(wanted))
     )
     for k, (p, result) in enumerate(zip(wanted, drawn, strict=True)):
+        if result is None:
+            #: Refused or failed twice: its line shows the picture before it instead.
+            log.warning("stage.series.picture_skipped", episode=str(episode.id), picture=p.name)
+            continue
         asset = await _materialise(ctx, result, SimpleNamespace(index=k))
         files[p.name] = str(asset.id)
+    if not any(p.name in files for p in film.pictures if p.kind == "scene"):
+        raise survive.SurviveError("The pictures could not be drawn just now. Try again.")
     #: A dark picture (space, night, the deep sea) stays as drawn; the words over it go light.
     dark = {
         p.name
@@ -180,9 +186,14 @@ async def _make(ctx: Ctx, episode: Episode, payload: dict[str, Any]) -> dict[str
         subs = {str(k): line for k, line in enumerate(under)}
 
     shots = [s.model_dump(exclude_none=True) for s in film.shots]
+    #: A line whose picture could not be drawn shows the one before it (or the next one).
+    drawn_bgs = [s["bg"] for s in shots if s["bg"] in files]
+    last = drawn_bgs[0] if drawn_bgs else "paper"
     for s in shots:
-        if s["bg"] != "paper" and s["bg"] not in files:
-            s["bg"] = "paper"
+        if s["bg"] in files:
+            last = s["bg"]
+        elif s["bg"] != "paper":
+            s["bg"] = last
         s["props"] = [x for x in s.get("props", []) if x["name"] in files]
         s["dark"] = s["bg"] in dark
     if screen is not None:
@@ -257,8 +268,33 @@ async def _draw(
     handle, _ = await ctx.router.submit(job)
     result = await _await(ctx, handle)
     if result.status is not ProviderStatus.SUCCEEDED or result.url is None:
+        log.warning(
+            "stage.series.picture_failed",
+            picture=picture.name,
+            provider=handle.provider,
+            status=str(result.status),
+            error=(result.error or "")[:300],
+            with_you=with_you,
+        )
         raise survive.SurviveError("A picture could not be drawn just now. Try again.")
     return result
+
+
+async def _draw_twice(
+    ctx: Ctx,
+    picture: survive.Picture,
+    index: int,
+    look: str,
+    character: survive.Character,
+    reference: str | None,
+) -> Any | None:
+    """A picture, asked for again with a new seed if the first try fails; None if both do."""
+    for attempt in range(2):
+        try:
+            return await _draw(ctx, picture, index + attempt * 100, look, character, reference)
+        except Exception:
+            log.warning("stage.series.picture_retry", picture=picture.name, attempt=attempt)
+    return None
 
 
 async def _portrait(ctx: Ctx, episode: Episode, character: survive.Character, look: str) -> str:

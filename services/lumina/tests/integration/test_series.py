@@ -461,3 +461,54 @@ async def test_a_person_needs_saying_who_they_are(api, user_id):
         headers=auth(user_id),
     )
     assert r.status_code == 400
+
+
+async def test_a_picture_that_fails_twice_leaves_its_line_on_the_picture_before(
+    api, maker, user_id, stood_in, tmp_path, monkeypatch
+):
+    ep = (
+        await api.post(
+            "/series/episodes", json={"topic": "A night on the ice"}, headers=auth(user_id)
+        )
+    ).json()
+    await _run(maker, tmp_path, series_stage.series, ep["id"], step="research")
+    await _run(maker, tmp_path, series_stage.series, ep["id"], step="write")
+    film = FILM.model_copy(
+        update={
+            "pictures": [
+                survive.Picture(name="p1", kind="scene", prompt="Ice."),
+                survive.Picture(name="p2", kind="scene", prompt="Refused."),
+            ],
+            "shots": [
+                FILM.shots[0].model_copy(update={"bg": "p1", "props": []}),
+                FILM.shots[1].model_copy(update={"bg": "p2"}),
+                FILM.shots[2].model_copy(update={"bg": "p2"}),
+            ],
+        }
+    )
+    async with maker() as s:
+        e = await s.get(Episode, uuid.UUID(ep["id"]))
+        e.film = survive.tidy(film).model_dump()
+        await s.commit()
+    voice = (
+        await api.get("/projects/voices", params={"language": "en"}, headers=auth(user_id))
+    ).json()[0]["id"]
+    await api.post(
+        f"/series/episodes/{ep['id']}/make",
+        json={"language": "en", "voice": voice},
+        headers=auth(user_id),
+    )
+    real = series_stage._draw
+    tries: list = []
+
+    async def draw(ctx, picture, index, look, character, reference):
+        if picture.name == "p2":
+            tries.append(index)
+            raise survive.SurviveError("refused")
+        return await real(ctx, picture, index, look, character, reference)
+
+    monkeypatch.setattr(series_stage, "_draw", draw)
+    await _run(maker, tmp_path, series_stage.series, ep["id"], step="make", user_id=str(user_id))
+    made = await _episode(maker, ep["id"])
+    assert len(tries) == 2 and made.state == "rendering"
+    assert [s["bg"] for s in made.timing["shots"]] == ["p1", "p1", "p1"]

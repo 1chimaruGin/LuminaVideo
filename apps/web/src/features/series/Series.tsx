@@ -72,6 +72,12 @@ export function Series({ s }: { s: Studio }) {
   useEffect(() => {
     if (seed) setSeed(null)
   }, [seed, setSeed])
+  //: The address changed by a link or the browser's back button: follow it.
+  useEffect(() => {
+    const follow = () => setOpen(readOpen())
+    window.addEventListener('hashchange', follow)
+    return () => window.removeEventListener('hashchange', follow)
+  }, [])
   const go = (id: string | null) => {
     setOpen(id)
     writeOpen(id)
