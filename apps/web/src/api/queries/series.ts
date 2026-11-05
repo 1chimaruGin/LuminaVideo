@@ -6,7 +6,14 @@
  */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
-import type { EpisodeEdit, EpisodeOut, FormatOut, MakeIn, PricesOut } from '@lumina/client'
+import type {
+  EpisodeEdit,
+  EpisodeIn,
+  EpisodeOut,
+  FormatOut,
+  MakeIn,
+  PricesOut,
+} from '@lumina/client'
 import {
   seriesEdit,
   seriesEpisode,
@@ -79,8 +86,8 @@ export function useStartEpisode() {
   const settle = useSettle()
   return useMutation({
     meta: INLINE,
-    mutationFn: async (topic: string) =>
-      as<EpisodeOut>((await seriesStart({ body: { topic }, throwOnError: true })).data),
+    mutationFn: async (body: EpisodeIn) =>
+      as<EpisodeOut>((await seriesStart({ body, throwOnError: true })).data),
     onSuccess: settle,
   })
 }

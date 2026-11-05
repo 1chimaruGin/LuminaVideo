@@ -90,6 +90,9 @@ MUSIC = Cents(6)  #: Generate: half a minute of music made for the video, looped
 SERIES_RESEARCH = Cents(5)
 SERIES_WRITE = Cents(5)
 SERIES_MAKE = Cents(50)
+#: The same with a person or a historic figure as "you": a portrait, then every picture of
+#: them drawn from it — about ten pictures, each drawn from a reference.
+SERIES_MAKE_CAST = Cents(80)
 #: No scene is ever priced below this multiple of what the cheapest provider charges us. The
 #: tariff is set from the vendor's price on the day; when a vendor reprices, this keeps a
 #: finished scene from quietly becoming one we pay the creator to make.

@@ -204,6 +204,12 @@ export type ChannelOut = {
     };
 };
 
+export type CharacterIn = {
+    kind?: 'stick' | 'person' | 'historic' | 'library';
+    description?: string;
+    library_item_id?: string | null;
+};
+
 /**
  * One stretch of one upload in the edit.
  */
@@ -341,6 +347,8 @@ export type EpisodeEdit = {
 export type EpisodeIn = {
     format?: 'survive';
     topic: string;
+    character?: CharacterIn;
+    look?: 'sketch' | 'painted' | 'photo';
 };
 
 export type EpisodeOut = {
@@ -352,6 +360,10 @@ export type EpisodeOut = {
     language: string;
     subtitles: string | null;
     voice: string;
+    character: {
+        [key: string]: unknown;
+    };
+    look: string;
     facts: string;
     sources: Array<string>;
     film: {
@@ -909,6 +921,7 @@ export type PricesOut = {
     research: number;
     write: number;
     make: number;
+    make_cast: number;
 };
 
 export type ProjectOut = {

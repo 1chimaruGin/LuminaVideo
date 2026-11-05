@@ -359,6 +359,103 @@
   color: var(--ink);
   box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.6);
 }
+/* Who "you" is: four choices, each a name and a line, as the ideas are drawn. */
+.lv .sr-who {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.lv .sr-who button {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 11px 14px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.03);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  text-align: left;
+  transition: box-shadow 0.2s;
+}
+.lv .sr-who button:hover {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2);
+}
+.lv .sr-who button[aria-checked='true'] {
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.6);
+}
+.lv .sr-who b {
+  font-size: 13.5px;
+  font-weight: 560;
+}
+.lv .sr-who small {
+  color: var(--ink-3);
+  font-size: 12px;
+}
+.lv .sr-cast {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.lv .sr-cast button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 84px;
+}
+.lv .sr-cast span {
+  overflow: hidden;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.05);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+}
+.lv .sr-cast img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.lv .sr-cast button[aria-pressed='true'] span {
+  box-shadow:
+    0 0 0 2px #15161b,
+    0 0 0 4px rgba(255, 255, 255, 0.85);
+}
+.lv .sr-cast small {
+  overflow: hidden;
+  max-width: 100%;
+  color: var(--ink-2);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lv .sr-looks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.lv .sr-looks button {
+  height: 38px;
+  padding: 0 15px;
+  border-radius: 999px;
+  background: var(--fill);
+  color: var(--ink-2);
+  font-size: 13.5px;
+}
+.lv .sr-looks button[aria-checked='true'] {
+  background: rgba(255, 255, 255, 0.16);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.28);
+}
+.lv .sr-beats .sr-pic-line {
+  color: var(--ink-3);
+  line-height: 1.45;
+}
+.lv .sr-pic-line b {
+  margin-right: 4px;
+  color: var(--ink-2);
+  font-weight: 500;
+}
+
 .lv .sr-facts {
   field-sizing: content;
   min-height: 300px;
@@ -506,6 +603,7 @@
     gap: 10px;
   }
   .lv .sr-ideas,
+  .lv .sr-who,
   .lv .sr-told,
   .lv .sr-watchpage {
     grid-template-columns: minmax(0, 1fr);

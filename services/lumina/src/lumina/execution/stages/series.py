@@ -26,7 +26,7 @@ from typing import Any
 import structlog
 
 from lumina.db.base import sessionmaker_for
-from lumina.db.models import Episode
+from lumina.db.models import Episode, LibraryItem
 from lumina.domain.assets import AssetKind
 from lumina.domain.errors import StepFailedError
 from lumina.domain.jobs import Stage
@@ -35,7 +35,7 @@ from lumina.execution import music as music_mod
 from lumina.execution import speak
 from lumina.execution.compose import ffmpeg
 from lumina.execution.providers import GenJob
-from lumina.execution.providers.base import Modality, ProviderStatus
+from lumina.execution.providers.base import Modality, ProviderStatus, data_uri
 from lumina.execution.stages._shared import Ctx
 from lumina.execution.stages.fetch import _await, _materialise
 from lumina.intelligence import survive
@@ -112,7 +112,9 @@ async def _research(episode: Episode) -> dict[str, Any]:
 
 
 async def _write(episode: Episode) -> dict[str, Any]:
-    film = await survive.write(episode.topic, episode.facts)
+    film = await survive.write(
+        episode.topic, episode.facts, survive.Character.model_validate(episode.character or {})
+    )
     episode.film = film.model_dump()
     episode.title = film.title
     episode.state = AFTER["write"]
@@ -125,23 +127,32 @@ async def _make(ctx: Ctx, episode: Episode, payload: dict[str, Any]) -> dict[str
     film = survive.Film.model_validate(episode.film)
     files = dict(episode.files or {})
 
-    #: Pictures first, all at once: each is a provider call that takes seconds.
-    #: Kept one at a time after: the session is one, and two writes into it at once collide.
+    character = survive.Character.model_validate(episode.character or {})
+    look = episode.look if episode.look in survive.LOOKS else "sketch"
+
+    #: Whoever "you" is, drawn once, so every picture of them is drawn from the same face.
+    portrait: str | None = None
+    if character.drawn:
+        if "you" not in files:
+            files["you"] = await _portrait(ctx, episode, character, look)
+        portrait = files["you"]
+
+    #: Pictures next, all at once: each is a provider call that takes seconds. Kept one at a
+    #: time after: the session is one, and two writes into it at once collide.
+    reference = await _reference(ctx, portrait) if portrait else None
     wanted = [p for p in film.pictures if p.name not in files]
-    drawn = await asyncio.gather(*(_draw(ctx, p, k) for k, p in enumerate(wanted)))
+    drawn = await asyncio.gather(
+        *(_draw(ctx, p, k, look, character, reference) for k, p in enumerate(wanted))
+    )
     for k, (p, result) in enumerate(zip(wanted, drawn, strict=True)):
         asset = await _materialise(ctx, result, SimpleNamespace(index=k))
-        #: The show is ink on light paper; its words are dark. A scene drawn dark (night, space)
-        #: is drawn once more, firmly on paper — and left out for plain paper if it is again.
-        if p.kind == "scene" and await _dark(ctx, asset.id):
-            again = p.model_copy(update={"prompt": f"{survive.ON_PAPER} {p.prompt}"})
-            asset = await _materialise(
-                ctx, await _draw(ctx, again, k + 50), SimpleNamespace(index=k)
-            )
-            if await _dark(ctx, asset.id):
-                log.warning("stage.series.dark_scene", episode=str(episode.id), picture=p.name)
-                continue
         files[p.name] = str(asset.id)
+    #: A dark picture (space, night, the deep sea) stays as drawn; the words over it go light.
+    dark = {
+        p.name
+        for p in film.pictures
+        if p.kind == "scene" and p.name in files and await _dark(ctx, uuid.UUID(files[p.name]))
+    }
 
     #: The words as said, and as shown, in the language it is narrated in.
     english = episode.language == "en"
@@ -169,11 +180,11 @@ async def _make(ctx: Ctx, episode: Episode, payload: dict[str, Any]) -> dict[str
         subs = {str(k): line for k, line in enumerate(under)}
 
     shots = [s.model_dump(exclude_none=True) for s in film.shots]
-    #: A scene that could not be drawn light enough is plain paper instead.
     for s in shots:
         if s["bg"] != "paper" and s["bg"] not in files:
             s["bg"] = "paper"
         s["props"] = [x for x in s.get("props", []) if x["name"] in files]
+        s["dark"] = s["bg"] in dark
     if screen is not None:
         for k, s in enumerate(shots):
             card, stat, verdict = screen.cards[k], screen.stats[k], screen.verdicts[k]
@@ -196,6 +207,8 @@ async def _make(ctx: Ctx, episode: Episode, payload: dict[str, Any]) -> dict[str
         "length": length,
         "clock": clock,
         "wind": film.wind,
+        #: Stick is drawn on top by the composition; anyone else is already in the pictures.
+        "stick": not character.drawn,
     }
     episode.state = AFTER["make"]
     #: The render is the render pool's, queued once this is all stored.
@@ -210,16 +223,35 @@ async def _make(ctx: Ctx, episode: Episode, payload: dict[str, Any]) -> dict[str
     return {"files": len(files), "length": length}
 
 
-async def _draw(ctx: Ctx, picture: survive.Picture, index: int) -> Any:
-    """One sketch, in the format's sketchbook style: the provider's result, to be kept."""
+async def _draw(
+    ctx: Ctx,
+    picture: survive.Picture,
+    index: int,
+    look: str,
+    character: survive.Character,
+    reference: str | None,
+) -> Any:
+    """One picture in the episode's look: the provider's result, to be kept. A picture with
+    "you" in it is drawn from their portrait, so it is the same person in every scene."""
     scene = picture.kind == "scene"
+    style = survive.LOOKS[look]
+    with_you = bool(reference) and picture.you and character.drawn
+    if with_you:
+        prompt = (
+            "The person in the reference image — the same face, hair, build and clothes — in "
+            f"this scene: {picture.prompt} {style} {survive.CALM}"
+        )
+    else:
+        nobody = "" if character.drawn else f" {survive.NOBODY}"
+        prompt = f"{picture.prompt} {style}{nobody}" + (f" {survive.CALM}" if scene else "")
     job = GenJob(
         scene_id=uuid.uuid4(),  # type: ignore[arg-type]
-        modality=Modality.TEXT_TO_IMAGE,
+        modality=Modality.IMAGE_TO_IMAGE if with_you else Modality.TEXT_TO_IMAGE,
         tier=Tier.IMAGE_MOTION,
-        prompt=f"{picture.prompt} {survive.SKETCH if scene else survive.PROP}",
+        prompt=prompt,
         language="en",
         aspect=Aspect.VERTICAL if scene else Aspect.SQUARE,
+        ref_urls=(reference,) if with_you and reference else (),
         seed=index + 1,
     )
     handle, _ = await ctx.router.submit(job)
@@ -227,6 +259,35 @@ async def _draw(ctx: Ctx, picture: survive.Picture, index: int) -> Any:
     if result.status is not ProviderStatus.SUCCEEDED or result.url is None:
         raise survive.SurviveError("A picture could not be drawn just now. Try again.")
     return result
+
+
+async def _portrait(ctx: Ctx, episode: Episode, character: survive.Character, look: str) -> str:
+    """ "You", drawn once — or taken from the creator's Library — as the asset every picture of
+    them is drawn from."""
+    if character.kind == "library" and character.library_item_id:
+        item = await ctx.session.get(LibraryItem, uuid.UUID(character.library_item_id))
+        views = [v for v in (item.views if item else []) if v]
+        if not item or item.channel_id != episode.channel_id or not views:
+            raise survive.SurviveError("That character is not ready in your Library.")
+        #: The full body when there is one: it shows the clothes as well as the face.
+        return str(views[2] if len(item.views) > 2 and item.views[2] else views[0])
+    who = character.description.strip() or "an ordinary adult"
+    sitter = survive.Picture(
+        name="you",
+        kind="scene",
+        prompt=(
+            f"A full-length portrait of {who}, standing, facing the viewer, the whole figure "
+            "from head to feet, against a plain light background."
+        ),
+    )
+    result = await _draw(ctx, sitter, 0, look, survive.Character(kind="person"), None)
+    return str((await _materialise(ctx, result, SimpleNamespace(index=0))).id)
+
+
+async def _reference(ctx: Ctx, asset_id: str) -> str:
+    """The portrait as the image providers take a reference: its bytes, inline."""
+    data = await ctx.assets.read(uuid.UUID(asset_id))
+    return data_uri(data, "image/png")
 
 
 #: Below this mean brightness (0 black, 1 white) the show's dark ink words cannot be read.

@@ -27,7 +27,12 @@ from lumina.execution.router import Router
 from lumina.execution.stages import series as series_stage
 from lumina.execution.stages._shared import Ctx
 from lumina.intelligence import survive
-from lumina.intelligence.pricing import SERIES_MAKE, SERIES_RESEARCH, SERIES_WRITE
+from lumina.intelligence.pricing import (
+    SERIES_MAKE,
+    SERIES_MAKE_CAST,
+    SERIES_RESEARCH,
+    SERIES_WRITE,
+)
 from lumina.state.assets import AssetStore, LocalBlobs
 from lumina.state.ledger import Ledger
 
@@ -133,7 +138,7 @@ def stood_in(monkeypatch) -> dict[str, list]:
             sheet="- It is minus thirty.\nNever say: an exact time.", sources=["nasa.gov"]
         )
 
-    async def write(topic, sheet):
+    async def write(topic, sheet, character=None):
         asked["write"].append(sheet)
         return survive.tidy(FILM)
 
@@ -208,10 +213,11 @@ async def test_an_episode_is_made_in_checked_steps(api, maker, user_id, stood_in
     made = await _episode(maker, ep["id"])
     assert made.state == "rendering"
     assert stood_in["said"] == [beats]
-    #: The fake provider draws dark gradients: the scene is drawn twice, found dark both times,
-    #: and its shots fall back to plain paper; a prop is never judged by its darkness.
-    assert set(made.files) == {"flag", "voice", "music"}
-    assert {s["bg"] for s in made.timing["shots"]} == {"paper"}
+    #: Every picture is kept; the fake provider draws dark gradients, so its scene is marked
+    #: dark (the words over it go light) instead of being thrown away. Stick is drawn on top.
+    assert set(made.files) == {"ice", "flag", "voice", "music"}
+    assert all(s["dark"] for s in made.timing["shots"] if s["bg"] == "ice")
+    assert made.timing["stick"] is True
     timing = made.timing
     #: One second a line, a short gap between.
     assert [b["start"] for b in timing["beats"]] == [0.0, 1.35, 2.7]
@@ -386,3 +392,72 @@ async def test_a_light_picture_is_kept_and_a_dark_one_is_not(tmp_path):
     ctx = SimpleNamespace(assets=SimpleNamespace(read=read))
     assert not await series_stage._dark(ctx, "paper")
     assert await series_stage._dark(ctx, "night")
+
+
+async def test_a_person_as_you_is_drawn_once_and_then_in_every_picture_with_them(
+    api, maker, user_id, stood_in, tmp_path, monkeypatch
+):
+    r = await api.post(
+        "/series/episodes",
+        json={
+            "topic": "A night on the ice",
+            "character": {"kind": "historic", "description": "a 1920s polar explorer"},
+            "look": "painted",
+        },
+        headers=auth(user_id),
+    )
+    assert r.status_code == 201, r.text
+    ep = r.json()
+    assert ep["character"]["kind"] == "historic" and ep["look"] == "painted"
+    await _run(maker, tmp_path, series_stage.series, ep["id"], step="research")
+    await _run(maker, tmp_path, series_stage.series, ep["id"], step="write")
+
+    film = FILM.model_copy(
+        update={
+            "pictures": [
+                survive.Picture(name="ice", kind="scene", prompt="You on the ice.", you=True),
+                survive.Picture(name="flag", kind="prop", prompt="A flag."),
+            ]
+        }
+    )
+    async with maker() as s:
+        e = await s.get(Episode, uuid.UUID(ep["id"]))
+        e.film = survive.tidy(film).model_dump()
+        await s.commit()
+
+    voice = (
+        await api.get("/projects/voices", params={"language": "en"}, headers=auth(user_id))
+    ).json()[0]["id"]
+    held = await _available(maker, user_id)
+    r = await api.post(
+        f"/series/episodes/{ep['id']}/make",
+        json={"language": "en", "voice": voice},
+        headers=auth(user_id),
+    )
+    assert r.status_code == 200, r.text
+    #: A cast costs more: every picture of them is drawn from the portrait.
+    assert held - await _available(maker, user_id) == int(SERIES_MAKE_CAST)
+
+    jobs: list = []
+    real = series_stage._draw
+
+    async def draw(ctx, picture, index, look, character, reference):
+        jobs.append((picture.name, look, bool(reference) and picture.you))
+        return await real(ctx, picture, index, look, character, reference)
+
+    monkeypatch.setattr(series_stage, "_draw", draw)
+    await _run(maker, tmp_path, series_stage.series, ep["id"], step="make", user_id=str(user_id))
+    made = await _episode(maker, ep["id"])
+    #: The portrait first, then the scene with them in it drawn from it; the prop on its own.
+    assert jobs[0] == ("you", "painted", False)
+    assert ("ice", "painted", True) in jobs and ("flag", "painted", False) in jobs
+    assert "you" in made.files and made.timing["stick"] is False
+
+
+async def test_a_person_needs_saying_who_they_are(api, user_id):
+    r = await api.post(
+        "/series/episodes",
+        json={"topic": "A night on the ice", "character": {"kind": "person"}},
+        headers=auth(user_id),
+    )
+    assert r.status_code == 400

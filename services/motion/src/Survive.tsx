@@ -29,6 +29,8 @@ const PAPER = '#f3eee3'
 const ICE = '#2f7fd6'
 const RED = '#d23a32'
 const SAFE_RIGHT = 140
+const DARK_WASH =
+  'linear-gradient(to bottom, rgba(10,11,16,0.82) 0%, rgba(10,11,16,0.62) 26%, rgba(10,11,16,0) 40%, rgba(10,11,16,0) 58%, rgba(10,11,16,0.7) 64%, rgba(10,11,16,0.82) 84%, rgba(10,11,16,0.3) 94%)'
 const WASH =
   'linear-gradient(to bottom, rgba(243,238,227,0.9) 0%, rgba(243,238,227,0.8) 26%, rgba(243,238,227,0) 40%, rgba(243,238,227,0) 58%, rgba(243,238,227,0.82) 64%, rgba(243,238,227,0.88) 84%, rgba(243,238,227,0.3) 94%)'
 const GROUND = 1150
@@ -38,6 +40,10 @@ type Card = { kicker: string; big: string; small?: string }
 type Prop = { name: string; place: 'stand' | 'show' | 'throw' }
 type Shot = {
   bg: string
+  /** Whether "you" is in this shot; a close-up of a thing has nobody in it. */
+  you?: boolean
+  /** The picture is dark (space, night): the words over it are light. */
+  dark?: boolean
   clock: string
   health: number
   stick: Pose
@@ -67,6 +73,8 @@ export type SurviveProps = {
   clock: Clock
   /** Wind under everything: an episode set somewhere cold or stormy. */
   wind?: boolean
+  /** Stick is "you", drawn here on top of the pictures; anyone else is in the pictures. */
+  stick?: boolean
 }
 
 const LEAD = 0.4
@@ -172,19 +180,19 @@ function Background({ name, dir }: { name: string; dir: string }) {
 
 const healthColour = (h: number) => (h > 0.6 ? '#3aa76d' : h > 0.3 ? '#e09b2d' : RED)
 
-function Hud({ clock, limit, health, frame, since, label }: { clock: string; limit: string; health: number; frame: number; since: number; label: string }) {
+function Hud({ clock, limit, health, frame, since, label, light }: { clock: string; limit: string; health: number; frame: number; since: number; label: string; light?: boolean }) {
   const flick = health < 0.15 ? 0.55 + 0.45 * Math.abs(Math.sin(frame / 5)) : 1
   const pop = interpolate(since, [0, 0.12, 0.3], [1.12, 1.12, 1], { extrapolateRight: 'clamp' })
   return (
     <div style={{ position: 'absolute', top: 170, left: 0, right: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14 }}>
-      <div style={{ fontFamily: burmese(label) ? MY : CAP, fontWeight: 800, fontSize: burmese(label) ? 28 : 24, letterSpacing: burmese(label) ? 0 : 6, color: '#6d6a63' }}>{label}</div>
+      <div style={{ fontFamily: burmese(label) ? MY : CAP, fontWeight: 800, fontSize: burmese(label) ? 28 : 24, letterSpacing: burmese(label) ? 0 : 6, color: light ? 'rgba(255,255,255,0.75)' : '#6d6a63' }}>{label}</div>
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 14, transform: `scale(${pop})` }}>
-        <span style={{ fontFamily: CLOCK, fontWeight: 700, fontSize: 104, color: INK, letterSpacing: 2, lineHeight: 1 }}>{clock}</span>
-        <span style={{ fontFamily: CLOCK, fontWeight: 700, fontSize: 34, color: '#8a867d' }}>/ {limit}</span>
+        <span style={{ fontFamily: CLOCK, fontWeight: 700, fontSize: 104, color: light ? '#fff' : INK, letterSpacing: 2, lineHeight: 1 }}>{clock}</span>
+        <span style={{ fontFamily: CLOCK, fontWeight: 700, fontSize: 34, color: light ? 'rgba(255,255,255,0.6)' : '#8a867d' }}>/ {limit}</span>
       </div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 14, opacity: flick }}>
         <svg width={34} height={30} viewBox="0 0 24 22"><path d="M12 21s-9-5.6-9-12a5 5 0 0 1 9-3 5 5 0 0 1 9 3c0 6.4-9 12-9 12z" fill={healthColour(health)} /></svg>
-        <div style={{ width: 520, height: 22, borderRadius: 12, border: `4px solid ${INK}`, background: PAPER, overflow: 'hidden' }}>
+        <div style={{ width: 520, height: 22, borderRadius: 12, border: `4px solid ${light ? '#fff' : INK}`, background: light ? 'rgba(0,0,0,0.4)' : PAPER, overflow: 'hidden' }}>
           <div style={{ width: `${health * 100}%`, height: '100%', background: healthColour(health) }} />
         </div>
       </div>
@@ -192,32 +200,32 @@ function Hud({ clock, limit, health, frame, since, label }: { clock: string; lim
   )
 }
 
-function Title({ card, since }: { card: Card; since: number }) {
+function Title({ card, since, light }: { card: Card; since: number; light?: boolean }) {
   const k = spring({ frame: since * FPS, fps: FPS, config: { damping: 14 } })
   return (
     <div style={{ position: 'absolute', top: 390, left: 70, right: 70, textAlign: 'center', opacity: k, transform: `translateY(${(1 - k) * 30}px)` }}>
       <div style={{ fontFamily: burmese(card.kicker) ? MY : CAP, fontWeight: 800, fontSize: 32, letterSpacing: burmese(card.kicker) ? 0 : 7, color: ICE, textTransform: 'uppercase' }}>{card.kicker}</div>
-      <div style={{ fontFamily: burmese(card.big) ? MY : HEAD, fontWeight: 700, fontSize: burmese(card.big) ? 66 : card.big.length > 24 ? 84 : 100, lineHeight: burmese(card.big) ? 1.5 : 1.02, color: INK, marginTop: 14, textTransform: 'uppercase' }}>{card.big}</div>
+      <div style={{ fontFamily: burmese(card.big) ? MY : HEAD, fontWeight: 700, fontSize: burmese(card.big) ? 66 : card.big.length > 24 ? 84 : 100, lineHeight: burmese(card.big) ? 1.5 : 1.02, color: light ? '#fff' : INK, marginTop: 14, textTransform: 'uppercase' }}>{card.big}</div>
       {card.small ? <div style={{ fontFamily: burmese(card.small) ? MY : HEAD, fontWeight: 700, fontSize: burmese(card.small) ? 46 : 60, lineHeight: burmese(card.small) ? 1.6 : 1.1, color: RED, marginTop: 8 }}>{card.small}</div> : null}
     </div>
   )
 }
 
-function Stat({ big, small, since }: { big: string; small: string; since: number }) {
+function Stat({ big, small, since, light }: { big: string; small: string; since: number; light?: boolean }) {
   const k = spring({ frame: since * FPS, fps: FPS, config: { damping: 12 } })
   return (
     <div style={{ position: 'absolute', top: 470, left: 60, right: 60, textAlign: 'center', transform: `scale(${0.8 + 0.2 * k})`, opacity: k }}>
       <div style={{ fontFamily: burmese(big) ? MY : HEAD, fontWeight: 700, fontSize: burmese(big) ? 76 : big.length > 10 ? 104 : 150, color: ICE, lineHeight: burmese(big) ? 1.5 : 1 }}>{big}</div>
-      <div style={{ fontFamily: burmese(small) ? MY : CAP, fontWeight: 800, fontSize: burmese(small) ? 34 : 38, lineHeight: burmese(small) ? 1.7 : 1.2, color: INK, marginTop: 16 }}>{small}</div>
+      <div style={{ fontFamily: burmese(small) ? MY : CAP, fontWeight: 800, fontSize: burmese(small) ? 34 : 38, lineHeight: burmese(small) ? 1.7 : 1.2, color: light ? '#fff' : INK, marginTop: 16 }}>{small}</div>
     </div>
   )
 }
 
-function Verdict({ text, since, last }: { text: string; since: number; last: string }) {
+function Verdict({ text, since, last, light }: { text: string; since: number; last: string; light?: boolean }) {
   const slam = spring({ frame: since * FPS, fps: FPS, config: { damping: 9, stiffness: 160 } })
   return (
     <div style={{ position: 'absolute', top: 440, left: 0, right: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 18 }}>
-      <div style={{ fontFamily: burmese(last) ? MY : CAP, fontWeight: 800, fontSize: 36, letterSpacing: burmese(last) ? 0 : 8, color: INK }}>{last}</div>
+      <div style={{ fontFamily: burmese(last) ? MY : CAP, fontWeight: 800, fontSize: 36, letterSpacing: burmese(last) ? 0 : 8, color: light ? '#fff' : INK }}>{last}</div>
       <div style={{ transform: `rotate(-7deg) scale(${interpolate(slam, [0, 1], [2.4, 1])})`, opacity: interpolate(slam, [0, 0.25], [0, 0.92], { extrapolateRight: 'clamp' }), border: `9px solid ${RED}`, borderRadius: 14, padding: '6px 34px', fontFamily: burmese(text) ? MY : HEAD, fontWeight: 700, fontSize: burmese(text) ? 62 : 104, lineHeight: burmese(text) ? 1.6 : 1.1, color: RED, textTransform: 'uppercase', letterSpacing: 2 }}>{text}</div>
     </div>
   )
@@ -232,7 +240,7 @@ function Picture({ name, dir, style }: { name: string; dir: string; style: CSSPr
 
 // --------------------------------------------------------------------- film
 
-export function Survive({ dir, shots, beats, subs, length, clock, wind }: SurviveProps) {
+export function Survive({ dir, shots, beats, subs, length, clock, wind, stick = true }: SurviveProps) {
   const frame = useCurrentFrame()
   const { fps } = useVideoConfig()
   const t = frame / fps
@@ -255,6 +263,8 @@ export function Survive({ dir, shots, beats, subs, length, clock, wind }: Surviv
   const push = 1 + interpolate(since, [0, 8], [0, 0.05], { extrapolateRight: 'clamp' })
   const a = anchors(rig, sx, scale)
   const legs = shot.legs === 'wet' ? '#24406e' : '#3e67ad'
+  //: Stick, and what is drawn on him, only when he is "you" and in this shot.
+  const drawn = stick && shot.you !== false
   const shown = shot.props?.find((p) => p.place === 'show')
 
   return (
@@ -268,13 +278,13 @@ export function Survive({ dir, shots, beats, subs, length, clock, wind }: Surviv
 
       {/* Where the words go — the clock and title at the top, the captions low — a soft paper wash
           over a picture, so its lines never fight them; the middle, where Stick stands, stays clear. */}
-      <AbsoluteFill style={{ background: WASH, opacity: (prev.bg === 'paper' ? 0 : 1) * (1 - bgFade) + (shot.bg === 'paper' ? 0 : 1) * bgFade }} />
+      <AbsoluteFill style={{ background: shot.dark ? DARK_WASH : WASH, opacity: (prev.bg === 'paper' ? 0 : 1) * (1 - bgFade) + (shot.bg === 'paper' ? 0 : 1) * bgFade }} />
 
       {shot.props
         ?.filter((p) => p.place === 'stand')
         .map((p) => <Picture key={p.name} name={p.name} dir={dir} style={{ left: 600, top: GROUND - 560, height: 600 }} />)}
 
-      {shot.wind
+      {drawn && shot.wind
         ? Array.from({ length: 14 }, (_, n) => {
             const y = 760 + ((n * 97) % 420)
             const x = 1200 - (((t * (520 + (n % 4) * 90) + n * 211) % 1500))
@@ -282,7 +292,7 @@ export function Survive({ dir, shots, beats, subs, length, clock, wind }: Surviv
           })
         : null}
 
-      {shot.blood
+      {drawn && shot.blood
         ? [a.lHand, a.rHand].map(([hx, hy], n) => {
             const [cx, cy] = a.chest
             const p = (since * 0.8 + n * 0.3) % 1
@@ -296,29 +306,29 @@ export function Survive({ dir, shots, beats, subs, length, clock, wind }: Surviv
         : null}
 
       {shown ? <Picture name={shown.name} dir={dir} style={{ left: 40, top: 520, width: 560, transform: `rotate(-6deg) translateY(${(1 - ease) * 60}px)`, opacity: ease }} /> : null}
-      {shot.drops
+      {drawn && shot.drops
         ? Array.from({ length: 6 }, (_, n) => {
             const p = (since * 0.9 + n / 6) % 1
             return <div key={n} style={{ position: 'absolute', left: 170 + n * 62, top: 950 + p * 160, width: 14, height: 20, borderRadius: '50% 50% 50% 50% / 60% 60% 40% 40%', background: ICE, opacity: 1 - p }} />
           })
         : null}
 
-      <Stick rig={rig} x={shown ? 760 : sx} scale={scale} frame={frame} hoodie={Boolean(shot.layer)} legs={legs} hands={shot.hands === 'cold' ? ICE : shot.hands === 'hot' ? RED : undefined} shake={shot.stick === 'shiver' ? 5 : shot.stick === 'hunch' ? 1.5 : 0} />
+      {drawn ? <Stick rig={rig} x={shown ? 760 : sx} scale={scale} frame={frame} hoodie={Boolean(shot.layer)} legs={legs} hands={shot.hands === 'cold' ? ICE : shot.hands === 'hot' ? RED : undefined} shake={shot.stick === 'shiver' ? 5 : shot.stick === 'hunch' ? 1.5 : 0} /> : null}
 
-      {shot.breath
+      {drawn && shot.breath
         ? Array.from({ length: 3 }, (_, n) => {
             const p = ((since + n * 0.45) % 1.35) / 1.35
             return <div key={n} style={{ position: 'absolute', left: a.mouth[0] + p * 90, top: a.mouth[1] - p * 40, width: 30 + p * 70, height: 22 + p * 50, borderRadius: '50%', background: 'rgba(255,255,255,0.9)', border: '3px solid rgba(110,130,160,0.5)', opacity: 1 - p, transform: 'translate(-50%,-50%)' }} />
           })
         : null}
 
-      {shot.dizzy
+      {drawn && shot.dizzy
         ? [-1, 1].map((n) => (
             <div key={n} style={{ position: 'absolute', left: a.head[0] + n * 62 - 16, top: a.head[1] - 120 + Math.sin(since * 4 + n) * 10, fontFamily: HEAD, fontSize: 64, color: ICE, transform: `rotate(${n * 14 + Math.sin(since * 3) * 8}deg)`, opacity: interpolate(since, [0.6, 1], [0, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' }) }}>?</div>
           ))
         : null}
 
-      {shot.heat ? (
+      {drawn && shot.heat ? (
         <svg width={1080} height={1920} style={{ position: 'absolute', left: 0, top: 0 }}>
           {[-1, 0, 1].map((n) => (
             <path key={n} d={`M${a.head[0] + n * 50} ${a.head[1] - 60} q 12 -22 0 -44 q -12 -22 0 -44`} stroke={RED} strokeWidth={6} fill="none" opacity={0.5 + 0.5 * Math.sin(since * 6 + n)} transform={`translate(0 ${-((since * 30) % 20)})`} />
@@ -331,12 +341,12 @@ export function Survive({ dir, shots, beats, subs, length, clock, wind }: Surviv
         <Picture key={p.name} name={p.name} dir={dir} style={{ left: a.rHand[0] - 160 + since * 150, top: a.rHand[1] - 200 - since * 120 + since * since * 70, width: 300, transform: `rotate(${since * 160}deg)`, opacity: interpolate(since, [2.4, 3.2], [1, 0], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' }) }} />
         ))}
 
-      <Hud clock={shot.clock} limit={clock.limit} health={health} frame={frame} since={shot.clock === prev.clock ? 9 : since} label={clock.label} />
-      {shot.card ? <Title card={shot.card} since={since} /> : null}
-      {shot.stat ? <Stat big={shot.stat.big} small={shot.stat.small} since={since - 0.3} /> : null}
-      {shot.verdict ? <Verdict text={shot.verdict} since={since - 0.5} last={clock.last} /> : null}
+      <Hud clock={shot.clock} limit={clock.limit} health={health} frame={frame} since={shot.clock === prev.clock ? 9 : since} label={clock.label} light={shot.dark} />
+      {shot.card ? <Title card={shot.card} since={since} light={shot.dark} /> : null}
+      {shot.stat ? <Stat big={shot.stat.big} small={shot.stat.small} since={since - 0.3} light={shot.dark} /> : null}
+      {shot.verdict ? <Verdict text={shot.verdict} since={since - 0.5} last={clock.last} light={shot.dark} /> : null}
 
-      {beat ? <Captions beat={beat} t={v} sub={subs[String(i)]} /> : null}
+      {beat ? <Captions beat={beat} t={v} sub={subs[String(i)]} dark={shot.dark} /> : null}
 
       {/* Lumina's mark bottom right, inside what TikTok leaves visible. */}
       <div style={{ position: 'absolute', right: SAFE_RIGHT + 6, top: 1150, padding: '8px 16px', borderRadius: 999, background: 'rgba(28,27,25,0.72)' }}>

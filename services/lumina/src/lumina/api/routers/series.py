@@ -21,12 +21,18 @@ from sqlalchemy import select
 
 from lumina.api import holds
 from lumina.api.deps import CurrentChannel, CurrentUser, Session
-from lumina.db.models import Episode
+from lumina.db.models import Episode, LibraryItem
 from lumina.domain.jobs import Stage
 from lumina.domain.money import Cents
 from lumina.execution import speak
+from lumina.intelligence import survive
 from lumina.intelligence.languages import get_pack
-from lumina.intelligence.pricing import SERIES_MAKE, SERIES_RESEARCH, SERIES_WRITE
+from lumina.intelligence.pricing import (
+    SERIES_MAKE,
+    SERIES_MAKE_CAST,
+    SERIES_RESEARCH,
+    SERIES_WRITE,
+)
 from lumina.queue import Queue
 from lumina.state.channels import own_voices
 from lumina.state.ledger import Ledger
@@ -97,12 +103,23 @@ PRICES = {"research": SERIES_RESEARCH, "write": SERIES_WRITE, "make": SERIES_MAK
 class PricesOut(BaseModel):
     research: int
     write: int
+    #: With Stick as "you", and with anyone drawn into the pictures.
     make: int
+    make_cast: int
+
+
+class CharacterIn(BaseModel):
+    kind: Literal["stick", "person", "historic", "library"] = "stick"
+    description: str = Field(default="", max_length=300)
+    library_item_id: str | None = None
 
 
 class EpisodeIn(BaseModel):
     format: Literal["survive"] = "survive"
     topic: str = Field(min_length=3, max_length=200)
+    #: Who "you" is, and the look the pictures are drawn in.
+    character: CharacterIn = CharacterIn()
+    look: Literal["sketch", "painted", "photo"] = "sketch"
 
 
 class EpisodeEdit(BaseModel):
@@ -130,6 +147,8 @@ class EpisodeOut(BaseModel):
     language: str
     subtitles: str | None
     voice: str
+    character: dict[str, Any]
+    look: str
     facts: str
     sources: list[str]
     film: dict[str, Any]
@@ -149,6 +168,8 @@ def _out(e: Episode) -> EpisodeOut:
         language=e.language,
         subtitles=e.subtitles,
         voice=e.voice,
+        character=dict(e.character or {}),
+        look=e.look,
         facts=e.facts,
         sources=list(e.sources or []),
         film=dict(e.film or {}),
@@ -166,7 +187,7 @@ async def formats(user: CurrentUser) -> list[FormatOut]:
 
 @router.get("/prices", response_model=PricesOut)
 async def prices(user: CurrentUser) -> PricesOut:
-    return PricesOut(**{k: int(v) for k, v in PRICES.items()})
+    return PricesOut(**{k: int(v) for k, v in PRICES.items()}, make_cast=int(SERIES_MAKE_CAST))
 
 
 @router.get("/episodes", response_model=list[EpisodeOut])
@@ -195,6 +216,9 @@ async def episode(episode_id: uuid.UUID, session: Session, channel: CurrentChann
 async def _step(session: Any, user: Any, episode: Episode, step: str, working: str) -> None:
     """Hold the step's price, move the episode on, and queue the step."""
     price: Cents = PRICES[step]
+    #: Anyone but Stick is drawn into the pictures from a portrait: a cast costs more.
+    if step == "make" and (episode.character or {}).get("kind", "stick") != "stick":
+        price = SERIES_MAKE_CAST
     ledger = Ledger(session)
     available, _, _ = await ledger.balance(user.id)
     if price > available:
@@ -220,6 +244,21 @@ async def start(
 ) -> EpisodeOut:
     """A new episode from a topic: its facts are looked up first."""
     topic = body.topic.strip()
+    character = body.character
+    if character.kind in ("person", "historic") and len(character.description.strip()) < 3:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "say who they are")
+    if character.kind == "library":
+        item = (
+            await session.get(LibraryItem, uuid.UUID(character.library_item_id))
+            if character.library_item_id
+            else None
+        )
+        if item is None or item.channel_id != channel.id or item.kind != "person":
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "pick one of your characters")
+        if not any(item.views or []):
+            raise HTTPException(status.HTTP_409_CONFLICT, "that character is still being drawn")
+        #: Who they are, in their own words, for the writer.
+        character = character.model_copy(update={"description": f"{item.name}: {item.description}"})
     episode = Episode(
         channel_id=channel.id,
         format=body.format,
@@ -227,6 +266,8 @@ async def start(
         title=topic[:120],
         language="en",
         state="researching",
+        character=survive.Character.model_validate(character.model_dump()).model_dump(),
+        look=body.look,
     )
     session.add(episode)
     await session.flush()
@@ -282,8 +323,11 @@ async def write(
 ) -> EpisodeOut:
     """The facts are checked: the script written from them (or written again)."""
     episode = await _mine(session, channel, episode_id)
-    if episode.state not in ("facts", "script") or not episode.facts.strip():
+    if episode.state not in ("facts", "script", "ready") or not episode.facts.strip():
         raise HTTPException(status.HTTP_409_CONFLICT, "the facts come first")
+    #: A new script draws new pictures: the old ones showed the old lines.
+    keep = {"voice", "music", "you"}
+    episode.files = {k: v for k, v in (episode.files or {}).items() if k in keep}
     await _step(session, user, episode, "write", "writing")
     await session.commit()
     await session.refresh(episode)

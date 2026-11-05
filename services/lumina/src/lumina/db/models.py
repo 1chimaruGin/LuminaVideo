@@ -338,6 +338,9 @@ class Episode(Base, TimestampMixin):
     language: Mapped[str] = mapped_column(String(16), nullable=False, default="en")
     subtitles: Mapped[str | None] = mapped_column(String(16))
     voice: Mapped[str] = mapped_column(String(64), nullable=False, default="")
+    #: Who "you" is (`intelligence.survive.Character`), and the look every picture is drawn in.
+    character: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, nullable=False)
+    look: Mapped[str] = mapped_column(String(16), nullable=False, default="sketch")
     #: Where it is: researching, facts, writing, script, making, rendering, ready, failed.
     state: Mapped[str] = mapped_column(String(16), nullable=False, default="researching")
     facts: Mapped[str] = mapped_column(Text, nullable=False, default="")

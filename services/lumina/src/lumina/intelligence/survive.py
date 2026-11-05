@@ -40,26 +40,50 @@ TIMEOUT_S = 120
 POSES = ("stand", "hug", "hunch", "brace", "diagram", "shiver", "toss", "sit", "shrug")
 Pose = Literal["stand", "hug", "hunch", "brace", "diagram", "shiver", "toss", "sit", "shrug"]
 
-#: How every picture of the format is drawn: one sketchbook, so episodes look like one show.
-SKETCH = (
-    "Hand-drawn illustration in black ink on warm off-white paper: loose, confident pen lines, a "
-    "little pale grey wash, a single pale watercolour accent, lots of empty paper. Minimal, calm "
-    "and clean, like a page from an illustrator's sketchbook. Even night, space, caves or deep "
-    "water are drawn as ink lines on light paper: never a dark, black or filled-in background. "
-    "Keep the top third and the lower third mostly empty paper; the drawing sits in the middle. "
-    "No people, no animals, no text or letters, no border or frame; the paper fills the whole "
-    "picture edge to edge."
+#: How the pictures of an episode are drawn, one look for all of them. Sketchbook is the show's
+#: own look and Stick's; painted and photo-real carry a person or a historic figure.
+LOOKS = {
+    "sketch": (
+        "Hand-drawn illustration in black ink on warm off-white paper: loose, confident pen lines, "
+        "a little pale grey wash, a single pale watercolour accent. Calm and clean, like a page "
+        "from an illustrator's sketchbook. No text or letters, no border or frame; the picture "
+        "fills the whole frame edge to edge."
+    ),
+    "painted": (
+        "Rich painterly digital illustration, like a frame from an animated film: soft brush "
+        "texture, warm cinematic light, clear shapes, a strong sense of place. No text or "
+        "letters, no border or frame; the picture fills the whole frame edge to edge."
+    ),
+    "photo": (
+        "Photorealistic, as if shot on a 35mm lens in natural light, a real place in real "
+        "detail, gentle depth of field. No text or letters, no border or frame; the picture "
+        "fills the whole frame edge to edge."
+    ),
+}
+Look = Literal["sketch", "painted", "photo"]
+#: Said of every picture in an episode whose "you" is Stick: he is drawn on top by code.
+NOBODY = "No people and no animals in the picture."
+#: Where the words sit, said of every scene: the top and the bottom stay calm.
+CALM = (
+    "Keep the top quarter and the bottom third of the picture simple and uncluttered: the "
+    "subject sits in the middle."
 )
-#: Said first when a scene came back dark: the picture must be ink on light paper.
-ON_PAPER = (
-    "IMPORTANT: draw this as thin black ink lines on plain white paper, the paper left white "
-    "everywhere — the sky, the night or the dark is shown only by a few ink lines, never filled in."
-)
-PROP = (
-    "A single object drawn in black ink with a light grey wash and pale colour accents, like an "
-    "illustrator's sketchbook drawing, alone in the middle of plain warm off-white paper with "
-    "nothing else around it. No text, no people."
-)
+
+
+class Character(BaseModel):
+    """Who "you" is in an episode: Stick, drawn by code, or someone drawn in the pictures."""
+
+    kind: Literal["stick", "person", "historic", "library"] = "stick"
+    #: Who they are, for a person or a historic figure: "a woman in her thirties in hiking
+    #: clothes", "a Roman legionary in AD 79".
+    description: str = ""
+    #: A character of the creator's Library, drawn already.
+    library_item_id: str | None = None
+
+    @property
+    def drawn(self) -> bool:
+        """Whether they appear in the pictures — everyone but Stick, who is drawn on top."""
+        return self.kind != "stick"
 
 
 #: Who does what, by the creator's rule (5 Nov 2026): Claude checks the facts and writes the
@@ -162,7 +186,11 @@ class PropUse(BaseModel):
 
 
 class Shot(BaseModel):
-    bg: str = Field(description="A scene picture's name, or 'paper' for plain paper.")
+    bg: str = Field(description="The picture for this beat, by name.")
+    you: bool = Field(
+        default=True,
+        description="Whether 'you' is in this shot: false for a close-up of a thing.",
+    )
     clock: str = Field(description="The survival clock at this beat, as HH:MM.")
     health: float = Field(ge=0, le=1)
     stick: Pose
@@ -182,9 +210,12 @@ class Shot(BaseModel):
 
 
 class Picture(BaseModel):
-    name: str = Field(description="A short lowercase name, letters only.")
+    name: str = Field(description="A short lowercase name: p1, p2, … for the beats' pictures.")
     kind: Literal["scene", "prop"]
     prompt: str = Field(description="What to draw, in one or two plain sentences.")
+    you: bool = Field(
+        default=False, description="Whether 'you' appears in this picture, doing what it shows."
+    )
 
 
 class Film(BaseModel):
@@ -199,8 +230,8 @@ class Film(BaseModel):
 
 _WRITE = (
     'You write one episode of "Could You Survive?", a 45 to 60 second vertical video. A '
-    "calm, dry narrator drops Stick (a stickman) into the situation and says, minute by minute, "
-    "what happens to him and why. The humour is in the understatement.\n"
+    "calm, dry narrator drops YOU into the situation and says, minute by minute, what happens "
+    "to you and why. The humour is in the understatement.\n"
     "Use ONLY the facts given: every number and claim must come from them, and nothing on the "
     "'Never say' line may appear. Never gory, never grim: harm is shown by the health bar and "
     "the clock, and the words dead, die, death, kill and body (meaning a corpse) are never "
@@ -216,38 +247,59 @@ _WRITE = (
     "4. the twist: the thing nobody expects;\n"
     "5. the verdict: 'Verdict: …' — a range in words when the facts give no exact time;\n"
     "6. the question to the viewer: 'What's the one thing you'd bring? Tell me below.'\n"
+    "PICTURES ARE THE STORY. Every beat has its own picture showing exactly what that line "
+    "says — the place, the thing, what happens to you: never an empty page. Two beats in a row "
+    "may share a picture only when they show the same moment. Name them p1, p2, … in order.\n"
+    "- A wide picture shows the place with you in it (you: true), doing what the line says.\n"
+    "- A close-up shows the thing the line is about — a tongue, lungs, a gauge, a bottle, "
+    "Earth from orbit — with you: false.\n"
+    "- Describe each picture in one or two plain sentences: what is in it, where, and what is "
+    "happening. Never describe the art style, and never describe what 'you' looks like — both "
+    "are added for you. A dark place (space, night, the deep sea) is drawn as it is.\n"
     "For each beat write one shot (same order, same count):\n"
-    "- bg: a scene picture's name, or 'paper' for a plain page (good for a diagram beat);\n"
+    "- bg: that beat's picture; you: whether you are in the shot (false for a close-up);\n"
     "- clock: the survival clock at that beat, HH:MM, never going back; health: 1.0 at the "
     "start, falling as things get worse, never rising;\n"
-    "- stick: his pose — stand, hug (arms round himself), hunch, brace (against wind), "
-    "diagram (arms out, large, for explaining the body), shiver, toss (throwing something), sit "
-    "(giving up), shrug;\n"
     "- card {kicker, big, small} on the hook and the last beat; stat {big, small} for the "
     "conditions and at most two threats ('-28°C' / 'summer · light wind'); verdict: two to "
     "five words on the verdict beat ('Hours, not a day');\n"
-    "- effects, only where the words say so: breath (cold breath clouds), wind (streaks), "
-    "blood (blood pulled from hands to the chest), dizzy (question marks), drops (water or "
-    "sweat falling), heat (heat waves over the head);\n"
-    "- layer: whether he is wearing an extra layer (a coat, a hoodie) at this beat; hands: "
-    "'cold' (blue) or 'hot' (red) when the words are about his hands; legs: 'wet' once his "
-    "clothes are soaked;\n"
-    "- props: at most one per shot, by a prop picture's name, placed 'stand' (a thing on the "
-    "ground beside him), 'show' (an object shown large beside him while it is explained) or "
-    "'throw' (thrown from his hand).\n"
-    "pictures: two or three scenes (the wide place; a closer view; any other place) and at "
-    "most three props. Every scene is a pen sketch on light paper — night, space, caves and the "
-    "deep sea too, drawn as ink lines, never as a dark picture. Describe each plainly — what it "
-    "is and what is around it; the "
-    "sketchbook style is added for you, so say nothing about style.\n"
+    "{stick}"
     "music: one sentence for a music model, matching the place and the dry humour. limit: the "
-    "clock's end (24:00 for a day, 01:00 for an hour). wind: true only somewhere cold or "
-    "stormy. title: the situation in a few words ('24 hours at the South Pole, in jeans')."
+    "clock's end (24:00 for a day, 01:00 for an hour, 00:15 for fifteen seconds). wind: true "
+    "only somewhere cold or stormy. title: the situation in a few words ('24 hours at the South "
+    "Pole, in jeans')."
+)
+
+#: Only when "you" is Stick: he is drawn by code over the pictures, so the shots also say how.
+_STICK = (
+    "YOU are Stick, a stickman drawn on top of every picture where you is true; the pictures "
+    "themselves never contain a person — leave the lower middle open where he stands. For each "
+    "shot also give:\n"
+    "- stick: his pose — stand, hug (arms round himself), hunch, brace (against wind), diagram "
+    "(arms out, large, for explaining the body), shiver, toss (throwing something), sit (giving "
+    "up), shrug;\n"
+    "- effects, only where the words say so: breath (cold breath clouds), wind (streaks), blood "
+    "(blood pulled from hands to the chest), dizzy (question marks), drops (water or sweat "
+    "falling), heat (heat waves over the head);\n"
+    "- layer: whether he wears an extra layer (a coat, a hoodie); hands: 'cold' or 'hot' when "
+    "the words are about his hands; legs: 'wet' once his clothes are soaked.\n"
 )
 
 
-async def write(topic: str, sheet: str) -> Film:
-    """The script, from the checked fact sheet."""
+def _you(character: Character) -> str:
+    """Who "you" is, for the writer, when it is not Stick."""
+    who = character.description.strip() or "an ordinary adult"
+    return (
+        f"YOU are {who}. They appear in every picture where you is true, doing what the line "
+        "says (shivering, gasping, sitting down) — the same person throughout. Leave stick as "
+        "'stand' and every effect false: the pictures show it all.\n"
+    )
+
+
+async def write(topic: str, sheet: str, character: Character | None = None) -> Film:
+    """The script, from the checked fact sheet, for whoever "you" is."""
+    character = character or Character()
+    system = _WRITE.replace("{stick}", _STICK if not character.drawn else _you(character))
     model = ai.text(only=WRITER)
     if model is None:
         raise SurviveError("This needs its engine (Claude to write, Gemini to translate).")
@@ -255,7 +307,7 @@ async def write(topic: str, sheet: str) -> Film:
         answer = await model.structured(
             ai.Ask(
                 parts=[f"Situation: {topic}\n\nFacts (checked):\n{sheet}"],
-                system=[_WRITE],
+                system=[system],
                 max_tokens=8_000,
                 think=True,
                 timeout_s=TIMEOUT_S,
@@ -270,7 +322,7 @@ async def write(topic: str, sheet: str) -> Film:
     return tidy(answer.value)
 
 
-_NAME = re.compile(r"[^a-z]+")
+_NAME = re.compile(r"[^a-z0-9]+")
 _CLOCK = re.compile(r"^\d{1,2}:\d{2}$")
 
 
@@ -286,9 +338,11 @@ def tidy(film: Film) -> Film:
         #: `paper` is the plain page, never a picture to draw.
         if name == "paper" or name in names:
             continue
-        names[name] = Picture(name=name, kind=p.kind, prompt=p.prompt.strip())
+        names[name] = Picture(name=name, kind=p.kind, prompt=p.prompt.strip(), you=p.you)
     scenes = [n for n, p in names.items() if p.kind == "scene"]
     props = {n for n, p in names.items() if p.kind == "prop"}
+    #: The pictures in order, so a shot whose picture is unknown takes its own beat's.
+    ordered = [n for n, p in names.items() if p.kind == "scene"]
     shots = list(film.shots[: len(film.beats)])
     while len(shots) < len(film.beats):
         shots.append(
@@ -297,9 +351,10 @@ def tidy(film: Film) -> Film:
             ).model_copy()
         )
     clock, health, out = "00:00", 1.0, []
-    for s in shots:
+    for k, s in enumerate(shots):
         bg = _NAME.sub("", s.bg.lower())
-        bg = bg if bg in scenes or bg == "paper" else (scenes[0] if scenes else "paper")
+        if bg not in scenes and bg != "paper":
+            bg = ordered[min(k, len(ordered) - 1)] if ordered else "paper"
         stamp = s.clock if _CLOCK.match(s.clock) and _minutes(s.clock) >= _minutes(clock) else clock
         clock = stamp.zfill(5)
         health = min(health, max(0.02, s.health))

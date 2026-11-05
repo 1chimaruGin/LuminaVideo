@@ -18,6 +18,7 @@ import {
   useEpisode,
   useEpisodeStep,
   useLanguages,
+  useLibrary,
   useMakeEpisode,
   useSeriesFormats,
   useSeriesPrices,
@@ -60,11 +61,11 @@ const HOW: [string, string][] = [
   ],
   [
     'Script',
-    'Eight to eleven beats from the checked facts, each with Stick’s pose, the survival clock and the health bar. You approve every line.',
+    'Eight to ten lines from the checked facts, each with its own picture of what it says, the survival clock and the health bar. You approve every line.',
   ],
   [
     'Pictures & voice',
-    'Sketchbook backgrounds and props, the narration in the voice you pick, music, and subtitles in a second language.',
+    'A picture for every line in the look you chose, with “you” in it — the same face throughout — then the narration in the voice you pick, music, and subtitles.',
   ],
   ['Watch', 'A vertical video of about a minute, ready to download and post.'],
 ]
@@ -100,7 +101,9 @@ export function Episode({
         </span>
         <span className="tk-name">
           <b>{title}</b>
-          <small>Could You Survive? · {e ? languageName(e.language) : 'New episode'}</small>
+          <small>
+            Could You Survive? · {e ? `${whoName(e)} · ${languageName(e.language)}` : 'New episode'}
+          </small>
         </span>
         <nav className="tk-steps" aria-label="Steps">
           {STEPS.map((label, i) => {
@@ -159,6 +162,18 @@ function site(source: string): string {
   }
 }
 
+/** Who "you" is, in a word, for the bar. */
+function whoName(e: EpisodeOut): string {
+  const kind = (e.character as { kind?: string })?.kind ?? 'stick'
+  return kind === 'stick'
+    ? 'Stick'
+    : kind === 'historic'
+      ? 'Historic figure'
+      : kind === 'library'
+        ? 'Your character'
+        : 'A person'
+}
+
 function languageName(code: string): string {
   try {
     return new Intl.DisplayNames(['en'], { type: 'language' }).of(code) ?? code
@@ -204,16 +219,80 @@ function Problem({ error, fallback }: { error: unknown; fallback?: string }) {
 
 // ------------------------------------------------------------------ topic
 
+type Kind = 'stick' | 'person' | 'historic' | 'library'
+type LookId = 'sketch' | 'painted' | 'photo'
+
+const WHO: { id: Kind; name: string; line: string; look: LookId }[] = [
+  {
+    id: 'stick',
+    name: 'Stick',
+    line: 'The show’s stickman, drawn the same in every shot',
+    look: 'sketch',
+  },
+  {
+    id: 'person',
+    name: 'A person',
+    line: 'Anyone you describe, the same face in every picture',
+    look: 'photo',
+  },
+  {
+    id: 'historic',
+    name: 'A historic figure',
+    line: 'Someone from another time, as they were',
+    look: 'painted',
+  },
+  {
+    id: 'library',
+    name: 'From your Library',
+    line: 'A character you have already made',
+    look: 'painted',
+  },
+]
+const LOOKS: [LookId, string][] = [
+  ['sketch', 'Sketchbook'],
+  ['painted', 'Painted'],
+  ['photo', 'Photo-real'],
+]
+const EXAMPLE: Partial<Record<Kind, string>> = {
+  person: 'A woman in her thirties in hiking clothes and a red jacket',
+  historic: 'A Roman legionary in AD 79, in armour and a red tunic',
+}
+
 function Topic({ initial, onStarted }: { initial: string; onStarted: (id: string) => void }) {
   const formats = useSeriesFormats()
   const prices = useSeriesPrices()
+  const library = useLibrary()
   const start = useStartEpisode()
   const [topic, setTopic] = useState(initial)
+  const [kind, setKind] = useState<Kind>('stick')
+  const [who, setWho] = useState('')
+  const [item, setItem] = useState<string | null>(null)
+  const [look, setLook] = useState<LookId>('sketch')
   const ideas = formats.data?.find((f) => f.id === 'survive')?.ideas ?? []
+  //: Characters of the Library that are drawn and can be "you".
+  const cast = (library.data ?? []).filter((x) => x.kind === 'person' && x.views.some(Boolean))
+  const missing =
+    topic.trim().length < 3
+      ? 'Pick or type a situation'
+      : (kind === 'person' || kind === 'historic') && who.trim().length < 3
+        ? 'Say who they are'
+        : kind === 'library' && !item
+          ? 'Pick a character'
+          : null
   const go = () => {
-    const t = topic.trim()
-    if (t.length < 3) return
-    start.mutate(t, { onSuccess: (made) => onStarted(made.id) })
+    if (missing) return
+    start.mutate(
+      {
+        topic: topic.trim(),
+        look,
+        character: {
+          kind,
+          description: kind === 'person' || kind === 'historic' ? who.trim() : '',
+          library_item_id: kind === 'library' ? item : null,
+        },
+      },
+      { onSuccess: (made) => onStarted(made.id) },
+    )
   }
   return (
     <Setup>
@@ -248,15 +327,94 @@ function Topic({ initial, onStarted }: { initial: string; onStarted: (id: string
           ))}
         </div>
       </div>
+
+      <div className="tk-f">
+        <span className="tk-l">Who is &ldquo;you&rdquo;?</span>
+        <div className="sr-who" role="radiogroup" aria-label="Who is you">
+          {WHO.map((w) => (
+            <button
+              key={w.id}
+              type="button"
+              role="radio"
+              aria-checked={kind === w.id}
+              onClick={() => {
+                setKind(w.id)
+                setLook(w.look)
+              }}
+            >
+              <b>{w.name}</b>
+              <small>{w.line}</small>
+            </button>
+          ))}
+        </div>
+      </div>
+      {kind === 'person' || kind === 'historic' ? (
+        <label className="tk-f">
+          <span className="tk-l">Who they are</span>
+          <input
+            className="sr-input"
+            value={who}
+            maxLength={300}
+            placeholder={EXAMPLE[kind]}
+            onChange={(ev) => setWho(ev.target.value)}
+          />
+        </label>
+      ) : null}
+      {kind === 'library' ? (
+        <div className="tk-f">
+          <span className="tk-l">Your characters</span>
+          {cast.length ? (
+            <div className="sr-cast">
+              {cast.map((x) => (
+                <button
+                  key={x.id}
+                  type="button"
+                  aria-pressed={item === x.id}
+                  onClick={() => setItem(x.id)}
+                >
+                  <span>{x.views[0] ? <img src={assetUrl(x.views[0])} alt="" /> : null}</span>
+                  <small>{x.name}</small>
+                </button>
+              ))}
+            </div>
+          ) : (
+            <p className="tk-note">
+              No characters yet. Make one in Library → Characters, then come back.
+            </p>
+          )}
+        </div>
+      ) : null}
+      <div className="tk-f">
+        <span className="tk-l">Look</span>
+        <div className="sr-looks" role="radiogroup" aria-label="Look">
+          {LOOKS.map(([id, name]) => (
+            <button
+              key={id}
+              type="button"
+              role="radio"
+              aria-checked={look === id}
+              onClick={() => setLook(id)}
+            >
+              {name}
+            </button>
+          ))}
+        </div>
+      </div>
+
       <Problem error={start.error} />
       <footer>
         <span className="tk-cost">
-          {prices.data ? `Looking up the facts · ${prices.data.research} credits` : ''}
+          {missing ??
+            (prices.data
+              ? `Looking up the facts · ${prices.data.research} credits · the video later · ${
+                  kind === 'stick' ? prices.data.make : prices.data.make_cast
+                }`
+              : '')}
         </span>
         <button
           type="button"
           className="ui-go"
-          disabled={topic.trim().length < 3 || start.isPending}
+          disabled={Boolean(missing) || start.isPending}
           onClick={go}
         >
           {start.isPending ? 'Starting…' : 'Check the facts'}
@@ -402,6 +560,14 @@ function Facts({ e }: { e: EpisodeOut }) {
 
 // ----------------------------------------------------------------- script
 
+/** The make step's price: a cast is drawn from a portrait, and costs more. */
+function makePrice(e: EpisodeOut, prices: { make: number; make_cast: number }): number {
+  return (e.character as { kind?: string })?.kind &&
+    (e.character as { kind?: string }).kind !== 'stick'
+    ? prices.make_cast
+    : prices.make
+}
+
 type Shot = {
   clock?: string
   card?: { kicker: string; big: string; small?: string }
@@ -420,6 +586,18 @@ function onScreen(shot: Shot | undefined): string {
   ]
     .filter(Boolean)
     .join(' · ')
+}
+
+type Film = {
+  shots?: (Shot & { bg?: string })[]
+  pictures?: { name: string; kind: string; prompt: string; you?: boolean }[]
+}
+
+/** The picture a line is shown over — and none when it shares the line before's. */
+function pictureOf(film: Film, i: number) {
+  const bg = film.shots?.[i]?.bg
+  if (!bg || (i > 0 && film.shots?.[i - 1]?.bg === bg)) return null
+  return film.pictures?.find((p) => p.name === bg) ?? null
 }
 
 function spoken(languages: LanguageOut[]): ChoiceGroup[] {
@@ -464,24 +642,16 @@ function Script({ s, e }: { s: Studio; e: EpisodeOut }) {
                 onChange={(ev) => setBeats(beats.map((x, k) => (k === i ? ev.target.value : x)))}
               />
               <small>{onScreen(film.shots?.[i])}</small>
+              {pictureOf(film, i) ? (
+                <small className="sr-pic-line">
+                  <b>{pictureOf(film, i)!.you ? 'Picture, with you' : 'Picture'}</b>{' '}
+                  {pictureOf(film, i)!.prompt}
+                </small>
+              ) : null}
             </span>
           </li>
         ))}
       </ol>
-      {film.pictures?.length ? (
-        <div className="tk-f">
-          <span className="tk-l">
-            Pictures to draw <small>{film.pictures.length}</small>
-          </span>
-          <ul className="sr-pics">
-            {film.pictures.map((p) => (
-              <li key={p.name}>
-                <b>{p.kind === 'scene' ? 'Place' : 'Thing'}</b> {p.prompt}
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
       <Told
         s={s}
         e={e}
@@ -637,7 +807,11 @@ function Watch({ s, e }: { s: Studio; e: EpisodeOut }) {
           <Told
             s={s}
             e={e}
-            cost={prices.data ? `The voice and the video again · ${prices.data.make} credits` : ''}
+            cost={
+              prices.data
+                ? `The voice and the video again · ${makePrice(e, prices.data)} credits`
+                : ''
+            }
             busy={make.isPending}
             error={make.error}
             canMake
