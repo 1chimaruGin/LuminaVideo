@@ -301,6 +301,11 @@ class Picture(BaseModel):
 
 class Film(BaseModel):
     title: str
+    setting: str = Field(
+        default="",
+        description="Where and when it all happens, said with every picture: 'Giza, Egypt, "
+        "around 2560 BC', 'open space above Earth, today'.",
+    )
     costume: str = Field(
         default="",
         description="What 'you' wears in this story, when the writer is asked to dress them.",
@@ -349,6 +354,8 @@ _WRITE = (
     "conditions and at most two threats ('-28°C' / 'summer · light wind'); verdict: two to "
     "five words on the verdict beat ('Hours, not a day');\n"
     "{stick}"
+    "setting: where and when it all happens, in a few words ('Giza, Egypt, around 2560 BC'); "
+    "it is said with every picture, so a picture never drifts to another place or time.\n"
     "music: one sentence for a music model, matching the place and the dry humour. limit: the "
     "clock's end (24:00 for a day, 01:00 for an hour, 00:15 for fifteen seconds). wind: true "
     "only somewhere cold or stormy. title: the situation in a few words ('24 hours at the South "

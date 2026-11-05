@@ -131,6 +131,18 @@ async def _make(ctx: Ctx, episode: Episode, payload: dict[str, Any]) -> dict[str
     look = character.look
     #: Who they are, as every picture of them repeats it — dressed for this story.
     design = character.design(film.costume)
+    #: Where and when, said with every picture, so none drifts to another place or era.
+    if film.setting.strip():
+        film = film.model_copy(
+            update={
+                "pictures": [
+                    p.model_copy(update={"prompt": f"{p.prompt} Setting: {film.setting.strip()}."})
+                    if p.kind == "scene"
+                    else p
+                    for p in film.pictures
+                ]
+            }
+        )
 
     #: Whoever "you" is, drawn once, so every picture of them is drawn from the same face.
     portrait: str | None = None
