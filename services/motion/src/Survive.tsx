@@ -29,6 +29,8 @@ const PAPER = '#f3eee3'
 const ICE = '#2f7fd6'
 const RED = '#d23a32'
 const SAFE_RIGHT = 140
+const WASH =
+  'linear-gradient(to bottom, rgba(243,238,227,0.9) 0%, rgba(243,238,227,0.8) 26%, rgba(243,238,227,0) 40%, rgba(243,238,227,0) 58%, rgba(243,238,227,0.82) 64%, rgba(243,238,227,0.88) 84%, rgba(243,238,227,0.3) 94%)'
 const GROUND = 1150
 
 type Card = { kicker: string; big: string; small?: string }
@@ -263,6 +265,10 @@ export function Survive({ dir, shots, beats, subs, length, clock, wind }: Surviv
           <Background name={shot.bg} dir={dir} />
         </AbsoluteFill>
       </AbsoluteFill>
+
+      {/* Where the words go — the clock and title at the top, the captions low — a soft paper wash
+          over a picture, so its lines never fight them; the middle, where Stick stands, stays clear. */}
+      <AbsoluteFill style={{ background: WASH, opacity: (prev.bg === 'paper' ? 0 : 1) * (1 - bgFade) + (shot.bg === 'paper' ? 0 : 1) * bgFade }} />
 
       {shot.props
         ?.filter((p) => p.place === 'stand')

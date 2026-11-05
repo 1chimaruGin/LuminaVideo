@@ -131,6 +131,16 @@ async def _make(ctx: Ctx, episode: Episode, payload: dict[str, Any]) -> dict[str
     drawn = await asyncio.gather(*(_draw(ctx, p, k) for k, p in enumerate(wanted)))
     for k, (p, result) in enumerate(zip(wanted, drawn, strict=True)):
         asset = await _materialise(ctx, result, SimpleNamespace(index=k))
+        #: The show is ink on light paper; its words are dark. A scene drawn dark (night, space)
+        #: is drawn once more, firmly on paper — and left out for plain paper if it is again.
+        if p.kind == "scene" and await _dark(ctx, asset.id):
+            again = p.model_copy(update={"prompt": f"{survive.ON_PAPER} {p.prompt}"})
+            asset = await _materialise(
+                ctx, await _draw(ctx, again, k + 50), SimpleNamespace(index=k)
+            )
+            if await _dark(ctx, asset.id):
+                log.warning("stage.series.dark_scene", episode=str(episode.id), picture=p.name)
+                continue
         files[p.name] = str(asset.id)
 
     #: The words as said, and as shown, in the language it is narrated in.
@@ -159,6 +169,11 @@ async def _make(ctx: Ctx, episode: Episode, payload: dict[str, Any]) -> dict[str
         subs = {str(k): line for k, line in enumerate(under)}
 
     shots = [s.model_dump(exclude_none=True) for s in film.shots]
+    #: A scene that could not be drawn light enough is plain paper instead.
+    for s in shots:
+        if s["bg"] != "paper" and s["bg"] not in files:
+            s["bg"] = "paper"
+        s["props"] = [x for x in s.get("props", []) if x["name"] in files]
     if screen is not None:
         for k, s in enumerate(shots):
             card, stat, verdict = screen.cards[k], screen.stats[k], screen.verdicts[k]
@@ -212,6 +227,31 @@ async def _draw(ctx: Ctx, picture: survive.Picture, index: int) -> Any:
     if result.status is not ProviderStatus.SUCCEEDED or result.url is None:
         raise survive.SurviveError("A picture could not be drawn just now. Try again.")
     return result
+
+
+#: Below this mean brightness (0 black, 1 white) the show's dark ink words cannot be read.
+DARK = 0.55
+#: Where the words sit on a 9:16 frame, as (top, height) shares of it: the clock, the title and
+#: the numbers at the top; the captions in the lower middle.
+WORD_BANDS = ((0.0, 0.4), (0.6, 0.25))
+
+
+async def _dark(ctx: Ctx, asset_id: Any) -> bool:
+    """Whether the words would sit on dark: the mean brightness of each band they use, measured
+    by ffmpeg on a thumbnail of it. A dark sky over a light ground is dark where the clock is."""
+    data = await ctx.assets.read(asset_id)
+    for top, height in WORD_BANDS:
+        proc = await asyncio.create_subprocess_exec(
+            "ffmpeg", "-v", "error", "-i", "pipe:0",
+            "-vf", f"crop=iw:ih*{height}:0:ih*{top},scale=24:12,format=gray",
+            "-f", "rawvideo", "pipe:1",
+            stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+        )  # fmt: skip
+        out, _ = await proc.communicate(data)
+        if proc.returncode == 0 and out and sum(out) / (255 * len(out)) < DARK:
+            return True
+    return False
 
 
 def _voice(

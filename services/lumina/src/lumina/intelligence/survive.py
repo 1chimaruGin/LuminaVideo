@@ -42,8 +42,16 @@ Pose = Literal["stand", "hug", "hunch", "brace", "diagram", "shiver", "toss", "s
 SKETCH = (
     "Hand-drawn illustration in black ink on warm off-white paper: loose, confident pen lines, a "
     "little pale grey wash, a single pale watercolour accent, lots of empty paper. Minimal, calm "
-    "and clean, like a page from an illustrator's sketchbook. No people, no animals, no text or "
-    "letters, no border or frame; the paper fills the whole picture edge to edge."
+    "and clean, like a page from an illustrator's sketchbook. Even night, space, caves or deep "
+    "water are drawn as ink lines on light paper: never a dark, black or filled-in background. "
+    "Keep the top third and the lower third mostly empty paper; the drawing sits in the middle. "
+    "No people, no animals, no text or letters, no border or frame; the paper fills the whole "
+    "picture edge to edge."
+)
+#: Said first when a scene came back dark: the picture must be ink on light paper.
+ON_PAPER = (
+    "IMPORTANT: draw this as thin black ink lines on plain white paper, the paper left white "
+    "everywhere — the sky, the night or the dark is shown only by a few ink lines, never filled in."
 )
 PROP = (
     "A single object drawn in black ink with a light grey wash and pale colour accents, like an "
@@ -219,7 +227,9 @@ _WRITE = (
     "ground beside him), 'show' (an object shown large beside him while it is explained) or "
     "'throw' (thrown from his hand).\n"
     "pictures: two or three scenes (the wide place; a closer view; any other place) and at "
-    "most three props. Describe each plainly — what it is and what is around it; the "
+    "most three props. Every scene is a pen sketch on light paper — night, space, caves and the "
+    "deep sea too, drawn as ink lines, never as a dark picture. Describe each plainly — what it "
+    "is and what is around it; the "
     "sketchbook style is added for you, so say nothing about style.\n"
     "music: one sentence for a music model, matching the place and the dry humour. limit: the "
     "clock's end (24:00 for a day, 01:00 for an hour). wind: true only somewhere cold or "
@@ -335,7 +345,6 @@ async def localize(film: Film, language: str) -> Screen:
     model = ai.text()
     if model is None:
         raise SurviveError("No writer is set up on this server.")
-    pack = get_pack(language)
     shots = [
         {
             "card": s.card.model_dump() if s.card else None,
@@ -347,10 +356,12 @@ async def localize(film: Film, language: str) -> Screen:
     system = (
         f"Put this episode of a calm, dry-humoured explainer into {prompt_name(language)}, as a "
         "native narrator would say it: natural everyday spoken language, never a word-for-word "
-        "translation, keeping every fact and number exactly (numbers as digits). Translate the "
-        "meaning of an idiom, not its words. Keep the same number of beats and shots, in order; "
+        "translation, keeping every fact and number exactly. In the beats, which are read aloud, "
+        "write every number as words, the way it is said; on screen (cards, stats, verdicts) "
+        "numbers stay digits. Translate the meaning of an idiom, not its words. Keep the same "
+        "number of beats and shots, in order; "
         "where a shot has no card, stat or verdict, give null. Words on screen stay short. "
-        f"{pack.llm_profile.for_translation()}"
+        f"{_style(language)}"
     )
     answer = await model.structured(
         ai.Ask(
@@ -383,13 +394,12 @@ async def subtitle(beats: list[str], language: str) -> list[str]:
     model = ai.text()
     if model is None:
         raise SurviveError("No writer is set up on this server.")
-    pack = get_pack(language)
     system = (
         f"Write the {prompt_name(language)} subtitle for each numbered line of a calm, "
         "dry-humoured explainer, as a native subtitler would: natural everyday language, short "
         "and easy to read at a glance, keeping every fact and number exactly (numbers as "
         "digits). Translate the meaning, never the words. One subtitle per line, same order. "
-        f"{pack.llm_profile.for_translation()}"
+        f"{_style(language)}"
     )
     answer = await model.structured(
         ai.Ask(parts=[_numbered(beats)], system=[system], max_tokens=4_000, timeout_s=TIMEOUT_S),
@@ -399,6 +409,11 @@ async def subtitle(beats: list[str], language: str) -> list[str]:
     if len(lines) != len(beats):
         raise SurviveError("Could not write the subtitles just now. Try again.")
     return [x.strip() for x in lines]
+
+
+def _style(language: str) -> str:
+    """How the language is written for listeners and readers, from its pack."""
+    return get_pack(language).llm_profile.for_translation
 
 
 def _numbered(lines: list[str]) -> str:

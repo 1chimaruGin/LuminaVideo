@@ -208,7 +208,10 @@ async def test_an_episode_is_made_in_checked_steps(api, maker, user_id, stood_in
     made = await _episode(maker, ep["id"])
     assert made.state == "rendering"
     assert stood_in["said"] == [beats]
-    assert set(made.files) == {"ice", "flag", "voice", "music"}
+    #: The fake provider draws dark gradients: the scene is drawn twice, found dark both times,
+    #: and its shots fall back to plain paper; a prop is never judged by its darkness.
+    assert set(made.files) == {"flag", "voice", "music"}
+    assert {s["bg"] for s in made.timing["shots"]} == {"paper"}
     timing = made.timing
     #: One second a line, a short gap between.
     assert [b["start"] for b in timing["beats"]] == [0.0, 1.35, 2.7]
@@ -309,3 +312,73 @@ def test_only_the_pages_used_and_really_searched_are_sources():
     text, used = survive._sources_of(sheet, searched)
     assert used == ["https://www.mayoclinic.org/heat-stroke"]
     assert "Sources:" not in text and text.endswith("Never say: an exact time.")
+
+
+def test_every_language_brings_its_own_way_of_being_said():
+    #: Burmese brings its spoken-style rules; the prompt is plain text either way.
+    assert isinstance(survive._style("my"), str) and survive._style("my")
+    assert isinstance(survive._style("en"), str)
+
+
+async def test_an_episode_is_put_into_burmese_said_and_shown(monkeypatch):
+    """`localize` with a stand-in writer: the prompt is built for the language, and the words on
+    screen come back one per shot, padded where the writer gave fewer."""
+    asked: list = []
+
+    class Writer:
+        async def structured(self, ask, schema):
+            asked.append(ask)
+            from lumina.platform.ai.kinds import Answer
+
+            return Answer(
+                schema(
+                    beats=["တစ်", "နှစ်", "သုံး"],
+                    cards=[survive.Card(kicker="က", big="ခ")],
+                    stats=[],
+                    verdicts=[None, None, "နာရီပိုင်း"],
+                    clock="အသက်ရှင်ချိန်",
+                    last="ခံနိုင်မယ့်အချိန်",
+                ),
+                "stand-in",
+            )
+
+    monkeypatch.setattr(survive.ai, "text", lambda *a, **k: Writer())
+    screen = await survive.localize(FILM, "my")
+    assert screen.beats == ["တစ်", "နှစ်", "သုံး"]
+    assert len(screen.cards) == len(screen.stats) == len(screen.verdicts) == len(FILM.shots)
+    assert screen.verdicts[2] == "နာရီပိုင်း"
+    assert survive._style("my") in asked[0].system[0]
+
+
+async def test_a_light_picture_is_kept_and_a_dark_one_is_not(tmp_path):
+    import subprocess
+    from types import SimpleNamespace
+
+    def png(colour: str) -> bytes:
+        out = tmp_path / f"{colour}.png"
+        subprocess.run(
+            [
+                "ffmpeg",
+                "-v",
+                "error",
+                "-y",
+                "-f",
+                "lavfi",
+                "-i",
+                f"color=c={colour}:s=64x64",
+                "-frames:v",
+                "1",
+                str(out),
+            ],
+            check=True,
+        )
+        return out.read_bytes()
+
+    pictures = {"paper": png("0xf3eee3"), "night": png("0x101018")}
+
+    async def read(asset_id):
+        return pictures[asset_id]
+
+    ctx = SimpleNamespace(assets=SimpleNamespace(read=read))
+    assert not await series_stage._dark(ctx, "paper")
+    assert await series_stage._dark(ctx, "night")
