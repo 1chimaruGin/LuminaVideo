@@ -418,7 +418,7 @@ async def test_a_person_as_you_is_drawn_once_and_then_in_every_picture_with_them
             "pictures": [
                 survive.Picture(name="ice", kind="scene", prompt="You on the ice.", you=True),
                 survive.Picture(name="flag", kind="prop", prompt="A flag."),
-            ]
+            ],
         }
     )
     async with maker() as s:
@@ -517,3 +517,93 @@ async def test_a_picture_that_fails_twice_leaves_its_line_on_the_picture_before(
     made = await _episode(maker, ep["id"])
     assert len(tries) == 2 and made.state == "rendering"
     assert [s["bg"] for s in made.timing["shots"]] == ["p1", "p1", "p1"]
+
+
+async def test_a_show_is_set_up_once_and_its_episodes_start_from_it(api, maker, user_id):
+    show = await api.post(
+        "/series/shows",
+        json={
+            "name": "Could I Live Through It?",
+            "character": {"kind": "caveman"},
+            "language": "en",
+            "subtitles": "my",
+        },
+        headers=auth(user_id),
+    )
+    assert show.status_code == 201, show.text
+    sid = show.json()["id"]
+    assert show.json()["look"] == survive.Character(kind="caveman").look
+    assert show.json()["episodes"] == 0
+    #: What is sent for "you" is not used: the show's is.
+    ep = (
+        await api.post(
+            "/series/episodes",
+            json={"topic": "A night on the ice", "show_id": sid, "character": {"kind": "stick"}},
+            headers=auth(user_id),
+        )
+    ).json()
+    assert ep["show_id"] == sid
+    assert ep["character"]["kind"] == "caveman"
+    assert (ep["language"], ep["subtitles"]) == ("en", "my")
+    listed = (await api.get("/series/shows", headers=auth(user_id))).json()
+    assert [(x["id"], x["episodes"], x["latest"]) for x in listed] == [
+        (sid, 1, "A night on the ice")
+    ]
+    #: A change is for its next episodes; the one made keeps what it was made with.
+    r = await api.patch(
+        f"/series/shows/{sid}",
+        json={"character": {"kind": "stick"}, "no_subtitles": True},
+        headers=auth(user_id),
+    )
+    assert r.json()["character"]["kind"] == "stick" and r.json()["subtitles"] is None
+    again = (await api.get(f"/series/episodes/{ep['id']}", headers=auth(user_id))).json()
+    assert again["character"]["kind"] == "caveman"
+    #: The show goes; its episode stays, on its own.
+    assert (await api.delete(f"/series/shows/{sid}", headers=auth(user_id))).status_code == 204
+    after = (await api.get(f"/series/episodes/{ep['id']}", headers=auth(user_id))).json()
+    assert after["show_id"] is None
+
+
+async def test_a_show_needs_a_name_a_voice_it_speaks_and_an_owner(api, maker, user_id):
+    r = await api.post("/series/shows", json={"name": ""}, headers=auth(user_id))
+    assert r.status_code == 422
+    r = await api.post(
+        "/series/shows",
+        json={"name": "Mine", "language": "en", "voice": "nobody-speaks-this"},
+        headers=auth(user_id),
+    )
+    assert r.status_code == 400
+    sid = (await api.post("/series/shows", json={"name": "Mine"}, headers=auth(user_id))).json()[
+        "id"
+    ]
+    other = uuid.uuid4()
+    async with maker() as s:
+        u = User(id=other, email=f"{other}@example.com")
+        s.add(u)
+        await s.flush()
+        s.add(Channel(user_id=other, name="Other", language="en", identity={}))
+        await s.commit()
+    r = await api.post(
+        "/series/episodes",
+        json={"topic": "A night on the ice", "show_id": sid},
+        headers=auth(other),
+    )
+    assert r.status_code == 404
+
+
+async def test_an_episode_on_its_own_keeps_the_voice_it_was_made_like(api, user_id):
+    """Made like another: its languages start as that one's; a voice that is not offered is
+    left to be chosen at the script."""
+    ep = (
+        await api.post(
+            "/series/episodes",
+            json={
+                "topic": "A night on the ice",
+                "language": "en",
+                "subtitles": "my",
+                "voice": "nobody-speaks-this",
+            },
+            headers=auth(user_id),
+        )
+    ).json()
+    assert (ep["language"], ep["subtitles"], ep["voice"], ep["show_id"]) == ("en", "my", "", None)

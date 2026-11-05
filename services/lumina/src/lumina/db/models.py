@@ -315,6 +315,28 @@ class LibraryItem(Base, TimestampMixin):
     )
 
 
+class Show(Base, TimestampMixin):
+    """A Series show: named once, with its format, who "you" is, its look, its voice and its
+    languages. Every episode made in it starts from these; the creator brings only the topic."""
+
+    __tablename__ = "shows"
+
+    id: Mapped[uuid.UUID] = _pk()
+    channel_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("channels.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    name: Mapped[str] = mapped_column(String(80), nullable=False)
+    #: Which format: `survive`.
+    format: Mapped[str] = mapped_column(String(24), nullable=False)
+    #: Who "you" is (`intelligence.survive.Character`), and the look it gives the pictures.
+    character: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, nullable=False)
+    look: Mapped[str] = mapped_column(String(16), nullable=False, default="sketch")
+    #: How its episodes are told: the language, the line under it, the voice.
+    language: Mapped[str] = mapped_column(String(16), nullable=False, default="en")
+    subtitles: Mapped[str | None] = mapped_column(String(16))
+    voice: Mapped[str] = mapped_column(String(64), nullable=False, default="")
+
+
 class Episode(Base, TimestampMixin):
     """One episode of a Series format, made in checked steps (`lumina.series`).
 
@@ -329,6 +351,10 @@ class Episode(Base, TimestampMixin):
     id: Mapped[uuid.UUID] = _pk()
     channel_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("channels.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    #: The show it is an episode of; none for one made on its own.
+    show_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("shows.id", ondelete="SET NULL"), index=True
     )
     #: Which format: `survive`.
     format: Mapped[str] = mapped_column(String(24), nullable=False)

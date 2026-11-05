@@ -1,17 +1,28 @@
 /**
- * Series: formats a faceless channel makes episode after episode (`research/ui/app` #series).
+ * Series (`research/ui/app` #series, #setup, #episode): shows a faceless channel makes episode
+ * after episode.
  *
- * The creator's episodes first, then the formats, each shown by the pilot made for it. One is
- * made here so far — Could You Survive? — and its card starts an episode; the others are shown,
- * playing their pilots, as coming. An episode opens in its workspace (`Episode`), in the same
- * window as the tasks.
+ * The creator's shows first — each set up once, with its format, who "you" is, its look, voice
+ * and languages — then their episodes, then the formats, each shown by the pilot made for it.
+ * A show is set up on its own page (`Setup`); a new episode is given only its topic
+ * (`NewEpisode`); an episode is then made in its workspace (`Episode`), in checked steps.
+ *
+ * Anything already made — a pilot, a sample, one of the creator's episodes — can be the start of
+ * another: "Make one like this" copies everything but the topic.
+ *
+ * Where it is lives in the address, so a reload or the back button returns there:
+ *   #/series                                 the shelf
+ *   #/series?setup=<format>[&who=…][&like=…] a show set up (from a look, or like an episode)
+ *   #/series?edit=<show>                     a show changed
+ *   #/series?new=<show>|own[&like=<episode>] a new episode, in a show or on its own
+ *   #/series?e=<episode>                     an episode's workspace
  */
 import { useEffect, useRef, useState } from 'react'
 
-import type { EpisodeOut, FormatOut } from '@lumina/client'
+import type { EpisodeOut, FormatOut, ShowOut } from '@lumina/client'
 
 import { assetUrl } from '../../api/client'
-import { useEpisodes, useSeriesFormats, WORKING } from '../../api/queries'
+import { useEpisodes, useSeriesFormats, useShows, WORKING } from '../../api/queries'
 import type { Studio } from '../../app/live'
 import { ago } from '../../app/time'
 import { Skeleton } from '../../ui/Img'
@@ -19,17 +30,14 @@ import { Still } from '../../ui/Still'
 import { IconClose } from '../../ui/icons'
 import { PlayerProvider } from '../voice/audio'
 import { Episode } from './Episode'
+import { NewEpisode } from './NewEpisode'
+import { PILOT } from './pilots'
+import { Setup } from './Setup'
+import { languageName } from './told'
+import { whoName, whoOf, WHO } from './who'
 import '../make/make.css'
 import '../voice/voice.css'
 import './series.css'
-
-/** Each format's pilot, made with the research pipelines and approved: `public/series/`. */
-const PILOT: Record<string, string> = {
-  survive: 'survive',
-  long_con: 'longcon',
-  origins: 'origins',
-  one_day: 'oneday',
-}
 
 /** What an episode is waiting on, in a few words. */
 export function stateLine(e: EpisodeOut): string {
@@ -54,57 +62,87 @@ export function stateLine(e: EpisodeOut): string {
   }
 }
 
-/** The episode being worked on, kept in the address (`#/series?e=<id>`), so a reload returns. */
-function readOpen(): string | null {
-  const q = new URLSearchParams(window.location.hash.split('?')[1] ?? '')
-  return q.get('e')
+type Place = Record<string, string>
+
+function readPlace(): Place {
+  return Object.fromEntries(new URLSearchParams(window.location.hash.split('?')[1] ?? ''))
 }
-function writeOpen(id: string | null) {
+function writePlace(p: Place) {
   const base = window.location.hash.split('?')[0] || '#/series'
-  window.history.replaceState(null, '', id ? `${base}?e=${id}` : base)
+  const q = new URLSearchParams(p).toString()
+  window.history.pushState(null, '', q ? `${base}?${q}` : base)
 }
 
 export function Series({ s }: { s: Studio }) {
   //: Home's Series task, or its start bar with a topic typed: a new episode, the topic filled in.
   const [seed] = useState(() => s.seed)
-  const [open, setOpen] = useState<string | null>(() => readOpen() ?? (seed ? 'new' : null))
+  const [place, setPlace] = useState<Place>(() => {
+    const p = readPlace()
+    return Object.keys(p).length ? p : seed ? { new: 'pick' } : {}
+  })
   const { setSeed } = s
   useEffect(() => {
     if (seed) setSeed(null)
   }, [seed, setSeed])
   //: The address changed by a link or the browser's back button: follow it.
   useEffect(() => {
-    const follow = () => setOpen(readOpen())
+    const follow = () => setPlace(readPlace())
     window.addEventListener('hashchange', follow)
-    return () => window.removeEventListener('hashchange', follow)
+    window.addEventListener('popstate', follow)
+    return () => {
+      window.removeEventListener('hashchange', follow)
+      window.removeEventListener('popstate', follow)
+    }
   }, [])
-  const go = (id: string | null) => {
-    setOpen(id)
-    writeOpen(id)
+  const go = (p: Place) => {
+    setPlace(p)
+    writePlace(p)
     window.scrollTo({ top: 0 })
   }
-  return (
-    <PlayerProvider>
-      {open ? (
-        <Episode
-          s={s}
-          id={open === 'new' ? null : open}
-          topic={seed?.text ?? ''}
-          onBack={() => go(null)}
-          onOpen={(id) => go(id)}
-        />
-      ) : (
-        <Shelf onOpen={go} />
-      )}
-    </PlayerProvider>
-  )
+  const home = () => go({})
+  const like = (e: EpisodeOut) => go(e.show_id ? { new: e.show_id } : { new: 'own', like: e.id })
+
+  let page
+  if (place.e) page = <Episode s={s} id={place.e} onBack={home} onLike={like} />
+  else if (place.setup || place.edit)
+    page = (
+      <Setup
+        s={s}
+        format={place.setup ?? 'survive'}
+        edit={place.edit ?? null}
+        like={place.like ?? null}
+        who={place.who ?? null}
+        onBack={home}
+        onCreated={(show) => go(place.edit ? {} : { new: show.id })}
+      />
+    )
+  else if (place.new)
+    page = (
+      <NewEpisode
+        //: "pick": none named (from Home) — the newest show, or on its own.
+        show={place.new === 'pick' ? null : place.new}
+        like={place.like ?? null}
+        topic={seed?.text ?? ''}
+        onBack={home}
+        onOpen={(id) => go({ e: id })}
+        onEditShow={(id) => go({ edit: id })}
+      />
+    )
+  else page = <Shelf go={go} onLike={like} />
+  return <PlayerProvider>{page}</PlayerProvider>
 }
 
-function Shelf({ onOpen }: { onOpen: (id: string) => void }) {
+function Shelf({ go, onLike }: { go: (p: Place) => void; onLike: (e: EpisodeOut) => void }) {
   const formats = useSeriesFormats()
+  const shows = useShows()
   const episodes = useEpisodes()
   const [watching, setWatching] = useState<FormatOut | null>(null)
+  const [only, setOnly] = useState<string | null>(null)
   const mine = episodes.data ?? []
+  const named = new Map((shows.data ?? []).map((x) => [x.id, x.name]))
+  const listed = only ? mine.filter((e) => (e.show_id ?? 'own') === only) : mine
+  const ready = formats.data?.find((f) => f.ready)
+  const start = () => go({ setup: ready?.id ?? 'survive' })
 
   return (
     <div className="sr">
@@ -118,31 +156,88 @@ function Shelf({ onOpen }: { onOpen: (id: string) => void }) {
         </p>
       </div>
 
+      <section className="sr-sec" aria-label="Your series">
+        <div className="sr-sub">
+          <h2>Your series</h2>
+          <span>{shows.data?.length || ''}</span>
+        </div>
+        <div className="sr-mine">
+          {shows.isLoading ? <Skeleton className="sr-show sr-skel" /> : null}
+          {(shows.data ?? []).map((x) => (
+            <ShowCard
+              key={x.id}
+              x={x}
+              format={formats.data?.find((f) => f.id === x.format)}
+              listed={only === x.id}
+              onNew={() => go({ new: x.id })}
+              onList={() => setOnly(only === x.id ? null : x.id)}
+              onEdit={() => go({ edit: x.id })}
+            />
+          ))}
+          <button type="button" className="sr-newtile" onClick={start}>
+            <span className="sr-plus" aria-hidden="true">
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+              >
+                <path d="M12 5v14M5 12h14" />
+              </svg>
+            </span>
+            <b>Start a new series</b>
+            <small>
+              Name your show, pick who &ldquo;you&rdquo; are and its voice. Every episode after
+              keeps them.
+            </small>
+          </button>
+        </div>
+      </section>
+
       {mine.length ? (
         <section className="sr-sec" aria-label="Your episodes">
           <div className="sr-sub">
-            <h2>Your episodes</h2>
-            <span>{mine.length}</span>
+            <h2>{only ? `Episodes of ${named.get(only) ?? 'one on its own'}` : 'Your episodes'}</h2>
+            <span>{listed.length}</span>
+            {only ? (
+              <button type="button" className="sr-linkish" onClick={() => setOnly(null)}>
+                Show all
+              </button>
+            ) : null}
           </div>
           <div className="sr-rows">
-            {mine.map((e) => (
-              <button key={e.id} type="button" className="sr-row" onClick={() => onOpen(e.id)}>
-                <span className="sr-th">
-                  {e.video_asset_id ? (
-                    <Still src={assetUrl(e.video_asset_id)} at={2} />
-                  ) : (
-                    <img src={`/series/${PILOT[e.format] ?? 'survive'}.webp`} alt="" />
-                  )}
-                </span>
-                <span className="sr-t">
-                  <b>{e.title || e.topic}</b>
-                  <small>
-                    {WORKING.has(e.state) ? <i className="sr-dot" aria-hidden="true" /> : null}
-                    {stateLine(e)} · {ago(e.updated_at)}
-                  </small>
-                </span>
-                <span className="sr-tag">Could You Survive?</span>
-              </button>
+            {listed.map((e) => (
+              <div key={e.id} className="sr-row">
+                <button type="button" className="sr-row-open" onClick={() => go({ e: e.id })}>
+                  <span className="sr-th">
+                    {e.video_asset_id ? (
+                      <Still src={assetUrl(e.video_asset_id)} at={2} />
+                    ) : (
+                      <img src={`/series/${PILOT[e.format] ?? 'survive'}.webp`} alt="" />
+                    )}
+                  </span>
+                  <span className="sr-t">
+                    <b>{e.title || e.topic}</b>
+                    <small>
+                      {WORKING.has(e.state) ? <i className="sr-dot" aria-hidden="true" /> : null}
+                      {stateLine(e)} · {ago(e.updated_at)}
+                    </small>
+                    <small className="sr-in">
+                      {e.show_id ? (named.get(e.show_id) ?? 'A series') : 'On its own'} ·{' '}
+                      {whoName(e.character)}
+                    </small>
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className="ui-chip sr-like"
+                  title="A new episode with everything the same but the topic"
+                  onClick={() => onLike(e)}
+                >
+                  Make one like this
+                </button>
+              </div>
             ))}
           </div>
         </section>
@@ -160,7 +255,8 @@ function Shelf({ onOpen }: { onOpen: (id: string) => void }) {
                 <Format
                   key={f.id}
                   f={f}
-                  onStart={() => onOpen('new')}
+                  onStart={() => go({ setup: f.id })}
+                  onOne={() => go({ new: 'own' })}
                   onWatch={() => setWatching(f)}
                 />
               ))}
@@ -170,8 +266,87 @@ function Shelf({ onOpen }: { onOpen: (id: string) => void }) {
         </p>
       </section>
 
-      {watching ? <Pilot f={watching} onClose={() => setWatching(null)} /> : null}
+      {watching ? (
+        <Pilot
+          f={watching}
+          onClose={() => setWatching(null)}
+          onLike={watching.ready ? () => go({ setup: watching.id }) : undefined}
+        />
+      ) : null}
     </div>
+  )
+}
+
+/** A show: who "you" are in it, its latest episode, and a new one. */
+function ShowCard({
+  x,
+  format,
+  listed,
+  onNew,
+  onList,
+  onEdit,
+}: {
+  x: ShowOut
+  format?: FormatOut
+  listed: boolean
+  onNew: () => void
+  onList: () => void
+  onEdit: () => void
+}) {
+  const who = whoOf(x.character)
+  const pic = WHO.find((w) => w.id === who.kind)?.pic
+  return (
+    <article className="sr-show">
+      <span className="sr-show-pic" aria-hidden="true">
+        {x.latest_video_asset_id ? (
+          <Still src={assetUrl(x.latest_video_asset_id)} at={2} />
+        ) : (
+          <img
+            src={pic ? `/series/who/${pic}.webp` : `/series/${PILOT[x.format] ?? 'survive'}.webp`}
+            alt=""
+          />
+        )}
+      </span>
+      <div className="sr-show-body">
+        <span className="sr-eyebrow">Your series</span>
+        <h3>{x.name}</h3>
+        <div className="sr-meta">
+          <span>{format?.name ?? x.format}</span>
+          <span>{whoName(x.character)}</span>
+          <span>
+            {languageName(x.language)}
+            {x.subtitles ? ` + ${languageName(x.subtitles)}` : ''}
+          </span>
+          <span>
+            {x.episodes} episode{x.episodes === 1 ? '' : 's'}
+          </span>
+        </div>
+        {x.latest ? (
+          <div className="sr-next">
+            <small>Latest · Ep. {x.episodes}</small>
+            <b>{x.latest}</b>
+          </div>
+        ) : (
+          <div className="sr-next">
+            <small>Ready for</small>
+            <b>Episode 1</b>
+          </div>
+        )}
+        <div className="sr-acts">
+          <button type="button" className="ui-go" onClick={onNew}>
+            {x.episodes ? `New episode` : 'Make episode 1'}
+          </button>
+          {x.episodes ? (
+            <button type="button" className="ui-chip" aria-pressed={listed} onClick={onList}>
+              Its episodes
+            </button>
+          ) : null}
+          <button type="button" className="ui-chip" onClick={onEdit}>
+            Settings
+          </button>
+        </div>
+      </div>
+    </article>
   )
 }
 
@@ -179,10 +354,12 @@ function Shelf({ onOpen }: { onOpen: (id: string) => void }) {
 function Format({
   f,
   onStart,
+  onOne,
   onWatch,
 }: {
   f: FormatOut
   onStart: () => void
+  onOne: () => void
   onWatch: () => void
 }) {
   const video = useRef<HTMLVideoElement>(null)
@@ -229,9 +406,14 @@ function Format({
       </div>
       <div className="sr-acts">
         {f.ready ? (
-          <button type="button" className="ui-go" onClick={onStart}>
-            New episode
-          </button>
+          <>
+            <button type="button" className="ui-go" onClick={onStart}>
+              Start a series
+            </button>
+            <button type="button" className="ui-chip" onClick={onOne}>
+              One episode
+            </button>
+          </>
         ) : (
           <span className="ui-soon">Soon</span>
         )}
@@ -240,8 +422,8 @@ function Format({
   )
 }
 
-/** The pilot with its sound, over the page. */
-function Pilot({ f, onClose }: { f: FormatOut; onClose: () => void }) {
+/** The pilot with its sound, over the page — and, for a format that is open, its start. */
+function Pilot({ f, onClose, onLike }: { f: FormatOut; onClose: () => void; onLike?: () => void }) {
   useEffect(() => {
     const esc = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
     document.addEventListener('keydown', esc)
@@ -254,6 +436,13 @@ function Pilot({ f, onClose }: { f: FormatOut; onClose: () => void }) {
         <div className="sr-lb-t">
           <b>{f.name}</b>
           <small>{f.look}</small>
+          {onLike ? (
+            <button type="button" className="ui-go" onClick={onLike}>
+              Make one like this
+            </button>
+          ) : (
+            <span className="ui-soon">Soon</span>
+          )}
         </div>
         <button type="button" className="ui-round sr-lb-x" aria-label="Close" onClick={onClose}>
           <IconClose />

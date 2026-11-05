@@ -140,12 +140,16 @@ export { useSpoken, useSpeak, useStudioTracks, useMakeTrack, useJob } from './st
 export {
   WORKING,
   useDeleteEpisode,
+  useDeleteShow,
   useEditEpisode,
+  useEditShow,
   useEpisode,
   useEpisodeStep,
   useEpisodes,
   useMakeEpisode,
+  useNewShow,
   useSeriesFormats,
   useSeriesPrices,
+  useShows,
   useStartEpisode,
 } from './series'

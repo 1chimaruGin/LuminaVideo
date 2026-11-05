@@ -1,5 +1,5 @@
 /**
- * Series: the formats, and episodes made in checked steps (`/series`).
+ * Series: the formats, the creator's shows, and episodes made in checked steps (`/series`).
  *
  * An episode is followed while a step is running — every few seconds — and left alone while it
  * waits for the creator's check.
@@ -13,16 +13,23 @@ import type {
   FormatOut,
   MakeIn,
   PricesOut,
+  ShowEdit,
+  ShowIn,
+  ShowOut,
 } from '@lumina/client'
 import {
   seriesEdit,
+  seriesEditShow,
   seriesEpisode,
   seriesEpisodes,
   seriesFormats,
   seriesMake,
+  seriesNewShow,
   seriesPrices,
   seriesRemove,
+  seriesRemoveShow,
   seriesResearchAgain,
+  seriesShows,
   seriesStart,
   seriesWrite,
 } from '@lumina/client'
@@ -31,6 +38,7 @@ import '../client'
 import { INLINE, as } from './_shared'
 
 const EPISODES = ['series', 'episodes'] as const
+const SHOWS = ['series', 'shows'] as const
 const episodeKey = (id: string) => ['series', 'episode', id] as const
 
 /** The states in which a step is running, and the episode is asked about again. */
@@ -49,6 +57,49 @@ export function useSeriesPrices() {
     queryKey: ['series', 'prices'],
     queryFn: async () => as<PricesOut>((await seriesPrices({ throwOnError: true })).data),
     staleTime: 60 * 60 * 1000,
+  })
+}
+
+/** The creator's shows, newest first, each with its episode count and latest episode. */
+export function useShows() {
+  return useQuery({
+    queryKey: SHOWS,
+    queryFn: async () => as<ShowOut[]>((await seriesShows({ throwOnError: true })).data),
+  })
+}
+
+export function useNewShow() {
+  const qc = useQueryClient()
+  return useMutation({
+    meta: INLINE,
+    mutationFn: async (body: ShowIn) =>
+      as<ShowOut>((await seriesNewShow({ body, throwOnError: true })).data),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: SHOWS }),
+  })
+}
+
+export function useEditShow(id: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    meta: INLINE,
+    mutationFn: async (body: ShowEdit) =>
+      as<ShowOut>((await seriesEditShow({ path: { show_id: id }, body, throwOnError: true })).data),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: SHOWS }),
+  })
+}
+
+export function useDeleteShow() {
+  const qc = useQueryClient()
+  return useMutation({
+    meta: INLINE,
+    mutationFn: async (id: string) => {
+      await seriesRemoveShow({ path: { show_id: id }, throwOnError: true })
+      return id
+    },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: SHOWS })
+      void qc.invalidateQueries({ queryKey: EPISODES })
+    },
   })
 }
 
@@ -78,6 +129,7 @@ function useSettle() {
   return (e: EpisodeOut) => {
     qc.setQueryData(episodeKey(e.id), e)
     void qc.invalidateQueries({ queryKey: EPISODES })
+    void qc.invalidateQueries({ queryKey: SHOWS })
     void qc.invalidateQueries({ queryKey: ['credits'] })
   }
 }

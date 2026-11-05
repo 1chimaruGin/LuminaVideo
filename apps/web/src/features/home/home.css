@@ -537,6 +537,33 @@
   gap: 12px;
   margin-top: 14px;
 }
+.lv .hm-made-item {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.lv .hm-made-like {
+  align-self: flex-start;
+  padding: 5px 12px;
+  border-radius: 999px;
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 500;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
+  transition:
+    background 0.2s,
+    box-shadow 0.2s;
+}
+.lv .hm-made-like:hover {
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.35);
+}
+.lv .hm-made-like[data-soon] {
+  color: var(--ink-3);
+  box-shadow: none;
+  padding-inline: 2px;
+}
 .lv .hm-made-card {
   display: flex;
   flex-direction: column;

@@ -7,7 +7,7 @@ import { useState } from 'react'
 
 import { Clip } from '../../ui/Img'
 
-const EXAMPLES = [
+const EXAMPLES: { id: string; title: string; style: string; blur: string; like?: string }[] = [
   {
     id: 'ep13t',
     title: 'Antibiotics for a Cold',
@@ -22,12 +22,16 @@ const EXAMPLES = [
   },
   {
     id: 'dog',
+    //: Its look is a ready-made "you" in Series: a show set up in it.
+    like: '#/series?setup=survive&who=historic',
     title: 'The Dog Shogun',
     style: 'Historical Cartoon',
     blur: 'data:image/webp;base64,UklGRr4AAABXRUJQVlA4ILIAAABQBACdASoQABwAPu1iqU2ppaOiMAgBMB2JYgC7AYwm7eEmbgM0h/E2z3YAAPlSJZv4AixTKQWdCSb64Z4WkA8PsmhvNq0QcbGkWOtgrwD3YfbynysszBFU0XNymd4/0t//MoeQeWPvVeOcX0CJTUxZOD/MCR6JbYSeA0iDJpzrp1GrozK+f7y/mOfJkO0Vd68Mgtcl3Bwighbr58I+EMGtl7qqv68DTD1Z/bqy1GRcAAAA',
   },
   {
     id: 'stone',
+    //: Its look is a ready-made "you" in Series: a show set up in it.
+    like: '#/series?setup=survive&who=caveman',
     title: 'The Stone Club',
     style: 'Prehistoric Cave',
     blur: 'data:image/webp;base64,UklGRsIAAABXRUJQVlA4ILYAAACQBACdASoQABwAPu1mqk2ppaQiMAgBMB2JagCdMoRwAc/UiyquPjYl4T7EwQAA1PUWa57BDJxYo08GZhRedANvpK0WVm+vZWVbyT4uMDYak2KjD66KkpfJmyjufv8VdChfbhVr8Tm7a1pWtwkrl4pu092hX3vVO3ErXfuUmdFQNJdRfvYopBcL/odpT5qT9GYR7+zsVwvG6+XA47gVYlgzXYG35oF3ltkBP77nd7l9qabjiTkAAA==',
@@ -46,36 +50,46 @@ export function Examples() {
     <section className="hm-made" aria-label="Made with Lumina">
       <div className="hm-made-head">
         <h2>Made with Lumina</h2>
-        <span>Series styles · opening soon</span>
+        <span>Make one like this in Series</span>
       </div>
       <div className="hm-made-row">
         {EXAMPLES.map((x) => (
-          <button
-            key={x.id}
-            type="button"
-            className="hm-made-card"
-            aria-pressed={playing === x.id}
-            onPointerEnter={(e) => e.pointerType === 'mouse' && setPlaying(x.id)}
-            onPointerLeave={(e) => e.pointerType === 'mouse' && setPlaying(null)}
-            //: A tap or a key plays and stops it; a mouse already did, by pointing.
-            onClick={(e) =>
-              (e.nativeEvent as PointerEvent).pointerType !== 'mouse' &&
-              setPlaying((p) => (p === x.id ? null : x.id))
-            }
-          >
-            <Clip
-              className="hm-made-clip"
-              poster={`/examples/${x.id}.webp`}
-              src={`/examples/${x.id}.mp4`}
-              blur={x.blur}
-              tint="#111"
-              playing={playing === x.id}
-            />
-            <b>
-              {x.title}
-              <small>{x.style}</small>
-            </b>
-          </button>
+          <div key={x.id} className="hm-made-item">
+            <button
+              type="button"
+              className="hm-made-card"
+              aria-pressed={playing === x.id}
+              onPointerEnter={(e) => e.pointerType === 'mouse' && setPlaying(x.id)}
+              onPointerLeave={(e) => e.pointerType === 'mouse' && setPlaying(null)}
+              //: A tap or a key plays and stops it; a mouse already did, by pointing.
+              onClick={(e) =>
+                (e.nativeEvent as PointerEvent).pointerType !== 'mouse' &&
+                setPlaying((p) => (p === x.id ? null : x.id))
+              }
+            >
+              <Clip
+                className="hm-made-clip"
+                poster={`/examples/${x.id}.webp`}
+                src={`/examples/${x.id}.mp4`}
+                blur={x.blur}
+                tint="#111"
+                playing={playing === x.id}
+              />
+              <b>
+                {x.title}
+                <small>{x.style}</small>
+              </b>
+            </button>
+            {x.like ? (
+              <a className="hm-made-like" href={x.like}>
+                Make one like this
+              </a>
+            ) : (
+              <a className="hm-made-like" href="#/series" data-soon>
+                Its format is coming
+              </a>
+            )}
+          </div>
         ))}
       </div>
     </section>

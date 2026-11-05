@@ -4,12 +4,15 @@
  *
  *   Topic → Facts (you check) → Script (you check) → Pictures & voice → Watch
  *
+ * The topic is given on its own page (`NewEpisode`); from then on the episode is here. Its
+ * format says how it is made, and its show, if it has one, names it.
+ *
  * A step that runs shows the work card while it does; one that waits for the creator shows what
  * to check, editable, and the price of the next step on the button that starts it.
  */
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 
-import type { EpisodeOut, LanguageOut } from '@lumina/client'
+import type { EpisodeOut } from '@lumina/client'
 
 import { assetUrl, downloadUrl } from '../../api/client'
 import { messageOf, shortfallOf } from '../../api/errors'
@@ -17,19 +20,16 @@ import {
   useEditEpisode,
   useEpisode,
   useEpisodeStep,
-  useLanguages,
-  useLibrary,
   useMakeEpisode,
   useSeriesFormats,
   useSeriesPrices,
-  useStartEpisode,
-  useVoices,
+  useShows,
   WORKING,
 } from '../../api/queries'
 import type { Studio } from '../../app/live'
-import { Select, type ChoiceGroup } from '../../ui/Select'
 import { IconBack, IconCheck, IconSeries, IconSpark } from '../../ui/icons'
-import { VoicePick } from '../voice/voices'
+import { languageName, ToldFields, useTold } from './told'
+import { isCast, whoName } from './who'
 
 const STEPS = ['Topic', 'Facts', 'Script', 'Pictures & voice', 'Watch'] as const
 
@@ -53,42 +53,27 @@ function stepOf(e: EpisodeOut | null): number {
   }
 }
 
-const HOW: [string, string][] = [
-  ['Topic', 'An extreme situation. Pick one of the ideas or type your own.'],
-  [
-    'Facts',
-    'Lumina searches the web and writes a fact sheet: the conditions, what happens to the body minute by minute, the twist, and what must never be said. You check it.',
-  ],
-  [
-    'Script',
-    'Eight to ten lines from the checked facts, each with its own picture of what it says, the survival clock and the health bar. You approve every line.',
-  ],
-  [
-    'Pictures & voice',
-    'A picture for every line in the look you chose, with “you” in it — the same face throughout — then the narration in the voice you pick, music, and subtitles.',
-  ],
-  ['Watch', 'A vertical video of about a minute, ready to download and post.'],
-]
-
 export function Episode({
   s,
   id,
-  topic = '',
   onBack,
-  onOpen,
+  onLike,
 }: {
   s: Studio
-  id: string | null
-  /** The topic typed before the episode was opened, as a start. */
-  topic?: string
+  id: string
   onBack: () => void
-  onOpen: (id: string) => void
+  /** Another episode like this one: everything the same but the topic. */
+  onLike: (e: EpisodeOut) => void
 }) {
   const episode = useEpisode(id)
+  const formats = useSeriesFormats()
+  const shows = useShows()
   const e = episode.data ?? null
   const at = stepOf(e)
   const working = e ? WORKING.has(e.state) : false
-  const title = e ? e.title || e.topic : 'New episode'
+  const title = e ? e.title || e.topic : 'Opening…'
+  const formatName = formats.data?.find((f) => f.id === e?.format)?.name ?? 'Series'
+  const showName = e?.show_id ? shows.data?.find((x) => x.id === e.show_id)?.name : undefined
 
   return (
     <div className="tk sr-ep">
@@ -102,7 +87,8 @@ export function Episode({
         <span className="tk-name">
           <b>{title}</b>
           <small>
-            Could You Survive? · {e ? `${whoName(e)} · ${languageName(e.language)}` : 'New episode'}
+            {showName ?? formatName}
+            {e ? ` · ${whoName(e.character)} · ${languageName(e.language)}` : ''}
           </small>
         </span>
         <nav className="tk-steps" aria-label="Steps">
@@ -133,9 +119,7 @@ export function Episode({
       </div>
 
       <div className="tk-body">
-        {!id ? (
-          <Topic initial={topic} onStarted={onOpen} />
-        ) : !e ? (
+        {!e ? (
           <div className="sr-wait">{episode.isError ? messageOf(episode.error) : 'Opening…'}</div>
         ) : working ? (
           <Working e={e} />
@@ -144,7 +128,7 @@ export function Episode({
         ) : e.state === 'script' ? (
           <Script s={s} e={e} />
         ) : e.state === 'ready' ? (
-          <Watch s={s} e={e} />
+          <Watch s={s} e={e} formatName={showName ?? formatName} onLike={() => onLike(e)} />
         ) : (
           <Stopped e={e} />
         )}
@@ -162,32 +146,20 @@ function site(source: string): string {
   }
 }
 
-/** Who "you" is, in a word, for the bar. */
-function whoName(e: EpisodeOut): string {
-  const kind = (e.character as { kind?: string })?.kind ?? 'stick'
-  return WHO.find((w) => w.id === kind)?.name ?? 'Stick'
-}
-
-function languageName(code: string): string {
-  try {
-    return new Intl.DisplayNames(['en'], { type: 'language' }).of(code) ?? code
-  } catch {
-    return code
-  }
-}
-
-/** The step's card and, beside it, how the format is made — as on the task pages. */
-function Setup({ children }: { children: ReactNode }) {
+/** The step's card and, beside it, how the episode's format is made — as on the task pages. */
+function Setup({ e, children }: { e: EpisodeOut; children: ReactNode }) {
+  const formats = useSeriesFormats()
+  const f = formats.data?.find((x) => x.id === e.format)
   return (
     <div className="tk-setup">
       <section className="tk-sheet">{children}</section>
       <aside className="tk-how">
-        <span className="tk-l">How Could You Survive? is made</span>
+        <span className="tk-l">How {f?.name ?? 'it'} is made</span>
         <ol>
-          {HOW.map(([b, p]) => (
-            <li key={b}>
-              <b>{b}</b>
-              <span>{p}</span>
+          {(f?.how ?? []).map((h) => (
+            <li key={h.step}>
+              <b>{h.step}</b>
+              <span>{h.says}</span>
             </li>
           ))}
         </ol>
@@ -208,186 +180,6 @@ function Problem({ error, fallback }: { error: unknown; fallback?: string }) {
         ? `This step needs ${short.needed} credits and you have ${short.available}.`
         : messageOf(error, fallback)}
     </p>
-  )
-}
-
-// ------------------------------------------------------------------ topic
-
-type Kind = 'stick' | 'beanie' | 'cozy' | 'historic' | 'caveman' | 'custom' | 'library'
-
-/** Who "you" can be. The pictures of the cartoon characters are frames from the style demos of
- *  Stickman Video Director (MIT), whose styles they are adapted from: `public/series/who/`. */
-const WHO: { id: Kind; name: string; line: string; pic?: string }[] = [
-  {
-    id: 'stick',
-    name: 'Stick',
-    line: 'Sketchbook stickman, drawn the same every shot',
-    pic: 'stick',
-  },
-  {
-    id: 'beanie',
-    name: 'Red Beanie',
-    line: 'Modern explainer in bright story scenes',
-    pic: 'beanie',
-  },
-  { id: 'cozy', name: 'Cozy', line: 'Round-head character in warm everyday scenes', pic: 'cozy' },
-  {
-    id: 'historic',
-    name: 'Historical',
-    line: 'Dressed for the time and place of the story',
-    pic: 'historic',
-  },
-  { id: 'caveman', name: 'Caveman', line: 'Animal hides, fire and comic timing', pic: 'caveman' },
-  { id: 'custom', name: 'Describe your own', line: 'Drawn in the same cartoon style' },
-  { id: 'library', name: 'From your Library', line: 'A character you have already made' },
-]
-
-function Topic({ initial, onStarted }: { initial: string; onStarted: (id: string) => void }) {
-  const formats = useSeriesFormats()
-  const prices = useSeriesPrices()
-  const library = useLibrary()
-  const start = useStartEpisode()
-  const [topic, setTopic] = useState(initial)
-  const [kind, setKind] = useState<Kind>('stick')
-  const [who, setWho] = useState('')
-  const [item, setItem] = useState<string | null>(null)
-  const ideas = formats.data?.find((f) => f.id === 'survive')?.ideas ?? []
-  //: Characters of the Library that are drawn and can be "you".
-  const cast = (library.data ?? []).filter((x) => x.kind === 'person' && x.views.some(Boolean))
-  const missing =
-    topic.trim().length < 3
-      ? 'Pick or type a situation'
-      : kind === 'custom' && who.trim().length < 3
-        ? 'Say who they are'
-        : kind === 'library' && !item
-          ? 'Pick a character'
-          : null
-  const go = () => {
-    if (missing) return
-    start.mutate(
-      {
-        topic: topic.trim(),
-        character: {
-          kind,
-          description: kind === 'custom' ? who.trim() : '',
-          library_item_id: kind === 'library' ? item : null,
-        },
-      },
-      { onSuccess: (made) => onStarted(made.id) },
-    )
-  }
-  return (
-    <Setup>
-      <header>
-        <h2>What&rsquo;s this episode about?</h2>
-        <p>An extreme situation, and the question: could you survive it?</p>
-      </header>
-      <label className="tk-f">
-        <span className="tk-l">This episode</span>
-        <input
-          className="sr-input"
-          value={topic}
-          maxLength={200}
-          autoFocus
-          placeholder="24 hours at the South Pole, in jeans"
-          onChange={(ev) => setTopic(ev.target.value)}
-          onKeyDown={(ev) => ev.key === 'Enter' && go()}
-        />
-      </label>
-      <div className="tk-f">
-        <span className="tk-l">Ideas</span>
-        <div className="sr-ideas">
-          {ideas.map((idea) => (
-            <button
-              key={idea}
-              type="button"
-              aria-pressed={topic === idea}
-              onClick={() => setTopic(idea)}
-            >
-              {idea}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <div className="tk-f">
-        <span className="tk-l">Who is &ldquo;you&rdquo;?</span>
-        <div className="sr-who" role="radiogroup" aria-label="Who is you">
-          {WHO.map((w) => (
-            <button
-              key={w.id}
-              type="button"
-              role="radio"
-              aria-checked={kind === w.id}
-              onClick={() => setKind(w.id)}
-            >
-              <span className="sr-who-pic" aria-hidden="true">
-                {w.pic ? <img src={`/series/who/${w.pic}.webp`} alt="" /> : <i>+</i>}
-              </span>
-              <span>
-                <b>{w.name}</b>
-                <small>{w.line}</small>
-              </span>
-            </button>
-          ))}
-        </div>
-      </div>
-      {kind === 'custom' ? (
-        <label className="tk-f">
-          <span className="tk-l">Who they are</span>
-          <input
-            className="sr-input"
-            value={who}
-            maxLength={300}
-            placeholder="A girl with a ponytail, a green raincoat and red boots"
-            onChange={(ev) => setWho(ev.target.value)}
-          />
-        </label>
-      ) : null}
-      {kind === 'library' ? (
-        <div className="tk-f">
-          <span className="tk-l">Your characters</span>
-          {cast.length ? (
-            <div className="sr-cast">
-              {cast.map((x) => (
-                <button
-                  key={x.id}
-                  type="button"
-                  aria-pressed={item === x.id}
-                  onClick={() => setItem(x.id)}
-                >
-                  <span>{x.views[0] ? <img src={assetUrl(x.views[0])} alt="" /> : null}</span>
-                  <small>{x.name}</small>
-                </button>
-              ))}
-            </div>
-          ) : (
-            <p className="tk-note">
-              No characters yet. Make one in Library → Characters, then come back.
-            </p>
-          )}
-        </div>
-      ) : null}
-      <Problem error={start.error} />
-      <footer>
-        <span className="tk-cost">
-          {missing ??
-            (prices.data
-              ? `Looking up the facts · ${prices.data.research} credits · the video later · ${
-                  kind === 'stick' ? prices.data.make : prices.data.make_cast
-                }`
-              : '')}
-        </span>
-        <button
-          type="button"
-          className="ui-go"
-          disabled={Boolean(missing) || start.isPending}
-          onClick={go}
-        >
-          {start.isPending ? 'Starting…' : 'Check the facts'}
-        </button>
-      </footer>
-    </Setup>
   )
 }
 
@@ -468,7 +260,7 @@ function Facts({ e }: { e: EpisodeOut }) {
     else step.mutate('write')
   }
   return (
-    <Setup>
+    <Setup e={e}>
       <header>
         <h2>Check the facts</h2>
         <p>
@@ -529,10 +321,7 @@ function Facts({ e }: { e: EpisodeOut }) {
 
 /** The make step's price: a cast is drawn from a portrait, and costs more. */
 function makePrice(e: EpisodeOut, prices: { make: number; make_cast: number }): number {
-  return (e.character as { kind?: string })?.kind &&
-    (e.character as { kind?: string }).kind !== 'stick'
-    ? prices.make_cast
-    : prices.make
+  return isCast(e.character) ? prices.make_cast : prices.make
 }
 
 type Shot = {
@@ -567,13 +356,6 @@ function pictureOf(film: Film, i: number) {
   return film.pictures?.find((p) => p.name === bg) ?? null
 }
 
-function spoken(languages: LanguageOut[]): ChoiceGroup[] {
-  const can = languages.filter((l) => l.can_speak)
-  return [
-    { choices: can.map((l) => ({ value: l.code, label: l.name, hint: l.english, lang: l.code })) },
-  ]
-}
-
 function Script({ s, e }: { s: Studio; e: EpisodeOut }) {
   const prices = useSeriesPrices()
   const edit = useEditEpisode(e.id)
@@ -589,7 +371,7 @@ function Script({ s, e }: { s: Studio; e: EpisodeOut }) {
   const changed = JSON.stringify(beats) !== JSON.stringify(film.beats ?? [])
 
   return (
-    <Setup>
+    <Setup e={e}>
       <header>
         <h2>Check the script</h2>
         <p>
@@ -623,7 +405,9 @@ function Script({ s, e }: { s: Studio; e: EpisodeOut }) {
         s={s}
         e={e}
         cost={
-          prices.data ? `Pictures, voice, music and the video · ${prices.data.make} credits` : ''
+          prices.data
+            ? `Pictures, voice, music and the video · ${makePrice(e, prices.data)} credits`
+            : ''
         }
         busy={make.isPending || edit.isPending}
         error={make.error ?? edit.error ?? step.error}
@@ -671,56 +455,14 @@ function Told({
   canMake: boolean
   onMake: (body: { language: string; voice: string; subtitles: string | null }) => void
 }) {
-  const languages = useLanguages()
-  const [language, setLanguage] = useState(e.language || 'en')
-  const [subtitles, setSubtitles] = useState<string>(
-    e.subtitles ?? (s.language && s.language !== 'en' ? s.language : 'none'),
+  const t = useTold(
+    { language: e.language, voice: e.voice || null, subtitles: e.subtitles ?? undefined },
+    s.language,
   )
-  const voices = useVoices(language)
-  const all = useMemo(() => (voices.data ?? []).filter((v) => !v.unavailable), [voices.data])
-  const [voice, setVoice] = useState<string | null>(e.voice || null)
-  useEffect(() => {
-    if (!all.length) return
-    if (!voice || !all.some((v) => v.id === voice))
-      setVoice((all.find((v) => v.mine) ?? all[0]!).id)
-  }, [all, voice])
-  const under: ChoiceGroup[] = [
-    { choices: [{ value: 'none', label: 'No subtitles' }] },
-    {
-      label: 'Under it',
-      choices: (languages.data ?? [])
-        .filter((l) => l.can_render && l.code !== language)
-        .map((l) => ({ value: l.code, label: l.name, hint: l.english, lang: l.code })),
-    },
-  ]
+  const { language, voice, subtitles } = t.told
   return (
     <>
-      <div className="sr-told">
-        <div className="tk-f">
-          <span className="tk-l">Spoken in</span>
-          <Select
-            className="tk-selbtn"
-            label="Spoken in"
-            value={language}
-            groups={spoken(languages.data ?? [])}
-            onChange={setLanguage}
-          />
-        </div>
-        <div className="tk-f">
-          <span className="tk-l">Voice</span>
-          <VoicePick voices={all} value={voice} language={language} onPick={setVoice} />
-        </div>
-        <div className="tk-f">
-          <span className="tk-l">Subtitles</span>
-          <Select
-            className="tk-selbtn"
-            label="Subtitles"
-            value={subtitles}
-            groups={under}
-            onChange={setSubtitles}
-          />
-        </div>
-      </div>
+      <ToldFields t={t} />
       <Problem error={error} />
       <footer>
         <span className="tk-cost">{cost}</span>
@@ -730,10 +472,7 @@ function Told({
             type="button"
             className="ui-go"
             disabled={!voice || busy || !canMake}
-            onClick={() =>
-              voice &&
-              onMake({ language, voice, subtitles: subtitles === 'none' ? null : subtitles })
-            }
+            onClick={() => voice && onMake({ language, voice, subtitles })}
           >
             {busy ? 'Starting…' : 'Make the video'}
           </button>
@@ -745,7 +484,17 @@ function Told({
 
 // ------------------------------------------------------------------ watch
 
-function Watch({ s, e }: { s: Studio; e: EpisodeOut }) {
+function Watch({
+  s,
+  e,
+  formatName,
+  onLike,
+}: {
+  s: Studio
+  e: EpisodeOut
+  formatName: string
+  onLike: () => void
+}) {
   const [again, setAgain] = useState(false)
   const make = useMakeEpisode(e.id)
   const prices = useSeriesPrices()
@@ -758,7 +507,7 @@ function Watch({ s, e }: { s: Studio; e: EpisodeOut }) {
         <header>
           <h2>{e.title}</h2>
           <p>
-            Could You Survive? · {languageName(e.language)}
+            {formatName} · {languageName(e.language)}
             {e.subtitles ? ` with ${languageName(e.subtitles)} subtitles` : ''}
           </p>
         </header>
@@ -766,6 +515,14 @@ function Watch({ s, e }: { s: Studio; e: EpisodeOut }) {
           <a className="ui-go" href={downloadUrl(e.video_asset_id, file)}>
             Download
           </a>
+          <button
+            type="button"
+            className="ui-chip"
+            title="A new episode with everything the same but the topic"
+            onClick={onLike}
+          >
+            Make one like this
+          </button>
           <button type="button" className="ui-chip" onClick={() => setAgain((a) => !a)}>
             {again ? 'Keep this one' : 'Another voice or language'}
           </button>
