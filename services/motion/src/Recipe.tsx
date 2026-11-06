@@ -25,6 +25,7 @@ import {
   useCurrentFrame,
   useVideoConfig,
 } from 'remotion'
+import { Hud, Stat, Title, Verdict, type Card, type Stat as StatCard } from './extras'
 
 export type RecipeShot = {
   start: number
@@ -33,6 +34,12 @@ export type RecipeShot = {
   clip: string | null
   /** The director's camera move for a still: push_in, pull_out, pan_left, pan_right, tilt_up, tilt_down, still. */
   move?: string
+  /** A format's extras for this shot (`extras.tsx`), when it has them. */
+  clock?: string | null
+  health?: number | null
+  card?: Card | null
+  stat?: StatCard | null
+  verdict?: string | null
 }
 export type RecipeProps = {
   dir: string
@@ -42,6 +49,10 @@ export type RecipeProps = {
   voice: string
   music: string | null
   language: string
+  /** Which extras the format shows (none for most), the clock's end, and their words in this language. */
+  extras?: string[]
+  limit?: string
+  labels?: { clock: string; last: string }
 }
 
 const FPS = 30
@@ -123,6 +134,32 @@ function Shot({ dir, shot, frames }: { dir: string; shot: RecipeShot; frames: nu
   )
 }
 
+/** A format's extras over one shot, timed from the shot's start. */
+function Extras({ shot, prev, props, family }: { shot: RecipeShot; prev: RecipeShot | null; props: RecipeProps; family: string }) {
+  const frame = useCurrentFrame()
+  const since = frame / FPS
+  const on = new Set(props.extras ?? [])
+  const labels = props.labels ?? { clock: 'SURVIVAL CLOCK', last: "YOU'D LAST" }
+  return (
+    <AbsoluteFill>
+      {on.has('clock') && shot.clock ? (
+        <Hud
+          clock={shot.clock}
+          limit={props.limit ?? ''}
+          health={shot.health ?? prev?.health ?? 1}
+          label={labels.clock}
+          family={family}
+          frame={frame}
+          since={prev && prev.clock === shot.clock ? 9 : since}
+        />
+      ) : null}
+      {on.has('card') && shot.card ? <Title card={shot.card} family={family} since={since} /> : null}
+      {on.has('stat') && shot.stat ? <Stat stat={shot.stat} family={family} since={since - 0.3} /> : null}
+      {on.has('verdict') && shot.verdict ? <Verdict text={shot.verdict} last={labels.last} family={family} since={since - 0.5} /> : null}
+    </AbsoluteFill>
+  )
+}
+
 function Line({ text, family }: { text: string; family: string }) {
   const frame = useCurrentFrame()
   const opacity = interpolate(frame, [0, 4], [0, 1], { extrapolateRight: 'clamp' })
@@ -169,6 +206,9 @@ export function Recipe(props: RecipeProps) {
         return (
           <Sequence key={k} from={from} durationInFrames={Math.max(1, to - from)}>
             <Shot dir={props.dir} shot={shot} frames={to - from} />
+            {props.extras?.length ? (
+              <Extras shot={shot} prev={k ? props.shots[k - 1]! : null} props={props} family={family} />
+            ) : null}
           </Sequence>
         )
       })}

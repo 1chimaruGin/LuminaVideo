@@ -578,3 +578,14 @@ async def test_autopilot_takes_a_could_you_survive_episode_to_its_video(
         await _run(maker, tmp_path, series_stage.series, eid, **payload)
     made = await _episode(maker, eid)
     assert len(ran) == 5 and made.state == "rendering" and made.problem is None
+
+
+async def test_the_screen_words_are_put_into_the_episode_s_language(stood_in):
+    """A Burmese episode shows Burmese cards and verdict; a big number stays as written."""
+    film = SCRIPT.model_dump()
+    screen = await like._screen(film, "my")
+    assert screen["clock"] == "[my] SURVIVAL CLOCK" and screen["last"] == "[my] YOU'D LAST"
+    assert screen["shots"][0]["card"]["big"] == "[my] A night on the ice"
+    assert screen["shots"][1]["stat"] == {"big": "-30°C", "small": "[my] still air"}
+    assert screen["shots"][2]["verdict"] == "[my] Hours, not a night"
+    assert (await like._screen(film, "en"))["shots"][0]["card"]["big"] == "A night on the ice"

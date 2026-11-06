@@ -295,6 +295,8 @@ async def step(ctx: Ctx, episode: Episode, name: str, payload: dict[str, Any]) -
         #: What the director made of it, shown with the script before anything is drawn.
         film["director"] = review.model_dump() if review else None
         film["spoken"] = await rc.localize([s.say for s in script.shots], episode.language)
+        if plan.get("extras"):
+            film["screen"] = {episode.language: await _screen(film, episode.language)}
         episode.film = film
         episode.title = script.title
         #: A new script draws new pictures and clips; the sheets of the roles that stay are kept.
@@ -581,6 +583,10 @@ async def _make(
             ).id
         )
         voices[lang] = {"beats": beats, "length": length}
+        if plan.get("extras"):
+            film = dict(episode.film)
+            film["screen"] = {**(film.get("screen") or {}), lang: await _screen(film, lang)}
+            episode.film = film
     episode.files = dict(files)
     episode.timing = {**timing, "voices": voices}
     episode.versions = {}
@@ -597,6 +603,41 @@ async def _make(
             },
         )
     return {"languages": list(voices)}
+
+
+#: The words a format's extras always show, besides what the writer put on its cards.
+SCREEN_WORDS = {"clock": "SURVIVAL CLOCK", "last": "YOU'D LAST"}
+
+
+async def _screen(film: dict[str, Any], language: str) -> dict[str, Any]:
+    """The words of a format's on-screen extras in one language: the clock's label, the line
+    over the verdict, and each shot's card, number card and verdict — put into the language by
+    Gemini with the narration's care. A big number stays as written ("-30°C"): the narration's
+    rule of numbers as words is for what is said, not for what is shown."""
+    texts = list(SCREEN_WORDS.values())
+    where: list[tuple[int, str, str]] = []
+    for k, shot in enumerate(film.get("shots", [])):
+        for part, fields in (("card", ("kicker", "big", "small")), ("stat", ("small",))):
+            for field in fields:
+                if (shot.get(part) or {}).get(field):
+                    where.append((k, part, field))
+                    texts.append(shot[part][field])
+        if shot.get("verdict"):
+            where.append((k, "verdict", ""))
+            texts.append(shot["verdict"])
+    said = texts if language == "en" else await rc.localize(texts, language)
+    shots: list[dict[str, Any]] = [
+        {"card": dict(s["card"]) if s.get("card") else None,
+         "stat": dict(s["stat"]) if s.get("stat") else None,
+         "verdict": s.get("verdict") or ""}
+        for s in film.get("shots", [])
+    ]  # fmt: skip
+    for (k, part, field), text in zip(where, said[len(SCREEN_WORDS) :], strict=True):
+        if part == "verdict":
+            shots[k]["verdict"] = text
+        else:
+            shots[k][part][field] = text
+    return {"clock": said[0], "last": said[1], "shots": shots}
 
 
 def _sources(film: dict[str, Any]) -> list[str]:
@@ -635,6 +676,7 @@ def props(episode: Episode, language: str) -> dict[str, Any]:
     shots, last_pic = [], None
     planned = (episode.film or {}).get("shots") or []
     extras = list((episode.character or {}).get("extras") or [])
+    screen = ((episode.film or {}).get("screen") or {}).get(language) or {}
     for k, beat in enumerate(voice["beats"]):
         pic = f"pic_{k}" if f"pic_{k}" in files else last_pic
         last_pic = pic or last_pic
@@ -643,9 +685,10 @@ def props(episode: Episode, language: str) -> dict[str, Any]:
         shot = {"start": beat["start"], "end": end, "pic": f"{pic}.png" if pic else None,
                 "clip": f"clip_{k}.mp4" if f"clip_{k}" in files else None,
                 "move": plan_k.get("move", "push_in")}  # fmt: skip
-        #: The format's on-screen extras, as the writer set them for this shot.
+        #: The format's on-screen extras, as the writer set them for this shot, in its words.
+        words = screen["shots"][k] if k < len(screen.get("shots", [])) else {}
         for extra in extras:
-            shot[extra] = plan_k.get(extra)
+            shot[extra] = words[extra] if extra in words else plan_k.get(extra)
         shots.append(shot)
     return {
         "composition": "Recipe",
@@ -657,6 +700,7 @@ def props(episode: Episode, language: str) -> dict[str, Any]:
         "language": language,
         "extras": extras,
         "limit": (episode.film or {}).get("limit", ""),
+        "labels": {k: screen.get(k, v) for k, v in SCREEN_WORDS.items()},
     }
 
 
