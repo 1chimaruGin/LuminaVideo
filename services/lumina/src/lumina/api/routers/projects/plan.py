@@ -41,6 +41,7 @@ from lumina.intelligence.pricing import (
 )
 from lumina.queue import Queue
 from lumina.state.ledger import Ledger
+from lumina.state.retention import drop_later, files_of
 
 
 @router.put("/{project_id}/scenes/{scene_id}/picture", response_model=PlanOut)
@@ -228,12 +229,18 @@ async def delete_project(project_id: uuid.UUID, session: Session, channel: Curre
     creator for good, on a project that no longer exists. Every outstanding hold is refunded
     first, and recorded as such.
 
-    Assets are deliberately left alone: they are content-addressed and shared, so the upload
-    behind a deleted project may well be behind two others.
+    Its files go too — the upload, the exports, the voices, the pictures, what each step handed
+    the next — except any something else still uses. They are content-addressed and shared:
+    the upload behind a deleted project may well be behind two others, or be an episode of a
+    split, and those are kept (`retention.drop_unused`). Left behind, they were the largest
+    thing stored and nothing would ever find them again: once the project row is gone, not
+    even deleting the account can see them.
     """
     project = await session.get(Project, project_id)
     if project is None or project.channel_id != channel.id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "no such project")
+    #: Collected while the rows that name them still exist.
+    files = await files_of(session, project_ids=[project_id])
 
     discharged = select(LedgerEntry.reserve_entry_id).where(
         LedgerEntry.kind.in_(("commit", "refund")),
@@ -253,5 +260,8 @@ async def delete_project(project_id: uuid.UUID, session: Session, channel: Curre
         await Ledger(session).refund(entry, "project_deleted")
 
     await session.delete(project)
+    #: Freed by a job, queued with the delete: checking a long dub's thousand files against
+    #: every row that could name them takes too long to hold the request for.
+    await drop_later(session, files, why="project")
     await session.commit()
-    log.info("project.delete", project=str(project_id), refunded=len(held))
+    log.info("project.delete", project=str(project_id), refunded=len(held), files=len(files))

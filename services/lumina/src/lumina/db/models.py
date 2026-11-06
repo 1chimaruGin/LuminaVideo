@@ -315,6 +315,42 @@ class LibraryItem(Base, TimestampMixin):
     )
 
 
+class Split(Base, TimestampMixin):
+    """A long upload cut into episodes, each its own video to download or start a project from.
+
+    A row of its own rather than a project: nothing is heard, written or voiced — the upload is
+    only measured (`pauses`, `keyframes`) and cut — and an upload has no owner of its own, so
+    this row is what says whose the episodes are. See `domain.split` and `stages.split`.
+    """
+
+    __tablename__ = "splits"
+
+    id: Mapped[uuid.UUID] = _pk()
+    channel_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("channels.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    source_asset_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("assets.id"), nullable=False)
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    #: `scanning`, `ready`, `cutting`, `done` or `failed` — see `domain.split.SplitState`.
+    state: Mapped[str] = mapped_column(
+        String(12), nullable=False, default="scanning", server_default="scanning"
+    )
+    #: Quiet stretches between speech, `[start_ms, end_ms]`: where a cut lands well.
+    pauses: Mapped[list[list[int]]] = mapped_column(
+        JSONB, default=list, server_default=text("'[]'::jsonb"), nullable=False
+    )
+    #: The video's keyframes in ms: the only places a cut can fall without re-encoding.
+    keyframes: Mapped[list[int]] = mapped_column(
+        JSONB, default=list, server_default=text("'[]'::jsonb"), nullable=False
+    )
+    #: `{name, start_ms, end_ms, asset_id}` in order; `asset_id` null until that one is cut.
+    episodes: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSONB, default=list, server_default=text("'[]'::jsonb"), nullable=False
+    )
+    #: What went wrong, in words for the creator, when `state` is `failed`.
+    error: Mapped[str | None] = mapped_column(Text)
+
+
 class Job(Base, TimestampMixin):
     """One execution of one stage. Also the queue table — see lumina.queue."""
 

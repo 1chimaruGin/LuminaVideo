@@ -818,7 +818,7 @@ function PostCopy({ d }: { d: ReturnType<typeof usePostDraft> }) {
  * JSON. A fresh link is checked before it is handed over; when even that cannot be had, the
  * button says the download did not finish rather than doing something worse.
  */
-function SaveButton({
+export function SaveButton({
   file,
   primary = false,
   icon = true,

@@ -46,6 +46,16 @@ async def ingest(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
 #: and a fraction of a 4K upload's bytes — which is what makes play and scrub instant.
 PROXY_SHORT_SIDE = 540
 
+#: Videos with a short side above this get a light copy for the editor; smaller ones already
+#: play well as they are. Asked for by an upload (`api.routers.uploads`) and by an episode
+#: cut from one (`stages.split`).
+PROXY_ABOVE = 720
+
+
+def wants_proxy(width: int | None, height: int | None) -> bool:
+    """Whether a video this size is worth a light copy — see `PROXY_ABOVE`."""
+    return min(width or 0, height or 0) > PROXY_ABOVE
+
 
 async def proxy(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
     """A light copy of an upload, for the editor to play.

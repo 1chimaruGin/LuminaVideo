@@ -68,6 +68,13 @@ export function useLiveStudio() {
    * between two screens, not a setting.
    */
   const [followOn, setFollowOn] = useState<string | null>(null)
+  /**
+   * A video already uploaded that the next brief starts from — an episode cut on the Split
+   * screen, whose "Start a project" opens Start with it chosen. Read once, like `followOn`.
+   */
+  const [startFrom, setStartFrom] = useState<{ assetId: string; title: string; ms: number } | null>(
+    null,
+  )
   /** The last "not enough credits", so a screen can say how far short rather than "failed". */
   const [shortfall, setShortfall] = useState<Shortfall | null>(null)
 
@@ -434,6 +441,8 @@ export function useLiveStudio() {
     setSeriesMemory,
     followOn,
     setFollowOn,
+    startFrom,
+    setStartFrom,
     renders: renders.data ?? [],
     stages,
     //: The Voice step works while a dub's voice is being generated, and is done once it is.

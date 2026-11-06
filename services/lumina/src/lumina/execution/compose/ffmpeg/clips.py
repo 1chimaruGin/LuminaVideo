@@ -179,6 +179,42 @@ async def extract_audio(source: Path, out: Path) -> Path:
     return out
 
 
+async def copy_span(source: Path, out: Path, *, start_ms: int, end_ms: int) -> Path:
+    """One stretch of a video as a file of its own, by stream copy: no re-encode, so it is as
+    good as the source and takes seconds however long the source is.
+
+    `start_ms` should be a keyframe (`probing.keyframes`) — a copy can only begin on one, and
+    from anywhere else the episode would open on frames that cannot be drawn. `-ss` before
+    `-i` seeks the input there; `-t` is the length; the picture and its sound are kept, and the
+    timestamps start again from zero so players do not show a blank lead-in. Written as MP4,
+    so a codec MP4 cannot carry (Vorbis in a WebM) fails here, loudly, rather than later.
+    """
+    await run(
+        "-ss",
+        f"{start_ms / 1000:.3f}",
+        "-i",
+        str(source),
+        "-t",
+        f"{(end_ms - start_ms) / 1000:.3f}",
+        "-map",
+        "0:v",
+        "-map",
+        "0:a?",
+        "-c",
+        "copy",
+        "-avoid_negative_ts",
+        "make_zero",
+        "-movflags",
+        "+faststart",
+        str(out),
+    )
+    #: A copy whose start lands past the end, or a source with no picture, exits cleanly with
+    #: nothing written; an episode that is an empty file must not reach the store.
+    if await asyncio.to_thread(lambda: not out.exists() or out.stat().st_size == 0):
+        raise FfmpegError(["ffmpeg", "copy", str(source)], "no output written")
+    return out
+
+
 async def watchable(source: Path, out: Path, *, short_side: int = 360, fps: int = 2) -> Path:
     """A small copy of a video for a model to watch: low resolution, few frames a second,
     mono speech.

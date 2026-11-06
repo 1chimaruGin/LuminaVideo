@@ -50,6 +50,16 @@ class Stage(StrEnum):
     PREVIEW = "preview"
     #: The preview's track put together from the lines `PREVIEW` spoke, as `VOICE` is.
     AUDITION = "audition"
+    #: A long upload measured for cutting into episodes: its pauses and keyframes — see
+    #: `stages.split`. Beside the work, like `PROXY`: no recipe, no credits.
+    SPLIT_SCAN = "split_scan"
+    #: The episodes written as files of their own, by stream copy.
+    SPLIT_CUT = "split_cut"
+    #: Files left behind by something deleted — a project, a split, an account — removed
+    #: unless something else still uses them (`retention.drop_unused`). A job, not part of the
+    #: request: a long dub is a thousand files, each checked against every row that could
+    #: name it.
+    DROP_FILES = "drop_files"
 
 
 #: Which worker pool runs each stage. Mixing these is the classic mistake that triples cost.
@@ -82,6 +92,9 @@ STAGE_POOL: dict[Stage, Pool] = {
     Stage.MUSIC: Pool.LIGHT,  # a model call
     Stage.PREVIEW: Pool.LIGHT,  # speaks, as SPEAK does
     Stage.AUDITION: Pool.CPU_RENDER,  # puts together, as VOICE does
+    Stage.SPLIT_SCAN: Pool.CPU_RENDER,  # decodes a whole upload: ffmpeg and numpy
+    Stage.SPLIT_CUT: Pool.CPU_RENDER,  # ffmpeg, though a copy, not an encode
+    Stage.DROP_FILES: Pool.LIGHT,  # queries and storage deletes
 }
 
 

@@ -94,6 +94,7 @@ const SCREENS = new Set<Screen>([
   'voice',
   'voices',
   'generate',
+  'split',
 ])
 
 export function routeFor(screen: Screen, projectId: string | null): string {

@@ -45,6 +45,7 @@ const Identity = lazy(() => import('./screens/Identity').then((m) => ({ default:
 const Credits = lazy(() => import('./screens/Credits').then((m) => ({ default: m.Credits })))
 const Voice = lazy(() => import('./screens/Voice').then((m) => ({ default: m.Voice })))
 const Generate = lazy(() => import('./screens/Generate').then((m) => ({ default: m.Generate })))
+const Split = lazy(() => import('./screens/Split').then((m) => ({ default: m.Split })))
 const Profile = lazy(() => import('./screens/Profile').then((m) => ({ default: m.Profile })))
 const Script = lazy(() => import('./screens/Script').then((m) => ({ default: m.Script })))
 const Story = lazy(() => import('./screens/Story').then((m) => ({ default: m.Story })))
@@ -76,6 +77,7 @@ import './styles/magic.css'
 import './styles/library.css'
 import './styles/preview.css'
 import './styles/story.css'
+import './styles/split.css'
 
 export function App() {
   const s = useLiveStudio()
@@ -368,6 +370,7 @@ const TITLES: Record<Screen, string> = {
   voice: 'Your voice',
   voices: 'Voices',
   generate: 'Generate',
+  split: 'Split into episodes',
 }
 
 /** The pages you move between, rather than into: no back button, and New video is offered.
@@ -742,6 +745,8 @@ function Screen({ s }: { s: Studio }) {
       return <Auth onDone={s.signIn} />
     case 'profile':
       return <Profile s={s} onSignOut={s.signOut} />
+    case 'split':
+      return <Split s={s} />
     case 'generate':
       //: Paused: a saved link or a stale tab lands on Home instead.
       if (GENERATE_PAUSED) {

@@ -1,0 +1,348 @@
+/* Split into episodes — Split.tsx: the way in (upload, splits before) and one split (the video,
+   the suggest row, the timeline of cuts, the episodes). Every class is `sp-`, plus `st-split`,
+   its button on Start. Logical properties only, so the timeline reads right to left on a
+   right-to-left page. */
+
+/* On Start, under Generate: a tool beside the tasks, quieter than Generate's aurora. */
+.st-generate.st-split {
+  margin-top: 10px;
+  background: var(--panel);
+  border-color: var(--line);
+}
+.st-generate.st-split:hover {
+  border-color: var(--accent-line);
+}
+
+.sp {
+  inline-size: min(1100px, 100%);
+  margin-inline: auto;
+  padding-block: 8px 48px;
+  display: grid;
+  gap: 18px;
+}
+.sp-back {
+  justify-self: start;
+  font-size: 13px;
+}
+.sp-head h1 {
+  margin: 0;
+  font: 560 34px/1.1 var(--display);
+  letter-spacing: -0.03em;
+}
+.sp-head p {
+  margin: 10px 0 0;
+  max-inline-size: 62ch;
+  font: 450 15px/1.5 var(--ui);
+  color: var(--ink-3);
+}
+
+/* ---- the way in */
+.sp-new {
+  display: grid;
+  gap: 14px;
+  padding: 18px;
+}
+.sp-field {
+  display: grid;
+  gap: 6px;
+}
+.sp-field span {
+  font: 500 11px/1.3 var(--mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-4);
+}
+.sp-field input,
+.sp-name,
+.sp-suggest input,
+.sp-suggest select {
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--ink);
+  font: 500 14px/1.4 var(--ui);
+}
+.sp-field input:focus-visible,
+.sp-name:focus-visible,
+.sp-suggest input:focus-visible,
+.sp-suggest select:focus-visible {
+  outline: none;
+  border-color: var(--accent-line);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.sp-drop {
+  position: relative;
+  overflow: hidden;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 34px 16px;
+  border: 1.5px dashed var(--line);
+  border-radius: 14px;
+  color: var(--ink-2);
+  text-align: center;
+  cursor: pointer;
+}
+.sp-drop:hover {
+  border-color: var(--accent-line);
+}
+.sp-drop[data-busy] {
+  cursor: progress;
+}
+.sp-drop small {
+  color: var(--ink-4);
+}
+.sp-bar {
+  position: absolute;
+  inset-block-end: 0;
+  inset-inline-start: 0;
+  block-size: 3px;
+  background: var(--accent);
+  transition: inline-size 200ms var(--ease);
+}
+.sp-problem {
+  margin: 0;
+  color: var(--danger, #ff8a80);
+  font: 500 13.5px/1.45 var(--ui);
+}
+.sp-problem p {
+  margin: 0 0 10px;
+}
+.sp-wait,
+.sp-done {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  color: var(--ink-3);
+  font: 450 14px/1.4 var(--ui);
+}
+.sp-past h2 {
+  margin: 8px 0 10px;
+  font: 580 17px/1 var(--ui);
+}
+.sp-past ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.sp-past li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sp-past-open {
+  flex: 1;
+  display: grid;
+  gap: 4px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+  color: var(--ink);
+  text-align: start;
+  font: inherit;
+  cursor: pointer;
+}
+.sp-past-open:hover {
+  border-color: var(--accent-line);
+}
+.sp-past-open small {
+  color: var(--ink-4);
+}
+.sp-past li {
+  flex-wrap: wrap;
+}
+/* Asked under the row it would delete, as a project's card asks. */
+.sp-sure {
+  flex-basis: 100%;
+  display: grid;
+  gap: 6px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+}
+.sp-sure small {
+  color: var(--ink-3);
+}
+.sp-sure span {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+.sp-bad {
+  border-color: var(--danger, #ff8a80);
+  color: var(--danger, #ff8a80);
+}
+
+/* ---- one split */
+.sp-stage video {
+  display: block;
+  inline-size: 100%;
+  max-block-size: 52vh;
+  border-radius: 12px;
+  background: #000;
+}
+.sp-suggest {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink-3);
+  font: 450 14px/1 var(--ui);
+}
+.sp-suggest input {
+  inline-size: 5em;
+}
+.sp-grow {
+  flex: 1;
+}
+.sp-suggest .btn,
+.sp-go .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sp-timeline {
+  display: grid;
+  gap: 6px;
+}
+.sp-bar-track {
+  position: relative;
+  block-size: 44px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  cursor: pointer;
+  touch-action: none;
+}
+.sp-pause {
+  position: absolute;
+  inset-block: 0;
+  min-inline-size: 1px;
+  background: var(--accent-soft);
+}
+.sp-head-line {
+  position: absolute;
+  inset-block: -4px;
+  inline-size: 2px;
+  margin-inline-start: -1px;
+  background: var(--ink);
+  pointer-events: none;
+}
+.sp-cut {
+  position: absolute;
+  inset-block: -6px;
+  inline-size: 14px;
+  margin-inline-start: -7px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: ew-resize;
+}
+/* The cut's line, and a grip at its top that reads as something to take hold of. */
+.sp-cut::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 6px;
+  inline-size: 2px;
+  background: var(--accent);
+}
+.sp-cut::after {
+  content: '';
+  position: absolute;
+  inset-block-start: -2px;
+  inset-inline-start: 2px;
+  inline-size: 10px;
+  block-size: 10px;
+  border-radius: 3px;
+  background: var(--accent);
+}
+.sp-cut:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+.sp-cut:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+.sp-ticks {
+  display: flex;
+  justify-content: space-between;
+  font: 500 11px/1 var(--mono);
+  color: var(--ink-4);
+}
+.sp-hint {
+  margin: 0;
+  font: 450 12.5px/1.45 var(--ui);
+  color: var(--ink-4);
+}
+
+.sp-episodes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.sp-episodes li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+}
+.sp-episodes li[data-cut] {
+  border-color: var(--accent-line);
+}
+.sp-name {
+  flex: 1 1 200px;
+  min-inline-size: 0;
+}
+.sp-when,
+.sp-long {
+  font: 500 12.5px/1 var(--mono);
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+.sp-long {
+  color: var(--ink-4);
+}
+.sp-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-inline-start: auto;
+}
+/* At the row's end: pushed there on its own, and right after the actions when they are. */
+.sp-join {
+  margin-inline-start: auto;
+}
+.sp-acts + .sp-join {
+  margin-inline-start: 0;
+}
+.sp-go {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+}
+
+@media (max-width: 720px) {
+  .sp-head h1 {
+    font-size: 28px;
+  }
+  .sp-acts {
+    margin-inline-start: 0;
+    inline-size: 100%;
+  }
+}

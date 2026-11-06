@@ -15,11 +15,11 @@ import asyncio
 
 from sqlalchemy import select
 
-from lumina.api.routers.uploads import PROXY_ABOVE
 from lumina.db.base import sessionmaker_for
 from lumina.db.models import Asset
 from lumina.domain.assets import AssetKind
 from lumina.domain.jobs import Stage
+from lumina.execution.stages.ingest import wants_proxy
 from lumina.queue import Queue
 
 
@@ -31,8 +31,7 @@ async def main(dry: bool) -> None:
         wanted = [
             a
             for a in rows
-            if not (a.provenance or {}).get("proxy")
-            and min(a.width or 0, a.height or 0) > PROXY_ABOVE
+            if not (a.provenance or {}).get("proxy") and wants_proxy(a.width, a.height)
         ]
         print(f"{len(wanted)} of {len(rows)} videos need a light copy")
         if dry:

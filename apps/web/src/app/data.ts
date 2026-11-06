@@ -346,6 +346,7 @@ export type Screen =
   | 'auth'
   | 'profile'
   | 'generate'
+  | 'split'
 
 /**
  * The funnel. Progress through these is the app's only navigation.

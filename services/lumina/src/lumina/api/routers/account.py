@@ -8,19 +8,14 @@ enough.
 
 from __future__ import annotations
 
-import asyncio
-import contextlib
 import json
-import re
-import uuid
 from datetime import UTC, datetime
 from typing import Any
 
 import structlog
 from fastapi import APIRouter, HTTPException, status
 from fastapi.responses import Response
-from sqlalchemy import String, cast, delete, func, or_, select
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy import delete, func, select
 
 from lumina.api.deps import CurrentChannel, CurrentUser, Session
 from lumina.api.schemas import (
@@ -35,11 +30,9 @@ from lumina.api.schemas import (
 )
 from lumina.config import get_settings
 from lumina.db.models import (
-    Asset,
     Channel,
     LedgerEntry,
     OAuthIdentity,
-    Plan,
     Project,
     Render,
     Scene,
@@ -50,7 +43,7 @@ from lumina.execution import clone
 from lumina.platform import auth, oauth
 from lumina.state.channels import clone_of
 from lumina.state.ledger import Ledger
-from lumina.state.retention import delete_bytes
+from lumina.state.retention import drop_unused, files_of
 
 log = structlog.get_logger(__name__)
 
@@ -259,11 +252,11 @@ async def delete_account(body: DeleteAccountIn, session: Session, user: CurrentU
                 f"Your voice could not be deleted yet, so the account was kept: {exc}",
             ) from exc
 
-    candidates = await _files_of(session, user.id, [c.id for c in channels])
+    candidates = await files_of(session, channel_ids=[c.id for c in channels])
     user_id = user.id
     await session.execute(delete(User).where(User.id == user_id))
     await session.commit()
-    dropped = await _drop_unused(session, candidates)
+    dropped = await drop_unused(session, candidates)
     log.info("account.deleted", user=str(user_id), files=dropped)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
@@ -294,105 +287,6 @@ async def give_credits(body: GrantIn, session: Session, user: CurrentUser) -> Gr
     available, _, _ = await ledger.balance(who.id)
     log.info("admin.credits", by=str(user.id), to=str(who.id), amount=body.amount)
     return GrantOut(email=who.email, balance=int(available))
-
-
-# --------------------------------------------------------------------------- files
-
-_UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
-
-
-async def _files_of(
-    session: Session, user_id: uuid.UUID, channel_ids: list[uuid.UUID]
-) -> list[uuid.UUID]:
-    """Every file this account's rows point at: by column, and by id inside their JSON (a
-    joined upload in the edit, a logo, a picture a line shows)."""
-    found: set[uuid.UUID] = set()
-    texts: list[str] = []
-    for ch in await session.scalars(select(Channel).where(Channel.id.in_(channel_ids))):
-        found.update(x for x in (ch.voice_profile_asset_id, ch.logo_asset_id) if x)
-        texts.append(json.dumps(ch.identity or {}))
-    projects = list(
-        await session.scalars(select(Project).where(Project.channel_id.in_(channel_ids)))
-    )
-    pids = [p.id for p in projects]
-    for p in projects:
-        found.update(x for x in (p.source_asset_id, p.transcript_asset_id) if x)
-        texts.append(json.dumps([p.sequence, p.texts, p.blurs, p.framing, p.dub_audio]))
-    plans = list(await session.scalars(select(Plan).where(Plan.project_id.in_(pids))))
-    for pl in plans:
-        texts.append(json.dumps(pl.content or {}))
-    for s in await session.scalars(select(Scene).where(Scene.plan_id.in_([p.id for p in plans]))):
-        found.update(
-            x for x in (s.source_asset_id, s.preview_asset_id, s.final_asset_id, s.vo_asset_id) if x
-        )
-        texts.append(json.dumps(s.ref_asset_ids or []))
-    for r in await session.scalars(select(Render).where(Render.project_id.in_(pids))):
-        if r.asset_id:
-            found.add(r.asset_id)
-    mentioned = {uuid.UUID(m) for t in texts for m in _UUID.findall(t)}
-    if mentioned:
-        found.update(await session.scalars(select(Asset.id).where(Asset.id.in_(mentioned))))
-    # Each file's light copy for the editor goes with it.
-    for a in await session.scalars(select(Asset).where(Asset.id.in_(list(found)))):
-        proxy = (a.provenance or {}).get("proxy")
-        if proxy:
-            with contextlib.suppress(ValueError):
-                found.add(uuid.UUID(str(proxy)))
-    return list(found)
-
-
-async def _drop_unused(session: Session, candidates: list[uuid.UUID]) -> int:
-    """Delete each candidate file nothing else points at; keep any that something does.
-
-    Two checks, because references come two ways. A column reference is the database's to
-    enforce: deleting the row inside a savepoint fails while anything still points at it. An
-    id inside JSON is not enforced, so those are searched for first.
-    """
-    dropped = 0
-    for aid in candidates:
-        if await _mentioned_anywhere(session, aid):
-            continue
-        asset = await session.get(Asset, aid)
-        if asset is None:
-            continue
-        key = asset.storage_key
-        try:
-            async with session.begin_nested():
-                await session.delete(asset)
-        except IntegrityError:
-            continue
-        await session.commit()
-        await asyncio.to_thread(delete_bytes, key)
-        dropped += 1
-    return dropped
-
-
-async def _mentioned_anywhere(session: Session, aid: uuid.UUID) -> bool:
-    needle = f"%{aid}%"
-    checks = [
-        select(Project.id).where(
-            or_(
-                *(
-                    cast(col, String).like(needle)
-                    for col in (
-                        Project.sequence,
-                        Project.texts,
-                        Project.blurs,
-                        Project.framing,
-                        Project.dub_audio,
-                    )
-                )
-            )
-        ),
-        select(Plan.id).where(cast(Plan.content, String).like(needle)),
-        select(Scene.id).where(cast(Scene.ref_asset_ids, String).like(needle)),
-        select(Channel.id).where(cast(Channel.identity, String).like(needle)),
-        select(Asset.id).where(Asset.id != aid, cast(Asset.provenance, String).like(needle)),
-    ]
-    for q in checks:
-        if await session.scalar(q.limit(1)) is not None:
-            return True
-    return False
 
 
 def _iso(at: datetime | None) -> str | None:

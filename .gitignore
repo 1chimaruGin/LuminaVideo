@@ -48,3 +48,7 @@ client_secret_*.json
 !apps/marketing/assets/v/*.mp4
 
 CLAUDE.md
+/graphify-out
+# The agent router's per-session retry counts and call log.
+.claude
+.claude/hooks/state/
