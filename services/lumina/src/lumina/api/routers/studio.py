@@ -12,7 +12,6 @@ from __future__ import annotations
 import re
 import uuid
 from datetime import UTC, datetime
-from typing import Any
 
 from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel, Field
@@ -28,13 +27,11 @@ from lumina.intelligence.languages import get_pack
 from lumina.intelligence.pricing import MUSIC, VOICE_PER_MINUTE, voice_price
 from lumina.platform import ai
 from lumina.queue import Queue
-from lumina.state.channels import own_voices
+from lumina.state.channels import keep_studio_made, own_voices, studio_made
 from lumina.state.ledger import Ledger
 
 router = APIRouter(prefix="/studio", tags=["studio"])
 
-#: How many of each the channel keeps listed.
-KEPT = 30
 #: The longest script spoken at once: a few minutes of speech.
 MAX_CHARS = 5_000
 #: Silence between two sentences of a script.
@@ -82,10 +79,6 @@ class MusicStarted(BaseModel):
     price: int
 
 
-def _kept(channel: Any, key: str) -> list[dict[str, Any]]:
-    return [x for x in (channel.identity or {}).get(key, []) if isinstance(x, dict)]
-
-
 def sentences(text: str) -> list[str]:
     """A script as the lines it is spoken in: at each sentence's end and each new line."""
     return [s.strip() for s in _SENTENCE.split(text) if s.strip()]
@@ -94,7 +87,7 @@ def sentences(text: str) -> list[str]:
 @router.get("/speech", response_model=list[SpeechOut])
 async def spoken(channel: CurrentChannel) -> list[SpeechOut]:
     """The scripts this channel has had spoken, newest first."""
-    return [SpeechOut.model_validate(x) for x in _kept(channel, "speech")]
+    return [SpeechOut.model_validate(x) for x in studio_made(channel, "speech")]
 
 
 @router.post("/speech", response_model=SpeechOut, status_code=status.HTTP_201_CREATED)
@@ -149,10 +142,7 @@ async def speak_script(
         credits=int(price),
         created_at=datetime.now(UTC).isoformat(),
     )
-    channel.identity = {
-        **(channel.identity or {}),
-        "speech": [made.model_dump(), *_kept(channel, "speech")][:KEPT],
-    }
+    await keep_studio_made(session, channel, "speech", made.model_dump())
     await session.commit()
     return made
 
@@ -160,7 +150,7 @@ async def speak_script(
 @router.get("/music", response_model=list[MusicMade])
 async def tracks(channel: CurrentChannel) -> list[MusicMade]:
     """The music this channel has had made in the studio, newest first."""
-    return [MusicMade.model_validate(x) for x in _kept(channel, "music")]
+    return [MusicMade.model_validate(x) for x in studio_made(channel, "music")]
 
 
 @router.post("/music", response_model=MusicStarted, status_code=status.HTTP_202_ACCEPTED)

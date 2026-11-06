@@ -33,6 +33,7 @@ from lumina.execution.stages.sequence import (
     line_for,
 )
 from lumina.queue import Queue
+from lumina.state.channels import keep_studio_made
 
 #: How loud made music sits under the voice. Lyria masters loud (about -12 LUFS against a
 #: narrator's -17), so lower than an upload's 30%.
@@ -79,10 +80,6 @@ async def music(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
     return {"asset_id": str(asset.id)}
 
 
-#: Tracks a channel keeps from the Voice studio's Music, newest first.
-STUDIO_KEPT = 30
-
-
 async def _studio_music(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
     """Music made in the Voice studio, for no video in particular: stored, and added to the
     channel's list of tracks (`identity["music"]`) for the studio to play and download."""
@@ -104,8 +101,7 @@ async def _studio_music(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
         "created_at": datetime.now(UTC).isoformat(),
         "job_id": str(payload.get("job_id") or ""),
     }
-    kept = [m for m in (channel.identity or {}).get("music", []) if isinstance(m, dict)]
-    channel.identity = {**(channel.identity or {}), "music": [made, *kept][:STUDIO_KEPT]}
+    await keep_studio_made(ctx.session, channel, "music", made)
     log.info("stage.studio_music", channel=str(channel.id), asset=str(asset.id), ms=duration)
     return {"asset_id": str(asset.id)}
 

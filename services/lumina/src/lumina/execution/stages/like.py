@@ -49,6 +49,7 @@ from lumina.execution.stages._shared import Ctx
 from lumina.execution.stages.fetch import _await, _materialise
 from lumina.intelligence import director as dr
 from lumina.intelligence import recipe as rc
+from lumina.intelligence.pricing import RECIPE_LANGUAGE, RECIPE_MAKE
 from lumina.queue import Queue
 
 log = structlog.get_logger(__name__)
@@ -641,16 +642,31 @@ async def _make(
     episode.versions = {}
     episode.video_asset_id = None
     episode.state = AFTER["make"]
+    #: What this step holds is for the videos, so it moves to their renders: each render's
+    #: share is booked when its video is drawn and handed back if it cannot be (the worker's
+    #: rule for every job), rather than booked here before any video exists. A language that
+    #: could not be spoken is never rendered, so its share is simply handed back.
+    user = payload.get("user_id")
+    held = (
+        await ctx.ledger.held_for(uuid.UUID(str(payload["job_id"])))
+        if payload.get("job_id")
+        else []
+    )
+    for entry in held:
+        await ctx.ledger.refund(entry, "moved to the video's renders")
     for lang in voices:
-        await Queue(ctx.session).enqueue(
+        render = await Queue(ctx.session).enqueue(
             Stage.EPISODE,
             {
                 "episode_id": str(episode.id),
-                "user_id": payload.get("user_id"),
+                "user_id": user,
                 "made": payload.get("job_id"),
                 "language": lang,
             },
         )
+        if held and user:
+            share = RECIPE_MAKE if lang == episode.language else RECIPE_LANGUAGE
+            await ctx.ledger.reserve(uuid.UUID(str(user)), share, job_id=render)
     return {"languages": list(voices)}
 
 

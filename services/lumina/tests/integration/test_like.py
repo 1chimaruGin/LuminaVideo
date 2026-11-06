@@ -860,3 +860,19 @@ async def test_autopilot_stops_where_the_creator_is_needed(
                         headers=auth(user_id))  # fmt: skip
     assert r.status_code == 200 and r.json()["problem"] is None
     assert "autopilot" not in r.json()["character"]
+
+
+async def test_saving_a_sample_show_s_settings_keeps_its_look_and_cast(
+    api, maker, user_id, stood_in, tmp_path
+):
+    """Who "you" is was set with the recipe: a "you" sent with the settings is not used."""
+    show = await _show(api, maker, user_id, tmp_path, look="who", character={"kind": "caveman"})
+    r = await api.patch(
+        f"/series/shows/{show['id']}",
+        json={"name": "Renamed", "character": {"kind": "stick"}},
+        headers=auth(user_id),
+    )
+    assert r.status_code == 200, r.text
+    saved = r.json()
+    assert saved["name"] == "Renamed" and saved["look"] == "cave"
+    assert saved["character"] == show["character"]

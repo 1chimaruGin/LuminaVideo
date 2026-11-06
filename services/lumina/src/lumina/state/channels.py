@@ -12,6 +12,29 @@ from lumina.domain import voice as voice_names
 from lumina.domain.voice import Quality
 from lumina.platform.ai.vendors import house
 
+#: Things made in the Voice studio a channel keeps, of each kind, newest first.
+STUDIO_KEPT = 30
+
+
+def studio_made(channel: Channel, key: str) -> list[dict[str, Any]]:
+    """What the Voice studio has kept of one kind (`speech`, `music`), newest first."""
+    return [x for x in (channel.identity or {}).get(key, []) if isinstance(x, dict)]
+
+
+async def keep_studio_made(
+    session: AsyncSession, channel: Channel, key: str, made: dict[str, Any]
+) -> None:
+    """Something made in the Voice studio added to the channel's list of its kind.
+
+    The channel is read again, locked, just before: speech and music take a while to make,
+    and writing back the copy read before would erase whatever was kept meanwhile — another
+    track, a line spoken, a voice made or deleted."""
+    await session.refresh(channel, attribute_names=["identity"], with_for_update=True)
+    channel.identity = {
+        **(channel.identity or {}),
+        key: [made, *studio_made(channel, key)][:STUDIO_KEPT],
+    }
+
 
 def clone_of(channel: Channel) -> dict[str, Any] | None:
     """The channel's made voice, or None."""

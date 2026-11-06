@@ -22,7 +22,7 @@ from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from lumina.api import holds
 from lumina.api.deps import CurrentChannel, CurrentUser, Session
@@ -419,6 +419,9 @@ class EpisodeOut(BaseModel):
     versions: dict[str, Any] = {}
     #: How long each line is said for, once the voice is made: what a clip made again costs.
     lengths: list[float] = []
+    #: Seconds of video that will move, as the moving step holds them (`autopilot.price`):
+    #: the storyboard's price is this times the engine's price a second.
+    moving_seconds: int = 0
 
 
 def _out(e: Episode) -> EpisodeOut:
@@ -445,6 +448,7 @@ def _out(e: Episode) -> EpisodeOut:
         board=list((e.timing or {}).get("board") or []) if like.made_like(e) else [],
         versions=dict(e.versions or {}),
         lengths=list((e.timing or {}).get("lengths") or []) if like.made_like(e) else [],
+        moving_seconds=autopilot.moving_seconds(e) if like.made_like(e) else 0,
     )
 
 
@@ -524,13 +528,36 @@ async def _told(session: Any, channel: Any, told: ToldIn, *, strict: bool) -> To
     return ToldIn(language=told.language, voice=voice, subtitles=subtitles)
 
 
-async def _show_out(session: Any, show: Show) -> ShowOut:
-    rows = list(
-        await session.scalars(
-            select(Episode).where(Episode.show_id == show.id).order_by(Episode.created_at.desc())
-        )
+async def _shown(session: Any, ids: list[uuid.UUID]) -> dict[uuid.UUID, tuple[int, Any]]:
+    """For each show: how many episodes it has, and its newest (title, topic and video only)
+    — two queries for any number of shows, never the episodes themselves."""
+    if not ids:
+        return {}
+    counts = dict(
+        (
+            await session.execute(
+                select(Episode.show_id, func.count())
+                .where(Episode.show_id.in_(ids))
+                .group_by(Episode.show_id)
+            )
+        ).all()
     )
-    latest = rows[0] if rows else None
+    newest = {
+        row.show_id: row
+        for row in (
+            await session.execute(
+                select(Episode.show_id, Episode.title, Episode.topic, Episode.video_asset_id)
+                .where(Episode.show_id.in_(ids))
+                .order_by(Episode.show_id, Episode.created_at.desc())
+                .distinct(Episode.show_id)
+            )
+        ).all()
+    }
+    return {i: (int(counts.get(i, 0)), newest.get(i)) for i in ids}
+
+
+async def _show_out(session: Any, show: Show, shown: tuple[int, Any] | None = None) -> ShowOut:
+    episodes, latest = shown if shown is not None else (await _shown(session, [show.id]))[show.id]
     return ShowOut(
         id=str(show.id),
         name=show.name,
@@ -540,7 +567,7 @@ async def _show_out(session: Any, show: Show) -> ShowOut:
         language=show.language,
         subtitles=show.subtitles,
         voice=show.voice,
-        episodes=len(rows),
+        episodes=episodes,
         sample_id=str(show.sample_id) if show.sample_id else None,
         recipe=dict(show.recipe or {}),
         roles=list(show.roles or []),
@@ -565,10 +592,13 @@ async def _my_show(session: Any, channel: Any, show_id: uuid.UUID) -> Show:
 
 @router.get("/shows", response_model=list[ShowOut])
 async def shows(session: Session, channel: CurrentChannel) -> list[ShowOut]:
-    rows = await session.scalars(
-        select(Show).where(Show.channel_id == channel.id).order_by(Show.updated_at.desc())
+    rows = list(
+        await session.scalars(
+            select(Show).where(Show.channel_id == channel.id).order_by(Show.updated_at.desc())
+        )
     )
-    return [await _show_out(session, x) for x in rows]
+    shown = await _shown(session, [x.id for x in rows])
+    return [await _show_out(session, x, shown[x.id]) for x in rows]
 
 
 @router.post("/shows", response_model=ShowOut, status_code=status.HTTP_201_CREATED)
@@ -780,7 +810,9 @@ async def edit_show(
         show.name = body.name.strip()
     if body.motion is not None:
         show.motion = body.motion
-    if body.character is not None:
+    #: A show made like a sample keeps its own: its look, its cast and who "you" is were set
+    #: with its recipe, and a "you" sent here would make it a Stick show.
+    if body.character is not None and show.format != "recipe":
         chosen = await _character(session, channel, body.character)
         show.character = chosen.model_dump()
         show.look = rc.who_look(chosen)
@@ -1108,8 +1140,10 @@ async def reclip(
     lengths = (episode.timing or {}).get("lengths") or []
     if episode.state != "clips" or not 0 <= shot < len(lengths):
         raise HTTPException(status.HTTP_409_CONFLICT, "clips are made again once they are made")
-    #: Made again by the engine the rest were made with.
-    per_s = RECIPE_ENGINE_PER_S[autopilot.engine(episode)]
+    #: Made again by the engine the rest were last made with — what the clip is made by
+    #: (`like._clip_again`) and what the page shows — not the one Autopilot started with.
+    engine = (episode.character or {}).get("engine")
+    per_s = RECIPE_ENGINE_PER_S[engine if engine in RECIPE_ENGINE_PER_S else "standard"]
     price = Cents(int(per_s) * math.ceil(lengths[shot] + 0.4))
     await _step(session, user, episode, "reclip", "animating", price, {"shot": shot})
     await session.commit()

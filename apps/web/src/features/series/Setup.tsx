@@ -133,15 +133,17 @@ function Form({
   )
   const [sure, setSure] = useState(false)
   const picture = useWhoPicture(you)
+  //: A show made like a sample keeps its own look and cast: who "you" is was set with it.
+  const sampled = show?.format === 'recipe'
   const missing = !name.trim()
     ? 'Name your show'
-    : (whoMissing(you) ?? (t.told.voice ? null : 'Pick a voice'))
+    : ((sampled ? null : whoMissing(you)) ?? (t.told.voice ? null : 'Pick a voice'))
   const busy = make.isPending || save.isPending
   const go = () => {
     if (missing || busy) return
     const body = {
       name: name.trim(),
-      character: characterIn(you),
+      ...(sampled ? {} : { character: characterIn(you) }),
       motion,
       language: t.told.language,
       voice: t.told.voice ?? '',
@@ -216,16 +218,18 @@ function Form({
               />
             </label>
           </section>
+          {sampled ? null : (
+            <section className="sr-step">
+              <h3>
+                <span className="sr-n">2</span>Who is &ldquo;you&rdquo;?
+                <small>Every picture is drawn in their look</small>
+              </h3>
+              <WhoPick value={you} onChange={setYou} />
+            </section>
+          )}
           <section className="sr-step">
             <h3>
-              <span className="sr-n">2</span>Who is &ldquo;you&rdquo;?
-              <small>Every picture is drawn in their look</small>
-            </h3>
-            <WhoPick value={you} onChange={setYou} />
-          </section>
-          <section className="sr-step">
-            <h3>
-              <span className="sr-n">3</span>How much moves
+              <span className="sr-n">{sampled ? 2 : 3}</span>How much moves
               <small>Moving costs more; you pick the engine on each storyboard</small>
             </h3>
             <div className="chips">
@@ -250,7 +254,7 @@ function Form({
           </section>
           <section className="sr-step">
             <h3>
-              <span className="sr-n">4</span>Voice and languages
+              <span className="sr-n">{sampled ? 3 : 4}</span>Voice and languages
               <small>Change it for one episode at its script</small>
             </h3>
             <ToldFields t={t} />

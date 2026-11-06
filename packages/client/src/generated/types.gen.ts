@@ -409,6 +409,7 @@ export type EpisodeOut = {
         [key: string]: unknown;
     };
     lengths?: Array<number>;
+    moving_seconds?: number;
 };
 
 /**

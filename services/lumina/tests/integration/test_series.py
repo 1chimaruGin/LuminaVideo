@@ -32,6 +32,7 @@ from lumina.intelligence import director as dr
 from lumina.intelligence import formats, survive
 from lumina.intelligence import recipe as rc
 from lumina.intelligence.pricing import (
+    RECIPE_MAKE,
     SERIES_MAKE,
     SERIES_RESEARCH,
     SERIES_WRITE,
@@ -352,7 +353,17 @@ async def test_a_could_you_survive_episode_is_made_like_every_other(
 
     r = await api.post(f"/series/episodes/{eid}/make", json={"voice": "x"}, headers=auth(user_id))
     assert r.status_code == 200, r.text
-    await run("make")
+    async with maker() as s:
+        asked = await s.scalar(
+            select(Job).where(
+                Job.stage == "series",
+                Job.payload["episode_id"].astext == eid,
+                Job.payload["step"].astext == "make",
+            )
+        )
+        assert asked is not None
+    await _run(maker, tmp_path, series_stage.series, eid, step="make", user_id=str(user_id),
+               job_id=str(asked.id))  # fmt: skip
     e = await _episode(maker, eid)
     props = like.props(e, "en")
     assert props["extras"] == ["clock", "health", "card", "stat", "verdict"]
@@ -364,6 +375,11 @@ async def test_a_could_you_survive_episode_is_made_like_every_other(
             select(Job).where(Job.stage == "episode", Job.payload["episode_id"].astext == eid)
         )
         assert render is not None
+        #: The make step's hold moved to the render: booked when the video is drawn, handed
+        #: back if it cannot be.
+        ledger = Ledger(s)
+        assert await ledger.held_for(asked.id) == []
+        assert [int(x.amount) for x in await ledger.held_for(render.id)] == [int(RECIPE_MAKE)]
 
 
 async def test_a_step_that_fails_puts_the_episode_back_with_the_reason(
@@ -646,3 +662,20 @@ async def test_a_script_written_again_with_more_shots_draws_a_whole_new_board(
     e = await _episode(maker, ep["id"])
     assert e.state == "board" and len(e.timing["board"]) == 5
     assert all(f"pic_{k}" in e.files for k in range(5))
+
+
+async def test_a_series_step_is_tried_again_from_its_episode_only(api, maker, user_id):
+    """The jobs list's "try again" would run a step beside one already asked for again."""
+    ep = (
+        await api.post("/series/episodes", json={"topic": "A night on the ice"},
+                       headers=auth(user_id))
+    ).json()  # fmt: skip
+    async with maker() as s:
+        job = await s.scalar(
+            select(Job).where(Job.stage == "series", Job.payload["episode_id"].astext == ep["id"])
+        )
+        assert job is not None
+        job.status = "failed"
+        await s.commit()
+    r = await api.post(f"/jobs/{job.id}/retry", headers=auth(user_id))
+    assert r.status_code == 409 and "from its episode" in r.text

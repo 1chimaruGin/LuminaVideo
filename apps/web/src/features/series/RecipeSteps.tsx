@@ -96,12 +96,6 @@ function stillShot(e: EpisodeOut, s: Shot): boolean {
   return m === 'stills' || (m === 'some' && s.moves === false)
 }
 
-/** Seconds of video that will move, as the server holds them before the voice is made. */
-function movingSeconds(e: EpisodeOut): number {
-  const p = plan(e)
-  const share = { all: 1, some: 0.35, stills: 0 }[p.motion ?? 'all'] ?? 1
-  return Math.ceil((p.seconds ?? 60) * share * (e.language === 'en' ? 1 : 1.45))
-}
 
 const SIZE: Record<string, string> = { wide: 'Wide', medium: 'Medium', close: 'Close-up' }
 const MOVE: Record<string, string> = {
@@ -299,7 +293,8 @@ export function Board({ e }: { e: EpisodeOut }) {
   const files = (e.files ?? {}) as Record<string, string>
   const checks = (e.board ?? []) as Check[]
   const again = checks.filter((c) => c && c.ok === false).length
-  const seconds = movingSeconds(e)
+  //: Seconds of video that will move, exactly as the server holds them.
+  const seconds = e.moving_seconds ?? 0
   const moves = plan(e).motion !== 'stills'
   const engines = prices.data?.engines ?? []
   const [engine, setEngine] = useState<Engine>(plan(e).engine ?? 'standard')

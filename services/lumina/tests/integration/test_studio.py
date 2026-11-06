@@ -147,3 +147,25 @@ async def test_music_is_a_job_that_holds_its_price(api, maker, user_id, monkeypa
         s.add(Channel(user_id=other.id, name="Other", language="en", identity={}))
         await s.commit()
     assert (await api.get(f"/jobs/{started['job_id']}", headers=auth(other.id))).status_code == 404
+
+
+async def test_what_is_kept_meanwhile_is_never_written_over(maker, user_id):
+    """Music takes a while to make: a line spoken while it was being made stays in the list
+    when the music is kept, rather than being written over by the copy read before."""
+    from lumina.state.channels import keep_studio_made, studio_made
+
+    async with maker() as slow, maker() as quick:
+        channel = await slow.scalar(select(Channel).where(Channel.user_id == user_id))
+        assert channel is not None
+        _ = channel.identity  # the music job's copy, read before composing
+        other = await quick.scalar(select(Channel).where(Channel.user_id == user_id))
+        assert other is not None
+        await keep_studio_made(quick, other, "speech", {"text": "said meanwhile"})
+        await quick.commit()
+        await keep_studio_made(slow, channel, "music", {"prompt": "rain"})
+        await slow.commit()
+    async with maker() as s:
+        kept = await s.scalar(select(Channel).where(Channel.user_id == user_id))
+        assert kept is not None
+        assert studio_made(kept, "speech")[0]["text"] == "said meanwhile"
+        assert studio_made(kept, "music")[0]["prompt"] == "rain"

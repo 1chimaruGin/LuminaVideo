@@ -106,6 +106,22 @@ class Ledger:
             reason=reason,
         )
 
+    async def held_for(self, job_id: uuid.UUID) -> list[LedgerEntry]:
+        """What a job still holds: its holds not yet booked or handed back."""
+        discharged = select(LedgerEntry.reserve_entry_id).where(
+            LedgerEntry.kind.in_((EntryKind.COMMIT.value, EntryKind.REFUND.value)),
+            LedgerEntry.reserve_entry_id.is_not(None),
+        )
+        return list(
+            await self._session.scalars(
+                select(LedgerEntry).where(
+                    LedgerEntry.job_id == job_id,
+                    LedgerEntry.kind == EntryKind.RESERVE.value,
+                    LedgerEntry.id.not_in(discharged),
+                )
+            )
+        )
+
     async def _add(
         self,
         user_id: uuid.UUID,

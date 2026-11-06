@@ -18,7 +18,7 @@ from lumina.api import holds
 from lumina.api.deps import CurrentUser, Session, owned_project
 from lumina.api.schemas import JobOut
 from lumina.db.models import Channel, Job, LedgerEntry, Plan, Project, Render, Scene, User
-from lumina.domain.jobs import JobStatus
+from lumina.domain.jobs import JobStatus, Stage
 from lumina.domain.money import Cents
 from lumina.domain.plan import SceneState
 from lumina.execution import pipeline
@@ -69,6 +69,10 @@ async def retry(job_id: uuid.UUID, session: Session, user: CurrentUser) -> Job:
     means paying for it twice.
     """
     job = await _job(session, job_id, user)
+    if job.stage == Stage.SERIES.value:
+        #: A Series step is asked for again from its episode, which checks the step can run
+        #: and marks it working; here it could run beside a step already asked for again.
+        raise HTTPException(status.HTTP_409_CONFLICT, "Try a Series step again from its episode.")
     if JobStatus(job.status) is not JobStatus.FAILED:
         raise HTTPException(
             status.HTTP_409_CONFLICT,
