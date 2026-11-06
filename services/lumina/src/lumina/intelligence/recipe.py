@@ -565,36 +565,61 @@ async def localize(lines: list[str], language: str) -> list[str]:
 # ------------------------------------------------------------------------- checks
 
 
+#: What makes a picture wrong enough to draw again. Anything else (the framing, a build, a
+#: prop's shape, a colour, the background) is left alone: a check that failed pictures for
+#: "not stocky enough" redrew 7 of 13 in the First Boss storyboard and doubled its cost.
+Problem = Literal["none", "wrong_moment", "wrong_character", "extra_people", "text", "anatomy"]
+
+
 class Verdict(BaseModel):
-    ok: bool
-    why: str = ""
+    problem: Problem = Field(
+        default="none",
+        description="'wrong_moment': it shows something other than what the line says happens; "
+        "'wrong_character': a character in the line is missing, or looks like someone else; "
+        "'extra_people': people who should not be there, or one character twice; 'text': "
+        "readable words, letters or numbers; 'anatomy': broken bodies, extra limbs, two bodies "
+        "merged. 'none' for anything smaller.",
+    )
+    why: str = Field(default="", description="One sentence, only when there is a problem.")
     picture: str = Field(default="", description="A corrected description, when it is wrong.")
+
+    @property
+    def ok(self) -> bool:
+        return self.problem == "none"
+
+
+CHECK_TOKENS = 4_000
 
 
 async def check(image: bytes, say: str, picture: str, cast: dict[str, str]) -> Verdict:
-    """Claude looks at a picture beside its line: does it show what is said, with the cast as
-    described, without words or broken bodies? A check that cannot run passes the picture —
-    a missing check must never stop an episode."""
+    """Claude looks at a picture beside its line and names what is wrong with it, from a short
+    list of things worth drawing again for; anything smaller passes. Asked twice when its
+    answer comes back broken; a check that still cannot run passes the picture — a missing
+    check must never stop an episode."""
     model = ai.text(only=WRITER, needs=IMAGES)
     if model is None:
-        return Verdict(ok=True)
+        return Verdict()
     question = (
         f'Narration while this picture is on screen: "{say}". It should show: {picture}. '
-        f"Recurring characters: {cast}. Is it right: it shows what is said, as one picture, with "
-        "no readable text or numbers, no broken anatomy, and the characters as described? If "
-        "not, say why in one sentence and give a corrected description."
+        f"Characters: {cast}. Name the ONE problem worth drawing it again for, or 'none'. Be "
+        "lenient: a drawn picture never matches a description exactly. Framing, shot size, "
+        "build, clothes details, a prop's shape, colours, the background and the style are "
+        "never problems. Only: it shows a different moment from the line; a character from "
+        "the line is missing or looks like someone else; extra people or someone twice; "
+        "readable text; broken or merged bodies."
     )
-    try:
-        answer = await model.structured(
-            ai.Ask(
-                parts=[ai.Image(image, "image/png"), question],
-                tier="fast",
-                max_tokens=1_000,
-                timeout_s=120,
-            ),
-            Verdict,
-        )
-    except Exception:
-        log.warning("recipe.check_failed", exc_info=True)
-        return Verdict(ok=True)
-    return answer.value or Verdict(ok=True)
+    for attempt in range(2):
+        try:
+            answer = await model.structured(
+                ai.Ask(
+                    parts=[ai.Image(image, "image/png"), question],
+                    tier="fast",
+                    max_tokens=CHECK_TOKENS,
+                    timeout_s=120,
+                ),
+                Verdict,
+            )
+            return answer.value or Verdict()
+        except Exception:
+            log.warning("recipe.check_failed", attempt=attempt, exc_info=True)
+    return Verdict()

@@ -223,7 +223,7 @@ def stood_in(monkeypatch) -> dict[str, list]:
         #: The second picture shows the wrong thing the first time it is drawn.
         wrong = say.startswith("Soon") and asked["check"].count(say) == 1
         return rc.Verdict(
-            ok=not wrong,
+            problem="wrong_moment" if wrong else "none",
             why="No road." if wrong else "",
             picture="A monkey on a roadside wall." if wrong else "",
         )
@@ -723,3 +723,26 @@ async def test_the_creator_picks_the_engine_on_the_storyboard(
     bad = await api.post(f"/series/episodes/{ep['id']}/animate", json={"engine": "sora"},
                          headers=auth(user_id))  # fmt: skip
     assert bad.status_code in (409, 422)
+
+
+async def test_a_picture_is_drawn_again_only_for_a_real_problem(monkeypatch):
+    """The check names one problem from a short list or none; anything smaller passes. An
+    answer cut off mid-way (the model thinks first) is asked for once more, not passed blind."""
+    answers: list = [
+        ValueError("Invalid JSON: EOF while parsing a string"),
+        rc.Verdict(problem="none", why="He is not quite stocky."),
+    ]
+    asked: list = []
+
+    class Checker:
+        async def structured(self, ask, cls):
+            asked.append(ask.max_tokens)
+            got = answers.pop(0)
+            if isinstance(got, Exception):
+                raise got
+            return SimpleNamespace(value=got)
+
+    monkeypatch.setattr(rc.ai, "text", lambda *a, **k: Checker())
+    verdict = await rc.check(b"png", "Dok agreed.", "Dok nods.", {"hero": "a caveman"})
+    assert verdict.ok and len(asked) == 2 and asked[0] >= 4_000
+    assert not rc.Verdict(problem="extra_people", why="Two Doks.").ok
