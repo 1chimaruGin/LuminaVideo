@@ -30,6 +30,7 @@ from lumina.db.models import Asset, Episode, LibraryItem, Sample, Show
 from lumina.domain.jobs import Stage
 from lumina.domain.money import Cents
 from lumina.execution import speak
+from lumina.execution.stages import autopilot
 from lumina.intelligence import recipe as rc
 from lumina.intelligence import survive
 from lumina.intelligence.languages import get_pack
@@ -327,6 +328,10 @@ class EpisodeIn(ToldIn):
     show_id: uuid.UUID | None = None
     #: Who "you" is; the look of the pictures follows from it.
     character: CharacterIn = CharacterIn()
+    #: Made from the topic to the video on its own (`execution.stages.autopilot`), the
+    #: pictures moved by `engine`. A show remembers the choice for its next episode.
+    autopilot: bool = False
+    engine: Literal["standard", "premium", "ultra"] = "standard"
 
 
 class EpisodeEdit(BaseModel):
@@ -336,6 +341,8 @@ class EpisodeEdit(BaseModel):
     beats: list[str] | None = None
     #: An episode made like a sample: its lines as they are said, in its language.
     lines: list[str] | None = None
+    #: Autopilot turned off: it stops after the step that is running.
+    autopilot: bool | None = None
     title: str | None = Field(default=None, max_length=120)
 
 
@@ -792,30 +799,12 @@ async def _step(
     price: Cents | None = None,
     extra: dict[str, Any] | None = None,
 ) -> None:
-    """Hold the step's price, move the episode on, and queue the step."""
+    """Hold the step's price, move the episode on, and queue the step — as Autopilot does."""
     if price is None:
-        price = PRICES[step]
-    #: Anyone but Stick is drawn into the pictures from a portrait: a cast costs more.
-    if step == "make" and (episode.character or {}).get("kind", "stick") != "stick":
-        price = SERIES_MAKE_CAST
-    ledger = Ledger(session)
-    available, _, _ = await ledger.balance(user.id)
-    if price > available:
-        raise holds.short_of_credits("not enough credits for this step", price, available)
-    episode.state = working
-    episode.problem = None
-    job = await Queue(session).enqueue(
-        Stage.SERIES,
-        {
-            "episode_id": str(episode.id),
-            "user_id": str(user.id),
-            "step": step,
-            #: Asking for a step again is new work, not the same job queued twice.
-            "asked": uuid.uuid4().hex,
-            **(extra or {}),
-        },
-    )
-    await ledger.reserve(user.id, price, job_id=job)
+        price = autopilot.price(episode, step)
+    short = await autopilot.hold_and_queue(session, user.id, episode, step, working, price, extra)
+    if short is not None:
+        raise holds.short_of_credits("not enough credits for this step", price, short)
 
 
 @router.post("/episodes", response_model=EpisodeOut, status_code=status.HTTP_201_CREATED)
@@ -843,6 +832,14 @@ async def start(
         chosen = await _character(session, channel, body.character)
         fmt, character, look = body.format, chosen.model_dump(), chosen.look
         told = await _told(session, channel, body, strict=False)
+    if body.autopilot:
+        character = {**character, "autopilot": {"engine": body.engine}}
+    if body.show_id:
+        #: The show remembers how its last episode was started.
+        show.character = {
+            **(show.character or {}),
+            "autopilot": {"on": body.autopilot, "engine": body.engine},
+        }
     episode = Episode(
         channel_id=channel.id,
         show_id=body.show_id,
@@ -885,6 +882,10 @@ async def edit(
         episode.film = film
     if body.lines is not None:
         _edit_lines(episode, body.lines)
+    if body.autopilot is False and autopilot.on(episode):
+        episode.character = {k: v for k, v in (episode.character or {}).items() if k != "autopilot"}
+        if episode.problem and episode.problem.startswith("Autopilot stopped"):
+            episode.problem = None
     if body.title is not None and body.title.strip():
         episode.title = body.title.strip()
     await session.commit()
@@ -1010,18 +1011,6 @@ async def redraw(
     return _out(episode)
 
 
-def _moving_seconds(episode: Episode, plan: dict[str, Any]) -> int:
-    """How many seconds of video will move, from the episode's length and how much of it moves
-    — what the clips are held at before the voice gives each its exact length."""
-    seconds = int(plan.get("seconds", 60))
-    share = {"all": 1.0, "some": rc.SOME_MOVE, "stills": 0.0}.get(
-        str(plan.get("motion", "all")), 1.0
-    )
-    #: Languages that run long run long: a minute planned is about 85 s in Burmese.
-    stretch = 1.0 if episode.language == "en" else 1.45
-    return math.ceil(seconds * share * stretch)
-
-
 @router.post("/episodes/{episode_id}/animate", response_model=EpisodeOut)
 async def animate(
     episode_id: uuid.UUID,
@@ -1033,11 +1022,11 @@ async def animate(
     """The storyboard is approved: the narration spoken, and every picture that moves moved, by
     the engine the creator picked (Standard unless they picked another)."""
     episode = await _mine(session, channel, episode_id)
-    plan = _plan(episode)
+    _plan(episode)
     if episode.state != "board":
         raise HTTPException(status.HTTP_409_CONFLICT, "the storyboard comes first")
     engine = (body or AnimateIn()).engine
-    price = Cents(int(RECIPE_ENGINE_PER_S[engine]) * _moving_seconds(episode, plan))
+    price = autopilot.price(episode, "animate", engine)
     await _step(session, user, episode, "animate", "animating", price, {"engine": engine})
     await session.commit()
     await session.refresh(episode)
@@ -1050,12 +1039,12 @@ async def reclip(
 ) -> EpisodeOut:
     """One shot moved again."""
     episode = await _mine(session, channel, episode_id)
-    plan = _plan(episode)
+    _plan(episode)
     lengths = (episode.timing or {}).get("lengths") or []
     if episode.state != "clips" or not 0 <= shot < len(lengths):
         raise HTTPException(status.HTTP_409_CONFLICT, "clips are made again once they are made")
     #: Made again by the engine the rest were made with.
-    per_s = RECIPE_ENGINE_PER_S.get(str(plan.get("engine", "standard")), RECIPE_ANIMATE_PER_S)
+    per_s = RECIPE_ENGINE_PER_S[autopilot.engine(episode)]
     price = Cents(int(per_s) * math.ceil(lengths[shot] + 0.4))
     await _step(session, user, episode, "reclip", "animating", price, {"shot": shot})
     await session.commit()
@@ -1088,12 +1077,10 @@ def _edit_lines(episode: Episode, lines: list[str]) -> None:
 
 async def _finish(session: Any, user: Any, episode: Episode) -> EpisodeOut:
     """The clips are approved: the video, in its language and the show's others."""
-    plan = _plan(episode)
+    _plan(episode)
     if episode.state not in ("clips", "ready"):
         raise HTTPException(status.HTTP_409_CONFLICT, "the clips come first")
-    others = [x for x in plan.get("also", []) if x != episode.language]
-    price = Cents(int(RECIPE_MAKE) + int(RECIPE_LANGUAGE) * len(others))
-    await _step(session, user, episode, "make", "rendering", price)
+    await _step(session, user, episode, "make", "rendering", autopilot.price(episode, "make"))
     await session.commit()
     await session.refresh(episode)
     return _out(episode)

@@ -1751,6 +1751,80 @@
 .lv .rc-better {
   color: var(--ink-3);
 }
+.lv .sr-pilot-on {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  justify-content: space-between;
+  margin: 12px 0 0;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--panel);
+  box-shadow: inset 0 0 0 1px var(--acc);
+  color: var(--ink-2);
+  font-size: 13.5px;
+}
+.lv .sr-pilot-on b {
+  color: var(--ink);
+}
+.lv .sr-pilot {
+  display: grid;
+  gap: 8px;
+}
+.lv .sr-pilot-switch {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 10px;
+  align-items: center;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--panel);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--ink-2);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.lv .sr-pilot-switch i {
+  position: relative;
+  width: 34px;
+  height: 20px;
+  border-radius: 999px;
+  background: var(--fill);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+  transition: background 0.2s var(--ease);
+}
+.lv .sr-pilot-switch i::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--ink-3);
+  transition:
+    transform 0.2s var(--ease),
+    background 0.2s var(--ease);
+}
+.lv .sr-pilot-switch[aria-checked='true'] i {
+  background: var(--acc);
+}
+.lv .sr-pilot-switch[aria-checked='true'] i::after {
+  transform: translateX(14px);
+  background: var(--ink);
+}
+.lv .sr-pilot-switch b {
+  display: block;
+  color: var(--ink);
+  font-size: 14px;
+}
+.lv .sr-pilot-switch small {
+  color: var(--ink-3);
+  font-size: 12px;
+}
 .lv .rc-engines {
   display: grid;
   gap: 8px;

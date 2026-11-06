@@ -102,6 +102,7 @@ export function Episode({
   onLike: (e: EpisodeOut) => void
 }) {
   const episode = useEpisode(id)
+  const stop = useEditEpisode(id)
   const formats = useSeriesFormats()
   const shows = useShows()
   const e = episode.data ?? null
@@ -156,6 +157,24 @@ export function Episode({
         ) : null}
       </div>
 
+      {e && (e.character as { autopilot?: unknown } | null)?.autopilot && e.state !== 'ready' ? (
+        <div className="sr-pilot-on" role="status">
+          <span>
+            <b>Autopilot</b>{' '}
+            {e.problem?.startsWith('Autopilot stopped')
+              ? 'is waiting for you: see below. Fix it and press the step’s button to go on.'
+              : 'is making this episode, all the way to the video.'}
+          </span>
+          <button
+            type="button"
+            className="ui-chip"
+            disabled={stop.isPending}
+            onClick={() => stop.mutate({ autopilot: false })}
+          >
+            Stop Autopilot
+          </button>
+        </div>
+      ) : null}
       <div className="tk-body">
         {!e ? (
           <div className="sr-wait">{episode.isError ? messageOf(episode.error) : 'Opening…'}</div>

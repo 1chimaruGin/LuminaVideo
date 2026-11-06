@@ -36,7 +36,7 @@ from lumina.execution import speak
 from lumina.execution.compose import ffmpeg
 from lumina.execution.providers import GenJob
 from lumina.execution.providers.base import Modality, ProviderStatus, data_uri
-from lumina.execution.stages import like
+from lumina.execution.stages import autopilot, like
 from lumina.execution.stages._shared import Ctx
 from lumina.execution.stages.fetch import _await, _materialise
 from lumina.intelligence import survive
@@ -88,6 +88,11 @@ async def series(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
         raise
     episode.problem = None
     log.info("stage.series", episode=str(episode.id), step=step, state=episode.state)
+    #: With Autopilot on, the next step, queued by itself; a slip there never fails this one.
+    try:
+        await autopilot.advance(ctx, episode, step, payload.get("user_id"))
+    except Exception:
+        log.warning("autopilot.failed", episode=str(episode.id), step=step, exc_info=True)
     return out
 
 

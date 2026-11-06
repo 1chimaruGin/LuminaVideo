@@ -607,3 +607,38 @@ async def test_an_episode_on_its_own_keeps_the_voice_it_was_made_like(api, user_
         )
     ).json()
     assert (ep["language"], ep["subtitles"], ep["voice"], ep["show_id"]) == ("en", "my", "", None)
+
+
+async def test_autopilot_takes_a_could_you_survive_episode_to_its_video(
+    api, maker, user_id, stood_in, tmp_path
+):
+    """On Autopilot, each step queues the next with its price held, as its button would."""
+    voice = (
+        await api.get("/projects/voices", params={"language": "en"}, headers=auth(user_id))
+    ).json()[0]["id"]
+    r = await api.post(
+        "/series/episodes",
+        json={"topic": "A night on the ice", "voice": voice, "autopilot": True},
+        headers=auth(user_id),
+    )
+    assert r.status_code == 201, r.text
+    eid = r.json()["id"]
+    ran: set[str] = set()
+    for _ in range(5):
+        async with maker() as s:
+            jobs = (
+                (await s.execute(select(Job).where(Job.stage == "series").order_by(Job.created_at)))
+                .scalars()
+                .all()
+            )
+        waiting = [
+            j.payload for j in jobs
+            if j.payload.get("episode_id") == eid and j.payload["asked"] not in ran
+        ]  # fmt: skip
+        if not waiting:
+            break
+        ran.add(waiting[0]["asked"])
+        payload = {k: v for k, v in waiting[0].items() if k != "episode_id"}
+        await _run(maker, tmp_path, series_stage.series, eid, **payload)
+    made = await _episode(maker, eid)
+    assert len(ran) == 3 and made.state == "rendering" and made.problem is None

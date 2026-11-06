@@ -779,3 +779,74 @@ async def test_who_is_you_picks_the_look_and_the_main_character(
     assert rc.look_prompt("pop").startswith("Full-colour 2D cartoon")
     own = await _show(api, maker, user_id, tmp_path, look="sample")
     assert own["look"] == "sample" and own["roles"][0]["description"].startswith("A young man")
+
+
+# --------------------------------------------------------------------------- autopilot
+
+
+async def _queued(maker, eid: str) -> list[dict]:
+    """The Series steps queued for an episode, in the order they were queued."""
+    async with maker() as s:
+        jobs = (
+            (await s.execute(select(Job).where(Job.stage == "series").order_by(Job.created_at)))
+            .scalars()
+            .all()
+        )
+    return [j.payload for j in jobs if j.payload.get("episode_id") == eid]
+
+
+async def _follow(maker, tmp_path, eid: str) -> list[str]:
+    """Run every step the episode queues, as the worker would, until it queues no more."""
+    ran: set[str] = set()
+    for _ in range(10):
+        waiting = [p for p in await _queued(maker, eid) if p["asked"] not in ran]
+        if not waiting:
+            break
+        ran.add(waiting[0]["asked"])
+        await _run(maker, tmp_path, waiting[0])
+    return [p["step"] for p in await _queued(maker, eid)]
+
+
+async def test_autopilot_makes_an_episode_from_its_topic_to_its_video(
+    api, maker, user_id, stood_in, tmp_path
+):
+    show = await _show(api, maker, user_id, tmp_path, motion="some", language="en", also=[])
+    ep = (await api.post("/series/episodes", json={"topic": "Feeding ducks bread",
+          "show_id": show["id"], "autopilot": True, "engine": "premium"},
+          headers=auth(user_id))).json()  # fmt: skip
+    #: The show remembers how its last episode was started.
+    shows = (await api.get("/series/shows", headers=auth(user_id))).json()
+    mine = next(x for x in shows if x["id"] == show["id"])
+    assert mine["character"]["autopilot"] == {"on": True, "engine": "premium"}
+    steps = await _follow(maker, tmp_path, ep["id"])
+    assert steps == ["research", "write", "board", "animate", "make"]
+    e = await _episode(maker, ep["id"])
+    assert e.state == "rendering" and e.problem is None and e.character["engine"] == "premium"
+    animate = next(p for p in await _queued(maker, ep["id"]) if p["step"] == "animate")
+    assert animate["engine"] == "premium"
+    async with maker() as s:
+        renders = (await s.execute(select(Job).where(Job.stage == "episode"))).scalars().all()
+    assert any(j.payload.get("episode_id") == ep["id"] for j in renders)
+
+
+async def test_autopilot_stops_where_the_creator_is_needed(
+    api, maker, user_id, stood_in, tmp_path, monkeypatch
+):
+    """The director still lost: it waits at the script, says why, and turning it off clears
+    that; the creator then goes on by hand."""
+    lost = dr.Review(retell="?", who="?", ok=False, lost=[dr.Note(shot=2, what="Who is he?")])
+
+    async def write(topic, sheet, recipe, roles, seconds, language, motion="all"):
+        return SCRIPT, lost
+
+    monkeypatch.setattr(rc, "write", write)
+    show = await _show(api, maker, user_id, tmp_path, language="en", also=[])
+    ep = (await api.post("/series/episodes", json={"topic": "Feeding ducks bread",
+          "show_id": show["id"], "autopilot": True}, headers=auth(user_id))).json()  # fmt: skip
+    assert await _follow(maker, tmp_path, ep["id"]) == ["research", "write"]
+    e = await _episode(maker, ep["id"])
+    assert e.state == "script" and e.problem.startswith("Autopilot stopped: the director")
+    r = await api.patch(f"/series/episodes/{ep['id']}", json={"autopilot": False},
+                        headers=auth(user_id))  # fmt: skip
+    assert r.status_code == 200 and r.json()["problem"] is None
+    assert "autopilot" not in r.json()["character"]

@@ -3,8 +3,11 @@
  * typed. In a show, everything else is the show's — who "you" is, the look, the voice, the
  * languages — and the side card says so. On its own, "you" is chosen here; made like another
  * episode, it starts from that one's choices and only the topic is new.
+ *
+ * Autopilot makes it from the topic to the video on its own, stopping only where the creator is
+ * needed (`execution.stages.autopilot`); the show remembers whether it was on, and the engine.
  */
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 
 import type { EpisodeOut, FormatOut, ShowOut } from '@lumina/client'
 
@@ -33,6 +36,13 @@ import {
 } from './who'
 
 const OWN = 'own'
+type Engine = 'standard' | 'premium' | 'ultra'
+type Pilot = { on: boolean; engine: Engine }
+const pilotOf = (show: ShowOut | null): Pilot => {
+  const saved = (show?.character as { autopilot?: { on?: boolean; engine?: Engine } } | null)
+    ?.autopilot
+  return { on: Boolean(saved?.on), engine: saved?.engine ?? 'standard' }
+}
 
 export function NewEpisode({
   show,
@@ -116,6 +126,22 @@ function Form({
   const n = show ? show.episodes + 1 : null
   const told = show ?? like
   const missing = topic.trim().length < 3 ? 'Pick or type a topic' : show ? null : whoMissing(own)
+  //: Autopilot, as the show last had it.
+  const [pilot, setPilot] = useState<Pilot>(() => pilotOf(show))
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => setPilot(pilotOf(show)), [show?.id])
+  const moves = made ? made.motion !== 'stills' : false
+  const engines = prices.data?.engines ?? []
+  const whole = (() => {
+    const p = prices.data
+    if (!p) return null
+    if (!made) return p.research + p.write + (isCast(characterIn(you)) ? p.make_cast : p.make)
+    const share = { all: 1, some: 0.35, stills: 0 }[made.motion ?? 'all'] ?? 1
+    const seconds = Math.ceil((made.seconds ?? 60) * share * (made.language === 'en' ? 1 : 1.45))
+    const perS = engines.find((x) => x.id === pilot.engine)?.per_s ?? p.animate_per_s
+    const others = (made.also ?? []).filter((x) => x !== made.language).length
+    return p.research + p.write + p.board + seconds * perS + p.finish + others * p.language
+  })()
   const where = useMemo(
     () => [
       {
@@ -134,6 +160,8 @@ function Form({
         format: f.id as 'survive',
         show_id: show?.id ?? null,
         character: characterIn(you),
+        autopilot: pilot.on,
+        engine: pilot.engine,
         //: On its own, made like another: its voice and languages to start from.
         language: like?.language ?? 'en',
         voice: like?.voice ?? '',
@@ -265,6 +293,43 @@ function Form({
               Change the show&rsquo;s settings
             </button>
           ) : null}
+          <div className="sr-pilot">
+            <button
+              type="button"
+              role="switch"
+              aria-checked={pilot.on}
+              className="sr-pilot-switch"
+              onClick={() => setPilot({ ...pilot, on: !pilot.on })}
+            >
+              <i aria-hidden="true" />
+              <span>
+                <b>Autopilot</b>
+                <small>
+                  {pilot.on
+                    ? 'Lumina makes it all the way to the video, and stops only if it needs you'
+                    : 'You check the facts, the script and each step'}
+                </small>
+              </span>
+            </button>
+            {pilot.on && moves && engines.length ? (
+              <div className="chips" role="radiogroup" aria-label="Moved with">
+                {engines.map((x) => (
+                  <button
+                    key={x.id}
+                    type="button"
+                    className="ui-chip"
+                    role="radio"
+                    aria-checked={pilot.engine === x.id}
+                    aria-pressed={pilot.engine === x.id}
+                    title={`${x.model} · ${x.line}`}
+                    onClick={() => setPilot({ ...pilot, engine: x.id as Engine })}
+                  >
+                    {x.name}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+          </div>
           {begin.error ? (
             <p className="tk-problem" role="alert">
               {short
@@ -274,13 +339,15 @@ function Form({
           ) : null}
           <small className="sr-cost">
             {missing ??
-              (prices.data
-                ? made
-                  ? `Facts · ${prices.data.research} credits now · each step after says its price`
-                  : `Facts · ${prices.data.research} credits now · the video later · ${
-                      cast ? prices.data.make_cast : prices.data.make
-                    }`
-                : '')}
+              (pilot.on && whole
+                ? `Autopilot · about ${whole} credits for the whole episode, held step by step`
+                : prices.data
+                  ? made
+                    ? `Facts · ${prices.data.research} credits now · each step after says its price`
+                    : `Facts · ${prices.data.research} credits now · the video later · ${
+                        cast ? prices.data.make_cast : prices.data.make
+                      }`
+                  : '')}
           </small>
           <button
             type="button"
@@ -288,7 +355,15 @@ function Form({
             disabled={Boolean(missing) || begin.isPending}
             onClick={go}
           >
-            {begin.isPending ? 'Starting…' : n ? `Start episode ${n}` : 'Check the facts'}
+            {begin.isPending
+              ? 'Starting…'
+              : pilot.on
+                ? n
+                  ? `Make episode ${n}`
+                  : 'Make it'
+                : n
+                  ? `Start episode ${n}`
+                  : 'Check the facts'}
           </button>
         </aside>
       </div>

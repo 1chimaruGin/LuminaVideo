@@ -357,6 +357,7 @@ export type EpisodeEdit = {
     facts?: string | null;
     beats?: Array<string> | null;
     lines?: Array<string> | null;
+    autopilot?: boolean | null;
     title?: string | null;
 };
 
@@ -368,6 +369,8 @@ export type EpisodeIn = {
     topic: string;
     show_id?: string | null;
     character?: CharacterIn;
+    autopilot?: boolean;
+    engine?: 'standard' | 'premium' | 'ultra';
 };
 
 export type EpisodeOut = {
