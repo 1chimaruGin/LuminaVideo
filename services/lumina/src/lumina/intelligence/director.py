@@ -117,8 +117,10 @@ wrong, with the line number:
   farmer who paints; "the traders above" when we only met one trader)
 - two things confused: two products, two clubs, two different prices
 - a step that does not follow from the one before, or a "why?" the story never answers
-- a line that explains or defines instead of showing something happen to someone ("A pyramid
-  scheme is…", "Studies show…")
+- a line that lectures or defines a term like a textbook ("A pyramid scheme is…", "Studies
+  show…"); a plain reason tied to the character ("his body clock dips after midday") is not
+  this — it is what a viewer needs
+- the real reason never said, or a cause that sounds made up
 - an ending or twist that nothing earlier set up
 - a line that says what a line of the sample video says, even in other words or with other
   nouns ("why hunt, when others can hunt for you?" copies "why work, when others can work for

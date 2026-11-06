@@ -364,8 +364,10 @@ chain, in order:
   ("Zog, who ran the Shell Club, ..."); the narration calls them by that name, and their job
   never changes
 - one thing on offer, one club, one price: never two products or two schemes
-- never explain or define ("A pyramid scheme is…", "This is called…"): show it happening to
-  the characters; the lesson is what happened to them, said in one line
+- never lecture or define a term like a textbook ("A pyramid scheme is…", "This is called…",
+  "Studies show…"); but do say WHY things happen, in plain words, tied to the character
+  ("Dunk's body clock dips after midday, lunch or no lunch") — the viewer must hear the real
+  reason; never invent a cause to avoid saying it
 - an ending or a twist follows from a step the viewer already saw; if the recipe ends on a
   twist, plant its reason earlier
 - money, food or anything of value is seen moving: from whose hands to whose
