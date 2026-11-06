@@ -2360,7 +2360,7 @@ export const seriesWrite = <ThrowOnError extends boolean = false>(options: Optio
 
 /**
  * Make
- * The script is checked: pictures, voice, music and subtitles made, then the video.
+ * The clips are approved: the video, in its language and the show's others.
  */
 export const seriesMake = <ThrowOnError extends boolean = false>(options: Options<SeriesMakeData, ThrowOnError>) => {
     return (options.client ?? _heyApiClient).post<SeriesMakeResponse, SeriesMakeError, ThrowOnError>({
