@@ -431,9 +431,11 @@ async def test_queue_enqueue_is_idempotent(session):
 
     # Drain until it surfaces. Claiming is destructive, so it can only ever appear once —
     # which is the property under test, independent of how much else is queued.
+    # No cap on the rounds: a cap of 50 x 200 failed once the test database's backlog passed
+    # 10,000 queued jobs (7 Nov 2026). Each round claims what it returns, so this ends.
     seen = 0
-    for _ in range(50):
-        batch = await q.claim(Pool.LIGHT, limit=200)
+    while True:
+        batch = await q.claim(Pool.LIGHT, limit=1000)
         if not batch:
             break
         seen += len([c for c in batch if c.id == a])
