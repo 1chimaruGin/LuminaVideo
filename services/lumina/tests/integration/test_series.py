@@ -24,12 +24,14 @@ from lumina.execution import music as music_mod
 from lumina.execution import speak
 from lumina.execution.providers.fake import FakeProvider
 from lumina.execution.router import Router
+from lumina.execution.stages import like
 from lumina.execution.stages import series as series_stage
 from lumina.execution.stages._shared import Ctx
-from lumina.intelligence import survive
+from lumina.intelligence import director as dr
+from lumina.intelligence import formats, survive
+from lumina.intelligence import recipe as rc
 from lumina.intelligence.pricing import (
     SERIES_MAKE,
-    SERIES_MAKE_CAST,
     SERIES_RESEARCH,
     SERIES_WRITE,
 )
@@ -127,6 +129,25 @@ FILM = survive.Film(
 )
 
 
+SCRIPT = rc.Script(
+    title="A night on the ice",
+    point="Cold takes your hands first.",
+    limit="24:00",
+    shots=[
+        rc.Shot(say="Could you survive a night on the ice?", who=["you"], picture="You on ice.",
+                motion="Wind blows.", size="medium", place="You in the middle.",
+                steps=["Wind blows", "You hug yourself"], clock="00:00", health=1,
+                card=rc.Card(kicker="Could you survive", big="A night on the ice")),
+        rc.Shot(say="Minus thirty, and your hands go first.", who=["you"], moves=False,
+                picture="Your hands, white with cold.", motion="", size="close",
+                clock="00:20", health=0.6, stat=rc.Stat(big="-30°C", small="still air")),
+        rc.Shot(say="Verdict: hours, not a night.", who=["you"], moves=False,
+                picture="You sitting in the snow.", motion="", size="wide", clock="03:00",
+                health=0.1, verdict="Hours, not a night"),
+    ],
+)  # fmt: skip
+
+
 @pytest.fixture
 def stood_in(monkeypatch) -> dict[str, list]:
     """Research, writing, speech and music answered here; what each was asked, recorded."""
@@ -153,105 +174,36 @@ def stood_in(monkeypatch) -> dict[str, list]:
     async def subtitle(beats, language):
         return [f"[{language}] {b}" for b in beats]
 
+    async def rc_research(topic, recipe):
+        asked["research"].append(topic)
+        return survive.Facts(
+            sheet="- It is minus thirty.\nNever say: an exact time.", sources=["nasa.gov"]
+        )
+
+    async def rc_write(topic, sheet, recipe, roles, seconds, language, motion="all", **k):
+        asked["write"].append((sheet, recipe.summary, k.get("rules", ""), k.get("extras")))
+        return SCRIPT, dr.Review(retell="You freeze on the ice.", who="You.", ok=True)
+
+    async def localize(lines_, language, mixed=False):
+        return lines_ if language == "en" else [f"[{language}] {x}" for x in lines_]
+
+    async def check(image, say, picture, cast):
+        return rc.Verdict()
+
+    async def rc_lines(texts, *, language, voice):
+        asked["said"].append(list(texts))
+        return [b"\0\0" * speak.RATE * 2 for _ in texts]
+
     monkeypatch.setattr(survive, "research", research)
     monkeypatch.setattr(survive, "write", write)
+    monkeypatch.setattr(rc, "research", rc_research)
+    monkeypatch.setattr(rc, "write", rc_write)
+    monkeypatch.setattr(rc, "localize", localize)
+    monkeypatch.setattr(rc, "check", check)
     monkeypatch.setattr(survive, "subtitle", subtitle)
-    monkeypatch.setattr(speak, "lines", lines)
+    monkeypatch.setattr(speak, "lines", rc_lines)
     monkeypatch.setattr(music_mod, "compose", compose)
     return asked
-
-
-async def test_an_episode_is_made_in_checked_steps(api, maker, user_id, stood_in, tmp_path):
-    before = await _available(maker, user_id)
-    r = await api.post(
-        "/series/episodes", json={"topic": "A night on the ice"}, headers=auth(user_id)
-    )
-    assert r.status_code == 201, r.text
-    ep = r.json()
-    assert ep["state"] == "researching"
-    assert before - await _available(maker, user_id) == int(SERIES_RESEARCH)
-
-    #: The facts, looked up; the creator corrects them before the script is written.
-    await _run(maker, tmp_path, series_stage.series, ep["id"], step="research")
-    assert (await _episode(maker, ep["id"])).state == "facts"
-    r = await api.patch(
-        f"/series/episodes/{ep['id']}",
-        json={"facts": "- It is minus thirty-one."},
-        headers=auth(user_id),
-    )
-    assert r.status_code == 200 and r.json()["facts"] == "- It is minus thirty-one."
-
-    r = await api.post(f"/series/episodes/{ep['id']}/write", headers=auth(user_id))
-    assert r.status_code == 200 and r.json()["state"] == "writing"
-    await _run(maker, tmp_path, series_stage.series, ep["id"], step="write")
-    assert stood_in["write"] == ["- It is minus thirty-one."]
-    written = await _episode(maker, ep["id"])
-    assert written.state == "script" and written.title == "A night on the ice"
-
-    #: A spoken line corrected at the script's check.
-    beats = list(written.film["beats"])
-    beats[1] = "Minus thirty-one."
-    r = await api.patch(
-        f"/series/episodes/{ep['id']}", json={"beats": beats}, headers=auth(user_id)
-    )
-    assert r.status_code == 200, r.text
-
-    voice = (
-        await api.get("/projects/voices", params={"language": "en"}, headers=auth(user_id))
-    ).json()[0]["id"]
-    held = await _available(maker, user_id)
-    r = await api.post(
-        f"/series/episodes/{ep['id']}/make",
-        json={"language": "en", "voice": voice, "subtitles": "my"},
-        headers=auth(user_id),
-    )
-    assert r.status_code == 200, r.text
-    assert held - await _available(maker, user_id) == int(SERIES_MAKE)
-
-    await _run(maker, tmp_path, series_stage.series, ep["id"], step="make", user_id=str(user_id))
-
-    made = await _episode(maker, ep["id"])
-    assert made.state == "rendering"
-    assert stood_in["said"] == [beats]
-    #: Every picture is kept; the fake provider draws dark gradients, so its scene is marked
-    #: dark (the words over it go light) instead of being thrown away. Stick is drawn on top.
-    assert set(made.files) == {"ice", "flag", "voice", "music"}
-    assert all(s["dark"] for s in made.timing["shots"] if s["bg"] == "ice")
-    assert made.timing["stick"] is True
-    timing = made.timing
-    #: One second a line, a short gap between.
-    assert [b["start"] for b in timing["beats"]] == [0.0, 1.35, 2.7]
-    assert timing["length"] == 3.7
-    assert timing["beats"][1]["words"][0]["w"] == "Minus"
-    assert timing["subs"]["1"] == "[my] Minus thirty-one."
-    assert timing["clock"]["limit"] == "24:00" and timing["wind"] is True
-    assert timing["shots"][0]["props"] == [{"name": "flag", "place": "stand"}]
-    async with maker() as s:
-        render = await s.scalar(
-            select(Job).where(Job.stage == "episode", Job.payload["episode_id"].astext == ep["id"])
-        )
-        assert render is not None and render.pool == "cpu-render"
-
-
-async def test_a_step_that_fails_puts_the_episode_back_with_the_reason(
-    api, maker, user_id, monkeypatch, tmp_path
-):
-    async def refused(topic):
-        return survive.Facts(sheet="", sources=[], refused="That topic is not one we cover.")
-
-    monkeypatch.setattr(survive, "research", refused)
-    ep = (
-        await api.post(
-            "/series/episodes", json={"topic": "Something we refuse"}, headers=auth(user_id)
-        )
-    ).json()
-    with pytest.raises(StepFailedError):
-        await _run(maker, tmp_path, series_stage.series, ep["id"], step="research")
-    back = await _episode(maker, ep["id"])
-    assert back.state == "failed" and back.problem == "That topic is not one we cover."
-    #: And it can be asked again from there.
-    r = await api.post(f"/series/episodes/{ep['id']}/research", headers=auth(user_id))
-    assert r.status_code == 200 and r.json()["state"] == "researching"
 
 
 async def test_steps_are_asked_in_order_and_only_by_their_owner(api, maker, user_id):
@@ -394,71 +346,6 @@ async def test_a_light_picture_is_kept_and_a_dark_one_is_not(tmp_path):
     assert await series_stage._dark(ctx, "night")
 
 
-async def test_a_person_as_you_is_drawn_once_and_then_in_every_picture_with_them(
-    api, maker, user_id, stood_in, tmp_path, monkeypatch
-):
-    r = await api.post(
-        "/series/episodes",
-        json={
-            "topic": "A night on the ice",
-            "character": {"kind": "historic"},
-        },
-        headers=auth(user_id),
-    )
-    assert r.status_code == 201, r.text
-    ep = r.json()
-    #: The look follows the character: a historical cartoon.
-    assert ep["character"]["kind"] == "historic" and ep["look"] == "history"
-    await _run(maker, tmp_path, series_stage.series, ep["id"], step="research")
-    await _run(maker, tmp_path, series_stage.series, ep["id"], step="write")
-
-    film = FILM.model_copy(
-        update={
-            "costume": "a 1920s polar explorer's fur parka and goggles",
-            "pictures": [
-                survive.Picture(name="ice", kind="scene", prompt="You on the ice.", you=True),
-                survive.Picture(name="flag", kind="prop", prompt="A flag."),
-            ],
-        }
-    )
-    async with maker() as s:
-        e = await s.get(Episode, uuid.UUID(ep["id"]))
-        e.film = survive.tidy(film).model_dump()
-        await s.commit()
-
-    voice = (
-        await api.get("/projects/voices", params={"language": "en"}, headers=auth(user_id))
-    ).json()[0]["id"]
-    held = await _available(maker, user_id)
-    r = await api.post(
-        f"/series/episodes/{ep['id']}/make",
-        json={"language": "en", "voice": voice},
-        headers=auth(user_id),
-    )
-    assert r.status_code == 200, r.text
-    #: A cast costs more: every picture of them is drawn from the portrait.
-    assert held - await _available(maker, user_id) == int(SERIES_MAKE_CAST)
-
-    jobs: list = []
-    real = series_stage._draw
-
-    async def draw(ctx, picture, index, look, character, reference, design=""):
-        jobs.append((picture.name, look, bool(reference) and picture.you, design))
-        return await real(ctx, picture, index, look, character, reference, design)
-
-    monkeypatch.setattr(series_stage, "_draw", draw)
-    await _run(maker, tmp_path, series_stage.series, ep["id"], step="make", user_id=str(user_id))
-    made = await _episode(maker, ep["id"])
-    #: The portrait first, then the scene with them in it drawn from it; the prop on its own.
-    #: Every picture of them repeats the character's design, dressed for the story.
-    assert jobs[0][:3] == ("you", "history", False) and "fur parka" in jobs[0][3]
-    assert [j[:3] for j in jobs[1:]] in (
-        [("ice", "history", True), ("flag", "history", False)],
-        [("flag", "history", False), ("ice", "history", True)],
-    )
-    assert "you" in made.files and made.timing["stick"] is False
-
-
 async def test_your_own_character_needs_saying_who_they_are(api, user_id):
     r = await api.post(
         "/series/episodes",
@@ -466,57 +353,6 @@ async def test_your_own_character_needs_saying_who_they_are(api, user_id):
         headers=auth(user_id),
     )
     assert r.status_code == 400
-
-
-async def test_a_picture_that_fails_twice_leaves_its_line_on_the_picture_before(
-    api, maker, user_id, stood_in, tmp_path, monkeypatch
-):
-    ep = (
-        await api.post(
-            "/series/episodes", json={"topic": "A night on the ice"}, headers=auth(user_id)
-        )
-    ).json()
-    await _run(maker, tmp_path, series_stage.series, ep["id"], step="research")
-    await _run(maker, tmp_path, series_stage.series, ep["id"], step="write")
-    film = FILM.model_copy(
-        update={
-            "pictures": [
-                survive.Picture(name="p1", kind="scene", prompt="Ice."),
-                survive.Picture(name="p2", kind="scene", prompt="Refused."),
-            ],
-            "shots": [
-                FILM.shots[0].model_copy(update={"bg": "p1", "props": []}),
-                FILM.shots[1].model_copy(update={"bg": "p2"}),
-                FILM.shots[2].model_copy(update={"bg": "p2"}),
-            ],
-        }
-    )
-    async with maker() as s:
-        e = await s.get(Episode, uuid.UUID(ep["id"]))
-        e.film = survive.tidy(film).model_dump()
-        await s.commit()
-    voice = (
-        await api.get("/projects/voices", params={"language": "en"}, headers=auth(user_id))
-    ).json()[0]["id"]
-    await api.post(
-        f"/series/episodes/{ep['id']}/make",
-        json={"language": "en", "voice": voice},
-        headers=auth(user_id),
-    )
-    real = series_stage._draw
-    tries: list = []
-
-    async def draw(ctx, picture, index, look, character, reference, design=""):
-        if picture.name == "p2":
-            tries.append(index)
-            raise survive.SurviveError("refused")
-        return await real(ctx, picture, index, look, character, reference, design)
-
-    monkeypatch.setattr(series_stage, "_draw", draw)
-    await _run(maker, tmp_path, series_stage.series, ep["id"], step="make", user_id=str(user_id))
-    made = await _episode(maker, ep["id"])
-    assert len(tries) == 2 and made.state == "rendering"
-    assert [s["bg"] for s in made.timing["shots"]] == ["p1", "p1", "p1"]
 
 
 async def test_a_show_is_set_up_once_and_its_episodes_start_from_it(api, maker, user_id):
@@ -543,7 +379,7 @@ async def test_a_show_is_set_up_once_and_its_episodes_start_from_it(api, maker, 
         )
     ).json()
     assert ep["show_id"] == sid
-    assert ep["character"]["kind"] == "caveman"
+    assert ep["character"]["you"]["kind"] == "caveman" and ep["character"]["look"] == "cave"
     assert (ep["language"], ep["subtitles"]) == ("en", "my")
     listed = (await api.get("/series/shows", headers=auth(user_id))).json()
     assert [(x["id"], x["episodes"], x["latest"]) for x in listed] == [
@@ -557,7 +393,7 @@ async def test_a_show_is_set_up_once_and_its_episodes_start_from_it(api, maker, 
     )
     assert r.json()["character"]["kind"] == "stick" and r.json()["subtitles"] is None
     again = (await api.get(f"/series/episodes/{ep['id']}", headers=auth(user_id))).json()
-    assert again["character"]["kind"] == "caveman"
+    assert again["character"]["you"]["kind"] == "caveman"
     #: The show goes; its episode stays, on its own.
     assert (await api.delete(f"/series/shows/{sid}", headers=auth(user_id))).status_code == 204
     after = (await api.get(f"/series/episodes/{ep['id']}", headers=auth(user_id))).json()
@@ -609,22 +445,121 @@ async def test_an_episode_on_its_own_keeps_the_voice_it_was_made_like(api, user_
     assert (ep["language"], ep["subtitles"], ep["voice"], ep["show_id"]) == ("en", "my", "", None)
 
 
+async def test_a_could_you_survive_episode_is_made_like_every_other(
+    api, maker, user_id, stood_in, tmp_path
+):
+    """The format is a built-in recipe now: facts, a script heard by the director, a storyboard
+    with "you" drawn into it, some shots moving, then the video with its clock, health bar,
+    cards and verdict."""
+    before = await _available(maker, user_id)
+    r = await api.post(
+        "/series/episodes", json={"topic": "A night on the ice"}, headers=auth(user_id)
+    )
+    assert r.status_code == 201, r.text
+    ep = r.json()
+    assert before - await _available(maker, user_id) == int(SERIES_RESEARCH)
+    plan = ep["character"]
+    assert plan["kind"] == "recipe" and plan["you"]["kind"] == "stick"
+    assert plan["recipe"]["summary"] == formats.SURVIVE.summary
+    assert plan["extras"] == ["clock", "health", "card", "stat", "verdict"]
+    assert plan["look"] == "sketch" and "stick figure" in plan["roles"][0]["description"]
+    eid = ep["id"]
+
+    async def run(step: str) -> None:
+        await _run(maker, tmp_path, series_stage.series, eid, step=step, user_id=str(user_id))
+
+    await run("research")
+    assert (await _episode(maker, eid)).state == "facts"
+    r = await api.post(f"/series/episodes/{eid}/write", headers=auth(user_id))
+    assert r.status_code == 200, r.text
+    await run("write")
+    _, _, rules, extras = stood_in["write"][0]
+    assert "Verdict" in rules and extras == ["clock", "health", "card", "stat", "verdict"]
+    e = await _episode(maker, eid)
+    assert e.state == "script" and e.film["shots"][0]["clock"] == "00:00"
+    assert e.film["director"]["ok"]
+
+    for step in ("board", "animate"):
+        r = await api.post(f"/series/episodes/{eid}/{step}", headers=auth(user_id))
+        assert r.status_code == 200, r.text
+        await run(step)
+    e = await _episode(maker, eid)
+    assert "sheet_you" in e.files and all(f"pic_{k}" in e.files for k in range(3))
+    #: Some moving, by default: here only the opening was marked to move.
+    assert sorted(k for k in e.files if k.startswith("clip_")) == ["clip_0"]
+
+    r = await api.post(f"/series/episodes/{eid}/make", json={"voice": "x"}, headers=auth(user_id))
+    assert r.status_code == 200, r.text
+    await run("make")
+    e = await _episode(maker, eid)
+    props = like.props(e, "en")
+    assert props["extras"] == ["clock", "health", "card", "stat", "verdict"]
+    assert props["limit"] == "24:00"
+    assert props["shots"][0]["card"]["big"] == "A night on the ice"
+    assert props["shots"][1]["stat"]["big"] == "-30°C" and props["shots"][2]["health"] == 0.1
+    async with maker() as s:
+        render = await s.scalar(
+            select(Job).where(Job.stage == "episode", Job.payload["episode_id"].astext == eid)
+        )
+        assert render is not None
+
+
+async def test_a_step_that_fails_puts_the_episode_back_with_the_reason(
+    api, maker, user_id, stood_in, monkeypatch, tmp_path
+):
+    async def refused(topic, recipe):
+        return survive.Facts(sheet="", sources=[], refused="That topic is not one we cover.")
+
+    monkeypatch.setattr(rc, "research", refused)
+    ep = (
+        await api.post(
+            "/series/episodes", json={"topic": "Something we refuse"}, headers=auth(user_id)
+        )
+    ).json()
+    with pytest.raises(StepFailedError):
+        await _run(maker, tmp_path, series_stage.series, ep["id"], step="research")
+    back = await _episode(maker, ep["id"])
+    assert back.state == "failed" and back.problem == "That topic is not one we cover."
+    r = await api.post(f"/series/episodes/{ep['id']}/research", headers=auth(user_id))
+    assert r.status_code == 200 and r.json()["state"] == "researching"
+
+
+async def test_a_person_as_you_is_drawn_once_and_then_in_every_picture_with_them(
+    api, maker, user_id, stood_in, tmp_path
+):
+    """Your own character: drawn once as a sheet, in the Cozy grammar, and every picture with
+    them is drawn from it."""
+    ep = (
+        await api.post(
+            "/series/episodes",
+            json={
+                "topic": "A night on the ice",
+                "character": {"kind": "custom", "description": "a girl in a green raincoat"},
+            },
+            headers=auth(user_id),
+        )
+    ).json()
+    assert "green raincoat" in ep["character"]["roles"][0]["description"]
+    assert ep["character"]["look"] == "cozy"
+    for step in ("research", "write", "board"):
+        await _run(maker, tmp_path, series_stage.series, ep["id"], step=step)
+    e = await _episode(maker, ep["id"])
+    assert "sheet_you" in e.files and "pic_0" in e.files
+
+
 async def test_autopilot_takes_a_could_you_survive_episode_to_its_video(
     api, maker, user_id, stood_in, tmp_path
 ):
     """On Autopilot, each step queues the next with its price held, as its button would."""
-    voice = (
-        await api.get("/projects/voices", params={"language": "en"}, headers=auth(user_id))
-    ).json()[0]["id"]
     r = await api.post(
         "/series/episodes",
-        json={"topic": "A night on the ice", "voice": voice, "autopilot": True},
+        json={"topic": "A night on the ice", "voice": "x", "autopilot": True},
         headers=auth(user_id),
     )
     assert r.status_code == 201, r.text
     eid = r.json()["id"]
-    ran: set[str] = set()
-    for _ in range(5):
+    ran: list[str] = []
+    for _ in range(8):
         async with maker() as s:
             jobs = (
                 (await s.execute(select(Job).where(Job.stage == "series").order_by(Job.created_at)))
@@ -632,13 +567,14 @@ async def test_autopilot_takes_a_could_you_survive_episode_to_its_video(
                 .all()
             )
         waiting = [
-            j.payload for j in jobs
+            j.payload
+            for j in jobs
             if j.payload.get("episode_id") == eid and j.payload["asked"] not in ran
-        ]  # fmt: skip
+        ]
         if not waiting:
             break
-        ran.add(waiting[0]["asked"])
+        ran.append(waiting[0]["asked"])
         payload = {k: v for k, v in waiting[0].items() if k != "episode_id"}
         await _run(maker, tmp_path, series_stage.series, eid, **payload)
     made = await _episode(maker, eid)
-    assert len(ran) == 3 and made.state == "rendering" and made.problem is None
+    assert len(ran) == 5 and made.state == "rendering" and made.problem is None

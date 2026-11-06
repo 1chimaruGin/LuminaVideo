@@ -276,6 +276,17 @@ async def research(topic: str, recipe: Recipe) -> survive.Facts:
 # ------------------------------------------------------------------------- script
 
 
+class Card(BaseModel):
+    kicker: str
+    big: str
+    small: str = ""
+
+
+class Stat(BaseModel):
+    big: str
+    small: str
+
+
 class Shot(BaseModel):
     say: str = Field(description="One whole sentence the narrator says over this shot.")
     who: list[str] = Field(
@@ -313,6 +324,12 @@ class Shot(BaseModel):
         description="The one thing that must stay true the whole time, e.g. 'exactly two "
         "people, who never touch'.",
     )
+    #: On-screen extras, filled only when the format's rules ask (`intelligence.formats`).
+    clock: str = Field(default="", description="Only if the format asks: the clock, HH:MM.")
+    health: float | None = Field(default=None, ge=0, le=1, description="Only if asked.")
+    card: Card | None = Field(default=None, description="Only if asked.")
+    stat: Stat | None = Field(default=None, description="Only if asked.")
+    verdict: str = Field(default="", description="Only if asked.")
     moves: bool = Field(
         default=True,
         description="When only some shots move: true where something happens that a still "
@@ -336,6 +353,7 @@ class Script(BaseModel):
         default=None, description="The story before its lines: written first, the lines follow it."
     )
     point: str = Field(description="The one thing the viewer learns, in one sentence.")
+    limit: str = Field(default="", description="Only if the format asks: the clock's end.")
     cast: list[Cast] = Field(
         default=[],
         description="A card for each role that changes with the topic, and for every other "
@@ -472,6 +490,8 @@ async def write(
     seconds: int,
     language: str,
     motion: str = "all",
+    rules: str = "",
+    extras: list[str] | None = None,
 ) -> tuple[Script, dr.Review | None]:
     """The episode's script, in the recipe, from the checked fact sheet, and what the director
     made of it: written again while it breaks the simplicity rules, copies the sample, cuts
@@ -489,6 +509,13 @@ async def write(
         topic_roles=", ".join(r.id for r in roles if r.when == "topic") or "none",
         every_roles=", ".join(r.id for r in roles if r.when == "every") or "none",
     )
+    if rules:
+        system += f"\n\nThis format's own rules, which come before the recipe's:\n{rules}"
+    else:
+        system += (
+            "\n\nLeave clock, health, card, stat, verdict and limit empty: this format shows "
+            "none of them."
+        )
     ask = (
         f"Recipe:\n{recipe.model_dump_json(indent=1)}\n\n"
         f"Roles:\n"
@@ -542,10 +569,19 @@ async def write(
     script, review = kept if kept is not None else (last, None)
     assert script is not None
     ids = {r.id for r in roles} | {c.id for c in script.cast}
+    keep = set(extras or [])
     for s in script.shots:
         s.who = [w for w in s.who if w in ids][:3]
         s.steps = s.steps[:3]
         s.move = dr.settle(s.move, s.moves)
+        #: Only the extras the format shows; a writer's stray clock never reaches the screen.
+        s.clock = s.clock if "clock" in keep else ""
+        s.health = s.health if "health" in keep else None
+        s.card = s.card if "card" in keep else None
+        s.stat = s.stat if "stat" in keep else None
+        s.verdict = s.verdict if "verdict" in keep else ""
+    if "clock" not in keep:
+        script.limit = ""
     return script, review
 
 

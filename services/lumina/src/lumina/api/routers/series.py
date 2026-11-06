@@ -30,7 +30,8 @@ from lumina.db.models import Asset, Episode, LibraryItem, Sample, Show
 from lumina.domain.jobs import Stage
 from lumina.domain.money import Cents
 from lumina.execution import speak
-from lumina.execution.stages import autopilot
+from lumina.execution.stages import autopilot, like
+from lumina.intelligence import formats as built_in
 from lumina.intelligence import recipe as rc
 from lumina.intelligence import survive
 from lumina.intelligence.languages import get_pack
@@ -332,6 +333,8 @@ class EpisodeIn(ToldIn):
     #: pictures moved by `engine`. A show remembers the choice for its next episode.
     autopilot: bool = False
     engine: Literal["standard", "premium", "ultra"] = "standard"
+    #: On its own (a show has its own): how much of it moves.
+    motion: Literal["all", "some", "stills"] = "some"
 
 
 class EpisodeEdit(BaseModel):
@@ -398,10 +401,10 @@ def _out(e: Episode) -> EpisodeOut:
         problem=e.problem,
         created_at=e.created_at,
         updated_at=e.updated_at,
-        files=dict(e.files or {}) if e.format == "recipe" else {},
-        board=list((e.timing or {}).get("board") or []) if e.format == "recipe" else [],
+        files=dict(e.files or {}) if like.made_like(e) else {},
+        board=list((e.timing or {}).get("board") or []) if like.made_like(e) else [],
         versions=dict(e.versions or {}),
-        lengths=list((e.timing or {}).get("lengths") or []) if e.format == "recipe" else [],
+        lengths=list((e.timing or {}).get("lengths") or []) if like.made_like(e) else [],
     )
 
 
@@ -553,6 +556,7 @@ async def new_show(
         language=told.language,
         voice=told.voice,
         subtitles=told.subtitles,
+        motion=body.motion,
     )
     session.add(show)
     await session.commit()
@@ -832,6 +836,18 @@ async def start(
         chosen = await _character(session, channel, body.character)
         fmt, character, look = body.format, chosen.model_dump(), chosen.look
         told = await _told(session, channel, body, strict=False)
+    if fmt in built_in.BUILT_IN:
+        #: A built-in format is a recipe too: made the same way as one made like a sample.
+        you = survive.Character.model_validate(character)
+        motion = show.motion if body.show_id else body.motion
+        character = built_in.plan(fmt, you, motion=motion)
+        look = character["look"]
+        if you.kind == "library":
+            character["roles"][0]["ref"] = await _role_picture(
+                session,
+                channel,
+                RoleIn(id="you", title="You", library_item_id=you.library_item_id),
+            )
     if body.autopilot:
         character = {**character, "autopilot": {"engine": body.engine}}
     if body.show_id:
@@ -918,7 +934,7 @@ async def write(
         raise HTTPException(status.HTTP_409_CONFLICT, "the facts come first")
     #: A new script draws new pictures: the old ones showed the old lines. (Made like a sample,
     #: the step itself keeps what it can: the sheets of the roles that stay.)
-    if episode.format != "recipe":
+    if not like.made_like(episode):
         keep = {"voice", "music", "you"}
         episode.files = {k: v for k, v in (episode.files or {}).items() if k in keep}
     await _step(session, user, episode, "write", "writing")
@@ -937,7 +953,7 @@ async def make(
 ) -> EpisodeOut:
     """The script is checked: pictures, voice, music and subtitles made, then the video."""
     episode = await _mine(session, channel, episode_id)
-    if episode.format == "recipe":
+    if like.made_like(episode):
         return await _finish(session, user, episode)
     if episode.state not in ("script", "ready"):
         raise HTTPException(status.HTTP_409_CONFLICT, "the script comes first")
@@ -966,7 +982,7 @@ WORKING = ("researching", "writing", "making", "rendering", "drawing", "animatin
 
 
 def _plan(episode: Episode) -> dict[str, Any]:
-    if episode.format != "recipe":
+    if not like.made_like(episode):
         raise HTTPException(status.HTTP_409_CONFLICT, "only a series made like a sample does this")
     return dict(episode.character or {})
 

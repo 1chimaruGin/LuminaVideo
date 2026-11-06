@@ -205,7 +205,7 @@ def stood_in(monkeypatch) -> dict[str, list]:
             sheet="- Fed monkeys bite.\nNever say: all monkeys bite.", sources=["cdc.gov"]
         )
 
-    async def write(topic, sheet, recipe, roles, seconds, language, motion="all"):
+    async def write(topic, sheet, recipe, roles, seconds, language, motion="all", **_):
         asked["write"].append((topic, seconds, language, [r.id for r in roles]))
         asked.setdefault("motion", []).append(motion)
         if motion == "some":
@@ -836,7 +836,7 @@ async def test_autopilot_stops_where_the_creator_is_needed(
     that; the creator then goes on by hand."""
     lost = dr.Review(retell="?", who="?", ok=False, lost=[dr.Note(shot=2, what="Who is he?")])
 
-    async def write(topic, sheet, recipe, roles, seconds, language, motion="all"):
+    async def write(topic, sheet, recipe, roles, seconds, language, motion="all", **_):
         return SCRIPT, lost
 
     monkeypatch.setattr(rc, "write", write)

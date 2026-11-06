@@ -268,7 +268,9 @@ async def _sheet(ctx: Ctx, role: dict[str, Any], look: str, recipe: rc.Recipe) -
 
 
 def made_like(episode: Episode) -> bool:
-    return episode.format == "recipe"
+    """Made in a recipe: a sample's, or a built-in format's (`intelligence.formats`). Episodes
+    of Could You Survive? made before 6 Nov 2026 have no recipe and were made the old way."""
+    return episode.format == "recipe" or bool((episode.character or {}).get("recipe"))
 
 
 async def step(ctx: Ctx, episode: Episode, name: str, payload: dict[str, Any]) -> dict[str, Any]:
@@ -287,6 +289,7 @@ async def step(ctx: Ctx, episode: Episode, name: str, payload: dict[str, Any]) -
         script, review = await rc.write(
             episode.topic, episode.facts, recipe, roles, int(plan.get("seconds", 60)),
             episode.language, str(plan.get("motion", "all")),
+            rules=str(plan.get("rules", "")), extras=list(plan.get("extras") or []),
         )  # fmt: skip
         film = script.model_dump()
         #: What the director made of it, shown with the script before anything is drawn.
@@ -631,14 +634,19 @@ def props(episode: Episode, language: str) -> dict[str, Any]:
     files = episode.files or {}
     shots, last_pic = [], None
     planned = (episode.film or {}).get("shots") or []
+    extras = list((episode.character or {}).get("extras") or [])
     for k, beat in enumerate(voice["beats"]):
         pic = f"pic_{k}" if f"pic_{k}" in files else last_pic
         last_pic = pic or last_pic
         end = voice["beats"][k + 1]["start"] if k + 1 < len(voice["beats"]) else voice["length"]
-        move = planned[k].get("move", "push_in") if k < len(planned) else "push_in"
-        shots.append({"start": beat["start"], "end": end, "pic": f"{pic}.png" if pic else None,
-                      "clip": f"clip_{k}.mp4" if f"clip_{k}" in files else None,
-                      "move": move})  # fmt: skip
+        plan_k = planned[k] if k < len(planned) else {}
+        shot = {"start": beat["start"], "end": end, "pic": f"{pic}.png" if pic else None,
+                "clip": f"clip_{k}.mp4" if f"clip_{k}" in files else None,
+                "move": plan_k.get("move", "push_in")}  # fmt: skip
+        #: The format's on-screen extras, as the writer set them for this shot.
+        for extra in extras:
+            shot[extra] = plan_k.get(extra)
+        shots.append(shot)
     return {
         "composition": "Recipe",
         "length": voice["length"],
@@ -647,6 +655,8 @@ def props(episode: Episode, language: str) -> dict[str, Any]:
         "voice": f"voice_{language}.wav",
         "music": "music.mp3" if "music" in files else None,
         "language": language,
+        "extras": extras,
+        "limit": (episode.film or {}).get("limit", ""),
     }
 
 
