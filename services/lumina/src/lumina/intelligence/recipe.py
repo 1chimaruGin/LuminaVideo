@@ -524,10 +524,12 @@ def _sample_words(recipe: Recipe) -> str:
 # --------------------------------------------------------------------- languages
 
 
-async def localize(lines: list[str], language: str) -> list[str]:
+async def localize(lines: list[str], language: str, *, mixed: bool = False) -> list[str]:
     """The narration as a native narrator says it in `language`: by Gemini, pinned. Numbers are
-    written as words, because these lines are read aloud and shown as they are said."""
-    if language == "en":
+    written as words, because these lines are read aloud and shown as they are said. Lines are
+    the writer's English, so English needs nothing — unless some are the creator's own words in
+    another language (`mixed`)."""
+    if language == "en" and not mixed:
         return lines
     model = ai.text("translate", only=TRANSLATOR)
     if model is None:

@@ -563,7 +563,9 @@ async def _make(
     for lang in languages[1:]:
         if lang in voices:
             continue
-        said = await rc.localize([s["say"] for s in episode.film["shots"]], lang)
+        said = await rc.localize(
+            _sources(episode.film), lang, mixed=bool(episode.film.get("edited"))
+        )
         voice = speak.voices_for(lang)
         if not voice:
             log.warning("stage.like.cannot_speak", language=lang)
@@ -592,6 +594,17 @@ async def _make(
             },
         )
     return {"languages": list(voices)}
+
+
+def _sources(film: dict[str, Any]) -> list[str]:
+    """The lines the episode's other languages are put from: the writer's English, but the
+    creator's own words where they changed a line."""
+    edited = set(film.get("edited") or [])
+    spoken = film.get("spoken") or []
+    return [
+        spoken[k] if k in edited and k < len(spoken) else s["say"]
+        for k, s in enumerate(film["shots"])
+    ]
 
 
 def _track(said: list[str], pcm: list[bytes]) -> tuple[bytes, list[dict[str, Any]], float]:

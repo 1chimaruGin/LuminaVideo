@@ -214,8 +214,9 @@ def stood_in(monkeypatch) -> dict[str, list]:
             return SCRIPT.model_copy(update={"shots": marked}), REVIEW
         return SCRIPT, REVIEW
 
-    async def localize(lines, language):
+    async def localize(lines, language, mixed=False):
         asked["localize"].append(language)
+        asked.setdefault("put_from", []).append((language, mixed, list(lines)))
         return lines if language == "en" else [f"[{language}] {x}" for x in lines]
 
     async def check(image, say, picture, cast):
@@ -378,6 +379,17 @@ async def test_an_episode_is_made_like_the_sample_step_by_step(
     #: What the director made of it is kept with the script, to read before anything is drawn.
     assert e.film["director"]["ok"] and e.film["director"]["retell"].startswith("A man")
     assert stood_in["write"][0] == ("Feeding monkeys at temples", 60, "my", ["visitor", "animal"])
+    #: The creator changes a line in the show's language before anything is drawn.
+    lines = list(e.film["spoken"])
+    wrong = await api.patch(f"/series/episodes/{eid}", json={"lines": lines[:2]},
+                            headers=auth(user_id))  # fmt: skip
+    assert wrong.status_code == 400
+    lines[1] = "[my] My own words."
+    r = await api.patch(f"/series/episodes/{eid}", json={"lines": lines}, headers=auth(user_id))
+    assert r.status_code == 200, r.text
+    e = await _episode(maker, eid)
+    assert e.film["spoken"][1] == "[my] My own words." and e.film["edited"] == [1]
+    assert e.film["shots"][1]["say"] == "Soon it waits by the road."  # the English stays
     assert (await post("animate")).status_code == 409
 
     before = await _available(maker, user_id)
@@ -415,7 +427,10 @@ async def test_an_episode_is_made_like_the_sample_step_by_step(
     e = await _episode(maker, eid)
     #: The same clips, voiced again in English, and a render queued for each language.
     assert "voice_en" in e.files and set(e.timing["voices"]) == {"my", "en"}
-    assert ("en", ["Handing a monkey a snack feels kind.", "Soon it waits by the road.",
+    #: English is put from the creator's own words where they changed a line.
+    assert ("en", True, ["Handing a monkey a snack feels kind.", "[my] My own words.",
+            "So keep your snacks hidden."]) in stood_in["put_from"]  # fmt: skip
+    assert ("en", ["Handing a monkey a snack feels kind.", "[my] My own words.",
                    "So keep your snacks hidden."]) in stood_in["said"]  # fmt: skip
     async with maker() as s:
         renders = (await s.execute(select(Job).where(Job.stage == "episode"))).scalars().all()

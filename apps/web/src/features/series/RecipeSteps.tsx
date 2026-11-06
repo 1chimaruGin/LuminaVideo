@@ -8,13 +8,19 @@
  *   Clips       every picture that moves, moved; any of them made again
  *   Watch       the video, in the show's language and each of its others
  */
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 
 import type { EpisodeOut } from '@lumina/client'
 
 import { assetUrl, downloadUrl } from '../../api/client'
 import { messageOf, shortfallOf } from '../../api/errors'
-import { useEpisodeStep, useMakeEpisode, useRecipeStep, useSeriesPrices } from '../../api/queries'
+import {
+  useEditEpisode,
+  useEpisodeStep,
+  useMakeEpisode,
+  useRecipeStep,
+  useSeriesPrices,
+} from '../../api/queries'
 import { languageName } from './told'
 
 type Shot = {
@@ -174,8 +180,15 @@ export function RecipeScript({ e }: { e: EpisodeOut }) {
   const prices = useSeriesPrices()
   const step = useEpisodeStep(e.id)
   const draw = useRecipeStep(e.id)
+  const edit = useEditEpisode(e.id)
   const f = film(e)
   const roles = Object.fromEntries((plan(e).roles ?? []).map((r) => [r.id, r.title]))
+  //: The lines as they are said, in the show's language: the creator's to change.
+  const said = (x: Film) => (x.shots ?? []).map((s, k) => x.spoken?.[k] ?? s.say)
+  const [lines, setLines] = useState<string[]>(() => said(f))
+  useEffect(() => setLines(said(film(e))), [e.film])
+  const changed = JSON.stringify(lines) !== JSON.stringify(said(f))
+  const drawIt = () => draw.mutate({ step: 'board' })
   return (
     <div className="rc">
       <header className="rc-head">
@@ -185,7 +198,8 @@ export function RecipeScript({ e }: { e: EpisodeOut }) {
           {plan(e).motion === 'some'
             ? `; ${(f.shots ?? []).filter((x) => !stillShot(e, x)).length} of them move, the rest are stills`
             : ''}
-          . Read them, then the storyboard is drawn. Nothing moves until you approve the pictures.
+          . Change any line as you like, then the storyboard is drawn. Nothing moves until you
+          approve the pictures.
         </p>
       </header>
       {e.problem ? <p className="tk-problem">{e.problem}</p> : null}
@@ -205,16 +219,16 @@ export function RecipeScript({ e }: { e: EpisodeOut }) {
           <li key={k}>
             <span className="rc-n">{k + 1}</span>
             <div>
-              {f.spoken?.[k] && f.spoken[k] !== s.say ? (
-                <>
-                  <p lang={e.language} className="rc-said">
-                    {f.spoken[k]}
-                  </p>
-                  <small>{s.say}</small>
-                </>
-              ) : (
-                <p className="rc-said">{s.say}</p>
-              )}
+              <textarea
+                className="rc-said"
+                lang={e.language}
+                rows={2}
+                maxLength={300}
+                value={lines[k] ?? ''}
+                aria-label={`Line ${k + 1}`}
+                onChange={(ev) => setLines(lines.map((x, j) => (j === k ? ev.target.value : x)))}
+              />
+              {f.spoken?.[k] && f.spoken[k] !== s.say ? <small>{s.say}</small> : null}
               <small className="rc-pic">
                 <b>Picture</b>
                 {s.size
@@ -235,7 +249,7 @@ export function RecipeScript({ e }: { e: EpisodeOut }) {
           </li>
         ))}
       </ol>
-      <Problem error={draw.error ?? step.error} />
+      <Problem error={draw.error ?? edit.error ?? step.error} />
       <Foot cost={prices.data ? `The storyboard · ${prices.data.board} credits` : ''}>
         <button
           type="button"
@@ -248,10 +262,14 @@ export function RecipeScript({ e }: { e: EpisodeOut }) {
         <button
           type="button"
           className="ui-go"
-          disabled={draw.isPending}
-          onClick={() => draw.mutate({ step: 'board' })}
+          disabled={draw.isPending || edit.isPending || lines.some((x) => !x.trim())}
+          onClick={() =>
+            changed
+              ? edit.mutate({ lines: lines.map((x) => x.trim()) }, { onSuccess: drawIt })
+              : drawIt()
+          }
         >
-          {draw.isPending ? 'Starting…' : 'Draw the storyboard'}
+          {draw.isPending || edit.isPending ? 'Starting…' : 'Draw the storyboard'}
         </button>
       </Foot>
     </div>

@@ -356,6 +356,7 @@ export type EngineOut = {
 export type EpisodeEdit = {
     facts?: string | null;
     beats?: Array<string> | null;
+    lines?: Array<string> | null;
     title?: string | null;
 };
 

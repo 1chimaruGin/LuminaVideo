@@ -332,6 +332,8 @@ class EpisodeEdit(BaseModel):
 
     facts: str | None = Field(default=None, max_length=12_000)
     beats: list[str] | None = None
+    #: An episode made like a sample: its lines as they are said, in its language.
+    lines: list[str] | None = None
     title: str | None = Field(default=None, max_length=120)
 
 
@@ -864,6 +866,8 @@ async def edit(
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "every line needs its words")
         film["beats"] = [b.strip()[:300] for b in body.beats]
         episode.film = film
+    if body.lines is not None:
+        _edit_lines(episode, body.lines)
     if body.title is not None and body.title.strip():
         episode.title = body.title.strip()
     await session.commit()
@@ -1040,6 +1044,29 @@ async def reclip(
     await session.commit()
     await session.refresh(episode)
     return _out(episode)
+
+
+def _edit_lines(episode: Episode, lines: list[str]) -> None:
+    """The creator's own words for an episode made like a sample, before anything is drawn:
+    they are what is said and shown in its language. The lines changed are marked, so its
+    other languages are put from these words rather than from the writer's English."""
+    if episode.state != "script":
+        raise HTTPException(status.HTTP_409_CONFLICT, "lines are changed before the storyboard")
+    film = dict(episode.film or {})
+    shots = [dict(x) for x in film.get("shots", [])]
+    if len(lines) != len(shots) or any(not x.strip() for x in lines):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "every line needs its words")
+    spoken = list(film.get("spoken") or [x["say"] for x in shots])
+    edited = set(film.get("edited") or [])
+    for k, line in enumerate(lines):
+        line = line.strip()[:300]
+        if line != spoken[k]:
+            spoken[k] = line
+            edited.add(k)
+            if episode.language == "en":
+                shots[k]["say"] = line
+    film.update(shots=shots, spoken=spoken, edited=sorted(edited))
+    episode.film = film
 
 
 async def _finish(session: Any, user: Any, episode: Episode) -> EpisodeOut:
