@@ -348,7 +348,7 @@ class Show(Base, TimestampMixin):
         ForeignKey("channels.id", ondelete="CASCADE"), nullable=False, index=True
     )
     name: Mapped[str] = mapped_column(String(80), nullable=False)
-    #: Which format: `survive`.
+    #: Which format: `survive`, `story` (built in) or `recipe` (made like a sample).
     format: Mapped[str] = mapped_column(String(24), nullable=False)
     #: Who "you" is (`intelligence.survive.Character`), and the look it gives the pictures.
     character: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, nullable=False)
@@ -390,7 +390,7 @@ class Episode(Base, TimestampMixin):
     show_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("shows.id", ondelete="SET NULL"), index=True
     )
-    #: Which format: `survive`.
+    #: Which format: `survive`, `story` (built in) or `recipe` (made like a sample).
     format: Mapped[str] = mapped_column(String(24), nullable=False)
     title: Mapped[str] = mapped_column(String(200), nullable=False, default="")
     topic: Mapped[str] = mapped_column(Text, nullable=False)

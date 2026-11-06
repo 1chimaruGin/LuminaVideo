@@ -107,6 +107,9 @@ class Character(BaseModel):
     description: str = ""
     #: A character of the creator's Library, drawn already.
     library_item_id: str | None = None
+    #: What one described or from the Library is drawn in: the Cozy cartoon (the default), a
+    #: watercolour storybook or clay.
+    style: Literal["", "cozy", "water", "clay"] = ""
 
     @property
     def drawn(self) -> bool:
@@ -126,8 +129,11 @@ class Character(BaseModel):
             dress = f", dressed as {costume.strip()}" if cast.dressed and costume.strip() else ""
             return cast.design + dress
         #: Described by the creator, drawn in the cozy cartoon's grammar so it never turns
-        #: into an uncanny realistic person.
+        #: into an uncanny realistic person — or in the storybook or clay look they picked,
+        #: which says how they are drawn.
         who = self.description.strip() or "an ordinary person"
+        if self.style in ("water", "clay"):
+            return who
         return (
             f"a minimalist 2D cartoon character — {who} — with a white filled round head, two "
             "small dark oval eyes and a simple expressive face, dark single-line arms and legs, "

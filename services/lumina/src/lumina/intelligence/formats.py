@@ -99,9 +99,56 @@ SURVIVE_RULES = (
 )
 SURVIVE_EXTRAS: list[Extra] = ["clock", "health", "card", "stat", "verdict"]
 
+STORY_IDEAS = [
+    "What if there is no next life?",
+    "The day I almost gave up",
+    "A letter to my younger self",
+    "Why I started building",
+]
+
+#: A story of the creator's own, told by one narrator: most often their own script, word for
+#: word (`recipe.stage`); written by the writer only when they give it a topic.
+STORY = rc.Recipe(
+    format=(
+        "A short narrated story told by one calm offscreen narrator: one person, one moment "
+        "of their life, and what changes in them."
+    ),
+    summary="Your story, told in your words, a picture for every line.",
+    language="en",
+    length_s=75,
+    shots=16,
+    seconds_per_shot=4.6,
+    beats=[
+        rc.Beat(name="The hook", share=10, does="A moment that stops the scroll"),
+        rc.Beat(name="The trouble", share=30, does="What weighs on the person, shown in their day"),
+        rc.Beat(name="The turn", share=35, does="What they hear or see that changes them"),
+        rc.Beat(name="The change", share=15, does="The same day, lived differently"),
+        rc.Beat(name="The line", share=10, does="One line worth sending to a friend"),
+    ],
+    hook="Open inside the moment: a feeling the viewer has had, before anything is explained.",
+    narration="One warm, unhurried narrator; short sentences; plain words.",
+    on_screen_text="Subtitles only.",
+    motion="Mostly stills with slow camera moves; the moments that matter move.",
+    sound="A soft, emotional score under the voice.",
+    claims="At most three numbers, each one felt.",
+    ending="A line worth sending, then a question to the viewer.",
+    look="",
+    roles=[
+        rc.Role(
+            id="you",
+            title="The one it is about",
+            line="The person the story follows; everything happens to them.",
+            when="every",
+        )
+    ],
+    ideas=STORY_IDEAS,
+    avoid=[],
+)
+
 #: Each built-in format: its recipe, its rules for the writer and the extras on screen.
 BUILT_IN: dict[str, tuple[rc.Recipe, str, list[Extra]]] = {
     "survive": (SURVIVE, SURVIVE_RULES, SURVIVE_EXTRAS),
+    "story": (STORY, "", []),
 }
 
 
@@ -114,7 +161,7 @@ def plan(fmt: str, you: survive.Character, *, motion: str, seconds: int = 60) ->
     return {
         "kind": "recipe",
         "you": you.model_dump(),
-        "look": rc.WHO_LOOK[you.kind],
+        "look": rc.who_look(you),
         "recipe": recipe.model_dump(),
         "rules": rules,
         "extras": list(extras),

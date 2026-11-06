@@ -128,6 +128,43 @@ FORMATS = [
         ],
     ),
     FormatOut(
+        id="story",
+        name="Your own story",
+        line="Your script, told in your words: a picture for every line, in the look you choose.",
+        look="In the look of who the story is about",
+        ready=True,
+        ideas=built_in.STORY_IDEAS,
+        question="Paste your script; every line is told as you wrote it.",
+        placeholder="What if there is no next life?",
+        how=[
+            HowStep(
+                step="Script",
+                says=(
+                    "Paste your story. Lumina keeps every word and splits it into lines, a "
+                    "sentence each."
+                ),
+            ),
+            HowStep(
+                step="Shots",
+                says=(
+                    "A director plans a shot for each line: who is in it, what moves, how the "
+                    "camera goes. You can still change any line."
+                ),
+            ),
+            HowStep(
+                step="Storyboard",
+                says="A picture for every line, the same person throughout. Redraw any.",
+            ),
+            HowStep(
+                step="Motion & video",
+                says=(
+                    "The shots that matter move; then the voice, music, subtitles (in another "
+                    "language if you like) and the video."
+                ),
+            ),
+        ],
+    ),
+    FormatOut(
         id="recipe",
         name="Made like your sample",
         line="A series in the recipe of a video you love: its kind of story, its beats and pace.",
@@ -235,6 +272,8 @@ class CharacterIn(BaseModel):
     kind: Literal["stick", "beanie", "cozy", "historic", "caveman", "custom", "library"] = "stick"
     description: str = Field(default="", max_length=300)
     library_item_id: str | None = None
+    #: One described or from the Library: drawn as the Cozy cartoon, in watercolour or in clay.
+    style: Literal["", "cozy", "water", "clay"] = ""
 
 
 class ToldIn(BaseModel):
@@ -260,7 +299,7 @@ class RoleIn(BaseModel):
 
 class ShowIn(ToldIn):
     name: str = Field(min_length=1, max_length=80)
-    format: Literal["survive", "recipe"] = "survive"
+    format: Literal["survive", "story", "recipe"] = "survive"
     #: Who "you" is in every episode; the look of the pictures follows from it.
     character: CharacterIn = CharacterIn()
     #: Made like a sample: which one, its recipe as the creator left it (the sample's when not
@@ -319,8 +358,12 @@ class ShowOut(BaseModel):
 class EpisodeIn(ToldIn):
     #: An episode on its own is Could You Survive?; in a show, the show's format (`recipe` for
     #: one made like a sample), which is only ever taken from the show.
-    format: Literal["survive", "recipe"] = "survive"
-    topic: str = Field(min_length=3, max_length=200)
+    format: Literal["survive", "story", "recipe"] = "survive"
+    #: What it is about, for the writer; with a script of the creator's own, only its title.
+    topic: str = Field(default="", max_length=200)
+    #: The creator's own script, told in their words: no facts are looked up and nothing is
+    #: written, the director only plans a shot for each line (`recipe.stage`).
+    script: str = Field(default="", max_length=rc.OWN_CHARS)
     #: The show it belongs to: its format, "you", look, voice and languages are the show's,
     #: and what is sent for them here is not used.
     show_id: uuid.UUID | None = None
@@ -578,7 +621,7 @@ async def _recipe_show(session: Any, channel: Any, body: ShowIn, told: ToldIn) -
     you = None
     if look == "who":
         you = await _character(session, channel, body.character)
-        look = rc.WHO_LOOK[you.kind]
+        look = rc.who_look(you)
     roles = []
     main = next((r.id for r in body.roles if r.when == "every"), None)
     for role in body.roles:
@@ -820,6 +863,19 @@ async def start(
     the topic is the show's; on its own, it is what was sent (a voice or language that is not
     offered is left to be chosen at the script)."""
     topic = body.topic.strip()
+    title, lines = rc.own_lines(body.script) if body.script.strip() else ("", [])
+    if body.script.strip():
+        if not lines:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "the script has no lines")
+        if len(lines) > rc.OWN_LINES:
+            raise HTTPException(
+                status.HTTP_400_BAD_REQUEST,
+                f"the script is {len(lines)} lines; keep it to {rc.OWN_LINES} (about three "
+                "minutes)",
+            )
+        topic = topic or title or lines[0]
+    elif len(topic) < 3:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "pick or type a topic")
     if body.show_id:
         show = await _my_show(session, channel, body.show_id)
         fmt, character, look = show.format, dict(show.character or {}), show.look
@@ -849,6 +905,11 @@ async def start(
                 channel,
                 RoleIn(id="you", title="You", library_item_id=you.library_item_id),
             )
+    if lines:
+        #: Told in the creator's words; its length is theirs, about 2.6 words a second.
+        words = sum(len(x.split()) for x in lines)
+        character = {**character, "script": lines, "title": topic[:120],
+                     "seconds": max(10, math.ceil(words / 2.6))}  # fmt: skip
     if body.autopilot:
         character = {**character, "autopilot": {"engine": body.engine}}
     if body.show_id:
@@ -866,13 +927,16 @@ async def start(
         language=told.language,
         subtitles=told.subtitles,
         voice=told.voice,
-        state="researching",
+        state="writing" if lines else "researching",
         character=character,
         look=look,
     )
     session.add(episode)
     await session.flush()
-    await _step(session, user, episode, "research", "researching")
+    if lines:
+        await _step(session, user, episode, "write", "writing")
+    else:
+        await _step(session, user, episode, "research", "researching")
     await session.commit()
     await session.refresh(episode)
     return _out(episode)
@@ -931,7 +995,12 @@ async def write(
     """The facts are checked: the script written from them (or written again)."""
     episode = await _mine(session, channel, episode_id)
     later = ("facts", "script", "board", "clips", "ready")
-    if episode.state not in later or not episode.facts.strip():
+    #: A script of the creator's own has no facts: its shots are planned again from it.
+    if (episode.character or {}).get("script"):
+        ready = episode.state in (*later, "failed")
+    else:
+        ready = episode.state in later and bool(episode.facts.strip())
+    if not ready:
         raise HTTPException(status.HTTP_409_CONFLICT, "the facts come first")
     await _step(session, user, episode, "write", "writing")
     await session.commit()

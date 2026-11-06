@@ -212,6 +212,7 @@ export type CharacterIn = {
     kind?: 'stick' | 'beanie' | 'cozy' | 'historic' | 'caveman' | 'custom' | 'library';
     description?: string;
     library_item_id?: string | null;
+    style?: '' | 'cozy' | 'water' | 'clay';
 };
 
 /**
@@ -365,8 +366,9 @@ export type EpisodeIn = {
     language?: string;
     voice?: string;
     subtitles?: string | null;
-    format?: 'survive' | 'recipe';
-    topic: string;
+    format?: 'survive' | 'story' | 'recipe';
+    topic?: string;
+    script?: string;
     show_id?: string | null;
     character?: CharacterIn;
     autopilot?: boolean;
@@ -1235,7 +1237,7 @@ export type ShowIn = {
     voice?: string;
     subtitles?: string | null;
     name: string;
-    format?: 'survive' | 'recipe';
+    format?: 'survive' | 'story' | 'recipe';
     character?: CharacterIn;
     sample_id?: string | null;
     recipe?: {

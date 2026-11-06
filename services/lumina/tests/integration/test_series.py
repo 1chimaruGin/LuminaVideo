@@ -9,6 +9,7 @@ from __future__ import annotations
 import os
 import uuid
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -450,3 +451,127 @@ async def test_the_screen_words_are_put_into_the_episode_s_language(stood_in):
     assert screen["shots"][1]["stat"] == {"big": "-30°C", "small": "[my] still air"}
     assert screen["shots"][2]["verdict"] == "[my] Hours, not a night"
     assert (await like._screen(film, "en"))["shots"][0]["card"]["big"] == "A night on the ice"
+
+
+STORY = """# What If There Is No Next Life
+
+*You die.*
+
+*And then… nothing.*
+
+---
+
+Ko sits up in bed with his heart pounding, because the dream felt real.
+
+He types: *"What if there is no next life?"*
+"""
+
+
+def test_your_own_script_is_split_into_lines_and_never_changed():
+    """A sentence a line; a very short one joins the next, and a very long one is cut at a
+    pause. Markdown's marks come off; the words stay as written."""
+    title, lines = rc.own_lines(STORY)
+    assert title == "What If There Is No Next Life"
+    assert lines == [
+        "You die. And then… nothing.",
+        "Ko sits up in bed with his heart pounding, because the dream felt real.",
+        'He types: "What if there is no next life?"',
+    ]
+    long = (
+        "He had read the articles and watched the scientists talk for weeks on end, "
+        "and he had found no proof either way about any of it at all."
+    )
+    assert rc.own_lines(long)[1] == [
+        "He had read the articles and watched the scientists talk for weeks on end,",
+        "and he had found no proof either way about any of it at all.",
+    ]
+    assert rc.in_latin(STORY) and not rc.in_latin("မင်္ဂလာပါ ခင်ဗျာ")
+
+
+async def test_the_director_plans_shots_but_the_lines_stay_word_for_word(monkeypatch):
+    """However the plan words a line, it is said as the creator wrote it; a plan with the
+    wrong number of shots goes back."""
+    _, lines = rc.own_lines(STORY)
+    asks: list[str] = []
+
+    def plan(n: int) -> rc.Script:
+        return rc.Script(
+            title="t", point="p",
+            shots=[rc.Shot(say="REWORDED", who=["you"], picture=f"Shot {k}", motion="",
+                           moves=False, size=("close", "medium", "wide")[k % 3])
+                   for k in range(n)],
+        )  # fmt: skip
+
+    plans = iter([plan(2), plan(len(lines))])
+
+    class Director:
+        async def structured(self, ask, cls):
+            asks.append(ask.parts[0])
+            return SimpleNamespace(value=next(plans))
+
+    monkeypatch.setattr(rc.ai, "text", lambda *a, **k: Director())
+    script = await rc.stage(lines, formats.STORY, formats.STORY.roles)
+    assert [s.say for s in script.shots] == lines
+    assert len(asks) == 2 and "there must be exactly 3" in asks[1]
+    assert "1. You die. And then… nothing." in asks[0]
+
+
+async def test_your_own_story_in_burmese_with_english_subtitles(
+    api, maker, user_id, stood_in, monkeypatch, tmp_path
+):
+    """No facts are looked up and nothing is written: the director plans a shot for each of
+    the creator's lines, they are put into Burmese and said, and the English lines are shown
+    under the Burmese voice. Drawn in watercolour, as picked."""
+    planned: list[list[str]] = []
+
+    async def stage(lines, recipe, roles, motion="all", **k):
+        planned.append(list(lines))
+        return rc.Script(
+            title="The director's title", point="Live this one.",
+            shots=[rc.Shot(say=x, who=["you"], picture=f"Ko, shot {i}", motion="",
+                           moves=False, size=("close", "medium", "wide")[i % 3])
+                   for i, x in enumerate(lines)],
+        )  # fmt: skip
+
+    monkeypatch.setattr(rc, "stage", stage)
+    before = await _available(maker, user_id)
+    r = await api.post(
+        "/series/episodes",
+        json={
+            "format": "story",
+            "script": STORY,
+            "language": "my",
+            "subtitles": "en",
+            "character": {"kind": "custom", "description": "a man of thirty-one", "style": "water"},
+        },
+        headers=auth(user_id),
+    )
+    assert r.status_code == 201, r.text
+    ep = r.json()
+    assert ep["state"] == "writing" and ep["topic"] == "What If There Is No Next Life"
+    assert before - await _available(maker, user_id) == int(SERIES_WRITE)
+    assert ep["look"] == "water" and ep["character"]["roles"][0]["description"] == (
+        "a man of thirty-one"
+    )
+    eid = ep["id"]
+    for step in ("write", "board", "animate"):
+        await _run(maker, tmp_path, series_stage.series, eid, step=step, user_id=str(user_id))
+    e = await _episode(maker, eid)
+    _, lines = rc.own_lines(STORY)
+    assert planned == [lines] and stood_in["research"] == [] and stood_in["write"] == []
+    assert e.title == "What If There Is No Next Life" and e.film["own"]
+    assert e.film["spoken"] == [f"[my] {x}" for x in lines]
+    await _run(maker, tmp_path, series_stage.series, eid, step="make", user_id=str(user_id))
+    props = like.props(await _episode(maker, eid), "my")
+    assert [s["text"] for s in props["subs"]] == lines and props["subs_language"] == "en"
+
+
+async def test_a_script_too_long_or_empty_is_refused(api, user_id):
+    long = " ".join(f"Line number {k} is here." for k in range(rc.OWN_LINES + 1))
+    for script, says in ((long, "keep it to 40"), ("---\n# Only a title", "has no lines")):
+        r = await api.post(
+            "/series/episodes", json={"format": "story", "script": script}, headers=auth(user_id)
+        )
+        assert r.status_code == 400 and says in r.text, r.text
+    r = await api.post("/series/episodes", json={"format": "story"}, headers=auth(user_id))
+    assert r.status_code == 400 and "topic" in r.text

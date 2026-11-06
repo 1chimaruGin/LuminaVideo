@@ -286,19 +286,35 @@ async def step(ctx: Ctx, episode: Episode, name: str, payload: dict[str, Any]) -
         episode.state = AFTER[name]
         return {"sources": len(facts.sources)}
     if name == "write":
-        script, review = await rc.write(
-            episode.topic, episode.facts, recipe, roles, int(plan.get("seconds", 60)),
-            episode.language, str(plan.get("motion", "all")),
-            rules=str(plan.get("rules", "")), extras=list(plan.get("extras") or []),
-        )  # fmt: skip
+        own = [str(x) for x in plan.get("script") or []]
+        if own:
+            #: The creator's own script: their lines word for word, the director's shots.
+            script = await rc.stage(
+                own, recipe, roles, str(plan.get("motion", "all")),
+                rules=str(plan.get("rules", "")), extras=list(plan.get("extras") or []),
+            )  # fmt: skip
+            review = None
+        else:
+            script, review = await rc.write(
+                episode.topic, episode.facts, recipe, roles, int(plan.get("seconds", 60)),
+                episode.language, str(plan.get("motion", "all")),
+                rules=str(plan.get("rules", "")), extras=list(plan.get("extras") or []),
+            )  # fmt: skip
         film = script.model_dump()
         #: What the director made of it, shown with the script before anything is drawn.
         film["director"] = review.model_dump() if review else None
-        film["spoken"] = await rc.localize([s.say for s in script.shots], episode.language)
+        film["own"] = bool(own)
+        if own and episode.language != "en" and not rc.in_latin(" ".join(own)):
+            #: Written in the episode's own language: said as written, and every other
+            #: language put from these words.
+            film["spoken"] = own
+            film["edited"] = list(range(len(own)))
+        else:
+            film["spoken"] = await rc.localize([s.say for s in script.shots], episode.language)
         if plan.get("extras"):
             film["screen"] = {episode.language: await _screen(film, episode.language)}
         episode.film = film
-        episode.title = script.title
+        episode.title = plan.get("title") or script.title
         #: A new script draws new pictures and clips; the sheets of the roles that stay are kept.
         episode.files = {k: v for k, v in (episode.files or {}).items() if k.startswith("sheet_")}
         episode.state = AFTER[name]
@@ -587,6 +603,19 @@ async def _make(
             film = dict(episode.film)
             film["screen"] = {**(film.get("screen") or {}), lang: await _screen(film, lang)}
             episode.film = film
+    shown = episode.subtitles
+    if shown and shown != episode.language:
+        #: Subtitles in another language under the spoken one (English under Burmese): each
+        #: line's words in that language, shown while the line is said.
+        film = dict(episode.film)
+        edited = bool(film.get("edited"))
+        words = (
+            [x["say"] for x in film["shots"]]
+            if shown == "en" and not edited
+            else await rc.localize(_sources(film), shown, mixed=edited)
+        )
+        film["shown"] = {shown: words}
+        episode.film = film
     episode.files = dict(files)
     episode.timing = {**timing, "voices": voices}
     episode.versions = {}
@@ -690,11 +719,21 @@ def props(episode: Episode, language: str) -> dict[str, Any]:
         for extra in extras:
             shot[extra] = words[extra] if extra in words else plan_k.get(extra)
         shots.append(shot)
+    #: The spoken language's version shows the episode's subtitles when they are in another
+    #: language; every other version, its own words.
+    under = episode.subtitles if language == episode.language else None
+    shown = ((episode.film or {}).get("shown") or {}).get(under or "")
+    if not shown or len(shown) != len(voice["beats"]):
+        shown, under = None, None
     return {
         "composition": "Recipe",
         "length": voice["length"],
         "shots": shots,
-        "subs": [{"text": b["text"], "start": b["start"], "end": b["end"]} for b in voice["beats"]],
+        "subs": [
+            {"text": shown[k] if shown else b["text"], "start": b["start"], "end": b["end"]}
+            for k, b in enumerate(voice["beats"])
+        ],
+        "subs_language": under or language,
         "voice": f"voice_{language}.wav",
         "music": "music.mp3" if "music" in files else None,
         "language": language,

@@ -49,6 +49,8 @@ export type RecipeProps = {
   voice: string
   music: string | null
   language: string
+  /** The subtitles' language, when it is not the spoken one (English under Burmese). */
+  subs_language?: string
   /** Which extras the format shows (none for most), the clock's end, and their words in this language. */
   extras?: string[]
   limit?: string
@@ -179,7 +181,8 @@ function Line({ text, family }: { text: string; family: string }) {
           textAlign: 'center',
           fontFamily: family,
           fontWeight: 700,
-          fontSize: 56,
+          //: A long line (a creator's own sentence) a little smaller, so it stays in three rows.
+          fontSize: text.length > 90 ? 46 : 56,
           lineHeight: 1.55,
           color: '#ffe100',
           WebkitTextStroke: '10px #000',
@@ -205,6 +208,7 @@ function Line({ text, family }: { text: string; family: string }) {
 export function Recipe(props: RecipeProps) {
   const { fps, durationInFrames } = useVideoConfig()
   const family = face(props.language)
+  const subsFamily = face(props.subs_language ?? props.language)
   const at = (s: number) => Math.round(s * fps)
   return (
     <AbsoluteFill style={{ backgroundColor: '#000' }}>
@@ -222,7 +226,7 @@ export function Recipe(props: RecipeProps) {
       })}
       {props.subs.map((s, k) => (
         <Sequence key={`s${k}`} from={at(s.start)} durationInFrames={Math.max(1, at(s.end + 0.15) - at(s.start))}>
-          <Line text={s.text} family={family} />
+          <Line text={s.text} family={subsFamily} />
         </Sequence>
       ))}
       <Audio src={staticFile(`${props.dir}/${props.voice}`)} />

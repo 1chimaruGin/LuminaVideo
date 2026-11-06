@@ -86,6 +86,14 @@ _CAVEMAN = (
 )
 
 
+def who_look(character: survive.Character) -> str:
+    """The look every picture is drawn in, from the pick: the preset's, or for one described
+    or from the Library, the style the creator chose for them (the Cozy cartoon by default)."""
+    if character.kind in ("custom", "library") and character.style in ("water", "clay"):
+        return character.style
+    return WHO_LOOK[character.kind]
+
+
 def who_design(character: survive.Character) -> str:
     """Who "you" is in every picture of a series made like a sample."""
     if character.kind == "stick":
@@ -395,6 +403,11 @@ most 12 words; at most 3 numbers in the whole episode; tell it as what happens t
 characters, never "a study found"; no list of facts — choose the 3 or 4 that matter. Use only
 facts from the fact sheet, and nothing it says never to say.
 
+"""
+
+#: How the shots are planned, the same for a script the writer writes and one of the creator's
+#: own (`stage`): who is in them, how each moves, and the director's sizes and camera moves.
+_SHOTS = """\
 Exactly {shots} shots. Every picture is a living moment that can move: "motion" is ONE simple
 action that happens in a few seconds. {moving}
 Use the roles' ids in "who". For each role that changes with the topic ({topic_roles}),
@@ -415,6 +428,8 @@ the hook close or medium; a new place opens wide; a reaction, a decision or a ke
 close; never the same size three shots running. A shot that moves keeps the camera still or
 pushes in (the characters carry the motion); a still picture gets the move that suits its
 mood. Keep each character on the same side of the frame from shot to shot unless they cross."""
+
+_WRITE += _SHOTS
 
 #: About how long one shot's sentence takes to say, with its pause, as measured in the runs of
 #: 5-6 Nov 2026: M1 Burmese 4.9 s a line (69 s for 14), the English narrator 4.9 s (98 s for 20).
@@ -568,6 +583,12 @@ async def write(
         )
     script, review = kept if kept is not None else (last, None)
     assert script is not None
+    return _tidy(script, roles, extras), review
+
+
+def _tidy(script: Script, roles: list[Role], extras: list[str] | None) -> Script:
+    """A script as it is kept: the cast it names, at most 3 steps a shot, the camera calm
+    where the picture moves, and only the extras the format shows."""
     ids = {r.id for r in roles} | {c.id for c in script.cast}
     keep = set(extras or [])
     for s in script.shots:
@@ -582,7 +603,7 @@ async def write(
         s.verdict = s.verdict if "verdict" in keep else ""
     if "clock" not in keep:
         script.limit = ""
-    return script, review
+    return script
 
 
 #: People beyond the show's own who can be introduced in one short episode, and the steps
@@ -607,6 +628,180 @@ def _sample_words(recipe: Recipe) -> str:
         [recipe.format, recipe.summary, recipe.hook, recipe.narration, recipe.on_screen_text,
          recipe.claims, recipe.ending, *recipe.avoid, *(b.does for b in recipe.beats)]
     )  # fmt: skip
+
+
+# ------------------------------------------------------------- the creator's own script
+
+#: A script of the creator's own is told in their words, at most this long: about three
+#: minutes, said.
+OWN_LINES = 40
+OWN_CHARS = 6_000
+#: A line this short joins the next ("You die." alone would flash by); one this long is cut at
+#: the pause nearest its middle.
+OWN_SHORTEST = 4
+OWN_LONGEST = 24
+
+_END = re.compile(
+    '(?:(?<=[.!?\u2026\u104b])|(?<=[.!?\u2026\u104b]["\u201d\u2019\u00bb)]))\\s+(?![a-z])'
+)
+_PAUSE = re.compile("[,;:\u2014\u2013]\\s+")
+_MARKS = re.compile(r"[*_`]+")
+
+
+def own_lines(text: str) -> tuple[str, list[str]]:
+    """A script the creator wrote, as its title (a first '# heading', or none) and the lines
+    it is told in: a sentence each, a very short one joined to the next and a very long one
+    cut at a pause. Its words are never changed, only where it breaks; the marks of a
+    Markdown page (headings, rules, emphasis, quotes, bullets) are taken off."""
+    title, sentences = "", []
+    for raw in text.splitlines():
+        row = raw.strip()
+        if not row or re.fullmatch(r"[-*_=\s]{3,}", row):
+            continue
+        if row.startswith("#"):
+            title = title or _MARKS.sub("", row.lstrip("#")).strip()
+            continue
+        row = _MARKS.sub("", re.sub(r"^(?:>\s*|[-•]\s+|\d+[.)]\s+)", "", row)).strip()
+        sentences += [x.strip() for x in _END.split(row) if x.strip()]
+    lines: list[str] = []
+    for sentence in sentences:
+        if lines and len(lines[-1].split()) < OWN_SHORTEST:
+            lines[-1] = f"{lines[-1]} {sentence}"
+        else:
+            lines.append(sentence)
+    if len(lines) > 1 and len(lines[-1].split()) < OWN_SHORTEST:
+        last = lines.pop()
+        lines[-1] = f"{lines[-1]} {last}"
+    out: list[str] = []
+    for line in lines:
+        out += _halves(line)
+    return title, out
+
+
+def _halves(line: str) -> list[str]:
+    """A line too long for one shot, cut at the pause nearest its middle, and again."""
+    words = line.split()
+    if len(words) <= OWN_LONGEST:
+        return [line]
+    middle = len(line) / 2
+    cuts = sorted(_PAUSE.finditer(line), key=lambda m: abs(m.end() - middle))
+    if not cuts:
+        return [line]
+    at = cuts[0].end()
+    head, tail = line[:at].strip(), line[at:].strip()
+    if len(head.split()) < OWN_SHORTEST or len(tail.split()) < OWN_SHORTEST:
+        return [line]
+    return [*_halves(head), *_halves(tail)]
+
+
+def in_latin(text: str) -> bool:
+    """Whether a script is written in a Latin alphabet (English, most likely), or in the
+    episode's own script (Burmese, Thai, Japanese)."""
+    letters = [c for c in text if c.isalpha()]
+    return not letters or sum(c.isascii() for c in letters) / len(letters) > 0.6
+
+
+_STAGE = """You direct a vertical video of the creator's own script. The narration is theirs and is
+fixed: the numbered lines below, in order, ONE shot each — never change, add, drop, join, split
+or reorder a line, and never write another; copy each line into "say" exactly as it is. Your
+work is everything else: who appears, the pictures, the motion and the camera, so a viewer
+sees what each line says. Leave "outline" empty. "point" is the one thing the script leaves the
+viewer with, in one sentence; "title" is a short title for it.
+
+The recipe below is how the video is shown (its look, its pace, its sound); the story is the
+creator's, so never add a beat, a joke or a fact of the recipe's. A line that is a thought, a
+question or a number still gets a living picture: the character in a moment that shows it.
+
+"""
+
+
+def _own_problems(script: Script, lines: list[str], roles: list[Role]) -> list[str]:
+    out: list[str] = []
+    if len(script.shots) != len(lines):
+        out.append(f"There are {len(script.shots)} shots; there must be exactly {len(lines)}, "
+                   "one for each line, in order.")  # fmt: skip
+    ids = {r.id for r in roles} | {c.id for c in script.cast}
+    for k, s in enumerate(script.shots):
+        strange = [w for w in s.who if w not in ids]
+        if strange:
+            out.append(f"Shot {k + 1} names roles that do not exist: {strange}.")
+        if s.moves and not (s.place and s.steps):
+            out.append(f"Shot {k + 1} moves: give its 'place' and 2 or 3 'steps'.")
+    wanted = {r.id for r in roles if r.when == "topic"}
+    given = {c.id for c in script.cast}
+    if wanted - given:
+        out.append(f"Describe these roles for this script in 'cast': {sorted(wanted - given)}.")
+    return out
+
+
+async def stage(
+    lines: list[str],
+    recipe: Recipe,
+    roles: list[Role],
+    motion: str = "all",
+    rules: str = "",
+    extras: list[str] | None = None,
+) -> Script:
+    """A shot for each line of the creator's own script: the director's work only — who is in
+    each picture, what moves and how the camera goes. The lines are theirs and stay word for
+    word, whatever the draft says."""
+    model = ai.text(only=WRITER)
+    if model is None:
+        raise RecipeError("Shots are planned with Claude, which this server does not have.")
+    system = _STAGE + _SHOTS.format(
+        shots=len(lines),
+        moving=_MOVING.get(motion, _MOVING["all"]),
+        topic_roles=", ".join(r.id for r in roles if r.when == "topic") or "none",
+        every_roles=", ".join(r.id for r in roles if r.when == "every") or "none",
+    )
+    if rules:
+        system += (
+            "\n\nThis format's own rules, for what is shown on screen only (the lines stay as "
+            f"they are):\n{rules}"
+        )
+    else:
+        system += (
+            "\n\nLeave clock, health, card, stat, verdict and limit empty: this format shows "
+            "none of them."
+        )
+    base = (
+        f"Recipe:\n{recipe.model_dump_json(indent=1)}\n\nRoles:\n"
+        + "\n".join(f"- {r.id} ({r.title}, {r.when}): {r.line} {r.description}" for r in roles)
+        + "\n\nThe script, one shot a line:\n"
+        + "\n".join(f"{k + 1}. {x}" for k, x in enumerate(lines))
+    )
+    ask, last = base, None
+    for attempt in range(DRAFTS):
+        try:
+            answer = await model.structured(
+                ai.Ask(parts=[ask], system=[system], max_tokens=WRITE_TOKENS, think=True,
+                       timeout_s=TIMEOUT_S),
+                Script,
+            )  # fmt: skip
+            draft = answer.value
+        except Exception:
+            log.warning("recipe.stage_failed", attempt=attempt, exc_info=True)
+            continue
+        if draft is None or not draft.shots:
+            continue
+        wrong = [
+            *_own_problems(draft, lines, roles),
+            *dr.rhythm([s.size for s in draft.shots]),
+        ]
+        if len(draft.shots) == len(lines):
+            last = draft
+        if not wrong:
+            break
+        log.info("recipe.stage_again", problems=wrong[:6], attempt=attempt)
+        ask = (
+            f"{base}\n\nYour last plan:\n{draft.model_dump_json()}\n\nIt has these problems. "
+            "Fix them, keep what works, and give the whole plan again:\n- " + "\n- ".join(wrong)
+        )
+    if last is None:
+        raise RecipeError("Could not plan the shots just now. Try again.")
+    for shot, line in zip(last.shots, lines, strict=True):
+        shot.say = line
+    return _tidy(last, roles, extras)
 
 
 # --------------------------------------------------------------------- languages
