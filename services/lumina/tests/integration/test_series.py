@@ -485,6 +485,10 @@ def test_your_own_script_is_split_into_lines_and_never_changed():
         "He had read the articles and watched the scientists talk for weeks on end,",
         "and he had found no proof either way about any of it at all.",
     ]
+    #: A short sentence stays in its own paragraph, never runs into the next one.
+    assert rc.own_lines("No heaven. No next life. No you.\n\nKo wakes at three, heart pounding.")[
+        1
+    ] == ["No heaven. No next life. No you.", "Ko wakes at three, heart pounding."]
     assert rc.in_latin(STORY) and not rc.in_latin("မင်္ဂလာပါ ခင်ဗျာ")
 
 

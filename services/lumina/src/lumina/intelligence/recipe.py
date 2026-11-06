@@ -650,10 +650,12 @@ _MARKS = re.compile(r"[*_`]+")
 
 def own_lines(text: str) -> tuple[str, list[str]]:
     """A script the creator wrote, as its title (a first '# heading', or none) and the lines
-    it is told in: a sentence each, a very short one joined to the next and a very long one
-    cut at a pause. Its words are never changed, only where it breaks; the marks of a
-    Markdown page (headings, rules, emphasis, quotes, bullets) are taken off."""
-    title, sentences = "", []
+    it is told in: a sentence each, a very short one kept with its neighbour in the same
+    paragraph ("No heaven. No next life. No you."), a paragraph that is only a short line
+    joined to the next ("You die." then "And then… nothing."), and a very long one cut at a
+    pause. Its words are never changed, only where it breaks; the marks of a Markdown page
+    (headings, rules, emphasis, quotes, bullets) are taken off."""
+    title, paragraphs = "", []
     for raw in text.splitlines():
         row = raw.strip()
         if not row or re.fullmatch(r"[-*_=\s]{3,}", row):
@@ -662,20 +664,36 @@ def own_lines(text: str) -> tuple[str, list[str]]:
             title = title or _MARKS.sub("", row.lstrip("#")).strip()
             continue
         row = _MARKS.sub("", re.sub(r"^(?:>\s*|[-•]\s+|\d+[.)]\s+)", "", row)).strip()
-        sentences += [x.strip() for x in _END.split(row) if x.strip()]
+        said: list[str] = []
+        for sentence in (x.strip() for x in _END.split(row) if x.strip()):
+            if said and (_short(said[-1]) or _short(sentence)):
+                said[-1] = f"{said[-1]} {sentence}"
+            else:
+                said.append(sentence)
+        if said:
+            paragraphs.append(said)
     lines: list[str] = []
-    for sentence in sentences:
-        if lines and len(lines[-1].split()) < OWN_SHORTEST:
-            lines[-1] = f"{lines[-1]} {sentence}"
+    carry = ""
+    for said in paragraphs:
+        said = [f"{carry} {said[0]}".strip(), *said[1:]] if carry else said
+        carry = ""
+        if len(said) == 1 and _short(said[0]):
+            carry = said[0]
+            continue
+        lines += said
+    if carry:
+        if lines:
+            lines[-1] = f"{lines[-1]} {carry}"
         else:
-            lines.append(sentence)
-    if len(lines) > 1 and len(lines[-1].split()) < OWN_SHORTEST:
-        last = lines.pop()
-        lines[-1] = f"{lines[-1]} {last}"
+            lines.append(carry)
     out: list[str] = []
     for line in lines:
         out += _halves(line)
     return title, out
+
+
+def _short(line: str) -> bool:
+    return len(line.split()) < OWN_SHORTEST
 
 
 def _halves(line: str) -> list[str]:
