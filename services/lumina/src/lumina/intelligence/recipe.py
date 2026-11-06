@@ -953,13 +953,29 @@ class Verdict(BaseModel):
 CHECK_TOKENS = 4_000
 
 
+def image_type(data: bytes) -> str | None:
+    """A picture's type from its first bytes — providers draw PNG, JPEG or WebP, and Claude
+    refuses a picture labelled as something it is not."""
+    if data[:8] == b"\x89PNG\r\n\x1a\n":
+        return "image/png"
+    if data[:3] == b"\xff\xd8\xff":
+        return "image/jpeg"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "image/webp"
+    if data[:6] in (b"GIF87a", b"GIF89a"):
+        return "image/gif"
+    return None
+
+
 async def check(image: bytes, say: str, picture: str, cast: dict[str, str]) -> Verdict:
     """Claude looks at a picture beside its line and names what is wrong with it, from a short
     list of things worth drawing again for; anything smaller passes. Asked twice when its
     answer comes back broken; a check that still cannot run passes the picture — a missing
     check must never stop an episode."""
     model = ai.text(only=WRITER, needs=IMAGES)
-    if model is None:
+    mime = image_type(image)
+    if model is None or mime is None:
+        #: No picture to look at (the fake provider's), or one of a kind Claude cannot read.
         return Verdict()
     question = (
         f'Narration while this picture is on screen: "{say}". It should show: {picture}. '
@@ -974,7 +990,7 @@ async def check(image: bytes, say: str, picture: str, cast: dict[str, str]) -> V
         try:
             answer = await model.structured(
                 ai.Ask(
-                    parts=[ai.Image(image, "image/png"), question],
+                    parts=[ai.Image(image, mime), question],
                     tier="fast",
                     max_tokens=CHECK_TOKENS,
                     timeout_s=120,

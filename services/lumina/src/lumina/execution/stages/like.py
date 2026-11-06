@@ -316,7 +316,9 @@ async def step(ctx: Ctx, episode: Episode, name: str, payload: dict[str, Any]) -
         episode.film = film
         episode.title = plan.get("title") or script.title
         #: A new script draws new pictures and clips; the sheets of the roles that stay are kept.
+        #: Its storyboard checks, voices and lengths were the old script's, so they go too.
         episode.files = {k: v for k, v in (episode.files or {}).items() if k.startswith("sheet_")}
+        episode.timing = {}
         episode.state = AFTER[name]
         return {"shots": len(script.shots)}
     if name == "board":
@@ -371,13 +373,17 @@ async def _board(
             )
     episode.files = dict(files)
     shots = episode.film["shots"]
-    checks: list[dict[str, Any]] = list((episode.timing or {}).get("board") or [{}] * len(shots))
+    #: A check for every shot: those kept from a board drawn before, the rest empty.
+    before = list((episode.timing or {}).get("board") or [])[: len(shots)]
+    checks: list[dict[str, Any]] = before + [{}] * (len(shots) - len(before))
     wanted = [k for k in range(len(shots)) if f"pic_{k}" not in files]
     sem = asyncio.Semaphore(AT_ONCE)
 
+    sheets = await _sheets(ctx, files)
+
     async def one(k: int) -> tuple[int, Any, dict[str, Any]]:
         async with sem:
-            return k, *await _drawn_and_checked(ctx, episode, plan, recipe, k, files, cast)
+            return k, *await _drawn_and_checked(ctx, episode, plan, recipe, k, sheets, cast)
 
     for k, result, verdict in await asyncio.gather(*(one(k) for k in wanted)):
         if result is not None:
@@ -448,19 +454,29 @@ def _clip_prompt(shot: dict[str, Any], cast: dict[str, str], look: str, recipe: 
     return " ".join(x for x in parts if x)
 
 
-async def _drawn_and_checked(ctx: Ctx, episode: Episode, plan: dict[str, Any], recipe: rc.Recipe,
-                             k: int, files: dict[str, str], cast: dict[str, str],
+async def _sheets(ctx: Ctx, files: dict[str, str]) -> dict[str, str]:
+    """Every cast sheet, read once as providers take it, before the drawing starts: several
+    pictures are drawn at once, and the one database session cannot be used from them all."""
+    return {k: await _inline(ctx, v) for k, v in files.items() if k.startswith("sheet_")}
+
+
+async def _drawn_and_checked(ctx: Ctx, episode: Episode, plan: dict[str, Any],
+                             recipe: rc.Recipe, k: int, sheets: dict[str, str],
+                             cast: dict[str, str],
                              change: str | None = None) -> tuple[Any, dict[str, Any]]:  # fmt: skip
+    """One picture of the storyboard, checked against its line and drawn once more if it is
+    wrong. It runs beside the others, so it uses the providers but never the database
+    (`_sheets`)."""
     shot = dict(episode.film["shots"][k])
     if change:
         shot["picture"] = f"{shot['picture']} Change: {change}"
-    refs = tuple([await _inline(ctx, files[f"sheet_{w}"]) for w in shot.get("who", [])
-                  if f"sheet_{w}" in files][:4])  # fmt: skip
+    refs = tuple([sheets[f"sheet_{w}"] for w in shot.get("who", [])
+                  if f"sheet_{w}" in sheets][:4])  # fmt: skip
     result = await _picture(ctx, _shot_prompt(shot, cast, plan["look"], recipe, bool(refs)), refs,
                             Aspect.VERTICAL, seed=k + 1)  # fmt: skip
     if result is None:
         return None, {"ok": False, "why": "It could not be drawn; the picture before is shown."}
-    image = await _bytes_of(ctx, result)
+    image = await _bytes_of(result)
     verdict = await rc.check(image, shot["say"], shot["picture"], cast)
     if verdict.ok or not verdict.picture:
         return result, {"ok": True}
@@ -476,7 +492,7 @@ async def _redraw(ctx: Ctx, episode: Episode, plan: dict[str, Any], recipe: rc.R
     Its clip, if there was one, goes too: it showed the old picture."""
     files = dict(episode.files or {})
     result, verdict = await _drawn_and_checked(
-        ctx, episode, plan, recipe, k, files, _cast_of(episode, plan), change
+        ctx, episode, plan, recipe, k, await _sheets(ctx, files), _cast_of(episode, plan), change
     )
     if result is None:
         raise rc.RecipeError("That picture could not be drawn just now. Try again.")
@@ -530,10 +546,11 @@ async def _animate(
     moving = [k for k in sorted(_moving(plan, shots)) if f"pic_{k}" in files
               and f"clip_{k}" not in files]  # fmt: skip
     sem = asyncio.Semaphore(AT_ONCE)
+    pics = {k: await _inline(ctx, files[f"pic_{k}"]) for k in moving}
 
     async def one(k: int) -> tuple[int, Any]:
         async with sem:
-            return k, await _clip(ctx, files[f"pic_{k}"], shots[k], cast, plan["look"], recipe,
+            return k, await _clip(ctx, pics[k], shots[k], cast, plan["look"], recipe,
                                   lengths[k] + CLIP_PAD_S, k, plan.get("engine"))  # fmt: skip
 
     for k, result in await asyncio.gather(*(one(k) for k in moving)):
@@ -560,7 +577,7 @@ async def _clip_again(ctx: Ctx, episode: Episode, plan: dict[str, Any], recipe: 
     lengths = (episode.timing or {}).get("lengths") or []
     if f"pic_{k}" not in files or k >= len(lengths):
         raise rc.RecipeError("That shot has no picture to move yet.")
-    result = await _clip(ctx, files[f"pic_{k}"], episode.film["shots"][k],
+    result = await _clip(ctx, await _inline(ctx, files[f"pic_{k}"]), episode.film["shots"][k],
                          _cast_of(episode, plan), plan["look"], recipe, lengths[k] + CLIP_PAD_S,
                          k + 1000, plan.get("engine"))  # fmt: skip
     if result is None:
@@ -808,7 +825,8 @@ async def _clip(ctx: Ctx, pic: str, shot: dict[str, Any], cast: dict[str, str], 
         language="en",
         aspect=Aspect.VERTICAL,
         duration_ms=int(seconds * 1000),
-        ref_urls=(await _inline(ctx, pic),),
+        #: Read before the clips are asked for (`_animate`): they run side by side.
+        ref_urls=(pic,),
         seed=seed,
         #: Written out in full: taken as it is, not rewritten by the model first.
         extra={"quality": ENGINES.get(engine or "standard", "standard"), "expand": "off"},
@@ -846,7 +864,7 @@ async def _inline(ctx: Ctx, asset_id: str) -> str:
     return data_uri(data, "image/png" if data[:4] == b"\x89PNG" else "image/jpeg")
 
 
-async def _bytes_of(ctx: Ctx, result: Any) -> bytes:
+async def _bytes_of(result: Any) -> bytes:
     """A provider's picture as bytes, to check before it is kept — without the database: the
     storyboard draws several at once, and one session cannot be written from all of them."""
     url = str(result.url or "")

@@ -558,8 +558,9 @@ async def test_a_clip_already_paid_for_is_waited_out_through_a_dropped_connectio
         ctx = _ctx(s, tmp_path)
         pic = await ctx.assets.put_bytes(b"\x89PNG\r\n\x1a\n" + b"\0" * 32, kind=AssetKind.IMAGE,
                                          mime="image/png")  # fmt: skip
-        result = await like._clip(ctx, str(pic.id), {"motion": "The duck waddles."}, {}, "clay",
-                                  RECIPE, 3.0, 1)  # fmt: skip
+        result = await like._clip(ctx, await like._inline(ctx, str(pic.id)),
+                                  {"motion": "The duck waddles."}, {}, "clay", RECIPE, 3.0,
+                                  1)  # fmt: skip
         submitted = ctx.router.providers[0]._submissions
     assert result is not None and tries["n"] == 2 and submitted == 1
 
@@ -748,19 +749,28 @@ async def test_a_picture_is_drawn_again_only_for_a_real_problem(monkeypatch):
         rc.Verdict(problem="none", why="He is not quite stocky."),
     ]
     asked: list = []
+    types: list = []
 
     class Checker:
         async def structured(self, ask, cls):
             asked.append(ask.max_tokens)
+            types.append(ask.parts[0].mime_type)
             got = answers.pop(0)
             if isinstance(got, Exception):
                 raise got
             return SimpleNamespace(value=got)
 
     monkeypatch.setattr(rc.ai, "text", lambda *a, **k: Checker())
-    verdict = await rc.check(b"png", "Dok agreed.", "Dok nods.", {"hero": "a caveman"})
+    jpeg = b"\xff\xd8\xff\xe0" + b"\0" * 16
+    verdict = await rc.check(jpeg, "Dok agreed.", "Dok nods.", {"hero": "a caveman"})
     assert verdict.ok and len(asked) == 2 and asked[0] >= 4_000
+    #: Claude is told what the picture really is: a JPEG labelled PNG is refused.
+    assert types == ["image/jpeg", "image/jpeg"]
     assert not rc.Verdict(problem="extra_people", why="Two Doks.").ok
+    #: Nothing to look at (the fake provider's pictures): passed without asking.
+    assert (await rc.check(b"", "x", "y", {})).ok and len(asked) == 2
+    assert rc.image_type(b"\x89PNG\r\n\x1a\n" + b"\0" * 8) == "image/png"
+    assert rc.image_type(b"RIFF\0\0\0\0WEBPVP8 ") == "image/webp"
 
 
 async def test_who_is_you_picks_the_look_and_the_main_character(

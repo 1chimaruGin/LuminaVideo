@@ -621,3 +621,28 @@ def test_claude_is_asked_for_every_field_and_only_the_format_s_extras():
     )  # fmt: skip
     script = rc._as_script(answer)
     assert script.shots[0].card is None and script.shots[0].health == 1.0
+
+
+async def test_a_script_written_again_with_more_shots_draws_a_whole_new_board(
+    api, maker, user_id, stood_in, monkeypatch, tmp_path
+):
+    """The old board's checks, voices and lengths were the old script's: a longer script is
+    drawn whole, never against the shorter board's checks."""
+    ep = (
+        await api.post("/series/episodes", json={"topic": "A night on the ice"},
+                       headers=auth(user_id))
+    ).json()  # fmt: skip
+    for step in ("research", "write", "board"):
+        await _run(maker, tmp_path, series_stage.series, ep["id"], step=step)
+    assert len((await _episode(maker, ep["id"])).timing["board"]) == 3
+    longer = SCRIPT.model_copy(update={"shots": [*SCRIPT.shots, *SCRIPT.shots[1:]]})
+
+    async def write_longer(*a, **k):
+        return longer, dr.Review(retell="You freeze.", who="You.", ok=True)
+
+    monkeypatch.setattr(rc, "write", write_longer)
+    for step in ("write", "board"):
+        await _run(maker, tmp_path, series_stage.series, ep["id"], step=step)
+    e = await _episode(maker, ep["id"])
+    assert e.state == "board" and len(e.timing["board"]) == 5
+    assert all(f"pic_{k}" in e.files for k in range(5))
