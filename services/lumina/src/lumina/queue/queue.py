@@ -13,6 +13,8 @@ Mechanics:
     that returns the original job.
   - A lease (`claimed_until`). A worker that dies mid-flight has its job returned to the
     queue by `reap_expired`, not lost.
+  - Oldest first, except background work (`BACKGROUND_STAGES`), which waits for an otherwise
+    empty pool: an ordering inside the one queue, not a second queue.
 """
 
 from __future__ import annotations
@@ -27,7 +29,7 @@ import structlog
 from sqlalchemy import CursorResult, text
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, AsyncSession
 
-from lumina.domain.jobs import Pool, Stage, idempotency_key
+from lumina.domain.jobs import BACKGROUND_STAGES, Pool, Stage, idempotency_key
 
 log = structlog.get_logger(__name__)
 
@@ -140,7 +142,9 @@ class Queue:
     async def claim(
         self, pool: Pool, *, limit: int = 1, lease: timedelta = DEFAULT_LEASE
     ) -> list[QueuedJob]:
-        """Atomically claim up to `limit` runnable jobs for this pool."""
+        """Atomically claim up to `limit` runnable jobs for this pool: oldest first, with
+        background work (`BACKGROUND_STAGES`) after everything else, however long it has waited.
+        """
         rows = await self._session.execute(
             text(
                 """
@@ -149,7 +153,7 @@ class Queue:
                      WHERE pool = :pool
                        AND status = 'queued'
                        AND run_after <= now()
-                     ORDER BY run_after
+                     ORDER BY stage = ANY(:background), run_after
                      FOR UPDATE SKIP LOCKED
                      LIMIT :limit
                 )
@@ -164,7 +168,12 @@ class Queue:
                 RETURNING j.id, j.stage, j.pool, j.payload, j.attempts, j.idempotency_key
                 """
             ),
-            {"pool": pool.value, "limit": limit, "lease": lease},
+            {
+                "pool": pool.value,
+                "limit": limit,
+                "lease": lease,
+                "background": sorted(s.value for s in BACKGROUND_STAGES),
+            },
         )
         return [
             QueuedJob(

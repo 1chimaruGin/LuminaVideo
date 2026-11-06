@@ -98,6 +98,15 @@ STAGE_POOL: dict[Stage, Pool] = {
 }
 
 
+#: Work nobody is waiting on, claimed only when nothing else in its pool is queued. The render
+#: pool runs one job at a time, and taking jobs in order put a split's proxies — one per
+#: episode, up to three minutes each — ahead of the next project's listening: 5 to 8 minutes of
+#: a creator watching "Listening" for a job that takes a second. A proxy only makes the editor
+#: play lighter; until it exists the editor plays the upload itself.
+#: Not `SPLIT_SCAN` or `SPLIT_CUT`: the split screen shows their progress while the creator waits.
+BACKGROUND_STAGES: frozenset[Stage] = frozenset({Stage.PROXY, Stage.DROP_FILES})
+
+
 class JobStatus(StrEnum):
     """Where a job is. Queued → running → succeeded, failed or cancelled. Running goes back to
     queued when a worker dies mid-flight (a redelivery, not a retry), and failed goes back to
