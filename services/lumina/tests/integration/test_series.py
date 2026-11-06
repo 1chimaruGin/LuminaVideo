@@ -104,31 +104,6 @@ async def _episode(maker, episode_id: str) -> Episode:
         return e
 
 
-FILM = survive.Film(
-    title="A night on the ice",
-    music="Sparse, cool ambient.",
-    limit="24:00",
-    wind=True,
-    beats=["Could you survive a night on the ice?", "Minus thirty.", "Verdict: hours."],
-    shots=[
-        survive.Shot(
-            bg="ice",
-            clock="00:00",
-            health=1,
-            stick="stand",
-            card=survive.Card(kicker="Could you survive", big="A night on the ice"),
-            props=[survive.PropUse(name="flag", place="stand")],
-        ),
-        survive.Shot(bg="ice", clock="00:20", health=0.6, stick="hug", breath=True),
-        survive.Shot(bg="paper", clock="03:00", health=0.1, stick="sit", verdict="Hours"),
-    ],
-    pictures=[
-        survive.Picture(name="ice", kind="scene", prompt="A flat plain of ice."),
-        survive.Picture(name="flag", kind="prop", prompt="A flag on a pole."),
-    ],
-)
-
-
 SCRIPT = rc.Script(
     title="A night on the ice",
     point="Cold takes your hands first.",
@@ -153,26 +128,9 @@ def stood_in(monkeypatch) -> dict[str, list]:
     """Research, writing, speech and music answered here; what each was asked, recorded."""
     asked: dict[str, list] = {"research": [], "write": [], "said": [], "music": []}
 
-    async def research(topic):
-        asked["research"].append(topic)
-        return survive.Facts(
-            sheet="- It is minus thirty.\nNever say: an exact time.", sources=["nasa.gov"]
-        )
-
-    async def write(topic, sheet, character=None):
-        asked["write"].append(sheet)
-        return survive.tidy(FILM)
-
-    async def lines(texts, *, language, voice):
-        asked["said"].append(list(texts))
-        return [b"\0\0" * speak.RATE for _ in texts]
-
     async def compose(prompt):
         asked["music"].append(prompt)
         return b"ID3" + b"\0" * 64
-
-    async def subtitle(beats, language):
-        return [f"[{language}] {b}" for b in beats]
 
     async def rc_research(topic, recipe):
         asked["research"].append(topic)
@@ -194,13 +152,10 @@ def stood_in(monkeypatch) -> dict[str, list]:
         asked["said"].append(list(texts))
         return [b"\0\0" * speak.RATE * 2 for _ in texts]
 
-    monkeypatch.setattr(survive, "research", research)
-    monkeypatch.setattr(survive, "write", write)
     monkeypatch.setattr(rc, "research", rc_research)
     monkeypatch.setattr(rc, "write", rc_write)
     monkeypatch.setattr(rc, "localize", localize)
     monkeypatch.setattr(rc, "check", check)
-    monkeypatch.setattr(survive, "subtitle", subtitle)
     monkeypatch.setattr(speak, "lines", rc_lines)
     monkeypatch.setattr(music_mod, "compose", compose)
     return asked
@@ -237,26 +192,6 @@ async def test_a_step_is_refused_without_the_credits_for_it(api, maker, user_id)
     assert r.status_code == 402
 
 
-def test_the_script_is_made_safe_to_draw():
-    messy = FILM.model_copy(
-        update={
-            "beats": [*FILM.beats, "One more line."],
-            "shots": [
-                FILM.shots[0].model_copy(update={"bg": "Nowhere", "clock": "00:10"}),
-                FILM.shots[1].model_copy(update={"clock": "00:05", "health": 0.9}),
-            ],
-            "pictures": [*FILM.pictures, survive.Picture(name="paper", kind="scene", prompt="x")],
-        }
-    )
-    film = survive.tidy(messy)
-    assert len(film.shots) == len(film.beats) == 4
-    #: An unknown picture is the first scene; the clock never goes back; health never rises.
-    assert film.shots[0].bg == "ice"
-    assert [s.clock for s in film.shots[:2]] == ["00:10", "00:10"]
-    assert film.shots[1].health <= film.shots[0].health
-    assert "paper" not in [p.name for p in film.pictures]
-
-
 def test_prices_are_held_before_each_step():
     assert int(SERIES_RESEARCH) > 0 and int(SERIES_WRITE) > 0 and int(SERIES_MAKE) > 0
 
@@ -270,80 +205,6 @@ def test_only_the_pages_used_and_really_searched_are_sources():
     text, used = survive._sources_of(sheet, searched)
     assert used == ["https://www.mayoclinic.org/heat-stroke"]
     assert "Sources:" not in text and text.endswith("Never say: an exact time.")
-
-
-def test_every_language_brings_its_own_way_of_being_said():
-    #: Burmese brings its spoken-style rules; the prompt is plain text either way.
-    assert isinstance(survive._style("my"), str) and survive._style("my")
-    assert isinstance(survive._style("en"), str)
-
-
-async def test_an_episode_is_put_into_burmese_said_and_shown(monkeypatch):
-    """`localize` with a stand-in writer: the prompt is built for the language, and the words on
-    screen come back one per shot, padded where the writer gave fewer."""
-    asked: list = []
-
-    class Writer:
-        async def structured(self, ask, schema):
-            asked.append(ask)
-            from lumina.platform.ai.kinds import Answer
-
-            return Answer(
-                schema(
-                    beats=["တစ်", "နှစ်", "သုံး"],
-                    cards=[survive.Card(kicker="က", big="ခ")],
-                    stats=[],
-                    verdicts=[None, None, "နာရီပိုင်း"],
-                    clock="အသက်ရှင်ချိန်",
-                    last="ခံနိုင်မယ့်အချိန်",
-                ),
-                "stand-in",
-            )
-
-    tasks: list = []
-    monkeypatch.setattr(survive.ai, "text", lambda *a, **k: tasks.append((a, k)) or Writer())
-    screen = await survive.localize(FILM, "my")
-    assert screen.beats == ["တစ်", "နှစ်", "သုံး"]
-    assert len(screen.cards) == len(screen.stats) == len(screen.verdicts) == len(FILM.shots)
-    assert screen.verdicts[2] == "နာရီပိုင်း"
-    assert survive._style("my") in asked[0].system[0]
-    #: Put into another language in the translation order (Gemini first for Burmese), not the
-    #: writing one.
-    assert tasks == [(("translate",), {"only": ("gemini",)})]
-
-
-async def test_a_light_picture_is_kept_and_a_dark_one_is_not(tmp_path):
-    import subprocess
-    from types import SimpleNamespace
-
-    def png(colour: str) -> bytes:
-        out = tmp_path / f"{colour}.png"
-        subprocess.run(
-            [
-                "ffmpeg",
-                "-v",
-                "error",
-                "-y",
-                "-f",
-                "lavfi",
-                "-i",
-                f"color=c={colour}:s=64x64",
-                "-frames:v",
-                "1",
-                str(out),
-            ],
-            check=True,
-        )
-        return out.read_bytes()
-
-    pictures = {"paper": png("0xf3eee3"), "night": png("0x101018")}
-
-    async def read(asset_id):
-        return pictures[asset_id]
-
-    ctx = SimpleNamespace(assets=SimpleNamespace(read=read))
-    assert not await series_stage._dark(ctx, "paper")
-    assert await series_stage._dark(ctx, "night")
 
 
 async def test_your_own_character_needs_saying_who_they_are(api, user_id):

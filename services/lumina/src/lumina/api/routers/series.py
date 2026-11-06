@@ -31,6 +31,7 @@ from lumina.domain.jobs import Stage
 from lumina.domain.money import Cents
 from lumina.execution import speak
 from lumina.execution.stages import autopilot, like
+from lumina.execution.stages import series as series_stage
 from lumina.intelligence import formats as built_in
 from lumina.intelligence import recipe as rc
 from lumina.intelligence import survive
@@ -802,6 +803,8 @@ async def _step(
     extra: dict[str, Any] | None = None,
 ) -> None:
     """Hold the step's price, move the episode on, and queue the step — as Autopilot does."""
+    if not like.made_like(episode):
+        raise HTTPException(status.HTTP_409_CONFLICT, series_stage.OLD_WAY)
     if price is None:
         price = autopilot.price(episode, step)
     short = await autopilot.hold_and_queue(session, user.id, episode, step, working, price, extra)
@@ -930,11 +933,6 @@ async def write(
     later = ("facts", "script", "board", "clips", "ready")
     if episode.state not in later or not episode.facts.strip():
         raise HTTPException(status.HTTP_409_CONFLICT, "the facts come first")
-    #: A new script draws new pictures: the old ones showed the old lines. (Made like a sample,
-    #: the step itself keeps what it can: the sheets of the roles that stay.)
-    if not like.made_like(episode):
-        keep = {"voice", "music", "you"}
-        episode.files = {k: v for k, v in (episode.files or {}).items() if k in keep}
     await _step(session, user, episode, "write", "writing")
     await session.commit()
     await session.refresh(episode)
@@ -949,27 +947,11 @@ async def make(
     user: CurrentUser,
     channel: CurrentChannel,
 ) -> EpisodeOut:
-    """The script is checked: pictures, voice, music and subtitles made, then the video."""
+    """The clips are approved: the video, in its language and the show's others."""
     episode = await _mine(session, channel, episode_id)
-    if like.made_like(episode):
-        return await _finish(session, user, episode)
-    if episode.state not in ("script", "ready"):
-        raise HTTPException(status.HTTP_409_CONFLICT, "the script comes first")
-    told = await _told(session, channel, body, strict=True)
-    if not told.voice:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "pick a voice")
-    #: A new voice or language is a new narration; the pictures and music stay.
-    #: (Only a voice that was made: a voice set at the start has made nothing yet.)
-    if (told.language, told.voice) != (episode.language, episode.voice):
-        episode.files = {k: v for k, v in (episode.files or {}).items() if k != "voice"}
-    episode.language = told.language
-    episode.voice = told.voice
-    episode.subtitles = told.subtitles
-    episode.video_asset_id = None
-    await _step(session, user, episode, "make", "making")
-    await session.commit()
-    await session.refresh(episode)
-    return _out(episode)
+    if not like.made_like(episode):
+        raise HTTPException(status.HTTP_409_CONFLICT, series_stage.OLD_WAY)
+    return await _finish(session, user, episode)
 
 
 # ------------------------------------------------------- made like a sample: the rest

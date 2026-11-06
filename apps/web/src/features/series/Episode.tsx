@@ -20,17 +20,15 @@ import {
   useEditEpisode,
   useEpisode,
   useEpisodeStep,
-  useMakeEpisode,
   useSeriesFormats,
   useSeriesPrices,
   useShows,
   WORKING,
 } from '../../api/queries'
-import type { Studio } from '../../app/live'
 import { IconBack, IconCheck, IconSeries, IconSpark } from '../../ui/icons'
 import { Board, Clips, RecipeScript, Versions } from './RecipeSteps'
-import { languageName, ToldFields, useTold } from './told'
-import { isCast, whoName } from './who'
+import { languageName } from './told'
+import { whoName } from './who'
 
 const STEPS = ['Topic', 'Facts', 'Script', 'Pictures & voice', 'Watch'] as const
 /** Made like a sample, the pictures are approved before anything moves (`RecipeSteps`). */
@@ -99,12 +97,10 @@ function stepOf(e: EpisodeOut | null): number {
 }
 
 export function Episode({
-  s,
   id,
   onBack,
   onLike,
 }: {
-  s: Studio
   id: string
   onBack: () => void
   /** Another episode like this one: everything the same but the topic. */
@@ -193,14 +189,12 @@ export function Episode({
           <Facts e={e} />
         ) : e.state === 'script' && madeLike(e) ? (
           <RecipeScript e={e} />
-        ) : e.state === 'script' ? (
-          <Script s={s} e={e} />
         ) : e.state === 'board' ? (
           <Board e={e} />
         ) : e.state === 'clips' ? (
           <Clips e={e} />
         ) : e.state === 'ready' ? (
-          <Watch s={s} e={e} formatName={showName ?? formatName} onLike={() => onLike(e)} />
+          <Watch e={e} formatName={showName ?? formatName} onLike={() => onLike(e)} />
         ) : (
           <Stopped e={e} />
         )}
@@ -407,185 +401,17 @@ function Facts({ e }: { e: EpisodeOut }) {
 
 // ----------------------------------------------------------------- script
 
-/** The make step's price: a cast is drawn from a portrait, and costs more. */
-function makePrice(e: EpisodeOut, prices: { make: number; make_cast: number }): number {
-  return isCast(e.character) ? prices.make_cast : prices.make
-}
-
-type Shot = {
-  clock?: string
-  card?: { kicker: string; big: string; small?: string }
-  stat?: { big: string; small: string }
-  verdict?: string
-  stick?: string
-}
-
-/** What is on screen at a beat, in a few words. */
-function onScreen(shot: Shot | undefined): string {
-  if (!shot) return ''
-  const words = shot.card?.big ?? (shot.stat ? `${shot.stat.big} · ${shot.stat.small}` : '')
-  return [
-    shot.verdict ? `Verdict: ${shot.verdict}` : words,
-    shot.stick ? `Stick: ${shot.stick}` : '',
-  ]
-    .filter(Boolean)
-    .join(' · ')
-}
-
-type Film = {
-  shots?: (Shot & { bg?: string })[]
-  pictures?: { name: string; kind: string; prompt: string; you?: boolean }[]
-}
-
-/** The picture a line is shown over — and none when it shares the line before's. */
-function pictureOf(film: Film, i: number) {
-  const bg = film.shots?.[i]?.bg
-  if (!bg || (i > 0 && film.shots?.[i - 1]?.bg === bg)) return null
-  return film.pictures?.find((p) => p.name === bg) ?? null
-}
-
-function Script({ s, e }: { s: Studio; e: EpisodeOut }) {
-  const prices = useSeriesPrices()
-  const edit = useEditEpisode(e.id)
-  const step = useEpisodeStep(e.id)
-  const make = useMakeEpisode(e.id)
-  const film = e.film as {
-    beats?: string[]
-    shots?: Shot[]
-    pictures?: { name: string; kind: string; prompt: string }[]
-  }
-  const [beats, setBeats] = useState<string[]>(film.beats ?? [])
-  useEffect(() => setBeats((e.film as { beats?: string[] }).beats ?? []), [e.film])
-  const changed = JSON.stringify(beats) !== JSON.stringify(film.beats ?? [])
-
-  return (
-    <Setup e={e}>
-      <header>
-        <h2>Check the script</h2>
-        <p>
-          Every line is said as written. Change any of them; what is on screen follows the shot.
-        </p>
-      </header>
-      {e.problem ? <p className="tk-problem">{e.problem}</p> : null}
-      <ol className="sr-beats">
-        {beats.map((b, i) => (
-          <li key={i}>
-            <time>{film.shots?.[i]?.clock ?? ''}</time>
-            <span>
-              <textarea
-                value={b}
-                rows={2}
-                aria-label={`Line ${i + 1}`}
-                onChange={(ev) => setBeats(beats.map((x, k) => (k === i ? ev.target.value : x)))}
-              />
-              <small>{onScreen(film.shots?.[i])}</small>
-              {pictureOf(film, i) ? (
-                <small className="sr-pic-line">
-                  <b>{pictureOf(film, i)!.you ? 'Picture, with you' : 'Picture'}</b>{' '}
-                  {pictureOf(film, i)!.prompt}
-                </small>
-              ) : null}
-            </span>
-          </li>
-        ))}
-      </ol>
-      <Told
-        s={s}
-        e={e}
-        cost={
-          prices.data
-            ? `Pictures, voice, music and the video · ${makePrice(e, prices.data)} credits`
-            : ''
-        }
-        busy={make.isPending || edit.isPending}
-        error={make.error ?? edit.error ?? step.error}
-        extra={
-          <button
-            type="button"
-            className="ui-chip"
-            disabled={step.isPending}
-            onClick={() => step.mutate('write')}
-          >
-            Write again
-          </button>
-        }
-        onMake={(body) => {
-          if (changed)
-            edit.mutate(
-              { beats: beats.map((b) => b.trim()) },
-              { onSuccess: () => make.mutate(body) },
-            )
-          else make.mutate(body)
-        }}
-        canMake={beats.every((b) => b.trim())}
-      />
-    </Setup>
-  )
-}
-
-/** How the episode is told — its language, voice and subtitles — and the button that makes it. */
-function Told({
-  s,
-  e,
-  cost,
-  busy,
-  error,
-  extra,
-  canMake,
-  onMake,
-}: {
-  s: Studio
-  e: EpisodeOut
-  cost: string
-  busy: boolean
-  error: unknown
-  extra?: ReactNode
-  canMake: boolean
-  onMake: (body: { language: string; voice: string; subtitles: string | null }) => void
-}) {
-  const t = useTold(
-    { language: e.language, voice: e.voice || null, subtitles: e.subtitles ?? undefined },
-    s.language,
-  )
-  const { language, voice, subtitles } = t.told
-  return (
-    <>
-      <ToldFields t={t} />
-      <Problem error={error} />
-      <footer>
-        <span className="tk-cost">{cost}</span>
-        <span className="sr-acts">
-          {extra}
-          <button
-            type="button"
-            className="ui-go"
-            disabled={!voice || busy || !canMake}
-            onClick={() => voice && onMake({ language, voice, subtitles })}
-          >
-            {busy ? 'Starting…' : 'Make the video'}
-          </button>
-        </span>
-      </footer>
-    </>
-  )
-}
-
 // ------------------------------------------------------------------ watch
 
 function Watch({
-  s,
   e,
   formatName,
   onLike,
 }: {
-  s: Studio
   e: EpisodeOut
   formatName: string
   onLike: () => void
 }) {
-  const [again, setAgain] = useState(false)
-  const make = useMakeEpisode(e.id)
-  const prices = useSeriesPrices()
   if (!e.video_asset_id) return <Stopped e={e} />
   const file = (e.title || 'episode').replace(/[^\w\- ]+/g, '').slice(0, 60) || 'episode'
   return (
@@ -611,28 +437,8 @@ function Watch({
           >
             Make one like this
           </button>
-          {madeLike(e) ? null : (
-            <button type="button" className="ui-chip" onClick={() => setAgain((a) => !a)}>
-              {again ? 'Keep this one' : 'Another voice or language'}
-            </button>
-          )}
         </div>
         {madeLike(e) ? <Versions e={e} /> : null}
-        {again ? (
-          <Told
-            s={s}
-            e={e}
-            cost={
-              prices.data
-                ? `The voice and the video again · ${makePrice(e, prices.data)} credits`
-                : ''
-            }
-            busy={make.isPending}
-            error={make.error}
-            canMake
-            onMake={(body) => make.mutate(body)}
-          />
-        ) : null}
         {e.sources.length ? (
           <p className="tk-note">Facts from {[...new Set(e.sources.map(site))].join(', ')}.</p>
         ) : null}

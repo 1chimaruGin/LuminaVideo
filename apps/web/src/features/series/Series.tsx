@@ -107,7 +107,7 @@ export function Series({ s }: { s: Studio }) {
   const like = (e: EpisodeOut) => go(e.show_id ? { new: e.show_id } : { new: 'own', like: e.id })
 
   let page
-  if (place.e) page = <Episode s={s} id={place.e} onBack={home} onLike={like} />
+  if (place.e) page = <Episode id={place.e} onBack={home} onLike={like} />
   else if (place.sample)
     //: A video the creator loves, sent and read ("new" until it has been sent).
     page = (

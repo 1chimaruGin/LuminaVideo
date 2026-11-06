@@ -156,6 +156,14 @@ function Extras({ shot, prev, props, family }: { shot: RecipeShot; prev: RecipeS
       {on.has('card') && shot.card ? <Title card={shot.card} family={family} since={since} /> : null}
       {on.has('stat') && shot.stat ? <Stat stat={shot.stat} family={family} since={since - 0.3} /> : null}
       {on.has('verdict') && shot.verdict ? <Verdict text={shot.verdict} last={labels.last} family={family} since={since - 0.5} /> : null}
+      {/* The stamp as the verdict lands; a tick as the clock moves on. */}
+      {on.has('verdict') && shot.verdict ? (
+        <Sequence from={Math.round(0.5 * FPS)}>
+          <Audio src={staticFile('sfx/stamp.mp3')} volume={0.7} />
+        </Sequence>
+      ) : on.has('clock') && shot.clock && shot.clock !== prev?.clock ? (
+        <Audio src={staticFile('sfx/tick.mp3')} volume={0.6} />
+      ) : null}
     </AbsoluteFill>
   )
 }

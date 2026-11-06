@@ -75,7 +75,7 @@ CLIP_PAD_S = 0.4
 AFTER = {"research": "facts", "write": "script", "board": "board", "animate": "clips",
          "make": "rendering"}  # fmt: skip
 BEFORE = {"research": "failed", "write": "facts", "board": "script", "animate": "board",
-          "make": "clips", "redraw": "board", "reclip": "clips"}  # fmt: skip
+          "make": "clips", "redraw": "board", "reclip": "clips", "render": "clips"}  # fmt: skip
 
 
 # ------------------------------------------------------------------------- samples
