@@ -151,7 +151,9 @@ function Form({
       save.mutate({ ...body, no_subtitles: !body.subtitles }, { onSuccess: (x) => onCreated(x) })
     else make.mutate({ ...body, format: f.id as 'survive' }, { onSuccess: (x) => onCreated(x) })
   }
-  const pilot = PILOT[f.id] ?? 'survive'
+  //: A format with no pilot yet ("Your own story") shows "you" instead.
+  const pilot = PILOT[f.id]
+  const film = (you.kind === 'stick' || !picture) && pilot
   return (
     <div className="sr sr-su">
       <button type="button" className="sr-back" onClick={onBack}>
@@ -163,13 +165,13 @@ function Form({
       <p className="sr-lede">
         {show
           ? 'Changes here are for its next episodes. The ones already made keep theirs.'
-          : 'You do this once. Every episode after it keeps this character, this voice and this look — all you bring is the topic.'}
+          : `You do this once. Every episode after it keeps this character, this voice and this look — all you bring is the ${f.id === 'story' ? 'script' : 'topic'}.`}
       </p>
 
       <div className="sr-su-grid">
         <div className="sr-prev">
           <div className="sr-prev-v">
-            {you.kind === 'stick' || !picture ? (
+            {film ? (
               <video
                 src={`/series/${pilot}.mp4`}
                 poster={`/series/${pilot}.webp`}
@@ -179,14 +181,22 @@ function Form({
                 autoPlay
                 aria-hidden="true"
               />
+            ) : !picture ? (
+              <p className="sr-prev-words">
+                {you.description.trim() || 'Someone you describe'}
+                <small>
+                  Drawn from your words
+                  {you.kind === 'custom'
+                    ? `, as ${{ cozy: 'a Cozy cartoon', water: 'a watercolour storybook', clay: '3D clay' }[you.style]}`
+                    : ''}
+                </small>
+              </p>
             ) : (
               <img src={picture} alt="" />
             )}
           </div>
           <small>
-            {you.kind === 'stick' || !picture
-              ? `The ${f.name} pilot, made with Lumina`
-              : '“You” in every picture of this show'}
+            {film ? `The ${f.name} pilot, made with Lumina` : '“You” in every picture of this show'}
           </small>
         </div>
 

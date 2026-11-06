@@ -53,6 +53,8 @@ type Film = {
   cast?: { id: string; description: string }[]
   outline?: Outline | null
   director?: Review | null
+  /** Told in the creator's own words: the lines are theirs, the shots the director's. */
+  own?: boolean
 }
 type Check = { ok?: boolean; why?: string; redrawn?: boolean }
 
@@ -117,6 +119,18 @@ const MOVE: Record<string, string> = {
 function Story({ f }: { f: Film }) {
   const o = f.outline
   const d = f.director
+  if (f.own)
+    return (
+      <section className="rc-story">
+        <div className="rc-outline">
+          <span className="tk-l">Your script</span>
+          <p>
+            Every line is yours, word for word. The director planned a shot for each: who is in it,
+            what moves and how the camera goes. Change any line before the storyboard.
+          </p>
+        </div>
+      </section>
+    )
   if (!o && !d) return null
   return (
     <section className="rc-story">

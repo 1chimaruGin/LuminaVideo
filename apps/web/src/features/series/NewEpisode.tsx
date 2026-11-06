@@ -4,6 +4,9 @@
  * languages — and the side card says so. On its own, "you" is chosen here; made like another
  * episode, it starts from that one's choices and only the topic is new.
  *
+ * Or the creator brings their own script ("Use my script", the way of "Your own story"): its
+ * lines are told word for word, nothing is looked up, and the director plans a shot for each.
+ *
  * Autopilot makes it from the topic to the video on its own, stopping only where the creator is
  * needed (`execution.stages.autopilot`); the show remembers whether it was on, and the engine.
  */
@@ -35,6 +38,8 @@ import {
 } from './who'
 
 const OWN = 'own'
+/** About how fast a narrator says a script, to tell its length before it is spoken. */
+const WORDS_A_SECOND = 2.6
 type Engine = 'standard' | 'premium' | 'ultra'
 type Pilot = { on: boolean; engine: Engine }
 const pilotOf = (show: ShowOut | null): Pilot => {
@@ -46,6 +51,7 @@ const pilotOf = (show: ShowOut | null): Pilot => {
 export function NewEpisode({
   show,
   like,
+  format = null,
   topic = '',
   onBack,
   onOpen,
@@ -55,6 +61,8 @@ export function NewEpisode({
   show: string | null
   /** The episode it is made like: everything copied but the topic. */
   like?: string | null
+  /** On its own: the format it is an episode of (Could You Survive? unless said). */
+  format?: string | null
   topic?: string
   onBack: () => void
   onOpen: (id: string) => void
@@ -80,6 +88,7 @@ export function NewEpisode({
       formats={formats.data}
       start={start ?? shows.data[0]?.id ?? OWN}
       like={likeEp.data ?? null}
+      format={format}
       topic={topic}
       onBack={onBack}
       onOpen={onOpen}
@@ -93,6 +102,7 @@ function Form({
   formats,
   start,
   like,
+  format,
   topic: initial,
   onBack,
   onOpen,
@@ -102,6 +112,7 @@ function Form({
   formats: FormatOut[]
   start: string
   like: EpisodeOut | null
+  format: string | null
   topic: string
   onBack: () => void
   onOpen: (id: string) => void
@@ -111,10 +122,12 @@ function Form({
   const begin = useStartEpisode()
   const [inShow, setInShow] = useState(start)
   const [topic, setTopic] = useState(initial)
+  const [script, setScript] = useState('')
   const [own, setOwn] = useState<Who>(like ? whoOf(like.character) : STICK)
   const show = shows.find((x) => x.id === inShow) ?? null
   const f =
-    formats.find((x) => x.id === (show?.format ?? like?.format)) ?? formats.find((x) => x.ready)!
+    formats.find((x) => x.id === (show?.format ?? like?.format ?? format)) ??
+    formats.find((x) => x.ready)!
   const you = show ? whoOf(show.character) : own
   //: A series made like a sample: its recipe's ideas, its cast's first sheet, its roles.
   const made = show?.format === 'recipe' ? show : null
@@ -124,7 +137,23 @@ function Form({
   const picture = made ? (sheet ? assetUrl(sheet) : null) : whoPicture
   const n = show ? show.episodes + 1 : null
   const told = show ?? like
-  const missing = topic.trim().length < 3 ? 'Pick or type a topic' : show ? null : whoMissing(own)
+  //: "Your own story" starts from a script; any other format can take one too.
+  const [mode, setMode] = useState<'topic' | 'script'>(f.id === 'story' ? 'script' : 'topic')
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => setMode(f.id === 'story' ? 'script' : 'topic'), [f.id])
+  const mine = mode === 'script'
+  const words = script.split(/\s+/).filter(Boolean).length
+  const missing = mine
+    ? words < 5
+      ? 'Paste your script'
+      : show
+        ? null
+        : whoMissing(own)
+    : topic.trim().length < 3
+      ? 'Pick or type a topic'
+      : show
+        ? null
+        : whoMissing(own)
   //: Autopilot, as the show last had it.
   const [pilot, setPilot] = useState<Pilot>(() => pilotOf(show))
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -138,10 +167,13 @@ function Form({
     if (!p) return null
     const share = { all: 1, some: 0.35, stills: 0 }[motionOf] ?? 1
     const language = (made ?? show ?? like)?.language ?? 'en'
-    const seconds = Math.ceil((made?.seconds ?? 60) * share * (language === 'en' ? 1 : 1.45))
+    const length = mine ? Math.max(10, Math.ceil(words / WORDS_A_SECOND)) : (made?.seconds ?? 60)
+    const seconds = Math.ceil(length * share * (language === 'en' ? 1 : 1.45))
     const perS = engines.find((x) => x.id === pilot.engine)?.per_s ?? p.animate_per_s
     const others = (made?.also ?? []).filter((x) => x !== language).length
-    return p.research + p.write + p.board + seconds * perS + p.finish + others * p.language
+    return (
+      (mine ? 0 : p.research) + p.write + p.board + seconds * perS + p.finish + others * p.language
+    )
   })()
   const where = useMemo(
     () => [
@@ -158,6 +190,7 @@ function Form({
     begin.mutate(
       {
         topic: topic.trim(),
+        script: mine ? script : '',
         format: f.id as 'survive',
         show_id: show?.id ?? null,
         character: characterIn(you),
@@ -181,52 +214,111 @@ function Form({
       <span className="sr-eyebrow">
         {show ? `${show.name} · Episode ${n}` : `${f.name} · An episode on its own`}
       </span>
-      <h1 className="sr-h1">What&rsquo;s this episode about?</h1>
+      <h1 className="sr-h1">{mine ? 'Your script' : 'What’s this episode about?'}</h1>
       <p className="sr-lede">
-        {f.question} Lumina checks the facts first, then writes it
+        {mine
+          ? 'Paste your story. Every word stays as you wrote it: Lumina splits it into lines and a director plans a picture for each'
+          : `${f.question} Lumina checks the facts first, then writes it`}
         {show ? ' in your show’s voice and look.' : '.'}
       </p>
+      <div className="chips sr-mode" role="radiogroup" aria-label="Who writes it">
+        {(
+          [
+            ['topic', 'Lumina writes it'],
+            ['script', 'Use my script'],
+          ] as const
+        ).map(([k, label]) => (
+          <button
+            key={k}
+            type="button"
+            className="ui-chip"
+            role="radio"
+            aria-checked={mode === k}
+            aria-pressed={mode === k}
+            onClick={() => setMode(k)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
 
       <div className="sr-new-grid">
         <div className="sr-new-main">
-          <label className="sr-ask">
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.8"
-              strokeLinecap="round"
-              aria-hidden="true"
-            >
-              <circle cx="11" cy="11" r="7" />
-              <path d="m20 20-3.5-3.5" />
-            </svg>
-            <input
-              value={topic}
-              maxLength={200}
-              autoFocus
-              placeholder={f.placeholder || 'Type a topic'}
-              aria-label="Topic"
-              onChange={(ev) => setTopic(ev.target.value)}
-              onKeyDown={(ev) => ev.key === 'Enter' && go()}
-            />
-          </label>
-          <div className="sr-sub">
-            <h2>Ideas for this show</h2>
-            <span>{f.name}</span>
-          </div>
-          <div className="sr-ideas2">
-            {(made ? ((made.recipe as { ideas?: string[] }).ideas ?? []) : f.ideas).map((idea) => (
-              <button
-                key={idea}
-                type="button"
-                aria-pressed={topic === idea}
-                onClick={() => setTopic(idea)}
-              >
-                <b>{idea}</b>
-              </button>
-            ))}
-          </div>
+          {mine ? (
+            <>
+              <label className="sr-field">
+                <input
+                  value={topic}
+                  maxLength={200}
+                  placeholder="Its title (or a first line starting with #)"
+                  aria-label="Title"
+                  onChange={(ev) => setTopic(ev.target.value)}
+                />
+              </label>
+              <label className="sr-field">
+                <textarea
+                  className="sr-script"
+                  value={script}
+                  maxLength={6000}
+                  rows={14}
+                  autoFocus
+                  placeholder={
+                    'You die.\n\nAnd then… nothing.\n\nKo sits up in bed, his heart pounding…'
+                  }
+                  aria-label="Your script"
+                  onChange={(ev) => setScript(ev.target.value)}
+                />
+              </label>
+              <p className="tk-note">
+                {words
+                  ? `${words} words · about ${Math.ceil(words / WORDS_A_SECOND)} seconds in English (other languages run longer). Up to 40 lines, about three minutes.`
+                  : 'A sentence becomes a line, and each line gets its own picture.'}
+              </p>
+            </>
+          ) : (
+            <>
+              <label className="sr-ask">
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  aria-hidden="true"
+                >
+                  <circle cx="11" cy="11" r="7" />
+                  <path d="m20 20-3.5-3.5" />
+                </svg>
+                <input
+                  value={topic}
+                  maxLength={200}
+                  autoFocus
+                  placeholder={f.placeholder || 'Type a topic'}
+                  aria-label="Topic"
+                  onChange={(ev) => setTopic(ev.target.value)}
+                  onKeyDown={(ev) => ev.key === 'Enter' && go()}
+                />
+              </label>
+              <div className="sr-sub">
+                <h2>Ideas for this show</h2>
+                <span>{f.name}</span>
+              </div>
+              <div className="sr-ideas2">
+                {(made ? ((made.recipe as { ideas?: string[] }).ideas ?? []) : f.ideas).map(
+                  (idea) => (
+                    <button
+                      key={idea}
+                      type="button"
+                      aria-pressed={topic === idea}
+                      onClick={() => setTopic(idea)}
+                    >
+                      <b>{idea}</b>
+                    </button>
+                  ),
+                )}
+              </div>
+            </>
+          )}
           {!show ? (
             <section className="sr-step">
               <h3>
@@ -260,9 +352,16 @@ function Form({
             </div>
           ) : null}
           <h3>{n ? `Episode ${n}` : 'New episode'}</h3>
-          <div className="sr-topic">{topic.trim() || 'No topic yet'}</div>
+          <div className="sr-topic">{topic.trim() || (mine ? 'Untitled' : 'No topic yet')}</div>
           <div className="sr-checks">
-            <div className={topic.trim().length >= 3 ? 'ok' : 'now'}>Topic</div>
+            {mine ? (
+              <div className={words >= 5 ? 'ok' : 'now'}>
+                Your script
+                <small>{words ? `${words} words, told as written` : 'Paste it on the left'}</small>
+              </div>
+            ) : (
+              <div className={topic.trim().length >= 3 ? 'ok' : 'now'}>Topic</div>
+            )}
             {made ? (
               <div className="ok">
                 Cast: {roles.map((r) => r.title).join(', ')}
@@ -307,7 +406,9 @@ function Form({
                 <small>
                   {pilot.on
                     ? 'Lumina makes it all the way to the video, and stops only if it needs you'
-                    : 'You check the facts, the script and each step'}
+                    : mine
+                      ? 'You check the shots and each step'
+                      : 'You check the facts, the script and each step'}
                 </small>
               </span>
             </button>
@@ -342,7 +443,9 @@ function Form({
               (pilot.on && whole
                 ? `Autopilot · about ${whole} credits for the whole episode, held step by step`
                 : prices.data
-                  ? `Facts · ${prices.data.research} credits now · each step after says its price`
+                  ? mine
+                    ? `Shots · ${prices.data.write} credits now · each step after says its price`
+                    : `Facts · ${prices.data.research} credits now · each step after says its price`
                   : '')}
           </small>
           <button
@@ -357,9 +460,11 @@ function Form({
                 ? n
                   ? `Make episode ${n}`
                   : 'Make it'
-                : n
-                  ? `Start episode ${n}`
-                  : 'Check the facts'}
+                : mine
+                  ? 'Plan the shots'
+                  : n
+                    ? `Start episode ${n}`
+                    : 'Check the facts'}
           </button>
         </aside>
       </div>

@@ -14,7 +14,7 @@
  *   #/series                                 the shelf
  *   #/series?setup=<format>[&who=…][&like=…] a show set up (from a look, or like an episode)
  *   #/series?edit=<show>                     a show changed
- *   #/series?new=<show>|own[&like=<episode>] a new episode, in a show or on its own
+ *   #/series?new=<show>|own[&like=<episode>][&format=<format>] a new episode, in a show or on its own
  *   #/series?e=<episode>                     an episode's workspace
  */
 import { useEffect, useRef, useState } from 'react'
@@ -146,6 +146,7 @@ export function Series({ s }: { s: Studio }) {
         //: "pick": none named (from Home) — the newest show, or on its own.
         show={place.new === 'pick' ? null : place.new}
         like={place.like ?? null}
+        format={place.format ?? null}
         topic={place.topic ?? seed?.text ?? ''}
         onBack={home}
         onOpen={(id) => go({ e: id })}
@@ -298,7 +299,7 @@ function Shelf({ go, onLike }: { go: (p: Place) => void; onLike: (e: EpisodeOut)
                     key={f.id}
                     f={f}
                     onStart={() => go({ setup: f.id })}
-                    onOne={() => go({ new: 'own' })}
+                    onOne={() => go({ new: 'own', format: f.id })}
                     onWatch={() => setWatching(f)}
                   />
                 ))}
@@ -408,7 +409,8 @@ function Format({
   onWatch: () => void
 }) {
   const video = useRef<HTMLVideoElement>(null)
-  const pilot = PILOT[f.id] ?? 'survive'
+  //: A format without its pilot yet ("Your own story") shows a still of its look.
+  const pilot = PILOT[f.id]
   useEffect(() => {
     const v = video.current
     if (!v) return
@@ -421,29 +423,36 @@ function Format({
   }, [])
   return (
     <article className="sr-card" data-ready={f.ready || undefined}>
-      <button
-        type="button"
-        className="sr-pic"
-        onClick={onWatch}
-        aria-label={`Watch the ${f.name} pilot`}
-      >
-        <video
-          ref={video}
-          src={`/series/${pilot}.mp4`}
-          poster={`/series/${pilot}.webp`}
-          muted
-          loop
-          playsInline
-          preload="metadata"
-          aria-hidden="true"
-        />
-        <span className="sr-badge">{f.ready ? 'Made with Lumina' : 'Pilot'}</span>
-        <span className="sr-watch" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="currentColor">
-            <path d="M8 5.5v13l11-6.5z" />
-          </svg>
-        </span>
-      </button>
+      {!pilot ? (
+        <div className="sr-pic">
+          <img src="/series/who/cozy.webp" alt="" />
+          <span className="sr-badge">New</span>
+        </div>
+      ) : (
+        <button
+          type="button"
+          className="sr-pic"
+          onClick={onWatch}
+          aria-label={`Watch the ${f.name} pilot`}
+        >
+          <video
+            ref={video}
+            src={`/series/${pilot}.mp4`}
+            poster={`/series/${pilot}.webp`}
+            muted
+            loop
+            playsInline
+            preload="metadata"
+            aria-hidden="true"
+          />
+          <span className="sr-badge">{f.ready ? 'Made with Lumina' : 'Pilot'}</span>
+          <span className="sr-watch" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="currentColor">
+              <path d="M8 5.5v13l11-6.5z" />
+            </svg>
+          </span>
+        </button>
+      )}
       <div className="sr-ct">
         <b>{f.name}</b>
         <small>{f.line}</small>

@@ -36,14 +36,31 @@ export const WHO: { id: Kind; name: string; line: string; pic?: string }[] = [
     pic: 'historic',
   },
   { id: 'caveman', name: 'Caveman', line: 'Animal hides, fire and comic timing', pic: 'caveman' },
-  { id: 'custom', name: 'Describe your own', line: 'Drawn in the same cartoon style' },
+  { id: 'custom', name: 'Describe your own', line: 'Drawn in the style you pick' },
   { id: 'library', name: 'From your Library', line: 'A character you have already made' },
 ]
 
-/** The choice as it is being made: the kind, and what a described or Library one needs. */
-export type Who = { kind: Kind; description: string; item: string | null }
+/** What one described or from the Library is drawn in. */
+export type Style = 'cozy' | 'water' | 'clay'
+export const STYLES: { id: Style; name: string }[] = [
+  { id: 'cozy', name: 'Cozy cartoon' },
+  { id: 'water', name: 'Watercolour storybook' },
+  { id: 'clay', name: '3D clay' },
+]
 
-export const STICK: Who = { kind: 'stick', description: '', item: null }
+/** The choice as it is being made: the kind, and what a described or Library one needs. */
+export type Who = { kind: Kind; description: string; item: string | null; style: Style }
+
+export const STICK: Who = { kind: 'stick', description: '', item: null, style: 'cozy' }
+
+/** Who can be drawn in a style of the creator's choice. */
+const styled = (kind: Kind) => kind === 'custom' || kind === 'library'
+
+export function styleName(character: unknown): string | null {
+  const c = (character ?? {}) as { kind?: string; style?: string }
+  if (!isKind(c.kind) || !styled(c.kind) || !c.style || c.style === 'cozy') return null
+  return STYLES.find((x) => x.id === c.style)?.name ?? null
+}
 
 export function isKind(x: unknown): x is Kind {
   return WHO.some((w) => w.id === x)
@@ -51,9 +68,15 @@ export function isKind(x: unknown): x is Kind {
 
 /** A stored character (a show's, an episode's) as a choice to start from. */
 export function whoOf(character: unknown): Who {
-  const c = (character ?? {}) as { kind?: string; description?: string; library_item_id?: string }
+  const c = (character ?? {}) as {
+    kind?: string
+    description?: string
+    library_item_id?: string
+    style?: string
+  }
   const kind = isKind(c.kind) ? c.kind : 'stick'
   return {
+    style: STYLES.find((x) => x.id === c.style)?.id ?? 'cozy',
     kind,
     //: A Library character's stored words are its own (name: description), not the creator's.
     description: kind === 'custom' ? (c.description ?? '') : '',
@@ -66,6 +89,7 @@ export function characterIn(w: Who): CharacterIn {
     kind: w.kind,
     description: w.kind === 'custom' ? w.description.trim() : '',
     library_item_id: w.kind === 'library' ? w.item : null,
+    style: styled(w.kind) ? w.style : '',
   }
 }
 
@@ -78,7 +102,9 @@ export function whoMissing(w: Who): string | null {
 
 export function whoName(character: unknown): string {
   const kind = (character as { kind?: string } | null)?.kind ?? 'stick'
-  return WHO.find((w) => w.id === kind)?.name ?? 'Stick'
+  const name = WHO.find((w) => w.id === kind)?.name ?? 'Stick'
+  const style = styleName(character)
+  return style ? `${name} · ${style}` : name
 }
 
 /** The picture standing for "you": the preset's frame, or the Library character's own view. */
@@ -170,6 +196,26 @@ export function WhoPick({
               No characters yet. Make one in Library → Characters, then come back.
             </p>
           )}
+        </div>
+      ) : null}
+      {!off && styled(value.kind) ? (
+        <div className="tk-f sr-who-more">
+          <span className="tk-l">Drawn in</span>
+          <div className="chips" role="radiogroup" aria-label="Drawn in">
+            {STYLES.map((x) => (
+              <button
+                key={x.id}
+                type="button"
+                className="ui-chip"
+                role="radio"
+                aria-checked={value.style === x.id}
+                aria-pressed={value.style === x.id}
+                onClick={() => onChange({ ...value, style: x.id })}
+              >
+                {x.name}
+              </button>
+            ))}
+          </div>
         </div>
       ) : null}
     </>

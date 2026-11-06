@@ -33,6 +33,13 @@ import { whoName } from './who'
 const STEPS = ['Topic', 'Facts', 'Script', 'Pictures & voice', 'Watch'] as const
 /** Made like a sample, the pictures are approved before anything moves (`RecipeSteps`). */
 const LIKE_STEPS = ['Topic', 'Facts', 'Script', 'Storyboard', 'Animate', 'Watch'] as const
+/** Told in the creator's own words: nothing is looked up, the director plans the shots. */
+const OWN_STEPS = ['Your script', 'Shots', 'Storyboard', 'Animate', 'Watch'] as const
+
+/** Made from the creator's own script (`recipe.stage`), not a topic. */
+export function ownScript(e: EpisodeOut): boolean {
+  return Boolean((e.character as { script?: unknown } | null)?.script)
+}
 
 /** A series made like a sample is known by its look, not by who "you" is. */
 /** Made in a recipe: a sample's, or a built-in format's (Could You Survive? since 6 Nov 2026). Episodes
@@ -64,6 +71,10 @@ function lookName(e: EpisodeOut): string {
 /** Which step an episode is at, by its state. */
 function stepOf(e: EpisodeOut | null): number {
   if (!e) return 0
+  if (madeLike(e) && ownScript(e)) {
+    const at = { writing: 1, script: 1, drawing: 2, board: 2, animating: 3, clips: 3 }[e.state]
+    return at ?? (['rendering', 'ready'].includes(e.state) ? 4 : 0)
+  }
   if (madeLike(e))
     return (
       {
@@ -136,23 +147,25 @@ export function Episode({
           </small>
         </span>
         <nav className="tk-steps" aria-label="Steps">
-          {((e ? madeLike(e) : false) ? LIKE_STEPS : STEPS).map((label, i) => {
-            const done = i < at || (e?.state === 'ready' && i === at)
-            return (
-              <span key={label} className="tk-step">
-                {i ? <i aria-hidden="true" /> : null}
-                <button
-                  type="button"
-                  className={i === at ? 'now' : done ? 'done' : undefined}
-                  aria-current={i === at ? 'step' : undefined}
-                  disabled
-                >
-                  <span>{done ? <IconCheck /> : i + 1}</span>
-                  {label}
-                </button>
-              </span>
-            )
-          })}
+          {(e && ownScript(e) ? OWN_STEPS : e && madeLike(e) ? LIKE_STEPS : STEPS).map(
+            (label, i) => {
+              const done = i < at || (e?.state === 'ready' && i === at)
+              return (
+                <span key={label} className="tk-step">
+                  {i ? <i aria-hidden="true" /> : null}
+                  <button
+                    type="button"
+                    className={i === at ? 'now' : done ? 'done' : undefined}
+                    aria-current={i === at ? 'step' : undefined}
+                    disabled
+                  >
+                    <span>{done ? <IconCheck /> : i + 1}</span>
+                    {label}
+                  </button>
+                </span>
+              )
+            },
+          )}
         </nav>
         {e ? (
           <span className="tk-saved" data-busy={working || undefined} role="status">
@@ -185,6 +198,8 @@ export function Episode({
           <div className="sr-wait">{episode.isError ? messageOf(episode.error) : 'Opening…'}</div>
         ) : working ? (
           <Working e={e} />
+        ) : ownScript(e) && ['facts', 'failed'].includes(e.state) ? (
+          <Stopped e={e} />
         ) : e.state === 'facts' ? (
           <Facts e={e} />
         ) : e.state === 'script' && madeLike(e) ? (
@@ -296,8 +311,17 @@ const WORK: Record<string, { h: string; rows: [string, string][] }> = {
   },
 }
 
+/** The creator's own script: the words stay, the director plans the shots. */
+const PLANNING = {
+  h: 'Planning the shots',
+  rows: [
+    ['Your lines', 'Kept word for word, a shot for each'],
+    ['The shots', 'Who is in each picture, what moves, and the camera'],
+  ] as [string, string][],
+}
+
 function Working({ e }: { e: EpisodeOut }) {
-  const w = WORK[e.state] ?? WORK.researching!
+  const w = e.state === 'writing' && ownScript(e) ? PLANNING : (WORK[e.state] ?? WORK.researching!)
   const share = { researching: 0.2, writing: 0.45, making: 0.7, rendering: 0.9 }[e.state] ?? 0.1
   return (
     <div className="tk-work">
@@ -451,6 +475,8 @@ function Watch({
 
 function Stopped({ e }: { e: EpisodeOut }) {
   const step = useEpisodeStep(e.id)
+  //: Nothing was looked up for the creator's own script: it starts again at its shots.
+  const first = ownScript(e) ? 'write' : 'research'
   return (
     <div className="tk-work">
       <section className="tk-job" aria-live="polite">
@@ -467,7 +493,7 @@ function Stopped({ e }: { e: EpisodeOut }) {
             type="button"
             className="ui-go"
             disabled={step.isPending}
-            onClick={() => step.mutate('research')}
+            onClick={() => step.mutate(first)}
           >
             {step.isPending ? 'Trying again…' : 'Try again'}
           </button>

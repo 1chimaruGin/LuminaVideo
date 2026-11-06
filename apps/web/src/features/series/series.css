@@ -180,7 +180,8 @@
   border-radius: 14px;
   background: rgba(255, 255, 255, 0.04);
 }
-.lv .sr-pic video {
+.lv .sr-pic video,
+.lv .sr-pic > img {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -899,6 +900,47 @@
 }
 .lv .sr-who-more {
   margin-top: 14px;
+}
+/* No picture of "you" yet: who they are, in the creator's words. */
+.lv .sr-prev-words {
+  display: grid;
+  place-content: center;
+  gap: 10px;
+  height: 100%;
+  margin: 0;
+  padding: 28px;
+  text-align: center;
+  font-size: 20px;
+  line-height: 1.4;
+  color: var(--ink);
+}
+.lv .sr-prev-words small {
+  font-size: 13px;
+  color: var(--ink-3);
+}
+/* "Use my script": the creator's own story, pasted whole. */
+.lv .sr-mode {
+  margin: 4px 0 18px;
+}
+.lv .sr-new-main > .sr-field + .sr-field {
+  margin-top: 10px;
+}
+.lv .sr-field .sr-script {
+  flex: 1;
+  min-width: 0;
+  min-height: 260px;
+  padding: 10px 10px 10px 0;
+  border: 0;
+  outline: none;
+  resize: vertical;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 15px;
+  line-height: 1.6;
+}
+.lv .sr-field .sr-script::placeholder {
+  color: var(--ink-3);
 }
 .lv .sr-foot {
   display: flex;
