@@ -37,7 +37,16 @@ const STEPS = ['Topic', 'Facts', 'Script', 'Pictures & voice', 'Watch'] as const
 const LIKE_STEPS = ['Topic', 'Facts', 'Script', 'Storyboard', 'Animate', 'Watch'] as const
 
 /** A series made like a sample is known by its look, not by who "you" is. */
+/** Made in a recipe: a sample's, or a built-in format's (Could You Survive? since 6 Nov 2026). Episodes
+ *  made before keep the old steps. */
+export function madeLike(e: EpisodeOut): boolean {
+  return e.format === 'recipe' || Boolean((e.character as { recipe?: unknown } | null)?.recipe)
+}
+
 function lookName(e: EpisodeOut): string {
+  //: A built-in format's "you", picked on "Who is 'you'?".
+  const you = (e.character as { you?: unknown } | null)?.you
+  if (you) return whoName(you)
   const look = (e.character as { look?: string } | null)?.look ?? ''
   return (
     {
@@ -57,7 +66,7 @@ function lookName(e: EpisodeOut): string {
 /** Which step an episode is at, by its state. */
 function stepOf(e: EpisodeOut | null): number {
   if (!e) return 0
-  if (e.format === 'recipe')
+  if (madeLike(e))
     return (
       {
         researching: 1,
@@ -126,12 +135,12 @@ export function Episode({
           <small>
             {showName ?? formatName}
             {e
-              ? ` · ${e.format === 'recipe' ? lookName(e) : whoName(e.character)} · ${languageName(e.language)}`
+              ? ` · ${madeLike(e) ? lookName(e) : whoName(e.character)} · ${languageName(e.language)}`
               : ''}
           </small>
         </span>
         <nav className="tk-steps" aria-label="Steps">
-          {(e?.format === 'recipe' ? LIKE_STEPS : STEPS).map((label, i) => {
+          {((e ? madeLike(e) : false) ? LIKE_STEPS : STEPS).map((label, i) => {
             const done = i < at || (e?.state === 'ready' && i === at)
             return (
               <span key={label} className="tk-step">
@@ -182,7 +191,7 @@ export function Episode({
           <Working e={e} />
         ) : e.state === 'facts' ? (
           <Facts e={e} />
-        ) : e.state === 'script' && e.format === 'recipe' ? (
+        ) : e.state === 'script' && madeLike(e) ? (
           <RecipeScript e={e} />
         ) : e.state === 'script' ? (
           <Script s={s} e={e} />
@@ -602,13 +611,13 @@ function Watch({
           >
             Make one like this
           </button>
-          {e.format === 'recipe' ? null : (
+          {madeLike(e) ? null : (
             <button type="button" className="ui-chip" onClick={() => setAgain((a) => !a)}>
               {again ? 'Keep this one' : 'Another voice or language'}
             </button>
           )}
         </div>
-        {e.format === 'recipe' ? <Versions e={e} /> : null}
+        {madeLike(e) ? <Versions e={e} /> : null}
         {again ? (
           <Told
             s={s}

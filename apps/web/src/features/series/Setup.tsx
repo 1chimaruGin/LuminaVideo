@@ -121,6 +121,10 @@ function Form({
   const remove = useDeleteShow()
   const [name, setName] = useState(show?.name ?? '')
   const [you, setYou] = useState<Who>(who ?? (from ? whoOf(from.character) : STICK))
+  //: How much of each episode moves: animated and still pictures together unless chosen.
+  const [motion, setMotion] = useState<'all' | 'some' | 'stills'>(
+    ((show ?? from) as { motion?: 'all' | 'some' | 'stills' } | null)?.motion ?? 'some',
+  )
   const t = useTold(
     from
       ? { language: from.language, voice: from.voice || null, subtitles: from.subtitles ?? null }
@@ -138,6 +142,7 @@ function Form({
     const body = {
       name: name.trim(),
       character: characterIn(you),
+      motion,
       language: t.told.language,
       voice: t.told.voice ?? '',
       subtitles: t.told.subtitles,
@@ -210,7 +215,32 @@ function Form({
           </section>
           <section className="sr-step">
             <h3>
-              <span className="sr-n">3</span>Voice and languages
+              <span className="sr-n">3</span>How much moves
+              <small>Moving costs more; you pick the engine on each storyboard</small>
+            </h3>
+            <div className="chips">
+              {(
+                [
+                  ['some', 'Animated + still pictures'],
+                  ['all', 'Every shot moves'],
+                  ['stills', 'Pictures only'],
+                ] as const
+              ).map(([k, label]) => (
+                <button
+                  key={k}
+                  type="button"
+                  className="ui-chip"
+                  aria-pressed={motion === k}
+                  onClick={() => setMotion(k)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </section>
+          <section className="sr-step">
+            <h3>
+              <span className="sr-n">4</span>Voice and languages
               <small>Change it for one episode at its script</small>
             </h3>
             <ToldFields t={t} />

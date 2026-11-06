@@ -25,7 +25,6 @@ import { IconBack } from '../../ui/icons'
 import { languageName } from './told'
 import {
   characterIn,
-  isCast,
   STICK,
   whoMissing,
   whoName,
@@ -130,16 +129,18 @@ function Form({
   const [pilot, setPilot] = useState<Pilot>(() => pilotOf(show))
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => setPilot(pilotOf(show)), [show?.id])
-  const moves = made ? made.motion !== 'stills' : false
+  //: Every episode is made the same way now; a built-in format's runs at its show's motion.
+  const motionOf = (made ?? show)?.motion ?? 'some'
+  const moves = motionOf !== 'stills'
   const engines = prices.data?.engines ?? []
   const whole = (() => {
     const p = prices.data
     if (!p) return null
-    if (!made) return p.research + p.write + (isCast(characterIn(you)) ? p.make_cast : p.make)
-    const share = { all: 1, some: 0.35, stills: 0 }[made.motion ?? 'all'] ?? 1
-    const seconds = Math.ceil((made.seconds ?? 60) * share * (made.language === 'en' ? 1 : 1.45))
+    const share = { all: 1, some: 0.35, stills: 0 }[motionOf] ?? 1
+    const language = (made ?? show ?? like)?.language ?? 'en'
+    const seconds = Math.ceil((made?.seconds ?? 60) * share * (language === 'en' ? 1 : 1.45))
     const perS = engines.find((x) => x.id === pilot.engine)?.per_s ?? p.animate_per_s
-    const others = (made.also ?? []).filter((x) => x !== made.language).length
+    const others = (made?.also ?? []).filter((x) => x !== language).length
     return p.research + p.write + p.board + seconds * perS + p.finish + others * p.language
   })()
   const where = useMemo(
@@ -171,7 +172,6 @@ function Form({
     )
   }
   const short = shortfallOf(begin.error)
-  const cast = isCast(you.kind === 'stick' ? null : { kind: you.kind })
   return (
     <div className="sr sr-new">
       <button type="button" className="sr-back" onClick={onBack}>
@@ -342,11 +342,7 @@ function Form({
               (pilot.on && whole
                 ? `Autopilot · about ${whole} credits for the whole episode, held step by step`
                 : prices.data
-                  ? made
-                    ? `Facts · ${prices.data.research} credits now · each step after says its price`
-                    : `Facts · ${prices.data.research} credits now · the video later · ${
-                        cast ? prices.data.make_cast : prices.data.make
-                      }`
+                  ? `Facts · ${prices.data.research} credits now · each step after says its price`
                   : '')}
           </small>
           <button

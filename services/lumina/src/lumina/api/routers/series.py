@@ -86,18 +86,9 @@ FORMATS = [
             "Dropped into an extreme situation, minute by minute: what gets you first, "
             "and how long you last."
         ),
-        look="Stickman on sketchbook paper",
+        look="In the look of who \u201cyou\u201d are",
         ready=True,
-        ideas=[
-            "24 hours at the South Pole, in jeans",
-            "Lost in the Sahara with one bottle of water",
-            "15 seconds in space without a suit",
-            "Trapped in a lift for three days",
-            "A week on a desert island with only coconuts",
-            "A night on Everest's summit ridge",
-            "Overboard in the North Atlantic in winter",
-            "A heatwave at 50°C with no shade",
-        ],
+        ideas=built_in.SURVIVE_IDEAS,
         question="An extreme situation, and the question: could you survive it?",
         placeholder="24 hours at the South Pole, in jeans",
         how=[
@@ -115,20 +106,23 @@ FORMATS = [
             HowStep(
                 step="Script",
                 says=(
-                    "Eight to ten lines from the checked facts, each with its own picture of what "
-                    "it says, the survival clock and the health bar. You approve every line."
+                    "Short lines from the checked facts, with the survival clock, the health bar "
+                    "and the verdict; a director checks a viewer would follow it. Change any line."
                 ),
             ),
             HowStep(
-                step="Pictures & voice",
+                step="Storyboard",
                 says=(
-                    "A picture for every line in the show's look, with \u201cyou\u201d in it — "
-                    "the same face throughout — then the narration in the show's voice, music, "
-                    "and subtitles."
+                    "A picture for every line, with \u201cyou\u201d in it, the same throughout. "
+                    "Redraw any; nothing moves yet."
                 ),
             ),
             HowStep(
-                step="Watch", says="A vertical video of about a minute, ready to download and post."
+                step="Motion & video",
+                says=(
+                    "The shots that matter move, by the engine you pick; then the voice, music, "
+                    "subtitles and the video, ready to post."
+                ),
             ),
         ],
     ),
@@ -292,6 +286,8 @@ class ShowEdit(BaseModel):
     subtitles: str | None = None
     #: Subtitles taken off (`subtitles: null` alone cannot say so).
     no_subtitles: bool = False
+    #: How much of its next episodes moves.
+    motion: Literal["all", "some", "stills"] | None = None
 
 
 class ShowOut(BaseModel):
@@ -738,6 +734,8 @@ async def edit_show(
     show = await _my_show(session, channel, show_id)
     if body.name is not None and body.name.strip():
         show.name = body.name.strip()
+    if body.motion is not None:
+        show.motion = body.motion
     if body.character is not None:
         chosen = await _character(session, channel, body.character)
         show.character = chosen.model_dump()

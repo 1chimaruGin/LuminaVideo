@@ -371,6 +371,7 @@ export type EpisodeIn = {
     character?: CharacterIn;
     autopilot?: boolean;
     engine?: 'standard' | 'premium' | 'ultra';
+    motion?: 'all' | 'some' | 'stills';
 };
 
 export type EpisodeOut = {
@@ -1226,6 +1227,7 @@ export type ShowEdit = {
     voice?: string | null;
     subtitles?: string | null;
     no_subtitles?: boolean;
+    motion?: ('all' | 'some' | 'stills') | null;
 };
 
 export type ShowIn = {
