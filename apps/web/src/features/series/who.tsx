@@ -6,6 +6,8 @@
  * The pictures of the cartoon characters are frames from the style demos of Stickman Video
  * Director (MIT), whose styles they are adapted from: `public/series/who/`.
  */
+import type { ReactNode } from 'react'
+
 import type { CharacterIn } from '@lumina/client'
 
 import { assetUrl } from '../../api/client'
@@ -96,19 +98,32 @@ export function isCast(character: unknown): boolean {
   return Boolean(kind) && kind !== 'stick'
 }
 
-export function WhoPick({ value, onChange }: { value: Who; onChange: (w: Who) => void }) {
+export function WhoPick({
+  value,
+  onChange,
+  lead,
+  off = false,
+}: {
+  value: Who
+  onChange: (w: Who) => void
+  /** A choice of the page's own, shown first (a series made like a sample: its own look). */
+  lead?: ReactNode
+  /** That choice is the one made, so none of these is. */
+  off?: boolean
+}) {
   const library = useLibrary()
   //: Characters of the Library that are drawn and can be "you".
   const cast = (library.data ?? []).filter((x) => x.kind === 'person' && x.views.some(Boolean))
   return (
     <>
       <div className="sr-who" role="radiogroup" aria-label="Who is you">
+        {lead}
         {WHO.map((w) => (
           <button
             key={w.id}
             type="button"
             role="radio"
-            aria-checked={value.kind === w.id}
+            aria-checked={!off && value.kind === w.id}
             onClick={() => onChange({ ...value, kind: w.id })}
           >
             <span className="sr-who-pic" aria-hidden="true">
@@ -121,7 +136,7 @@ export function WhoPick({ value, onChange }: { value: Who; onChange: (w: Who) =>
           </button>
         ))}
       </div>
-      {value.kind === 'custom' ? (
+      {!off && value.kind === 'custom' ? (
         <label className="tk-f sr-who-more">
           <span className="tk-l">Who they are</span>
           <input
@@ -133,7 +148,7 @@ export function WhoPick({ value, onChange }: { value: Who; onChange: (w: Who) =>
           />
         </label>
       ) : null}
-      {value.kind === 'library' ? (
+      {!off && value.kind === 'library' ? (
         <div className="tk-f sr-who-more">
           <span className="tk-l">Your characters</span>
           {cast.length ? (

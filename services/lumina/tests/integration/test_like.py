@@ -761,3 +761,21 @@ async def test_a_picture_is_drawn_again_only_for_a_real_problem(monkeypatch):
     verdict = await rc.check(b"png", "Dok agreed.", "Dok nods.", {"hero": "a caveman"})
     assert verdict.ok and len(asked) == 2 and asked[0] >= 4_000
     assert not rc.Verdict(problem="extra_people", why="Two Doks.").ok
+
+
+async def test_who_is_you_picks_the_look_and_the_main_character(
+    api, maker, user_id, stood_in, tmp_path
+):
+    """The same "Who is 'you'?" pick as the regular Series: it sets the look, and "you" is the
+    show's main role (its first that stays); the others are drawn in that look."""
+    show = await _show(api, maker, user_id, tmp_path, look="who", character={"kind": "caveman"})
+    assert show["look"] == "cave"
+    roles = {r["id"]: r for r in show["roles"]}
+    assert "spiky black hair" in roles["visitor"]["description"]  # "you", the caveman
+    assert roles["animal"]["description"] == ""  # drawn for each topic, in the same look
+    assert "flat colour" in rc.look_prompt("cave") and "desert" not in rc.look_prompt("cave")
+    stick = await _show(api, maker, user_id, tmp_path, look="who", character={"kind": "beanie"})
+    assert stick["look"] == "pop" and "red beanie" in stick["roles"][0]["description"]
+    assert rc.look_prompt("pop").startswith("Full-colour 2D cartoon")
+    own = await _show(api, maker, user_id, tmp_path, look="sample")
+    assert own["look"] == "sample" and own["roles"][0]["description"].startswith("A young man")

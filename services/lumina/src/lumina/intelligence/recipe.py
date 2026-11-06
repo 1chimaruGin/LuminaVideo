@@ -55,20 +55,70 @@ LOOKS: dict[str, str] = {
     #: character is told apart by their cast card (hair, marks, one accessory).
     "cave": "deadpan 2D comedy cartoon: thin, slightly wobbly black outlines, flat colour with "
     "little shading; cave people with white filled round heads, messy spiky black hair, "
-    "thick brows, stubble on the men only, and half-closed bored or sideways eyes, "
-    "small bodies in spotted or brown animal-hide wraps, thin black stick arms and "
-    "legs, small feet; a quiet low-detail rocky desert and cave mouth in pale sand and "
-    "beige, soft warm daylight; never cute, never saturated orange, never photo-real "
-    "skin or glossy 3D",
+    "thick brows, stubble on the men only, and half-closed bored or sideways eyes, small "
+    "bodies in spotted or brown animal-hide wraps, thin black stick arms and legs, small feet; "
+    "pale earthy colours and soft warm daylight, the setting whatever the story needs, drawn "
+    "simply; never cute, never saturated, never photo-real skin or glossy 3D",
 }
 LookKey = Literal["sample", "clay", "water", "minimal", "cave"]
+
+#: The "Who is 'you'?" pick, in a series made like a sample: the look every picture is drawn
+#: in, and who "you" is in them — the show's main role. The others are drawn in that look.
+#: The cartoon looks are the regular Series' (`survive.LOOKS`), except the caveman's, which is
+#: the deadpan Prehistoric style the creator chose (6 Nov 2026), on any topic.
+WHO_LOOK = {
+    "stick": "sketch",
+    "beanie": "pop",
+    "cozy": "cozy",
+    "historic": "history",
+    "caveman": "cave",
+    "custom": "cozy",
+    "library": "cozy",
+}
+_STICK = (
+    "a hand-drawn sketchbook stick figure: a hollow round head, one black ink line for the "
+    "body, thin black line arms and legs — exactly two of each — no face details but two dots"
+)
+_CAVEMAN = (
+    "a 2D cartoon caveman: a white filled round head, messy spiky black hair, thick brows, "
+    "stubble, half-closed deadpan eyes, a spotted animal-hide wrap, thin black stick arms and "
+    "legs — exactly two of each, small feet"
+)
+
+
+def who_design(character: survive.Character) -> str:
+    """Who "you" is in every picture of a series made like a sample."""
+    if character.kind == "stick":
+        return _STICK
+    if character.kind == "caveman":
+        return _CAVEMAN
+    return character.design()
+
+
+#: How everyone in the story is drawn in a look the pick chose: the regular Series' looks
+#: say only the scenery, since "you" is its one character; a story here has several.
+EVERYONE = {
+    "sketch": "everyone a hand-drawn sketchbook stick figure: hollow round head, one ink line "
+    "for the body, thin line arms and legs, two dots for eyes",
+    "pop": "everyone a minimalist 2D cartoon stick figure with a white round head, two small "
+    "black dot eyes and simple black stick arms and legs, in their own simple clothes",
+    "cozy": "everyone a minimalist 2D cartoon character with a white filled round head, small "
+    "dark oval eyes, a simple face and dark single-line arms and legs, in their own clothes",
+    "history": "everyone a 2D cartoon person with a round white head on a short white neck, "
+    "solid black oval eyes, thin black arms and legs ending in small black mitten hands, "
+    "dressed for the time and place",
+}
 
 
 def look_prompt(key: str, recipe: Recipe | None = None) -> str:
     """How every picture of a show is drawn, in the image model's words."""
     if key == "sample" and recipe is not None and recipe.look.strip():
         return recipe.look.strip()
-    return LOOKS.get(key, LOOKS["clay"])
+    if key in LOOKS:
+        return LOOKS[key]
+    if key in survive.LOOKS:
+        return f"{survive.LOOKS[key].rstrip('.')}; {EVERYONE.get(key, '')}".rstrip("; ")
+    return LOOKS["clay"]
 
 
 # ------------------------------------------------------------------------- the recipe

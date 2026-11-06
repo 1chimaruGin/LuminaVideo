@@ -2,14 +2,14 @@
  * A series made like a sample (`research/ui/app` #like-recipe, #like-cast), in two steps on one
  * page:
  *
- *   The recipe — what the sample is and its beats; the topic of episode 1; the look, chosen once
- *   for the whole series; how long and how much moves; the voice and the languages; what will
- *   never be copied.
+ *   The recipe — what the sample is and its beats; the topic of episode 1; who "you" are, picked
+ *   as in every Series (`who`), which sets the look of the whole series — or the sample's own
+ *   look; how long and how much moves; the voice and the languages; what will never be copied.
  *
- *   The cast — each of the recipe's roles: the same in every episode, or changing with the topic;
- *   described in words, picked from the Library, or drawn from a picture the creator uploads.
- *   Every character is drawn in the look chosen in the recipe, so a description says who they
- *   are, never how they are drawn.
+ *   The cast — "you" fill the recipe's main role (its first that stays); each other role is the
+ *   same in every episode or changes with the topic, described in words, picked from the
+ *   Library, or drawn from a picture the creator uploads. Every character is drawn in the
+ *   series' look, so a description says who they are, never how they are drawn.
  *
  * Creating it draws the cast's sheets and opens its first episode.
  */
@@ -24,8 +24,8 @@ import { uploadFile } from '../../api/upload'
 import type { Studio } from '../../app/live'
 import { IconBack, IconUpload } from '../../ui/icons'
 import { languageName, ToldFields, useTold } from './told'
+import { STICK, WHO, WhoPick, characterIn, useWhoPicture, whoMissing, type Who } from './who'
 
-type Look = 'sample' | 'clay' | 'water' | 'minimal' | 'cave'
 type Motion = 'all' | 'some' | 'stills'
 type Beat = { name: string; share: number; does: string }
 type Role = {
@@ -54,36 +54,6 @@ type Pick = {
   asset: string | null
   preview: string | null
   when: 'every' | 'topic'
-}
-
-const LOOKS: { key: Look; name: string; line: string; pic?: string }[] = [
-  { key: 'sample', name: 'Like the sample', line: 'Its own look' },
-  {
-    key: 'clay',
-    name: '3D clay',
-    line: 'Soft, handmade, warm light',
-    pic: '/series/looks/clay.jpg',
-  },
-  { key: 'water', name: 'Watercolour', line: 'Storybook washes', pic: '/series/looks/water.jpg' },
-  {
-    key: 'minimal',
-    name: 'Minimal hand-drawn',
-    line: 'Ink lines, lots of air',
-    pic: '/series/looks/minimal.jpg',
-  },
-  {
-    key: 'cave',
-    name: 'Cave drawing',
-    line: 'Stick figures, firelight',
-    pic: '/series/looks/cave.jpg',
-  },
-]
-const LOOK_IN: Record<Look, string> = {
-  sample: 'the sample’s look',
-  clay: '3D clay',
-  water: 'watercolour',
-  minimal: 'a minimal hand-drawn style',
-  cave: 'a cave-drawing style',
 }
 
 export function LikeSetup({
@@ -131,7 +101,14 @@ function Form({
   const make = useNewShow()
   const [step, setStep] = useState<'recipe' | 'cast'>('recipe')
   const [topic, setTopic] = useState(recipe.ideas?.[0] ?? '')
-  const [look, setLook] = useState<Look>('clay')
+  //: Who "you" are; null: drawn in the sample's own look, every role described.
+  const [who, setWho] = useState<Who | null>(STICK)
+  const youPicture = useWhoPicture(who ?? STICK)
+  const lookIn = who
+    ? `the ${WHO.find((w) => w.id === who.kind)!.name} style`
+    : 'the sample’s own look'
+  //: "You" are the recipe's main role: its first that stays the same every episode.
+  const main = who ? (recipe.roles ?? []).find((r) => r.when === 'every')?.id : undefined
   const [seconds, setSeconds] = useState(60)
   const [motion, setMotion] = useState<Motion>('all')
   const [also, setAlso] = useState<string[]>([])
@@ -171,7 +148,9 @@ function Form({
       also.length * prices.data.language
     : null
 
+  const missingYou = who ? whoMissing(who) : null
   const missingCast = (recipe.roles ?? []).find((r) => {
+    if (r.id === main) return false
     const p = picks[r.id]!
     if (p.when === 'topic' && p.how === 'describe') return false
     if (p.how === 'describe') return p.description.trim().length < 3
@@ -179,7 +158,7 @@ function Form({
     return !p.asset
   })
   const create = () => {
-    if (missingCast || !name.trim() || !t.told.voice) return
+    if (missingCast || missingYou || !name.trim() || !t.told.voice) return
     const roles: RoleIn[] = (recipe.roles ?? []).map((r) => {
       const p = picks[r.id]!
       return {
@@ -197,7 +176,8 @@ function Form({
         name: name.trim(),
         format: 'recipe',
         sample_id: x.id,
-        look,
+        look: who ? 'who' : 'sample',
+        character: who ? characterIn(who) : undefined,
         roles,
         also,
         motion,
@@ -228,7 +208,7 @@ function Form({
       <p className="sr-lede">
         {step === 'recipe'
           ? `${fmt(recipe.length_s)} · ${recipe.shots} shots, a new one every ${recipe.seconds_per_shot.toFixed(1)} s. Change anything below and Lumina keeps the rest.`
-          : `Your sample has ${recipe.roles.length} roles. Pick a character for each. A role can stay the same in every episode, or change with each topic. Everyone is drawn in ${LOOK_IN[look]}.`}
+          : `Your sample has ${recipe.roles.length} roles${main ? ', and you are one of them' : ''}. Pick a character for each other role. A role can stay the same in every episode, or change with each topic. Everyone is drawn in ${lookIn}.`}
       </p>
 
       {step === 'recipe' ? (
@@ -308,26 +288,30 @@ function Form({
             </section>
             <section className="sr-step">
               <h3>
-                <span className="sr-n">3</span>The look<small>Chosen once, for every episode</small>
+                <span className="sr-n">3</span>Who is “you”?
+                <small>It sets the look of every episode</small>
               </h3>
-              <div className="lk-looks">
-                {LOOKS.map((l) => (
+              <WhoPick
+                value={who ?? STICK}
+                off={!who}
+                onChange={setWho}
+                lead={
                   <button
-                    key={l.key}
                     type="button"
-                    aria-pressed={look === l.key}
-                    onClick={() => setLook(l.key)}
+                    role="radio"
+                    aria-checked={!who}
+                    onClick={() => setWho(null)}
                   >
-                    <span
-                      style={{
-                        backgroundImage: `url(${l.pic ?? (sampleLook ? assetUrl(sampleLook.asset_id) : '')})`,
-                      }}
-                    />
-                    <b>{l.name}</b>
-                    <small>{l.line}</small>
+                    <span className="sr-who-pic" aria-hidden="true">
+                      {sampleLook ? <img src={assetUrl(sampleLook.asset_id)} alt="" /> : <i>+</i>}
+                    </span>
+                    <span>
+                      <b>Like your sample</b>
+                      <small>Its own look; you describe everyone</small>
+                    </span>
                   </button>
-                ))}
-              </div>
+                }
+              />
             </section>
             <section className="sr-step">
               <h3>
@@ -442,15 +426,38 @@ function Form({
       ) : (
         <div className="lk-cast">
           <div className="lk-roles">
-            {(recipe.roles ?? []).map((r) => (
-              <RoleCard
-                key={r.id}
-                role={r}
-                look={look}
-                pick={picks[r.id]!}
-                onPick={(p) => setPicks((all) => ({ ...all, [r.id]: p }))}
-              />
-            ))}
+            {main && who ? (
+              <article className="lk-role">
+                <div className="lk-sheet">
+                  {youPicture ? (
+                    <img src={youPicture} alt="" />
+                  ) : (
+                    <span>Drawn in {lookIn} once you create the series</span>
+                  )}
+                </div>
+                <div className="lk-rbody">
+                  <span className="lk-l">
+                    {recipe.roles.find((r) => r.id === main)?.title} · You
+                  </span>
+                  <p>
+                    {WHO.find((w) => w.id === who.kind)!.name}
+                    {who.kind === 'custom' && who.description ? `: ${who.description}` : ''}. In
+                    every episode. Change “you” on the recipe step.
+                  </p>
+                </div>
+              </article>
+            ) : null}
+            {(recipe.roles ?? [])
+              .filter((r) => r.id !== main)
+              .map((r) => (
+                <RoleCard
+                  key={r.id}
+                  role={r}
+                  lookIn={lookIn}
+                  pick={picks[r.id]!}
+                  onPick={(p) => setPicks((all) => ({ ...all, [r.id]: p }))}
+                />
+              ))}
           </div>
           <aside className="sr-side lk-sum">
             <span className="lk-l">Your series</span>
@@ -470,8 +477,12 @@ function Form({
               <div className="ok">
                 Episode 1<small>{topic}</small>
               </div>
-              <div className="ok">
-                Look<small>{LOOKS.find((l) => l.key === look)!.name}</small>
+              <div className={missingYou ? 'now' : 'ok'}>
+                You
+                <small>
+                  {missingYou ??
+                    (who ? WHO.find((w) => w.id === who.kind)!.name : 'Like your sample')}
+                </small>
               </div>
               <div className={missingCast ? 'now' : 'ok'}>
                 Cast
@@ -503,7 +514,12 @@ function Form({
             <button
               type="button"
               className="ui-go"
-              disabled={Boolean(missingCast) || !name.trim() || !t.told.voice || make.isPending}
+              disabled={
+                Boolean(missingCast || missingYou) ||
+                !name.trim() ||
+                !t.told.voice ||
+                make.isPending
+              }
               onClick={create}
             >
               {make.isPending ? 'Creating…' : 'Create series'}
@@ -517,12 +533,12 @@ function Form({
 
 function RoleCard({
   role,
-  look,
+  lookIn,
   pick,
   onPick,
 }: {
   role: Role
-  look: Look
+  lookIn: string
   pick: Pick
   onPick: (p: Pick) => void
 }) {
@@ -556,7 +572,7 @@ function RoleCard({
         {picture ? (
           <img src={picture} alt="" />
         ) : (
-          <span>Drawn in {LOOK_IN[look]} once you create the series</span>
+          <span>Drawn in {lookIn} once you create the series</span>
         )}
       </div>
       <div className="lk-rbody">
@@ -653,9 +669,7 @@ function RoleCard({
                   ? 'Choose another picture'
                   : 'Drop or choose a picture'}
             </b>
-            <small>
-              A drawing, a mascot or a photo. Lumina redraws it once in {LOOK_IN[look]}.
-            </small>
+            <small>A drawing, a mascot or a photo. Lumina redraws it once in {lookIn}.</small>
             {problem ? <small className="tk-problem">{problem}</small> : null}
           </label>
         )}

@@ -270,7 +270,9 @@ class ShowIn(ToldIn):
     #: sent), the look, the roles, the other languages, how much moves and how long it runs.
     sample_id: uuid.UUID | None = None
     recipe: dict[str, Any] | None = None
-    look: Literal["sample", "clay", "water", "minimal", "cave"] = "clay"
+    #: Made like a sample: "who", drawn in the look of `character` (who "you" is, the show's
+    #: main role), or "sample", in the sample's own. The others are kept for shows made before.
+    look: Literal["who", "sample", "clay", "water", "minimal", "cave"] = "who"
     roles: list[RoleIn] = Field(default=[], max_length=4)
     also: list[str] = Field(default=[], max_length=6)
     #: How much moves: every shot, some (animated and still pictures together), or none.
@@ -564,8 +566,23 @@ async def _recipe_show(session: Any, channel: Any, body: ShowIn, told: ToldIn) -
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "that recipe is not complete") from exc
     if not body.roles:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "say who is in it")
+    look: str = body.look
+    you = None
+    if look == "who":
+        you = await _character(session, channel, body.character)
+        look = rc.WHO_LOOK[you.kind]
     roles = []
+    main = next((r.id for r in body.roles if r.when == "every"), None)
     for role in body.roles:
+        if you is not None and role.id == main:
+            #: "You": who the pick says, drawn from the Library character when it is one.
+            role = role.model_copy(
+                update={
+                    "description": rc.who_design(you),
+                    "library_item_id": you.library_item_id if you.kind == "library" else None,
+                    "asset_id": None,
+                }
+            )
         if (
             role.when == "every"
             and len(role.description.strip()) < 3
@@ -584,8 +601,8 @@ async def _recipe_show(session: Any, channel: Any, body: ShowIn, told: ToldIn) -
         channel_id=channel.id,
         name=body.name.strip(),
         format="recipe",
-        character={"kind": "recipe"},
-        look=body.look,
+        character={"kind": "recipe", **({"you": you.model_dump()} if you else {})},
+        look=look,
         language=told.language,
         voice=told.voice,
         subtitles=told.subtitles,
