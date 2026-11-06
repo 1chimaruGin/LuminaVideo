@@ -565,6 +565,16 @@ async def test_your_own_story_in_burmese_with_english_subtitles(
     assert planned == [lines] and stood_in["research"] == [] and stood_in["write"] == []
     assert e.title == "What If There Is No Next Life" and e.film["own"]
     assert e.film["spoken"] == [f"[my] {x}" for x in lines]
+    #: The creator corrects a Burmese line: the voice says it, the English stays theirs.
+    fixed = [f"[my] {x}" for x in lines]
+    fixed[0] = "ပြင်ထားတဲ့ စာကြောင်း"
+    async with maker() as s:
+        row = await s.get(Episode, uuid.UUID(eid))
+        assert row is not None
+        film = dict(row.film)
+        film.update(spoken=fixed, edited=[0])
+        row.film = film
+        await s.commit()
     await _run(maker, tmp_path, series_stage.series, eid, step="make", user_id=str(user_id))
     props = like.props(await _episode(maker, eid), "my")
     assert [s["text"] for s in props["subs"]] == lines and props["subs_language"] == "en"

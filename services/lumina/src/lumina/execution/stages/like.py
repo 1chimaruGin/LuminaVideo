@@ -609,9 +609,12 @@ async def _make(
         #: line's words in that language, shown while the line is said.
         film = dict(episode.film)
         edited = bool(film.get("edited"))
+        #: The creator's own English script is shown as they wrote it, even where they
+        #: corrected its translation: those corrections are of the voice, not the story.
+        theirs = bool(film.get("own")) and rc.in_latin(" ".join(x["say"] for x in film["shots"]))
         words = (
             [x["say"] for x in film["shots"]]
-            if shown == "en" and not edited
+            if shown == "en" and (theirs or not edited)
             else await rc.localize(_sources(film), shown, mixed=edited)
         )
         film["shown"] = {shown: words}
