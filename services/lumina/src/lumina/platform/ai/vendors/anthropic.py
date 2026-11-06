@@ -107,16 +107,18 @@ async def research(system: str, question: str, *, timeout_s: int = 300) -> tuple
     text, cited, found = "", [], []
     so_far: list[Any] = []
     for _ in range(CONTINUATIONS + 1):
-        response = await client.beta.messages.create(
+        #: The SDK's overloads type `messages` and `tools` as its own TypedDicts; plain dicts
+        #: are what it sends.
+        response = await client.beta.messages.create(  # type: ignore[call-overload]
             model=get_settings().research_model,
             max_tokens=16_000,
             system=system,
-            messages=messages,  # type: ignore[arg-type]
-            tools=[{"type": "web_search_20260209", "name": "web_search", "max_uses": 8}],  # type: ignore[list-item]
+            messages=messages,
+            tools=[{"type": "web_search_20260209", "name": "web_search", "max_uses": 8}],
             output_config={"effort": "high"},
             #: A request declined by a safeguard is answered by the next model instead.
             betas=["server-side-fallback-2026-07-01"],
-            fallbacks="default",  # type: ignore[arg-type]
+            fallbacks="default",
         )
         so_far.extend(response.content)
         for block in response.content:

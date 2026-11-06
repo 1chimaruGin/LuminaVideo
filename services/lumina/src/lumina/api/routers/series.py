@@ -557,7 +557,7 @@ async def _show_out(session: Any, show: Show) -> ShowOut:
 
 
 async def _my_show(session: Any, channel: Any, show_id: uuid.UUID) -> Show:
-    show = await session.get(Show, show_id)
+    show: Show | None = await session.get(Show, show_id)
     if show is None or show.channel_id != channel.id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "no such show")
     return show
@@ -825,7 +825,7 @@ async def episodes(session: Session, channel: CurrentChannel) -> list[EpisodeOut
 
 
 async def _mine(session: Any, channel: Any, episode_id: uuid.UUID) -> Episode:
-    episode = await session.get(Episode, episode_id)
+    episode: Episode | None = await session.get(Episode, episode_id)
     if episode is None or episode.channel_id != channel.id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "no such episode")
     return episode
