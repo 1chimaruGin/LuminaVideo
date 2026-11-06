@@ -592,3 +592,22 @@ async def test_a_show_of_your_own_story_is_drawn_in_the_style_picked(api, user_i
         headers=auth(user_id),
     )
     assert r.status_code == 201 and r.json()["look"] == "water", r.text
+
+
+def test_claude_is_asked_for_every_field_and_only_the_format_s_extras():
+    """The API refuses a script schema with many optional fields as too complex: every field
+    is required, and a format without extras is not asked for them."""
+    for extras, has in (([], set()), (formats.SURVIVE_EXTRAS, set(formats.SURVIVE_EXTRAS))):
+        schema = rc._asked(extras).model_json_schema()
+        shot = schema["$defs"]["Shot"]
+        assert set(shot["required"]) == set(shot["properties"])
+        assert set(schema["required"]) == set(schema["properties"])
+        assert {"clock", "health", "card", "stat", "verdict"} & set(shot["properties"]) == has
+    answer = rc._asked(formats.SURVIVE_EXTRAS).model_validate(
+        {**SCRIPT.model_dump(), "outline": None, "shots": [
+            {**s.model_dump(), "card": {"kicker": "", "big": "", "small": ""},
+             "stat": {"big": "", "small": ""}, "health": 1.4}
+            for s in SCRIPT.shots]}
+    )  # fmt: skip
+    script = rc._as_script(answer)
+    assert script.shots[0].card is None and script.shots[0].health == 1.0

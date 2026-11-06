@@ -18,10 +18,10 @@ the script and checks the pictures; Gemini puts the words into other languages.
 from __future__ import annotations
 
 import re
-from typing import Literal
+from typing import Any, Literal
 
 import structlog
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, create_model
 
 from lumina.intelligence import director as dr
 from lumina.intelligence import survive
@@ -370,6 +370,65 @@ class Script(BaseModel):
     shots: list[Shot]
 
 
+class _CardAsked(BaseModel):
+    kicker: str
+    big: str = Field(description="Empty when this shot has no card.")
+    small: str
+
+
+class _StatAsked(BaseModel):
+    big: str = Field(description="Empty when this shot has no number.")
+    small: str
+
+
+#: The extras as Claude is asked for them: every part required, empty when unused.
+_EXTRAS_ASKED: dict[str, tuple[Any, str]] = {
+    "clock": (str, "The clock, HH:MM."),
+    "health": (float, "Health, from 1.0 down to 0.0."),
+    "card": (_CardAsked, "A card; its 'big' empty when this shot has none."),
+    "stat": (_StatAsked, "A big number; its 'big' empty when this shot has none."),
+    "verdict": (str, "The verdict; empty on every other shot."),
+}
+_ASKED: dict[frozenset[str], type[BaseModel]] = {}
+
+
+def _asked(extras: list[str] | None) -> type[BaseModel]:
+    """The script as Claude is asked to write it: the same fields, every one required, and only
+    the extras this format shows. The API refuses a schema with many optional fields as "too
+    complex" (7 Nov 2026: the Shot with all five extras failed after three minutes, every
+    time; with each field required it answers in seconds)."""
+    keep = frozenset(x for x in extras or [] if x in _EXTRAS_ASKED)
+    if keep not in _ASKED:
+        shot: dict[str, Any] = {
+            k: (v.annotation, Field(..., description=v.description))
+            for k, v in Shot.model_fields.items()
+            if k not in _EXTRAS_ASKED
+        }
+        for k in sorted(keep):
+            kind, says = _EXTRAS_ASKED[k]
+            shot[k] = (kind, Field(..., description=says))
+        script: dict[str, Any] = {
+            k: (v.annotation, Field(..., description=v.description))
+            for k, v in Script.model_fields.items()
+            if k != "limit" or "clock" in keep
+        }
+        script["shots"] = (list[create_model("Shot", **shot)], ...)  # type: ignore[misc]
+        _ASKED[keep] = create_model("Script", **script)
+    return _ASKED[keep]
+
+
+def _as_script(asked: BaseModel) -> Script:
+    """Claude's answer as a script: an empty card or number is none, health kept in range."""
+    data = asked.model_dump()
+    for shot in data["shots"]:
+        for part in ("card", "stat"):
+            if part in shot and not (shot[part] or {}).get("big", "").strip():
+                shot[part] = None
+        if shot.get("health") is not None:
+            shot["health"] = min(1.0, max(0.0, float(shot["health"])))
+    return Script.model_validate(data)
+
+
 _WRITE = """You write one episode of a vertical video series, following the recipe below, which was
 taken from a video the creator liked. Keep its beats in the same order with roughly their share
 of the time, its hook style, its single offscreen narrator and its ending. New topic, nothing of
@@ -548,9 +607,9 @@ async def write(
             answer = await model.structured(
                 ai.Ask(parts=[ask], system=[system], max_tokens=WRITE_TOKENS, think=True,
                        timeout_s=TIMEOUT_S),
-                Script,
+                _asked(extras),
             )  # fmt: skip
-            draft = answer.value
+            draft = _as_script(answer.value) if answer.value is not None else None
         except Exception as exc:
             log.warning("recipe.write_failed", attempt=attempt, exc_info=True)
             if last is None:
@@ -794,9 +853,9 @@ async def stage(
             answer = await model.structured(
                 ai.Ask(parts=[ask], system=[system], max_tokens=WRITE_TOKENS, think=True,
                        timeout_s=TIMEOUT_S),
-                Script,
+                _asked(extras),
             )  # fmt: skip
-            draft = answer.value
+            draft = _as_script(answer.value) if answer.value is not None else None
         except Exception:
             log.warning("recipe.stage_failed", attempt=attempt, exc_info=True)
             continue
