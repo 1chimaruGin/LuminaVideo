@@ -579,3 +579,16 @@ async def test_a_script_too_long_or_empty_is_refused(api, user_id):
         assert r.status_code == 400 and says in r.text, r.text
     r = await api.post("/series/episodes", json={"format": "story"}, headers=auth(user_id))
     assert r.status_code == 400 and "topic" in r.text
+
+
+async def test_a_show_of_your_own_story_is_drawn_in_the_style_picked(api, user_id):
+    r = await api.post(
+        "/series/shows",
+        json={
+            "name": "Stories",
+            "format": "story",
+            "character": {"kind": "custom", "description": "a man", "style": "water"},
+        },
+        headers=auth(user_id),
+    )
+    assert r.status_code == 201 and r.json()["look"] == "water", r.text

@@ -592,7 +592,7 @@ async def new_show(
         name=body.name.strip(),
         format=body.format,
         character=chosen.model_dump(),
-        look=chosen.look,
+        look=rc.who_look(chosen),
         language=told.language,
         voice=told.voice,
         subtitles=told.subtitles,
@@ -783,7 +783,7 @@ async def edit_show(
     if body.character is not None:
         chosen = await _character(session, channel, body.character)
         show.character = chosen.model_dump()
-        show.look = chosen.look
+        show.look = rc.who_look(chosen)
     if body.language is not None or body.voice is not None or body.subtitles or body.no_subtitles:
         told = await _told(
             session,
@@ -891,7 +891,7 @@ async def start(
                 status.HTTP_400_BAD_REQUEST, "an episode made like a sample is in its series"
             )
         chosen = await _character(session, channel, body.character)
-        fmt, character, look = body.format, chosen.model_dump(), chosen.look
+        fmt, character, look = body.format, chosen.model_dump(), rc.who_look(chosen)
         told = await _told(session, channel, body, strict=False)
     if fmt in built_in.BUILT_IN:
         #: A built-in format is a recipe too: made the same way as one made like a sample.
