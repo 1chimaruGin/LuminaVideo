@@ -25,12 +25,12 @@ const ALL: Task[] = [
   { id: 'recap', name: 'Recap', line: 'Commentary over a film', icon: IconRecap },
   { id: 'clip_long_video', name: 'Clip', line: 'Long video to shorts', icon: IconClip },
   { id: 'narrate', name: 'Narrate', line: 'Your script, read aloud', icon: IconNarrate },
-  { id: 'voice', name: 'Your voice', line: 'Record once', icon: IconVoice },
+  { id: 'voice', name: 'Voice', line: 'Record once', icon: IconVoice },
   //: Offered for a dropped video, never as a task of its own: its recipe, the creator's topic.
   { id: 'series_like', name: 'A series like it', line: 'Its recipe, your topic', icon: IconSeries },
 ]
 
-/** Only the lanes this server runs; Series and Your voice always show. */
+/** Only the lanes this server runs; Series and Voice always show. */
 export const TASKS = ALL.filter(
   (t) => t.id === 'series' || t.id === 'voice' || RECIPES.some((r) => r.id === t.id),
 )

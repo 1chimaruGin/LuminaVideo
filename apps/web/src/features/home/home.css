@@ -2,7 +2,7 @@
 
 .lv .hm {
   --lab: 74px;
-  --row: 44px;
+  --row: 54px;
   animation: hm-in 0.5s var(--ease) both;
 }
 @keyframes hm-in {
@@ -325,13 +325,13 @@
   position: absolute;
   display: flex;
   align-items: center;
-  gap: 8px;
-  height: 36px;
-  padding: 0 10px 0 4px;
+  gap: 10px;
+  height: 46px;
+  padding: 0 14px 0 4px;
   border-radius: 999px;
   border: 1px solid var(--line-2);
   background: #1c1d23;
-  font-size: 12.5px;
+  font-size: 13.5px;
   font-weight: 560;
   text-align: left;
   overflow: hidden;
@@ -364,9 +364,10 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* Big enough to tell one video from another: at 28 px a whole frame read as noise. */
 .lv .hm-bar-pic {
-  width: 28px;
-  height: 28px;
+  width: 38px;
+  height: 38px;
   flex: none;
   border-radius: 50%;
   box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.4);
@@ -431,7 +432,7 @@
 .lv .hm-skel-bar {
   position: absolute;
   top: 12px;
-  height: 36px;
+  height: 46px;
   border-radius: 999px;
 }
 
