@@ -168,4 +168,5 @@ export {
   useShows,
   useStartEpisode,
 } from './series'
-export { useMakeTrend, useTrendClip, useTrends } from './trends'
+export { useMakeTrend, useOneClip, useTrends } from './trends'
+export { useAvatarQuote, useMakeAvatar } from './avatar'

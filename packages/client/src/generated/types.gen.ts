@@ -1468,12 +1468,14 @@ export type TalkingIn = {
     words: string;
     voice_id: string;
     aspect?: '9:16' | '16:9';
+    language?: string | null;
     consent?: boolean;
 };
 
 export type TalkingQuoteIn = {
     words: string;
     voice_id?: string | null;
+    language?: string | null;
 };
 
 /**
@@ -6827,6 +6829,64 @@ export type TrendsMakeResponses = {
 };
 
 export type TrendsMakeResponse = TrendsMakeResponses[keyof TrendsMakeResponses];
+
+export type AvatarQuoteData = {
+    body: TalkingQuoteIn;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/avatar/quote';
+};
+
+export type AvatarQuoteErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type AvatarQuoteError = AvatarQuoteErrors[keyof AvatarQuoteErrors];
+
+export type AvatarQuoteResponses = {
+    /**
+     * Successful Response
+     */
+    200: ScriptQuoteOut;
+};
+
+export type AvatarQuoteResponse = AvatarQuoteResponses[keyof AvatarQuoteResponses];
+
+export type AvatarMakeData = {
+    body: TalkingIn;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/avatar';
+};
+
+export type AvatarMakeErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type AvatarMakeError = AvatarMakeErrors[keyof AvatarMakeErrors];
+
+export type AvatarMakeResponses = {
+    /**
+     * Successful Response
+     */
+    202: CreationOut;
+};
+
+export type AvatarMakeResponse = AvatarMakeResponses[keyof AvatarMakeResponses];
 
 export type AdminGiveCreditsData = {
     body: GrantIn;

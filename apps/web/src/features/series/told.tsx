@@ -21,7 +21,8 @@ export function languageName(code: string): string {
   }
 }
 
-function spoken(languages: LanguageOut[]): ChoiceGroup[] {
+/** The languages a voice can speak, as choices. */
+export function spoken(languages: LanguageOut[]): ChoiceGroup[] {
   const can = languages.filter((l) => l.can_speak)
   return [
     { choices: can.map((l) => ({ value: l.code, label: l.name, hint: l.english, lang: l.code })) },

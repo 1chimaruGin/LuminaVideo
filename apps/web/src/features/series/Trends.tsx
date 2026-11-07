@@ -12,7 +12,7 @@ import type { TrendOut } from '@lumina/client'
 
 import { assetUrl, downloadUrl } from '../../api/client'
 import { messageOf, shortfallOf } from '../../api/errors'
-import { useMakeTrend, useTrendClip, useTrends, useUpload } from '../../api/queries'
+import { useMakeTrend, useOneClip, useTrends, useUpload } from '../../api/queries'
 import { IconBack } from '../../ui/icons'
 
 /** What each trend is, in a line, by its id. */
@@ -96,7 +96,7 @@ function Make({ t }: { t: TrendOut }) {
   const [words, setWords] = useState('')
   const [consent, setConsent] = useState(false)
   const [project, setProject] = useState<string | null>(null)
-  const clip = useTrendClip(project)
+  const clip = useOneClip(project)
   const here = useRef<HTMLElement>(null)
   //: Opened below the cards, out of sight on most screens: brought into view once picked.
   useEffect(() => {

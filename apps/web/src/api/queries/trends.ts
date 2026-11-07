@@ -28,10 +28,13 @@ export function useMakeTrend() {
   })
 }
 
-/** A trend clip being made: its one scene, asked again every few seconds until it has landed. */
-export function useTrendClip(projectId: string | null) {
+/**
+ * A one-scene clip being made (a trend, a talking avatar): its scene, asked again every few
+ * seconds until it has landed or failed.
+ */
+export function useOneClip(projectId: string | null) {
   return useQuery({
-    queryKey: ['trend-clip', projectId ?? ''],
+    queryKey: ['one-clip', projectId ?? ''],
     enabled: Boolean(projectId),
     refetchInterval: (q) => {
       const scene = (q.state.data as PlanOut | undefined)?.scenes?.[0]

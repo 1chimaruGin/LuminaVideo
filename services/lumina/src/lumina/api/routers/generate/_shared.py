@@ -135,9 +135,12 @@ async def _script_project(
 TALKING_MAX_MS = 30_000
 
 
-def _talking(words: str, fallback: str, voice: str | None) -> tuple[str, int, int]:
-    """Language, how long the words take to say, and what saying them on camera costs."""
-    language = detect(words) or fallback or "en"
+def _talking(
+    words: str, fallback: str, voice: str | None, chosen: str | None = None
+) -> tuple[str, int, int]:
+    """Language, how long the words take to say, and what saying them on camera costs. The
+    language is the creator's choice, or else read from the words."""
+    language = chosen or detect(words) or fallback or "en"
     ms = max(1_500, get_pack(language).caption_duration_ms(words.strip()))
     if ms > TALKING_MAX_MS:
         raise HTTPException(

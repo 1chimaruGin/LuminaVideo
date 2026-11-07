@@ -61,6 +61,8 @@ class ShopAdIn(BaseModel):
 class TalkingQuoteIn(BaseModel):
     words: str = Field(min_length=1, max_length=600)
     voice_id: str | None = None
+    #: The language the words are spoken in; read from the words when not said.
+    language: str | None = Field(default=None, max_length=12)
 
 
 class TalkingIn(BaseModel):
@@ -70,6 +72,8 @@ class TalkingIn(BaseModel):
     words: str = Field(min_length=1, max_length=600)
     voice_id: str
     aspect: Literal["9:16", "16:9"] = "9:16"
+    #: The language the words are spoken in; read from the words when not said.
+    language: str | None = Field(default=None, max_length=12)
     #: That the face is the creator's own, or that they have its owner's permission. A face is
     #: not a stock picture: making someone say words they never said needs their say-so.
     consent: bool = False

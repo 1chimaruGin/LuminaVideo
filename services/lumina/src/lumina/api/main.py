@@ -18,6 +18,7 @@ from lumina.api.routers import (
     account,
     assets,
     auth,
+    avatar,
     channels,
     credits,
     events,
@@ -127,6 +128,7 @@ def create_app() -> FastAPI:
         splits,
         studio,
         trends,
+        avatar,
     ):
         app.include_router(router.router)
     app.include_router(account.admin)

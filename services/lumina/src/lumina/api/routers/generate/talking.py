@@ -34,7 +34,7 @@ from lumina.state.projects import new_project
 
 @router.post("/talking/quote", response_model=ScriptQuoteOut)
 async def talking_quote(body: TalkingQuoteIn, channel: CurrentChannel) -> ScriptQuoteOut:
-    _, ms, price = _talking(body.words, channel.language, body.voice_id)
+    _, ms, price = _talking(body.words, channel.language, body.voice_id, body.language)
     return ScriptQuoteOut(lines=1, seconds=round(ms / 1000), price=price)
 
 
@@ -50,7 +50,7 @@ async def talking_avatar(
             status.HTTP_400_BAD_REQUEST, "confirm this is you, or that you have permission"
         )
     portrait = await _picture(session, body.portrait_asset_id)
-    language, ms, price = _talking(body.words, channel.language, body.voice_id)
+    language, ms, price = _talking(body.words, channel.language, body.voice_id, body.language)
     if not speak.can_speak(language):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "there is no voice for this language yet")
     ledger = Ledger(session)

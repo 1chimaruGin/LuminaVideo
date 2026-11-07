@@ -20,7 +20,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from lumina.api.main import app
 from lumina.db.base import get_session
-from lumina.db.models import Channel, Job, Project, Scene, User
+from lumina.db.models import Channel, Job, Plan, Project, Scene, User
 from lumina.domain.money import Cents
 from lumina.state.ledger import Ledger
 
@@ -336,6 +336,33 @@ async def test_a_talking_avatar_needs_consent_and_holds_what_it_quoted(
     assert out["price"] == quote["price"] and out["scene_id"]
     async with client.maker() as s:
         assert await Ledger(s).balance(client.uid) == (1000 - out["price"], out["price"], 0)
+
+
+async def test_a_talking_avatar_is_open_while_generate_is_paused(client, tmp_path, monkeypatch):
+    """Create → Talking avatar: the same two calls under `/avatar`, open while Generate is
+    shut, spoken in the language the creator picked rather than one read from the words."""
+    from lumina.config import get_settings
+    from lumina.execution import speak
+
+    monkeypatch.setattr(get_settings(), "generate_enabled", False)
+    monkeypatch.setattr(speak, "can_speak", lambda language: True)
+    async with client.maker() as s:
+        await Ledger(s).grant(client.uid, Cents(900))
+        await s.commit()
+    face = await _photo(client, tmp_path)
+    words = "Hello. New stock arrived at the shop this week."
+    asked = {"portrait_asset_id": face, "words": words, "voice_id": "Kore", "language": "ja"}
+    assert (await client.post("/generate/talking", json=asked)).status_code == 503
+    assert (await client.post("/avatar", json=asked)).status_code == 400
+    quote = (await client.post("/avatar/quote", json={"words": words, "language": "ja"})).json()
+    r = await client.post("/avatar", json={**asked, "consent": True})
+    assert r.status_code == 202, r.text
+    assert r.json()["price"] == quote["price"]
+    async with client.maker() as s:
+        scene = await s.get(Scene, uuid.UUID(r.json()["scene_id"]))
+        plan = await s.get(Plan, scene.plan_id)
+        project = await s.get(Project, plan.project_id)
+        assert project.language == "ja" and project.voice_id == "Kore"
 
 
 async def test_talking_words_past_half_a_minute_are_refused(client):

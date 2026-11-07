@@ -2820,3 +2820,20 @@
     width: min(220px, 100%);
   }
 }
+
+/* Create → Talking avatar (`Avatar`): the Trends form, with the words and the voice. */
+.lv .av-words textarea {
+  width: 100%;
+  min-height: 120px;
+  padding: 12px 14px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  line-height: 1.5;
+  resize: vertical;
+}
+.lv .tr .sr-told {
+  width: 100%;
+  margin: 0;
+}
