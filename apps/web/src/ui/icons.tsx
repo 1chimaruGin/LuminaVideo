@@ -41,6 +41,12 @@ export const IconSeries = () => (
     <path d="M3 8l3-4h13l-3 4M9 4 7 8M14 4l-2 4" />
   </Line>
 )
+/** Create: a spark — an idea becoming a video. */
+export const IconCreate = () => (
+  <Line>
+    <path d="M12 3v4M12 17v4M3 12h4M17 12h4M6.3 6.3l2.4 2.4M15.3 15.3l2.4 2.4M17.7 6.3l-2.4 2.4M8.7 15.3l-2.4 2.4" />
+  </Line>
+)
 /** A bulb: one idea, explained. */
 export const IconExplainer = () => (
   <Line>

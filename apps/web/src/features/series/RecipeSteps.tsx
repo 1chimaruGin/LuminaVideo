@@ -96,7 +96,6 @@ function stillShot(e: EpisodeOut, s: Shot): boolean {
   return m === 'stills' || (m === 'some' && s.moves === false)
 }
 
-
 const SIZE: Record<string, string> = { wide: 'Wide', medium: 'Medium', close: 'Close-up' }
 const MOVE: Record<string, string> = {
   still: 'camera still',

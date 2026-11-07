@@ -20,7 +20,7 @@ import { touched } from '../projects/progress'
 /** Each task's name and colour. */
 export const TRACKS: { recipe: string; name: string; colour: string }[] = [
   //: One video from a topic: an episode of no show, and the old Generate tool's explainers.
-  { recipe: 'explainer', name: 'Explainer', colour: '#ffd166' },
+  { recipe: 'explainer', name: 'Explain', colour: '#ffd166' },
   { recipe: 'series', name: 'Series', colour: '#ffb347' },
   { recipe: 'subtitle_only', name: 'Subtitle', colour: '#4fb5f0' },
   { recipe: 'dub', name: 'Dub', colour: '#9a76f0' },

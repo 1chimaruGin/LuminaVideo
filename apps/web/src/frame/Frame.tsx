@@ -17,7 +17,7 @@ import { Toasts } from '../app/toasts'
 import { startTask } from '../features/home/tasks'
 import { ConnectionBanner } from '../app/Trouble'
 import { AvatarFace } from '../ui/Avatar'
-import { IconHome, IconLibrary, IconMic, IconProjects, IconSeries } from '../ui/icons'
+import { IconCreate, IconHome, IconLibrary, IconMic, IconProjects } from '../ui/icons'
 import { Backdrop, ThemePicker, useTheme } from './Theme'
 import '../ui/tokens.css'
 import '../ui/ui.css'
@@ -27,7 +27,7 @@ import './frame.css'
 const PLACES: { id: string; name: string; icon: () => ReactNode; go?: Screen; soon?: boolean }[] = [
   { id: 'home', name: 'Home', icon: IconHome, go: 'home' },
   { id: 'projects', name: 'Projects', icon: IconProjects, go: 'projects' },
-  { id: 'series', name: 'Series', icon: IconSeries, go: 'series' },
+  { id: 'series', name: 'Create', icon: IconCreate, go: 'series' },
   { id: 'voice', name: 'Voice', icon: IconMic, go: 'voice' },
   { id: 'library', name: 'Library', icon: IconLibrary, go: 'library' },
 ]
@@ -85,7 +85,9 @@ export function Frame({
               <button type="button" className="ui-chip fr-credits" onClick={() => s.go('credits')}>
                 <i aria-hidden="true" />
                 {/* A dash, not 0, until the balance has arrived: 0 says the credits are gone. */}
-                {s.balanceKnown ? `${s.balance.toLocaleString('en')} credits` : '— credits'}
+                {s.balanceKnown
+                  ? `${s.balance.toLocaleString('en')} credit${s.balance === 1 ? '' : 's'}`
+                  : '— credits'}
               </button>
               <button
                 type="button"
@@ -160,15 +162,15 @@ function Footer({ s }: { s: Studio }) {
             Lumina
           </span>
           <p>
-            The AI studio for short videos. Series, subtitles, dubbing and voices, in the languages
-            your viewers speak.
+            The AI studio for short videos. Stories, explainers, subtitles, dubbing and voices, in
+            the languages your viewers speak.
           </p>
         </div>
         <nav className="fr-foot-cols" aria-label="Footer">
           <div>
             <h3>Make</h3>
-            <button type="button" onClick={() => startTask(s, 'explainer')}>
-              Explainer
+            <button type="button" onClick={() => startTask(s, 'create')}>
+              Create
             </button>
             <button type="button" onClick={task('subtitle_only')}>
               Subtitle

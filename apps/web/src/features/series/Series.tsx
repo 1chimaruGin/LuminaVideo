@@ -27,7 +27,8 @@ import type { Studio } from '../../app/live'
 import { ago } from '../../app/time'
 import { Skeleton } from '../../ui/Img'
 import { Still } from '../../ui/Still'
-import { IconClose } from '../../ui/icons'
+import { IconBack, IconClose } from '../../ui/icons'
+import { Create } from './Create'
 import { PlayerProvider } from '../voice/audio'
 import { Episode } from './Episode'
 import { Like } from './Like'
@@ -64,7 +65,7 @@ export function stateLine(e: EpisodeOut): string {
   }
 }
 
-type Place = Record<string, string>
+export type Place = Record<string, string>
 
 function readPlace(): Place {
   return Object.fromEntries(new URLSearchParams(window.location.hash.split('?')[1] ?? ''))
@@ -153,11 +154,27 @@ export function Series({ s }: { s: Studio }) {
         onEditShow={(id) => go({ edit: id })}
       />
     )
-  else page = <Shelf go={go} onLike={like} />
+  else if (place.explain) page = <Shelf part="explain" go={go} onLike={like} onBack={home} />
+  else if (place.mine) page = <Shelf part="mine" go={go} onLike={like} onBack={home} />
+  else page = <Create go={go} />
   return <PlayerProvider>{page}</PlayerProvider>
 }
 
-function Shelf({ go, onLike }: { go: (p: Place) => void; onLike: (e: EpisodeOut) => void }) {
+/**
+ * Explain (the formats, each shown by its pilot, to make one video or start a series), or the
+ * creator's own series and videos, all of them — the two pages behind Create's cards.
+ */
+function Shelf({
+  part,
+  go,
+  onLike,
+  onBack,
+}: {
+  part: 'explain' | 'mine'
+  go: (p: Place) => void
+  onLike: (e: EpisodeOut) => void
+  onBack: () => void
+}) {
   const formats = useSeriesFormats()
   const shows = useShows()
   const episodes = useEpisodes()
@@ -171,72 +188,87 @@ function Shelf({ go, onLike }: { go: (p: Place) => void; onLike: (e: EpisodeOut)
 
   return (
     <div className="sr">
+      <button type="button" className="sr-back" onClick={onBack}>
+        <IconBack />
+        Create
+      </button>
       <div className="sr-head">
-        <span className="sr-eyebrow">Series</span>
-        <h1>Set up a show once. Post an episode every week.</h1>
-        <p>
-          Pick a format. Lumina keeps its look, its voice and its rules the same in every episode,
-          so all you bring is the topic — and you check the facts and the script before anything is
-          made.
-        </p>
+        <span className="sr-eyebrow">{part === 'explain' ? 'Explain' : 'Yours'}</span>
+        {part === 'explain' ? (
+          <>
+            <h1>Facts and history, told simply.</h1>
+            <p>
+              Pick a format and give it a topic. Lumina checks the facts first, and you read the
+              script before anything is made. Make one video, or a series that keeps its look and
+              voice every episode.
+            </p>
+          </>
+        ) : (
+          <>
+            <h1>Your series and videos.</h1>
+            <p>A series keeps its cast, voice and look the same in every episode.</p>
+          </>
+        )}
       </div>
 
-      <section className="sr-sec" aria-label="Your series">
-        <div className="sr-sub">
-          <h2>Your series</h2>
-          <span>{shows.data?.length || ''}</span>
-        </div>
-        <div className="sr-mine">
-          {shows.isLoading ? <Skeleton className="sr-show sr-skel" /> : null}
-          {(shows.data ?? []).map((x) => (
-            <ShowCard
-              key={x.id}
-              x={x}
-              format={formats.data?.find((f) => f.id === x.format)}
-              listed={only === x.id}
-              onNew={() => go({ new: x.id })}
-              onList={() => setOnly(only === x.id ? null : x.id)}
-              onEdit={() => go({ edit: x.id })}
-            />
-          ))}
-          <button type="button" className="sr-newtile" onClick={start}>
-            <span className="sr-plus" aria-hidden="true">
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-              >
-                <path d="M12 5v14M5 12h14" />
-              </svg>
+      {part === 'mine' ? (
+        <section className="sr-sec" aria-label="Your series">
+          <div className="sr-sub">
+            <h2>Your series</h2>
+            <span>{shows.data?.length || ''}</span>
+          </div>
+          <div className="sr-mine">
+            {shows.isLoading ? <Skeleton className="sr-show sr-skel" /> : null}
+            {(shows.data ?? []).map((x) => (
+              <ShowCard
+                key={x.id}
+                x={x}
+                format={formats.data?.find((f) => f.id === x.format)}
+                listed={only === x.id}
+                onNew={() => go({ new: x.id })}
+                onList={() => setOnly(only === x.id ? null : x.id)}
+                onEdit={() => go({ edit: x.id })}
+              />
+            ))}
+            <button type="button" className="sr-newtile" onClick={start}>
+              <span className="sr-plus" aria-hidden="true">
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                >
+                  <path d="M12 5v14M5 12h14" />
+                </svg>
+              </span>
+              <b>Start a new series</b>
+              <small>
+                Name your show, pick who &ldquo;you&rdquo; are and its voice. Every episode after
+                keeps them.
+              </small>
+            </button>
+          </div>
+          <button type="button" className="lk-band" onClick={() => go({ sample: 'new' })}>
+            <span className="lk-bt">
+              <span className="sr-eyebrow">New</span>
+              <b>Have a video you love? Make your own series like it.</b>
+              <small>
+                Upload it. Lumina writes down how it’s made, then makes episodes that way, with your
+                topic and your characters.
+              </small>
+              <span className="ui-go">Upload a video</span>
             </span>
-            <b>Start a new series</b>
-            <small>
-              Name your show, pick who &ldquo;you&rdquo; are and its voice. Every episode after
-              keeps them.
-            </small>
+            <span className="lk-bpics" aria-hidden="true">
+              <img src="/series/looks/water.jpg" alt="" />
+              <i>→</i>
+              <img src="/series/looks/clay.jpg" alt="" />
+            </span>
           </button>
-        </div>
-        <button type="button" className="lk-band" onClick={() => go({ sample: 'new' })}>
-          <span className="lk-bt">
-            <span className="sr-eyebrow">New</span>
-            <b>Have a video you love? Make your own series like it.</b>
-            <small>
-              Upload it. Lumina writes down how it’s made, then makes episodes that way, with your
-              topic and your characters.
-            </small>
-            <span className="ui-go">Upload a video</span>
-          </span>
-          <span className="lk-bpics" aria-hidden="true">
-            <img src="/series/looks/water.jpg" alt="" />
-            <i>→</i>
-            <img src="/series/looks/clay.jpg" alt="" />
-          </span>
-        </button>
-      </section>
+        </section>
+      ) : null}
 
-      {mine.length ? (
+      {part === 'mine' && mine.length ? (
         <section className="sr-sec" aria-label="Your episodes">
           <div className="sr-sub">
             <h2>
@@ -286,30 +318,32 @@ function Shelf({ go, onLike }: { go: (p: Place) => void; onLike: (e: EpisodeOut)
         </section>
       ) : null}
 
-      <section className="sr-sec" aria-label="Formats">
-        <div className="sr-sub">
-          <h2>Formats</h2>
-          <span>{formats.data?.length ?? ''}</span>
-        </div>
-        <div className="sr-grid">
-          {formats.isLoading
-            ? [0, 1, 2, 3].map((i) => <Skeleton key={i} className="sr-skel" />)
-            : (formats.data ?? [])
-                .filter((f) => f.listed !== false)
-                .map((f) => (
-                  <Format
-                    key={f.id}
-                    f={f}
-                    onStart={() => go({ setup: f.id })}
-                    onOne={() => go({ new: 'own', format: f.id })}
-                    onWatch={() => setWatching(f)}
-                  />
-                ))}
-        </div>
-        <p className="sr-note">
-          Every pilot here was made with Lumina. More formats arrive as each one is ready.
-        </p>
-      </section>
+      {part === 'explain' ? (
+        <section className="sr-sec" aria-label="Formats">
+          <div className="sr-sub">
+            <h2>Formats</h2>
+            <span>{formats.data?.length ?? ''}</span>
+          </div>
+          <div className="sr-grid">
+            {formats.isLoading
+              ? [0, 1, 2, 3].map((i) => <Skeleton key={i} className="sr-skel" />)
+              : (formats.data ?? [])
+                  .filter((f) => f.listed !== false)
+                  .map((f) => (
+                    <Format
+                      key={f.id}
+                      f={f}
+                      onStart={() => go({ setup: f.id })}
+                      onOne={() => go({ new: 'own', format: f.id })}
+                      onWatch={() => setWatching(f)}
+                    />
+                  ))}
+          </div>
+          <p className="sr-note">
+            Every pilot here was made with Lumina. More formats arrive as each one is ready.
+          </p>
+        </section>
+      ) : null}
 
       {watching ? (
         <Pilot

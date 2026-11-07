@@ -166,7 +166,7 @@ function Form({
     <div className="sr sr-su">
       <button type="button" className="sr-back" onClick={onBack}>
         <IconBack />
-        Series
+        Create
       </button>
       <span className="sr-eyebrow">{f.name}</span>
       <h1 className="sr-h1">{show ? show.name : 'Set up your show'}</h1>

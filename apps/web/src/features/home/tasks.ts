@@ -13,6 +13,7 @@ import {
   IconNarrate,
   IconRecap,
   IconScissors,
+  IconCreate,
   IconSeries,
   IconSubtitle,
   IconVoice,
@@ -21,15 +22,16 @@ import {
 export type Task = { id: string; name: string; line: string; icon: () => ReactNode; soon?: boolean }
 
 const ALL: Task[] = [
-  //: One video from a topic: an episode of no show, made by Series' pipeline.
-  { id: 'explainer', name: 'Explainer', line: 'Topic in, one video out', icon: IconExplainer },
-  { id: 'series', name: 'Series', line: 'A show, episode after episode', icon: IconSeries },
+  //: The Create tab: what kind of video (Story, Explain, Ads, Trends, …), one press.
+  { id: 'create', name: 'Create', line: 'Idea to video', icon: IconCreate },
   { id: 'subtitle_only', name: 'Subtitle', line: 'Captions, any language', icon: IconSubtitle },
   { id: 'dub', name: 'Dub', line: 'New voice and language', icon: IconDub },
   { id: 'recap', name: 'Recap', line: 'Commentary over a film', icon: IconRecap },
   { id: 'clip_long_video', name: 'Clip', line: 'Long video to shorts', icon: IconClip },
   { id: 'narrate', name: 'Narrate', line: 'Your script, read aloud', icon: IconNarrate },
   { id: 'voice', name: 'Voice', line: 'Record once', icon: IconVoice },
+  //: Offered for a typed topic: one Explain video from it (an episode of no show).
+  { id: 'explainer', name: 'Explain', line: 'Topic in, one video out', icon: IconExplainer },
   //: Offered for a dropped video, never as a task of its own: its recipe, the creator's topic.
   { id: 'series_like', name: 'A series like it', line: 'Its recipe, your topic', icon: IconSeries },
   //: Offered for a dropped video too: it makes the videos the tasks start from.
@@ -38,16 +40,16 @@ const ALL: Task[] = [
 
 /** Only the lanes this server runs; Explainer, Series and Voice always show. */
 export const TASKS = ALL.filter(
+  //: Explain is offered for a typed topic and lives in Create, not on Home's tiles.
   (t) =>
-    t.id === 'explainer' ||
-    t.id === 'series' ||
+    t.id === 'create' ||
     t.id === 'voice' ||
-    RECIPES.some((r) => r.id === t.id),
+    (t.id !== 'explainer' && RECIPES.some((r) => r.id === t.id)),
 )
 
 /** What a dropped file can be offered as: every task, and the series made like it. */
 export const OFFERS = ALL.filter(
-  (t) => TASKS.includes(t) || t.id === 'series_like' || t.id === 'split',
+  (t) => TASKS.includes(t) || ['explainer', 'series_like', 'split'].includes(t.id),
 )
 
 export const taskName = (id: string) => ALL.find((t) => t.id === id)?.name ?? id
@@ -81,6 +83,16 @@ export function startTask(s: Studio, id: string, given?: Seed) {
       window.history.replaceState(window.history.state, '', '#/series?new=own')
     } catch {
       //: A sandboxed frame can refuse: Series opens at its shelf instead.
+    }
+    return
+  }
+  if (id === 'create') {
+    s.setSeed(null)
+    s.go('series')
+    try {
+      window.history.replaceState(window.history.state, '', '#/series')
+    } catch {
+      //: A sandboxed frame can refuse; Create opens at its cards either way.
     }
     return
   }

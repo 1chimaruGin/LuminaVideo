@@ -685,7 +685,7 @@ function priceGroups(t: TariffOut | undefined, s: PricesOut | undefined): [strin
       ? s.engines.map((e) => `${e.name} ${e.per_s}`).join(' · ')
       : `${s.animate_per_s}`
     groups.push([
-      'Series',
+      'Create',
       [
         ['Research · the facts looked up', `${s.research}`],
         ['Script', `${s.write}`],

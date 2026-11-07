@@ -2289,3 +2289,156 @@
 .lv .cn-pic i {
   background: rgba(229, 72, 63, 0.85);
 }
+
+/* Create (`Create.tsx`): six cards with real pictures, then the creator's videos and series. */
+.lv .cr .sr-head h1 {
+  font-size: 44px;
+}
+.lv .cr .sr-head p {
+  max-width: 640px;
+}
+.lv .cr-cards {
+  margin-top: 26px;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 14px;
+}
+.lv .cr-card {
+  position: relative;
+  aspect-ratio: 4 / 5.4;
+  overflow: hidden;
+  border-radius: 18px;
+  background: #15161b;
+  text-align: left;
+  transition: transform 0.25s var(--ease);
+}
+.lv .cr-card:not([aria-disabled]):hover {
+  transform: translateY(-3px);
+}
+.lv .cr-card[aria-disabled] {
+  cursor: default;
+}
+.lv .cr-card img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.lv .cr-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, transparent 38%, rgba(0, 0, 0, 0.88));
+}
+.lv .cr-card > span {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: 16px;
+  z-index: 1;
+  display: grid;
+  gap: 4px;
+}
+.lv .cr-card b {
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.lv .cr-card small {
+  color: var(--ink-2);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+.lv .cr-card em {
+  justify-self: start;
+  margin-bottom: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+}
+.lv .cr-mine {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 14px;
+}
+.lv .cr-video {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+  text-align: left;
+}
+.lv .cr-video .cr-pic {
+  display: block;
+  width: 100%;
+  aspect-ratio: 9 / 16;
+  max-height: 230px;
+  overflow: hidden;
+  border-radius: 14px;
+  object-fit: cover;
+}
+.lv .cr-video .cr-pic img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.lv .cr-video b {
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.lv .cr-video small {
+  color: var(--ink-3);
+  font-size: 12px;
+}
+.lv .cr-series {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.lv .cr-series button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 14px 6px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+}
+.lv .cr-series button:hover {
+  border-color: var(--line-2);
+}
+.lv .cr-series small {
+  color: var(--ink-3);
+}
+.lv .cr-dot {
+  display: block;
+  width: 30px;
+  height: 30px;
+  overflow: hidden;
+  border-radius: 50%;
+  object-fit: cover;
+}
+.lv .cr-dot img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+@media (max-width: 900px) {
+  .lv .cr .sr-head h1 {
+    font-size: 30px;
+  }
+  .lv .cr-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .lv .cr-mine {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}

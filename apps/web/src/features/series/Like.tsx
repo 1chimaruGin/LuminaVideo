@@ -68,7 +68,7 @@ export function Like({
     <div className="sr lk">
       <button type="button" className="sr-back" onClick={onBack}>
         <IconBack />
-        Series
+        Create
       </button>
       <span className="sr-eyebrow">Make one like this</span>
       <h1 className="sr-h1">Bring a video you love. Get your own series like it.</h1>

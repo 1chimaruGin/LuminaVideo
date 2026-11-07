@@ -226,7 +226,7 @@ function Form({
     <div className="sr sr-new">
       <button type="button" className="sr-back" onClick={onBack}>
         <IconBack />
-        Series
+        Create
       </button>
       <span className="sr-eyebrow">
         {show ? `${show.name} · Episode ${n}` : `Explainer · ${f.name}`}

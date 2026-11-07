@@ -141,7 +141,7 @@ export function Episode({
   return (
     <div className="tk sr-ep">
       <div className="tk-bar">
-        <button type="button" className="tk-back" aria-label="Back to Series" onClick={onBack}>
+        <button type="button" className="tk-back" aria-label="Back to Create" onClick={onBack}>
           <IconBack />
         </button>
         <span className="tk-ico" aria-hidden="true">
@@ -266,7 +266,7 @@ function Setup({ e, children }: { e: EpisodeOut; children: ReactNode }) {
           ))}
         </ol>
         <p className="tk-note">
-          Close the tab at any step: the work keeps going, and the episode waits in Series.
+          Close the tab at any step: the work keeps going, and the episode waits in Create.
         </p>
       </aside>
     </div>
@@ -367,7 +367,7 @@ function Working({ e }: { e: EpisodeOut }) {
             </li>
           ))}
         </ol>
-        <p className="tk-note">You can close this tab. It carries on, and waits in Series.</p>
+        <p className="tk-note">You can close this tab. It carries on, and waits in Create.</p>
       </section>
     </div>
   )

@@ -53,7 +53,7 @@ export function offersFor(reading: Reading, lengthMs: number | null = null): str
     case 'script':
       return ['narrate']
     case 'topic':
-      return ['explainer', 'series']
+      return ['explainer']
     default:
       return []
   }

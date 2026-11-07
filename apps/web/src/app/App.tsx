@@ -99,7 +99,7 @@ function rebuilt(s: Studio, preparing: boolean): [ReactNode, string | undefined]
     case 'voices':
       return [<Voice s={s} />, 'Voice']
     case 'series':
-      return [<Series s={s} />, 'Series']
+      return [<Series s={s} />, 'Create']
     case 'split':
       return [<Split s={s} />, 'Split into episodes']
     case 'library':
