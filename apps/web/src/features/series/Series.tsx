@@ -322,13 +322,16 @@ function Shelf({
         <section className="sr-sec" aria-label="Formats">
           <div className="sr-sub">
             <h2>Formats</h2>
-            <span>{formats.data?.length ?? ''}</span>
+            <span>
+              {(formats.data ?? []).filter((f) => f.listed !== false && f.id !== 'story').length ||
+                ''}
+            </span>
           </div>
           <div className="sr-grid">
             {formats.isLoading
               ? [0, 1, 2, 3].map((i) => <Skeleton key={i} className="sr-skel" />)
               : (formats.data ?? [])
-                  .filter((f) => f.listed !== false)
+                  .filter((f) => f.listed !== false && f.id !== 'story')
                   .map((f) => (
                     <Format
                       key={f.id}
