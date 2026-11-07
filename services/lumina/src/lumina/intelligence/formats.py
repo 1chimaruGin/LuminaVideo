@@ -334,7 +334,8 @@ STORY_TALK = (
     "words they say themselves — short, natural, the way people really talk, each character in "
     "their own way of talking — or '' for the narrator. A spoken line is only what they say, "
     "never 'he says'. {narrator} Introduce each character by name early, in a line someone "
-    "says. Every character on the cast speaks at least once.\n"
+    "says. Every character on the cast speaks at least once. It is fiction: there is no fact "
+    "sheet; invent the story, believable inside its own world, with one clear point.\n"
     "The kind of story: {kind}"
 )
 WITH_NARRATOR = (
@@ -347,6 +348,22 @@ NO_NARRATOR = "There is no narrator: every line is said by a character; 'speaker
 #: creator's ruling on the first sketch, 8 Nov 2026).
 STORY_LOOKS = {"cozy": "cozy", "caveman": "cave", "painted": "painted", "anime": "anime",
                "clay": "clay", "water": "water", "beanie": "pop"}  # fmt: skip
+
+
+_SAID = re.compile(r"^\s*([^:\uff1a]{1,40}?)\s*[:\uff1a]\s*(.+)$")  # a colon, or the full-width one
+
+
+def speakers_of(lines: list[str], roles: list[dict[str, Any]]) -> tuple[list[str], list[str]]:
+    """A story's own script, line by line: "Grug: I made fire." is Grug's ("I made fire.");
+    a line with no character's name before it is the narrator's ('')."""
+    by_name = {str(r["title"]).strip().lower(): r["id"] for r in roles}
+    said, who = [], []
+    for line in lines:
+        m = _SAID.match(line)
+        speaker = by_name.get(m.group(1).strip().lower(), "") if m else ""
+        said.append(m.group(2).strip() if m and speaker else line)
+        who.append(speaker)
+    return said, who
 
 
 def story_plan(

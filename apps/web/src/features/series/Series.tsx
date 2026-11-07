@@ -36,6 +36,7 @@ import { LikeSetup } from './LikeSetup'
 import { NewEpisode } from './NewEpisode'
 import { PILOT } from './pilots'
 import { Setup } from './Setup'
+import { StoryNew } from './StoryNew'
 import { languageName } from './told'
 import { whoName, whoOf, WHO } from './who'
 import '../make/make.css'
@@ -154,6 +155,7 @@ export function Series({ s }: { s: Studio }) {
         onEditShow={(id) => go({ edit: id })}
       />
     )
+  else if (place.story) page = <StoryNew onBack={home} onOpen={(id) => go({ e: id })} />
   else if (place.explain) page = <Shelf part="explain" go={go} onLike={like} onBack={home} />
   else if (place.mine) page = <Shelf part="mine" go={go} onLike={like} onBack={home} />
   else page = <Create go={go} />

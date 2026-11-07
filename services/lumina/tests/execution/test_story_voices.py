@@ -108,3 +108,15 @@ def test_a_line_said_by_someone_not_in_the_story_is_the_narrator_s() -> None:
     )
     tidy = rc._tidy(script, [rc.Role(id="grug", title="Grug", line="", when="every")], [])
     assert [s.speaker for s in tidy.shots] == ["grug", ""]
+
+
+def test_a_story_s_own_script_says_who_says_each_line() -> None:
+    roles = [{"id": "grug", "title": "Grug"}, {"id": "ula", "title": "Ula"}]
+    said, who = formats.speakers_of(
+        ["Long ago, a man had a plan.", "Grug: Ula. Look. I made fire.", "ULA\uff1a Nice.",
+         "Time: midnight."],
+        roles,
+    )  # fmt: skip
+    assert who == ["", "grug", "ula", ""]
+    assert said == ["Long ago, a man had a plan.", "Ula. Look. I made fire.", "Nice.",
+                    "Time: midnight."]  # fmt: skip

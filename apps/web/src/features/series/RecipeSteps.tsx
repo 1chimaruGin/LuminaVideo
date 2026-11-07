@@ -25,6 +25,8 @@ import { languageName } from './told'
 
 type Shot = {
   say: string
+  /** Who says the line aloud: '' for the narrator, a character's id in a Story. */
+  speaker?: string
   who: string[]
   picture: string
   motion: string
@@ -190,6 +192,9 @@ export function RecipeScript({ e }: { e: EpisodeOut }) {
   const edit = useEditEpisode(e.id)
   const f = film(e)
   const roles = Object.fromEntries((plan(e).roles ?? []).map((r) => [r.id, r.title]))
+  //: A Story's characters talk: each line says who says it.
+  const talks = (f.shots ?? []).some((s) => s.speaker)
+  const cast = Object.fromEntries((f.cast ?? []).map((c) => [c.id, c.id]))
   //: The lines as they are said, in the show's language: the creator's to change.
   const said = (x: Film) => (x.shots ?? []).map((s, k) => x.spoken?.[k] ?? s.say)
   const [lines, setLines] = useState<string[]>(() => said(f))
@@ -226,6 +231,11 @@ export function RecipeScript({ e }: { e: EpisodeOut }) {
           <li key={k}>
             <span className="rc-n">{k + 1}</span>
             <div>
+              {talks ? (
+                <b className="rc-speaker" data-narrator={!s.speaker || undefined}>
+                  {s.speaker ? (roles[s.speaker] ?? cast[s.speaker] ?? s.speaker) : 'Narrator'}
+                </b>
+              ) : null}
               <textarea
                 className="rc-said"
                 lang={e.language}

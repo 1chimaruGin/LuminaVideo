@@ -295,6 +295,9 @@ async def step(ctx: Ctx, episode: Episode, name: str, payload: dict[str, Any]) -
                 own, recipe, roles, str(plan.get("motion", "all")),
                 rules=str(plan.get("rules", "")), extras=list(plan.get("extras") or []),
             )  # fmt: skip
+            #: A story's own script says who says each line (`formats.speakers_of`).
+            for shot, who in zip(script.shots, plan.get("speakers") or [], strict=False):
+                shot.speaker = who
             review = None
         else:
             script, review = await rc.write(

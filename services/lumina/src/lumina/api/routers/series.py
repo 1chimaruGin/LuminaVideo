@@ -1098,6 +1098,10 @@ async def start(
                 channel,
                 RoleIn(id="you", title="You", library_item_id=you.library_item_id),
             )
+    if lines and character.get("story"):
+        #: A story's own script: "Grug: I made fire." is Grug's line, said in his voice.
+        lines, speakers = built_in.speakers_of(lines, character["roles"])
+        character = {**character, "speakers": speakers}
     if lines:
         #: Told in the creator's words; its length is theirs, about 2.6 words a second.
         words = sum(len(x.split()) for x in lines)
@@ -1120,13 +1124,14 @@ async def start(
         language=told.language,
         subtitles=told.subtitles,
         voice=told.voice,
-        state="writing" if lines else "researching",
+        #: A Story is fiction: written straight away, with no facts to look up.
+        state="writing" if lines or character.get("story") else "researching",
         character=character,
         look=look,
     )
     session.add(episode)
     await session.flush()
-    if lines:
+    if lines or character.get("story"):
         await _step(session, user, episode, "write", "writing")
     else:
         await _step(session, user, episode, "research", "researching")
@@ -1189,7 +1194,7 @@ async def write(
     episode = await _mine(session, channel, episode_id)
     later = ("facts", "script", "board", "clips", "ready")
     #: A script of the creator's own has no facts: its shots are planned again from it.
-    if (episode.character or {}).get("script"):
+    if (episode.character or {}).get("script") or (episode.character or {}).get("story"):
         ready = episode.state in (*later, "failed")
     else:
         ready = episode.state in later and bool(episode.facts.strip())
