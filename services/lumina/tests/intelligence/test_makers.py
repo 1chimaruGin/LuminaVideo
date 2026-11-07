@@ -34,7 +34,7 @@ def test_ask_opens_only_an_explainer_or_a_trend_the_studio_has() -> None:
     space = makers.ToolAsked(tool="explainer", kind="space", prompt="How far is the Moon?")
     assert makers._settled(space, asked).prompt == "How far is the Moon?"
     assert makers._settled(makers.ToolAsked(tool="trend", kind="moonwalk"), asked).tool == "photo"
-    old = makers.ToolAsked(tool="trend", kind="old_photo", note="Add the photo.](#)")
+    old = makers.ToolAsked(tool="trend", kind="wings", note="Add the photo.](#)")
     assert makers._settled(old, asked).note == "Add the photo."
 
 

@@ -161,7 +161,8 @@ class EffectIn(BaseModel):
     - face_swap: `picture_asset_id` (the scene) and `face_asset_id` (whose face goes in it).
     - dance: `picture_asset_id` (who dances) and `video_asset_id` (the moves to copy).
     - lipsync: `video_asset_id` and the `words` it will say, in `voice_id`.
-    - glam, earth_zoom, old_photo, heart: `picture_asset_id`, made into five seconds of video.
+    - wings, pet_shake, outfit: `picture_asset_id`, made into five seconds of video (outfit: the
+      new look in `words`, if the creator gives one).
     """
 
     effect: Literal[
@@ -171,10 +172,9 @@ class EffectIn(BaseModel):
         "face_swap",
         "dance",
         "lipsync",
-        "glam",
-        "earth_zoom",
-        "old_photo",
-        "heart",
+        "wings",
+        "pet_shake",
+        "outfit",
     ]
     picture_asset_id: uuid.UUID | None = None
     face_asset_id: uuid.UUID | None = None

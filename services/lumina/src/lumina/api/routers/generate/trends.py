@@ -97,7 +97,7 @@ async def effect(
             Tier.PREMIUM_VIDEO,
             SceneState.PREVIEW_READY,
             refs[0].id,
-            trend.prompt,
+            trend.prompt_for(body.words),
         )
     elif e in EDITS:
         refs = [await _asset(session, body.picture_asset_id, AssetKind.IMAGE, "a photo")]

@@ -807,20 +807,20 @@ async def test_subtitles_can_be_turned_off_and_back_on(client):
 
 
 async def test_a_trend_is_one_photo_and_one_premium_clip(client, tmp_path):
-    """Longyi glam: a photo, the creator's word that the face is theirs, and one job for five
+    """Wings glow-up: a photo, the creator's word that the face is theirs, and one job for five
     seconds of premium video, from the photo as its first picture."""
     async with client.maker() as s:
         await Ledger(s).grant(client.uid, Cents(900))
         await s.commit()
     photo = {"asset_id": await _photo(client, tmp_path)}
     refused = await client.post(
-        "/generate/effect", json={"effect": "glam", "picture_asset_id": photo["asset_id"]}
+        "/generate/effect", json={"effect": "wings", "picture_asset_id": photo["asset_id"]}
     )
     assert refused.status_code == 400, "faces need the creator's word"
-    price = (await client.get("/generate/effect/price", params={"effect": "glam"})).json()
+    price = (await client.get("/generate/effect/price", params={"effect": "wings"})).json()
     r = await client.post(
         "/generate/effect",
-        json={"effect": "glam", "picture_asset_id": photo["asset_id"], "consent": True},
+        json={"effect": "wings", "picture_asset_id": photo["asset_id"], "consent": True},
     )
     assert r.status_code == 202, r.text
     assert r.json()["price"] == price["price"] >= 30
@@ -828,7 +828,26 @@ async def test_a_trend_is_one_photo_and_one_premium_clip(client, tmp_path):
         scene = await s.get(Scene, uuid.UUID(r.json()["scene_id"]))
         assert scene.tier == "premium_video" and scene.state == "preview_ready"
         assert str(scene.preview_asset_id) == photo["asset_id"]
-        assert "longyi" in scene.prompt and "No dialogue" in scene.prompt
+        assert "butterfly wings" in scene.prompt and "No dialogue" in scene.prompt
+
+
+async def test_an_outfit_reveal_wears_the_look_the_creator_names(client, tmp_path):
+    async with client.maker() as s:
+        await Ledger(s).grant(client.uid, Cents(900))
+        await s.commit()
+    photo = await _photo(client, tmp_path)
+    r = await client.post(
+        "/generate/effect",
+        json={"effect": "outfit", "picture_asset_id": photo, "consent": True,
+              "words": "a red  qipao   with gold embroidery"},
+    )  # fmt: skip
+    assert r.status_code == 202, r.text
+    async with client.maker() as s:
+        scene = await s.get(Scene, uuid.UUID(r.json()["scene_id"]))
+        assert "now wearing a red qipao with gold embroidery," in scene.prompt
+    from lumina.intelligence.trends import TRENDS
+
+    assert "a sharp, stylish evening outfit" in TRENDS["outfit"].prompt
 
 
 async def test_a_trend_made_at_premium_carries_it_to_its_job(client, tmp_path):
@@ -842,7 +861,7 @@ async def test_a_trend_made_at_premium_carries_it_to_its_job(client, tmp_path):
     r = await client.post(
         "/generate/effect",
         json={
-            "effect": "earth_zoom",
+            "effect": "pet_shake",
             "picture_asset_id": photo,
             "consent": True,
             "quality": "premium",
