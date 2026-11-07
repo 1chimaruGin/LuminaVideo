@@ -162,7 +162,9 @@ async def generate(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
     # backstop rather than the rule.
     reserve = await _held(ctx, payload)
     if reserve is None:
-        reserve = await ctx.ledger.reserve(uuid.UUID(payload["user_id"]), candidates[0][1])
+        reserve = await ctx.ledger.reserve(
+            uuid.UUID(payload["user_id"]), candidates[0][1], reason="scene"
+        )
 
     # Failure handling is the worker's, not this function's.
     #

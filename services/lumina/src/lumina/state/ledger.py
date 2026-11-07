@@ -51,7 +51,12 @@ class Ledger:
         return await self._add(user_id, EntryKind.GRANT, amount, reason=reason)
 
     async def reserve(
-        self, user_id: uuid.UUID, amount: Cents, *, job_id: uuid.UUID | None = None
+        self,
+        user_id: uuid.UUID,
+        amount: Cents,
+        *,
+        job_id: uuid.UUID | None = None,
+        reason: str | None = None,
     ) -> LedgerEntry:
         """Hold credits against approved work.
 
@@ -61,7 +66,7 @@ class Ledger:
         available, _, _ = await self.balance(user_id)
         if amount > available:
             raise InsufficientCreditError(amount, available)
-        return await self._add(user_id, EntryKind.RESERVE, amount, job_id=job_id)
+        return await self._add(user_id, EntryKind.RESERVE, amount, job_id=job_id, reason=reason)
 
     async def charge(self, user_id: uuid.UUID, amount: Cents, reason: str) -> LedgerEntry | None:
         """Take credits for work done here and now — listening, translating, finding moments.

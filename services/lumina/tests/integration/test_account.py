@@ -16,7 +16,16 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from lumina.api.main import app
 from lumina.config import get_settings
 from lumina.db.base import get_session
-from lumina.db.models import Asset, Channel, Episode, LedgerEntry, OAuthIdentity, Project, User
+from lumina.db.models import (
+    Asset,
+    Channel,
+    Episode,
+    Job,
+    LedgerEntry,
+    OAuthIdentity,
+    Project,
+    User,
+)
 from lumina.domain.money import Cents
 from lumina.platform import auth, oauth
 from lumina.state.ledger import Ledger
@@ -196,6 +205,64 @@ async def test_deleting_the_account_takes_its_picture(api, maker):
     assert r.status_code == 204
     async with maker() as s:
         assert await s.get(Asset, picture) is None
+
+
+# --------------------------------------------------------------------------- credit history
+
+
+async def test_the_history_says_what_each_charge_was_and_for_which_video(api, maker):
+    """A Series step's hold, its refund, and a voice spoken in the request, named."""
+    user = await make_user(maker, credits=500)
+    async with maker() as s:
+        channel = await s.scalar(select(Channel).where(Channel.user_id == user.id))
+        assert channel is not None
+        episode = Episode(channel_id=channel.id, format="recipe", topic="t", title="The Slump")
+        s.add(episode)
+        await s.flush()
+        jobs = [
+            Job(
+                stage="series", pool="light", idempotency_key=f"t-{uuid.uuid4()}",
+                payload={"step": step, "episode_id": str(episode.id)},
+            )
+            for step in ("board", "animate")
+        ]  # fmt: skip
+        s.add_all(jobs)
+        await s.flush()
+        ledger = Ledger(s)
+        await ledger.reserve(user.id, Cents(60), job_id=jobs[0].id)
+        failed = await ledger.reserve(user.id, Cents(63), job_id=jobs[1].id)
+        await ledger.refund(failed, "job_failed")
+        await ledger.reserve(user.id, Cents(10), reason="speech")
+        await s.commit()
+
+    rows = (await api.get("/credits/history", headers=bearer(user))).json()
+    said = [(r["kind"], r["amount"], r["step"], r["about"], r["reason"]) for r in rows]
+    assert ("reserve", 60, "series.board", "The Slump", None) in said
+    assert ("reserve", 63, "series.animate", "The Slump", None) in said
+    #: The refund names the step it gave back, from the hold it settles.
+    assert ("refund", 63, "series.animate", "The Slump", "job_failed") in said
+    assert ("reserve", 10, None, None, "speech") in said
+    assert ("grant", 500, None, None, "welcome") in said
+
+
+async def test_the_month_counts_every_entry_not_one_page(api, maker):
+    user = await make_user(maker, credits=500)
+    async with maker() as s:
+        ledger = Ledger(s)
+        for _ in range(60):
+            await ledger.reserve(user.id, Cents(1))
+        held = await ledger.reserve(user.id, Cents(20))
+        await ledger.refund(held, "job_failed")
+        await ledger.grant(user.id, Cents(100), reason="beta tester")
+        await s.commit()
+    r = await api.get(
+        "/credits/month", headers=bearer(user), params={"since": "2000-01-01T00:00:00Z"}
+    )
+    assert r.json() == {"used": 60, "received": 600}
+    later = await api.get(
+        "/credits/month", headers=bearer(user), params={"since": "2999-01-01T00:00:00Z"}
+    )
+    assert later.json() == {"used": 0, "received": 0}
 
 
 # --------------------------------------------------------------------------- providers

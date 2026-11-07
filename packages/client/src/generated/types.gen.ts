@@ -606,6 +606,8 @@ export type LedgerEntryOut = {
     amount: number;
     reason: string | null;
     created_at: string;
+    step?: string | null;
+    about?: string | null;
 };
 
 /**
@@ -733,6 +735,14 @@ export type Moment = {
  */
 export type MomentsIn = {
     chosen: Array<number>;
+};
+
+/**
+ * Credits used and received since a moment — the start of the creator's own month.
+ */
+export type MonthOut = {
+    used: number;
+    received: number;
 };
 
 /**
@@ -4025,6 +4035,37 @@ export type CreditsHistoryResponses = {
 };
 
 export type CreditsHistoryResponse = CreditsHistoryResponses[keyof CreditsHistoryResponses];
+
+export type CreditsMonthData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path?: never;
+    query: {
+        since: string;
+    };
+    url: '/credits/month';
+};
+
+export type CreditsMonthErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type CreditsMonthError = CreditsMonthErrors[keyof CreditsMonthErrors];
+
+export type CreditsMonthResponses = {
+    /**
+     * Successful Response
+     */
+    200: MonthOut;
+};
+
+export type CreditsMonthResponse = CreditsMonthResponses[keyof CreditsMonthResponses];
 
 export type CreditsQuoteData = {
     body?: never;

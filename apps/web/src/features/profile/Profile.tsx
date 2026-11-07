@@ -9,7 +9,7 @@
  */
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 
-import type { LedgerEntryOut, TariffOut } from '@lumina/client'
+import type { PricesOut, TariffOut } from '@lumina/client'
 
 import { downloadMyData } from '../../api/client'
 import { uploadFile } from '../../api/upload'
@@ -23,7 +23,9 @@ import {
   useGiveCredits,
   useHistory,
   useLinkProvider,
+  useMonth,
   useMyVoice,
+  useSeriesPrices,
   useSession,
   useTariff,
   useUnlinkProvider,
@@ -49,6 +51,7 @@ import {
   IconUser,
 } from '../../ui/icons'
 import { squareAvatar } from './avatar'
+import { byDay, monthStart, signed } from './spending'
 import './profile.css'
 
 /** The server's support address (`lumina.api.failures.SUPPORT`). */
@@ -672,113 +675,88 @@ function PasswordRow() {
 
 /* ------------------------------------------------------------- credits */
 
-/** What one ledger entry means, in words; null for the bookkeeping rows nobody needs to read. */
-export function describe(entry: LedgerEntryOut): { what: string; delta: number } | null {
-  const reason = entry.reason ?? ''
-  switch (entry.kind) {
-    case 'grant':
-      return {
-        what: reason === 'welcome' ? 'Welcome credits' : 'Credits added',
-        delta: entry.amount,
-      }
-    case 'reserve': {
-      const what =
-        reason === 'listen'
-          ? 'Listening to a video'
-          : reason === 'find moments'
-            ? 'Finding the moments'
-            : reason === 'write script'
-              ? 'Writing a narration'
-              : reason === 'write recap'
-                ? 'Writing a recap'
-                : reason === 'speech'
-                  ? 'Text to speech'
-                  : reason.startsWith('translate')
-                    ? 'Translating'
-                    : 'Making a video'
-      return { what, delta: -entry.amount }
-    }
-    case 'refund':
-      return {
-        what:
-          reason === 'policy_rejection'
-            ? 'Refunded · request refused'
-            : reason === 'project_deleted'
-              ? 'Refunded · video deleted'
-              : 'Refunded · a step failed',
-        delta: entry.amount,
-      }
-    default:
-      //: A commit settles a hold already shown: the money moved when it was set aside.
-      return null
+type PriceRow = [what: string, price: string]
+
+/** The price list in the words a creator uses, by what they make — from the server's numbers. */
+function priceGroups(t: TariffOut | undefined, s: PricesOut | undefined): [string, PriceRow[]][] {
+  const groups: [string, PriceRow[]][] = []
+  if (s) {
+    const engines = s.engines?.length
+      ? s.engines.map((e) => `${e.name} ${e.per_s}`).join(' · ')
+      : `${s.animate_per_s}`
+    groups.push([
+      'Series',
+      [
+        ['Research · the facts looked up', `${s.research}`],
+        ['Script', `${s.write}`],
+        ['Storyboard · every picture, checked', `${s.board}`],
+        ['A picture drawn again', `${s.redraw}`],
+        ['Animation, a second', engines],
+        ['Final video · voices, music, subtitles', `${s.finish}`],
+        ['Each further language', `${s.language}`],
+        ['Reading a sample video', `${s.study}`],
+        ['Cast sheets for a show', `${s.cast}`],
+      ],
+    ])
   }
-}
-
-/** Spent this calendar month: held, less what came back. */
-export function usedThisMonth(entries: LedgerEntryOut[], now = new Date()): number {
-  const from = new Date(now.getFullYear(), now.getMonth(), 1).getTime()
-  let used = 0
-  for (const e of entries) {
-    if (new Date(e.created_at).getTime() < from) continue
-    if (e.kind === 'reserve') used += e.amount
-    else if (e.kind === 'refund') used -= e.amount
+  if (t) {
+    groups.push([
+      'Your videos',
+      [
+        [`First ${t.included_minutes} minutes of every video`, 'Included'],
+        ['Listening, a minute after that', `${t.listen_per_minute}`],
+        ['Each extra caption language, a minute', `${t.translate_per_minute}`],
+        ['Voice, a minute · Standard', `${t.voice_standard_per_minute}`],
+        ['Voice, a minute · Premium', `${t.voice_premium_per_minute}`],
+        ['Export, each shape', `${t.export_minimum} + ${t.export_per_minute} a minute`],
+        ['Clip · finding the moments', `${t.find_moments}`],
+        ['Narrate · writing the script', `${t.write_script}`],
+        ['Recap · writing it, a minute', `${t.recap_per_minute}`],
+        ['A scene drawn', `${t.draft}`],
+      ],
+    ])
   }
-  return Math.max(0, used)
+  return groups
 }
 
-function day(iso: string): string {
-  const d = new Date(iso)
-  const today = new Date()
-  const y = new Date(today)
-  y.setDate(today.getDate() - 1)
-  if (d.toDateString() === today.toDateString()) return 'Today'
-  if (d.toDateString() === y.toDateString()) return 'Yesterday'
-  return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
-}
-
-/** The price list, in the words a creator uses — from the server's own numbers. */
-function prices(t: TariffOut): [string, string][] {
-  return [
-    [`First ${t.included_minutes} minutes of every video`, 'Included'],
-    ['Listening, a minute after that', `${t.listen_per_minute}`],
-    ['Each extra caption language, a minute', `${t.translate_per_minute}`],
-    ['Voice, a minute · Standard', `${t.voice_standard_per_minute}`],
-    ['Voice, a minute · Premium', `${t.voice_premium_per_minute}`],
-    ['Export, each shape', `${t.export_minimum} + ${t.export_per_minute} a minute`],
-    ['Clip · finding the moments', `${t.find_moments}`],
-    ['Narrate · writing the script', `${t.write_script}`],
-    ['Recap · writing it, a minute', `${t.recap_per_minute}`],
-    ['Series · one scene drawn', `${t.draft}`],
-  ]
-}
-
-const SHOWN = 8
+/** Days shown before "Show all": enough to see this week's work. */
+const SHOWN_ROWS = 10
 
 function Credits({ balance, onChanged }: { balance: number | null; onChanged: () => void }) {
   const history = useHistory()
   const tariff = useTariff()
+  const series = useSeriesPrices()
+  const [since] = useState(monthStart)
+  const month = useMonth(since)
   const account = useAccount()
   const [all, setAll] = useState(false)
   const [costs, setCosts] = useState(false)
-  const entries = history.data ?? []
-  const rows = entries
-    .map((e) => ({ e, d: describe(e) }))
-    .filter((r): r is { e: LedgerEntryOut; d: { what: string; delta: number } } => r.d !== null)
-  const shown = all ? rows : rows.slice(0, SHOWN)
+  const days = byDay(history.data ?? [])
+  const count = days.reduce((n, d) => n + d.rows.length, 0)
+  //: The newest SHOWN_ROWS rows, still under their days' headings.
+  let left = all ? Infinity : SHOWN_ROWS
+  const shown = days
+    .map((d) => {
+      const rows = d.rows.slice(0, Math.max(0, left))
+      left -= rows.length
+      return { ...d, rows }
+    })
+    .filter((d) => d.rows.length)
+  const groups = priceGroups(tariff.data, series.data)
   return (
     <>
       <div className="pf-plan">
-        <span>
-          <small>Plan</small>
-          <b>Beta</b>
-        </span>
         <span>
           <small>Credits left</small>
           <b className="pf-gold">{balance === null ? '—' : balance.toLocaleString()}</b>
         </span>
         <span>
           <small>Used this month</small>
-          <b>{history.data ? usedThisMonth(entries).toLocaleString() : '—'}</b>
+          <b>{month.data ? month.data.used.toLocaleString() : '—'}</b>
+        </span>
+        <span>
+          <small>Received this month</small>
+          <b>{month.data ? month.data.received.toLocaleString() : '—'}</b>
         </span>
       </div>
 
@@ -788,34 +766,38 @@ function Credits({ balance, onChanged }: { balance: number | null; onChanged: ()
             Buy credits <span className="ui-soon">Soon</span>
           </b>
           <small>
-            Payments open soon. Need credits now? Write to{' '}
+            Payments open soon, by KBZPay, WavePay or card. Need credits now? Write to{' '}
             <a href={`mailto:${SUPPORT}`}>{SUPPORT}</a>.
           </small>
         </span>
-        <span className="pf-pay" aria-label="Ways to pay, once open">
-          <span>KBZPay</span>
-          <span>WavePay</span>
-          <span>Card</span>
-        </span>
       </div>
 
-      {tariff.data ? (
+      {groups.length ? (
         <div className="pf-costs">
           <button
             type="button"
-            className="pf-more"
+            className="pf-toggle"
             aria-expanded={costs}
             onClick={() => setCosts((c) => !c)}
           >
-            What things cost
-            <small>in credits</small>
+            <span>
+              <b>What things cost</b>
+              <small>In credits. One credit is one US cent.</small>
+            </span>
           </button>
           {costs ? (
-            <div className="pf-hist">
-              {prices(tariff.data).map(([what, n]) => (
-                <div className="pf-h pf-h-2" key={what}>
-                  <span>{what}</span>
-                  <b>{n}</b>
+            <div className="pf-price-groups">
+              {groups.map(([title, rows]) => (
+                <div key={title}>
+                  <h4 className="pf-sub3">{title}</h4>
+                  <div className="pf-hist">
+                    {rows.map(([what, n]) => (
+                      <div className="pf-h pf-h-2" key={what}>
+                        <span>{what}</span>
+                        <b>{n}</b>
+                      </div>
+                    ))}
+                  </div>
                 </div>
               ))}
             </div>
@@ -823,30 +805,37 @@ function Credits({ balance, onChanged }: { balance: number | null; onChanged: ()
         </div>
       ) : null}
 
-      <h3 className="pf-sub3">History</h3>
+      <h3 className="pf-sub3 pf-hist-head">History</h3>
       {history.isLoading ? (
         <div className="pf-hist">
           <Skeleton className="pf-skel-row" />
           <Skeleton className="pf-skel-row" />
           <Skeleton className="pf-skel-row" />
         </div>
-      ) : !rows.length ? (
+      ) : !count ? (
         <p className="pf-mute pf-empty">Nothing yet. What you spend and get back shows here.</p>
       ) : (
-        <div className="pf-hist">
-          {shown.map(({ e, d }) => (
-            <div className="pf-h" key={e.id}>
-              <small>{day(e.created_at)}</small>
-              <span>{d.what}</span>
-              <b className={d.delta > 0 ? 'pf-plus' : undefined}>
-                {d.delta > 0 ? '+' : '−'}
-                {Math.abs(d.delta).toLocaleString()}
-              </b>
-            </div>
+        <div className="pf-days">
+          {shown.map((day) => (
+            <section className="pf-day" key={day.key} aria-label={day.label}>
+              <header>
+                <span>{day.label}</span>
+                <small>{signed(day.total)}</small>
+              </header>
+              {day.rows.map(({ e, d }) => (
+                <div className="pf-h pf-h-2" key={e.id}>
+                  <span className="pf-what">
+                    <span>{d.what}</span>
+                    {d.about ? <small>{d.about}</small> : null}
+                  </span>
+                  <b className={d.delta > 0 ? 'pf-plus' : undefined}>{signed(d.delta)}</b>
+                </div>
+              ))}
+            </section>
           ))}
-          {rows.length > SHOWN ? (
+          {count > SHOWN_ROWS ? (
             <button type="button" className="pf-more pf-more-sm" onClick={() => setAll((a) => !a)}>
-              {all ? 'Show fewer' : `Show all ${rows.length}`}
+              {all ? 'Show fewer' : `Show all ${count}`}
             </button>
           ) : null}
         </div>

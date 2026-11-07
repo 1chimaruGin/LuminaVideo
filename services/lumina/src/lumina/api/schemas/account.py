@@ -228,3 +228,19 @@ class LedgerEntryOut(BaseModel):
     amount: int
     reason: str | None
     created_at: datetime
+    #: What the work was, from the job the credits were held for: its stage, and a Series
+    #: step after a dot (`series.board`, `episode`, `generate`, `voice`, ...). A refund or a
+    #: commit names its hold's. None for a grant, or a hold taken without a job.
+    step: str | None = None
+    #: Which video it was for: the episode's or the project's title, the show's or the
+    #: sample's name.
+    about: str | None = None
+
+
+class MonthOut(BaseModel):
+    """Credits used and received since a moment — the start of the creator's own month."""
+
+    #: Held for work, less what came back.
+    used: int
+    #: Given: welcome credits, grants, and (once they open) purchases.
+    received: int
