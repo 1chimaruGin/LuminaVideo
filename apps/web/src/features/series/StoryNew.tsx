@@ -9,8 +9,9 @@
  */
 import { useState } from 'react'
 
+import { assetUrl } from '../../api/client'
 import { messageOf, shortfallOf } from '../../api/errors'
-import { useSeriesPrices, useStartEpisode } from '../../api/queries'
+import { useLibrary, useNewShow, useSeriesPrices, useStartEpisode } from '../../api/queries'
 import { IconBack } from '../../ui/icons'
 import { ToldFields, useTold } from './told'
 import { VoicePick } from '../voice/voices'
@@ -54,12 +55,21 @@ type Character = {
   description: string
   sex: 'male' | 'female' | 'other'
   voice: string
+  /** A character of the creator's Library, drawn from its own picture. */
+  item: string | null
 }
-const BLANK: Character = { name: '', description: '', sex: 'other', voice: '' }
+const BLANK: Character = { name: '', description: '', sex: 'other', voice: '', item: null }
 
 export function StoryNew({ onBack, onOpen }: { onBack: () => void; onOpen: (id: string) => void }) {
   const prices = useSeriesPrices()
   const begin = useStartEpisode()
+  const newShow = useNewShow()
+  const library = useLibrary()
+  //: Library characters that are drawn, to pick from.
+  const drawn = (library.data ?? []).filter((x) => x.kind === 'person' && x.views.some(Boolean))
+  const [picking, setPicking] = useState<number | null>(null)
+  const [series, setSeries] = useState(false)
+  const [seriesName, setSeriesName] = useState('')
   const t = useTold({})
   const [kind, setKind] = useState('funny')
   const [mode, setMode] = useState<'topic' | 'script'>('topic')
@@ -84,35 +94,59 @@ export function StoryNew({ onBack, onOpen }: { onBack: () => void; onOpen: (id: 
         ? 'Name at least one character'
         : !t.told.voice
           ? 'Pick a voice'
-          : null
+          : series && !seriesName.trim()
+            ? 'Name your series'
+            : null
   const set = (k: number, c: Partial<Character>) =>
     setCast(cast.map((x, j) => (j === k ? { ...x, ...c } : x)))
-  const go = () => {
-    if (missing || begin.isPending) return
+  const characters = named.map((c) => ({
+    name: c.name.trim(),
+    description: c.description.trim(),
+    sex: c.sex,
+    voice: c.voice,
+    library_item_id: c.item,
+  }))
+  const told = {
+    language: t.told.language,
+    voice: t.told.voice ?? '',
+    subtitles: t.told.subtitles,
+  }
+  const start = (showId: string | null) =>
     begin.mutate(
       {
         format: 'story',
-        topic: mine ? idea.trim() : idea.trim(),
+        topic: idea.trim(),
         script: mine ? script : '',
         kind,
-        characters: named.map((c) => ({
-          name: c.name.trim(),
-          description: c.description.trim(),
-          sex: c.sex,
-          voice: c.voice,
-        })),
+        characters: showId ? [] : characters,
         narrator: narrator || mine,
         look,
         seconds,
         motion: 'stills',
-        language: t.told.language,
-        voice: t.told.voice ?? '',
-        subtitles: t.told.subtitles,
+        show_id: showId,
+        ...told,
       },
       { onSuccess: (made) => onOpen(made.id) },
     )
+  const go = () => {
+    if (missing || begin.isPending || newShow.isPending) return
+    if (!series) return start(null)
+    //: Made a series: the characters, voices and look are the series', the same every episode.
+    newShow.mutate(
+      {
+        name: seriesName.trim(),
+        format: 'story',
+        kind,
+        characters,
+        narrator: narrator || mine,
+        story_look: look,
+        seconds,
+        ...told,
+      },
+      { onSuccess: (show) => start(show.id) },
+    )
   }
-  const short = shortfallOf(begin.error)
+  const short = shortfallOf(begin.error ?? newShow.error)
   return (
     <div className="sr sr-new st">
       <button type="button" className="sr-back" onClick={onBack}>
@@ -228,6 +262,51 @@ export function StoryNew({ onBack, onOpen }: { onBack: () => void; onOpen: (id: 
                   aria-label={`Character ${k + 1}, who they are`}
                   onChange={(ev) => set(k, { description: ev.target.value })}
                 />
+                {c.item ? (
+                  <div className="st-lib-on">
+                    <img
+                      src={assetUrl(drawn.find((x) => x.id === c.item)?.views.find(Boolean) ?? '')}
+                      alt=""
+                    />
+                    <small>Drawn from your Library</small>
+                    <button
+                      type="button"
+                      className="sr-linkish"
+                      onClick={() => set(k, { item: null })}
+                    >
+                      Remove
+                    </button>
+                  </div>
+                ) : drawn.length ? (
+                  <button
+                    type="button"
+                    className="sr-linkish"
+                    onClick={() => setPicking(picking === k ? null : k)}
+                  >
+                    {picking === k ? 'Close your Library' : 'From your Library'}
+                  </button>
+                ) : null}
+                {picking === k ? (
+                  <div className="sr-cast">
+                    {drawn.map((x) => (
+                      <button
+                        key={x.id}
+                        type="button"
+                        onClick={() => {
+                          set(k, {
+                            item: x.id,
+                            name: c.name || x.name,
+                            description: c.description || x.description,
+                          })
+                          setPicking(null)
+                        }}
+                      >
+                        <span>{x.views[0] ? <img src={assetUrl(x.views[0])} alt="" /> : null}</span>
+                        <small>{x.name}</small>
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
                 <div className="st-row">
                   <span className="chips" role="radiogroup" aria-label="Their voice is">
                     {(
@@ -334,12 +413,33 @@ export function StoryNew({ onBack, onOpen }: { onBack: () => void; onOpen: (id: 
               ))}
             </div>
           </div>
-          {begin.error ? (
+          {begin.error || newShow.error ? (
             <p className="tk-problem" role="alert">
               {short
                 ? `This needs ${short.needed} credits and you have ${short.available}.`
-                : messageOf(begin.error)}
+                : messageOf(begin.error ?? newShow.error)}
             </p>
+          ) : null}
+          <button
+            type="button"
+            role="switch"
+            aria-checked={series}
+            className="st-narr"
+            onClick={() => setSeries(!series)}
+          >
+            <i aria-hidden="true" />
+            Make it a series: the same characters, voices and look every episode
+          </button>
+          {series ? (
+            <label className="sr-field">
+              <input
+                value={seriesName}
+                maxLength={80}
+                placeholder="Name your series"
+                aria-label="Series name"
+                onChange={(ev) => setSeriesName(ev.target.value)}
+              />
+            </label>
           ) : null}
           <small className="sr-cost">
             {missing ??
@@ -353,7 +453,7 @@ export function StoryNew({ onBack, onOpen }: { onBack: () => void; onOpen: (id: 
             disabled={Boolean(missing) || begin.isPending}
             onClick={go}
           >
-            {begin.isPending ? 'Starting…' : 'Write the story'}
+            {begin.isPending || newShow.isPending ? 'Starting…' : 'Write the story'}
           </button>
         </aside>
       </div>

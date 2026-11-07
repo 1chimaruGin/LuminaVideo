@@ -2604,3 +2604,31 @@
 .lv .st .sr-told {
   margin-top: 0;
 }
+.lv .st-lib-on {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.lv .st-lib-on img {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+.lv .st-lib-on small {
+  flex: 1;
+  color: var(--ink-3);
+}
+.lv .rc-voices {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 12px;
+  margin: 4px 0 16px;
+  padding: 14px;
+  border-radius: 16px;
+  background: var(--panel);
+}
+.lv .rc-voices small {
+  color: var(--ink-3);
+  font-size: 12px;
+}

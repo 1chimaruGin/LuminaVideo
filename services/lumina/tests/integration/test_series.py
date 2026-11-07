@@ -397,6 +397,68 @@ async def test_a_story_starts_with_its_characters_and_their_voices(api, user_id)
     assert plan["seconds"] == 45 and plan["motion"] == "stills"
 
 
+async def test_a_story_series_keeps_its_characters_and_voices_in_every_episode(api, user_id):
+    r = await api.post(
+        "/series/shows",
+        json={
+            "name": "Grug and Ula",
+            "format": "story",
+            "kind": "funny",
+            "narrator": False,
+            "story_look": "caveman",
+            "language": "en",
+            "voice": "",
+            "characters": [
+                {"name": "Grug", "description": "proud caveman", "sex": "male"},
+                {"name": "Ula", "description": "clever", "sex": "female"},
+            ],
+        },
+        headers=auth(user_id),
+    )
+    assert r.status_code == 201, r.text
+    show = r.json()
+    assert show["look"] == "cave"
+    r = await api.post(
+        "/series/episodes",
+        json={"format": "story", "show_id": show["id"], "topic": "Grug finds a wheel"},
+        headers=auth(user_id),
+    )
+    assert r.status_code == 201, r.text
+    ep = r.json()
+    assert [x["id"] for x in ep["character"]["roles"]] == ["grug", "ula"]
+    assert ep["character"]["story"] == {"kind": "funny", "narrator": False}
+    assert ep["look"] == "cave" and ep["state"] == "writing"
+
+
+async def test_a_story_s_voices_are_changed_before_they_are_recorded(api, maker, user_id):
+    r = await api.post(
+        "/series/episodes",
+        json={"format": "story", "topic": "Grug finds a wheel", "language": "en",
+              "characters": [{"name": "Grug", "description": "proud caveman", "sex": "male"}]},
+        headers=auth(user_id),
+    )  # fmt: skip
+    ep = r.json()
+    async with maker() as s:
+        e = await s.get(Episode, uuid.UUID(ep["id"]))
+        e.state = "script"
+        await s.commit()
+    wrong = await api.patch(f"/series/episodes/{ep['id']}", json={"voices": {"grug": "nobody"}},
+                            headers=auth(user_id))  # fmt: skip
+    assert wrong.status_code == 400
+    voice = speak.voices_for("en")[0].id
+    r = await api.patch(f"/series/episodes/{ep['id']}", json={"voices": {"grug": voice}},
+                        headers=auth(user_id))  # fmt: skip
+    assert r.status_code == 200, r.text
+    assert r.json()["character"]["voices"] == {"grug": voice}
+    async with maker() as s:
+        e = await s.get(Episode, uuid.UUID(ep["id"]))
+        e.state = "rendering"
+        await s.commit()
+    late = await api.patch(f"/series/episodes/{ep['id']}", json={"voices": {"grug": voice}},
+                           headers=auth(user_id))  # fmt: skip
+    assert late.status_code == 409
+
+
 async def test_a_show_of_origins_is_drawn_in_collage(api, user_id):
     r = await api.post(
         "/series/shows",

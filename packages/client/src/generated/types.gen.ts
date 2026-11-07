@@ -370,6 +370,9 @@ export type EpisodeEdit = {
     lines?: Array<string> | null;
     autopilot?: boolean | null;
     title?: string | null;
+    voices?: {
+        [key: string]: string;
+    } | null;
 };
 
 export type EpisodeIn = {
@@ -1276,6 +1279,10 @@ export type ShowIn = {
     subtitles?: string | null;
     name: string;
     format?: 'survive' | 'story' | 'origins' | 'one_day' | 'long_con' | 'recipe';
+    kind?: string;
+    characters?: Array<StoryCharacterIn>;
+    narrator?: boolean;
+    story_look?: string;
     character?: CharacterIn;
     sample_id?: string | null;
     recipe?: {

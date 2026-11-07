@@ -20,7 +20,9 @@ import {
   useMakeEpisode,
   useRecipeStep,
   useSeriesPrices,
+  useVoices,
 } from '../../api/queries'
+import { VoicePick } from '../voice/voices'
 import { languageName } from './told'
 
 type Shot = {
@@ -185,6 +187,43 @@ function Story({ f }: { f: Film }) {
   )
 }
 
+/** A Story's voices, by who speaks: changed here, before they are recorded. A character left
+ *  without one gets one of their own when the voices are made. */
+function Voices({ e }: { e: EpisodeOut }) {
+  const voices = useVoices(e.language)
+  const edit = useEditEpisode(e.id)
+  const all = (voices.data ?? []).filter((v) => !v.unavailable)
+  const p = (e.character ?? {}) as {
+    roles?: { id: string; title: string }[]
+    voices?: Record<string, string>
+    story?: { narrator?: boolean }
+  }
+  const speaking = new Set((film(e).shots ?? []).map((s) => s.speaker ?? ''))
+  const who: [string, string][] = [
+    ...(speaking.has('') ? [['', 'Narrator'] as [string, string]] : []),
+    ...(p.roles ?? [])
+      .filter((r) => speaking.has(r.id))
+      .map((r) => [r.id, r.title] as [string, string]),
+  ]
+  return (
+    <div className="rc-voices">
+      {who.map(([id, name]) => (
+        <div key={id || 'narrator'} className="tk-f">
+          <span className="tk-l">{name}</span>
+          <VoicePick
+            voices={all}
+            value={id ? (p.voices?.[id] ?? null) : e.voice || null}
+            language={e.language}
+            onPick={(v) => edit.mutate({ voices: { [id]: v } })}
+          />
+          {id && !p.voices?.[id] ? <small>Chosen for them</small> : null}
+        </div>
+      ))}
+      <Problem error={edit.error} />
+    </div>
+  )
+}
+
 export function RecipeScript({ e }: { e: EpisodeOut }) {
   const prices = useSeriesPrices()
   const step = useEpisodeStep(e.id)
@@ -216,6 +255,7 @@ export function RecipeScript({ e }: { e: EpisodeOut }) {
       </header>
       {e.problem ? <p className="tk-problem">{e.problem}</p> : null}
       <Story f={f} />
+      {talks ? <Voices e={e} /> : null}
       {f.cast?.length ? (
         <div className="rc-cast">
           {f.cast.map((c) => (

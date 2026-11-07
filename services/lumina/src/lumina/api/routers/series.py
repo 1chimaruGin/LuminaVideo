@@ -410,9 +410,26 @@ class RoleIn(BaseModel):
     asset_id: str | None = None
 
 
+class StoryCharacterIn(BaseModel):
+    """A character of a Story (Create → Story): who they are, and how they sound."""
+
+    name: str = Field(min_length=1, max_length=40)
+    description: str = Field(default="", max_length=300)
+    sex: Literal["male", "female", "other"] = "other"
+    #: A voice of the episode's language; empty to have one chosen for them.
+    voice: str = ""
+    library_item_id: str | None = None
+
+
 class ShowIn(ToldIn):
     name: str = Field(min_length=1, max_length=80)
     format: Literal["survive", "story", "origins", "one_day", "long_con", "recipe"] = "survive"
+    #: A Story made a series (Create → Story, "Make it a series"): its kind, characters, narrator
+    #: and look, the same in every episode.
+    kind: str = Field(default="", max_length=20)
+    characters: list[StoryCharacterIn] = Field(default=[], max_length=4)
+    narrator: bool = True
+    story_look: str = Field(default="", max_length=20)
     #: Who "you" is in every episode; the look of the pictures follows from it.
     character: CharacterIn = CharacterIn()
     #: Made like a sample: which one, its recipe as the creator left it (the sample's when not
@@ -468,17 +485,6 @@ class ShowOut(BaseModel):
     updated_at: datetime
 
 
-class StoryCharacterIn(BaseModel):
-    """A character of a Story (Create → Story): who they are, and how they sound."""
-
-    name: str = Field(min_length=1, max_length=40)
-    description: str = Field(default="", max_length=300)
-    sex: Literal["male", "female", "other"] = "other"
-    #: A voice of the episode's language; empty to have one chosen for them.
-    voice: str = ""
-    library_item_id: str | None = None
-
-
 class EpisodeIn(ToldIn):
     #: An episode on its own is Could You Survive?; in a show, the show's format (`recipe` for
     #: one made like a sample), which is only ever taken from the show.
@@ -518,6 +524,8 @@ class EpisodeEdit(BaseModel):
     #: Autopilot turned off: it stops after the step that is running.
     autopilot: bool | None = None
     title: str | None = Field(default=None, max_length=120)
+    #: A Story's voices, by who speaks ("" is the narrator), changed before they are recorded.
+    voices: dict[str, str] | None = None
 
 
 class MakeIn(ToldIn):
@@ -607,6 +615,58 @@ async def prices(user: CurrentUser) -> PricesOut:
         long_con_board=int(LONG_CON_BOARD),
         long_con_make=int(LONG_CON_MAKE),
     )
+
+
+async def _edit_voices(
+    session: Any, channel: Any, episode: Episode, voices: dict[str, str]
+) -> None:
+    """Who speaks in which voice, changed at the script or the storyboard — before the voices
+    are recorded. The narrator's ('') is the episode's own voice."""
+    if episode.state not in ("script", "board"):
+        raise HTTPException(status.HTTP_409_CONFLICT, "voices are changed before they are recorded")
+    own = await own_voices(session, channel, episode.language)
+    if any(v and not speak.is_voice(episode.language, v, own=own) for v in voices.values()):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "that voice does not speak this language")
+    plan = dict(episode.character or {})
+    kept = dict(plan.get("voices") or {})
+    for who, voice in voices.items():
+        if who == "":
+            if voice:
+                episode.voice = voice
+        elif voice:
+            kept[who] = voice
+        else:
+            kept.pop(who, None)
+    episode.character = {**plan, "voices": kept}
+
+
+async def _story_plan(
+    session: Any,
+    channel: Any,
+    language: str,
+    kind: str,
+    characters: list[StoryCharacterIn],
+    narrator: bool,
+    look: str,
+    seconds: int,
+) -> dict[str, Any]:
+    """A Story's plan: its characters, each voice one this language speaks (or left to be
+    chosen), and a Library character's picture as the one they are drawn from."""
+    own = await own_voices(session, channel, language)
+    cast = [
+        {**c.model_dump(),
+         "voice": c.voice if c.voice and speak.is_voice(language, c.voice, own=own) else ""}
+        for c in characters
+    ]  # fmt: skip
+    plan = built_in.story_plan(kind, cast, narrator=narrator, look=look, motion="stills",
+                               seconds=seconds)  # fmt: skip
+    for role, c in zip(plan["roles"], characters, strict=False):
+        if c.library_item_id:
+            role["ref"] = await _role_picture(
+                session, channel,
+                RoleIn(id=role["id"], title=role["title"], library_item_id=c.library_item_id),
+            )  # fmt: skip
+    return plan
 
 
 async def _character(session: Any, channel: Any, character: CharacterIn) -> survive.Character:
@@ -746,6 +806,26 @@ async def new_show(
         session.add(show)
         await session.flush()
         await _hold(session, user, RECIPE_CAST, {"step": "cast", "show_id": str(show.id)})
+        await session.commit()
+        await session.refresh(show)
+        return await _show_out(session, show)
+    if body.format == "story" and body.characters:
+        story = await _story_plan(
+            session, channel, told.language, body.kind, body.characters, body.narrator,
+            body.story_look, body.seconds,
+        )  # fmt: skip
+        show = Show(
+            channel_id=channel.id,
+            name=body.name.strip(),
+            format="story",
+            character=story,
+            look=story["look"],
+            language=told.language,
+            voice=told.voice,
+            subtitles=told.subtitles,
+            motion="stills",
+        )
+        session.add(show)
         await session.commit()
         await session.refresh(show)
         return await _show_out(session, show)
@@ -1064,24 +1144,15 @@ async def start(
         )
     if fmt == "story" and body.characters and not body.show_id:
         #: Create → Story: the creator's characters, who talk in their own voices.
-        own = await own_voices(session, channel, told.language)
-        cast = [
-            {**c.model_dump(),
-             "voice": c.voice if c.voice and speak.is_voice(told.language, c.voice, own=own)
-             else ""}
-            for c in body.characters
-        ]  # fmt: skip
-        character = built_in.story_plan(
-            body.kind, cast, narrator=body.narrator, look=body.look, motion="stills",
-            seconds=body.seconds,
+        character = await _story_plan(
+            session, channel, told.language, body.kind, body.characters, body.narrator,
+            body.look, body.seconds,
         )  # fmt: skip
         look = character["look"]
-        for role, c in zip(character["roles"], body.characters, strict=False):
-            if c.library_item_id:
-                role["ref"] = await _role_picture(
-                    session, channel,
-                    RoleIn(id=role["id"], title=role["title"], library_item_id=c.library_item_id),
-                )  # fmt: skip
+    elif body.show_id and (show.character or {}).get("story"):
+        #: An episode of a Story series: the series' characters, voices and look, copied.
+        character = {k: v for k, v in show.character.items() if k != "autopilot"}
+        look = show.look
     elif fmt == "long_con":
         #: Its own steps (`execution.stages.longcon`); nothing moves, and its cast is its own.
         character = {"kind": "longcon", "motion": "stills"}
@@ -1167,6 +1238,8 @@ async def edit(
             episode.problem = None
     if body.title is not None and body.title.strip():
         episode.title = body.title.strip()
+    if body.voices is not None:
+        await _edit_voices(session, channel, episode, body.voices)
     await session.commit()
     await session.refresh(episode)
     return _out(episode)
