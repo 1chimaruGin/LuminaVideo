@@ -309,6 +309,10 @@ class Stat(BaseModel):
 
 class Shot(BaseModel):
     say: str = Field(description="One whole sentence said over this shot.")
+    things: list[str] = Field(
+        default=[],
+        description="Ids of the things (objects and places) seen in this picture.",
+    )
     speaker: str = Field(
         default="",
         description="Who says this line aloud: '' for the narrator; a character's id when they "
@@ -378,6 +382,18 @@ class Cast(BaseModel):
     )
 
 
+class Thing(BaseModel):
+    """An object or a place the story shows more than once: drawn the same every time."""
+
+    id: str = Field(description="A short lowercase id, e.g. 'lighter', 'cave'.")
+    kind: Literal["object", "place"]
+    description: str = Field(
+        description="ONE exact description, used word for word in every picture: what it is, "
+        "material, colour, size and shape, and anything that tells it apart (a brass lighter "
+        "the size of a thumb, square, with a flip lid). Never how it is drawn."
+    )
+
+
 class Script(BaseModel):
     title: str
     outline: dr.Outline | None = Field(
@@ -389,6 +405,11 @@ class Script(BaseModel):
         default=[],
         description="A card for each role that changes with the topic, and for every other "
         "person or animal who appears in any picture (a short new id, e.g. 'painter').",
+    )
+    things: list[Thing] = Field(
+        default=[],
+        description="Every object and place that appears in two or more shots, or that the "
+        "story turns on, each described once, exactly.",
     )
     shots: list[Shot]
 
@@ -493,6 +514,10 @@ _SHOTS = """\
 Exactly {shots} shots. Every picture is a living moment that can move: "motion" is ONE simple
 action that happens in a few seconds. {moving}
 "speaker" is '' for every shot unless this format's own rules let characters speak.
+Everything must stay the same from shot to shot. List in "things" every object and place that
+appears in two or more shots, or that the story turns on (the lighter, the cave, the bowl),
+with ONE exact description each; name them in each shot's "things" wherever they are seen, and
+never change what they are (a lighter stays that lighter; it never becomes a torch or a stone).
 Use the roles' ids in "who". For each role that changes with the topic ({topic_roles}),
 describe the character this topic needs in "cast". The characters that stay ({every_roles})
 are as described. Anyone else who appears, even once (a passer-by, a painter), gets a card in
@@ -678,6 +703,7 @@ def _tidy(script: Script, roles: list[Role], extras: list[str] | None) -> Script
         s.who = [w for w in s.who if w in ids][:3]
         #: A line said by someone the story does not have is the narrator's.
         s.speaker = s.speaker if s.speaker in ids else ""
+        s.things = [t for t in s.things if t in {x.id for x in script.things}]
         s.steps = s.steps[:3]
         s.move = dr.settle(s.move, s.moves)
         #: Only the extras the format shows; a writer's stray clock never reaches the screen.
@@ -956,7 +982,9 @@ async def localize(lines: list[str], language: str, *, mixed: bool = False) -> l
 #: What makes a picture wrong enough to draw again. Anything else (the framing, a build, a
 #: prop's shape, a colour, the background) is left alone: a check that failed pictures for
 #: "not stocky enough" redrew 7 of 13 in the First Boss storyboard and doubled its cost.
-Problem = Literal["none", "wrong_moment", "wrong_character", "extra_people", "text", "anatomy"]
+Problem = Literal[
+    "none", "wrong_moment", "wrong_character", "wrong_object", "extra_people", "text", "anatomy"
+]
 
 
 class Verdict(BaseModel):
@@ -964,6 +992,8 @@ class Verdict(BaseModel):
         default="none",
         description="'wrong_moment': it shows something other than what the line says happens; "
         "'wrong_character': a character in the line is missing, or looks like someone else; "
+        "'wrong_object': a named object or place is missing, or is not what its description "
+        "says (another kind of thing, material, colour or shape); "
         "'extra_people': people who should not be there, or one character twice; 'text': "
         "readable words, letters or numbers; 'anatomy': broken bodies, extra limbs, two bodies "
         "merged. 'none' for anything smaller.",
@@ -993,7 +1023,9 @@ def image_type(data: bytes) -> str | None:
     return None
 
 
-async def check(image: bytes, say: str, picture: str, cast: dict[str, str]) -> Verdict:
+async def check(
+    image: bytes, say: str, picture: str, cast: dict[str, str], things: dict[str, str] | None = None
+) -> Verdict:
     """Claude looks at a picture beside its line and names what is wrong with it, from a short
     list of things worth drawing again for; anything smaller passes. Asked twice when its
     answer comes back broken; a check that still cannot run passes the picture — a missing
@@ -1005,11 +1037,18 @@ async def check(image: bytes, say: str, picture: str, cast: dict[str, str]) -> V
         return Verdict()
     question = (
         f'Narration while this picture is on screen: "{say}". It should show: {picture}. '
-        f"Characters: {cast}. Name the ONE problem worth drawing it again for, or 'none'. Be "
-        "lenient: a drawn picture never matches a description exactly. Framing, shot size, "
-        "build, clothes details, a prop's shape, colours, the background and the style are "
-        "never problems. Only: it shows a different moment from the line; a character from "
-        "the line is missing or looks like someone else; extra people or someone twice; "
+        f"Characters: {cast}. "
+        + (
+            f"Objects and places that must be exactly as described, in every picture: {things}. "
+            if things
+            else ""
+        )
+        + "Name the ONE problem worth drawing it again for, or 'none'. Be lenient about what is "
+        "not named: framing, shot size, build, clothes details, the background and the style "
+        "are never problems. Strict about what is named: a named object or place that is "
+        "missing, or another kind of thing (a torch where a lighter should be), is "
+        "'wrong_object'. Otherwise only: it shows a different moment from the line; a character "
+        "from the line is missing or looks like someone else; extra people or someone twice; "
         "readable text; broken or merged bodies."
     )
     for attempt in range(2):

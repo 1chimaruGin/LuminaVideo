@@ -219,7 +219,7 @@ def stood_in(monkeypatch) -> dict[str, list]:
         asked.setdefault("put_from", []).append((language, mixed, list(lines)))
         return lines if language == "en" else [f"[{language}] {x}" for x in lines]
 
-    async def check(image, say, picture, cast):
+    async def check(image, say, picture, cast, things=None):
         asked["check"].append(say)
         #: The second picture shows the wrong thing the first time it is drawn.
         wrong = say.startswith("Soon") and asked["check"].count(say) == 1
@@ -718,7 +718,7 @@ async def test_the_creator_picks_the_engine_on_the_storyboard(
     real = like._clip
 
     async def clip(*a, **k):
-        asked.append(a[-1] if len(a) > 8 else k.get("engine"))
+        asked.append(a[8] if len(a) > 8 else k.get("engine"))
         return await real(*a, **k)
 
     monkeypatch.setattr(like, "_clip", clip)

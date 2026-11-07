@@ -121,3 +121,30 @@ def test_a_story_s_own_script_says_who_says_each_line() -> None:
     assert who == ["", "grug", "ula", ""]
     assert said == ["Long ago, a man had a plan.", "Ula. Look. I made fire.", "Nice.",
                     "Time: midnight."]  # fmt: skip
+
+
+def test_a_named_object_is_drawn_from_its_one_description() -> None:
+    """Everything stays the same: a lighter is described once and every picture of it uses
+    those words (8 Nov 2026: a lighter came out as a stone torch)."""
+    film = {
+        "things": [{"id": "lighter", "kind": "object", "description": "a small brass lighter"}],
+        "shots": [{"say": "Click!", "picture": "Grug holds it up", "things": ["lighter"]}],
+    }
+    things = like._things_of(film)
+    prompt = like._shot_prompt(film["shots"][0], {}, "cave", rc.Recipe.model_validate(
+        formats.STORY.model_dump()), with_refs=True, things=things)  # fmt: skip
+    assert "lighter: a small brass lighter." in prompt
+    assert "object(s) in the reference image(s)" in prompt
+    assert like._things_in({"things": ["lighter", "ghost"]}, things) == {
+        "lighter": "a small brass lighter"
+    }
+
+
+def test_things_no_one_named_are_dropped_from_a_shot() -> None:
+    script = rc.Script(
+        title="t",
+        point="p",
+        things=[rc.Thing(id="lighter", kind="object", description="a brass lighter")],
+        shots=[rc.Shot(say="Hi.", picture="x", motion="y", things=["lighter", "torch"])],
+    )
+    assert rc._tidy(script, [], []).shots[0].things == ["lighter"]

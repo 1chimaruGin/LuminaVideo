@@ -147,7 +147,7 @@ def stood_in(monkeypatch) -> dict[str, list]:
     async def localize(lines_, language, mixed=False):
         return lines_ if language == "en" else [f"[{language}] {x}" for x in lines_]
 
-    async def check(image, say, picture, cast):
+    async def check(image, say, picture, cast, things=None):
         return rc.Verdict()
 
     async def rc_lines(texts, *, language, voice):

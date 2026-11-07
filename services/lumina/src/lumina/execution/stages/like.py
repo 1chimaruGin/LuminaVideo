@@ -265,6 +265,21 @@ async def _sheet(ctx: Ctx, role: dict[str, Any], look: str, recipe: rc.Recipe) -
     return await _keep(ctx, result, 0)
 
 
+async def _thing_sheet(ctx: Ctx, thing: dict[str, Any], look: str, recipe: rc.Recipe) -> str:
+    """One object, whole and alone, or one place, empty: what every picture of it is drawn from."""
+    what = thing.get("description") or thing.get("id", "an object")
+    prompt = (
+        f"Reference picture of one object, whole, alone and clearly seen on a plain background: "
+        f"{what}."
+        if thing.get("kind") != "place"
+        else f"Reference picture of a place, empty of people, seen whole: {what}."
+    ) + f" Style: {rc.look_prompt(look, recipe)}. No text, letters or numbers."
+    result = await _picture(ctx, prompt, (), Aspect.VERTICAL, seed=2)
+    if result is None:
+        raise rc.RecipeError(f"The {thing.get('id', 'object')} could not be drawn. Try again.")
+    return await _keep(ctx, result, 0)
+
+
 # ------------------------------------------------------------------------ episodes
 
 
@@ -376,6 +391,13 @@ async def _board(
             files[f"sheet_{c['id']}"] = await _sheet(
                 ctx, {"title": c["id"], "description": c["description"]}, plan["look"], recipe
             )
+    #: Every object and place seen in two or more pictures is drawn once too, and every picture
+    #: of it is drawn from that (`_drawn_and_checked`): a lighter never becomes a torch.
+    shown = [t for s in episode.film["shots"] for t in s.get("things", [])]
+    for thing in episode.film.get("things", []):
+        key = f"sheet_thing_{thing['id']}"
+        if key not in files and shown.count(thing["id"]) >= 2:
+            files[key] = await _thing_sheet(ctx, thing, plan["look"], recipe)
     episode.files = dict(files)
     shots = episode.film["shots"]
     #: A check for every shot: those kept from a board drawn before, the rest empty.
@@ -402,21 +424,37 @@ async def _board(
     return {"pictures": len(wanted)}
 
 
+def _things_in(shot: dict[str, Any], things: dict[str, str]) -> dict[str, str]:
+    """The named objects and places this picture shows, each by its one description."""
+    return {t: things[t] for t in shot.get("things", []) if t in things}
+
+
+def _things_of(film: dict[str, Any]) -> dict[str, str]:
+    return {t["id"]: t["description"] for t in film.get("things", [])}
+
+
 def _shot_prompt(shot: dict[str, Any], cast: dict[str, str], look: str, recipe: rc.Recipe,
-                 with_refs: bool) -> str:  # fmt: skip
+                 with_refs: bool, things: dict[str, str] | None = None) -> str:  # fmt: skip
     who = " ".join(f"{w}: {cast.get(w, '')}." for w in shot.get("who", []))
     lead = (
-        "Use the character(s) in the reference image(s) exactly as they are: the same face, "
-        "body, colours and clothes. "
+        "Use the character(s) and object(s) in the reference image(s) exactly as they are: the "
+        "same face, body, colours and clothes, the same objects. "
         if with_refs
         else ""
     )
     place = f" Where they are: {shot['place']}" if shot.get("place") else ""
     props = f" {shot['props']}." if shot.get("props") else ""
+    seen = _things_in(shot, things or {})
+    named = (
+        " Objects and places, exactly as described: "
+        + " ".join(f"{k}: {v.rstrip('.')}." for k, v in seen.items())
+        if seen
+        else ""
+    )
     size = f"{dr.SIZES.get(shot.get('size', ''), dr.SIZES['medium'])}. "
     return (
-        f"{lead}{size}{shot['picture']} {who}{place}{props} Only these characters appear, each "
-        "once. "
+        f"{lead}{size}{shot['picture']} {who}{place}{props}{named} Only these characters "
+        "appear, each once. "
         f"Style: {rc.look_prompt(look, recipe)}. Vertical 9:16 frame, the subject in the upper "
         "two thirds, the bottom fifth calm and plain (subtitles go there). One clear moment. No "
         "text, letters, numbers or logos anywhere."
@@ -424,7 +462,7 @@ def _shot_prompt(shot: dict[str, Any], cast: dict[str, str], look: str, recipe: 
 
 
 def _clip_prompt(shot: dict[str, Any], cast: dict[str, str], look: str, recipe: rc.Recipe,
-                 seconds: float) -> str:  # fmt: skip
+                 seconds: float, things: dict[str, str] | None = None) -> str:  # fmt: skip
     """What a video model is told to do with one picture, whole and in a fixed order, the way
     stickman-video-director writes its clips (`research/stickman-video-director`): the length,
     the look, everyone in it described in full (never "the same characters"), where they stand,
@@ -447,6 +485,12 @@ def _clip_prompt(shot: dict[str, Any], cast: dict[str, str], look: str, recipe: 
         f"Who and what is in the shot, and nothing more: {who}" if who else "",
         f"Where they are: {shot['place'].strip().rstrip('.')}." if shot.get("place") else "",
         f"Objects: {shot['props'].strip().rstrip('.')}." if shot.get("props") else "",
+        (
+            "Named objects and places, unchanged throughout: "
+            + " ".join(f"{k}: {v.rstrip('.')}." for k, v in _things_in(shot, things or {}).items())
+        )
+        if _things_in(shot, things or {})
+        else "",
         f"What happens: {timed}",
         f"It ends with: {shot['ends'].strip().rstrip('.')}." if shot.get("ends") else "",
         f"Rule: {shot['rule'].strip().rstrip('.')}." if shot.get("rule") else "",
@@ -475,19 +519,22 @@ async def _drawn_and_checked(ctx: Ctx, episode: Episode, plan: dict[str, Any],
     shot = dict(episode.film["shots"][k])
     if change:
         shot["picture"] = f"{shot['picture']} Change: {change}"
-    refs = tuple([sheets[f"sheet_{w}"] for w in shot.get("who", [])
-                  if f"sheet_{w}" in sheets][:4])  # fmt: skip
-    result = await _picture(ctx, _shot_prompt(shot, cast, plan["look"], recipe, bool(refs)), refs,
-                            Aspect.VERTICAL, seed=k + 1)  # fmt: skip
+    things = _things_of(episode.film)
+    #: The characters' sheets first, then the named things' (at most four in all).
+    refs = tuple(([sheets[f"sheet_{w}"] for w in shot.get("who", []) if f"sheet_{w}" in sheets]
+                  + [sheets[f"sheet_thing_{t}"] for t in shot.get("things", [])
+                     if f"sheet_thing_{t}" in sheets])[:4])  # fmt: skip
+    result = await _picture(ctx, _shot_prompt(shot, cast, plan["look"], recipe, bool(refs), things),
+                            refs, Aspect.VERTICAL, seed=k + 1)  # fmt: skip
     if result is None:
         return None, {"ok": False, "why": "It could not be drawn; the picture before is shown."}
     image = await _bytes_of(result)
-    verdict = await rc.check(image, shot["say"], shot["picture"], cast)
+    verdict = await rc.check(image, shot["say"], shot["picture"], cast, _things_in(shot, things))
     if verdict.ok or not verdict.picture:
         return result, {"ok": True}
     again = {**shot, "picture": verdict.picture}
-    second = await _picture(ctx, _shot_prompt(again, cast, plan["look"], recipe, bool(refs)), refs,
-                            Aspect.VERTICAL, seed=k + 101)  # fmt: skip
+    fixed = _shot_prompt(again, cast, plan["look"], recipe, bool(refs), things)
+    second = await _picture(ctx, fixed, refs, Aspect.VERTICAL, seed=k + 101)
     return (second or result), {"ok": False, "why": verdict.why}
 
 
@@ -556,7 +603,8 @@ async def _animate(
     async def one(k: int) -> tuple[int, Any]:
         async with sem:
             return k, await _clip(ctx, pics[k], shots[k], cast, plan["look"], recipe,
-                                  lengths[k] + CLIP_PAD_S, k, plan.get("engine"))  # fmt: skip
+                                  lengths[k] + CLIP_PAD_S, k, plan.get("engine"),
+                                  _things_of(episode.film))  # fmt: skip
 
     for k, result in await asyncio.gather(*(one(k) for k in moving)):
         if result is not None:
@@ -584,7 +632,7 @@ async def _clip_again(ctx: Ctx, episode: Episode, plan: dict[str, Any], recipe: 
         raise rc.RecipeError("That shot has no picture to move yet.")
     result = await _clip(ctx, await _inline(ctx, files[f"pic_{k}"]), episode.film["shots"][k],
                          _cast_of(episode, plan), plan["look"], recipe, lengths[k] + CLIP_PAD_S,
-                         k + 1000, plan.get("engine"))  # fmt: skip
+                         k + 1000, plan.get("engine"), _things_of(episode.film))  # fmt: skip
     if result is None:
         raise rc.RecipeError("That clip could not be made just now. Try again.")
     files[f"clip_{k}"] = await _keep(ctx, result, k)
@@ -902,14 +950,15 @@ async def _picture(
 
 async def _clip(ctx: Ctx, pic: str, shot: dict[str, Any], cast: dict[str, str], look: str,
                 recipe: rc.Recipe, seconds: float, seed: int,
-                engine: str | None = None) -> Any | None:  # fmt: skip
+                engine: str | None = None,
+                things: dict[str, str] | None = None) -> Any | None:  # fmt: skip
     """One picture moved for `seconds` by the chosen engine, keeping its look and its cast."""
     seconds = min(10.0, max(2.0, seconds))
     job = GenJob(
         scene_id=uuid.uuid4(),  # type: ignore[arg-type]
         modality=Modality.IMAGE_TO_VIDEO,
         tier=Tier.PREMIUM_VIDEO,
-        prompt=_clip_prompt(shot, cast, look, recipe, seconds),
+        prompt=_clip_prompt(shot, cast, look, recipe, seconds, things),
         language="en",
         aspect=Aspect.VERTICAL,
         duration_ms=int(seconds * 1000),
