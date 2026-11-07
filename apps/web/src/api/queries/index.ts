@@ -20,6 +20,7 @@ export {
   useChannel,
   useEditChannel,
   useAccount,
+  useEditAccount,
   useChangePassword,
   useLinkProvider,
   useUnlinkProvider,

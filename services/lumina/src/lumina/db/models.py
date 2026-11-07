@@ -55,6 +55,8 @@ class User(Base, TimestampMixin):
     email: Mapped[str] = mapped_column(String(320), unique=True, nullable=False)
     password_hash: Mapped[str | None] = mapped_column(Text)  # null for OAuth-only accounts
     display_name: Mapped[str | None] = mapped_column(String(120))
+    #: The round picture on the Profile page and in the top bar; initials when there is none.
+    avatar_asset_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("assets.id"))
     locale: Mapped[str] = mapped_column(String(16), default="en", nullable=False)
 
     channels: Mapped[list[Channel]] = relationship(back_populates="user")

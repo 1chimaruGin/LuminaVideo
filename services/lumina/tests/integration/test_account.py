@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from lumina.api.main import app
 from lumina.config import get_settings
 from lumina.db.base import get_session
-from lumina.db.models import Asset, Channel, LedgerEntry, OAuthIdentity, Project, User
+from lumina.db.models import Asset, Channel, Episode, LedgerEntry, OAuthIdentity, Project, User
 from lumina.domain.money import Cents
 from lumina.platform import auth, oauth
 from lumina.state.ledger import Ledger
@@ -100,6 +100,102 @@ async def test_an_account_made_with_a_provider_sets_its_first_password_without_o
     r = await api.post("/account/password", headers=bearer(user), json={"new": "first one!"})
     assert r.status_code == 204
     assert (await api.get("/account", headers=bearer(user))).json()["has_password"] is True
+
+
+# --------------------------------------------------------------------------- name and picture
+
+
+def a_picture(size: int = 2000) -> Asset:
+    return Asset(
+        kind="image",
+        mime="image/jpeg",
+        bytes=size,
+        sha256=uuid.uuid4().hex,
+        storage_key=f"test/{uuid.uuid4()}.jpg",
+    )
+
+
+async def _kept(maker, *assets: Asset) -> list[uuid.UUID]:
+    async with maker() as s:
+        s.add_all(assets)
+        await s.commit()
+        return [a.id for a in assets]
+
+
+async def test_a_new_name_shows_everywhere_the_account_is_named(api, maker):
+    user = await make_user(maker)
+    r = await api.patch("/account", headers=bearer(user), json={"display_name": "  Kyi Thar  "})
+    assert r.status_code == 200 and r.json()["display_name"] == "Kyi Thar"
+    me = (await api.get("/auth/session", headers=bearer(user))).json()
+    assert me["display_name"] == "Kyi Thar"
+    blank = await api.patch("/account", headers=bearer(user), json={"display_name": "   "})
+    assert blank.status_code == 422
+    assert (await api.get("/account", headers=bearer(user))).json()["display_name"] == "Kyi Thar"
+
+
+async def test_a_picture_is_set_replaced_and_taken_off(api, maker):
+    user = await make_user(maker)
+    first, second = await _kept(maker, a_picture(), a_picture())
+    r = await api.patch("/account", headers=bearer(user), json={"avatar_asset_id": str(first)})
+    assert r.status_code == 200 and r.json()["avatar_asset_id"] == str(first)
+    me = (await api.get("/auth/session", headers=bearer(user))).json()
+    assert me["avatar_asset_id"] == str(first)
+    #: A name alone leaves the picture where it is.
+    await api.patch("/account", headers=bearer(user), json={"display_name": "Kyi"})
+    assert (await api.get("/account", headers=bearer(user))).json()["avatar_asset_id"] == str(first)
+
+    r = await api.patch("/account", headers=bearer(user), json={"avatar_asset_id": str(second)})
+    assert r.json()["avatar_asset_id"] == str(second)
+    async with maker() as s:
+        assert await s.get(Asset, first) is None, "the replaced picture is deleted"
+
+    r = await api.patch("/account", headers=bearer(user), json={"avatar_asset_id": None})
+    assert r.json()["avatar_asset_id"] is None
+    async with maker() as s:
+        assert await s.get(Asset, second) is None
+
+
+async def test_a_replaced_picture_still_used_elsewhere_is_kept(api, maker):
+    """The same bytes are one file: another account's picture, or a Series picture."""
+    user, other = await make_user(maker), await make_user(maker)
+    shared, drawn, after = await _kept(maker, a_picture(), a_picture(), a_picture())
+    await api.patch("/account", headers=bearer(other), json={"avatar_asset_id": str(shared)})
+    await api.patch("/account", headers=bearer(user), json={"avatar_asset_id": str(shared)})
+    await api.patch("/account", headers=bearer(user), json={"avatar_asset_id": str(after)})
+    async with maker() as s:
+        assert await s.get(Asset, shared) is not None, "still the other account's picture"
+        channel = await s.scalar(select(Channel).where(Channel.user_id == user.id))
+        assert channel is not None
+        s.add(Episode(channel_id=channel.id, format="survive", topic="t", files={"0": str(drawn)}))
+        await s.commit()
+    await api.patch("/account", headers=bearer(user), json={"avatar_asset_id": str(drawn)})
+    await api.patch("/account", headers=bearer(user), json={"avatar_asset_id": None})
+    async with maker() as s:
+        assert await s.get(Asset, drawn) is not None, "still an episode's picture"
+
+
+async def test_only_a_picture_of_a_sensible_size_becomes_one(api, maker):
+    user = await make_user(maker)
+    video = an_asset()
+    huge = a_picture(size=3 * 1024 * 1024)
+    video_id, huge_id = await _kept(maker, video, huge)
+    for aid in (video_id, huge_id, uuid.uuid4()):
+        r = await api.patch("/account", headers=bearer(user), json={"avatar_asset_id": str(aid)})
+        assert r.status_code == 422, r.text
+    assert (await api.get("/account", headers=bearer(user))).json()["avatar_asset_id"] is None
+
+
+async def test_deleting_the_account_takes_its_picture(api, maker):
+    user = await make_user(maker)
+    (picture,) = await _kept(maker, a_picture())
+    await api.patch("/account", headers=bearer(user), json={"avatar_asset_id": str(picture)})
+    r = await api.request(
+        "DELETE", "/account", headers=bearer(user),
+        json={"email": user.email, "password": PASSWORD},
+    )  # fmt: skip
+    assert r.status_code == 204
+    async with maker() as s:
+        assert await s.get(Asset, picture) is None
 
 
 # --------------------------------------------------------------------------- providers

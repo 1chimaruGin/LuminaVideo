@@ -12,12 +12,14 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'rea
 import type { LedgerEntryOut, TariffOut } from '@lumina/client'
 
 import { downloadMyData } from '../../api/client'
+import { uploadFile } from '../../api/upload'
 import { messageOf } from '../../api/errors'
 import {
   useAccount,
   useChangePassword,
   useDeleteAccount,
   useDeleteVoice,
+  useEditAccount,
   useGiveCredits,
   useHistory,
   useLinkProvider,
@@ -27,9 +29,26 @@ import {
   useUnlinkProvider,
 } from '../../api/queries'
 import type { Studio } from '../../app/live'
-import { MarkInstagram, MarkTikTok, MarkYouTube } from '../../app/brand-icons'
+import {
+  MarkApple,
+  MarkGitHub,
+  MarkGoogle,
+  MarkInstagram,
+  MarkTikTok,
+  MarkYouTube,
+} from '../../app/brand-icons'
+import { AvatarFace } from '../../ui/Avatar'
 import { Skeleton } from '../../ui/Img'
-import { IconBell, IconCoin, IconLink, IconLock, IconOut, IconUser } from '../../ui/icons'
+import {
+  IconBell,
+  IconCamera,
+  IconCoin,
+  IconLink,
+  IconLock,
+  IconOut,
+  IconUser,
+} from '../../ui/icons'
+import { squareAvatar } from './avatar'
 import './profile.css'
 
 /** The server's support address (`lumina.api.failures.SUPPORT`). */
@@ -62,6 +81,8 @@ export function Profile({ s }: { s: Studio }) {
   const name = session?.display_name?.trim() || s.channel?.name?.trim() || email.split('@')[0] || ''
   const [current, setCurrent] = useState<Section>(s.screen === 'credits' ? 'credits' : 'account')
   const body = useRef<HTMLDivElement>(null)
+  const photo = usePhoto()
+  const picture = session?.avatar_asset_id ?? null
 
   const go = (id: Section, smooth = true) => {
     setCurrent(id)
@@ -94,14 +115,29 @@ export function Profile({ s }: { s: Studio }) {
 
   return (
     <div className="pf">
+      {photo.field}
       <div className="pf-head">
-        <span className="pf-av" aria-hidden="true">
-          {initials(name)}
-        </span>
+        <button
+          type="button"
+          className="pf-av"
+          aria-busy={photo.busy || undefined}
+          aria-label={picture ? 'Change your photo' : 'Add a photo'}
+          title={picture ? 'Change your photo' : 'Add a photo'}
+          disabled={photo.busy}
+          onClick={photo.choose}
+        >
+          <AvatarFace picture={picture} initials={initials(name)} />
+          <span className="pf-av-cam" aria-hidden="true">
+            <IconCamera />
+          </span>
+        </button>
         <div className="pf-who">
           <span className="pf-eyebrow">Profile</span>
           <h1>{name || 'Your account'}</h1>
-          <p>{[email, 'Beta plan'].filter(Boolean).join(' · ')}</p>
+          <p>
+            {email ? <span className="pf-email">{email}</span> : null}
+            <span className="pf-plan-tag">Beta plan</span>
+          </p>
         </div>
         <div className="pf-bal">
           <small>Credits</small>
@@ -133,7 +169,8 @@ export function Profile({ s }: { s: Studio }) {
 
         <div className="pf-body" ref={body}>
           <Card id="account" title="Account">
-            <Row label="Name">{name || '—'}</Row>
+            <NameRow name={name} />
+            <PhotoRow photo={photo} picture={picture} initials={initials(name)} />
             <Row label="Email">{email || '—'}</Row>
             <SignedInWith />
             <PasswordRow />
@@ -292,6 +329,16 @@ const PROVIDER_NAMES: Record<string, string> = {
   apple: 'Apple',
 }
 const named = (id: string) => PROVIDER_NAMES[id] ?? id
+const MARKS: Record<string, (p: { size?: number }) => ReactNode> = {
+  google: MarkGoogle,
+  github: MarkGitHub,
+  apple: MarkApple,
+}
+/** The provider's own mark, at the size of a chip's text. */
+function MarkOf({ id }: { id: string }) {
+  const Mark = MARKS[id]
+  return Mark ? <Mark size={15} /> : null
+}
 
 /** Why a "join a provider" round trip came back, from `#/profile?linked=…`. */
 function linkedOutcome(): string | null {
@@ -325,10 +372,11 @@ function SignedInWith() {
               <button
                 key={p.id}
                 type="button"
-                className="ui-chip"
+                className="ui-chip pf-brand"
                 disabled={link.isPending}
                 onClick={() => link.mutate(p.id)}
               >
+                <MarkOf id={p.id} />
                 Add {p.name}
               </button>
             ))}
@@ -343,6 +391,7 @@ function SignedInWith() {
           {a.has_password ? <span className="pf-tag">Email and password</span> : null}
           {a.linked.map((l) => (
             <span key={l.provider} className="pf-tag">
+              <MarkOf id={l.provider} />
               {named(l.provider)}
               {ways > 1 ? (
                 <button
@@ -359,6 +408,168 @@ function SignedInWith() {
           ))}
         </span>
       )}
+    </Row>
+  )
+}
+
+/** The name the Studio greets you by, shown on Home and in the top bar. */
+function NameRow({ name }: { name: string }) {
+  const edit = useEditAccount()
+  const [open, setOpen] = useState(false)
+  const [value, setValue] = useState(name)
+  const typed = value.trim()
+  if (open) {
+    return (
+      <form
+        className="pf-row pf-form"
+        onSubmit={(e) => {
+          e.preventDefault()
+          edit.mutate({ display_name: typed }, { onSuccess: () => setOpen(false) })
+        }}
+      >
+        <span className="pf-l">Name</span>
+        <span className="pf-v pf-fields">
+          <input
+            autoFocus
+            autoComplete="name"
+            aria-label="Your name"
+            maxLength={60}
+            value={value}
+            onChange={(e) => setValue(e.target.value)}
+            onKeyDown={(e) => e.key === 'Escape' && setOpen(false)}
+            required
+          />
+          {edit.error ? (
+            <small className="pf-note pf-bad">
+              {messageOf(edit.error) ?? 'That did not work.'}
+            </small>
+          ) : null}
+        </span>
+        <span className="pf-end pf-acts">
+          <button type="button" className="ui-chip" onClick={() => setOpen(false)}>
+            Cancel
+          </button>
+          <button
+            type="submit"
+            className="ui-go pf-sm"
+            disabled={edit.isPending || !typed || typed === name}
+          >
+            {edit.isPending ? 'Saving…' : 'Save'}
+          </button>
+        </span>
+      </form>
+    )
+  }
+  return (
+    <Row
+      label="Name"
+      end={
+        <button
+          type="button"
+          className="ui-chip"
+          onClick={() => {
+            edit.reset()
+            setValue(name)
+            setOpen(true)
+          }}
+        >
+          Rename
+        </button>
+      }
+    >
+      {name || '—'}
+    </Row>
+  )
+}
+
+type Photo = ReturnType<typeof usePhoto>
+
+/**
+ * Choosing a photo: the browser crops it square and small, it uploads, and the account points
+ * at it. One for the page, so the round avatar up top and the Photo row are the same control.
+ */
+function usePhoto() {
+  const edit = useEditAccount()
+  const input = useRef<HTMLInputElement>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const take = async (file: File) => {
+    setBusy(true)
+    setError(null)
+    try {
+      const square = await squareAvatar(file)
+      const sent = await uploadFile(square)
+      await edit.mutateAsync({ avatar_asset_id: sent.asset_id })
+    } catch (e) {
+      setError(messageOf(e, 'That photo did not upload. Try again.'))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return {
+    busy: busy || edit.isPending,
+    error,
+    choose: () => input.current?.click(),
+    remove: () => {
+      setError(null)
+      edit.mutate(
+        { avatar_asset_id: null },
+        { onError: (e) => setError(messageOf(e, 'That did not work.')) },
+      )
+    },
+    field: (
+      <input
+        ref={input}
+        type="file"
+        accept="image/jpeg,image/png,image/webp,image/gif"
+        hidden
+        onChange={(e) => {
+          const file = e.target.files?.[0]
+          //: Cleared, so choosing the same file again still counts as a choice.
+          e.target.value = ''
+          if (file) void take(file)
+        }}
+      />
+    ),
+  }
+}
+
+function PhotoRow({
+  photo,
+  picture,
+  initials: letters,
+}: {
+  photo: Photo
+  picture: string | null
+  initials: string
+}) {
+  return (
+    <Row
+      label="Photo"
+      note={photo.error ? <span className="pf-bad">{photo.error}</span> : null}
+      end={
+        <span className="pf-acts">
+          {picture ? (
+            <button type="button" className="ui-chip" disabled={photo.busy} onClick={photo.remove}>
+              Remove
+            </button>
+          ) : null}
+          <button type="button" className="ui-chip" disabled={photo.busy} onClick={photo.choose}>
+            {photo.busy ? 'Saving…' : picture ? 'Change' : 'Upload'}
+          </button>
+        </span>
+      }
+    >
+      <span className="pf-photo">
+        <span className="pf-photo-face" aria-hidden="true">
+          <AvatarFace picture={picture} initials={letters} />
+        </span>
+        <span className="pf-mute">
+          {picture
+            ? 'Shown on your profile and in the top bar'
+            : 'Your initials, until you add one'}
+        </span>
+      </span>
     </Row>
   )
 }

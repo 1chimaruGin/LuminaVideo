@@ -202,6 +202,12 @@
   background: rgba(255, 255, 255, 0.16);
   font-size: 13px;
   font-weight: 600;
+  overflow: hidden;
+}
+.lv .fr-me img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
 /* The Theme picker. */

@@ -11,6 +11,7 @@ route imports from `lumina.api.schemas` without knowing which.
 from __future__ import annotations
 
 from lumina.api.schemas.account import (
+    AccountIn,
     AccountOut,
     BalanceOut,
     ChannelEdit,
@@ -136,6 +137,7 @@ from lumina.api.schemas.uploads import (
 )
 
 __all__ = [
+    "AccountIn",
     "AccountOut",
     "AdPriceOut",
     "AskIn",

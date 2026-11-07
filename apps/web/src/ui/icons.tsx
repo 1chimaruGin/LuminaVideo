@@ -167,6 +167,12 @@ export const IconLock = () => (
     <path d="M8 10V7a4 4 0 0 1 8 0v3" />
   </Line>
 )
+export const IconCamera = () => (
+  <Line>
+    <path d="M4 8h3l1.6-2.4h6.8L17 8h3v11H4z" />
+    <circle cx="12" cy="13" r="3.5" />
+  </Line>
+)
 export const IconOut = () => (
   <Line>
     <path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h11" />

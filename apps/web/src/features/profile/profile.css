@@ -26,7 +26,9 @@
   align-items: center;
   margin-top: 40px;
 }
+/* The avatar is its own control: press it to choose a photo. */
 .lv .pf-av {
+  position: relative;
   display: grid;
   place-items: center;
   width: 84px;
@@ -36,9 +38,70 @@
   box-shadow:
     inset 0 0 0 1px rgba(255, 255, 255, 0.16),
     0 20px 40px -20px rgba(0, 0, 0, 0.9);
+  color: var(--ink);
   font-size: 26px;
   font-weight: 500;
   letter-spacing: 0.02em;
+  cursor: pointer;
+  transition: box-shadow 0.2s;
+}
+.lv .pf-av > img {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+}
+/* A rim over the photo too, so a white picture still reads as a circle. */
+.lv .pf-av::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16);
+  pointer-events: none;
+}
+.lv .pf-av:hover,
+.lv .pf-av:focus-visible {
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.3),
+    0 0 0 3px rgba(255, 255, 255, 0.08),
+    0 20px 40px -20px rgba(0, 0, 0, 0.9);
+}
+.lv .pf-av-cam {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: #f4f1ea;
+  color: #141418;
+  box-shadow: 0 0 0 3px #101015;
+  transition: transform 0.2s var(--ease);
+}
+.lv .pf-av-cam svg {
+  width: 16px;
+  height: 16px;
+}
+.lv .pf-av:hover .pf-av-cam {
+  transform: scale(1.08);
+}
+.lv .pf-av[aria-busy='true'] > img,
+.lv .pf-av[aria-busy='true'] {
+  cursor: progress;
+}
+.lv .pf-av[aria-busy='true']::after {
+  border: 2px solid rgba(255, 255, 255, 0.15);
+  border-top-color: var(--acc);
+  box-shadow: none;
+  animation: pf-spin 0.9s linear infinite;
+}
+@keyframes pf-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 .lv .pf-eyebrow {
   color: var(--ink-3);
@@ -58,12 +121,28 @@
   white-space: nowrap;
 }
 .lv .pf-who p {
-  margin-top: 6px;
-  overflow: hidden;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+  min-width: 0;
   color: var(--ink-2);
   font-size: 14.5px;
+}
+.lv .pf-email {
+  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.lv .pf-plan-tag {
+  flex: none;
+  padding: 3px 9px;
+  border-radius: 999px;
+  color: var(--acc);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--acc) 45%, transparent);
 }
 .lv .pf-bal {
   display: grid;
@@ -263,6 +342,40 @@
   border-radius: 10px;
   background: rgba(255, 255, 255, 0.06);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+}
+/* "Add Google": the provider's own mark before its name. */
+.lv .pf-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.lv .pf-brand svg,
+.lv .pf-tag svg {
+  flex: none;
+}
+.lv .pf-photo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.lv .pf-photo-face {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  overflow: hidden;
+  border-radius: 50%;
+  background: linear-gradient(160deg, #3a3a42, #17171c);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.lv .pf-photo-face img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 .lv .pf-sm {
   height: 38px;
@@ -642,6 +755,14 @@
     width: 60px;
     height: 60px;
     font-size: 19px;
+  }
+  .lv .pf-av-cam {
+    width: 24px;
+    height: 24px;
+  }
+  .lv .pf-av-cam svg {
+    width: 13px;
+    height: 13px;
   }
   .lv .pf-bal {
     grid-column: 1 / -1;

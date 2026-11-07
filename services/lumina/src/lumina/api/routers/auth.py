@@ -433,6 +433,7 @@ async def _session_for(session: Session, user: User, channel: Channel) -> Sessio
         user_id=user.id,
         email=user.email,
         display_name=user.display_name,
+        avatar_asset_id=user.avatar_asset_id,
         channel_id=channel.id,
         language=channel.language,
         credits=int(available),

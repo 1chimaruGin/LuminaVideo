@@ -15,6 +15,7 @@ import type { Screen } from '../app/data'
 import type { Studio } from '../app/live'
 import { Toasts } from '../app/toasts'
 import { ConnectionBanner } from '../app/Trouble'
+import { AvatarFace } from '../ui/Avatar'
 import { IconHome, IconLibrary, IconMic, IconProjects, IconSeries } from '../ui/icons'
 import { Backdrop, ThemePicker, useTheme } from './Theme'
 import '../ui/tokens.css'
@@ -90,7 +91,7 @@ export function Frame({
                 onClick={() => s.go('profile')}
                 aria-label="Your profile"
               >
-                {initials}
+                <AvatarFace picture={session?.avatar_asset_id} initials={initials} />
               </button>
             </header>
           )}

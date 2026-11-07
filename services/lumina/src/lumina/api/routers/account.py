@@ -24,6 +24,7 @@ from sqlalchemy.exc import IntegrityError
 
 from lumina.api.deps import CurrentChannel, CurrentUser, Session
 from lumina.api.schemas import (
+    AccountIn,
     AccountOut,
     DeleteAccountIn,
     GrantIn,
@@ -37,12 +38,15 @@ from lumina.config import get_settings
 from lumina.db.models import (
     Asset,
     Channel,
+    Episode,
     LedgerEntry,
     OAuthIdentity,
     Plan,
     Project,
     Render,
+    Sample,
     Scene,
+    Show,
     User,
 )
 from lumina.domain.money import Cents
@@ -60,9 +64,47 @@ router = APIRouter(prefix="/account", tags=["account"])
 _WRONG_PASSWORD = "That is not your current password"
 
 
+#: A picture bigger than this is not an avatar: the Studio sends a 256-pixel square.
+_AVATAR_MOST = 2 * 1024 * 1024
+
+
 @router.get("", response_model=AccountOut)
 async def account(session: Session, user: CurrentUser) -> AccountOut:
     """How this account signs in, which providers could be added, and whether it is an admin."""
+    return await _account_out(session, user)
+
+
+@router.patch("", response_model=AccountOut)
+async def edit_account(body: AccountIn, session: Session, user: CurrentUser) -> AccountOut:
+    """A new name, or a new picture (uploaded first through `/uploads`), or the picture off.
+
+    A picture replaced or taken off is deleted when nothing else uses the same file.
+    """
+    sent = body.model_fields_set
+    if "display_name" in sent:
+        name = (body.display_name or "").strip()
+        if not name:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Type a name")
+        user.display_name = name
+    old = user.avatar_asset_id
+    if "avatar_asset_id" in sent:
+        if body.avatar_asset_id is not None:
+            picture = await session.get(Asset, body.avatar_asset_id)
+            if picture is None or not picture.mime.startswith("image/"):
+                raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Choose a picture")
+            if picture.bytes > _AVATAR_MOST:
+                raise HTTPException(
+                    status.HTTP_422_UNPROCESSABLE_CONTENT, "That picture is too big"
+                )
+        user.avatar_asset_id = body.avatar_asset_id
+    await session.commit()
+    if old is not None and old != user.avatar_asset_id:
+        await _drop_unused(session, [old])
+    log.info("account.edited", user=str(user.id), changed=sorted(sent))
+    return await _account_out(session, user)
+
+
+async def _account_out(session: Session, user: User) -> AccountOut:
     linked = list(
         await session.scalars(select(OAuthIdentity).where(OAuthIdentity.user_id == user.id))
     )
@@ -70,6 +112,7 @@ async def account(session: Session, user: CurrentUser) -> AccountOut:
     return AccountOut(
         email=user.email,
         display_name=user.display_name,
+        avatar_asset_id=user.avatar_asset_id,
         has_password=bool(user.password_hash),
         linked=[LinkedOut(provider=i.provider, email=i.email) for i in linked],
         linkable=[
@@ -197,6 +240,7 @@ async def export(session: Session, user: CurrentUser, channel: CurrentChannel) -
         "account": {
             "email": user.email,
             "name": user.display_name,
+            "picture": str(user.avatar_asset_id) if user.avatar_asset_id else None,
             "created_at": _iso(user.created_at),
         },
         "channel": {
@@ -308,6 +352,9 @@ async def _files_of(
     joined upload in the edit, a logo, a picture a line shows)."""
     found: set[uuid.UUID] = set()
     texts: list[str] = []
+    avatar = await session.scalar(select(User.avatar_asset_id).where(User.id == user_id))
+    if avatar:
+        found.add(avatar)
     for ch in await session.scalars(select(Channel).where(Channel.id.in_(channel_ids))):
         found.update(x for x in (ch.voice_profile_asset_id, ch.logo_asset_id) if x)
         texts.append(json.dumps(ch.identity or {}))
@@ -387,6 +434,19 @@ async def _mentioned_anywhere(session: Session, aid: uuid.UUID) -> bool:
         select(Plan.id).where(cast(Plan.content, String).like(needle)),
         select(Scene.id).where(cast(Scene.ref_asset_ids, String).like(needle)),
         select(Channel.id).where(cast(Channel.identity, String).like(needle)),
+        #: A Series picture, clip, cast sheet or sample strip: ids inside their JSON.
+        select(Episode.id).where(
+            or_(
+                *(
+                    cast(col, String).like(needle)
+                    for col in (Episode.files, Episode.film, Episode.versions, Episode.character)
+                )
+            )
+        ),
+        select(Show.id).where(
+            or_(*(cast(col, String).like(needle) for col in (Show.character, Show.roles)))
+        ),
+        select(Sample.id).where(cast(Sample.strip, String).like(needle)),
         select(Asset.id).where(Asset.id != aid, cast(Asset.provenance, String).like(needle)),
     ]
     for q in checks:
