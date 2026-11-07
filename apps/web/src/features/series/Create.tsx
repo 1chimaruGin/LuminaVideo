@@ -41,7 +41,7 @@ const CARDS: Card[] = [
     id: 'trends',
     name: 'Trends',
     line: 'One photo into what’s trending — couple, pet, dance, festival',
-    pic: '/generate/trends/heart.jpg',
+    pic: '/generate/figure.jpg',
   },
   {
     id: 'avatar',
