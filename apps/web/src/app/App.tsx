@@ -54,6 +54,8 @@ const REBUILT: ReadonlySet<Screen> = new Set([
   'start',
   'series',
   'split',
+  //: Generate is paused: its old address, from a saved link or a stale tab, opens Home.
+  'generate',
 ])
 
 /**
@@ -64,7 +66,9 @@ function isRebuilt(s: Studio, preparing: boolean): boolean {
   if (REBUILT.has(s.screen)) return true
   if (!isLane(s.recipe)) return false
   if (s.screen === 'captions' || s.screen === 'deliver' || s.screen === 'clips') return true
-  return s.screen === 'recipe' || (preparing && stepsFor(s.recipe).includes(s.screen))
+  //: A step this task does not have (a typed `#/p/<id>/board` on a subtitle project): its page.
+  const steps = stepsFor(s.recipe)
+  return s.screen === 'recipe' || !steps.includes(s.screen) || preparing
 }
 
 /** Each rebuilt screen, and the name its browser tab gets. */

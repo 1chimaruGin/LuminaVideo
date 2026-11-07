@@ -13,16 +13,16 @@
     <link rel="stylesheet" href="assets/lumina.css" />
     <link rel="stylesheet" href="assets/legal.css" />
   </head>
-  <body class="lu">
-    <header class="top">
-      <div class="wrap">
-        <a class="lockup" href="/" aria-label="Lumina — home"><img src="assets/lumina-disc-320.png" alt="" width="34" height="34" /><span class="lockup-word"><b>Lumina</b><small>Creator Studio</small></span></a>
-        <span class="beta">Beta</span>
-        <span class="grow"></span>
-        <a class="btn btn-ghost btn-sm" href="/">Back to Lumina</a>
-      </div>
-    </header>
-    <main class="wrap page">
+  <body class="lu legal">
+    <canvas class="sky" aria-hidden="true"></canvas>
+    <div class="stage">
+      <div class="win">
+        <header class="bar">
+          <a class="mark" href="/" aria-label="Lumina — home"><img src="assets/lumina-disc-320.png" alt="" width="30" height="30" />Lumina</a>
+          <span class="grow"></span>
+          <a class="pill" href="/">Back to Lumina</a>
+        </header>
+        <main class="page">
       <div class="page-head">
         <nav class="seg" aria-label="Document"><a href="/privacy">Privacy</a><a href="/terms" class="on" aria-current="page">Terms</a></nav>
         <h1 class="display">Terms of Service</h1>
@@ -130,12 +130,23 @@
           <p><a href="mailto:support@lumina-video.app">support@lumina-video.app</a></p>
         </article>
       </div>
-    </main>
-    <footer class="foot">
-      <div class="wrap">
-        <span class="label">© 2026 Lumina</span>
-        <a class="label" href="mailto:support@lumina-video.app">support@lumina-video.app</a>
+        </main>
       </div>
-    </footer>
+      <footer class="card-foot">
+        <div class="foot-top">
+          <div class="foot-brand">
+            <span class="mark"><img src="assets/lumina-disc-320.png" alt="" width="30" height="30" />Lumina</span>
+            <p>The AI studio for short videos. Series, subtitles, dubbing and voices, in the languages your viewers speak.</p>
+          </div>
+          <nav class="foot-cols" aria-label="Footer">
+            <div><h3>Lumina</h3><a href="/">lumina-video.app</a><a href="/#made">Made with Lumina</a><a href="/#pricing">Pricing</a></div>
+            <div><h3>Help</h3><a href="mailto:support@lumina-video.app">support@lumina-video.app</a></div>
+            <div><h3>Legal</h3><a href="/privacy">Privacy</a><a href="/terms">Terms</a></div>
+          </nav>
+        </div>
+        <div class="foot-base">© 2026 Lumina. All rights reserved.</div>
+      </footer>
+    </div>
+    <script src="assets/sky.js" defer></script>
   </body>
 </html>

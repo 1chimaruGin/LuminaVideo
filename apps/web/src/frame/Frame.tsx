@@ -34,6 +34,7 @@ const PLACES: { id: string; name: string; icon: () => ReactNode; go?: Screen; so
 /** Which place a screen belongs to, for the bar's highlight. */
 const PLACE_OF: Partial<Record<Screen, string>> = {
   home: 'home',
+  generate: 'home',
   projects: 'projects',
   voice: 'voice',
   voices: 'voice',
