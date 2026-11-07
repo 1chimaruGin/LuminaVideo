@@ -18,6 +18,13 @@ _REAL = (
 )
 
 
+#: Said of every last picture drawn from a photo: it is still them.
+_SAME = (
+    " The same person as in the photo: exactly the same face, features, skin tone, body shape and "
+    "hair colour, unmistakably them. Photorealistic, natural light, the same place."
+)
+
+
 @dataclass(frozen=True)
 class Trend:
     """One trend effect.
@@ -37,6 +44,11 @@ class Trend:
     #: What the creator may say in their own words (the new outfit), and what is used when they
     #: say nothing; empty for a trend that takes no words.
     asks: str = ""
+    #: The clip's last picture, drawn from the photo before it moves, when the trend changes how
+    #: they look: the video then runs from the photo to it, so the face is theirs at both ends.
+    #: Without it the model redraws the face on the way (8 Nov 2026: a different woman with the
+    #: wings, a different man through the door).
+    after: str = ""
 
     @property
     def prompt(self) -> str:
@@ -44,8 +56,16 @@ class Trend:
 
     def prompt_for(self, words: str) -> str:
         """The trend's prompt, with the creator's words where it takes some."""
-        said = " ".join(words.split())[:200] or self.asks
-        return self.motion.replace("{look}", said) + _REAL
+        return self.motion.replace("{look}", self._said(words)) + _REAL
+
+    def after_for(self, words: str) -> str:
+        """What the clip's last picture is drawn as, from the photo; empty when it has none."""
+        if not self.after:
+            return ""
+        return self.after.replace("{look}", self._said(words)) + _SAME
+
+    def _said(self, words: str) -> str:
+        return " ".join(words.split())[:200] or self.asks
 
 
 TRENDS: dict[str, Trend] = {
@@ -63,6 +83,9 @@ TRENDS: dict[str, Trend] = {
             "flawless make-up, an elegant flowing outfit — and a pair of huge, luminous butterfly "
             "wings slowly unfolds from behind their back, catching the light, as they look into "
             "the camera with a confident smile. One continuous shot, no cuts.",
+            after="They stand where they stood, now glammed up: styled hair, flawless make-up, an "
+            "elegant flowing outfit, and a pair of huge, luminous butterfly wings spread behind "
+            "their back, looking into the camera with a confident smile.",
         ),
         Trend(
             id="pet_shake",
@@ -82,6 +105,8 @@ TRENDS: dict[str, Trend] = {
             "the same face, now wearing {look}, and strike a confident pose to the camera. Clean "
             "and stylish, one continuous shot.",
             asks="a sharp, stylish evening outfit",
+            after="They stand full length in the same room, now wearing {look}, striking a "
+            "confident pose to the camera.",
         ),
     )
 }

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from dataclasses import replace
 from typing import Any
 
 from lumina.db.models import Scene
@@ -47,6 +48,31 @@ from lumina.execution.stages.scenes import (
 )
 from lumina.intelligence.estimator import scene_modality
 from lumina.intelligence.trends import TRENDS
+
+
+async def _after(ctx: Ctx, scene: Scene, prompt: str, photo: str, video: GenJob) -> str | None:
+    """A trend's last picture, drawn from the photo by the image model; None if it cannot be
+    drawn (the clip is then made from the photo alone, as before)."""
+    job = GenJob(
+        scene_id=scene.id,  # type: ignore[arg-type]
+        modality=Modality.IMAGE_TO_IMAGE,
+        tier=Tier.IMAGE_MOTION,
+        prompt=prompt,
+        language=video.language,
+        aspect=video.aspect,
+        ref_urls=(photo,),
+        seed=video.seed,
+    )
+    try:
+        handle, _ = await ctx.router.submit(job)
+        result = await _await(ctx, handle)
+    except Exception:
+        log.warning("stage.generate.after_failed", scene=str(scene.id), exc_info=True)
+        return None
+    if result.status is not ProviderStatus.SUCCEEDED or not result.url:
+        log.warning("stage.generate.after_failed", scene=str(scene.id), status=str(result.status))
+        return None
+    return str(result.url)
 
 
 async def generate(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
@@ -119,6 +145,12 @@ async def generate(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
         seed=payload.get("seed"),
         extra=await _extra(ctx, scene, trend),
     )
+    if trend is not None and not magic and trend.after and refs:
+        #: The trend changes how they look: its last picture is drawn from the photo first, and
+        #: the clip runs from the photo to it, so the face is theirs at both ends.
+        end = await _after(ctx, scene, trend.after_for(scene.script_line or ""), refs[0], job)
+        if end:
+            job = replace(job, extra={**job.extra, "end_image": end})
 
     key = idempotency_key(
         Stage.GENERATE,

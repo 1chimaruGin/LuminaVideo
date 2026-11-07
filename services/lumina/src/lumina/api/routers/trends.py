@@ -87,7 +87,8 @@ async def make(
         plan_id=plan.id,
         index=0,
         prompt=trend.prompt_for(body.words),
-        script_line="",
+        #: The creator's own words (the new outfit), for the clip's last picture.
+        script_line=" ".join(body.words.split())[:200],
         caption="",
         duration_ms=TREND_MS,
         tier=Tier.PREMIUM_VIDEO.value,

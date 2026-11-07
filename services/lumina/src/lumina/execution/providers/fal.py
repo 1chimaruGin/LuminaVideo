@@ -360,6 +360,9 @@ class FalProvider:
                 )
             elif "h3-max" in model.endpoint or "wan-3.0" in model.endpoint:
                 out["duration"] = _seconds(job, model)
+                if job.extra.get("end_image"):
+                    #: The clip's last picture (a trend's "after"): it ends exactly there.
+                    out["end_image_url"] = job.extra["end_image"]
                 if "h3-max-turbo" in model.endpoint:
                     #: The line's own length, to a tenth of a second (it may run ~0.7 s over).
                     out["duration"] = round(min(10.0, max(1.0, job.duration_ms / 1000)), 1)
