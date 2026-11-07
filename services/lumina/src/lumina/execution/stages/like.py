@@ -313,7 +313,7 @@ async def step(ctx: Ctx, episode: Episode, name: str, payload: dict[str, Any]) -
         else:
             film["spoken"] = await rc.localize([s.say for s in script.shots], episode.language)
         if plan.get("extras"):
-            film["screen"] = {episode.language: await _screen(film, episode.language)}
+            film["screen"] = {episode.language: await _screen(film, episode.language, _words(plan))}
         episode.film = film
         episode.title = plan.get("title") or script.title
         #: A new script draws new pictures and clips; the sheets of the roles that stay are kept.
@@ -619,7 +619,10 @@ async def _make(
         voices[lang] = {"beats": beats, "length": length}
         if plan.get("extras"):
             film = dict(episode.film)
-            film["screen"] = {**(film.get("screen") or {}), lang: await _screen(film, lang)}
+            film["screen"] = {
+                **(film.get("screen") or {}),
+                lang: await _screen(film, lang, _words(plan)),
+            }
             episode.film = film
     shown = episode.subtitles
     if shown and shown != episode.language:
@@ -670,16 +673,24 @@ async def _make(
     return {"languages": list(voices)}
 
 
-#: The words a format's extras always show, besides what the writer put on its cards.
+#: The words a format's extras always show, besides what the writer put on its cards; a
+#: format may say its own (`formats.LABELS`, kept in the episode's plan as `labels`).
 SCREEN_WORDS = {"clock": "SURVIVAL CLOCK", "last": "YOU'D LAST"}
 
 
-async def _screen(film: dict[str, Any], language: str) -> dict[str, Any]:
+def _words(plan: dict[str, Any]) -> dict[str, str]:
+    """This episode's words for its extras: Could You Survive?'s, or its format's own."""
+    return {**SCREEN_WORDS, **(plan.get("labels") or {})}
+
+
+async def _screen(
+    film: dict[str, Any], language: str, words: dict[str, str] = SCREEN_WORDS
+) -> dict[str, Any]:
     """The words of a format's on-screen extras in one language: the clock's label, the line
     over the verdict, and each shot's card, number card and verdict — put into the language by
     Gemini with the narration's care. A big number stays as written ("-30°C"): the narration's
     rule of numbers as words is for what is said, not for what is shown."""
-    texts = list(SCREEN_WORDS.values())
+    texts = [words["clock"], words["last"]]
     where: list[tuple[int, str, str]] = []
     for k, shot in enumerate(film.get("shots", [])):
         for part, fields in (("card", ("kicker", "big", "small")), ("stat", ("small",))):
@@ -697,7 +708,7 @@ async def _screen(film: dict[str, Any], language: str) -> dict[str, Any]:
          "verdict": s.get("verdict") or ""}
         for s in film.get("shots", [])
     ]  # fmt: skip
-    for (k, part, field), text in zip(where, said[len(SCREEN_WORDS) :], strict=True):
+    for (k, part, field), text in zip(where, said[2:], strict=True):
         if part == "verdict":
             shots[k]["verdict"] = text
         else:
@@ -775,7 +786,7 @@ def props(episode: Episode, language: str) -> dict[str, Any]:
         "language": language,
         "extras": extras,
         "limit": (episode.film or {}).get("limit", ""),
-        "labels": {k: screen.get(k, v) for k, v in SCREEN_WORDS.items()},
+        "labels": {k: screen.get(k, v) for k, v in _words(dict(episode.character or {})).items()},
     }
 
 

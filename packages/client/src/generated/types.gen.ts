@@ -376,7 +376,7 @@ export type EpisodeIn = {
     language?: string;
     voice?: string;
     subtitles?: string | null;
-    format?: 'survive' | 'story' | 'recipe';
+    format?: 'survive' | 'story' | 'origins' | 'one_day' | 'recipe';
     topic?: string;
     script?: string;
     show_id?: string | null;
@@ -486,6 +486,7 @@ export type FormatOut = {
     ideas: Array<string>;
     question?: string;
     placeholder?: string;
+    who?: boolean;
     how?: Array<HowStep>;
     listed?: boolean;
 };
@@ -1267,7 +1268,7 @@ export type ShowIn = {
     voice?: string;
     subtitles?: string | null;
     name: string;
-    format?: 'survive' | 'story' | 'recipe';
+    format?: 'survive' | 'story' | 'origins' | 'one_day' | 'recipe';
     character?: CharacterIn;
     sample_id?: string | null;
     recipe?: {

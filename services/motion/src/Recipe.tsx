@@ -148,7 +148,7 @@ function Extras({ shot, prev, props, family }: { shot: RecipeShot; prev: RecipeS
         <Hud
           clock={shot.clock}
           limit={props.limit ?? ''}
-          health={shot.health ?? prev?.health ?? 1}
+          health={on.has('health') ? (shot.health ?? prev?.health ?? 1) : null}
           label={labels.clock}
           family={family}
           frame={frame}

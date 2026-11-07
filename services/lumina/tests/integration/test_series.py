@@ -308,6 +308,52 @@ async def test_an_episode_on_its_own_keeps_the_voice_it_was_made_like(api, user_
     assert (ep["language"], ep["subtitles"], ep["voice"], ep["show_id"]) == ("en", "my", "", None)
 
 
+@pytest.mark.parametrize(
+    ("fmt", "topic", "look", "role", "extras", "clock"),
+    [
+        ("origins", "Why do jeans have a tiny pocket?", "collage", "maker", ["card", "stat"], None),
+        (
+            "one_day",
+            "A Roman legionary, AD 79",
+            "painted",
+            "you",
+            ["clock", "card", "stat"],
+            "YOUR DAY",
+        ),
+    ],
+)
+async def test_origins_and_one_day_are_drawn_in_their_own_look_whoever_is_picked(
+    api, user_id, fmt, topic, look, role, extras, clock
+):
+    """Their characters change with each topic and are drawn in the format's own look: the
+    "Who is 'you'?" pick does not change it, and the role waits for the script to say who."""
+    r = await api.post(
+        "/series/episodes",
+        json={"format": fmt, "topic": topic, "character": {"kind": "caveman"}},
+        headers=auth(user_id),
+    )
+    assert r.status_code == 201, r.text
+    ep = r.json()
+    plan = ep["character"]
+    assert (ep["format"], ep["look"], plan["look"]) == (fmt, look, look)
+    assert plan["extras"] == extras
+    assert [(x["id"], x["when"], x["description"]) for x in plan["roles"]] == [(role, "topic", "")]
+    assert like._words(plan)["clock"] == (clock or like.SCREEN_WORDS["clock"])
+    listed = {f["id"]: f for f in (await api.get("/series/formats", headers=auth(user_id))).json()}
+    assert listed[fmt]["ready"] and not listed[fmt]["who"] and listed[fmt]["ideas"]
+    assert listed["survive"]["who"]
+
+
+async def test_a_show_of_origins_is_drawn_in_collage(api, user_id):
+    r = await api.post(
+        "/series/shows",
+        json={"name": "Why Though", "format": "origins", "character": {"kind": "stick"}},
+        headers=auth(user_id),
+    )
+    assert r.status_code == 201, r.text
+    assert r.json()["look"] == "collage"
+
+
 async def test_a_could_you_survive_episode_is_made_like_every_other(
     api, maker, user_id, stood_in, tmp_path
 ):
@@ -467,6 +513,13 @@ async def test_the_screen_words_are_put_into_the_episode_s_language(stood_in):
     assert screen["shots"][1]["stat"] == {"big": "-30°C", "small": "[my] still air"}
     assert screen["shots"][2]["verdict"] == "[my] Hours, not a night"
     assert (await like._screen(film, "en"))["shots"][0]["card"]["big"] == "A night on the ice"
+
+
+async def test_one_day_s_clock_says_your_day(stood_in):
+    screen = await like._screen(
+        SCRIPT.model_dump(), "my", like._words({"labels": {"clock": "YOUR DAY"}})
+    )
+    assert screen["clock"] == "[my] YOUR DAY" and screen["last"] == "[my] YOU'D LAST"
 
 
 STORY = """# What If There Is No Next Life

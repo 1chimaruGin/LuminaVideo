@@ -135,9 +135,11 @@ function Form({
   const picture = useWhoPicture(you)
   //: A show made like a sample keeps its own look and cast: who "you" is was set with it.
   const sampled = show?.format === 'recipe'
+  //: Origins and One Day As… draw whoever each topic needs, in their own look.
+  const fixed = f.who === false
   const missing = !name.trim()
     ? 'Name your show'
-    : ((sampled ? null : whoMissing(you)) ?? (t.told.voice ? null : 'Pick a voice'))
+    : ((sampled || fixed ? null : whoMissing(you)) ?? (t.told.voice ? null : 'Pick a voice'))
   const busy = make.isPending || save.isPending
   const go = () => {
     if (missing || busy) return
@@ -151,11 +153,15 @@ function Form({
     }
     if (show)
       save.mutate({ ...body, no_subtitles: !body.subtitles }, { onSuccess: (x) => onCreated(x) })
-    else make.mutate({ ...body, format: f.id as 'survive' }, { onSuccess: (x) => onCreated(x) })
+    else
+      make.mutate(
+        { ...body, format: f.id as 'survive' | 'origins' | 'one_day' },
+        { onSuccess: (x) => onCreated(x) },
+      )
   }
   //: A format with no pilot yet ("Your own story") shows "you" instead.
   const pilot = PILOT[f.id]
-  const film = (you.kind === 'stick' || !picture) && pilot
+  const film = (fixed || you.kind === 'stick' || !picture) && pilot
   return (
     <div className="sr sr-su">
       <button type="button" className="sr-back" onClick={onBack}>
@@ -167,7 +173,9 @@ function Form({
       <p className="sr-lede">
         {show
           ? 'Changes here are for its next episodes. The ones already made keep theirs.'
-          : `You do this once. Every episode after it keeps this character, this voice and this look — all you bring is the ${f.id === 'story' ? 'script' : 'topic'}.`}
+          : fixed
+            ? 'You do this once. Every episode after it keeps this voice and the format’s look — all you bring is the topic.'
+            : `You do this once. Every episode after it keeps this character, this voice and this look — all you bring is the ${f.id === 'story' ? 'script' : 'topic'}.`}
       </p>
 
       <div className="sr-su-grid">
@@ -218,7 +226,7 @@ function Form({
               />
             </label>
           </section>
-          {sampled ? null : (
+          {sampled || fixed ? null : (
             <section className="sr-step">
               <h3>
                 <span className="sr-n">2</span>Who is &ldquo;you&rdquo;?
@@ -229,7 +237,7 @@ function Form({
           )}
           <section className="sr-step">
             <h3>
-              <span className="sr-n">{sampled ? 2 : 3}</span>How much moves
+              <span className="sr-n">{sampled || fixed ? 2 : 3}</span>How much moves
               <small>Moving costs more; you pick the engine on each storyboard</small>
             </h3>
             <div className="chips">
@@ -254,7 +262,7 @@ function Form({
           </section>
           <section className="sr-step">
             <h3>
-              <span className="sr-n">{sampled ? 3 : 4}</span>Voice and languages
+              <span className="sr-n">{sampled || fixed ? 3 : 4}</span>Voice and languages
               <small>Change it for one episode at its script</small>
             </h3>
             <ToldFields t={t} />

@@ -2136,3 +2136,59 @@
   font-style: normal;
   font-weight: 600;
 }
+
+/* An explainer's format, picked before its topic: each with a still of its pilot. */
+.lv .sr-formats {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 10px;
+  margin: 18px 0 4px;
+}
+.lv .sr-formats button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 14px 8px 8px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  text-align: left;
+  transition:
+    border-color 0.2s,
+    background 0.2s;
+}
+.lv .sr-formats button:hover {
+  border-color: var(--line-2);
+}
+.lv .sr-formats button[aria-checked='true'] {
+  border-color: rgba(255, 255, 255, 0.7);
+  background: var(--fill);
+}
+.lv .sr-formats img {
+  width: 48px;
+  height: 60px;
+  flex: none;
+  border-radius: 10px;
+  object-fit: cover;
+}
+.lv .sr-formats span {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.lv .sr-formats b {
+  font-size: 14px;
+  font-weight: 600;
+}
+.lv .sr-formats small {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--ink-3);
+  font-size: 12px;
+  line-height: 1.35;
+}
+.lv .sr-formats + .sr-mode {
+  margin-top: 14px;
+}

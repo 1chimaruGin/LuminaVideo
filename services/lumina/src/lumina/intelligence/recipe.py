@@ -59,8 +59,17 @@ LOOKS: dict[str, str] = {
     "bodies in spotted or brown animal-hide wraps, thin black stick arms and legs, small feet; "
     "pale earthy colours and soft warm daylight, the setting whatever the story needs, drawn "
     "simply; never cute, never saturated, never photo-real skin or glossy 3D",
+    #: Origins' look (`intelligence.formats`), as its approved pilot was made.
+    "collage": "handmade paper collage: torn and cut paper layers, black-and-white "
+    "period-style photo cut-outs, strips of masking tape, plain paper tags, red marker circles "
+    "and arrows, on a warm aged-paper background; flat and tactile, clearly an illustration "
+    "made to look period, never a real archive photograph; no words or letters",
+    #: One Day As…'s look: real people of the time, painted.
+    "painted": "cinematic oil painting: warm natural light, realistic adult people with real "
+    "proportions and faces, never cartoon, visible painterly brushwork, rich period detail, "
+    "dust and atmosphere in the air",
 }
-LookKey = Literal["sample", "clay", "water", "minimal", "cave"]
+LookKey = Literal["sample", "clay", "water", "minimal", "cave", "collage", "painted"]
 
 #: The "Who is 'you'?" pick, in a series made like a sample: the look every picture is drawn
 #: in, and who "you" is in them — the show's main role. The others are drawn in that look.

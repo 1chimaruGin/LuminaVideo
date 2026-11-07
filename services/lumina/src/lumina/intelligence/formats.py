@@ -145,10 +145,168 @@ STORY = rc.Recipe(
     avoid=[],
 )
 
+ORIGINS_IDEAS = [
+    "Why are keyboards QWERTY?",
+    "Why do jeans have a tiny pocket?",
+    "Why does a week have seven days?",
+    "Why do we say OK?",
+    "Why are shipping containers 20 feet long?",
+    "Why is the save icon a floppy disk?",
+    "Why are pizza boxes square?",
+    "Why do pencils have six sides?",
+]
+
+#: Origins: why an everyday thing is the way it is (`research/series/formats.md` §3, the
+#: approved jeans pilot). Who started it changes with the topic, drawn once for the episode.
+ORIGINS = rc.Recipe(
+    format=(
+        "A brisk narrated explainer: why an everyday thing is the way it is, traced to one "
+        "person, one year and one problem."
+    ),
+    summary="Why is it like that? One person, one year, one problem.",
+    language="en",
+    length_s=60,
+    shots=13,
+    seconds_per_shot=4.6,
+    beats=[
+        rc.Beat(name="The object today", share=10, does="The everyday thing, and the question"),
+        rc.Beat(name="The problem", share=20, does="What went wrong, back when it started"),
+        rc.Beat(
+            name="The decision", share=30, does="Who fixed it and how, with the year and place"
+        ),
+        rc.Beat(name="How it spread", share=20, does="Why everyone copied it"),
+        rc.Beat(name="And that's why", share=20, does="Back to today, with a twist"),
+    ],
+    hook=(
+        "The everyday object close up, then the question and the year: 'Why are keyboards "
+        "QWERTY? It started in 1874, with a typewriter that kept jamming.'"
+    ),
+    narration="One curious, brisk, slightly playful narrator talking to the viewer.",
+    on_screen_text="A title card with the year it began, and at most two big numbers.",
+    motion="Paper cut-outs settling into place and slow pushes; little moves.",
+    sound="A light, curious score, quiet under the voice.",
+    claims="At most three numbers, the year it began among them; the rest in plain words.",
+    ending=(
+        "'And that's why…', back to the object today with a twist ('We don't need it any "
+        "more. We kept it anyway.'), then a question to the viewer."
+    ),
+    look="",
+    roles=[
+        rc.Role(
+            id="maker",
+            title="The one who started it",
+            line="The person whose problem or decision began it.",
+            when="topic",
+        )
+    ],
+    ideas=ORIGINS_IDEAS,
+    avoid=[],
+)
+
+ORIGINS_RULES = (
+    "Follow ONE thread, the object from its problem to today: no detours to other inventions, "
+    "no country hopping. The last spoken line starts 'And that's why'. A picture is never "
+    "presented as a real archive photograph.\n"
+    "Give the first shot a card {kicker: 'ORIGINS', big: the question in at most six words, "
+    "small: 'SINCE' and the year}, and the last shot a card {kicker: 'AND THAT\u2019S WHY', "
+    "big: the object, small: the twist in at most six words}. Give a stat {big, small} on at "
+    "most two shots: the year it began or one striking number ('1873' / 'the first rivet')."
+)
+ORIGINS_EXTRAS: list[Extra] = ["card", "stat"]
+
+ONE_DAY_IDEAS = [
+    "A Roman legionary, AD 79",
+    "A servant in an Edo samurai house, 1700",
+    "A temple builder at Bagan, 1100",
+    "A Viking on a raid, 793",
+    "A worker on the Great Pyramid",
+    "A plague doctor, 1656",
+    "A Silk Road merchant crossing the Taklamakan",
+    "A lighthouse keeper, 1890",
+]
+
+#: One Day As…: a day in history in the second person (`research/series/formats.md` §2, the
+#: approved Rome pilot). "You" changes with the topic, drawn once and kept in every picture.
+ONE_DAY = rc.Recipe(
+    format=(
+        "A second-person history explainer: YOU wake up as someone in the past, and the "
+        "narrator walks you through your day, from dawn to night: what you eat, earn and fear."
+    ),
+    summary="You wake up in the past. This is your day.",
+    language="en",
+    length_s=60,
+    shots=13,
+    seconds_per_shot=4.6,
+    beats=[
+        rc.Beat(name="Wake", share=10, does="The hour and the place you wake in, and who you are"),
+        rc.Beat(name="Work", share=30, does="What you do all day, with one surprising detail"),
+        rc.Beat(name="Food and pay", share=20, does="One real number, in everyday terms"),
+        rc.Beat(name="The danger", share=20, does="The danger you live with"),
+        rc.Beat(name="Night", share=10, does="How your day ends"),
+        rc.Beat(name="The line", share=10, does="The line that lands, about the rest of your life"),
+    ],
+    hook=(
+        "The hour, the place and who you are, in the second person: 'It's 5 a.m. in Rome, AD "
+        "79. You're a legionary, and you march twenty miles before lunch.'"
+    ),
+    narration="One warm, close narrator, in the present tense and the second person.",
+    on_screen_text="A day clock from waking to sleep; a place-and-year card; one pay card.",
+    motion="Slow push-ins and drifts over painted scenes; little moves.",
+    sound="A warm score of the time and place, quiet under the voice.",
+    claims=(
+        "At most three numbers, money told in everyday things (a loaf, a day's pay); what "
+        "historians do not know is said plainly."
+    ),
+    ending=(
+        "The line that lands ('And you'll do this for twenty-five years.'), then the question: "
+        "'Would you take this life? Tell me below.'"
+    ),
+    look="",
+    roles=[
+        rc.Role(
+            id="you",
+            title="You",
+            line="The person whose day it is; everything happens to you.",
+            when="topic",
+        )
+    ],
+    ideas=ONE_DAY_IDEAS,
+    avoid=[],
+)
+
+ONE_DAY_RULES = (
+    "Second person and present tense throughout. Facts from museums and historians only; what "
+    "is not known is said plainly ('No one wrote down his name. We know his tools.'). 'You' is "
+    "a real adult of the time and place, the same person in every picture, dressed for it.\n"
+    "For every shot also give: clock, the time of your day as HH:MM, from the hour you wake to "
+    "the hour you sleep, never going back. Give the first shot a card {kicker: 'ONE DAY AS', "
+    "big: who you are in at most four words, small: the place and the year}, and one shot a "
+    "stat {big, small} for your pay or a price ('1 loaf' / 'half a day\u2019s pay'). Leave the "
+    "script's limit empty."
+)
+ONE_DAY_EXTRAS: list[Extra] = ["clock", "card", "stat"]
+
+#: The look a format is always drawn in, whoever its characters are; a format not here is
+#: drawn in the look of who "you" is, chosen by the creator.
+FORMAT_LOOK = {"origins": "collage", "one_day": "painted"}
+
+#: Words a format's extras show besides the writer's cards, where they differ from Could You
+#: Survive?'s (`execution.stages.like.SCREEN_WORDS`).
+LABELS: dict[str, dict[str, str]] = {"one_day": {"clock": "YOUR DAY"}}
+
+
+def picks_you(fmt: str) -> bool:
+    """Whether the creator chooses who "you" is (and so the look): not for a format whose
+    characters change with its topic and whose look is its own."""
+    return fmt not in FORMAT_LOOK
+
+
 #: Each built-in format: its recipe, its rules for the writer and the extras on screen.
 BUILT_IN: dict[str, tuple[rc.Recipe, str, list[Extra]]] = {
     "survive": (SURVIVE, SURVIVE_RULES, SURVIVE_EXTRAS),
     "story": (STORY, "", []),
+    "origins": (ORIGINS, ORIGINS_RULES, ORIGINS_EXTRAS),
+    "one_day": (ONE_DAY, ONE_DAY_RULES, ONE_DAY_EXTRAS),
 }
 
 
@@ -156,20 +314,31 @@ def plan(fmt: str, you: survive.Character, *, motion: str, seconds: int = 60) ->
     """An episode's plan for a built-in format, as a series made like a sample keeps one
     (`Episode.character`): its recipe, its rules and extras, its look and "you" as its role."""
     recipe, rules, extras = BUILT_IN[fmt]
-    role = recipe.roles[0].model_dump()
-    role["description"] = rc.who_design(you)
+    roles = [r.model_dump() for r in recipe.roles]
+    if picks_you(fmt):
+        roles[0]["description"] = rc.who_design(you)
     return {
         "kind": "recipe",
         "you": you.model_dump(),
-        "look": rc.who_look(you),
+        "look": FORMAT_LOOK.get(fmt) or rc.who_look(you),
         "recipe": recipe.model_dump(),
         "rules": rules,
         "extras": list(extras),
-        "roles": [role],
+        "labels": dict(LABELS.get(fmt, {})),
+        "roles": roles,
         "also": [],
         "motion": motion,
         "seconds": seconds,
     }
 
 
-__all__ = ["BUILT_IN", "SURVIVE", "SURVIVE_IDEAS", "plan"]
+__all__ = [
+    "BUILT_IN",
+    "FORMAT_LOOK",
+    "ONE_DAY",
+    "ORIGINS",
+    "SURVIVE",
+    "SURVIVE_IDEAS",
+    "picks_you",
+    "plan",
+]

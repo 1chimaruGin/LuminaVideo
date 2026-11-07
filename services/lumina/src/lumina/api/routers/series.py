@@ -73,6 +73,9 @@ class FormatOut(BaseModel):
     #: The question its episodes answer, and an example topic for the box.
     question: str = ""
     placeholder: str = ""
+    #: Whether the creator picks who "you" is, which sets the look; a format whose characters
+    #: change with each topic is drawn in its own look (`formats.FORMAT_LOOK`).
+    who: bool = True
     #: How an episode of it is made, step by step, as shown beside the work.
     how: list[HowStep] = []
     #: Shown among the formats to start a series from; a sample's recipe is started elsewhere.
@@ -211,16 +214,89 @@ FORMATS = [
         name="Origins",
         line="Why an everyday thing is the way it is: one person, one year, one problem.",
         look="Paper collage over old photographs",
-        ready=False,
-        ideas=[],
+        ready=True,
+        ideas=built_in.ORIGINS_IDEAS,
+        question="Why is an everyday thing the way it is?",
+        placeholder="Why do jeans have a tiny pocket?",
+        who=False,
+        how=[
+            HowStep(
+                step="Topic",
+                says="An everyday thing and its question. Pick one of the ideas or type your own.",
+            ),
+            HowStep(
+                step="Facts",
+                says=(
+                    "Lumina searches the web and writes a fact sheet: the problem, who solved it, "
+                    "the year, and how it spread. You check it."
+                ),
+            ),
+            HowStep(
+                step="Script",
+                says=(
+                    "Short lines from the checked facts, one thread from the problem to today, "
+                    "ending And that\u2019s why. Change any line."
+                ),
+            ),
+            HowStep(
+                step="Storyboard",
+                says=(
+                    "A paper-collage picture for every line, the one who started it drawn the same"
+                    " throughout. Redraw any."
+                ),
+            ),
+            HowStep(
+                step="Motion & video",
+                says=(
+                    "The shots that matter move, by the engine you pick; then the voice, music, "
+                    "subtitles and the video, ready to post."
+                ),
+            ),
+        ],
     ),
     FormatOut(
         id="one_day",
-        name="One Day As…",
-        line="A day in history, lived in the second person, from dawn to midnight.",
+        name="One Day As\u2026",
+        line="A day in history, lived in the second person, from dawn to night.",
         look="Painted, the same face in every scene",
-        ready=False,
-        ideas=[],
+        ready=True,
+        ideas=built_in.ONE_DAY_IDEAS,
+        question="Who are you, and where and when?",
+        placeholder="A Roman legionary, AD 79",
+        who=False,
+        how=[
+            HowStep(
+                step="Topic",
+                says="Who you are, where and when. Pick one of the ideas or type your own.",
+            ),
+            HowStep(
+                step="Facts",
+                says=(
+                    "Lumina searches museum and historian sources and writes a fact sheet: your "
+                    "work, food, pay and dangers. You check it."
+                ),
+            ),
+            HowStep(
+                step="Script",
+                says=(
+                    "Short lines in the second person, with the clock of your day and your pay. "
+                    "Change any line."
+                ),
+            ),
+            HowStep(
+                step="Storyboard",
+                says=(
+                    "A painted picture for every line, you the same person throughout. Redraw any."
+                ),
+            ),
+            HowStep(
+                step="Motion & video",
+                says=(
+                    "The shots that matter move, by the engine you pick; then the voice, music, "
+                    "subtitles and the video, ready to post."
+                ),
+            ),
+        ],
     ),
 ]
 
@@ -299,7 +375,7 @@ class RoleIn(BaseModel):
 
 class ShowIn(ToldIn):
     name: str = Field(min_length=1, max_length=80)
-    format: Literal["survive", "story", "recipe"] = "survive"
+    format: Literal["survive", "story", "origins", "one_day", "recipe"] = "survive"
     #: Who "you" is in every episode; the look of the pictures follows from it.
     character: CharacterIn = CharacterIn()
     #: Made like a sample: which one, its recipe as the creator left it (the sample's when not
@@ -358,7 +434,7 @@ class ShowOut(BaseModel):
 class EpisodeIn(ToldIn):
     #: An episode on its own is Could You Survive?; in a show, the show's format (`recipe` for
     #: one made like a sample), which is only ever taken from the show.
-    format: Literal["survive", "story", "recipe"] = "survive"
+    format: Literal["survive", "story", "origins", "one_day", "recipe"] = "survive"
     #: What it is about, for the writer; with a script of the creator's own, only its title.
     topic: str = Field(default="", max_length=200)
     #: The creator's own script, told in their words: no facts are looked up and nothing is
@@ -622,7 +698,7 @@ async def new_show(
         name=body.name.strip(),
         format=body.format,
         character=chosen.model_dump(),
-        look=rc.who_look(chosen),
+        look=built_in.FORMAT_LOOK.get(body.format) or rc.who_look(chosen),
         language=told.language,
         voice=told.voice,
         subtitles=told.subtitles,
@@ -815,7 +891,7 @@ async def edit_show(
     if body.character is not None and show.format != "recipe":
         chosen = await _character(session, channel, body.character)
         show.character = chosen.model_dump()
-        show.look = rc.who_look(chosen)
+        show.look = built_in.FORMAT_LOOK.get(show.format) or rc.who_look(chosen)
     if body.language is not None or body.voice is not None or body.subtitles or body.no_subtitles:
         told = await _told(
             session,
@@ -931,7 +1007,7 @@ async def start(
         motion = show.motion if body.show_id else body.motion
         character = built_in.plan(fmt, you, motion=motion)
         look = character["look"]
-        if you.kind == "library":
+        if you.kind == "library" and built_in.picks_you(fmt):
             character["roles"][0]["ref"] = await _role_picture(
                 session,
                 channel,

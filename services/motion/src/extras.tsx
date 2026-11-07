@@ -26,7 +26,8 @@ export type Stat = { big: string; small: string }
 
 const healthColour = (h: number) => (h > 0.6 ? '#3aa76d' : h > 0.3 ? '#e09b2d' : RED)
 
-/** The survival clock, its end, and the health bar under it, at the top of every shot. */
+/** The clock, its end, and — when the format has one — the health bar under it, at the top of every shot.
+ *  Could You Survive?'s survival clock has both; One Day As…'s day clock has no bar. */
 export function Hud({
   clock,
   limit,
@@ -38,13 +39,14 @@ export function Hud({
 }: {
   clock: string
   limit: string
-  health: number
+  /** Null: no health bar. */
+  health: number | null
   label: string
   family: string
   frame: number
   since: number
 }) {
-  const flick = health < 0.15 ? 0.55 + 0.45 * Math.abs(Math.sin(frame / 5)) : 1
+  const flick = health !== null && health < 0.15 ? 0.55 + 0.45 * Math.abs(Math.sin(frame / 5)) : 1
   const pop = interpolate(since, [0, 0.12, 0.3], [1.12, 1.12, 1], { extrapolateRight: 'clamp' })
   return (
     <div
@@ -71,6 +73,7 @@ export function Hud({
           <span style={{ fontFamily: CLOCK, fontWeight: 700, fontSize: 30, color: 'rgba(255,255,255,0.6)' }}>/ {limit}</span>
         ) : null}
       </div>
+      {health === null ? null : (
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, opacity: flick }}>
         <svg width={30} height={27} viewBox="0 0 24 22">
           <path d="M12 21s-9-5.6-9-12a5 5 0 0 1 9-3 5 5 0 0 1 9 3c0 6.4-9 12-9 12z" fill={healthColour(health)} />
@@ -79,6 +82,7 @@ export function Hud({
           <div style={{ width: `${Math.max(0, Math.min(1, health)) * 100}%`, height: '100%', background: healthColour(health) }} />
         </div>
       </div>
+      )}
     </div>
   )
 }

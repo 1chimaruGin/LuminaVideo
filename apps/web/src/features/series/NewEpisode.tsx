@@ -25,6 +25,7 @@ import {
 } from '../../api/queries'
 import { Select } from '../../ui/Select'
 import { IconBack } from '../../ui/icons'
+import { PILOT } from './pilots'
 import { languageName } from './told'
 import {
   characterIn,
@@ -125,16 +126,28 @@ function Form({
   const [script, setScript] = useState('')
   const [own, setOwn] = useState<Who>(like ? whoOf(like.character) : STICK)
   const show = shows.find((x) => x.id === inShow) ?? null
+  //: On its own (an explainer), the creator picks the format; in a show, it is the show's.
+  const [picked, setPicked] = useState(format)
   const f =
-    formats.find((x) => x.id === (show?.format ?? like?.format ?? format)) ??
+    formats.find((x) => x.id === (show?.format ?? like?.format ?? picked)) ??
     formats.find((x) => x.ready)!
+  //: Origins and One Day As… draw whoever their topic needs, in their own look.
+  const picksYou = f.who !== false
+  //: "Your own story" is "Use my script"; one made like a sample belongs to its show.
+  const choosable = formats.filter((x) => x.ready && x.id !== 'story' && x.id !== 'recipe')
   const you = show ? whoOf(show.character) : own
   //: A series made like a sample: its recipe's ideas, its cast's first sheet, its roles.
   const made = show?.format === 'recipe' ? show : null
   const roles = (made?.roles ?? []) as { title: string; when: string; sheet?: string }[]
   const sheet = roles.map((r) => r.sheet).find(Boolean)
   const whoPicture = useWhoPicture(you)
-  const picture = made ? (sheet ? assetUrl(sheet) : null) : whoPicture
+  const picture = made
+    ? sheet
+      ? assetUrl(sheet)
+      : null
+    : picksYou
+      ? whoPicture
+      : `/series/${PILOT[f.id] ?? 'survive'}.webp`
   const n = show ? show.episodes + 1 : null
   const told = show ?? like
   //: "Your own story" starts from a script; any other format can take one too.
@@ -146,12 +159,12 @@ function Form({
   const missing = mine
     ? words < 5
       ? 'Paste your script'
-      : show
+      : show || !picksYou
         ? null
         : whoMissing(own)
     : topic.trim().length < 3
       ? 'Pick or type a topic'
-      : show
+      : show || !picksYou
         ? null
         : whoMissing(own)
   //: Autopilot, as the show last had it.
@@ -195,7 +208,7 @@ function Form({
       {
         topic: topic.trim(),
         script: mine ? script : '',
-        format: f.id as 'survive',
+        format: f.id as 'survive' | 'origins' | 'one_day',
         show_id: show?.id ?? null,
         character: characterIn(you),
         autopilot: pilot.on,
@@ -231,6 +244,28 @@ function Form({
           : `${f.question} Lumina checks the facts first, then writes it`}
         {show ? ' in your show’s voice and look.' : '.'}
       </p>
+      {!show && !like && choosable.length > 1 ? (
+        <div className="sr-formats" role="radiogroup" aria-label="Format">
+          {choosable.map((x) => (
+            <button
+              key={x.id}
+              type="button"
+              role="radio"
+              aria-checked={x.id === f.id}
+              onClick={() => {
+                setPicked(x.id)
+                setTopic('')
+              }}
+            >
+              <img src={`/series/${PILOT[x.id] ?? 'survive'}.webp`} alt="" />
+              <span>
+                <b>{x.name}</b>
+                <small>{x.line}</small>
+              </span>
+            </button>
+          ))}
+        </div>
+      ) : null}
       <div className="chips sr-mode" role="radiogroup" aria-label="Who writes it">
         {(
           [
@@ -329,7 +364,7 @@ function Form({
               </div>
             </>
           )}
-          {!show ? (
+          {!show && picksYou ? (
             <section className="sr-step">
               <h3>
                 Who is &ldquo;you&rdquo;?
@@ -380,6 +415,11 @@ function Form({
                     ? 'Those that change with the topic are drawn for this one'
                     : 'The same in every episode'}
                 </small>
+              </div>
+            ) : !picksYou ? (
+              <div className="ok">
+                Cast: drawn for this topic
+                <small>In the {f.name} look, the same in every picture</small>
               </div>
             ) : (
               <div className="ok">
