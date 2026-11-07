@@ -38,6 +38,7 @@ PLAN: dict[str, Any] = {
 @pytest.fixture(autouse=True)
 def pool(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(speak, "voices_for", lambda language: POOL)
+    monkeypatch.setattr(speak, "voices_like", lambda language, voice: list(POOL))
 
 
 def test_each_speaker_has_a_voice_of_their_own() -> None:

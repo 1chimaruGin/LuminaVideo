@@ -827,7 +827,7 @@ def voices_of(
     sex |= {c["id"]: c.get("sex", "other") for c in film.get("cast", [])}
     #: The creator's picks are voices of the episode's own language; another language's are chosen.
     given = dict(plan.get("voices") or {}) if main else {}
-    pool = list(speak.voices_for(language))
+    pool = speak.voices_like(language, narrator)
     used = {narrator, *given.values()}
     for who in speakers:
         if given.get(who):

@@ -156,6 +156,21 @@ def _named_voices(
     return out
 
 
+def voices_like(language: str, voice: str) -> list[Voice]:
+    """The language's voices at the quality `voice` speaks at, each by the name it is spoken as
+    — so a story whose narrator is a natural voice gives its characters natural voices too,
+    never a basic one beside it."""
+    quality = ai.voice_quality(voice)
+    if quality is Quality.BASIC:
+        return list(voices_for(language))
+    same = [
+        Voice(id=name, character=v.character, gender=v.gender, name=v.name)
+        for q, name, v in _named_voices(language, (quality,))
+        if q is quality
+    ]
+    return same or list(voices_for(language))
+
+
 def can_speak(language: str) -> bool:
     """Whether a dub can actually be spoken in this language on this server.
 
