@@ -5,7 +5,11 @@ import {
   clock,
   frameAt,
   lengthWords,
-  matchingMinutes,
+  matchingLength,
+  lengthsFor,
+  lengthLabel,
+  openingCuts,
+  titleFrom,
   cutsFor,
   splitHash,
   splitIdFrom,
@@ -36,20 +40,42 @@ describe('frameAt', () => {
   })
 })
 
-describe('matchingMinutes', () => {
+describe('lengths', () => {
+  it('offers lengths that make 2 to 12 episodes of this video', () => {
+    expect(lengthsFor(69_000).map(lengthLabel)).toEqual(['15 s', '30 s'])
+    expect(lengthsFor(24 * 60_000).map(lengthLabel)).toEqual(['2 min', '3 min', '5 min', '10 min'])
+    expect(lengthsFor(120 * 60_000).map(lengthLabel)).toEqual([
+      '10 min',
+      '15 min',
+      '20 min',
+      '30 min',
+    ])
+    expect(lengthsFor(15_000)).toEqual([])
+  })
+  it('opens a short video in the fewest episodes on offer', () => {
+    const keyframes = Array.from({ length: 70 }, (_, i) => i * 1_000)
+    expect(openingCuts(69_000, [], keyframes)).toEqual([34_000])
+  })
+  it('reads a file name as a title', () => {
+    expect(titleFrom('ducks_episode1_my.mp4')).toBe('ducks episode1 my')
+    expect(titleFrom('Night market.MOV')).toBe('Night market')
+  })
+})
+
+describe('matchingLength', () => {
   const duration = 24 * 60_000
   const keyframes = Array.from({ length: 720 }, (_, i) => i * 2_000)
+  const lengths = lengthsFor(duration)
   it('lights the chip whose cuts are on the bar', () => {
     const five = cutsFor({ everyMs: 5 * 60_000 }, duration, [], keyframes)
-    expect(matchingMinutes(five, duration, [], keyframes)).toBe(5)
-    //: In any order: a cut added at the end of the list is the same set.
-    expect(matchingMinutes([...five].reverse(), duration, [], keyframes)).toBe(5)
+    expect(matchingLength(five, lengths, duration, [], keyframes)).toBe(5 * 60_000)
+    expect(matchingLength([...five].reverse(), lengths, duration, [], keyframes)).toBe(5 * 60_000)
   })
-  it('lights none once a cut is moved by hand', () => {
+  it('lights none once a cut is moved by hand, or with no cuts', () => {
     const five = cutsFor({ everyMs: 5 * 60_000 }, duration, [], keyframes)
-    expect(matchingMinutes([five[0]! + 2_000, ...five.slice(1)], duration, [], keyframes)).toBe(
-      null,
-    )
+    const moved = [five[0]! + 2_000, ...five.slice(1)]
+    expect(matchingLength(moved, lengths, duration, [], keyframes)).toBe(null)
+    expect(matchingLength([], lengths, duration, [], keyframes)).toBe(null)
   })
 })
 

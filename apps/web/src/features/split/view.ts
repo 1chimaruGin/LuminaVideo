@@ -7,8 +7,46 @@
  */
 import { MIN_EPISODE_MS, suggest } from '../../app/split'
 
-/** The episode lengths offered as chips, in minutes. */
-export const MINUTES = [5, 10, 15, 20] as const
+/**
+ * The episode lengths a chip can offer, smallest first: from a quarter minute, for a clip
+ * cut into parts for short video, to an hour, for a film.
+ */
+const LENGTHS_S = [15, 30, 60, 120, 180, 300, 600, 900, 1200, 1800, 2700, 3600]
+
+/**
+ * The lengths worth offering for this video, in ms: those that make between 2 and 12
+ * episodes, at most four. A 1-minute clip is offered 15 s and 30 s; 24 minutes, 2 to 10
+ * minutes; a two-hour film, 10 to 30 minutes. Never one that makes a single episode.
+ */
+export function lengthsFor(durationMs: number): number[] {
+  return LENGTHS_S.map((s) => s * 1000)
+    .filter((ms) => ms >= MIN_EPISODE_MS && durationMs / ms >= 2 && durationMs / ms <= 12)
+    .slice(0, 4)
+}
+
+/** "30 s", "5 min". */
+export const lengthLabel = (ms: number) => (ms < 60_000 ? `${ms / 1000} s` : `${ms / 60_000} min`)
+
+/**
+ * The cuts to open a split with when the server's suggestion was one whole episode — a video
+ * shorter than its ten-minute default. The longest length on offer: the fewest episodes.
+ */
+export function openingCuts(
+  durationMs: number,
+  pauses: readonly (readonly number[])[],
+  keyframes: readonly number[],
+): number[] {
+  const longest = lengthsFor(durationMs).at(-1)
+  return longest ? cutsFor({ everyMs: longest }, durationMs, pauses, keyframes) : []
+}
+
+/** Make a file's name read as a title: no extension, no underscores. */
+export const titleFrom = (fileName: string) =>
+  fileName
+    .replace(/\.[^.]+$/, '')
+    .replace(/[_]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
 
 /** How many pictures the filmstrip holds: the server's most (`strip.FRAMES_MAX`). */
 export const STRIP_FRAMES = 120
@@ -64,17 +102,19 @@ const same = (a: readonly number[], b: readonly number[]) =>
 
 /**
  * Which length chip the cuts on the bar are, if any — so a chip is lit only while the bar
- * really shows its cuts. A dragged cut, or a cut added by hand, lights none.
+ * really shows its cuts. A dragged cut, a cut added by hand, or no cut at all lights none.
  */
-export function matchingMinutes(
+export function matchingLength(
   cuts: readonly number[],
+  lengths: readonly number[],
   durationMs: number,
   pauses: readonly (readonly number[])[],
   keyframes: readonly number[],
 ): number | null {
+  if (!cuts.length) return null
   const sorted = [...cuts].sort((a, b) => a - b)
-  for (const m of MINUTES) {
-    if (same(sorted, cutsFor({ everyMs: m * 60_000 }, durationMs, pauses, keyframes))) return m
+  for (const ms of lengths) {
+    if (same(sorted, cutsFor({ everyMs: ms }, durationMs, pauses, keyframes))) return ms
   }
   return null
 }

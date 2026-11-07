@@ -10,7 +10,7 @@
  *
  * One address for the page and one per split: `#/split`, `#/split?id=<id>`.
  */
-import { useEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
 
 import type { SplitOut, SplitSummaryOut } from '@lumina/client'
 
@@ -30,20 +30,23 @@ import {
 import type { Studio } from '../../app/live'
 import { defaultName, episodes as spansOf, snap, type Span } from '../../app/split'
 import { ago, formatLength } from '../../app/time'
-import { IconClose, IconDownload, IconScissors, IconUpload } from '../../ui/icons'
+import { IconClose, IconDownload, IconScissors, IconTrash, IconUpload } from '../../ui/icons'
 import { OFFERS, startTask } from '../home/tasks'
 import {
-  MINUTES,
   STRIP_FRAMES,
   checkWindow,
   clock,
   cutsFor,
   frameAt,
+  lengthLabel,
   lengthWords,
-  matchingMinutes,
+  lengthsFor,
+  matchingLength,
   mostParts,
+  openingCuts,
   splitHash,
   splitIdFrom,
+  titleFrom,
   written,
   type Ask,
 } from './view'
@@ -99,7 +102,6 @@ function Start({
   const [problem, setProblem] = useState<string | null>(null)
   const [sending, setSending] = useState<File | null>(null)
   const [over, setOver] = useState(false)
-  const picker = useRef<HTMLInputElement>(null)
 
   const begin = async (file: File, name: string) => {
     setProblem(null)
@@ -108,7 +110,7 @@ function Start({
       const sent = await upload.mutateAsync(file)
       const made = await start.mutateAsync({
         asset_id: sent.asset_id,
-        title: name.trim() || file.name.replace(/\.[^.]+$/, ''),
+        title: name.trim() || titleFrom(file.name),
       })
       onStarted(made.id)
     } catch (err) {
@@ -132,24 +134,29 @@ function Start({
 
   return (
     <div className="sx">
-      <Head
-        title="Split into episodes"
-        line="A long video in parts, each one a video of its own — cut where nobody is talking, so no episode starts mid-sentence."
-      />
+      <header className="sx-head">
+        <span className="sx-eyebrow">Split</span>
+        <h1>Split into episodes</h1>
+        <p>
+          A long video in parts, each one a video of its own — cut where nobody is talking, so no
+          episode starts mid-sentence.
+        </p>
+      </header>
+
       {sending ? (
-        <section className="sx-panel sx-sending" aria-live="polite">
-          <span className="sx-sending-icon" aria-hidden="true">
+        <section className="sx-panel sx-drop" data-busy aria-live="polite">
+          <span className="sx-drop-icon" aria-hidden="true">
             <IconUpload />
           </span>
-          <div>
+          <span className="sx-drop-text">
             <b>{sending.name}</b>
             <small>
-              {pct !== null && pct < 100 ? `Uploading · ${pct}%` : 'Starting to measure it…'}
+              {pct !== null && pct < 100 ? `Uploading · ${pct}%` : 'Uploaded. Starting to listen…'}
             </small>
             <span className="sx-meter">
               <i style={{ width: `${pct ?? 100}%` }} />
             </span>
-          </div>
+          </span>
         </section>
       ) : (
         <label
@@ -168,13 +175,15 @@ function Start({
             if (f) void begin(f, '')
           }}
         >
-          <span className="sx-sending-icon" aria-hidden="true">
+          <span className="sx-drop-icon" aria-hidden="true">
             <IconScissors />
           </span>
-          <b>Drop a long video, or choose one</b>
-          <small>A film, a stream, a compilation — any length</small>
+          <span className="sx-drop-text">
+            <b>Drop a long video here</b>
+            <small>A film, a stream, a compilation — any length, up to 4 GB</small>
+          </span>
+          <span className="ui-go sx-drop-go">Choose a video</span>
           <input
-            ref={picker}
             type="file"
             accept="video/*"
             hidden
@@ -184,6 +193,17 @@ function Start({
               if (f) void begin(f, '')
             }}
           />
+          <ol className="sx-steps" aria-label="How it works">
+            <li>
+              <i>1</i>Upload — Lumina finds the pauses
+            </li>
+            <li>
+              <i>2</i>Pick a length, or move the cuts
+            </li>
+            <li>
+              <i>3</i>Cut — free, no re-encoding
+            </li>
+          </ol>
         </label>
       )}
       {problem ? (
@@ -196,73 +216,101 @@ function Start({
   )
 }
 
-/** The videos split before, newest first. */
+/** The videos split before, newest first, as cards. */
 function Before({ onOpen }: { onOpen: (id: string) => void }) {
   const list = useSplits()
-  const drop = useDeleteSplit()
-  const [asking, setAsking] = useState<string | null>(null)
   const rows = list.data ?? []
   if (!rows.length) return null
   return (
     <section className="sx-before" aria-label="Videos you have split">
-      <h2>Split before</h2>
-      <ul>
+      <h2>
+        Split before <small>{rows.length}</small>
+      </h2>
+      <ul className="sx-grid">
         {rows.map((x) => (
-          <li key={x.id} className="sx-panel sx-past">
-            <button type="button" className="sx-past-open" onClick={() => onOpen(x.id)}>
-              <Frame
-                assetId={x.source_asset_id}
-                ms={x.duration_ms / 4}
-                durationMs={x.duration_ms}
-              />
-              <span>
-                <b>{x.title}</b>
-                <small>
-                  {clock(x.duration_ms)} · {x.episodes} {x.episodes === 1 ? 'episode' : 'episodes'}{' '}
-                  · {STATE[x.state]} · {ago(x.updated_at)}
-                </small>
-              </span>
-            </button>
-            {asking === x.id ? (
-              <span className="sx-sure" role="group" aria-label={`Delete ${x.title}?`}>
-                <small>Its episodes go too.</small>
-                <button type="button" className="ui-chip" onClick={() => setAsking(null)}>
-                  Keep
-                </button>
-                <button
-                  type="button"
-                  className="ui-chip sx-bad"
-                  disabled={drop.isPending}
-                  onClick={() => drop.mutate(x.id, { onSettled: () => setAsking(null) })}
-                >
-                  Delete
-                </button>
-              </span>
-            ) : (
-              <button
-                type="button"
-                className="ui-round"
-                aria-label={`Delete ${x.title}`}
-                title={x.state === 'cutting' ? 'Wait until the episodes are cut' : 'Delete'}
-                disabled={x.state === 'cutting'}
-                onClick={() => setAsking(x.id)}
-              >
-                <IconClose />
-              </button>
-            )}
-          </li>
+          <Card key={x.id} split={x} onOpen={() => onOpen(x.id)} />
         ))}
       </ul>
     </section>
   )
 }
 
+function Card({ split, onOpen }: { split: SplitSummaryOut; onOpen: () => void }) {
+  const drop = useDeleteSplit()
+  const [asking, setAsking] = useState(false)
+  const n = split.episodes
+  return (
+    <li className="sx-card">
+      <button type="button" className="sx-card-open" onClick={onOpen}>
+        <span className="sx-card-pic">
+          <Thumb
+            assetId={split.source_asset_id}
+            ms={split.duration_ms * 0.3}
+            durationMs={split.duration_ms}
+          />
+          <State state={split.state} />
+          <span className="sx-card-len">{clock(split.duration_ms)}</span>
+        </span>
+        <span className="sx-card-text">
+          <b>{shownTitle(split.title)}</b>
+          <small>
+            {n} {n === 1 ? 'episode' : 'episodes'} · {ago(split.updated_at)}
+          </small>
+        </span>
+      </button>
+      {asking ? (
+        <div className="sx-card-sure" role="group" aria-label={`Delete ${split.title}?`}>
+          <b>Delete this split?</b>
+          <small>Its episodes go too. Videos already made from them stay.</small>
+          <span>
+            <button type="button" className="ui-chip" onClick={() => setAsking(false)}>
+              Keep
+            </button>
+            <button
+              type="button"
+              className="ui-chip sx-bad"
+              disabled={drop.isPending}
+              onClick={() => drop.mutate(split.id, { onSettled: () => setAsking(false) })}
+            >
+              Delete
+            </button>
+          </span>
+        </div>
+      ) : (
+        <button
+          type="button"
+          className="sx-card-del"
+          aria-label={`Delete ${split.title}`}
+          title={split.state === 'cutting' ? 'Wait until the episodes are cut' : 'Delete'}
+          disabled={split.state === 'cutting'}
+          onClick={() => setAsking(true)}
+        >
+          <IconTrash />
+        </button>
+      )}
+    </li>
+  )
+}
+
 const STATE: Record<SplitSummaryOut['state'], string> = {
-  scanning: 'Measuring',
+  scanning: 'Listening',
   ready: 'Not cut yet',
   cutting: 'Cutting',
   done: 'Cut',
   failed: 'Stopped',
+}
+
+function State({ state }: { state: SplitSummaryOut['state'] }) {
+  return (
+    <span className="sx-state" data-state={state}>
+      {splitBusy(state) ? (
+        <span className="sx-spin" aria-hidden="true" />
+      ) : (
+        <i aria-hidden="true" />
+      )}
+      {STATE[state]}
+    </span>
+  )
 }
 
 // ----------------------------------------------------------------------------- one split
@@ -288,21 +336,19 @@ function One({ s, id, onBack }: { s: Studio; id: string; onBack: () => void }) {
       </div>
     )
   }
-  const sub = `${clock(split.duration_ms)} long · ${split.episodes.length} ${split.episodes.length === 1 ? 'episode' : 'episodes'}`
-  if (split.state === 'scanning' || (split.state === 'failed' && !split.keyframes.length)) {
-    return (
-      <div className="sx">
-        <Back onBack={onBack} />
-        <Head title={split.title} line={`${clock(split.duration_ms)} long`} />
-        <Measuring split={split} />
-      </div>
-    )
-  }
+  const measuring =
+    split.state === 'scanning' || (split.state === 'failed' && !split.keyframes.length)
   return (
     <div className="sx">
       <Back onBack={onBack} />
-      <Head title={split.title} line={sub} />
-      <Cutting s={s} split={split} />
+      <header className="sx-head sx-head-one">
+        <h1>{shownTitle(split.title)}</h1>
+        <div className="sx-meta">
+          <span>{clock(split.duration_ms)}</span>
+          <State state={split.state} />
+        </div>
+      </header>
+      {measuring ? <Measuring split={split} /> : <Cutting s={s} split={split} />}
     </div>
   )
 }
@@ -312,7 +358,7 @@ function Measuring({ split }: { split: SplitOut }) {
   if (split.state === 'failed') {
     return (
       <section className="sx-panel sx-measuring" role="alert">
-        <b>Measuring this video did not finish.</b>
+        <b>Listening to this video did not finish.</b>
         <small>{split.error ?? 'Try again — it usually works the second time.'}</small>
         <button
           type="button"
@@ -320,7 +366,7 @@ function Measuring({ split }: { split: SplitOut }) {
           disabled={rescan.isPending}
           onClick={() => rescan.mutate(split.id)}
         >
-          Measure again
+          Try again
         </button>
       </section>
     )
@@ -344,11 +390,28 @@ const savedNames = (split: SplitOut) => split.episodes.map((e) => e.name)
 const sameList = <T,>(a: readonly T[], b: readonly T[]) =>
   a.length === b.length && a.every((x, i) => x === b[i])
 
+/**
+ * What the page opens with. The server's own suggestion, unless that is one whole episode —
+ * a video shorter than its ten-minute default — when the page suggests the fewest episodes of
+ * a length that fits instead. Nothing is saved until the creator cuts.
+ */
+function opening(split: SplitOut): number[] {
+  const whole = split.episodes.length === 1 && !split.episodes[0]?.asset_id
+  if (split.state === 'ready' && whole) {
+    return openingCuts(split.duration_ms, split.pauses, split.keyframes)
+  }
+  return savedCuts(split)
+}
+
 function Cutting({ s, split }: { s: Studio; split: SplitOut }) {
   const setEpisodes = useSetEpisodes()
   const cut = useCutSplit()
-  const [cuts, setCuts] = useState<number[]>(() => savedCuts(split))
-  const [names, setNames] = useState<string[]>(() => savedNames(split))
+  const [cuts, setCuts] = useState<number[]>(() => opening(split))
+  const [names, setNames] = useState<string[]>(() =>
+    Array.from({ length: opening(split).length + 1 }, (_, i) =>
+      split.episodes.length > 1 ? (split.episodes[i]?.name ?? '') : '',
+    ),
+  )
   const [problem, setProblem] = useState<string | null>(null)
   const [now, setNow] = useState(0)
   const video = useRef<HTMLVideoElement>(null)
@@ -356,7 +419,10 @@ function Cutting({ s, split }: { s: Studio; split: SplitOut }) {
 
   const sorted = useMemo(() => [...cuts].sort((a, b) => a - b), [cuts])
   const dirtyCuts = !sameList(sorted, savedCuts(split))
-  const dirtyNames = !sameList(names, savedNames(split))
+  const dirtyNames = !sameList(
+    names.map((n, i) => n.trim() || defaultName(i)),
+    savedNames(split),
+  )
 
   //: The server's answer replaces the page's whenever nothing unsaved would be lost: after a
   //: save, after cutting finishes, after another tab changed it.
@@ -372,9 +438,10 @@ function Cutting({ s, split }: { s: Studio; split: SplitOut }) {
   const invalid = typeof spans === 'string' ? spans : null
   const shown: Span[] = typeof spans === 'string' ? [] : spans
   const working = splitBusy(split.state)
-  const allCut = !dirtyCuts && split.state === 'done'
+  const allCut = !dirtyCuts && split.state === 'done' && shown.length > 1
   const done = written(split.episodes)
-  const lit = matchingMinutes(sorted, split.duration_ms, split.pauses, split.keyframes)
+  const lengths = lengthsFor(split.duration_ms)
+  const lit = matchingLength(sorted, lengths, split.duration_ms, split.pauses, split.keyframes)
 
   const ask = (a: Ask) => {
     const next = cutsFor(a, split.duration_ms, split.pauses, split.keyframes)
@@ -426,40 +493,94 @@ function Cutting({ s, split }: { s: Studio; split: SplitOut }) {
   }
 
   const playing = split.source_proxy_asset_id ?? split.source_asset_id
+  const quiet = split.pauses.some(([a, b]) => b! - a! >= 1_000)
 
   return (
     <>
-      <section className="sx-panel sx-stage">
-        <video
-          ref={video}
-          className="sx-video"
-          src={assetUrl(playing)}
-          controls
-          playsInline
-          preload="metadata"
-          onTimeUpdate={(e) => {
-            const ms = e.currentTarget.currentTime * 1000
-            setNow(ms)
-            if (stopAt.current !== null && ms >= stopAt.current) {
-              stopAt.current = null
-              e.currentTarget.pause()
-            }
-          }}
-        />
+      <div className="sx-work">
+        <section className="sx-panel sx-stage">
+          <div className="sx-screen">
+            <video
+              ref={video}
+              src={assetUrl(playing)}
+              controls
+              playsInline
+              preload="metadata"
+              onTimeUpdate={(e) => {
+                const ms = e.currentTarget.currentTime * 1000
+                setNow(ms)
+                if (stopAt.current !== null && ms >= stopAt.current) {
+                  stopAt.current = null
+                  e.currentTarget.pause()
+                }
+              }}
+            />
+          </div>
+        </section>
 
+        <section className="sx-panel sx-side" aria-label="Episodes">
+          <header className="sx-side-head">
+            <b>Episodes</b>
+            <small>{shown.length}</small>
+          </header>
+          <ol className="sx-eps">
+            {shown.map((span, i) => {
+              const file = split.episodes[i]
+              const ready =
+                !dirtyCuts &&
+                file?.asset_id &&
+                file.start_ms === span.startMs &&
+                file.end_ms === span.endMs
+                  ? file
+                  : null
+              const called = names[i]?.trim() || defaultName(i)
+              return (
+                <Episode
+                  key={span.startMs}
+                  index={i}
+                  span={span}
+                  split={split}
+                  name={names[i] ?? ''}
+                  called={called}
+                  readyId={shown.length > 1 ? (ready?.asset_id ?? null) : null}
+                  locked={working}
+                  onName={(v) => setNames(Object.assign([...names], { [i]: v }))}
+                  onNameDone={keepNames}
+                  onPlay={() => play(span.startMs, span.endMs)}
+                  onCheck={() => play(...checkWindow(span.startMs, split.duration_ms))}
+                  onJoin={() => join(span.startMs)}
+                  onMake={(task, assetId) =>
+                    startTask(s, task, {
+                      file: null,
+                      text: `${split.title} · ${called}`,
+                      reused: {
+                        assetId,
+                        title: `${split.title} · ${called}`,
+                        length: formatLength(span.endMs - span.startMs),
+                      },
+                    })
+                  }
+                />
+              )
+            })}
+          </ol>
+        </section>
+      </div>
+
+      <section className="sx-panel sx-track">
         <div className="sx-tools">
           <div className="sx-lengths" role="group" aria-label="How long each episode is">
-            <span>Each episode about</span>
-            {MINUTES.map((m) => (
+            <span>Episodes of about</span>
+            {lengths.map((ms) => (
               <button
-                key={m}
+                key={ms}
                 type="button"
                 className="ui-chip"
-                aria-pressed={lit === m}
-                disabled={working || m * 60_000 >= split.duration_ms}
-                onClick={() => ask({ everyMs: m * 60_000 })}
+                aria-pressed={lit === ms}
+                disabled={working}
+                onClick={() => ask({ everyMs: ms })}
               >
-                {m} min
+                {lengthLabel(ms)}
               </button>
             ))}
             <Parts
@@ -491,8 +612,9 @@ function Cutting({ s, split }: { s: Studio; split: SplitOut }) {
           onSeek={(ms) => play(ms)}
         />
         <p className="sx-hint">
-          The wave is the sound; the green stretches are pauses, where a cut never lands
-          mid-sentence. Drag a cut to move it, or use the arrow keys on it.
+          {quiet
+            ? 'The wave is the sound; green stretches are pauses, where a cut never lands mid-sentence. Drag a cut, or use the arrow keys on it.'
+            : 'No long pauses in this one — the cuts go where you put them. Drag a cut, or use the arrow keys on it.'}
         </p>
       </section>
 
@@ -502,140 +624,176 @@ function Cutting({ s, split }: { s: Studio; split: SplitOut }) {
         </p>
       ) : null}
 
-      <ol className="sx-eps" aria-label="Episodes">
-        {shown.map((span, i) => {
-          const file = split.episodes[i]
-          const ready =
-            !dirtyCuts &&
-            file?.asset_id &&
-            file.start_ms === span.startMs &&
-            file.end_ms === span.endMs
-              ? file
-              : null
-          const called = names[i]?.trim() || defaultName(i)
-          return (
-            <li
-              key={`${span.startMs}`}
-              className="sx-panel sx-ep"
-              data-ready={ready ? true : undefined}
-            >
-              <button
-                type="button"
-                className="sx-ep-pic"
-                aria-label={`Play ${called}`}
-                title="Play from its start"
-                onClick={() => play(span.startMs, span.endMs)}
-              >
-                <Frame
-                  assetId={split.source_asset_id}
-                  ms={span.startMs + 1_000}
-                  durationMs={split.duration_ms}
-                />
-                <i>{i + 1}</i>
-              </button>
-              <div className="sx-ep-main">
-                <input
-                  value={names[i] ?? ''}
-                  placeholder={defaultName(i)}
-                  aria-label={`Name of episode ${i + 1}`}
-                  maxLength={120}
-                  disabled={working}
-                  onChange={(e) => setNames(Object.assign([...names], { [i]: e.target.value }))}
-                  onBlur={keepNames}
-                />
-                <small>
-                  {clock(span.startMs)} – {clock(span.endMs)} ·{' '}
-                  {lengthWords(span.endMs - span.startMs)}
-                </small>
-              </div>
-              <div className="sx-ep-acts">
-                {i > 0 ? (
-                  <button
-                    type="button"
-                    className="ui-chip"
-                    title="Play three seconds either side of where this episode starts"
-                    onClick={() => play(...checkWindow(span.startMs, split.duration_ms))}
-                  >
-                    Check the cut
-                  </button>
-                ) : null}
-                {ready?.asset_id ? (
-                  <>
-                    <a className="ui-chip" href={downloadUrl(ready.asset_id, called)}>
-                      <IconDownload /> Download
-                    </a>
-                    <MakeInto
-                      onPick={(task) =>
-                        startTask(s, task, {
-                          file: null,
-                          text: `${split.title} · ${called}`,
-                          reused: {
-                            assetId: ready.asset_id!,
-                            title: `${split.title} · ${called}`,
-                            length: formatLength(span.endMs - span.startMs),
-                          },
-                        })
-                      }
-                    />
-                  </>
-                ) : null}
-                {i > 0 ? (
-                  <button
-                    type="button"
-                    className="ui-round sx-join"
-                    disabled={working}
-                    aria-label={`Join ${called} to the episode before`}
-                    title="Remove this cut — join with the episode before"
-                    onClick={() => join(span.startMs)}
-                  >
-                    <IconClose />
-                  </button>
-                ) : null}
-              </div>
-            </li>
-          )
-        })}
-      </ol>
-
       <div className="sx-foot" aria-live="polite">
-        {split.state === 'cutting' ? (
-          <div className="sx-progress">
-            <span className="sx-spin" aria-hidden="true" />
-            <span>
-              Cutting episode {Math.min(done + 1, shown.length)} of {shown.length}…
-            </span>
-            <span className="sx-meter">
-              <i style={{ width: `${(100 * done) / Math.max(1, shown.length)}%` }} />
-            </span>
-          </div>
-        ) : allCut ? (
-          <p className="sx-done">
-            All {shown.length} episodes are ready. Download them, or make any one into a video.
-          </p>
-        ) : split.state === 'failed' ? (
-          <p className="sx-problem">{split.error ?? 'Cutting stopped. Try again.'}</p>
-        ) : (
-          <p className="sx-note">Nothing is cut until you press the button. Cutting is free.</p>
-        )}
-        {problem ? (
-          <p className="sx-problem" role="alert">
-            {problem}
-          </p>
-        ) : null}
+        <div className="sx-foot-say">
+          {split.state === 'cutting' ? (
+            <div className="sx-progress">
+              <span className="sx-spin" aria-hidden="true" />
+              <span>
+                Cutting episode {Math.min(done + 1, shown.length)} of {shown.length}…
+              </span>
+              <span className="sx-meter">
+                <i style={{ width: `${(100 * done) / Math.max(1, shown.length)}%` }} />
+              </span>
+            </div>
+          ) : allCut ? (
+            <p className="sx-done">
+              All {shown.length} episodes are ready — download them, or make any one into a video.
+            </p>
+          ) : problem ? (
+            <p className="sx-problem" role="alert">
+              {problem}
+            </p>
+          ) : split.state === 'failed' ? (
+            <p className="sx-problem">{split.error ?? 'Cutting stopped. Try again.'}</p>
+          ) : shown.length < 2 ? (
+            <p className="sx-note">Pick a length, or add a cut, to split it.</p>
+          ) : (
+            <p className="sx-note">
+              {shown.length} episodes of {lengthWords(split.duration_ms / shown.length)} or so.
+              Nothing is cut until you press the button — and cutting is free.
+            </p>
+          )}
+        </div>
         {!allCut ? (
           <button
             type="button"
             className="ui-go"
             disabled={
-              working || Boolean(invalid) || !shown.length || setEpisodes.isPending || cut.isPending
+              working ||
+              Boolean(invalid) ||
+              shown.length < 2 ||
+              setEpisodes.isPending ||
+              cut.isPending
             }
             onClick={() => void send()}
           >
-            {shown.length === 1 ? 'Keep it as one video' : `Cut into ${shown.length} episodes`}
+            <IconScissors /> Cut into {Math.max(2, shown.length)} episodes
           </button>
         ) : null}
       </div>
     </>
+  )
+}
+
+function Episode({
+  index,
+  span,
+  split,
+  name,
+  called,
+  readyId,
+  locked,
+  onName,
+  onNameDone,
+  onPlay,
+  onCheck,
+  onJoin,
+  onMake,
+}: {
+  index: number
+  span: Span
+  split: SplitOut
+  name: string
+  called: string
+  readyId: string | null
+  locked: boolean
+  onName: (v: string) => void
+  onNameDone: () => void
+  onPlay: () => void
+  onCheck: () => void
+  onJoin: () => void
+  onMake: (task: string, assetId: string) => void
+}) {
+  const [making, setMaking] = useState(false)
+  const tasks = OFFERS.filter((t) =>
+    ['subtitle_only', 'dub', 'recap', 'clip_long_video'].includes(t.id),
+  )
+  return (
+    <li className="sx-ep" data-ready={readyId ? true : undefined}>
+      <button
+        type="button"
+        className="sx-ep-pic"
+        aria-label={`Play ${called}`}
+        title="Play this episode"
+        onClick={onPlay}
+      >
+        <Thumb
+          assetId={split.source_asset_id}
+          ms={span.startMs + 1_000}
+          durationMs={split.duration_ms}
+        />
+        <i>{index + 1}</i>
+      </button>
+      <div className="sx-ep-main">
+        <input
+          value={name}
+          placeholder={defaultName(index)}
+          aria-label={`Name of episode ${index + 1}`}
+          maxLength={120}
+          disabled={locked}
+          onChange={(e) => onName(e.target.value)}
+          onBlur={onNameDone}
+        />
+        <small>
+          {clock(span.startMs)} – {clock(span.endMs)} · {lengthWords(span.endMs - span.startMs)}
+        </small>
+        <div className="sx-ep-acts">
+          {index > 0 ? (
+            <button
+              type="button"
+              className="sx-act"
+              title="Play three seconds either side of where this episode starts"
+              onClick={onCheck}
+            >
+              Check the cut
+            </button>
+          ) : null}
+          {readyId ? (
+            <>
+              <a className="sx-act" href={downloadUrl(readyId, called)}>
+                <IconDownload /> Download
+              </a>
+              <button
+                type="button"
+                className="sx-act sx-act-make"
+                aria-expanded={making}
+                onClick={() => setMaking(!making)}
+              >
+                Make into…
+              </button>
+            </>
+          ) : null}
+        </div>
+        {readyId && making ? (
+          <div className="sx-make" role="menu" aria-label={`Make ${called} into`}>
+            {tasks.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                role="menuitem"
+                onClick={() => onMake(t.id, readyId)}
+              >
+                <t.icon />
+                <b>{t.name}</b>
+              </button>
+            ))}
+          </div>
+        ) : null}
+      </div>
+      {index > 0 ? (
+        <button
+          type="button"
+          className="sx-join"
+          disabled={locked}
+          aria-label={`Join ${called} to the episode before`}
+          title="Remove this cut — join with the episode before"
+          onClick={onJoin}
+        >
+          <IconClose />
+        </button>
+      ) : null}
+    </li>
   )
 }
 
@@ -673,46 +831,6 @@ function Parts({
       >
         +
       </button>
-    </span>
-  )
-}
-
-/** The video tasks an episode can become, in a small menu. */
-function MakeInto({ onPick }: { onPick: (task: string) => void }) {
-  const [open, setOpen] = useState(false)
-  const box = useRef<HTMLSpanElement>(null)
-  useEffect(() => {
-    if (!open) return
-    const close = (e: MouseEvent) => {
-      if (!box.current?.contains(e.target as Node)) setOpen(false)
-    }
-    document.addEventListener('mousedown', close)
-    return () => document.removeEventListener('mousedown', close)
-  }, [open])
-  const tasks = OFFERS.filter((t) =>
-    ['subtitle_only', 'dub', 'recap', 'clip_long_video'].includes(t.id),
-  )
-  return (
-    <span className="sx-make" ref={box}>
-      <button
-        type="button"
-        className="ui-chip sx-make-btn"
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
-      >
-        Make into…
-      </button>
-      {open ? (
-        <span className="sx-make-menu" role="menu">
-          {tasks.map((t) => (
-            <button key={t.id} type="button" role="menuitem" onClick={() => onPick(t.id)}>
-              <t.icon />
-              <b>{t.name}</b>
-              <small>{t.line}</small>
-            </button>
-          ))}
-        </span>
-      ) : null}
     </span>
   )
 }
@@ -852,7 +970,9 @@ function Bar({
         ))}
         {peek !== null && dragging === null ? (
           <span className="sx-peek" style={{ left: pct(peek) }} aria-hidden="true">
-            <Frame assetId={split.source_asset_id} ms={peek} durationMs={total} />
+            <span className="sx-peek-pic">
+              <Thumb assetId={split.source_asset_id} ms={peek} durationMs={total} />
+            </span>
             <small>{clock(peek)}</small>
           </span>
         ) : null}
@@ -910,29 +1030,30 @@ function Wave({
 // ----------------------------------------------------------------------------- pieces
 
 /**
- * The picture at a moment of a video, from its filmstrip (`GET /assets/{id}/strip`): one small
- * image per video, already made for the editor's timeline. Its frames' shape is read off the
- * image itself, so a vertical video is not drawn squashed.
+ * The picture at a moment of a video, from its filmstrip (`GET /assets/{id}/strip`) — one
+ * small image per video, already made for the editor's timeline — in a 16:9 box whatever the
+ * video's shape: the picture whole in the middle, and the same picture, blurred, filling
+ * behind it, so a vertical video sits in its box instead of stretching the row.
  */
-function Frame({ assetId, ms, durationMs }: { assetId: string; ms: number; durationMs: number }) {
+function Thumb({ assetId, ms, durationMs }: { assetId: string; ms: number; durationMs: number }) {
   const url = `${assetUrl(assetId)}/strip?frames=${STRIP_FRAMES}`
   const aspect = useStripAspect(url)
   const k = frameAt(ms, durationMs)
+  if (aspect === null) return <span className="sx-thumb" data-loading />
+  const tall = aspect < 16 / 9
+  const sprite: CSSProperties = {
+    aspectRatio: String(aspect),
+    backgroundImage: `url(${url})`,
+    backgroundSize: `${STRIP_FRAMES * 100}% 100%`,
+    backgroundPosition: `${(k / (STRIP_FRAMES - 1)) * 100}% 0`,
+  }
   return (
-    <span
-      className="sx-frame"
-      data-loading={aspect === null || undefined}
-      style={
-        aspect === null
-          ? undefined
-          : {
-              aspectRatio: String(aspect),
-              backgroundImage: `url(${url})`,
-              backgroundSize: `${STRIP_FRAMES * 100}% 100%`,
-              backgroundPosition: `${(k / (STRIP_FRAMES - 1)) * 100}% 0`,
-            }
-      }
-    />
+    <span className="sx-thumb" data-tall={tall || undefined}>
+      {Math.abs(aspect - 16 / 9) > 0.05 ? (
+        <span className="sx-thumb-fill" style={sprite} aria-hidden="true" />
+      ) : null}
+      <span className="sx-thumb-fit" style={sprite} />
+    </span>
   )
 }
 
@@ -961,15 +1082,8 @@ function useStripAspect(url: string): number | null {
   return aspect
 }
 
-function Head({ title, line }: { title: string; line: ReactNode }) {
-  return (
-    <header className="sx-head">
-      <span className="sx-eyebrow">Split</span>
-      <h1>{title}</h1>
-      <p>{line}</p>
-    </header>
-  )
-}
+/** A title as it reads: one made from a file name before titles were tidied keeps no underscores. */
+const shownTitle = (title: string) => title.replace(/_+/g, ' ')
 
 function Back({ onBack }: { onBack: () => void }) {
   return (

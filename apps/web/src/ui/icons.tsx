@@ -190,3 +190,8 @@ export const IconDownload = () => (
     <path d="M12 4v11M7 10.5l5 5 5-5M5 19.5h14" />
   </Line>
 )
+export const IconTrash = () => (
+  <Line>
+    <path d="M4.5 7h15M9.5 7V4.8h5V7M6.5 7l.9 12.2a1 1 0 0 0 1 .8h7.2a1 1 0 0 0 1-.8L17.5 7M10.2 11v5.2M13.8 11v5.2" />
+  </Line>
+)
