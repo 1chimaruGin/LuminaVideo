@@ -34,7 +34,7 @@ from lumina.db.models import Episode
 from lumina.domain.assets import AssetKind
 from lumina.domain.errors import StepFailedError
 from lumina.execution.compose import ffmpeg
-from lumina.execution.stages import autopilot, like
+from lumina.execution.stages import autopilot, like, longcon
 from lumina.execution.stages._shared import Ctx
 from lumina.intelligence import survive
 
@@ -69,7 +69,10 @@ async def series(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
     try:
         if not like.made_like(episode):
             raise StepFailedError(OLD_WAY)
-        out = await like.step(ctx, episode, step, payload)
+        if longcon.step_of(episode):
+            out = await longcon.step(ctx, episode, step, payload)
+        else:
+            out = await like.step(ctx, episode, step, payload)
     except Exception as exc:
         await _went_wrong(episode.id, step, exc)
         if isinstance(exc, survive.SurviveError):
@@ -138,9 +141,18 @@ async def _render(ctx: Ctx, episode: Episode, language: str = "") -> Any:
         files.mkdir()
         if not like.made_like(episode):
             raise StepFailedError(OLD_WAY)
-        for name, asset_id in like.file_names(episode, language).items():
+        if longcon.step_of(episode):
+            names = longcon.file_names(episode)
+            for name, data in longcon.written(episode).items():
+                (files / name).write_text(json.dumps(data, ensure_ascii=False))
+        else:
+            names = like.file_names(episode, language)
+        for name, asset_id in names.items():
+            (files / name).parent.mkdir(parents=True, exist_ok=True)
             await ctx.assets.save_to(uuid.UUID(asset_id), files / name)
-        given: dict[str, Any] = like.props(episode, language)
+        given: dict[str, Any] = (
+            longcon.props(episode) if longcon.step_of(episode) else like.props(episode, language)
+        )
         props = root / "props.json"
         props.write_text(json.dumps(given))
         out = root / "episode.mp4"

@@ -113,6 +113,11 @@ RECIPE_ENGINE_PER_S: dict[str, Cents] = {
 RECIPE_ANIMATE_PER_S = RECIPE_ENGINE_PER_S["standard"]
 RECIPE_MAKE = Cents(20)
 RECIPE_LANGUAGE = Cents(15)
+#: The Long Con (`execution.stages.longcon`): a storyboard of 40-50 pictures, each checked and
+#: some drawn again (~$1.10), and three minutes of dialogue in six ElevenLabs voices with the
+#: room's six-part score and the render (~$0.80).
+LONG_CON_BOARD = Cents(150)
+LONG_CON_MAKE = Cents(120)
 #: No scene is ever priced below this multiple of what the cheapest provider charges us. The
 #: tariff is set from the vendor's price on the day; when a vendor reprices, this keeps a
 #: finished scene from quietly becoming one we pay the creator to make.

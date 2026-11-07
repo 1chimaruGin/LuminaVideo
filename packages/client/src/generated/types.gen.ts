@@ -376,7 +376,7 @@ export type EpisodeIn = {
     language?: string;
     voice?: string;
     subtitles?: string | null;
-    format?: 'survive' | 'story' | 'origins' | 'one_day' | 'recipe';
+    format?: 'survive' | 'story' | 'origins' | 'one_day' | 'long_con' | 'recipe';
     topic?: string;
     script?: string;
     show_id?: string | null;
@@ -1002,6 +1002,8 @@ export type PricesOut = {
     language: number;
     make: number;
     make_cast: number;
+    long_con_board?: number;
+    long_con_make?: number;
 };
 
 export type ProjectOut = {
@@ -1268,7 +1270,7 @@ export type ShowIn = {
     voice?: string;
     subtitles?: string | null;
     name: string;
-    format?: 'survive' | 'story' | 'origins' | 'one_day' | 'recipe';
+    format?: 'survive' | 'story' | 'origins' | 'one_day' | 'long_con' | 'recipe';
     character?: CharacterIn;
     sample_id?: string | null;
     recipe?: {

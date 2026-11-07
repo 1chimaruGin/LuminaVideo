@@ -271,7 +271,8 @@ async def _sheet(ctx: Ctx, role: dict[str, Any], look: str, recipe: rc.Recipe) -
 def made_like(episode: Episode) -> bool:
     """Made in a recipe: a sample's, or a built-in format's (`intelligence.formats`). Episodes
     of Could You Survive? made before 6 Nov 2026 have no recipe and were made the old way."""
-    return episode.format == "recipe" or bool((episode.character or {}).get("recipe"))
+    #: The Long Con is made in steps of its own (`execution.stages.longcon`), the same ones.
+    return episode.format in ("recipe", "long_con") or bool((episode.character or {}).get("recipe"))
 
 
 async def step(ctx: Ctx, episode: Episode, name: str, payload: dict[str, Any]) -> dict[str, Any]:

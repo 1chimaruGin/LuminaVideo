@@ -4,6 +4,7 @@
  * Stick drawn by code, went on 6 Nov 2026: the format is a recipe with its extras now.)
  */
 import { Composition } from 'remotion'
+import { Con, conMetadata, type ConProps } from './Con'
 import { Recipe, recipeMetadata, type RecipeProps } from './Recipe'
 
 const NOTHING: RecipeProps = {
@@ -28,6 +29,17 @@ export function Root() {
         durationInFrames={30}
         defaultProps={NOTHING}
         calculateMetadata={recipeMetadata}
+      />
+      {/* The Long Con: its episode's files are read from `ep/` by its metadata. */}
+      <Composition
+        id="Con"
+        component={Con}
+        width={1080}
+        height={1920}
+        fps={30}
+        durationInFrames={1}
+        defaultProps={{ episode: '', dir: 'ep' } as ConProps}
+        calculateMetadata={conMetadata}
       />
     </>
   )

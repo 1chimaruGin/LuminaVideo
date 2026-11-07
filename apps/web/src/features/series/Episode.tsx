@@ -26,6 +26,7 @@ import {
   WORKING,
 } from '../../api/queries'
 import { IconBack, IconCheck, IconSeries, IconSpark } from '../../ui/icons'
+import { ConBoard, ConMake, ConScript, isLongCon } from './ConSteps'
 import { Board, Clips, RecipeScript, Versions } from './RecipeSteps'
 import { languageName } from './told'
 import { whoName } from './who'
@@ -35,6 +36,8 @@ const STEPS = ['Topic', 'Facts', 'Script', 'Pictures & voice', 'Watch'] as const
 const LIKE_STEPS = ['Topic', 'Facts', 'Script', 'Storyboard', 'Animate', 'Watch'] as const
 /** Told in the creator's own words: nothing is looked up, the director plans the shots. */
 const OWN_STEPS = ['Your script', 'Shots', 'Storyboard', 'Animate', 'Watch'] as const
+/** The Long Con: nothing moves; the pictures approved, everyone is recorded in their voice. */
+const CON_STEPS = ['Topic', 'Facts', 'Script', 'Storyboard', 'Voices', 'Watch'] as const
 
 /** Made from the creator's own script (`recipe.stage`), not a topic. */
 export function ownScript(e: EpisodeOut): boolean {
@@ -45,7 +48,11 @@ export function ownScript(e: EpisodeOut): boolean {
 /** Made in a recipe: a sample's, or a built-in format's (Could You Survive? since 6 Nov 2026). Episodes
  *  made before keep the old steps. */
 export function madeLike(e: EpisodeOut): boolean {
-  return e.format === 'recipe' || Boolean((e.character as { recipe?: unknown } | null)?.recipe)
+  return (
+    e.format === 'recipe' ||
+    e.format === 'long_con' ||
+    Boolean((e.character as { recipe?: unknown } | null)?.recipe)
+  )
 }
 
 function lookName(e: EpisodeOut): string {
@@ -60,6 +67,9 @@ function lookName(e: EpisodeOut): string {
       water: 'Watercolour',
       minimal: 'Minimal hand-drawn',
       cave: 'Caveman',
+      longcon: 'The Long Con',
+      collage: 'Paper collage',
+      painted: 'Painted',
       sketch: 'Stick',
       pop: 'Red Beanie',
       cozy: 'Cozy',
@@ -147,25 +157,30 @@ export function Episode({
           </small>
         </span>
         <nav className="tk-steps" aria-label="Steps">
-          {(e && ownScript(e) ? OWN_STEPS : e && madeLike(e) ? LIKE_STEPS : STEPS).map(
-            (label, i) => {
-              const done = i < at || (e?.state === 'ready' && i === at)
-              return (
-                <span key={label} className="tk-step">
-                  {i ? <i aria-hidden="true" /> : null}
-                  <button
-                    type="button"
-                    className={i === at ? 'now' : done ? 'done' : undefined}
-                    aria-current={i === at ? 'step' : undefined}
-                    disabled
-                  >
-                    <span>{done ? <IconCheck /> : i + 1}</span>
-                    {label}
-                  </button>
-                </span>
-              )
-            },
-          )}
+          {(e && ownScript(e)
+            ? OWN_STEPS
+            : e && isLongCon(e)
+              ? CON_STEPS
+              : e && madeLike(e)
+                ? LIKE_STEPS
+                : STEPS
+          ).map((label, i) => {
+            const done = i < at || (e?.state === 'ready' && i === at)
+            return (
+              <span key={label} className="tk-step">
+                {i ? <i aria-hidden="true" /> : null}
+                <button
+                  type="button"
+                  className={i === at ? 'now' : done ? 'done' : undefined}
+                  aria-current={i === at ? 'step' : undefined}
+                  disabled
+                >
+                  <span>{done ? <IconCheck /> : i + 1}</span>
+                  {label}
+                </button>
+              </span>
+            )
+          })}
         </nav>
         {e ? (
           <span className="tk-saved" data-busy={working || undefined} role="status">
@@ -202,10 +217,16 @@ export function Episode({
           <Stopped e={e} />
         ) : e.state === 'facts' ? (
           <Facts e={e} />
+        ) : e.state === 'script' && isLongCon(e) ? (
+          <ConScript e={e} />
         ) : e.state === 'script' && madeLike(e) ? (
           <RecipeScript e={e} />
+        ) : e.state === 'board' && isLongCon(e) ? (
+          <ConBoard e={e} />
         ) : e.state === 'board' ? (
           <Board e={e} />
+        ) : e.state === 'clips' && isLongCon(e) ? (
+          <ConMake e={e} />
         ) : e.state === 'clips' ? (
           <Clips e={e} />
         ) : e.state === 'ready' ? (

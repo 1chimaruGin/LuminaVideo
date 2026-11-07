@@ -344,6 +344,30 @@ async def test_origins_and_one_day_are_drawn_in_their_own_look_whoever_is_picked
     assert listed["survive"]["who"]
 
 
+async def test_a_long_con_episode_is_its_own_cast_s_and_takes_no_script(api, user_id):
+    """The Long Con is written from its facts by its own writer, in its own cast and look;
+    nothing in it moves."""
+    r = await api.post(
+        "/series/episodes",
+        json={"format": "long_con", "topic": "Breakfast is the most important meal"},
+        headers=auth(user_id),
+    )
+    assert r.status_code == 201, r.text
+    ep = r.json()
+    assert (ep["format"], ep["look"], ep["character"]["kind"]) == ("long_con", "longcon", "longcon")
+    assert ep["character"]["motion"] == "stills"
+    own = await api.post(
+        "/series/episodes",
+        json={"format": "long_con", "script": "One line here. And another line there."},
+        headers=auth(user_id),
+    )
+    assert own.status_code == 400
+    listed = {f["id"]: f for f in (await api.get("/series/formats", headers=auth(user_id))).json()}
+    assert listed["long_con"]["ready"] and not listed["long_con"]["who"]
+    prices = (await api.get("/series/prices", headers=auth(user_id))).json()
+    assert prices["long_con_board"] > prices["board"] and prices["long_con_make"] > 0
+
+
 async def test_a_show_of_origins_is_drawn_in_collage(api, user_id):
     r = await api.post(
         "/series/shows",

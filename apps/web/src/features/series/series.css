@@ -2192,3 +2192,100 @@
 .lv .sr-formats + .sr-mode {
   margin-top: 14px;
 }
+
+/* The Long Con's script: the plan, then the dialogue as it is heard (`ConSteps`). */
+.lv .cn-plan {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 18px;
+  padding: 16px 18px;
+  border-radius: 16px;
+  background: var(--panel);
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+.lv .cn-plan b,
+.lv .cn-notes b {
+  display: block;
+  margin-bottom: 2px;
+  color: var(--ink);
+  font-weight: 600;
+}
+.lv .cn-notes {
+  margin-bottom: 18px;
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: rgba(230, 197, 138, 0.08);
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.lv .cn-notes ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+.lv .cn-part {
+  margin: 22px 0 8px;
+  color: var(--ink-3);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.lv .cn-lines {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lv .cn-line,
+.lv .cn-shot {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  gap: 12px;
+  align-items: baseline;
+  padding: 8px 12px;
+  border-radius: 12px;
+}
+.lv .cn-line {
+  background: var(--panel);
+}
+.lv .cn-line[data-boss] {
+  background: rgba(230, 197, 138, 0.07);
+}
+.lv .cn-who {
+  font-size: 13px;
+  font-weight: 600;
+}
+.lv .cn-line p,
+.lv .cn-shot p {
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 1.5;
+}
+.lv :is(.cn-line, .cn-shot) small {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 2px;
+  color: var(--ink-3);
+  font-size: 12px;
+}
+.lv .cn-shot .rc-n {
+  justify-self: end;
+}
+.lv .cn-shot em {
+  font-style: normal;
+  letter-spacing: 0.04em;
+}
+.lv .cn-shot strong {
+  color: #ff8a80;
+  letter-spacing: 0.06em;
+}
+.lv .cn-pic {
+  aspect-ratio: 3 / 2;
+}
+.lv .cn-pic i {
+  background: rgba(229, 72, 63, 0.85);
+}

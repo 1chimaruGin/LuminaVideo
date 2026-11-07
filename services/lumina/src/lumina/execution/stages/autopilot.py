@@ -28,6 +28,8 @@ from lumina.domain.money import Cents
 from lumina.execution.stages._shared import Ctx
 from lumina.intelligence import recipe as rc
 from lumina.intelligence.pricing import (
+    LONG_CON_BOARD,
+    LONG_CON_MAKE,
     RECIPE_BOARD,
     RECIPE_ENGINE_PER_S,
     RECIPE_LANGUAGE,
@@ -91,10 +93,12 @@ def price(episode: Episode, step: str, chosen: str | None = None) -> Cents:
     if step == "write":
         return SERIES_WRITE
     if step == "board":
-        return RECIPE_BOARD
+        return LONG_CON_BOARD if episode.format == "long_con" else RECIPE_BOARD
     if step == "animate":
         per_s = RECIPE_ENGINE_PER_S[chosen or engine(episode)]
         return Cents(int(per_s) * moving_seconds(episode))
+    if step == "make" and episode.format == "long_con":
+        return LONG_CON_MAKE
     if step == "make":
         others = [x for x in plan.get("also", []) if x != episode.language]
         return Cents(int(RECIPE_MAKE) + int(RECIPE_LANGUAGE) * len(others))

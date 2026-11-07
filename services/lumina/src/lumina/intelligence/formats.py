@@ -170,7 +170,11 @@ ORIGINS = rc.Recipe(
     seconds_per_shot=4.6,
     beats=[
         rc.Beat(name="The object today", share=10, does="The everyday thing, and the question"),
-        rc.Beat(name="The problem", share=20, does="What went wrong, back when it started"),
+        rc.Beat(
+            name="What it was for",
+            share=20,
+            does="What the thing was first made for, and the problem that made it needed then",
+        ),
         rc.Beat(
             name="The decision", share=30, does="Who fixed it and how, with the year and place"
         ),
@@ -204,6 +208,11 @@ ORIGINS = rc.Recipe(
 )
 
 ORIGINS_RULES = (
+    "The question in the title is the one answered: say plainly what the thing was first made "
+    "for, and every line serves that answer; a fact about something else, however true, is cut. "
+    "Name each person or company once, plainly, before they matter. The thing in the question "
+    "is in every line and every picture; another invention or detail gets one line at most, and "
+    "only if the answer needs it.\n"
     "Follow ONE thread, the object from its problem to today: no detours to other inventions, "
     "no country hopping. The last spoken line starts 'And that's why'. A picture is never "
     "presented as a real archive photograph.\n"
@@ -288,7 +297,7 @@ ONE_DAY_EXTRAS: list[Extra] = ["clock", "card", "stat"]
 
 #: The look a format is always drawn in, whoever its characters are; a format not here is
 #: drawn in the look of who "you" is, chosen by the creator.
-FORMAT_LOOK = {"origins": "collage", "one_day": "painted"}
+FORMAT_LOOK = {"origins": "collage", "one_day": "painted", "long_con": "longcon"}
 
 #: Words a format's extras show besides the writer's cards, where they differ from Could You
 #: Survive?'s (`execution.stages.like.SCREEN_WORDS`).

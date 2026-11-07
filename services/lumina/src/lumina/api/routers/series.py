@@ -33,10 +33,13 @@ from lumina.execution import speak
 from lumina.execution.stages import autopilot, like
 from lumina.execution.stages import series as series_stage
 from lumina.intelligence import formats as built_in
+from lumina.intelligence import longcon as lc
 from lumina.intelligence import recipe as rc
 from lumina.intelligence import survive
 from lumina.intelligence.languages import get_pack
 from lumina.intelligence.pricing import (
+    LONG_CON_BOARD,
+    LONG_CON_MAKE,
     RECIPE_ANIMATE_PER_S,
     RECIPE_BOARD,
     RECIPE_CAST,
@@ -206,8 +209,39 @@ FORMATS = [
         name="The Long Con",
         line="A myth people still believe, followed step by step to whoever started it.",
         look="Crime drama with a recurring cast",
-        ready=False,
-        ideas=[],
+        ready=True,
+        ideas=lc.IDEAS,
+        question="What does everyone believe that someone set up, and got paid for?",
+        placeholder="Breakfast is the most important meal of the day",
+        who=False,
+        how=[
+            HowStep(step="Topic", says="A belief everyone repeats. Pick one or type your own."),
+            HowStep(
+                step="Facts",
+                says=(
+                    "Lumina searches the web for where it started, who gets paid and what is "
+                    "true, and writes a fact sheet. You check it."
+                ),
+            ),
+            HowStep(
+                step="Script",
+                says=(
+                    "The room, the cast and the one thing the story follows; then the "
+                    "dialogue: the rookies say the myth, the Boss answers. Change any line."
+                ),
+            ),
+            HowStep(
+                step="Storyboard",
+                says="A picture for every line of the Boss's story, checked. Redraw any.",
+            ),
+            HowStep(
+                step="Voices & video",
+                says=(
+                    "Everyone in their own voice, the room's score, subtitles, and the video, "
+                    "about three minutes."
+                ),
+            ),
+        ],
     ),
     FormatOut(
         id="origins",
@@ -342,6 +376,9 @@ class PricesOut(BaseModel):
     #: With Stick as "you", and with anyone drawn into the pictures.
     make: int
     make_cast: int
+    #: The Long Con: its storyboard of 40-50 pictures, and its voices, score and video.
+    long_con_board: int = 0
+    long_con_make: int = 0
 
 
 class CharacterIn(BaseModel):
@@ -375,7 +412,7 @@ class RoleIn(BaseModel):
 
 class ShowIn(ToldIn):
     name: str = Field(min_length=1, max_length=80)
-    format: Literal["survive", "story", "origins", "one_day", "recipe"] = "survive"
+    format: Literal["survive", "story", "origins", "one_day", "long_con", "recipe"] = "survive"
     #: Who "you" is in every episode; the look of the pictures follows from it.
     character: CharacterIn = CharacterIn()
     #: Made like a sample: which one, its recipe as the creator left it (the sample's when not
@@ -434,7 +471,7 @@ class ShowOut(BaseModel):
 class EpisodeIn(ToldIn):
     #: An episode on its own is Could You Survive?; in a show, the show's format (`recipe` for
     #: one made like a sample), which is only ever taken from the show.
-    format: Literal["survive", "story", "origins", "one_day", "recipe"] = "survive"
+    format: Literal["survive", "story", "origins", "one_day", "long_con", "recipe"] = "survive"
     #: What it is about, for the writer; with a script of the creator's own, only its title.
     topic: str = Field(default="", max_length=200)
     #: The creator's own script, told in their words: no facts are looked up and nothing is
@@ -549,6 +586,8 @@ async def prices(user: CurrentUser) -> PricesOut:
         ],
         finish=int(RECIPE_MAKE),
         language=int(RECIPE_LANGUAGE),
+        long_con_board=int(LONG_CON_BOARD),
+        long_con_make=int(LONG_CON_MAKE),
     )
 
 
@@ -1001,7 +1040,15 @@ async def start(
         chosen = await _character(session, channel, body.character)
         fmt, character, look = body.format, chosen.model_dump(), rc.who_look(chosen)
         told = await _told(session, channel, body, strict=False)
-    if fmt in built_in.BUILT_IN:
+    if fmt == "long_con" and lines:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST, "The Long Con is written from its facts, not a script"
+        )
+    if fmt == "long_con":
+        #: Its own steps (`execution.stages.longcon`); nothing moves, and its cast is its own.
+        character = {"kind": "longcon", "motion": "stills"}
+        look = "longcon"
+    elif fmt in built_in.BUILT_IN:
         #: A built-in format is a recipe too: made the same way as one made like a sample.
         you = survive.Character.model_validate(character)
         motion = show.motion if body.show_id else body.motion
@@ -1153,7 +1200,7 @@ async def board(
     _plan(episode)
     if episode.state not in ("script", "board") or not (episode.film or {}).get("shots"):
         raise HTTPException(status.HTTP_409_CONFLICT, "the script comes first")
-    await _step(session, user, episode, "board", "drawing", RECIPE_BOARD)
+    await _step(session, user, episode, "board", "drawing", autopilot.price(episode, "board"))
     await session.commit()
     await session.refresh(episode)
     return _out(episode)
