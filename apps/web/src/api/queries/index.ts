@@ -168,3 +168,4 @@ export {
   useShows,
   useStartEpisode,
 } from './series'
+export { useMakeTrend, useTrendClip, useTrends } from './trends'

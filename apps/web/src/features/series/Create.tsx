@@ -2,7 +2,7 @@
  * Create (`research/ui/create_mock.html`, approved 7 Nov 2026): what kind of video, as six cards with
  * real Lumina pictures, then the creator's latest videos and their series.
  *
- * Explain (the facts formats) and Make one like this (a video read as a recipe) are made today; the
+ * Story, Explain, Trends and Make one like this (a video read as a recipe) are made today; the
  * others say "Soon" until they are. Any of them can become a series — the same cast, voice and look
  * every episode — so Series is a choice inside them, not a place of its own.
  */
@@ -40,8 +40,9 @@ const CARDS: Card[] = [
   {
     id: 'trends',
     name: 'Trends',
-    line: 'One photo into what’s trending — couple, pet, dance, festival',
-    pic: '/generate/figure.jpg',
+    line: 'One photo into this week’s trend — wings glow-up, pet head-shake, outfit reveal',
+    pic: '/trends/wings.webp',
+    go: { trends: '1' },
   },
   {
     id: 'avatar',

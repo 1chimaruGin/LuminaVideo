@@ -336,10 +336,11 @@ export type DubMusic = {
  * - face_swap: `picture_asset_id` (the scene) and `face_asset_id` (whose face goes in it).
  * - dance: `picture_asset_id` (who dances) and `video_asset_id` (the moves to copy).
  * - lipsync: `video_asset_id` and the `words` it will say, in `voice_id`.
- * - glam, earth_zoom, old_photo, heart: `picture_asset_id`, made into five seconds of video.
+ * - wings, pet_shake, outfit: `picture_asset_id`, made into five seconds of video (outfit: the
+ * new look in `words`, if the creator gives one).
  */
 export type EffectIn = {
-    effect: 'figure' | 'anime' | 'product_photo' | 'face_swap' | 'dance' | 'lipsync' | 'glam' | 'earth_zoom' | 'old_photo' | 'heart';
+    effect: 'figure' | 'anime' | 'product_photo' | 'face_swap' | 'dance' | 'lipsync' | 'wings' | 'pet_shake' | 'outfit';
     picture_asset_id?: string | null;
     face_asset_id?: string | null;
     video_asset_id?: string | null;
@@ -1585,6 +1586,21 @@ export type ToolAsked = {
  */
 export type TracksIn = {
     languages: Array<string>;
+};
+
+export type TrendIn = {
+    picture_asset_id: string;
+    consent?: boolean;
+    words?: string;
+    quality?: 'standard' | 'premium';
+};
+
+export type TrendOut = {
+    id: string;
+    name: string;
+    photos: number;
+    asks: string;
+    price: number;
 };
 
 export type TypefaceOut = {
@@ -6751,6 +6767,66 @@ export type StudioMakeMusicResponses = {
 };
 
 export type StudioMakeMusicResponse = StudioMakeMusicResponses[keyof StudioMakeMusicResponses];
+
+export type TrendsTrendsData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/trends';
+};
+
+export type TrendsTrendsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type TrendsTrendsError = TrendsTrendsErrors[keyof TrendsTrendsErrors];
+
+export type TrendsTrendsResponses = {
+    /**
+     * Successful Response
+     */
+    200: Array<TrendOut>;
+};
+
+export type TrendsTrendsResponse = TrendsTrendsResponses[keyof TrendsTrendsResponses];
+
+export type TrendsMakeData = {
+    body: TrendIn;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        trend_id: string;
+    };
+    query?: never;
+    url: '/trends/{trend_id}';
+};
+
+export type TrendsMakeErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type TrendsMakeError = TrendsMakeErrors[keyof TrendsMakeErrors];
+
+export type TrendsMakeResponses = {
+    /**
+     * Successful Response
+     */
+    202: CreationOut;
+};
+
+export type TrendsMakeResponse = TrendsMakeResponses[keyof TrendsMakeResponses];
 
 export type AdminGiveCreditsData = {
     body: GrantIn;

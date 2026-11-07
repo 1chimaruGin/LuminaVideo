@@ -115,42 +115,34 @@ const CATEGORIES: Category[] = [
   {
     id: 'trends',
     name: 'Trends & Fun',
-    line: 'Glam, Earth zoom, more',
-    pic: 'trends/glam',
+    line: 'Wings glow-up, pet head-shake, more',
+    pic: 'trends/wings',
     lede: 'What everyone is posting this week — with your photo in it.',
-    idea: 'Describe it — “me spinning into a gold longyi”',
+    idea: 'Describe it — “a sharp red evening suit”',
     kinds: [
       {
-        id: 'glam',
-        name: 'Longyi glam',
-        line: 'A spin into a gold longyi',
-        pic: 'trends/glam',
-        clip: 'trends/glam',
-        to: { effect: 'glam' },
+        id: 'wings',
+        name: 'Wings glow-up',
+        line: 'A plain photo, then wings unfold',
+        pic: 'trends/wings',
+        clip: 'trends/wings',
+        to: { effect: 'wings' },
       },
       {
-        id: 'earth_zoom',
-        name: 'Earth zoom out',
-        line: 'From you to space, in one shot',
-        pic: 'trends/earth_zoom',
-        clip: 'trends/earth_zoom',
-        to: { effect: 'earth_zoom' },
+        id: 'pet_shake',
+        name: 'Pet head-shake',
+        line: 'Your pet sways, then eyes pop open',
+        pic: 'trends/pet_shake',
+        clip: 'trends/pet_shake',
+        to: { effect: 'pet_shake' },
       },
       {
-        id: 'old_photo',
-        name: 'Old photo comes alive',
-        line: 'Black-and-white to living colour',
-        pic: 'trends/old_photo',
-        clip: 'trends/old_photo',
-        to: { effect: 'old_photo' },
-      },
-      {
-        id: 'heart',
-        name: 'Couple heart',
-        line: 'Heads together, a heart for the camera',
-        pic: 'trends/heart',
-        clip: 'trends/heart',
-        to: { effect: 'heart' },
+        id: 'outfit',
+        name: 'Outfit reveal',
+        line: 'A door closes, you step back new',
+        pic: 'trends/outfit',
+        clip: 'trends/outfit',
+        to: { effect: 'outfit' },
       },
       {
         id: 'swap',
@@ -488,7 +480,7 @@ function hashFor(r: Route): string {
 function askedRoute(a: Asked): Route {
   if (a.tool === 'explainer')
     return { cat: 'explain', kind: a.kind || 'how_made', tool: 'explainer' }
-  if (a.tool === 'trend') return { cat: 'trends', kind: a.kind || 'glam', tool: 'effect' }
+  if (a.tool === 'trend') return { cat: 'trends', kind: a.kind || 'wings', tool: 'effect' }
   return { cat: null, kind: null, tool: a.tool as Tool }
 }
 
@@ -852,18 +844,11 @@ function GenerateHome({
 /** Videos Lumina made, chosen as the best so far — exported as any creator's would be. */
 const SAMPLES = [
   {
-    id: 'glam',
-    title: 'Longyi glam',
+    id: 'wings',
+    title: 'Wings glow-up',
     kind: 'Trend',
     group: 'trend',
-    href: '#/generate?cat=trends&kind=glam&tool=effect',
-  },
-  {
-    id: 'earth',
-    title: 'Earth zoom out',
-    kind: 'Trend',
-    group: 'trend',
-    href: '#/generate?cat=trends&kind=earth_zoom&tool=effect',
+    href: '#/generate?cat=trends&kind=wings&tool=effect',
   },
   {
     id: 'blackhole',
@@ -1634,38 +1619,28 @@ const EFFECTS: Record<
     burmese?: boolean
   }
 > = {
-  glam: {
-    line: 'One spin, and you are in a shimmering gold longyi.',
-    example: 'trends/glam',
-    clip: 'trends/glam',
+  wings: {
+    line: 'A plain photo, then glammed up as butterfly wings unfold.',
+    example: 'trends/wings',
+    clip: 'trends/wings',
     picture: false,
     face: true,
-    hint: 'One person, waist-up or head to toe',
-    burmese: true,
+    hint: 'One person, from the knees up or more',
   },
-  earth_zoom: {
-    line: 'The camera flies up from you to your city, your country, and space.',
-    example: 'trends/earth_zoom',
-    clip: 'trends/earth_zoom',
+  pet_shake: {
+    line: 'Your pet sways smugly, eyes shut, then they pop wide open.',
+    example: 'trends/pet_shake',
+    clip: 'trends/pet_shake',
     picture: false,
-    face: true,
-    hint: 'You outside, with sky above you',
+    hint: 'Your pet, facing the camera',
   },
-  old_photo: {
-    line: 'An old black-and-white photo turns to living colour and smiles.',
-    example: 'trends/old_photo',
-    clip: 'trends/old_photo',
+  outfit: {
+    line: 'A door swings shut, and you step back in a new look.',
+    example: 'trends/outfit',
+    clip: 'trends/outfit',
     picture: false,
     face: true,
-    hint: 'An old printed photo, scanned or photographed',
-  },
-  heart: {
-    line: 'The two of you lean in and make a heart for the camera.',
-    example: 'trends/heart',
-    clip: 'trends/heart',
-    picture: false,
-    face: true,
-    hint: 'A photo of the two of you together',
+    hint: 'One person, standing, as much of them as possible',
   },
   figure: {
     line: 'Your photo, boxed as a collectible toy.',

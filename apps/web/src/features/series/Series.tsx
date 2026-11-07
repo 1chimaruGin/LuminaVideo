@@ -16,6 +16,7 @@
  *   #/create?edit=<show>                     a show changed
  *   #/create?new=<show>|own[&like=<episode>][&format=<format>] a new episode, in a show or on its own
  *   #/create?e=<episode>                     an episode's workspace
+ *   #/create?trends=1                        this week's trends, one photo each (`Trends`)
  */
 import { useEffect, useRef, useState } from 'react'
 
@@ -37,6 +38,7 @@ import { NewEpisode } from './NewEpisode'
 import { PILOT } from './pilots'
 import { Setup } from './Setup'
 import { StoryNew } from './StoryNew'
+import { Trends } from './Trends'
 import { languageName } from './told'
 import { whoName, whoOf, WHO } from './who'
 import '../make/make.css'
@@ -156,6 +158,7 @@ export function Series({ s }: { s: Studio }) {
       />
     )
   else if (place.story) page = <StoryNew onBack={home} onOpen={(id) => go({ e: id })} />
+  else if (place.trends) page = <Trends onBack={home} />
   else if (place.explain) page = <Shelf part="explain" go={go} onLike={like} onBack={home} />
   else if (place.mine) page = <Shelf part="mine" go={go} onLike={like} onBack={home} />
   else page = <Create go={go} />
