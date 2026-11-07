@@ -2,9 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { EpisodeOut, ProjectOut, SplitSummaryOut } from '@lumina/client'
 
-import { itemsOf, layWeek as layItems, mondayOf, nowAt, weekLabel } from './week'
-
-const layWeek = (projects: ProjectOut[], at: Date) => layItems(itemsOf(projects), at)
+import { byDay, itemsOf, mondayOf, stateOf, weekLabel } from './week'
 
 const project = (id: string, recipe: string, created: string, edited?: string): ProjectOut =>
   ({
@@ -29,55 +27,52 @@ describe('mondayOf', () => {
   })
 })
 
-describe('layWeek', () => {
+describe('byDay', () => {
+  const day = (d: number, h = 12) => new Date(2026, 10, d, h).toISOString()
+  it('puts each video in the column of the day it was last worked on, newest first', () => {
+    const items = itemsOf([
+      project('mon', 'dub', day(2)),
+      project('late', 'dub', day(1), day(4, 9)),
+      project('wed', 'subtitle_only', day(4, 18)),
+    ])
+    expect(byDay(items, now).map((d) => d.map((x) => x.id))).toEqual([
+      ['mon'],
+      [],
+      ['wed', 'late'],
+      [],
+      [],
+      [],
+      [],
+    ])
+  })
   it('leaves out videos last worked on before this week', () => {
-    const old = project('a', 'dub', new Date(2026, 9, 20).toISOString())
-    expect(layWeek([old], now)).toEqual([])
-  })
-
-  it('starts a video begun last week on Monday', () => {
-    const p = project(
-      'a',
-      'dub',
-      new Date(2026, 9, 28).toISOString(),
-      new Date(2026, 10, 4).toISOString(),
-    )
-    const [track] = layWeek([p], now)
-    expect(track!.bars[0]!.left).toBe(0)
-    expect(track!.bars[0]!.width).toBeCloseTo(2 / 7)
-  })
-
-  it('gives a short session room for its name', () => {
-    const p = project('a', 'dub', new Date(2026, 10, 3, 9).toISOString())
-    expect(layWeek([p], now)[0]!.bars[0]!.width).toBeCloseTo(0.16)
-  })
-
-  it('puts overlapping bars of one lane on separate rows', () => {
-    const a = project(
-      'a',
-      'dub',
-      new Date(2026, 10, 2).toISOString(),
-      new Date(2026, 10, 4).toISOString(),
-    )
-    const b = project('b', 'dub', new Date(2026, 10, 3).toISOString())
-    const c = project('c', 'dub', new Date(2026, 10, 6).toISOString())
-    const [track] = layWeek([a, b, c], now)
-    expect(track!.rows).toBe(2)
-    expect(track!.bars.map((x) => x.row)).toEqual([0, 1, 0])
-  })
-
-  it('keeps the lanes in their fixed order and skips empty ones', () => {
-    const dub = project('a', 'dub', new Date(2026, 10, 3).toISOString())
-    const sub = project('b', 'subtitle_only', new Date(2026, 10, 3).toISOString())
-    expect(layWeek([dub, sub], now).map((t) => t.name)).toEqual(['Subtitle', 'Dub'])
-  })
-
-  it('keeps a bar that starts late on Sunday inside the week', () => {
-    const p = project('a', 'dub', new Date(2026, 10, 8, 22).toISOString())
-    const bar = layWeek([p], now)[0]!.bars[0]!
-    expect(bar.left + bar.width).toBeLessThanOrEqual(1)
+    expect(byDay(itemsOf([project('old', 'dub', day(1))]), now).flat()).toEqual([])
   })
 })
+
+describe('stateOf', () => {
+  it('says where an episode or a split has got in a word or two', () => {
+    const at = day0()
+    const [ep, sp] = itemsOf(
+      [],
+      [
+        {
+          id: 'e',
+          title: 'x',
+          topic: '',
+          state: 'script',
+          problem: null,
+          created_at: at,
+          updated_at: at,
+        } as EpisodeOut,
+      ],
+      [{ id: 's', title: 'y', state: 'done', updated_at: at } as SplitSummaryOut],
+    )
+    expect([stateOf(ep!), stateOf(sp!)]).toEqual(['Check script', 'Cut'])
+  })
+})
+
+const day0 = () => new Date(2026, 10, 4).toISOString()
 
 describe('itemsOf', () => {
   it('puts Series episodes and old explainer projects in one Series lane, and splits in theirs', () => {
@@ -95,19 +90,16 @@ describe('itemsOf', () => {
       ],
       [{ id: 'sp', title: 'night_market', updated_at: at } as SplitSummaryOut],
     )
-    const tracks = layItems(items, now)
-    expect(tracks.map((t) => [t.name, t.bars.map((b) => b.item.title)])).toEqual([
-      ['Series', ['old', 'Lost in the Sahara']],
-      ['Dub', ['dub']],
-      ['Split', ['night market']],
+    expect(items.map((x) => [x.lane, x.title])).toEqual([
+      ['series', 'old'],
+      ['dub', 'dub'],
+      ['series', 'Lost in the Sahara'],
+      ['split', 'night market'],
     ])
   })
 })
 
-describe('nowAt and weekLabel', () => {
-  it('puts Thursday noon a little past halfway', () => {
-    expect(nowAt(now)).toBeCloseTo(3.5 / 7)
-  })
+describe('weekLabel', () => {
   it('names the week', () => {
     expect(weekLabel(now)).toBe('2 – 8 Nov')
     expect(weekLabel(new Date(2026, 9, 29))).toBe('26 Oct – 1 Nov')

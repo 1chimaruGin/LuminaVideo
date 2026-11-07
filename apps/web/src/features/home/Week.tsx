@@ -1,13 +1,16 @@
 /**
- * This week: what was worked on, day by day, in each task's lane — the tasks' videos, Series
- * episodes and Splits — and, beside it, the one to pick up, with its steps and a way back in.
+ * This week, as a calendar's seven columns: each day lists the videos worked on that day —
+ * the tasks' videos, Series episodes and Splits — as small cards with their picture, their
+ * name and a dot in their task's colour. Three to a day, then "+ more", so a busy day never
+ * makes the board taller than the rest of it. Beside it, the one picked (or the one to pick
+ * up), with its steps and a way back in.
  *
- * A creator who has made nothing yet gets a starter board instead: the same week, with a
- * dashed "start here" in today's column for the three ways in, and beside it one of our own
- * videos, marked as made with Lumina, with the four steps of a first video.
+ * A creator who has made nothing yet gets a starter week: today's column holds a dashed
+ * "start here" for the three ways in, and beside it one of our own videos, marked as made
+ * with Lumina, over the four steps of a first video.
  *
- * The board scrolls sideways on a phone with the lane names held at the left. While the lists
- * load it is drawn as its own shape, so nothing moves when they arrive.
+ * On a phone the columns scroll sideways, opening on today. While the lists load the board is
+ * drawn as its own shape, so nothing moves when they arrive.
  */
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 
@@ -26,9 +29,12 @@ import { progressOf } from '../projects/progress'
 import { Thumb } from '../split/Thumb'
 import { EXAMPLES } from './Examples'
 import { startTask, taskName } from './tasks'
-import { itemsOf, layWeek, mondayOf, nowAt, TRACKS, weekLabel, type Item } from './week'
+import { byDay, itemsOf, laneOf, mondayOf, stateOf, weekLabel, type Item } from './week'
 
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+
+/** Cards a day shows before "+ more". */
+const SHOWN = 3
 
 /** Finished: nothing left to pick up. */
 const finished = (x: Item) =>
@@ -50,17 +56,18 @@ export function Week({ s }: { s: Studio }) {
     () => (loaded ? itemsOf(projects.data ?? [], episodes.data ?? [], splits.data ?? []) : null),
     [loaded, projects.data, episodes.data, splits.data],
   )
-  const tracks = useMemo(() => (items ? layWeek(items, now) : []), [items, now])
+  const days = useMemo(() => (items ? byDay(items, now) : null), [items, now])
   //: The one to pick up: the last worked on, unfinished first.
   const latest = useMemo(() => {
     const all = [...(items ?? [])].sort((a, b) => b.to.localeCompare(a.to))
     return all.find((x) => !finished(x)) ?? all[0] ?? null
   }, [items])
   const [chosen, setChosen] = useState<string | null>(null)
+  const [opened, setOpened] = useState<number | null>(null)
   const picked = items?.find((x) => x.id === chosen) ?? latest
 
-  //: On a phone the board scrolls sideways and would open on Monday: it opens on today, where
-  //: this week's work — or a new creator's way in — is.
+  //: On a phone the columns scroll sideways and would open on Monday: they open on today,
+  //: where this week's work — or a new creator's way in — is.
   const scroller = useRef<HTMLDivElement>(null)
   const today = (now.getDay() + 6) % 7
   const shown = items !== null
@@ -68,7 +75,7 @@ export function Week({ s }: { s: Studio }) {
     const el = scroller.current
     if (!el || !shown || el.scrollWidth <= el.clientWidth) return
     const at = el.scrollWidth * ((today + 1) / 7) - el.clientWidth
-    el.scrollLeft = Math.max(0, at + el.clientWidth * 0.15)
+    el.scrollLeft = Math.max(0, at + el.clientWidth * 0.1)
   }, [shown, today])
 
   if (projects.isError && !projects.data) {
@@ -86,6 +93,8 @@ export function Week({ s }: { s: Studio }) {
   }
 
   const fresh = items !== null && items.length === 0
+  const count = days?.reduce((n, d) => n + d.length, 0) ?? 0
+  const monday = mondayOf(now)
   return (
     <section
       className={`hm-week${picked || !items || fresh ? '' : ' hm-week-alone'}`}
@@ -93,69 +102,64 @@ export function Week({ s }: { s: Studio }) {
     >
       <div className="hm-board">
         <h2 className="hm-h">
-          This week<span>{weekLabel(now)}</span>
+          This week
+          <span>
+            {count ? `${count} ${count === 1 ? 'video' : 'videos'} · ` : ''}
+            {weekLabel(now)}
+          </span>
         </h2>
         <div className="hm-scroll" ref={scroller}>
-          <div className="hm-grid">
-            <div className="hm-days">
-              <span />
-              {DAYS.map((d, i) => (
-                <span key={d} className={i === today ? 'hm-today' : undefined}>
-                  {i === today ? `${d} ${now.getDate()}` : d}
-                </span>
-              ))}
-            </div>
-            {!items ? (
-              TRACKS.slice(0, 3).map((t, i) => (
-                <div key={t.recipe} className="hm-track">
-                  <Skeleton className="hm-skel-name" />
-                  <div className="hm-lane">
-                    <Skeleton
-                      className="hm-skel-bar"
-                      style={{ left: `${[4, 30, 52][i]}%`, width: `${[30, 22, 26][i]}%` }}
-                    />
-                  </div>
-                </div>
-              ))
-            ) : fresh ? (
-              <Starter s={s} today={today} />
-            ) : tracks.length ? (
-              tracks.map((t) => (
+          <div className="hm-cal">
+            {DAYS.map((name, i) => {
+              const date = new Date(monday.getTime() + i * 86_400_000).getDate()
+              const list = days?.[i] ?? []
+              const all = opened === i
+              return (
                 <div
-                  key={t.recipe}
-                  className="hm-track"
-                  style={{ '--c': t.colour } as CSSProperties}
+                  key={name}
+                  className="hm-day"
+                  data-today={i === today || undefined}
+                  data-ahead={i > today || undefined}
                 >
-                  <b>{t.name}</b>
-                  <div className="hm-lane" style={{ '--rows': t.rows } as CSSProperties}>
-                    {t.bars.map((bar) => (
-                      <button
-                        key={bar.item.id}
-                        type="button"
-                        className="hm-bar"
-                        aria-pressed={bar.item.id === picked?.id}
-                        style={{
-                          left: `${bar.left * 100}%`,
-                          width: `${bar.width * 100}%`,
-                          top: `calc(${bar.row} * var(--row) + 12px)`,
-                        }}
-                        onClick={() => setChosen(bar.item.id)}
-                      >
-                        <Pic item={bar.item} className="hm-bar-pic" />
-                        <span>{bar.item.title}</span>
-                      </button>
-                    ))}
-                  </div>
+                  <header>
+                    <b>{name}</b>
+                    <span>{date}</span>
+                  </header>
+                  {!days ? (
+                    i % 3 === 1 ? (
+                      <Skeleton className="hm-skel-card" />
+                    ) : null
+                  ) : fresh ? (
+                    i === today ? (
+                      <Starter s={s} />
+                    ) : null
+                  ) : (
+                    <>
+                      {(all ? list : list.slice(0, SHOWN)).map((x) => (
+                        <Card
+                          key={x.id}
+                          item={x}
+                          picked={x.id === picked?.id}
+                          onPick={() => setChosen(x.id)}
+                        />
+                      ))}
+                      {list.length > SHOWN ? (
+                        <button
+                          type="button"
+                          className="hm-more"
+                          onClick={() => setOpened(all ? null : i)}
+                        >
+                          {all ? 'Show less' : `+ ${list.length - SHOWN} more`}
+                        </button>
+                      ) : null}
+                      {!list.length && i === today ? (
+                        <span className="hm-day-none">Nothing yet today</span>
+                      ) : null}
+                    </>
+                  )}
                 </div>
-              ))
-            ) : (
-              <p className="hm-empty">
-                Nothing made this week yet. Drop a video above, or pick a task, and it shows up
-                here.
-              </p>
-            )}
-            <div className="hm-today-band" style={{ '--day': today } as CSSProperties} />
-            <div className="hm-now" style={{ '--at': nowAt(now) } as CSSProperties} />
+              )
+            })}
           </div>
         </div>
       </div>
@@ -174,6 +178,30 @@ export function Week({ s }: { s: Studio }) {
   )
 }
 
+/** One video in its day: the picture, the name, and its task's dot with where it has got. */
+function Card({ item, picked, onPick }: { item: Item; picked: boolean; onPick: () => void }) {
+  const lane = laneOf(item.lane)
+  return (
+    <button
+      type="button"
+      className="hm-card"
+      aria-pressed={picked}
+      title={item.title}
+      style={{ '--c': lane.colour } as CSSProperties}
+      onClick={onPick}
+    >
+      <Pic item={item} className="hm-card-pic" />
+      <span className="hm-card-text">
+        <b>{item.title}</b>
+        <small>
+          <i aria-hidden="true" />
+          {lane.name} · {stateOf(item)}
+        </small>
+      </span>
+    </button>
+  )
+}
+
 // ------------------------------------------------------------------ starting out
 
 /** The three ways in, each a dashed "start here" in today's column. */
@@ -183,27 +211,26 @@ const STARTS: { task: string; lane: string; colour: string; say: string }[] = [
   { task: 'voice', lane: 'Voice', colour: '#c9a7ff', say: 'Record once' },
 ]
 
-function Starter({ s, today }: { s: Studio; today: number }) {
-  //: About a day and a half wide, from today — or ending on Sunday, late in the week.
-  const width = 0.24
-  const left = Math.min(today / 7, 1 - width)
+function Starter({ s }: { s: Studio }) {
   return (
     <>
       {STARTS.map((x) => (
-        <div key={x.task} className="hm-track" style={{ '--c': x.colour } as CSSProperties}>
-          <b>{x.lane}</b>
-          <div className="hm-lane" style={{ '--rows': 1 } as CSSProperties}>
-            <button
-              type="button"
-              className="hm-bar hm-start-bar"
-              style={{ left: `${left * 100}%`, width: `${width * 100}%`, top: '12px' }}
-              onClick={() => startTask(s, x.task)}
-            >
-              <span className="hm-start-dot" aria-hidden="true" />
-              <span>{x.say} →</span>
-            </button>
-          </div>
-        </div>
+        <button
+          key={x.task}
+          type="button"
+          className="hm-card hm-start"
+          style={{ '--c': x.colour } as CSSProperties}
+          onClick={() => startTask(s, x.task)}
+        >
+          <span className="hm-start-dot" aria-hidden="true" />
+          <span className="hm-card-text">
+            <b>{x.say} →</b>
+            <small>
+              <i aria-hidden="true" />
+              {x.lane}
+            </small>
+          </span>
+        </button>
       ))}
     </>
   )
