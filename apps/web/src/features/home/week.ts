@@ -1,11 +1,12 @@
 /**
- * This week, laid out: which videos were worked on, on which days, in which task's lane.
+ * This week, laid out: which videos were worked on, on which days, in which task's lane — the
+ * tasks' projects, Series episodes and Splits alike.
  *
  * A video's bar runs from when it was started (or Monday, if earlier) to when it was last
  * worked on. A bar is at least most of a day wide, so its name has room, and two bars in the
  * same lane that would overlap go on separate rows. No React here — the tests beside this pin it.
  */
-import type { ProjectOut } from '@lumina/client'
+import type { EpisodeOut, ProjectOut, SplitSummaryOut } from '@lumina/client'
 
 const DAY = 86_400_000
 const WEEK = 7 * DAY
@@ -14,16 +15,89 @@ const MIN_WIDTH = 0.16
 
 /** The lanes, top to bottom, each with its colour. */
 export const TRACKS: { recipe: string; name: string; colour: string }[] = [
-  { recipe: 'explainer', name: 'Series', colour: '#ffb347' },
+  //: Series episodes, and the explainer projects Series made before it had episodes of its own.
+  { recipe: 'series', name: 'Series', colour: '#ffb347' },
   { recipe: 'subtitle_only', name: 'Subtitle', colour: '#4fb5f0' },
   { recipe: 'dub', name: 'Dub', colour: '#9a76f0' },
   { recipe: 'recap', name: 'Recap', colour: '#ec6aa5' },
   { recipe: 'clip_long_video', name: 'Clip', colour: '#39c07f' },
   { recipe: 'narrate', name: 'Narrate', colour: '#ef7752' },
+  { recipe: 'split', name: 'Split', colour: '#5fd3c6' },
 ]
 
+/** One thing worked on: a task's project, a Series episode, or a split. */
+export type Item =
+  | {
+      kind: 'project'
+      id: string
+      lane: string
+      title: string
+      from: string
+      to: string
+      project: ProjectOut
+    }
+  | {
+      kind: 'episode'
+      id: string
+      lane: string
+      title: string
+      from: string
+      to: string
+      episode: EpisodeOut
+    }
+  | {
+      kind: 'split'
+      id: string
+      lane: string
+      title: string
+      from: string
+      to: string
+      split: SplitSummaryOut
+    }
+
+/** Everything the creator has worked on, as items for the board. */
+export function itemsOf(
+  projects: readonly ProjectOut[],
+  episodes: readonly EpisodeOut[] = [],
+  splits: readonly SplitSummaryOut[] = [],
+): Item[] {
+  return [
+    ...projects.map((p): Item => ({
+      kind: 'project',
+      id: p.id,
+      lane: p.recipe === 'explainer' ? 'series' : p.recipe,
+      title: p.title || 'Untitled',
+      from: p.created_at,
+      to: touched(p),
+      project: p,
+    })),
+    ...episodes.map((e): Item => ({
+      kind: 'episode',
+      id: e.id,
+      lane: 'series',
+      title: e.title || e.topic || 'Untitled',
+      from: e.created_at,
+      to: e.updated_at,
+      episode: e,
+    })),
+    //: A split says only when it was last changed: it is drawn as that one moment.
+    ...splits.map((x): Item => ({
+      kind: 'split',
+      id: x.id,
+      lane: 'split',
+      title: x.title.replace(/_+/g, ' '),
+      from: x.updated_at,
+      to: x.updated_at,
+      split: x,
+    })),
+  ]
+}
+
+/** When an item was last worked on. */
+export const lastOf = (item: Item) => item.to
+
 export type Bar = {
-  project: ProjectOut
+  item: Item
   /** Where the bar starts and how wide it is, as shares of the week (0–1). */
   left: number
   width: number
@@ -42,21 +116,21 @@ export function mondayOf(now: Date): Date {
 export { touched } from '../projects/progress'
 import { touched } from '../projects/progress'
 
-export function layWeek(projects: readonly ProjectOut[], now: Date): Track[] {
+export function layWeek(items: readonly Item[], now: Date): Track[] {
   const start = mondayOf(now).getTime()
   const end = start + WEEK
   const tracks: Track[] = []
   for (const t of TRACKS) {
-    const here = projects
-      .filter((p) => p.recipe === t.recipe && Date.parse(touched(p)) >= start)
-      .map((p) => {
-        const from = Math.max(Date.parse(p.created_at), start)
-        const to = Math.min(Math.max(Date.parse(touched(p)), from), end)
+    const here = items
+      .filter((x) => x.lane === t.recipe && Date.parse(x.to) >= start)
+      .map((x) => {
+        const from = Math.max(Date.parse(x.from), start)
+        const to = Math.min(Math.max(Date.parse(x.to), from), end)
         let left = (from - start) / WEEK
         const width = Math.max((to - from) / WEEK, MIN_WIDTH)
         //: Kept inside the week: a bar that starts late on Sunday ends at the edge.
         left = Math.min(left, 1 - width)
-        return { project: p, left, width, row: 0 }
+        return { item: x, left, width, row: 0 }
       })
       .sort((a, b) => a.left - b.left)
     //: Each bar on the first row whose last bar has ended, with a small gap.

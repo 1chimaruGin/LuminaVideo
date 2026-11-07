@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 
-import type { ProjectOut } from '@lumina/client'
+import type { EpisodeOut, ProjectOut, SplitSummaryOut } from '@lumina/client'
 
-import { layWeek, mondayOf, nowAt, weekLabel } from './week'
+import { itemsOf, layWeek as layItems, mondayOf, nowAt, weekLabel } from './week'
+
+const layWeek = (projects: ProjectOut[], at: Date) => layItems(itemsOf(projects), at)
 
 const project = (id: string, recipe: string, created: string, edited?: string): ProjectOut =>
   ({
@@ -74,6 +76,31 @@ describe('layWeek', () => {
     const p = project('a', 'dub', new Date(2026, 10, 8, 22).toISOString())
     const bar = layWeek([p], now)[0]!.bars[0]!
     expect(bar.left + bar.width).toBeLessThanOrEqual(1)
+  })
+})
+
+describe('itemsOf', () => {
+  it('puts Series episodes and old explainer projects in one Series lane, and splits in theirs', () => {
+    const at = new Date(2026, 10, 4).toISOString()
+    const items = itemsOf(
+      [project('old', 'explainer', at), project('dub', 'dub', at)],
+      [
+        {
+          id: 'ep',
+          title: '',
+          topic: 'Lost in the Sahara',
+          created_at: at,
+          updated_at: at,
+        } as EpisodeOut,
+      ],
+      [{ id: 'sp', title: 'night_market', updated_at: at } as SplitSummaryOut],
+    )
+    const tracks = layItems(items, now)
+    expect(tracks.map((t) => [t.name, t.bars.map((b) => b.item.title)])).toEqual([
+      ['Series', ['old', 'Lost in the Sahara']],
+      ['Dub', ['dub']],
+      ['Split', ['night market']],
+    ])
   })
 })
 

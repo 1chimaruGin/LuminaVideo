@@ -618,6 +618,15 @@
   .lv .hm-insp :is(.hm-checks, .hm-insp-go, .hm-insp-kick) {
     grid-column: 1 / -1;
   }
+  .lv .hm-first {
+    grid-template-columns: 150px minmax(0, 1fr);
+  }
+  .lv .hm-first :is(.hm-first-clip, .hm-first-steps, .hm-first-like) {
+    grid-column: auto;
+  }
+  .lv .hm-first :is(.hm-insp-kick, .hm-first-steps) {
+    grid-column: 1 / -1;
+  }
   .lv .hm-made-row {
     grid-auto-flow: column;
     grid-template-columns: none;
@@ -675,4 +684,88 @@
   .lv .hm-offers {
     animation: none;
   }
+}
+
+/* ------------------------------------------------- episodes and splits */
+
+.lv .hm-pic-split,
+.lv .hm-pic-none {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: #15161b;
+}
+.lv .hm-pic-split .sx-thumb {
+  width: 100%;
+  height: 100%;
+  aspect-ratio: auto;
+  border-radius: 0;
+}
+.lv .hm-pic-none {
+  color: #ffb347;
+}
+.lv .hm-pic-none svg {
+  width: 45%;
+  height: 45%;
+}
+.lv .hm-insp-pic.hm-pic-none svg {
+  width: 48px;
+  height: 48px;
+}
+
+/* ---------------------------------------------------------- starter */
+
+/* A dashed "start here" in today's column: a pill that is not yet a video. */
+.lv .hm-start-bar {
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--c) 55%, transparent);
+  background: color-mix(in srgb, var(--c) 8%, #17181d);
+  padding-left: 16px;
+  color: var(--ink);
+}
+.lv .hm-start-bar::after {
+  display: none;
+}
+.lv .hm-start-bar:hover {
+  background: color-mix(in srgb, var(--c) 16%, #17181d);
+  border-color: var(--c);
+}
+.lv .hm-start-dot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--c);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--c) 22%, transparent);
+  animation: hm-breathe 2.4s ease-in-out infinite;
+}
+@keyframes hm-breathe {
+  50% {
+    box-shadow: 0 0 0 7px color-mix(in srgb, var(--c) 8%, transparent);
+  }
+}
+.lv .hm-first-clip {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border-radius: 16px;
+  overflow: hidden;
+}
+.lv .hm-first-clip .hm-insp-pic {
+  display: block;
+  width: 100%;
+}
+.lv .hm-first-like {
+  justify-self: start;
+  height: 34px;
+}
+.lv .hm-first-steps {
+  display: grid;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.lv .hm-first-steps > b {
+  font-size: 14px;
+  font-weight: 600;
 }

@@ -10,7 +10,7 @@
  *
  * One address for the page and one per split: `#/split`, `#/split?id=<id>`.
  */
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
 
 import type { SplitOut, SplitSummaryOut } from '@lumina/client'
 
@@ -33,11 +33,9 @@ import { ago, formatLength } from '../../app/time'
 import { IconClose, IconDownload, IconScissors, IconTrash, IconUpload } from '../../ui/icons'
 import { OFFERS, startTask } from '../home/tasks'
 import {
-  STRIP_FRAMES,
   checkWindow,
   clock,
   cutsFor,
-  frameAt,
   lengthLabel,
   lengthWords,
   lengthsFor,
@@ -50,6 +48,7 @@ import {
   written,
   type Ask,
 } from './view'
+import { Thumb } from './Thumb'
 import './split.css'
 
 export function Split({ s }: { s: Studio }) {
@@ -1028,59 +1027,6 @@ function Wave({
 }
 
 // ----------------------------------------------------------------------------- pieces
-
-/**
- * The picture at a moment of a video, from its filmstrip (`GET /assets/{id}/strip`) — one
- * small image per video, already made for the editor's timeline — in a 16:9 box whatever the
- * video's shape: the picture whole in the middle, and the same picture, blurred, filling
- * behind it, so a vertical video sits in its box instead of stretching the row.
- */
-function Thumb({ assetId, ms, durationMs }: { assetId: string; ms: number; durationMs: number }) {
-  const url = `${assetUrl(assetId)}/strip?frames=${STRIP_FRAMES}`
-  const aspect = useStripAspect(url)
-  const k = frameAt(ms, durationMs)
-  if (aspect === null) return <span className="sx-thumb" data-loading />
-  const tall = aspect < 16 / 9
-  const sprite: CSSProperties = {
-    aspectRatio: String(aspect),
-    backgroundImage: `url(${url})`,
-    backgroundSize: `${STRIP_FRAMES * 100}% 100%`,
-    backgroundPosition: `${(k / (STRIP_FRAMES - 1)) * 100}% 0`,
-  }
-  return (
-    <span className="sx-thumb" data-tall={tall || undefined}>
-      {Math.abs(aspect - 16 / 9) > 0.05 ? (
-        <span className="sx-thumb-fill" style={sprite} aria-hidden="true" />
-      ) : null}
-      <span className="sx-thumb-fit" style={sprite} />
-    </span>
-  )
-}
-
-const ASPECTS = new Map<string, Promise<number>>()
-
-function useStripAspect(url: string): number | null {
-  const [aspect, setAspect] = useState<number | null>(null)
-  useEffect(() => {
-    let live = true
-    let job = ASPECTS.get(url)
-    if (!job) {
-      job = new Promise<number>((done, fail) => {
-        const img = new Image()
-        img.onload = () => done(img.naturalWidth / STRIP_FRAMES / Math.max(1, img.naturalHeight))
-        img.onerror = fail
-        img.src = url
-      })
-      ASPECTS.set(url, job)
-      job.catch(() => ASPECTS.delete(url))
-    }
-    job.then((a) => live && setAspect(a)).catch(() => live && setAspect(16 / 9))
-    return () => {
-      live = false
-    }
-  }, [url])
-  return aspect
-}
 
 /** A title as it reads: one made from a file name before titles were tidied keeps no underscores. */
 const shownTitle = (title: string) => title.replace(/_+/g, ' ')
