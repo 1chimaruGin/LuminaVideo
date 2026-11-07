@@ -77,15 +77,24 @@ describe('stateOf', () => {
 const day0 = () => new Date(2026, 10, 4).toISOString()
 
 describe('itemsOf', () => {
-  it('puts Series episodes and old explainer projects in one Series lane, and splits in theirs', () => {
+  it('puts explainers, old and new, in one lane, a show’s episodes in Series, and splits in theirs', () => {
     const at = new Date(2026, 10, 4).toISOString()
     const items = itemsOf(
       [project('old', 'explainer', at), project('dub', 'dub', at)],
       [
         {
           id: 'ep',
+          show_id: null,
           title: '',
           topic: 'Lost in the Sahara',
+          created_at: at,
+          updated_at: at,
+        } as EpisodeOut,
+        {
+          id: 'ep2',
+          show_id: 'show',
+          title: 'The First Boss',
+          topic: '',
           created_at: at,
           updated_at: at,
         } as EpisodeOut,
@@ -93,9 +102,10 @@ describe('itemsOf', () => {
       [{ id: 'sp', title: 'night_market', updated_at: at } as SplitSummaryOut],
     )
     expect(items.map((x) => [x.lane, x.title])).toEqual([
-      ['series', 'old'],
+      ['explainer', 'old'],
       ['dub', 'dub'],
-      ['series', 'Lost in the Sahara'],
+      ['explainer', 'Lost in the Sahara'],
+      ['series', 'The First Boss'],
       ['split', 'night market'],
     ])
   })

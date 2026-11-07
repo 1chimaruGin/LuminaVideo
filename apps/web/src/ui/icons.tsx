@@ -41,6 +41,12 @@ export const IconSeries = () => (
     <path d="M3 8l3-4h13l-3 4M9 4 7 8M14 4l-2 4" />
   </Line>
 )
+/** A bulb: one idea, explained. */
+export const IconExplainer = () => (
+  <Line>
+    <path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.6.5 1 1.2 1 2V16h5.2v-.2c0-.8.4-1.5 1-2A6 6 0 0 0 12 3Z" />
+  </Line>
+)
 export const IconMic = () => (
   <Line>
     <rect x="9" y="3" width="6" height="11" rx="3" />

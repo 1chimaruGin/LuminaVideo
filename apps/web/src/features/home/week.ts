@@ -19,7 +19,8 @@ import { touched } from '../projects/progress'
 
 /** Each task's name and colour. */
 export const TRACKS: { recipe: string; name: string; colour: string }[] = [
-  //: Series episodes, and the explainer projects Series made before it had episodes of its own.
+  //: One video from a topic: an episode of no show, and the old Generate tool's explainers.
+  { recipe: 'explainer', name: 'Explainer', colour: '#ffd166' },
   { recipe: 'series', name: 'Series', colour: '#ffb347' },
   { recipe: 'subtitle_only', name: 'Subtitle', colour: '#4fb5f0' },
   { recipe: 'dub', name: 'Dub', colour: '#9a76f0' },
@@ -69,7 +70,7 @@ export function itemsOf(
     ...projects.map((p): Item => ({
       kind: 'project',
       id: p.id,
-      lane: p.recipe === 'explainer' ? 'series' : p.recipe,
+      lane: p.recipe,
       title: p.title || 'Untitled',
       from: p.created_at,
       to: touched(p),
@@ -78,7 +79,7 @@ export function itemsOf(
     ...episodes.map((e): Item => ({
       kind: 'episode',
       id: e.id,
-      lane: 'series',
+      lane: e.show_id ? 'series' : 'explainer',
       title: e.title || e.topic || 'Untitled',
       from: e.created_at,
       to: e.updated_at,

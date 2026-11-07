@@ -14,6 +14,7 @@ import markUrl from '../assets/lumina-disc-320.webp'
 import type { Screen } from '../app/data'
 import type { Studio } from '../app/live'
 import { Toasts } from '../app/toasts'
+import { startTask } from '../features/home/tasks'
 import { ConnectionBanner } from '../app/Trouble'
 import { AvatarFace } from '../ui/Avatar'
 import { IconHome, IconLibrary, IconMic, IconProjects, IconSeries } from '../ui/icons'
@@ -166,6 +167,9 @@ function Footer({ s }: { s: Studio }) {
         <nav className="fr-foot-cols" aria-label="Footer">
           <div>
             <h3>Make</h3>
+            <button type="button" onClick={() => startTask(s, 'explainer')}>
+              Explainer
+            </button>
             <button type="button" onClick={task('subtitle_only')}>
               Subtitle
             </button>

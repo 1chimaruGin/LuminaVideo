@@ -43,7 +43,7 @@ describe('readStart', () => {
 })
 
 describe('offersFor', () => {
-  it('offers the four video tasks and a series like it for a video, Narrate for words, Series for a topic', () => {
+  it('offers the four video tasks and a series like it for a video, Narrate for words, Explainer or Series for a topic', () => {
     expect(offersFor(readStart('', file('video/mp4')))).toEqual([
       'subtitle_only',
       'dub',
@@ -53,7 +53,7 @@ describe('offersFor', () => {
       'split',
     ])
     expect(offersFor(readStart('One. Two.', null))).toEqual(['narrate'])
-    expect(offersFor(readStart('Gold', null))).toEqual(['series'])
+    expect(offersFor(readStart('Gold', null))).toEqual(['explainer', 'series'])
     expect(offersFor(readStart('https://x.com/a', null))).toEqual([])
   })
 

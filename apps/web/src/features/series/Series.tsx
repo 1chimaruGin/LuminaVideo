@@ -239,7 +239,9 @@ function Shelf({ go, onLike }: { go: (p: Place) => void; onLike: (e: EpisodeOut)
       {mine.length ? (
         <section className="sr-sec" aria-label="Your episodes">
           <div className="sr-sub">
-            <h2>{only ? `Episodes of ${named.get(only) ?? 'one on its own'}` : 'Your episodes'}</h2>
+            <h2>
+              {only ? `Episodes of ${named.get(only) ?? 'your explainers'}` : 'Your episodes'}
+            </h2>
             <span>{listed.length}</span>
             {only ? (
               <button type="button" className="sr-linkish" onClick={() => setOnly(null)}>
@@ -265,7 +267,7 @@ function Shelf({ go, onLike }: { go: (p: Place) => void; onLike: (e: EpisodeOut)
                       {stateLine(e)} · {ago(e.updated_at)}
                     </small>
                     <small className="sr-in">
-                      {e.show_id ? (named.get(e.show_id) ?? 'A series') : 'On its own'} ·{' '}
+                      {e.show_id ? (named.get(e.show_id) ?? 'A series') : 'Explainer'} ·{' '}
                       {whoName(e.character)}
                     </small>
                   </span>

@@ -1,6 +1,6 @@
 /**
  * The things the Studio makes, as Home lists them. The ids are the server's lane ids, except
- * `series` (still being built) and `voice` (a place, not a video).
+ * `explainer` and `series` (made by Series' pipeline) and `voice` (a place, not a video).
  */
 import type { ReactNode } from 'react'
 
@@ -9,6 +9,7 @@ import type { Seed, Studio } from '../../app/live'
 import {
   IconClip,
   IconDub,
+  IconExplainer,
   IconNarrate,
   IconRecap,
   IconScissors,
@@ -20,7 +21,9 @@ import {
 export type Task = { id: string; name: string; line: string; icon: () => ReactNode; soon?: boolean }
 
 const ALL: Task[] = [
-  { id: 'series', name: 'Series', line: 'Topic in, episode out', icon: IconSeries },
+  //: One video from a topic: an episode of no show, made by Series' pipeline.
+  { id: 'explainer', name: 'Explainer', line: 'Topic in, one video out', icon: IconExplainer },
+  { id: 'series', name: 'Series', line: 'A show, episode after episode', icon: IconSeries },
   { id: 'subtitle_only', name: 'Subtitle', line: 'Captions, any language', icon: IconSubtitle },
   { id: 'dub', name: 'Dub', line: 'New voice and language', icon: IconDub },
   { id: 'recap', name: 'Recap', line: 'Commentary over a film', icon: IconRecap },
@@ -33,9 +36,13 @@ const ALL: Task[] = [
   { id: 'split', name: 'Split into episodes', line: 'A long video, in parts', icon: IconScissors },
 ]
 
-/** Only the lanes this server runs; Series and Voice always show. */
+/** Only the lanes this server runs; Explainer, Series and Voice always show. */
 export const TASKS = ALL.filter(
-  (t) => t.id === 'series' || t.id === 'voice' || RECIPES.some((r) => r.id === t.id),
+  (t) =>
+    t.id === 'explainer' ||
+    t.id === 'series' ||
+    t.id === 'voice' ||
+    RECIPES.some((r) => r.id === t.id),
 )
 
 /** What a dropped file can be offered as: every task, and the series made like it. */
@@ -64,6 +71,17 @@ export function startTask(s: Studio, id: string, given?: Seed) {
     //: Series reads the file as a sample (`features/series/Like`).
     s.setSeed({ file: given?.file ?? null, text: '' })
     s.go('series')
+    return
+  }
+  if (id === 'explainer') {
+    //: Series' page for one video on its own, the topic typed on Home filled in.
+    s.setSeed(given?.text.trim() ? { file: null, text: given.text.trim() } : null)
+    s.go('series')
+    try {
+      window.history.replaceState(window.history.state, '', '#/series?new=own')
+    } catch {
+      //: A sandboxed frame can refuse: Series opens at its shelf instead.
+    }
     return
   }
   if (id === 'series') {

@@ -39,7 +39,7 @@ const STATE_COLOURS: Record<State, string> = {
 /** A task's name, colour and icon, by the server's lane id. */
 const taskOf = (recipe: string) => {
   const track = TRACKS.find((t) => t.recipe === recipe)
-  const task = TASKS.find((t) => t.id === (recipe === 'explainer' ? 'series' : recipe))
+  const task = TASKS.find((t) => t.id === recipe)
   return {
     name: track?.name ?? task?.name ?? recipe,
     colour: track?.colour ?? '#9aa',

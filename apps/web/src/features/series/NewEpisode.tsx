@@ -181,7 +181,11 @@ function Form({
         label: 'Your series',
         choices: shows.map((x) => ({ value: x.id, label: x.name, hint: `${x.episodes} made` })),
       },
-      { choices: [{ value: OWN, label: 'On its own', hint: 'Not part of a series' }] },
+      {
+        choices: [
+          { value: OWN, label: 'Just this video', hint: 'An explainer, not part of a series' },
+        ],
+      },
     ],
     [shows],
   )
@@ -212,9 +216,15 @@ function Form({
         Series
       </button>
       <span className="sr-eyebrow">
-        {show ? `${show.name} · Episode ${n}` : `${f.name} · An episode on its own`}
+        {show ? `${show.name} · Episode ${n}` : `Explainer · ${f.name}`}
       </span>
-      <h1 className="sr-h1">{mine ? 'Your script' : 'What’s this episode about?'}</h1>
+      <h1 className="sr-h1">
+        {mine
+          ? 'Your script'
+          : show
+            ? 'What’s this episode about?'
+            : 'What’s your explainer about?'}
+      </h1>
       <p className="sr-lede">
         {mine
           ? 'Paste your story. Every word stays as you wrote it: Lumina splits it into lines and a director plans a picture for each'
@@ -300,7 +310,7 @@ function Form({
                 />
               </label>
               <div className="sr-sub">
-                <h2>Ideas for this show</h2>
+                <h2>{show ? 'Ideas for this show' : 'Ideas'}</h2>
                 <span>{f.name}</span>
               </div>
               <div className="sr-ideas2">
