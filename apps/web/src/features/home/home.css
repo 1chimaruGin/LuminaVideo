@@ -616,7 +616,8 @@
   top: 40px;
   bottom: 6px;
   left: calc(7px + (100% - 14px) * var(--t));
-  z-index: 0;
+  z-index: 3;
+  pointer-events: none;
   width: 2px;
   margin-left: -1px;
   border-radius: 2px;
@@ -786,7 +787,7 @@
 }
 
 /* A new creator's way in, in today's column: a card that is not yet a video. */
-.lv .hm-start {
+.lv .hm-way {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
@@ -797,25 +798,25 @@
   background: color-mix(in srgb, var(--c) 7%, #15161b);
   box-shadow: none;
 }
-.lv .hm-start::after {
+.lv .hm-way::after {
   display: none;
 }
-.lv .hm-start:hover {
+.lv .hm-way:hover {
   border-color: var(--c);
   background: color-mix(in srgb, var(--c) 14%, #15161b);
 }
-.lv .hm-start .hm-card-text {
+.lv .hm-way .hm-card-text {
   position: static;
   padding: 0;
 }
-.lv .hm-start .hm-card-text small {
+.lv .hm-way .hm-card-text small {
   order: 2;
 }
 
 /* ---------------------------------------------------------- starter */
 
 /* The breathing dot on a way in. */
-.lv .hm-start-dot {
+.lv .hm-way-dot {
   width: 8px;
   height: 8px;
   flex: none;

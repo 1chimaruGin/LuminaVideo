@@ -26,7 +26,6 @@ import { Still } from '../../ui/Still'
 import { IconSeries } from '../../ui/icons'
 import { Poster } from '../projects/Poster'
 import { progressOf } from '../projects/progress'
-import { Thumb } from '../split/Thumb'
 import { EXAMPLES } from './Examples'
 import { startTask, taskName } from './tasks'
 import { byDay, itemsOf, laneOf, mondayOf, needOf, weekLabel, type Item } from './week'
@@ -251,11 +250,11 @@ function Starter({ s }: { s: Studio }) {
         <button
           key={x.task}
           type="button"
-          className="hm-card hm-start"
+          className="hm-card hm-way"
           style={{ '--c': x.colour } as CSSProperties}
           onClick={() => startTask(s, x.task)}
         >
-          <span className="hm-start-dot" aria-hidden="true" />
+          <span className="hm-way-dot" aria-hidden="true" />
           <span className="hm-card-text">
             <b>{x.say} →</b>
             <small>
@@ -325,13 +324,11 @@ function Pic({ item, className }: { item: Item; className: string }) {
   if (item.kind === 'project') return <Poster project={item.project} className={className} />
   if (item.kind === 'split') {
     return (
-      <span className={`${className} hm-pic-split`}>
-        <Thumb
-          assetId={item.split.source_asset_id}
-          ms={item.split.duration_ms * 0.3}
-          durationMs={item.split.duration_ms}
-        />
-      </span>
+      <Still
+        src={assetUrl(item.split.source_asset_id)}
+        at={(item.split.duration_ms * 0.3) / 1000}
+        className={`${className} hm-pic-still`}
+      />
     )
   }
   const video = item.episode.video_asset_id
