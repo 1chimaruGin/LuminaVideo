@@ -850,6 +850,34 @@ async def test_an_outfit_reveal_wears_the_look_the_creator_names(client, tmp_pat
     assert "a sharp, stylish evening outfit" in TRENDS["outfit"].prompt
 
 
+async def test_trends_are_open_while_generate_is_paused(client, tmp_path, monkeypatch):
+    """Create → Trends: the trends of the week, one photo each, made while the rest of
+    Generate stays shut."""
+    from lumina.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "generate_enabled", False)
+    async with client.maker() as s:
+        await Ledger(s).grant(client.uid, Cents(900))
+        await s.commit()
+    photo = await _photo(client, tmp_path)
+    listed = (await client.get("/trends")).json()
+    assert [t["id"] for t in listed] == ["wings", "pet_shake", "outfit"]
+    assert all(t["price"] >= 30 for t in listed) and listed[2]["asks"]
+    assert (await client.post("/generate/effect", json={"effect": "wings"})).status_code == 503
+    refused = await client.post("/trends/wings", json={"picture_asset_id": photo})
+    assert refused.status_code == 400
+    r = await client.post("/trends/outfit", json={"picture_asset_id": photo, "consent": True,
+                                                  "words": "a yellow raincoat"})  # fmt: skip
+    assert r.status_code == 202, r.text
+    assert r.json()["price"] == listed[2]["price"]
+    async with client.maker() as s:
+        scene = await s.get(Scene, uuid.UUID(r.json()["scene_id"]))
+        assert "now wearing a yellow raincoat" in scene.prompt
+        assert scene.tier == "premium_video" and str(scene.preview_asset_id) == photo
+    gone = await client.post("/trends/glam", json={"picture_asset_id": photo, "consent": True})
+    assert gone.status_code == 404
+
+
 async def test_a_trend_made_at_premium_carries_it_to_its_job(client, tmp_path):
     """Premium is the creator's pick, kept on the plan, and what the job is made at."""
     from lumina.execution.stages.scenes import _extra
