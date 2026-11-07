@@ -18,7 +18,7 @@ class SplitIn(BaseModel):
     title: str = Field(default="", max_length=200)
 
 
-class EpisodeOut(BaseModel):
+class SplitEpisodeOut(BaseModel):
     """One episode: where it is in the upload, and — once cut — its own video."""
 
     name: str
@@ -45,7 +45,7 @@ class SplitOut(BaseModel):
     pauses: list[list[int]]
     #: Where a cut can land: a stream copy starts only on a keyframe.
     keyframes: list[int]
-    episodes: list[EpisodeOut]
+    episodes: list[SplitEpisodeOut]
     error: str | None = None
     created_at: datetime
     updated_at: datetime

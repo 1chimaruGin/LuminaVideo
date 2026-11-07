@@ -386,6 +386,42 @@ export type EpisodeIn = {
     motion?: 'all' | 'some' | 'stills';
 };
 
+export type EpisodeOut = {
+    id: string;
+    show_id: string | null;
+    format: string;
+    title: string;
+    topic: string;
+    state: string;
+    language: string;
+    subtitles: string | null;
+    voice: string;
+    character: {
+        [key: string]: unknown;
+    };
+    look: string;
+    facts: string;
+    sources: Array<string>;
+    film: {
+        [key: string]: unknown;
+    };
+    video_asset_id: string | null;
+    problem: string | null;
+    created_at: string;
+    updated_at: string;
+    files?: {
+        [key: string]: unknown;
+    };
+    board?: Array<{
+        [key: string]: unknown;
+    }>;
+    versions?: {
+        [key: string]: unknown;
+    };
+    lengths?: Array<number>;
+    moving_seconds?: number;
+};
+
 /**
  * Where the creator has put the cuts, and what each episode is called (by position).
  */
@@ -1307,6 +1343,17 @@ export type SpeechOut = {
 };
 
 /**
+ * One episode: where it is in the upload, and — once cut — its own video.
+ */
+export type SplitEpisodeOut = {
+    name: string;
+    start_ms: number;
+    end_ms: number;
+    asset_id?: string | null;
+    proxy_asset_id?: string | null;
+};
+
+/**
  * A video upload to cut, and what to call the episodes' series.
  */
 export type SplitIn = {
@@ -1326,7 +1373,7 @@ export type SplitOut = {
     duration_ms: number;
     pauses: Array<Array<number>>;
     keyframes: Array<number>;
-    episodes: Array<LuminaApiSchemasSplitsEpisodeOut>;
+    episodes: Array<SplitEpisodeOut>;
     error?: string | null;
     created_at: string;
     updated_at: string;
@@ -1644,55 +1691,8 @@ export type LuminaApiRoutersScriptAskIn = {
     target_ms?: number;
 };
 
-export type LuminaApiRoutersSeriesEpisodeOut = {
-    id: string;
-    show_id: string | null;
-    format: string;
-    title: string;
-    topic: string;
-    state: string;
-    language: string;
-    subtitles: string | null;
-    voice: string;
-    character: {
-        [key: string]: unknown;
-    };
-    look: string;
-    facts: string;
-    sources: Array<string>;
-    film: {
-        [key: string]: unknown;
-    };
-    video_asset_id: string | null;
-    problem: string | null;
-    created_at: string;
-    updated_at: string;
-    files?: {
-        [key: string]: unknown;
-    };
-    board?: Array<{
-        [key: string]: unknown;
-    }>;
-    versions?: {
-        [key: string]: unknown;
-    };
-    lengths?: Array<number>;
-    moving_seconds?: number;
-};
-
 export type LuminaApiSchemasGenerateAskIn = {
     text: string;
-};
-
-/**
- * One episode: where it is in the upload, and — once cut — its own video.
- */
-export type LuminaApiSchemasSplitsEpisodeOut = {
-    name: string;
-    start_ms: number;
-    end_ms: number;
-    asset_id?: string | null;
-    proxy_asset_id?: string | null;
 };
 
 export type HealthHealthData = {
@@ -6049,7 +6049,7 @@ export type SeriesEpisodesResponses = {
     /**
      * Successful Response
      */
-    200: Array<LuminaApiRoutersSeriesEpisodeOut>;
+    200: Array<EpisodeOut>;
 };
 
 export type SeriesEpisodesResponse = SeriesEpisodesResponses[keyof SeriesEpisodesResponses];
@@ -6078,7 +6078,7 @@ export type SeriesStartResponses = {
     /**
      * Successful Response
      */
-    201: LuminaApiRoutersSeriesEpisodeOut;
+    201: EpisodeOut;
 };
 
 export type SeriesStartResponse = SeriesStartResponses[keyof SeriesStartResponses];
@@ -6140,7 +6140,7 @@ export type SeriesEpisodeResponses = {
     /**
      * Successful Response
      */
-    200: LuminaApiRoutersSeriesEpisodeOut;
+    200: EpisodeOut;
 };
 
 export type SeriesEpisodeResponse = SeriesEpisodeResponses[keyof SeriesEpisodeResponses];
@@ -6171,7 +6171,7 @@ export type SeriesEditResponses = {
     /**
      * Successful Response
      */
-    200: LuminaApiRoutersSeriesEpisodeOut;
+    200: EpisodeOut;
 };
 
 export type SeriesEditResponse = SeriesEditResponses[keyof SeriesEditResponses];
@@ -6202,7 +6202,7 @@ export type SeriesResearchAgainResponses = {
     /**
      * Successful Response
      */
-    200: LuminaApiRoutersSeriesEpisodeOut;
+    200: EpisodeOut;
 };
 
 export type SeriesResearchAgainResponse = SeriesResearchAgainResponses[keyof SeriesResearchAgainResponses];
@@ -6233,7 +6233,7 @@ export type SeriesWriteResponses = {
     /**
      * Successful Response
      */
-    200: LuminaApiRoutersSeriesEpisodeOut;
+    200: EpisodeOut;
 };
 
 export type SeriesWriteResponse = SeriesWriteResponses[keyof SeriesWriteResponses];
@@ -6264,7 +6264,7 @@ export type SeriesMakeResponses = {
     /**
      * Successful Response
      */
-    200: LuminaApiRoutersSeriesEpisodeOut;
+    200: EpisodeOut;
 };
 
 export type SeriesMakeResponse = SeriesMakeResponses[keyof SeriesMakeResponses];
@@ -6295,7 +6295,7 @@ export type SeriesBoardResponses = {
     /**
      * Successful Response
      */
-    200: LuminaApiRoutersSeriesEpisodeOut;
+    200: EpisodeOut;
 };
 
 export type SeriesBoardResponse = SeriesBoardResponses[keyof SeriesBoardResponses];
@@ -6327,7 +6327,7 @@ export type SeriesRedrawResponses = {
     /**
      * Successful Response
      */
-    200: LuminaApiRoutersSeriesEpisodeOut;
+    200: EpisodeOut;
 };
 
 export type SeriesRedrawResponse = SeriesRedrawResponses[keyof SeriesRedrawResponses];
@@ -6358,7 +6358,7 @@ export type SeriesAnimateResponses = {
     /**
      * Successful Response
      */
-    200: LuminaApiRoutersSeriesEpisodeOut;
+    200: EpisodeOut;
 };
 
 export type SeriesAnimateResponse = SeriesAnimateResponses[keyof SeriesAnimateResponses];
@@ -6390,7 +6390,7 @@ export type SeriesReclipResponses = {
     /**
      * Successful Response
      */
-    200: LuminaApiRoutersSeriesEpisodeOut;
+    200: EpisodeOut;
 };
 
 export type SeriesReclipResponse = SeriesReclipResponses[keyof SeriesReclipResponses];

@@ -130,8 +130,8 @@ from lumina.api.schemas.scenes import (
     VideoQuality,
 )
 from lumina.api.schemas.splits import (
-    EpisodeOut,
     EpisodesIn,
+    SplitEpisodeOut,
     SplitIn,
     SplitOut,
     SplitSummaryOut,
@@ -174,7 +174,6 @@ __all__ = [
     "DubAudio",
     "DubMusic",
     "EffectIn",
-    "EpisodeOut",
     "EpisodesIn",
     "ExplainerIn",
     "ExplainerPackOut",
@@ -236,6 +235,7 @@ __all__ = [
     "ShopAdIn",
     "SignIn",
     "SignUp",
+    "SplitEpisodeOut",
     "SplitIn",
     "SplitOut",
     "SplitSummaryOut",

@@ -16,7 +16,7 @@ from fastapi import APIRouter, HTTPException, Response, status
 from sqlalchemy import select
 
 from lumina.api.deps import CurrentChannel, Session
-from lumina.api.schemas import EpisodeOut, EpisodesIn, SplitIn, SplitOut, SplitSummaryOut
+from lumina.api.schemas import EpisodesIn, SplitEpisodeOut, SplitIn, SplitOut, SplitSummaryOut
 from lumina.db.models import Asset, Split
 from lumina.domain.assets import AssetKind
 from lumina.domain.jobs import Stage
@@ -58,11 +58,11 @@ async def _out(session: Session, split: Split) -> SplitOut:
         return uuid.UUID(str(found)) if found else None
 
     source = rows.get(split.source_asset_id)
-    shown: list[EpisodeOut] = []
+    shown: list[SplitEpisodeOut] = []
     for e in split.episodes:
         aid = uuid.UUID(str(e["asset_id"])) if e.get("asset_id") else None
         shown.append(
-            EpisodeOut(
+            SplitEpisodeOut(
                 name=str(e["name"]),
                 start_ms=int(e["start_ms"]),
                 end_ms=int(e["end_ms"]),
