@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { EpisodeOut, ProjectOut, SplitSummaryOut } from '@lumina/client'
 
-import { byDay, itemsOf, mondayOf, stateOf, weekLabel } from './week'
+import { byDay, itemsOf, mondayOf, needOf, stateOf, weekLabel } from './week'
 
 const project = (id: string, recipe: string, created: string, edited?: string): ProjectOut =>
   ({
@@ -69,6 +69,8 @@ describe('stateOf', () => {
       [{ id: 's', title: 'y', state: 'done', updated_at: at } as SplitSummaryOut],
     )
     expect([stateOf(ep!), stateOf(sp!)]).toEqual(['Check script', 'Cut'])
+    //: On the card, only what asks for the creator: the check, not the finished split.
+    expect([needOf(ep!), needOf(sp!)]).toEqual(['Check script', null])
   })
 })
 

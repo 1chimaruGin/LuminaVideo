@@ -29,12 +29,12 @@ import { progressOf } from '../projects/progress'
 import { Thumb } from '../split/Thumb'
 import { EXAMPLES } from './Examples'
 import { startTask, taskName } from './tasks'
-import { byDay, itemsOf, laneOf, mondayOf, stateOf, weekLabel, type Item } from './week'
+import { byDay, itemsOf, laneOf, mondayOf, needOf, weekLabel, type Item } from './week'
 
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 
-/** Cards a day shows before "+ more". */
-const SHOWN = 3
+/** Cards a day shows before the rest are stacked behind them. */
+const SHOWN = 2
 
 /** Finished: nothing left to pick up. */
 const finished = (x: Item) =>
@@ -125,6 +125,13 @@ export function Week({ s }: { s: Studio }) {
                     <b>{name}</b>
                     <span>{date}</span>
                   </header>
+                  {i === today ? (
+                    <span
+                      className="hm-now"
+                      aria-hidden="true"
+                      style={{ '--t': dayShare(now) } as CSSProperties}
+                    />
+                  ) : null}
                   {!days ? (
                     i % 3 === 1 ? (
                       <Skeleton className="hm-skel-card" />
@@ -144,16 +151,11 @@ export function Week({ s }: { s: Studio }) {
                         />
                       ))}
                       {list.length > SHOWN ? (
-                        <button
-                          type="button"
-                          className="hm-more"
-                          onClick={() => setOpened(all ? null : i)}
-                        >
-                          {all ? 'Show less' : `+ ${list.length - SHOWN} more`}
-                        </button>
-                      ) : null}
-                      {!list.length && i === today ? (
-                        <span className="hm-day-none">Nothing yet today</span>
+                        <Deck
+                          rest={list.slice(SHOWN)}
+                          open={all}
+                          onToggle={() => setOpened(all ? null : i)}
+                        />
                       ) : null}
                     </>
                   )}
@@ -178,9 +180,18 @@ export function Week({ s }: { s: Studio }) {
   )
 }
 
-/** One video in its day: the picture, the name, and its task's dot with where it has got. */
+/** How far through today it is, 0 to 1: where the now-line stands in today's column. */
+function dayShare(now: Date): number {
+  return (now.getHours() * 60 + now.getMinutes()) / (24 * 60)
+}
+
+/**
+ * One video in its day, picture first: the name on a fade at the foot of its picture, its
+ * task in the task's colour above it, and — only when it asks for something — a word on top.
+ */
 function Card({ item, picked, onPick }: { item: Item; picked: boolean; onPick: () => void }) {
   const lane = laneOf(item.lane)
+  const need = needOf(item)
   return (
     <button
       type="button"
@@ -191,13 +202,35 @@ function Card({ item, picked, onPick }: { item: Item; picked: boolean; onPick: (
       onClick={onPick}
     >
       <Pic item={item} className="hm-card-pic" />
+      {need ? (
+        <em className="hm-card-need" data-working={need === 'Working…' || undefined}>
+          {need}
+        </em>
+      ) : null}
       <span className="hm-card-text">
+        <small>{lane.name}</small>
         <b>{item.title}</b>
-        <small>
-          <i aria-hidden="true" />
-          {lane.name} · {stateOf(item)}
-        </small>
       </span>
+    </button>
+  )
+}
+
+/** The rest of a busy day, stacked: their pictures fanned, and how many. Opens the day. */
+function Deck({ rest, open, onToggle }: { rest: Item[]; open: boolean; onToggle: () => void }) {
+  return (
+    <button type="button" className="hm-deck" aria-expanded={open} onClick={onToggle}>
+      {open ? (
+        'Show less'
+      ) : (
+        <>
+          <span className="hm-deck-pics" aria-hidden="true">
+            {rest.slice(0, 3).map((x) => (
+              <Pic key={x.id} item={x} className="hm-deck-pic" />
+            ))}
+          </span>
+          +{rest.length}
+        </>
+      )}
     </button>
   )
 }

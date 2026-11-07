@@ -157,3 +157,14 @@ export function weekLabel(now: Date): string {
     ? `${a.getDate()} – ${b.getDate()} ${month(b)}`
     : `${a.getDate()} ${month(a)} – ${b.getDate()} ${month(b)}`
 }
+
+/**
+ * What a card says on its picture: only what asks for the creator — a check to make, a split
+ * to cut, something that stopped — or that it is still being made. Finished work says nothing.
+ */
+export function needOf(x: Item): string | null {
+  const said = stateOf(x)
+  if (['Ready', 'Cut', 'Exported', 'In progress'].includes(said)) return null
+  if (said.endsWith('…') || said === 'Listening' || said === 'Cutting') return 'Working…'
+  return said
+}
