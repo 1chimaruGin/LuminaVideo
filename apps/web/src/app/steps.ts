@@ -56,6 +56,17 @@ export const LANE_NAMES: Record<string, string> = {
   recap: 'Recap',
 }
 
+/** The kinds of video that are one clip, and nothing to edit — see `laneOfProject`. */
+const ONE_CLIP = new Set(['trend', 'avatar'])
+
+/**
+ * The lane a project is listed and opened under: a one-clip video's own ("trend", "avatar"),
+ * though it was made on the explainer's plan, else its recipe.
+ */
+export function laneOfProject(p: { recipe: string; clip?: string | null }): string {
+  return p.clip ?? p.recipe
+}
+
 /** How far each project has got through its steps, kept in this browser. */
 const REACHED_KEY = 'lumina.reached'
 
@@ -86,6 +97,11 @@ export function rememberReached(project: string, step: number) {
  * cannot disagree about where the same card leads.
  */
 export function openProject(s: Studio, id: string, recipe: string, exported: boolean) {
+  //: A one-clip video (a trend, a talking avatar) is only its clip: it opens where it is watched.
+  if (ONE_CLIP.has(recipe)) {
+    window.location.hash = `#/create?clip=${id}`
+    return
+  }
   s.setProjectId(id)
   //: An old explainer has no editor any more: it opens where it can be watched and downloaded.
   s.go(exported || !isLane(recipe) ? 'deliver' : homeFor(recipe))

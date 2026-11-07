@@ -16,6 +16,7 @@ export function mondayOf(now: Date): Date {
 
 export { touched } from '../projects/progress'
 import { touched } from '../projects/progress'
+import { laneOfProject } from '../../app/steps'
 
 /** Each task's name and colour. */
 export const TRACKS: { recipe: string; name: string; colour: string }[] = [
@@ -28,6 +29,8 @@ export const TRACKS: { recipe: string; name: string; colour: string }[] = [
   { recipe: 'clip_long_video', name: 'Clip', colour: '#39c07f' },
   { recipe: 'narrate', name: 'Narrate', colour: '#ef7752' },
   { recipe: 'split', name: 'Split', colour: '#5fd3c6' },
+  { recipe: 'trend', name: 'Trends', colour: '#f472b6' },
+  { recipe: 'avatar', name: 'Talking avatar', colour: '#7dd3fc' },
 ]
 
 /** One thing worked on: a task's project, a Series episode, or a split. */
@@ -70,7 +73,7 @@ export function itemsOf(
     ...projects.map((p): Item => ({
       kind: 'project',
       id: p.id,
-      lane: p.recipe,
+      lane: laneOfProject(p),
       title: p.title || 'Untitled',
       from: p.created_at,
       to: touched(p),
@@ -120,7 +123,10 @@ export function byDay(items: readonly Item[], now: Date): Item[][] {
 
 /** Where an item has got, in a word or two. */
 export function stateOf(x: Item): string {
-  if (x.kind === 'project') return x.project.exported?.length ? 'Exported' : 'In progress'
+  if (x.kind === 'project') {
+    if (x.project.clip) return x.project.clip_asset_id ? 'Ready' : 'Making…'
+    return x.project.exported?.length ? 'Exported' : 'In progress'
+  }
   if (x.kind === 'split') {
     return {
       scanning: 'Listening',

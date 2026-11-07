@@ -905,6 +905,26 @@ async def test_trends_are_open_while_generate_is_paused(client, tmp_path, monkey
     assert gone.status_code == 404
 
 
+async def test_a_trend_clip_is_listed_by_its_tool_and_finished_with_its_scene(client, tmp_path):
+    """Projects and Home tell a trend from an explainer, and show it done once its one clip has
+    landed — there is no export to wait for."""
+    async with client.maker() as s:
+        await Ledger(s).grant(client.uid, Cents(900))
+        await s.commit()
+    photo = await _photo(client, tmp_path)
+    r = await client.post("/trends/wings", json={"picture_asset_id": photo, "consent": True})
+    made = r.json()
+    listed = {p["id"]: p for p in (await client.get("/projects")).json()}[made["project_id"]]
+    assert listed["tool"] == "wings" and listed["clip"] == "trend"
+    assert listed["clip_asset_id"] is None
+    async with client.maker() as s:
+        scene = await s.get(Scene, uuid.UUID(made["scene_id"]))
+        scene.final_asset_id = uuid.UUID(photo)
+        await s.commit()
+    listed = {p["id"]: p for p in (await client.get("/projects")).json()}[made["project_id"]]
+    assert listed["clip_asset_id"] == photo
+
+
 async def test_a_trend_made_at_premium_carries_it_to_its_job(client, tmp_path):
     """Premium is the creator's pick, kept on the plan, and what the job is made at."""
     from lumina.execution.stages.scenes import _extra

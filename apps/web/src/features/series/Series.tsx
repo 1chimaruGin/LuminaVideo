@@ -18,6 +18,7 @@
  *   #/create?e=<episode>                     an episode's workspace
  *   #/create?trends=1                        this week's trends, one photo each (`Trends`)
  *   #/create?avatar=1                        a photo says the creator's words (`Avatar`)
+ *   #/create?clip=<project>                  a trend's or a talking avatar's clip (`Clip`)
  */
 import { useEffect, useRef, useState } from 'react'
 
@@ -34,6 +35,7 @@ import { Create } from './Create'
 import { PlayerProvider } from '../voice/audio'
 import { Episode } from './Episode'
 import { Avatar } from './Avatar'
+import { Clip } from './Clip'
 import { Like } from './Like'
 import { LikeSetup } from './LikeSetup'
 import { NewEpisode } from './NewEpisode'
@@ -160,6 +162,7 @@ export function Series({ s }: { s: Studio }) {
       />
     )
   else if (place.story) page = <StoryNew onBack={home} onOpen={(id) => go({ e: id })} />
+  else if (place.clip) page = <Clip id={place.clip} onBack={home} go={go} />
   else if (place.trends) page = <Trends onBack={home} />
   else if (place.avatar) page = <Avatar onBack={home} studioLanguage={s.language} />
   else if (place.explain) page = <Shelf part="explain" go={go} onLike={like} onBack={home} />

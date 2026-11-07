@@ -11,7 +11,7 @@ import type { ProjectOut } from '@lumina/client'
 
 import { useDeleteProject, useLanguages, useProjects, useRenameProject } from '../../api/queries'
 import type { Studio } from '../../app/live'
-import { openProject, reachedOf } from '../../app/steps'
+import { laneOfProject, openProject, reachedOf } from '../../app/steps'
 import { ago } from '../../app/time'
 import { Skeleton } from '../../ui/Img'
 import { TASKS } from '../home/tasks'
@@ -54,7 +54,8 @@ export function Projects({ s }: { s: Studio }) {
   const [find, setFind] = useState('')
   const [oldest, setOldest] = useState(false)
   const rows = useMemo(() => projects.data ?? [], [projects.data])
-  const open = (p: ProjectOut) => openProject(s, p.id, p.recipe, Boolean(p.exported?.length))
+  const open = (p: ProjectOut) =>
+    openProject(s, p.id, laneOfProject(p), Boolean(p.exported?.length))
   //: A language in its own script ("မြန်မာ"), as the server names it.
   const own = (code: string) =>
     languages.data?.find((l) => l.code === code)?.name ?? code.toUpperCase()
@@ -119,16 +120,18 @@ export function Projects({ s }: { s: Studio }) {
 
   const tools = TRACKS.map((t) => ({
     ...t,
-    count: rows.filter((p) => p.recipe === t.recipe).length,
+    count: rows.filter((p) => laneOfProject(p) === t.recipe).length,
   })).filter((t) => t.count)
   const on = tools.some((t) => t.recipe === tool) ? tool : 'all'
   const needle = find.trim().toLowerCase()
   const listed = rows
-    .filter((p) => on === 'all' || p.recipe === on)
+    .filter((p) => on === 'all' || laneOfProject(p) === on)
     .filter(
       (p) =>
         !needle ||
-        `${p.title} ${taskOf(p.recipe).name} ${own(p.language)}`.toLowerCase().includes(needle),
+        `${p.title} ${taskOf(laneOfProject(p)).name} ${own(p.language)}`
+          .toLowerCase()
+          .includes(needle),
     )
     .sort((a, b) => (oldest ? -1 : 1) * touched(b).localeCompare(touched(a)))
   const monday = mondayOf(new Date()).getTime()
@@ -291,7 +294,7 @@ function nextUp(p: ProjectOut, steps: string[], at: number): [string, string] {
 function Feature({ p, onOpen }: { p: ProjectOut; onOpen: () => void }) {
   const { steps, at } = progressOf(p, reachedOf(p.id))
   const [head, line] = nextUp(p, steps, at)
-  const task = taskOf(p.recipe)
+  const task = taskOf(laneOfProject(p))
   const state = stateOf(p)
   return (
     <article className="pr-feat" style={{ '--c': task.colour } as CSSProperties}>
@@ -325,7 +328,7 @@ function Feature({ p, onOpen }: { p: ProjectOut; onOpen: () => void }) {
 
 function Row({ p, onOpen }: { p: ProjectOut; onOpen: () => void }) {
   const { steps, at } = progressOf(p, reachedOf(p.id))
-  const task = taskOf(p.recipe)
+  const task = taskOf(laneOfProject(p))
   return (
     <button
       type="button"
@@ -356,7 +359,7 @@ function Row({ p, onOpen }: { p: ProjectOut; onOpen: () => void }) {
 function Card({ p, language, onOpen }: { p: ProjectOut; language: string; onOpen: () => void }) {
   const remove = useDeleteProject()
   const [asking, setAsking] = useState(false)
-  const task = taskOf(p.recipe)
+  const task = taskOf(laneOfProject(p))
   const state = stateOf(p)
   const busy = remove.isPending
   return (

@@ -25,7 +25,7 @@ import {
   useUpload,
 } from '../../api/queries'
 import type { Studio } from '../../app/live'
-import { openProject } from '../../app/steps'
+import { laneOfProject, openProject } from '../../app/steps'
 import { ago, formatLength } from '../../app/time'
 import markUrl from '../../assets/lumina-disc-320.webp'
 import { Skeleton } from '../../ui/Img'
@@ -665,7 +665,9 @@ function Media({
             key={m.asset}
             type="button"
             className="lx-card lx-file"
-            onClick={() => openProject(s, m.p.id, m.p.recipe, Boolean(m.p.exported?.length))}
+            onClick={() =>
+              openProject(s, m.p.id, laneOfProject(m.p), Boolean(m.p.exported?.length))
+            }
           >
             <span className="lx-pic lx-pic-sq">
               <Still src={assetUrl(m.asset)} />

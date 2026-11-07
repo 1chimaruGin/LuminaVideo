@@ -56,6 +56,15 @@ class ProjectOut(BaseModel):
     #: export — which is what Home's "pick up where you left off" means. Not `updated_at`:
     #: most editing changes the plan and its scenes, and leaves the project row untouched.
     edited_at: datetime | None = None
+    #: What made it, for a project Generate or Create started ("outfit", "talking_avatar");
+    #: none for a lane's own projects.
+    tool: str | None = None
+    #: A one-clip video's finished clip — a trend, a talking avatar — which is the whole of it:
+    #: there is nothing to edit and no export to wait for.
+    clip_asset_id: uuid.UUID | None = None
+    #: Which kind of one-clip video it is — "trend" or "avatar" — so a list can name it and open
+    #: it where it is watched; none for every other project.
+    clip: Literal["trend", "avatar"] | None = None
     #: Which voice this dub is spoken in, so reopening the project shows the choice that was
     #: made rather than an unanswered picker.
     voice_id: str | None = None

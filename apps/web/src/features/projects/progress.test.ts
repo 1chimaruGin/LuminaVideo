@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { ProjectOut } from '@lumina/client'
 
+import { laneOfProject } from '../../app/steps'
 import { lengthOf, preparing, progressOf, stateOf } from './progress'
 
 const project = (extra: Partial<ProjectOut> = {}): ProjectOut =>
@@ -79,5 +80,24 @@ describe('preparing and lengthOf', () => {
     expect(lengthOf(185_000)).toBe('3:05')
     expect(lengthOf(3_730_000)).toBe('1:02:10')
     expect(lengthOf(null)).toBe('')
+  })
+})
+
+describe('a one-clip video', () => {
+  const trend = (extra: Partial<ProjectOut> = {}) =>
+    project({ recipe: 'explainer', tool: 'wings', clip: 'trend', current_plan_id: 'x', ...extra })
+
+  it('is listed under its own lane, not the explainer it was planned as', () => {
+    expect(laneOfProject(trend())).toBe('trend')
+    expect(laneOfProject(project())).toBe('dub')
+  })
+
+  it('is finished when its clip has landed, with no export to wait for', () => {
+    expect(stateOf(trend())).toBe('working')
+    expect(stateOf(trend({ clip_asset_id: 'a' }))).toBe('exported')
+    expect(progressOf(trend({ clip_asset_id: 'a' }), -1)).toEqual({
+      steps: ['Photo', 'Made'],
+      at: 2,
+    })
   })
 })

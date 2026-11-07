@@ -19,7 +19,7 @@ import type { EpisodeOut, ProjectOut, SplitSummaryOut } from '@lumina/client'
 import { assetUrl } from '../../api/client'
 import { useEpisodes, useLanguages, useProjects, useSplits, WORKING } from '../../api/queries'
 import type { Studio } from '../../app/live'
-import { openProject, reachedOf } from '../../app/steps'
+import { laneOfProject, openProject, reachedOf } from '../../app/steps'
 import { ago } from '../../app/time'
 import { Clip, Skeleton } from '../../ui/Img'
 import { Still } from '../../ui/Still'
@@ -382,14 +382,15 @@ function Inspector({ s, item }: { s: Studio; item: Item }) {
 type View = { what: string; steps: string[]; at: number; done: boolean; open: () => void }
 
 function projectView(s: Studio, p: ProjectOut, lang: (code: string) => string): View {
-  const exported = Boolean(p.exported?.length)
+  const exported = Boolean(p.exported?.length || p.clip_asset_id)
   const { steps, at } = progressOf(p, reachedOf(p.id))
+  const lane = laneOfProject(p)
   return {
-    what: `${taskName(p.recipe)} · ${lang(p.language)}`,
+    what: `${p.clip ? laneOf(lane).name : taskName(p.recipe)} · ${lang(p.language)}`,
     steps,
     at,
     done: exported,
-    open: () => openProject(s, p.id, p.recipe, exported),
+    open: () => openProject(s, p.id, lane, exported),
   }
 }
 

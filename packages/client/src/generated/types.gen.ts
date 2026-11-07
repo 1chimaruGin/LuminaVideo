@@ -1029,6 +1029,9 @@ export type ProjectOut = {
     exported?: Array<string>;
     exported_at?: string | null;
     edited_at?: string | null;
+    tool?: string | null;
+    clip_asset_id?: string | null;
+    clip?: ('trend' | 'avatar') | null;
     voice_id?: string | null;
     narrator_gender?: ('female' | 'male') | null;
     framing?: {

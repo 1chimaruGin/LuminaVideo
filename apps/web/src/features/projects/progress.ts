@@ -12,7 +12,7 @@ export type State = 'exported' | 'preparing' | 'failed' | 'working' | 'draft'
 export const touched = (p: ProjectOut) => p.edited_at ?? p.created_at
 
 export function stateOf(p: ProjectOut): State {
-  if (p.exported?.length) return 'exported'
+  if (p.exported?.length || p.clip_asset_id) return 'exported'
   const prepare = p.phases?.prepare
   if (prepare?.status === 'running') return 'preparing'
   if (prepare?.status === 'failed') return 'failed'
@@ -34,8 +34,10 @@ export const STATE_NAMES: Record<State, string> = {
  * here; then a video with a plan has done its first step.
  */
 export function progressOf(p: ProjectOut, reached: number): { steps: string[]; at: number } {
-  const steps = (LANE_STEPS[p.recipe] ?? GENERATE_STEPS).map(([label]) => label)
-  if (p.exported?.length) return { steps, at: steps.length }
+  const steps = p.clip
+    ? ['Photo', 'Made']
+    : (LANE_STEPS[p.recipe] ?? GENERATE_STEPS).map(([label]) => label)
+  if (p.exported?.length || p.clip_asset_id) return { steps, at: steps.length }
   const at = reached >= 0 ? reached : p.current_plan_id ? 1 : 0
   return { steps, at: Math.min(at, steps.length - 1) }
 }
