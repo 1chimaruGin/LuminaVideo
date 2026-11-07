@@ -65,11 +65,14 @@ LOOKS: dict[str, str] = {
     "and arrows, on a warm aged-paper background; flat and tactile, clearly an illustration "
     "made to look period, never a real archive photograph; no words or letters",
     #: One Day As…'s look: real people of the time, painted.
+    #: A story's anime look (Create → Story).
+    "anime": "modern 2D anime illustration: clean line art, soft cel shading, expressive faces, "
+    "rich cinematic backgrounds and warm light, like a frame from a feature anime film",
     "painted": "cinematic oil painting: warm natural light, realistic adult people with real "
     "proportions and faces, never cartoon, visible painterly brushwork, rich period detail, "
     "dust and atmosphere in the air",
 }
-LookKey = Literal["sample", "clay", "water", "minimal", "cave", "collage", "painted"]
+LookKey = Literal["sample", "clay", "water", "minimal", "cave", "collage", "painted", "anime"]
 
 #: The "Who is 'you'?" pick, in a series made like a sample: the look every picture is drawn
 #: in, and who "you" is in them — the show's main role. The others are drawn in that look.
@@ -305,7 +308,13 @@ class Stat(BaseModel):
 
 
 class Shot(BaseModel):
-    say: str = Field(description="One whole sentence the narrator says over this shot.")
+    say: str = Field(description="One whole sentence said over this shot.")
+    speaker: str = Field(
+        default="",
+        description="Who says this line aloud: '' for the narrator; a character's id when they "
+        "say it themselves, in their own voice. Always '' unless this format's rules let "
+        "characters speak.",
+    )
     who: list[str] = Field(
         default=[],
         description="Ids of everyone and everything with a card in this picture: the roles and "
@@ -357,6 +366,11 @@ class Shot(BaseModel):
 
 class Cast(BaseModel):
     id: str
+    sex: Literal["male", "female", "other"] = Field(
+        default="other",
+        description="For the voice they speak in: 'male', 'female', or 'other' for a creature "
+        "or a thing.",
+    )
     description: str = Field(
         description="A card that tells this character apart from every other: species or kind "
         "of person, age, build, hair, eyebrows and eyes, any facial mark, clothes and colours, "
@@ -478,6 +492,7 @@ facts from the fact sheet, and nothing it says never to say.
 _SHOTS = """\
 Exactly {shots} shots. Every picture is a living moment that can move: "motion" is ONE simple
 action that happens in a few seconds. {moving}
+"speaker" is '' for every shot unless this format's own rules let characters speak.
 Use the roles' ids in "who". For each role that changes with the topic ({topic_roles}),
 describe the character this topic needs in "cast". The characters that stay ({every_roles})
 are as described. Anyone else who appears, even once (a passer-by, a painter), gets a card in
@@ -661,6 +676,8 @@ def _tidy(script: Script, roles: list[Role], extras: list[str] | None) -> Script
     keep = set(extras or [])
     for s in script.shots:
         s.who = [w for w in s.who if w in ids][:3]
+        #: A line said by someone the story does not have is the narrator's.
+        s.speaker = s.speaker if s.speaker in ids else ""
         s.steps = s.steps[:3]
         s.move = dr.settle(s.move, s.moves)
         #: Only the extras the format shows; a writer's stray clock never reaches the screen.

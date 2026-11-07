@@ -368,6 +368,35 @@ async def test_a_long_con_episode_is_its_own_cast_s_and_takes_no_script(api, use
     assert prices["long_con_board"] > prices["board"] and prices["long_con_make"] > 0
 
 
+async def test_a_story_starts_with_its_characters_and_their_voices(api, user_id):
+    """Create → Story: the creator's characters become the roles drawn once and kept, each with
+    their voice (one this language does not speak is left to be chosen), in a drawn look."""
+    r = await api.post(
+        "/series/episodes",
+        json={
+            "format": "story",
+            "topic": "A caveman tries to impress the girl he likes with fire",
+            "kind": "funny",
+            "narrator": True,
+            "look": "caveman",
+            "seconds": 45,
+            "characters": [
+                {"name": "Grug", "description": "proud caveman", "sex": "male",
+                 "voice": "no-such-voice"},
+                {"name": "Ula", "description": "clever, bored", "sex": "female"},
+            ],
+        },
+        headers=auth(user_id),
+    )  # fmt: skip
+    assert r.status_code == 201, r.text
+    ep = r.json()
+    plan = ep["character"]
+    assert (ep["format"], ep["look"]) == ("story", "cave")
+    assert [x["id"] for x in plan["roles"]] == ["grug", "ula"]
+    assert plan["voices"] == {} and plan["story"] == {"kind": "funny", "narrator": True}
+    assert plan["seconds"] == 45 and plan["motion"] == "stills"
+
+
 async def test_a_show_of_origins_is_drawn_in_collage(api, user_id):
     r = await api.post(
         "/series/shows",

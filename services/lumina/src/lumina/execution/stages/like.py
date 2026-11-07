@@ -537,7 +537,7 @@ async def _animate(
     and music for the whole."""
     files = dict(episode.files or {})
     spoken = episode.film["spoken"]
-    pcm = await speak.lines(spoken, language=episode.language, voice=episode.voice)
+    pcm = await _voiced(spoken, episode.film, plan, episode.language, episode.voice)
     lengths = [len(a) / (speak.RATE * speak.WIDTH) for a in pcm]
     track, beats, length = _track(spoken, pcm)
     files[f"voice_{episode.language}"] = str(
@@ -610,7 +610,7 @@ async def _make(
         if not voice:
             log.warning("stage.like.cannot_speak", language=lang)
             continue
-        pcm = await speak.lines(said, language=lang, voice=voice[0].id)
+        pcm = await _voiced(said, episode.film, plan, lang, voice[0].id, main=False)
         track, beats, length = _track(said, pcm)
         files[f"voice_{lang}"] = str(
             (
@@ -803,6 +803,63 @@ def file_names(episode: Episode, language: str) -> dict[str, str]:
             out[f"{name}.wav"] = asset_id
         elif name == "music":
             out["music.mp3"] = asset_id
+    return out
+
+
+# ------------------------------------------------------------------------ the voices
+
+
+def voices_of(
+    film: dict[str, Any], plan: dict[str, Any], language: str, narrator: str, *, main: bool = True
+) -> dict[str, str]:
+    """Who speaks in which voice: the narrator in the episode's; each character in the voice the
+    creator gave them (in the episode's own language), or one of the language's voices of their
+    sex, a different one for each, never the narrator's while another is free."""
+    speakers = list(dict.fromkeys(s.get("speaker") or "" for s in film.get("shots", [])))
+    speakers = [x for x in speakers if x]
+    out: dict[str, str] = {"": narrator}
+    if not speakers:
+        return out
+    sex = {r["id"]: r.get("sex", "other") for r in plan.get("roles", [])}
+    sex |= {c["id"]: c.get("sex", "other") for c in film.get("cast", [])}
+    #: The creator's picks are voices of the episode's own language; another language's are chosen.
+    given = dict(plan.get("voices") or {}) if main else {}
+    pool = list(speak.voices_for(language))
+    used = {narrator, *given.values()}
+    for who in speakers:
+        if given.get(who):
+            out[who] = given[who]
+            continue
+        wanted = sex.get(who, "other")
+        fits = [v for v in pool if v.id not in used and (wanted == "other" or v.gender == wanted)]
+        free = [v for v in pool if v.id not in used]
+        choice = fits or free or pool
+        out[who] = choice[0].id if choice else narrator
+        used.add(out[who])
+    return out
+
+
+async def _voiced(
+    lines: list[str],
+    film: dict[str, Any],
+    plan: dict[str, Any],
+    language: str,
+    narrator: str,
+    *,
+    main: bool = True,
+) -> list[bytes]:
+    """Every line said in its speaker's voice, in order: the lines of each voice read together,
+    so a story of four voices is four reads, not one a line."""
+    voices = voices_of(film, plan, language, narrator, main=main)
+    shots = film.get("shots", [])
+    each = [voices.get((shots[k].get("speaker") or "") if k < len(shots) else "", narrator)
+            for k in range(len(lines))]  # fmt: skip
+    out: list[bytes] = [b""] * len(lines)
+    for voice in dict.fromkeys(each):
+        at = [k for k, v in enumerate(each) if v == voice]
+        pcm = await speak.lines([lines[k] for k in at], language=language, voice=voice)
+        for k, audio in zip(at, pcm, strict=True):
+            out[k] = audio
     return out
 
 

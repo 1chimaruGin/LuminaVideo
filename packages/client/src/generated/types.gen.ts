@@ -384,6 +384,11 @@ export type EpisodeIn = {
     autopilot?: boolean;
     engine?: 'standard' | 'premium' | 'ultra';
     motion?: 'all' | 'some' | 'stills';
+    kind?: string;
+    characters?: Array<StoryCharacterIn>;
+    narrator?: boolean;
+    look?: string;
+    seconds?: number;
 };
 
 export type EpisodeOut = {
@@ -1402,6 +1407,17 @@ export type SplitSummaryOut = {
 export type Spot = {
     x: number;
     y: number;
+};
+
+/**
+ * A character of a Story (Create → Story): who they are, and how they sound.
+ */
+export type StoryCharacterIn = {
+    name: string;
+    description?: string;
+    sex?: 'male' | 'female' | 'other';
+    voice?: string;
+    library_item_id?: string | null;
 };
 
 /**

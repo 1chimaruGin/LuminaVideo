@@ -12,6 +12,7 @@ pictures; it is now this recipe, and "you" is drawn into the pictures like any c
 
 from __future__ import annotations
 
+import re
 from typing import Any, Literal
 
 from lumina.intelligence import recipe as rc
@@ -308,6 +309,89 @@ def picks_you(fmt: str) -> bool:
     """Whether the creator chooses who "you" is (and so the look): not for a format whose
     characters change with its topic and whose look is its own."""
     return fmt not in FORMAT_LOOK
+
+
+#: Story (Create → Story, 8 Nov 2026): the creator's own characters, who talk in their own voices,
+#: with a narrator or without one, in the kind of story they pick. Stills with camera moves.
+KINDS: dict[str, str] = {
+    "drama": "Drama: real feelings, a small conflict that matters, an ending that lands quietly.",
+    "funny": "Funny: everyday comedy; the joke is in character and timing, a twist at the end, "
+    "never mean.",
+    "love": "Love: warm, a little awkward, two people and one moment that changes things.",
+    "horror": "Horror: dread that builds, the unseen more than the seen, one scare near the end; "
+    "never gore.",
+    "mystery": "Mystery: a question in the first line, clues the viewer can follow, an answer "
+    "that was fair.",
+    "lesson": "Life lesson: a short story with one point about money, work, family or habit, "
+    "shown, never preached.",
+    "folk": "Folk & faith: told like an old tale or a teaching story, simple and kind, with its "
+    "wisdom in what happens, never in a sermon; respectful of every faith.",
+    "bedtime": "Bedtime: gentle and calm for children, nothing frightening, a soft ending.",
+}
+
+STORY_TALK = (
+    "Characters speak. Each shot's 'speaker' is who says its line aloud: a character's id for "
+    "words they say themselves — short, natural, the way people really talk, each character in "
+    "their own way of talking — or '' for the narrator. A spoken line is only what they say, "
+    "never 'he says'. {narrator} Introduce each character by name early, in a line someone "
+    "says. Every character on the cast speaks at least once.\n"
+    "The kind of story: {kind}"
+)
+WITH_NARRATOR = (
+    "The narrator sets the scene and moves time on, in at most a third of the lines; the "
+    "characters carry the story."
+)
+NO_NARRATOR = "There is no narrator: every line is said by a character; 'speaker' is never ''."
+
+#: The looks a story can be drawn in: drawn characters only, never real-looking people (the
+#: creator's ruling on the first sketch, 8 Nov 2026).
+STORY_LOOKS = {"cozy": "cozy", "caveman": "cave", "painted": "painted", "anime": "anime",
+               "clay": "clay", "water": "water", "beanie": "pop"}  # fmt: skip
+
+
+def story_plan(
+    kind: str,
+    characters: list[dict[str, Any]],
+    *,
+    narrator: bool,
+    look: str,
+    motion: str = "stills",
+    seconds: int = 60,
+) -> dict[str, Any]:
+    """A story's plan (`Episode.character`): its recipe, the talking rules, its characters as the
+    roles that stay (each drawn once, then in every picture), and their voices."""
+    roles: list[dict[str, Any]] = []
+    voices: dict[str, str] = {}
+    for k, c in enumerate(characters[:4]):
+        rid = re.sub(r"[^a-z0-9]+", "", str(c.get("name", "")).lower())[:16] or f"c{k + 1}"
+        while rid in {r["id"] for r in roles}:
+            rid += str(k)
+        roles.append({
+            "id": rid,
+            "title": str(c.get("name", "")).strip()[:40] or f"Character {k + 1}",
+            "line": str(c.get("description", "")).strip()[:200],
+            "when": "every",
+            "description": str(c.get("description", "")).strip()[:500],
+            "sex": c.get("sex") if c.get("sex") in ("male", "female") else "other",
+        })  # fmt: skip
+        if c.get("voice"):
+            voices[rid] = str(c["voice"])
+    rules = STORY_TALK.format(
+        narrator=WITH_NARRATOR if narrator else NO_NARRATOR, kind=KINDS.get(kind, KINDS["drama"])
+    )
+    return {
+        "kind": "recipe",
+        "story": {"kind": kind if kind in KINDS else "drama", "narrator": narrator},
+        "look": STORY_LOOKS.get(look, "cozy"),
+        "recipe": STORY.model_dump(),
+        "rules": rules,
+        "extras": [],
+        "roles": roles,
+        "voices": voices,
+        "also": [],
+        "motion": motion,
+        "seconds": seconds,
+    }
 
 
 #: Each built-in format: its recipe, its rules for the writer and the extras on screen.

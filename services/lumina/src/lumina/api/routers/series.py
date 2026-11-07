@@ -468,6 +468,17 @@ class ShowOut(BaseModel):
     updated_at: datetime
 
 
+class StoryCharacterIn(BaseModel):
+    """A character of a Story (Create → Story): who they are, and how they sound."""
+
+    name: str = Field(min_length=1, max_length=40)
+    description: str = Field(default="", max_length=300)
+    sex: Literal["male", "female", "other"] = "other"
+    #: A voice of the episode's language; empty to have one chosen for them.
+    voice: str = ""
+    library_item_id: str | None = None
+
+
 class EpisodeIn(ToldIn):
     #: An episode on its own is Could You Survive?; in a show, the show's format (`recipe` for
     #: one made like a sample), which is only ever taken from the show.
@@ -488,6 +499,13 @@ class EpisodeIn(ToldIn):
     engine: Literal["standard", "premium", "ultra"] = "standard"
     #: On its own (a show has its own): how much of it moves.
     motion: Literal["all", "some", "stills"] = "some"
+    #: A Story (format `story` with characters): its kind, its characters, whether a narrator
+    #: tells the parts nobody says aloud, its look and its length.
+    kind: str = Field(default="", max_length=20)
+    characters: list[StoryCharacterIn] = Field(default=[], max_length=4)
+    narrator: bool = True
+    look: str = Field(default="", max_length=20)
+    seconds: int = Field(default=60, ge=20, le=120)
 
 
 class EpisodeEdit(BaseModel):
@@ -1044,11 +1062,31 @@ async def start(
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST, "The Long Con is written from its facts, not a script"
         )
-    if fmt == "long_con":
+    if fmt == "story" and body.characters and not body.show_id:
+        #: Create → Story: the creator's characters, who talk in their own voices.
+        own = await own_voices(session, channel, told.language)
+        cast = [
+            {**c.model_dump(),
+             "voice": c.voice if c.voice and speak.is_voice(told.language, c.voice, own=own)
+             else ""}
+            for c in body.characters
+        ]  # fmt: skip
+        character = built_in.story_plan(
+            body.kind, cast, narrator=body.narrator, look=body.look, motion="stills",
+            seconds=body.seconds,
+        )  # fmt: skip
+        look = character["look"]
+        for role, c in zip(character["roles"], body.characters, strict=False):
+            if c.library_item_id:
+                role["ref"] = await _role_picture(
+                    session, channel,
+                    RoleIn(id=role["id"], title=role["title"], library_item_id=c.library_item_id),
+                )  # fmt: skip
+    elif fmt == "long_con":
         #: Its own steps (`execution.stages.longcon`); nothing moves, and its cast is its own.
         character = {"kind": "longcon", "motion": "stills"}
         look = "longcon"
-    elif fmt in built_in.BUILT_IN:
+    elif fmt in built_in.BUILT_IN and not (fmt == "story" and body.characters):
         #: A built-in format is a recipe too: made the same way as one made like a sample.
         you = survive.Character.model_validate(character)
         motion = show.motion if body.show_id else body.motion
