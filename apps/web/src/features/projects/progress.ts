@@ -27,6 +27,10 @@ export const STATE_NAMES: Record<State, string> = {
   draft: 'Draft',
 }
 
+/** Its state in a word: a one-clip video that has landed is ready, not exported. */
+export const stateName = (p: ProjectOut): string =>
+  p.clip && p.clip_asset_id ? 'Ready' : STATE_NAMES[stateOf(p)]
+
 /**
  * The task's steps, and the one it is on (every step done once exported).
  *

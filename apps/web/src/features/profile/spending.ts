@@ -16,7 +16,7 @@ const STEPS: Record<string, string> = {
   'series.cast': 'Cast sheets',
   'series.study': 'Reading your sample',
   episode: 'Final video',
-  generate: 'A scene',
+  generate: 'A clip made',
   compose: 'Export',
   captions: 'Export',
   voice: 'Voice',

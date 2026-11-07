@@ -21,7 +21,7 @@ import {
   lengthOf,
   preparing,
   progressOf,
-  STATE_NAMES,
+  stateName,
   stateOf,
   touched,
   type State,
@@ -302,7 +302,7 @@ function Feature({ p, onOpen }: { p: ProjectOut; onOpen: () => void }) {
         <Poster project={p} eager />
         <span className="pr-pill" style={{ '--s': STATE_COLOURS[state] } as CSSProperties}>
           <i />
-          {STATE_NAMES[state]}
+          {stateName(p)}
         </span>
       </div>
       <div className="pr-feat-body">
@@ -340,7 +340,7 @@ function Row({ p, onOpen }: { p: ProjectOut; onOpen: () => void }) {
       <span className="pr-row-what">
         <b>{p.title || 'Untitled'}</b>
         <small>
-          {task.name} · {STATE_NAMES[stateOf(p)].toLowerCase()} · {ago(touched(p))}
+          {task.name} · {stateName(p).toLowerCase()} · {ago(touched(p))}
         </small>
         <span
           className="pr-dots"
@@ -394,7 +394,7 @@ function Card({ p, language, onOpen }: { p: ProjectOut; language: string; onOpen
         <span className="pr-card-foot">
           <span className="pr-state" style={{ '--s': STATE_COLOURS[state] } as CSSProperties}>
             <i />
-            {STATE_NAMES[state]}
+            {stateName(p)}
           </span>
           <span className="pr-lang">{language}</span>
         </span>

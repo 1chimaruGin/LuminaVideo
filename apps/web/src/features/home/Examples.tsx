@@ -11,12 +11,15 @@ export const EXAMPLES: { id: string; title: string; style: string; blur: string;
   [
     {
       id: 'ep13t',
+      like: '#/create?setup=long_con',
       title: 'Antibiotics for a Cold',
       style: 'Crime Drama · The Long Con',
       blur: 'data:image/webp;base64,UklGRnwAAABXRUJQVlA4IHAAAABQBACdASoQABUAPu1iqU2ppaOiMAgBMB2JYwCdACIj6Cp85Bvv3Et7YSoQAP7wzN2FjHNrbdDAB3HhosP8NU3aSuONa4QV6m5VU6chgDt1zNiROhh/SaA37E0g81oOhTE3dRv02cOkbNhkqBgAkeAA',
     },
     {
       id: 'noodles',
+      //: Origins is drawn in the paper collage look.
+      like: '#/create?setup=origins',
       title: 'Noodles',
       style: 'Paper Collage',
       blur: 'data:image/webp;base64,UklGRoIAAABXRUJQVlA4IHYAAAAQBACdASoQABwAPu1iqk2ppaQiMAgBMB2JQBOgBDfxrS/DXELPId/Q4AD+1n7wG/LytFfuK2nEiLhKiJ4CsiPYSqENK0x/5Gdn/4DT/0PpJKbRtIj1ZHok/xS8gposmrn/DuGk9y1DCLPJNWQr037LKAYEAAAA',
@@ -51,7 +54,7 @@ export function Examples() {
     <section className="hm-made" aria-label="Made with Lumina">
       <div className="hm-made-head">
         <h2>Made with Lumina</h2>
-        <span>Make one like this in Series</span>
+        <span>Make one like this in Create</span>
       </div>
       <div className="hm-made-row">
         {EXAMPLES.map((x) => (
