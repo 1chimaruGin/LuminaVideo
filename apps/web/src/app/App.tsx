@@ -15,6 +15,7 @@ import { Frame } from '../frame/Frame'
 import { isLane } from '../features/make/lanes'
 import { stepsFor, type Screen } from './data'
 import { useLiveStudio, type Studio } from './live'
+import { NEEDS_PROJECT } from './route'
 import { ErrorBoundary, LoadError } from './Trouble'
 
 const LegacyApp = lazy(() => import('./Shell').then((m) => ({ default: m.LegacyApp })))
@@ -64,7 +65,8 @@ const REBUILT: ReadonlySet<Screen> = new Set([
  */
 function isRebuilt(s: Studio, preparing: boolean): boolean {
   if (REBUILT.has(s.screen)) return true
-  if (!isLane(s.recipe)) return false
+  //: An explainer from the old Generate tool: watched and downloaded on Export, never the old editor.
+  if (!isLane(s.recipe)) return Boolean(s.projectId) && NEEDS_PROJECT.has(s.screen)
   if (s.screen === 'captions' || s.screen === 'deliver' || s.screen === 'clips') return true
   //: A step this task does not have (a typed `#/p/<id>/board` on a subtitle project): its page.
   const steps = stepsFor(s.recipe)
@@ -82,6 +84,9 @@ function rebuilt(s: Studio, preparing: boolean): [ReactNode, string | undefined]
   }
   if (isLane(s.recipe) && s.screen === 'clips' && !preparing) {
     return [<Moments key={s.projectId} s={s} onNext={() => s.go('captions')} />, 'Moments']
+  }
+  if (!isLane(s.recipe) && s.projectId && NEEDS_PROJECT.has(s.screen)) {
+    return [<Export key={s.projectId} s={s} />, s.project || 'Export']
   }
   if (isLane(s.recipe) && !REBUILT.has(s.screen)) {
     //: Keyed by the task, so another task's page starts with its own form.

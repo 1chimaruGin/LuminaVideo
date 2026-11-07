@@ -6,6 +6,7 @@
  */
 import { homeFor, type Screen } from './data'
 import type { Studio } from './live'
+import { isLane } from '../features/make/lanes'
 
 /**
  * Each task's steps, as the creator thinks of them — not the server's stages, which are the
@@ -86,7 +87,8 @@ export function rememberReached(project: string, step: number) {
  */
 export function openProject(s: Studio, id: string, recipe: string, exported: boolean) {
   s.setProjectId(id)
-  s.go(exported ? 'deliver' : homeFor(recipe))
+  //: An old explainer has no editor any more: it opens where it can be watched and downloaded.
+  s.go(exported || !isLane(recipe) ? 'deliver' : homeFor(recipe))
 }
 
 /**
