@@ -410,7 +410,7 @@ function episodeView(s: Studio, e: EpisodeOut, lang: (code: string) => string): 
     at: EPISODE_STEP[e.state] ?? 0,
     done: e.state === 'ready',
     //: The episode's own page in Series: its address, read when Series opens.
-    open: () => openAt(s, 'series', `#/series?e=${e.id}`),
+    open: () => openAt(s, 'series', `#/create?e=${e.id}`),
   }
 }
 

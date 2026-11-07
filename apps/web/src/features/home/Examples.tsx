@@ -24,7 +24,7 @@ export const EXAMPLES: { id: string; title: string; style: string; blur: string;
     {
       id: 'dog',
       //: Its look is a ready-made "you" in Series: a show set up in it.
-      like: '#/series?setup=survive&who=historic',
+      like: '#/create?setup=survive&who=historic',
       title: 'The Dog Shogun',
       style: 'Historical Cartoon',
       blur: 'data:image/webp;base64,UklGRr4AAABXRUJQVlA4ILIAAABQBACdASoQABwAPu1iqU2ppaOiMAgBMB2JYgC7AYwm7eEmbgM0h/E2z3YAAPlSJZv4AixTKQWdCSb64Z4WkA8PsmhvNq0QcbGkWOtgrwD3YfbynysszBFU0XNymd4/0t//MoeQeWPvVeOcX0CJTUxZOD/MCR6JbYSeA0iDJpzrp1GrozK+f7y/mOfJkO0Vd68Mgtcl3Bwighbr58I+EMGtl7qqv68DTD1Z/bqy1GRcAAAA',
@@ -32,7 +32,7 @@ export const EXAMPLES: { id: string; title: string; style: string; blur: string;
     {
       id: 'stone',
       //: Its look is a ready-made "you" in Series: a show set up in it.
-      like: '#/series?setup=survive&who=caveman',
+      like: '#/create?setup=survive&who=caveman',
       title: 'The Stone Club',
       style: 'Prehistoric Cave',
       blur: 'data:image/webp;base64,UklGRsIAAABXRUJQVlA4ILYAAACQBACdASoQABwAPu1mqk2ppaQiMAgBMB2JagCdMoRwAc/UiyquPjYl4T7EwQAA1PUWa57BDJxYo08GZhRedANvpK0WVm+vZWVbyT4uMDYak2KjD66KkpfJmyjufv8VdChfbhVr8Tm7a1pWtwkrl4pu092hX3vVO3ErXfuUmdFQNJdRfvYopBcL/odpT5qT9GYR7+zsVwvG6+XA47gVYlgzXYG35oF3ltkBP77nd7l9qabjiTkAAA==',
@@ -86,7 +86,7 @@ export function Examples() {
                 Make one like this
               </a>
             ) : (
-              <a className="hm-made-like" href="#/series" data-soon>
+              <a className="hm-made-like" href="#/create" data-soon>
                 Its format is coming
               </a>
             )}

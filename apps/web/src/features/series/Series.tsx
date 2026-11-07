@@ -11,11 +11,11 @@
  * another: "Make one like this" copies everything but the topic.
  *
  * Where it is lives in the address, so a reload or the back button returns there:
- *   #/series                                 the shelf
- *   #/series?setup=<format>[&who=…][&like=…] a show set up (from a look, or like an episode)
- *   #/series?edit=<show>                     a show changed
- *   #/series?new=<show>|own[&like=<episode>][&format=<format>] a new episode, in a show or on its own
- *   #/series?e=<episode>                     an episode's workspace
+ *   #/create                                 the six cards (`Create`); `#/series` too
+ *   #/create?setup=<format>[&who=…][&like=…] a show set up (from a look, or like an episode)
+ *   #/create?edit=<show>                     a show changed
+ *   #/create?new=<show>|own[&like=<episode>][&format=<format>] a new episode, in a show or on its own
+ *   #/create?e=<episode>                     an episode's workspace
  */
 import { useEffect, useRef, useState } from 'react'
 
@@ -71,7 +71,7 @@ function readPlace(): Place {
   return Object.fromEntries(new URLSearchParams(window.location.hash.split('?')[1] ?? ''))
 }
 function writePlace(p: Place) {
-  const base = window.location.hash.split('?')[0] || '#/series'
+  const base = window.location.hash.split('?')[0] || '#/create'
   const q = new URLSearchParams(p).toString()
   window.history.pushState(null, '', q ? `${base}?${q}` : base)
 }

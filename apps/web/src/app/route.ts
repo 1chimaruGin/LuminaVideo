@@ -99,9 +99,16 @@ const SCREENS = new Set<Screen>([
   'split',
 ])
 
+/**
+ * Screens whose address is another word: the Series tab became Create (7 Nov 2026), and its
+ * address followed; `#/series` links people kept still open it.
+ */
+const ADDRESS: Partial<Record<Screen, string>> = { series: 'create' }
+const SCREEN_OF: Record<string, Screen> = { create: 'series' }
+
 export function routeFor(screen: Screen, projectId: string | null): string {
   if (NEEDS_PROJECT.has(screen) && projectId) return `#/p/${projectId}/${screen}`
-  return `#/${screen}`
+  return `#/${ADDRESS[screen] ?? screen}`
 }
 
 export function parseRoute(hash: string): { screen: Screen; projectId: string | null } | null {
@@ -109,7 +116,7 @@ export function parseRoute(hash: string): { screen: Screen; projectId: string | 
   //: joining a provider comes back to); the route is read without it.
   const m = /^#\/(?:p\/([0-9a-f-]{36})\/)?([a-z]+)(?:\?[^#]*)?$/.exec(hash)
   if (!m) return null
-  const screen = m[2] as Screen
+  const screen = (SCREEN_OF[m[2]!] ?? m[2]) as Screen
   if (!SCREENS.has(screen) || screen === 'auth') return null
   if (NEEDS_PROJECT.has(screen) && !m[1]) return null
   return { screen, projectId: m[1] ?? null }

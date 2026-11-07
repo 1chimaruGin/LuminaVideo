@@ -80,7 +80,7 @@ export function startTask(s: Studio, id: string, given?: Seed) {
     s.setSeed(given?.text.trim() ? { file: null, text: given.text.trim() } : null)
     s.go('series')
     try {
-      window.history.replaceState(window.history.state, '', '#/series?new=own')
+      window.history.replaceState(window.history.state, '', '#/create?new=own')
     } catch {
       //: A sandboxed frame can refuse: Series opens at its shelf instead.
     }
@@ -90,7 +90,7 @@ export function startTask(s: Studio, id: string, given?: Seed) {
     s.setSeed(null)
     s.go('series')
     try {
-      window.history.replaceState(window.history.state, '', '#/series')
+      window.history.replaceState(window.history.state, '', '#/create')
     } catch {
       //: A sandboxed frame can refuse; Create opens at its cards either way.
     }
