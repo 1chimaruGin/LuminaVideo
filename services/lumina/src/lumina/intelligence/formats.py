@@ -327,6 +327,13 @@ KINDS: dict[str, str] = {
     "folk": "Folk & faith: told like an old tale or a teaching story, simple and kind, with its "
     "wisdom in what happens, never in a sermon; respectful of every faith.",
     "bedtime": "Bedtime: gentle and calm for children, nothing frightening, a soft ending.",
+    "joke": "A joke, told as a short story. Tell THE JOKE BELOW faithfully: its people, its "
+    "situation, its steps in its order, and its punchline. The setup is told straight and "
+    "believable, as if it were true — nobody winks, nobody hints at the ending. Keep every "
+    "detail the punchline needs, and nothing that gives it away early. The punchline is the "
+    "last line, in the joke's own words if they are given; nothing comes after it, and it is "
+    "never explained. The narrator tells it, quoting the characters; a character may say a "
+    "short line of their own.",
 }
 
 STORY_TALK = (
@@ -374,6 +381,7 @@ def story_plan(
     look: str,
     motion: str = "stills",
     seconds: int = 60,
+    joke: str = "",
 ) -> dict[str, Any]:
     """A story's plan (`Episode.character`): its recipe, the talking rules, its characters as the
     roles that stay (each drawn once, then in every picture), and their voices."""
@@ -396,6 +404,9 @@ def story_plan(
     rules = STORY_TALK.format(
         narrator=WITH_NARRATOR if narrator else NO_NARRATOR, kind=KINDS.get(kind, KINDS["drama"])
     )
+    if kind == "joke" and joke.strip():
+        #: The creator's joke, word for word: the story is this joke, told well.
+        rules += f"\n\nTHE JOKE:\n{joke.strip()}"
     return {
         "kind": "recipe",
         "story": {"kind": kind if kind in KINDS else "drama", "narrator": narrator},

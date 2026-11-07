@@ -512,6 +512,8 @@ class EpisodeIn(ToldIn):
     narrator: bool = True
     look: str = Field(default="", max_length=20)
     seconds: int = Field(default=60, ge=20, le=120)
+    #: A Story of the kind "joke": the joke itself, as the creator pasted it.
+    joke: str = Field(default="", max_length=3000)
 
 
 class EpisodeEdit(BaseModel):
@@ -649,6 +651,7 @@ async def _story_plan(
     narrator: bool,
     look: str,
     seconds: int,
+    joke: str = "",
 ) -> dict[str, Any]:
     """A Story's plan: its characters, each voice one this language speaks (or left to be
     chosen), and a Library character's picture as the one they are drawn from."""
@@ -659,7 +662,7 @@ async def _story_plan(
         for c in characters
     ]  # fmt: skip
     plan = built_in.story_plan(kind, cast, narrator=narrator, look=look, motion="stills",
-                               seconds=seconds)  # fmt: skip
+                               seconds=seconds, joke=joke)  # fmt: skip
     for role, c in zip(plan["roles"], characters, strict=False):
         if c.library_item_id:
             role["ref"] = await _role_picture(
@@ -1142,11 +1145,12 @@ async def start(
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST, "The Long Con is written from its facts, not a script"
         )
-    if fmt == "story" and body.characters and not body.show_id:
+    story_wanted = body.characters or (body.kind == "joke" and body.joke.strip())
+    if fmt == "story" and story_wanted and not body.show_id:
         #: Create → Story: the creator's characters, who talk in their own voices.
         character = await _story_plan(
             session, channel, told.language, body.kind, body.characters, body.narrator,
-            body.look, body.seconds,
+            body.look, body.seconds, body.joke,
         )  # fmt: skip
         look = character["look"]
     elif body.show_id and (show.character or {}).get("story"):
@@ -1157,7 +1161,7 @@ async def start(
         #: Its own steps (`execution.stages.longcon`); nothing moves, and its cast is its own.
         character = {"kind": "longcon", "motion": "stills"}
         look = "longcon"
-    elif fmt in built_in.BUILT_IN and not (fmt == "story" and body.characters):
+    elif fmt in built_in.BUILT_IN and not (fmt == "story" and story_wanted):
         #: A built-in format is a recipe too: made the same way as one made like a sample.
         you = survive.Character.model_validate(character)
         motion = show.motion if body.show_id else body.motion

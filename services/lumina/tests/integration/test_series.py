@@ -459,6 +459,21 @@ async def test_a_story_s_voices_are_changed_before_they_are_recorded(api, maker,
     assert late.status_code == 409
 
 
+async def test_a_joke_is_told_as_the_creator_pasted_it_with_no_cast_set_up(api, user_id):
+    joke = "A man asks a genie for three wishes. The genie says: the first two are free."
+    r = await api.post(
+        "/series/episodes",
+        json={"format": "story", "kind": "joke", "topic": "The genie", "joke": joke,
+              "look": "cozy", "language": "en"},
+        headers=auth(user_id),
+    )  # fmt: skip
+    assert r.status_code == 201, r.text
+    ep = r.json()
+    plan = ep["character"]
+    assert plan["story"]["kind"] == "joke" and plan["roles"] == [] and ep["state"] == "writing"
+    assert plan["rules"].endswith(f"THE JOKE:\n{joke}") and "never explained" in plan["rules"]
+
+
 async def test_a_show_of_origins_is_drawn_in_collage(api, user_id):
     r = await api.post(
         "/series/shows",

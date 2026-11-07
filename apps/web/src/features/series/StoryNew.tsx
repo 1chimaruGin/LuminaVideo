@@ -25,6 +25,7 @@ const KINDS: [string, string][] = [
   ['lesson', 'Life lesson'],
   ['folk', 'Folk & faith'],
   ['bedtime', 'Bedtime'],
+  ['joke', 'Joke'],
 ]
 
 /** Drawn looks only (the creator's ruling on the first sketch). */
@@ -48,6 +49,7 @@ const IDEAS: Record<string, string> = {
   lesson: 'A boy spends his whole first salary in one night, and his grandmother says nothing',
   folk: 'A monkey and a crocodile make a deal at the river',
   bedtime: 'A little cloud is afraid of raining on anyone',
+  joke: 'Its title, e.g. The Genie',
 }
 
 type Character = {
@@ -75,6 +77,9 @@ export function StoryNew({ onBack, onOpen }: { onBack: () => void; onOpen: (id: 
   const [mode, setMode] = useState<'topic' | 'script'>('topic')
   const [idea, setIdea] = useState('')
   const [script, setScript] = useState('')
+  //: Joke: the joke itself, as the creator pastes it; Lumina tells it, the punchline last.
+  const [joke, setJoke] = useState('')
+  const isJoke = kind === 'joke'
   const [cast, setCast] = useState<Character[]>([
     { ...BLANK, sex: 'male' },
     { ...BLANK, sex: 'female' },
@@ -88,15 +93,19 @@ export function StoryNew({ onBack, onOpen }: { onBack: () => void; onOpen: (id: 
     ? script.trim().split(/\s+/).length < 5
       ? 'Paste your script'
       : null
-    : idea.trim().length < 3
-      ? 'Say what happens'
-      : !named.length
-        ? 'Name at least one character'
-        : !t.told.voice
-          ? 'Pick a voice'
-          : series && !seriesName.trim()
-            ? 'Name your series'
-            : null
+    : isJoke && joke.trim().split(/\s+/).length < 8
+      ? 'Paste the joke'
+      : idea.trim().length < 3
+        ? isJoke
+          ? 'Give it a title'
+          : 'Say what happens'
+        : !named.length && !isJoke
+          ? 'Name at least one character'
+          : !t.told.voice
+            ? 'Pick a voice'
+            : series && !seriesName.trim()
+              ? 'Name your series'
+              : null
   const set = (k: number, c: Partial<Character>) =>
     setCast(cast.map((x, j) => (j === k ? { ...x, ...c } : x)))
   const characters = named.map((c) => ({
@@ -118,6 +127,7 @@ export function StoryNew({ onBack, onOpen }: { onBack: () => void; onOpen: (id: 
         topic: idea.trim(),
         script: mine ? script : '',
         kind,
+        joke: isJoke ? joke.trim() : '',
         characters: showId ? [] : characters,
         narrator: narrator || mine,
         look,
@@ -226,6 +236,32 @@ export function StoryNew({ onBack, onOpen }: { onBack: () => void; onOpen: (id: 
                   onChange={(ev) => setScript(ev.target.value)}
                 />
               </label>
+            </>
+          ) : isJoke ? (
+            <>
+              <label className="sr-field">
+                <input
+                  value={idea}
+                  maxLength={200}
+                  placeholder={IDEAS.joke}
+                  aria-label="Title"
+                  onChange={(ev) => setIdea(ev.target.value)}
+                />
+              </label>
+              <label className="sr-field">
+                <textarea
+                  className="sr-script"
+                  value={joke}
+                  maxLength={3000}
+                  rows={8}
+                  placeholder="Paste the joke as you'd tell it. Lumina tells it as a short story, the punchline last."
+                  aria-label="The joke"
+                  onChange={(ev) => setJoke(ev.target.value)}
+                />
+              </label>
+              <p className="tk-note">
+                Characters are optional for a joke: Lumina draws whoever it has.
+              </p>
             </>
           ) : (
             <label className="sr-ask">

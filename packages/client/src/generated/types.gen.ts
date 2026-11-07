@@ -392,6 +392,7 @@ export type EpisodeIn = {
     narrator?: boolean;
     look?: string;
     seconds?: number;
+    joke?: string;
 };
 
 export type EpisodeOut = {
