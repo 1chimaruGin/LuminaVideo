@@ -368,6 +368,7 @@ const TITLES: Record<Screen, string> = {
   voice: 'Your voice',
   voices: 'Voices',
   generate: 'Generate',
+  split: 'Split into episodes',
 }
 
 /** The pages you move between, rather than into: no back button, and New video is offered.

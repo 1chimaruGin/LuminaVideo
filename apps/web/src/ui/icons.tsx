@@ -178,3 +178,15 @@ export const IconOut = () => (
     <path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h11" />
   </Line>
 )
+export const IconScissors = () => (
+  <Line>
+    <circle cx="6" cy="6" r="2.6" />
+    <circle cx="6" cy="18" r="2.6" />
+    <path d="M8.2 7.6 20 17M8.2 16.4 20 7M14 12h.01" />
+  </Line>
+)
+export const IconDownload = () => (
+  <Line>
+    <path d="M12 4v11M7 10.5l5 5 5-5M5 19.5h14" />
+  </Line>
+)

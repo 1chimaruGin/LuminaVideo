@@ -451,6 +451,11 @@ class Split(Base, TimestampMixin):
     episodes: Mapped[list[dict[str, Any]]] = mapped_column(
         JSONB, default=list, server_default=text("'[]'::jsonb"), nullable=False
     )
+    #: The sound's loudness along the video, 0 to 100, for drawing it under the cuts
+    #: (`stages.split.loudness`). Empty for a video with no sound, and for older splits.
+    loudness: Mapped[list[int]] = mapped_column(
+        JSONB, default=list, server_default=text("'[]'::jsonb"), nullable=False
+    )
     #: What went wrong, in words for the creator, when `state` is `failed`.
     error: Mapped[str | None] = mapped_column(Text)
 

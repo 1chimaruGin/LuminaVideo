@@ -6,7 +6,7 @@
  * answered honestly — Lumina cannot fetch one yet. Whatever was given travels into the task's
  * form, so nothing is asked for twice.
  */
-import { useRef, useState, type DragEvent } from 'react'
+import { useEffect, useRef, useState, type DragEvent } from 'react'
 
 import type { Studio } from '../../app/live'
 import { IconClose, IconUpload } from '../../ui/icons'
@@ -21,7 +21,8 @@ export function StartBar({ s }: { s: Studio }) {
   const picker = useRef<HTMLInputElement>(null)
   const input = useRef<HTMLInputElement>(null)
   const reading = readStart(text, file)
-  const offers = offersFor(reading)
+  const lengthMs = useVideoLength(reading.kind === 'video' ? reading.file : null)
+  const offers = offersFor(reading, lengthMs)
 
   const begin = (task: string) => {
     startTask(s, task, { file, text: text.trim() })
@@ -175,4 +176,29 @@ function sizeOf(bytes: number): string {
     : bytes >= 1e6
       ? `${Math.round(bytes / 1e6)} MB`
       : `${Math.max(1, Math.round(bytes / 1e3))} KB`
+}
+
+/**
+ * How long a picked video is, read by the browser from the file's own header — so a long one
+ * can be offered for splitting first. Null until read, and for a file the browser cannot read.
+ */
+function useVideoLength(file: File | null): number | null {
+  const [ms, setMs] = useState<number | null>(null)
+  useEffect(() => {
+    setMs(null)
+    if (!file) return
+    const url = URL.createObjectURL(file)
+    const probe = document.createElement('video')
+    probe.preload = 'metadata'
+    probe.onloadedmetadata = () => {
+      if (Number.isFinite(probe.duration)) setMs(Math.round(probe.duration * 1000))
+    }
+    probe.src = url
+    return () => {
+      probe.removeAttribute('src')
+      probe.load()
+      URL.revokeObjectURL(url)
+    }
+  }, [file])
+  return ms
 }

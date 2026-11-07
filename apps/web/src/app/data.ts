@@ -348,6 +348,7 @@ export type Screen =
   | 'library'
   | 'series'
   | 'generate'
+  | 'split'
 
 /**
  * The funnel. Progress through these is the app's only navigation.

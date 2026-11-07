@@ -135,6 +135,14 @@ async def test_a_long_video_is_measured_suggested_and_cut_into_episodes(
     #: The silence is found, give or take the analysis window.
     assert any(abs(a - QUIET[0]) <= 100 and abs(b - QUIET[1]) <= 100 for a, b in got["pauses"])
     assert got["keyframes"][:3] == [0, 1000, 2000]
+    #: The sound's outline: loud where the tone plays, near nothing in the quiet.
+    outline = got["loudness"]
+    assert outline and max(outline) == 100
+
+    def at(ms: int) -> int:
+        return outline[min(len(outline) - 1, ms * len(outline) // got["duration_ms"])]
+
+    assert at(15_000) <= 5 < 50 <= at(5_000)
     #: Thirty seconds is one ten-minute episode until the creator asks for more.
     assert [(e["start_ms"], e["end_ms"]) for e in got["episodes"]] == [(0, got["duration_ms"])]
 
@@ -309,3 +317,43 @@ async def test_a_measurement_that_failed_can_be_asked_for_again(api, user_id, ma
     got = (await api.get(f"/splits/{split_id}", headers=headers)).json()
     assert got["state"] == "ready"
     assert got["error"] is None
+
+
+async def test_an_episode_a_copy_started_early_is_cut_again_exactly(
+    api, user_id, maker, tmp_path, monkeypatch
+):
+    """Some files flag frames as keyframes that a copy cannot begin on, and the copy then
+    starts on the one before, repeating seconds of the episode before. Such an episode comes
+    out longer than asked, and is cut again by re-encoding, from exactly its cut."""
+    headers = {"X-Lumina-User": str(user_id)}
+    asset = await _upload(api, user_id, await _video(tmp_path / "early.mp4"))
+    split_id = (
+        await api.post("/splits", json={"asset_id": asset, "title": "Early"}, headers=headers)
+    ).json()["id"]
+    await _run(maker, Stage.SPLIT_SCAN, split_id)
+    await api.put(f"/splits/{split_id}/episodes", json={"cuts": [15_000]}, headers=headers)
+
+    real = ffmpeg.copy_span
+    exact: list[int] = []
+    original_exact = ffmpeg.exact_span
+
+    async def early_copy(source, out, *, start_ms, end_ms):
+        #: The second episode starts three seconds early, as on such a file.
+        return await real(source, out, start_ms=max(0, start_ms - 3_000), end_ms=end_ms)
+
+    async def counted_exact(source, out, *, start_ms, end_ms):
+        exact.append(start_ms)
+        return await original_exact(source, out, start_ms=start_ms, end_ms=end_ms)
+
+    monkeypatch.setattr(stage.ffmpeg, "copy_span", early_copy)
+    monkeypatch.setattr(stage.ffmpeg, "exact_span", counted_exact)
+    await api.post(f"/splits/{split_id}/cut", headers=headers)
+    await _run(maker, Stage.SPLIT_CUT, split_id)
+
+    assert exact == [15_000], "only the episode that started early is cut again"
+    got = (await api.get(f"/splits/{split_id}", headers=headers)).json()
+    async with maker() as s:
+        for e in got["episodes"]:
+            path = await AssetStore(s).save_to(uuid.UUID(e["asset_id"]), tmp_path / e["asset_id"])
+            probed = await ffmpeg.probe(path)
+            assert abs(probed.duration_ms - (e["end_ms"] - e["start_ms"])) <= 150, e

@@ -5,12 +5,13 @@
 import type { ReactNode } from 'react'
 
 import { RECIPES } from '../../app/data'
-import type { Studio } from '../../app/live'
+import type { Seed, Studio } from '../../app/live'
 import {
   IconClip,
   IconDub,
   IconNarrate,
   IconRecap,
+  IconScissors,
   IconSeries,
   IconSubtitle,
   IconVoice,
@@ -28,6 +29,8 @@ const ALL: Task[] = [
   { id: 'voice', name: 'Voice', line: 'Record once', icon: IconVoice },
   //: Offered for a dropped video, never as a task of its own: its recipe, the creator's topic.
   { id: 'series_like', name: 'A series like it', line: 'Its recipe, your topic', icon: IconSeries },
+  //: Offered for a dropped video too: it makes the videos the tasks start from.
+  { id: 'split', name: 'Split into episodes', line: 'A long video, in parts', icon: IconScissors },
 ]
 
 /** Only the lanes this server runs; Series and Voice always show. */
@@ -36,7 +39,9 @@ export const TASKS = ALL.filter(
 )
 
 /** What a dropped file can be offered as: every task, and the series made like it. */
-export const OFFERS = ALL.filter((t) => TASKS.includes(t) || t.id === 'series_like')
+export const OFFERS = ALL.filter(
+  (t) => TASKS.includes(t) || t.id === 'series_like' || t.id === 'split',
+)
 
 export const taskName = (id: string) => ALL.find((t) => t.id === id)?.name ?? id
 
@@ -44,7 +49,13 @@ export const SERIES_SOON =
   'Series is being built: a topic in, a whole episode out, with the same cast every week. For now, Narrate turns a script you write into a video.'
 
 /** Open a task's form as a new video, starting from what was given. */
-export function startTask(s: Studio, id: string, given?: { file: File | null; text: string }) {
+export function startTask(s: Studio, id: string, given?: Seed) {
+  if (id === 'split') {
+    //: The Split screen uploads the file and measures it (`features/split`).
+    s.setSeed(given?.file ? { file: given.file, text: given.text } : null)
+    s.go('split')
+    return
+  }
   if (id === 'voice') {
     s.go('voice')
     return

@@ -54,8 +54,15 @@ import { toastError } from './toasts'
 import { transition } from './transition'
 import { useVoice } from './voice'
 
-/** A start the home's bar hands to a task form: the video given, or the words typed. */
-export type Seed = { file: File | null; text: string }
+/**
+ * A start handed to a task form: the video given on Home's start bar, or the words typed — or
+ * a video already uploaded (`reused`), an episode cut on the Split screen.
+ */
+export type Seed = {
+  file: File | null
+  text: string
+  reused?: { assetId: string; title: string; length: string }
+}
 
 export function useLiveStudio() {
   const nav = useNavigation()

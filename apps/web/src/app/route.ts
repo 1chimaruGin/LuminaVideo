@@ -96,6 +96,7 @@ const SCREENS = new Set<Screen>([
   'library',
   'series',
   'generate',
+  'split',
 ])
 
 export function routeFor(screen: Screen, projectId: string | null): string {

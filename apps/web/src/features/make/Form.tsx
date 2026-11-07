@@ -58,7 +58,8 @@ export function newDraft(s: Studio, lane: Lane): Draft {
     file: !asShot && seeded && accepts(seeded, ACCEPTS[lane]) ? seeded : null,
     shots: asShot && seeded ? [seeded] : [],
     words: null,
-    reused: null,
+    //: An episode from the Split screen arrives already uploaded.
+    reused: s.seed?.reused ?? null,
     text: s.seed?.text ?? '',
     spoken: AUTO,
     into: s.language,

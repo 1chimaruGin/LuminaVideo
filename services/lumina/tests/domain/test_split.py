@@ -16,6 +16,7 @@ from lumina.domain.split import (
     pauses_between,
     place,
     snap,
+    started_early,
     suggest,
 )
 
@@ -128,3 +129,9 @@ def test_an_episode_too_short_is_refused_not_merged() -> None:
 def test_episodes_are_named_from_one() -> None:
     assert default_name(0) == "Episode 1"
     assert default_name(11) == "Episode 12"
+
+
+def test_an_episode_is_early_only_when_more_than_a_second_too_long() -> None:
+    assert not started_early(600_000, 600_040), "a copy ends a frame or so late"
+    assert not started_early(600_000, 601_000)
+    assert started_early(600_000, 602_600), "2.6 s early, as on an open-GOP file"

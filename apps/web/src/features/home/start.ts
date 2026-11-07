@@ -36,11 +36,19 @@ export function readStart(text: string, file: File | null): Reading {
   return { kind: 'topic', text: t }
 }
 
-/** What a reading can be made into: task ids, best first. */
-export function offersFor(reading: Reading): string[] {
+/** A video this long is offered for splitting into episodes first: `features/split/view.LONG_MS`. */
+const LONG_MS = 20 * 60_000
+
+/**
+ * What a reading can be made into: task ids, best first. A video is offered for splitting
+ * too — first when it is long (`lengthMs`, once the browser has read it), last otherwise.
+ */
+export function offersFor(reading: Reading, lengthMs: number | null = null): string[] {
   switch (reading.kind) {
-    case 'video':
-      return ['subtitle_only', 'dub', 'recap', 'clip_long_video', 'series_like']
+    case 'video': {
+      const tasks = ['subtitle_only', 'dub', 'recap', 'clip_long_video', 'series_like']
+      return lengthMs !== null && lengthMs >= LONG_MS ? ['split', ...tasks] : [...tasks, 'split']
+    }
     case 'picture':
     case 'script':
       return ['narrate']

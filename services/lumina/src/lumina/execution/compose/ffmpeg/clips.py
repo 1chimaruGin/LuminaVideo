@@ -215,6 +215,47 @@ async def copy_span(source: Path, out: Path, *, start_ms: int, end_ms: int) -> P
     return out
 
 
+async def exact_span(source: Path, out: Path, *, start_ms: int, end_ms: int) -> Path:
+    """One stretch of a video, re-encoded so it starts exactly at `start_ms`.
+
+    The way back when a stream copy (`copy_span`) came out starting early: some files flag
+    frames as keyframes that a copy cannot really begin on, and ffmpeg then starts from the
+    keyframe before, repeating seconds of the stretch before. Slower — minutes for a long
+    episode — so only for the episodes that need it. Near-lossless (CRF 18) at the source's
+    own size and frame rate.
+    """
+    await run(
+        "-ss",
+        f"{start_ms / 1000:.3f}",
+        "-i",
+        str(source),
+        "-t",
+        f"{(end_ms - start_ms) / 1000:.3f}",
+        "-map",
+        "0:v",
+        "-map",
+        "0:a?",
+        "-c:v",
+        "libx264",
+        "-preset",
+        "veryfast",
+        "-crf",
+        "18",
+        "-pix_fmt",
+        "yuv420p",
+        "-c:a",
+        "aac",
+        "-b:a",
+        "192k",
+        "-movflags",
+        "+faststart",
+        str(out),
+    )
+    if await asyncio.to_thread(lambda: not out.exists() or out.stat().st_size == 0):
+        raise FfmpegError(["ffmpeg", "exact", str(source)], "no output written")
+    return out
+
+
 async def watchable(source: Path, out: Path, *, short_side: int = 360, fps: int = 2) -> Path:
     """A small copy of a video for a model to watch: low resolution, few frames a second,
     mono speech.

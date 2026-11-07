@@ -1373,6 +1373,7 @@ export type SplitOut = {
     duration_ms: number;
     pauses: Array<Array<number>>;
     keyframes: Array<number>;
+    loudness?: Array<number>;
     episodes: Array<SplitEpisodeOut>;
     error?: string | null;
     created_at: string;

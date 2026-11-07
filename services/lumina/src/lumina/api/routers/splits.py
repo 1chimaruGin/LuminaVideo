@@ -79,6 +79,7 @@ async def _out(session: Session, split: Split) -> SplitOut:
         duration_ms=(source.duration_ms or 0) if source else 0,
         pauses=split.pauses,
         keyframes=split.keyframes,
+        loudness=split.loudness,
         episodes=shown,
         error=split.error,
         created_at=split.created_at,

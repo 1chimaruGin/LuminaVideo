@@ -50,9 +50,16 @@ describe('offersFor', () => {
       'recap',
       'clip_long_video',
       'series_like',
+      'split',
     ])
     expect(offersFor(readStart('One. Two.', null))).toEqual(['narrate'])
     expect(offersFor(readStart('Gold', null))).toEqual(['series'])
     expect(offersFor(readStart('https://x.com/a', null))).toEqual([])
+  })
+
+  it('offers splitting first for a long video, and last for a short one', () => {
+    const video = readStart('', file('video/mp4'))
+    expect(offersFor(video, 45 * 60_000)[0]).toBe('split')
+    expect(offersFor(video, 3 * 60_000).at(-1)).toBe('split')
   })
 })
