@@ -55,7 +55,9 @@ export function Split({ s }: { s: Studio }) {
   const [given, setGiven] = useState(() => (s.seed?.file ? s.seed : null))
   const { seed, setSeed } = s
   useEffect(() => {
-    if (seed) setSeed(null)
+    //: Only the start bar's file: a seed this page hands to a task form ("Make into…") is that
+    //: form's to read, and this page is still mounted when it is set.
+    if (seed?.file) setSeed(null)
   }, [seed, setSeed])
 
   //: The address names the split open, so a reload or a shared link comes back to it.
