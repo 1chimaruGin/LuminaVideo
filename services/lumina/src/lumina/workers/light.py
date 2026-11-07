@@ -16,7 +16,7 @@ from lumina.domain.recipes import RECIPES, Phase
 from lumina.execution import pipeline, stages
 from lumina.execution.providers.enabled import enabled
 from lumina.execution.router import Router
-from lumina.execution.stages import series, speaking
+from lumina.execution.stages import drop, series, speaking
 from lumina.state.assets import AssetStore
 from lumina.state.ledger import Ledger
 from lumina.workers.runner import Worker, serve
@@ -84,6 +84,8 @@ def handlers() -> dict[Stage, Callable[[dict[str, Any]], Awaitable[dict[str, Any
         Stage.MUSIC: stage_handler(stages.music),
         Stage.PREVIEW: stage_handler(speaking.preview),
         Stage.SERIES: stage_handler(series.series),
+        #: What a deleted project, split or account left behind — see `stages.drop`.
+        Stage.DROP_FILES: stage_handler(drop.drop_files),
     }
 
 

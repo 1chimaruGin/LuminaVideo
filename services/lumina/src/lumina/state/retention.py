@@ -2,6 +2,8 @@
 
     python -m lumina.state.retention              # report what would go — changes nothing
     python -m lumina.state.retention --apply      # delete it
+    python -m lumina.state.retention --orphans    # report videos nothing uses any more
+    python -m lumina.state.retention --orphans --apply
 
 Uploaded originals are most of what is stored — a phone video is hundreds of megabytes, the
 short made from it a few dozen — and almost none is opened again once its video is exported.
@@ -11,7 +13,15 @@ latest of the project's own update, its plans, its lines and its renders.
 
 What it never deletes: a finished export, a subtitle file, a picture, a voice, music — only
 videos that were uploaded as the source of something. The row stays, marked in its
-provenance, so the project can say what happened instead of failing to load.
+provenance, so the project can say what happened instead of failing to load. A video split
+into episodes (`db.models.Split`), and the episodes themselves until a project uses one, are
+not a project's source and so are left alone here.
+
+Deleting a project, a split or an account frees its files then and there (`files_of`,
+`drop_later`, `drop_unused`), keeping any something else still uses. `--orphans` is for what
+was deleted before that: videos no row names at all. Videos only — spoken lines and voice
+tracks are kept unnamed on purpose, found again by fingerprint (`dubtrack`), and deleting
+them would only mean paying to speak the same words again.
 
 Not a bucket lifecycle rule, deliberately. Originals and exports share one content-addressed
 namespace, so a rule on the prefix would delete finished videos too, and a rule counts from
@@ -23,19 +33,39 @@ from __future__ import annotations
 import argparse
 import asyncio
 import contextlib
+import json
+import re
 import sys
 import uuid
+from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 import structlog
-from sqlalchemy import func, select
+from sqlalchemy import String, cast, func, or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumina.config import get_settings
-from lumina.db.models import Asset, Plan, Project, Render, Scene
+from lumina.db.base import Base
+from lumina.db.models import (
+    Asset,
+    Channel,
+    Episode,
+    Job,
+    Plan,
+    Project,
+    Render,
+    Sample,
+    Scene,
+    Show,
+    Split,
+    User,
+)
 from lumina.domain.assets import AssetKind
+from lumina.domain.jobs import Stage
+from lumina.queue import Queue
 from lumina.state.assets import CACHE_DIR, LocalBlobs, S3Blobs, blobs
 
 log = structlog.get_logger(__name__)
@@ -152,6 +182,186 @@ def delete_bytes(key: str) -> None:
             (root / key).unlink()
 
 
+async def mentioned_anywhere(session: AsyncSession, aid: uuid.UUID) -> bool:
+    """Whether any row names this file inside its JSON — references the database does not
+    enforce, so they are searched for. Column references are the database's to refuse
+    (`drop_unused`)."""
+    needle = f"%{aid}%"
+    checks = [
+        select(Project.id).where(
+            or_(
+                *(
+                    cast(col, String).like(needle)
+                    for col in (
+                        Project.sequence,
+                        Project.texts,
+                        Project.blurs,
+                        Project.framing,
+                        Project.dub_audio,
+                        #: What each step of a phase handed the next (`pipeline`).
+                        Project.phases,
+                    )
+                )
+            )
+        ),
+        select(Plan.id).where(cast(Plan.content, String).like(needle)),
+        select(Scene.id).where(cast(Scene.ref_asset_ids, String).like(needle)),
+        select(Channel.id).where(cast(Channel.identity, String).like(needle)),
+        #: Another split's episodes: the same upload split twice is the same files, since
+        #: they are content-addressed.
+        select(Split.id).where(cast(Split.episodes, String).like(needle)),
+        #: A Series picture, clip, cast sheet or sample strip: ids inside their JSON.
+        select(Episode.id).where(
+            or_(
+                *(
+                    cast(col, String).like(needle)
+                    for col in (Episode.files, Episode.film, Episode.versions, Episode.character)
+                )
+            )
+        ),
+        select(Show.id).where(
+            or_(*(cast(col, String).like(needle) for col in (Show.character, Show.roles)))
+        ),
+        select(Sample.id).where(cast(Sample.strip, String).like(needle)),
+        select(Asset.id).where(Asset.id != aid, cast(Asset.provenance, String).like(needle)),
+        #: Work still to run, or to retry: the pieces of sound a transcription is waiting on.
+        #: Not the job doing the dropping, whose payload names every file it was given.
+        select(Job.id).where(
+            Job.stage != Stage.DROP_FILES.value,
+            Job.status.not_in(("succeeded", "cancelled")),
+            or_(cast(Job.payload, String).like(needle), cast(Job.result, String).like(needle)),
+        ),
+    ]
+    for q in checks:
+        if await session.scalar(q.limit(1)) is not None:
+            return True
+    return False
+
+
+#: An id as it appears inside JSON.
+_UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+
+
+async def files_of(
+    session: AsyncSession,
+    *,
+    user_ids: Sequence[uuid.UUID] = (),
+    channel_ids: Sequence[uuid.UUID] = (),
+    project_ids: Sequence[uuid.UUID] = (),
+) -> list[uuid.UUID]:
+    """Every file these users, channels or projects point at — by column, and by id inside
+    their JSON — in the order `drop_unused` needs: each file before its light copy.
+
+    A user brings their picture; a channel brings its own (the voice, the logo, the identity
+    kit's pictures), its splits, its Series shows, episodes and samples, and all its projects;
+    a project brings its upload and subtitle file, what its steps handed each other
+    (`phases`), its scenes' pictures, previews, finals and voices, its exports, and the sound
+    its jobs cut into pieces. Collected before the rows go: once they have, nothing
+    names these files, and nothing would ever find them again.
+    """
+    found: set[uuid.UUID] = set()
+    texts: list[str] = []
+    for ch in await session.scalars(select(Channel).where(Channel.id.in_(channel_ids))):
+        found.update(x for x in (ch.voice_profile_asset_id, ch.logo_asset_id) if x)
+        texts.append(json.dumps(ch.identity or {}))
+    for user in await session.scalars(select(User).where(User.id.in_(user_ids))):
+        if user.avatar_asset_id:
+            found.add(user.avatar_asset_id)
+    for ep in await session.scalars(select(Episode).where(Episode.channel_id.in_(channel_ids))):
+        if ep.video_asset_id:
+            found.add(ep.video_asset_id)
+        texts.append(json.dumps([ep.files, ep.film, ep.versions, ep.character]))
+    for sh in await session.scalars(select(Show).where(Show.channel_id.in_(channel_ids))):
+        texts.append(json.dumps([sh.character, sh.roles]))
+    for sa in await session.scalars(select(Sample).where(Sample.channel_id.in_(channel_ids))):
+        if sa.video_asset_id:
+            found.add(sa.video_asset_id)
+        texts.append(json.dumps(sa.strip))
+    for sp in await session.scalars(select(Split).where(Split.channel_id.in_(channel_ids))):
+        found.add(sp.source_asset_id)
+        texts.append(json.dumps(sp.episodes))
+    projects = list(
+        await session.scalars(
+            select(Project).where(
+                or_(Project.channel_id.in_(channel_ids), Project.id.in_(project_ids))
+            )
+        )
+    )
+    pids = [p.id for p in projects]
+    for p in projects:
+        found.update(x for x in (p.source_asset_id, p.transcript_asset_id) if x)
+        texts.append(json.dumps([p.sequence, p.texts, p.blurs, p.framing, p.dub_audio, p.phases]))
+    plans = list(await session.scalars(select(Plan).where(Plan.project_id.in_(pids))))
+    for pl in plans:
+        texts.append(json.dumps(pl.content or {}))
+    for s in await session.scalars(select(Scene).where(Scene.plan_id.in_([p.id for p in plans]))):
+        found.update(
+            x
+            for x in (
+                s.source_asset_id,
+                s.preview_asset_id,
+                s.final_asset_id,
+                s.vo_asset_id,
+                s.before_asset_id,
+            )
+            if x
+        )
+        texts.append(json.dumps(s.ref_asset_ids or []))
+    for r in await session.scalars(select(Render).where(Render.project_id.in_(pids))):
+        if r.asset_id:
+            found.add(r.asset_id)
+    for job in await session.scalars(select(Job).where(Job.project_id.in_(pids))):
+        texts.append(json.dumps([job.payload, job.result], default=str))
+    mentioned = {uuid.UUID(m) for t in texts for m in _UUID.findall(t)}
+    if mentioned:
+        #: Only ids that are files: the JSON names projects, scenes and jobs as well.
+        found.update(await session.scalars(select(Asset.id).where(Asset.id.in_(mentioned))))
+    copies: list[uuid.UUID] = []
+    for a in await session.scalars(select(Asset).where(Asset.id.in_(list(found)))):
+        proxy = (a.provenance or {}).get("proxy")
+        if proxy:
+            with contextlib.suppress(ValueError):
+                copies.append(uuid.UUID(str(proxy)))
+    return [x for x in found if x not in copies] + copies
+
+
+async def drop_later(session: AsyncSession, files: Sequence[uuid.UUID], *, why: str) -> None:
+    """Ask for `files` to be dropped where unused, by a job (`Stage.DROP_FILES`) queued in the
+    caller's transaction — so the rows that named them and the job that frees them commit or
+    roll back together. Does not commit. `why` is for the log: what was deleted."""
+    if not files:
+        return
+    await Queue(session).enqueue(Stage.DROP_FILES, {"files": [str(f) for f in files], "why": why})
+
+
+async def drop_unused(session: AsyncSession, candidates: list[uuid.UUID]) -> int:
+    """Delete each candidate file nothing else points at; keep any that something does.
+
+    Two checks, because references come two ways. A column reference is the database's to
+    enforce: deleting the row inside a savepoint fails while anything still points at it. An
+    id inside JSON is not enforced, so those are searched for first. In order, and committed
+    one by one: a file's light copy is named in the file's own provenance, so it can only go
+    once the file has — list a file before its copy.
+    """
+    dropped = 0
+    for aid in candidates:
+        if await mentioned_anywhere(session, aid):
+            continue
+        asset = await session.get(Asset, aid)
+        if asset is None:
+            continue
+        key = asset.storage_key
+        try:
+            async with session.begin_nested():
+                await session.delete(asset)
+        except IntegrityError:
+            continue
+        await session.commit()
+        await asyncio.to_thread(delete_bytes, key)
+        dropped += 1
+    return dropped
+
+
 async def purge(session: AsyncSession, assets: list[Asset], days: int) -> int:
     """Delete their bytes and mark the rows. Committed per asset, so a crash half way leaves
     every row telling the truth about its bytes."""
@@ -178,11 +388,78 @@ async def run(apply: bool, days: int) -> dict[str, Any]:
         return {"originals": len(found), "bytes": size, "deleted": apply}
 
 
+#: An upload is a file before it is a project: the form takes it, then the creator chooses a
+#: language and presses go. Anything this new is not called an orphan, however unnamed.
+ORPHAN_GRACE = timedelta(days=1)
+
+#: Every column that names a file, read off the schema so a table added later is never missed:
+#: a column left off this list would make every file it names look like an orphan. The
+#: database enforces these; `mentioned_anywhere` covers the ids inside JSON.
+_NAMED_BY = tuple(
+    column
+    for table in Base.metadata.sorted_tables
+    for column in table.columns
+    if any(fk.column.table.name == Asset.__tablename__ for fk in column.foreign_keys)
+)
+
+
+async def orphan_videos(session: AsyncSession, now: datetime | None = None) -> list[Asset]:
+    """Videos no row names — left behind by projects, splits and accounts deleted before
+    deleting them freed their files. Each before its light copy, as `drop_unused` needs.
+
+    Videos only: see the module's docstring for why spoken audio is never swept.
+    """
+    cutoff = (now or datetime.now(UTC)) - ORPHAN_GRACE
+    named: set[uuid.UUID] = set()
+    for col in _NAMED_BY:
+        named.update(x for x in await session.scalars(select(col).where(col.is_not(None))) if x)
+    rows = [
+        a
+        for a in await session.scalars(
+            select(Asset).where(
+                Asset.kind == AssetKind.VIDEO.value,
+                Asset.created_at < cutoff,
+                Asset.id.not_in(named) if named else Asset.id.is_not(None),
+            )
+        )
+        if not purged(a)
+    ]
+    found = [a for a in rows if not await mentioned_anywhere(session, a.id)]
+    #: A light copy is named by its original's provenance, so it shows as an orphan only once
+    #: that original is gone — list the originals first, then any copy of theirs.
+    copies = {str((a.provenance or {}).get("proxy")) for a in found}
+    return [a for a in found if str(a.id) not in copies] + [a for a in found if str(a.id) in copies]
+
+
+async def sweep(apply: bool) -> dict[str, Any]:
+    from lumina.db.base import sessionmaker_for
+
+    async with sessionmaker_for()() as session:
+        found = await orphan_videos(session)
+        size = sum(a.bytes for a in found)
+        ids = [a.id for a in found]
+        dropped = await drop_unused(session, ids) if apply else 0
+        return {"videos": len(found), "bytes": size, "dropped": dropped}
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--apply", action="store_true", help="delete; without it, only report")
     parser.add_argument("--days", type=int, default=None, help="override ORIGINALS_KEEP_DAYS")
+    parser.add_argument(
+        "--orphans", action="store_true", help="videos no row names any more, instead"
+    )
     args = parser.parse_args()
+    if args.orphans:
+        swept = asyncio.run(sweep(args.apply))
+        if args.apply:
+            print(f"Deleted {swept['dropped']} of {swept['videos']} videos nothing used.")
+        else:
+            print(
+                f"Would delete {swept['videos']} videos nothing uses "
+                f"({swept['bytes'] / 1e9:.2f} GB). Run again with --apply to delete them."
+            )
+        return 0
     days = args.days if args.days is not None else get_settings().originals_keep_days
     if days <= 0:
         print("ORIGINALS_KEEP_DAYS is 0: originals are kept forever. Nothing to do.")

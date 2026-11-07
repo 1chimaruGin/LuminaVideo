@@ -154,6 +154,29 @@ def test_a_line_too_long_to_read_is_cut_at_its_comma() -> None:
     assert all(len(s.text) <= budget for s in out)
 
 
+def test_a_chinese_file_heard_in_no_named_language_keeps_to_chinese_line_lengths() -> None:
+    """A file heard in "auto" has no pack, and was held to 84 characters a line — the widest
+    of any script. Chinese holds 32, and a translation cannot split a line, so the Burmese
+    captions of a Chinese drama ran to four and five rows. The script it came back in says
+    which limit is the right one."""
+    text = (
+        "政委，现在的雨势太大，地图可能有偏差，嫂子既然熟悉地形，那就是向导人选，"
+        "要是顾团在，肯定也想第一眼看见他。"
+    )
+    out = lines.group(chars(text, 0, step_ms=100), None)
+    budget = 2 * get_pack("zh").typography.line_chars
+    assert len(out) > 1
+    assert all(lines.seen(s.text) <= budget for s in out)
+    assert "".join(s.text for s in out) == text
+
+
+def test_an_english_file_heard_in_no_named_language_keeps_its_longer_lines() -> None:
+    """The fix for Chinese must not cut English, which holds 42 characters a row, at 32."""
+    said = "So we went up the hill, and then we came all the way back down again."
+    words = [Word(w, i * 250, i * 250 + 200) for i, w in enumerate(said.split())]
+    assert [s.text for s in lines.group(words, None)] == [said]
+
+
 def test_with_no_punctuation_the_longest_pause_is_the_cut() -> None:
     """No sentence marks to go on, and too long for one subtitle: the speaker's own breath is
     the next best evidence of where one thought ends."""

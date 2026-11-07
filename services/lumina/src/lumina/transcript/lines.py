@@ -210,21 +210,21 @@ def words_from(raw: Iterable[dict[str, object]]) -> list[Word]:
 def group(words: Sequence[Word], pack: LanguagePack | None) -> list[Segment]:
     """Words into subtitle lines: at sentences, within the length a reader can take.
 
-    `pack` is None for a file transcribed with no language named: limits are then the widest
-    of any script, and each line is joined according to the script it came back in.
+    `pack` is None for a file transcribed with no language named: each line is then held to,
+    and joined by, the rules of the script it came back in (`_budget`, `_join`).
     """
     words = _burmese_slips(words)
     enders = _ENDERS | frozenset(pack.typography.sentence_enders if pack else ())
-    budget = 2 * (pack.typography.line_chars if pack else 42)
     spaced = pack.typography.space_between_units if pack else None
 
     lines: list[list[Word]] = []
     bucket: list[Word] = []
 
     def too_long(run: list[Word]) -> bool:
-        return len(run) > 1 and (
-            run[-1].end_ms - run[0].start_ms > MAX_MS or seen(_join(run, spaced)) > budget
-        )
+        if len(run) < 2:
+            return False
+        text = _join(run, spaced)
+        return run[-1].end_ms - run[0].start_ms > MAX_MS or seen(text) > _budget(text, pack)
 
     for word in words:
         if bucket:
@@ -387,6 +387,23 @@ def _best_cut(run: list[Word], enders: frozenset[str]) -> int:
         if score >= best_score:
             best, best_score = k, score
     return best
+
+
+#: Characters on one caption row when neither a pack nor the script says otherwise.
+_ROW_CHARS = 42
+
+
+def _budget(text: str, pack: LanguagePack | None) -> int:
+    """How many characters a line may hold: two caption rows of its language.
+
+    With no language named, the language is read off the line's own script. This used to be
+    the widest of any script, 84, and a Chinese file heard in "auto" came out in lines of up
+    to 53 characters where Chinese holds 32. A line cannot be split once it is translated —
+    its timing is fixed — so each one became a Burmese caption of four or five rows.
+    """
+    if pack is None and (code := detect(text)) is not None:
+        pack = get_pack(code)
+    return 2 * (pack.typography.line_chars if pack else _ROW_CHARS)
 
 
 def _join(run: Sequence[Word], spaced: bool | None) -> str:

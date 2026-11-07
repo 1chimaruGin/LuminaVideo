@@ -6,7 +6,7 @@
  * assume it knows the outcome, it can only invalidate and let the next read tell the truth.
  *
  * One module per part of the app — `account`, `projects`, `voice`, `editing`, `scenes`,
- * `renders`, `script`, `library`, `generate` — and these are their public names. Import from
+ * `renders`, `script`, `library`, `splits`, `generate` — and these are their public names. Import from
  * here, not from a module.
  */
 export type { VideoQuality } from './_shared'
@@ -104,6 +104,16 @@ export {
   useCastPrice,
   useCastApply,
 } from './library'
+export {
+  splitBusy,
+  useSplits,
+  useSplit,
+  useStartSplit,
+  useSetEpisodes,
+  useCutSplit,
+  useRescanSplit,
+  useDeleteSplit,
+} from './splits'
 export {
   useGeneratePhoto,
   useCreation,

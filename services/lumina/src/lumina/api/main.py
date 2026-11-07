@@ -31,6 +31,7 @@ from lumina.api.routers import (
     scenes,
     script,
     series,
+    splits,
     studio,
     uploads,
     voice,
@@ -122,6 +123,7 @@ def create_app() -> FastAPI:
         generate,
         library,
         series,
+        splits,
         studio,
     ):
         app.include_router(router.router)

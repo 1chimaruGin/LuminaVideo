@@ -12,10 +12,11 @@ from __future__ import annotations
 import asyncio
 import os
 import uuid
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from lumina.db.models import Channel, Job, Plan, Project, Scene, User
@@ -431,17 +432,35 @@ async def test_queue_enqueue_is_idempotent(session):
 
     # Drain until it surfaces. Claiming is destructive, so it can only ever appear once —
     # which is the property under test, independent of how much else is queued.
-    # No cap on the rounds: a cap of 50 x 200 failed once the test database's backlog passed
-    # 10,000 queued jobs (7 Nov 2026). Each round claims what it returns, so this ends.
+    # Until the pool is empty, with no cap on rounds: a cap of 50 x 200 was the same coupling
+    # again, and failed once the test database's backlog passed ten thousand jobs.
     seen = 0
-    while True:
-        batch = await q.claim(Pool.LIGHT, limit=1000)
-        if not batch:
-            break
+    while batch := await q.claim(Pool.LIGHT, limit=500):
         seen += len([c for c in batch if c.id == a])
         if seen:
             break
     assert seen == 1, "the job was not claimable exactly once"
+
+
+async def test_background_work_waits_for_everything_else_in_its_pool(session):
+    """A proxy queued first is still claimed after a project's listening queued later.
+
+    The render pool runs one job at a time; taken in order, a split's proxies held the next
+    project's one-second listening step for minutes. Whatever else is queued is claimed first
+    (the session is rolled back after), so only these two jobs are being ordered.
+    """
+    q = Queue(session)
+    while await q.claim(Pool.CPU_RENDER, limit=500):
+        pass
+
+    proxy = await q.enqueue(Stage.PROXY, {"asset_id": str(uuid.uuid4())})
+    await session.execute(
+        update(Job).where(Job.id == proxy).values(run_after=func.now() - timedelta(minutes=5))
+    )
+    audio = await q.enqueue(Stage.AUDIO, {"project_id": str(uuid.uuid4())})
+
+    assert [j.id for j in await q.claim(Pool.CPU_RENDER, limit=1)] == [audio]
+    assert [j.id for j in await q.claim(Pool.CPU_RENDER, limit=1)] == [proxy]
 
 
 async def test_rerunning_a_stage_does_not_charge_twice(ctx, session):

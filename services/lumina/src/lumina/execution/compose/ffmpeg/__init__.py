@@ -33,6 +33,7 @@ from lumina.execution.compose.ffmpeg.clips import (
     FADE_MS,
     MAX_STRETCH,
     bed,
+    copy_span,
     cut,
     extract_audio,
     fade_edges,
@@ -68,6 +69,7 @@ from lumina.execution.compose.ffmpeg.frame import (
 )
 from lumina.execution.compose.ffmpeg.probing import (
     Probe,
+    keyframes,
     probe,
     probe_duration_ms,
 )
@@ -108,6 +110,7 @@ __all__ = [
     "available",
     "bed",
     "blur_chain",
+    "copy_span",
     "cut",
     "dub_under",
     "extract_audio",
@@ -116,6 +119,7 @@ __all__ = [
     "frames",
     "held",
     "ken_burns",
+    "keyframes",
     "music_bed",
     "own_logo",
     "picture_rect",

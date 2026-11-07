@@ -445,6 +445,10 @@ function Ask({ s, spec }: { s: Studio; spec: (typeof RECIPES)[number] }) {
 
   if (phase !== 'idle' || preparing) {
     const failedStep = preparing?.steps.find((step) => step.state === 'failed')
+    //: What it is being made in, from the project once the page is showing one it did not
+    //: just send — after a reload, or opened from the list. The form has started over by then,
+    //: at the channel's language, and a Burmese project said "Translating to English".
+    const madeInto = (phase === 'idle' ? made.data?.language : undefined) ?? into
     return (
       <View>
         <ReadyGoes s={s} lane={spec.id} ready={made.data?.phases?.prepare?.status === 'ready'} />
@@ -459,7 +463,7 @@ function Ask({ s, spec }: { s: Studio; spec: (typeof RECIPES)[number] }) {
           }}
           spec={spec}
           phase={phase === 'sending' ? 'sending' : 'working'}
-          translating={takes.required && !scripted && spec.id !== 'recap' && spoken !== into}
+          translating={takes.required && !scripted && spec.id !== 'recap' && spoken !== madeInto}
           file={file}
           length={length}
           shots={shots}
@@ -467,7 +471,7 @@ function Ask({ s, spec }: { s: Studio; spec: (typeof RECIPES)[number] }) {
           words={words}
           script={text}
           spoken={spoken === AUTO ? null : nameOf(langs.data, spoken)}
-          into={nameOf(langs.data, into)}
+          into={nameOf(langs.data, madeInto)}
           narrator={narrator}
           sent={upload.progress}
           credits={credits}

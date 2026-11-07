@@ -35,6 +35,7 @@ from lumina.config import get_settings
 from lumina.domain.assets import AssetKind
 from lumina.domain.jobs import Stage
 from lumina.execution.compose import ffmpeg
+from lumina.execution.stages.ingest import wants_proxy
 from lumina.queue import Queue
 from lumina.state.assets import AssetStore, S3Blobs, blobs
 
@@ -146,17 +147,12 @@ async def _store(
     )
 
 
-#: Uploads with a short side above this get a light copy for the editor; smaller ones already
-#: play well as they are.
-PROXY_ABOVE = 720
-
-
 async def _want_proxy(session: Any, asset: Any, kind: AssetKind, media: ffmpeg.Probe) -> None:
     """Ask for the editor's light copy of a video upload — see `stages.proxy`. Queued with the
     upload's own commit, so a file is never stored without its copy being asked for."""
     if kind is not AssetKind.VIDEO or (asset.provenance or {}).get("proxy"):
         return
-    if min(media.width or 0, media.height or 0) <= PROXY_ABOVE:
+    if not wants_proxy(media.width, media.height):
         return
     await Queue(session).enqueue(Stage.PROXY, {"asset_id": str(asset.id)})
 

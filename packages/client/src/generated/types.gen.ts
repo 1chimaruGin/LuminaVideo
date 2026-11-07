@@ -386,40 +386,12 @@ export type EpisodeIn = {
     motion?: 'all' | 'some' | 'stills';
 };
 
-export type EpisodeOut = {
-    id: string;
-    show_id: string | null;
-    format: string;
-    title: string;
-    topic: string;
-    state: string;
-    language: string;
-    subtitles: string | null;
-    voice: string;
-    character: {
-        [key: string]: unknown;
-    };
-    look: string;
-    facts: string;
-    sources: Array<string>;
-    film: {
-        [key: string]: unknown;
-    };
-    video_asset_id: string | null;
-    problem: string | null;
-    created_at: string;
-    updated_at: string;
-    files?: {
-        [key: string]: unknown;
-    };
-    board?: Array<{
-        [key: string]: unknown;
-    }>;
-    versions?: {
-        [key: string]: unknown;
-    };
-    lengths?: Array<number>;
-    moving_seconds?: number;
+/**
+ * Where the creator has put the cuts, and what each episode is called (by position).
+ */
+export type EpisodesIn = {
+    cuts?: Array<number>;
+    names?: Array<string>;
 };
 
 /**
@@ -1335,6 +1307,45 @@ export type SpeechOut = {
 };
 
 /**
+ * A video upload to cut, and what to call the episodes' series.
+ */
+export type SplitIn = {
+    asset_id: string;
+    title?: string;
+};
+
+/**
+ * A split, with what it was measured to have and the episodes placed on it.
+ */
+export type SplitOut = {
+    id: string;
+    title: string;
+    state: 'scanning' | 'ready' | 'cutting' | 'done' | 'failed';
+    source_asset_id: string;
+    source_proxy_asset_id?: string | null;
+    duration_ms: number;
+    pauses: Array<Array<number>>;
+    keyframes: Array<number>;
+    episodes: Array<LuminaApiSchemasSplitsEpisodeOut>;
+    error?: string | null;
+    created_at: string;
+    updated_at: string;
+};
+
+/**
+ * A split as a card in a list: no pauses or keyframes, which run to thousands.
+ */
+export type SplitSummaryOut = {
+    id: string;
+    title: string;
+    state: 'scanning' | 'ready' | 'cutting' | 'done' | 'failed';
+    source_asset_id: string;
+    duration_ms: number;
+    episodes: number;
+    updated_at: string;
+};
+
+/**
  * Where a text layer's centre sits in one shape, as shares of the frame.
  */
 export type Spot = {
@@ -1633,8 +1644,55 @@ export type LuminaApiRoutersScriptAskIn = {
     target_ms?: number;
 };
 
+export type LuminaApiRoutersSeriesEpisodeOut = {
+    id: string;
+    show_id: string | null;
+    format: string;
+    title: string;
+    topic: string;
+    state: string;
+    language: string;
+    subtitles: string | null;
+    voice: string;
+    character: {
+        [key: string]: unknown;
+    };
+    look: string;
+    facts: string;
+    sources: Array<string>;
+    film: {
+        [key: string]: unknown;
+    };
+    video_asset_id: string | null;
+    problem: string | null;
+    created_at: string;
+    updated_at: string;
+    files?: {
+        [key: string]: unknown;
+    };
+    board?: Array<{
+        [key: string]: unknown;
+    }>;
+    versions?: {
+        [key: string]: unknown;
+    };
+    lengths?: Array<number>;
+    moving_seconds?: number;
+};
+
 export type LuminaApiSchemasGenerateAskIn = {
     text: string;
+};
+
+/**
+ * One episode: where it is in the upload, and — once cut — its own video.
+ */
+export type LuminaApiSchemasSplitsEpisodeOut = {
+    name: string;
+    start_ms: number;
+    end_ms: number;
+    asset_id?: string | null;
+    proxy_asset_id?: string | null;
 };
 
 export type HealthHealthData = {
@@ -5991,7 +6049,7 @@ export type SeriesEpisodesResponses = {
     /**
      * Successful Response
      */
-    200: Array<EpisodeOut>;
+    200: Array<LuminaApiRoutersSeriesEpisodeOut>;
 };
 
 export type SeriesEpisodesResponse = SeriesEpisodesResponses[keyof SeriesEpisodesResponses];
@@ -6020,7 +6078,7 @@ export type SeriesStartResponses = {
     /**
      * Successful Response
      */
-    201: EpisodeOut;
+    201: LuminaApiRoutersSeriesEpisodeOut;
 };
 
 export type SeriesStartResponse = SeriesStartResponses[keyof SeriesStartResponses];
@@ -6082,7 +6140,7 @@ export type SeriesEpisodeResponses = {
     /**
      * Successful Response
      */
-    200: EpisodeOut;
+    200: LuminaApiRoutersSeriesEpisodeOut;
 };
 
 export type SeriesEpisodeResponse = SeriesEpisodeResponses[keyof SeriesEpisodeResponses];
@@ -6113,7 +6171,7 @@ export type SeriesEditResponses = {
     /**
      * Successful Response
      */
-    200: EpisodeOut;
+    200: LuminaApiRoutersSeriesEpisodeOut;
 };
 
 export type SeriesEditResponse = SeriesEditResponses[keyof SeriesEditResponses];
@@ -6144,7 +6202,7 @@ export type SeriesResearchAgainResponses = {
     /**
      * Successful Response
      */
-    200: EpisodeOut;
+    200: LuminaApiRoutersSeriesEpisodeOut;
 };
 
 export type SeriesResearchAgainResponse = SeriesResearchAgainResponses[keyof SeriesResearchAgainResponses];
@@ -6175,7 +6233,7 @@ export type SeriesWriteResponses = {
     /**
      * Successful Response
      */
-    200: EpisodeOut;
+    200: LuminaApiRoutersSeriesEpisodeOut;
 };
 
 export type SeriesWriteResponse = SeriesWriteResponses[keyof SeriesWriteResponses];
@@ -6206,7 +6264,7 @@ export type SeriesMakeResponses = {
     /**
      * Successful Response
      */
-    200: EpisodeOut;
+    200: LuminaApiRoutersSeriesEpisodeOut;
 };
 
 export type SeriesMakeResponse = SeriesMakeResponses[keyof SeriesMakeResponses];
@@ -6237,7 +6295,7 @@ export type SeriesBoardResponses = {
     /**
      * Successful Response
      */
-    200: EpisodeOut;
+    200: LuminaApiRoutersSeriesEpisodeOut;
 };
 
 export type SeriesBoardResponse = SeriesBoardResponses[keyof SeriesBoardResponses];
@@ -6269,7 +6327,7 @@ export type SeriesRedrawResponses = {
     /**
      * Successful Response
      */
-    200: EpisodeOut;
+    200: LuminaApiRoutersSeriesEpisodeOut;
 };
 
 export type SeriesRedrawResponse = SeriesRedrawResponses[keyof SeriesRedrawResponses];
@@ -6300,7 +6358,7 @@ export type SeriesAnimateResponses = {
     /**
      * Successful Response
      */
-    200: EpisodeOut;
+    200: LuminaApiRoutersSeriesEpisodeOut;
 };
 
 export type SeriesAnimateResponse = SeriesAnimateResponses[keyof SeriesAnimateResponses];
@@ -6332,10 +6390,223 @@ export type SeriesReclipResponses = {
     /**
      * Successful Response
      */
-    200: EpisodeOut;
+    200: LuminaApiRoutersSeriesEpisodeOut;
 };
 
 export type SeriesReclipResponse = SeriesReclipResponses[keyof SeriesReclipResponses];
+
+export type SplitsListSplitsData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/splits';
+};
+
+export type SplitsListSplitsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type SplitsListSplitsError = SplitsListSplitsErrors[keyof SplitsListSplitsErrors];
+
+export type SplitsListSplitsResponses = {
+    /**
+     * Successful Response
+     */
+    200: Array<SplitSummaryOut>;
+};
+
+export type SplitsListSplitsResponse = SplitsListSplitsResponses[keyof SplitsListSplitsResponses];
+
+export type SplitsStartSplitData = {
+    body: SplitIn;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/splits';
+};
+
+export type SplitsStartSplitErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type SplitsStartSplitError = SplitsStartSplitErrors[keyof SplitsStartSplitErrors];
+
+export type SplitsStartSplitResponses = {
+    /**
+     * Successful Response
+     */
+    202: SplitOut;
+};
+
+export type SplitsStartSplitResponse = SplitsStartSplitResponses[keyof SplitsStartSplitResponses];
+
+export type SplitsDeleteSplitData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        split_id: string;
+    };
+    query?: never;
+    url: '/splits/{split_id}';
+};
+
+export type SplitsDeleteSplitErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type SplitsDeleteSplitError = SplitsDeleteSplitErrors[keyof SplitsDeleteSplitErrors];
+
+export type SplitsDeleteSplitResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type SplitsDeleteSplitResponse = SplitsDeleteSplitResponses[keyof SplitsDeleteSplitResponses];
+
+export type SplitsGetSplitData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        split_id: string;
+    };
+    query?: never;
+    url: '/splits/{split_id}';
+};
+
+export type SplitsGetSplitErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type SplitsGetSplitError = SplitsGetSplitErrors[keyof SplitsGetSplitErrors];
+
+export type SplitsGetSplitResponses = {
+    /**
+     * Successful Response
+     */
+    200: SplitOut;
+};
+
+export type SplitsGetSplitResponse = SplitsGetSplitResponses[keyof SplitsGetSplitResponses];
+
+export type SplitsSetEpisodesData = {
+    body: EpisodesIn;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        split_id: string;
+    };
+    query?: never;
+    url: '/splits/{split_id}/episodes';
+};
+
+export type SplitsSetEpisodesErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type SplitsSetEpisodesError = SplitsSetEpisodesErrors[keyof SplitsSetEpisodesErrors];
+
+export type SplitsSetEpisodesResponses = {
+    /**
+     * Successful Response
+     */
+    200: SplitOut;
+};
+
+export type SplitsSetEpisodesResponse = SplitsSetEpisodesResponses[keyof SplitsSetEpisodesResponses];
+
+export type SplitsCutSplitData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        split_id: string;
+    };
+    query?: never;
+    url: '/splits/{split_id}/cut';
+};
+
+export type SplitsCutSplitErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type SplitsCutSplitError = SplitsCutSplitErrors[keyof SplitsCutSplitErrors];
+
+export type SplitsCutSplitResponses = {
+    /**
+     * Successful Response
+     */
+    202: SplitOut;
+};
+
+export type SplitsCutSplitResponse = SplitsCutSplitResponses[keyof SplitsCutSplitResponses];
+
+export type SplitsRescanSplitData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        split_id: string;
+    };
+    query?: never;
+    url: '/splits/{split_id}/scan';
+};
+
+export type SplitsRescanSplitErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type SplitsRescanSplitError = SplitsRescanSplitErrors[keyof SplitsRescanSplitErrors];
+
+export type SplitsRescanSplitResponses = {
+    /**
+     * Successful Response
+     */
+    202: SplitOut;
+};
+
+export type SplitsRescanSplitResponse = SplitsRescanSplitResponses[keyof SplitsRescanSplitResponses];
 
 export type StudioSpokenData = {
     body?: never;
@@ -6483,5 +6754,5 @@ export type AdminGiveCreditsResponses = {
 export type AdminGiveCreditsResponse = AdminGiveCreditsResponses[keyof AdminGiveCreditsResponses];
 
 export type ClientOptions = {
-    baseUrl: 'http://127.0.0.1:8000' | (string & {});
+    baseUrl: `${string}://${string}` | (string & {});
 };

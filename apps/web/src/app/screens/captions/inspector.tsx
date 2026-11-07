@@ -566,6 +566,7 @@ export function VoicePane({
                 type="button"
                 className={`ed-gen ${s.voiceState === 'ready' ? 'chip' : 'chip primary'}`}
                 disabled={!s.voiceId || s.generatingVoice || s.voiceState === 'ready'}
+                aria-busy={s.generatingVoice || undefined}
                 title={!s.voiceId ? 'Pick a voice first' : 'Speak the subtitles as they are now, in the voice you picked'}
                 onClick={s.generateVoice}
               >
@@ -632,24 +633,23 @@ export function VoicePane({
              * the speech already made, so a change re-places it on the timeline by itself and
              * speaks nothing again. Here, under the voice, so they cannot be read as settings of
              * the original audio beside them — which is how they read when the two shared a row.
+             * One to a row: side by side in the narrow panel, each slider was too short to set.
              */
             <div className="ed-dubmix">
-              <div className="ed-dubmix-row">
-                <VoiceSpeed value={s.dubAudio.speed} onChange={(speed) => s.setDubAudio({ ...s.dubAudio, speed })} />
-                <SliderField
-                  label="Volume"
-                  name="Voice volume"
-                  unit="%"
-                  value={Math.round(s.dubAudio.voice_volume * 100)}
-                  min={0}
-                  max={200}
-                  barMin={0}
-                  barMax={200}
-                  step={5}
-                  ticks={[0, 50, 100, 150, 200]}
-                  onChange={(pct) => s.setDubAudio({ ...s.dubAudio, voice_volume: pct / 100 })}
-                />
-              </div>
+              <VoiceSpeed value={s.dubAudio.speed} onChange={(speed) => s.setDubAudio({ ...s.dubAudio, speed })} />
+              <SliderField
+                label="Volume"
+                name="Voice volume"
+                unit="%"
+                value={Math.round(s.dubAudio.voice_volume * 100)}
+                min={0}
+                max={200}
+                barMin={0}
+                barMax={200}
+                step={5}
+                ticks={[0, 50, 100, 150, 200]}
+                onChange={(pct) => s.setDubAudio({ ...s.dubAudio, voice_volume: pct / 100 })}
+              />
             </div>
           ) : null}
         </section>
@@ -692,59 +692,58 @@ export function AudioPane({
             <small>{dubbing ? 'The video’s own sound, under the voice' : 'The video’s own sound'}</small>
           </header>
           <div className="ed-dubmix">
-            <div className="ed-dubmix-row">
-              {dubbing ? (
-                <div className="ed-dubmix-voice">
-                  <div className="lang">
-                    <span>When the voice speaks</span>
-                    <Select
-                      className="ed-sel"
-                      label="When the voice speaks"
-                      value={s.dubAudio.original}
-                      groups={[
-                        {
-                          choices: [
-                            { value: 'under', label: 'Muted under the voice' },
-                            { value: 'off', label: 'Muted throughout' },
-                          ],
-                        },
-                      ]}
-                      onChange={(v) => s.setDubAudio({ ...s.dubAudio, original: v === 'off' ? 'off' : 'under' })}
-                    />
-                  </div>
-                  <label className="ed-dubmix-fade" data-off={s.dubAudio.original === 'off' || undefined}>
-                    <input
-                      type="checkbox"
-                      checked={s.dubAudio.fade}
-                      disabled={s.dubAudio.original === 'off'}
-                      onChange={(e) => s.setDubAudio({ ...s.dubAudio, fade: e.target.checked })}
-                    />
-                    Fade around each line
-                  </label>
-                </div>
-              ) : null}
-              {/* Nothing to set while it is muted throughout: shown, but out of play. */}
-              <div
-                className="ed-original-level"
-                data-off={mutedThroughout || undefined}
-                aria-disabled={mutedThroughout || undefined}
-                title={mutedThroughout ? 'Muted throughout — choose “Muted under the voice” to hear it' : undefined}
-              >
-                <SliderField
-                  label="Volume"
-                  name="Original volume"
-                  unit="%"
-                  value={Math.round(s.dubAudio.volume * 100)}
-                  min={0}
-                  max={200}
-                  barMin={0}
-                  barMax={200}
-                  step={5}
-                  ticks={[0, 50, 100, 150, 200]}
-                  onChange={(pct) => s.setDubAudio({ ...s.dubAudio, volume: pct / 100 })}
-                />
-              </div>
+            {/* One to a row, as the voice and the music are; the volume first, as theirs is.
+                Nothing to set while it is muted throughout: shown, but out of play. */}
+            <div
+              className="ed-original-level"
+              data-off={mutedThroughout || undefined}
+              aria-disabled={mutedThroughout || undefined}
+              title={mutedThroughout ? 'Muted throughout — choose “Muted under the voice” to hear it' : undefined}
+            >
+              <SliderField
+                label="Volume"
+                name="Original volume"
+                unit="%"
+                value={Math.round(s.dubAudio.volume * 100)}
+                min={0}
+                max={200}
+                barMin={0}
+                barMax={200}
+                step={5}
+                ticks={[0, 50, 100, 150, 200]}
+                onChange={(pct) => s.setDubAudio({ ...s.dubAudio, volume: pct / 100 })}
+              />
             </div>
+            {dubbing ? (
+              <div className="ed-dubmix-voice">
+                <div className="lang">
+                  <span>When the voice speaks</span>
+                  <Select
+                    className="ed-sel"
+                    label="When the voice speaks"
+                    value={s.dubAudio.original}
+                    groups={[
+                      {
+                        choices: [
+                          { value: 'under', label: 'Muted under the voice' },
+                          { value: 'off', label: 'Muted throughout' },
+                        ],
+                      },
+                    ]}
+                    onChange={(v) => s.setDubAudio({ ...s.dubAudio, original: v === 'off' ? 'off' : 'under' })}
+                  />
+                </div>
+                <label className="ed-dubmix-fade" data-off={s.dubAudio.original === 'off' || undefined}>
+                  <input
+                    type="checkbox"
+                    checked={s.dubAudio.fade}
+                    disabled={s.dubAudio.original === 'off'}
+                    onChange={(e) => s.setDubAudio({ ...s.dubAudio, fade: e.target.checked })}
+                  />
+                  Fade around each line
+                </label>
+              </div>
+            ) : null}
           </div>
         </section>
       ) : null}

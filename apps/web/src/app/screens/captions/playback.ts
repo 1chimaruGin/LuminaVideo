@@ -331,12 +331,22 @@ export function useTransport({
    * authority because it is the thing whose length is real: a beat lasts exactly as long as
    * its line took to say.
    */
+  //: Only with no video. A dub's voice chases the video in the *upload's* time, not the
+  //: edit's, so on an edit of several uploads its last time update on a pause put the playhead
+  //: that far into the first video. Asked at each event, not once: the video element can mount
+  //: after the voice is ready.
   useEffect(() => {
     const speech = dub.ref.current
     if (!speech || !dub.ready) return
-    const onTime = () => setAt(Math.round(speech.currentTime * 1000))
-    const started = () => setPlaying(true)
-    const stopped = () => setPlaying(false)
+    const onTime = () => {
+      if (!video.current) setAt(Math.round(speech.currentTime * 1000))
+    }
+    const started = () => {
+      if (!video.current) setPlaying(true)
+    }
+    const stopped = () => {
+      if (!video.current) setPlaying(false)
+    }
     speech.addEventListener('timeupdate', onTime)
     speech.addEventListener('play', started)
     speech.addEventListener('pause', stopped)
@@ -347,7 +357,7 @@ export function useTransport({
       speech.removeEventListener('pause', stopped)
       speech.removeEventListener('ended', stopped)
     }
-  }, [dub.ref, dub.ready, setAt, setPlaying])
+  }, [dub.ref, dub.ready, setAt, setPlaying, video])
 
   /*
    * The clock, when there is no video to be one.

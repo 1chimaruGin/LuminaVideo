@@ -101,6 +101,42 @@ async def probe(path: Path) -> Probe:
     )
 
 
+async def keyframes(path: Path) -> list[int]:
+    """Where the video's keyframes are, in ms, sorted — the only places a stream copy can
+    start (see `domain.split`).
+
+    Read from the packets' flags rather than by decoding: on a two-hour file decoding every
+    keyframe takes minutes, and the container already says which packets they are.
+    """
+    proc = await asyncio.create_subprocess_exec(
+        "ffprobe",
+        "-v",
+        "error",
+        "-select_streams",
+        "v:0",
+        "-show_entries",
+        "packet=pts_time,flags",
+        "-of",
+        "csv=p=0",
+        str(path),
+        stdin=asyncio.subprocess.DEVNULL,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
+    )
+    out, err = await proc.communicate()
+    if proc.returncode != 0:
+        raise FfmpegError(["ffprobe", str(path)], err.decode("utf-8", "replace"))
+    found: set[int] = set()
+    for line in out.decode("utf-8", "replace").splitlines():
+        at, _, flags = line.partition(",")
+        if "K" in flags:
+            ms = _ms(at)
+            #: A negative or unparseable time is an edit list's lead-in, not a place to cut.
+            if ms > 0 or at.strip() in {"0", "0.000000"}:
+                found.add(max(0, ms))
+    return sorted(found)
+
+
 def _ms(value: object) -> int:
     """Seconds as a string, in milliseconds. Zero for anything unparseable — including the
     literal "N/A" ffprobe emits when a container does not state a duration."""
