@@ -15,9 +15,10 @@ const FPS = 30
 const RED = '#e5483f'
 const ICE = '#7cc0ff'
 const PANEL = 'rgba(12, 12, 14, 0.58)'
-/** Where the cards sit: below the faces (the pictures keep their subject in the upper two thirds), above the
- *  subtitles. */
-const CARD_TOP = 1060
+/** Where the cards end: below the faces (the pictures keep their subject in the upper two thirds), and always above
+ *  the subtitles, however tall the card — a card of three lines hung from a fixed top ran into them (8 Nov 2026). The
+ *  subtitles take up to three rows from 230 px above the bottom. */
+const CARD_BOTTOM = 540
 /** How long a card or a number stays before it fades, so the picture is seen. */
 const CARD_S = 2.6
 
@@ -108,7 +109,7 @@ const box = {
 export function Title({ card, family, since }: { card: Card; family: string; since: number }) {
   const { k, fade } = shown(since, 14)
   return (
-    <div style={{ ...box, top: CARD_TOP, opacity: k * fade, transform: `translateY(${(1 - k) * 30}px)` }}>
+    <div style={{ ...box, bottom: CARD_BOTTOM, opacity: k * fade, transform: `translateY(${(1 - k) * 30}px)` }}>
       <div style={{ fontFamily: family, fontWeight: 700, fontSize: 32, letterSpacing: 6, color: ICE, textTransform: 'uppercase' }}>{card.kicker}</div>
       <div style={{ fontFamily: family, fontWeight: 700, fontSize: card.big.length > 24 ? 70 : 86, lineHeight: 1.15, color: '#fff', marginTop: 12, textTransform: 'uppercase' }}>
         {card.big}
@@ -122,7 +123,7 @@ export function Title({ card, family, since }: { card: Card; family: string; sin
 export function Stat({ stat, family, since }: { stat: Stat; family: string; since: number }) {
   const { k, fade } = shown(since, 12)
   return (
-    <div style={{ ...box, top: CARD_TOP, opacity: k * fade, transform: `scale(${0.8 + 0.2 * k})` }}>
+    <div style={{ ...box, bottom: CARD_BOTTOM, opacity: k * fade, transform: `scale(${0.8 + 0.2 * k})` }}>
       <div style={{ fontFamily: family, fontWeight: 700, fontSize: stat.big.length > 10 ? 100 : 140, color: ICE, lineHeight: 1.05 }}>{stat.big}</div>
       <div style={{ fontFamily: family, fontWeight: 700, fontSize: 38, lineHeight: 1.3, color: '#fff', marginTop: 12 }}>{stat.small}</div>
     </div>
@@ -133,7 +134,7 @@ export function Stat({ stat, family, since }: { stat: Stat; family: string; sinc
 export function Verdict({ text, last, family, since }: { text: string; last: string; family: string; since: number }) {
   const slam = spring({ frame: Math.max(0, since) * FPS, fps: FPS, config: { damping: 9, stiffness: 160 } })
   return (
-    <div style={{ ...box, top: CARD_TOP, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 18 }}>
+    <div style={{ ...box, bottom: CARD_BOTTOM, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 18 }}>
       <div style={{ fontFamily: family, fontWeight: 700, fontSize: 34, letterSpacing: 6, color: '#fff' }}>{last}</div>
       <div
         style={{
