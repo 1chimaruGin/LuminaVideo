@@ -983,7 +983,14 @@ async def localize(lines: list[str], language: str, *, mixed: bool = False) -> l
 #: prop's shape, a colour, the background) is left alone: a check that failed pictures for
 #: "not stocky enough" redrew 7 of 13 in the First Boss storyboard and doubled its cost.
 Problem = Literal[
-    "none", "wrong_moment", "wrong_character", "wrong_object", "extra_people", "text", "anatomy"
+    "none",
+    "wrong_moment",
+    "wrong_character",
+    "wrong_object",
+    "wrong_style",
+    "extra_people",
+    "text",
+    "anatomy",
 ]
 
 
@@ -994,6 +1001,8 @@ class Verdict(BaseModel):
         "'wrong_character': a character in the line is missing, or looks like someone else; "
         "'wrong_object': a named object or place is missing, or is not what its description "
         "says (another kind of thing, material, colour or shape); "
+        "'wrong_style': anyone or anything drawn in a different style from the look (a "
+        "realistic person among cartoon characters, another kind of face); "
         "'extra_people': people who should not be there, or one character twice; 'text': "
         "readable words, letters or numbers; 'anatomy': broken bodies, extra limbs, two bodies "
         "merged. 'none' for anything smaller.",
@@ -1024,7 +1033,12 @@ def image_type(data: bytes) -> str | None:
 
 
 async def check(
-    image: bytes, say: str, picture: str, cast: dict[str, str], things: dict[str, str] | None = None
+    image: bytes,
+    say: str,
+    picture: str,
+    cast: dict[str, str],
+    things: dict[str, str] | None = None,
+    look: str = "",
 ) -> Verdict:
     """Claude looks at a picture beside its line and names what is wrong with it, from a short
     list of things worth drawing again for; anything smaller passes. Asked twice when its
@@ -1041,6 +1055,13 @@ async def check(
         + (
             f"Objects and places that must be exactly as described, in every picture: {things}. "
             if things
+            else ""
+        )
+        + (
+            f"The whole picture, and every character in it, must be drawn in this one style: "
+            f"{look}. Anyone drawn in another style (realistic proportions or a realistic face "
+            "among cartoon characters, a different kind of face or head) is 'wrong_style'. "
+            if look
             else ""
         )
         + "Name the ONE problem worth drawing it again for, or 'none'. Be lenient about what is "

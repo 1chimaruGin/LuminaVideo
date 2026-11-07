@@ -256,12 +256,20 @@ async def _sheet(ctx: Ctx, role: dict[str, Any], look: str, recipe: rc.Recipe) -
         ("The same character as in the reference image (same face, body, hair, clothes, colours "
          "and props), redrawn. " if refs else "")
         + f"Character sheet: one character, full body, standing, facing the viewer, alone on a "
-        f"plain background. {who}. Style: {rc.look_prompt(look, recipe)}. No text, letters or "
-        "numbers."
+        f"plain background. {who}. Drawn strictly in this style, exactly like every other "
+        f"character of this video, whatever their age or kind — never realistic unless the "
+        f"style is: {rc.look_prompt(look, recipe)}. No text, letters or numbers."
     )  # fmt: skip
     result = await _picture(ctx, prompt, refs, Aspect.VERTICAL, seed=1)
     if result is None:
         raise rc.RecipeError(f"{role.get('title', 'A character')} could not be drawn. Try again.")
+    #: A sheet drawn in another style (a realistic man among cartoons) is drawn once more: every
+    #: picture of them is drawn from it.
+    verdict = await rc.check(await _bytes_of(result), "", f"A character sheet of {who}", {},
+                             None, rc.look_prompt(look, recipe))  # fmt: skip
+    if verdict.problem == "wrong_style":
+        again = await _picture(ctx, prompt, refs, Aspect.VERTICAL, seed=11)
+        result = again or result
     return await _keep(ctx, result, 0)
 
 
@@ -529,7 +537,8 @@ async def _drawn_and_checked(ctx: Ctx, episode: Episode, plan: dict[str, Any],
     if result is None:
         return None, {"ok": False, "why": "It could not be drawn; the picture before is shown."}
     image = await _bytes_of(result)
-    verdict = await rc.check(image, shot["say"], shot["picture"], cast, _things_in(shot, things))
+    verdict = await rc.check(image, shot["say"], shot["picture"], cast, _things_in(shot, things),
+                             rc.look_prompt(plan["look"], recipe))  # fmt: skip
     if verdict.ok or not verdict.picture:
         return result, {"ok": True}
     again = {**shot, "picture": verdict.picture}

@@ -219,7 +219,7 @@ def stood_in(monkeypatch) -> dict[str, list]:
         asked.setdefault("put_from", []).append((language, mixed, list(lines)))
         return lines if language == "en" else [f"[{language}] {x}" for x in lines]
 
-    async def check(image, say, picture, cast, things=None):
+    async def check(image, say, picture, cast, things=None, look=""):
         asked["check"].append(say)
         #: The second picture shows the wrong thing the first time it is drawn.
         wrong = say.startswith("Soon") and asked["check"].count(say) == 1
