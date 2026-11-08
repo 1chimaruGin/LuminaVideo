@@ -529,6 +529,41 @@ async def test_a_story_with_no_characters_is_cast_by_lumina(api, user_id):
     assert r.json()["character"]["story"]["kind"] == "horror"
 
 
+async def test_an_explainer_is_told_its_way_in_its_look_from_the_creators_notes(api, user_id):
+    """Create → Explainer: an angle, a look, a narrator alone, the creator's notes — the facts
+    are looked up first; a series keeps the angle and look, and the angles are listed."""
+    r = await api.post(
+        "/series/episodes",
+        json={"format": "explainer", "angle": "myth", "look": "water", "seconds": 60,
+              "topic": "Do we only use 10% of our brain?", "material": "My notes on it.",
+              "detail": True, "titles": False, "language": "en"},
+        headers=auth(user_id),
+    )  # fmt: skip
+    assert r.status_code == 201, r.text
+    ep = r.json()
+    plan = ep["character"]
+    assert (ep["format"], ep["look"], ep["state"]) == ("explainer", "water", "researching")
+    assert plan["explainer"]["angle"] == "myth" and plan["material"] == "My notes on it."
+    assert plan["extras"] == [] and plan["roles"] == []
+    r = await api.post(
+        "/series/shows",
+        json={"name": "Brain Myths", "format": "explainer", "angle": "origins",
+              "story_look": "anime", "host": True, "character": {"kind": "stick"},
+              "language": "en", "voice": ""},
+        headers=auth(user_id),
+    )  # fmt: skip
+    assert r.status_code == 201, r.text
+    show = r.json()
+    assert show["look"] == "anime" and show["character"]["roles"][0]["id"] == "you"
+    r = await api.post("/series/episodes", json={"format": "explainer", "show_id": show["id"],
+                       "topic": "Why do we yawn?"}, headers=auth(user_id))  # fmt: skip
+    assert r.status_code == 201, r.text
+    assert r.json()["character"]["explainer"]["angle"] == "origins"
+    listed = (await api.get("/series/angles", headers=auth(user_id))).json()
+    assert [a["id"] for a in listed][:3] == ["picks", "simple", "survive"]
+    assert all(a["ideas"] for a in listed)
+
+
 async def test_a_show_of_origins_is_drawn_in_collage(api, user_id):
     r = await api.post(
         "/series/shows",

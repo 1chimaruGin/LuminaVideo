@@ -423,7 +423,9 @@ class StoryCharacterIn(BaseModel):
 
 class ShowIn(ToldIn):
     name: str = Field(min_length=1, max_length=80)
-    format: Literal["survive", "story", "origins", "one_day", "long_con", "recipe"] = "survive"
+    format: Literal["survive", "story", "origins", "one_day", "long_con", "recipe", "explainer"] = (
+        "survive"
+    )
     #: A Story made a series (Create → Story, "Make it a series"): its kind, characters, narrator
     #: and look, the same in every episode.
     kind: str = Field(default="", max_length=20)
@@ -432,6 +434,14 @@ class ShowIn(ToldIn):
     story_look: str = Field(default="", max_length=20)
     #: A Story whose characters each speak in their own voice; otherwise one voice tells it all.
     own_voices: bool = False
+    #: An Explainer (format `explainer`): how it is told, someone on screen ("you", from
+    #: `character`) or a narrator alone, titles and numbers on screen, a little more detail, and
+    #: the creator's own notes or link to explain.
+    angle: str = Field(default="", max_length=20)
+    host: bool = False
+    titles: bool = True
+    detail: bool = False
+    material: str = Field(default="", max_length=12_000)
     #: Who "you" is in every episode; the look of the pictures follows from it.
     character: CharacterIn = CharacterIn()
     #: Made like a sample: which one, its recipe as the creator left it (the sample's when not
@@ -490,7 +500,9 @@ class ShowOut(BaseModel):
 class EpisodeIn(ToldIn):
     #: An episode on its own is Could You Survive?; in a show, the show's format (`recipe` for
     #: one made like a sample), which is only ever taken from the show.
-    format: Literal["survive", "story", "origins", "one_day", "long_con", "recipe"] = "survive"
+    format: Literal["survive", "story", "origins", "one_day", "long_con", "recipe", "explainer"] = (
+        "survive"
+    )
     #: What it is about, for the writer; with a script of the creator's own, only its title.
     topic: str = Field(default="", max_length=200)
     #: The creator's own script, told in their words: no facts are looked up and nothing is
@@ -518,6 +530,14 @@ class EpisodeIn(ToldIn):
     joke: str = Field(default="", max_length=3000)
     #: A Story whose characters each speak in their own voice; otherwise one voice tells it all.
     own_voices: bool = False
+    #: An Explainer (format `explainer`): how it is told, someone on screen ("you", from
+    #: `character`) or a narrator alone, titles and numbers on screen, a little more detail, and
+    #: the creator's own notes or link to explain.
+    angle: str = Field(default="", max_length=20)
+    host: bool = False
+    titles: bool = True
+    detail: bool = False
+    material: str = Field(default="", max_length=12_000)
 
 
 class EpisodeEdit(BaseModel):
@@ -600,6 +620,25 @@ def _out(e: Episode) -> EpisodeOut:
 @router.get("/formats", response_model=list[FormatOut])
 async def formats(user: CurrentUser) -> list[FormatOut]:
     return FORMATS
+
+
+class AngleOut(BaseModel):
+    id: str
+    name: str
+    summary: str
+    #: The look it starts in when none is picked, and topics it suits, for the "Try:" row.
+    look: str
+    ideas: list[str]
+
+
+@router.get("/angles", response_model=list[AngleOut])
+async def angles(user: CurrentUser) -> list[AngleOut]:
+    """The ways an Explainer is told (Create → Explainer), each with ideas that suit it."""
+    return [
+        AngleOut(id=k, name=name, summary=recipe.summary,
+                 look=built_in.ANGLE_LOOK.get(k, "collage"), ideas=list(recipe.ideas[:6]))
+        for k, (name, recipe, _rules, _extras) in built_in.ANGLES.items()
+    ]  # fmt: skip
 
 
 @router.get("/prices", response_model=PricesOut)
@@ -689,6 +728,22 @@ async def _story_plan(
                 session, channel,
                 RoleIn(id=role["id"], title=role["title"], library_item_id=c.library_item_id),
             )  # fmt: skip
+    return plan
+
+
+async def _explainer_plan(session: Any, channel: Any, body: Any, look: str) -> dict[str, Any]:
+    """An Explainer's plan: the angle and look picked, "you" on screen when asked for (one of
+    the creator's Library characters drawn from its own picture), the creator's material."""
+    host = await _character(session, channel, body.character) if body.host else None
+    plan = built_in.explainer_plan(
+        body.angle, look=look, host=host, motion=_story_motion(body), seconds=body.seconds,
+        titles=body.titles, detail=body.detail, material=getattr(body, "material", ""),
+    )  # fmt: skip
+    if host is not None and host.kind == "library":
+        plan["roles"][0]["ref"] = await _role_picture(
+            session, channel,
+            RoleIn(id="you", title="You", library_item_id=host.library_item_id),
+        )  # fmt: skip
     return plan
 
 
@@ -848,6 +903,23 @@ async def new_show(
             voice=told.voice,
             subtitles=told.subtitles,
             motion=story["motion"],
+        )
+        session.add(show)
+        await session.commit()
+        await session.refresh(show)
+        return await _show_out(session, show)
+    if body.format == "explainer":
+        plan = await _explainer_plan(session, channel, body, body.story_look)
+        show = Show(
+            channel_id=channel.id,
+            name=body.name.strip(),
+            format="explainer",
+            character=plan,
+            look=plan["look"],
+            language=told.language,
+            voice=told.voice,
+            subtitles=told.subtitles,
+            motion=plan["motion"],
         )
         session.add(show)
         await session.commit()
@@ -1179,6 +1251,14 @@ async def start(
             each_own=body.own_voices,
         )  # fmt: skip
         look = character["look"]
+    elif fmt == "explainer" and not body.show_id:
+        #: Create → Explainer: the angle, the look, who is on screen, the creator's material.
+        character = await _explainer_plan(session, channel, body, body.look)
+        look = character["look"]
+    elif body.show_id and (show.character or {}).get("explainer"):
+        #: An episode of an Explainer series: the series' angle, look and host, copied.
+        character = {k: v for k, v in show.character.items() if k not in ("autopilot", "material")}
+        look = show.look
     elif body.show_id and (show.character or {}).get("story"):
         #: An episode of a Story series: the series' characters, voices and look, copied.
         character = {k: v for k, v in show.character.items() if k != "autopilot"}

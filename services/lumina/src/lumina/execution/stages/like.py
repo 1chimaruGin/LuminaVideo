@@ -304,7 +304,8 @@ async def step(ctx: Ctx, episode: Episode, name: str, payload: dict[str, Any]) -
     recipe = rc.Recipe.model_validate(plan.get("recipe") or {})
     roles = [rc.Role.model_validate(r) for r in plan.get("roles", [])]
     if name == "research":
-        facts = await rc.research(episode.topic, recipe)
+        given = str(plan.get("material") or "")
+        facts = await rc.research(episode.topic, recipe, *([given] if given else []))
         if facts.refused:
             raise rc.RecipeError(facts.refused)
         episode.facts, episode.sources = facts.sheet, facts.sources

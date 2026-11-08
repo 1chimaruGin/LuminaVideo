@@ -481,3 +481,290 @@ __all__ = [
     "picks_you",
     "plan",
 ]
+
+
+# ------------------------------------------------------------------ the Explainer (9 Nov 2026)
+#
+# One Explainer instead of three fixed formats (`research/ui/explain3`): the creator picks how it
+# is told — the angle — and, separately, the look, who is on screen, and how much detail. Could You
+# Survive?, Origins and One Day As… are three of the angles, each still its own recipe; the others
+# are below. Any look goes with any angle.
+
+SIMPLE = rc.Recipe(
+    format=(
+        "A clear narrated explainer: one question, answered simply and correctly, so anyone "
+        "watching understands it by the end."
+    ),
+    summary="One question, answered simply.",
+    language="en",
+    length_s=60,
+    shots=13,
+    seconds_per_shot=4.6,
+    beats=[
+        rc.Beat(name="The question", share=10, does="The question, asked the way a viewer asks it"),
+        rc.Beat(name="The short answer", share=15, does="The answer in one plain sentence"),
+        rc.Beat(name="How it works", share=45, does="Why it is so, step by step, one idea a line"),
+        rc.Beat(name="The surprise", share=15, does="The one thing most people get wrong"),
+        rc.Beat(name="Back to you", share=15, does="What it means for the viewer, then a question"),
+    ],
+    hook="The question as the viewer would ask it, over the thing itself.",
+    narration="One clear, friendly narrator talking to the viewer, never a textbook.",
+    on_screen_text="A title card with the question, and at most two big numbers.",
+    motion="Stills with slow camera moves; little moves.",
+    sound="A light, curious score, quiet under the voice.",
+    claims="At most three numbers, the most telling; the rest in plain words.",
+    ending="Back to the viewer's life with what they now know, then a question to them.",
+    look="",
+    roles=[],
+    ideas=[
+        "Why is the sea salty?",
+        "How does a vaccine teach the body?",
+        "Why do we yawn?",
+        "How does a plane stay up?",
+        "Why is the sky blue?",
+        "How does the internet reach your phone?",
+    ],
+    avoid=[],
+)
+SIMPLE_RULES = (
+    "Answer the question asked, plainly, in the first lines; then show why, one idea a line, in "
+    "the order a curious person would ask. Name a thing before you use it. Give the first shot "
+    "a card {kicker: 'EXPLAINED', big: the question in at most six words, small: ''}; give a "
+    "stat {big, small} on at most two shots."
+)
+#: "Lumina picks": the simple recipe, told the way the question suits best.
+PICKS_RULES = (
+    SIMPLE_RULES + " Tell it the way this question suits best — as a short history, a myth "
+    "taken apart, a few steps, or two things compared — but always one thread, start to end."
+)
+
+MYTH = rc.Recipe(
+    format=(
+        "A myth-busting explainer: something many people believe, what is really true, and why "
+        "the myth took hold."
+    ),
+    summary="What people believe, and what is true.",
+    language="en",
+    length_s=60,
+    shots=13,
+    seconds_per_shot=4.6,
+    beats=[
+        rc.Beat(name="The belief", share=15, does="The myth, said the way believers say it"),
+        rc.Beat(name="Why it feels true", share=20, does="Where the myth comes from, fairly"),
+        rc.Beat(name="What is true", share=40, does="The facts, step by step, with one number"),
+        rc.Beat(
+            name="The bit that is right", share=10, does="What the myth gets right, if anything"
+        ),
+        rc.Beat(name="So", share=15, does="What to do with that, then a question"),
+    ],
+    hook="The belief first, said as a believer would, over the everyday thing.",
+    narration="One calm, fair narrator: never mocking the people who believe it.",
+    on_screen_text="'MYTH' and 'FACT' cards; at most two big numbers.",
+    motion="Stills with slow camera moves; little moves.",
+    sound="A light, confident score, quiet under the voice.",
+    claims="At most three numbers; every claim from the facts, nothing stronger than they say.",
+    ending="What the viewer can do now, then a question to them.",
+    look="",
+    roles=[],
+    ideas=[
+        "Do we only use 10% of our brain?",
+        "Does sugar make children hyper?",
+        "Do goldfish forget in three seconds?",
+        "Is cracking your knuckles bad for you?",
+        "Does shaving make hair grow back thicker?",
+    ],
+    avoid=[],
+)
+MYTH_RULES = (
+    "Say the belief first, the way people really say it, and be fair about why it seems true; "
+    "then what the evidence says. Never mock believers. Give the first shot a card {kicker: "
+    "'MYTH', big: the belief in at most six words, small: ''} and the shot where the truth lands "
+    "a card {kicker: 'FACT', big: the truth in at most six words, small: ''}."
+)
+
+TOP5 = rc.Recipe(
+    format="A countdown explainer: five things on one theme, from fifth to first, the best last.",
+    summary="Five of them, counted down.",
+    language="en",
+    length_s=60,
+    shots=13,
+    seconds_per_shot=4.6,
+    beats=[
+        rc.Beat(name="The theme", share=10, does="What is being counted and why it matters"),
+        rc.Beat(name="Five to three", share=45, does="Numbers five, four and three, one fact each"),
+        rc.Beat(name="Two", share=15, does="Number two, with its one surprising fact"),
+        rc.Beat(name="One", share=20, does="Number one, and why it wins"),
+        rc.Beat(name="Your pick", share=10, does="A question to the viewer"),
+    ],
+    hook="The theme and the promise of number one, over the most striking picture.",
+    narration="One lively narrator counting down, each item said by its number.",
+    on_screen_text="A big number card for each place, five to one.",
+    motion="Stills with quick, clean camera moves.",
+    sound="An upbeat score that lifts at number one, quiet under the voice.",
+    claims="One fact per item, the strongest; at most five numbers in all.",
+    ending="Number one, then 'Which would you pick? Tell me below.'",
+    look="",
+    roles=[],
+    ideas=[
+        "Five foods that changed history",
+        "The five oldest cities still standing",
+        "Five animals that live the longest",
+        "Five inventions from an accident",
+    ],
+    avoid=[],
+)
+TOP5_RULES = (
+    "Count down from five to one; each item opens with its number in words ('Number four.'). "
+    "Give each item's first shot a stat {big: '#5' … '#1', small: the item in at most four "
+    "words}. The best is number one."
+)
+
+HOWTO = rc.Recipe(
+    format="A how-to explainer: how to do one thing, in clear steps anyone can follow.",
+    summary="How to do it, step by step.",
+    language="en",
+    length_s=60,
+    shots=13,
+    seconds_per_shot=4.6,
+    beats=[
+        rc.Beat(name="The result", share=10, does="What the viewer will be able to do"),
+        rc.Beat(name="What you need", share=15, does="The few things needed, plainly"),
+        rc.Beat(name="The steps", share=55, does="Each step in order, one a line, with why"),
+        rc.Beat(name="The mistake", share=10, does="The one mistake people make"),
+        rc.Beat(name="Done", share=10, does="The result again, then a question"),
+    ],
+    hook="The finished result first, then 'Here's how.'",
+    narration="One calm, practical narrator, like a friend showing you.",
+    on_screen_text="A step number on each step's first shot.",
+    motion="Stills with slow camera moves on hands and things.",
+    sound="A light, easy score, quiet under the voice.",
+    claims="Only what is needed to do it right; amounts and times exact.",
+    ending="The result again, then a question to the viewer.",
+    look="",
+    roles=[],
+    ideas=[
+        "How to make tea leaf salad",
+        "How to save your first 100 dollars",
+        "How to fall asleep faster",
+        "How to tie a tie",
+    ],
+    avoid=[],
+)
+HOWTO_RULES = (
+    "Steps in the order they are done, each opening with its number in words ('Step two.'); "
+    "nothing dangerous, and safety said plainly where it matters. Give each step's first shot a "
+    "stat {big: 'STEP 1' …, small: the step in at most four words}."
+)
+
+VERSUS = rc.Recipe(
+    format="A comparison explainer: two things side by side, how they differ, who suits which.",
+    summary="Two things, compared fairly.",
+    language="en",
+    length_s=60,
+    shots=13,
+    seconds_per_shot=4.6,
+    beats=[
+        rc.Beat(name="The two", share=10, does="Both things, and the question between them"),
+        rc.Beat(
+            name="How they differ", share=50, does="Three differences, one at a time, both sides"
+        ),
+        rc.Beat(name="The surprise", share=15, does="Where they are more alike than thought"),
+        rc.Beat(name="Which for whom", share=25, does="Who should pick which, then a question"),
+    ],
+    hook="Both things side by side, and the question 'Which is better?'",
+    narration="One fair, even narrator who never takes a side without a reason.",
+    on_screen_text="An 'A vs B' title card; at most two big numbers.",
+    motion="Stills with slow camera moves, the two often side by side.",
+    sound="A light, curious score, quiet under the voice.",
+    claims="At most three numbers; every difference from the facts.",
+    ending="Which suits whom, then 'Which would you pick? Tell me below.'",
+    look="",
+    roles=[],
+    ideas=[
+        "Tea or coffee: which wakes you better?",
+        "Renting or buying a home",
+        "Electric or petrol motorbike",
+        "Cats or dogs: which is easier to keep?",
+    ],
+    avoid=[],
+)
+VERSUS_RULES = (
+    "Always both sides, fairly, one difference at a time; never a winner for everyone. Give the "
+    "first shot a card {kicker: 'A VS B', big: the two in at most six words, small: ''}."
+)
+
+#: The ways an Explainer is told, by id: (its name, recipe, rules, the extras it fills).
+ANGLES: dict[str, tuple[str, rc.Recipe, str, list[Extra]]] = {
+    "picks": ("Lumina picks", SIMPLE, PICKS_RULES, ["card", "stat"]),
+    "simple": ("Simple explainer", SIMPLE, SIMPLE_RULES, ["card", "stat"]),
+    "survive": ("Could you survive?", SURVIVE, SURVIVE_RULES, SURVIVE_EXTRAS),
+    "origins": ("Origins", ORIGINS, ORIGINS_RULES, ORIGINS_EXTRAS),
+    "one_day": ("One day as…", ONE_DAY, ONE_DAY_RULES, ONE_DAY_EXTRAS),
+    "myth": ("Myth vs fact", MYTH, MYTH_RULES, ["card", "stat"]),
+    "top5": ("Top 5", TOP5, TOP5_RULES, ["card", "stat"]),
+    "howto": ("How-to", HOWTO, HOWTO_RULES, ["card", "stat"]),
+    "versus": ("A vs B", VERSUS, VERSUS_RULES, ["card", "stat"]),
+}
+
+#: The looks an Explainer is drawn in, by the creator's pick (`recipe.look_prompt` keys), and
+#: the one each angle starts with when none is picked.
+EXPLAINER_LOOKS = {"collage": "collage", "stick": "sketch", "painted": "painted",
+                   "cozy": "cozy", "anime": "anime", "clay": "clay", "water": "water"}  # fmt: skip
+ANGLE_LOOK = {"survive": "stick", "origins": "collage", "one_day": "painted"}
+
+#: How much detail the narrator gives (Explainer → More options).
+PLAIN = "Plain everyday words and short sentences, for someone who knows nothing about it."
+DETAIL = (
+    "A little more detail for a curious viewer — one extra why or how where it helps — still "
+    "in plain words, never jargon."
+)
+
+
+def explainer_plan(
+    angle: str,
+    *,
+    look: str = "",
+    host: survive.Character | None = None,
+    motion: str = "stills",
+    seconds: int = 60,
+    titles: bool = True,
+    detail: bool = False,
+    material: str = "",
+) -> dict[str, Any]:
+    """An Explainer's plan (`Episode.character`): the angle's recipe and rules, drawn in the look
+    picked, with someone on screen — the creator's "you" — or a narrator alone."""
+    name, recipe, rules, extras = ANGLES.get(angle, ANGLES["picks"])
+    roles = [r.model_dump() for r in recipe.roles]
+    you = next((r for r in roles if r["id"] == "you"), None)
+    if host is not None:
+        #: Someone on screen who lives it, the same in every picture.
+        if you is None:
+            you = rc.Role(id="you", title="You", line="On screen, living what is explained.",
+                          when="every").model_dump()  # fmt: skip
+            roles.insert(0, you)
+        you["when"] = "every"
+        you["description"] = rc.who_design(host)
+    elif you is not None:
+        #: A narrator alone: "you" is whoever the topic needs, drawn once for the episode.
+        you["when"] = "topic"
+    told = rules + "\n" + (DETAIL if detail else PLAIN)
+    if material.strip():
+        told += (
+            "\nThe creator gave the material below to explain; the facts come from it first, "
+            "checked against other sources."
+        )
+    return {
+        "kind": "recipe",
+        "explainer": {"angle": angle if angle in ANGLES else "picks", "name": name},
+        "you": host.model_dump() if host is not None else None,
+        "look": EXPLAINER_LOOKS.get(look or ANGLE_LOOK.get(angle, "collage"), "collage"),
+        "recipe": recipe.model_dump(),
+        "rules": told,
+        "extras": list(extras) if titles else [],
+        "labels": dict(LABELS.get(angle, {})),
+        "roles": roles,
+        "also": [],
+        "motion": motion,
+        "seconds": seconds,
+        "material": material.strip()[:12_000],
+    }

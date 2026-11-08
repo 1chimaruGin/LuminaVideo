@@ -268,8 +268,9 @@ died, a current war, self-harm, or anything that would teach someone to hurt peo
 only: REFUSED: and one short reason."""
 
 
-async def research(topic: str, recipe: Recipe) -> survive.Facts:
-    """The web searched for the topic by Claude, in the recipe's parts."""
+async def research(topic: str, recipe: Recipe, material: str = "") -> survive.Facts:
+    """The web searched for the topic by Claude, in the recipe's parts — from the creator's own
+    notes or link first, when they gave one (Explainer → "From my notes or a link")."""
     if not anthropic.has_key():
         raise RecipeError("Facts are looked up with Claude, which this server does not have.")
     system = _RESEARCH.format(
@@ -277,7 +278,7 @@ async def research(topic: str, recipe: Recipe) -> survive.Facts:
     )
     try:
         sheet, urls = await anthropic.research(
-            system, f"Search the web, then write the fact sheet. Topic: {topic}"
+            system, f"Search the web, then write the fact sheet. Topic: {topic}" + _given(material)
         )
     except anthropic.RefusedError:
         return survive.Facts(sheet="", sources=[], refused="That topic is not one we cover.")
@@ -291,6 +292,18 @@ async def research(topic: str, recipe: Recipe) -> survive.Facts:
     if not sheet or not used:
         raise RecipeError("Nothing reliable was found on that. Try another topic.")
     return survive.Facts(sheet=sheet, sources=used[:12])
+
+
+def _given(material: str) -> str:
+    """The creator's notes or link, as the research is told to use them: first, but checked."""
+    if not material.strip():
+        return ""
+    return (
+        "\n\nThe creator gave this to explain — a link to read, or their own notes. Use it as "
+        "the main source, check each claim in it against other reliable sources, and leave out "
+        "or correct what they do not support:\n<material>\n"
+        f"{material.strip()[:12_000]}\n</material>"
+    )
 
 
 # ------------------------------------------------------------------------- script
