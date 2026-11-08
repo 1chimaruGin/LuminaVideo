@@ -3493,8 +3493,10 @@
   min-width: 0;
 }
 .lv .sx-h b {
+  flex: none;
   font-size: 13px;
   font-weight: 600;
+  white-space: nowrap;
 }
 .lv .sx-h small {
   overflow: hidden;
@@ -3812,6 +3814,71 @@
 .lv .sx-end .sx-go {
   padding: 0 24px;
 }
+/* Explainer (9 Nov 2026): the same box, with a link line, a label before the ways of telling,
+   ideas that follow the way picked, and who is on screen. */
+.lv .sx-link {
+  height: 40px;
+  width: 100%;
+  font-size: 14px;
+}
+.lv .sx-told {
+  flex: none;
+  color: var(--ink-3);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+.lv .sx-try {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+  min-width: 0;
+}
+.lv .sx-try > span {
+  flex: none;
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+.lv .sx-try button {
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--ink-2);
+  font-size: 12.5px;
+  white-space: nowrap;
+  transition:
+    background 0.15s,
+    color 0.15s;
+}
+.lv .sx-try button:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--ink);
+}
+.lv .sx-host {
+  padding-right: 18px;
+  color: var(--ink);
+  text-align: left;
+  transition: border-color 0.15s;
+}
+.lv .sx-host:not(:disabled):hover {
+  border-color: rgba(255, 255, 255, 0.3);
+}
+.lv .sx-host[aria-checked='true'] {
+  border-color: #fff;
+  background: rgba(255, 255, 255, 0.08);
+}
+.lv .sx-host:disabled {
+  opacity: 0.5;
+}
+.lv .sx-lib button[aria-pressed='true'] img {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+.lv .sx-sep {
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
 .lv .sx-backlink {
   margin-top: 14px;
 }
@@ -3902,6 +3969,9 @@
   }
   .lv .sx-who {
     width: 100%;
+  }
+  .lv .sx-try {
+    margin-right: -16px;
   }
   .lv .sx-t {
     flex: 1;

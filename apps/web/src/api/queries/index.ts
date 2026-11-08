@@ -163,6 +163,7 @@ export {
   useNewShow,
   useRecipeStep,
   useSample,
+  useAngles,
   useSeriesFormats,
   useSeriesPrices,
   useShows,

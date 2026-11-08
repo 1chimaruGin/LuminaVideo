@@ -103,7 +103,7 @@ function remembered(): boolean {
 }
 
 /** One choice of a few, as one row of pills. */
-function Pick<T extends string>({
+export function Pick<T extends string>({
   label,
   value,
   options,

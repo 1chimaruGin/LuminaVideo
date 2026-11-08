@@ -30,6 +30,14 @@ export type AdPriceOut = {
     price: number;
 };
 
+export type AngleOut = {
+    id: string;
+    name: string;
+    summary: string;
+    look: string;
+    ideas: Array<string>;
+};
+
 export type AnimateIn = {
     engine?: 'standard' | 'premium' | 'ultra';
 };
@@ -378,7 +386,7 @@ export type EpisodeIn = {
     language?: string;
     voice?: string;
     subtitles?: string | null;
-    format?: 'survive' | 'story' | 'origins' | 'one_day' | 'long_con' | 'recipe';
+    format?: 'survive' | 'story' | 'origins' | 'one_day' | 'long_con' | 'recipe' | 'explainer';
     topic?: string;
     script?: string;
     show_id?: string | null;
@@ -393,6 +401,11 @@ export type EpisodeIn = {
     seconds?: number;
     joke?: string;
     own_voices?: boolean;
+    angle?: string;
+    host?: boolean;
+    titles?: boolean;
+    detail?: boolean;
+    material?: string;
 };
 
 export type EpisodeOut = {
@@ -1281,12 +1294,17 @@ export type ShowIn = {
     voice?: string;
     subtitles?: string | null;
     name: string;
-    format?: 'survive' | 'story' | 'origins' | 'one_day' | 'long_con' | 'recipe';
+    format?: 'survive' | 'story' | 'origins' | 'one_day' | 'long_con' | 'recipe' | 'explainer';
     kind?: string;
     characters?: Array<StoryCharacterIn>;
     narrator?: boolean;
     story_look?: string;
     own_voices?: boolean;
+    angle?: string;
+    host?: boolean;
+    titles?: boolean;
+    detail?: boolean;
+    material?: string;
     character?: CharacterIn;
     sample_id?: string | null;
     recipe?: {
@@ -2202,6 +2220,38 @@ export type AssetsReadStripErrors = {
 export type AssetsReadStripError = AssetsReadStripErrors[keyof AssetsReadStripErrors];
 
 export type AssetsReadStripResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};
+
+export type AssetsReadPosterData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        asset_id: string;
+    };
+    query?: {
+        at?: number;
+        w?: number;
+    };
+    url: '/assets/{asset_id}/poster';
+};
+
+export type AssetsReadPosterErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type AssetsReadPosterError = AssetsReadPosterErrors[keyof AssetsReadPosterErrors];
+
+export type AssetsReadPosterResponses = {
     /**
      * Successful Response
      */
@@ -5834,6 +5884,35 @@ export type SeriesFormatsResponses = {
 };
 
 export type SeriesFormatsResponse = SeriesFormatsResponses[keyof SeriesFormatsResponses];
+
+export type SeriesAnglesData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/series/angles';
+};
+
+export type SeriesAnglesErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type SeriesAnglesError = SeriesAnglesErrors[keyof SeriesAnglesErrors];
+
+export type SeriesAnglesResponses = {
+    /**
+     * Successful Response
+     */
+    200: Array<AngleOut>;
+};
+
+export type SeriesAnglesResponse = SeriesAnglesResponses[keyof SeriesAnglesResponses];
 
 export type SeriesPricesData = {
     body?: never;

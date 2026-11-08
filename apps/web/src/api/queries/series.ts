@@ -10,6 +10,7 @@ import type {
   EpisodeEdit,
   EpisodeIn,
   EpisodeOut,
+  AngleOut,
   FormatOut,
   MakeIn,
   PricesOut,
@@ -26,6 +27,7 @@ import {
   seriesEditShow,
   seriesEpisode,
   seriesEpisodes,
+  seriesAngles,
   seriesFormats,
   seriesMake,
   seriesNewSample,
@@ -101,6 +103,15 @@ export function useSeriesFormats() {
   return useQuery({
     queryKey: ['series', 'formats'],
     queryFn: async () => as<FormatOut[]>((await seriesFormats({ throwOnError: true })).data),
+    staleTime: 60 * 60 * 1000,
+  })
+}
+
+/** The ways an Explainer is told, each with ideas that suit it (Create → Explainer). */
+export function useAngles() {
+  return useQuery({
+    queryKey: ['series', 'angles'],
+    queryFn: async () => as<AngleOut[]>((await seriesAngles({ throwOnError: true })).data),
     staleTime: 60 * 60 * 1000,
   })
 }

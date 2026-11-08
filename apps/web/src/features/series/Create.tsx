@@ -83,11 +83,11 @@ const KINDS: Kind[] = [
   {
     id: 'explain',
     name: 'Explainer',
-    line: 'Could You Survive? · Origins · One Day As…',
+    line: 'Any question, told any way, in any look',
     thumb: '/series/oneday.webp',
     heading: 'A real question, answered',
-    says: 'Give it a topic. Lumina checks the facts first, then writes it, draws it and voices it.',
-    label: 'Format',
+    says: 'Ask a question, or bring your script or notes. Lumina checks the facts first and shows you its sources, then writes it, draws it and voices it.',
+    label: 'For example',
     options: [
       { id: 'survive', name: 'Could You Survive?', title: '24 Hours at the South Pole' },
       { id: 'origins', name: 'Origins', title: 'Why Do Jeans Have a Tiny Pocket?' },
@@ -96,7 +96,7 @@ const KINDS: Kind[] = [
       ...f,
       pic: `/series/${PILOT[f.id] ?? 'survive'}.webp`,
       clip: `/series/${PILOT[f.id] ?? 'survive'}.mp4`,
-      go: { new: 'own', format: f.id },
+      go: { explainer: 'new', angle: f.id },
     })),
     start: 'Make one',
   },
@@ -318,11 +318,6 @@ export function Create({ go }: { go: (p: Place) => void }) {
                   onClick={() => setWatching(true)}
                 >
                   Watch the example
-                </button>
-              ) : null}
-              {kind.id === 'explain' ? (
-                <button type="button" className="sr-linkish" onClick={() => go({ explain: '1' })}>
-                  Every format, or start a series
                 </button>
               ) : null}
             </div>

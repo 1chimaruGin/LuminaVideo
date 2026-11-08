@@ -39,6 +39,7 @@ import { LikeSetup } from './LikeSetup'
 import { NewEpisode } from './NewEpisode'
 import { PILOT } from './pilots'
 import { Setup } from './Setup'
+import { ExplainerNew } from './ExplainerNew'
 import { StoryNew } from './StoryNew'
 import { Trends } from './Trends'
 import { languageName } from './told'
@@ -168,7 +169,16 @@ export function Series({ s }: { s: Studio }) {
     page = <StoryNew onBack={home} onOpen={(id) => go({ e: id })} go={go} kind={place.kind} />
   else if (place.clip) page = <Clip id={place.clip} onBack={home} go={go} />
   else if (place.trends) page = <Trends onBack={home} />
-  else if (place.explain) page = <Shelf part="explain" go={go} onLike={like} onBack={home} />
+  else if (place.explainer || place.explain)
+    //: One Explainer page now (9 Nov 2026): the old shelf of formats opens it too.
+    page = (
+      <ExplainerNew
+        onBack={home}
+        onOpen={(id) => go({ e: id })}
+        angle={place.angle}
+        topic={place.topic ?? ''}
+      />
+    )
   else if (place.mine) page = <Shelf part="mine" go={go} onLike={like} onBack={home} />
   else page = <Create go={go} />
   return <PlayerProvider>{page}</PlayerProvider>
