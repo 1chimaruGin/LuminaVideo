@@ -27,6 +27,7 @@ import {
 } from '../../api/queries'
 import { IconBack, IconCheck, IconSeries, IconSpark } from '../../ui/icons'
 import { ConBoard, ConMake, ConScript, isLongCon } from './ConSteps'
+import { ExplainerFacts, ExplainerHead, isExplainer } from './ExplainerSteps'
 import { Board, Clips, RecipeScript, Versions } from './RecipeSteps'
 import { languageName } from './told'
 import { whoName } from './who'
@@ -135,60 +136,67 @@ export function Episode({
   const at = stepOf(e)
   const working = e ? WORKING.has(e.state) : false
   const title = e ? e.title || e.topic : 'Opening…'
-  const formatName = formats.data?.find((f) => f.id === e?.format)?.name ?? 'Series'
+  const angle = (e?.character as { explainer?: { name?: string } } | null)?.explainer?.name
+  const formatName = isExplainer(e)
+    ? ['Explainer', angle].filter(Boolean).join(' · ')
+    : (formats.data?.find((f) => f.id === e?.format)?.name ?? 'Series')
   const showName = e?.show_id ? shows.data?.find((x) => x.id === e.show_id)?.name : undefined
 
   return (
-    <div className="tk sr-ep">
-      <div className="tk-bar">
-        <button type="button" className="tk-back" aria-label="Back to Create" onClick={onBack}>
-          <IconBack />
-        </button>
-        <span className="tk-ico" aria-hidden="true">
-          <IconSeries />
-        </span>
-        <span className="tk-name">
-          <b>{title}</b>
-          <small>
-            {showName ?? formatName}
-            {e
-              ? ` · ${madeLike(e) ? lookName(e) : whoName(e.character)} · ${languageName(e.language)}`
-              : ''}
-          </small>
-        </span>
-        <nav className="tk-steps" aria-label="Steps">
-          {(e && ownScript(e)
-            ? OWN_STEPS
-            : e && isLongCon(e)
-              ? CON_STEPS
-              : e && madeLike(e)
-                ? LIKE_STEPS
-                : STEPS
-          ).map((label, i) => {
-            const done = i < at || (e?.state === 'ready' && i === at)
-            return (
-              <span key={label} className="tk-step">
-                {i ? <i aria-hidden="true" /> : null}
-                <button
-                  type="button"
-                  className={i === at ? 'now' : done ? 'done' : undefined}
-                  aria-current={i === at ? 'step' : undefined}
-                  disabled
-                >
-                  <span>{done ? <IconCheck /> : i + 1}</span>
-                  {label}
-                </button>
-              </span>
-            )
-          })}
-        </nav>
-        {e ? (
-          <span className="tk-saved" data-busy={working || undefined} role="status">
-            <i aria-hidden="true" />
-            {working ? 'Working…' : 'Saved'}
+    <div className={`tk sr-ep${isExplainer(e) ? ' ex' : ''}`}>
+      {e && isExplainer(e) ? (
+        <ExplainerHead e={e} onBack={onBack} />
+      ) : (
+        <div className="tk-bar">
+          <button type="button" className="tk-back" aria-label="Back to Create" onClick={onBack}>
+            <IconBack />
+          </button>
+          <span className="tk-ico" aria-hidden="true">
+            <IconSeries />
           </span>
-        ) : null}
-      </div>
+          <span className="tk-name">
+            <b>{title}</b>
+            <small>
+              {showName ?? formatName}
+              {e
+                ? ` · ${madeLike(e) ? lookName(e) : whoName(e.character)} · ${languageName(e.language)}`
+                : ''}
+            </small>
+          </span>
+          <nav className="tk-steps" aria-label="Steps">
+            {(e && ownScript(e)
+              ? OWN_STEPS
+              : e && isLongCon(e)
+                ? CON_STEPS
+                : e && madeLike(e)
+                  ? LIKE_STEPS
+                  : STEPS
+            ).map((label, i) => {
+              const done = i < at || (e?.state === 'ready' && i === at)
+              return (
+                <span key={label} className="tk-step">
+                  {i ? <i aria-hidden="true" /> : null}
+                  <button
+                    type="button"
+                    className={i === at ? 'now' : done ? 'done' : undefined}
+                    aria-current={i === at ? 'step' : undefined}
+                    disabled
+                  >
+                    <span>{done ? <IconCheck /> : i + 1}</span>
+                    {label}
+                  </button>
+                </span>
+              )
+            })}
+          </nav>
+          {e ? (
+            <span className="tk-saved" data-busy={working || undefined} role="status">
+              <i aria-hidden="true" />
+              {working ? 'Working…' : 'Saved'}
+            </span>
+          ) : null}
+        </div>
+      )}
 
       {e && (e.character as { autopilot?: unknown } | null)?.autopilot && e.state !== 'ready' ? (
         <div className="sr-pilot-on" role="status">
@@ -215,6 +223,8 @@ export function Episode({
           <Working e={e} />
         ) : ownScript(e) && ['facts', 'failed'].includes(e.state) ? (
           <Stopped e={e} />
+        ) : e.state === 'facts' && isExplainer(e) ? (
+          <ExplainerFacts e={e} />
         ) : e.state === 'facts' ? (
           <Facts e={e} />
         ) : e.state === 'script' && isLongCon(e) ? (
