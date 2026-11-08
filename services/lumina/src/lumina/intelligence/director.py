@@ -162,6 +162,57 @@ def notes(review: Review) -> list[str]:
     return [*out, f'A viewer retold it as: "{review.retell}" Make it match what you meant.']
 
 
+# ----------------------------------------------------------------------- a joke kept
+
+
+class Lost(BaseModel):
+    step: str = Field(description="The joke's step, detail or time word, as the joke says it.")
+    shot: int = Field(default=0, description="The line where it belongs, from 1; 0 if none.")
+    how: Literal["missing", "moved", "softened", "changed"]
+
+
+class Kept(BaseModel):
+    lost: list[Lost] = Field(
+        default=[], description="Every step, detail or time word of the joke the script loses."
+    )
+
+
+_KEEP = """You check that a script tells the creator's joke faithfully. Go through the joke step by
+step. For each step, each detail the punchline needs and each word that says WHEN something
+happens ("when they finally finished", "afterwards", "then"), find it in the script's lines.
+List under "lost" each one that is missing, moved out of the joke's order, softened (a cheeky
+or adult line made vaguer) or changed in meaning; give the line where it belongs. A step said in
+other words with the same meaning is kept. The punchline must be the last line, in the joke's
+words. List nothing that is kept."""
+
+
+async def faithful(lines: list[str], joke: str) -> list[str]:
+    """What the script loses of the creator's joke, as notes for the writer; none when every
+    step is kept, or when Claude cannot be asked (8 Nov 2026: the genie joke lost "when they
+    finally finished", and the genie seemed to ask their ages before anything happened)."""
+    model = ai.text(only=WRITER)
+    if model is None or not joke.strip():
+        return []
+    said = "\n".join(f"{k + 1}. {x}" for k, x in enumerate(lines))
+    try:
+        answer = await model.structured(
+            ai.Ask(parts=[f"The joke:\n{joke}\n\nThe script:\n{said}"], system=[_KEEP],
+                   max_tokens=3_000, timeout_s=TIMEOUT_S),
+            Kept,
+        )  # fmt: skip
+    except Exception:
+        log.warning("director.faithful_failed", exc_info=True)
+        return []
+    kept = answer.value
+    if kept is None:
+        return []
+    return [
+        f'{"Shot " + str(x.shot) + ": " if x.shot else ""}the joke\'s "{x.step}" is {x.how}; '
+        "tell it as the joke does."
+        for x in kept.lost
+    ]
+
+
 # ------------------------------------------------------------------------- copying
 
 _WORD = re.compile(r"[a-z0-9']+")

@@ -566,8 +566,14 @@ def shots_for(seconds: int, language: str) -> int:
 _NUMBER = re.compile(r"\d[\d,.]*")
 
 
-def problems(script: Script, shots: int, roles: list[Role]) -> list[str]:
-    """What breaks the simplicity rules, said so the writer can fix it."""
+def joke_shots(joke: str) -> int:
+    """How many lines a joke takes: its own length, never cut to fit a time."""
+    return max(6, min(40, round(len(joke.split()) / JOKE_WORDS_PER_SHOT)))
+
+
+def problems(script: Script, shots: int, roles: list[Role], *, joke: bool = False) -> list[str]:
+    """What breaks the simplicity rules, said so the writer can fix it. A joke keeps all its
+    numbers, people and steps: its own shape comes before them."""
     out: list[str] = []
     if abs(len(script.shots) - shots) > 2:
         out.append(f"There are {len(script.shots)} shots; write exactly {shots}.")
@@ -576,7 +582,7 @@ def problems(script: Script, shots: int, roles: list[Role]) -> list[str]:
         if n > 12:
             out.append(f'Shot {k + 1} has {n} words: "{s.say}". Make it 12 or fewer.')
     numbers = sum(len(_NUMBER.findall(s.say)) for s in script.shots)
-    if numbers > 3:
+    if numbers > 3 and not joke:
         out.append(f"The narration has {numbers} numbers; keep 3 at most.")
     ids = {r.id for r in roles} | {c.id for c in script.cast}
     for k, s in enumerate(script.shots):
@@ -585,7 +591,7 @@ def problems(script: Script, shots: int, roles: list[Role]) -> list[str]:
             out.append(f"Shot {k + 1} names roles that do not exist: {strange}.")
         if s.moves and not (s.place and s.steps):
             out.append(f"Shot {k + 1} moves: give its 'place' and 2 or 3 'steps'.")
-    if script.outline is not None:
+    if script.outline is not None and not joke:
         people = len(script.outline.people)
         most = sum(r.when == "every" for r in roles) + EXTRA_PEOPLE
         if people > most:
@@ -615,15 +621,18 @@ async def write(
     motion: str = "all",
     rules: str = "",
     extras: list[str] | None = None,
+    joke: str = "",
 ) -> tuple[Script, dr.Review | None]:
     """The episode's script, in the recipe, from the checked fact sheet, and what the director
     made of it: written again while it breaks the simplicity rules, copies the sample, cuts
     flat or loses the director (at most DRAFTS times), then tidied. The last review is kept
-    either way, so the creator sees what is still unclear before anything is drawn."""
+    either way, so the creator sees what is still unclear before anything is drawn. A joke is
+    as long as it needs to be and is checked against itself, so no step of it is lost."""
     model = ai.text(only=WRITER)
     if model is None:
         raise RecipeError("Scripts are written with Claude, which this server does not have.")
-    shots = shots_for(seconds, language)
+    #: A joke is as long as it is: never cut to fit a time, never padded to fill one.
+    shots = joke_shots(joke) if joke else shots_for(seconds, language)
     system = _WRITE.format(
         shots=shots,
         extra=EXTRA_PEOPLE,
@@ -671,10 +680,13 @@ async def write(
         last = draft
         lines = [s.say for s in draft.shots]
         wrong = [
-            *problems(draft, shots, roles),
+            *problems(draft, shots, roles, joke=bool(joke)),
             *dr.copied(lines, sample),
             *dr.rhythm([s.size for s in draft.shots]),
         ]
+        if not wrong and joke:
+            #: A joke first keeps every step of itself; only then is it worth the ear.
+            wrong = await dr.faithful(lines, joke)
         if not wrong:
             #: Only a draft that keeps the rules is worth the director's ear.
             heard = await dr.listen(lines, draft.point, sample)
@@ -720,6 +732,8 @@ def _tidy(script: Script, roles: list[Role], extras: list[str] | None) -> Script
 #: People beyond the show's own who can be introduced in one short episode, and the steps
 #: of the story: each step takes about three lines to show (13 lines tell 4 steps).
 EXTRA_PEOPLE = 1
+#: About this many of a joke's words go in one line, so its lines stay short and none is cut.
+JOKE_WORDS_PER_SHOT = 9
 CHAIN_MIN = 3
 
 

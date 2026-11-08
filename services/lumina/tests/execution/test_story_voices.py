@@ -95,6 +95,10 @@ def test_a_story_plan_keeps_its_characters_and_their_voices() -> None:
     assert "Funny" in plan["rules"] and plan["motion"] == "stills"
     #: A look that is not offered falls back to a drawn one, never a real-looking one.
     assert formats.story_plan("drama", [], narrator=True, look="real")["look"] == "cozy"
+    #: A joke is kept to be checked against, and its narrator tells as much as it needs.
+    joke = formats.story_plan("joke", [], narrator=True, look="cozy", joke=" A genie… ")
+    assert joke["joke"] == "A genie…" and "as many lines as it needs" in joke["rules"]
+    assert formats.story_plan("funny", [], narrator=True, look="cozy", joke="x")["joke"] == ""
 
 
 def test_a_line_said_by_someone_not_in_the_story_is_the_narrator_s() -> None:

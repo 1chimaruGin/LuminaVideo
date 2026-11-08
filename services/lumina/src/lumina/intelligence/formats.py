@@ -328,12 +328,15 @@ KINDS: dict[str, str] = {
     "wisdom in what happens, never in a sermon; respectful of every faith.",
     "bedtime": "Bedtime: gentle and calm for children, nothing frightening, a soft ending.",
     "joke": "A joke, told as a short story. Tell THE JOKE BELOW faithfully: its people, its "
-    "situation, its steps in its order, and its punchline. The setup is told straight and "
-    "believable, as if it were true — nobody winks, nobody hints at the ending. Keep every "
-    "detail the punchline needs, and nothing that gives it away early. The punchline is the "
-    "last line, in the joke's own words if they are given; nothing comes after it, and it is "
-    "never explained. The narrator tells it, quoting the characters; a character may say a "
-    "short line of their own.",
+    "situation, EVERY one of its steps in its order, and its punchline. Keep every detail and "
+    "every word that says when something happens ('when they finally finished', 'afterwards'): "
+    "a step dropped or moved makes the joke fall apart. Never soften, shorten or leave out a "
+    "line because it is cheeky or adult; say it plainly, the way the joke does. Keep all its "
+    "numbers. The setup is told straight and believable, as if it were true — nobody winks, "
+    "nobody hints at the ending. The punchline is the last line, in the joke's own words; "
+    "nothing comes after it, and it is never explained. The narrator tells it, quoting the "
+    "characters, in as many lines as the joke needs; a character may say a short line of "
+    "their own.",
 }
 
 STORY_TALK = (
@@ -348,6 +351,10 @@ STORY_TALK = (
 WITH_NARRATOR = (
     "The narrator sets the scene and moves time on, in at most a third of the lines; the "
     "characters carry the story."
+)
+JOKE_NARRATOR = (
+    "The narrator tells the joke and moves time on, in as many lines as it needs; the "
+    "characters say their own short lines."
 )
 NO_NARRATOR = "There is no narrator: every line is said by a character; 'speaker' is never ''."
 
@@ -401,8 +408,11 @@ def story_plan(
         })  # fmt: skip
         if c.get("voice"):
             voices[rid] = str(c["voice"])
+    #: A joke's narrator tells as much of it as the joke needs (8 Nov 2026: held to a third of
+    #: the lines, the genie joke lost "when they finally finished" and fell apart).
+    told = JOKE_NARRATOR if kind == "joke" else WITH_NARRATOR
     rules = STORY_TALK.format(
-        narrator=WITH_NARRATOR if narrator else NO_NARRATOR, kind=KINDS.get(kind, KINDS["drama"])
+        narrator=told if narrator else NO_NARRATOR, kind=KINDS.get(kind, KINDS["drama"])
     )
     if kind == "joke" and joke.strip():
         #: The creator's joke, word for word: the story is this joke, told well.
@@ -419,6 +429,8 @@ def story_plan(
         "also": [],
         "motion": motion,
         "seconds": seconds,
+        #: The joke itself, checked against the script so no step of it is lost.
+        "joke": joke.strip() if kind == "joke" else "",
     }
 
 

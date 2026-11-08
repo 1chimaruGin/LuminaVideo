@@ -327,6 +327,7 @@ async def step(ctx: Ctx, episode: Episode, name: str, payload: dict[str, Any]) -
                 episode.topic, episode.facts, recipe, roles, int(plan.get("seconds", 60)),
                 episode.language, str(plan.get("motion", "all")),
                 rules=str(plan.get("rules", "")), extras=list(plan.get("extras") or []),
+                joke=str(plan.get("joke") or ""),
             )  # fmt: skip
         film = script.model_dump()
         #: What the director made of it, shown with the script before anything is drawn.

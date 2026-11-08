@@ -621,6 +621,41 @@ async def test_the_writer_writes_again_until_the_director_follows_it(monkeypatch
     assert script.shots[0].move == "push_in"
 
 
+async def test_a_joke_that_loses_a_step_is_written_again_and_keeps_its_numbers(monkeypatch):
+    """8 Nov 2026: the genie joke lost "when they finally finished", so the genie seemed to ask
+    their ages before anything happened. A joke is as long as it needs, keeps its numbers, and
+    a draft that drops a step of it goes back with that step named."""
+    assert rc.joke_shots("word " * 270) == 30 and rc.joke_shots("short joke") == 6
+    drafts: list[str] = []
+
+    class Writer:
+        async def structured(self, ask, cls):
+            drafts.append(ask.parts[0])
+            return SimpleNamespace(value=SCRIPT)
+
+    kept = iter([['Shot 3: "when they finally finished" is missing; tell it.'], []])
+
+    async def faithful(lines, joke):
+        return next(kept)
+
+    async def listen(lines, point, sample=""):
+        return REVIEW
+
+    monkeypatch.setattr(rc.ai, "text", lambda *a, **k: Writer())
+    monkeypatch.setattr(rc, "joke_shots", lambda *_: 3)
+    monkeypatch.setattr(rc, "shots_for", lambda *_: 3)
+    monkeypatch.setattr(dr, "faithful", faithful)
+    monkeypatch.setattr(dr, "listen", listen)
+    joke = "A genie grants three wishes. When they finally finished, he laughed."
+    await rc.write("The Genie", "", RECIPE, RECIPE.roles, 14, "en", joke=joke)
+    assert len(drafts) == 2 and "when they finally finished" in drafts[1]
+    numbers = SCRIPT.model_copy(update={"shots": [
+        s.model_copy(update={"say": "1000 years, 100 million, 35 and 35."}) for s in SCRIPT.shots
+    ]})  # fmt: skip
+    assert any("numbers" in w for w in rc.problems(numbers, 3, RECIPE.roles))
+    assert not any("numbers" in w for w in rc.problems(numbers, 3, RECIPE.roles, joke=True))
+
+
 async def test_a_rewrite_that_fails_keeps_the_draft_before_it(monkeypatch):
     """The third draft of the first Stone Age episode was cut off mid-answer and the whole step
     failed, losing two good drafts. Now the last draft that kept the rules is kept, with the
