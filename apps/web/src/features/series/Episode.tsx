@@ -301,28 +301,28 @@ const WORK: Record<string, { h: string; rows: [string, string][] }> = {
   researching: {
     h: 'Looking up the facts',
     rows: [
-      ['Searching the web', 'Medical and science sources, agencies, encyclopedias'],
+      ['Searching the web', 'Official and expert sources, encyclopedias, newspapers'],
       ['Writing the fact sheet', 'Only what reliable sources agree on'],
     ],
   },
   writing: {
     h: 'Writing the script',
     rows: [
-      ['Beats', 'The hook, the threats in time order, the twist, the verdict'],
-      ['Shots', 'Stick’s pose, the clock and the health bar for every beat'],
+      ['The story', 'One point, told step by step, only from the facts'],
+      ['Lines and shots', 'A line for every picture, and what each one shows'],
     ],
   },
   making: {
     h: 'Drawing, voicing and scoring',
     rows: [
-      ['Pictures', 'Sketchbook backgrounds and props'],
+      ['Pictures', 'Every shot, in the look you picked'],
       ['Voice', 'Every line, in the voice you picked'],
-      ['Music and subtitles', 'A score for the place, and the line underneath'],
+      ['Music and subtitles', 'Quiet music under the voice, and the words underneath'],
     ],
   },
   rendering: {
     h: 'Putting the video together',
-    rows: [['Every frame', 'Stick, the clock, the captions, the sound']],
+    rows: [['Every frame', 'The pictures, the voice, the subtitles and the music']],
   },
   drawing: {
     h: 'Drawing the storyboard',
