@@ -3236,8 +3236,37 @@
       )
       border-box;
 }
-.lv .sx-box > .sx-pick {
-  align-self: flex-start;
+.lv .sx-tabs {
+  display: flex;
+  gap: 22px;
+  margin-top: -2px;
+  padding: 0 4px;
+}
+.lv .sx-tabs button {
+  position: relative;
+  padding: 4px 0 8px;
+  color: var(--ink-3);
+  font-size: 13.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: color 0.15s;
+}
+.lv .sx-tabs button:hover {
+  color: var(--ink-2);
+}
+.lv .sx-tabs button[aria-checked='true'] {
+  color: var(--ink);
+}
+/* The chosen one: a thin champagne line under it, the accent's one use here. */
+.lv .sx-tabs button[aria-checked='true']::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--gold, #e6c58a);
 }
 .lv .sx-title {
   height: 38px;
@@ -3798,8 +3827,21 @@
   .lv .sx-edit .sx-in:first-child {
     width: 100%;
   }
-  .lv .sx-box > .sx-pick {
-    align-self: stretch;
+  .lv .sx-tabs {
+    gap: 14px;
+    padding: 0 2px;
+    /* On the narrowest phones the words scroll sideways rather than leave the box. */
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .lv .sx-tabs button {
+    flex: none;
+  }
+  .lv .sx-more small {
+    max-width: 100%;
+  }
+  .lv .sx-tabs button {
+    font-size: 13px;
   }
   .lv .sx-pick button {
     padding: 0 6px;

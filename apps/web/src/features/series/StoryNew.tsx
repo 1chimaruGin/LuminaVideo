@@ -108,14 +108,17 @@ function Pick<T extends string>({
   value,
   options,
   onPick,
+  tabs,
 }: {
   label: string
   value: T
   options: [T, string][]
   onPick: (v: T) => void
+  /** Quiet words with a line under the chosen one, rather than a row of pills. */
+  tabs?: boolean
 }) {
   return (
-    <div className="sx-pick" role="radiogroup" aria-label={label}>
+    <div className={tabs ? 'sx-tabs' : 'sx-pick'} role="radiogroup" aria-label={label}>
       {options.map(([id, name]) => (
         <button
           key={id}
@@ -384,6 +387,7 @@ export function StoryNew({
         <>
           <form className="sx-box" aria-label="Your story" onSubmit={(e) => e.preventDefault()}>
             <Pick
+              tabs
               label="Where the story comes from"
               value={source}
               options={SOURCES}
