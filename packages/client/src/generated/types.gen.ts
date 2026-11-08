@@ -334,12 +334,11 @@ export type DubMusic = {
  *
  * - figure, anime, product_photo: `picture_asset_id`, redrawn.
  * - face_swap: `picture_asset_id` (the scene) and `face_asset_id` (whose face goes in it).
- * - dance: `picture_asset_id` (who dances) and `video_asset_id` (the moves to copy).
  * - lipsync: `video_asset_id` and the `words` it will say, in `voice_id`.
  * - wings: `picture_asset_id`, made into five seconds of video.
  */
 export type EffectIn = {
-    effect: 'figure' | 'anime' | 'product_photo' | 'face_swap' | 'dance' | 'lipsync' | 'wings';
+    effect: 'figure' | 'anime' | 'product_photo' | 'face_swap' | 'lipsync' | 'wings';
     picture_asset_id?: string | null;
     face_asset_id?: string | null;
     video_asset_id?: string | null;
@@ -706,10 +705,9 @@ export type LinkedOut = {
  * - restyle: `look`, the style the scene's picture is redrawn in.
  * - face_swap: `face_asset_id`, whose face goes into the picture.
  * - talk: nothing more — the scene says its own line, lips in sync.
- * - dance: `video_asset_id`, the moves the picture copies.
  */
 export type MagicIn = {
-    effect: 'restyle' | 'face_swap' | 'talk' | 'dance';
+    effect: 'restyle' | 'face_swap' | 'talk';
     look?: ('anime' | 'manga' | 'old_film' | 'watercolour' | 'figure') | null;
     face_asset_id?: string | null;
     video_asset_id?: string | null;
@@ -1598,6 +1596,7 @@ export type TrendIn = {
     picture_asset_id: string;
     consent?: boolean;
     words?: string;
+    video_asset_id?: string | null;
     quality?: 'standard' | 'premium';
 };
 
@@ -1607,6 +1606,7 @@ export type TrendOut = {
     photos: number;
     asks: string;
     price: number;
+    video?: boolean;
 };
 
 export type TypefaceOut = {

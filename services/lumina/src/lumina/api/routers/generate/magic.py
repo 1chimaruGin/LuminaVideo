@@ -56,7 +56,7 @@ RESTYLES: dict[str, str] = {
 }
 #: The changes that leave a picture, and those that make the scene a video.
 PICTURE_MAGIC = {"restyle", "face_swap"}
-VIDEO_MAGIC = {"talk", "dance"}
+VIDEO_MAGIC = {"talk"}
 
 
 async def _scene_project(session: Session, scene: Scene) -> Project:
@@ -89,7 +89,7 @@ async def magic_price(
 @router.post("/magic/{scene_id}", response_model=SceneOut, status_code=status.HTTP_202_ACCEPTED)
 async def magic(scene_id: uuid.UUID, body: MagicIn, session: Session, user: CurrentUser) -> Scene:
     """Change one scene of a video in the editor: restyle its picture, put a face in it, let
-    it say its line, or make it dance. One job, one hold, like the Generate tools.
+    or let it say its line. One job, one hold, like the Generate tools.
 
     The picture as it was is kept on the scene (`before_asset_id`) until the creator keeps
     the change or puts it back — and a second try starts from that picture, not from the
@@ -126,9 +126,6 @@ async def magic(scene_id: uuid.UUID, body: MagicIn, session: Session, user: Curr
         refs.append(
             await _asset(session, body.face_asset_id, AssetKind.IMAGE, "a photo of the face")
         )
-    elif e == "dance":
-        clip = await _asset(session, body.video_asset_id, AssetKind.VIDEO, "the dance video")
-        refs.append(clip)
     elif not (project.voice_id and speak.can_speak(project.language)):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "pick a voice for this video first")
 

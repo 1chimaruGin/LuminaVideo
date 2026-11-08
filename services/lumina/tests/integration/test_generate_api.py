@@ -509,25 +509,35 @@ async def test_faces_need_consent_and_both_pictures(client, tmp_path):
     assert r.status_code == 202, r.text
 
 
-async def test_a_dance_copies_the_moves_for_as_long_as_the_video_runs(client, tmp_path):
+async def test_copy_a_trend_moves_the_photo_like_the_creator_s_video(client, tmp_path):
+    """Create → Trends, "Copy a trend": the creator's trend video and photo, made by motion
+    control for as long as the video runs. A dance tool is offered nowhere (8 Nov 2026)."""
     async with client.maker() as s:
         await Ledger(s).grant(client.uid, Cents(900))
         await s.commit()
     who = await _photo(client, tmp_path)
     moves = await _video(client, tmp_path)
-    quoted = (
-        await client.get("/generate/effect/price", params={"effect": "dance", "video": moves})
-    ).json()
+    listed = {t["id"]: t for t in (await client.get("/trends")).json()}
+    assert listed["moves"]["video"] and listed["moves"]["price"] >= 30
+    refused = await client.post("/trends/moves", json={"picture_asset_id": who, "consent": True})
+    assert refused.status_code == 400 and "trend video" in refused.text
     r = await client.post(
-        "/generate/effect",
-        json={"effect": "dance", "picture_asset_id": who, "video_asset_id": moves, "consent": True},
+        "/trends/moves",
+        json={"picture_asset_id": who, "video_asset_id": moves, "consent": True},
     )
     assert r.status_code == 202, r.text
     async with client.maker() as s:
         scene = await s.get(Scene, uuid.UUID(r.json()["scene_id"]))
         assert scene.tier == "mid_video" and scene.ref_asset_ids == [who, moves]
         assert 2_500 <= scene.duration_ms <= 3_500
-    assert r.json()["price"] == quoted["price"] >= 30
+    assert r.json()["price"] >= 30
+    made = {p["id"]: p for p in (await client.get("/projects")).json()}[r.json()["project_id"]]
+    assert made["clip"] == "trend"
+    gone = await client.post(
+        "/generate/effect",
+        json={"effect": "dance", "picture_asset_id": who, "video_asset_id": moves, "consent": True},
+    )
+    assert gone.status_code == 422
 
 
 async def _drawn_story(client, tmp_path: Path) -> tuple[str, list[str], str]:
@@ -870,7 +880,7 @@ async def test_trends_are_open_while_generate_is_paused(client, tmp_path, monkey
     photo = await _photo(client, tmp_path)
     listed = (await client.get("/trends")).json()
     #: The pet head-shake and the outfit reveal were retired on 8 Nov 2026.
-    assert [t["id"] for t in listed] == ["wings"]
+    assert [t["id"] for t in listed] == ["wings", "moves"]
     assert all(t["price"] >= 30 for t in listed)
     assert (await client.post("/generate/effect", json={"effect": "wings"})).status_code == 503
     refused = await client.post("/trends/wings", json={"picture_asset_id": photo})

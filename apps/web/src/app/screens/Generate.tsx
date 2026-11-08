@@ -307,14 +307,6 @@ const CATEGORIES: Category[] = [
         to: { tool: 'ad' },
       },
       {
-        id: 'presenter',
-        name: 'Talking presenter',
-        line: 'Mya says your offer',
-        pic: 'presenter',
-        pos: '50% 18%',
-        to: { tool: 'talk' },
-      },
-      {
         id: 'promo',
         name: 'Sale & promo',
         line: 'Written for you, voiced',
@@ -378,14 +370,6 @@ const CATEGORIES: Category[] = [
         to: { story: 'top5', look: 'cinematic' },
       },
       {
-        id: 'anchor',
-        name: 'News presenter',
-        line: 'A presenter reads it',
-        pic: 'presenter',
-        pos: '50% 18%',
-        to: { tool: 'talk' },
-      },
-      {
         id: 'tutorial',
         name: 'Tutorial',
         line: 'Step by step',
@@ -407,14 +391,6 @@ const CATEGORIES: Category[] = [
         line: 'The dish, then the steps',
         pic: 'ad_mohinga',
         to: { story: 'recipe', look: 'cinematic' },
-      },
-      {
-        id: 'teacher',
-        name: 'Teacher presenter',
-        line: 'A presenter teaches it',
-        pic: 'presenter',
-        pos: '50% 18%',
-        to: { tool: 'talk' },
       },
     ],
   },
@@ -1631,12 +1607,7 @@ const EFFECTS: Record<
     picture: true,
     face: true,
   },
-  dance: {
-    line: 'Your photo copies the moves from any dance video.',
-    example: 'dance',
-    picture: false,
-    face: true,
-  },
+
   lipsync: {
     line: 'Your video says new words — lips in sync.',
     example: 'lipsync',
@@ -1723,21 +1694,15 @@ function EffectTool({
       ? !face
         ? 'Add a photo of the face'
         : null
-      : effect === 'dance'
-        ? !picture
-          ? 'Add a photo of who dances'
-          : !video
-            ? 'Add the dance video'
+      : effect === 'lipsync'
+        ? !video
+          ? 'Add the video'
+          : !words.trim()
+            ? 'Write what they say'
             : null
-        : effect === 'lipsync'
-          ? !video
-            ? 'Add the video'
-            : !words.trim()
-              ? 'Write what they say'
-              : null
-          : !picture
-            ? 'Add a photo to start'
-            : null
+        : !picture
+          ? 'Add a photo to start'
+          : null
   const needsConsent = Boolean(spec.face)
   const blocked = missing ?? (needsConsent && !consent ? 'Tick the permission box' : null)
 
@@ -1905,11 +1870,6 @@ function EffectTool({
                   ))}
                 </div>
               </Step>
-            </>
-          ) : effect === 'dance' ? (
-            <>
-              {photoSlot('Who dances', picture, setPicture, 'One person, head to toe')}
-              {videoSlot('The moves', 'A dance video, up to 10 seconds')}
             </>
           ) : effect === 'lipsync' ? (
             <>

@@ -3,7 +3,7 @@
  *
  * One scene on the stage, lit by its own colours, the whole video on the timeline under it,
  * and every change that can be made to that scene on one glass bar beneath the picture:
- * restyle it, let it say its line, make it dance, put a face in it, or make it move. The column
+ * restyle it, let it say its line, put a face in it, or make it move. The column
  * on the right holds whichever change is open — its one button carries the price, so nothing
  * is spent before it is seen — and, when none is, the ideas for this video.
  *
@@ -53,7 +53,7 @@ type Look = NonNullable<MagicIn['look']>
 type Open = { change: Change; look?: Look | null } | { gap: number } | { more: true } | null
 
 /** The bar under the picture, in the order creators reach for them. */
-const TOOLS: Change[] = ['restyle', 'talk', 'dance', 'face_swap', 'move']
+const TOOLS: Change[] = ['restyle', 'talk', 'face_swap', 'move']
 /** A story's bar: what a story needs. The trend tools stay a step away, under More. */
 const STORY_TOOLS: Change[] = ['restyle', 'move']
 const STORY_KINDS = new Set([
@@ -76,7 +76,6 @@ const STORY_KINDS = new Set([
 const VERB: Record<Change, string> = {
   restyle: 'Restyle',
   talk: 'Make it speak',
-  dance: 'Make it dance',
   face_swap: 'Swap the face',
   move: 'Make it move',
 }
@@ -91,12 +90,6 @@ const GLYPH: Record<Change | 'more', ReactNode> = {
     </>
   ),
   talk: <path d="M3 10h.5M6 7.5v5M9 4.5v11M12 7v6M15 8.5v3M17.5 10h-.5" />,
-  dance: (
-    <>
-      <circle cx="11.5" cy="3.6" r="1.5" />
-      <path d="M7.5 18l2.7-5 2.6 2.1.9 3.4M10.2 13l.6-4.6 3.3 2 2.2-2M10.8 8.4L7.4 7 5 9.2" />
-    </>
-  ),
   face_swap: (
     <>
       <circle cx="7.4" cy="10" r="4.6" />
@@ -137,7 +130,6 @@ function Glyph({ name, size = 20 }: { name: Change | 'more'; size?: number }) {
 const NAME: Record<Change, string> = {
   restyle: 'Restyle',
   talk: 'Lip sync',
-  dance: 'Dance',
   face_swap: 'Face swap',
   move: 'Move',
 }
@@ -149,9 +141,9 @@ const LOOKS: [Look, string, string][] = [
 ]
 const LOOK_NAME: Record<string, string> = Object.fromEntries(LOOKS.map(([id, name]) => [id, name]))
 
-/** The ways to fill a gap between two scenes. A photo can then be moved, made to talk or dance. */
+/** The ways to fill a gap between two scenes. A photo can then be moved or made to talk. */
 const GAP: {
-  id: 'words' | 'photo' | 'talk' | 'dance'
+  id: 'words' | 'photo' | 'talk'
   name: string
   pic?: string
   pos?: string
@@ -159,7 +151,6 @@ const GAP: {
   { id: 'words', name: 'From words' },
   { id: 'photo', name: 'Your photo', pic: 'man', pos: '50% 25%' },
   { id: 'talk', name: 'Presenter', pic: 'presenter', pos: '50% 18%' },
-  { id: 'dance', name: 'Dance', pic: 'dance', pos: '50% 30%' },
 ]
 
 const secs = (ms: number) => `${Math.max(1, Math.round(ms / 1000))} s`
@@ -887,9 +878,8 @@ function ChangePanel({
   const upgrade = useUpgrade(s.projectId)
   const [look, setLook] = useState<Look>(preset ?? 'anime')
   const [face, setFace] = useState<Picked | null>(null)
-  const [moves, setMoves] = useState<Picked | null>(null)
   const [consent, setConsent] = useState(false)
-  const price = useMagicPrice(scene.id, change, moves?.id ?? null, scene.line)
+  const price = useMagicPrice(scene.id, change, null, scene.line)
   const plan = usePlan(s.projectId)
   const voices = useVoices(plan.data?.language ?? 'my')
   const voice = voices.data?.find((v) => v.id === s.voiceId)
@@ -906,15 +896,13 @@ function ChangePanel({
           ? 'Already moving'
           : change === 'face_swap' && !face
             ? 'Add a photo of the face'
-            : change === 'dance' && !moves
-              ? 'Add a dance video'
-              : change === 'talk' && !scene.line.trim()
-                ? 'Write what they say'
-                : change === 'talk' && !s.voiceId
-                  ? 'Pick a voice for this video first'
-                  : change !== 'restyle' && change !== 'move' && !consent
-                    ? 'Confirm the faces are yours'
-                    : null
+            : change === 'talk' && !scene.line.trim()
+              ? 'Write what they say'
+              : change === 'talk' && !s.voiceId
+                ? 'Pick a voice for this video first'
+                : change !== 'restyle' && change !== 'move' && !consent
+                  ? 'Confirm the faces are yours'
+                  : null
 
   const apply = () => {
     if (change === 'move') {
@@ -928,7 +916,6 @@ function ChangePanel({
           effect: change,
           look: change === 'restyle' ? look : null,
           face_asset_id: face?.id ?? null,
-          video_asset_id: moves?.id ?? null,
           consent,
         },
       },
@@ -963,17 +950,6 @@ function ChangePanel({
                 ? 'The video’s voice'
                 : 'No voice chosen'}
           </p>
-          <Consent on={consent} set={setConsent} />
-        </>
-      ) : change === 'dance' ? (
-        <>
-          <Slot
-            kind="video"
-            label="A dance video"
-            hint="The moves to copy, up to 10 s"
-            value={moves}
-            onPick={setMoves}
-          />
           <Consent on={consent} set={setConsent} />
         </>
       ) : change === 'face_swap' ? (
@@ -1128,7 +1104,7 @@ function GapPanel({
           const scene = made as { id: string }
           // A line with no picture yet is drawn now, free — as every draft scene was.
           if (!needsPhoto) s.regen(scene.id)
-          onAdded(scene.id, way === 'talk' ? 'talk' : way === 'dance' ? 'dance' : null)
+          onAdded(scene.id, way === 'talk' ? 'talk' : null)
         },
       },
     )
@@ -1228,9 +1204,7 @@ function More({
             <small>
               {c === 'talk'
                 ? 'The person in it says the line, lips in sync'
-                : c === 'dance'
-                  ? 'The picture copies the moves of a dance video'
-                  : 'Your face, or a friend’s, in this scene'}
+                : 'Your face, or a friend’s, in this scene'}
             </small>
           </button>
         ))}

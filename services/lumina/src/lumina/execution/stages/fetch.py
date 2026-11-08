@@ -94,7 +94,8 @@ async def _ref(ctx: Ctx, scene: Scene) -> tuple[str, ...]:
 #: The trend tools that are their own kind of job, by the tool that made the plan.
 EFFECT_MODALITY: dict[str, Modality] = {
     "face_swap": Modality.FACE_SWAP,
-    "dance": Modality.MOTION_TRANSFER,
+    #: Create → Trends, "Copy a trend": the photo does what the creator's trend video does.
+    "moves": Modality.MOTION_TRANSFER,
     "lipsync": Modality.LIP_SYNC,
 }
 
@@ -104,13 +105,12 @@ MAGIC_MODALITY: dict[str, Modality] = {
     "restyle": Modality.IMAGE_TO_IMAGE,
     "face_swap": Modality.FACE_SWAP,
     "talk": Modality.TALKING_HEAD,
-    "dance": Modality.MOTION_TRANSFER,
 }
 
 
 async def _magic_refs(ctx: Ctx, scene: Scene, magic: dict[str, Any]) -> tuple[str, ...]:
-    """An editor change's inputs: the picture as it was before it (first), then a face or a
-    dance; a talking head is given the scene's line, spoken, in place of a second input."""
+    """An editor change's inputs: the picture as it was before it (first), then a face; a
+    talking head is given the scene's line, spoken, in place of a second input."""
     ids = [uuid.UUID(str(x)) for x in magic["refs"]]
     if magic["effect"] == "talk":
         return await _link(ctx, ids[0]) + await _spoken(ctx, scene, own_voice=False)

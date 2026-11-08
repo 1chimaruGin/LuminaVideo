@@ -1861,7 +1861,7 @@ export const generateMagicPrice = <ThrowOnError extends boolean = false>(options
 /**
  * Magic
  * Change one scene of a video in the editor: restyle its picture, put a face in it, let
- * it say its line, or make it dance. One job, one hold, like the Generate tools.
+ * or let it say its line. One job, one hold, like the Generate tools.
  *
  * The picture as it was is kept on the scene (`before_asset_id`) until the creator keeps
  * the change or puts it back — and a second try starts from that picture, not from the
@@ -2127,7 +2127,7 @@ export const generateEffectPrice = <ThrowOnError extends boolean = false>(option
  * A trend: one scene, made by one job under one hold, like Photo to video.
  *
  * Pictures (an action figure, an anime redraw, a studio product shot, a face swap) land as
- * the scene's still and can then be moved; videos (a dance, a lip sync) land finished.
+ * the scene's still and can then be moved; videos (a lip sync) land finished.
  */
 export const generateEffect = <ThrowOnError extends boolean = false>(options: Options<GenerateEffectData, ThrowOnError>) => {
     return (options.client ?? _heyApiClient).post<GenerateEffectResponse, GenerateEffectError, ThrowOnError>({

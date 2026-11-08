@@ -47,13 +47,11 @@ export function Clip({
               <a className="ui-go" href={downloadUrl(done, `${title}.mp4`)}>
                 Download
               </a>
-              <button
-                type="button"
-                className="ui-chip"
-                onClick={() => go(avatar ? { avatar: '1' } : { trends: '1' })}
-              >
-                Make another
-              </button>
+              {avatar ? null : (
+                <button type="button" className="ui-chip" onClick={() => go({ trends: '1' })}>
+                  Make another
+                </button>
+              )}
             </div>
           </div>
         ) : scene?.state === 'failed' ? (

@@ -169,4 +169,3 @@ export {
   useStartEpisode,
 } from './series'
 export { useMakeTrend, useOneClip, useTrends } from './trends'
-export { useAvatarQuote, useMakeAvatar } from './avatar'

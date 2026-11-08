@@ -188,10 +188,10 @@ EDITS: dict[str, str] = {
     "label and text exactly as they are.",
 }
 #: The least each is sold for: a face swap costs us a tenth of a cent, but is still work.
-EFFECT_FLOOR = {"face_swap": 4, "dance": 30, "lipsync": 10}
+EFFECT_FLOOR = {"face_swap": 4, "moves": 30, "lipsync": 10}
 #: The longest video each takes.
-EFFECT_MAX_MS = {"dance": 10_000, "lipsync": 30_000}
-NEEDS_CONSENT = {"face_swap", "dance", "lipsync", *TRENDS}
+EFFECT_MAX_MS = {"moves": 10_000, "lipsync": 30_000}
+NEEDS_CONSENT = {"face_swap", "moves", "lipsync", *TRENDS}
 #: The least a trend clip is sold for, whatever the model costs that day.
 TREND_FLOOR = 30
 
@@ -216,7 +216,7 @@ def _effect_price(effect: str, ms: int, voice: str | None, quality: str = "stand
         return max(TREND_FLOOR, math.ceil(int(cheapest(enabled(), job)[1]) * COST_FLOOR))
     modality, tier = {
         "face_swap": (Modality.FACE_SWAP, Tier.IMAGE_MOTION),
-        "dance": (Modality.MOTION_TRANSFER, Tier.MID_VIDEO),
+        "moves": (Modality.MOTION_TRANSFER, Tier.MID_VIDEO),
         "lipsync": (Modality.LIP_SYNC, Tier.MID_VIDEO),
     }[effect]
     job = GenJob(
@@ -237,8 +237,8 @@ def _effect_price(effect: str, ms: int, voice: str | None, quality: str = "stand
 
 def _effect_ms(effect: str, video: Asset | None, words: str, language: str) -> int:
     """How long an effect runs — the one rule the price and the job both use."""
-    if effect == "dance":
-        return min(EFFECT_MAX_MS["dance"], max(1_000, (video.duration_ms if video else 0) or 5_000))
+    if effect == "moves":
+        return min(EFFECT_MAX_MS["moves"], max(1_000, (video.duration_ms if video else 0) or 5_000))
     if effect == "lipsync":
         return max(1_500, get_pack(language).caption_duration_ms(words.strip()))
     return 5_000
@@ -257,7 +257,7 @@ def _magic_price(effect: str, scene: Scene, project: Project, video: Asset | Non
     """What a change to one scene holds — the same rules as the Generate tool it comes from."""
     if effect == "restyle":
         return int(restyle_price(enabled()))
-    if effect in ("face_swap", "dance"):
+    if effect == "face_swap":
         return _effect_price(effect, _effect_ms(effect, video, "", ""), None)
     if effect == "talk":
         return _talking(scene.script_line, project.language, project.voice_id)[2]

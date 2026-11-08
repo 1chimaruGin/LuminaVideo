@@ -77,7 +77,7 @@ describe('stateOf', () => {
 const day0 = () => new Date(2026, 10, 4).toISOString()
 
 describe('itemsOf', () => {
-  it('puts explainers, old and new, in one lane, a show’s episodes in Series, and splits in theirs', () => {
+  it('puts explainers, old and new, in one lane, a story in Story whether in a series or not, and splits in theirs', () => {
     const at = new Date(2026, 10, 4).toISOString()
     const items = itemsOf(
       [project('old', 'explainer', at), project('dub', 'dub', at)],
@@ -85,6 +85,7 @@ describe('itemsOf', () => {
         {
           id: 'ep',
           show_id: null,
+          format: 'survive',
           title: '',
           topic: 'Lost in the Sahara',
           created_at: at,
@@ -93,6 +94,7 @@ describe('itemsOf', () => {
         {
           id: 'ep2',
           show_id: 'show',
+          format: 'story',
           title: 'The First Boss',
           topic: '',
           created_at: at,
@@ -105,7 +107,7 @@ describe('itemsOf', () => {
       ['explainer', 'old'],
       ['dub', 'dub'],
       ['explainer', 'Lost in the Sahara'],
-      ['series', 'The First Boss'],
+      ['story', 'The First Boss'],
       ['split', 'night market'],
     ])
   })

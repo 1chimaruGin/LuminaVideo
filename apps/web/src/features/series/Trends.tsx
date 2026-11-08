@@ -2,7 +2,7 @@
  * Create → Trends: this week's trends, one photo each, five seconds back (`lumina.api.routers.trends`).
  *
  * Each trend is shown by a clip Lumina made of it, playing only while it is on screen so the page
- * stays light. Pick one, add a photo — and, for a trend that asks, say what it should be — and
+ * stays light. Pick one, add a photo — and, for "Copy a trend", the trend video to copy — and
  * the clip is made while the page waits, then shown here to watch and download. A trend that
  * changes how someone looks keeps their face: it ends on a picture drawn from their own photo.
  */
@@ -18,10 +18,12 @@ import { IconBack } from '../../ui/icons'
 /** What each trend is, in a line, by its id. */
 const LINE: Record<string, string> = {
   wings: 'A plain photo, then glammed up as butterfly wings unfold.',
+  moves: 'Bring the trend video you want: your photo does exactly what it does.',
 }
 /** Who the photo should show. */
 const PHOTO: Record<string, string> = {
   wings: 'A photo of you, standing, from the knees up or more',
+  moves: 'A photo of you, standing, as much of you as the video shows',
 }
 
 export function Trends({ onBack }: { onBack: () => void }) {
@@ -66,20 +68,41 @@ function TrendCard({ t, on, onPick }: { t: TrendOut; on: boolean; onPick: () => 
   }, [])
   return (
     <button type="button" className="tr-card" aria-pressed={on} onClick={onPick}>
-      <video
-        ref={video}
-        src={`/trends/${t.id}.mp4`}
-        poster={`/trends/${t.id}.webp`}
-        muted
-        loop
-        playsInline
-        preload="none"
-        aria-hidden="true"
-      />
+      {t.video ? (
+        //: Any trend the creator brings: there is no clip of ours to show, so the card says
+        //: what goes in — their trend video and their photo.
+        <span className="tr-copy" aria-hidden="true">
+          <i>
+            <svg viewBox="0 0 24 24" width="30" height="30">
+              <rect x="3" y="5" width="13" height="14" rx="2.5" />
+              <path d="M16 10l5-3v10l-5-3" />
+            </svg>
+          </i>
+          <b>+</b>
+          <i>
+            <svg viewBox="0 0 24 24" width="30" height="30">
+              <circle cx="12" cy="8" r="3.5" />
+              <path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5" />
+            </svg>
+          </i>
+          <small>The trend video · your photo</small>
+        </span>
+      ) : (
+        <video
+          ref={video}
+          src={`/trends/${t.id}.mp4`}
+          poster={`/trends/${t.id}.webp`}
+          muted
+          loop
+          playsInline
+          preload="none"
+          aria-hidden="true"
+        />
+      )}
       <span>
         <b>{t.name}</b>
         <small>{LINE[t.id] ?? ''}</small>
-        <em>{t.price} credits</em>
+        <em>{t.video ? `Up to ${t.price} credits` : `${t.price} credits`}</em>
       </span>
     </button>
   )
@@ -89,6 +112,8 @@ function Make({ t }: { t: TrendOut }) {
   const upload = useUpload()
   const make = useMakeTrend()
   const [photo, setPhoto] = useState<{ id: string; url: string } | null>(null)
+  //: "Copy a trend": the trend video whose moves the photo copies.
+  const [moves, setMoves] = useState<{ id: string; url: string; name: string } | null>(null)
   const [words, setWords] = useState('')
   const [consent, setConsent] = useState(false)
   const [project, setProject] = useState<string | null>(null)
@@ -108,11 +133,34 @@ function Make({ t }: { t: TrendOut }) {
       onSuccess: (up) => setPhoto({ id: (up as { asset_id: string }).asset_id, url }),
     })
   }
-  const missing = !photo ? 'Add a photo' : !consent ? 'Confirm the photo is yours to use' : null
+  const pickVideo = (file: File | undefined) => {
+    if (!file) return
+    const url = URL.createObjectURL(file)
+    upload.mutate(file, {
+      onSuccess: (up) =>
+        setMoves({ id: (up as { asset_id: string }).asset_id, url, name: file.name }),
+    })
+  }
+  const missing =
+    t.video && !moves
+      ? 'Add the trend video'
+      : !photo
+        ? 'Add a photo'
+        : !consent
+          ? 'Confirm the photo is yours to use'
+          : null
   const go = () =>
     photo &&
     make.mutate(
-      { id: t.id, body: { picture_asset_id: photo.id, consent, words: words.trim() } },
+      {
+        id: t.id,
+        body: {
+          picture_asset_id: photo.id,
+          video_asset_id: moves?.id ?? null,
+          consent,
+          words: words.trim(),
+        },
+      },
       { onSuccess: (made) => setProject(String(made.project_id)) },
     )
   const short = shortfallOf(make.error)
@@ -133,6 +181,7 @@ function Make({ t }: { t: TrendOut }) {
                 onClick={() => {
                   setProject(null)
                   setPhoto(null)
+                  setMoves(null)
                   setConsent(false)
                 }}
               >
@@ -155,7 +204,23 @@ function Make({ t }: { t: TrendOut }) {
   return (
     <section ref={here} className="tr-make">
       <h2>{t.name}</h2>
-      <div className="tr-form">
+      <div className="tr-form" data-video={t.video || undefined}>
+        {t.video ? (
+          <label className="tr-photo" data-has={moves ? true : undefined}>
+            {moves ? <video src={moves.url} muted loop autoPlay playsInline /> : <b>+</b>}
+            <span>
+              {moves
+                ? 'Change the video'
+                : 'The trend video you want to copy, up to 10 seconds, one person in it'}
+            </span>
+            <input
+              type="file"
+              accept="video/*"
+              onChange={(ev) => pickVideo(ev.target.files?.[0])}
+              aria-label="Trend video"
+            />
+          </label>
+        ) : null}
         <label className="tr-photo" data-has={photo ? true : undefined}>
           {photo ? <img src={photo.url} alt="" /> : <b>+</b>}
           <span>{upload.isPending ? 'Uploading…' : photo ? 'Change the photo' : PHOTO[t.id]}</span>
@@ -194,7 +259,12 @@ function Make({ t }: { t: TrendOut }) {
                 : messageOf(make.error)}
             </p>
           ) : null}
-          <small className="sr-cost">{missing ?? `${t.price} credits for five seconds`}</small>
+          <small className="sr-cost">
+            {missing ??
+              (t.video
+                ? `Up to ${t.price} credits · as long as your video, up to 10 seconds`
+                : `${t.price} credits for five seconds`)}
+          </small>
           <button
             type="button"
             className="ui-go"

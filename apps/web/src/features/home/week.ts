@@ -22,7 +22,10 @@ import { laneOfProject } from '../../app/steps'
 export const TRACKS: { recipe: string; name: string; colour: string }[] = [
   //: One video from a topic: an episode of no show, and the old Generate tool's explainers.
   { recipe: 'explainer', name: 'Explain', colour: '#ffd166' },
-  { recipe: 'series', name: 'Series', colour: '#ffb347' },
+  //: A Series episode is shown as what it is — a Story, or one made like a video; a series is a
+  //: choice inside them, not a kind of video of its own.
+  { recipe: 'story', name: 'Story', colour: '#ffb347' },
+  { recipe: 'like', name: 'Made like a video', colour: '#c4a1ff' },
   { recipe: 'subtitle_only', name: 'Subtitle', colour: '#4fb5f0' },
   { recipe: 'dub', name: 'Dub', colour: '#9a76f0' },
   { recipe: 'recap', name: 'Recap', colour: '#ec6aa5' },
@@ -63,6 +66,14 @@ export type Item =
       split: SplitSummaryOut
     }
 
+/** What an episode was made as: a Story, one made like a video, or else an explainer format
+ *  (Could You Survive?, Origins, One Day As…, The Long Con) — in a series or not. */
+export function laneOfEpisode(e: Pick<EpisodeOut, 'format'>): string {
+  if (e.format === 'story') return 'story'
+  if (e.format === 'recipe') return 'like'
+  return 'explainer'
+}
+
 /** Everything the creator has worked on, as items for the board. */
 export function itemsOf(
   projects: readonly ProjectOut[],
@@ -82,7 +93,7 @@ export function itemsOf(
     ...episodes.map((e): Item => ({
       kind: 'episode',
       id: e.id,
-      lane: e.show_id ? 'series' : 'explainer',
+      lane: laneOfEpisode(e),
       title: e.title || e.topic || 'Untitled',
       from: e.created_at,
       to: e.updated_at,

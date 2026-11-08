@@ -2,7 +2,7 @@
  * Create (`research/ui/create_mock.html`, approved 7 Nov 2026): what kind of video, as six cards with
  * real Lumina pictures, then the creator's latest videos and their series.
  *
- * Story, Explain, Trends, Talking avatar and Make one like this (a video read as a recipe) are made today; the
+ * Story, Explain, Trends and Make one like this (a video read as a recipe) are made today; the
  * others say "Soon" until they are. Any of them can become a series — the same cast, voice and look
  * every episode — so Series is a choice inside them, not a place of its own.
  */
@@ -27,8 +27,8 @@ const CARDS: Card[] = [
   {
     id: 'explain',
     name: 'Explain',
-    line: 'Could You Survive? · Origins · One Day As… · The Long Con',
-    pic: '/series/longcon.webp',
+    line: 'Could You Survive? · Origins · One Day As…',
+    pic: '/series/oneday.webp',
     go: { explain: '1' },
   },
   {
@@ -40,17 +40,11 @@ const CARDS: Card[] = [
   {
     id: 'trends',
     name: 'Trends',
-    line: 'One photo into this week’s trend — the wings glow-up, and more as they rise',
+    line: 'The wings glow-up, or copy any trend video with your photo',
     pic: '/trends/wings.webp',
     go: { trends: '1' },
   },
-  {
-    id: 'avatar',
-    name: 'Talking avatar',
-    line: 'Your photo speaks your script, in your voice',
-    pic: '/generate/presenter.jpg',
-    go: { avatar: '1' },
-  },
+
   {
     id: 'like',
     name: 'Make one like this',

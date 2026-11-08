@@ -68,7 +68,7 @@ async def effect(
     """A trend: one scene, made by one job under one hold, like Photo to video.
 
     Pictures (an action figure, an anime redraw, a studio product shot, a face swap) land as
-    the scene's still and can then be moved; videos (a dance, a lip sync) land finished.
+    the scene's still and can then be moved; videos (a lip sync) land finished.
     """
     e = body.effect
     if e in NEEDS_CONSENT and not body.consent:
@@ -107,11 +107,6 @@ async def effect(
             await _asset(session, body.picture_asset_id, AssetKind.IMAGE, "the picture"),
             await _asset(session, body.face_asset_id, AssetKind.IMAGE, "a photo of the face"),
         ]
-    elif e == "dance":
-        who = await _asset(session, body.picture_asset_id, AssetKind.IMAGE, "a photo")
-        moves = await _asset(session, body.video_asset_id, AssetKind.VIDEO, "the dance video")
-        ms = _effect_ms(e, moves, "", language)
-        refs, tier, state, preview = [who, moves], Tier.MID_VIDEO, SceneState.PREVIEW_READY, who.id
     else:  # lipsync
         video = await _asset(session, body.video_asset_id, AssetKind.VIDEO, "a video")
         words = body.words.strip()
@@ -168,6 +163,6 @@ EFFECT_TITLES = {
     "anime": "Anime edit",
     "product_photo": "Product photo",
     "face_swap": "Face swap",
-    "dance": "Photo dance",
+    "moves": "Copy a trend",
     "lipsync": "Lip sync",
 }

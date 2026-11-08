@@ -53,6 +53,7 @@ from lumina.state import channels
 #: the talking avatar.
 ONE_CLIP: dict[str, Literal["trend", "avatar"]] = {
     **dict.fromkeys(TRENDS, "trend"),
+    "moves": "trend",
     "talking_avatar": "avatar",
 }
 

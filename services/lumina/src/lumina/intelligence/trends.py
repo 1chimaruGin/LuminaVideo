@@ -80,14 +80,20 @@ TRENDS: dict[str, Trend] = {
             id="wings",
             name="Wings glow-up",
             photos=1,
-            motion="The clip opens exactly as this photo, plain and everyday. On the beat, a soft "
-            "flash of light and drifting petals: they are suddenly glammed up — styled hair, "
-            "flawless make-up, an elegant flowing outfit — and a pair of huge, luminous butterfly "
-            "wings slowly unfolds from behind their back, catching the light, as they look into "
-            "the camera with a confident smile. One continuous shot, no cuts.",
-            after="They stand where they stood, now glammed up: styled hair, flawless make-up, an "
-            "elegant flowing outfit, and a pair of huge, luminous butterfly wings spread behind "
-            "their back, looking into the camera with a confident smile.",
+            #: Framed from the knees up, start to end (8 Nov 2026: the creator picked this
+            #: "wings3" test; the one before pulled back to full length and showed only a body).
+            motion="The clip opens exactly as this photo, plain and everyday, framed from the "
+            "knees up. On the beat, a soft flash of light and drifting petals: they are suddenly "
+            "glammed up — styled hair, flawless make-up, a light, airy pastel chiffon dress — and "
+            "a pair of huge, luminous butterfly wings slowly unfolds from behind their back, "
+            "catching the light, as they look into the camera with a confident smile. The camera "
+            "stays where it is: the same knees-up framing from start to end, it never pulls "
+            "back. One continuous shot, no cuts.",
+            after="Framed exactly as the photo: the same distance and crop, from the knees up, "
+            "never wider. They stand where they stood, now glammed up: styled hair, flawless "
+            "make-up, a light, airy pastel chiffon dress, and a pair of huge, luminous butterfly "
+            "wings spread behind their back, the wing tips reaching past the edges of the frame, "
+            "looking into the camera with a confident smile.",
         ),
     )
 }

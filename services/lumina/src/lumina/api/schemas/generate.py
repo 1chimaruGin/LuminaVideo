@@ -163,7 +163,6 @@ class EffectIn(BaseModel):
 
     - figure, anime, product_photo: `picture_asset_id`, redrawn.
     - face_swap: `picture_asset_id` (the scene) and `face_asset_id` (whose face goes in it).
-    - dance: `picture_asset_id` (who dances) and `video_asset_id` (the moves to copy).
     - lipsync: `video_asset_id` and the `words` it will say, in `voice_id`.
     - wings: `picture_asset_id`, made into five seconds of video.
     """
@@ -173,7 +172,6 @@ class EffectIn(BaseModel):
         "anime",
         "product_photo",
         "face_swap",
-        "dance",
         "lipsync",
         "wings",
     ]
@@ -195,10 +193,9 @@ class MagicIn(BaseModel):
     - restyle: `look`, the style the scene's picture is redrawn in.
     - face_swap: `face_asset_id`, whose face goes into the picture.
     - talk: nothing more — the scene says its own line, lips in sync.
-    - dance: `video_asset_id`, the moves the picture copies.
     """
 
-    effect: Literal["restyle", "face_swap", "talk", "dance"]
+    effect: Literal["restyle", "face_swap", "talk"]
     look: Literal["anime", "manga", "old_film", "watercolour", "figure"] | None = None
     face_asset_id: uuid.UUID | None = None
     video_asset_id: uuid.UUID | None = None

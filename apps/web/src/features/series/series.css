@@ -2667,6 +2667,57 @@
   object-position: 50% 12%;
   background: #000;
 }
+.lv .tr-copy {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  width: 100%;
+  aspect-ratio: 9 / 16;
+  max-height: 420px;
+  padding: 20px;
+  background:
+    radial-gradient(
+      120% 80% at 20% 10%,
+      color-mix(in srgb, var(--acc) 22%, transparent),
+      transparent 60%
+    ),
+    radial-gradient(
+      100% 70% at 90% 90%,
+      color-mix(in srgb, #f472b6 18%, transparent),
+      transparent 60%
+    ),
+    var(--panel-2, var(--panel));
+}
+.lv .tr-copy i {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 18px;
+  border: 1px solid var(--line-2);
+  background: color-mix(in srgb, var(--panel) 70%, transparent);
+  color: var(--ink);
+}
+.lv .tr-copy svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.lv .tr-copy > b {
+  color: var(--ink-2);
+  font-size: 22px;
+  font-weight: 400;
+}
+.lv .tr-copy small {
+  flex-basis: 100%;
+  text-align: center;
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
 .lv .tr-card > span {
   display: grid;
   gap: 4px;
@@ -2735,7 +2786,11 @@
   padding: 0;
   border-style: solid;
 }
-.lv .tr-photo img {
+.lv .tr-form[data-video] {
+  grid-template-columns: 200px 200px minmax(0, 1fr);
+}
+.lv .tr-photo img,
+.lv .tr-photo video {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -2815,27 +2870,11 @@
   .lv .tr-card small {
     display: none;
   }
-  .lv .tr-form {
+  .lv .tr-form,
+  .lv .tr-form[data-video] {
     grid-template-columns: minmax(0, 1fr);
   }
   .lv .tr-photo {
     width: min(220px, 100%);
   }
-}
-
-/* Create → Talking avatar (`Avatar`): the Trends form, with the words and the voice. */
-.lv .av-words textarea {
-  width: 100%;
-  min-height: 120px;
-  padding: 12px 14px;
-  border: 0;
-  background: transparent;
-  color: var(--ink);
-  font: inherit;
-  line-height: 1.5;
-  resize: vertical;
-}
-.lv .tr .sr-told {
-  width: 100%;
-  margin: 0;
 }

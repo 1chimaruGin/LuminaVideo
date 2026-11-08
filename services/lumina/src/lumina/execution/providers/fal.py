@@ -172,7 +172,7 @@ class FalCapabilities(Capabilities):
             return False
         if job.modality not in PAIRED:
             return Capabilities.serves(self, job)
-        # Two inputs — a picture and a face, a photo and a dance, a video and its speech —
+        # Two inputs — a picture and a face, a photo and the moves to copy, a video and its speech —
         # as long as the video in them runs.
         limit = PAIRED[job.modality]
         return (
