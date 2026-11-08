@@ -422,15 +422,24 @@ export function StoryNew({
                     ? 'Paste the joke as you’d tell it. Lumina tells it whole, the punchline last.'
                     : IDEAS[genre]
               }
-              onChange={(e) => setText(e.target.value)}
+              onChange={(e) => {
+                setText(e.target.value)
+                //: Grows with what is written, up to a point: no grip to drag.
+                e.target.style.height = 'auto'
+                e.target.style.height = `${Math.min(e.target.scrollHeight, 420)}px`
+              }}
             />
+            <small className="sx-any">
+              Write in any language — Lumina understands it and makes the video in the language you
+              pick.
+            </small>
             <div className="sx-genres">
               <div className="sx-fade" role="radiogroup" aria-label="Genre">
                 {GENRES.map(([id, name]) => (
                   <button
                     key={id}
                     type="button"
-                    className="ui-chip"
+                    className="sx-g"
                     role="radio"
                     aria-checked={genre === id}
                     aria-pressed={genre === id}
@@ -445,7 +454,11 @@ export function StoryNew({
               </div>
               <button type="button" className="sx-lc" onClick={() => setLongCon(true)}>
                 <img src="/examples/ep13t.webp" alt="" />
-                The Long Con ›
+                <span>
+                  The Long Con
+                  <small>ready-made series</small>
+                </span>
+                <i aria-hidden="true">›</i>
               </button>
             </div>
           </form>
