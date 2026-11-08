@@ -31,7 +31,7 @@ const ALL: Task[] = [
   { id: 'narrate', name: 'Narrate', line: 'Your script, read aloud', icon: IconNarrate },
   { id: 'voice', name: 'Voice', line: 'Record once', icon: IconVoice },
   //: Offered for a typed topic: one Explain video from it (an episode of no show).
-  { id: 'explainer', name: 'Explain', line: 'Topic in, one video out', icon: IconExplainer },
+  { id: 'explainer', name: 'Explainer', line: 'Topic in, one video out', icon: IconExplainer },
   //: Offered for a dropped video, never as a task of its own: its recipe, the creator's topic.
   { id: 'series_like', name: 'A series like it', line: 'Its recipe, your topic', icon: IconSeries },
   //: Offered for a dropped video too: it makes the videos the tasks start from.

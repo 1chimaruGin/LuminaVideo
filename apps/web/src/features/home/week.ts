@@ -21,7 +21,7 @@ import { laneOfProject } from '../../app/steps'
 /** Each task's name and colour. */
 export const TRACKS: { recipe: string; name: string; colour: string }[] = [
   //: One video from a topic: an episode of no show, and the old Generate tool's explainers.
-  { recipe: 'explainer', name: 'Explain', colour: '#ffd166' },
+  { recipe: 'explainer', name: 'Explainer', colour: '#ffd166' },
   //: A Series episode is shown as what it is — a Story, or one made like a video; a series is a
   //: choice inside them, not a kind of video of its own.
   { recipe: 'story', name: 'Story', colour: '#ffb347' },

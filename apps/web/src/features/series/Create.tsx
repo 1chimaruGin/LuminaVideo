@@ -82,7 +82,7 @@ const KINDS: Kind[] = [
   },
   {
     id: 'explain',
-    name: 'Explain',
+    name: 'Explainer',
     line: 'Could You Survive? · Origins · One Day As…',
     thumb: '/series/oneday.webp',
     heading: 'A real question, answered',
@@ -158,7 +158,7 @@ const GENRE_NAME: Record<string, string> = {
   joke: 'Comedy',
 }
 
-/** Where a video came from, under its title: "Story · Joke", "Explain · Origins", a series. */
+/** Where a video came from, under its title: "Story · Comedy", "Explainer · Origins", a series. */
 function madeAs(e: EpisodeOut, series: string | undefined): string {
   if (series) return series
   if (e.format === 'long_con') return 'Story · The Long Con'
@@ -167,7 +167,7 @@ function madeAs(e: EpisodeOut, series: string | undefined): string {
     return kind && GENRE_NAME[kind] ? `Story · ${GENRE_NAME[kind]}` : 'Story'
   }
   if (e.format === 'recipe') return MADE_AS.recipe!
-  return MADE_AS[e.format] ? `Explain · ${MADE_AS[e.format]}` : 'Explain'
+  return MADE_AS[e.format] ? `Explainer · ${MADE_AS[e.format]}` : 'Explainer'
 }
 
 export function Create({ go }: { go: (p: Place) => void }) {

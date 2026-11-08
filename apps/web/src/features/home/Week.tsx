@@ -238,7 +238,7 @@ function Deck({ rest, open, onToggle }: { rest: Item[]; open: boolean; onToggle:
 
 /** The three ways in, each a dashed "start here" in today's column. */
 const STARTS: { task: string; lane: string; colour: string; say: string }[] = [
-  { task: 'explainer', lane: 'Explain', colour: '#ffd166', say: 'Type a topic' },
+  { task: 'explainer', lane: 'Explainer', colour: '#ffd166', say: 'Type a topic' },
   { task: 'subtitle_only', lane: 'Subtitle', colour: '#4fb5f0', say: 'Drop a video' },
   { task: 'voice', lane: 'Voice', colour: '#c9a7ff', say: 'Record once' },
 ]

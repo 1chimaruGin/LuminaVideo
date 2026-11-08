@@ -207,7 +207,7 @@ function Shelf({
         Create
       </button>
       <div className="sr-head">
-        <span className="sr-eyebrow">{part === 'explain' ? 'Explain' : 'Yours'}</span>
+        <span className="sr-eyebrow">{part === 'explain' ? 'Explainer' : 'Yours'}</span>
         {part === 'explain' ? (
           <>
             <h1>Facts and history, told simply.</h1>

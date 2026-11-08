@@ -43,7 +43,7 @@ describe('readStart', () => {
 })
 
 describe('offersFor', () => {
-  it('offers the four video tasks and a series like it for a video, Narrate for words, Explain for a topic', () => {
+  it('offers the four video tasks and a series like it for a video, Narrate for words, Explainer for a topic', () => {
     expect(offersFor(readStart('', file('video/mp4')))).toEqual([
       'subtitle_only',
       'dub',
