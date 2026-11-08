@@ -621,14 +621,22 @@ async def _animate(
     for k, result in await asyncio.gather(*(one(k) for k in moving)):
         if result is not None:
             files[f"clip_{k}"] = await _keep(ctx, result, k)
+    #: The clips are paid for: kept before the music is asked for, so a music service that
+    #: fails (8 Nov 2026: Lyria's prepaid credits ran out after eleven HeyGen clips were made,
+    #: and the whole step was lost) leaves the video without music rather than without clips.
+    episode.files = dict(files)
     if "music" not in files:
-        score = await music_mod.compose(
-            f"Instrumental underscore for a short narrated explainer. {recipe.sound} Quiet under "
-            "a voice, no vocals, no sudden hits."
-        )
-        files["music"] = str(
-            (await ctx.assets.put_bytes(score, kind=AssetKind.AUDIO, mime="audio/mpeg")).id
-        )
+        try:
+            score = await music_mod.compose(
+                f"Instrumental underscore for a short narrated explainer. {recipe.sound} Quiet "
+                "under a voice, no vocals, no sudden hits."
+            )
+        except Exception:
+            log.warning("stage.like.no_music", episode=str(episode.id), exc_info=True)
+        else:
+            files["music"] = str(
+                (await ctx.assets.put_bytes(score, kind=AssetKind.AUDIO, mime="audio/mpeg")).id
+            )
     episode.files = dict(files)
     episode.timing = {**(episode.timing or {}), "lengths": lengths,
                       "voices": {episode.language: {"beats": beats, "length": length}}}  # fmt: skip

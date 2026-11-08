@@ -469,6 +469,26 @@ async def test_animated_and_still_moves_only_the_shots_the_writer_marked(
     assert not [k for k in e2.files if k.startswith("clip_")] and e2.state == "clips"
 
 
+async def test_a_music_service_that_fails_keeps_the_clips(
+    api, maker, user_id, stood_in, tmp_path, monkeypatch
+):
+    """8 Nov 2026: Lyria's prepaid credits ran out after eleven HeyGen clips were made, and the
+    whole step failed with them. The clips are kept and the video is made without music."""
+
+    async def broke(prompt):
+        raise RuntimeError("Lyria music 402: prepayment credits are depleted")
+
+    monkeypatch.setattr(music_mod, "compose", broke)
+    show = await _show(api, maker, user_id, tmp_path, motion="some")
+    ep = (await api.post("/series/episodes", json={"topic": "Feeding ducks bread",
+          "show_id": show["id"]}, headers=auth(user_id))).json()  # fmt: skip
+    for step in ("research", "write", "board", "animate"):
+        await _run(maker, tmp_path, {"step": step, "episode_id": ep["id"]})
+    e = await _episode(maker, ep["id"])
+    assert e.state == "clips" and "clip_0" in e.files and "music" not in e.files
+    assert like.props(e, "my")["music"] is None
+
+
 def test_some_shots_move_is_capped_and_never_empty():
     plan = {"motion": "some"}
     shots = [{"moves": True} for _ in range(10)]
