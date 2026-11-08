@@ -2290,94 +2290,266 @@
   background: rgba(229, 72, 63, 0.85);
 }
 
-/* Create (`Create.tsx`): six cards with real pictures, then the creator's videos and series. */
+/* Create (`Create.tsx`, design 3 "Featured + list"): the chosen kind's panel beside the list of
+   kinds, then the creator's videos and series. */
 .lv .cr .sr-head h1 {
   font-size: 44px;
 }
 .lv .cr .sr-head p {
   max-width: 640px;
 }
-.lv .cr-cards {
-  margin-top: 26px;
+/* Not made yet: there, but quieter than what can be made today. */
+.lv .cr-split {
   display: grid;
-  /* As many columns as cards, so the row runs the full width like Your videos below it. */
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 14px;
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  grid-template-areas: 'feat kinds';
+  gap: 18px;
+  margin-top: 22px;
 }
-.lv .cr-card {
-  position: relative;
-  aspect-ratio: 4 / 5;
-  overflow: hidden;
+.lv .cr-kinds {
+  grid-area: kinds;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.lv .cr-kind {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  /* The rows share the panel's height, so the list and the panel end on one line. */
+  flex: 1;
+  min-height: 92px;
+  box-sizing: border-box;
+  padding: 10px 18px 10px 10px;
   border-radius: 18px;
-  background: #15161b;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.035);
+  color: var(--ink);
   text-align: left;
-  transition: transform 0.25s var(--ease);
+  transition:
+    background 0.2s,
+    border-color 0.2s;
 }
-.lv .cr-card:not([aria-disabled]):hover {
-  transform: translateY(-3px);
+.lv button.cr-kind:not([aria-pressed='true']):hover {
+  background: rgba(255, 255, 255, 0.06);
 }
-.lv .cr-card[aria-disabled] {
+.lv .cr-kind[aria-pressed='true'] {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.3);
+}
+.lv .cr-kind[aria-disabled] {
+  opacity: 0.55;
   cursor: default;
 }
-/* Not made yet: there, but quieter than what can be made today. */
-.lv .cr-card[aria-disabled] img {
-  opacity: 0.5;
-  filter: saturate(0.6);
+.lv .cr-kind img {
+  flex: none;
+  width: 80px;
+  height: 80px;
+  border-radius: 12px;
+  object-fit: cover;
+  object-position: 50% 25%;
 }
-.lv .cr-card img {
+.lv .cr-kind > span {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+.lv .cr-kind b {
+  font-size: 16px;
+  font-weight: 600;
+}
+.lv .cr-kind small {
+  overflow: hidden;
+  color: var(--ink-2);
+  font-size: 13px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.lv .cr-kind i {
+  color: var(--ink-3);
+  font-size: 18px;
+  font-style: normal;
+}
+.lv .cr-kind em {
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line-2);
+  color: var(--ink-2);
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.lv .cr-feat {
+  grid-area: feat;
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  min-height: 540px;
+  overflow: hidden;
+  border-radius: 24px;
+  border: 1px solid var(--line-2);
+  background: rgba(255, 255, 255, 0.04);
+}
+.lv .cr-feat-pic {
+  position: relative;
+  order: 2;
+  min-height: 0;
+  background: #0c0d12;
+}
+.lv .cr-feat-pic > img,
+.lv .cr-feat-pic > video {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
+  background: #000;
 }
-.lv .cr-card::after {
-  content: '';
+.lv .cr-feat-pic > video {
+  object-fit: contain;
+}
+.lv .cr-play {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: rgba(8, 9, 12, 0.72);
+  color: #fff;
+}
+.lv .cr-cap {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 14px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: rgba(8, 9, 12, 0.78);
+  color: rgba(255, 255, 255, 0.8);
+  font-size: 12.5px;
+}
+.lv .cr-cap b {
+  color: #fff;
+  font-weight: 600;
+}
+.lv .cr-none {
   position: absolute;
   inset: 0;
-  /* A dark band under the words, so they read on a light picture too. */
-  background: linear-gradient(
-    180deg,
-    transparent 30%,
-    rgba(0, 0, 0, 0.55) 55%,
-    rgba(0, 0, 0, 0.92)
-  );
-}
-.lv .cr-card > span {
-  position: absolute;
-  left: 16px;
-  right: 16px;
-  bottom: 16px;
-  z-index: 1;
-  display: grid;
-  gap: 4px;
-}
-.lv .cr-card b {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+  padding: 32px;
+  background:
+    radial-gradient(80% 60% at 70% 30%, rgba(110, 80, 210, 0.16), transparent 70%), #0c0d12;
   color: #fff;
-  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.5);
-  font-size: 19px;
+}
+.lv .cr-none b {
+  font-size: 20px;
   font-weight: 600;
-  line-height: 1.2;
 }
-.lv .cr-card small {
-  /* Over a picture: light in either theme. */
-  color: rgba(255, 255, 255, 0.84);
-  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.6);
-  font-size: 13px;
-  line-height: 1.4;
+.lv .cr-none span {
+  max-width: 30ch;
+  color: rgba(255, 255, 255, 0.66);
+  font-size: 14px;
+  line-height: 1.5;
 }
-.lv .cr-card em {
-  justify-self: start;
-  margin-bottom: 4px;
-  padding: 3px 9px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.16);
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
-  font-size: 11px;
+.lv .cr-feat-text {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 30px 28px;
+}
+.lv .cr-eye,
+.lv .cr-lab {
+  color: var(--ink-3);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.lv .cr-lab {
+  margin-top: 4px;
+  letter-spacing: 0.06em;
+}
+.lv .cr-feat-text h2 {
+  margin: 0;
+  font-size: 32px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  text-wrap: balance;
+}
+.lv .cr-feat-text p {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 14.5px;
+  line-height: 1.55;
+}
+.lv .cr-opts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.lv .cr-opts i {
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  margin-left: 6px;
+  border-radius: 50%;
+  background: var(--gold, #e6c58a);
+  vertical-align: middle;
+}
+.lv .cr-con {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 14px 8px 8px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--ink);
+  text-align: left;
+}
+.lv .cr-con:hover {
+  background: rgba(255, 255, 255, 0.07);
+}
+.lv .cr-con img {
+  width: 52px;
+  height: 52px;
+  border-radius: 10px;
+  object-fit: cover;
+  object-position: 50% 20%;
+}
+.lv .cr-con > span {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.lv .cr-con b {
+  font-size: 14px;
+  font-weight: 600;
+}
+.lv .cr-con small {
+  color: var(--ink-2);
+  font-size: 12px;
+}
+.lv .cr-con i {
+  color: var(--ink-3);
+  font-size: 18px;
   font-style: normal;
-  font-weight: 600;
-  letter-spacing: 0.03em;
+}
+.lv .cr-acts {
+  margin-top: auto;
+  flex-wrap: wrap;
+  align-items: center;
 }
 .lv .cr-mine {
   display: grid;
@@ -2448,32 +2620,97 @@
 }
 @media (max-width: 900px) {
   .lv .cr .sr-head h1 {
-    font-size: 30px;
+    font-size: 23px;
   }
-  .lv .cr-cards {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  /* A phone: the kinds become a row of tabs over the panel; the panel stacks, its picture wide
+     and short; every sideways row fades at its edge instead of cutting a chip in half. */
+  .lv .cr-split {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'kinds' 'feat';
+    gap: 14px;
+    margin-top: 14px;
+  }
+  .lv .cr-kinds {
+    flex-direction: row;
+    gap: 6px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    margin: 0 -16px;
+    padding: 0 16px;
+    -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent 99%);
+    mask-image: linear-gradient(90deg, #000 85%, transparent 99%);
+  }
+  .lv .cr-kind {
+    flex: none;
+    min-height: 0;
+    height: 38px;
+    padding: 0 14px;
+    gap: 6px;
+    border-radius: 999px;
+    background: transparent;
+  }
+  .lv .cr-kind[aria-pressed='true'] {
+    background: #fff;
+    border-color: #fff;
+    color: #111;
+  }
+  .lv .cr-kind img,
+  .lv .cr-kind small,
+  .lv .cr-kind i {
+    display: none;
+  }
+  .lv .cr-kind b {
+    font-size: 13.5px;
+    font-weight: 500;
+  }
+  .lv .cr-kind em {
+    border: 0;
+    padding: 0;
+  }
+  .lv .cr-feat {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    min-height: 0;
+    border-radius: 20px;
+  }
+  .lv .cr-feat-pic {
+    order: 0;
+    aspect-ratio: 16 / 9;
+  }
+  .lv .cr-feat-text {
     gap: 10px;
+    padding: 14px;
   }
-  /* Two to a row: an odd card out runs the full width rather than leaving a hole. */
-  .lv .cr-card:last-child:nth-child(odd) {
-    grid-column: span 2;
-    aspect-ratio: 2 / 1;
+  .lv .cr-eye,
+  .lv .cr-lab,
+  .lv .cr-watch {
+    display: none;
   }
-  .lv .cr-card > span {
-    left: 12px;
-    right: 12px;
-    bottom: 12px;
+  .lv .cr-feat-text h2 {
+    font-size: 19px;
   }
-  .lv .cr-card b {
-    font-size: 17px;
+  .lv .cr-feat-text p {
+    font-size: 13.5px;
   }
-  /* Two lines on a phone: the picture is what tells them apart. */
-  .lv .cr-card small {
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-    font-size: 12px;
+  .lv .cr-opts {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-mask-image: linear-gradient(90deg, #000 80%, transparent 99%);
+    mask-image: linear-gradient(90deg, #000 80%, transparent 99%);
+  }
+  .lv .cr-opts > * {
+    flex: none;
+  }
+  .lv .cr-con {
+    padding: 6px 10px 6px 6px;
+  }
+  .lv .cr-con img {
+    width: 36px;
+    height: 36px;
+  }
+  .lv .cr-acts .ui-go {
+    flex: 1;
   }
   .lv .cr-mine {
     grid-template-columns: repeat(3, minmax(0, 1fr));

@@ -164,7 +164,8 @@ export function Series({ s }: { s: Studio }) {
         onEditShow={(id) => go({ edit: id })}
       />
     )
-  else if (place.story) page = <StoryNew onBack={home} onOpen={(id) => go({ e: id })} go={go} />
+  else if (place.story)
+    page = <StoryNew onBack={home} onOpen={(id) => go({ e: id })} go={go} kind={place.kind} />
   else if (place.clip) page = <Clip id={place.clip} onBack={home} go={go} />
   else if (place.trends) page = <Trends onBack={home} />
   else if (place.explain) page = <Shelf part="explain" go={go} onLike={like} onBack={home} />

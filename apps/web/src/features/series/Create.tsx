@@ -1,11 +1,15 @@
 /**
- * Create (`research/ui/create_mock.html`, approved 7 Nov 2026): what kind of video, as six cards with
- * real Lumina pictures, then the creator's latest videos and their series.
+ * Create (`research/ui/create3`, design 3 "Featured + list", picked 9 Nov 2026): one big panel for
+ * the kind of video chosen — what it is, its options, a real example made with Lumina — beside the
+ * list of every kind, then the creator's latest videos and their series.
  *
- * Story, Explain, Trends and Make one like this (a video read as a recipe) are made today; the
- * others say "Soon" until they are. Any of them can become a series — the same cast, voice and look
- * every episode — so Series is a choice inside them, not a place of its own.
+ * Story's panel lists the nine genres; the picture follows the genre picked, and only a genre with
+ * a real example shows one ("No example yet" otherwise — never another genre's picture). The Long
+ * Con is a ready-made series inside Story, not a genre. On a phone the list becomes a row of tabs
+ * above the panel, and every sideways row fades at its edge rather than cutting a chip in half.
  */
+import { useState } from 'react'
+
 import type { EpisodeOut } from '@lumina/client'
 
 import { assetUrl } from '../../api/client'
@@ -14,45 +18,130 @@ import { Still } from '../../ui/Still'
 import { PILOT } from './pilots'
 import type { Place } from './Series'
 
-type Card = { id: string; name: string; line: string; pic: string; go?: Place }
+/** One choice inside a kind (a genre, a format, a trend), with its example when there is one. */
+type Option = {
+  id: string
+  name: string
+  /** A real example's picture, its video and its title; none where nothing has been made yet. */
+  pic?: string
+  clip?: string
+  title?: string
+  /** Where this option starts. */
+  go: Place
+}
 
-const CARDS: Card[] = [
+type Kind = {
+  id: string
+  name: string
+  /** The list's line under the name. */
+  line: string
+  /** The list's picture. */
+  thumb: string
+  /** The panel's heading and what it says. */
+  heading: string
+  says: string
+  /** What the options are called ("Genre", "Format"). */
+  label?: string
+  options?: Option[]
+  /** The panel's picture when it has no options. */
+  pic?: string
+  clip?: string
+  start: string
+  go?: Place
+}
+
+/** The Story genres, as `StoryNew` offers them; an example only where one was made with Lumina. */
+const GENRES: Option[] = [
+  ['funny', 'Funny'],
+  ['drama', 'Drama'],
+  ['love', 'Love'],
+  ['horror', 'Horror'],
+  ['mystery', 'Mystery'],
+  ['lesson', 'Life lesson'],
+  ['folk', 'Folk & faith'],
+  ['bedtime', 'Bedtime'],
+  ['joke', 'Joke'],
+].map(([id, name]) => ({ id: id!, name: name!, go: { story: 'new', kind: id! } }))
+Object.assign(GENRES[0]!, {
+  pic: '/examples/dog.webp',
+  clip: '/examples/dog.mp4',
+  title: 'The Dog Shogun',
+})
+Object.assign(GENRES[8]!, { pic: '/examples/genie.webp', title: 'The Genie’s Last Wish' })
+
+const KINDS: Kind[] = [
   {
     id: 'story',
     name: 'Story',
-    line: 'Characters who talk — drama, funny, horror, bedtime, The Long Con',
-    pic: '/examples/dog.webp',
-    go: { story: 'new' },
+    line: 'Characters who talk, in your look',
+    thumb: '/examples/dog.webp',
+    heading: 'Characters who talk',
+    says: 'One line of what happens, or your own script. Your characters are drawn once and kept in every picture.',
+    label: 'Genre',
+    options: GENRES,
+    start: 'Start a story',
   },
   {
     id: 'explain',
     name: 'Explain',
     line: 'Could You Survive? · Origins · One Day As…',
-    pic: '/series/oneday.webp',
-    go: { explain: '1' },
+    thumb: '/series/oneday.webp',
+    heading: 'A real question, answered',
+    says: 'Give it a topic. Lumina checks the facts first, then writes it, draws it and voices it.',
+    label: 'Format',
+    options: [
+      { id: 'survive', name: 'Could You Survive?', title: '24 Hours at the South Pole' },
+      { id: 'origins', name: 'Origins', title: 'Why Do Jeans Have a Tiny Pocket?' },
+      { id: 'one_day', name: 'One Day As…', title: 'A Roman Legionary' },
+    ].map((f) => ({
+      ...f,
+      pic: `/series/${PILOT[f.id] ?? 'survive'}.webp`,
+      clip: `/series/${PILOT[f.id] ?? 'survive'}.mp4`,
+      go: { new: 'own', format: f.id },
+    })),
+    start: 'Make one',
   },
-
   {
     id: 'trends',
     name: 'Trends',
-    line: 'The wings glow-up, or copy any trend video with your photo',
-    pic: '/trends/wings.webp',
-    go: { trends: '1' },
+    line: 'Wings glow-up, or copy any trend',
+    thumb: '/trends/wings.webp',
+    heading: 'Your photo in this week’s trend',
+    says: 'One photo in, five seconds back, ready to post with the trending sound.',
+    label: 'Trend',
+    options: [
+      {
+        id: 'wings',
+        name: 'Wings glow-up',
+        pic: '/trends/wings.webp',
+        clip: '/trends/wings.mp4',
+        title: 'Wings glow-up',
+        go: { trends: '1' },
+      },
+      { id: 'moves', name: 'Copy a trend', go: { trends: '1' } },
+    ],
+    start: 'Open Trends',
   },
-
   {
     id: 'like',
     name: 'Make one like this',
-    line: 'Drop a video you love — get yours, same recipe',
+    line: 'Drop a video you love — get yours',
+    thumb: '/examples/stone.webp',
+    heading: 'Drop a video you love — get yours',
+    says: 'Lumina reads how it is made — its look, pace and recipe — and makes yours about your topic.',
     pic: '/examples/stone.webp',
+    clip: '/examples/stone.mp4',
+    start: 'Drop a video',
     go: { sample: 'new' },
   },
-  //: Not made yet: last, so the row starts with what can be made today.
   {
     id: 'ads',
     name: 'Ads',
     line: 'Your product photo into a shop video',
-    pic: '/generate/ad_mohinga.jpg',
+    thumb: '/generate/ad_mohinga.jpg',
+    heading: '',
+    says: '',
+    start: '',
   },
 ]
 
@@ -62,8 +151,20 @@ const MADE_AS: Record<string, string> = {
   origins: 'Origins',
   one_day: 'One Day As…',
   long_con: 'The Long Con',
-  story: 'Your story',
   recipe: 'Made like a video',
+}
+const GENRE_NAME = Object.fromEntries(GENRES.map((g) => [g.id, g.name]))
+
+/** Where a video came from, under its title: "Story · Joke", "Explain · Origins", a series. */
+function madeAs(e: EpisodeOut, series: string | undefined): string {
+  if (series) return series
+  if (e.format === 'long_con') return 'Story · The Long Con'
+  if (e.format === 'story') {
+    const kind = (e.character as { story?: { kind?: string } } | null)?.story?.kind
+    return kind && GENRE_NAME[kind] ? `Story · ${GENRE_NAME[kind]}` : 'Story'
+  }
+  if (e.format === 'recipe') return MADE_AS.recipe!
+  return MADE_AS[e.format] ? `Explain · ${MADE_AS[e.format]}` : 'Explain'
 }
 
 export function Create({ go }: { go: (p: Place) => void }) {
@@ -71,34 +172,159 @@ export function Create({ go }: { go: (p: Place) => void }) {
   const shows = useShows()
   const mine = episodes.data ?? []
   const named = new Map((shows.data ?? []).map((x) => [x.id, x.name]))
+  const [kindId, setKindId] = useState('story')
+  //: The option picked in each kind, kept while the creator looks at the others.
+  const [picked, setPicked] = useState<Record<string, string>>({})
+  const [watching, setWatching] = useState(false)
+  const kind = KINDS.find((k) => k.id === kindId) ?? KINDS[0]!
+  const option = kind.options?.find((o) => o.id === picked[kind.id]) ?? kind.options?.[0]
+  const pic = option ? option.pic : kind.pic
+  const clip = option ? option.clip : kind.clip
+  const start = option?.go ?? kind.go
+  const choose = (id: string) => {
+    setKindId(id)
+    setWatching(false)
+  }
   return (
     <div className="sr cr">
       <div className="sr-head">
         <h1>What do you want to create?</h1>
-        <p>
-          Pick a kind of video. Any of them can become a series — same cast, voice and look every
-          episode.
-        </p>
       </div>
 
-      <div className="cr-cards">
-        {CARDS.map((c) => (
-          <button
-            key={c.id}
-            type="button"
-            className="cr-card"
-            aria-disabled={c.go ? undefined : true}
-            title={c.go ? undefined : `${c.name} is being built`}
-            onClick={() => c.go && go(c.go)}
-          >
-            <img src={c.pic} alt="" />
-            <span>
-              {c.go ? null : <em>Soon</em>}
-              <b>{c.name}</b>
-              <small>{c.line}</small>
-            </span>
-          </button>
-        ))}
+      <div className="cr-split">
+        <nav className="cr-kinds" aria-label="Kinds of video">
+          {KINDS.map((k) =>
+            k.start ? (
+              <button
+                key={k.id}
+                type="button"
+                className="cr-kind"
+                aria-pressed={k.id === kind.id}
+                onClick={() => choose(k.id)}
+              >
+                <img src={k.thumb} alt="" />
+                <span>
+                  <b>{k.name}</b>
+                  <small>{k.line}</small>
+                </span>
+                <i aria-hidden="true">›</i>
+              </button>
+            ) : (
+              <span key={k.id} className="cr-kind" aria-disabled="true" title="Being built">
+                <img src={k.thumb} alt="" />
+                <span>
+                  <b>{k.name}</b>
+                  <small>{k.line}</small>
+                </span>
+                <em>Soon</em>
+              </span>
+            ),
+          )}
+        </nav>
+
+        <article className="cr-feat" aria-live="polite">
+          <div className="cr-feat-pic">
+            {watching && clip ? (
+              <video src={clip} poster={pic} controls autoPlay playsInline />
+            ) : pic ? (
+              <>
+                <img src={pic} alt="" />
+                {clip ? (
+                  <button
+                    type="button"
+                    className="cr-play"
+                    aria-label="Watch the example"
+                    onClick={() => setWatching(true)}
+                  >
+                    <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+                      <path d="M4 2.5v9l7.5-4.5z" fill="currentColor" />
+                    </svg>
+                  </button>
+                ) : null}
+                {option?.title ? (
+                  <span className="cr-cap">
+                    Example · <b>{option.title}</b>
+                    {kind.id === 'story' ? ` · ${option.name}` : ''}
+                  </span>
+                ) : null}
+              </>
+            ) : (
+              <div className="cr-none">
+                <b>{option?.name ?? kind.name}</b>
+                <span>
+                  {kind.id === 'trends'
+                    ? 'Bring the trend video you want and one photo: your photo does what it does.'
+                    : 'No example of this genre yet. Lumina writes it and draws it in the look you pick.'}
+                </span>
+              </div>
+            )}
+          </div>
+          <div className="cr-feat-text">
+            <span className="cr-eye">{kind.name}</span>
+            <h2>{kind.heading}</h2>
+            <p>{kind.says}</p>
+            {kind.options ? (
+              <>
+                <span className="cr-lab">{kind.label}</span>
+                <div className="cr-opts" role="radiogroup" aria-label={kind.label}>
+                  {kind.options.map((o) => (
+                    <button
+                      key={o.id}
+                      type="button"
+                      className="ui-chip"
+                      role="radio"
+                      aria-checked={o.id === option?.id}
+                      aria-pressed={o.id === option?.id}
+                      onClick={() => {
+                        setPicked({ ...picked, [kind.id]: o.id })
+                        setWatching(false)
+                      }}
+                    >
+                      {o.name}
+                      {o.pic ? <i aria-label="has an example" /> : null}
+                    </button>
+                  ))}
+                </div>
+              </>
+            ) : null}
+            {kind.id === 'story' ? (
+              <>
+                <span className="cr-lab">Ready-made series</span>
+                <button
+                  type="button"
+                  className="cr-con"
+                  onClick={() => go({ story: 'new', kind: 'long_con' })}
+                >
+                  <img src="/examples/ep13t.webp" alt="" />
+                  <span>
+                    <b>The Long Con</b>
+                    <small>Crime drama about everyday cons</small>
+                  </span>
+                  <i aria-hidden="true">›</i>
+                </button>
+              </>
+            ) : null}
+            <div className="sr-acts cr-acts">
+              <button type="button" className="ui-go" onClick={() => start && go(start)}>
+                {kind.start}
+              </button>
+              {clip && !watching ? (
+                <button
+                  type="button"
+                  className="ui-chip cr-watch"
+                  onClick={() => setWatching(true)}
+                >
+                  Watch the example
+                </button>
+              ) : null}
+              {kind.id === 'explain' ? (
+                <button type="button" className="sr-linkish" onClick={() => go({ explain: '1' })}>
+                  Every format, or start a series
+                </button>
+              ) : null}
+            </div>
+          </div>
+        </article>
       </div>
 
       {mine.length ? (
@@ -115,15 +341,7 @@ export function Create({ go }: { go: (p: Place) => void }) {
               <Video
                 key={e.id}
                 e={e}
-                where={
-                  e.show_id
-                    ? (named.get(e.show_id) ?? 'A series')
-                    : e.format === 'story'
-                      ? 'Your story'
-                      : e.format === 'recipe'
-                        ? 'Made like a video'
-                        : 'Explain'
-                }
+                where={madeAs(e, e.show_id ? (named.get(e.show_id) ?? 'A series') : undefined)}
                 onOpen={() => go({ e: e.id })}
               />
             ))}
@@ -171,10 +389,7 @@ function Video({ e, where, onOpen }: { e: EpisodeOut; where: string; onOpen: () 
         <img className="cr-pic" src={`/series/${PILOT[e.format] ?? 'survive'}.webp`} alt="" />
       )}
       <b>{e.title || e.topic}</b>
-      <small>
-        {where}
-        {MADE_AS[e.format] && where === 'Explain' ? ` · ${MADE_AS[e.format]}` : ''}
-      </small>
+      <small>{where}</small>
     </button>
   )
 }

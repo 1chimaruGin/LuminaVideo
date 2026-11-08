@@ -79,10 +79,13 @@ export function StoryNew({
   onBack,
   onOpen,
   go: goTo,
+  kind: startKind,
 }: {
   onBack: () => void
   onOpen: (id: string) => void
   go: (p: Place) => void
+  /** The genre picked on Create, if one was. */
+  kind?: string
 }) {
   const prices = useSeriesPrices()
   const begin = useStartEpisode()
@@ -94,7 +97,7 @@ export function StoryNew({
   const [series, setSeries] = useState(false)
   const [seriesName, setSeriesName] = useState('')
   const t = useTold({})
-  const [kind, setKind] = useState('funny')
+  const [kind, setKind] = useState(KINDS.some(([id]) => id === startKind) ? startKind! : 'funny')
   const [mode, setMode] = useState<'topic' | 'script'>('topic')
   const [idea, setIdea] = useState('')
   const [script, setScript] = useState('')
