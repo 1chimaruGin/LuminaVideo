@@ -31,12 +31,7 @@ const CARDS: Card[] = [
     pic: '/series/oneday.webp',
     go: { explain: '1' },
   },
-  {
-    id: 'ads',
-    name: 'Ads',
-    line: 'Your product photo into a shop video',
-    pic: '/generate/ad_mohinga.jpg',
-  },
+
   {
     id: 'trends',
     name: 'Trends',
@@ -51,6 +46,13 @@ const CARDS: Card[] = [
     line: 'Drop a video you love — get yours, same recipe',
     pic: '/examples/stone.webp',
     go: { sample: 'new' },
+  },
+  //: Not made yet: last, so the row starts with what can be made today.
+  {
+    id: 'ads',
+    name: 'Ads',
+    line: 'Your product photo into a shop video',
+    pic: '/generate/ad_mohinga.jpg',
   },
 ]
 

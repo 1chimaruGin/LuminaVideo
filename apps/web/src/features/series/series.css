@@ -2300,12 +2300,13 @@
 .lv .cr-cards {
   margin-top: 26px;
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  /* As many columns as cards, so the row runs the full width like Your videos below it. */
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 14px;
 }
 .lv .cr-card {
   position: relative;
-  aspect-ratio: 4 / 5.4;
+  aspect-ratio: 4 / 5;
   overflow: hidden;
   border-radius: 18px;
   background: #15161b;
@@ -2318,6 +2319,11 @@
 .lv .cr-card[aria-disabled] {
   cursor: default;
 }
+/* Not made yet: there, but quieter than what can be made today. */
+.lv .cr-card[aria-disabled] img {
+  opacity: 0.5;
+  filter: saturate(0.6);
+}
 .lv .cr-card img {
   position: absolute;
   inset: 0;
@@ -2329,7 +2335,13 @@
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(180deg, transparent 38%, rgba(0, 0, 0, 0.88));
+  /* A dark band under the words, so they read on a light picture too. */
+  background: linear-gradient(
+    180deg,
+    transparent 30%,
+    rgba(0, 0, 0, 0.55) 55%,
+    rgba(0, 0, 0, 0.92)
+  );
 }
 .lv .cr-card > span {
   position: absolute;
@@ -2341,13 +2353,17 @@
   gap: 4px;
 }
 .lv .cr-card b {
+  color: #fff;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.5);
   font-size: 19px;
   font-weight: 600;
   line-height: 1.2;
 }
 .lv .cr-card small {
-  color: var(--ink-2);
-  font-size: 12.5px;
+  /* Over a picture: light in either theme. */
+  color: rgba(255, 255, 255, 0.84);
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.6);
+  font-size: 13px;
   line-height: 1.4;
 }
 .lv .cr-card em {
@@ -2437,6 +2453,27 @@
   .lv .cr-cards {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
+  }
+  /* Two to a row: an odd card out runs the full width rather than leaving a hole. */
+  .lv .cr-card:last-child:nth-child(odd) {
+    grid-column: span 2;
+    aspect-ratio: 2 / 1;
+  }
+  .lv .cr-card > span {
+    left: 12px;
+    right: 12px;
+    bottom: 12px;
+  }
+  .lv .cr-card b {
+    font-size: 17px;
+  }
+  /* Two lines on a phone: the picture is what tells them apart. */
+  .lv .cr-card small {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    font-size: 12px;
   }
   .lv .cr-mine {
     grid-template-columns: repeat(3, minmax(0, 1fr));
