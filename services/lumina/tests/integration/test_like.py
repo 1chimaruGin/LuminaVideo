@@ -635,10 +635,15 @@ async def test_a_joke_that_loses_a_step_is_written_again_and_keeps_its_numbers(m
 
     kept = iter([['Shot 3: "when they finally finished" is missing; tell it.'], []])
 
+    checked: list[list[str]] = []
+    ears: list[bool] = []
+
     async def faithful(lines, joke):
+        checked.append(lines)
         return next(kept)
 
-    async def listen(lines, point, sample=""):
+    async def listen(lines, point, sample="", *, joke=False):
+        ears.append(joke)
         return REVIEW
 
     monkeypatch.setattr(rc.ai, "text", lambda *a, **k: Writer())
@@ -649,6 +654,8 @@ async def test_a_joke_that_loses_a_step_is_written_again_and_keeps_its_numbers(m
     joke = "A genie grants three wishes. When they finally finished, he laughed."
     await rc.write("The Genie", "", RECIPE, RECIPE.roles, 14, "en", joke=joke)
     assert len(drafts) == 2 and "when they finally finished" in drafts[1]
+    #: Its pictures are checked with its lines, and it is heard as a joke, never explained.
+    assert "[picture: " in checked[0][0] and ears == [True]
     numbers = SCRIPT.model_copy(update={"shots": [
         s.model_copy(update={"say": "1000 years, 100 million, 35 and 35."}) for s in SCRIPT.shots
     ]})  # fmt: skip

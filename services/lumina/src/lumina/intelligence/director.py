@@ -130,7 +130,19 @@ Anything smaller (a word that could be clearer, a beat that could be stronger) g
 meant (given last). Be strict about "lost": a confused viewer scrolls away."""
 
 
-async def listen(lines: list[str], point: str, sample: str = "") -> Review | None:
+#: Heard as a joke: its surprise is the point (8 Nov 2026: asked to "show the trick", the writer
+#: drew cash dropping from the genie's hands, which gave the con away).
+_JOKE_EAR = """
+
+This is the creator's own joke, told as they wrote it. Its punchline is meant to surprise and
+is never explained: never ask to explain or show the trick, to plant the twist, or to add
+anything the joke does not have. Under "lost", list only a line where a viewer cannot tell who
+is speaking or what just happened."""
+
+
+async def listen(
+    lines: list[str], point: str, sample: str = "", *, joke: bool = False
+) -> Review | None:
     """The director hears the narration as a viewer would. None when Claude cannot be asked:
     the script is then shown without the director's notes rather than not at all."""
     model = ai.text(only=WRITER)
@@ -144,7 +156,7 @@ async def listen(lines: list[str], point: str, sample: str = "") -> Review | Non
                     f"The narration:\n{heard}\n\nThe sample video, as its recipe tells it "
                     f"(never to be copied):\n{sample or '(none)'}\n\nWhat the writer meant: {point}"
                 ],
-                system=[_LISTEN],
+                system=[_LISTEN + (_JOKE_EAR if joke else "")],
                 max_tokens=3_000,
                 timeout_s=TIMEOUT_S,
             ),
@@ -168,7 +180,7 @@ def notes(review: Review) -> list[str]:
 class Lost(BaseModel):
     step: str = Field(description="The joke's step, detail or time word, as the joke says it.")
     shot: int = Field(default=0, description="The line where it belongs, from 1; 0 if none.")
-    how: Literal["missing", "moved", "softened", "changed"]
+    how: Literal["missing", "moved", "softened", "changed", "added"]
 
 
 class Kept(BaseModel):
@@ -181,9 +193,11 @@ _KEEP = """You check that a script tells the creator's joke faithfully. Go throu
 step. For each step, each detail the punchline needs and each word that says WHEN something
 happens ("when they finally finished", "afterwards", "then"), find it in the script's lines.
 List under "lost" each one that is missing, moved out of the joke's order, softened (a cheeky
-or adult line made vaguer) or changed in meaning; give the line where it belongs. A step said in
-other words with the same meaning is kept. The punchline must be the last line, in the joke's
-words. List nothing that is kept."""
+or adult line made vaguer) or changed in meaning; give the line where it belongs. Also list,
+as "added", anything the script or its pictures add that the joke does not have and that
+changes it — above all something shown happening that the joke never says happened (a wish
+seen coming true gives a con away). A step said in other words with the same meaning is kept.
+The punchline must be the last line, in the joke's words. List nothing that is kept."""
 
 
 async def faithful(lines: list[str], joke: str) -> list[str]:
@@ -196,7 +210,8 @@ async def faithful(lines: list[str], joke: str) -> list[str]:
     said = "\n".join(f"{k + 1}. {x}" for k, x in enumerate(lines))
     try:
         answer = await model.structured(
-            ai.Ask(parts=[f"The joke:\n{joke}\n\nThe script:\n{said}"], system=[_KEEP],
+            ai.Ask(parts=[f"The joke:\n{joke}\n\nThe script, each line with its picture:\n{said}"],
+                   system=[_KEEP],
                    max_tokens=3_000, timeout_s=TIMEOUT_S),
             Kept,
         )  # fmt: skip

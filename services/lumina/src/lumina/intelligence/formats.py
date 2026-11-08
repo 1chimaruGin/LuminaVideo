@@ -334,9 +334,10 @@ KINDS: dict[str, str] = {
     "line because it is cheeky or adult; say it plainly, the way the joke does. Keep all its "
     "numbers. The setup is told straight and believable, as if it were true — nobody winks, "
     "nobody hints at the ending. The punchline is the last line, in the joke's own words; "
-    "nothing comes after it, and it is never explained. The narrator tells it, quoting the "
-    "characters, in as many lines as the joke needs; a character may say a short line of "
-    "their own.",
+    "nothing comes after it, and it is never explained. The pictures show only what the joke "
+    "tells: nothing it does not say happened is ever seen happening (a wish granted is said, "
+    "never shown coming true). The narrator tells it, quoting the characters, in as many lines "
+    "as the joke needs; a character may say a short line of their own.",
 }
 
 STORY_TALK = (

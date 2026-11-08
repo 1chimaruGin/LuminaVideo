@@ -685,11 +685,17 @@ async def write(
             *dr.rhythm([s.size for s in draft.shots]),
         ]
         if not wrong and joke:
-            #: A joke first keeps every step of itself; only then is it worth the ear.
-            wrong = await dr.faithful(lines, joke)
+            #: A joke first keeps every step of itself, in its lines and its pictures; only then
+            #: is it worth the ear.
+            seen = [f"{s.say} [picture: {s.picture}]" for s in draft.shots]
+            wrong = await dr.faithful(seen, joke)
         if not wrong:
             #: Only a draft that keeps the rules is worth the director's ear.
-            heard = await dr.listen(lines, draft.point, sample)
+            heard = (
+                await dr.listen(lines, draft.point, sample, joke=True)
+                if joke
+                else await dr.listen(lines, draft.point, sample)
+            )
             kept = (draft, heard)
             if heard is None or heard.ok or not heard.lost:
                 break
