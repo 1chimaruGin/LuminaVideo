@@ -40,7 +40,7 @@ const CARDS: Card[] = [
   {
     id: 'trends',
     name: 'Trends',
-    line: 'One photo into this week’s trend — wings glow-up, pet head-shake, outfit reveal',
+    line: 'One photo into this week’s trend — the wings glow-up, and more as they rise',
     pic: '/trends/wings.webp',
     go: { trends: '1' },
   },

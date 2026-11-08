@@ -2663,6 +2663,8 @@
   aspect-ratio: 9 / 16;
   max-height: 420px;
   object-fit: cover;
+  /* A tall clip in a shorter box: keep the head, crop the feet. */
+  object-position: 50% 12%;
   background: #000;
 }
 .lv .tr-card > span {

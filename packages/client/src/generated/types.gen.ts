@@ -336,11 +336,10 @@ export type DubMusic = {
  * - face_swap: `picture_asset_id` (the scene) and `face_asset_id` (whose face goes in it).
  * - dance: `picture_asset_id` (who dances) and `video_asset_id` (the moves to copy).
  * - lipsync: `video_asset_id` and the `words` it will say, in `voice_id`.
- * - wings, pet_shake, outfit: `picture_asset_id`, made into five seconds of video (outfit: the
- * new look in `words`, if the creator gives one).
+ * - wings: `picture_asset_id`, made into five seconds of video.
  */
 export type EffectIn = {
-    effect: 'figure' | 'anime' | 'product_photo' | 'face_swap' | 'dance' | 'lipsync' | 'wings' | 'pet_shake' | 'outfit';
+    effect: 'figure' | 'anime' | 'product_photo' | 'face_swap' | 'dance' | 'lipsync' | 'wings';
     picture_asset_id?: string | null;
     face_asset_id?: string | null;
     video_asset_id?: string | null;
@@ -394,6 +393,7 @@ export type EpisodeIn = {
     look?: string;
     seconds?: number;
     joke?: string;
+    own_voices?: boolean;
 };
 
 export type EpisodeOut = {
@@ -1288,6 +1288,7 @@ export type ShowIn = {
     characters?: Array<StoryCharacterIn>;
     narrator?: boolean;
     story_look?: string;
+    own_voices?: boolean;
     character?: CharacterIn;
     sample_id?: string | null;
     recipe?: {

@@ -56,7 +56,7 @@ class ProjectOut(BaseModel):
     #: export — which is what Home's "pick up where you left off" means. Not `updated_at`:
     #: most editing changes the plan and its scenes, and leaves the project row untouched.
     edited_at: datetime | None = None
-    #: What made it, for a project Generate or Create started ("outfit", "talking_avatar");
+    #: What made it, for a project Generate or Create started ("wings", "talking_avatar");
     #: none for a lane's own projects.
     tool: str | None = None
     #: A one-clip video's finished clip — a trend, a talking avatar — which is the whole of it:

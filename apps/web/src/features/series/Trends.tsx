@@ -2,7 +2,7 @@
  * Create → Trends: this week's trends, one photo each, five seconds back (`lumina.api.routers.trends`).
  *
  * Each trend is shown by a clip Lumina made of it, playing only while it is on screen so the page
- * stays light. Pick one, add a photo — and, for the outfit reveal, say what to change into — and
+ * stays light. Pick one, add a photo — and, for a trend that asks, say what it should be — and
  * the clip is made while the page waits, then shown here to watch and download. A trend that
  * changes how someone looks keeps their face: it ends on a picture drawn from their own photo.
  */
@@ -18,14 +18,10 @@ import { IconBack } from '../../ui/icons'
 /** What each trend is, in a line, by its id. */
 const LINE: Record<string, string> = {
   wings: 'A plain photo, then glammed up as butterfly wings unfold.',
-  pet_shake: 'Your pet sways smugly, eyes shut, then they pop wide open.',
-  outfit: 'A door swings shut, and you step back in a new look.',
 }
 /** Who the photo should show. */
 const PHOTO: Record<string, string> = {
   wings: 'A photo of you, standing, from the knees up or more',
-  pet_shake: 'A photo of your pet, facing the camera',
-  outfit: 'A photo of you, standing, as much of you as possible',
 }
 
 export function Trends({ onBack }: { onBack: () => void }) {

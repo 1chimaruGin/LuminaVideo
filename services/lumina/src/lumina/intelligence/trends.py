@@ -74,6 +74,8 @@ TRENDS: dict[str, Trend] = {
         #: Chosen 8 Nov 2026 from what was rising on TikTok that week (research/trends/now.md).
         #: The four before them (a longyi glam spin, an Earth zoom-out, an old photo coming
         #: alive, a couple's heart) were retired that day: the creator never wants to see them.
+        #: The pet head-shake and the outfit reveal chosen with it were retired the same day:
+        #: the creator did not like them.
         Trend(
             id="wings",
             name="Wings glow-up",
@@ -86,27 +88,6 @@ TRENDS: dict[str, Trend] = {
             after="They stand where they stood, now glammed up: styled hair, flawless make-up, an "
             "elegant flowing outfit, and a pair of huge, luminous butterfly wings spread behind "
             "their back, looking into the camera with a confident smile.",
-        ),
-        Trend(
-            id="pet_shake",
-            name="Pet head-shake",
-            photos=1,
-            motion="Continuing from this photo, the pet closes its eyes and slowly sways its head "
-            "from side to side with a smug, blissful look, as if it is enjoying music; then "
-            "suddenly its eyes pop wide open and it stares straight into the camera, frozen and "
-            "startled. Natural pet movement, real fur, the pet unchanged. One continuous shot.",
-        ),
-        Trend(
-            id="outfit",
-            name="Outfit reveal",
-            photos=1,
-            motion="Continuing from this photo, they step out of frame behind a door that swings "
-            "shut; on the beat the door swings open and they step back in, the same person with "
-            "the same face, now wearing {look}, and strike a confident pose to the camera. Clean "
-            "and stylish, one continuous shot.",
-            asks="a sharp, stylish evening outfit",
-            after="They stand full length in the same room, now wearing {look}, striking a "
-            "confident pose to the camera.",
         ),
     )
 }

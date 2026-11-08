@@ -115,7 +115,7 @@ const CATEGORIES: Category[] = [
   {
     id: 'trends',
     name: 'Trends & Fun',
-    line: 'Wings glow-up, pet head-shake, more',
+    line: 'Wings glow-up, more as they rise',
     pic: 'trends/wings',
     lede: 'What everyone is posting this week — with your photo in it.',
     idea: 'Describe it — “a sharp red evening suit”',
@@ -127,22 +127,6 @@ const CATEGORIES: Category[] = [
         pic: 'trends/wings',
         clip: 'trends/wings',
         to: { effect: 'wings' },
-      },
-      {
-        id: 'pet_shake',
-        name: 'Pet head-shake',
-        line: 'Your pet sways, then eyes pop open',
-        pic: 'trends/pet_shake',
-        clip: 'trends/pet_shake',
-        to: { effect: 'pet_shake' },
-      },
-      {
-        id: 'outfit',
-        name: 'Outfit reveal',
-        line: 'A door closes, you step back new',
-        pic: 'trends/outfit',
-        clip: 'trends/outfit',
-        to: { effect: 'outfit' },
       },
       {
         id: 'swap',
@@ -1626,21 +1610,6 @@ const EFFECTS: Record<
     picture: false,
     face: true,
     hint: 'One person, from the knees up or more',
-  },
-  pet_shake: {
-    line: 'Your pet sways smugly, eyes shut, then they pop wide open.',
-    example: 'trends/pet_shake',
-    clip: 'trends/pet_shake',
-    picture: false,
-    hint: 'Your pet, facing the camera',
-  },
-  outfit: {
-    line: 'A door swings shut, and you step back in a new look.',
-    example: 'trends/outfit',
-    clip: 'trends/outfit',
-    picture: false,
-    face: true,
-    hint: 'One person, standing, as much of them as possible',
   },
   figure: {
     line: 'Your photo, boxed as a collectible toy.',
