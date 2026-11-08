@@ -464,9 +464,11 @@ def _shot_prompt(shot: dict[str, Any], cast: dict[str, str], look: str, recipe: 
     return (
         f"{lead}{size}{shot['picture']} {who}{place}{props}{named} Only these characters "
         "appear, each once. "
-        f"Style: {rc.look_prompt(look, recipe)}. Vertical 9:16 frame, the subject in the upper "
-        "two thirds, the bottom fifth calm and plain (subtitles go there). One clear moment. No "
-        "text, letters, numbers or logos anywhere."
+        f"Style: {rc.look_prompt(look, recipe)}. Vertical 9:16 frame filled with the scene to "
+        "every edge, the subject in the upper two thirds; the bottom fifth shows the scene going "
+        "on (the body, the floor, the ground) with no face or key action in it (subtitles go "
+        "there), never a blank, faded or empty strip, and no one cut off above it. One clear "
+        "moment. No text, letters, numbers or logos anywhere."
     )
 
 

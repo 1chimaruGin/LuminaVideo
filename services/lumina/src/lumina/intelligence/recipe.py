@@ -1011,6 +1011,7 @@ Problem = Literal[
     "extra_people",
     "text",
     "anatomy",
+    "unfinished",
 ]
 
 
@@ -1025,7 +1026,8 @@ class Verdict(BaseModel):
         "realistic person among cartoon characters, another kind of face); "
         "'extra_people': people who should not be there, or one character twice; 'text': "
         "readable words, letters or numbers; 'anatomy': broken bodies, extra limbs, two bodies "
-        "merged. 'none' for anything smaller.",
+        "merged; 'unfinished': part of the frame left blank, faded out or empty (a body that "
+        "ends above a plain strip). 'none' for anything smaller.",
     )
     why: str = Field(default="", description="One sentence, only when there is a problem.")
     picture: str = Field(default="", description="A corrected description, when it is wrong.")
@@ -1090,7 +1092,8 @@ async def check(
         "missing, or another kind of thing (a torch where a lighter should be), is "
         "'wrong_object'. Otherwise only: it shows a different moment from the line; a character "
         "from the line is missing or looks like someone else; extra people or someone twice; "
-        "readable text; broken or merged bodies."
+        "readable text; broken or merged bodies; a blank, faded or empty strip across the "
+        "frame, or a body cut off above one ('unfinished')."
     )
     for attempt in range(2):
         try:
