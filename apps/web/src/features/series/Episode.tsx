@@ -56,29 +56,6 @@ export function madeLike(e: EpisodeOut): boolean {
   )
 }
 
-function lookName(e: EpisodeOut): string {
-  //: A built-in format's "you", picked on "Who is 'you'?".
-  const you = (e.character as { you?: unknown } | null)?.you
-  if (you) return whoName(you)
-  const look = (e.character as { look?: string } | null)?.look ?? ''
-  return (
-    {
-      sample: 'Like the sample',
-      clay: '3D clay',
-      water: 'Watercolour',
-      minimal: 'Minimal hand-drawn',
-      cave: 'Caveman',
-      longcon: 'The Long Con',
-      collage: 'Paper collage',
-      painted: 'Painted',
-      sketch: 'Stick',
-      pop: 'Red Beanie',
-      cozy: 'Cozy',
-      history: 'Historical',
-    }[look] ?? 'Made like your sample'
-  )
-}
-
 /** Which step an episode is at, by its state. */
 function stepOf(e: EpisodeOut | null): number {
   if (!e) return 0
@@ -158,9 +135,7 @@ export function Episode({
             <b>{title}</b>
             <small>
               {showName ?? formatName}
-              {e
-                ? ` · ${madeLike(e) ? lookName(e) : whoName(e.character)} · ${languageName(e.language)}`
-                : ''}
+              {e ? ` · ${whoName(e.character)} · ${languageName(e.language)}` : ''}
             </small>
           </span>
           <nav className="tk-steps" aria-label="Steps">

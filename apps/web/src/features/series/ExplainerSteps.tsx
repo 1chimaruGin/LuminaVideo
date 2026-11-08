@@ -24,21 +24,12 @@ import { IconBack, IconCheck, IconClose } from '../../ui/icons'
 import { bareName } from '../voice/voices'
 import { pageName, parse, print, site, type Sheet } from './facts'
 import { languageName } from './told'
+import { lookName } from './who'
 
 type Plan = { explainer?: { angle?: string; name?: string }; look?: string; script?: unknown }
 
 export function isExplainer(e: EpisodeOut | null): boolean {
   return Boolean(e && (e.format === 'explainer' || (e.character as Plan | null)?.explainer))
-}
-
-const LOOK: Record<string, string> = {
-  collage: 'Collage',
-  sketch: 'Stick figure',
-  painted: 'Painted history',
-  cozy: 'Cozy cartoon',
-  anime: 'Anime',
-  clay: '3D clay',
-  water: 'Watercolour',
 }
 
 const STEPS = ['Facts', 'Script', 'Storyboard', 'Video']
@@ -89,7 +80,7 @@ export function ExplainerHead({ e, onBack }: { e: EpisodeOut; onBack: () => void
   const told = [
     'Explainer',
     p.explainer?.name,
-    LOOK[p.look ?? ''],
+    lookName(p),
     [
       voice,
       `${languageName(e.language)}${e.subtitles ? ` with ${languageName(e.subtitles)} subtitles` : ''}`,

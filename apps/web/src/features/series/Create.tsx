@@ -28,6 +28,8 @@ type Option = {
   title?: string
   /** Where this option starts. */
   go: Place
+  /** Opens its page at once instead of showing an example: "+ 6 more" ways of telling. */
+  jump?: boolean
 }
 
 type Kind = {
@@ -86,19 +88,23 @@ const KINDS: Kind[] = [
     line: 'Any question, told any way, in any look',
     thumb: '/series/oneday.webp',
     heading: 'A real question, answered',
-    says: 'Ask a question, or bring your script or notes. Lumina checks the facts first and shows you its sources, then writes it, draws it and voices it.',
-    label: 'For example',
+    says: 'Ask a question, or bring your script or notes. Lumina checks the facts and shows its sources before it writes.',
+    label: 'How it’s told',
     options: [
-      { id: 'survive', name: 'Could You Survive?', title: '24 Hours at the South Pole' },
-      { id: 'origins', name: 'Origins', title: 'Why Do Jeans Have a Tiny Pocket?' },
-      { id: 'one_day', name: 'One Day As…', title: 'A Roman Legionary' },
-    ].map((f) => ({
-      ...f,
-      pic: `/series/${PILOT[f.id] ?? 'survive'}.webp`,
-      clip: `/series/${PILOT[f.id] ?? 'survive'}.mp4`,
-      go: { explainer: 'new', angle: f.id },
-    })),
-    start: 'Make one',
+      ...[
+        { id: 'survive', name: 'Could you survive?', title: '24 Hours at the South Pole' },
+        { id: 'origins', name: 'Origins', title: 'Why Do Jeans Have a Tiny Pocket?' },
+        { id: 'one_day', name: 'One day as…', title: 'A Roman Legionary' },
+      ].map((f) => ({
+        ...f,
+        pic: `/series/${PILOT[f.id] ?? 'survive'}.webp`,
+        clip: `/series/${PILOT[f.id] ?? 'survive'}.mp4`,
+        go: { explainer: 'new', angle: f.id },
+      })),
+      //: Myth vs fact, Top 5, How-to, A vs B, Simple explainer, Lumina picks: no example yet.
+      { id: 'more', name: '+ 6 more', go: { explainer: 'new' }, jump: true },
+    ],
+    start: 'Start an explainer',
   },
   {
     id: 'trends',
@@ -159,7 +165,7 @@ const GENRE_NAME: Record<string, string> = {
 }
 
 /** Where a video came from, under its title: "Story · Comedy", "Explainer · Origins", a series. */
-function madeAs(e: EpisodeOut, series: string | undefined): string {
+export function madeAs(e: EpisodeOut, series: string | undefined): string {
   if (series) return series
   if (e.format === 'long_con') return 'Story · The Long Con'
   if (e.format === 'story') {
@@ -167,7 +173,10 @@ function madeAs(e: EpisodeOut, series: string | undefined): string {
     return kind && GENRE_NAME[kind] ? `Story · ${GENRE_NAME[kind]}` : 'Story'
   }
   if (e.format === 'recipe') return MADE_AS.recipe!
-  return MADE_AS[e.format] ? `Explainer · ${MADE_AS[e.format]}` : 'Explainer'
+  //: A new Explainer names the way it was told (9 Nov 2026); an older one, its format.
+  const told = (e.character as { explainer?: { name?: string } } | null)?.explainer?.name
+  const name = told ?? MADE_AS[e.format]
+  return name ? `Explainer · ${name}` : 'Explainer'
 }
 
 export function Create({ go }: { go: (p: Place) => void }) {
@@ -279,6 +288,7 @@ export function Create({ go }: { go: (p: Place) => void }) {
                       aria-checked={o.id === option?.id}
                       aria-pressed={o.id === option?.id}
                       onClick={() => {
+                        if (o.jump) return go(o.go)
                         setPicked({ ...picked, [kind.id]: o.id })
                         setWatching(false)
                       }}
@@ -317,7 +327,7 @@ export function Create({ go }: { go: (p: Place) => void }) {
                   className="ui-chip cr-watch"
                   onClick={() => setWatching(true)}
                 >
-                  Watch the example
+                  Watch example
                 </button>
               ) : null}
             </div>

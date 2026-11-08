@@ -30,7 +30,7 @@ import { ago } from '../../app/time'
 import { Skeleton } from '../../ui/Img'
 import { Still } from '../../ui/Still'
 import { IconBack, IconClose } from '../../ui/icons'
-import { Create } from './Create'
+import { Create, madeAs } from './Create'
 import { PlayerProvider } from '../voice/audio'
 import { Episode } from './Episode'
 import { Clip } from './Clip'
@@ -322,9 +322,9 @@ function Shelf({
                       {WORKING.has(e.state) ? <i className="sr-dot" aria-hidden="true" /> : null}
                       {stateLine(e)} · {ago(e.updated_at)}
                     </small>
+                    {/* Named as on Create: "Story · Comedy", "Explainer · Origins", a series. */}
                     <small className="sr-in">
-                      {e.show_id ? (named.get(e.show_id) ?? 'A series') : 'Explainer'} ·{' '}
-                      {whoName(e.character)}
+                      {madeAs(e, e.show_id ? (named.get(e.show_id) ?? 'A series') : undefined)}
                     </small>
                   </span>
                 </button>
@@ -418,7 +418,10 @@ function ShowCard({
         <h3>{x.name}</h3>
         <div className="sr-meta">
           <span>{format?.name ?? x.format}</span>
-          <span>{whoName(x.character)}</span>
+          {/* A series made like a sample has no look of its own to name: said once, not twice. */}
+          {whoName(x.character) !== (format?.name ?? x.format) ? (
+            <span>{whoName(x.character)}</span>
+          ) : null}
           <span>
             {languageName(x.language)}
             {x.subtitles ? ` + ${languageName(x.subtitles)}` : ''}

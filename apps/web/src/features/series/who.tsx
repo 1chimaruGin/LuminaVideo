@@ -100,7 +100,35 @@ export function whoMissing(w: Who): string | null {
   return null
 }
 
+/** Every look a made video can have, by the server's key (`recipe.look_prompt`), named as the
+ *  setup pages name them. The one list: cards, episode heads and series all read it. */
+const LOOKS: Record<string, string> = {
+  collage: 'Collage',
+  sketch: 'Stick figure',
+  painted: 'Painted history',
+  cozy: 'Cozy cartoon',
+  anime: 'Anime',
+  clay: '3D clay',
+  water: 'Watercolour',
+  cave: 'Caveman',
+  minimal: 'Minimal hand-drawn',
+  longcon: 'The Long Con',
+  pop: 'Red Beanie',
+  history: 'Historical',
+  sample: 'Like the sample',
+}
+
+/** A recipe's look by name; null for one it does not know. */
+export function lookName(character: unknown): string | null {
+  const look = (character as { look?: string } | null)?.look ?? ''
+  return LOOKS[look] ?? null
+}
+
+/** How a show or an episode looks, in a word or two: a recipe's look ("Caveman", "Collage"), or
+ *  who "you" are in an older format. */
 export function whoName(character: unknown): string {
+  if ((character as { kind?: string } | null)?.kind === 'recipe')
+    return lookName(character) ?? 'Made like your sample'
   const kind = (character as { kind?: string } | null)?.kind ?? 'stick'
   const name = WHO.find((w) => w.id === kind)?.name ?? 'Stick'
   const style = styleName(character)
