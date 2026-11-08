@@ -832,7 +832,7 @@ async def new_show(
         await session.commit()
         await session.refresh(show)
         return await _show_out(session, show)
-    if body.format == "story" and body.characters:
+    if body.format == "story" and (body.characters or body.kind in built_in.KINDS):
         story = await _story_plan(
             session, channel, told.language, body.kind, body.characters, body.narrator,
             body.story_look, body.seconds, motion=_story_motion(body),
@@ -1166,7 +1166,11 @@ async def start(
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST, "The Long Con is written from its facts, not a script"
         )
-    story_wanted = body.characters or (body.kind == "joke" and body.joke.strip())
+    #: A Story is made from its kind alone too: with no characters, Lumina casts it itself
+    #: (Create → Story, 9 Nov 2026: "Let Lumina cast it"); a joke needs the joke.
+    story_wanted = body.characters or (
+        body.kind in built_in.KINDS and (body.kind != "joke" or body.joke.strip())
+    )
     if fmt == "story" and story_wanted and not body.show_id:
         #: Create → Story: the creator's characters, who talk in their own voices.
         character = await _story_plan(

@@ -507,6 +507,28 @@ async def test_a_joke_is_told_as_the_creator_pasted_it_with_no_cast_set_up(api, 
     assert plan["rules"].endswith(f"THE JOKE:\n{joke}") and "never explained" in plan["rules"]
 
 
+async def test_a_story_with_no_characters_is_cast_by_lumina(api, user_id):
+    """Create → Story, "Let Lumina cast it": a kind and an idea are enough, for an episode and
+    for a series; the writer brings its own cast."""
+    r = await api.post(
+        "/series/episodes",
+        json={"format": "story", "kind": "horror", "topic": "The neighbour knocks at 3 a.m.",
+              "look": "water", "language": "en"},
+        headers=auth(user_id),
+    )  # fmt: skip
+    assert r.status_code == 201, r.text
+    plan = r.json()["character"]
+    assert plan["story"]["kind"] == "horror" and plan["roles"] == [] and plan["one_voice"]
+    r = await api.post(
+        "/series/shows",
+        json={"name": "Night Knocks", "format": "story", "kind": "horror", "story_look": "water",
+              "language": "en", "voice": ""},
+        headers=auth(user_id),
+    )  # fmt: skip
+    assert r.status_code == 201, r.text
+    assert r.json()["character"]["story"]["kind"] == "horror"
+
+
 async def test_a_show_of_origins_is_drawn_in_collage(api, user_id):
     r = await api.post(
         "/series/shows",

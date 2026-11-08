@@ -51,8 +51,9 @@ type Kind = {
 }
 
 /** The Story genres, as `StoryNew` offers them; an example only where one was made with Lumina. */
+//: Comedy is the funny story and the joke together (9 Nov 2026), as Story itself offers them.
 const GENRES: Option[] = [
-  ['funny', 'Funny'],
+  ['comedy', 'Comedy'],
   ['drama', 'Drama'],
   ['love', 'Love'],
   ['horror', 'Horror'],
@@ -60,14 +61,12 @@ const GENRES: Option[] = [
   ['lesson', 'Life lesson'],
   ['folk', 'Folk & faith'],
   ['bedtime', 'Bedtime'],
-  ['joke', 'Joke'],
 ].map(([id, name]) => ({ id: id!, name: name!, go: { story: 'new', kind: id! } }))
 Object.assign(GENRES[0]!, {
   pic: '/examples/dog.webp',
   clip: '/examples/dog.mp4',
   title: 'The Dog Shogun',
 })
-Object.assign(GENRES[8]!, { pic: '/examples/genie.webp', title: 'The Genie’s Last Wish' })
 
 const KINDS: Kind[] = [
   {
@@ -153,7 +152,11 @@ const MADE_AS: Record<string, string> = {
   long_con: 'The Long Con',
   recipe: 'Made like a video',
 }
-const GENRE_NAME = Object.fromEntries(GENRES.map((g) => [g.id, g.name]))
+const GENRE_NAME: Record<string, string> = {
+  ...Object.fromEntries(GENRES.map((g) => [g.id, g.name])),
+  funny: 'Comedy',
+  joke: 'Comedy',
+}
 
 /** Where a video came from, under its title: "Story · Joke", "Explain · Origins", a series. */
 function madeAs(e: EpisodeOut, series: string | undefined): string {
