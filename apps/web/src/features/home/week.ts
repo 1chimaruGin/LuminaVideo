@@ -66,10 +66,10 @@ export type Item =
       split: SplitSummaryOut
     }
 
-/** What an episode was made as: a Story, one made like a video, or else an explainer format
- *  (Could You Survive?, Origins, One Day As…, The Long Con) — in a series or not. */
+/** What an episode was made as: a Story (The Long Con is one), one made like a video, or else an
+ *  explainer format (Could You Survive?, Origins, One Day As…) — in a series or not. */
 export function laneOfEpisode(e: Pick<EpisodeOut, 'format'>): string {
-  if (e.format === 'story') return 'story'
+  if (e.format === 'story' || e.format === 'long_con') return 'story'
   if (e.format === 'recipe') return 'like'
   return 'explainer'
 }

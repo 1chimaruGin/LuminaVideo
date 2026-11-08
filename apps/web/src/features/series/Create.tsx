@@ -20,7 +20,7 @@ const CARDS: Card[] = [
   {
     id: 'story',
     name: 'Story',
-    line: 'Characters who talk — drama, funny, horror, bedtime, faith',
+    line: 'Characters who talk — drama, funny, horror, bedtime, The Long Con',
     pic: '/examples/dog.webp',
     go: { story: 'new' },
   },

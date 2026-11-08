@@ -72,6 +72,11 @@ export function stateLine(e: EpisodeOut): string {
 
 export type Place = Record<string, string>
 
+/** The formats Explain offers: not Story, and not The Long Con, which is a kind of Story now
+ *  (8 Nov 2026). */
+const explained = (f: { id: string; listed?: boolean }) =>
+  f.listed !== false && f.id !== 'story' && f.id !== 'long_con'
+
 function readPlace(): Place {
   return Object.fromEntries(new URLSearchParams(window.location.hash.split('?')[1] ?? ''))
 }
@@ -159,7 +164,7 @@ export function Series({ s }: { s: Studio }) {
         onEditShow={(id) => go({ edit: id })}
       />
     )
-  else if (place.story) page = <StoryNew onBack={home} onOpen={(id) => go({ e: id })} />
+  else if (place.story) page = <StoryNew onBack={home} onOpen={(id) => go({ e: id })} go={go} />
   else if (place.clip) page = <Clip id={place.clip} onBack={home} go={go} />
   else if (place.trends) page = <Trends onBack={home} />
   else if (place.explain) page = <Shelf part="explain" go={go} onLike={like} onBack={home} />
@@ -330,16 +335,13 @@ function Shelf({
         <section className="sr-sec" aria-label="Formats">
           <div className="sr-sub">
             <h2>Formats</h2>
-            <span>
-              {(formats.data ?? []).filter((f) => f.listed !== false && f.id !== 'story').length ||
-                ''}
-            </span>
+            <span>{(formats.data ?? []).filter(explained).length || ''}</span>
           </div>
           <div className="sr-grid">
             {formats.isLoading
               ? [0, 1, 2, 3].map((i) => <Skeleton key={i} className="sr-skel" />)
               : (formats.data ?? [])
-                  .filter((f) => f.listed !== false && f.id !== 'story')
+                  .filter(explained)
                   .map((f) => (
                     <Format
                       key={f.id}

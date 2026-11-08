@@ -2878,3 +2878,41 @@
     width: min(220px, 100%);
   }
 }
+
+/* Story → The Long Con: its pilot beside what it is and the two ways to start (`StoryNew`). */
+.lv .st-con {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+  margin-top: 18px;
+  padding: 16px;
+  border-radius: 20px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+}
+.lv .st-con video {
+  width: 100%;
+  aspect-ratio: 9 / 16;
+  border-radius: 14px;
+  background: #000;
+  object-fit: cover;
+}
+.lv .st-con h3 {
+  margin: 0 0 6px;
+  font-size: 17px;
+}
+.lv .st-con p {
+  margin: 0 0 14px;
+  max-width: 60ch;
+  color: var(--ink-2);
+  line-height: 1.55;
+}
+@media (max-width: 900px) {
+  .lv .st-con {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lv .st-con video {
+    width: min(220px, 100%);
+  }
+}

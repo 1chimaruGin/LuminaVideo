@@ -16,6 +16,9 @@ import { useLibrary, useNewShow, useSeriesPrices, useStartEpisode } from '../../
 import { IconBack } from '../../ui/icons'
 import { ToldFields, useTold } from './told'
 import { VoicePick } from '../voice/voices'
+import type { Place } from './Series'
+
+const LONG_CON = 'long_con'
 
 const KINDS: [string, string][] = [
   ['drama', 'Drama'],
@@ -27,6 +30,9 @@ const KINDS: [string, string][] = [
   ['folk', 'Folk & faith'],
   ['bedtime', 'Bedtime'],
   ['joke', 'Joke'],
+  //: Its own steps — facts checked, the Boss and the cast, a crime-drama look — so picking it
+  //: opens The Long Con instead of this form (8 Nov 2026: "The Long Con should be inside story").
+  [LONG_CON, 'The Long Con'],
 ]
 
 /** Drawn looks only (the creator's ruling on the first sketch). */
@@ -69,7 +75,15 @@ type Character = {
 }
 const BLANK: Character = { name: '', description: '', sex: 'other', voice: '', item: null }
 
-export function StoryNew({ onBack, onOpen }: { onBack: () => void; onOpen: (id: string) => void }) {
+export function StoryNew({
+  onBack,
+  onOpen,
+  go: goTo,
+}: {
+  onBack: () => void
+  onOpen: (id: string) => void
+  go: (p: Place) => void
+}) {
   const prices = useSeriesPrices()
   const begin = useStartEpisode()
   const newShow = useNewShow()
@@ -202,347 +216,391 @@ export function StoryNew({ onBack, onOpen }: { onBack: () => void; onOpen: (id: 
             ))}
           </div>
 
-          <h3 className="st-h">
-            The idea
-            <span className="chips st-mode" role="radiogroup" aria-label="Who writes it">
-              {(
-                [
-                  ['topic', 'Lumina writes it'],
-                  ['script', 'Use my script'],
-                ] as const
-              ).map(([k, label]) => (
-                <button
-                  key={k}
-                  type="button"
-                  className="ui-chip"
-                  role="radio"
-                  aria-checked={mode === k}
-                  aria-pressed={mode === k}
-                  onClick={() => setMode(k)}
-                >
-                  {label}
-                </button>
-              ))}
-            </span>
-          </h3>
-          {mine ? (
-            <>
-              <label className="sr-field">
-                <input
-                  value={idea}
-                  maxLength={200}
-                  placeholder="Its title"
-                  aria-label="Title"
-                  onChange={(ev) => setIdea(ev.target.value)}
-                />
-              </label>
-              <label className="sr-field">
-                <textarea
-                  className="sr-script"
-                  value={script}
-                  maxLength={6000}
-                  rows={10}
-                  placeholder={
-                    'Grug: Ula. Look. I made… fire.\nUla: That’s nice. I made it last week.'
-                  }
-                  aria-label="Your script"
-                  onChange={(ev) => setScript(ev.target.value)}
-                />
-              </label>
-            </>
-          ) : isJoke ? (
-            <>
-              <label className="sr-field">
-                <input
-                  value={idea}
-                  maxLength={200}
-                  placeholder={IDEAS.joke}
-                  aria-label="Title"
-                  onChange={(ev) => setIdea(ev.target.value)}
-                />
-              </label>
-              <label className="sr-field">
-                <textarea
-                  className="sr-script"
-                  value={joke}
-                  maxLength={3000}
-                  rows={8}
-                  placeholder="Paste the joke as you'd tell it. Lumina tells it as a short story, the punchline last."
-                  aria-label="The joke"
-                  onChange={(ev) => setJoke(ev.target.value)}
-                />
-              </label>
-              <p className="tk-note">
-                Characters are optional for a joke: Lumina draws whoever it has.
-              </p>
-            </>
+          {kind === LONG_CON ? (
+            <LongCon
+              onOne={() => goTo({ new: 'own', format: LONG_CON })}
+              onSeries={() => goTo({ setup: LONG_CON })}
+            />
           ) : (
-            <label className="sr-ask">
-              <input
-                value={idea}
-                maxLength={200}
-                autoFocus
-                placeholder={IDEAS[kind]}
-                aria-label="What happens"
-                onChange={(ev) => setIdea(ev.target.value)}
-                onKeyDown={(ev) => ev.key === 'Enter' && go()}
-              />
-            </label>
-          )}
-
-          <h3 className="st-h">
-            Characters<small>up to 4</small>
-          </h3>
-          <div className="st-cast">
-            {cast.map((c, k) => (
-              <div key={k} className="st-who">
-                <input
-                  className="st-name"
-                  value={c.name}
-                  maxLength={40}
-                  placeholder={k === 0 ? 'Name, e.g. Grug' : 'Name'}
-                  aria-label={`Character ${k + 1} name`}
-                  onChange={(ev) => set(k, { name: ev.target.value })}
-                />
-                <input
-                  value={c.description}
-                  maxLength={300}
-                  placeholder="Who they are, e.g. proud caveman, a little slow"
-                  aria-label={`Character ${k + 1}, who they are`}
-                  onChange={(ev) => set(k, { description: ev.target.value })}
-                />
-                {c.item ? (
-                  <div className="st-lib-on">
-                    <img
-                      src={assetUrl(drawn.find((x) => x.id === c.item)?.views.find(Boolean) ?? '')}
-                      alt=""
-                    />
-                    <small>Drawn from your Library</small>
+            <>
+              <h3 className="st-h">
+                The idea
+                <span className="chips st-mode" role="radiogroup" aria-label="Who writes it">
+                  {(
+                    [
+                      ['topic', 'Lumina writes it'],
+                      ['script', 'Use my script'],
+                    ] as const
+                  ).map(([k, label]) => (
                     <button
+                      key={k}
                       type="button"
-                      className="sr-linkish"
-                      onClick={() => set(k, { item: null })}
+                      className="ui-chip"
+                      role="radio"
+                      aria-checked={mode === k}
+                      aria-pressed={mode === k}
+                      onClick={() => setMode(k)}
                     >
-                      Remove
+                      {label}
                     </button>
+                  ))}
+                </span>
+              </h3>
+              {mine ? (
+                <>
+                  <label className="sr-field">
+                    <input
+                      value={idea}
+                      maxLength={200}
+                      placeholder="Its title"
+                      aria-label="Title"
+                      onChange={(ev) => setIdea(ev.target.value)}
+                    />
+                  </label>
+                  <label className="sr-field">
+                    <textarea
+                      className="sr-script"
+                      value={script}
+                      maxLength={6000}
+                      rows={10}
+                      placeholder={
+                        'Grug: Ula. Look. I made… fire.\nUla: That’s nice. I made it last week.'
+                      }
+                      aria-label="Your script"
+                      onChange={(ev) => setScript(ev.target.value)}
+                    />
+                  </label>
+                </>
+              ) : isJoke ? (
+                <>
+                  <label className="sr-field">
+                    <input
+                      value={idea}
+                      maxLength={200}
+                      placeholder={IDEAS.joke}
+                      aria-label="Title"
+                      onChange={(ev) => setIdea(ev.target.value)}
+                    />
+                  </label>
+                  <label className="sr-field">
+                    <textarea
+                      className="sr-script"
+                      value={joke}
+                      maxLength={3000}
+                      rows={8}
+                      placeholder="Paste the joke as you'd tell it. Lumina tells it as a short story, the punchline last."
+                      aria-label="The joke"
+                      onChange={(ev) => setJoke(ev.target.value)}
+                    />
+                  </label>
+                  <p className="tk-note">
+                    Characters are optional for a joke: Lumina draws whoever it has.
+                  </p>
+                </>
+              ) : (
+                <label className="sr-ask">
+                  <input
+                    value={idea}
+                    maxLength={200}
+                    autoFocus
+                    placeholder={IDEAS[kind]}
+                    aria-label="What happens"
+                    onChange={(ev) => setIdea(ev.target.value)}
+                    onKeyDown={(ev) => ev.key === 'Enter' && go()}
+                  />
+                </label>
+              )}
+
+              <h3 className="st-h">
+                Characters<small>up to 4</small>
+              </h3>
+              <div className="st-cast">
+                {cast.map((c, k) => (
+                  <div key={k} className="st-who">
+                    <input
+                      className="st-name"
+                      value={c.name}
+                      maxLength={40}
+                      placeholder={k === 0 ? 'Name, e.g. Grug' : 'Name'}
+                      aria-label={`Character ${k + 1} name`}
+                      onChange={(ev) => set(k, { name: ev.target.value })}
+                    />
+                    <input
+                      value={c.description}
+                      maxLength={300}
+                      placeholder="Who they are, e.g. proud caveman, a little slow"
+                      aria-label={`Character ${k + 1}, who they are`}
+                      onChange={(ev) => set(k, { description: ev.target.value })}
+                    />
+                    {c.item ? (
+                      <div className="st-lib-on">
+                        <img
+                          src={assetUrl(
+                            drawn.find((x) => x.id === c.item)?.views.find(Boolean) ?? '',
+                          )}
+                          alt=""
+                        />
+                        <small>Drawn from your Library</small>
+                        <button
+                          type="button"
+                          className="sr-linkish"
+                          onClick={() => set(k, { item: null })}
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    ) : drawn.length ? (
+                      <button
+                        type="button"
+                        className="sr-linkish"
+                        onClick={() => setPicking(picking === k ? null : k)}
+                      >
+                        {picking === k ? 'Close your Library' : 'From your Library'}
+                      </button>
+                    ) : null}
+                    {picking === k ? (
+                      <div className="sr-cast">
+                        {drawn.map((x) => (
+                          <button
+                            key={x.id}
+                            type="button"
+                            onClick={() => {
+                              set(k, {
+                                item: x.id,
+                                name: c.name || x.name,
+                                description: c.description || x.description,
+                              })
+                              setPicking(null)
+                            }}
+                          >
+                            <span>
+                              {x.views[0] ? <img src={assetUrl(x.views[0])} alt="" /> : null}
+                            </span>
+                            <small>{x.name}</small>
+                          </button>
+                        ))}
+                      </div>
+                    ) : null}
+                    <div className="st-row">
+                      <span className="chips" role="radiogroup" aria-label="They are">
+                        {(
+                          [
+                            ['male', 'Man'],
+                            ['female', 'Woman'],
+                            ['other', 'Other'],
+                          ] as const
+                        ).map(([id, label]) => (
+                          <button
+                            key={id}
+                            type="button"
+                            className="ui-chip"
+                            role="radio"
+                            aria-checked={c.sex === id}
+                            aria-pressed={c.sex === id}
+                            onClick={() => set(k, { sex: id, voice: '' })}
+                          >
+                            {label}
+                          </button>
+                        ))}
+                      </span>
+                      {cast.length > 1 ? (
+                        <button
+                          type="button"
+                          className="sr-linkish"
+                          onClick={() => setCast(cast.filter((_, j) => j !== k))}
+                        >
+                          Remove
+                        </button>
+                      ) : null}
+                    </div>
+                    {ownVoices ? (
+                      <div className="st-voice">
+                        <VoicePick
+                          voices={t.voices.filter((v) => c.sex === 'other' || v.gender === c.sex)}
+                          value={c.voice || null}
+                          language={t.told.language}
+                          onPick={(id) => set(k, { voice: id })}
+                        />
+                        {c.voice ? null : <small>Chosen for them if you leave it</small>}
+                      </div>
+                    ) : null}
                   </div>
-                ) : drawn.length ? (
+                ))}
+                {cast.length < 4 ? (
                   <button
                     type="button"
-                    className="sr-linkish"
-                    onClick={() => setPicking(picking === k ? null : k)}
+                    className="st-add"
+                    onClick={() => setCast([...cast, BLANK])}
                   >
-                    {picking === k ? 'Close your Library' : 'From your Library'}
+                    <b>+</b>Add a character
                   </button>
                 ) : null}
-                {picking === k ? (
-                  <div className="sr-cast">
-                    {drawn.map((x) => (
-                      <button
-                        key={x.id}
-                        type="button"
-                        onClick={() => {
-                          set(k, {
-                            item: x.id,
-                            name: c.name || x.name,
-                            description: c.description || x.description,
-                          })
-                          setPicking(null)
-                        }}
-                      >
-                        <span>{x.views[0] ? <img src={assetUrl(x.views[0])} alt="" /> : null}</span>
-                        <small>{x.name}</small>
-                      </button>
-                    ))}
-                  </div>
-                ) : null}
-                <div className="st-row">
-                  <span className="chips" role="radiogroup" aria-label="They are">
-                    {(
-                      [
-                        ['male', 'Man'],
-                        ['female', 'Woman'],
-                        ['other', 'Other'],
-                      ] as const
-                    ).map(([id, label]) => (
-                      <button
-                        key={id}
-                        type="button"
-                        className="ui-chip"
-                        role="radio"
-                        aria-checked={c.sex === id}
-                        aria-pressed={c.sex === id}
-                        onClick={() => set(k, { sex: id, voice: '' })}
-                      >
-                        {label}
-                      </button>
-                    ))}
-                  </span>
-                  {cast.length > 1 ? (
-                    <button
-                      type="button"
-                      className="sr-linkish"
-                      onClick={() => setCast(cast.filter((_, j) => j !== k))}
-                    >
-                      Remove
-                    </button>
-                  ) : null}
-                </div>
-                {ownVoices ? (
-                  <div className="st-voice">
-                    <VoicePick
-                      voices={t.voices.filter((v) => c.sex === 'other' || v.gender === c.sex)}
-                      value={c.voice || null}
-                      language={t.told.language}
-                      onPick={(id) => set(k, { voice: id })}
-                    />
-                    {c.voice ? null : <small>Chosen for them if you leave it</small>}
-                  </div>
-                ) : null}
               </div>
-            ))}
-            {cast.length < 4 ? (
-              <button type="button" className="st-add" onClick={() => setCast([...cast, BLANK])}>
-                <b>+</b>Add a character
-              </button>
-            ) : null}
-          </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={ownVoices}
-            className="st-narr"
-            onClick={() => setOwnVoices(!ownVoices)}
-          >
-            <i aria-hidden="true" />
-            Each character speaks in their own voice
-          </button>
-          <h3 className="st-h">
-            Language
-            <small>
-              {ownVoices
-                ? 'the narrator’s voice; the characters’ are above'
-                : 'one voice tells it all'}
-            </small>
-          </h3>
-          <ToldFields t={t} />
-          <button
-            type="button"
-            role="switch"
-            aria-checked={narrator}
-            className="st-narr"
-            onClick={() => setNarrator(!narrator)}
-          >
-            <i aria-hidden="true" />A narrator too, for the parts nobody says aloud, in the voice
-            above
-          </button>
-
-          <h3 className="st-h">Look</h3>
-          <div className="st-looks" role="radiogroup" aria-label="Look">
-            {LOOKS.map((l) => (
               <button
-                key={l.id}
                 type="button"
-                role="radio"
-                aria-checked={look === l.id}
-                onClick={() => setLook(l.id)}
+                role="switch"
+                aria-checked={ownVoices}
+                className="st-narr"
+                onClick={() => setOwnVoices(!ownVoices)}
               >
-                <img src={l.pic} alt="" />
-                {l.name}
+                <i aria-hidden="true" />
+                Each character speaks in their own voice
               </button>
-            ))}
-          </div>
+              <h3 className="st-h">
+                Language
+                <small>
+                  {ownVoices
+                    ? 'the narrator’s voice; the characters’ are above'
+                    : 'one voice tells it all'}
+                </small>
+              </h3>
+              <ToldFields t={t} />
+              <button
+                type="button"
+                role="switch"
+                aria-checked={narrator}
+                className="st-narr"
+                onClick={() => setNarrator(!narrator)}
+              >
+                <i aria-hidden="true" />A narrator too, for the parts nobody says aloud, in the
+                voice above
+              </button>
+
+              <h3 className="st-h">Look</h3>
+              <div className="st-looks" role="radiogroup" aria-label="Look">
+                {LOOKS.map((l) => (
+                  <button
+                    key={l.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={look === l.id}
+                    onClick={() => setLook(l.id)}
+                  >
+                    <img src={l.pic} alt="" />
+                    {l.name}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
         </div>
 
-        <aside className="sr-side">
-          <div className="sr-side-pic">
-            <img src={LOOKS.find((l) => l.id === look)?.pic} alt="" />
-            <span>Story</span>
-          </div>
-          <h3>New story</h3>
-          <div className="sr-topic">{idea.trim() || 'Nothing yet'}</div>
-          <div className="tk-f">
-            <span className="tk-l">Pictures</span>
-            <div className="chips" role="radiogroup" aria-label="Pictures">
-              {MOTIONS.map(([id, name, line]) => (
-                <button
-                  key={id}
-                  type="button"
-                  className="ui-chip"
-                  role="radio"
-                  title={line}
-                  aria-checked={motion === id}
-                  aria-pressed={motion === id}
-                  onClick={() => setMotion(id)}
-                >
-                  {name}
-                </button>
-              ))}
+        {kind === LONG_CON ? null : (
+          <aside className="sr-side">
+            <div className="sr-side-pic">
+              <img src={LOOKS.find((l) => l.id === look)?.pic} alt="" />
+              <span>Story</span>
             </div>
-            <small className="tk-note">{MOTIONS.find(([id]) => id === motion)?.[2]}</small>
-          </div>
-          <div className="tk-f">
-            <span className="tk-l">Length</span>
-            <div className="chips" role="radiogroup" aria-label="Length">
-              {[30, 60, 90].map((n) => (
-                <button
-                  key={n}
-                  type="button"
-                  className="ui-chip"
-                  role="radio"
-                  aria-checked={seconds === n}
-                  aria-pressed={seconds === n}
-                  onClick={() => setSeconds(n)}
-                >
-                  {n} s
-                </button>
-              ))}
+            <h3>New story</h3>
+            <div className="sr-topic">{idea.trim() || 'Nothing yet'}</div>
+            <div className="tk-f">
+              <span className="tk-l">Pictures</span>
+              <div className="chips" role="radiogroup" aria-label="Pictures">
+                {MOTIONS.map(([id, name, line]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    className="ui-chip"
+                    role="radio"
+                    title={line}
+                    aria-checked={motion === id}
+                    aria-pressed={motion === id}
+                    onClick={() => setMotion(id)}
+                  >
+                    {name}
+                  </button>
+                ))}
+              </div>
+              <small className="tk-note">{MOTIONS.find(([id]) => id === motion)?.[2]}</small>
             </div>
-          </div>
-          {begin.error || newShow.error ? (
-            <p className="tk-problem" role="alert">
-              {short
-                ? `This needs ${short.needed} credits and you have ${short.available}.`
-                : messageOf(begin.error ?? newShow.error)}
-            </p>
-          ) : null}
-          <button
-            type="button"
-            role="switch"
-            aria-checked={series}
-            className="st-narr"
-            onClick={() => setSeries(!series)}
-          >
-            <i aria-hidden="true" />
-            Make it a series: the same characters, voices and look every episode
-          </button>
-          {series ? (
-            <label className="sr-field">
-              <input
-                value={seriesName}
-                maxLength={80}
-                placeholder="Name your series"
-                aria-label="Series name"
-                onChange={(ev) => setSeriesName(ev.target.value)}
-              />
-            </label>
-          ) : null}
-          <small className="sr-cost">
-            {missing ??
-              (prices.data
-                ? `Script · ${prices.data.write} credits now · each step after says its price`
-                : '')}
-          </small>
-          <button
-            type="button"
-            className="ui-go"
-            disabled={Boolean(missing) || begin.isPending}
-            onClick={go}
-          >
-            {begin.isPending || newShow.isPending ? 'Starting…' : 'Write the story'}
-          </button>
-        </aside>
+            <div className="tk-f">
+              <span className="tk-l">Length</span>
+              <div className="chips" role="radiogroup" aria-label="Length">
+                {[30, 60, 90].map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    className="ui-chip"
+                    role="radio"
+                    aria-checked={seconds === n}
+                    aria-pressed={seconds === n}
+                    onClick={() => setSeconds(n)}
+                  >
+                    {n} s
+                  </button>
+                ))}
+              </div>
+            </div>
+            {begin.error || newShow.error ? (
+              <p className="tk-problem" role="alert">
+                {short
+                  ? `This needs ${short.needed} credits and you have ${short.available}.`
+                  : messageOf(begin.error ?? newShow.error)}
+              </p>
+            ) : null}
+            <button
+              type="button"
+              role="switch"
+              aria-checked={series}
+              className="st-narr"
+              onClick={() => setSeries(!series)}
+            >
+              <i aria-hidden="true" />
+              Make it a series: the same characters, voices and look every episode
+            </button>
+            {series ? (
+              <label className="sr-field">
+                <input
+                  value={seriesName}
+                  maxLength={80}
+                  placeholder="Name your series"
+                  aria-label="Series name"
+                  onChange={(ev) => setSeriesName(ev.target.value)}
+                />
+              </label>
+            ) : null}
+            <small className="sr-cost">
+              {missing ??
+                (prices.data
+                  ? `Script · ${prices.data.write} credits now · each step after says its price`
+                  : '')}
+            </small>
+            <button
+              type="button"
+              className="ui-go"
+              disabled={Boolean(missing) || begin.isPending}
+              onClick={go}
+            >
+              {begin.isPending || newShow.isPending ? 'Starting…' : 'Write the story'}
+            </button>
+          </aside>
+        )}
       </div>
     </div>
+  )
+}
+
+/** The Long Con, picked as the kind of story: what it is, its pilot, and how to start one. */
+function LongCon({ onOne, onSeries }: { onOne: () => void; onSeries: () => void }) {
+  return (
+    <section className="st-con" aria-label="The Long Con">
+      <video src="/series/longcon.mp4" poster="/series/longcon.webp" controls playsInline />
+      <div>
+        <h3>The Long Con</h3>
+        <p>
+          A crime drama about an everyday con: the Boss shows how something was sold to us, who gets
+          paid, and how. You give the topic; Lumina checks the facts first, then writes it for the
+          Boss and the cast.
+        </p>
+        <div className="sr-acts">
+          <button type="button" className="ui-go" onClick={onOne}>
+            Make one video
+          </button>
+          <button type="button" className="ui-chip" onClick={onSeries}>
+            Start a series
+          </button>
+        </div>
+      </div>
+    </section>
   )
 }
