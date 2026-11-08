@@ -395,6 +395,39 @@ async def test_a_story_starts_with_its_characters_and_their_voices(api, user_id)
     assert [x["id"] for x in plan["roles"]] == ["grug", "ula"]
     assert plan["voices"] == {} and plan["story"] == {"kind": "funny", "narrator": True}
     assert plan["seconds"] == 45 and plan["motion"] == "stills"
+    #: One voice tells it all by default (8 Nov 2026: "One voice is default").
+    assert plan["one_voice"] is True
+
+
+async def test_a_story_can_mix_stills_and_moving_shots_and_give_each_character_a_voice(
+    api, user_id
+):
+    """Create → Story: "Mix" moves the moments that matter, the rest stay stills; and a creator
+    who asks for it gets each character in their own voice. Every shot moving is not offered."""
+    story = {
+        "format": "story",
+        "topic": "A genie grants three wishes",
+        "kind": "funny",
+        "look": "anime",
+        "characters": [{"name": "Genie", "description": "blue, tired"}],
+    }
+    r = await api.post("/series/episodes", json={**story, "motion": "some", "own_voices": True},
+                       headers=auth(user_id))  # fmt: skip
+    assert r.status_code == 201, r.text
+    plan = r.json()["character"]
+    assert (plan["motion"], plan["one_voice"], plan["look"]) == ("some", False, "anime")
+    r = await api.post("/series/episodes", json={**story, "motion": "all"}, headers=auth(user_id))
+    assert r.json()["character"]["motion"] == "stills"
+    r = await api.post(
+        "/series/shows",
+        json={"name": "Wishes", "format": "story", "kind": "funny", "story_look": "anime",
+              "motion": "some", "language": "en", "voice": "",
+              "characters": story["characters"]},
+        headers=auth(user_id),
+    )  # fmt: skip
+    assert r.status_code == 201, r.text
+    show = r.json()
+    assert show["motion"] == "some" and show["character"]["one_voice"] is True
 
 
 async def test_a_story_series_keeps_its_characters_and_voices_in_every_episode(api, user_id):

@@ -390,9 +390,11 @@ def story_plan(
     motion: str = "stills",
     seconds: int = 60,
     joke: str = "",
+    own_voices: bool = False,
 ) -> dict[str, Any]:
     """A story's plan (`Episode.character`): its recipe, the talking rules, its characters as the
-    roles that stay (each drawn once, then in every picture), and their voices."""
+    roles that stay (each drawn once, then in every picture), and their voices — all one voice,
+    the narrator's, unless the creator asks for each character's own."""
     roles: list[dict[str, Any]] = []
     voices: dict[str, str] = {}
     for k, c in enumerate(characters[:4]):
@@ -432,8 +434,9 @@ def story_plan(
         "seconds": seconds,
         #: The joke itself, checked against the script so no step of it is lost.
         "joke": joke.strip() if kind == "joke" else "",
-        #: A joke is told in one voice, the narrator's (`like.voices_of`).
-        "one_voice": kind == "joke",
+        #: Told in one voice, the narrator's, characters and all (`like.voices_of`), unless the
+        #: creator asks for each character's own (8 Nov 2026: "One voice is default").
+        "one_voice": not own_voices,
     }
 
 

@@ -891,9 +891,9 @@ def voices_of(
     out: dict[str, str] = {"": narrator}
     if not speakers:
         return out
-    #: A joke is told by one voice, the narrator's, characters and all, unless the creator gave a
-    #: character a voice (8 Nov 2026: "I asked you to use M1 only" — the genie joke had given
-    #: the husband, the wife and the genie three other voices).
+    #: A story is told by one voice, the narrator's, characters and all, unless the creator gave a
+    #: character a voice or asked for each their own (8 Nov 2026: "I asked you to use M1 only" —
+    #: the genie joke had given the husband, the wife and the genie three other voices).
     if plan.get("one_voice"):
         given = dict(plan.get("voices") or {}) if main else {}
         return out | {who: given.get(who) or narrator for who in speakers}

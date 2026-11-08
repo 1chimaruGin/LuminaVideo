@@ -1,10 +1,11 @@
 /**
  * Create → Story (`research/ui/story_mock.html`, approved 8 Nov 2026): a story whose characters talk,
- * each in their own voice, drawn in a look the creator picks — never real-looking people.
+ * drawn in a look the creator picks — never real-looking people.
  *
  * The kind of story, one line of what happens (or the creator's own script), up to four characters
- * (who they are, man or woman, and a voice, or one chosen for them), a narrator or none, the look,
- * the length and the language. Then it is written straight away — a story is fiction, so nothing
+ * (who they are, man or woman), a narrator or none, the look, still pictures or a mix with a few
+ * moving, the length and the language. One voice tells it all — characters too — unless the
+ * creator asks for each character's own (8 Nov 2026: "One voice is default"). Then it is written straight away — a story is fiction, so nothing
  * is looked up — and made in the same steps as every episode: script, storyboard, video.
  */
 import { useState } from 'react'
@@ -37,6 +38,12 @@ const LOOKS: { id: string; name: string; pic: string }[] = [
   { id: 'clay', name: '3D clay', pic: '/series/looks/clay.jpg' },
   { id: 'water', name: 'Watercolour', pic: '/series/looks/water.jpg' },
   { id: 'beanie', name: 'Red Beanie', pic: '/series/who/beanie.webp' },
+]
+
+/** How the pictures move: all still with camera moves, or the moments that matter moving. */
+const MOTIONS: ['stills' | 'some', string, string][] = [
+  ['stills', 'Stills', 'Still pictures with slow camera moves'],
+  ['some', 'Mix', 'Stills, and the moments that matter move'],
 ]
 
 const IDEAS: Record<string, string> = {
@@ -86,6 +93,9 @@ export function StoryNew({ onBack, onOpen }: { onBack: () => void; onOpen: (id: 
   ])
   const [narrator, setNarrator] = useState(true)
   const [look, setLook] = useState('cozy')
+  const [motion, setMotion] = useState<'stills' | 'some'>('stills')
+  //: Off: the voice below tells it all, characters too. On: each character speaks in their own.
+  const [ownVoices, setOwnVoices] = useState(false)
   const [seconds, setSeconds] = useState(60)
   const named = cast.filter((c) => c.name.trim())
   const mine = mode === 'script'
@@ -112,7 +122,7 @@ export function StoryNew({ onBack, onOpen }: { onBack: () => void; onOpen: (id: 
     name: c.name.trim(),
     description: c.description.trim(),
     sex: c.sex,
-    voice: c.voice,
+    voice: ownVoices ? c.voice : '',
     library_item_id: c.item,
   }))
   const told = {
@@ -132,7 +142,8 @@ export function StoryNew({ onBack, onOpen }: { onBack: () => void; onOpen: (id: 
         narrator: narrator || mine,
         look,
         seconds,
-        motion: 'stills',
+        motion,
+        own_voices: ownVoices,
         show_id: showId,
         ...told,
       },
@@ -151,6 +162,8 @@ export function StoryNew({ onBack, onOpen }: { onBack: () => void; onOpen: (id: 
         narrator: narrator || mine,
         story_look: look,
         seconds,
+        motion,
+        own_voices: ownVoices,
         ...told,
       },
       { onSuccess: (show) => start(show.id) },
@@ -166,8 +179,8 @@ export function StoryNew({ onBack, onOpen }: { onBack: () => void; onOpen: (id: 
       <span className="sr-eyebrow">Story</span>
       <h1 className="sr-h1">What happens in your story?</h1>
       <p className="sr-lede">
-        One line is enough, or paste your own script. Your characters talk, each in their own voice,
-        drawn in the look you pick.
+        One line is enough, or paste your own script. Your characters talk, all in the one voice you
+        pick, drawn in the look you pick.
       </p>
 
       <div className="sr-new-grid">
@@ -278,7 +291,7 @@ export function StoryNew({ onBack, onOpen }: { onBack: () => void; onOpen: (id: 
           )}
 
           <h3 className="st-h">
-            Characters<small>up to 4 · each with their own voice</small>
+            Characters<small>up to 4</small>
           </h3>
           <div className="st-cast">
             {cast.map((c, k) => (
@@ -344,7 +357,7 @@ export function StoryNew({ onBack, onOpen }: { onBack: () => void; onOpen: (id: 
                   </div>
                 ) : null}
                 <div className="st-row">
-                  <span className="chips" role="radiogroup" aria-label="Their voice is">
+                  <span className="chips" role="radiogroup" aria-label="They are">
                     {(
                       [
                         ['male', 'Man'],
@@ -375,15 +388,17 @@ export function StoryNew({ onBack, onOpen }: { onBack: () => void; onOpen: (id: 
                     </button>
                   ) : null}
                 </div>
-                <div className="st-voice">
-                  <VoicePick
-                    voices={t.voices.filter((v) => c.sex === 'other' || v.gender === c.sex)}
-                    value={c.voice || null}
-                    language={t.told.language}
-                    onPick={(id) => set(k, { voice: id })}
-                  />
-                  {c.voice ? null : <small>Chosen for them if you leave it</small>}
-                </div>
+                {ownVoices ? (
+                  <div className="st-voice">
+                    <VoicePick
+                      voices={t.voices.filter((v) => c.sex === 'other' || v.gender === c.sex)}
+                      value={c.voice || null}
+                      language={t.told.language}
+                      onPick={(id) => set(k, { voice: id })}
+                    />
+                    {c.voice ? null : <small>Chosen for them if you leave it</small>}
+                  </div>
+                ) : null}
               </div>
             ))}
             {cast.length < 4 ? (
@@ -392,8 +407,23 @@ export function StoryNew({ onBack, onOpen }: { onBack: () => void; onOpen: (id: 
               </button>
             ) : null}
           </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={ownVoices}
+            className="st-narr"
+            onClick={() => setOwnVoices(!ownVoices)}
+          >
+            <i aria-hidden="true" />
+            Each character speaks in their own voice
+          </button>
           <h3 className="st-h">
-            Language<small>the narrator’s voice; the characters’ are above</small>
+            Language
+            <small>
+              {ownVoices
+                ? 'the narrator’s voice; the characters’ are above'
+                : 'one voice tells it all'}
+            </small>
           </h3>
           <ToldFields t={t} />
           <button
@@ -431,6 +461,26 @@ export function StoryNew({ onBack, onOpen }: { onBack: () => void; onOpen: (id: 
           </div>
           <h3>New story</h3>
           <div className="sr-topic">{idea.trim() || 'Nothing yet'}</div>
+          <div className="tk-f">
+            <span className="tk-l">Pictures</span>
+            <div className="chips" role="radiogroup" aria-label="Pictures">
+              {MOTIONS.map(([id, name, line]) => (
+                <button
+                  key={id}
+                  type="button"
+                  className="ui-chip"
+                  role="radio"
+                  title={line}
+                  aria-checked={motion === id}
+                  aria-pressed={motion === id}
+                  onClick={() => setMotion(id)}
+                >
+                  {name}
+                </button>
+              ))}
+            </div>
+            <small className="tk-note">{MOTIONS.find(([id]) => id === motion)?.[2]}</small>
+          </div>
           <div className="tk-f">
             <span className="tk-l">Length</span>
             <div className="chips" role="radiogroup" aria-label="Length">

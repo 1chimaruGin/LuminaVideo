@@ -108,6 +108,10 @@ def test_a_story_plan_keeps_its_characters_and_their_voices() -> None:
     joke = formats.story_plan("joke", [], narrator=True, look="cozy", joke=" A genie… ")
     assert joke["joke"] == "A genie…" and "as many lines as it needs" in joke["rules"]
     assert joke["one_voice"] is True
+    #: Every story is told in one voice unless the creator asks for each character's own.
+    assert plan["one_voice"] is True
+    own = formats.story_plan("drama", [], narrator=True, look="anime", own_voices=True)
+    assert own["one_voice"] is False and own["look"] == "anime"
     assert formats.story_plan("funny", [], narrator=True, look="cozy", joke="x")["joke"] == ""
 
 

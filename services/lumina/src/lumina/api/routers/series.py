@@ -430,6 +430,8 @@ class ShowIn(ToldIn):
     characters: list[StoryCharacterIn] = Field(default=[], max_length=4)
     narrator: bool = True
     story_look: str = Field(default="", max_length=20)
+    #: A Story whose characters each speak in their own voice; otherwise one voice tells it all.
+    own_voices: bool = False
     #: Who "you" is in every episode; the look of the pictures follows from it.
     character: CharacterIn = CharacterIn()
     #: Made like a sample: which one, its recipe as the creator left it (the sample's when not
@@ -514,6 +516,8 @@ class EpisodeIn(ToldIn):
     seconds: int = Field(default=60, ge=20, le=120)
     #: A Story of the kind "joke": the joke itself, as the creator pasted it.
     joke: str = Field(default="", max_length=3000)
+    #: A Story whose characters each speak in their own voice; otherwise one voice tells it all.
+    own_voices: bool = False
 
 
 class EpisodeEdit(BaseModel):
@@ -642,6 +646,17 @@ async def _edit_voices(
     episode.character = {**plan, "voices": kept}
 
 
+#: How a Story's pictures move: all still, or a mix — the moments that matter move, the rest
+#: are stills with camera moves.
+STORY_MOTION = ("stills", "some")
+
+
+def _story_motion(body: BaseModel) -> str:
+    """The motion a Story was asked for; one not sent, or every shot moving, is all stills."""
+    motion = getattr(body, "motion", "stills")
+    return motion if "motion" in body.model_fields_set and motion in STORY_MOTION else "stills"
+
+
 async def _story_plan(
     session: Any,
     channel: Any,
@@ -652,17 +667,22 @@ async def _story_plan(
     look: str,
     seconds: int,
     joke: str = "",
+    *,
+    motion: str = "stills",
+    each_own: bool = False,
 ) -> dict[str, Any]:
     """A Story's plan: its characters, each voice one this language speaks (or left to be
-    chosen), and a Library character's picture as the one they are drawn from."""
+    chosen), told in one voice unless `each_own`, its pictures still or a few of them moving
+    (`motion` "some"), and a Library character's picture as the one they are drawn from."""
     own = await own_voices(session, channel, language)
     cast = [
         {**c.model_dump(),
          "voice": c.voice if c.voice and speak.is_voice(language, c.voice, own=own) else ""}
         for c in characters
     ]  # fmt: skip
-    plan = built_in.story_plan(kind, cast, narrator=narrator, look=look, motion="stills",
-                               seconds=seconds, joke=joke)  # fmt: skip
+    plan = built_in.story_plan(kind, cast, narrator=narrator, look=look,
+                               motion=motion if motion in STORY_MOTION else "stills",
+                               seconds=seconds, joke=joke, own_voices=each_own)  # fmt: skip
     for role, c in zip(plan["roles"], characters, strict=False):
         if c.library_item_id:
             role["ref"] = await _role_picture(
@@ -815,7 +835,8 @@ async def new_show(
     if body.format == "story" and body.characters:
         story = await _story_plan(
             session, channel, told.language, body.kind, body.characters, body.narrator,
-            body.story_look, body.seconds,
+            body.story_look, body.seconds, motion=_story_motion(body),
+            each_own=body.own_voices,
         )  # fmt: skip
         show = Show(
             channel_id=channel.id,
@@ -826,7 +847,7 @@ async def new_show(
             language=told.language,
             voice=told.voice,
             subtitles=told.subtitles,
-            motion="stills",
+            motion=story["motion"],
         )
         session.add(show)
         await session.commit()
@@ -1150,7 +1171,8 @@ async def start(
         #: Create → Story: the creator's characters, who talk in their own voices.
         character = await _story_plan(
             session, channel, told.language, body.kind, body.characters, body.narrator,
-            body.look, body.seconds, body.joke,
+            body.look, body.seconds, body.joke, motion=_story_motion(body),
+            each_own=body.own_voices,
         )  # fmt: skip
         look = character["look"]
     elif body.show_id and (show.character or {}).get("story"):
