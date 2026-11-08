@@ -9,6 +9,11 @@
  *
  * Should a frame not be readable (a browser refusing to hand over the pixels), the video is
  * shown as before: a soft picture beats none.
+ *
+ * An asset of ours is not opened in the browser at all: the server makes its poster once
+ * (`/assets/{id}/poster`), a small JPEG at about the box's size, kept by the browser for good.
+ * Opening the whole video for one frame — 30 MB for a card — left cards blank and pages slow
+ * (8 Nov 2026, "I feel some delay and flicker"). The frame taken here is only the fallback.
  */
 import { useEffect, useRef, useState } from 'react'
 
@@ -29,6 +34,12 @@ function turn(): Promise<() => void> {
     if (running < AT_ONCE) go()
     else waiting.push(go)
   })
+}
+
+/** An asset's poster from the server, `width` pixels wide; null for any other source. */
+const ASSET = /\/assets\/[0-9a-f-]{36}$/i
+function posterOf(src: string, width: number, at: number): string | null {
+  return ASSET.test(src) ? `${src}/poster?at=${at}&w=${width}` : null
 }
 
 /** Stills taken, by source and size, as picture addresses. */
@@ -124,7 +135,11 @@ export function Still({
 }) {
   const box = useRef<HTMLSpanElement>(null)
   const [url, setUrl] = useState<string | null>(null)
+  //: The picture is drawn: it fades in then, never half-loaded.
+  const [shown, setShown] = useState(false)
   const [fallback, setFallback] = useState(false)
+  //: The server's poster failed (an old asset, a file gone): the frame is taken here instead.
+  const [own, setOwn] = useState(false)
 
   useEffect(() => {
     const el = box.current
@@ -137,6 +152,11 @@ export function Still({
         const dpr = Math.min(window.devicePixelRatio || 1, 3)
         const w = Math.max(1, Math.round(el.clientWidth * dpr))
         const h = Math.max(1, Math.round(el.clientHeight * dpr))
+        const poster = own ? null : posterOf(src, w, at)
+        if (poster) {
+          setUrl(poster)
+          return
+        }
         still(src, w, h, at).then(
           (u) => live && setUrl(u),
           () => live && setFallback(true),
@@ -149,17 +169,29 @@ export function Still({
       live = false
       view.disconnect()
     }
-  }, [src, at])
+  }, [src, at, own])
 
   return (
     <span
       ref={box}
       className={`ui-img${className ? ` ${className}` : ''}`}
-      data-state={url ? 'ready' : fallback ? undefined : 'wait'}
+      data-state={url && shown ? 'ready' : fallback ? undefined : 'wait'}
       style={{ background: tint }}
     >
       {url ? (
-        <img src={url} alt="" aria-hidden="true" />
+        <img
+          src={url}
+          alt=""
+          aria-hidden="true"
+          decoding="async"
+          onLoad={() => setShown(true)}
+          onError={() => {
+            setUrl(null)
+            setShown(false)
+            if (own) setFallback(true)
+            else setOwn(true)
+          }}
+        />
       ) : fallback ? (
         <video
           src={`${src}#t=${at}`}

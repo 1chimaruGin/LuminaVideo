@@ -3,6 +3,7 @@ cloned voice, and Scribe for transcription."""
 
 from __future__ import annotations
 
+import asyncio
 import time
 from pathlib import Path
 from typing import Any, ClassVar, Literal
@@ -42,17 +43,31 @@ _LEFT: list[Any] = [0.0, None]
 async def eleven_left() -> int | None:
     """ElevenLabs credits left this month, or None when that cannot be told.
 
-    Asked at most every five minutes — the picker calls this on every open, and the answer
-    moves only as dubs are spoken. None (no key, the service unreachable) is read as "not
-    known to be spent": a picker that hides every natural voice because one status request
-    failed would be a worse mistake than a dub that fails with the reason.
+    The picker calls this on every open, and the answer moves only as dubs are spoken: it is
+    answered at once from the last count, and asked again in the background when that count is
+    five minutes old — opening a voice picker waited 1.5 s on ElevenLabs every five minutes
+    (8 Nov 2026, "I feel some delay"). None (no key, not asked yet, the service unreachable) is
+    read as "not known to be spent": a picker that hides every natural voice because one status
+    request failed would be a worse mistake than a dub that fails with the reason.
     """
     key = get_settings().elevenlabs_api_key
     if not key:
         return None
-    now = time.monotonic()
-    if now - _LEFT[0] < 300:
-        return _LEFT[1]  # type: ignore[no-any-return]
+    if time.monotonic() - _LEFT[0] >= LEFT_FRESH_S and _ASKING[0] is None:
+        _LEFT[0] = time.monotonic()  # one ask at a time, whoever opens the picker
+        task = asyncio.create_task(_ask_left(key))
+        _ASKING[0] = task
+        task.add_done_callback(lambda _t: _ASKING.__setitem__(0, None))
+    return _LEFT[1]  # type: ignore[no-any-return]
+
+
+#: How long a count of the credits left is used before it is asked again.
+LEFT_FRESH_S = 300
+#: The ask under way, if one is.
+_ASKING: list[asyncio.Task[None] | None] = [None]
+
+
+async def _ask_left(key: str) -> None:
     try:
         async with httpx.AsyncClient(timeout=httpx.Timeout(10.0)) as client:
             response = await client.get(f"{API}/user/subscription", headers={"xi-api-key": key})
@@ -62,8 +77,7 @@ async def eleven_left() -> int | None:
     except Exception:
         log.warning("speak.eleven_left_unknown", exc_info=True)
         left = None
-    _LEFT[:] = [now, left]
-    return left
+    _LEFT[:] = [time.monotonic(), left]
 
 
 class ElevenVoice:

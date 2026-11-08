@@ -66,7 +66,9 @@ function Attempts({
   }
   return (
     <Img
-      src={file ? assetUrl(file) : null}
+      //: The server's small poster of the file, picture or video alike — never the whole
+      //: video downloaded to show one frame (8 Nov 2026, "delay and flicker").
+      src={file ? `${assetUrl(file)}/poster?w=${eager ? 1080 : 480}` : null}
       tint={tint}
       className={className}
       eager={eager}
