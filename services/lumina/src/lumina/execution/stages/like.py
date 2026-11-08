@@ -891,6 +891,12 @@ def voices_of(
     out: dict[str, str] = {"": narrator}
     if not speakers:
         return out
+    #: A joke is told by one voice, the narrator's, characters and all, unless the creator gave a
+    #: character a voice (8 Nov 2026: "I asked you to use M1 only" — the genie joke had given
+    #: the husband, the wife and the genie three other voices).
+    if plan.get("one_voice"):
+        given = dict(plan.get("voices") or {}) if main else {}
+        return out | {who: given.get(who) or narrator for who in speakers}
     sex = {r["id"]: r.get("sex", "other") for r in plan.get("roles", [])}
     sex |= {c["id"]: c.get("sex", "other") for c in film.get("cast", [])}
     #: The creator's picks are voices of the episode's own language; another language's are chosen.

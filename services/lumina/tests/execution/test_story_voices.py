@@ -55,6 +55,15 @@ def test_another_language_chooses_every_voice_again() -> None:
     assert voices["ula"] == "f1" and voices["grug"] == "m1" and voices[""] == "narr-my"
 
 
+def test_a_joke_is_told_in_the_narrators_voice_alone() -> None:
+    """8 Nov 2026: "I asked you to use M1 only" — a joke's characters were given other voices."""
+    joke = {**PLAN, "one_voice": True}
+    voices = like.voices_of(FILM, joke, "my", "house:m1")
+    assert voices == {"": "house:m1", "grug": "house:m1", "ula": "f2", "rock": "house:m1"}
+    plain = like.voices_of(FILM, {**joke, "voices": {}}, "my", "house:m1")
+    assert set(plain.values()) == {"house:m1"}
+
+
 def test_a_narrated_episode_is_one_voice() -> None:
     assert like.voices_of({"shots": [{"say": "x"}]}, {}, "en", "n") == {"": "n"}
 
@@ -98,6 +107,7 @@ def test_a_story_plan_keeps_its_characters_and_their_voices() -> None:
     #: A joke is kept to be checked against, and its narrator tells as much as it needs.
     joke = formats.story_plan("joke", [], narrator=True, look="cozy", joke=" A genie… ")
     assert joke["joke"] == "A genie…" and "as many lines as it needs" in joke["rules"]
+    assert joke["one_voice"] is True
     assert formats.story_plan("funny", [], narrator=True, look="cozy", joke="x")["joke"] == ""
 
 

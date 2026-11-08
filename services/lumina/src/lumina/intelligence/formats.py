@@ -432,6 +432,8 @@ def story_plan(
         "seconds": seconds,
         #: The joke itself, checked against the script so no step of it is lost.
         "joke": joke.strip() if kind == "joke" else "",
+        #: A joke is told in one voice, the narrator's (`like.voices_of`).
+        "one_voice": kind == "joke",
     }
 
 
