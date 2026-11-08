@@ -33,10 +33,12 @@ export function isExplainer(e: EpisodeOut | null): boolean {
 }
 
 const STEPS = ['Facts', 'Script', 'Storyboard', 'Video']
+/** A Story, or a script of the creator's own: nothing is looked up, so there is no Facts step. */
+const NO_FACTS = ['Script', 'Storyboard', 'Video']
 const OWN = ['Your script', 'Storyboard', 'Video']
 
 /** Which step it is at, by its state. */
-function stepOf(e: EpisodeOut, own: boolean): number {
+function stepOf(e: EpisodeOut, facts: boolean): number {
   const at =
     {
       researching: 0,
@@ -50,7 +52,7 @@ function stepOf(e: EpisodeOut, own: boolean): number {
       rendering: 3,
       ready: 3,
     }[e.state] ?? 0
-  return own ? Math.max(0, at - 1) : at
+  return facts ? at : Math.max(0, at - 1)
 }
 
 const PEN = () => (
@@ -67,20 +69,33 @@ const PEN = () => (
   </svg>
 )
 
-export function ExplainerHead({ e, onBack }: { e: EpisodeOut; onBack: () => void }) {
+/** The head of every episode made in steps — a Story, an Explainer, The Long Con, one made like
+ *  a video: its title, how it was made ("Story · Comedy · Caveman · M1, English"), and its steps. */
+export function EpisodeHead({
+  e,
+  made,
+  onBack,
+}: {
+  e: EpisodeOut
+  /** What it was made as, as Create names it (`madeAs`). */
+  made: string
+  onBack: () => void
+}) {
   const p = (e.character ?? {}) as Plan
   const own = Boolean(p.script)
-  const steps = own ? OWN : STEPS
-  const at = stepOf(e, own)
+  const facts = !own && e.format !== 'story'
+  const steps = own ? OWN : facts ? STEPS : NO_FACTS
+  const at = stepOf(e, facts)
   //: The voice by its name; one no longer offered by what its id says, unless that is only an id.
   const voices = useVoices(e.language)
   const named = voices.data?.find((v) => v.id === e.voice)?.name
   const bare = e.voice ? bareName(e.voice) : ''
   const voice = named || (/^[A-Za-z0-9]{16,}$/.test(bare) ? null : bare)
+  const look = lookName(p)
   const told = [
-    'Explainer',
-    p.explainer?.name,
-    lookName(p),
+    made,
+    //: Said once: The Long Con's look is its name.
+    look && !made.includes(look) ? look : null,
     [
       voice,
       `${languageName(e.language)}${e.subtitles ? ` with ${languageName(e.subtitles)} subtitles` : ''}`,

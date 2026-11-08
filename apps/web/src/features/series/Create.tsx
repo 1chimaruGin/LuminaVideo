@@ -167,7 +167,7 @@ const GENRE_NAME: Record<string, string> = {
 /** Where a video came from, under its title: "Story · Comedy", "Explainer · Origins", a series. */
 export function madeAs(e: EpisodeOut, series: string | undefined): string {
   if (series) return series
-  if (e.format === 'long_con') return 'Story · The Long Con'
+  if (e.format === 'long_con') return 'Explainer · The Long Con'
   if (e.format === 'story') {
     const kind = (e.character as { story?: { kind?: string } } | null)?.story?.kind
     return kind && GENRE_NAME[kind] ? `Story · ${GENRE_NAME[kind]}` : 'Story'
@@ -300,13 +300,13 @@ export function Create({ go }: { go: (p: Place) => void }) {
                 </div>
               </>
             ) : null}
-            {kind.id === 'story' ? (
+            {kind.id === 'explain' ? (
               <>
                 <span className="cr-lab">Ready-made series</span>
                 <button
                   type="button"
                   className="cr-con"
-                  onClick={() => go({ story: 'new', kind: 'long_con' })}
+                  onClick={() => go({ explainer: 'new', ready: 'long_con' })}
                 >
                   <img src="/examples/ep13t.webp" alt="" />
                   <span>

@@ -27,7 +27,8 @@ import {
 } from '../../api/queries'
 import { IconBack, IconCheck, IconSeries, IconSpark } from '../../ui/icons'
 import { ConBoard, ConMake, ConScript, isLongCon } from './ConSteps'
-import { ExplainerFacts, ExplainerHead, isExplainer } from './ExplainerSteps'
+import { madeAs } from './Create'
+import { EpisodeHead, ExplainerFacts, isExplainer } from './ExplainerSteps'
 import { Board, Clips, RecipeScript, Versions } from './RecipeSteps'
 import { languageName } from './told'
 import { whoName } from './who'
@@ -118,11 +119,14 @@ export function Episode({
     ? ['Explainer', angle].filter(Boolean).join(' · ')
     : (formats.data?.find((f) => f.id === e?.format)?.name ?? 'Series')
   const showName = e?.show_id ? shows.data?.find((x) => x.id === e.show_id)?.name : undefined
+  //: Made in steps (a Story, an Explainer, The Long Con, one made like a video): the shared head.
+  //: The older formats keep their bar.
+  const stepped = Boolean(e && (isExplainer(e) || madeLike(e)))
 
   return (
-    <div className={`tk sr-ep${isExplainer(e) ? ' ex' : ''}`}>
-      {e && isExplainer(e) ? (
-        <ExplainerHead e={e} onBack={onBack} />
+    <div className={`tk sr-ep${stepped ? ' ex' : ''}`}>
+      {e && stepped ? (
+        <EpisodeHead e={e} made={madeAs(e, showName)} onBack={onBack} />
       ) : (
         <div className="tk-bar">
           <button type="button" className="tk-back" aria-label="Back to Create" onClick={onBack}>
@@ -215,7 +219,11 @@ export function Episode({
         ) : e.state === 'clips' ? (
           <Clips e={e} />
         ) : e.state === 'ready' ? (
-          <Watch e={e} formatName={showName ?? formatName} onLike={() => onLike(e)} />
+          <Watch
+            e={e}
+            formatName={stepped ? madeAs(e, showName) : (showName ?? formatName)}
+            onLike={() => onLike(e)}
+          />
         ) : (
           <Stopped e={e} />
         )}
@@ -449,7 +457,8 @@ function Watch({
       <video className="sr-player" src={assetUrl(e.video_asset_id)} controls playsInline />
       <section className="tk-sheet sr-done">
         <header>
-          <h2>{e.title}</h2>
+          {/* The title is in the head above (`EpisodeHead`) for one made in steps. */}
+          <h2>{madeLike(e) || isExplainer(e) ? 'Your video is ready' : e.title}</h2>
           <p>
             {formatName} · {languageName(e.language)}
             {e.subtitles ? ` with ${languageName(e.subtitles)} subtitles` : ''}

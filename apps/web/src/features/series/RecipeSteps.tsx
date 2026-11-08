@@ -23,7 +23,6 @@ import {
   useVoices,
 } from '../../api/queries'
 import { VoicePick } from '../voice/voices'
-import { isExplainer } from './ExplainerSteps'
 import { languageName } from './told'
 
 type Shot = {
@@ -244,8 +243,8 @@ export function RecipeScript({ e }: { e: EpisodeOut }) {
   return (
     <div className="rc">
       <header className="rc-head">
-        {/* An Explainer's title is already over its steps. */}
-        <h2>{isExplainer(e) ? 'The script' : f.title || 'The script'}</h2>
+        {/* Its title is already in the head, over the steps (`EpisodeHead`). */}
+        <h2>The script</h2>
         <p>
           {f.shots?.length ?? 0} lines, each with its picture
           {plan(e).motion === 'some'

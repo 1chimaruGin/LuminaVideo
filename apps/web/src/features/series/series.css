@@ -1748,6 +1748,7 @@
 .lv .rc-story {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  align-items: start;
   gap: 10px;
 }
 .lv .rc-outline,
@@ -2063,6 +2064,42 @@
 }
 .lv .rc-foot .tk-cost {
   margin-right: auto;
+}
+/* A phone: clear of the tab bar, the price on its own line and the buttons side by side, the
+   step's own button the wider. */
+@media (max-width: 900px) {
+  .lv .rc-foot {
+    bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+    gap: 8px 10px;
+    padding: 12px 14px;
+  }
+  .lv .rc-foot .tk-cost {
+    flex-basis: 100%;
+    font-size: 12.5px;
+  }
+  .lv .rc-foot .sr-acts {
+    display: flex;
+    flex: 1;
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+  .lv .rc-foot .sr-acts > * {
+    flex: none;
+  }
+  .lv .rc-foot .sr-acts > .ui-go {
+    flex: 1;
+    justify-content: center;
+  }
+}
+/* The narrowest phones: the step's button on a row of its own, the other under it. */
+@media (max-width: 400px) {
+  .lv .rc-foot .sr-acts {
+    flex-wrap: wrap;
+  }
+  .lv .rc-foot .sr-acts > .ui-go {
+    flex: 1 1 100%;
+    order: -1;
+  }
 }
 .lv .rc-versions {
   display: flex;
@@ -3194,9 +3231,9 @@
 /* Create → Story (`StoryNew`, design E "calm", 9 Nov 2026): one box, the look, then More options
    — one quiet panel split by hairlines, pill rows for every small choice, characters as pills
    with their face — beside the plan of what each step costs. */
+/* The setup pages sit in the app's one column, as Create and every episode do. */
 .lv .sx {
-  max-width: 1160px;
-  margin: 0 auto;
+  min-width: 0;
 }
 .lv .sx-box {
   position: relative;
@@ -3310,7 +3347,8 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  padding-top: 12px;
+  /* On the same left edge as the tabs and the words above. */
+  padding: 12px 0 0 4px;
   border-top: 1px solid var(--line);
 }
 .lv .sx-fade {
@@ -3346,6 +3384,9 @@
 .lv .sx-lc {
   display: flex;
   flex: none;
+  align-self: flex-start;
+  /* 40px beside 34px chips: centred on their first row. */
+  margin-top: -3px;
   align-items: center;
   gap: 10px;
   margin-left: auto;
@@ -3823,6 +3864,9 @@
 }
 .lv .sx-told {
   flex: none;
+  /* On the first row of chips, however many rows they wrap to. */
+  align-self: flex-start;
+  line-height: 34px;
   color: var(--ink-3);
   font-size: 12.5px;
   white-space: nowrap;
@@ -4325,6 +4369,17 @@
   }
   .lv .ex-steps li + li::before {
     display: none;
+  }
+}
+/* A desktop: the ready-made series sits in the box's top corner, beside the tabs, so every way
+   of telling fits on one row. */
+@media (min-width: 901px) {
+  .lv .sx-genres .sx-lc {
+    position: absolute;
+    top: 12px;
+    /* Its chevron on the box's inner edge, its middle on the tabs' line. */
+    right: 10px;
+    margin: 0;
   }
 }
 @media (min-width: 901px) {

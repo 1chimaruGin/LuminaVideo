@@ -73,8 +73,8 @@ export function stateLine(e: EpisodeOut): string {
 
 export type Place = Record<string, string>
 
-/** The formats Explain offers: not Story, and not The Long Con, which is a kind of Story now
- *  (8 Nov 2026). */
+/** The formats the old Explain shelf offered: not Story, and not The Long Con, which is a
+ *  ready-made series on the Explainer page (9 Nov 2026). */
 const explained = (f: { id: string; listed?: boolean }) =>
   f.listed !== false && f.id !== 'story' && f.id !== 'long_con'
 
@@ -165,16 +165,19 @@ export function Series({ s }: { s: Studio }) {
         onEditShow={(id) => go({ edit: id })}
       />
     )
-  else if (place.story)
-    page = <StoryNew onBack={home} onOpen={(id) => go({ e: id })} go={go} kind={place.kind} />
+  else if (place.story && place.kind !== 'long_con')
+    page = <StoryNew onBack={home} onOpen={(id) => go({ e: id })} kind={place.kind} />
   else if (place.clip) page = <Clip id={place.clip} onBack={home} go={go} />
   else if (place.trends) page = <Trends onBack={home} />
-  else if (place.explainer || place.explain)
+  //: An old link to The Long Con under Story opens it under Explainer, where it is now.
+  else if (place.explainer || place.explain || (place.story && place.kind === 'long_con'))
     //: One Explainer page now (9 Nov 2026): the old shelf of formats opens it too.
     page = (
       <ExplainerNew
         onBack={home}
         onOpen={(id) => go({ e: id })}
+        go={go}
+        ready={place.ready ?? (place.kind === 'long_con' ? 'long_con' : undefined)}
         angle={place.angle}
         topic={place.topic ?? ''}
       />

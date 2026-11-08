@@ -25,6 +25,7 @@ import {
 import { Select, type ChoiceGroup } from '../../ui/Select'
 import { IconBack } from '../../ui/icons'
 import { VoicePick, bareName } from '../voice/voices'
+import type { Place } from './Series'
 import { Pick } from './StoryNew'
 import { languageName, spoken, useTold } from './told'
 
@@ -67,6 +68,9 @@ const ANGLE_LOOK: Record<string, string> = {
 
 type Host = 'none' | 'stick' | 'library'
 
+/** The Long Con's format id: its own steps (`ConSteps`), started from here. */
+const LONG_CON = 'long_con'
+
 /** When only some shots move, about this share of the length does (`like.SOME_AT_MOST`). */
 const MIX_SHARE = 0.45
 const MORE_KEY = 'lumina.explainer.more'
@@ -97,11 +101,16 @@ const IconPerson = () => (
 export function ExplainerNew({
   onBack,
   onOpen,
+  go: goTo,
+  ready,
   angle: startAngle,
   topic: startTopic,
 }: {
   onBack: () => void
   onOpen: (id: string) => void
+  go: (p: Place) => void
+  /** A ready-made series opened from Create: The Long Con (an Explainer since 9 Nov 2026). */
+  ready?: string
   /** The way of telling picked on Create, if one was. */
   angle?: string
   topic?: string
@@ -135,6 +144,7 @@ export function ExplainerNew({
   const [series, setSeries] = useState(false)
   const [seriesName, setSeriesName] = useState('')
   const [more, setMore] = useState(remembered)
+  const [longCon, setLongCon] = useState(ready === LONG_CON)
   useEffect(() => {
     try {
       localStorage.setItem(MORE_KEY, more ? '1' : '0')
@@ -270,378 +280,444 @@ export function ExplainerNew({
       </button>
       <h1 className="sr-h1">What do you want explained?</h1>
 
-      <form className="sx-box" aria-label="What to explain" onSubmit={(e) => e.preventDefault()}>
-        <Pick tabs label="What it is about" value={source} options={SOURCES} onPick={setSource} />
-        {source === 'notes' ? (
-          <input
-            className="sx-in sx-link"
-            value={link}
-            maxLength={500}
-            inputMode="url"
-            placeholder="Paste a link — an article, a Wikipedia page, a news story"
-            aria-label="A link"
-            onChange={(e) => setLink(e.target.value)}
+      {longCon ? (
+        <>
+          <LongCon
+            onOne={() => goTo({ new: 'own', format: LONG_CON })}
+            onSeries={() => goTo({ setup: LONG_CON })}
           />
-        ) : null}
-        {source !== 'question' ? (
-          <input
-            className="sx-title"
-            value={title}
-            maxLength={120}
-            placeholder="Its title (optional)"
-            aria-label="Title"
-            onChange={(e) => setTitle(e.target.value)}
-          />
-        ) : null}
-        <textarea
-          className="sx-text"
-          data-long={source !== 'question' || undefined}
-          value={text}
-          maxLength={source === 'question' ? 200 : 6000}
-          rows={source === 'question' ? 2 : 6}
-          aria-label={
-            source === 'script'
-              ? 'Your script'
-              : source === 'notes'
-                ? 'Your notes'
-                : 'Your question'
-          }
-          placeholder={
-            source === 'script'
-              ? 'One line for each picture. Lumina keeps your words and plans the pictures.'
-              : source === 'notes'
-                ? '…or paste your notes. Lumina explains what is here in plain words, and checks it against other sources.'
-                : (ideas[0] ?? 'Why do jeans have a tiny pocket?')
-          }
-          onChange={(e) => {
-            setText(e.target.value)
-            //: Grows with what is written, up to a point: no grip to drag.
-            e.target.style.height = 'auto'
-            e.target.style.height = `${Math.min(e.target.scrollHeight, 420)}px`
-          }}
-        />
-        <small className="sx-any">
-          Write in any language — Lumina understands it and makes the video in the language you
-          pick.
-        </small>
-        <div className="sx-genres">
-          <span className="sx-told">How it’s told</span>
-          <div className="sx-fade" role="radiogroup" aria-label="How it is told">
-            {list.map(([id, name]) => (
-              <button
-                key={id}
-                type="button"
-                className="sx-g"
-                role="radio"
-                aria-checked={angle === id}
-                onClick={() => setAngle(id)}
-              >
-                {name}
-              </button>
-            ))}
-          </div>
-        </div>
-      </form>
-
-      {source === 'question' && ideas.length ? (
-        <div className="sx-try" aria-label="Ideas">
-          <span>Try:</span>
-          <div className="sx-fade">
-            {ideas.slice(0, 4).map((x) => (
-              <button key={x} type="button" onClick={() => setText(x)}>
-                {x}
-              </button>
-            ))}
-          </div>
-        </div>
-      ) : null}
-
-      <div className="sx-lab">
-        <h2>Look</h2>
-        <span>any look works with any way of telling</span>
-      </div>
-      <div className="sx-looks sx-fade" role="radiogroup" aria-label="Look">
-        {LOOKS.map((l) => (
           <button
-            key={l.id}
             type="button"
-            role="radio"
-            aria-checked={look === l.id}
-            onClick={() => setPicked(l.id)}
+            className="sr-linkish sx-backlink"
+            onClick={() => setLongCon(false)}
           >
-            <img src={l.pic} alt="" />
-            {l.name}
+            ‹ Back to your own explainer
           </button>
-        ))}
-      </div>
-
-      <button type="button" className="sx-more" aria-expanded={more} onClick={() => setMore(!more)}>
-        <span>
-          More options
-          <small>{more ? 'open, and it stays open next time' : summary}</small>
-        </span>
-        <i>{more ? 'Fewer ▴' : '▾'}</i>
-      </button>
-
-      {more ? (
-        <div className="sx-adv">
-          <section className="sx-panel" aria-label="More options">
-            <div className="sx-grp">
-              <div className="sx-h">
-                <b>In the video</b>
-                <small>a narrator alone, or someone on screen who lives it</small>
-              </div>
-              <div className="sx-cast" role="radiogroup" aria-label="Who is on screen">
-                {(
-                  [
-                    ['none', 'Narrator only', 'no one on screen', null],
-                    [
-                      'stick',
-                      'A stick-figure “you”',
-                      'like Could You Survive?',
-                      '/series/who/stick.webp',
-                    ],
-                    [
-                      'library',
-                      'Your character',
-                      drawn.length ? 'from your Library' : 'none in your Library yet',
-                      null,
-                    ],
-                  ] as const
-                ).map(([id, name, line, pic]) => (
+        </>
+      ) : (
+        <>
+          <form
+            className="sx-box"
+            aria-label="What to explain"
+            onSubmit={(e) => e.preventDefault()}
+          >
+            <Pick
+              tabs
+              label="What it is about"
+              value={source}
+              options={SOURCES}
+              onPick={setSource}
+            />
+            {source === 'notes' ? (
+              <input
+                className="sx-in sx-link"
+                value={link}
+                maxLength={500}
+                inputMode="url"
+                placeholder="Paste a link — an article, a Wikipedia page, a news story"
+                aria-label="A link"
+                onChange={(e) => setLink(e.target.value)}
+              />
+            ) : null}
+            {source !== 'question' ? (
+              <input
+                className="sx-title"
+                value={title}
+                maxLength={120}
+                placeholder="Its title (optional)"
+                aria-label="Title"
+                onChange={(e) => setTitle(e.target.value)}
+              />
+            ) : null}
+            <textarea
+              className="sx-text"
+              data-long={source !== 'question' || undefined}
+              value={text}
+              maxLength={source === 'question' ? 200 : 6000}
+              rows={source === 'question' ? 2 : 6}
+              aria-label={
+                source === 'script'
+                  ? 'Your script'
+                  : source === 'notes'
+                    ? 'Your notes'
+                    : 'Your question'
+              }
+              placeholder={
+                source === 'script'
+                  ? 'One line for each picture. Lumina keeps your words and plans the pictures.'
+                  : source === 'notes'
+                    ? '…or paste your notes. Lumina explains what is here in plain words, and checks it against other sources.'
+                    : (ideas[0] ?? 'Why do jeans have a tiny pocket?')
+              }
+              onChange={(e) => {
+                setText(e.target.value)
+                //: Grows with what is written, up to a point: no grip to drag.
+                e.target.style.height = 'auto'
+                e.target.style.height = `${Math.min(e.target.scrollHeight, 420)}px`
+              }}
+            />
+            <small className="sx-any">
+              Write in any language — Lumina understands it and makes the video in the language you
+              pick.
+            </small>
+            <div className="sx-genres">
+              <span className="sx-told">How it’s told</span>
+              <div className="sx-fade" role="radiogroup" aria-label="How it is told">
+                {list.map(([id, name]) => (
                   <button
                     key={id}
                     type="button"
-                    className="sx-who sx-host"
+                    className="sx-g"
                     role="radio"
-                    aria-checked={host === id}
-                    disabled={id === 'library' && !drawn.length}
-                    onClick={() => setHost(id)}
+                    aria-checked={angle === id}
+                    onClick={() => setAngle(id)}
                   >
-                    {pic ? (
-                      <img className="sx-av" src={pic} alt="" />
-                    ) : (
-                      <span className="sx-av sx-ic">
-                        <IconPerson />
-                      </span>
-                    )}
-                    <span className="sx-t">
-                      <b>{name}</b>
-                      <small>{line}</small>
-                    </span>
+                    {name}
                   </button>
                 ))}
               </div>
-              {host === 'library' ? (
-                <div className="sx-lib">
-                  {drawn.map((x) => (
-                    <button
-                      key={x.id}
-                      type="button"
-                      aria-pressed={hostItem === x.id}
-                      onClick={() => setHostItem(x.id)}
-                    >
-                      {x.views[0] ? <img src={assetUrl(x.views[0])} alt="" /> : null}
-                      <small>{x.name}</small>
-                    </button>
-                  ))}
-                </div>
-              ) : null}
+              <button type="button" className="sx-lc" onClick={() => setLongCon(true)}>
+                <img src="/examples/ep13t.webp" alt="" />
+                <span>
+                  The Long Con
+                  <small>ready-made series</small>
+                </span>
+                <i aria-hidden="true">›</i>
+              </button>
             </div>
+          </form>
 
-            <div className="sx-three">
-              <div className="sx-grp">
-                <div className="sx-h">
-                  <b>Voice</b>
-                </div>
-                <VoicePick
-                  voices={t.voices}
-                  value={t.told.voice}
-                  language={t.told.language}
-                  onPick={t.setVoice}
-                />
-              </div>
-              <div className="sx-grp">
-                <div className="sx-h">
-                  <b>Language</b>
-                </div>
-                <div className="sx-line">
-                  <Select
-                    className="tk-selbtn"
-                    label="Spoken in"
-                    value={t.told.language}
-                    groups={spoken(languages.data ?? [])}
-                    onChange={t.setLanguage}
-                  />
-                  <Select
-                    className="tk-selbtn"
-                    label="Subtitles"
-                    value={t.told.subtitles ?? 'none'}
-                    groups={under}
-                    onChange={(x) => t.setSubtitles(x === 'none' ? null : x)}
-                  />
-                </div>
-                <Pick
-                  label="How much detail"
-                  value={detail ? 'more' : 'plain'}
-                  options={[
-                    ['plain', 'Plain words'],
-                    ['more', 'More detail'],
-                  ]}
-                  onPick={(v) => setDetail(v === 'more')}
-                />
-              </div>
-              <div className="sx-grp">
-                <div className="sx-h">
-                  <b>Pictures and length</b>
-                </div>
-                <Pick
-                  label="Pictures"
-                  value={motion}
-                  options={[
-                    ['stills', 'Stills'],
-                    ['some', 'Mix'],
-                  ]}
-                  onPick={setMotion}
-                />
-                <Pick
-                  label="Length"
-                  value={String(seconds)}
-                  options={[
-                    ['30', '30 s'],
-                    ['60', '60 s'],
-                    ['90', '90 s'],
-                  ]}
-                  onPick={(v) => setSeconds(Number(v))}
-                />
-              </div>
-            </div>
-
-            <div className="sx-grp sx-sep">
-              <div className="sx-h">
-                <b>On screen</b>
-                <small>words that help it land</small>
-              </div>
+          {source === 'question' && ideas.length ? (
+            <div className="sx-try" aria-label="Ideas">
+              <span>Try:</span>
               <div className="sx-fade">
-                <button
-                  type="button"
-                  className="sx-g"
-                  aria-checked={titles}
-                  role="switch"
-                  onClick={() => setTitles(!titles)}
-                >
-                  {titles ? '✓ ' : ''}Titles and numbers
-                </button>
+                {ideas.slice(0, 4).map((x) => (
+                  <button key={x} type="button" onClick={() => setText(x)}>
+                    {x}
+                  </button>
+                ))}
               </div>
             </div>
+          ) : null}
 
-            <div className="sx-foot">
-              <div className="sx-h">
-                <b>Series</b>
-                <small>the same way of telling, look and voice every episode</small>
-              </div>
-              <Pick
-                label="Series"
-                value={series ? 'series' : 'one'}
-                options={[
-                  ['one', 'One video'],
-                  ['series', 'Make a series'],
-                ]}
-                onPick={(v) => setSeries(v === 'series')}
-              />
-              {series ? (
-                <input
-                  className="sx-in sx-name"
-                  value={seriesName}
-                  maxLength={80}
-                  placeholder="Name your series"
-                  aria-label="Series name"
-                  onChange={(e) => setSeriesName(e.target.value)}
-                />
-              ) : null}
-            </div>
-          </section>
+          <div className="sx-lab">
+            <h2>Look</h2>
+            <span>any look works with any way of telling</span>
+          </div>
+          <div className="sx-looks sx-fade" role="radiogroup" aria-label="Look">
+            {LOOKS.map((l) => (
+              <button
+                key={l.id}
+                type="button"
+                role="radio"
+                aria-checked={look === l.id}
+                onClick={() => setPicked(l.id)}
+              >
+                <img src={l.pic} alt="" />
+                {l.name}
+              </button>
+            ))}
+          </div>
 
-          <aside className="sx-plan" aria-label="Your plan">
-            <span className="sx-plab">Your plan</span>
-            <div className="sx-big">
-              <b>{total === null ? '…' : `~${total}`}</b>
-              <span>credits in all</span>
-            </div>
-            {p ? (
-              <div className="sx-bar" aria-hidden="true">
-                {own ? null : (
-                  <i style={{ flex: p.research, background: 'var(--gold, #e6c58a)' }} />
-                )}
-                <i style={{ flex: p.write, background: '#fff' }} />
-                <i style={{ flex: p.board, background: 'rgba(255,255,255,0.42)' }} />
-                {moving ? (
-                  <i style={{ flex: moving, background: 'rgba(255,255,255,0.3)' }} />
-                ) : null}
-                <i style={{ flex: p.finish, background: 'rgba(255,255,255,0.18)' }} />
-              </div>
-            ) : null}
-            <div className="sx-lines">
-              {own ? null : (
-                <div>
-                  <span>
-                    Facts <small>· now, with their sources</small>
-                  </span>
-                  <b>{p?.research ?? '…'}</b>
+          <button
+            type="button"
+            className="sx-more"
+            aria-expanded={more}
+            onClick={() => setMore(!more)}
+          >
+            <span>
+              More options
+              <small>{more ? 'open, and it stays open next time' : summary}</small>
+            </span>
+            <i>{more ? 'Fewer ▴' : '▾'}</i>
+          </button>
+
+          {more ? (
+            <div className="sx-adv">
+              <section className="sx-panel" aria-label="More options">
+                <div className="sx-grp">
+                  <div className="sx-h">
+                    <b>In the video</b>
+                    <small>a narrator alone, or someone on screen who lives it</small>
+                  </div>
+                  <div className="sx-cast" role="radiogroup" aria-label="Who is on screen">
+                    {(
+                      [
+                        ['none', 'Narrator only', 'no one on screen', null],
+                        [
+                          'stick',
+                          'A stick-figure “you”',
+                          'like Could You Survive?',
+                          '/series/who/stick.webp',
+                        ],
+                        [
+                          'library',
+                          'Your character',
+                          drawn.length ? 'from your Library' : 'none in your Library yet',
+                          null,
+                        ],
+                      ] as const
+                    ).map(([id, name, line, pic]) => (
+                      <button
+                        key={id}
+                        type="button"
+                        className="sx-who sx-host"
+                        role="radio"
+                        aria-checked={host === id}
+                        disabled={id === 'library' && !drawn.length}
+                        onClick={() => setHost(id)}
+                      >
+                        {pic ? (
+                          <img className="sx-av" src={pic} alt="" />
+                        ) : (
+                          <span className="sx-av sx-ic">
+                            <IconPerson />
+                          </span>
+                        )}
+                        <span className="sx-t">
+                          <b>{name}</b>
+                          <small>{line}</small>
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                  {host === 'library' ? (
+                    <div className="sx-lib">
+                      {drawn.map((x) => (
+                        <button
+                          key={x.id}
+                          type="button"
+                          aria-pressed={hostItem === x.id}
+                          onClick={() => setHostItem(x.id)}
+                        >
+                          {x.views[0] ? <img src={assetUrl(x.views[0])} alt="" /> : null}
+                          <small>{x.name}</small>
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
                 </div>
-              )}
-              <div>
-                <span>
-                  Script <small>· {own ? 'now, your words kept' : 'you read it first'}</small>
-                </span>
-                <b>{p?.write ?? '…'}</b>
-              </div>
-              <div>
-                <span>Storyboard</span>
-                <b>{p?.board ?? '…'}</b>
-              </div>
-              <div>
-                <span>
-                  Moving shots{' '}
-                  <small>
-                    ·{' '}
-                    {motion === 'some'
-                      ? `about ${Math.round(seconds * MIX_SHARE)} s`
-                      : 'none, all stills'}
-                  </small>
-                </span>
-                <b>{moving}</b>
-              </div>
-              <div>
-                <span>Video</span>
-                <b>{p?.finish ?? '…'}</b>
-              </div>
+
+                <div className="sx-three">
+                  <div className="sx-grp">
+                    <div className="sx-h">
+                      <b>Voice</b>
+                    </div>
+                    <VoicePick
+                      voices={t.voices}
+                      value={t.told.voice}
+                      language={t.told.language}
+                      onPick={t.setVoice}
+                    />
+                  </div>
+                  <div className="sx-grp">
+                    <div className="sx-h">
+                      <b>Language</b>
+                    </div>
+                    <div className="sx-line">
+                      <Select
+                        className="tk-selbtn"
+                        label="Spoken in"
+                        value={t.told.language}
+                        groups={spoken(languages.data ?? [])}
+                        onChange={t.setLanguage}
+                      />
+                      <Select
+                        className="tk-selbtn"
+                        label="Subtitles"
+                        value={t.told.subtitles ?? 'none'}
+                        groups={under}
+                        onChange={(x) => t.setSubtitles(x === 'none' ? null : x)}
+                      />
+                    </div>
+                    <Pick
+                      label="How much detail"
+                      value={detail ? 'more' : 'plain'}
+                      options={[
+                        ['plain', 'Plain words'],
+                        ['more', 'More detail'],
+                      ]}
+                      onPick={(v) => setDetail(v === 'more')}
+                    />
+                  </div>
+                  <div className="sx-grp">
+                    <div className="sx-h">
+                      <b>Pictures and length</b>
+                    </div>
+                    <Pick
+                      label="Pictures"
+                      value={motion}
+                      options={[
+                        ['stills', 'Stills'],
+                        ['some', 'Mix'],
+                      ]}
+                      onPick={setMotion}
+                    />
+                    <Pick
+                      label="Length"
+                      value={String(seconds)}
+                      options={[
+                        ['30', '30 s'],
+                        ['60', '60 s'],
+                        ['90', '90 s'],
+                      ]}
+                      onPick={(v) => setSeconds(Number(v))}
+                    />
+                  </div>
+                </div>
+
+                <div className="sx-grp sx-sep">
+                  <div className="sx-h">
+                    <b>On screen</b>
+                    <small>words that help it land</small>
+                  </div>
+                  <div className="sx-fade">
+                    <button
+                      type="button"
+                      className="sx-g"
+                      aria-checked={titles}
+                      role="switch"
+                      onClick={() => setTitles(!titles)}
+                    >
+                      {titles ? '✓ ' : ''}Titles and numbers
+                    </button>
+                  </div>
+                </div>
+
+                <div className="sx-foot">
+                  <div className="sx-h">
+                    <b>Series</b>
+                    <small>the same way of telling, look and voice every episode</small>
+                  </div>
+                  <Pick
+                    label="Series"
+                    value={series ? 'series' : 'one'}
+                    options={[
+                      ['one', 'One video'],
+                      ['series', 'Make a series'],
+                    ]}
+                    onPick={(v) => setSeries(v === 'series')}
+                  />
+                  {series ? (
+                    <input
+                      className="sx-in sx-name"
+                      value={seriesName}
+                      maxLength={80}
+                      placeholder="Name your series"
+                      aria-label="Series name"
+                      onChange={(e) => setSeriesName(e.target.value)}
+                    />
+                  ) : null}
+                </div>
+              </section>
+
+              <aside className="sx-plan" aria-label="Your plan">
+                <span className="sx-plab">Your plan</span>
+                <div className="sx-big">
+                  <b>{total === null ? '…' : `~${total}`}</b>
+                  <span>credits in all</span>
+                </div>
+                {p ? (
+                  <div className="sx-bar" aria-hidden="true">
+                    {own ? null : (
+                      <i style={{ flex: p.research, background: 'var(--gold, #e6c58a)' }} />
+                    )}
+                    <i style={{ flex: p.write, background: '#fff' }} />
+                    <i style={{ flex: p.board, background: 'rgba(255,255,255,0.42)' }} />
+                    {moving ? (
+                      <i style={{ flex: moving, background: 'rgba(255,255,255,0.3)' }} />
+                    ) : null}
+                    <i style={{ flex: p.finish, background: 'rgba(255,255,255,0.18)' }} />
+                  </div>
+                ) : null}
+                <div className="sx-lines">
+                  {own ? null : (
+                    <div>
+                      <span>
+                        Facts <small>· now, with their sources</small>
+                      </span>
+                      <b>{p?.research ?? '…'}</b>
+                    </div>
+                  )}
+                  <div>
+                    <span>
+                      Script <small>· {own ? 'now, your words kept' : 'you read it first'}</small>
+                    </span>
+                    <b>{p?.write ?? '…'}</b>
+                  </div>
+                  <div>
+                    <span>Storyboard</span>
+                    <b>{p?.board ?? '…'}</b>
+                  </div>
+                  <div>
+                    <span>
+                      Moving shots{' '}
+                      <small>
+                        ·{' '}
+                        {motion === 'some'
+                          ? `about ${Math.round(seconds * MIX_SHARE)} s`
+                          : 'none, all stills'}
+                      </small>
+                    </span>
+                    <b>{moving}</b>
+                  </div>
+                  <div>
+                    <span>Video</span>
+                    <b>{p?.finish ?? '…'}</b>
+                  </div>
+                </div>
+                <div className="sx-bal">
+                  <span>Paid step by step, as you go</span>
+                  {have !== undefined ? (
+                    <span>
+                      You have <b>{have}</b>
+                    </span>
+                  ) : null}
+                </div>
+                {problemLine}
+                {missing ? <small className="sx-miss">{missing}</small> : null}
+                {button}
+              </aside>
             </div>
-            <div className="sx-bal">
-              <span>Paid step by step, as you go</span>
-              {have !== undefined ? (
-                <span>
-                  You have <b>{have}</b>
-                </span>
-              ) : null}
+          ) : (
+            <div className="sx-end">
+              {problemLine}
+              <span className="sx-cost">
+                {missing ??
+                  (p && total !== null && first !== null
+                    ? `${own ? 'Script' : 'Facts'} ${first} credits now · about ${total} in all`
+                    : '')}
+              </span>
+              {button}
             </div>
-            {problemLine}
-            {missing ? <small className="sx-miss">{missing}</small> : null}
-            {button}
-          </aside>
-        </div>
-      ) : (
-        <div className="sx-end">
-          {problemLine}
-          <span className="sx-cost">
-            {missing ??
-              (p && total !== null && first !== null
-                ? `${own ? 'Script' : 'Facts'} ${first} credits now · about ${total} in all`
-                : '')}
-          </span>
-          {button}
-        </div>
+          )}
+        </>
       )}
     </div>
+  )
+}
+
+/** The Long Con, a ready-made series: what it is, its pilot, and how to start one. */
+function LongCon({ onOne, onSeries }: { onOne: () => void; onSeries: () => void }) {
+  return (
+    <section className="st-con" aria-label="The Long Con">
+      <video src="/series/longcon.mp4" poster="/series/longcon.webp" controls playsInline />
+      <div>
+        <h3>The Long Con</h3>
+        <p>
+          A crime drama about an everyday con: the Boss shows how something was sold to us, who gets
+          paid, and how. You give the topic; Lumina checks the facts first, then writes it for the
+          Boss and the cast.
+        </p>
+        <div className="sr-acts">
+          <button type="button" className="ui-go" onClick={onOne}>
+            Make one video
+          </button>
+          <button type="button" className="ui-chip" onClick={onSeries}>
+            Start a series
+          </button>
+        </div>
+      </div>
+    </section>
   )
 }
