@@ -29,7 +29,11 @@ async def test_the_count_is_answered_at_once_and_asked_again_in_the_background(
     #: Stale: the old count comes back at once, and one ask starts behind it.
     assert await asyncio.wait_for(elevenlabs.eleven_left(), 0.05) == 1234
     assert await elevenlabs.eleven_left() == 1234
-    await asyncio.sleep(0)
+    #: The ask starts on a later turn of the loop; a busy CI machine can take more than one.
+    for _ in range(100):
+        if asks:
+            break
+        await asyncio.sleep(0.01)
     assert asks == ["k"], "one ask at a time"
     asked.set()
     await asyncio.sleep(0.01)
