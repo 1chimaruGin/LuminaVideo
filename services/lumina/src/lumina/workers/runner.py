@@ -16,14 +16,14 @@ from datetime import timedelta
 from typing import Any
 
 import structlog
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumina.db.base import get_engine, sessionmaker_for
-from lumina.db.models import LedgerEntry, Render, Scene
+from lumina.db.models import Render, Scene, Split
 from lumina.domain.jobs import Pool, Stage
 from lumina.domain.money import Cents
 from lumina.domain.plan import SceneState
+from lumina.domain.split import SplitState
 from lumina.platform import failures
 from lumina.queue import Queue
 from lumina.queue.queue import MAX_ATTEMPTS, STOPPED, Listener
@@ -275,6 +275,7 @@ class Worker:
         await self._release(session, job)
         await self._mark_scene(session, job, error)
         await self._mark_render(session, job, error)
+        await self._mark_split(session, job, error)
         await self._mark_phase(session, job, error)
         await self._unstrand(session, job)
 
@@ -309,19 +310,7 @@ class Worker:
             await Ledger(session).commit(entry, Cents(entry.amount))
 
     async def _held(self, session: AsyncSession, job: Any) -> list[Any]:
-        discharged = select(LedgerEntry.reserve_entry_id).where(
-            LedgerEntry.kind.in_(("commit", "refund")),
-            LedgerEntry.reserve_entry_id.is_not(None),
-        )
-        return list(
-            await session.scalars(
-                select(LedgerEntry).where(
-                    LedgerEntry.job_id == job.id,
-                    LedgerEntry.kind == "reserve",
-                    LedgerEntry.id.not_in(discharged),
-                )
-            )
-        )
+        return await Ledger(session).held_for(job.id)
 
     async def _release(self, session: AsyncSession, job: Any) -> None:
         """Refund whatever this job was holding.
@@ -331,19 +320,7 @@ class Worker:
         discharge index would reject that, correctly, but as a database error rather than as
         the "already settled" it actually is.
         """
-        discharged = select(LedgerEntry.reserve_entry_id).where(
-            LedgerEntry.kind.in_(("commit", "refund")),
-            LedgerEntry.reserve_entry_id.is_not(None),
-        )
-        held = (
-            await session.scalars(
-                select(LedgerEntry).where(
-                    LedgerEntry.job_id == job.id,
-                    LedgerEntry.kind == "reserve",
-                    LedgerEntry.id.not_in(discharged),
-                )
-            )
-        ).all()
+        held = await self._held(session, job)
         for entry in held:
             await Ledger(session).refund(entry, "job_failed")
         if held:
@@ -378,6 +355,18 @@ class Worker:
         if render is not None and render.status != "ready":
             render.status = "failed"
             render.error = error[:500]
+
+    async def _mark_split(self, session: AsyncSession, job: Any, error: str) -> None:
+        """Fail the split a measuring or cutting job was for, so its page says why instead of
+        "Measuring…" for ever. A cut that was superseded never fails, so this is the one the
+        creator asked for."""
+        split_id = job.payload.get("split_id")
+        if not split_id:
+            return
+        split = await session.get(Split, uuid.UUID(str(split_id)))
+        if split is not None and split.state != SplitState.DONE:
+            split.state = SplitState.FAILED
+            split.error = error[:500]
 
 
 async def serve(worker: Worker) -> None:

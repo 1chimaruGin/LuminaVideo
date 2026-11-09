@@ -16,6 +16,7 @@ from lumina.execution.providers.fake import FakeProvider
 from lumina.execution.providers.fal import FalProvider
 from lumina.execution.providers.gemini import GeminiImageProvider
 from lumina.execution.providers.omni import OmniVideoProvider
+from lumina.execution.providers.openai_image import OpenAIImageProvider
 
 
 def enabled() -> list[Provider]:
@@ -33,6 +34,8 @@ def enabled() -> list[Provider]:
                 api_key=settings.gemini_api_key, image_model=settings.gemini_image_model
             )
         )
+    if "openai" in names and settings.openai_api_key:
+        out.append(OpenAIImageProvider(api_key=settings.openai_api_key))
     if "fake" in names:
         out.append(FakeProvider())
     return out

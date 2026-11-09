@@ -1,0 +1,378 @@
+/* Sign in. Loaded with the sign-in screen only. */
+
+.lv .au {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 460px);
+  gap: 56px;
+  align-items: center;
+  min-height: calc(100vh - 160px);
+  padding: 8px 8px 8px 4px;
+}
+.lv .au-show {
+  display: flex;
+  flex-direction: column;
+  gap: 34px;
+  min-width: 0;
+}
+.lv .au-logo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 18px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+.lv .au-logo img {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+}
+.lv .au-reel {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  max-width: 560px;
+  align-items: center;
+}
+.lv .au-reel figure {
+  position: relative;
+  margin: 0;
+  aspect-ratio: 3 / 4;
+  border-radius: 18px;
+  overflow: hidden;
+  background: #111;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.12),
+    0 24px 50px -24px rgba(0, 0, 0, 0.9);
+  opacity: 0.5;
+  transform: scale(0.94);
+  transition:
+    opacity 0.6s var(--ease),
+    transform 0.8s var(--ease);
+}
+.lv .au-reel figure[data-on] {
+  opacity: 1;
+  transform: none;
+}
+.lv .au-reel .ui-clip {
+  position: absolute;
+  inset: 0;
+}
+.lv .au-reel figcaption {
+  position: absolute;
+  left: 10px;
+  bottom: 10px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(10, 11, 15, 0.7);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+.lv .au-pitch h2 {
+  max-width: 520px;
+  font-size: clamp(26px, 1.6vw + 12px, 36px);
+  font-weight: 500;
+  line-height: 1.12;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+.lv .au-pitch p {
+  margin-top: 10px;
+  color: var(--ink-2);
+}
+
+/* ------------------------------------------------------------------- card */
+
+.lv .au-card {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 30px;
+  border-radius: 26px;
+  background: var(--panel);
+  box-shadow:
+    inset 0 0 0 1px var(--line),
+    0 30px 70px -40px rgba(0, 0, 0, 0.9);
+  animation: au-in 0.45s var(--ease) both;
+}
+@keyframes au-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+.lv .au-seg {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--well);
+  box-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.25),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+.lv .au-seg button {
+  height: 38px;
+  border-radius: 999px;
+  color: var(--ink-2);
+  font-size: 14px;
+  font-weight: 500;
+  transition:
+    color 0.25s,
+    background 0.25s;
+}
+.lv .au-seg button[aria-selected='true'] {
+  color: #111;
+  background: linear-gradient(#fff, #eceef3);
+  box-shadow:
+    inset 0 1px 0 #fff,
+    0 6px 16px -6px rgba(0, 0, 0, 0.45);
+}
+.lv .au-head {
+  display: grid;
+  gap: 6px;
+  margin-top: 4px;
+}
+.lv .au-head h1 {
+  font-size: 26px;
+  font-weight: 500;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  outline: none;
+}
+.lv .au-head p {
+  color: var(--ink-2);
+  font-size: 14px;
+}
+.lv .au-head i {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 7px;
+  border-radius: 50%;
+  background: var(--acc);
+  vertical-align: 1px;
+}
+.lv .au-provs {
+  display: grid;
+  gap: 10px;
+}
+.lv .au-prov {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  height: 46px;
+  border-radius: 999px;
+  background: var(--fill);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+  font-size: 14.5px;
+  font-weight: 500;
+  transition:
+    transform 0.3s var(--ease),
+    background 0.2s;
+}
+.lv .au-prov[data-provider='google'] {
+  color: #111;
+  background: linear-gradient(#fff, #eef0f4);
+  box-shadow:
+    inset 0 1px 0 #fff,
+    0 10px 24px -14px rgba(0, 0, 0, 0.6);
+}
+.lv .au-prov:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+.lv .au-prov:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.lv .au-prov em {
+  font-size: 11.5px;
+  font-style: normal;
+  opacity: 0.7;
+}
+.lv .au-or {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--ink-3);
+  font-size: 12px;
+}
+.lv .au-or::before,
+.lv .au-or::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: rgba(255, 255, 255, 0.1);
+}
+.lv .au-form {
+  display: grid;
+  gap: 14px;
+}
+.lv .au-field {
+  display: grid;
+  gap: 7px;
+}
+.lv .au-field > span:first-child,
+.lv .au-row label {
+  color: var(--ink-2);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.lv .au-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.lv .au-forgot {
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+.lv .au-forgot:hover {
+  color: var(--ink);
+}
+.lv .au-field input {
+  width: 100%;
+  height: 46px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 14px;
+  background: rgba(0, 0, 0, 0.22);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+  font-size: 15px;
+  outline: 0;
+  transition: box-shadow 0.2s;
+}
+.lv .au-field input::placeholder {
+  color: var(--ink-4);
+}
+.lv .au-field input:focus {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.4);
+}
+.lv .au-field input[aria-invalid='true'] {
+  box-shadow: inset 0 0 0 1px rgba(255, 138, 128, 0.7);
+}
+.lv .au-pw {
+  position: relative;
+  display: block;
+}
+.lv .au-pw input {
+  padding-right: 48px;
+}
+.lv .au-eye {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  color: var(--ink-3);
+  transform: translateY(-50%);
+}
+.lv .au-eye:hover {
+  color: var(--ink);
+  background: var(--fill);
+}
+.lv .au-hint {
+  color: var(--ink-3);
+  font-size: 12px;
+}
+.lv .au-hint[data-good] {
+  color: var(--good);
+}
+.lv .au-msg {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(255, 120, 110, 0.09);
+  color: #ffb0a8;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.lv .au-msg.calm {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--ink-2);
+}
+.lv .au-go {
+  width: 100%;
+  height: 48px;
+  font-size: 15px;
+}
+.lv .au-spin {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  margin-right: 8px;
+  border-radius: 50%;
+  border: 2px solid rgba(0, 0, 0, 0.2);
+  border-top-color: #111;
+  vertical-align: -2px;
+  animation: au-spin 0.8s linear infinite;
+}
+@keyframes au-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.lv .au-legal {
+  color: var(--ink-3);
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: center;
+}
+.lv .au-legal a {
+  color: var(--ink-2);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.lv .au-back {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  color: var(--ink-2);
+  font-size: 13.5px;
+}
+.lv .au-back:hover {
+  color: var(--ink);
+}
+.lv .au-note {
+  color: var(--ink-3);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+@media (max-width: 900px) {
+  .lv .au {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 22px;
+    min-height: 0;
+    padding: 0;
+  }
+  .lv .au-show {
+    gap: 16px;
+  }
+  .lv .au-pitch p {
+    display: none;
+  }
+  .lv .au-pitch h2 {
+    font-size: 24px;
+  }
+  .lv .au-card {
+    padding: 22px 18px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lv .au-card {
+    animation: none;
+  }
+  .lv .au-reel figure {
+    transition: none;
+  }
+}

@@ -58,33 +58,26 @@ export class ErrorBoundary extends Component<
     if (!this.state.error) return this.props.children
     const card = <Broken onRetry={() => this.setState({ error: null })} />
     //: The outermost one has no shell around it, so it brings the page's own frame.
-    return this.props.whole ? <div className="shell">{card}</div> : card
+    return this.props.whole ? <div className="lv ui-whole">{card}</div> : card
   }
 }
 
 function Broken({ onRetry }: { onRetry: () => void }) {
   return (
-    <div className="view center">
-      <div className="view-inner mid">
-        <div className="broken" role="alert">
-          <img src={markUrl} alt="" />
-          <p className="kicker">Lumina Creator Studio</p>
-          <h1>Something broke on this screen</h1>
-          {/* Every edit saves as it is made, so this is true of everything but a half-typed
-              field — and saying so is what stops a creator reloading in a panic. */}
-          <p className="lede">
-            What you had already saved is safe. Try again, or reload the page if it keeps happening.
-          </p>
-          <div className="broken-actions">
-            <button type="button" className="btn primary" onClick={onRetry}>
-              Try again
-            </button>
-            <button type="button" className="btn" onClick={() => window.location.reload()}>
-              <IconRefresh size={17} />
-              Reload
-            </button>
-          </div>
-        </div>
+    <div className="ui-broken" role="alert">
+      <img src={markUrl} alt="" />
+      <h1>Something broke on this screen</h1>
+      {/* Every edit saves as it is made, so this is true of everything but a half-typed
+          field — and saying so is what stops a creator reloading in a panic. */}
+      <p>What you had already saved is safe. Try again, or reload the page if it keeps happening.</p>
+      <div className="ui-broken-acts">
+        <button type="button" className="ui-chip" onClick={() => window.location.reload()}>
+          <IconRefresh size={16} />
+          Reload
+        </button>
+        <button type="button" className="ui-go" onClick={onRetry}>
+          Try again
+        </button>
       </div>
     </div>
   )
@@ -111,11 +104,11 @@ export function LoadError({
 }) {
   const [asking, setAsking] = useState(false)
   return (
-    <div className={`load-error${compact ? ' compact' : ''}`} role="alert">
+    <div className={`load-error ui-loaderr${compact ? ' compact' : ''}`} role="alert">
       <span>{messageOf(error, what) ?? what}</span>
       <button
         type="button"
-        className="btn sm"
+        className="ui-chip"
         disabled={asking}
         onClick={() => {
           setAsking(true)

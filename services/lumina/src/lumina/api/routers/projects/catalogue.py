@@ -3,6 +3,8 @@ languages."""
 
 from __future__ import annotations
 
+from typing import Literal
+
 from fastapi import HTTPException, Response, status
 from sqlalchemy import func, select
 
@@ -43,7 +45,13 @@ from lumina.intelligence.languages import (
 from lumina.intelligence.pricing import (
     VOICE_PER_MINUTE,
 )
+from lumina.platform.ai.vendors import house
 from lumina.state import channels
+
+#: The tools whose video is one clip, finished when its one scene is: the talking avatar.
+ONE_CLIP: dict[str, Literal["avatar"]] = {
+    "talking_avatar": "avatar",
+}
 
 
 @router.get("", response_model=list[ProjectOut])
@@ -59,6 +67,7 @@ async def list_projects(session: Session, channel: CurrentChannel) -> list[Proje
         select(
             Scene.plan_id.label("plan_id"),
             func.coalesce(Scene.final_asset_id, Scene.preview_asset_id).label("poster"),
+            Scene.final_asset_id.label("final"),
         )
         .where(Scene.index == 0)
         .subquery()
@@ -93,7 +102,16 @@ async def list_projects(session: Session, channel: CurrentChannel) -> list[Proje
     # The source's length comes along too, so the "start from a video you already uploaded"
     # picker can label each one without a request per row.
     rows = await session.execute(
-        select(Project, opening.c.poster, Asset.duration_ms, done.c.shapes, done.c.at, edited)
+        select(
+            Project,
+            opening.c.poster,
+            Asset.duration_ms,
+            done.c.shapes,
+            done.c.at,
+            edited,
+            PlanRowModel.content["tool"].astext,
+            opening.c.final,
+        )
         .outerjoin(opening, opening.c.plan_id == Project.current_plan_id)
         .outerjoin(Asset, Asset.id == Project.source_asset_id)
         .outerjoin(done, done.c.project_id == Project.id)
@@ -113,9 +131,12 @@ async def list_projects(session: Session, channel: CurrentChannel) -> list[Proje
                 "exported": sorted(shapes or []),
                 "exported_at": at,
                 "edited_at": edited_at,
+                "tool": tool,
+                "clip_asset_id": final if tool in ONE_CLIP else None,
+                "clip": ONE_CLIP.get(tool or ""),
             }
         )
-        for project, poster, seconds, shapes, at, edited_at in rows.all()
+        for project, poster, seconds, shapes, at, edited_at, tool, final in rows.all()
     ]
 
 
@@ -138,7 +159,7 @@ async def recipes() -> list[RecipeOut]:
 
 
 @router.get("/voices", response_model=list[VoiceOut])
-async def voices(language: str, channel: CurrentChannel) -> list[VoiceOut]:
+async def voices(language: str, session: Session, channel: CurrentChannel) -> list[VoiceOut]:
     """The voices a dub can be spoken in, for one target language.
 
     The creator's own recorded voice is listed alongside the engine's, and listed even when
@@ -208,6 +229,25 @@ async def voices(language: str, channel: CurrentChannel) -> list[VoiceOut]:
                 unavailable="Recorded, not made yet — finish it in Your voice",
             )
         )
+
+    #: Our trained voices, for the accounts allowed them: in the creator's own group, after
+    #: the voice they made. Listed while their server is down, with the reason, as above.
+    trained = await channels.house_speakers(session, channel, language)
+    running = house.HouseVoice().ready()
+    at = 1 if made is not None else 0
+    out[at:at] = [
+        VoiceOut(
+            id=house.name_of(v),
+            character="Trained voice",
+            gender=v.gender,
+            name=v.name,
+            mine=True,
+            quality=Quality.PREMIUM.value,
+            per_minute=int(VOICE_PER_MINUTE[Quality.PREMIUM]),
+            unavailable=None if running else "The trained voices' server is not set up here",
+        )
+        for v in trained
+    ]
     return out
 
 

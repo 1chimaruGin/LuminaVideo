@@ -18,15 +18,21 @@ import {
 } from 'react'
 import { createPortal } from 'react-dom'
 
-import { afterBrief, GENERATE_PAUSED, homeFor, stepsFor, type Screen } from './data'
-import { useLiveStudio, type Studio } from './live'
+import { afterBrief, GENERATE_PAUSED, stepsFor, type Screen } from './data'
+import {
+  GENERATE_STEPS,
+  LANE_NAMES,
+  LANE_STEPS,
+  openProject,
+  reachedOf,
+  rememberReached,
+} from './steps'
+import type { Studio } from './live'
 import { Beta } from './Beta'
 import markUrl from '../assets/lumina-disc-320.webp'
 import { Menu } from './screens/Menu'
 import { Home } from './screens/Home'
 import { Start } from './screens/Start'
-import { Projects } from './screens/Projects'
-import { Auth } from './screens/Auth'
 import { Welcome } from './screens/Welcome'
 
 /*
@@ -41,11 +47,8 @@ import { Welcome } from './screens/Welcome'
 const Brief = lazy(() => import('./screens/Brief').then((m) => ({ default: m.Brief })))
 const Board = lazy(() => import('./screens/Board').then((m) => ({ default: m.Board })))
 const Deliver = lazy(() => import('./screens/Deliver').then((m) => ({ default: m.Deliver })))
-const Identity = lazy(() => import('./screens/Identity').then((m) => ({ default: m.Identity })))
-const Credits = lazy(() => import('./screens/Credits').then((m) => ({ default: m.Credits })))
 const Voice = lazy(() => import('./screens/Voice').then((m) => ({ default: m.Voice })))
 const Generate = lazy(() => import('./screens/Generate').then((m) => ({ default: m.Generate })))
-const Profile = lazy(() => import('./screens/Profile').then((m) => ({ default: m.Profile })))
 const Script = lazy(() => import('./screens/Script').then((m) => ({ default: m.Script })))
 const Story = lazy(() => import('./screens/Story').then((m) => ({ default: m.Story })))
 const SceneDetail = lazy(() => import('./screens/Scene').then((m) => ({ default: m.SceneDetail })))
@@ -77,8 +80,13 @@ import './styles/library.css'
 import './styles/preview.css'
 import './styles/story.css'
 
-export function App() {
-  const s = useLiveStudio()
+/**
+ * The screens not rebuilt yet, in the frame they were built for.
+ *
+ * Loaded only when one of them is opened (see `App`), with every stylesheet below — so the
+ * rebuilt screens never download them. Each one moves out of here as its new screen lands.
+ */
+export function LegacyApp({ s }: { s: Studio }) {
   const [menu, setMenu] = useState(false)
   const [slot, setSlot] = useState<HTMLElement | null>(null)
   const [actionSlot, setActionSlot] = useState<HTMLElement | null>(null)
@@ -140,16 +148,6 @@ export function App() {
             what="Could not reach Lumina. Check your connection and try again."
           />
         </View>
-      </div>
-    )
-  }
-
-  if (!s.signedIn) {
-    return (
-      <div className="shell">
-        <div />
-        <ConnectionBanner />
-        <Auth onDone={s.signIn} />
       </div>
     )
   }
@@ -364,10 +362,13 @@ const TITLES: Record<Screen, string> = {
   deliver: 'Export',
   projects: 'Your videos',
   identity: 'Identity kit',
+  library: 'Library',
+  series: 'Series',
   credits: 'Credits',
   voice: 'Your voice',
   voices: 'Voices',
   generate: 'Generate',
+  split: 'Split into episodes',
 }
 
 /** The pages you move between, rather than into: no back button, and New video is offered.
@@ -379,54 +380,6 @@ const TOP_PAGES: ReadonlySet<Screen> = new Set([
   'profile',
   'identity',
 ])
-
-/**
- * Each task's steps, as the creator thinks of them — not the server's stages, which are the
- * processing screen's business. Two steps can share a screen: Dub's voice and its edit are both
- * the editor, opened on a different tab.
- */
-const LANE_STEPS: Record<string, readonly (readonly [string, Screen])[]> = {
-  subtitle_only: [
-    ['Words', 'recipe'],
-    ['Edit', 'captions'],
-    ['Export', 'deliver'],
-  ],
-  dub: [
-    ['Words', 'recipe'],
-    ['Voice', 'captions'],
-    ['Edit', 'captions'],
-    ['Export', 'deliver'],
-  ],
-  clip_long_video: [
-    ['Moments', 'clips'],
-    ['Edit', 'captions'],
-    ['Export', 'deliver'],
-  ],
-  narrate: [
-    ['Script', 'recipe'],
-    ['Pictures & voice', 'captions'],
-    ['Export', 'deliver'],
-  ],
-  //: As a dub's, with the recap where the words were: it is the dub's words, written.
-  recap: [
-    ['Recap', 'recipe'],
-    ['Voice', 'captions'],
-    ['Edit', 'captions'],
-    ['Export', 'deliver'],
-  ],
-}
-const GENERATE_STEPS = [
-  ['Story', 'script'],
-  ['Edit', 'board'],
-  ['Post', 'deliver'],
-] as const
-const LANE_NAMES: Record<string, string> = {
-  subtitle_only: 'Subtitle',
-  dub: 'Dub',
-  clip_long_video: 'Clip',
-  narrate: 'Narrate',
-  recap: 'Recap',
-}
 
 /** A video's steps, and which one is on screen. A scene belongs to the storyboard step. */
 function stepsHere(s: Studio) {
@@ -453,28 +406,6 @@ function stepLine(s: Studio): string {
   //: The editor is two steps at once on some lanes; the phone board gives its length instead.
   if (s.screen === 'captions') return videoMeta(s)
   return now < 0 ? videoMeta(s) : `Step ${now + 1} of ${steps.length} · ${steps[now]![0]}`
-}
-
-/** How far each project has got through its steps, kept in this browser. */
-const REACHED_KEY = 'lumina.reached'
-
-function reachedOf(project: string | null): number {
-  if (!project) return -1
-  try {
-    const all = JSON.parse(localStorage.getItem(REACHED_KEY) ?? '{}') as Record<string, number>
-    return typeof all[project] === 'number' ? all[project]! : -1
-  } catch {
-    return -1
-  }
-}
-
-function rememberReached(project: string, step: number) {
-  try {
-    const all = JSON.parse(localStorage.getItem(REACHED_KEY) ?? '{}') as Record<string, number>
-    localStorage.setItem(REACHED_KEY, JSON.stringify({ ...all, [project]: step }))
-  } catch {
-    // Not remembered: the steps fall back to only those up to this one.
-  }
 }
 
 /**
@@ -640,18 +571,6 @@ function ProjectName({ name, onRename }: { name: string; onRename: (title: strin
   )
 }
 
-/**
- * Open a project from a list of them.
- *
- * An exported video opens on its files; one in progress on its own lane's working screen, not
- * the storyboard — see `homeFor`. Shared by the Studio home and Your videos so the two lists
- * cannot disagree about where the same card leads.
- */
-export function openProject(s: Studio, id: string, recipe: string, exported: boolean) {
-  s.setProjectId(id)
-  s.go(exported ? 'deliver' : homeFor(recipe))
-}
-
 function Screen({ s }: { s: Studio }) {
   //: The editor and the brief, fetched once the first screen is up and the browser is idle:
   //: kept out of the first download, but here before anyone opens a video.
@@ -723,25 +642,10 @@ function Screen({ s }: { s: Studio }) {
       return <Captions s={s} />
     case 'deliver':
       return <Deliver s={s} />
-    case 'projects':
-      return (
-        <Projects
-          onOpen={(id, recipe, exported) => openProject(s, id, recipe, exported)}
-          onNew={() => s.go('start')}
-        />
-      )
-    case 'identity':
-      return <Identity s={s} />
-    case 'credits':
-      return <Credits balance={s.balanceKnown ? s.balance : null} onBuy={s.buy} />
     case 'voice':
       return <Voice s={s} />
     case 'voices':
       return <VoiceLibrary s={s} />
-    case 'auth':
-      return <Auth onDone={s.signIn} />
-    case 'profile':
-      return <Profile s={s} onSignOut={s.signOut} />
     case 'generate':
       //: Paused: a saved link or a stale tab lands on Home instead.
       if (GENERATE_PAUSED) {

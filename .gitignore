@@ -46,5 +46,9 @@ client_secret_*.json
 # The example clips the Generate pages play: part of the app, not output.
 !apps/web/public/generate/**/*.mp4
 !apps/marketing/assets/v/*.mp4
+!apps/marketing/assets/l/*.mp4
 
 CLAUDE.md
+/graphify-out
+# The agent router's per-session retry counts and call log.
+.claude/hooks/state/

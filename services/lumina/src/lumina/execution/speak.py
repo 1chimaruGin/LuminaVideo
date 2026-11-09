@@ -24,7 +24,7 @@ import random
 import struct
 import time
 from collections import deque
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Collection
 from dataclasses import dataclass
 from typing import Any
 
@@ -156,6 +156,21 @@ def _named_voices(
     return out
 
 
+def voices_like(language: str, voice: str) -> list[Voice]:
+    """The language's voices at the quality `voice` speaks at, each by the name it is spoken as
+    — so a story whose narrator is a natural voice gives its characters natural voices too,
+    never a basic one beside it."""
+    quality = ai.voice_quality(voice)
+    if quality is Quality.BASIC:
+        return list(voices_for(language))
+    same = [
+        Voice(id=name, character=v.character, gender=v.gender, name=v.name)
+        for q, name, v in _named_voices(language, (quality,))
+        if q is quality
+    ]
+    return same or list(voices_for(language))
+
+
 def can_speak(language: str) -> bool:
     """Whether a dub can actually be spoken in this language on this server.
 
@@ -167,7 +182,7 @@ def can_speak(language: str) -> bool:
     return engine_for(language) is not None
 
 
-def is_voice(language: str, voice: str, own: str | None = None) -> bool:
+def is_voice(language: str, voice: str, own: Collection[str] = ()) -> bool:
     """Whether `voice` names a voice of any engine this language lists.
 
     Wider than `voices_for` on purpose: a project saved with a Gemini voice before its
@@ -176,8 +191,9 @@ def is_voice(language: str, voice: str, own: str | None = None) -> bool:
     """
     if not get_pack(language).tts.speakable:
         return False
-    #: The creator's own voice, made in Lumina — any language the engine speaks.
-    if own is not None and voice == own:
+    #: The creator's own voices — the one made in Lumina, any language the engine speaks, and
+    #: the trained voices their account is allowed — as `state.channels.own_voices` lists them.
+    if voice in own:
         return True
     engine, voice_id, _model = ai.voice_named(voice)
     if ai.voice_quality(voice) is not Quality.BASIC:

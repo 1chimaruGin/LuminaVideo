@@ -268,10 +268,15 @@ export async function downloadMyData(): Promise<void> {
   window.setTimeout(() => URL.revokeObjectURL(url), 10_000)
 }
 
-export async function tryMyVoice(language: string, text: string): Promise<{ url: string; left: number | null }> {
+export async function tryMyVoice(
+  language: string,
+  text: string,
+  voice?: string,
+): Promise<{ url: string; left: number | null }> {
   const token = currentToken()
+  const which = voice ? `&voice=${encodeURIComponent(voice)}` : ''
   const res = await fetch(
-    `${BASE}/channel/voice/try?language=${encodeURIComponent(language)}&text=${encodeURIComponent(text)}`,
+    `${BASE}/channel/voice/try?language=${encodeURIComponent(language)}&text=${encodeURIComponent(text)}${which}`,
     { headers: token ? { Authorization: `Bearer ${token}` } : {} },
   )
   if (!res.ok) {

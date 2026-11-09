@@ -138,3 +138,23 @@ async def test_a_filmstrip_is_only_for_videos(api, user_id, maker):
         image_id = image.id
     r = await api.get(f"/assets/{image_id}/strip", headers={"X-Lumina-User": str(user_id)})
     assert r.status_code == 404
+
+
+async def test_a_card_gets_a_small_poster_of_a_video_made_once(api, user_id, tmp_path):
+    """8 Nov 2026, "I feel some delay and flicker": cards downloaded whole videos to show one
+    frame. A poster is one small JPEG at one of a few widths, cached and served immutable."""
+    asset = await _upload(api, user_id, await _video(tmp_path / "tall.mp4", "360x640"))
+    headers = {"X-Lumina-User": str(user_id)}
+    first = await api.get(f"/assets/{asset}/poster", params={"at": 2, "w": 300}, headers=headers)
+    assert first.status_code == 200, first.text
+    assert first.headers["content-type"] == "image/jpeg"
+    assert "immutable" in first.headers["cache-control"]
+    out = tmp_path / "poster.jpg"
+    out.write_bytes(first.content)
+    probe = await ffmpeg.probe(out)
+    #: Asked for 300 wide: made at the next width up, but never wider than the video.
+    assert (probe.width, probe.height) == (360, 640)
+    again = await api.get(f"/assets/{asset}/poster", params={"at": 2, "w": 300}, headers=headers)
+    assert again.content == first.content, "the second is the cached poster"
+    gone = await api.get(f"/assets/{uuid.uuid4()}/poster", headers=headers)
+    assert gone.status_code == 404

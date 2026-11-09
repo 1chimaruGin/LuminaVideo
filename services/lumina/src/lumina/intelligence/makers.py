@@ -16,7 +16,6 @@ from pydantic import BaseModel
 
 from lumina.intelligence import explainers
 from lumina.intelligence.languages import prompt_name
-from lumina.intelligence.trends import TRENDS
 from lumina.platform import ai
 
 log = structlog.get_logger(__name__)
@@ -297,7 +296,7 @@ async def comic_lines(pages: list[bytes], language: str, max_chars: int = 60) ->
 
 # ------------------------------------------------------------------------------- Ask Lumina
 
-Tool = Literal["photo", "script", "ad", "talk", "comic", "image", "explainer", "trend"]
+Tool = Literal["photo", "script", "ad", "talk", "comic", "image", "explainer"]
 
 
 class ToolAsked(BaseModel):
@@ -316,7 +315,7 @@ class ToolAsked(BaseModel):
     words: str = ""
     #: AI image, what should move in Photo to video, or an explainer's topic.
     prompt: str = ""
-    #: Explainer: its kind (`explainers.PACKS`). Trend: which one (`trends.TRENDS`).
+    #: Explainer: its kind (`explainers.PACKS`).
     kind: str = ""
     #: One short sentence to the creator, in their language: what was set up and what to add.
     note: str = ""
@@ -324,7 +323,6 @@ class ToolAsked(BaseModel):
 
 _GUESS: tuple[tuple[str, Tool], ...] = (
     (r"\b(explain|explainer|how does|how do|why does|why do)\b|ရှင်းပြ", "explainer"),
-    (r"\blongyi\b|လုံချည်", "trend"),
     (r"\b(ad|advert|sale|shop|product)\b|ကြော်ငြာ|ဆိုင်", "ad"),
     (r"\b(script|story|tiktok|youtube)\b|ဇာတ်လမ်း", "script"),
     (r"\b(talk|say|speak|presenter|avatar)\b|ပြော", "talk"),
@@ -340,8 +338,6 @@ def guess(text: str) -> ToolAsked:
         if re.search(pattern, lowered):
             if tool == "explainer":
                 return ToolAsked(tool=tool, kind="how_made", prompt=text)
-            if tool == "trend":
-                return ToolAsked(tool=tool, kind="glam")
             return ToolAsked(tool=tool, prompt=text if tool == "image" else "")
     return ToolAsked(tool="photo")
 
@@ -351,17 +347,15 @@ _LINK_TAIL = re.compile(r"\]\(.*$")
 
 
 def _settled(asked: ToolAsked, text: str) -> ToolAsked:
-    """What Ask set up, made usable: an explainer or a trend the studio has — a kind the model
-    made up opens the nearest thing that exists rather than nothing — an explainer with a
-    topic, the creator's own words when the model gave none, and a note with no stray markup."""
+    """What Ask set up, made usable: an explainer the studio has — a kind the model made up
+    opens the nearest thing that exists rather than nothing — an explainer with a topic, the
+    creator's own words when the model gave none, and a note with no stray markup."""
     out = asked.model_copy(update={"note": _LINK_TAIL.sub("", asked.note).strip()})
     if out.tool == "explainer":
         if out.kind not in explainers.PACKS:
             out = out.model_copy(update={"kind": "how_made"})
         if not out.prompt.strip():
             out = out.model_copy(update={"prompt": text})
-    if out.tool == "trend" and out.kind not in TRENDS:
-        out = out.model_copy(update={"tool": "photo", "kind": ""})
     return out
 
 
@@ -404,12 +398,8 @@ _ASK_SYSTEM = (
     "dark facts. Pick it, not script, whenever they want something explained. `kind`: "
     "space, how_made, chemistry, history, generals or dark_facts. `prompt`: the topic "
     "as one short question, in their language.\n"
-    "- trend: a trend clip from one photo of theirs. `kind`: glam (they spin into a "
-    "shimmering gold Burmese longyi), earth_zoom (the camera flies up from them to "
-    "space), old_photo (an old black-and-white photo comes alive in colour) or heart "
-    "(a couple makes a heart with their hands).\n"
     "`note`: one short, warm sentence in the creator's language saying what you set up "
-    "and the one thing left to do: add a photo (photo, trend), product photos (ad), or "
+    "and the one thing left to do: add a photo (photo), product photos (ad), or "
     "the pages (comic); for script, talk, image and explainer nothing needs adding, so "
     "say they can check it and press the button. Never promise a result."
 )

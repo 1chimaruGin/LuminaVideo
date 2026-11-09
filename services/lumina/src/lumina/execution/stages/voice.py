@@ -5,12 +5,13 @@ from __future__ import annotations
 import tempfile
 import uuid
 from collections.abc import Sequence
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 from sqlalchemy import select
 
-from lumina.db.models import Asset, Project, Scene
+from lumina.db.models import Asset, Channel, Project, Scene
 from lumina.db.models import Plan as PlanRow
 from lumina.domain import errors
 from lumina.domain.assets import AssetKind
@@ -32,6 +33,7 @@ from lumina.execution.stages.sequence import (
     line_for,
 )
 from lumina.queue import Queue
+from lumina.state.channels import keep_studio_made
 
 #: How loud made music sits under the voice. Lyria masters loud (about -12 LUFS against a
 #: narrator's -17), so lower than an upload's 30%.
@@ -46,6 +48,8 @@ async def music(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
     creator's own music is kept unless this was asked for in its place (`replace`): music
     made with a story never covers a track someone chose.
     """
+    if "channel_id" in payload:
+        return await _studio_music(ctx, payload)
     project = await ctx.session.get(Project, uuid.UUID(str(payload["project_id"])))
     if project is None:
         return {"skipped": "gone"}
@@ -73,6 +77,32 @@ async def music(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
         },
     }
     log.info("stage.music", project=str(project.id), asset=str(asset.id), ms=duration)
+    return {"asset_id": str(asset.id)}
+
+
+async def _studio_music(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
+    """Music made in the Voice studio, for no video in particular: stored, and added to the
+    channel's list of tracks (`identity["music"]`) for the studio to play and download."""
+    channel = await ctx.session.get(Channel, uuid.UUID(str(payload["channel_id"])))
+    if channel is None:
+        return {"skipped": "gone"}
+    prompt = str(payload.get("prompt") or "")
+    data = await music_mod.compose(prompt)
+    asset = await ctx.assets.put_bytes(data, kind=AssetKind.AUDIO, mime="audio/mpeg")
+    with tempfile.TemporaryDirectory(prefix="lumina-music-") as tmp:
+        path = Path(tmp) / "music.mp3"
+        path.write_bytes(data)
+        duration = await ffmpeg.probe_duration_ms(path)
+    asset.provenance = {**(asset.provenance or {}), "music": "lyria", "prompt": prompt}
+    made = {
+        "asset_id": str(asset.id),
+        "prompt": str(payload.get("asked") or prompt),
+        "duration_ms": duration,
+        "created_at": datetime.now(UTC).isoformat(),
+        "job_id": str(payload.get("job_id") or ""),
+    }
+    await keep_studio_made(ctx.session, channel, "music", made)
+    log.info("stage.studio_music", channel=str(channel.id), asset=str(asset.id), ms=duration)
     return {"asset_id": str(asset.id)}
 
 

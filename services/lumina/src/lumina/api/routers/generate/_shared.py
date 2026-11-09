@@ -33,9 +33,7 @@ from lumina.intelligence.pricing import (
     restyle_price,
     talking_price,
     voice_at_draft,
-    voice_price,
 )
-from lumina.intelligence.trends import TRENDS
 from lumina.state.projects import new_project
 
 log = structlog.get_logger(__name__)
@@ -135,9 +133,12 @@ async def _script_project(
 TALKING_MAX_MS = 30_000
 
 
-def _talking(words: str, fallback: str, voice: str | None) -> tuple[str, int, int]:
-    """Language, how long the words take to say, and what saying them on camera costs."""
-    language = detect(words) or fallback or "en"
+def _talking(
+    words: str, fallback: str, voice: str | None, chosen: str | None = None
+) -> tuple[str, int, int]:
+    """Language, how long the words take to say, and what saying them on camera costs. The
+    language is the creator's choice, or else read from the words."""
+    language = chosen or detect(words) or fallback or "en"
     ms = max(1_500, get_pack(language).caption_duration_ms(words.strip()))
     if ms > TALKING_MAX_MS:
         raise HTTPException(
@@ -173,72 +174,25 @@ async def _members(
     return out
 
 
-#: How the picture effects redraw a photo.
-EDITS: dict[str, str] = {
-    "figure": "Turn the person in this photo into a collectible action figure, standing inside "
-    "clear plastic blister packaging on a printed cardboard backing, with a few small "
-    "accessories beside them. Product photo, studio light. Keep their face recognisable.",
-    "anime": "Redraw this photo as a vivid full-colour anime illustration with warm, Studio "
-    "Ghibli light. Keep the same person, their face, clothes and pose.",
-    "product_photo": "Place this product on a clean, premium studio backdrop with soft light "
-    "and a gentle shadow, a professional product photo. Keep the product, its shape, colours, "
-    "label and text exactly as they are.",
-}
-#: The least each is sold for: a face swap costs us a tenth of a cent, but is still work.
-EFFECT_FLOOR = {"face_swap": 4, "dance": 30, "lipsync": 10}
-#: The longest video each takes.
-EFFECT_MAX_MS = {"dance": 10_000, "lipsync": 30_000}
-NEEDS_CONSENT = {"face_swap", "dance", "lipsync", *TRENDS}
-#: The least a trend clip is sold for, whatever the model costs that day.
-TREND_FLOOR = 30
+#: The least a face swap is sold for: it costs us a tenth of a cent, but is still work.
+FACE_SWAP_FLOOR = 4
+#: The least a shot of real moving footage is sold for, whatever the model costs that day.
+CLIP_FLOOR = 30
 
 
-def _effect_price(effect: str, ms: int, voice: str | None, quality: str = "standard") -> int:
-    """What an effect holds: above what it costs us, never below its floor, and for lip sync
-    the words spoken too. A trend at the quality picked — or on Gemini, when it is one only
-    Gemini dresses right."""
-    if effect in EDITS:
-        return int(restyle_price(enabled()))
-    if effect in TRENDS:
-        job = GenJob(
-            scene_id=uuid.uuid4(),  # type: ignore[arg-type]
-            modality=Modality.IMAGE_TO_VIDEO,
-            tier=Tier.PREMIUM_VIDEO,
-            prompt="",
-            language="",
-            duration_ms=ms,
-            ref_urls=("a",) * TRENDS[effect].photos,
-            extra=_made(quality, TRENDS[effect].local),
-        )
-        return max(TREND_FLOOR, math.ceil(int(cheapest(enabled(), job)[1]) * COST_FLOOR))
-    modality, tier = {
-        "face_swap": (Modality.FACE_SWAP, Tier.IMAGE_MOTION),
-        "dance": (Modality.MOTION_TRANSFER, Tier.MID_VIDEO),
-        "lipsync": (Modality.LIP_SYNC, Tier.MID_VIDEO),
-    }[effect]
+def _face_swap_price() -> int:
+    """What a face swap holds: above what it costs us, never below its floor."""
     job = GenJob(
         scene_id=uuid.uuid4(),  # type: ignore[arg-type]
-        modality=modality,
-        tier=tier,
+        modality=Modality.FACE_SWAP,
+        tier=Tier.IMAGE_MOTION,
         prompt="",
         language="",
-        duration_ms=ms,
+        duration_ms=5_000,
         ref_urls=("a", "b"),
     )
     cost = int(cheapest(enabled(), job)[1])
-    price = max(EFFECT_FLOOR[effect], math.ceil(cost * COST_FLOOR))
-    if effect == "lipsync":
-        price += int(voice_price(ms, voice))
-    return price
-
-
-def _effect_ms(effect: str, video: Asset | None, words: str, language: str) -> int:
-    """How long an effect runs — the one rule the price and the job both use."""
-    if effect == "dance":
-        return min(EFFECT_MAX_MS["dance"], max(1_000, (video.duration_ms if video else 0) or 5_000))
-    if effect == "lipsync":
-        return max(1_500, get_pack(language).caption_duration_ms(words.strip()))
-    return 5_000
+    return max(FACE_SWAP_FLOOR, math.ceil(cost * COST_FLOOR))
 
 
 async def _asset(session: Session, asset_id: uuid.UUID | None, kind: AssetKind, what: str) -> Asset:
@@ -254,8 +208,8 @@ def _magic_price(effect: str, scene: Scene, project: Project, video: Asset | Non
     """What a change to one scene holds — the same rules as the Generate tool it comes from."""
     if effect == "restyle":
         return int(restyle_price(enabled()))
-    if effect in ("face_swap", "dance"):
-        return _effect_price(effect, _effect_ms(effect, video, "", ""), None)
+    if effect == "face_swap":
+        return _face_swap_price()
     if effect == "talk":
         return _talking(scene.script_line, project.language, project.voice_id)[2]
     if effect == "move":
@@ -367,8 +321,8 @@ def _made(quality: str, local: str = "") -> dict[str, str]:
 
 
 def _shot_price(quality: str = "standard", local: bool = False) -> int:
-    """One five-second shot of real moving footage from its words: above its cost, as a trend
-    clip is — at the quality picked, or on Gemini for a shot of Myanmar people."""
+    """One five-second shot of real moving footage from its words: above its cost, never below
+    its floor — at the quality picked, or on Gemini for a shot of Myanmar people."""
     job = GenJob(
         scene_id=uuid.uuid4(),  # type: ignore[arg-type]
         modality=Modality.TEXT_TO_VIDEO,
@@ -378,4 +332,4 @@ def _shot_price(quality: str = "standard", local: bool = False) -> int:
         duration_ms=5_000,
         extra=_made(quality, "my" if local else ""),
     )
-    return max(TREND_FLOOR, math.ceil(int(cheapest(enabled(), job)[1]) * COST_FLOOR))
+    return max(CLIP_FLOOR, math.ceil(int(cheapest(enabled(), job)[1]) * COST_FLOOR))

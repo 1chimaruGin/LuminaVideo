@@ -1,0 +1,4 @@
+beanie.webp, caveman.webp, cozy.webp and historic.webp are frames from the style demos of
+Stickman Video Director (https://github.com/kaomei/stickman-video-director), MIT License,
+Copyright (c) 2026 Stickman Video Director contributors. The Series characters' designs and
+looks are adapted from its styles 2B, 3, 4 and 5. stick.webp is from Lumina's own pilot.

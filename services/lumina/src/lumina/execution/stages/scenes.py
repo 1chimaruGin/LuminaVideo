@@ -18,15 +18,11 @@ from lumina.execution.stages._shared import (
 )
 
 
-async def _extra(ctx: Ctx, scene: Scene, trend: Any) -> dict[str, str]:
-    """What a job carries beside its prompt: a trend's first picture, the place a shot shows
-    when it is Myanmar — so it goes to a model that draws a longyi as a longyi — and the
-    quality the creator picked, Standard or Premium."""
+async def _extra(ctx: Ctx, scene: Scene) -> dict[str, str]:
+    """What a job carries beside its prompt: the place a shot shows when it is Myanmar — so it
+    goes to a model that draws a longyi as a longyi — and the quality the creator picked,
+    Standard or Premium."""
     out: dict[str, str] = {}
-    if trend is not None and trend.frame:
-        out["frame"] = trend.frame
-    if trend is not None and trend.local:
-        out["local"] = trend.local
     plan = await ctx.session.get(PlanRow, scene.plan_id)
     content = (plan.content if plan else None) or {}
     if str(scene.id) in content.get("local_scenes", []):

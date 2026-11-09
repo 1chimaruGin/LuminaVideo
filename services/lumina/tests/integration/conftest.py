@@ -195,3 +195,21 @@ def prepared():
 def drained():
     """Run a project's queued steps, for a test that watches a phase run."""
     return drain
+
+
+@pytest.fixture(autouse=True)
+async def _own_engine():
+    """Give each test its own process-wide engine, made on that test's event loop.
+
+    Steps open their own sessions through `sessionmaker_for()` (a failed Series step saves why
+    it failed that way). The engine behind it is cached for the process, as a worker wants, but
+    each test has its own loop: a connection a previous test left in the pool belongs to a loop
+    that has closed, and the next test to touch it fails with "attached to a different loop".
+    """
+    get_engine.cache_clear()
+    sessionmaker_for.cache_clear()
+    yield
+    if get_engine.cache_info().currsize:
+        await get_engine().dispose()
+    get_engine.cache_clear()
+    sessionmaker_for.cache_clear()

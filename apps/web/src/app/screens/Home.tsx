@@ -26,7 +26,7 @@ import { LoadError } from '../Trouble'
 import { IconChevron, IconMic, IconPlus, IconSpark } from '../icons'
 import { ago } from '../time'
 import { LANES, LaneGlyph, Start, startLane } from './Start'
-import { plate } from './Projects'
+import { plate } from '../steps'
 import { VideoTitle } from '../VideoTitle'
 
 const MARKS: Record<string, string> = { lumina: 'Lumina mark', own: 'Your logo', none: 'No mark' }

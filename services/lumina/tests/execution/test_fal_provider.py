@@ -237,7 +237,7 @@ def test_a_talking_head_sends_the_portrait_and_its_speech_and_bills_by_the_secon
         p.body(job(Modality.TALKING_HEAD, Tier.MID_VIDEO, ref_urls=("data:image/jpeg;base64,A",)))
 
 
-def test_the_trend_tools_send_both_inputs_in_fals_own_names() -> None:
+def test_the_two_input_tools_send_both_inputs_in_fals_own_names() -> None:
     p = FalProvider(api_key="k")
     two = ("data:image/jpeg;base64,AAAA", "https://media.test/b")
     swap = p.body(job(Modality.FACE_SWAP, Tier.IMAGE_MOTION, ref_urls=two))
@@ -266,3 +266,40 @@ async def test_a_face_swap_answers_with_one_image() -> None:
     two = ("data:image/jpeg;base64,AAAA", "data:image/jpeg;base64,BBBB")
     result = await p.poll(await p.submit(job(Modality.FACE_SWAP, Tier.IMAGE_MOTION, ref_urls=two)))
     assert result.status is ProviderStatus.SUCCEEDED and result.kind is AssetKind.IMAGE
+
+
+def test_turbo_moves_a_still_for_exactly_as_long_as_its_line() -> None:
+    """A series made like a sample moves each picture for its line's length, to a tenth of a
+    second, and pays by the second — not H3 Max's five or ten."""
+    p = FalProvider(api_key="k")
+    turbo = replace(video(Tier.PREMIUM_VIDEO, ms=4300), extra={"quality": "turbo"})
+    assert p.model(turbo).endpoint == "minimax/h3-max-turbo/image-to-video"
+    body = p.body(turbo)
+    assert body["duration"] == 4.3 and body["resolution"] == "768P"
+    assert body["image_url"].startswith("data:image/jpeg")
+    assert int(p.estimate(turbo)) == 20  # 5 s billed x 4c at 768P
+    long = replace(video(Tier.PREMIUM_VIDEO, ms=9_600), extra={"quality": "turbo"})
+    assert p.body(long)["duration"] == 9.6
+    #: H3 rewrites a short prompt first, but takes one written out in full as it is.
+    assert body["prompt_expansion_mode"] == "balanced"
+    whole = replace(turbo, extra={"quality": "turbo", "expand": "off"})
+    assert p.body(whole)["prompt_expansion_mode"] == "disabled"
+
+
+def test_standard_moves_a_still_with_heygen_for_whole_seconds_five_at_least() -> None:
+    """Standard, the default engine of a series: HeyGen from the picture as its first frame,
+    in whole seconds from 5 to 15, a full prompt taken as it is."""
+    p = FalProvider(api_key="k")
+    job = replace(
+        video(Tier.PREMIUM_VIDEO, ms=3_400), extra={"quality": "standard", "expand": "off"}
+    )
+    assert p.model(job).endpoint == "heygen/heygen-video/image-to-video"
+    body = p.body(job)
+    assert body["duration"] == 5 and body["resolution"] == "768p"
+    assert body["prompt_enhancement"] == "disabled" and body["image_url"].startswith("data:")
+    assert int(p.estimate(job)) == 10  # 5 s at 2c
+    long = replace(job, duration_ms=17_200)
+    assert p.body(long)["duration"] == 15
+    #: Ultra is H3 Max, at its own price.
+    ultra = replace(job, extra={"quality": "max"})
+    assert p.model(ultra).endpoint == "minimax/h3-max/image-to-video"

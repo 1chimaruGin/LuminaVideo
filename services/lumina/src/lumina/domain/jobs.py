@@ -50,6 +50,20 @@ class Stage(StrEnum):
     PREVIEW = "preview"
     #: The preview's track put together from the lines `PREVIEW` spoke, as `VOICE` is.
     AUDITION = "audition"
+    #: A Series episode's research, writing and making (`execution.stages.series`).
+    SERIES = "series"
+    #: A Series episode drawn by its composition (Remotion, in Chromium).
+    EPISODE = "episode"
+    #: A long upload measured for cutting into episodes: its pauses and keyframes — see
+    #: `stages.split`. Beside the work, like `PROXY`: no recipe, no credits.
+    SPLIT_SCAN = "split_scan"
+    #: The episodes written as files of their own, by stream copy.
+    SPLIT_CUT = "split_cut"
+    #: Files left behind by something deleted — a project, a split, an account — removed
+    #: unless something else still uses them (`retention.drop_unused`). A job, not part of the
+    #: request: a long dub is a thousand files, each checked against every row that could
+    #: name it.
+    DROP_FILES = "drop_files"
 
 
 #: Which worker pool runs each stage. Mixing these is the classic mistake that triples cost.
@@ -82,7 +96,21 @@ STAGE_POOL: dict[Stage, Pool] = {
     Stage.MUSIC: Pool.LIGHT,  # a model call
     Stage.PREVIEW: Pool.LIGHT,  # speaks, as SPEAK does
     Stage.AUDITION: Pool.CPU_RENDER,  # puts together, as VOICE does
+    Stage.SERIES: Pool.LIGHT,  # model and provider calls
+    Stage.EPISODE: Pool.CPU_RENDER,  # chromium drawing every frame
+    Stage.SPLIT_SCAN: Pool.CPU_RENDER,  # decodes a whole upload: ffmpeg and numpy
+    Stage.SPLIT_CUT: Pool.CPU_RENDER,  # ffmpeg, though a copy, not an encode
+    Stage.DROP_FILES: Pool.LIGHT,  # queries and storage deletes
 }
+
+
+#: Work nobody is waiting on, claimed only when nothing else in its pool is queued. The render
+#: pool runs one job at a time, and taking jobs in order put a split's proxies — one per
+#: episode, up to three minutes each — ahead of the next project's listening: 5 to 8 minutes of
+#: a creator watching "Listening" for a job that takes a second. A proxy only makes the editor
+#: play lighter; until it exists the editor plays the upload itself.
+#: Not `SPLIT_SCAN` or `SPLIT_CUT`: the split screen shows their progress while the creator waits.
+BACKGROUND_STAGES: frozenset[Stage] = frozenset({Stage.PROXY, Stage.DROP_FILES})
 
 
 class JobStatus(StrEnum):

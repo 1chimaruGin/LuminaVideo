@@ -1,0 +1,92 @@
+/*
+ * The old screens' variables, with the new look's values, and the new look's rules for the old
+ * screens' shared parts (`.btn`, `.chip`, `.linky`). Loaded by the pages whose working parts
+ * came from the old shell — the editor, Export, Moments — so none of the old sheets is needed.
+ */
+
+.lv {
+  --bg: #0b0c0f;
+  --bad-soft: rgba(255, 120, 100, 0.09);
+  --pad: 40px;
+  --r: 14px;
+  --r-lg: 20px;
+  --ui: var(--font);
+  --display: var(--font);
+  --mono: 'Geist Mono', ui-monospace, 'SF Mono', monospace;
+  --accent: #e6c58a;
+  --accent-2: #c9a76b;
+  --accent-ink: #1a1206;
+  --accent-soft: rgba(230, 197, 138, 0.12);
+  --accent-line: rgba(230, 197, 138, 0.5);
+  --ring: 0 0 0 3px rgba(230, 197, 138, 0.3);
+  --bad-line: rgba(255, 120, 100, 0.3);
+  --bg-2: #0e0f13;
+  --panel-solid: #16171c;
+  --shadow:
+    0 1px 1px rgba(0, 0, 0, 0.25), 0 8px 24px -10px rgba(0, 0, 0, 0.55),
+    0 30px 70px -30px rgba(0, 0, 0, 0.75);
+  --glass-fill: rgba(22, 23, 28, 0.86);
+  --glass-blur: blur(20px) saturate(140%);
+  --glass-hi: inset 0 0 0 1px rgba(255, 255, 255, 0.07);
+  --aurora: linear-gradient(90deg, #3ee6ff, #8b7bff, #ff5fd2, #8b7bff, #3ee6ff);
+  --t-fast: 0.15s;
+  --t-base: 0.26s;
+  --t-slow: 0.42s;
+  --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+  --spring: linear(
+    0,
+    0.157 4.2%,
+    0.512 9.6%,
+    0.86 15.6%,
+    1.04 21.4%,
+    1.1 26.7%,
+    1.07 33%,
+    1.01 41%,
+    0.99 52%,
+    1
+  );
+}
+
+/* The one white pill is the main button, here as everywhere. */
+.lv .tk :is(.btn.primary, .chip.primary) {
+  border-color: transparent;
+  background: linear-gradient(#fff 0%, #f2f3f7 50%, #e2e5ec 100%);
+  color: #111;
+  box-shadow:
+    inset 0 1px 0 #fff,
+    inset 0 -2px 5px rgba(20, 24, 40, 0.12),
+    0 10px 26px -12px rgba(0, 0, 0, 0.5);
+  filter: none;
+}
+.lv .tk :is(.btn.primary, .chip.primary):hover:not(:disabled) {
+  background: #fff;
+}
+.lv .tk .btn.primary:disabled {
+  background: var(--fill);
+  color: var(--ink-4);
+  box-shadow: none;
+}
+.lv .tk .btn:not(.primary) {
+  border-color: transparent;
+  background: var(--fill);
+}
+.lv .tk .btn:not(.primary):hover:not(:disabled) {
+  background: var(--fill-hover);
+}
+
+/* Links that open more: grey and underlined — champagne is for what is chosen. */
+.lv .tk :is(.linky, .ed2-link) {
+  color: var(--ink-2);
+  text-decoration: underline;
+  text-decoration-color: rgba(255, 255, 255, 0.25);
+  text-underline-offset: 3px;
+}
+.lv .tk :is(.linky, .ed2-link):hover {
+  color: var(--ink);
+}
+
+.lv .tk input[type='range'],
+.lv .tk input[type='checkbox'] {
+  accent-color: #fff;
+}

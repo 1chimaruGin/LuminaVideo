@@ -17,8 +17,6 @@ from lumina.api.deps import (
     owned_scene,
 )
 from lumina.api.routers.generate._shared import (
-    EDITS,
-    NEEDS_CONSENT,
     _asset,
     _magic_price,
     log,
@@ -52,11 +50,13 @@ RESTYLES: dict[str, str] = {
     "colour, soft grain, a gentle vignette. Keep everything in it the same.",
     "watercolour": "Repaint this picture as a soft watercolour painting on textured paper, with "
     "loose washes of colour. Keep the same people, poses and composition.",
-    "figure": EDITS["figure"],
+    "figure": "Turn the person in this photo into a collectible action figure, standing inside "
+    "clear plastic blister packaging on a printed cardboard backing, with a few small "
+    "accessories beside them. Product photo, studio light. Keep their face recognisable.",
 }
 #: The changes that leave a picture, and those that make the scene a video.
 PICTURE_MAGIC = {"restyle", "face_swap"}
-VIDEO_MAGIC = {"talk", "dance"}
+VIDEO_MAGIC = {"talk"}
 
 
 async def _scene_project(session: Session, scene: Scene) -> Project:
@@ -89,7 +89,7 @@ async def magic_price(
 @router.post("/magic/{scene_id}", response_model=SceneOut, status_code=status.HTTP_202_ACCEPTED)
 async def magic(scene_id: uuid.UUID, body: MagicIn, session: Session, user: CurrentUser) -> Scene:
     """Change one scene of a video in the editor: restyle its picture, put a face in it, let
-    it say its line, or make it dance. One job, one hold, like the Generate tools.
+    or let it say its line. One job, one hold, like the Generate tools.
 
     The picture as it was is kept on the scene (`before_asset_id`) until the creator keeps
     the change or puts it back — and a second try starts from that picture, not from the
@@ -99,7 +99,7 @@ async def magic(scene_id: uuid.UUID, body: MagicIn, session: Session, user: Curr
     scene = await owned_scene(session, scene_id, user)
     project = await _scene_project(session, scene)
     e = body.effect
-    if e in NEEDS_CONSENT | {"talk"} and not body.consent:
+    if e in {"face_swap", "talk"} and not body.consent:
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST, "confirm the faces are yours, or that you have permission"
         )
@@ -126,9 +126,6 @@ async def magic(scene_id: uuid.UUID, body: MagicIn, session: Session, user: Curr
         refs.append(
             await _asset(session, body.face_asset_id, AssetKind.IMAGE, "a photo of the face")
         )
-    elif e == "dance":
-        clip = await _asset(session, body.video_asset_id, AssetKind.VIDEO, "the dance video")
-        refs.append(clip)
     elif not (project.voice_id and speak.can_speak(project.language)):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "pick a voice for this video first")
 

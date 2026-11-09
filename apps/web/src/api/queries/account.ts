@@ -12,6 +12,7 @@ import {
   channelEditChannel,
   channelGetChannel,
   accountAccount,
+  accountEditAccount,
   accountChangePassword,
   accountDeleteAccount,
   accountLink,
@@ -190,6 +191,25 @@ export function useAccount() {
     queryKey: accountKey,
     queryFn: async () => as<AccountOut>((await accountAccount({ throwOnError: true })).data),
     staleTime: 60_000,
+  })
+}
+
+/**
+ * A new name or picture. The session carries both, so the top bar and Home change with it.
+ * Inline: a refused picture is said beside it, not as a toast.
+ */
+export function useEditAccount() {
+  const qc = useQueryClient()
+  return useMutation({
+    meta: INLINE,
+    mutationFn: async (body: { display_name?: string; avatar_asset_id?: string | null }) =>
+      as<AccountOut>((await accountEditAccount({ body, throwOnError: true })).data),
+    onSuccess: (a) => {
+      qc.setQueryData(accountKey, a)
+      qc.setQueryData<SessionOut>(keys.session, (s) =>
+        s ? { ...s, display_name: a.display_name, avatar_asset_id: a.avatar_asset_id } : s,
+      )
+    },
   })
 }
 

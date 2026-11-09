@@ -1,0 +1,767 @@
+/* Projects. Loaded with the Projects screen only. */
+
+.lv .pr {
+  animation: pr-in 0.5s var(--ease) both;
+}
+@keyframes pr-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+.lv .pr-eyebrow {
+  color: var(--ink-3);
+  font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.lv .pr-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 18px;
+  margin-top: 40px;
+}
+.lv .pr-head h1 {
+  margin-top: 8px;
+  font-size: clamp(30px, 2.4vw + 12px, 46px);
+  font-weight: 500;
+  line-height: 1.08;
+  letter-spacing: -0.035em;
+}
+.lv .pr-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 22px;
+  margin-top: 12px;
+  color: var(--ink-2);
+  font-size: 13.5px;
+  font-variant-numeric: tabular-nums;
+}
+.lv .pr-stats b {
+  color: var(--ink);
+  font-weight: 600;
+}
+.lv .pr-new {
+  height: 46px;
+}
+
+/* -------------------------------------------------- pick up where you left off */
+
+.lv .pr-feat {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  margin-top: 26px;
+  border-radius: var(--r-panel);
+  background: rgba(22, 23, 28, 0.86);
+  box-shadow: 0 24px 48px -30px rgba(0, 0, 0, 0.9);
+  overflow: hidden;
+}
+/* The one Aurora edge on the page: the card that matters most. */
+.lv .pr-feat::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  padding: 1.5px;
+  border-radius: inherit;
+  background: conic-gradient(
+    from 200deg,
+    #ffe2a8,
+    #f2b65a 18%,
+    #ff9fd8 40%,
+    #a99bff 62%,
+    #7fd8ff 80%,
+    #ffe2a8
+  );
+  opacity: 0.55;
+  pointer-events: none;
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+}
+.lv .pr-feat-pic {
+  position: relative;
+  min-height: 330px;
+}
+.lv .pr-feat-pic > .ui-img {
+  position: absolute;
+  inset: 0;
+}
+.lv .pr-pill,
+.lv .pr-len {
+  position: absolute;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: linear-gradient(rgba(20, 22, 32, 0.62), rgba(10, 12, 20, 0.55));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+  -webkit-backdrop-filter: blur(14px) saturate(160%);
+  backdrop-filter: blur(14px) saturate(160%);
+  font-size: 12px;
+  font-weight: 560;
+  white-space: nowrap;
+}
+.lv .pr-pill {
+  left: 18px;
+  bottom: 18px;
+}
+.lv .pr-pill i,
+.lv .pr-state i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--s);
+}
+.lv .pr-feat-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 28px 30px;
+}
+.lv .pr-feat-body h3 {
+  margin-top: 4px;
+  font-size: 26px;
+  font-weight: 500;
+  line-height: 1.1;
+  letter-spacing: -0.025em;
+  overflow-wrap: anywhere;
+}
+.lv .pr-sub {
+  color: var(--ink-2);
+  font-size: 13.5px;
+}
+.lv .pr-steps {
+  display: grid;
+  grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+  margin: 22px 0 4px;
+  padding: 0;
+  list-style: none;
+}
+.lv .pr-steps li {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  color: var(--ink-3);
+  font-size: 12px;
+}
+.lv .pr-steps li::before {
+  content: '';
+  position: relative;
+  z-index: 1;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1.5px solid var(--ink-4);
+  background: #16171c;
+}
+/* The line to the next step. */
+.lv .pr-steps li:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  top: 11px;
+  left: 26px;
+  right: 4px;
+  height: 1px;
+  background: var(--line-2);
+}
+.lv .pr-steps li span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lv .pr-steps li[data-state] {
+  color: var(--ink);
+}
+.lv .pr-steps li[data-state='done']::before {
+  border-color: rgba(255, 255, 255, 0.8);
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 12.5 3.2 3.2L17 9'/%3E%3C/svg%3E")
+      center / 14px no-repeat,
+    #16171c;
+}
+.lv .pr-steps li[data-state='now']::before {
+  border-color: var(--acc);
+  background: radial-gradient(circle, var(--acc) 0 4px, #16171c 4.5px);
+}
+.lv .pr-steps li[data-state='now'] span {
+  font-weight: 600;
+}
+.lv .pr-next {
+  margin-top: 14px;
+  padding: 14px 16px;
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.05);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--ink-2);
+  font-size: 13.5px;
+}
+.lv .pr-next b {
+  display: block;
+  margin-bottom: 2px;
+  color: var(--ink);
+  font-size: 14.5px;
+  font-weight: 560;
+}
+.lv .pr-acts {
+  display: flex;
+  gap: 10px;
+  margin-top: auto;
+  padding-top: 18px;
+}
+.lv .pr-acts .ui-go {
+  height: 46px;
+  padding: 0 26px;
+}
+
+/* ------------------------------------------------------ two more unfinished */
+
+.lv .pr-also {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+.lv .pr-row {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr) auto;
+  gap: 14px;
+  align-items: center;
+  padding: 12px 14px 12px 12px;
+  border-radius: 16px;
+  background: rgba(22, 23, 28, 0.86);
+  box-shadow: 0 24px 48px -30px rgba(0, 0, 0, 0.9);
+  text-align: left;
+  transition: background 0.25s;
+}
+.lv .pr-row:hover {
+  background: rgba(30, 31, 38, 0.92);
+}
+.lv .pr-row-pic {
+  width: 76px;
+  height: 76px;
+  border-radius: 10px;
+}
+.lv .pr-row-what {
+  min-width: 0;
+}
+.lv .pr-row-what b {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.lv .pr-row-what small {
+  display: block;
+  margin-top: 2px;
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+.lv .pr-dots {
+  display: flex;
+  gap: 5px;
+  margin-top: 10px;
+}
+.lv .pr-dots i {
+  width: 22px;
+  height: 4px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.16);
+}
+.lv .pr-dots i[data-state='done'] {
+  background: rgba(255, 255, 255, 0.7);
+}
+.lv .pr-dots i[data-state='now'] {
+  background: var(--acc);
+}
+
+/* ---------------------------------------------------------------- library */
+
+.lv .pr-libhead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 44px;
+}
+.lv .pr-libhead h2 {
+  font-size: 21px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.lv .pr-tools {
+  display: flex;
+  gap: 8px;
+}
+.lv .pr-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 260px;
+  height: 46px;
+  padding: 0 16px;
+  border-radius: 999px;
+  background: var(--well);
+  box-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.25),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+}
+.lv .pr-search:focus-within {
+  box-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.25),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.3);
+}
+.lv .pr-search svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  color: var(--ink-3);
+}
+.lv .pr-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+}
+.lv .pr-search input::placeholder {
+  color: var(--ink-3);
+}
+.lv .pr-sort {
+  height: 46px;
+  padding: 0 16px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+  color: var(--ink-2);
+  font-size: 13.5px;
+  white-space: nowrap;
+}
+.lv .pr-sort:hover {
+  color: var(--ink);
+}
+.lv .pr-tabs {
+  display: flex;
+  gap: 2px;
+  width: max-content;
+  max-width: 100%;
+  margin-top: 16px;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--well);
+  box-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.25),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.lv .pr-tabs button {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 16px;
+  border-radius: 999px;
+  color: var(--ink-2);
+  font-size: 14px;
+  font-weight: 500;
+  transition:
+    color 0.2s,
+    background 0.3s;
+}
+.lv .pr-tabs button:hover {
+  color: var(--ink);
+}
+.lv .pr-tabs button[aria-pressed='true'] {
+  color: #111;
+  background: linear-gradient(#fff, #eceef3);
+}
+.lv .pr-tabs svg {
+  width: 16px;
+  height: 16px;
+}
+.lv .pr-tabs b {
+  color: var(--ink-3);
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.lv .pr-tabs button[aria-pressed='true'] b {
+  color: rgba(0, 0, 0, 0.5);
+}
+.lv .pr-wk {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin: 30px 0 14px;
+}
+.lv .pr-wk h2 {
+  font-size: 17px;
+  font-weight: 600;
+}
+.lv .pr-wk span {
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+.lv .pr-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 16px;
+}
+.lv .pr-none,
+.lv .pr-trouble,
+.lv .pr-first {
+  margin-top: 30px;
+  color: var(--ink-2);
+  font-size: 14px;
+}
+.lv .pr-trouble,
+.lv .pr-first {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 28px 30px;
+  border-radius: var(--r-panel);
+  background: var(--panel);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.lv .pr-trouble b,
+.lv .pr-first b {
+  color: var(--ink);
+  font-size: 17px;
+  font-weight: 600;
+}
+.lv .pr-first .ui-go {
+  margin-top: 8px;
+}
+
+/* A card: the picture, then the name and its state. It lights on hover; it never moves. */
+.lv .pr-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: 6px;
+  border-radius: 18px;
+  background: rgba(22, 23, 28, 0.86);
+  box-shadow: 0 24px 48px -30px rgba(0, 0, 0, 0.9);
+  transition: background 0.3s;
+}
+.lv .pr-card:hover {
+  background: rgba(30, 31, 38, 0.92);
+}
+.lv .pr-card[data-busy] {
+  opacity: 0.55;
+}
+.lv .pr-card-v {
+  position: relative;
+  display: block;
+  aspect-ratio: 4 / 5;
+  border-radius: 13px;
+  overflow: hidden;
+  background: #000;
+}
+.lv .pr-card-v > .ui-img {
+  position: absolute;
+  inset: 0;
+}
+.lv .pr-ring {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.05);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  color: rgba(255, 255, 255, 0.88);
+}
+.lv .pr-ring svg {
+  width: 18px;
+  height: 18px;
+}
+.lv .pr-len {
+  right: 10px;
+  bottom: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.lv .pr-card-open {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+}
+.lv .pr-card-info {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  padding: 12px 8px 6px;
+}
+.lv .pr-title {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  pointer-events: none;
+}
+.lv .pr-title b {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.lv .pr-pencil {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  flex: none;
+  border-radius: 50%;
+  color: var(--ink-3);
+  opacity: 0;
+  pointer-events: auto;
+  transition: opacity 0.2s;
+}
+.lv .pr-pencil svg {
+  width: 14px;
+  height: 14px;
+}
+.lv .pr-card:hover .pr-pencil,
+.lv .pr-pencil:focus-visible {
+  opacity: 1;
+}
+.lv .pr-pencil:hover {
+  color: var(--ink);
+  background: var(--fill);
+}
+.lv .pr-rename {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  height: 30px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.3);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.35);
+  outline: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+.lv .pr-card-info small {
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+.lv .pr-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 12px;
+}
+.lv .pr-state {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--ink-2);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+/* The language in its own script, in a capsule tall enough for Burmese and Thai. */
+.lv .pr-lang {
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.04);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: rgba(255, 255, 255, 0.78);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 32px;
+  white-space: nowrap;
+}
+.lv .pr-bin {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: rgba(14, 15, 19, 0.6);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  color: rgba(255, 255, 255, 0.8);
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+.lv .pr-bin svg {
+  width: 16px;
+  height: 16px;
+}
+.lv .pr-card:hover .pr-bin,
+.lv .pr-bin:focus-visible {
+  opacity: 1;
+}
+.lv .pr-sure {
+  position: absolute;
+  inset: 6px;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 20px;
+  border-radius: 13px;
+  background: rgba(14, 15, 19, 0.93);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  text-align: center;
+}
+.lv .pr-sure b {
+  font-size: 16px;
+  font-weight: 600;
+}
+.lv .pr-sure small {
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.lv .pr-sure span {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+.lv .pr-delete {
+  background: rgba(255, 110, 100, 0.18);
+  color: #ffb3ab;
+}
+.lv .pr-delete:hover {
+  background: rgba(255, 110, 100, 0.3);
+  color: #fff;
+}
+
+.lv .pr-skel-feat {
+  height: 330px;
+  margin-top: 26px;
+  border-radius: var(--r-panel);
+}
+.lv .pr-skel-card {
+  aspect-ratio: 4 / 5.6;
+  border-radius: 18px;
+}
+.lv .pr-skel-card:first-child {
+  margin-top: 0;
+}
+.lv .pr .pr-grid:has(.pr-skel-card) {
+  margin-top: 40px;
+}
+
+/* ------------------------------------------------------------------ sizes */
+
+@media (max-width: 1000px) {
+  .lv .pr-feat {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lv .pr-feat-pic {
+    min-height: 0;
+    aspect-ratio: 16 / 9;
+  }
+  .lv .pr-also {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 760px) {
+  .lv .pr-head {
+    margin-top: 28px;
+  }
+  .lv .pr-new {
+    display: none;
+  }
+  .lv .pr-feat-body {
+    padding: 20px 18px;
+  }
+  .lv .pr-tools {
+    width: 100%;
+  }
+  .lv .pr-search {
+    flex: 1;
+    min-width: 0;
+    width: auto;
+  }
+  .lv .pr-sort {
+    flex: none;
+    padding: 0 14px;
+  }
+  /* Two to a row is narrow: the state and the language stack, and the language capsule goes. */
+  .lv .pr-card-foot {
+    flex-direction: column;
+    align-items: flex-start;
+    padding-top: 8px;
+  }
+  .lv .pr-lang {
+    display: none;
+  }
+  .lv .pr-title b {
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
+  .lv .pr-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .lv .pr-row {
+    grid-template-columns: 60px minmax(0, 1fr);
+  }
+  .lv .pr-row-pic {
+    width: 60px;
+    height: 60px;
+  }
+  .lv .pr-row-go {
+    display: none;
+  }
+  /* No hover on a phone: the bin and the pencil show all the time. */
+  .lv .pr-bin,
+  .lv .pr-pencil {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lv .pr {
+    animation: none;
+  }
+}

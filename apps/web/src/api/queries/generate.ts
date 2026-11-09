@@ -1,6 +1,6 @@
 /**
- * Generate's tools — photo, script, ad, comic, pictures, talking avatar, story, trends,
- * magic, ideas, animation, drawing, music — and the explainers.
+ * Generate's tools — photo, script, ad, comic, pictures, talking avatar, story, magic, ideas,
+ * animation, drawing, music — and the explainers.
  */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
@@ -13,7 +13,6 @@ import type {
   AdPriceOut,
   ToolAsked,
   ComicVideoIn,
-  EffectIn,
   ImageIn,
   TalkingIn,
   ScriptQuoteOut,
@@ -35,8 +34,6 @@ import {
   generateAdPrice,
   generateComicPrice,
   generateComicVideo,
-  generateEffect,
-  generateEffectPrice,
   generateAiImage,
   generateAsk,
   generateTalkingAvatar,
@@ -302,6 +299,25 @@ export function useTalkingAvatar() {
   })
 }
 
+/**
+ * A one-scene clip being made (a talking avatar): its scene, asked again every few seconds
+ * until it has landed or failed.
+ */
+export function useOneClip(projectId: string | null) {
+  return useQuery({
+    queryKey: ['one-clip', projectId ?? ''],
+    enabled: Boolean(projectId),
+    refetchInterval: (q) => {
+      const scene = (q.state.data as PlanOut | undefined)?.scenes?.[0]
+      return scene?.final_asset_id || scene?.state === 'failed' ? false : 4_000
+    },
+    queryFn: async () =>
+      as<PlanOut>(
+        (await projectsGetPlan({ path: { project_id: projectId! }, throwOnError: true })).data,
+      ),
+  })
+}
+
 /** Ask Lumina: the request read, and one tool set up to make it. Free; changes nothing. */
 export function useAsk() {
   return useMutation({
@@ -333,48 +349,6 @@ export function useStory() {
       //: Not drafted here: the story is read first, then "Draw it" draws its cast and scenes.
       return made
     },
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: keys.credits })
-      qc.invalidateQueries({ queryKey: keys.projects })
-    },
-  })
-}
-
-/** What a trend tool will hold, from the inputs it will be made from. */
-export function useEffectPrice(
-  effect: EffectIn['effect'],
-  video: string | null,
-  words: string,
-  voice: string | null,
-  quality: VideoQuality = 'standard',
-) {
-  const [settled, setSettled] = useState(words)
-  useEffect(() => {
-    const t = setTimeout(() => setSettled(words), 400)
-    return () => clearTimeout(t)
-  }, [words])
-  return useQuery({
-    queryKey: ['generate', 'effect-price', effect, video, settled, voice, quality],
-    placeholderData: (previous) => previous,
-    queryFn: async () =>
-      as<AdPriceOut>(
-        (
-          await generateEffectPrice({
-            query: { effect, video, words: settled, voice, quality },
-            throwOnError: true,
-          })
-        ).data,
-      ),
-  })
-}
-
-/** A trend: one scene, one job, one hold — answered with what to watch. */
-export function useMakeEffect() {
-  const qc = useQueryClient()
-  return useMutation({
-    meta: INLINE,
-    mutationFn: async (body: EffectIn) =>
-      as<CreationOut>((await generateEffect({ body, throwOnError: true })).data),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: keys.credits })
       qc.invalidateQueries({ queryKey: keys.projects })

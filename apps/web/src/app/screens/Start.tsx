@@ -186,7 +186,7 @@ export function LaneList({
   onPick: (id: string) => void
   /** Which one the pointer or the keyboard is on, for a card that describes it. */
   onLook?: (id: string | null) => void
-  /** Generate is its own place — trends, explainers, stories — not one more choice here. */
+  /** Generate is its own place — explainers, stories — not one more choice here. */
   onGenerate?: () => void
   disabled?: boolean
 }) {
@@ -244,7 +244,7 @@ export function LaneList({
           </span>
           <span className="st-lane-what">
             <b>Generate something new</b>
-            <small>Trends, explainers and stories — from a photo or an idea</small>
+            <small>Explainers and stories — from a photo or an idea</small>
           </span>
           <span className="st-generate-go" aria-hidden="true">
             Open

@@ -13,7 +13,7 @@ import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from '@ta
 import { currentToken } from './api/client'
 import { isNetworkError, isSignedOut } from './api/errors'
 import { noteReached, noteUnreachable } from './api/signals'
-import { App } from './app/Shell'
+import { App } from './app/App'
 import { toastError } from './app/toasts'
 import { ErrorBoundary } from './app/Trouble'
 

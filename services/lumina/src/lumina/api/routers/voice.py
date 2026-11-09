@@ -23,7 +23,7 @@ from lumina.domain import voice as voice_names
 from lumina.domain.voice import Quality
 from lumina.execution import clone, speak
 from lumina.intelligence.languages import get_pack
-from lumina.state.channels import clone_name, clone_of
+from lumina.state.channels import clone_name, clone_of, own_voices
 
 router = APIRouter(prefix="/channel/voice", tags=["channel"])
 
@@ -133,19 +133,31 @@ async def delete_voice(session: Session, channel: CurrentChannel) -> Response:
 
 
 @router.get("/try")
-async def try_voice(language: str, channel: CurrentChannel, text: str = "") -> Response:
+async def try_voice(
+    language: str, session: Session, channel: CurrentChannel, text: str = "", voice: str = ""
+) -> Response:
     """The voice reading a few words, in any language Lumina speaks — free, a few times a day.
 
     Words of the creator's own, or the language's sample sentence. Capped in length and count
     because every try is real speech on the paid engine.
+
+    `voice` names one of the trained voices this account is allowed (`house:m1`) instead of
+    the one they made. Heard here rather than at the public sample address, because each is a
+    real person's voice and only the accounts allowed it may hear it; not counted against the
+    day's tries, because it is spoken on our own machine; and its sample sentence is kept, so
+    auditioning the same voice twice asks the GPU once.
     """
-    name = clone_name(channel)
-    if name is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "no voice made yet")
     try:
         get_pack(language)
     except KeyError as exc:
         raise HTTPException(status.HTTP_404_NOT_FOUND, f"no language {language!r}") from exc
+    if voice and voice != clone_name(channel):
+        if voice not in await own_voices(session, channel, language):
+            raise HTTPException(status.HTTP_404_NOT_FOUND, f"no voice {voice!r}")
+        return await _try_trained(voice, language, text)
+    name = clone_name(channel)
+    if name is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no voice made yet")
     today = date.today()
     day, used = _TRIES.get(channel.id, (today, 0))
     if day != today:
@@ -172,6 +184,40 @@ async def try_voice(language: str, channel: CurrentChannel, text: str = "") -> R
         headers={
             "Cache-Control": "no-store",
             "X-Lumina-Tries-Left": str(TRIES_PER_DAY - used - 1),
+            "Server-Timing": f"speak;dur={round((time.monotonic() - started) * 1000)}",
+        },
+    )
+
+
+#: Trained voices reading their language's sample sentence, by (voice, language).
+_TRAINED_SAMPLES: dict[tuple[str, str], bytes] = {}
+
+
+async def _try_trained(voice: str, language: str, text: str) -> Response:
+    words = text.strip()[:200]
+    key = (voice, language)
+    started = time.monotonic()
+    wav = None if words else _TRAINED_SAMPLES.get(key)
+    if wav is None:
+        try:
+            pcm = await speak.say(
+                words or speak.sample_text(language), language=language, voice=voice
+            )
+        except speak.NoVoiceError as exc:
+            raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(exc)) from exc
+        except (speak.SpeechBusyError, speak.SpeechFalteredError) as exc:
+            raise HTTPException(
+                status.HTTP_503_SERVICE_UNAVAILABLE,
+                "The trained voices are not answering just now — try again in a minute.",
+            ) from exc
+        wav = speak.wav(pcm)
+        if not words:
+            _TRAINED_SAMPLES[key] = wav
+    return Response(
+        wav,
+        media_type="audio/wav",
+        headers={
+            "Cache-Control": "no-store",
             "Server-Timing": f"speak;dur={round((time.monotonic() - started) * 1000)}",
         },
     )

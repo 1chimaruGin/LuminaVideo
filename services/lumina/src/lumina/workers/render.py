@@ -12,7 +12,7 @@ from typing import Any
 
 from lumina.domain.jobs import Pool, Stage
 from lumina.execution import pipeline, stages
-from lumina.execution.stages import speaking
+from lumina.execution.stages import series, speaking, split
 from lumina.workers.light import chain_steps, stage_handler
 from lumina.workers.runner import Worker, serve
 
@@ -31,6 +31,10 @@ def handlers() -> dict[Stage, Callable[[dict[str, Any]], Awaitable[dict[str, Any
         #: voice phase's last step, or a drawn video's narration.
         Stage.VOICE: stage_handler(pipeline.handler_or(stages.voice)),
         Stage.AUDITION: stage_handler(speaking.audition),
+        Stage.EPISODE: stage_handler(series.render),
+        #: A long upload measured, then cut into episodes — see `stages.split`.
+        Stage.SPLIT_SCAN: stage_handler(split.scan),
+        Stage.SPLIT_CUT: stage_handler(split.cut),
     }
 
 

@@ -54,3 +54,33 @@ async def make(source: Path, out: Path, *, frames: int, duration_ms: int) -> Non
     # Renamed into place, so a reader never sees half a file — or a strip someone is still
     # writing when two timelines ask for the same video at once.
     partial.replace(out)
+
+
+#: The widths a poster is made at: a card asks for the next one up from its size on screen, so
+#: one video has a few posters at most, not one for every card size.
+POSTER_WIDTHS = (240, 480, 720, 1080)
+
+
+def poster_width(wanted: int) -> int:
+    """The poster width that covers `wanted` pixels, or the largest."""
+    return next((w for w in POSTER_WIDTHS if w >= wanted), POSTER_WIDTHS[-1])
+
+
+async def poster(source: Path, out: Path, *, at_s: float, width: int, video: bool) -> None:
+    """One frame of `source`, `at_s` seconds in (a picture is itself), `width` wide keeping its
+    shape, as a JPEG — what a card shows in place of downloading the whole video."""
+    out.parent.mkdir(parents=True, exist_ok=True)
+    partial = out.with_suffix(".part.jpg")
+    await ffmpeg.run(
+        *(["-ss", f"{max(0.0, at_s):.2f}"] if video else []),
+        "-i",
+        str(source),
+        "-vf",
+        f"scale='min({width},iw)':-2",
+        "-frames:v",
+        "1",
+        "-q:v",
+        "4",
+        str(partial),
+    )
+    partial.replace(out)

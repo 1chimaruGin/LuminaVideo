@@ -11,6 +11,7 @@ route imports from `lumina.api.schemas` without knowing which.
 from __future__ import annotations
 
 from lumina.api.schemas.account import (
+    AccountIn,
     AccountOut,
     BalanceOut,
     ChannelEdit,
@@ -21,6 +22,7 @@ from lumina.api.schemas.account import (
     LedgerEntryOut,
     LinkedOut,
     LinkOut,
+    MonthOut,
     PasswordIn,
     ProviderOut,
     QuoteOut,
@@ -67,7 +69,6 @@ from lumina.api.schemas.generate import (
     CameraMove,
     ComicVideoIn,
     CreationOut,
-    EffectIn,
     ExplainerIn,
     ExplainerPackOut,
     IdeaOut,
@@ -127,6 +128,13 @@ from lumina.api.schemas.scenes import (
     SceneOut,
     VideoQuality,
 )
+from lumina.api.schemas.splits import (
+    EpisodesIn,
+    SplitEpisodeOut,
+    SplitIn,
+    SplitOut,
+    SplitSummaryOut,
+)
 from lumina.api.schemas.uploads import (
     MediaLinkOut,
     UploadCompleteIn,
@@ -136,6 +144,7 @@ from lumina.api.schemas.uploads import (
 )
 
 __all__ = [
+    "AccountIn",
     "AccountOut",
     "AdPriceOut",
     "AskIn",
@@ -163,7 +172,7 @@ __all__ = [
     "DrawQuoteOut",
     "DubAudio",
     "DubMusic",
-    "EffectIn",
+    "EpisodesIn",
     "ExplainerIn",
     "ExplainerPackOut",
     "FramingIn",
@@ -187,6 +196,7 @@ __all__ = [
     "MediaLinkOut",
     "Moment",
     "MomentsIn",
+    "MonthOut",
     "MotionIn",
     "MusicIn",
     "MusicOut",
@@ -223,6 +233,10 @@ __all__ = [
     "ShopAdIn",
     "SignIn",
     "SignUp",
+    "SplitEpisodeOut",
+    "SplitIn",
+    "SplitOut",
+    "SplitSummaryOut",
     "Spot",
     "StoryIn",
     "StyleDefaults",

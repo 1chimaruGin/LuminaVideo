@@ -34,7 +34,7 @@ from lumina.config import get_settings
 from lumina.execution import speak
 from lumina.platform import ai, failures
 from lumina.platform.ai import speech
-from lumina.platform.ai.vendors import edge, elevenlabs, google, openai
+from lumina.platform.ai.vendors import edge, elevenlabs, google, house, openai
 
 #: The line every engine is asked to say.
 LINE = "Light is fast."
@@ -234,6 +234,26 @@ def _edge(monkeypatch: pytest.MonkeyPatch, kind: str) -> dict[str, Any]:
     return seen
 
 
+def _house(monkeypatch: pytest.MonkeyPatch, kind: str) -> dict[str, Any]:
+    """Our voice server: a WAV at the model's own rate when it speaks — here already ours, so
+    the samples stay exact — and plain HTTP statuses when it does not."""
+    replies = {
+        "said": httpx.Response(200, content=speak.wav(SAMPLES)),
+        "busy": httpx.Response(
+            503, text=f"still loading {VENDOR_WORDS}", headers={"Retry-After": "20"}
+        ),
+        "faltered": httpx.Response(500, text=VENDOR_WORDS),
+        "rejected": httpx.Response(404, text=f"no voice {VENDOR_WORDS}"),
+        "empty": httpx.Response(200, content=b""),
+    }
+
+    def read(request: httpx.Request) -> dict[str, Any]:
+        body = json.loads(request.content)
+        return {"text": body["text"], "voice": body["voice"]}
+
+    return _http(monkeypatch, replies[kind], read)
+
+
 CASES: dict[str, Case] = {
     "gemini": Case(
         make=google.GeminiVoice,
@@ -264,6 +284,15 @@ CASES: dict[str, Case] = {
         unset=lambda mp: mp.setattr(get_settings(), "edge_tts_enabled", False),
         answer=_edge,
         voice="en-US-AvaMultilingualNeural",
+        never=frozenset({"spent"}),
+    ),
+    #: Our own server: no account to spend, so never "spent".
+    "house": Case(
+        make=house.HouseVoice,
+        configure=lambda mp: _setting(mp, house_voice_url="http://voices.test"),
+        unset=lambda mp: _setting(mp, house_voice_url=""),
+        answer=_house,
+        voice="m1",
         never=frozenset({"spent"}),
     ),
 }

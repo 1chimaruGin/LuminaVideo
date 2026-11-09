@@ -54,6 +54,16 @@ import { toastError } from './toasts'
 import { transition } from './transition'
 import { useVoice } from './voice'
 
+/**
+ * A start handed to a task form: the video given on Home's start bar, or the words typed — or
+ * a video already uploaded (`reused`), an episode cut on the Split screen.
+ */
+export type Seed = {
+  file: File | null
+  text: string
+  reused?: { assetId: string; title: string; length: string }
+}
+
 export function useLiveStudio() {
   const nav = useNavigation()
   const { screen, setScreen, projectId, setProjectId, go, back } = nav
@@ -68,6 +78,11 @@ export function useLiveStudio() {
    * between two screens, not a setting.
    */
   const [followOn, setFollowOn] = useState<string | null>(null)
+  /**
+   * What the home's start bar was given — a dropped video, or a script typed into it — for the
+   * task form it opens to start from. Read once by that form, like `followOn`.
+   */
+  const [seed, setSeed] = useState<Seed | null>(null)
   /** The last "not enough credits", so a screen can say how far short rather than "failed". */
   const [shortfall, setShortfall] = useState<Shortfall | null>(null)
 
@@ -434,6 +449,8 @@ export function useLiveStudio() {
     setSeriesMemory,
     followOn,
     setFollowOn,
+    seed,
+    setSeed,
     renders: renders.data ?? [],
     stages,
     //: The Voice step works while a dub's voice is being generated, and is done once it is.

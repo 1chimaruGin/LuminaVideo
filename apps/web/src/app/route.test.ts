@@ -15,6 +15,12 @@ describe('an address', () => {
     expect(routeFor('projects', ID)).toBe('#/projects')
   })
 
+  it('is Create for the tab that was Series, and old Series links still open it', () => {
+    expect(routeFor('series', null)).toBe('#/create')
+    expect(parseRoute('#/create?explain=1')).toEqual({ screen: 'series', projectId: null })
+    expect(parseRoute('#/series?e=x')).toEqual({ screen: 'series', projectId: null })
+  })
+
   it('has no project in it when there is none', () => {
     expect(routeFor('captions', null)).toBe('#/captions')
   })

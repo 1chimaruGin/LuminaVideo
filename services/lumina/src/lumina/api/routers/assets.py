@@ -242,6 +242,58 @@ async def read_strip(
     )
 
 
+#: One maker per poster at a time, as for strips.
+_POSTER_LOCKS: dict[str, asyncio.Lock] = {}
+
+
+@router.get("/{asset_id}/poster")
+async def read_poster(
+    asset_id: uuid.UUID,
+    session: Session,
+    _user: CurrentUser,
+    at: float = Query(default=0.5, ge=0, le=600),
+    w: int = Query(default=480, ge=1, le=4096),
+) -> Response:
+    """A small picture of a video (its frame `at` seconds in) or of a picture, for a card.
+
+    Cards used to download the whole video in the browser and read one frame from it — 30 MB
+    for a thumbnail, cards blank until it came, and slow pages around them (8 Nov 2026, "I
+    feel some delay and flicker"). Made once here, from the light copy when there is one, at
+    one of a few widths, cached beside the media and served immutable like the asset.
+    """
+    asset = await session.get(Asset, asset_id)
+    if asset is None or not asset.mime.startswith(("video/", "image/")):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no such picture or video")
+    if purged(asset):
+        raise HTTPException(status.HTTP_410_GONE, ORIGINAL_GONE)
+    video = asset.mime.startswith("video/")
+    width = strip.poster_width(w)
+    #: Never past the middle: a short clip asked for its frame two seconds in still has one.
+    seconds = min(at, (asset.duration_ms or 0) / 2000) if video and asset.duration_ms else at
+    key = f"{asset_id}-{seconds:.2f}-{width}.jpg" if video else f"{asset_id}-{width}.jpg"
+    out = Path(get_settings().local_media_root) / CACHE_DIR / "posters" / key
+    if not out.is_file():
+        lock = _POSTER_LOCKS.setdefault(out.name, asyncio.Lock())
+        async with lock:
+            if not out.is_file():
+                proxy = (asset.provenance or {}).get("proxy") if video else None
+                light = await session.get(Asset, uuid.UUID(str(proxy))) if proxy else None
+                source = await _local_bytes(light if light is not None else asset)
+                try:
+                    await strip.poster(source, out, at_s=seconds, width=width, video=video)
+                except ffmpeg.FfmpegError as exc:
+                    log.warning("asset.poster_failed", asset=str(asset_id), error=str(exc))
+                    raise HTTPException(
+                        status.HTTP_422_UNPROCESSABLE_CONTENT, "no picture could be made"
+                    ) from None
+        _POSTER_LOCKS.pop(out.name, None)
+    return FileResponse(
+        out,
+        media_type="image/jpeg",
+        headers={"cache-control": "public, max-age=31536000, immutable"},
+    )
+
+
 async def _local_bytes(asset: Asset) -> Path:
     """Where an asset's bytes are on this machine — fetched once into the cache from object
     storage when that is where they live."""

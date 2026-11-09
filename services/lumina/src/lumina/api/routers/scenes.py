@@ -85,7 +85,7 @@ async def add_scene(
         scene.prompt = written[0]
     if picture is not None:
         #: The creator's photo is the picture, as it is: ready, with nothing to draw — and the
-        #: still that "Move" or a dance starts from.
+        #: still that "Move" starts from.
         scene.tier = Tier.IMAGE_MOTION.value
         scene.state = SceneState.PREVIEW_READY.value
         scene.preview_asset_id = picture.id

@@ -148,12 +148,18 @@ const TAKES: Record<string, Takes> = {
 function Ask({ s, spec }: { s: Studio; spec: (typeof RECIPES)[number] }) {
   // Opened from the Studio home's "Next episode": start with the follow-up line already in,
   // exactly as picking that video from the row below would have written it.
-  const [text, setText] = useState(() => (s.followOn ? followUp(s.followOn, '') : ''))
-  const { followOn, setFollowOn } = s
+  const [text, setText] = useState(() =>
+    s.followOn ? followUp(s.followOn, '') : (s.seed?.text ?? ''),
+  )
+  const { followOn, setFollowOn, seed, setSeed } = s
   useEffect(() => {
     if (followOn) setFollowOn(null) // used once; a later brief starts empty
-  }, [followOn, setFollowOn])
-  const [file, setFile] = useState<File | null>(null)
+    if (seed) setSeed(null)
+  }, [followOn, setFollowOn, seed, setSeed])
+  //: A file dropped on the home's start bar arrives here: as the file, or on Narrate as the
+  //: first of its pictures.
+  const seededShot = Boolean(s.seed?.file && TAKES[spec.id]?.script)
+  const [file, setFile] = useState<File | null>(() => (seededShot ? null : (s.seed?.file ?? null)))
   /*
    * The pictures a narrated video is cut from, in the order they were picked.
    *
@@ -161,7 +167,9 @@ function Ask({ s, spec }: { s: Studio; spec: (typeof RECIPES)[number] }) {
    * changes visual every few seconds, so a three-minute script wants dozens. They cycle if
    * there are fewer than there are lines, which reads as a motif rather than a gap.
    */
-  const [shots, setShots] = useState<File[]>([])
+  const [shots, setShots] = useState<File[]>(() =>
+    seededShot && s.seed?.file ? [s.seed.file] : [],
+  )
   const [words, setWords] = useState<File | null>(null)
   const [over, setOver] = useState(false)
   const [failed, setFailed] = useState<string | null>(null)
@@ -437,6 +445,10 @@ function Ask({ s, spec }: { s: Studio; spec: (typeof RECIPES)[number] }) {
 
   if (phase !== 'idle' || preparing) {
     const failedStep = preparing?.steps.find((step) => step.state === 'failed')
+    //: What it is being made in, from the project once the page is showing one it did not
+    //: just send — after a reload, or opened from the list. The form has started over by then,
+    //: at the channel's language, and a Burmese project said "Translating to English".
+    const madeInto = (phase === 'idle' ? made.data?.language : undefined) ?? into
     return (
       <View>
         <ReadyGoes s={s} lane={spec.id} ready={made.data?.phases?.prepare?.status === 'ready'} />
@@ -451,7 +463,7 @@ function Ask({ s, spec }: { s: Studio; spec: (typeof RECIPES)[number] }) {
           }}
           spec={spec}
           phase={phase === 'sending' ? 'sending' : 'working'}
-          translating={takes.required && !scripted && spec.id !== 'recap' && spoken !== into}
+          translating={takes.required && !scripted && spec.id !== 'recap' && spoken !== madeInto}
           file={file}
           length={length}
           shots={shots}
@@ -459,7 +471,7 @@ function Ask({ s, spec }: { s: Studio; spec: (typeof RECIPES)[number] }) {
           words={words}
           script={text}
           spoken={spoken === AUTO ? null : nameOf(langs.data, spoken)}
-          into={nameOf(langs.data, into)}
+          into={nameOf(langs.data, madeInto)}
           narrator={narrator}
           sent={upload.progress}
           credits={credits}
@@ -2355,7 +2367,6 @@ function Library({
 
 /** One video already uploaded, as the picker needs it. */
 type Reusable = { assetId: string; title: string; length: string }
-
 
 /** The card's heading, once the task is known: what it is asking for. */
 const TITLES: Record<string, string> = {

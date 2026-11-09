@@ -144,6 +144,8 @@ class SessionOut(BaseModel):
     user_id: uuid.UUID
     email: str
     display_name: str | None
+    #: The account's picture, served at `/assets/{id}`; None shows initials.
+    avatar_asset_id: uuid.UUID | None = None
     channel_id: uuid.UUID
     language: str
     credits: int
@@ -161,6 +163,7 @@ class AccountOut(BaseModel):
 
     email: str
     display_name: str | None
+    avatar_asset_id: uuid.UUID | None = None
     #: False for an account made with Google or GitHub that never chose a password: it can set
     #: one without giving a current one.
     has_password: bool
@@ -168,6 +171,14 @@ class AccountOut(BaseModel):
     #: Providers this server can use that are not yet joined to the account.
     linkable: list[ProviderOut]
     is_admin: bool
+
+
+class AccountIn(BaseModel):
+    """A new name or picture. Only what is sent changes; `avatar_asset_id: null` takes the
+    picture off."""
+
+    display_name: str | None = Field(default=None, min_length=1, max_length=60)
+    avatar_asset_id: uuid.UUID | None = None
 
 
 class PasswordIn(BaseModel):
@@ -217,3 +228,19 @@ class LedgerEntryOut(BaseModel):
     amount: int
     reason: str | None
     created_at: datetime
+    #: What the work was, from the job the credits were held for: its stage, and a Series
+    #: step after a dot (`series.board`, `episode`, `generate`, `voice`, ...). A refund or a
+    #: commit names its hold's. None for a grant, or a hold taken without a job.
+    step: str | None = None
+    #: Which video it was for: the episode's or the project's title, the show's or the
+    #: sample's name.
+    about: str | None = None
+
+
+class MonthOut(BaseModel):
+    """Credits used and received since a moment — the start of the creator's own month."""
+
+    #: Held for work, less what came back.
+    used: int
+    #: Given: welcome credits, grants, and (once they open) purchases.
+    received: int

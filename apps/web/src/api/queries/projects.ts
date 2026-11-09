@@ -8,6 +8,7 @@ import type {
   BalanceOut,
   TariffOut,
   LedgerEntryOut,
+  MonthOut,
   PlanOut,
   PhaseOut,
   ProjectOut,
@@ -20,6 +21,7 @@ import {
   creditsBalance,
   creditsTariff,
   creditsHistory,
+  creditsMonth,
   creditsQuote,
   projectsCreateProject,
   projectsDraft,
@@ -290,7 +292,20 @@ export function useCredits() {
 export function useHistory() {
   return useQuery({
     queryKey: keys.history,
-    queryFn: async () => as<LedgerEntryOut[]>((await creditsHistory({ throwOnError: true })).data),
+    //: The server's most, so "Show all" is all of it.
+    queryFn: async () =>
+      as<LedgerEntryOut[]>(
+        (await creditsHistory({ query: { limit: 200 }, throwOnError: true })).data,
+      ),
+  })
+}
+
+/** Used and received since `since` (the start of the creator's month), over every entry. */
+export function useMonth(since: string) {
+  return useQuery({
+    queryKey: [...keys.credits, 'month', since],
+    queryFn: async () =>
+      as<MonthOut>((await creditsMonth({ query: { since }, throwOnError: true })).data),
   })
 }
 

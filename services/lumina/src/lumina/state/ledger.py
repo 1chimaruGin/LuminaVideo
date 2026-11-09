@@ -51,7 +51,12 @@ class Ledger:
         return await self._add(user_id, EntryKind.GRANT, amount, reason=reason)
 
     async def reserve(
-        self, user_id: uuid.UUID, amount: Cents, *, job_id: uuid.UUID | None = None
+        self,
+        user_id: uuid.UUID,
+        amount: Cents,
+        *,
+        job_id: uuid.UUID | None = None,
+        reason: str | None = None,
     ) -> LedgerEntry:
         """Hold credits against approved work.
 
@@ -61,7 +66,7 @@ class Ledger:
         available, _, _ = await self.balance(user_id)
         if amount > available:
             raise InsufficientCreditError(amount, available)
-        return await self._add(user_id, EntryKind.RESERVE, amount, job_id=job_id)
+        return await self._add(user_id, EntryKind.RESERVE, amount, job_id=job_id, reason=reason)
 
     async def charge(self, user_id: uuid.UUID, amount: Cents, reason: str) -> LedgerEntry | None:
         """Take credits for work done here and now — listening, translating, finding moments.
@@ -104,6 +109,22 @@ class Ledger:
             job_id=reserve.job_id,
             reserve_entry_id=reserve.id,
             reason=reason,
+        )
+
+    async def held_for(self, job_id: uuid.UUID) -> list[LedgerEntry]:
+        """What a job still holds: its holds not yet booked or handed back."""
+        discharged = select(LedgerEntry.reserve_entry_id).where(
+            LedgerEntry.kind.in_((EntryKind.COMMIT.value, EntryKind.REFUND.value)),
+            LedgerEntry.reserve_entry_id.is_not(None),
+        )
+        return list(
+            await self._session.scalars(
+                select(LedgerEntry).where(
+                    LedgerEntry.job_id == job_id,
+                    LedgerEntry.kind == EntryKind.RESERVE.value,
+                    LedgerEntry.id.not_in(discharged),
+                )
+            )
         )
 
     async def _add(
