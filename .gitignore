@@ -47,6 +47,8 @@ client_secret_*.json
 !apps/web/public/generate/**/*.mp4
 !apps/marketing/assets/v/*.mp4
 !apps/marketing/assets/l/*.mp4
+!apps/web/public/examples/*.mp4
+!apps/web/public/series/*.mp4
 
 CLAUDE.md
 /graphify-out
