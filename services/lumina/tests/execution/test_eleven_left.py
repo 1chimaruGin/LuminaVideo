@@ -4,6 +4,7 @@ picker took 1.5 s every five minutes, "I feel some delay")."""
 from __future__ import annotations
 
 import asyncio
+import time
 
 import pytest
 
@@ -15,7 +16,10 @@ async def test_the_count_is_answered_at_once_and_asked_again_in_the_background(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(get_settings(), "elevenlabs_api_key", "k")
-    monkeypatch.setattr(elevenlabs, "_LEFT", [0.0, 1234])
+    #: Asked one freshness window ago. Not 0.0: `monotonic()` counts from boot, and a CI
+    #: machine booted minutes ago would still call a count from time 0 fresh.
+    then = time.monotonic() - elevenlabs.LEFT_FRESH_S - 1
+    monkeypatch.setattr(elevenlabs, "_LEFT", [then, 1234])
     monkeypatch.setattr(elevenlabs, "_ASKING", [None])
     asked = asyncio.Event()
     asks: list[str] = []
@@ -29,11 +33,7 @@ async def test_the_count_is_answered_at_once_and_asked_again_in_the_background(
     #: Stale: the old count comes back at once, and one ask starts behind it.
     assert await asyncio.wait_for(elevenlabs.eleven_left(), 0.05) == 1234
     assert await elevenlabs.eleven_left() == 1234
-    #: The ask starts on a later turn of the loop; a busy CI machine can take more than one.
-    for _ in range(100):
-        if asks:
-            break
-        await asyncio.sleep(0.01)
+    await asyncio.sleep(0)
     assert asks == ["k"], "one ask at a time"
     asked.set()
     await asyncio.sleep(0.01)
