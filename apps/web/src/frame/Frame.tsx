@@ -197,13 +197,13 @@ function Footer({ s }: { s: Studio }) {
           </div>
           <div>
             <h3>Lumina</h3>
-            <a href={SITE} target="_blank" rel="noopener noreferrer">
+            <a href={SITE}>
               lumina-video.app
             </a>
-            <a href={`${SITE}/privacy`} target="_blank" rel="noopener noreferrer">
+            <a href={`${SITE}/privacy`}>
               Privacy
             </a>
-            <a href={`${SITE}/terms`} target="_blank" rel="noopener noreferrer">
+            <a href={`${SITE}/terms`}>
               Terms
             </a>
           </div>
