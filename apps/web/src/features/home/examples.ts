@@ -3,9 +3,11 @@
  * another the same way, about the creator's own topic (`LikeSheet`).
  */
 
-/** How an example was made: The Long Con, or an Explainer told one way in one look. */
+/** How an example was made: The Long Con, an Explainer told one way in one look, or a Story. */
 export type Make =
-  { format: 'long_con' } | { format: 'explainer'; angle: string; look: string; host?: boolean }
+  | { format: 'long_con' }
+  | { format: 'explainer'; angle: string; look: string; host?: boolean }
+  | { format: 'story'; kind: string; genre: string; look: string }
 
 export type Example = {
   id: string
@@ -18,11 +20,11 @@ export type Example = {
 
 export const EXAMPLES: Example[] = [
   {
-    id: 'ep13t',
-    title: 'Antibiotics for a Cold',
-    style: 'Crime Drama · The Long Con',
-    make: { format: 'long_con' },
-    blur: 'data:image/webp;base64,UklGRnwAAABXRUJQVlA4IHAAAABQBACdASoQABUAPu1iqU2ppaOiMAgBMB2JYwCdACIj6Cp85Bvv3Et7YSoQAP7wzN2FjHNrbdDAB3HhosP8NU3aSuONa4QV6m5VU6chgDt1zNiROhh/SaA37E0g81oOhTE3dRv02cOkbNhkqBgAkeAA',
+    id: 'genie',
+    title: "The Genie's Last Wish",
+    style: 'Comedy · Anime',
+    make: { format: 'story', kind: 'funny', genre: 'Comedy', look: 'anime' },
+    blur: 'data:image/webp;base64,UklGRroAAABXRUJQVlA4IK4AAABwBACdASoQABwAPu1iqU2ppaOiMAgBMB2JbACdMoJY0AgtzuEEIdohlpuO4ADOOWsk4bbWtCPy//p05HQ/qnErDCmShIZcxdtEY2lYAU5EVSbTgise450y+a0F7ysDujf8z+cHRsfVoHVft4NrEAfjImc/nopuAfLjfw+J0v4Q6fNeF4gEjkSFw25ytaByE7fy3x/PWrQVHDNqjigdcadoyp4ucKvF7bJre5+rgAA=',
   },
   {
     id: 'noodles',
@@ -46,10 +48,10 @@ export const EXAMPLES: Example[] = [
     blur: 'data:image/webp;base64,UklGRsIAAABXRUJQVlA4ILYAAACQBACdASoQABwAPu1mqk2ppaQiMAgBMB2JagCdMoRwAc/UiyquPjYl4T7EwQAA1PUWa57BDJxYo08GZhRedANvpK0WVm+vZWVbyT4uMDYak2KjD66KkpfJmyjufv8VdChfbhVr8Tm7a1pWtwkrl4pu092hX3vVO3ErXfuUmdFQNJdRfvYopBcL/odpT5qT9GYR7+zsVwvG6+XA47gVYlgzXYG35oF3ltkBP77nd7l9qabjiTkAAA==',
   },
   {
-    id: 'diamondst',
-    title: 'Who Told You? Diamonds',
-    style: '1930s Cartoon · in Burmese',
-    blur: 'data:image/webp;base64,UklGRnQAAABXRUJQVlA4IGgAAADQAwCdASoQABUAPu1iqU2ppaOiMAgBMB2JaQDA3BtDIIGPORHNEcgA/uwBHg+yOePh78Fq+yL/UvuO9DMD92EW4z2Ee5ueZh8KJLwxrs+hogsaA2o1YhxRdPbcwxCB+S6mr60En0AAAA==',
+    id: 'monkeys',
+    title: 'The Temple Monkeys',
+    style: '3D Clay · in Burmese',
+    blur: 'data:image/webp;base64,UklGRrgAAABXRUJQVlA4IKwAAACwBACdASoQABwAPu1iqU2ppaOiMAgBMB2JbACdAywYYJocYm2zH3nknmJXhqdQAP6TXAWZFt8iYrAneBMNW5dJMMtmfwTt3wGb//boezWGgWs25VpzDtZ+p1YNio9ANgGT4L+cNzuDfLdvS1FanCYLvomMghbJvHpaF4O3etrSEqVpSiPKp39q0yR/xR246E9qnCGuSv0kASnKXS2rX64A5y/S5AQ67BxQoAAA',
   },
 ]
 

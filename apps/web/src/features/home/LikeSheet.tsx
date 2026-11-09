@@ -1,8 +1,9 @@
 /**
  * Made with Lumina → "Make one like this" (`research/ui/examples3` design C, picked 9 Nov 2026):
  * a quick box over Home. The example's poster, one box for the creator's topic, what is kept from
- * it as pills, and "Find the facts". "Change…" opens the full page with the same settings (design
- * A: the Explainer with a "Like Noodles" chip, or The Long Con's own page).
+ * it as pills, and the first step. "Change…" opens the full page with the same settings (design
+ * A: the Explainer with a "Like Noodles" chip, The Long Con's own page, or Story in its genre
+ * and look).
  */
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -49,38 +50,51 @@ function LikeSheet({ example, onClose }: { example: Example; onClose: () => void
   }, [onClose])
 
   const conned = make.format === 'long_con'
-  const angle = conned
-    ? null
-    : (angles.data?.find((a) => a.id === make.angle)?.name ??
-        ANGLES_SOON.find(([id]) => id === make.angle)?.[1]) ||
+  const story = make.format === 'story' ? make : null
+  const angleId = make.format === 'explainer' ? make.angle : null
+  const angle = angleId
+    ? (angles.data?.find((a) => a.id === angleId)?.name ??
+        ANGLES_SOON.find(([id]) => id === angleId)?.[1]) ||
       null
-  const ideas = conned ? [] : (angles.data?.find((a) => a.id === make.angle)?.ideas ?? [])
+    : null
+  const ideas =
+    make.format === 'explainer' ? (angles.data?.find((a) => a.id === make.angle)?.ideas ?? []) : []
   const voice = t.voices.find((v) => v.id === t.told.voice)
   const named = voice ? voice.name || bareName(voice.id) : null
   const voiceName = named ? named.charAt(0).toUpperCase() + named.slice(1) : null
   const said = `${languageName(t.told.language)}${t.told.subtitles ? `, ${languageName(t.told.subtitles)} subs` : ''}`
-  const kept = conned
-    ? ['The Long Con', voiceName, said]
-    : [
-        angle,
-        nameOfLook(make.look),
-        make.host ? 'A stick-figure you' : null,
-        voiceName,
-        said,
-        `${SECONDS} s`,
-      ]
+  const kept =
+    make.format === 'long_con'
+      ? ['The Long Con', voiceName, said]
+      : make.format === 'story'
+        ? [`Story · ${make.genre}`, nameOfLook(make.look), voiceName, said, `${SECONDS} s`]
+        : [
+            angle,
+            nameOfLook(make.look),
+            make.host ? 'A stick-figure you' : null,
+            voiceName,
+            said,
+            `${SECONDS} s`,
+          ]
   const p = prices.data
-  const total = p && !conned ? p.research + p.write + p.board + p.finish : null
+  //: A Story starts at its script; an Explainer at its facts.
+  const first = p ? (story ? p.write : p.research) : null
+  const total = p && !conned ? (story ? 0 : p.research) + p.write + p.board + p.finish : null
   const missing =
     topic.trim().length < 3
-      ? 'Type your topic'
+      ? story
+        ? 'Say what happens'
+        : 'Type your topic'
       : !t.told.voice
         ? 'Pick a voice under Change…'
         : null
   const words = encodeURIComponent(topic.trim())
+  const about = words ? `&topic=${words}` : ''
   const change = conned
-    ? `#/create?new=own&format=long_con${words ? `&topic=${words}` : ''}`
-    : `#/create?explainer=new&ex=${example.id}${words ? `&topic=${words}` : ''}`
+    ? `#/create?new=own&format=long_con${about}`
+    : story
+      ? `#/create?story=new&kind=${story.kind}&look=${story.look}${about}`
+      : `#/create?explainer=new&ex=${example.id}${about}`
 
   const told = { language: t.told.language, voice: t.told.voice ?? '', subtitles: t.told.subtitles }
   const go = () => {
@@ -88,20 +102,36 @@ function LikeSheet({ example, onClose }: { example: Example; onClose: () => void
     begin.mutate(
       make.format === 'long_con'
         ? { format: 'long_con', topic: topic.trim(), show_id: null, ...told }
-        : {
-            format: 'explainer',
-            topic: topic.trim(),
-            show_id: null,
-            angle: make.angle,
-            look: make.look,
-            host: Boolean(make.host),
-            character: { kind: 'stick' },
-            titles: true,
-            detail: false,
-            motion: 'stills',
-            seconds: SECONDS,
-            ...told,
-          },
+        : make.format === 'story'
+          ? {
+              format: 'story',
+              topic: topic.trim(),
+              script: '',
+              kind: make.kind,
+              joke: '',
+              characters: [],
+              narrator: true,
+              look: make.look,
+              seconds: SECONDS,
+              motion: 'stills',
+              own_voices: false,
+              show_id: null,
+              ...told,
+            }
+          : {
+              format: 'explainer',
+              topic: topic.trim(),
+              show_id: null,
+              angle: make.angle,
+              look: make.look,
+              host: Boolean(make.host),
+              character: { kind: 'stick' },
+              titles: true,
+              detail: false,
+              motion: 'stills',
+              seconds: SECONDS,
+              ...told,
+            },
       {
         onSuccess: (made) => {
           window.location.hash = `#/create?e=${made.id}`
@@ -163,7 +193,7 @@ function LikeSheet({ example, onClose }: { example: Example; onClose: () => void
             <span className="hm-sheet-cost">
               {missing ??
                 (p
-                  ? `Facts ${p.research} now · ${total !== null ? `about ${total} in all` : 'each step after says its price'}`
+                  ? `${story ? 'Script' : 'Facts'} ${first} now · ${total !== null ? `about ${total} in all` : 'each step after says its price'}`
                   : '')}
             </span>
             <button
@@ -172,8 +202,8 @@ function LikeSheet({ example, onClose }: { example: Example; onClose: () => void
               disabled={Boolean(missing) || begin.isPending}
               title={missing ?? undefined}
             >
-              {begin.isPending ? 'Starting…' : 'Find the facts'}
-              {p ? <em>{p.research}</em> : null}
+              {begin.isPending ? 'Starting…' : story ? 'Write the story' : 'Find the facts'}
+              {p ? <em>{first}</em> : null}
             </button>
           </div>
         </form>

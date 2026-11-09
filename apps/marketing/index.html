@@ -283,11 +283,11 @@
 
           <div class="made" id="made">
             <div class="made5">
-              <figure class="ex"><div class="tile"><video src="assets/l/ep13t.mp4" poster="assets/l/ep13t.webp" muted loop playsinline preload="none"></video></div><figcaption><b>Antibiotics for a Cold</b><small data-i18n="ex.ep13t">Crime drama · The Long Con</small><a class="like" data-app="/signup#/create?new=own&amp;format=long_con" href="#" data-i18n="ex.like">Make one like this</a></figcaption></figure>
+              <figure class="ex"><div class="tile"><video src="assets/l/genie.mp4" poster="assets/l/genie.webp" muted loop playsinline preload="none"></video></div><figcaption><b>The Genie’s Last Wish</b><small data-i18n="ex.genie">Comedy · Anime</small><a class="like" data-app="/signup#/create?story=new&amp;kind=funny&amp;look=anime" href="#" data-i18n="ex.like">Make one like this</a></figcaption></figure>
               <figure class="ex"><div class="tile"><video src="assets/l/noodles.mp4" poster="assets/l/noodles.webp" muted loop playsinline preload="none"></video></div><figcaption><b>Noodles</b><small data-i18n="ex.noodles">Paper collage</small><a class="like" data-app="/signup#/create?explainer=new&amp;ex=noodles" href="#" data-i18n="ex.like">Make one like this</a></figcaption></figure>
               <figure class="ex"><div class="tile"><video src="assets/l/dog.mp4" poster="assets/l/dog.webp" muted loop playsinline preload="none"></video></div><figcaption><b>The Dog Shogun</b><small data-i18n="ex.dog">Historical cartoon</small><a class="like" data-app="/signup#/create?explainer=new&amp;ex=dog" href="#" data-i18n="ex.like">Make one like this</a></figcaption></figure>
               <figure class="ex"><div class="tile"><video src="assets/l/stone.mp4" poster="assets/l/stone.webp" muted loop playsinline preload="none"></video></div><figcaption><b>The Stone Club</b><small data-i18n="ex.stone">Caveman</small><a class="like" data-app="/signup#/create?explainer=new&amp;ex=stone" href="#" data-i18n="ex.like">Make one like this</a></figcaption></figure>
-              <figure class="ex"><div class="tile"><video src="assets/l/diamondst.mp4" poster="assets/l/diamondst.webp" muted loop playsinline preload="none"></video></div><figcaption><b>Who Told You? Diamonds</b><small data-i18n="ex.diamondst">1930s cartoon · Burmese</small></figcaption></figure>
+              <figure class="ex"><div class="tile"><video src="assets/l/monkeys.mp4" poster="assets/l/monkeys.webp" muted loop playsinline preload="none"></video></div><figcaption><b>The Temple Monkeys</b><small data-i18n="ex.monkeys">3D clay · Burmese</small></figcaption></figure>
             </div>
           </div>
         </div>
@@ -512,8 +512,7 @@
       })
 
       // ---------------------------------------------------------------- videos
-      // The examples play where they are: while pointed at, or on a phone while on screen.
-      const dialog = document.getElementById('watch')
+            const dialog = document.getElementById('watch')
       const big = dialog.querySelector('video')
       const watch = (src, wide) => {
         dialog.classList.toggle('wide', wide)
@@ -522,15 +521,12 @@
         big.muted = false
         big.play().catch(() => {})
       }
-      for (const tile of document.querySelectorAll('.tile')) {
-        const v = tile.querySelector('video')
-        tile.addEventListener('mouseenter', () => v.play().catch(() => {}))
-        tile.addEventListener('mouseleave', () => v.pause())
-      }
-      if (matchMedia('(hover: none)').matches) {
+      // The examples move on their own, silently, while they are on screen; still for anyone
+      // who asked their device for less motion.
+      if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
         const seen = new IntersectionObserver((items) => {
           for (const it of items) it.isIntersecting ? it.target.play().catch(() => {}) : it.target.pause()
-        }, { threshold: 0.6 })
+        }, { threshold: 0.4 })
         for (const v of document.querySelectorAll('.tile video')) seen.observe(v)
       }
       // A finished video, with its sound.

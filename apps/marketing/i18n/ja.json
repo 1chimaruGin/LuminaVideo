@@ -25,12 +25,10 @@
   "ask.say.like": "登録後、お気に入りの動画をドロップしてください。",
   "ask.say.tool": "登録後、あなたの動画をドロップしてください。",
   "ask.note.file": "動画の権利はあなたのもの。いつでも削除できます。",
-  "ex.ep13t": "犯罪ドラマ · The Long Con",
   "ex.like": "こんな動画を作る",
   "ex.noodles": "ペーパーコラージュ",
   "ex.dog": "歴史アニメ",
   "ex.stone": "原始人",
-  "ex.diamondst": "1930年代風アニメ · ビルマ語",
   "how.eyebrow": "制作の流れ",
   "how.title": "4つのステップ。消費する前に確認できます。",
   "how.lede": "Studioで実際に制作された解説動画：ジーンズに小さなポケットがある理由は？",
@@ -136,5 +134,7 @@
   "footer.blurb": "ショート動画のためのAIスタジオ。ストーリー、解説、字幕、吹き替え、音声を、視聴者の言語で。",
   "footer.help": "ヘルプ",
   "footer.legal": "法的情報",
-  "footer.rights": "無断転載を禁じます。"
+  "footer.rights": "無断転載を禁じます。",
+  "ex.genie": "コメディ · アニメ",
+  "ex.monkeys": "3Dクレイ · ビルマ語"
 }

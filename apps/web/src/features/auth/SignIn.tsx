@@ -54,9 +54,9 @@ const GOING_KEY = 'lumina.going'
 
 /** The episodes beside the form. */
 const REEL = [
-  { id: 'ep13t', style: 'Crime Drama' },
+  { id: 'genie', style: 'Comedy · Anime' },
   { id: 'dog', style: 'Historical Cartoon' },
-  { id: 'diamondst', style: '1930s Cartoon' },
+  { id: 'monkeys', style: '3D Clay' },
 ]
 
 export function SignIn({ onDone }: { onDone: () => void }) {

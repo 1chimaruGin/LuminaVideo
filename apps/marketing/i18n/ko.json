@@ -25,12 +25,10 @@
   "ask.say.like": "가입 후 마음에 드는 영상을 끌어다 놓으세요.",
   "ask.say.tool": "가입 후 내 영상을 끌어다 놓으세요.",
   "ask.note.file": "영상은 온전히 내 소유예요. 언제든 삭제할 수 있어요.",
-  "ex.ep13t": "범죄 드라마 · The Long Con",
   "ex.like": "이 영상처럼 만들기",
   "ex.noodles": "페이퍼 콜라주",
   "ex.dog": "역사 만화",
   "ex.stone": "원시인",
-  "ex.diamondst": "1930s 만화 · 버마어",
   "how.eyebrow": "제작 과정",
   "how.title": "단 4단계. 크레딧을 쓰기 전에 먼저 확인해요.",
   "how.lede": "스튜디오에서 실제로 제작한 설명 영상이에요: 청바지에는 왜 작은 주머니가 있을까?",
@@ -136,5 +134,7 @@
   "footer.blurb": "숏폼 영상을 위한 AI 스튜디오. 시청자의 언어로 만드는 스토리, 설명, 자막, 더빙, 목소리.",
   "footer.help": "도움말",
   "footer.legal": "법적 고지",
-  "footer.rights": "모든 권리 보유."
+  "footer.rights": "모든 권리 보유.",
+  "ex.genie": "코미디 · 애니메이션",
+  "ex.monkeys": "3D 클레이 · 버마어"
 }

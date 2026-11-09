@@ -25,12 +25,10 @@
   "ask.say.like": "You drop in a video you love after you sign up.",
   "ask.say.tool": "You drop in your video after you sign up.",
   "ask.note.file": "Your video stays yours. Delete it any time.",
-  "ex.ep13t": "Crime drama · The Long Con",
   "ex.like": "Make one like this",
   "ex.noodles": "Paper collage",
   "ex.dog": "Historical cartoon",
   "ex.stone": "Caveman",
-  "ex.diamondst": "1930s cartoon · Burmese",
   "how.eyebrow": "How it’s made",
   "how.title": "Four steps. You see each one before it’s spent.",
   "how.lede": "This is a real explainer from the Studio: Why do jeans have a tiny pocket?",
@@ -136,5 +134,7 @@
   "footer.blurb": "The AI studio for short videos. Stories, explainers, subtitles, dubbing and voices, in the languages your viewers speak.",
   "footer.help": "Help",
   "footer.legal": "Legal",
-  "footer.rights": "All rights reserved."
+  "footer.rights": "All rights reserved.",
+  "ex.genie": "Comedy · Anime",
+  "ex.monkeys": "3D clay · Burmese"
 }
