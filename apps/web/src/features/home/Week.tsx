@@ -290,7 +290,7 @@ function FirstVideo() {
         <Clip
           className="hm-insp-pic"
           poster={`/examples/${best.id}.webp`}
-          src={`/examples/${best.id}.mp4`}
+          src={`/examples/${best.id}.mp4?v=2`}
           blur={best.blur}
           tint="#111"
           playing={playing}

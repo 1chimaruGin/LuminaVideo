@@ -477,7 +477,7 @@ function Reel() {
         <figure key={x.id} data-on={i === at || undefined}>
           <Clip
             poster={`/examples/${x.id}.webp`}
-            src={`/examples/${x.id}.mp4`}
+            src={`/examples/${x.id}.mp4?v=2`}
             tint="#111"
             playing={i === at}
           />

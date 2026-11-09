@@ -66,7 +66,7 @@ const GENRES: Option[] = [
 ].map(([id, name]) => ({ id: id!, name: name!, go: { story: 'new', kind: id! } }))
 Object.assign(GENRES[0]!, {
   pic: '/examples/dog.webp',
-  clip: '/examples/dog.mp4',
+  clip: '/examples/dog.mp4?v=2',
   title: 'The Dog Shogun',
 })
 
@@ -98,7 +98,7 @@ const KINDS: Kind[] = [
       ].map((f) => ({
         ...f,
         pic: `/series/${PILOT[f.id] ?? 'survive'}.webp`,
-        clip: `/series/${PILOT[f.id] ?? 'survive'}.mp4`,
+        clip: `/series/${PILOT[f.id] ?? 'survive'}.mp4?v=2`,
         go: { explainer: 'new', angle: f.id },
       })),
       //: Myth vs fact, Top 5, How-to, A vs B, Simple explainer, Lumina picks: no example yet.
@@ -114,7 +114,7 @@ const KINDS: Kind[] = [
     heading: 'Drop a video you love — get yours',
     says: 'Lumina reads how it is made — its look, pace and recipe — and makes yours about your topic.',
     pic: '/examples/stone.webp',
-    clip: '/examples/stone.mp4',
+    clip: '/examples/stone.mp4?v=2',
     start: 'Drop a video',
     go: { sample: 'new' },
   },
