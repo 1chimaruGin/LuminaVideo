@@ -36,8 +36,11 @@ def has_key() -> bool:
     return bool(get_settings().elevenlabs_api_key)
 
 
+#: Never asked. Not 0.0: `time.monotonic()` counts from boot, so on a machine booted under five
+#: minutes ago a count "asked at 0" still looked fresh and the first ask waited five minutes.
+_NEVER = float("-inf")
 #: Credits left this month, and when that was asked: `(asked_at, left)`.
-_LEFT: list[Any] = [0.0, None]
+_LEFT: list[Any] = [_NEVER, None]
 
 
 async def eleven_left() -> int | None:

@@ -38,3 +38,22 @@ async def test_the_count_is_answered_at_once_and_asked_again_in_the_background(
     asked.set()
     await asyncio.sleep(0.01)
     assert await elevenlabs.eleven_left() == 99
+
+
+async def test_a_new_process_asks_at_once_even_just_after_boot(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(get_settings(), "elevenlabs_api_key", "k")
+    monkeypatch.setattr(elevenlabs, "_LEFT", [elevenlabs._NEVER, None])
+    monkeypatch.setattr(elevenlabs, "_ASKING", [None])
+    #: A machine booted ten seconds ago.
+    monkeypatch.setattr(elevenlabs.time, "monotonic", lambda: 10.0)
+    asks: list[str] = []
+
+    async def ask(key: str) -> None:
+        asks.append(key)
+
+    monkeypatch.setattr(elevenlabs, "_ask_left", ask)
+    assert await elevenlabs.eleven_left() is None
+    await asyncio.sleep(0)
+    assert asks == ["k"], "the first open asks, however recently the machine started"
