@@ -25,12 +25,10 @@
   "ask.say.like": "注册后，上传你喜欢的参考视频即可。",
   "ask.say.tool": "注册后，上传你的视频即可。",
   "ask.note.file": "视频版权归你所有。可随时删除。",
-  "ex.ep13t": "犯罪剧情 · The Long Con",
   "ex.like": "做同款",
   "ex.noodles": "纸张拼贴",
   "ex.dog": "历史卡通",
   "ex.stone": "穴居人",
-  "ex.diamondst": "1930 年代卡通 · 缅甸语",
   "how.eyebrow": "制作流程",
   "how.title": "四个步骤。先看效果，再扣积分。",
   "how.lede": "这是来自工坊的真实讲解视频：为什么牛仔裤上有一个小口袋？",
@@ -136,5 +134,7 @@
   "footer.blurb": "短视频 AI 创作工坊。故事、讲解、字幕、配音与声音，用你观众所讲的语言呈现。",
   "footer.help": "帮助",
   "footer.legal": "法律",
-  "footer.rights": "保留所有权利。"
+  "footer.rights": "保留所有权利。",
+  "ex.genie": "喜剧 · 动漫",
+  "ex.monkeys": "3D 粘土 · 缅甸语"
 }

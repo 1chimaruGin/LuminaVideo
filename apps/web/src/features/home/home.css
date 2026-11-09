@@ -421,8 +421,7 @@
     0 18px 36px -20px rgba(0, 0, 0, 0.8);
   transition: transform 0.5s var(--ease);
 }
-.lv .hm-made-card:hover .hm-made-clip,
-.lv .hm-made-card[aria-pressed='true'] .hm-made-clip {
+.lv .hm-made-card:hover .hm-made-clip {
   transform: translateY(-3px);
 }
 .lv .hm-made-card b {

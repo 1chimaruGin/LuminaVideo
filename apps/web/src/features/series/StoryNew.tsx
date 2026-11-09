@@ -176,6 +176,7 @@ export function StoryNew({
   onOpen,
   kind: startKind,
   topic: startTopic,
+  look: startLook,
 }: {
   onBack: () => void
   onOpen: (id: string) => void
@@ -183,6 +184,8 @@ export function StoryNew({
   kind?: string
   /** What happens, typed before the page opened (the landing's topic box). */
   topic?: string
+  /** The look picked before the page opened ("Make one like this" on an example). */
+  look?: string
 }) {
   const prices = useSeriesPrices()
   const credits = useCredits()
@@ -207,7 +210,9 @@ export function StoryNew({
   const [editing, setEditing] = useState<number | null>(null)
   const [picking, setPicking] = useState(false)
   const [narrator, setNarrator] = useState(true)
-  const [look, setLook] = useState('cozy')
+  const [look, setLook] = useState(
+    startLook && LOOKS.some((l) => l.id === startLook) ? startLook : 'cozy',
+  )
   const [motion, setMotion] = useState<'stills' | 'some'>('stills')
   //: One voice tells it all, characters too, unless the creator asks for each their own.
   const [ownVoices, setOwnVoices] = useState(false)
