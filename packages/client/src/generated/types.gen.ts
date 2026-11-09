@@ -406,6 +406,12 @@ export type EpisodeIn = {
     titles?: boolean;
     detail?: boolean;
     material?: string;
+    sample_id?: string | null;
+    recipe?: {
+        [key: string]: unknown;
+    } | null;
+    roles?: Array<RoleIn>;
+    also?: Array<string>;
 };
 
 export type EpisodeOut = {
@@ -1310,7 +1316,7 @@ export type ShowIn = {
     recipe?: {
         [key: string]: unknown;
     } | null;
-    look?: 'who' | 'sample' | 'clay' | 'water' | 'minimal' | 'cave';
+    look?: 'who' | 'sample' | 'clay' | 'water' | 'minimal' | 'cave' | 'collage' | 'painted' | 'anime' | 'cozy' | 'sketch';
     roles?: Array<RoleIn>;
     also?: Array<string>;
     motion?: 'all' | 'some' | 'stills';
@@ -7001,5 +7007,5 @@ export type AdminGiveCreditsResponses = {
 export type AdminGiveCreditsResponse = AdminGiveCreditsResponses[keyof AdminGiveCreditsResponses];
 
 export type ClientOptions = {
-    baseUrl: `${string}://${string}` | (string & {});
+    baseUrl: 'http://127.0.0.1:8000' | (string & {});
 };

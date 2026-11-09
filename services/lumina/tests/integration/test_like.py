@@ -361,6 +361,7 @@ async def test_an_episode_is_made_like_the_sample_step_by_step(
     #: The page sends the show's format along; on its own, that format is refused.
     ep = (await api.post("/series/episodes", json={"topic": "Feeding monkeys at temples",
           "show_id": show["id"], "format": "recipe"}, headers=auth(user_id))).json()  # fmt: skip
+    #: On its own, it needs its sample.
     alone = await api.post("/series/episodes", json={"topic": "Feeding monkeys at temples",
                            "format": "recipe"}, headers=auth(user_id))  # fmt: skip
     assert alone.status_code == 400
@@ -442,6 +443,36 @@ async def test_an_episode_is_made_like_the_sample_step_by_step(
     assert props["shots"][1]["move"] == "pan_left"  # the director's move, for the renderer
     assert props["subs"][1]["text"].startswith("[my]")
     assert set(like.file_names(e, "en")) >= {"pic_0.png", "clip_2.mp4", "voice_en.wav", "music.mp3"}
+
+
+async def test_one_video_is_made_like_a_sample_without_a_series(
+    api, maker, user_id, stood_in, tmp_path
+):
+    """Make one like this (9 Nov 2026): one video by default, a series only if asked. Lumina
+    casts it — every role described by the writer for the topic — in a look of ours."""
+    sample = await _studied(api, maker, user_id, tmp_path)
+    roles = [{"id": "visitor", "title": "The visitor", "when": "topic"},
+             {"id": "animal", "title": "The animal", "when": "topic"}]  # fmt: skip
+    body = {"topic": "Feeding monkeys at temples", "format": "recipe", "sample_id": sample["id"],
+            "roles": roles, "look": "anime", "motion": "stills", "seconds": 60, "language": "my",
+            "also": ["en", "my"]}  # fmt: skip
+    r = await api.post("/series/episodes", json=body, headers=auth(user_id))
+    assert r.status_code == 201, r.text
+    ep = r.json()
+    assert ep["format"] == "recipe" and ep["show_id"] is None and ep["state"] == "researching"
+    e = await _episode(maker, ep["id"])
+    plan = e.character
+    assert plan["kind"] == "recipe" and plan["look"] == "anime" and e.look == "anime"
+    assert plan["recipe"]["format"] == RECIPE.format and plan["also"] == ["en"]
+    assert [x["when"] for x in plan["roles"]] == ["topic", "topic"] and plan["motion"] == "stills"
+    #: A look that is not offered, or a role that stays with nobody in it, is refused.
+    bad = await api.post("/series/episodes", json={**body, "look": "neon"}, headers=auth(user_id))
+    assert bad.status_code == 400
+    empty = [{"id": "host", "title": "The host", "when": "every"}]
+    bad = await api.post("/series/episodes", json={**body, "roles": empty}, headers=auth(user_id))
+    assert bad.status_code == 400 and "host" in bad.json()["detail"].lower()
+    await _run(maker, tmp_path, {"step": "research", "episode_id": ep["id"]})
+    assert (await _episode(maker, ep["id"])).state == "facts"
 
 
 async def test_animated_and_still_moves_only_the_shots_the_writer_marked(
@@ -727,7 +758,8 @@ def test_a_short_episode_keeps_few_people_and_few_steps():
         }
     )  # fmt: skip
     wrong = rc.problems(crowd, 13, RECIPE.roles)
-    assert any("5 people" in w and "2 at most" in w for w in wrong)  # one role that stays + one
+    #: Both roles, the one that changes with the topic too, and one more.
+    assert any("5 people" in w and "3 at most" in w for w in wrong)
     assert any("7 steps" in w and "4 at most" in w for w in wrong)
     assert rc.chain_most(13) == 4 and rc.chain_most(40) == 7 and rc.chain_most(6) == 4
 

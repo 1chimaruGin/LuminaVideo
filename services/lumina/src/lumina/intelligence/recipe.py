@@ -606,7 +606,8 @@ def problems(script: Script, shots: int, roles: list[Role], *, joke: bool = Fals
             out.append(f"Shot {k + 1} moves: give its 'place' and 2 or 3 'steps'.")
     if script.outline is not None and not joke:
         people = len(script.outline.people)
-        most = sum(r.when == "every" for r in roles) + EXTRA_PEOPLE
+        #: As the writer is told: every role's character, those that change with the topic too.
+        most = len(roles) + EXTRA_PEOPLE
         if people > most:
             out.append(
                 f"The outline has {people} people; {shots} short lines can introduce {most} at "

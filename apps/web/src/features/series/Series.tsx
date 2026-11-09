@@ -34,8 +34,7 @@ import { Create, madeAs } from './Create'
 import { PlayerProvider } from '../voice/audio'
 import { Episode } from './Episode'
 import { Clip } from './Clip'
-import { Like } from './Like'
-import { LikeSetup } from './LikeSetup'
+import { LikeNew } from './LikeNew'
 import { NewEpisode } from './NewEpisode'
 import { PILOT } from './pilots'
 import { Setup } from './Setup'
@@ -116,28 +115,25 @@ export function Series({ s }: { s: Studio }) {
     window.scrollTo({ top: 0 })
   }
   const home = () => go({})
-  const like = (e: EpisodeOut) => go(e.show_id ? { new: e.show_id } : { new: 'own', like: e.id })
+  const like = (e: EpisodeOut) => {
+    //: One made like a sample on its own: its sample again, for a new topic.
+    const sample = (e.character as { sample_id?: string } | null)?.sample_id
+    if (!e.show_id && e.format === 'recipe' && sample) return go({ sample })
+    go(e.show_id ? { new: e.show_id } : { new: 'own', like: e.id })
+  }
 
   let page
   if (place.e) page = <Episode id={place.e} onBack={home} onLike={like} />
-  else if (place.sample)
-    //: A video the creator loves, sent and read ("new" until it has been sent).
+  else if (place.sample || place.recipe)
+    //: Make one like this, on one page (design A, 9 Nov 2026): the video sent and read, its
+    //: recipe beside what yours will be. An old link to a sample's recipe opens it too.
     page = (
-      <Like
-        sample={place.sample === 'new' ? null : place.sample}
+      <LikeNew
+        sample={place.recipe ?? (place.sample === 'new' ? null : place.sample!)}
         file={place.sample === 'new' ? (seed?.file ?? null) : null}
         onBack={home}
-        onStudied={(id) => go({ sample: id })}
-        onRead={(id) => go({ recipe: id })}
-      />
-    )
-  else if (place.recipe)
-    page = (
-      <LikeSetup
-        s={s}
-        sample={place.recipe}
-        onBack={() => go({ sample: place.recipe! })}
-        onCreated={(show, topic) => go({ new: show.id, topic })}
+        onSent={(id) => go({ sample: id })}
+        onOpen={(id) => go({ e: id })}
       />
     )
   else if (place.setup || place.edit)

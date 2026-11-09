@@ -115,7 +115,7 @@ const LOOKS: Record<string, string> = {
   longcon: 'The Long Con',
   pop: 'Red Beanie',
   history: 'Historical',
-  sample: 'Like the sample',
+  sample: 'Your video’s look',
 }
 
 /** A recipe's look by name; null for one it does not know. */

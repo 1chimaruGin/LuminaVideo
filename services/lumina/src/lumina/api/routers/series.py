@@ -18,7 +18,7 @@ from __future__ import annotations
 import math
 import uuid
 from datetime import datetime
-from typing import Any, Literal
+from typing import Any, Literal, get_args
 
 from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel, Field
@@ -421,6 +421,13 @@ class StoryCharacterIn(BaseModel):
     library_item_id: str | None = None
 
 
+#: How one made like a sample is drawn: "who" (in the look of who "you" is), "sample" (the
+#: sample's own), or one of Lumina's looks by its key (`recipe.look_prompt`): Make one like this
+#: offers the same looks as Story and Explainer (9 Nov 2026).
+RecipeLook = Literal["who", "sample", "clay", "water", "minimal", "cave", "collage", "painted",
+                     "anime", "cozy", "sketch"]  # fmt: skip
+
+
 class ShowIn(ToldIn):
     name: str = Field(min_length=1, max_length=80)
     format: Literal["survive", "story", "origins", "one_day", "long_con", "recipe", "explainer"] = (
@@ -450,7 +457,7 @@ class ShowIn(ToldIn):
     recipe: dict[str, Any] | None = None
     #: Made like a sample: "who", drawn in the look of `character` (who "you" is, the show's
     #: main role), or "sample", in the sample's own. The others are kept for shows made before.
-    look: Literal["who", "sample", "clay", "water", "minimal", "cave"] = "who"
+    look: RecipeLook = "who"
     roles: list[RoleIn] = Field(default=[], max_length=4)
     also: list[str] = Field(default=[], max_length=6)
     #: How much moves: every shot, some (animated and still pictures together), or none.
@@ -538,6 +545,13 @@ class EpisodeIn(ToldIn):
     titles: bool = True
     detail: bool = False
     material: str = Field(default="", max_length=12_000)
+    #: One video made like a sample, on its own (Make one like this, 9 Nov 2026): the sample,
+    #: its recipe as the creator left it, who fills each role, how it is drawn (`look`, as a
+    #: show's: "who" with `character`), and the other languages it is also made in.
+    sample_id: uuid.UUID | None = None
+    recipe: dict[str, Any] | None = None
+    roles: list[RoleIn] = Field(default=[], max_length=4)
+    also: list[str] = Field(default=[], max_length=6)
 
 
 class EpisodeEdit(BaseModel):
@@ -945,6 +959,30 @@ async def new_show(
 
 async def _recipe_show(session: Any, channel: Any, body: ShowIn, told: ToldIn) -> Show:
     """A show made like a sample: the recipe checked, each role's own picture found."""
+    plan = await _recipe_plan(session, channel, body, told)
+    return Show(
+        channel_id=channel.id,
+        name=body.name.strip(),
+        format="recipe",
+        character={"kind": "recipe", **({"you": plan["you"]} if plan["you"] else {})},
+        look=plan["look"],
+        language=told.language,
+        voice=told.voice,
+        subtitles=told.subtitles,
+        sample_id=plan["sample_id"],
+        recipe=plan["recipe"],
+        roles=plan["roles"],
+        also=plan["also"],
+        motion=body.motion,
+        seconds=body.seconds,
+    )
+
+
+async def _recipe_plan(
+    session: Any, channel: Any, body: ShowIn | EpisodeIn, told: ToldIn
+) -> dict[str, Any]:
+    """What is made like a sample, a show or one video on its own: the sample studied, its
+    recipe checked, the look, and each role with the picture it is drawn from."""
     sample = await session.get(Sample, body.sample_id) if body.sample_id else None
     if sample is None or sample.channel_id != channel.id:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "pick a sample you studied")
@@ -956,7 +994,9 @@ async def _recipe_show(session: Any, channel: Any, body: ShowIn, told: ToldIn) -
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "that recipe is not complete") from exc
     if not body.roles:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "say who is in it")
-    look: str = body.look
+    look: str = body.look or "sample"
+    if look not in get_args(RecipeLook):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "that look is not offered")
     you = None
     if look == "who":
         you = await _character(session, channel, body.character)
@@ -987,22 +1027,14 @@ async def _recipe_show(session: Any, channel: Any, body: ShowIn, told: ToldIn) -
             get_pack(lang)
         except Exception as exc:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, f"{lang} is not offered") from exc
-    return Show(
-        channel_id=channel.id,
-        name=body.name.strip(),
-        format="recipe",
-        character={"kind": "recipe", **({"you": you.model_dump()} if you else {})},
-        look=look,
-        language=told.language,
-        voice=told.voice,
-        subtitles=told.subtitles,
-        sample_id=sample.id,
-        recipe=recipe.model_dump(),
-        roles=roles,
-        also=[x for x in dict.fromkeys(body.also) if x != told.language],
-        motion=body.motion,
-        seconds=body.seconds,
-    )
+    return {
+        "sample_id": sample.id,
+        "you": you.model_dump() if you else None,
+        "look": look,
+        "recipe": recipe.model_dump(),
+        "roles": roles,
+        "also": [x for x in dict.fromkeys(body.also) if x != told.language],
+    }
 
 
 async def _role_picture(session: Any, channel: Any, role: RoleIn) -> str | None:
@@ -1226,11 +1258,15 @@ async def start(
             character = {"kind": "recipe", "look": show.look, "recipe": dict(show.recipe),
                          "roles": list(show.roles), "also": list(show.also),
                          "motion": show.motion, "seconds": show.seconds}  # fmt: skip
+    elif body.format == "recipe":
+        #: One video made like a sample, on its own: the plan a show would keep, kept here.
+        told = await _told(session, channel, body, strict=False)
+        plan = await _recipe_plan(session, channel, body, told)
+        fmt, look = "recipe", plan["look"]
+        character = {"kind": "recipe", "look": look, "recipe": plan["recipe"],
+                     "roles": plan["roles"], "also": plan["also"], "motion": body.motion,
+                     "seconds": body.seconds, "sample_id": str(plan["sample_id"])}  # fmt: skip
     else:
-        if body.format == "recipe":
-            raise HTTPException(
-                status.HTTP_400_BAD_REQUEST, "an episode made like a sample is in its series"
-            )
         chosen = await _character(session, channel, body.character)
         fmt, character, look = body.format, chosen.model_dump(), rc.who_look(chosen)
         told = await _told(session, channel, body, strict=False)

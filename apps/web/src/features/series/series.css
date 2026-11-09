@@ -1188,42 +1188,7 @@
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
-.lv .lk-up {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 300px;
-  align-items: start;
-  gap: 16px;
-  margin-top: 24px;
-}
-.lv .lk-drop {
-  display: grid;
-  grid-template-columns: 200px minmax(0, 1fr);
-  gap: 24px;
-  padding: 20px;
-  border-radius: 26px;
-  background: rgba(22, 23, 28, 0.86);
-  box-shadow: inset 0 0 0 1px var(--line-2);
-}
-.lv .lk-drop.lk-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  min-height: 320px;
-  border: 1.5px dashed rgba(255, 255, 255, 0.22);
-  background: rgba(255, 255, 255, 0.02);
-  text-align: center;
-  cursor: pointer;
-  transition:
-    border-color 0.2s,
-    background 0.2s;
-}
-.lv .lk-drop.lk-empty:hover,
-.lv .lk-drop.lk-empty[data-over] {
-  border-color: rgba(255, 255, 255, 0.5);
-  background: rgba(255, 255, 255, 0.05);
-}
+
 .lv .lk-up-ico {
   display: grid;
   place-items: center;
@@ -1237,20 +1202,7 @@
   width: 24px;
   height: 24px;
 }
-.lv .lk-empty b {
-  font-size: 17px;
-  font-weight: 600;
-}
-.lv .lk-empty small {
-  color: var(--ink-3);
-  font-size: 13px;
-}
-.lv .lk-file {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-.lv .lk-file video,
+
 .lv .lk-file-wait {
   display: block;
   width: 100%;
@@ -1260,11 +1212,7 @@
   object-fit: cover;
   box-shadow: inset 0 0 0 1px var(--line-2);
 }
-.lv .lk-fmeta b {
-  font-size: 14px;
-  font-weight: 600;
-  word-break: break-all;
-}
+
 .lv .lk-watch {
   display: flex;
   flex-direction: column;
@@ -1330,307 +1278,7 @@
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 12.5 3.2 3.2L17 9'/%3E%3C/svg%3E")
     center/13px no-repeat;
 }
-.lv .lk-acts {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-  margin-top: auto;
-}
-.lv .lk-acts small {
-  color: var(--ink-3);
-  font-size: 12.5px;
-}
-.lv .lk-side {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-.lv .lk-box {
-  padding: 18px 20px;
-  border-radius: 22px;
-  background: rgba(22, 23, 28, 0.86);
-  box-shadow: inset 0 0 0 1px var(--line);
-}
-.lv .lk-takes {
-  display: grid;
-  gap: 10px;
-  margin-top: 12px;
-}
-.lv .lk-takes li {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  padding-left: 16px;
-}
-.lv .lk-takes li::before {
-  content: '';
-  position: absolute;
-  top: 7px;
-  left: 0;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--acc);
-}
-.lv .lk-takes b {
-  font-size: 14px;
-  font-weight: 560;
-}
-.lv .lk-takes small {
-  color: var(--ink-3);
-  font-size: 12.5px;
-}
-.lv .lk-never p {
-  margin-top: 10px;
-  color: var(--ink-2);
-  font-size: 13.5px;
-  line-height: 1.5;
-}
-.lv .lk-strip {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 6px;
-}
-.lv .lk-strip span {
-  position: relative;
-  aspect-ratio: 16 / 10;
-  border-radius: 9px;
-  background: center/cover;
-  box-shadow: inset 0 0 0 1px var(--line);
-}
-.lv .lk-strip b {
-  position: absolute;
-  bottom: 4px;
-  left: 5px;
-  padding: 1px 5px;
-  border-radius: 6px;
-  background: rgba(0, 0, 0, 0.6);
-  font-size: 10.5px;
-  font-weight: 600;
-}
-.lv .lk-what {
-  margin-bottom: 14px;
-  font-size: 15px;
-  line-height: 1.5;
-}
-.lv .lk-share {
-  display: flex;
-  gap: 3px;
-  height: 6px;
-  margin-bottom: 10px;
-}
-.lv .lk-share i {
-  border-radius: 99px;
-  background: var(--acc);
-}
-.lv .lk-share i:nth-child(even) {
-  background: rgba(230, 197, 138, 0.55);
-}
-.lv .lk-beats {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
-}
-.lv .lk-beats li {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-  padding: 10px 12px;
-  border-radius: 12px;
-  background: var(--panel);
-  box-shadow: inset 0 0 0 1px var(--line);
-}
-.lv .lk-beats b {
-  display: flex;
-  gap: 6px;
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 1.3;
-}
-.lv .lk-beats em {
-  color: var(--acc);
-  font-style: normal;
-}
-.lv .lk-beats small {
-  color: var(--ink-3);
-  font-size: 11.5px;
-  line-height: 1.35;
-}
-.lv .lk-topics {
-  margin-top: 12px;
-}
-.lv .lk-looks {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
-}
-.lv .lk-looks button {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 6px 6px 10px;
-  border-radius: 16px;
-  background: var(--panel);
-  box-shadow: inset 0 0 0 1px var(--line-2);
-  text-align: left;
-  transition:
-    background 0.2s,
-    box-shadow 0.2s;
-}
-.lv .lk-looks button[aria-pressed='true'] {
-  background: var(--fill);
-  box-shadow: inset 0 0 0 1.5px var(--ink);
-}
-.lv .lk-looks span {
-  aspect-ratio: 4 / 5;
-  margin-bottom: 6px;
-  border-radius: 11px;
-  background: rgba(255, 255, 255, 0.05) center/cover;
-}
-.lv .lk-looks b {
-  padding-inline: 4px;
-  font-size: 13px;
-  font-weight: 600;
-}
-.lv .lk-looks small {
-  padding-inline: 4px;
-  color: var(--ink-3);
-  font-size: 11.5px;
-  line-height: 1.3;
-}
-.lv .lk-row2 {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  gap: 10px 16px;
-}
-.lv .lk-row2 > span {
-  min-width: 70px;
-  color: var(--ink-3);
-  font-size: 13px;
-}
-.lv .lk-also {
-  margin-top: 14px;
-}
-.lv .lk-not ul {
-  display: grid;
-  gap: 6px;
-  padding-left: 18px;
-  color: var(--ink-2);
-  font-size: 13.5px;
-  list-style: disc;
-}
-.lv .lk-cast {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 300px;
-  align-items: start;
-  gap: 16px;
-  margin-top: 24px;
-}
-.lv .lk-roles {
-  display: grid;
-  gap: 12px;
-}
-.lv .lk-role {
-  display: grid;
-  grid-template-columns: 150px minmax(0, 1fr);
-  gap: 20px;
-  padding: 16px;
-  border-radius: 22px;
-  background: rgba(22, 23, 28, 0.86);
-  box-shadow: inset 0 0 0 1px var(--line);
-}
-.lv .lk-sheet {
-  display: grid;
-  place-items: center;
-  overflow: hidden;
-  aspect-ratio: 2 / 3;
-  padding: 10px;
-  border-radius: 16px;
-  background: var(--panel);
-  box-shadow: inset 0 0 0 1px var(--line);
-  color: var(--ink-3);
-  font-size: 12px;
-  text-align: center;
-}
-.lv .lk-sheet img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  border-radius: 10px;
-}
-.lv .lk-rbody {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  min-width: 0;
-}
-.lv .lk-rbody > p {
-  font-size: 15px;
-  font-weight: 560;
-}
-.lv .lk-when {
-  margin-left: 8px;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: var(--fill);
-  color: var(--ink-2);
-  font-size: 10.5px;
-  font-style: normal;
-  letter-spacing: 0.04em;
-}
-.lv .lk-when.topic {
-  background: var(--acc);
-  color: #111;
-}
-.lv .lk-desc textarea {
-  box-sizing: border-box;
-  width: 100%;
-  padding: 12px 14px;
-  border: 0;
-  border-radius: 14px;
-  outline: none;
-  background: var(--well);
-  box-shadow: inset 0 0 0 1px var(--line-2);
-  color: var(--ink);
-  font: inherit;
-  font-size: 13.5px;
-  line-height: 1.5;
-  resize: vertical;
-}
-.lv .lk-grid {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.lv .lk-grid button {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  width: 76px;
-  padding: 6px;
-  border-radius: 12px;
-  background: var(--panel);
-  box-shadow: inset 0 0 0 1px var(--line);
-}
-.lv .lk-grid button[aria-pressed='true'] {
-  box-shadow: inset 0 0 0 1.5px var(--ink);
-}
-.lv .lk-grid img {
-  width: 60px;
-  height: 60px;
-  border-radius: 9px;
-  object-fit: cover;
-  object-position: 50% 20%;
-}
-.lv .lk-grid small {
-  color: var(--ink-2);
-  font-size: 11px;
-}
+
 .lv .lk-dropsm {
   display: flex;
   flex-direction: column;
@@ -1655,11 +1303,7 @@
   color: var(--ink-3);
   font-size: 12.5px;
 }
-.lv .lk-whennote {
-  color: var(--ink-3);
-  font-size: 12px;
-  line-height: 1.45;
-}
+
 .lv .lk-band {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -2108,27 +1752,7 @@
   gap: 8px;
   margin-top: 14px;
 }
-
-@media (max-width: 1000px) {
-  .lv .lk-up,
-  .lv .lk-cast {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .lv .lk-looks {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
 @media (max-width: 640px) {
-  .lv .lk-drop {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .lv .lk-beats {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .lv .lk-role {
-    grid-template-columns: 96px minmax(0, 1fr);
-    gap: 14px;
-  }
   .lv .lk-band {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -2143,9 +1767,7 @@
   box-shadow: inset 0 0 0 1.5px var(--ink);
   color: var(--ink);
 }
-.lv .lk-beats,
 .lv .lk-feed,
-.lv .lk-takes,
 .lv .rc-lines,
 .lv .rc-board {
   margin: 0;
@@ -2153,14 +1775,7 @@
   list-style: none;
 }
 /* "See the recipe" under the steps it waits for, not under the video. */
-.lv .lk-drop > .lk-acts {
-  grid-column: 2;
-}
-@media (max-width: 640px) {
-  .lv .lk-drop > .lk-acts {
-    grid-column: 1;
-  }
-}
+
 .lv .rc-pic9 em {
   position: absolute;
   top: 6px;
@@ -4385,5 +4000,384 @@
 @media (min-width: 901px) {
   .lv .ex-narrow {
     display: none;
+  }
+}
+
+/* Create → Make one like this (`LikeNew`, design A "side by side", 9 Nov 2026): the video and
+   its recipe on the left, staying in view; what yours will be on the right, in the same box,
+   looks, pills and plan as Story and Explainer. */
+.lv .lk2-side {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+  gap: 28px;
+  align-items: start;
+  margin-top: 18px;
+}
+.lv .lk2 .sx-box {
+  margin-top: 0;
+}
+.lv .lk2-left {
+  position: sticky;
+  top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+.lv .lk2-right {
+  min-width: 0;
+}
+.lv .lk2-drop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 320px;
+  padding: 24px;
+  box-sizing: border-box;
+  border: 1.5px dashed rgba(255, 255, 255, 0.22);
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.03);
+  text-align: center;
+  cursor: pointer;
+  transition:
+    border-color 0.15s,
+    background 0.15s;
+}
+.lv .lk2-drop:hover,
+.lv .lk2-drop[data-over] {
+  border-color: rgba(255, 255, 255, 0.5);
+  background: rgba(255, 255, 255, 0.06);
+}
+.lv .lk2-drop b {
+  font-size: 15px;
+}
+.lv .lk2-drop small {
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+.lv .lk2-vid {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.lv .lk2-play {
+  position: relative;
+  overflow: hidden;
+  height: 320px;
+  border-radius: 18px;
+  background: #000;
+  box-shadow: inset 0 0 0 1px var(--line-2);
+}
+.lv .lk2-play video,
+.lv .lk2-play .lk-file-wait {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.lv .lk2-tag {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: 11.5px;
+  font-weight: 600;
+  pointer-events: none;
+}
+.lv .lk2-failed {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+.lv .lk2-meanwhile {
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+.lv .lk2-recipe .ex-ch .sr-linkish {
+  margin-left: auto;
+  font-size: 12.5px;
+}
+.lv .lk2-sum {
+  margin: 0 0 4px;
+  color: var(--ink-2);
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+.lv .lk2-meta {
+  display: block;
+  color: var(--ink-3);
+  font-size: 12px;
+}
+.lv .lk2-beats {
+  display: flex;
+  gap: 2px;
+  height: 8px;
+  margin-top: 12px;
+}
+.lv .lk2-beats i {
+  min-width: 3px;
+  border-radius: 3px;
+}
+.lv .lk2-strip {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 4px;
+  margin-top: 10px;
+}
+.lv .lk2-strip span {
+  position: relative;
+  min-width: 0;
+}
+.lv .lk2-strip img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 9 / 16;
+  border-radius: 6px;
+  object-fit: cover;
+}
+.lv .lk2-strip i {
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  left: 3px;
+  height: 3px;
+  border-radius: 2px;
+}
+.lv .lk2-takes {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.lv .lk2-takes b,
+.lv .lk2-keep b {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--ink-3);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.lv .lk2-takes ul,
+.lv .lk2-keep ul,
+.lv .lk2-blist {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 1.4;
+}
+.lv .lk2-nopic {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.06);
+}
+/* Lumina casts it and the roles, in even columns: each line cut short rather than stretch. */
+.lv .lk2 .sx-cast {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+}
+.lv .lk2 .sx-who {
+  min-width: 0;
+}
+.lv .lk2 .sx-who[data-open] {
+  border-color: rgba(255, 255, 255, 0.7);
+}
+.lv .lk2-fill {
+  gap: 12px;
+  margin-top: 10px;
+}
+.lv .lk2-fill .sx-h {
+  flex-wrap: wrap;
+}
+.lv .lk2-fill .sx-h small {
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+.lv .lk2-fill .ex-ib {
+  margin-left: auto;
+  align-self: center;
+}
+.lv .lk2-note {
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+.lv .lk2-desc {
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+}
+.lv .lk2-also {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+/* More options beside the plan: the three groups one under another in the narrower panel. */
+.lv .lk2 .sx-adv {
+  grid-template-columns: minmax(0, 1fr) 320px;
+}
+.lv .lk2 .sx-three {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  padding-top: 0;
+  border-top: 0;
+}
+/* A heading never breaks; what it says beside it goes under it when there is no room. */
+.lv .lk2 .sx-lab {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+.lv .lk2 .sx-lab h2 {
+  white-space: nowrap;
+}
+.lv .lk2 .sx-three > .sx-grp,
+.lv .lk2 .sx-three > .sx-grp:first-child,
+.lv .lk2 .sx-three > .sx-grp:last-child {
+  padding: 0;
+}
+.lv .lk2 .sx-three > .sx-grp + .sx-grp {
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  border-left: 0;
+}
+/* The whole recipe, in a drawer at the side (a sheet from the bottom on a phone). */
+.lv .lk2-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  justify-content: flex-end;
+  background: rgba(0, 0, 0, 0.55);
+}
+.lv .lk2-drawer {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(460px, 100%);
+  height: 100%;
+  overflow-y: auto;
+  box-sizing: border-box;
+  padding: 22px 22px calc(22px + env(safe-area-inset-bottom, 0px));
+  border-left: 1px solid var(--line);
+  background: #121318;
+}
+.lv .lk2-drawer .ex-ch .ex-ib {
+  margin-left: auto;
+}
+.lv .lk2-blist li {
+  display: grid;
+  grid-template-columns: 10px minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 10px;
+}
+.lv .lk2-blist i {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+.lv .lk2-blist span {
+  display: flex;
+  flex-direction: column;
+}
+.lv .lk2-blist b {
+  color: var(--ink);
+  font-weight: 600;
+}
+.lv .lk2-blist small {
+  color: var(--ink-3);
+  font-size: 12px;
+}
+.lv .lk2-blist em {
+  color: var(--ink-3);
+  font-size: 12px;
+  font-style: normal;
+}
+.lv .lk2-keep {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.lv .lk2-keep li span {
+  display: block;
+  color: var(--ink);
+  font-weight: 600;
+}
+@media (max-width: 1100px) {
+  .lv .lk2-side {
+    grid-template-columns: 260px minmax(0, 1fr);
+    gap: 22px;
+  }
+  .lv .lk2 .sx-adv {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* A phone: the video small beside its recipe, above what yours will be. */
+@media (max-width: 900px) {
+  .lv .lk2-side {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+  }
+  .lv .lk2-left {
+    position: static;
+  }
+  .lv .lk2-left[data-ready] {
+    display: grid;
+    grid-template-columns: 92px minmax(0, 1fr);
+    gap: 12px;
+    align-items: start;
+  }
+  .lv .lk2-left[data-ready] .lk2-play {
+    height: 164px;
+    border-radius: 14px;
+  }
+  .lv .lk2-left[data-ready] .lk2-tag,
+  .lv .lk2-left[data-ready] .lk2-strip {
+    display: none;
+  }
+  .lv .lk2-left[data-ready] .lk2-recipe {
+    padding: 12px 14px;
+  }
+  .lv .lk2-left[data-ready] .lk2-sum {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 4;
+  }
+  .lv .lk2 .sx-looks button {
+    width: 104px;
+  }
+  .lv .lk2-play {
+    height: 300px;
+  }
+  .lv .lk2-drop {
+    min-height: 180px;
+  }
+  .lv .lk2-veil {
+    align-items: flex-end;
+  }
+  .lv .lk2-drawer {
+    width: 100%;
+    height: 88vh;
+    border-left: 0;
+    border-top: 1px solid var(--line);
+    border-radius: 20px 20px 0 0;
+  }
+  .lv .lk2-keep {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
