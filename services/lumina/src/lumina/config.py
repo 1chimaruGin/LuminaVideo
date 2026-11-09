@@ -106,7 +106,7 @@ class Settings(BaseSettings):
     vertex_location: str = Field(default="us-central1", alias="VERTEX_LOCATION")
 
     anthropic_api_key: str = Field(default="", alias="ANTHROPIC_API_KEY")
-    #: Generate (trends, explainers, stories, photo to video) is paused: off unless set, so a
+    #: Generate (explainers, stories, photo to video) is paused: off unless set, so a
     #: server that has not been told otherwise refuses it. The test suite turns it on.
     generate_enabled: bool = Field(default=False, alias="GENERATE_ENABLED")
 

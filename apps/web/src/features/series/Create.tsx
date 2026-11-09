@@ -18,7 +18,7 @@ import { Still } from '../../ui/Still'
 import { PILOT } from './pilots'
 import type { Place } from './Series'
 
-/** One choice inside a kind (a genre, a format, a trend), with its example when there is one. */
+/** One choice inside a kind (a genre, a format), with its example when there is one. */
 type Option = {
   id: string
   name: string
@@ -105,27 +105,6 @@ const KINDS: Kind[] = [
       { id: 'more', name: '+ 6 more', go: { explainer: 'new' }, jump: true },
     ],
     start: 'Start an explainer',
-  },
-  {
-    id: 'trends',
-    name: 'Trends',
-    line: 'Wings glow-up, or copy any trend',
-    thumb: '/trends/wings.webp',
-    heading: 'Your photo in this week’s trend',
-    says: 'One photo in, five seconds back, ready to post with the trending sound.',
-    label: 'Trend',
-    options: [
-      {
-        id: 'wings',
-        name: 'Wings glow-up',
-        pic: '/trends/wings.webp',
-        clip: '/trends/wings.mp4',
-        title: 'Wings glow-up',
-        go: { trends: '1' },
-      },
-      { id: 'moves', name: 'Copy a trend', go: { trends: '1' } },
-    ],
-    start: 'Open Trends',
   },
   {
     id: 'like',
@@ -264,9 +243,7 @@ export function Create({ go }: { go: (p: Place) => void }) {
               <div className="cr-none">
                 <b>{option?.name ?? kind.name}</b>
                 <span>
-                  {kind.id === 'trends'
-                    ? 'Bring the trend video you want and one photo: your photo does what it does.'
-                    : 'No example of this genre yet. Lumina writes it and draws it in the look you pick.'}
+                  No example of this genre yet. Lumina writes it and draws it in the look you pick.
                 </span>
               </div>
             )}

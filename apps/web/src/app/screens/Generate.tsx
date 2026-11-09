@@ -38,8 +38,6 @@ import {
   useGeneratePhoto,
   useGenerateScript,
   useImagePrice,
-  useEffectPrice,
-  useMakeEffect,
   useProjects,
   usePictures,
   useScriptQuote,
@@ -53,27 +51,18 @@ import {
   useUpload,
   useVoices,
 } from '../../api/queries'
-import type { VideoQuality } from '../../api/queries'
 import { IconCheck, IconDownload, IconPlay, IconPlus, IconRefresh } from '../icons'
-import type {
-  EffectIn,
-  ExplainerIn,
-  LibraryItemOut,
-  StoryIn,
-  ToolAsked as Asked,
-} from '@lumina/client'
+import type { ExplainerIn, LibraryItemOut, StoryIn, ToolAsked as Asked } from '@lumina/client'
 import type { Studio } from '../live'
 import { View } from '../Shell'
 import { openProject } from '../steps'
 import { LibraryCard, LibraryItemPage, LibraryShelf } from './Library'
 import { startLane } from './Start'
 
-type Tool =
-  'photo' | 'script' | 'ad' | 'talk' | 'comic' | 'image' | 'story' | 'effect' | 'explainer'
-type CatId = 'trends' | 'explain' | 'stories' | 'manga' | 'ads' | 'news' | 'learn'
+type Tool = 'photo' | 'script' | 'ad' | 'talk' | 'comic' | 'image' | 'story' | 'explainer'
+type CatId = 'explain' | 'stories' | 'manga' | 'ads' | 'news' | 'learn'
 type StoryKind = StoryIn['kind']
 type StoryLook = NonNullable<StoryIn['look']>
-type EffectId = EffectIn['effect']
 type PackId = NonNullable<ExplainerIn['pack']>
 
 const PICS = '/generate'
@@ -83,7 +72,6 @@ const PICS = '/generate'
 type Lead =
   | { tool: Exclude<Tool, 'story' | 'explainer'> }
   | { story: StoryKind; look: StoryLook }
-  | { effect: EffectId }
   | { explain: PackId }
   | { lane: string }
   | { soon: true }
@@ -112,62 +100,6 @@ type Category = {
 /** What creators make, in the order the home shows it. Each category is a set of kinds; each
  *  kind opens the one screen that makes it. */
 const CATEGORIES: Category[] = [
-  {
-    id: 'trends',
-    name: 'Trends & Fun',
-    line: 'Wings glow-up, more as they rise',
-    pic: 'trends/wings',
-    lede: 'What everyone is posting this week — with your photo in it.',
-    idea: 'Describe it — “a sharp red evening suit”',
-    kinds: [
-      {
-        id: 'wings',
-        name: 'Wings glow-up',
-        line: 'A plain photo, then wings unfold',
-        pic: 'trends/wings',
-        clip: 'trends/wings',
-        to: { effect: 'wings' },
-      },
-      {
-        id: 'swap',
-        name: 'Face swap',
-        line: 'Your face in any scene',
-        pic: 'swap',
-        pos: '50% 25%',
-        to: { effect: 'face_swap' },
-      },
-      {
-        id: 'lipsync',
-        name: 'Lip sync',
-        line: 'Anyone sings your song',
-        pic: 'lipsync',
-        to: { effect: 'lipsync' },
-      },
-      {
-        id: 'moves',
-        name: 'Photo moves',
-        line: 'Any photo, with a camera move',
-        pic: 'bagan',
-        to: { tool: 'photo' },
-      },
-      {
-        id: 'figure',
-        name: 'Action figure',
-        line: 'You, boxed as a toy',
-        pic: 'figure',
-        pos: '50% 100%',
-        to: { effect: 'figure' },
-      },
-      {
-        id: 'image',
-        name: 'AI picture',
-        line: 'A picture from a sentence',
-        pic: 'shwedagon',
-        pos: '50% 40%',
-        to: { tool: 'image' },
-      },
-    ],
-  },
   {
     id: 'explain',
     name: 'Explainers',
@@ -224,7 +156,7 @@ const CATEGORIES: Category[] = [
     id: 'stories',
     name: 'Stories',
     line: 'Real, told like a film',
-    pic: 'trends/heart',
+    pic: 'old_family',
     lede: 'Tell it. Lumina writes it, films it and voices it — real-looking, never cartoon.',
     idea: 'Your story — “the day my father came home”',
     kinds: [
@@ -232,7 +164,7 @@ const CATEGORIES: Category[] = [
         id: 'true',
         name: 'Real story',
         line: 'Real people, real places, cinematic',
-        pic: 'trends/heart',
+        pic: 'old_family',
         to: { story: 'true', look: 'cinematic' },
       },
     ],
@@ -276,13 +208,6 @@ const CATEGORIES: Category[] = [
         to: { tool: 'comic' },
       },
       {
-        id: 'anime',
-        name: 'Anime edit',
-        line: 'Your photo, in anime',
-        pic: 'anime_girl',
-        to: { effect: 'anime' },
-      },
-      {
         id: 'own',
         name: 'Your own comic',
         line: 'Drawings come to life',
@@ -320,14 +245,6 @@ const CATEGORIES: Category[] = [
         pic: 'ugc',
         pos: '50% 30%',
         to: { soon: true },
-      },
-      {
-        id: 'photo',
-        name: 'Product photo',
-        line: 'A phone snap, made studio',
-        pic: 'ad_thanaka',
-        pos: '50% 70%',
-        to: { effect: 'product_photo' },
       },
       {
         id: 'moves',
@@ -416,9 +333,7 @@ function routeFromHash(): Route {
     kind: q.get('kind'),
     tool:
       tool &&
-      ['photo', 'script', 'ad', 'talk', 'comic', 'image', 'story', 'effect', 'explainer'].includes(
-        tool,
-      )
+      ['photo', 'script', 'ad', 'talk', 'comic', 'image', 'story', 'explainer'].includes(tool)
         ? tool
         : null,
     lib: q.get('lib'),
@@ -435,12 +350,11 @@ function hashFor(r: Route): string {
   return tail ? `#/generate?${tail}` : '#/generate'
 }
 
-/** Where what Ask set up opens: an explainer or a trend inside its own category, with its
- *  kind; every other tool on its own. */
+/** Where what Ask set up opens: an explainer inside its own category, with its kind; every
+ *  other tool on its own. */
 function askedRoute(a: Asked): Route {
   if (a.tool === 'explainer')
     return { cat: 'explain', kind: a.kind || 'how_made', tool: 'explainer' }
-  if (a.tool === 'trend') return { cat: 'trends', kind: a.kind || 'wings', tool: 'effect' }
   return { cat: null, kind: null, tool: a.tool as Tool }
 }
 
@@ -515,7 +429,6 @@ export function Generate({ s }: { s: Studio }) {
     const to = k.to
     if ('tool' in to) go({ cat: c.id, kind: k.id, tool: to.tool })
     else if ('story' in to) go({ cat: c.id, kind: k.id, tool: 'story' })
-    else if ('effect' in to) go({ cat: c.id, kind: k.id, tool: 'effect' })
     else if ('explain' in to) go({ cat: c.id, kind: k.id, tool: 'explainer' })
     else if ('lane' in to) {
       startLane(s, to.lane)
@@ -545,20 +458,6 @@ export function Generate({ s }: { s: Studio }) {
     if (tool === 'ad') return <ShopAd s={s} onHome={up} />
     if (tool === 'comic') return <ComicToVideo s={s} onHome={up} />
     if (tool === 'talk') return <TalkingAvatar s={s} onHome={up} />
-    if (tool === 'effect' && kind && 'effect' in kind.to)
-      return (
-        <EffectTool
-          key={kind.id}
-          s={s}
-          title={kind.name}
-          effect={kind.to.effect}
-          onHome={up}
-          onMove={(picked) => {
-            setHandoff(picked)
-            go({ cat: route.cat, kind: null, tool: 'photo' })
-          }}
-        />
-      )
     if (tool === 'explainer' && kind && 'explain' in kind.to)
       return <ExplainerTool key={kind.id} s={s} kind={kind} pack={kind.to.explain} onHome={up} />
     if (tool === 'story' && kind && 'story' in kind.to)
@@ -804,24 +703,15 @@ function GenerateHome({
 /** Videos Lumina made, chosen as the best so far — exported as any creator's would be. */
 const SAMPLES = [
   {
-    id: 'wings',
-    title: 'Wings glow-up',
-    kind: 'Trend',
-    group: 'trend',
-    href: '#/generate?cat=trends&kind=wings&tool=effect',
-  },
-  {
     id: 'blackhole',
     title: 'How big is a black hole?',
     kind: 'Explainer',
-    group: 'explainer',
     href: '#/generate?cat=explain&kind=space&tool=explainer',
   },
   {
     id: 'steel',
     title: 'How is steel made?',
     kind: 'Explainer',
-    group: 'explainer',
     href: '#/generate?cat=explain&kind=how_made&tool=explainer',
   },
 ] as const
@@ -830,8 +720,8 @@ const SAMPLES = [
  * What Lumina makes, shown rather than said: real videos, playing quietly; one tapped plays
  * with its sound, with the way to make one like it beside it.
  */
-function Samples({ kinds }: { kinds?: readonly string[] }) {
-  const shown = kinds ? SAMPLES.filter((x) => kinds.includes(x.group)) : SAMPLES
+function Samples() {
+  const shown = SAMPLES
   const [open, setOpen] = useState<(typeof SAMPLES)[number] | null>(null)
   useEffect(() => {
     if (!open) return
@@ -888,11 +778,7 @@ function Samples({ kinds }: { kinds?: readonly string[] }) {
             <div className="mk-watch-side">
               <small>{open.kind}</small>
               <h3>{open.title}</h3>
-              <p>
-                {open.group === 'trend'
-                  ? 'Made in Lumina from one photo — five seconds of real-looking video.'
-                  : 'Made in Lumina from one topic: real moving shots, a Burmese voice, music.'}
-              </p>
+              <p>Made in Lumina from one topic: real moving shots, a Burmese voice, music.</p>
               <a className="btn primary" href={open.href}>
                 Make one like this
               </a>
@@ -948,9 +834,9 @@ function CategoryPage({
             onSubmit={async (e) => {
               e.preventDefault()
               if (!first) return
-              //: Explainers and trends each have kinds: Ask picks the one the idea is — gold
-              //: refined is How it's made, not Space — and stays in this category.
-              if (cat.id === 'explain' || cat.id === 'trends') {
+              //: Explainers have kinds: Ask picks the one the idea is — gold refined is How
+              //: it's made, not Space — and stays in this category.
+              if (cat.id === 'explain') {
                 const asked = await reading.mutateAsync(idea.trim()).catch(() => null)
                 if (asked && askedRoute(asked).cat === cat.id) return onAsked(asked)
               }
@@ -1012,7 +898,6 @@ function CategoryPage({
           })}
         </div>
       </div>
-      {cat.id === 'trends' ? <Samples kinds={['trend']} /> : null}
     </View>
   )
 }
@@ -1219,7 +1104,6 @@ const LOOK_POOL: Record<CatId, StoryLook[]> = {
   stories: ['cinematic', 'documentary', 'dark', 'old_film'],
   explain: ['cinematic', 'documentary'],
   manga: ['manga', 'anime', 'cinematic', 'dark'],
-  trends: ['cinematic', 'anime', 'bright', 'documentary'],
   ads: ['cinematic', 'bright', 'anime', 'documentary'],
   news: ['news', 'documentary', 'cinematic', 'anime'],
   learn: ['documentary', 'cinematic', 'bright', 'anime'],
@@ -1228,7 +1112,6 @@ const LOOK_POOL: Record<CatId, StoryLook[]> = {
 const SAMPLE: Record<CatId, string> = {
   stories: 'ညသန်းခေါင်ကျော်တော့ မီးအိမ်လေး တစ်ခုတည်းသာ လင်းနေတယ်…',
   manga: 'ခဏနေဦး!',
-  trends: 'သင်္ကြန် ရောက်ပြီ!',
   explain: 'ကမ္ဘာကြီးကို ညှစ်လိုက်ရင် ပဲစေ့လောက်ပဲ ကျန်မယ်',
   ads: 'ဒီအပတ် ၂၀% လျှော့',
   news: 'ယနေ့ သတင်း — အဓိက အချက် သုံးချက်',
@@ -1555,438 +1438,6 @@ const TOLD: [Told, string][] = [
 ]
 function toldOf(language: string | undefined): Told {
   return TOLD.find(([id]) => id === language)?.[0] ?? 'my'
-}
-
-// ------------------------------------------------------------------ the trend tools
-
-type Clip = { id: string; url: string; name: string; ms: number }
-
-//: What each effect is, said once: its line, what it needs, its example, and whether it ends
-//: as a picture (that can then move) or a finished video.
-const EFFECTS: Record<
-  EffectId,
-  {
-    line: string
-    example: string
-    pos?: string
-    picture: boolean
-    face?: boolean
-    //: A real example clip, played where the picture would be.
-    clip?: string
-    //: What the photo should be, for the trends that make video from it.
-    hint?: string
-    //: Made on Gemini whatever is picked: the one model that dresses people as Burmese.
-    burmese?: boolean
-  }
-> = {
-  wings: {
-    line: 'A plain photo, then glammed up as butterfly wings unfold.',
-    example: 'trends/wings',
-    clip: 'trends/wings',
-    picture: false,
-    face: true,
-    hint: 'One person, from the knees up or more',
-  },
-  figure: {
-    line: 'Your photo, boxed as a collectible toy.',
-    example: 'figure',
-    pos: '50% 90%',
-    picture: true,
-  },
-  anime: { line: 'Your photo, redrawn in anime.', example: 'anime_girl', picture: true },
-  product_photo: {
-    line: 'A phone snap of your product becomes a studio shot.',
-    example: 'ad_thanaka',
-    pos: '50% 70%',
-    picture: true,
-  },
-  face_swap: {
-    line: 'Your face, in any scene.',
-    example: 'swap',
-    pos: '50% 25%',
-    picture: true,
-    face: true,
-  },
-
-  lipsync: {
-    line: 'Your video says new words — lips in sync.',
-    example: 'lipsync',
-    picture: false,
-    face: true,
-  },
-}
-//: Scenes to put a face into, when the creator has none of their own.
-const SCENES = [
-  ['swap', 'Action hero', '50% 25%'],
-  ['presenter', 'Presenter', '50% 18%'],
-  ['lipsync', 'On stage', ''],
-  ['bullet', 'Mid-air', '50% 30%'],
-] as const
-
-async function uploadPicture(upload: ReturnType<typeof useUpload>, pic: string): Promise<string> {
-  const blob = await (await fetch(`${PICS}/${pic}.jpg`)).blob()
-  return (await upload.mutateAsync(new File([blob], `${pic}.jpg`, { type: 'image/jpeg' }))).asset_id
-}
-
-function EffectTool({
-  s,
-  title,
-  effect,
-  onHome,
-  onMove,
-}: {
-  s: Studio
-  title: string
-  effect: EffectId
-  onHome: () => void
-  onMove: (picked: Picked) => void
-}) {
-  const spec = EFFECTS[effect]
-  const upload = useUpload()
-  const make = useMakeEffect()
-  const channel = useChannel()
-  const [picture, setPicture] = useState<Picked | null>(null)
-  const [face, setFace] = useState<Picked | null>(null)
-  const [scenePic, setScenePic] = useState<string>(SCENES[0][0])
-  const [video, setVideo] = useState<Clip | null>(null)
-  const [words, setWords] = useState('')
-  const [voice, setVoice] = useState<string | null>(null)
-  const [consent, setConsent] = useState(false)
-  const [quality, setQuality] = useState<VideoQuality>('standard')
-  const [made, setMade] = useState<{ projectId: string; sceneId: string } | null>(null)
-  const voices = useVoices(/[\u1000-\u109f]/.test(words) ? 'my' : channel.data?.language || 'my')
-  const choices = (voices.data ?? []).filter((v) => !v.unavailable).slice(0, 4)
-  const chosen = voice ?? choices[0]?.id ?? null
-  const price = useEffectPrice(
-    effect,
-    video?.id ?? null,
-    words,
-    effect === 'lipsync' ? chosen : null,
-    quality,
-  )
-  //: A trend's video can be made at either quality — but a Burmese costume only on Gemini.
-  const pickQuality = Boolean(spec.clip) && !spec.burmese
-  const short = shortfallOf(make.error)
-
-  const add = async (file: File | undefined, set: (p: Picked) => void) => {
-    if (!file) return
-    const local = URL.createObjectURL(file)
-    try {
-      const out = await upload.mutateAsync(file)
-      set({ id: out.asset_id, url: local, name: file.name })
-    } catch {
-      URL.revokeObjectURL(local)
-    }
-  }
-  const addVideo = async (file: File | undefined) => {
-    if (!file) return
-    const local = URL.createObjectURL(file)
-    try {
-      const out = await upload.mutateAsync(file)
-      setVideo({ id: out.asset_id, url: local, name: file.name, ms: out.duration_ms ?? 0 })
-    } catch {
-      URL.revokeObjectURL(local)
-    }
-  }
-
-  const missing =
-    effect === 'face_swap'
-      ? !face
-        ? 'Add a photo of the face'
-        : null
-      : effect === 'lipsync'
-        ? !video
-          ? 'Add the video'
-          : !words.trim()
-            ? 'Write what they say'
-            : null
-        : !picture
-          ? 'Add a photo to start'
-          : null
-  const needsConsent = Boolean(spec.face)
-  const blocked = missing ?? (needsConsent && !consent ? 'Tick the permission box' : null)
-
-  const start = async () => {
-    const scene = effect === 'face_swap' ? await uploadPicture(upload, scenePic) : undefined
-    const out = await make.mutateAsync({
-      effect,
-      picture_asset_id: effect === 'face_swap' ? scene : (picture?.id ?? null),
-      face_asset_id: face?.id ?? null,
-      video_asset_id: video?.id ?? null,
-      words: words.trim(),
-      voice_id: effect === 'lipsync' ? chosen : null,
-      consent: needsConsent ? consent : false,
-      quality: pickQuality ? quality : 'standard',
-    })
-    setMade({ projectId: out.project_id, sceneId: out.scene_id! })
-  }
-
-  if (made && spec.picture) {
-    return (
-      <Pictures
-        projectId={made.projectId}
-        aspect="9:16"
-        prompt={spec.line}
-        title={title}
-        onAgain={() => {
-          setMade(null)
-          void start()
-        }}
-        onEdit={() => setMade(null)}
-        onMove={onMove}
-        onHome={onHome}
-      />
-    )
-  }
-  if (made) {
-    return (
-      <Made
-        s={s}
-        projectId={made.projectId}
-        sceneId={made.sceneId}
-        still={picture?.url ?? `${PICS}/${spec.example}.jpg`}
-        aspect="9:16"
-        what={title}
-        tool={title}
-        sound={effect === 'lipsync'}
-        onAgain={() => setMade(null)}
-        onHome={onHome}
-      />
-    )
-  }
-
-  const photoSlot = (
-    label: string,
-    value: Picked | null,
-    set: (p: Picked) => void,
-    hint: string,
-    n = 1,
-  ) => (
-    <Step n={n} title={label} done={Boolean(value)}>
-      {value ? (
-        <div className="mk-picked">
-          <img src={value.url} alt="" />
-          <span>
-            <b>{value.name}</b>
-            <label className="mk-replace">
-              Replace
-              <input
-                type="file"
-                accept="image/*"
-                hidden
-                onChange={(e) => void add(e.target.files?.[0], set)}
-              />
-            </label>
-          </span>
-        </div>
-      ) : (
-        <label className="mk-drop">
-          <IconPlus size={18} />
-          <span>{upload.isPending ? 'Adding…' : label}</span>
-          <small>{hint}</small>
-          <input
-            type="file"
-            accept="image/*"
-            hidden
-            onChange={(e) => void add(e.target.files?.[0], set)}
-          />
-        </label>
-      )}
-    </Step>
-  )
-  const videoSlot = (label: string, hint: string) => (
-    <Step
-      n={2}
-      title={label}
-      done={Boolean(video)}
-      aside={video ? `${Math.round(video.ms / 1000)} s` : undefined}
-    >
-      {video ? (
-        <div className="mk-picked">
-          <video src={video.url} muted playsInline />
-          <span>
-            <b>{video.name}</b>
-            <label className="mk-replace">
-              Replace
-              <input
-                type="file"
-                accept="video/*"
-                hidden
-                onChange={(e) => void addVideo(e.target.files?.[0])}
-              />
-            </label>
-          </span>
-        </div>
-      ) : (
-        <label className="mk-drop">
-          <IconPlus size={18} />
-          <span>{upload.isPending ? 'Adding…' : label}</span>
-          <small>{hint}</small>
-          <input
-            type="file"
-            accept="video/*"
-            hidden
-            onChange={(e) => void addVideo(e.target.files?.[0])}
-          />
-        </label>
-      )}
-    </Step>
-  )
-
-  return (
-    <ToolPage
-      title={title}
-      line={spec.line}
-      onHome={onHome}
-      steps={
-        <>
-          {effect === 'face_swap' ? (
-            <>
-              {photoSlot('Your face', face, setFace, 'One face, looking at the camera')}
-              <Step n={2} title="The scene" aside={SCENES.find((x) => x[0] === scenePic)?.[1]}>
-                <div className="mk-looks" role="radiogroup" aria-label="Scene">
-                  {SCENES.map(([pic, name, pos]) => (
-                    <button
-                      key={pic}
-                      role="radio"
-                      aria-checked={scenePic === pic}
-                      className={scenePic === pic ? 'on' : ''}
-                      onClick={() => setScenePic(pic)}
-                    >
-                      <span className="mk-look-pic">
-                        <img
-                          src={`${PICS}/${pic}.jpg`}
-                          alt=""
-                          style={pos ? { objectPosition: pos } : undefined}
-                        />
-                        {scenePic === pic ? (
-                          <span className="mk-tick">
-                            <IconCheck size={12} />
-                          </span>
-                        ) : null}
-                      </span>
-                      {name}
-                    </button>
-                  ))}
-                </div>
-              </Step>
-            </>
-          ) : effect === 'lipsync' ? (
-            <>
-              {videoSlot('Your video', 'One face, talking or singing, up to 30 seconds')}
-              <Step n={3} title="What they say" done={Boolean(words.trim())}>
-                <textarea
-                  className="mk-input mk-text"
-                  rows={3}
-                  value={words}
-                  maxLength={600}
-                  onChange={(e) => setWords(e.target.value)}
-                  placeholder="မင်္ဂလာပါ — the new words, in any language"
-                  aria-label="What they say"
-                />
-                {choices.length ? (
-                  <Seg
-                    label="Voice"
-                    value={chosen ?? choices[0]!.id}
-                    onChange={setVoice}
-                    options={choices.map((v) => [v.id, v.name || v.character] as const)}
-                  />
-                ) : null}
-              </Step>
-            </>
-          ) : (
-            photoSlot(
-              'Your photo',
-              picture,
-              setPicture,
-              spec.hint ??
-                (effect === 'product_photo'
-                  ? 'The product, on its own'
-                  : 'One person, clearly lit'),
-            )
-          )}
-          {pickQuality ? (
-            <div className="mk-quality">
-              <Seg
-                label="Quality"
-                value={quality}
-                onChange={setQuality}
-                options={
-                  [
-                    ['standard', 'Standard'],
-                    ['premium', 'Premium'],
-                  ] as const
-                }
-              />
-              <small>
-                {quality === 'premium'
-                  ? 'Finer detail and brighter light · about three minutes'
-                  : 'Cinematic film look · about a minute'}
-              </small>
-            </div>
-          ) : spec.burmese ? (
-            <p className="mk-quality">
-              <small>Made on the one model that draws a real Burmese longyi.</small>
-            </p>
-          ) : null}
-          {needsConsent ? (
-            <label className="mk-consent">
-              <input
-                type="checkbox"
-                checked={consent}
-                onChange={(e) => setConsent(e.target.checked)}
-              />
-              <span>The faces are mine, or I have permission from the people in them.</span>
-            </label>
-          ) : null}
-          {upload.error ? <p className="mk-err">{messageOf(upload.error)}</p> : null}
-        </>
-      }
-      foot={
-        <Foot
-          s={s}
-          price={price.data ? `${price.data.price} credits` : '…'}
-          note={
-            spec.picture
-              ? 'A picture you can then make move'
-              : spec.clip
-                ? `5 seconds of real-looking video · ${pickQuality && quality === 'premium' ? 'about three minutes' : 'about a minute'} · a failed one is refunded`
-                : 'About a minute or two · a failed one is refunded'
-          }
-          missing={blocked}
-          short={short}
-          error={make.error}
-          busy={make.isPending || upload.isPending}
-          label="Generate"
-          busyLabel="Starting…"
-          onGo={() => void start()}
-        />
-      }
-      example={
-        <>
-          <span className="mk-tag">Example</span>
-          <div className="mk-phone shape-9x16">
-            {spec.clip ? (
-              <video
-                src={`${PICS}/${spec.clip}.mp4`}
-                poster={`${PICS}/${spec.example}.jpg`}
-                autoPlay
-                muted
-                loop
-                playsInline
-              />
-            ) : (
-              <img
-                src={`${PICS}/${spec.example}.jpg`}
-                alt=""
-                style={spec.pos ? { objectPosition: spec.pos } : undefined}
-              />
-            )}
-          </div>
-        </>
-      }
-    />
-  )
 }
 
 // ------------------------------------------------------------------ Explainers

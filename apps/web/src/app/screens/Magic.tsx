@@ -54,7 +54,7 @@ type Open = { change: Change; look?: Look | null } | { gap: number } | { more: t
 
 /** The bar under the picture, in the order creators reach for them. */
 const TOOLS: Change[] = ['restyle', 'talk', 'face_swap', 'move']
-/** A story's bar: what a story needs. The trend tools stay a step away, under More. */
+/** A story's bar: what a story needs. The photo tools stay a step away, under More. */
 const STORY_TOOLS: Change[] = ['restyle', 'move']
 const STORY_KINDS = new Set([
   'horror',

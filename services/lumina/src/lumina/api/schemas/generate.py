@@ -7,8 +7,6 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from lumina.api.schemas.scenes import VideoQuality
-
 #: The camera moves Photo to video offers, by the name the Studio sends.
 CameraMove = Literal["push_in", "pull_back", "pan", "orbit", "rise", "handheld"]
 
@@ -156,35 +154,6 @@ class AdPriceOut(BaseModel):
 
     shots: int
     price: int
-
-
-class EffectIn(BaseModel):
-    """A trend tool. Which inputs it takes depends on the effect:
-
-    - figure, anime, product_photo: `picture_asset_id`, redrawn.
-    - face_swap: `picture_asset_id` (the scene) and `face_asset_id` (whose face goes in it).
-    - lipsync: `video_asset_id` and the `words` it will say, in `voice_id`.
-    - wings: `picture_asset_id`, made into five seconds of video.
-    """
-
-    effect: Literal[
-        "figure",
-        "anime",
-        "product_photo",
-        "face_swap",
-        "lipsync",
-        "wings",
-    ]
-    picture_asset_id: uuid.UUID | None = None
-    face_asset_id: uuid.UUID | None = None
-    video_asset_id: uuid.UUID | None = None
-    words: str = Field(default="", max_length=600)
-    voice_id: str | None = None
-    aspect: Literal["9:16", "1:1", "16:9"] = "9:16"
-    #: That the faces in it are the creator's own, or that they have permission to use them.
-    consent: bool = False
-    #: For a trend's five seconds of video.
-    quality: VideoQuality = "standard"
 
 
 class MagicIn(BaseModel):

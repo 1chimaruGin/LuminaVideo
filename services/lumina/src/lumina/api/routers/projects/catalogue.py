@@ -45,15 +45,11 @@ from lumina.intelligence.languages import (
 from lumina.intelligence.pricing import (
     VOICE_PER_MINUTE,
 )
-from lumina.intelligence.trends import TRENDS
 from lumina.platform.ai.vendors import house
 from lumina.state import channels
 
-#: The tools whose video is one clip, finished when its one scene is: the week's trends and
-#: the talking avatar.
-ONE_CLIP: dict[str, Literal["trend", "avatar"]] = {
-    **dict.fromkeys(TRENDS, "trend"),
-    "moves": "trend",
+#: The tools whose video is one clip, finished when its one scene is: the talking avatar.
+ONE_CLIP: dict[str, Literal["avatar"]] = {
     "talking_avatar": "avatar",
 }
 

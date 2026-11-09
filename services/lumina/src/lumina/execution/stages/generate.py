@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import uuid
-from dataclasses import replace
 from typing import Any
 
 from lumina.db.models import Scene
@@ -25,13 +24,11 @@ from lumina.execution.stages.context import (
     _remember,
 )
 from lumina.execution.stages.fetch import (
-    EFFECT_MODALITY,
     MAGIC_MODALITY,
     _aspect,
     _await,
     _magic_refs,
     _materialise,
-    _media,
     _ref,
     _spoken,
     _still,
@@ -47,32 +44,6 @@ from lumina.execution.stages.scenes import (
     _held,
 )
 from lumina.intelligence.estimator import scene_modality
-from lumina.intelligence.trends import TRENDS
-
-
-async def _after(ctx: Ctx, scene: Scene, prompt: str, photo: str, video: GenJob) -> str | None:
-    """A trend's last picture, drawn from the photo by the image model; None if it cannot be
-    drawn (the clip is then made from the photo alone, as before)."""
-    job = GenJob(
-        scene_id=scene.id,  # type: ignore[arg-type]
-        modality=Modality.IMAGE_TO_IMAGE,
-        tier=Tier.IMAGE_MOTION,
-        prompt=prompt,
-        language=video.language,
-        aspect=video.aspect,
-        ref_urls=(photo,),
-        seed=video.seed,
-    )
-    try:
-        handle, _ = await ctx.router.submit(job)
-        result = await _await(ctx, handle)
-    except Exception:
-        log.warning("stage.generate.after_failed", scene=str(scene.id), exc_info=True)
-        return None
-    if result.status is not ProviderStatus.SUCCEEDED or not result.url:
-        log.warning("stage.generate.after_failed", scene=str(scene.id), status=str(result.status))
-        return None
-    return str(result.url)
 
 
 async def generate(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
@@ -92,8 +63,6 @@ async def generate(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
     magic: dict[str, Any] | None = payload.get("magic")
     tool = await _tool(ctx, scene)
     talking = tool == "talking_avatar"
-    effect = EFFECT_MODALITY.get(tool or "")
-    trend = TRENDS.get(tool or "")
     #: An explainer's shots are made from their words — real moving footage, no still first.
     explained = (
         not magic and tool == "explainer" and tier is Tier.PREMIUM_VIDEO and not scene.ref_asset_ids
@@ -106,27 +75,17 @@ async def generate(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
             if magic
             else Modality.TALKING_HEAD
             if talking
-            else effect or scene_modality(tier, bool(scene.ref_asset_ids))
+            else scene_modality(tier, bool(scene.ref_asset_ids))
         )
     )
     if magic:
         refs = await _magic_refs(ctx, scene, magic)
-    elif effect is Modality.LIP_SYNC:
-        # The video first, then its new words — spoken before the job is sent, as for a
-        # talking head, so the clip is timed to what is said.
-        refs = await _media(ctx, scene, 0) + await _spoken(ctx, scene)
-    elif effect is not None:
-        refs = await _media(ctx, scene, 0) + await _media(ctx, scene, 1)
     elif talking:
         # Spoken first: the speech is half of what the model is given, and its length is the
         # clip's — so the scene is timed to it before the job is priced or sent.
         refs = await _still(ctx, scene) + await _spoken(ctx, scene)
     elif explained:
         refs = ()
-    elif trend is not None and trend.frame:
-        #: A trend from two people's photos: both go, and the provider draws them together
-        #: first — see `providers.omni`.
-        refs = await _ref(ctx, scene)
     elif modality is Modality.IMAGE_TO_VIDEO:
         refs = await _still(ctx, scene)
     elif modality is Modality.IMAGE_TO_IMAGE:
@@ -143,14 +102,8 @@ async def generate(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
         duration_ms=scene.duration_ms,
         ref_urls=refs,
         seed=payload.get("seed"),
-        extra=await _extra(ctx, scene, trend),
+        extra=await _extra(ctx, scene),
     )
-    if trend is not None and not magic and trend.after and refs:
-        #: The trend changes how they look: its last picture is drawn from the photo first, and
-        #: the clip runs from the photo to it, so the face is theirs at both ends.
-        end = await _after(ctx, scene, trend.after_for(scene.script_line or ""), refs[0], job)
-        if end:
-            job = replace(job, extra={**job.extra, "end_image": end})
 
     key = idempotency_key(
         Stage.GENERATE,

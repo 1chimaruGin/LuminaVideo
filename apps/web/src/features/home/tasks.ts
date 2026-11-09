@@ -22,7 +22,7 @@ import {
 export type Task = { id: string; name: string; line: string; icon: () => ReactNode; soon?: boolean }
 
 const ALL: Task[] = [
-  //: The Create tab: what kind of video (Story, Explain, Ads, Trends, …), one press.
+  //: The Create tab: what kind of video (Story, Explainer, Ads, …), one press.
   { id: 'create', name: 'Create', line: 'Idea to video', icon: IconCreate },
   { id: 'subtitle_only', name: 'Subtitle', line: 'Captions, any language', icon: IconSubtitle },
   { id: 'dub', name: 'Dub', line: 'New voice and language', icon: IconDub },

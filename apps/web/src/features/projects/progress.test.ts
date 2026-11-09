@@ -84,18 +84,24 @@ describe('preparing and lengthOf', () => {
 })
 
 describe('a one-clip video', () => {
-  const trend = (extra: Partial<ProjectOut> = {}) =>
-    project({ recipe: 'explainer', tool: 'wings', clip: 'trend', current_plan_id: 'x', ...extra })
+  const avatar = (extra: Partial<ProjectOut> = {}) =>
+    project({
+      recipe: 'explainer',
+      tool: 'talking_avatar',
+      clip: 'avatar',
+      current_plan_id: 'x',
+      ...extra,
+    })
 
   it('is listed under its own lane, not the explainer it was planned as', () => {
-    expect(laneOfProject(trend())).toBe('trend')
+    expect(laneOfProject(avatar())).toBe('avatar')
     expect(laneOfProject(project())).toBe('dub')
   })
 
   it('is finished when its clip has landed, with no export to wait for', () => {
-    expect(stateOf(trend())).toBe('working')
-    expect(stateOf(trend({ clip_asset_id: 'a' }))).toBe('exported')
-    expect(progressOf(trend({ clip_asset_id: 'a' }), -1)).toEqual({
+    expect(stateOf(avatar())).toBe('working')
+    expect(stateOf(avatar({ clip_asset_id: 'a' }))).toBe('exported')
+    expect(progressOf(avatar({ clip_asset_id: 'a' }), -1)).toEqual({
       steps: ['Photo', 'Made'],
       at: 2,
     })

@@ -128,11 +128,10 @@ export {
   usePictures,
   useTalkingQuote,
   useTalkingAvatar,
+  useOneClip,
   useAsk,
   useStoryPrice,
   useStory,
-  useEffectPrice,
-  useMakeEffect,
   useMagicPrice,
   useMagic,
   useSettleMagic,
@@ -169,4 +168,3 @@ export {
   useShows,
   useStartEpisode,
 } from './series'
-export { useMakeTrend, useOneClip, useTrends } from './trends'

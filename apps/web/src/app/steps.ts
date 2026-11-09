@@ -57,10 +57,10 @@ export const LANE_NAMES: Record<string, string> = {
 }
 
 /** The kinds of video that are one clip, and nothing to edit — see `laneOfProject`. */
-const ONE_CLIP = new Set(['trend', 'avatar'])
+const ONE_CLIP = new Set(['avatar'])
 
 /**
- * The lane a project is listed and opened under: a one-clip video's own ("trend", "avatar"),
+ * The lane a project is listed and opened under: a one-clip video's own ("avatar"),
  * though it was made on the explainer's plan, else its recipe.
  */
 export function laneOfProject(p: { recipe: string; clip?: string | null }): string {
@@ -97,7 +97,7 @@ export function rememberReached(project: string, step: number) {
  * cannot disagree about where the same card leads.
  */
 export function openProject(s: Studio, id: string, recipe: string, exported: boolean) {
-  //: A one-clip video (a trend, a talking avatar) is only its clip: it opens where it is watched.
+  //: A one-clip video (a talking avatar) is only its clip: it opens where it is watched.
   if (ONE_CLIP.has(recipe)) {
     window.location.hash = `#/create?clip=${id}`
     return

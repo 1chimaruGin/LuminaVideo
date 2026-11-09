@@ -32,7 +32,6 @@ export const TRACKS: { recipe: string; name: string; colour: string }[] = [
   { recipe: 'clip_long_video', name: 'Clip', colour: '#39c07f' },
   { recipe: 'narrate', name: 'Narrate', colour: '#ef7752' },
   { recipe: 'split', name: 'Split', colour: '#5fd3c6' },
-  { recipe: 'trend', name: 'Trends', colour: '#f472b6' },
   { recipe: 'avatar', name: 'Talking avatar', colour: '#7dd3fc' },
 ]
 

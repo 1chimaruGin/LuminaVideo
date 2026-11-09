@@ -237,7 +237,7 @@ def test_a_talking_head_sends_the_portrait_and_its_speech_and_bills_by_the_secon
         p.body(job(Modality.TALKING_HEAD, Tier.MID_VIDEO, ref_urls=("data:image/jpeg;base64,A",)))
 
 
-def test_the_trend_tools_send_both_inputs_in_fals_own_names() -> None:
+def test_the_two_input_tools_send_both_inputs_in_fals_own_names() -> None:
     p = FalProvider(api_key="k")
     two = ("data:image/jpeg;base64,AAAA", "https://media.test/b")
     swap = p.body(job(Modality.FACE_SWAP, Tier.IMAGE_MOTION, ref_urls=two))

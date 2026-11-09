@@ -455,91 +455,6 @@ async def test_a_story_needs_an_idea_or_words(client):
     assert r.status_code == 400
 
 
-def _mp4(tmp_path: Path, seconds: int = 3) -> bytes:
-    path = tmp_path / "moves.mp4"
-    cmd = [
-        "ffmpeg",
-        "-v",
-        "error",
-        "-y",
-        "-f",
-        "lavfi",
-        "-i",
-        f"color=c=blue:s=72x128:d={seconds}",
-        "-pix_fmt",
-        "yuv420p",
-        "-c:v",
-        "libx264",
-        str(path),
-    ]
-    subprocess.run(cmd, check=True)
-    return path.read_bytes()
-
-
-async def _video(client, tmp_path: Path) -> str:
-    r = await client.post("/uploads", files={"file": ("moves.mp4", _mp4(tmp_path), "video/mp4")})
-    assert r.status_code == 201, r.text
-    return r.json()["asset_id"]
-
-
-async def test_a_picture_effect_redraws_the_photo_under_one_hold(client, tmp_path):
-    photo = await _photo(client, tmp_path)
-    quoted = (await client.get("/generate/effect/price", params={"effect": "figure"})).json()
-    r = await client.post("/generate/effect", json={"effect": "figure", "picture_asset_id": photo})
-    assert r.status_code == 202, r.text
-    out = r.json()
-    assert out["price"] == quoted["price"] and out["scene_id"]
-    async with client.maker() as s:
-        scene = await s.get(Scene, uuid.UUID(out["scene_id"]))
-        assert scene.ref_asset_ids == [photo] and "action figure" in scene.prompt
-        assert await Ledger(s).balance(client.uid) == (100 - out["price"], out["price"], 0)
-
-
-async def test_faces_need_consent_and_both_pictures(client, tmp_path):
-    scene_pic = await _photo(client, tmp_path)
-    face = await _photo(client, tmp_path)
-    asked = {"effect": "face_swap", "picture_asset_id": scene_pic, "face_asset_id": face}
-    refused = await client.post("/generate/effect", json=asked)
-    assert refused.status_code == 400 and "permission" in refused.text
-    missing = await client.post(
-        "/generate/effect", json={**asked, "face_asset_id": None, "consent": True}
-    )
-    assert missing.status_code == 400
-    r = await client.post("/generate/effect", json={**asked, "consent": True})
-    assert r.status_code == 202, r.text
-
-
-async def test_copy_a_trend_moves_the_photo_like_the_creator_s_video(client, tmp_path):
-    """Create → Trends, "Copy a trend": the creator's trend video and photo, made by motion
-    control for as long as the video runs. A dance tool is offered nowhere (8 Nov 2026)."""
-    async with client.maker() as s:
-        await Ledger(s).grant(client.uid, Cents(900))
-        await s.commit()
-    who = await _photo(client, tmp_path)
-    moves = await _video(client, tmp_path)
-    listed = {t["id"]: t for t in (await client.get("/trends")).json()}
-    assert listed["moves"]["video"] and listed["moves"]["price"] >= 30
-    refused = await client.post("/trends/moves", json={"picture_asset_id": who, "consent": True})
-    assert refused.status_code == 400 and "trend video" in refused.text
-    r = await client.post(
-        "/trends/moves",
-        json={"picture_asset_id": who, "video_asset_id": moves, "consent": True},
-    )
-    assert r.status_code == 202, r.text
-    async with client.maker() as s:
-        scene = await s.get(Scene, uuid.UUID(r.json()["scene_id"]))
-        assert scene.tier == "mid_video" and scene.ref_asset_ids == [who, moves]
-        assert 2_500 <= scene.duration_ms <= 3_500
-    assert r.json()["price"] >= 30
-    made = {p["id"]: p for p in (await client.get("/projects")).json()}[r.json()["project_id"]]
-    assert made["clip"] == "trend"
-    gone = await client.post(
-        "/generate/effect",
-        json={"effect": "dance", "picture_asset_id": who, "video_asset_id": moves, "consent": True},
-    )
-    assert gone.status_code == 422
-
-
 async def _drawn_story(client, tmp_path: Path) -> tuple[str, list[str], str]:
     """A two-line story whose scenes have been drawn: each scene's still is a photo."""
     r = await client.post(
@@ -843,103 +758,46 @@ async def test_subtitles_can_be_turned_off_and_back_on(client):
     assert bad.status_code == 422
 
 
-async def test_a_trend_is_one_photo_and_one_premium_clip(client, tmp_path):
-    """Wings glow-up: a photo, the creator's word that the face is theirs, and one job for five
-    seconds of premium video, from the photo as its first picture."""
+async def test_a_one_clip_video_is_listed_by_its_tool_and_finished_with_its_scene(
+    client, tmp_path, monkeypatch
+):
+    """Projects and Home tell a talking avatar from an explainer, and show it done once its one
+    clip has landed — there is no export to wait for."""
+    from lumina.execution import speak
+
+    monkeypatch.setattr(speak, "can_speak", lambda language: True)
     async with client.maker() as s:
         await Ledger(s).grant(client.uid, Cents(900))
         await s.commit()
-    photo = {"asset_id": await _photo(client, tmp_path)}
-    refused = await client.post(
-        "/generate/effect", json={"effect": "wings", "picture_asset_id": photo["asset_id"]}
-    )
-    assert refused.status_code == 400, "faces need the creator's word"
-    price = (await client.get("/generate/effect/price", params={"effect": "wings"})).json()
-    r = await client.post(
-        "/generate/effect",
-        json={"effect": "wings", "picture_asset_id": photo["asset_id"], "consent": True},
-    )
+    face = await _photo(client, tmp_path)
+    asked = {"portrait_asset_id": face, "words": "Hello.", "voice_id": "Kore", "consent": True}
+    r = await client.post("/avatar", json=asked)
     assert r.status_code == 202, r.text
-    assert r.json()["price"] == price["price"] >= 30
-    async with client.maker() as s:
-        scene = await s.get(Scene, uuid.UUID(r.json()["scene_id"]))
-        assert scene.tier == "premium_video" and scene.state == "preview_ready"
-        assert str(scene.preview_asset_id) == photo["asset_id"]
-        assert "butterfly wings" in scene.prompt and "No dialogue" in scene.prompt
-
-
-async def test_trends_are_open_while_generate_is_paused(client, tmp_path, monkeypatch):
-    """Create → Trends: the trends of the week, one photo each, made while the rest of
-    Generate stays shut."""
-    from lumina.config import get_settings
-
-    monkeypatch.setattr(get_settings(), "generate_enabled", False)
-    async with client.maker() as s:
-        await Ledger(s).grant(client.uid, Cents(900))
-        await s.commit()
-    photo = await _photo(client, tmp_path)
-    listed = (await client.get("/trends")).json()
-    #: The pet head-shake and the outfit reveal were retired on 8 Nov 2026.
-    assert [t["id"] for t in listed] == ["wings", "moves"]
-    assert all(t["price"] >= 30 for t in listed)
-    assert (await client.post("/generate/effect", json={"effect": "wings"})).status_code == 503
-    refused = await client.post("/trends/wings", json={"picture_asset_id": photo})
-    assert refused.status_code == 400
-    r = await client.post("/trends/wings", json={"picture_asset_id": photo, "consent": True})
-    assert r.status_code == 202, r.text
-    assert r.json()["price"] == listed[0]["price"]
-    async with client.maker() as s:
-        scene = await s.get(Scene, uuid.UUID(r.json()["scene_id"]))
-        assert "butterfly wings" in scene.prompt
-        assert scene.tier == "premium_video" and str(scene.preview_asset_id) == photo
-    for retired in ("glam", "pet_shake", "outfit"):
-        gone = await client.post(f"/trends/{retired}",
-                                 json={"picture_asset_id": photo, "consent": True})  # fmt: skip
-        assert gone.status_code == 404
-
-
-async def test_a_trend_clip_is_listed_by_its_tool_and_finished_with_its_scene(client, tmp_path):
-    """Projects and Home tell a trend from an explainer, and show it done once its one clip has
-    landed — there is no export to wait for."""
-    async with client.maker() as s:
-        await Ledger(s).grant(client.uid, Cents(900))
-        await s.commit()
-    photo = await _photo(client, tmp_path)
-    r = await client.post("/trends/wings", json={"picture_asset_id": photo, "consent": True})
     made = r.json()
     listed = {p["id"]: p for p in (await client.get("/projects")).json()}[made["project_id"]]
-    assert listed["tool"] == "wings" and listed["clip"] == "trend"
+    assert listed["tool"] == "talking_avatar" and listed["clip"] == "avatar"
     assert listed["clip_asset_id"] is None
     async with client.maker() as s:
         scene = await s.get(Scene, uuid.UUID(made["scene_id"]))
-        scene.final_asset_id = uuid.UUID(photo)
+        scene.final_asset_id = uuid.UUID(face)
         await s.commit()
     listed = {p["id"]: p for p in (await client.get("/projects")).json()}[made["project_id"]]
-    assert listed["clip_asset_id"] == photo
+    assert listed["clip_asset_id"] == face
 
 
-async def test_a_trend_made_at_premium_carries_it_to_its_job(client, tmp_path):
+async def test_premium_kept_on_the_plan_is_what_the_job_is_made_at(client, tmp_path):
     """Premium is the creator's pick, kept on the plan, and what the job is made at."""
     from lumina.execution.stages.scenes import _extra
 
+    _, ids, _ = await _drawn_story(client, tmp_path)
     async with client.maker() as s:
-        await Ledger(s).grant(client.uid, Cents(900))
-        await s.commit()
-    photo = await _photo(client, tmp_path)
-    r = await client.post(
-        "/generate/effect",
-        json={
-            "effect": "wings",
-            "picture_asset_id": photo,
-            "consent": True,
-            "quality": "premium",
-        },
-    )
-    assert r.status_code == 202, r.text
-    async with client.maker() as s:
-        scene = await s.get(Scene, uuid.UUID(r.json()["scene_id"]))
+        scene = await s.get(Scene, uuid.UUID(ids[0]))
         ctx = SimpleNamespace(session=s)
-        assert await _extra(ctx, scene, None) == {"quality": "premium"}  # type: ignore[arg-type]
+        assert "quality" not in await _extra(ctx, scene)  # type: ignore[arg-type]
+        plan = await s.get(Plan, scene.plan_id)
+        plan.content = {**plan.content, "quality": "premium"}
+        await s.commit()
+        assert (await _extra(ctx, scene))["quality"] == "premium"  # type: ignore[arg-type]
 
 
 async def test_an_explainer_is_written_shown_then_made_as_moving_shots(

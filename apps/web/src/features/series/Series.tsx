@@ -16,8 +16,7 @@
  *   #/create?edit=<show>                     a show changed
  *   #/create?new=<show>|own[&like=<episode>][&format=<format>] a new episode, in a show or on its own
  *   #/create?e=<episode>                     an episode's workspace
- *   #/create?trends=1                        this week's trends, one photo each (`Trends`)
- *   #/create?clip=<project>                  a trend's or a talking avatar's clip (`Clip`)
+ *   #/create?clip=<project>                  a talking avatar's clip (`Clip`)
  */
 import { useEffect, useRef, useState } from 'react'
 
@@ -40,7 +39,6 @@ import { PILOT } from './pilots'
 import { Setup } from './Setup'
 import { ExplainerNew } from './ExplainerNew'
 import { StoryNew } from './StoryNew'
-import { Trends } from './Trends'
 import { languageName } from './told'
 import { whoName, whoOf, WHO } from './who'
 import '../make/make.css'
@@ -163,8 +161,7 @@ export function Series({ s }: { s: Studio }) {
     )
   else if (place.story && place.kind !== 'long_con')
     page = <StoryNew onBack={home} onOpen={(id) => go({ e: id })} kind={place.kind} />
-  else if (place.clip) page = <Clip id={place.clip} onBack={home} go={go} />
-  else if (place.trends) page = <Trends onBack={home} />
+  else if (place.clip) page = <Clip id={place.clip} onBack={home} />
   //: An old link to The Long Con under Story opens it under Explainer, where it is now.
   else if (place.explainer || place.explain || (place.story && place.kind === 'long_con'))
     //: One Explainer page now (9 Nov 2026): the old shelf of formats opens it too.

@@ -338,26 +338,6 @@ export type DubMusic = {
 };
 
 /**
- * A trend tool. Which inputs it takes depends on the effect:
- *
- * - figure, anime, product_photo: `picture_asset_id`, redrawn.
- * - face_swap: `picture_asset_id` (the scene) and `face_asset_id` (whose face goes in it).
- * - lipsync: `video_asset_id` and the `words` it will say, in `voice_id`.
- * - wings: `picture_asset_id`, made into five seconds of video.
- */
-export type EffectIn = {
-    effect: 'figure' | 'anime' | 'product_photo' | 'face_swap' | 'lipsync' | 'wings';
-    picture_asset_id?: string | null;
-    face_asset_id?: string | null;
-    video_asset_id?: string | null;
-    words?: string;
-    voice_id?: string | null;
-    aspect?: '9:16' | '1:1' | '16:9';
-    consent?: boolean;
-    quality?: 'standard' | 'premium';
-};
-
-/**
  * A model the pictures can be moved with, as the storyboard offers it.
  */
 export type EngineOut = {
@@ -1048,7 +1028,7 @@ export type ProjectOut = {
     edited_at?: string | null;
     tool?: string | null;
     clip_asset_id?: string | null;
-    clip?: ('trend' | 'avatar') | null;
+    clip?: 'avatar' | null;
     voice_id?: string | null;
     narrator_gender?: ('female' | 'male') | null;
     framing?: {
@@ -1597,7 +1577,7 @@ export type Timing = {
  * named. Anything that needs a file (a photo, comic pages) is left for them to add.
  */
 export type ToolAsked = {
-    tool: 'photo' | 'script' | 'ad' | 'talk' | 'comic' | 'image' | 'explainer' | 'trend';
+    tool: 'photo' | 'script' | 'ad' | 'talk' | 'comic' | 'image' | 'explainer';
     script?: string;
     product?: string;
     offer?: string;
@@ -1614,23 +1594,6 @@ export type ToolAsked = {
  */
 export type TracksIn = {
     languages: Array<string>;
-};
-
-export type TrendIn = {
-    picture_asset_id: string;
-    consent?: boolean;
-    words?: string;
-    video_asset_id?: string | null;
-    quality?: 'standard' | 'premium';
-};
-
-export type TrendOut = {
-    id: string;
-    name: string;
-    photos: number;
-    asks: string;
-    price: number;
-    video?: boolean;
 };
 
 export type TypefaceOut = {
@@ -5650,70 +5613,6 @@ export type GenerateTalkingAvatarResponses = {
 
 export type GenerateTalkingAvatarResponse = GenerateTalkingAvatarResponses[keyof GenerateTalkingAvatarResponses];
 
-export type GenerateEffectPriceData = {
-    body?: never;
-    headers?: {
-        authorization?: string | null;
-        'x-lumina-user'?: string | null;
-    };
-    path?: never;
-    query: {
-        effect: string;
-        video?: string | null;
-        words?: string;
-        voice?: string | null;
-        quality?: 'standard' | 'premium';
-    };
-    url: '/generate/effect/price';
-};
-
-export type GenerateEffectPriceErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type GenerateEffectPriceError = GenerateEffectPriceErrors[keyof GenerateEffectPriceErrors];
-
-export type GenerateEffectPriceResponses = {
-    /**
-     * Successful Response
-     */
-    200: AdPriceOut;
-};
-
-export type GenerateEffectPriceResponse = GenerateEffectPriceResponses[keyof GenerateEffectPriceResponses];
-
-export type GenerateEffectData = {
-    body: EffectIn;
-    headers?: {
-        authorization?: string | null;
-        'x-lumina-user'?: string | null;
-    };
-    path?: never;
-    query?: never;
-    url: '/generate/effect';
-};
-
-export type GenerateEffectErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type GenerateEffectError = GenerateEffectErrors[keyof GenerateEffectErrors];
-
-export type GenerateEffectResponses = {
-    /**
-     * Successful Response
-     */
-    202: CreationOut;
-};
-
-export type GenerateEffectResponse = GenerateEffectResponses[keyof GenerateEffectResponses];
-
 export type LibraryPriceData = {
     body?: never;
     path?: never;
@@ -6858,66 +6757,6 @@ export type StudioMakeMusicResponses = {
 };
 
 export type StudioMakeMusicResponse = StudioMakeMusicResponses[keyof StudioMakeMusicResponses];
-
-export type TrendsTrendsData = {
-    body?: never;
-    headers?: {
-        authorization?: string | null;
-        'x-lumina-user'?: string | null;
-    };
-    path?: never;
-    query?: never;
-    url: '/trends';
-};
-
-export type TrendsTrendsErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type TrendsTrendsError = TrendsTrendsErrors[keyof TrendsTrendsErrors];
-
-export type TrendsTrendsResponses = {
-    /**
-     * Successful Response
-     */
-    200: Array<TrendOut>;
-};
-
-export type TrendsTrendsResponse = TrendsTrendsResponses[keyof TrendsTrendsResponses];
-
-export type TrendsMakeData = {
-    body: TrendIn;
-    headers?: {
-        authorization?: string | null;
-        'x-lumina-user'?: string | null;
-    };
-    path: {
-        trend_id: string;
-    };
-    query?: never;
-    url: '/trends/{trend_id}';
-};
-
-export type TrendsMakeErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type TrendsMakeError = TrendsMakeErrors[keyof TrendsMakeErrors];
-
-export type TrendsMakeResponses = {
-    /**
-     * Successful Response
-     */
-    202: CreationOut;
-};
-
-export type TrendsMakeResponse = TrendsMakeResponses[keyof TrendsMakeResponses];
 
 export type AvatarQuoteData = {
     body: TalkingQuoteIn;

@@ -17,8 +17,6 @@ from lumina.api.deps import (
     owned_scene,
 )
 from lumina.api.routers.generate._shared import (
-    EDITS,
-    NEEDS_CONSENT,
     _asset,
     _magic_price,
     log,
@@ -52,7 +50,9 @@ RESTYLES: dict[str, str] = {
     "colour, soft grain, a gentle vignette. Keep everything in it the same.",
     "watercolour": "Repaint this picture as a soft watercolour painting on textured paper, with "
     "loose washes of colour. Keep the same people, poses and composition.",
-    "figure": EDITS["figure"],
+    "figure": "Turn the person in this photo into a collectible action figure, standing inside "
+    "clear plastic blister packaging on a printed cardboard backing, with a few small "
+    "accessories beside them. Product photo, studio light. Keep their face recognisable.",
 }
 #: The changes that leave a picture, and those that make the scene a video.
 PICTURE_MAGIC = {"restyle", "face_swap"}
@@ -99,7 +99,7 @@ async def magic(scene_id: uuid.UUID, body: MagicIn, session: Session, user: Curr
     scene = await owned_scene(session, scene_id, user)
     project = await _scene_project(session, scene)
     e = body.effect
-    if e in NEEDS_CONSENT | {"talk"} and not body.consent:
+    if e in {"face_swap", "talk"} and not body.consent:
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST, "confirm the faces are yours, or that you have permission"
         )

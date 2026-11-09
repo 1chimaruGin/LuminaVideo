@@ -37,7 +37,6 @@ from lumina.execution.stages.context import (
 )
 from lumina.execution.stages.fetch import (
     AWAIT_TIMEOUT_S,
-    EFFECT_MODALITY,
     MAGIC_MODALITY,
     MAX_OUTPUT_BYTES,
 )
@@ -78,7 +77,6 @@ from lumina.execution.stages.voice import (
 __all__ = [
     "AWAIT_TIMEOUT_S",
     "CAPTIONS_PROGRESS",
-    "EFFECT_MODALITY",
     "ENCODE_PROGRESS",
     "MADE_MUSIC_VOLUME",
     "MAGIC_MODALITY",
