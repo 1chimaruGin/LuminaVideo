@@ -1,4 +1,4 @@
-"""The house voices on Modal: the same server as `server.py`, on a GPU that is there only while it is used.
+"""The house voices on Modal: the same server as `server.py`, on a GPU there only while used.
 
 Never always on (the user, 10 Nov 2026): no container is kept warm. The first line after a quiet
 spell waits while the model loads (about three minutes); the GPU goes away five minutes after the
@@ -58,7 +58,7 @@ app = modal.App("lumina-house-voices", image=image)
 class Voices:
     @modal.enter()
     def load(self) -> None:
-        """The model loaded before the first request is let in, so nobody is told "still loading"."""
+        """The model loaded before the first request is let in: nobody is told "still loading"."""
         import sys
 
         sys.path.insert(0, "/root")
