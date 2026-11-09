@@ -506,7 +506,7 @@ function Format({
         >
           <video
             ref={video}
-            src={`/series/${pilot}.mp4`}
+            src={`/series/${pilot}.mp4?v=2`}
             poster={`/series/${pilot}.webp`}
             muted
             loop
@@ -555,7 +555,7 @@ function Pilot({ f, onClose, onLike }: { f: FormatOut; onClose: () => void; onLi
   return (
     <div className="sr-lb" role="dialog" aria-label={`${f.name} pilot`} onClick={onClose}>
       <div className="sr-lb-box" onClick={(e) => e.stopPropagation()}>
-        <video src={`/series/${PILOT[f.id] ?? 'survive'}.mp4`} controls autoPlay playsInline />
+        <video src={`/series/${PILOT[f.id] ?? 'survive'}.mp4?v=2`} controls autoPlay playsInline />
         <div className="sr-lb-t">
           <b>{f.name}</b>
           <small>{f.look}</small>

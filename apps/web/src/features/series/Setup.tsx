@@ -183,7 +183,7 @@ function Form({
           <div className="sr-prev-v">
             {film ? (
               <video
-                src={`/series/${pilot}.mp4`}
+                src={`/series/${pilot}.mp4?v=2`}
                 poster={`/series/${pilot}.webp`}
                 muted
                 loop

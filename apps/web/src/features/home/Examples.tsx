@@ -36,7 +36,7 @@ export function Examples() {
               <Clip
                 className="hm-made-clip"
                 poster={`/examples/${x.id}.webp`}
-                src={`/examples/${x.id}.mp4`}
+                src={`/examples/${x.id}.mp4?v=2`}
                 blur={x.blur}
                 tint="#111"
                 playing={playing === x.id}

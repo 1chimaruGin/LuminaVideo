@@ -736,7 +736,7 @@ export function ExplainerNew({
 function LongCon({ onOne, onSeries }: { onOne: () => void; onSeries: () => void }) {
   return (
     <section className="st-con" aria-label="The Long Con">
-      <video src="/series/longcon.mp4" poster="/series/longcon.webp" controls playsInline />
+      <video src="/series/longcon.mp4?v=2" poster="/series/longcon.webp" controls playsInline />
       <div>
         <h3>The Long Con</h3>
         <p>

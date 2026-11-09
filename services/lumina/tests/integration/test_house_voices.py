@@ -82,7 +82,7 @@ async def test_a_listed_account_is_offered_them_as_its_own(api, maker, allowed) 
 
     trained = await _listed(api, user)
 
-    assert [v["id"] for v in trained] == ["house:m1", "house:f1", "house:g2", "house:g3"]
+    assert [v["id"] for v in trained] == ["house:m1", "house:m2", "house:f1", "house:f2"]
     assert all(v["mine"] and v["quality"] == "premium" for v in trained)
     assert all(v["unavailable"] is None for v in trained)
     assert not await _listed(api, user, "en"), "only in the languages they were trained on"
@@ -120,16 +120,16 @@ async def test_a_listed_account_can_choose_one_and_hear_it(
     monkeypatch.setattr(speak, "say", spoken)
     monkeypatch.setattr(voice_router, "_TRAINED_SAMPLES", {})
 
-    r = await api.put(f"/projects/{project}/voice/house:g2", headers=auth(user))
+    r = await api.put(f"/projects/{project}/voice/house:f1", headers=auth(user))
     assert r.status_code == 200, r.text
-    assert r.json()["voice_id"] == "house:g2"
+    assert r.json()["voice_id"] == "house:f1"
 
     for _ in range(2):
         r = await api.get(
-            "/channel/voice/try", params={"language": "my", "voice": "house:g2"}, headers=auth(user)
+            "/channel/voice/try", params={"language": "my", "voice": "house:f1"}, headers=auth(user)
         )
         assert r.status_code == 200 and r.headers["content-type"] == "audio/wav"
-    assert heard == ["house:g2"], "the sample sentence is spoken once, then kept"
+    assert heard == ["house:f1"], "the sample sentence is spoken once, then kept"
 
 
 async def test_while_the_server_is_not_set_up_they_say_why(api, maker, allowed, monkeypatch):
