@@ -100,7 +100,9 @@ class HouseVoice:
             else {}
         )
         try:
-            async with httpx.AsyncClient(timeout=TIMEOUT_S) as client:
+            #: Followed redirects: on Modal a request that outlasts its web timeout (a cold start
+            #: loading the model) is answered with a 303 to where the result will be.
+            async with httpx.AsyncClient(timeout=TIMEOUT_S, follow_redirects=True) as client:
                 reply = await client.post(
                     f"{settings.house_voice_url.rstrip('/')}/speak",
                     json={"voice": voice, "text": text, "language": language},
