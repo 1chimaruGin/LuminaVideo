@@ -17,6 +17,7 @@
  *   #/create?new=<show>|own[&like=<episode>][&format=<format>] a new episode, in a show or on its own
  *   #/create?e=<episode>                     an episode's workspace
  *   #/create?clip=<project>                  a talking avatar's clip (`Clip`)
+ *   #/create?story=new[&kind=<genre>][&topic=…] a Story (`StoryNew`)
  *   #/create?explainer=new[&ex=<example>][&topic=…] an Explainer, made like a Home example (`ExplainerNew`)
  */
 import { useEffect, useRef, useState } from 'react'
@@ -161,7 +162,14 @@ export function Series({ s }: { s: Studio }) {
       />
     )
   else if (place.story && place.kind !== 'long_con')
-    page = <StoryNew onBack={home} onOpen={(id) => go({ e: id })} kind={place.kind} />
+    page = (
+      <StoryNew
+        onBack={home}
+        onOpen={(id) => go({ e: id })}
+        kind={place.kind}
+        topic={place.topic}
+      />
+    )
   else if (place.clip) page = <Clip id={place.clip} onBack={home} />
   //: An old link to The Long Con under Story opens it under Explainer, where it is now.
   else if (place.explainer || place.explain || (place.story && place.kind === 'long_con'))

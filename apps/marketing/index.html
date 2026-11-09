@@ -3,10 +3,10 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>Lumina Creator Studio: videos people stop for</title>
+    <title>Lumina Creator Studio: type a topic, get a video</title>
     <meta
       name="description"
-      content="Trends from one photo, cinematic explainers from one topic, and your own videos subtitled and dubbed in six languages, Burmese included."
+      content="Type a topic and get a short video: the facts looked up, the script written the way people talk, every picture drawn in one look and voiced in your language. Subtitle, dub, recap and clip your own videos in six languages."
     />
     <meta name="theme-color" content="#07080d" />
     <meta name="lumina-app" content="http://localhost:5173" />
@@ -38,84 +38,76 @@
       .top .wrap { height: 64px; display: flex; align-items: center; gap: 24px; }
       .top .grow { flex: 1; }
 
-      /* -------------------------------------------------------------- hero */
-      .hero { position: relative; overflow: hidden; padding: 56px 0 40px; }
-      .hero::before { content: ''; position: absolute; inset: -20% -10% auto; height: 900px; background: radial-gradient(closest-side at 70% 45%, rgba(139, 123, 255, 0.16), transparent), radial-gradient(closest-side at 25% 30%, rgba(242, 182, 90, 0.1), transparent); pointer-events: none; }
-      .hero .wrap { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 40px; align-items: center; position: relative; }
-      .hero-copy { display: grid; gap: 26px; justify-items: start; }
-      .hero-title { font-size: 68px; line-height: 1.02; letter-spacing: -0.035em; margin: 0; }
-      .hero-title em { white-space: nowrap; font-style: normal; background: linear-gradient(90deg, #ffe2a8, #f2b65a 40%, #ff9fd8 75%, #a99bff); -webkit-background-clip: text; background-clip: text; color: transparent; }
-      .hero-lede { font-size: 19px; max-width: 520px; margin: 0; }
-      .ctas { display: flex; gap: 12px; flex-wrap: wrap; }
-      .proof { display: flex; gap: 22px; flex-wrap: wrap; color: var(--ink-3); font-size: 13px; }
-      .proof span { display: inline-flex; align-items: center; gap: 8px; }
-      .proof i { width: 6px; height: 6px; border-radius: 50%; background: var(--gold); box-shadow: 0 0 10px var(--gold); }
+      /* ---------------------------------------- hero: the topic box first */
+      .hero { position: relative; overflow: hidden; padding: 84px 0 40px; text-align: center; }
+      .hero::before { content: ''; position: absolute; inset: -20% -10% auto; height: 900px; background: radial-gradient(closest-side at 50% 40%, rgba(139, 123, 255, 0.16), transparent), radial-gradient(closest-side at 30% 20%, rgba(242, 182, 90, 0.1), transparent); pointer-events: none; }
+      .hero .wrap { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 22px; }
+      .hero-title { font-size: 64px; line-height: 1.04; letter-spacing: -0.035em; margin: 0; max-width: 900px; text-wrap: balance; }
+      .hero-title em { font-style: normal; background: linear-gradient(90deg, #ffe2a8, #f2b65a 40%, #ff9fd8 75%, #a99bff); -webkit-background-clip: text; background-clip: text; color: transparent; -webkit-text-fill-color: transparent; }
+      .hero-lede { max-width: 600px; margin: 0; font-size: 18px; }
+      .ask { width: 100%; max-width: 820px; height: 68px; padding: 0 9px 0 24px; gap: 12px; text-align: left; }
+      .ask input { font-size: 17px; }
+      .ask .later { flex: 1; min-width: 0; color: var(--ink-3); font-size: 16px; }
+      .ask .btn { flex: none; }
+      .kinds { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+      .kinds button { height: 34px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line-2); background: transparent; color: var(--ink-2); display: inline-flex; align-items: center; font: 500 13.5px/1 var(--sans); cursor: pointer; transition: color var(--t-1) var(--ease), border-color var(--t-1) var(--ease); }
+      .kinds button:hover { color: var(--ink); border-color: var(--line-3); }
+      .kinds button[aria-checked='true'] { background: #fff; color: #0b0c12; border-color: #fff; font-weight: 560; }
+      .small-note { color: var(--ink-3); font-size: 13px; margin: 0; }
 
-      /* Three phones, fanned: what Lumina made, playing. */
-      .fan { position: relative; height: 640px; }
-      .phone { position: absolute; width: 270px; aspect-ratio: 9 / 16; border-radius: 34px; padding: 7px; background: linear-gradient(160deg, #2a2d3a, #0d0f16 40%, #20232e); box-shadow: 0 50px 120px -30px rgba(0, 0, 0, 0.9), 0 0 0 1px rgba(255, 255, 255, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.15); }
-      .phone video, .phone img { width: 100%; height: 100%; object-fit: cover; border-radius: 28px; display: block; background: #000; }
-      .phone .tag { position: absolute; left: 18px; top: 18px; z-index: 2; }
-      .fan .p1 { left: -6%; top: 90px; transform: rotate(-8deg); opacity: 0.9; }
-      .fan .p2 { left: 50%; top: 0; transform: translateX(-50%); z-index: 3; width: 310px; }
-      .fan .p3 { right: -6%; top: 90px; transform: rotate(8deg); opacity: 0.9; }
-      .fan .p1 .tag, .fan .p3 .tag { display: none; }
-      .sound { position: absolute; right: 18px; bottom: 18px; z-index: 4; width: 40px; height: 40px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, 0.25); background: rgba(0, 0, 0, 0.45); backdrop-filter: blur(8px); color: #fff; display: grid; place-items: center; cursor: pointer; }
-      .sound svg { width: 18px; height: 18px; }
-      .pill { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 11px; border-radius: 999px; background: rgba(0, 0, 0, 0.5); backdrop-filter: blur(10px); border: 1px solid rgba(255, 255, 255, 0.14); color: #fff; font: 520 12px/1 var(--sans); }
-      .pill b { color: var(--gold-2); font-weight: 560; }
-
-      /* ------------------------------------------------- made with Lumina */
-      .wall { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; }
-      .tile { position: relative; border-radius: 22px; overflow: hidden; aspect-ratio: 9 / 16; background: #000; cursor: pointer; box-shadow: var(--shadow-soft); border: 1px solid rgba(255, 255, 255, 0.07); transition: transform var(--t-3) var(--ease), box-shadow var(--t-3) var(--ease); }
+      /* The examples, each with its button. */
+      .made { margin-top: 34px; width: 100%; text-align: left; scroll-margin-top: 96px; }
+      .made5 { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 18px; }
+      .ex { margin: 0; display: grid; gap: 12px; align-content: start; }
+      .tile { position: relative; border-radius: 22px; overflow: hidden; aspect-ratio: 3 / 4; background: #000; box-shadow: var(--shadow-soft); border: 1px solid rgba(255, 255, 255, 0.07); transition: transform var(--t-3) var(--ease), box-shadow var(--t-3) var(--ease); }
       .tile:hover { transform: translateY(-6px); box-shadow: 0 40px 90px -30px rgba(0, 0, 0, 0.9); }
-      .tile video, .tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
-      .tile .cap { position: absolute; inset: auto 0 0; padding: 60px 16px 16px; background: linear-gradient(transparent, rgba(0, 0, 0, 0.82)); display: grid; gap: 4px; }
-      .tile .cap b { color: #fff; font: 560 15px/1.3 var(--sans); }
-      .tile .cap small { color: rgba(255, 255, 255, 0.72); font-size: 12px; }
-      .tile .tag { position: absolute; left: 14px; top: 14px; }
-      .tile.make { display: grid; place-items: center; text-decoration: none; background: radial-gradient(closest-side, rgba(139, 123, 255, 0.22), transparent), radial-gradient(closest-side at 40% 70%, rgba(242, 182, 90, 0.16), transparent), #0b0d14; }
-      .make-in { display: grid; gap: 8px; justify-items: center; text-align: center; padding: 20px; }
-      .make-in b { font: 560 26px/1.35 var(--sans); text-wrap: balance; color: var(--ink); letter-spacing: -0.02em; }
-      .make-in small { color: var(--ink-2); font-size: 14px; margin-bottom: 10px; }
-      .wall-note { margin-top: 22px; color: var(--ink-3); font-size: 13px; text-align: center; }
+      .tile video { width: 100%; height: 100%; object-fit: cover; display: block; }
+      .ex figcaption { display: grid; gap: 3px; justify-items: start; }
+      .ex figcaption b { font: 560 15px/1.3 var(--sans); color: var(--ink); }
+      .ex figcaption small { color: var(--ink-3); font-size: 12.5px; }
+      .like { margin-top: 8px; height: 34px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line-3); display: inline-flex; align-items: center; font: 520 13px/1 var(--sans); color: var(--ink); text-decoration: none; transition: border-color var(--t-1) var(--ease); }
+      .like:hover { border-color: var(--gold-line); }
 
-      /* ------------------------------------------------- two big features */
-      .feature { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 72px; align-items: center; }
-      .feature + .feature { margin-top: 140px; }
-      .feature.flip > :first-child { order: 2; }
+      /* ------------------------------------- how it's made: the four steps */
+      .steps4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+      .step { border-radius: 20px; padding: 20px; display: grid; gap: 12px; align-content: start; }
+      .step .k { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+      .step .k b { font: 560 17px/1.2 var(--sans); color: var(--ink); }
+      .step .k em { font: 500 12px/1 var(--mono); font-style: normal; color: var(--gold); white-space: nowrap; }
+      .step p { margin: 0; color: var(--ink-2); font-size: 14px; line-height: 1.5; }
+      .src { display: grid; gap: 6px; }
+      .src span { font: 500 12px/1.4 var(--mono); color: var(--ink-3); padding: 7px 10px; border-radius: 10px; background: rgba(255, 255, 255, 0.03); border: 1px solid var(--line); }
+      .lines { display: grid; gap: 8px; }
+      .lines span { font-size: 13px; color: var(--ink-2); padding: 8px 10px; border-radius: 10px; background: rgba(255, 255, 255, 0.03); border-left: 2px solid var(--gold-line); }
+      .grid6 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+      .grid6 img { width: 100%; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 8px; display: block; }
+      .vidbox { position: relative; border-radius: 16px; overflow: hidden; padding: 0; border: 0; background: #000; cursor: pointer; display: block; width: 100%; }
+      .vidbox img { display: block; width: 100%; aspect-ratio: 1 / 1; object-fit: cover; transition: transform var(--t-3) var(--ease); }
+      .vidbox:hover img { transform: scale(1.03); }
+      .playb { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 48px; height: 48px; border-radius: 50%; background: rgba(255, 255, 255, 0.92); color: #0b0c12; display: grid; place-items: center; }
+
+      /* ------------------------------------------------- looks, and Story */
+      .looks9 { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 12px; }
+      .looks9 figure { margin: 0; display: grid; gap: 8px; }
+      .looks9 img { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 14px; display: block; border: 1px solid rgba(255, 255, 255, 0.08); }
+      .looks9 figcaption { font-size: 13px; color: var(--ink-2); text-align: center; }
+      .feature { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 72px; align-items: center; margin-top: 96px; }
       .feature-copy { display: grid; gap: 18px; align-content: start; }
       .feature-copy .h1 { font-size: 40px; margin: 0; }
       .feature-copy .body { margin: 0; font-size: 17px; }
-      .ticks { list-style: none; padding: 0; margin: 6px 0 0; display: grid; gap: 12px; }
-      .ticks li { display: flex; gap: 12px; color: var(--ink-2); font-size: 15px; line-height: 1.5; }
-      .ticks li::before { content: ''; flex: none; width: 18px; height: 18px; margin-top: 2px; border-radius: 50%; background: radial-gradient(circle at 50% 50%, var(--gold) 0 3px, transparent 4px), rgba(242, 182, 90, 0.14); }
-      .ticks b { color: var(--ink); font-weight: 520; }
+      .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+      .chips span { height: 30px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line-2); color: var(--ink-2); display: inline-flex; align-items: center; font-size: 13px; white-space: nowrap; }
+      .chips span:first-child { border-color: var(--gold-line); color: var(--gold-2); background: var(--gold-soft); }
+      .pics { display: grid; grid-template-columns: 1.15fr 1fr 1fr; gap: 12px; align-items: end; }
+      .pics img { width: 100%; border-radius: 18px; display: block; aspect-ratio: 2 / 3; object-fit: cover; border: 1px solid rgba(255, 255, 255, 0.08); box-shadow: var(--shadow-soft); }
+      .pics img:first-child { aspect-ratio: 3 / 4.4; }
 
-      /* A photo becomes a clip. */
-      .become { display: grid; grid-template-columns: 1fr auto 1fr; gap: 18px; align-items: center; }
-      .become .frame { border-radius: 22px; overflow: hidden; aspect-ratio: 9 / 16; box-shadow: var(--shadow-soft); border: 1px solid rgba(255, 255, 255, 0.08); position: relative; }
-      .become .frame img, .become .frame video { width: 100%; height: 100%; object-fit: cover; display: block; }
-      .become .frame.photo img { filter: saturate(0.9); }
-      .become .frame .tag { position: absolute; left: 12px; top: 12px; z-index: 2; }
-      .arrow { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; border: 1px solid var(--line-2); color: var(--gold); background: rgba(242, 182, 90, 0.06); }
-
-      /* Standard against Premium, the same shot. */
-      .versus { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-      .versus figure { margin: 0; display: grid; gap: 10px; }
-      .versus .frame { border-radius: 20px; overflow: hidden; aspect-ratio: 9 / 16; border: 1px solid rgba(255, 255, 255, 0.08); box-shadow: var(--shadow-soft); position: relative; }
-      .versus video { width: 100%; height: 100%; object-fit: cover; display: block; }
-      .versus figcaption { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 13px; color: var(--ink-3); }
-      .versus figcaption b { color: var(--ink); font-weight: 540; font-size: 14px; }
-      .sources { display: flex; flex-wrap: wrap; gap: 8px; }
-      .sources span { height: 28px; padding: 0 12px; display: inline-flex; align-items: center; border-radius: 999px; border: 1px solid var(--line-2); color: var(--ink-2); font: 500 12px/1 var(--mono); }
-
-      /* ------------------------------------------- six ways, with tutorials */
+      /* ------------------------------------ your own videos, with tutorials */
       .ways { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
       .way { text-decoration: none; color: inherit; font: inherit; text-align: left; padding: 0; cursor: pointer; border-radius: 22px; overflow: hidden; display: grid; grid-template-rows: auto 1fr; background: linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.015)); border: 1px solid rgba(255, 255, 255, 0.08); box-shadow: var(--shadow-soft); transition: transform var(--t-3) var(--ease), border-color var(--t-3); }
       .way:hover { transform: translateY(-4px); border-color: rgba(242, 182, 90, 0.35); }
       .way .shot { display: block; position: relative; aspect-ratio: 16 / 10; overflow: hidden; background: #000; }
-      .way .shot img, .way .shot video { width: 100%; height: 100%; object-fit: cover; display: block; opacity: 0.85; }
+      .way .shot img { width: 100%; height: 100%; object-fit: cover; object-position: left top; display: block; opacity: 0.85; }
       .way .play { position: absolute; left: 16px; bottom: 16px; display: inline-flex; align-items: center; gap: 10px; height: 38px; padding: 0 16px 0 6px; border-radius: 999px; background: rgba(255, 255, 255, 0.92); color: #0b0c12; font: 560 13px/1 var(--sans); }
       .way .play i { width: 28px; height: 28px; border-radius: 50%; background: #0b0c12; display: grid; place-items: center; }
       .way .play i::before { content: ''; border-left: 9px solid #fff; border-top: 6px solid transparent; border-bottom: 6px solid transparent; margin-left: 3px; }
@@ -124,13 +116,16 @@
       .way .text span { color: var(--ink-2); font-size: 14px; line-height: 1.55; }
       .way .text small { color: var(--gold); font: 500 12px/1 var(--mono); margin-top: 6px; }
 
-      /* ------------------------------------------------------- made for us */
+      /* ------------------------------------------------------- languages */
       .home3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
       .home3 .card { padding: 28px; display: grid; gap: 12px; align-content: start; border-radius: 22px; }
       .home3 .card .h3 { margin: 0; }
       .home3 .card p { margin: 0; color: var(--ink-2); font-size: 15px; line-height: 1.6; }
       .home3 .big { font: 600 30px/1.4 var(--my); color: var(--ink); }
       .home3 .big span { color: var(--gold); }
+      .home3 .hello { font-size: 26px; }
+      .home3 .hello .w { white-space: nowrap; color: var(--ink); }
+      .home3 .hello .w.my { color: var(--gold); }
 
       /* ---------------------------------------------------------- pricing */
       .prices { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
@@ -139,7 +134,8 @@
       .price .n small { font: 500 13px/1 var(--sans); color: var(--ink-3); margin-left: 6px; letter-spacing: 0; }
       .price b { color: var(--ink); font-weight: 540; }
       .price span { color: var(--ink-3); font-size: 13px; line-height: 1.5; }
-      .free { margin-top: 28px; display: flex; justify-content: center; align-items: center; gap: 18px; flex-wrap: wrap; color: var(--ink-2); }
+      .free { margin-top: 28px; display: flex; justify-content: center; align-items: center; gap: 18px; flex-wrap: wrap; color: var(--ink-2); text-align: center; }
+      .free b { color: var(--ink); font-weight: 560; }
 
       .faq { display: grid; gap: 0; max-width: 820px; margin: 0 auto; }
       .faq details { border-top: 1px solid var(--line); padding: 22px 0; }
@@ -162,45 +158,37 @@
       dialog.watch.wide { max-width: min(1180px, 94vw); width: 94vw; }
       dialog.watch.wide video { border-radius: 16px; }
       dialog.watch::backdrop { background: rgba(3, 4, 8, 0.82); backdrop-filter: blur(10px); }
-      dialog.watch video { width: 100%; border-radius: 24px; display: block; box-shadow: 0 40px 120px rgba(0, 0, 0, 0.8); }
+      dialog.watch video { width: 100%; max-height: 86vh; border-radius: 24px; display: block; box-shadow: 0 40px 120px rgba(0, 0, 0, 0.8); background: #000; }
       dialog.watch #watch-close { position: absolute; top: 14px; right: 14px; z-index: 2; }
 
       @media (max-width: 980px) {
-        .hero .wrap, .feature { grid-template-columns: minmax(0, 1fr); }
-        .feature.flip > :first-child { order: 0; }
-        .fan { height: 540px; }
-        .wall { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-        .ways, .home3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-        .prices { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .made5 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+        .looks9 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+        .steps4, .ways, .home3, .prices { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .feature { grid-template-columns: minmax(0, 1fr); }
       }
       @media (max-width: 720px) {
         .section { padding: 80px 0; }
         .wrap { padding: 0 16px; }
         .navlinks { display: none !important; }
         .top .wrap { gap: 12px; }
-        .hero { padding: 40px 0 64px; }
-        .hero-title { font-size: 44px; }
-        .hero-lede { font-size: 17px; }
-        .fan { height: 410px; }
-        .phone { width: 190px; border-radius: 26px; padding: 5px; }
-        .phone video, .phone img { border-radius: 22px; }
-        .fan .p2 { width: 214px; }
-        .fan .p1 { left: -4%; top: 60px; }
-        .fan .p3 { right: -4%; top: 60px; }
-        .intro .h1, .feature-copy .h1 { font-size: 32px; }
-        .wall { gap: 12px; }
-        .tile { border-radius: 16px; }
-        .ways, .home3, .prices { grid-template-columns: minmax(0, 1fr); }
-        .feature + .feature { margin-top: 96px; }
-        .closing .display { font-size: 36px; }
-        .ctas { width: 100%; flex-direction: column; }
-        .ctas .btn { width: 100%; justify-content: center; }
         .top .btn-ghost { display: none; }
-        .top .beta { display: none; }
-        .tile .cap { padding: 40px 10px 10px; }
-        .tile .cap small { display: none; }
-        .tile .cap b { font-size: 13px; }
-        .proof { gap: 10px 18px; }
+        .hero { padding: 48px 0 24px; }
+        .hero-title { font-size: 40px; }
+        .hero-lede { font-size: 16px; }
+        .ask { height: auto; flex-direction: column; align-items: stretch; border-radius: 22px; padding: 16px; gap: 14px; }
+        .ask input { height: 30px; }
+        .ask .btn { justify-content: center; }
+        .kinds button { height: 30px; padding: 0 11px; font-size: 12.5px; }
+        .made5 { display: flex; overflow-x: auto; gap: 12px; margin: 0 -16px; padding: 0 16px 6px; scroll-snap-type: x mandatory; scroll-padding-left: 16px; }
+        .made5 .ex { flex: 0 0 62%; scroll-snap-align: start; }
+        .tile { border-radius: 16px; }
+        .intro .h1, .feature-copy .h1 { font-size: 32px; }
+        .steps4, .ways, .home3, .prices { grid-template-columns: minmax(0, 1fr); }
+        .looks9 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+        .pics { grid-template-columns: 1.2fr 1fr; }
+        .pics img:nth-child(3) { display: none; }
+        .closing .display { font-size: 36px; }
       }
       @media (prefers-reduced-motion: reduce) { .closing .disc { animation: none; } html { scroll-behavior: auto; } }
 
@@ -216,16 +204,16 @@
       html[lang='my'] .display, html[lang='my'] .h1, html[lang='my'] .h3 { line-height: 1.5; letter-spacing: 0; }
       html[lang='th'] .display, html[lang='th'] .h1 { line-height: 1.3; }
       html[lang='my'] .body, html[lang='my'] .small, html[lang='th'] .body { line-height: 1.75; }
-      html[lang='my'] .hero-title { font-size: 50px; }
+      html[lang='my'] .hero-title { font-size: 46px; }
       html[lang='my'] .intro .h1, html[lang='my'] .feature-copy .h1 { font-size: 32px; }
       html[lang='my'] .closing .display { font-size: 38px; }
-      html[lang='my'] .ticks li, html[lang='my'] .way .text span { line-height: 1.75; }
+      html[lang='my'] .way .text span, html[lang='my'] .step p { line-height: 1.75; }
       html[lang='ja'] .display, html[lang='ko'] .display, html[lang='zh'] .display,
       html[lang='ja'] .h1, html[lang='ko'] .h1, html[lang='zh'] .h1 { line-height: 1.22; letter-spacing: 0; }
       html[lang='ko'] body { word-break: keep-all; overflow-wrap: anywhere; }
       html:not([lang='en']) .eyebrow { letter-spacing: 0.02em; text-transform: none; }
       @media (max-width: 720px) {
-        html[lang='my'] .hero-title { font-size: 34px; }
+        html[lang='my'] .hero-title { font-size: 32px; }
         html[lang='my'] .intro .h1, html[lang='my'] .feature-copy .h1 { font-size: 26px; }
         html[lang='my'] .closing .display { font-size: 28px; }
         .foot-base { height: auto; padding: 18px 16px 24px; }
@@ -241,8 +229,8 @@
         </a>
         <nav class="nav navlinks" aria-label="Sections">
           <a href="#made" data-i18n="nav.made">Made with Lumina</a>
-          <a href="#ways" data-i18n="nav.ways">What it does</a>
-          <a href="#ways" data-i18n="nav.tutorials">Tutorials</a>
+          <a href="#create" data-i18n="nav.create">Create</a>
+          <a href="#tools" data-i18n="nav.tools">Your videos</a>
           <a href="#pricing" data-i18n="nav.pricing">Pricing</a>
         </nav>
         <div class="grow"></div>
@@ -255,122 +243,131 @@
       <!-- ============================================================== hero -->
       <section id="top" class="hero">
         <div class="wrap">
-          <div class="hero-copy">
-            <span class="chip"><i class="dot gold"></i><span data-i18n="hero.chip">Open beta · Six languages, Burmese included</span></span>
-            <h1 class="display hero-title" data-i18n="hero.title" data-i18n-html>Videos people <em>stop scrolling</em> for.</h1>
-            <p class="body hero-lede" data-i18n="hero.lede">One photo becomes a trend. One topic becomes a cinematic explainer. Your own videos, subtitled and dubbed into English, Burmese, Thai, Japanese, Korean or Chinese — ready for TikTok, Reels and Shorts.</p>
-            <div class="ctas">
-              <a class="btn btn-primary btn-lg" data-app="/signup" href="#" data-i18n="cta.start">Start free · 500 credits</a>
-              <a class="btn btn-secondary btn-lg" href="#ways" data-i18n="cta.watch">Watch how it works</a>
-            </div>
-            <div class="proof">
-              <span><i></i><span data-i18n="proof.card">No card needed</span></span>
-              <span><i></i><span data-i18n="proof.voices">Voices and captions in six languages</span></span>
-              <span><i></i><span data-i18n="proof.logo">Your logo, or ours</span></span>
-            </div>
+          <span class="chip"><i class="dot gold"></i><span data-i18n="hero.chip">Open beta · 500 free credits, no card</span></span>
+          <h1 class="display hero-title" data-i18n="hero.title" data-i18n-html>What should your next video be <em>about?</em></h1>
+          <p class="body hero-lede" data-i18n="hero.lede">Type it here. Lumina finds the facts, writes it, draws it and voices it, in your language, and you see every step before you pay for it.</p>
+          <form class="ask" id="ask">
+            <input id="ask-topic" maxlength="200" autocomplete="off" aria-label="Your topic" placeholder="Why do jeans have a tiny pocket?" />
+            <span class="later" id="ask-later" hidden></span>
+            <button class="btn btn-primary btn-lg" type="submit" data-i18n="ask.go">Make it free</button>
+          </form>
+          <div class="kinds" id="kinds" role="radiogroup" aria-label="What to make">
+            <button type="button" role="radio" aria-checked="true" data-kind="explainer" data-i18n="kind.explainer">Explainer</button>
+            <button type="button" role="radio" aria-checked="false" data-kind="story" data-i18n="kind.story">Story</button>
+            <button type="button" role="radio" aria-checked="false" data-kind="like" data-i18n="kind.like">Make one like a video</button>
+            <button type="button" role="radio" aria-checked="false" data-kind="subtitle_only" data-i18n="kind.subtitle">Subtitle</button>
+            <button type="button" role="radio" aria-checked="false" data-kind="dub" data-i18n="kind.dub">Dub</button>
+            <button type="button" role="radio" aria-checked="false" data-kind="recap" data-i18n="kind.recap">Recap</button>
+            <button type="button" role="radio" aria-checked="false" data-kind="clip_long_video" data-i18n="kind.clip">Clip</button>
+            <button type="button" role="radio" aria-checked="false" data-kind="narrate" data-i18n="kind.narrate">Narrate</button>
           </div>
-          <div class="fan" aria-label="Videos made with Lumina">
-            <div class="phone p1">
-              <span class="tag pill">Trend · <b>Earth zoom</b></span>
-              <video src="assets/v/earth.mp4" poster="assets/v/earth.jpg" autoplay muted loop playsinline></video>
-            </div>
-            <div class="phone p2">
-              <span class="tag pill">Explainer · <b>Speed of light</b></span>
-              <video id="hero-video" src="assets/v/light.mp4" poster="assets/v/light.jpg" autoplay muted loop playsinline></video>
-              <button class="sound" id="hero-sound" aria-label="Play with sound">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="m22 9-6 6M16 9l6 6"/></svg>
-              </button>
-            </div>
-            <div class="phone p3">
-              <span class="tag pill">Trend · <b>Longyi glam</b></span>
-              <video src="assets/v/glam.mp4" poster="assets/v/glam.jpg" autoplay muted loop playsinline></video>
+          <p class="small-note" id="ask-note" data-i18n="ask.note">What you type is kept when you sign up.</p>
+          <!-- What the box says for each kind; read by the script below, translated with the rest. -->
+          <div hidden>
+            <span id="say-explainer" data-i18n="ask.say.explainer">Why do jeans have a tiny pocket?</span>
+            <span id="say-story" data-i18n="ask.say.story">A caveman who is scared of fire</span>
+            <span id="say-like" data-i18n="ask.say.like">You drop in a video you love after you sign up.</span>
+            <span id="say-tool" data-i18n="ask.say.tool">You drop in your video after you sign up.</span>
+            <span id="note-topic" data-i18n="ask.note">What you type is kept when you sign up.</span>
+            <span id="note-file" data-i18n="ask.note.file">Your video stays yours. Delete it any time.</span>
+          </div>
+
+          <div class="made" id="made">
+            <div class="made5">
+              <figure class="ex"><div class="tile"><video src="assets/l/ep13t.mp4" poster="assets/l/ep13t.webp" muted loop playsinline preload="none"></video></div><figcaption><b>Antibiotics for a Cold</b><small data-i18n="ex.ep13t">Crime drama · The Long Con</small><a class="like" data-app="/signup#/create?new=own&amp;format=long_con" href="#" data-i18n="ex.like">Make one like this</a></figcaption></figure>
+              <figure class="ex"><div class="tile"><video src="assets/l/noodles.mp4" poster="assets/l/noodles.webp" muted loop playsinline preload="none"></video></div><figcaption><b>Noodles</b><small data-i18n="ex.noodles">Paper collage</small><a class="like" data-app="/signup#/create?explainer=new&amp;ex=noodles" href="#" data-i18n="ex.like">Make one like this</a></figcaption></figure>
+              <figure class="ex"><div class="tile"><video src="assets/l/dog.mp4" poster="assets/l/dog.webp" muted loop playsinline preload="none"></video></div><figcaption><b>The Dog Shogun</b><small data-i18n="ex.dog">Historical cartoon</small><a class="like" data-app="/signup#/create?explainer=new&amp;ex=dog" href="#" data-i18n="ex.like">Make one like this</a></figcaption></figure>
+              <figure class="ex"><div class="tile"><video src="assets/l/stone.mp4" poster="assets/l/stone.webp" muted loop playsinline preload="none"></video></div><figcaption><b>The Stone Club</b><small data-i18n="ex.stone">Caveman</small><a class="like" data-app="/signup#/create?explainer=new&amp;ex=stone" href="#" data-i18n="ex.like">Make one like this</a></figcaption></figure>
+              <figure class="ex"><div class="tile"><video src="assets/l/diamondst.mp4" poster="assets/l/diamondst.webp" muted loop playsinline preload="none"></video></div><figcaption><b>Who Told You? Diamonds</b><small data-i18n="ex.diamondst">1930s cartoon · Burmese</small></figcaption></figure>
             </div>
           </div>
         </div>
       </section>
 
-      <!-- ================================================== made with Lumina -->
-      <section id="made" class="section">
+      <!-- ====================================================== how it's made -->
+      <section id="create" class="section">
         <div class="wrap">
           <div class="intro">
-            <p class="eyebrow" data-i18n="made.eyebrow">Made with Lumina</p>
-            <h2 class="h1" data-i18n="made.title">Real people. Real places. Five seconds to stop the scroll.</h2>
-            <p class="body" data-i18n="made.lede">Tap any video to watch it with sound.</p>
+            <p class="eyebrow" data-i18n="how.eyebrow">How it’s made</p>
+            <h2 class="h1" data-i18n="how.title">Four steps. You see each one before it’s spent.</h2>
+            <p class="body" data-i18n="how.lede">This is a real explainer from the Studio: Why do jeans have a tiny pocket?</p>
           </div>
-          <div class="wall">
-            <div class="tile" data-watch="glam"><span class="tag pill" data-i18n="tag.trend">Trend</span><video src="assets/v/glam.mp4" poster="assets/v/glam.jpg" muted loop playsinline preload="none"></video><div class="cap"><b data-i18n="wall.glam">Longyi glam</b><small data-i18n="wall.glam.sub">One spin, and a gold longyi</small></div></div>
-            <div class="tile" data-watch="blackhole"><span class="tag pill" data-i18n="tag.explainer">Explainer</span><video src="assets/v/blackhole.mp4" poster="assets/v/blackhole.jpg" muted loop playsinline preload="none"></video><div class="cap"><b data-i18n="wall.bh">How small is a black hole?</b><small data-i18n="wall.bh.sub">Space · narrated</small></div></div>
-            <div class="tile" data-watch="old_photo"><span class="tag pill" data-i18n="tag.trend">Trend</span><video src="assets/v/old_photo.mp4" poster="assets/v/old_photo.jpg" muted loop playsinline preload="none"></video><div class="cap"><b data-i18n="wall.old">Old photo, alive</b><small data-i18n="wall.old.sub">Black and white to living colour</small></div></div>
-            <div class="tile" data-watch="steel"><span class="tag pill" data-i18n="tag.explainer">Explainer</span><video src="assets/v/steel.mp4" poster="assets/v/steel.jpg" muted loop playsinline preload="none"></video><div class="cap"><b data-i18n="wall.steel">How steel is made</b><small data-i18n="wall.steel.sub">How it's made · with sources</small></div></div>
-            <div class="tile" data-watch="earth"><span class="tag pill" data-i18n="tag.trend">Trend</span><video src="assets/v/earth.mp4" poster="assets/v/earth.jpg" muted loop playsinline preload="none"></video><div class="cap"><b data-i18n="wall.earth">Earth zoom</b><small data-i18n="wall.earth.sub">From you to your city to space</small></div></div>
-            <div class="tile" data-watch="light"><span class="tag pill" data-i18n="tag.explainer">Explainer</span><video src="assets/v/light.mp4" poster="assets/v/light.jpg" muted loop playsinline preload="none"></video><div class="cap"><b data-i18n="wall.light">The speed of light</b><small data-i18n="wall.light.sub">History · Galileo to Fizeau</small></div></div>
-            <div class="tile" data-watch="heart"><span class="tag pill" data-i18n="tag.trend">Trend</span><video src="assets/v/heart.mp4" poster="assets/v/heart.jpg" muted loop playsinline preload="none"></video><div class="cap"><b data-i18n="wall.heart">Couple heart</b><small data-i18n="wall.heart.sub">From one photo of the two of you</small></div></div>
-            <a class="tile make" data-app="/signup" href="#"><span class="make-in"><b data-i18n="wall.next">Yours next.</b><small data-i18n="wall.next.sub">One photo, or one idea.</small><span class="btn btn-primary btn-sm" data-i18n="wall.next.btn">Make a video</span></span></a>
+          <div class="steps4">
+            <div class="step card">
+              <div class="k"><b data-i18n="how.facts">1 · Facts</b><em data-i18n="how.facts.price">5 credits</em></div>
+              <p data-i18n="how.facts.sub">Looked up first, every one with its source.</p>
+              <div class="src"><span>levistrauss.com</span><span>levi.com</span><span>renohistorical.org</span><span>hagley.org</span></div>
+            </div>
+            <div class="step card">
+              <div class="k"><b data-i18n="how.script">2 · Script</b><em data-i18n="how.script.price">5 credits</em></div>
+              <p data-i18n="how.script.sub">Written the way people talk. Change any line.</p>
+              <div class="lines"><span>Why do jeans have that tiny pocket? It began in 1873.</span><span>The tiny pocket was first made to hold a pocket watch.</span><span>Work pants of that day kept tearing at the pocket corners.</span></div>
+            </div>
+            <div class="step card">
+              <div class="k"><b data-i18n="how.board">3 · Storyboard</b><em data-i18n="how.board.price">60 credits</em></div>
+              <p data-i18n="how.board.sub">Every picture in one look. Redraw any one.</p>
+              <div class="grid6"><img src="assets/l/jeans_pic_0.jpg" alt="" loading="lazy" /><img src="assets/l/jeans_pic_1.jpg" alt="" loading="lazy" /><img src="assets/l/jeans_pic_2.jpg" alt="" loading="lazy" /><img src="assets/l/jeans_pic_3.jpg" alt="" loading="lazy" /><img src="assets/l/jeans_pic_4.jpg" alt="" loading="lazy" /><img src="assets/l/jeans_pic_5.jpg" alt="" loading="lazy" /></div>
+            </div>
+            <div class="step card">
+              <div class="k"><b data-i18n="how.video">4 · Video</b><em data-i18n="how.video.price">20 credits</em></div>
+              <p data-i18n="how.video.sub">Voice, music and captions, cut to time.</p>
+              <button class="vidbox" type="button" data-watch="assets/l/jeans.mp4" aria-label="Play the jeans video with sound"><img src="assets/l/jeans.jpg" alt="" loading="lazy" /><span class="playb"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M7 4.5v15l13-7.5z"/></svg></span></button>
+            </div>
           </div>
-          <p class="wall-note" data-i18n="wall.note">Every video on this page was made in Lumina.</p>
         </div>
       </section>
 
-      <!-- ===================================================== the two big ones -->
+      <!-- ============================================================ looks -->
       <section class="section">
         <div class="wrap">
-          <div class="feature">
-            <div class="become">
-              <div class="frame photo"><span class="tag pill" data-i18n="trend.photo">Your photo</span><img src="assets/v/glam_photo.jpg" alt="A photo of a young woman on a Yangon street" /></div>
-              <span class="arrow" aria-hidden="true">→</span>
-              <div class="frame"><span class="tag pill" data-i18n="trend.after">5 seconds later</span><video src="assets/v/glam.mp4" poster="assets/v/glam.jpg" autoplay muted loop playsinline></video></div>
-            </div>
-            <div class="feature-copy">
-              <p class="eyebrow" data-i18n="trend.eyebrow">Trends</p>
-              <h2 class="h1" data-i18n="trend.title">One photo. One tap. The trend everyone is posting.</h2>
-              <p class="body" data-i18n="trend.lede">Pick a trend, add a photo, and Lumina films it — the person stays the person, the light stays real.</p>
-              <ul class="ticks">
-                <li><span data-i18n="tick.0" data-i18n-html><b>Looks filmed, not drawn.</b> Real skin, real fabric, real camera moves.</span></li>
-                <li><span data-i18n="tick.1" data-i18n-html><b>Local looks, done right.</b> A longyi is drawn as a longyi — never swapped for another country's dress.</b> Burmese dress is made on the one model that draws it right — never Thai dress.</span></li>
-                <li><span data-i18n="tick.2" data-i18n-html><b>About a minute.</b> A clip that fails is refunded, every time.</span></li>
-              </ul>
-            </div>
+          <div class="intro">
+            <p class="eyebrow" data-i18n="looks.eyebrow">Any look</p>
+            <h2 class="h1" data-i18n="looks.title">Any story, drawn any way.</h2>
+            <p class="body" data-i18n="looks.lede">Pick a look and every picture keeps it, characters included. A story, an explainer or a whole series.</p>
           </div>
-
-          <div class="feature flip">
-            <div class="versus">
-              <figure><div class="frame"><video src="assets/v/light.mp4" poster="assets/v/light.jpg" autoplay muted loop playsinline></video></div><figcaption><b data-i18n="vs.standard">Standard</b><span data-i18n="vs.standard.sub">Cinematic · about a minute</span></figcaption></figure>
-              <figure><div class="frame"><video src="assets/v/light_wan.mp4" poster="assets/v/light_wan.jpg" autoplay muted loop playsinline></video></div><figcaption><b data-i18n="vs.premium">Premium</b><span data-i18n="vs.premium.sub">Finer detail · about three</span></figcaption></figure>
-            </div>
+          <div class="looks9">
+            <figure><img src="assets/l/jeans_pic_0.jpg" alt="" loading="lazy" /><figcaption data-i18n="look.collage">Collage</figcaption></figure>
+            <figure><img src="assets/l/look_stick.jpg" alt="" loading="lazy" /><figcaption data-i18n="look.stick">Stick figure</figcaption></figure>
+            <figure><img src="assets/l/rome_pic_2.jpg" alt="" loading="lazy" /><figcaption data-i18n="look.painted">Painted history</figcaption></figure>
+            <figure><img src="assets/l/look_cozy.jpg" alt="" loading="lazy" /><figcaption data-i18n="look.cozy">Cozy cartoon</figcaption></figure>
+            <figure><img src="assets/l/genie_pic_1.jpg" alt="" loading="lazy" /><figcaption data-i18n="look.anime">Anime</figcaption></figure>
+            <figure><img src="assets/l/clay_pic_1.jpg" alt="" loading="lazy" /><figcaption data-i18n="look.clay">3D clay</figcaption></figure>
+            <figure><img src="assets/l/look_water.jpg" alt="" loading="lazy" /><figcaption data-i18n="look.water">Watercolour</figcaption></figure>
+            <figure><img src="assets/l/look_historic.jpg" alt="" loading="lazy" /><figcaption data-i18n="look.history">Historical cartoon</figcaption></figure>
+            <figure><img src="assets/l/grug_pic_0.jpg" alt="" loading="lazy" /><figcaption data-i18n="look.caveman">Caveman</figcaption></figure>
+          </div>
+          <div class="feature">
             <div class="feature-copy">
-              <p class="eyebrow" data-i18n="exp.eyebrow">Explainers</p>
-              <h2 class="h1" data-i18n="exp.title">One topic in. A short film out — checked against real sources.</h2>
-              <p class="body" data-i18n="exp.lede">Space, chemistry, how things are made, history, great generals, dark facts. Lumina looks the facts up first, writes them the way people talk, and films every line.</p>
-              <div class="sources"><span>wikipedia.org</span><span>nasa.gov</span><span>britannica.com</span></div>
-              <ul class="ticks">
-                <li><span data-i18n="tick.3" data-i18n-html><b>Sounds spoken, not read.</b> Scripts in natural, everyday language — with a real voice and music made for it.</b> not textbook Burmese — with a natural voice and music made for it.</span></li>
-                <li><span data-i18n="tick.4" data-i18n-html><b>You read it first.</b> See the lines, the sources and the exact price before anything is spent.</span></li>
-              </ul>
+              <p class="eyebrow" data-i18n="story.eyebrow">Story</p>
+              <h2 class="h1" data-i18n="story.title">Characters who talk.</h2>
+              <p class="body" data-i18n="story.lede">One line of what happens, or your own script. Each character keeps their face and their voice.</p>
+              <div class="chips"><span data-i18n="genre.comedy">Comedy</span><span data-i18n="genre.drama">Drama</span><span data-i18n="genre.love">Love</span><span data-i18n="genre.horror">Horror</span><span data-i18n="genre.mystery">Mystery</span><span data-i18n="genre.lesson">Life lesson</span><span data-i18n="genre.folk">Folk &amp; faith</span><span data-i18n="genre.bedtime">Bedtime</span></div>
             </div>
+            <div class="pics"><img src="assets/l/grug_pic_2.jpg" alt="" loading="lazy" /><img src="assets/l/genie_pic_0.jpg" alt="" loading="lazy" /><img src="assets/l/clay_pic_5.jpg" alt="" loading="lazy" /></div>
           </div>
         </div>
       </section>
 
-      <!-- ======================================================== six ways -->
-      <section id="ways" class="section">
+      <!-- ================================================== your own videos -->
+      <section id="tools" class="section">
         <div class="wrap">
           <div class="intro">
-            <p class="eyebrow" data-i18n="ways.eyebrow">What it does · with a one-minute tutorial each</p>
-            <h2 class="h1" data-i18n="ways.title">Six ways to make. Learn any of them in a minute.</h2>
-            <p class="body" data-i18n="ways.lede">Each tutorial is the real Studio, start to finish, with a voice-over in your language — and the video it made at the end. Tap one to watch.</p>
+            <p class="eyebrow" data-i18n="tools.eyebrow">Your own videos · a one-minute tutorial each</p>
+            <h2 class="h1" data-i18n="tools.title">Already filmed it? Make it travel.</h2>
+            <p class="body" data-i18n="tools.lede">Subtitle, dub, recap and clip the videos you already have. Each tutorial is the real Studio, start to finish, in your language.</p>
           </div>
           <div class="ways">
-            <button class="way" type="button" data-watch="tut_generate" data-wide><span class="shot"><img src="assets/v/tut_generate.jpg" alt="The Generate tutorial" /><span class="play"><i></i><span data-i18n="way.play">Watch the tutorial</span></span></span><span class="text"><b data-i18n="way.generate">Generate</b><span data-i18n="way.generate.sub">Trends from a photo, explainers from a topic, stories, ads and comics.</span><small data-i18n="way.generate.price">From 60 credits</small></span></button>
-            <button class="way" type="button" data-watch="tut_subtitle" data-wide><span class="shot"><img src="assets/v/tut_subtitle.jpg" alt="The Subtitle tutorial" /><span class="play"><i></i><span data-i18n="way.play">Watch the tutorial</span></span></span><span class="text"><b data-i18n="way.subtitle">Subtitle</b><span data-i18n="way.subtitle.sub">Captions that land on the word, in six languages — Burmese included.</span><small data-i18n="way.subtitle.price">1 credit a minute</small></span></button>
-            <button class="way" type="button" data-watch="tut_dub" data-wide><span class="shot"><img src="assets/v/tut_dub.jpg" alt="The Dub tutorial" /><span class="play"><i></i><span data-i18n="way.play">Watch the tutorial</span></span></span><span class="text"><b data-i18n="way.dub">Dub</b><span data-i18n="way.dub.sub">Your video speaking another language, timed to the picture.</span><small data-i18n="way.dub.price">From 5 credits a minute</small></span></button>
-            <button class="way" type="button" data-watch="tut_clip" data-wide><span class="shot"><img src="assets/v/tut_clip.jpg" alt="The Clip tutorial" /><span class="play"><i></i><span data-i18n="way.play">Watch the tutorial</span></span></span><span class="text"><b data-i18n="way.clip">Clip</b><span data-i18n="way.clip.sub">A long video in; the moments worth posting out, as shorts.</span><small data-i18n="way.clip.price">3 credits to find them</small></span></button>
-            <button class="way" type="button" data-watch="tut_narrate" data-wide><span class="shot"><img src="assets/v/tut_narrate.jpg" alt="The Narrate tutorial" /><span class="play"><i></i><span data-i18n="way.play">Watch the tutorial</span></span></span><span class="text"><b data-i18n="way.narrate">Narrate</b><span data-i18n="way.narrate.sub">Your script, read in a natural voice over your own pictures.</span><small data-i18n="way.narrate.price">From 5 credits a minute</small></span></button>
-            <button class="way" type="button" data-watch="tut_recap" data-wide><span class="shot"><img src="assets/v/tut_recap.jpg" alt="The Recap tutorial" /><span class="play"><i></i><span data-i18n="way.play">Watch the tutorial</span></span></span><span class="text"><b data-i18n="way.recap">Recap</b><span data-i18n="way.recap.sub">A whole film or episode, told again in your language.</span><small data-i18n="way.recap.price">6 credits a minute</small></span></button>
+            <button class="way" type="button" data-watch="assets/l/jeans.mp4"><span class="shot"><img src="assets/l/app_create_crop.jpg" alt="" loading="lazy" /><span class="play"><i></i><span data-i18n="way.made">Watch a video it made</span></span></span><span class="text"><b data-i18n="way.create">Create</b><span data-i18n="way.create.sub">A story or an explainer from one line, in any look.</span><small data-i18n="way.create.price">About 90 credits a video</small></span></button>
+            <button class="way" type="button" data-tutorial="tut_subtitle"><span class="shot"><img src="assets/v/tut_subtitle.jpg" alt="" loading="lazy" /><span class="play"><i></i><span data-i18n="way.play">Watch the tutorial</span></span></span><span class="text"><b data-i18n="way.subtitle">Subtitle</b><span data-i18n="way.subtitle.sub">Captions that land on the word, in six languages.</span><small data-i18n="way.subtitle.price">1 credit a minute</small></span></button>
+            <button class="way" type="button" data-tutorial="tut_dub"><span class="shot"><img src="assets/v/tut_dub.jpg" alt="" loading="lazy" /><span class="play"><i></i><span data-i18n="way.play">Watch the tutorial</span></span></span><span class="text"><b data-i18n="way.dub">Dub</b><span data-i18n="way.dub.sub">Your video speaking another language, timed to the picture.</span><small data-i18n="way.dub.price">From 5 credits a minute</small></span></button>
+            <button class="way" type="button" data-tutorial="tut_recap"><span class="shot"><img src="assets/v/tut_recap.jpg" alt="" loading="lazy" /><span class="play"><i></i><span data-i18n="way.play">Watch the tutorial</span></span></span><span class="text"><b data-i18n="way.recap">Recap</b><span data-i18n="way.recap.sub">A whole film or episode, told again in your language.</span><small data-i18n="way.recap.price">6 credits a minute</small></span></button>
+            <button class="way" type="button" data-tutorial="tut_clip"><span class="shot"><img src="assets/v/tut_clip.jpg" alt="" loading="lazy" /><span class="play"><i></i><span data-i18n="way.play">Watch the tutorial</span></span></span><span class="text"><b data-i18n="way.clip">Clip</b><span data-i18n="way.clip.sub">A long video in; the moments worth posting out, as shorts.</span><small data-i18n="way.clip.price">3 credits to find them</small></span></button>
+            <button class="way" type="button" data-tutorial="tut_narrate"><span class="shot"><img src="assets/v/tut_narrate.jpg" alt="" loading="lazy" /><span class="play"><i></i><span data-i18n="way.play">Watch the tutorial</span></span></span><span class="text"><b data-i18n="way.narrate">Narrate</b><span data-i18n="way.narrate.sub">Your script, read in a natural voice over your pictures.</span><small data-i18n="way.narrate.price">From 5 credits a minute</small></span></button>
           </div>
         </div>
       </section>
 
-      <!-- ===================================================== made for home -->
+      <!-- ======================================================== languages -->
       <section class="section">
         <div class="wrap">
           <div class="intro">
@@ -378,9 +375,9 @@
             <h2 class="h1" data-i18n="home.title">Six languages, each one done properly.</h2>
           </div>
           <div class="home3">
-            <div class="card glass"><span class="big">Hi<span> · </span>こんにちは<span> · </span>မင်္ဂလာပါ</span><h3 class="h3" data-i18n="home.spoken">Spoken, not written</h3><p data-i18n="home.spoken.sub">Scripts sound like a friend telling you, never like a textbook read aloud.</p></div>
-            <div class="card glass"><span class="big" data-i18n="home.voices.big">6 languages</span><h3 class="h3" data-i18n="home.voices">Voices that sound local</h3><p data-i18n="home.voices.sub">Natural voices in English, Burmese, Thai, Japanese, Korean and Chinese, chosen per video.</p></div>
-            <div class="card glass"><span class="big" data-i18n="home.logo.big" data-i18n-html>Your <span>logo</span></span><h3 class="h3" data-i18n="home.logo">Your brand on every export</h3><p data-i18n="home.logo.sub">Lumina's mark bottom right — or your own logo, or none.</p></div>
+            <div class="card glass"><div class="big hello"><span class="w">Hi</span> · <span class="w">こんにちは</span> · <span class="w my">မင်္ဂလာပါ</span></div><h3 class="h3" data-i18n="home.spoken">Spoken, not written</h3><p data-i18n="home.spoken.sub">Scripts sound like a friend telling you, never like a textbook read aloud.</p></div>
+            <div class="card glass"><div class="big" data-i18n="home.voices.big" data-i18n-html>6 <span>languages</span></div><h3 class="h3" data-i18n="home.voices">Voices that sound local</h3><p data-i18n="home.voices.sub">English, Burmese, Thai, Japanese, Korean and Chinese, with a voice chosen for each video.</p></div>
+            <div class="card glass"><div class="big" data-i18n="home.own.big" data-i18n-html>Your <span>voice</span></div><h3 class="h3" data-i18n="home.own">Record once</h3><p data-i18n="home.own.sub">Read a few lines, and your own voice can tell every video after. Only you can use it; delete it any time.</p></div>
           </div>
         </div>
       </section>
@@ -388,18 +385,18 @@
       <!-- =========================================================== pricing -->
       <section id="pricing" class="section">
         <div class="wrap">
-          <div class="intro center">
+          <div class="intro">
             <p class="eyebrow" data-i18n="price.eyebrow">Pricing</p>
             <h2 class="h1" data-i18n="price.title">Pay for what you make. Nothing monthly.</h2>
-            <p class="body" data-i18n="price.lede">One credit is one US cent. You see the exact price before anything starts.</p>
+            <p class="body" data-i18n="price.lede">One credit is one US cent. Every step shows its price before it starts.</p>
           </div>
           <div class="prices">
-            <div class="price glass"><b data-i18n="price.trend">A trend clip</b><span class="n">60<small data-i18n="price.credits">credits</small></span><span data-i18n="price.trend.sub">Five seconds from your photo. Premium 75.</span></div>
-            <div class="price glass"><b data-i18n="price.explainer">An explainer</b><span class="n">~250<small data-i18n="price.credits">credits</small></span><span data-i18n="price.explainer.sub">Four filmed shots, the voice and music.</span></div>
-            <div class="price glass"><b data-i18n="price.subtitles">Subtitles</b><span class="n">1<small data-i18n="price.perminute">/ minute</small></span><span data-i18n="price.subtitles.sub">The first two minutes of every video included.</span></div>
-            <div class="price glass"><b data-i18n="price.dub">A dub</b><span class="n">5–20<small data-i18n="price.perminute">/ minute</small></span><span data-i18n="price.dub.sub">By the voice you choose.</span></div>
+            <div class="price card"><div class="n">90<small data-i18n="price.credits">credits</small></div><b data-i18n="price.video">A video</b><span data-i18n="price.video.sub">A story or an explainer, about a minute: facts 5, script 5, pictures 60, video 20.</span></div>
+            <div class="price card"><div class="n">1<small data-i18n="price.perminute">/ minute</small></div><b data-i18n="price.subtitles">Subtitles</b><span data-i18n="price.subtitles.sub">The first two minutes of every video included.</span></div>
+            <div class="price card"><div class="n">5<small data-i18n="price.perminute">/ minute</small></div><b data-i18n="price.dub">A dub</b><span data-i18n="price.dub.sub">From 5, by the voice you choose.</span></div>
+            <div class="price card"><div class="n">3<small data-i18n="price.credits">credits</small></div><b data-i18n="price.clip">Clip</b><span data-i18n="price.clip.sub">To find the moments in a long video.</span></div>
           </div>
-          <div class="free"><span data-i18n="price.free">Start with 500 free credits — no card.</span><a class="btn btn-primary" data-app="/signup" href="#" data-i18n="price.free.btn">Start free</a></div>
+          <div class="free"><span data-i18n="price.free" data-i18n-html>Start with <b>500 free credits</b>, enough for about five videos. No card.</span><a class="btn btn-primary" data-app="/signup" href="#" data-i18n="price.free.btn">Start free</a></div>
         </div>
       </section>
 
@@ -407,10 +404,11 @@
         <div class="wrap">
           <div class="intro center"><h2 class="h1" data-i18n="faq.title">Questions</h2></div>
           <div class="faq">
-            <details><summary data-i18n="faq.q1">Which languages does it work in?</summary><p class="body" data-i18n="faq.a1">English, Burmese, Thai, Japanese, Korean and Chinese — captions, scripts and voices in each. Burmese gets the same care as the rest: written for it, not translated into it.</p></details>
-            <details><summary data-i18n="faq.q2">Will the people look like real people?</summary><p class="body" data-i18n="faq.a2">Yes. Lumina films with the models that look most real today, and keeps the face from your photo.</p></details>
-            <details><summary data-i18n="faq.q3">What if I don't like a result?</summary><p class="body" data-i18n="faq.a3">Make it again or change one shot. A video that fails is refunded automatically.</p></details>
-            <details><summary data-i18n="faq.q4">Who owns the videos?</summary><p class="body" data-i18n="faq.a4">You do. Post them anywhere, with Lumina's mark, your own logo, or none.</p></details>
+            <details open><summary data-i18n="faq.q1">Which languages does it work in?</summary><p class="body" data-i18n="faq.a1">English, Burmese, Thai, Japanese, Korean and Chinese: captions, scripts and voices in each. Type your topic in any language.</p></details>
+            <details><summary data-i18n="faq.q2">Are the facts real?</summary><p class="body" data-i18n="faq.a2">An explainer looks the facts up first and shows you every source. You read the script before a single picture is drawn.</p></details>
+            <details><summary data-i18n="faq.q3">Does “Make one like this” copy the video?</summary><p class="body" data-i18n="faq.a3">No. It keeps how the video was made (the way it’s told, the look, the length) and makes a new one about your topic.</p></details>
+            <details><summary data-i18n="faq.q4">What if I don’t like a result?</summary><p class="body" data-i18n="faq.a4">Change a line or redraw one picture; each step shows its price first. A step that fails is refunded automatically.</p></details>
+            <details><summary data-i18n="faq.q5">Who owns the videos?</summary><p class="body" data-i18n="faq.a5">You do. Post them anywhere, with Lumina’s mark, your own logo, or none.</p></details>
           </div>
         </div>
       </section>
@@ -418,7 +416,7 @@
       <section class="section closing">
         <div class="wrap">
           <img class="disc" src="assets/lumina-disc-320.png" alt="" width="96" height="96" />
-          <h2 class="display" data-i18n="closing.title">Your next video is one photo away.</h2>
+          <h2 class="display" data-i18n="closing.title">Type a topic. Get a video.</h2>
           <a class="btn btn-primary btn-lg" data-app="/signup" href="#" data-i18n="closing.cta">Start free · 500 credits</a>
         </div>
       </section>
@@ -455,49 +453,82 @@
       for (const a of document.querySelectorAll('[data-app]')) a.href = app + a.dataset.app
       document.getElementById('year').textContent = new Date().getFullYear()
 
-      // The wall plays a tile while it is pointed at, and opens it with sound when tapped.
+      // ------------------------------------------------------------ the topic box
+      // The kind picked decides where sign-up lands: a topic for an Explainer or a Story goes
+      // with it (`#/create?…&topic=…`, which the Studio reads after sign-in); the rest open
+      // their own first page, where the video is dropped in.
+      const ask = document.getElementById('ask')
+      const topic = document.getElementById('ask-topic')
+      const later = document.getElementById('ask-later')
+      const note = document.getElementById('ask-note')
+      const kinds = [...document.querySelectorAll('#kinds [data-kind]')]
+      const TYPED = new Set(['explainer', 'story'])
+      let kind = 'explainer'
+      const said = (id) => document.getElementById(id).textContent
+      function pick(next) {
+        kind = next
+        for (const k of kinds) k.setAttribute('aria-checked', String(k.dataset.kind === kind))
+        const typed = TYPED.has(kind)
+        topic.hidden = !typed
+        later.hidden = typed
+        if (typed) topic.placeholder = said('say-' + kind)
+        else later.textContent = said(kind === 'like' ? 'say-like' : 'say-tool')
+        note.textContent = said(typed ? 'note-topic' : 'note-file')
+      }
+      for (const k of kinds) k.addEventListener('click', () => { pick(k.dataset.kind); if (!topic.hidden) topic.focus() })
+      ask.addEventListener('submit', (e) => {
+        e.preventDefault()
+        const words = topic.value.trim()
+        const about = words ? '&topic=' + encodeURIComponent(words) : ''
+        const to =
+          kind === 'explainer' ? '#/create?explainer=new' + about
+          : kind === 'story' ? '#/create?story=new' + about
+          : kind === 'like' ? '#/create?sample=new'
+          : '#/home?task=' + kind
+        location.href = app + '/signup' + to
+      })
+
+      // ---------------------------------------------------------------- videos
+      // The examples play where they are: while pointed at, or on a phone while on screen.
       const dialog = document.getElementById('watch')
       const big = dialog.querySelector('video')
-      const watch = (name, wide) => {
+      const watch = (src, wide) => {
         dialog.classList.toggle('wide', wide)
-        big.src = `assets/v/${name}.mp4`
+        big.src = src
         dialog.showModal()
         big.muted = false
         big.play().catch(() => {})
       }
-      for (const tile of document.querySelectorAll('.tile[data-watch]')) {
+      for (const tile of document.querySelectorAll('.tile')) {
         const v = tile.querySelector('video')
         tile.addEventListener('mouseenter', () => v.play().catch(() => {}))
         tile.addEventListener('mouseleave', () => v.pause())
-        tile.addEventListener('click', () => watch(tile.dataset.watch, false))
       }
-      // Each tutorial opens wide, with its voice.
-      //: Spoken in the page's language where there is a version in it: English, Japanese and
-      //: Burmese; the rest hear English.
-      const TUTORIAL_VOICE = { en: '_en', ja: '_ja', my: '' }
-      for (const way of document.querySelectorAll('.way[data-watch]')) {
-        way.addEventListener('click', () => {
-          const lang = document.documentElement.lang
-          watch(way.dataset.watch + (TUTORIAL_VOICE[lang] ?? '_en'), true)
-        })
-      }
-      // On a phone there is no pointing: the wall plays what is on screen.
       if (matchMedia('(hover: none)').matches) {
         const seen = new IntersectionObserver((items) => {
           for (const it of items) it.isIntersecting ? it.target.play().catch(() => {}) : it.target.pause()
         }, { threshold: 0.6 })
         for (const v of document.querySelectorAll('.tile video')) seen.observe(v)
       }
+      // A finished video, with its sound.
+      for (const el of document.querySelectorAll('[data-watch]')) {
+        el.addEventListener('click', () => watch(el.dataset.watch, false))
+      }
+      // Each tutorial opens wide, with its voice.
+      //: Spoken in the page's language where there is a version in it: English, Japanese and
+      //: Burmese; the rest hear English.
+      const TUTORIAL_VOICE = { en: '_en', ja: '_ja', my: '' }
+      for (const way of document.querySelectorAll('[data-tutorial]')) {
+        way.addEventListener('click', () => {
+          const lang = document.documentElement.lang
+          watch('assets/v/' + way.dataset.tutorial + (TUTORIAL_VOICE[lang] ?? '_en') + '.mp4', true)
+        })
+      }
       const close = () => { big.pause(); dialog.close() }
       document.getElementById('watch-close').addEventListener('click', close)
       dialog.addEventListener('click', (e) => { if (e.target === dialog) close() })
+      dialog.addEventListener('close', () => big.pause())
 
-      const hero = document.getElementById('hero-video')
-      document.getElementById('hero-sound').addEventListener('click', (e) => {
-        hero.muted = !hero.muted
-        if (!hero.muted) { hero.currentTime = 0; hero.play() }
-        e.currentTarget.setAttribute('aria-label', hero.muted ? 'Play with sound' : 'Mute')
-      })
       // ---------------------------------------------------------------- language
       // English is the page; the others are fetched when chosen, so the default page carries
       // none of their weight. The choice is kept per browser and never guessed from the
@@ -537,6 +568,7 @@
         document.querySelector('meta[name="description"]').content = strings._description ?? base._description
         document.documentElement.lang = code
         picker.value = code
+        pick(kind)
       }
       async function setLang(code, remember) {
         if (remember) { try { localStorage.setItem('lumina.lang', code) } catch {} }

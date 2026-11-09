@@ -49,6 +49,9 @@ const PROVIDER_ERRORS: Record<string, string> = {
   incomplete: 'That sign-in did not complete. Try again.',
 }
 
+/** Where to go once a provider's sign-in is back (`startProvider`). */
+const GOING_KEY = 'lumina.going'
+
 /** The episodes beside the form. */
 const REEL = [
   { id: 'ep13t', style: 'Crime Drama' },
@@ -90,7 +93,19 @@ export function SignIn({ onDone }: { onDone: () => void }) {
     const token = hash.get('token')
     const failed = hash.get('error')
     if (!token && !failed) return
-    window.history.replaceState(null, '', window.location.pathname + window.location.search)
+    //: Where the person was going before the provider's page (`startProvider`), kept for it.
+    let going = ''
+    try {
+      going = sessionStorage.getItem(GOING_KEY) ?? ''
+      sessionStorage.removeItem(GOING_KEY)
+    } catch {
+      /* nothing was kept */
+    }
+    window.history.replaceState(
+      null,
+      '',
+      window.location.pathname + window.location.search + (token ? going : ''),
+    )
     if (token) {
       setToken(token)
       onDone()
@@ -426,6 +441,14 @@ function ProviderButton({
  */
 function startProvider(id: Provider) {
   const back = encodeURIComponent(window.location.origin)
+  //: The provider sends the token back in the fragment, which replaces any screen this page was
+  //: opened on (the landing's `/signup#/create?…&topic=…`): kept here until it is back.
+  try {
+    if (window.location.hash.startsWith('#/'))
+      sessionStorage.setItem(GOING_KEY, window.location.hash)
+  } catch {
+    /* a blocked store: the Studio opens on Home */
+  }
   window.location.href = `${API_BASE}/auth/oauth/${id}/start?next=${back}`
 }
 

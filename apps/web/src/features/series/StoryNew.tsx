@@ -175,11 +175,14 @@ export function StoryNew({
   onBack,
   onOpen,
   kind: startKind,
+  topic: startTopic,
 }: {
   onBack: () => void
   onOpen: (id: string) => void
   /** The genre picked on Create, if one was ("funny" and "joke" are Comedy). */
   kind?: string
+  /** What happens, typed before the page opened (the landing's topic box). */
+  topic?: string
 }) {
   const prices = useSeriesPrices()
   const credits = useCredits()
@@ -199,7 +202,7 @@ export function StoryNew({
   )
   const [source, setSource] = useState<Source>(startKind === 'joke' ? 'joke' : 'topic')
   const [title, setTitle] = useState('')
-  const [text, setText] = useState('')
+  const [text, setText] = useState(startTopic ?? '')
   const [cast, setCast] = useState<Character[]>([])
   const [editing, setEditing] = useState<number | null>(null)
   const [picking, setPicking] = useState(false)

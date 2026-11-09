@@ -10,7 +10,7 @@ import { lazy, Suspense, useEffect, type ReactNode } from 'react'
 
 import { preparingOf, useChannel, useProject, useProjects } from '../api/queries'
 import { SignIn } from '../features/auth/SignIn'
-import { Home } from '../features/home/Home'
+import { Home, taskInAddress } from '../features/home/Home'
 import { Frame } from '../frame/Frame'
 import { isLane } from '../features/make/lanes'
 import { stepsFor, type Screen } from './data'
@@ -155,6 +155,8 @@ function Rebuilt({ s, preparing }: { s: Studio; preparing: boolean }) {
   const projects = useProjects()
   const fresh =
     s.screen === 'home' &&
+    //: Sent to a tool (from the landing): the tool first; the welcome waits for a later home.
+    !taskInAddress() &&
     channel.data != null &&
     !(channel.data.identity as { welcomed?: boolean } | undefined)?.welcomed &&
     projects.data?.length === 0
