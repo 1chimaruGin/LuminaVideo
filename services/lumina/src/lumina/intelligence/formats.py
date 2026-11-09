@@ -709,7 +709,9 @@ ANGLES: dict[str, tuple[str, rc.Recipe, str, list[Extra]]] = {
 #: The looks an Explainer is drawn in, by the creator's pick (`recipe.look_prompt` keys), and
 #: the one each angle starts with when none is picked.
 EXPLAINER_LOOKS = {"collage": "collage", "stick": "sketch", "painted": "painted",
-                   "cozy": "cozy", "anime": "anime", "clay": "clay", "water": "water"}  # fmt: skip
+                   "cozy": "cozy", "anime": "anime", "clay": "clay", "water": "water",
+                   #: Made with Lumina's The Dog Shogun and The Stone Club, made again (9 Nov 2026).
+                   "history": "history", "cave": "cave"}  # fmt: skip
 ANGLE_LOOK = {"survive": "stick", "origins": "collage", "one_day": "painted"}
 
 #: How much detail the narrator gives (Explainer → More options).

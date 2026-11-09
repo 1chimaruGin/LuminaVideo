@@ -26,7 +26,8 @@ import { Still } from '../../ui/Still'
 import { IconSeries } from '../../ui/icons'
 import { Poster } from '../projects/Poster'
 import { progressOf } from '../projects/progress'
-import { EXAMPLES } from './Examples'
+import { EXAMPLES } from './examples'
+import { MakeLike } from './LikeSheet'
 import { startTask, taskName } from './tasks'
 import { byDay, itemsOf, laneOf, mondayOf, needOf, weekLabel, type Item } from './week'
 
@@ -299,11 +300,7 @@ function FirstVideo() {
         <h3>{best.title}</h3>
         <p className="hm-insp-sub">{best.style} · a Series episode</p>
       </div>
-      {best.like ? (
-        <a className="ui-chip hm-first-like" href={best.like}>
-          Make one like this
-        </a>
-      ) : null}
+      <MakeLike example={best} className="ui-chip hm-first-like" />
       <div className="hm-first-steps">
         <b>Your first video</b>
         <ol className="hm-checks">

@@ -9,7 +9,7 @@
  * subtitles, plain words or a little more detail, stills or a mix, the length, titles and numbers
  * on screen, and a series — beside the plan of what each step costs.
  */
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type CSSProperties } from 'react'
 
 import { assetUrl } from '../../api/client'
 import { messageOf, shortfallOf } from '../../api/errors'
@@ -26,27 +26,17 @@ import { Select, type ChoiceGroup } from '../../ui/Select'
 import { IconBack } from '../../ui/icons'
 import { VoicePick, bareName } from '../voice/voices'
 import type { Place } from './Series'
+import { ANGLES_SOON } from './angles'
 import { Pick } from './StoryNew'
 import { languageName, spoken, useTold } from './told'
+import { nameOfLook } from './who'
+import { exampleOf } from '../home/examples'
 
 type Source = 'question' | 'script' | 'notes'
 const SOURCES: [Source, string][] = [
   ['question', 'Ask a question'],
   ['script', 'My script'],
   ['notes', 'Notes or a link'],
-]
-
-/** Until the server's list arrives: the same ways of telling, without their ideas. */
-const ANGLES_SOON: [string, string][] = [
-  ['picks', 'Lumina picks'],
-  ['simple', 'Simple explainer'],
-  ['survive', 'Could you survive?'],
-  ['origins', 'Origins'],
-  ['one_day', 'One day as…'],
-  ['myth', 'Myth vs fact'],
-  ['top5', 'Top 5'],
-  ['howto', 'How-to'],
-  ['versus', 'A vs B'],
 ]
 
 /** Any look goes with any way of telling (`formats.EXPLAINER_LOOKS`). */
@@ -58,6 +48,9 @@ const LOOKS: { id: string; name: string; pic: string }[] = [
   { id: 'anime', name: 'Anime', pic: '/generate/anime_market.jpg' },
   { id: 'clay', name: '3D clay', pic: '/series/looks/clay.jpg' },
   { id: 'water', name: 'Watercolour', pic: '/series/looks/water.jpg' },
+  //: Made with Lumina's The Dog Shogun and The Stone Club, made again (9 Nov 2026).
+  { id: 'history', name: nameOfLook('history')!, pic: '/series/who/historic.webp' },
+  { id: 'cave', name: nameOfLook('cave')!, pic: '/series/who/caveman.webp' },
 ]
 /** The look a way of telling starts in, until the creator picks one (`formats.ANGLE_LOOK`). */
 const ANGLE_LOOK: Record<string, string> = {
@@ -105,6 +98,7 @@ export function ExplainerNew({
   ready,
   angle: startAngle,
   topic: startTopic,
+  example: exampleId,
 }: {
   onBack: () => void
   onOpen: (id: string) => void
@@ -114,6 +108,9 @@ export function ExplainerNew({
   /** The way of telling picked on Create, if one was. */
   angle?: string
   topic?: string
+  /** A Made with Lumina example to make one like ("Change…" in its quick box on Home): its
+   *  way of telling, look and who is on screen, under a "Like Noodles" chip. */
+  example?: string
 }) {
   const angles = useAngles()
   const prices = useSeriesPrices()
@@ -130,12 +127,22 @@ export function ExplainerNew({
   const [text, setText] = useState(startTopic ?? '')
   const [title, setTitle] = useState('')
   const [link, setLink] = useState('')
+  const found = exampleOf(exampleId)
+  const like = found?.make?.format === 'explainer' ? { ...found, make: found.make } : null
+  const [from, setFrom] = useState(like)
   const [angle, setAngle] = useState(
-    ANGLES_SOON.some(([id]) => id === startAngle) ? startAngle! : 'picks',
+    like ? like.make.angle : ANGLES_SOON.some(([id]) => id === startAngle) ? startAngle! : 'picks',
   )
-  const [picked, setPicked] = useState<string | null>(null)
+  const [picked, setPicked] = useState<string | null>(like?.make.look ?? null)
   const look = picked ?? ANGLE_LOOK[angle] ?? 'collage'
-  const [host, setHost] = useState<Host>('none')
+  const [host, setHost] = useState<Host>(like?.make.host ? 'stick' : 'none')
+  //: "Start blank": the example's settings go, and the page is as it is from Create.
+  const blank = () => {
+    setFrom(null)
+    setAngle('picks')
+    setPicked(null)
+    setHost('none')
+  }
   const [hostItem, setHostItem] = useState<string | null>(null)
   const [detail, setDetail] = useState(false)
   const [titles, setTitles] = useState(true)
@@ -279,6 +286,29 @@ export function ExplainerNew({
         Create
       </button>
       <h1 className="sr-h1">What do you want explained?</h1>
+      {from && !longCon ? (
+        <div className="sx-from" role="status">
+          <img src={`/examples/${from.id}.webp`} alt="" />
+          <span>
+            <b>
+              Like <em>{from.title}</em>
+            </b>
+            <small>
+              {[
+                list.find(([id]) => id === from.make.angle)?.[1],
+                nameOfLook(from.make.look),
+                from.make.host ? 'A stick-figure you' : null,
+              ]
+                .filter(Boolean)
+                .join(' · ')}{' '}
+              — change anything below
+            </small>
+          </span>
+          <button type="button" className="ui-chip" onClick={blank}>
+            Start blank
+          </button>
+        </div>
+      ) : null}
 
       {longCon ? (
         <>
@@ -404,7 +434,12 @@ export function ExplainerNew({
             <h2>Look</h2>
             <span>any look works with any way of telling</span>
           </div>
-          <div className="sx-looks sx-fade" role="radiogroup" aria-label="Look">
+          <div
+            className="sx-looks sx-fade"
+            role="radiogroup"
+            aria-label="Look"
+            style={{ '--looks': LOOKS.length } as CSSProperties}
+          >
             {LOOKS.map((l) => (
               <button
                 key={l.id}

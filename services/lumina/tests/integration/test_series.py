@@ -564,6 +564,20 @@ async def test_an_explainer_is_told_its_way_in_its_look_from_the_creators_notes(
     assert all(a["ideas"] for a in listed)
 
 
+async def test_an_explainer_can_be_drawn_like_the_dog_shogun_or_the_stone_club(api, user_id):
+    """Home's "Make one like this": Could you survive? in the historical cartoon or caveman look."""
+    for look in ("history", "cave"):
+        r = await api.post(
+            "/series/episodes",
+            json={"format": "explainer", "angle": "survive", "look": look, "host": True,
+                  "character": {"kind": "stick"}, "topic": "A week in the Ice Age",
+                  "language": "en"},
+            headers=auth(user_id),
+        )  # fmt: skip
+        assert r.status_code == 201, r.text
+        assert r.json()["look"] == look
+
+
 async def test_a_show_of_origins_is_drawn_in_collage(api, user_id):
     r = await api.post(
         "/series/shows",

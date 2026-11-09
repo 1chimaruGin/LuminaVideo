@@ -114,14 +114,18 @@ const LOOKS: Record<string, string> = {
   minimal: 'Minimal hand-drawn',
   longcon: 'The Long Con',
   pop: 'Red Beanie',
-  history: 'Historical',
+  history: 'Historical cartoon',
   sample: 'Your video’s look',
+}
+
+/** A look by its server key ("collage", "cave"); null for one it does not know. */
+export function nameOfLook(key: string): string | null {
+  return LOOKS[key] ?? null
 }
 
 /** A recipe's look by name; null for one it does not know. */
 export function lookName(character: unknown): string | null {
-  const look = (character as { look?: string } | null)?.look ?? ''
-  return LOOKS[look] ?? null
+  return nameOfLook((character as { look?: string } | null)?.look ?? '')
 }
 
 /** How a show or an episode looks, in a word or two: a recipe's look ("Caveman", "Collage"), or

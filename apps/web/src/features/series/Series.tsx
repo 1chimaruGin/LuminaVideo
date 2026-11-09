@@ -17,6 +17,7 @@
  *   #/create?new=<show>|own[&like=<episode>][&format=<format>] a new episode, in a show or on its own
  *   #/create?e=<episode>                     an episode's workspace
  *   #/create?clip=<project>                  a talking avatar's clip (`Clip`)
+ *   #/create?explainer=new[&ex=<example>][&topic=…] an Explainer, made like a Home example (`ExplainerNew`)
  */
 import { useEffect, useRef, useState } from 'react'
 
@@ -173,6 +174,7 @@ export function Series({ s }: { s: Studio }) {
         ready={place.ready ?? (place.kind === 'long_con' ? 'long_con' : undefined)}
         angle={place.angle}
         topic={place.topic ?? ''}
+        example={place.ex}
       />
     )
   else if (place.mine) page = <Shelf part="mine" go={go} onLike={like} onBack={home} />

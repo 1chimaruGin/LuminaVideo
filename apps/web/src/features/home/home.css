@@ -387,6 +387,10 @@
 }
 .lv .hm-made-like {
   align-self: flex-start;
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+  cursor: pointer;
   padding: 5px 12px;
   border-radius: 999px;
   color: var(--ink);
@@ -400,11 +404,6 @@
 .lv .hm-made-like:hover {
   background: rgba(255, 255, 255, 0.08);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.35);
-}
-.lv .hm-made-like[data-soon] {
-  color: var(--ink-3);
-  box-shadow: none;
-  padding-inline: 2px;
 }
 .lv .hm-made-card {
   display: flex;
@@ -879,4 +878,167 @@
 .lv .hm-deck-pic.hm-pic-none {
   background: #3a2c17;
   color: #ffc56e;
+}
+
+/* Made with Lumina → "Make one like this" (`LikeSheet`, research/ui/examples3 design C): a quick
+   box over Home — the example, your topic, what is kept from it, and the first step. */
+.lv .hm-sheet-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(4, 5, 10, 0.62);
+  backdrop-filter: blur(3px);
+}
+.lv .hm-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: min(560px, 100%);
+  box-sizing: border-box;
+  padding: 22px;
+  border-radius: 24px;
+  border: 1px solid var(--line, rgba(255, 255, 255, 0.12));
+  background: #15161b;
+  box-shadow: 0 40px 80px -30px rgba(0, 0, 0, 0.8);
+}
+.lv .hm-sheet-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.lv .hm-sheet-head img {
+  width: 64px;
+  height: 84px;
+  flex: none;
+  border-radius: 12px;
+  object-fit: cover;
+}
+.lv .hm-sheet-head span {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.lv .hm-sheet-head b {
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.lv .hm-sheet-head small {
+  color: var(--ink-3);
+  font-size: 13px;
+}
+.lv .hm-sheet-x {
+  display: grid;
+  place-items: center;
+  align-self: flex-start;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.lv .hm-sheet-x svg {
+  width: 14px;
+  height: 14px;
+}
+.lv .hm-sheet-x:hover {
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.1);
+}
+.lv .hm-sheet-in {
+  height: 54px;
+  box-sizing: border-box;
+  padding: 0 16px;
+  border: 1px solid rgba(230, 197, 138, 0.45);
+  border-radius: 14px;
+  outline: none;
+  background: rgba(0, 0, 0, 0.25);
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px;
+}
+.lv .hm-sheet-in:focus {
+  border-color: #e6c58a;
+}
+.lv .hm-sheet-in::placeholder {
+  color: var(--ink-3);
+}
+.lv .hm-sheet-uses {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.lv .hm-sheet-uses span {
+  display: flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--ink-2);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+.lv .hm-sheet-uses a {
+  margin-left: 4px;
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+.lv .hm-sheet-uses a:hover {
+  color: var(--ink);
+}
+.lv .hm-sheet-end {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+.lv .hm-sheet-cost {
+  color: var(--ink-3);
+  font-size: 13px;
+}
+.lv .hm-sheet .ui-go {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.lv .hm-sheet .ui-go em {
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.08);
+  font-size: 13px;
+  font-style: normal;
+}
+@media (max-width: 600px) {
+  .lv .hm-sheet-veil {
+    place-items: end stretch;
+    padding: 0;
+  }
+  .lv .hm-sheet {
+    width: 100%;
+    padding: 18px 16px calc(22px + env(safe-area-inset-bottom, 0px));
+    border-radius: 24px 24px 0 0;
+  }
+  .lv .hm-sheet-end {
+    flex-direction: column-reverse;
+    align-items: stretch;
+    gap: 8px;
+  }
+  .lv .hm-sheet-cost {
+    text-align: center;
+  }
+  .lv .hm-sheet .ui-go {
+    justify-content: center;
+  }
 }
