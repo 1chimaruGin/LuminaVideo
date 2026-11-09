@@ -51,9 +51,9 @@ class HouseSpeaker:
 #: with the voice server, outside the repository.
 SPEAKERS: tuple[HouseSpeaker, ...] = (
     HouseSpeaker("m1", "M1", "male", ("my",)),
-    HouseSpeaker("f1", "F1", "male", ("my",)),
-    HouseSpeaker("g2", "G2", "female", ("my",)),
-    HouseSpeaker("g3", "G3", "female", ("my",)),
+    HouseSpeaker("m2", "M2", "male", ("my",)),
+    HouseSpeaker("f1", "F1", "female", ("my",)),
+    HouseSpeaker("f2", "F2", "female", ("my",)),
 )
 
 PREFIX = "house"
