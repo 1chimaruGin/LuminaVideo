@@ -45,8 +45,10 @@ image = (
 app = modal.App("lumina-house-voices", image=image)
 
 
+#: Any of these, whichever Modal has free first. L4 alone once left a line queued 24 minutes
+#: (11 Nov 2026) while the region had none; all three hold VoxCPM2 in bfloat16.
 @app.cls(
-    gpu="L4",
+    gpu=["L4", "A10G", "L40S"],
     volumes={VOICES: modal.Volume.from_name("lumina-voices")},
     secrets=[modal.Secret.from_name("lumina-house-voice")],
     scaledown_window=300,
