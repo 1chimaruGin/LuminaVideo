@@ -38,7 +38,15 @@ jobs:
       - uses: astral-sh/setup-uv@v6
         with: { enable-cache: true }
       # ffmpeg composes, probes and mixes; tests of those failed with "No such file: ffmpeg".
-      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+      #: The runner's Ubuntu mirror hung this step for 20+ minutes three times on 10-12 Nov 2026.
+      #: Time-limited, with retries; if the mirror does not answer, Ubuntu's main archive does it.
+      - run: |
+          apt="-o Acquire::Retries=3 -o Acquire::http::Timeout=20"
+          if ! timeout 300 sh -c "sudo apt-get $apt update -qq && sudo apt-get $apt install -y -qq ffmpeg"; then
+            echo "::warning::The runner's Ubuntu mirror is not answering; using archive.ubuntu.com."
+            sudo sed -i 's#http://azure.archive.ubuntu.com#http://archive.ubuntu.com#g' /etc/apt/sources.list /etc/apt/sources.list.d/*.sources 2>/dev/null || true
+            timeout 600 sh -c "sudo apt-get $apt update -qq && sudo apt-get $apt install -y -qq ffmpeg"
+          fi
       # `render` brings playwright, which the caption tests drive.
       - run: uv sync --extra dev --extra render
       - run: uv run ruff check .
