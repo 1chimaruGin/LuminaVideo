@@ -2,6 +2,14 @@
 # are static and live on Cloudflare Pages; only the API needs a server certificate.
 {$API_HOST} {
 	encode zstd gzip
+	# Browsers keep to HTTPS for this host for a year, never guess a file's type, and send no
+	# page address to other sites; the server's name is not announced.
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
 	# Uploads are large. Match MAX_UPLOAD_BYTES in .env.production (default 4 GB).
 	request_body {
 		max_size 4GB

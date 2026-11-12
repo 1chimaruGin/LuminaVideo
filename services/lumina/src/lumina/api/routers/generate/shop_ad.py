@@ -9,6 +9,7 @@ from lumina.api.deps import (
     CurrentChannel,
     CurrentUser,
     Session,
+    usable_voice,
 )
 from lumina.api.routers.generate._shared import (
     _picture,
@@ -72,6 +73,7 @@ async def shop_ad(
         raise holds.short_of_credits("not enough credits to make this", price, available)
 
     language = channel.language or "my"
+    await usable_voice(session, channel, language, body.voice_id)
     pack = get_pack(language)
     #: What can be read aloud in one shot's share of the ad, at the language's own pace.
     budget = int(pack.typography.cps * body.seconds / shots)

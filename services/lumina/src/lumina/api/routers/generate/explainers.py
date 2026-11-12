@@ -8,6 +8,7 @@ from lumina.api.deps import (
     CurrentChannel,
     CurrentUser,
     Session,
+    usable_voice,
 )
 from lumina.api.routers.generate._shared import (
     _shot_price,
@@ -90,6 +91,7 @@ async def explainer(
             f"{written.refused or 'That topic is not one Lumina explains.'} Try science, nature, "
             f"or history before {explainers.BEFORE_YEAR}.",
         )
+    await usable_voice(session, channel, language, body.voice_id)
     project, plan = await new_project(
         session, channel.id, written.title, language, body.aspect, "explainer"
     )

@@ -13,6 +13,7 @@ from lumina.api.deps import (
     CurrentChannel,
     CurrentUser,
     Session,
+    usable_voice,
 )
 from lumina.api.routers.generate._shared import (
     _picture,
@@ -94,6 +95,7 @@ async def comic_video(
     lines = await makers.comic_lines(small, language, budget)
 
     keep = body.style == "keep"
+    await usable_voice(session, channel, language, body.voice_id)
     project, plan = await new_project(
         session, channel.id, "Comic to video", language, body.aspect, "comic_video"
     )

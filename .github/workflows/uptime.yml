@@ -1,0 +1,26 @@
+name: Uptime
+
+# Every 15 minutes: is the API answering, and the voice recorder? A failed run emails whoever
+# last changed this schedule (GitHub's notification for scheduled workflows) — issue #28.
+on:
+  schedule: [{ cron: '*/15 * * * *' }]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          fail=0
+          for url in https://api.lumina-video.app/health https://api.lumina-video.app/record/health \
+                     https://lumina-video.app/ https://app.lumina-video.app/; do
+            if curl -fsS -o /dev/null --retry 3 --retry-delay 20 --retry-all-errors -m 20 "$url"; then
+              echo "up:   $url"
+            else
+              echo "::error::down: $url"; fail=1
+            fi
+          done
+          exit $fail

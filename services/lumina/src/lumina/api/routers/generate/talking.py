@@ -9,6 +9,7 @@ from lumina.api.deps import (
     CurrentChannel,
     CurrentUser,
     Session,
+    usable_voice,
 )
 from lumina.api.routers.generate._shared import (
     _picture,
@@ -51,6 +52,7 @@ async def talking_avatar(
         )
     portrait = await _picture(session, body.portrait_asset_id)
     language, ms, price = _talking(body.words, channel.language, body.voice_id, body.language)
+    await usable_voice(session, channel, language, body.voice_id)
     if not speak.can_speak(language):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "there is no voice for this language yet")
     ledger = Ledger(session)

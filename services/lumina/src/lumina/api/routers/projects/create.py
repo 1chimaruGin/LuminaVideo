@@ -10,7 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumina.api import holds
-from lumina.api.deps import CurrentChannel, CurrentUser, Session
+from lumina.api.deps import CurrentChannel, CurrentUser, Session, usable_voice
 from lumina.api.routers.projects._shared import (
     FOR_THIS_VIDEO,
     router,
@@ -118,6 +118,7 @@ async def create_project(
     #: opening words are rarely what anyone calls their video, and on a translation they are
     #: in a language the creator may not read. The creator renames it from the header.
     numbered = defined.needs_source and not body.title
+    await usable_voice(session, channel, body.language, body.voice_id)
     project = Project(
         channel_id=channel.id,
         title=(body.title or (await _next_name(session, channel.id) if numbered else body.brief))[
@@ -131,9 +132,8 @@ async def create_project(
         source_language=(body.source_language if body.source_language != body.language else None),
         source_asset_id=body.source_asset_id,
         transcript_asset_id=body.transcript_asset_id,
-        #: Only meaningful on a lane that speaks. Kept as given rather than validated against
-        #: the voice list here: the list is per language, the language is on this same row,
-        #: and a voice that has gone away is caught where it is used rather than at creation.
+        #: Only meaningful on a lane that speaks. Checked above as one this account may use; a
+        #: voice that goes away later is caught where it is used.
         voice_id=body.voice_id,
         #: A clip is cut out of a long video to be posted as a short, so it starts vertical.
         #: Every other lane starts in the shape it was filmed in.
