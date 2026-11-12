@@ -43,7 +43,15 @@ dc() {
 # `migrate` runs to completion before the API and workers start (compose's depends_on), and
 # workers hand their running jobs back on the way down, so a deploy pauses work for seconds
 # rather than losing it.
-dc up -d --build --remove-orphans migrate api light render retention
+dc up -d --build --remove-orphans migrate api light render retention recorder
+# The recorder runs its mounted folder: restart it so it runs this commit's code.
+dc restart recorder >/dev/null
+# Caddy reads a Caddyfile mounted as a single file, which keeps pointing at the old file once
+# git replaces it; when the two differ, start Caddy again on the new one.
+if ! dc exec -T caddy cat /etc/caddy/Caddyfile | cmp -s - infra/docker/Caddyfile; then
+  echo "deploy: the Caddyfile changed; restarting Caddy"
+  dc up -d --force-recreate caddy
+fi
 docker image prune -f >/dev/null
 
 for _ in $(seq 1 30); do
