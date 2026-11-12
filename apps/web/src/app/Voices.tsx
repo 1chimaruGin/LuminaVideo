@@ -204,7 +204,9 @@ export function Voices({
               //: Grouped by whether it is a female or a male voice — the first thing a dub has
               //: to match is the person on screen.
               ...genders.flatMap(([gender, heading]) => {
-                const these = usable.filter((v) => v.gender === gender)
+                //: Not the creator's own: a trained voice has a gender too, and is already
+                //: listed above under "Your voices" — once, not twice.
+                const these = usable.filter((v) => v.gender === gender && !v.mine)
                 return these.length
                   ? [
                       {

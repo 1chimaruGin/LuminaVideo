@@ -95,6 +95,19 @@ services:
     command: ['python', '/app/server.py']
     expose: ['8020']
 
+  # Nightly copies of the database and the friends' recordings into /root/lumina-backups on the
+  # host (infra/backup/backup.sh). On the same disk: copy them off now and then (see the script).
+  backup:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment: { PGPASSWORD: '${POSTGRES_PASSWORD}' }
+    volumes:
+      - ../backup/backup.sh:/backup.sh:ro
+      - voicerec:/voicerec:ro
+      - /root/lumina-backups:/backups
+    entrypoint: ['sh', '/backup.sh']
+    depends_on: { postgres: { condition: service_healthy } }
+
   caddy:
     image: caddy:2-alpine
     restart: unless-stopped

@@ -26,7 +26,7 @@ import structlog
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from lumina.db.models import Job, Project, Scene
+from lumina.db.models import Channel, Job, Project, Scene
 from lumina.domain.errors import StepFailedError
 from lumina.domain.jobs import TERMINAL_STATUSES, JobStatus, Stage
 from lumina.domain.recipes import spec
@@ -34,7 +34,9 @@ from lumina.execution import dubtrack
 from lumina.execution import speak as speech
 from lumina.execution.stages._shared import Ctx
 from lumina.execution.stages.phase import Ask, Found
+from lumina.platform.ai.vendors import house
 from lumina.queue import Queue
+from lumina.state import channels
 
 log = structlog.get_logger(__name__)
 
@@ -81,6 +83,15 @@ async def speak(ctx: Ctx, project: Project, part: dubtrack.Part) -> None:
     session = ctx.session
     if not project.voice_id:
         raise StepFailedError("Choose a voice first.", status=409)
+    #: A trained voice is a real person's, spoken only for the accounts allowed it — checked
+    #: again here, where it is spoken, whatever route the project came in by.
+    if project.voice_id.startswith(f"{house.PREFIX}:"):
+        channel = await session.get(Channel, project.channel_id)
+        own = await channels.own_voices(session, channel, project.language) if channel else []
+        if project.voice_id not in own:
+            raise StepFailedError(
+                "That voice is not available to this account. Choose another.", status=409
+            )
     scenes = await lines_of(session, project)
     if not scenes:
         raise StepFailedError("There is nothing to say yet.", status=409)

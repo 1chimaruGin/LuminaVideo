@@ -137,3 +137,18 @@ async def test_while_the_server_is_not_set_up_they_say_why(api, maker, allowed, 
     user, _ = await _account(maker, allowed)
     trained = await _listed(api, user)
     assert trained and all(v["unavailable"] for v in trained)
+
+
+async def test_naming_one_when_creating_a_video_is_checked_too(api, maker, allowed) -> None:
+    """Not only the picker: a video created with `voice_id` set must be refused a trained voice
+    the account is not allowed, or anyone could narrate in a real person's voice by asking."""
+    body = {"brief": "One. Two.", "recipe": "explainer", "language": "my", "voice_id": "house:m1"}
+
+    stranger, _ = await _account(maker, f"{uuid.uuid4()}@example.com")
+    r = await api.post("/projects", json=body, headers=auth(stranger))
+    assert r.status_code == 400, r.text
+
+    listed, _ = await _account(maker, allowed)
+    r = await api.post("/projects", json=body, headers=auth(listed))
+    assert r.status_code in (201, 202), r.text
+    assert r.json()["voice_id"] == "house:m1"

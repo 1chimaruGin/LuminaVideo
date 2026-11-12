@@ -11,6 +11,7 @@ from lumina.api.deps import (
     CurrentChannel,
     CurrentUser,
     Session,
+    usable_voice,
 )
 from lumina.api.routers.generate._shared import (
     MAX_CAST_REFS,
@@ -95,6 +96,7 @@ async def story_video(
             del timed[-2]
         price = _script_price(timed, body.voice_id)
 
+    await usable_voice(session, channel, language, body.voice_id)
     members = await _members(session, channel.id, body.cast)
     project = await _script_project(
         session, channel.id, timed, language, body.look, body.aspect, body.voice_id, body.kind
