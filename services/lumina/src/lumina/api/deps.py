@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumina.config import get_settings
 from lumina.db.base import get_session
-from lumina.db.models import Channel, Plan, Project, Scene, User
+from lumina.db.models import Asset, Channel, Plan, Project, Scene, User
 from lumina.platform import auth
 from lumina.state.assets import AssetStore
 from lumina.state.ledger import Ledger
@@ -121,6 +121,31 @@ async def usable_voice(
         language, voice, own=await channels.own_voices(session, channel, language)
     ):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, f"no voice {voice!r} for {language}")
+
+
+async def my_asset(
+    session: AsyncSession, asset_id: uuid.UUID | None, who: User | Channel
+) -> Asset | None:
+    """The file, if this user uploaded it or something of theirs uses it; None otherwise —
+    the same as for a file that does not exist, so ids cannot be probed (issue #27). For a
+    file id sent in a request: `session.get(Asset, id)` would take anyone's."""
+    from lumina.state import owners
+
+    user_id = who.user_id if isinstance(who, Channel) else who.id
+    asset = await session.get(Asset, asset_id) if asset_id else None
+    if asset is None or not await owners.owns(session, user_id, asset.id):
+        return None
+    return asset
+
+
+async def owned_asset(
+    session: AsyncSession, asset_id: uuid.UUID | None, who: User | Channel, what: str = "file"
+) -> Asset:
+    """`my_asset`, or 404."""
+    asset = await my_asset(session, asset_id, who)
+    if asset is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, f"no such {what}")
+    return asset
 
 
 async def owned_project(session: AsyncSession, project_id: uuid.UUID, user: User) -> Project:

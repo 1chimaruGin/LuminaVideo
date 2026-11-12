@@ -721,3 +721,72 @@ async def test_someone_elses_project_is_answered_as_if_it_did_not_exist(client, 
     assert everything == [], "an unscoped job list is the asker's own jobs, not everyone's"
     still = (await client.get(f"/scenes/{scene_id}")).json()
     assert still["prompt"] != "taken over"
+
+
+async def _stranger(engine) -> str:
+    maker = async_sessionmaker(engine, expire_on_commit=False)
+    async with maker() as s:
+        other = User(email=f"{uuid.uuid4()}@example.com")
+        s.add(other)
+        await s.flush()
+        s.add(Channel(user_id=other.id, name="Other", language="en", identity={}))
+        await Ledger(s).grant(other.id, Cents(500))
+        await s.commit()
+        return str(other.id)
+
+
+async def test_someone_elses_file_cannot_be_used_by_naming_it(client, engine, tmp_path):
+    """#27: a file id in a request must be one of the caller's own. Any account could make a
+    voice from another's recording, dub their video or wear their picture by naming its id."""
+    video = await _upload_video(client, tmp_path, "mine.mp4", 2)
+    srt = await _upload_srt(client, "1\n00:00:00,500 --> 00:00:01,500\nHello there\n")
+    as_owner = dict(client.headers)
+    stranger = {"X-Lumina-User": await _stranger(engine)}
+    made = {"brief": "x", "recipe": "subtitle_only", "source_asset_id": video,
+            "transcript_asset_id": srt}  # fmt: skip
+
+    tries = [
+        ("POST", "/projects", made),
+        ("POST", "/channel/voice", {"asset_id": video, "own": True, "honest": True}),
+        ("PATCH", "/account", {"avatar_asset_id": video}),
+        ("PATCH", "/channel", {"logo_asset_id": video}),
+        ("POST", "/splits", {"asset_id": video}),
+    ]
+    for method, path, body in tries:
+        r = await client.request(method, path, json=body, headers=stranger)
+        assert r.status_code in (400, 404, 422), f"{method} {path} took a stranger's file: {r.text}"
+
+    r = await client.request("POST", "/projects", json=made, headers=as_owner)
+    assert r.status_code == 201, r.text
+
+
+async def test_a_file_their_project_points_at_is_theirs_without_an_upload_record(
+    client, engine, user_id
+):
+    """Files made for a project (exports, voices, pictures) are never uploaded by anyone: they
+    are the user's because a project of theirs points at them, found once and then recorded."""
+    from sqlalchemy import select
+
+    from lumina.db.models import Asset, AssetOwner, Project
+    from lumina.state import owners
+
+    await client.post("/projects", json={"brief": "One. Two."})
+    maker = async_sessionmaker(engine, expire_on_commit=False)
+    async with maker() as s:
+        asset = Asset(sha256=uuid.uuid4().hex * 2, kind="image", storage_key="k", bytes=1,
+                      mime="image/png")  # fmt: skip
+        s.add(asset)
+        await s.flush()
+        project = await s.scalar(
+            select(Project).join(Channel).where(Channel.user_id == user_id).limit(1)
+        )
+        assert project is not None
+        project.source_asset_id = asset.id
+        await s.commit()
+
+        assert await owners.owns(s, user_id, asset.id)
+        assert not await owners.owns(s, uuid.UUID(await _stranger(engine)), asset.id)
+        recorded = await s.scalar(
+            select(AssetOwner).where(AssetOwner.user_id == user_id, AssetOwner.asset_id == asset.id)
+        )
+        assert recorded is not None, "found once, then recorded"

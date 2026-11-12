@@ -395,9 +395,14 @@ ORPHAN_GRACE = timedelta(days=1)
 #: Every column that names a file, read off the schema so a table added later is never missed:
 #: a column left off this list would make every file it names look like an orphan. The
 #: database enforces these; `mentioned_anywhere` covers the ids inside JSON.
+#:
+#: Not `asset_owners`: it says who may use a file, not that anything uses it — every upload has
+#: a row there, so counting it would make nothing an orphan. Its rows go with the file
+#: (ON DELETE CASCADE).
 _NAMED_BY = tuple(
     column
     for table in Base.metadata.sorted_tables
+    if table.name != "asset_owners"
     for column in table.columns
     if any(fk.column.table.name == Asset.__tablename__ for fk in column.foreign_keys)
 )

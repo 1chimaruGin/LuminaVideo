@@ -16,9 +16,9 @@ from fastapi import APIRouter, HTTPException, status
 from sqlalchemy import func, select
 
 from lumina.api import holds
-from lumina.api.deps import CurrentChannel, CurrentUser, Session
+from lumina.api.deps import CurrentChannel, CurrentUser, Session, my_asset
 from lumina.api.schemas import LibraryEdit, LibraryIn, LibraryItemOut, LibraryPriceOut
-from lumina.db.models import Asset, LibraryItem, Project, Scene
+from lumina.db.models import Asset, Channel, LibraryItem, Project, Scene
 from lumina.db.models import Plan as PlanRow
 from lumina.domain.assets import AssetKind
 from lumina.domain.jobs import Stage
@@ -104,10 +104,10 @@ async def _owned(session: Session, item_id: uuid.UUID, channel: CurrentChannel) 
     return item
 
 
-async def _photo(session: Session, asset_id: uuid.UUID | None) -> Asset | None:
+async def _photo(session: Session, asset_id: uuid.UUID | None, who: Channel) -> Asset | None:
     if asset_id is None:
         return None
-    found = await session.get(Asset, asset_id)
+    found = await my_asset(session, asset_id, who)
     if found is None or found.kind != AssetKind.IMAGE.value:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "that is not a photo")
     return found
@@ -182,7 +182,7 @@ async def create(
     body: LibraryIn, session: Session, user: CurrentUser, channel: CurrentChannel
 ) -> LibraryItemOut:
     """Make a character or a place, and start drawing its pictures."""
-    photo = await _photo(session, body.photo_asset_id)
+    photo = await _photo(session, body.photo_asset_id, channel)
     if photo is None and not body.description.strip():
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "describe them, or add a photo")
     await holds.afford(session, user.id, _price(body.kind, photo is not None), TO_DRAW)
@@ -235,7 +235,7 @@ async def edit(
         item.description = body.description.strip()
     if body.look is not None:
         item.look = body.look
-    photo = await _photo(session, body.photo_asset_id)
+    photo = await _photo(session, body.photo_asset_id, channel)
     if body.redraw or photo is not None:
         await holds.afford(session, user.id, _price(item.kind, photo is not None), TO_DRAW)
         await _draw(session, item, user.id, photo, channel.language or "my")

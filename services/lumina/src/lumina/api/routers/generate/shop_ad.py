@@ -66,7 +66,7 @@ async def shop_ad(
     Like a script, it lands on the storyboard: nothing is drawn until it is drafted there,
     for `price`, and each shot can be checked before any is paid for as motion.
     """
-    photos = [await _picture(session, pid) for pid in body.photo_asset_ids]
+    photos = [await _picture(session, pid, user) for pid in body.photo_asset_ids]
     shots, price = _ad_price(body.seconds, body.voice_id)
     available, _, _ = await Ledger(session).balance(user.id)
     if price > available:

@@ -13,6 +13,7 @@ from lumina.api import holds
 from lumina.api.deps import (
     CurrentUser,
     Session,
+    my_asset,
     owned_project,
     owned_scene,
 )
@@ -80,7 +81,7 @@ async def magic_price(
 ) -> AdPriceOut:
     """What a change to this scene will hold, from the same inputs it will be made from."""
     scene = await owned_scene(session, scene_id, user)
-    clip = await session.get(Asset, video) if video else None
+    clip = await my_asset(session, video, user)
     return AdPriceOut(
         shots=1, price=_magic_price(effect, scene, await _scene_project(session, scene), clip)
     )
@@ -124,7 +125,7 @@ async def magic(scene_id: uuid.UUID, body: MagicIn, session: Session, user: Curr
         prompt, label = RESTYLES[body.look], f"restyle:{body.look}"
     elif e == "face_swap":
         refs.append(
-            await _asset(session, body.face_asset_id, AssetKind.IMAGE, "a photo of the face")
+            await _asset(session, body.face_asset_id, AssetKind.IMAGE, "a photo of the face", user)
         )
     elif not (project.voice_id and speak.can_speak(project.language)):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "pick a voice for this video first")

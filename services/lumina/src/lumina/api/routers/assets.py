@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import asyncio
 import re
+import time
 import unicodedata
 import uuid
 from collections.abc import AsyncIterator
@@ -29,13 +30,33 @@ from fastapi.responses import FileResponse, RedirectResponse, StreamingResponse
 from lumina.api.deps import CurrentUser, Session
 from lumina.api.schemas import MediaLinkOut
 from lumina.config import get_settings
-from lumina.db.models import Asset
+from lumina.db.models import Asset, User
 from lumina.execution import strip
 from lumina.execution.compose import ffmpeg
+from lumina.state import owners
 from lumina.state.assets import CACHE_DIR, LINK_SECONDS, LocalBlobs, S3Blobs, blobs
 from lumina.state.retention import ORIGINAL_GONE, purged
 
 log = structlog.get_logger(__name__)
+
+#: (user, file) pairs already found not to be theirs, and when: a player asks for a video in
+#: many slices, and each must not walk the account again. Forgotten after ten minutes.
+_FOREIGN: dict[tuple[uuid.UUID, uuid.UUID], float] = {}
+_FOREIGN_FOR_S = 600.0
+
+
+async def _watch(session: Session, user: User, asset_id: uuid.UUID) -> None:
+    """Log a read of a file that is not this user's (#27). Logged, not refused, for now: files
+    reach the app by more paths than requests name, and a wrong refusal is a blank video.
+    `asset.foreign_read` in the logs says which paths are still missing before refusing."""
+    key = (user.id, asset_id)
+    now = time.monotonic()
+    if now - _FOREIGN.get(key, -_FOREIGN_FOR_S) < _FOREIGN_FOR_S:
+        return
+    if not await owners.owns(session, user.id, asset_id):
+        _FOREIGN[key] = now
+        log.warning("asset.foreign_read", user=str(user.id), asset=str(asset_id))
+
 
 router = APIRouter(prefix="/assets", tags=["assets"])
 
@@ -71,7 +92,7 @@ _PLAY_SLICE = 2 << 20
 async def asset_link(
     asset_id: uuid.UUID,
     session: Session,
-    _user: CurrentUser,
+    user: CurrentUser,
     download: str | None = None,
 ) -> MediaLinkOut:
     """Where the browser can fetch this asset itself, and whether that needs the session.
@@ -87,6 +108,7 @@ async def asset_link(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "no such asset")
     if purged(asset):
         raise HTTPException(status.HTTP_410_GONE, ORIGINAL_GONE)
+    await _watch(session, user, asset.id)
     store = blobs()
     signed = store.link(asset.storage_key, download=_disposition(asset, download), mime=asset.mime)
     if signed is None:
@@ -102,9 +124,9 @@ async def asset_link(
 async def read_asset(
     asset_id: uuid.UUID,
     session: Session,
-    #: Any signed-in user, for now: assets carry no owner, so this closes anonymous reads —
-    #: a leaked link was anyone's video — without yet deciding whose video it is.
-    _user: CurrentUser,
+    #: Any signed-in user still, but a read of a file that is not theirs is logged (`_watch`)
+    #: until the logs show nothing real is caught, then refused (#27).
+    user: CurrentUser,
     range: Annotated[str | None, Header()] = None,
     origin: Annotated[str | None, Header()] = None,
     download: str | None = None,
@@ -129,6 +151,7 @@ async def read_asset(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "no such asset")
     if purged(asset):
         raise HTTPException(status.HTTP_410_GONE, ORIGINAL_GONE)
+    await _watch(session, user, asset.id)
 
     store = blobs()
     if isinstance(store, S3Blobs) and origin:
@@ -204,7 +227,7 @@ _STRIP_LOCKS: dict[str, asyncio.Lock] = {}
 async def read_strip(
     asset_id: uuid.UUID,
     session: Session,
-    _user: CurrentUser,
+    user: CurrentUser,
     frames: int = Query(default=60, ge=strip.FRAMES_MIN, le=strip.FRAMES_MAX),
 ) -> Response:
     """A video's filmstrip — `frames` evenly spaced frames in one row — for the timeline.
@@ -218,6 +241,7 @@ async def read_strip(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "no such video")
     if purged(asset):
         raise HTTPException(status.HTTP_410_GONE, ORIGINAL_GONE)
+    await _watch(session, user, asset.id)
 
     out = Path(get_settings().local_media_root) / CACHE_DIR / "strips" / f"{asset_id}-{frames}.jpg"
     if not out.is_file():
@@ -250,7 +274,7 @@ _POSTER_LOCKS: dict[str, asyncio.Lock] = {}
 async def read_poster(
     asset_id: uuid.UUID,
     session: Session,
-    _user: CurrentUser,
+    user: CurrentUser,
     at: float = Query(default=0.5, ge=0, le=600),
     w: int = Query(default=480, ge=1, le=4096),
 ) -> Response:
@@ -266,6 +290,7 @@ async def read_poster(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "no such picture or video")
     if purged(asset):
         raise HTTPException(status.HTTP_410_GONE, ORIGINAL_GONE)
+    await _watch(session, user, asset.id)
     video = asset.mime.startswith("video/")
     width = strip.poster_width(w)
     #: Never past the middle: a short clip asked for its frame two seconds in still has one.

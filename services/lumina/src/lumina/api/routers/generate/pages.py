@@ -26,6 +26,7 @@ from lumina.api.schemas import (
 )
 from lumina.config import get_settings
 from lumina.domain.assets import AssetKind
+from lumina.state import owners
 from lumina.state.assets import AssetStore
 
 #: The most pages a book or archive is split into. A comic video uses up to ten; the rest
@@ -69,6 +70,7 @@ async def comic_pages(
             )
             asset = await store.put_path(page, kind=AssetKind.IMAGE, mime=mime)
             ids.append(asset.id)
+        await owners.claim(session, user.id, ids)
     await session.commit()
     log.info("generate.comic.pages", user=str(user.id), pages=len(ids), total=total)
     return PagesOut(page_asset_ids=ids, left_out=max(0, total - len(ids)))
