@@ -16,7 +16,7 @@ from fastapi import APIRouter, HTTPException, status
 from sqlalchemy import select
 
 from lumina.api import holds
-from lumina.api.deps import CurrentUser, Session, owned_plan, owned_scene
+from lumina.api.deps import CurrentUser, Session, my_asset, owned_plan, owned_scene
 from lumina.api.schemas import (
     NameSourceAsk,
     NameSourceOut,
@@ -25,7 +25,7 @@ from lumina.api.schemas import (
     SceneMove,
     SceneOut,
 )
-from lumina.db.models import Asset, Scene
+from lumina.db.models import Scene
 from lumina.domain.assets import AssetKind
 from lumina.domain.plan import (
     DEFAULT_TIER,
@@ -55,9 +55,11 @@ async def add_scene(
     and assigning the final values directly would collide mid-statement.
     """
     plan = await owned_plan(session, plan_id, user)
-    picture = await session.get(Asset, body.picture_asset_id) if body.picture_asset_id else None
+    picture = await my_asset(session, body.picture_asset_id, user)
     if body.picture_asset_id and (picture is None or picture.kind != AssetKind.IMAGE.value):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "that is not a photo")
+    if body.source_asset_id and await my_asset(session, body.source_asset_id, user) is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no such upload")
 
     siblings = list(
         await session.scalars(select(Scene).where(Scene.plan_id == plan_id).order_by(Scene.index))

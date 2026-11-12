@@ -49,7 +49,7 @@ async def photo_video(
     upgrade the storyboard's "finish this scene" buys, priced, held and queued by the same
     code, so the two can never disagree about what a finished scene costs.
     """
-    photo = await _picture(session, body.photo_asset_id)
+    photo = await _picture(session, body.photo_asset_id, user)
     premium = body.quality == "premium"
     if body.seconds == 10 and not premium:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "ten seconds is premium quality")

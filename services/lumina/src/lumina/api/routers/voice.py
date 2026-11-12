@@ -16,9 +16,8 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException, Response, status
 
-from lumina.api.deps import AssetsDep, CurrentChannel, Session
+from lumina.api.deps import AssetsDep, CurrentChannel, Session, my_asset
 from lumina.api.schemas import VoiceCloneEdit, VoiceCloneIn, VoiceCloneOut
-from lumina.db.models import Asset
 from lumina.domain import voice as voice_names
 from lumina.domain.voice import Quality
 from lumina.execution import clone, speak
@@ -70,7 +69,7 @@ async def make_voice(
             status.HTTP_422_UNPROCESSABLE_CONTENT,
             "Tick both boxes first — a voice is only made from your own, used honestly.",
         )
-    asset = await session.get(Asset, body.asset_id)
+    asset = await my_asset(session, body.asset_id, channel)
     if asset is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "no such recording")
 

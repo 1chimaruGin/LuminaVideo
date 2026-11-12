@@ -37,6 +37,7 @@ from lumina.intelligence import director as dr
 from lumina.intelligence import recipe as rc
 from lumina.intelligence import survive
 from lumina.intelligence.pricing import RECIPE_BOARD, RECIPE_CAST, RECIPE_STUDY
+from lumina.state import owners
 from lumina.state.assets import AssetStore, LocalBlobs
 from lumina.state.ledger import Ledger
 
@@ -251,7 +252,7 @@ def stood_in(monkeypatch) -> dict[str, list]:
     return asked
 
 
-async def _sample_video(maker, tmp_path: Path) -> str:
+async def _sample_video(maker, tmp_path: Path, user_id=None) -> str:
     """A six-second video in three colours: three shots, cut where the colour changes."""
     out = tmp_path / "sample.mp4"
     proc = await asyncio.create_subprocess_exec(
@@ -266,12 +267,15 @@ async def _sample_video(maker, tmp_path: Path) -> str:
         asset = await AssetStore(s, LocalBlobs(tmp_path)).put_path(
             out, kind=AssetKind.VIDEO, mime="video/mp4", duration_ms=6000
         )
+        if user_id is not None:
+            #: Uploaded by this user, as `/uploads` records it (#27).
+            await owners.claim(s, user_id, [asset.id])
         await s.commit()
         return str(asset.id)
 
 
 async def _studied(api, maker, user_id, tmp_path) -> dict:
-    video = await _sample_video(maker, tmp_path)
+    video = await _sample_video(maker, tmp_path, user_id)
     r = await api.post("/series/samples", json={"asset_id": video, "name": "ref.MOV"},
                        headers=auth(user_id))  # fmt: skip
     assert r.status_code == 201, r.text
@@ -300,7 +304,7 @@ async def test_a_sample_that_cannot_be_read_says_why_and_refunds(
         raise rc.RecipeError("Could not read that video just now. Try again.")
 
     monkeypatch.setattr(rc, "study", unreadable)
-    video = await _sample_video(maker, tmp_path)
+    video = await _sample_video(maker, tmp_path, user_id)
     sample = (await api.post("/series/samples", json={"asset_id": video},
                              headers=auth(user_id))).json()  # fmt: skip
     with pytest.raises(StepFailedError):

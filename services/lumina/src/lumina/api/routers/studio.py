@@ -27,6 +27,7 @@ from lumina.intelligence.languages import get_pack
 from lumina.intelligence.pricing import MUSIC, VOICE_PER_MINUTE, voice_price
 from lumina.platform import ai
 from lumina.queue import Queue
+from lumina.state import owners
 from lumina.state.channels import keep_studio_made, own_voices, studio_made
 from lumina.state.ledger import Ledger
 
@@ -133,6 +134,7 @@ async def speak_script(
             "not enough credits to speak this", price, exc.available
         ) from exc
     asset = await assets.put_bytes(speak.wav(pcm), kind=AssetKind.AUDIO, mime="audio/wav")
+    await owners.claim(session, user.id, [asset.id])
     made = SpeechOut(
         asset_id=str(asset.id),
         text=body.text,

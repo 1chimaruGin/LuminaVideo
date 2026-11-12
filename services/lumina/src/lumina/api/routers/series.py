@@ -25,8 +25,8 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 
 from lumina.api import holds
-from lumina.api.deps import CurrentChannel, CurrentUser, Session
-from lumina.db.models import Asset, Episode, LibraryItem, Sample, Show
+from lumina.api.deps import CurrentChannel, CurrentUser, Session, my_asset
+from lumina.db.models import Episode, LibraryItem, Sample, Show
 from lumina.domain.jobs import Stage
 from lumina.domain.money import Cents
 from lumina.execution import speak
@@ -1051,7 +1051,7 @@ async def _role_picture(session: Any, channel: Any, role: RoleIn) -> str | None:
         return str(item.views[2] if len(item.views) > 2 and item.views[2] else views[0])
     if role.asset_id:
         try:
-            asset = await session.get(Asset, uuid.UUID(role.asset_id))
+            asset = await my_asset(session, uuid.UUID(role.asset_id), channel)
         except ValueError:
             asset = None
         if asset is None or not str(asset.mime).startswith("image/"):
@@ -1115,7 +1115,7 @@ async def new_sample(
     body: SampleIn, session: Session, user: CurrentUser, channel: CurrentChannel
 ) -> SampleOut:
     """A sample to be read: its recipe is written by a job, and the page asks until it is."""
-    asset = await session.get(Asset, body.asset_id)
+    asset = await my_asset(session, body.asset_id, channel)
     if asset is None or not str(asset.mime).startswith("video/"):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "upload a video")
     if (asset.duration_ms or 0) > SAMPLE_MAX_MS:

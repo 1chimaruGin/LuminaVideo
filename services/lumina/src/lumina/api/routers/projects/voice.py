@@ -9,7 +9,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import select
 
 from lumina.api import holds
-from lumina.api.deps import CurrentChannel, CurrentUser, Session, owned_project
+from lumina.api.deps import CurrentChannel, CurrentUser, Session, my_asset, owned_project
 from lumina.api.routers.projects._shared import (
     _plan,
     log,
@@ -24,7 +24,6 @@ from lumina.api.schemas import (
     VoicePriceOut,
 )
 from lumina.db.models import (
-    Asset,
     Job,
     Project,
     Scene,
@@ -343,7 +342,7 @@ async def set_dub_audio(
     if body.music is not None:
         #: Music is an uploaded sound file and nothing else: a video or a picture here would
         #: reach the render as an input ffmpeg cannot make music of.
-        track = await session.get(Asset, body.music.asset_id)
+        track = await my_asset(session, body.music.asset_id, channel)
         if track is None or track.kind != AssetKind.AUDIO.value:
             raise HTTPException(
                 status.HTTP_400_BAD_REQUEST, "music has to be an uploaded audio file"

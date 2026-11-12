@@ -124,9 +124,15 @@ def a_picture(size: int = 2000) -> Asset:
     )
 
 
-async def _kept(maker, *assets: Asset) -> list[uuid.UUID]:
+async def _kept(maker, *assets: Asset, owner: User | None = None) -> list[uuid.UUID]:
+    """Stored, and — given `owner` — recorded as that user's upload, as `/uploads` does (#27)."""
+    from lumina.state import owners
+
     async with maker() as s:
         s.add_all(assets)
+        await s.flush()
+        if owner is not None:
+            await owners.claim(s, owner.id, [a.id for a in assets])
         await s.commit()
         return [a.id for a in assets]
 
@@ -144,7 +150,7 @@ async def test_a_new_name_shows_everywhere_the_account_is_named(api, maker):
 
 async def test_a_picture_is_set_replaced_and_taken_off(api, maker):
     user = await make_user(maker)
-    first, second = await _kept(maker, a_picture(), a_picture())
+    first, second = await _kept(maker, a_picture(), a_picture(), owner=user)
     r = await api.patch("/account", headers=bearer(user), json={"avatar_asset_id": str(first)})
     assert r.status_code == 200 and r.json()["avatar_asset_id"] == str(first)
     me = (await api.get("/auth/session", headers=bearer(user))).json()
@@ -196,7 +202,7 @@ async def test_only_a_picture_of_a_sensible_size_becomes_one(api, maker):
 
 async def test_deleting_the_account_takes_its_picture(api, maker):
     user = await make_user(maker)
-    (picture,) = await _kept(maker, a_picture())
+    (picture,) = await _kept(maker, a_picture(), owner=user)
     await api.patch("/account", headers=bearer(user), json={"avatar_asset_id": str(picture)})
     r = await api.request(
         "DELETE", "/account", headers=bearer(user),

@@ -13,9 +13,10 @@ from sqlalchemy import func, select
 
 from lumina.api.deps import (
     Session,
+    my_asset,
 )
 from lumina.config import get_settings
-from lumina.db.models import Asset, Channel, LibraryItem, Project, Scene
+from lumina.db.models import Asset, Channel, LibraryItem, Project, Scene, User
 from lumina.db.models import Plan as PlanRow
 from lumina.domain.assets import AssetKind
 from lumina.domain.plan import Aspect, Recipe, SceneState, Tier
@@ -49,8 +50,8 @@ def _open() -> None:
 router = APIRouter(prefix="/generate", tags=["generate"], dependencies=[Depends(_open)])
 
 
-async def _picture(session: Session, asset_id: uuid.UUID) -> Asset:
-    found = await session.get(Asset, asset_id)
+async def _picture(session: Session, asset_id: uuid.UUID, who: User | Channel) -> Asset:
+    found = await my_asset(session, asset_id, who)
     if found is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "no such upload")
     if found.kind != AssetKind.IMAGE.value:
@@ -195,8 +196,10 @@ def _face_swap_price() -> int:
     return max(FACE_SWAP_FLOOR, math.ceil(cost * COST_FLOOR))
 
 
-async def _asset(session: Session, asset_id: uuid.UUID | None, kind: AssetKind, what: str) -> Asset:
-    found = await session.get(Asset, asset_id) if asset_id else None
+async def _asset(
+    session: Session, asset_id: uuid.UUID | None, kind: AssetKind, what: str, who: User | Channel
+) -> Asset:
+    found = await my_asset(session, asset_id, who)
     if found is None:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, f"add {what}")
     if found.kind != kind.value and not (kind is AssetKind.VIDEO and found.kind == "clip"):

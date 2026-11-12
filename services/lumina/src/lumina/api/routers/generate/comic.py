@@ -76,7 +76,7 @@ async def comic_video(
     drawn, a page *is* its scene's picture, so there is nothing to draft: the narration is
     queued and its `price` held here.
     """
-    pages = [await _picture(session, pid) for pid in body.page_asset_ids]
+    pages = [await _picture(session, pid, user) for pid in body.page_asset_ids]
     price = _comic_price(len(pages), body.style, body.voice_id)
     available, _, _ = await Ledger(session).balance(user.id)
     if price > available:

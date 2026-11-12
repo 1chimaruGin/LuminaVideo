@@ -7,7 +7,7 @@ import uuid
 from fastapi import HTTPException, Query, status
 from sqlalchemy import select
 
-from lumina.api.deps import CurrentChannel, Session
+from lumina.api.deps import CurrentChannel, Session, my_asset
 from lumina.api.routers.projects._shared import (
     _cover,
     router,
@@ -173,6 +173,8 @@ async def set_blurs(
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "a blur runs off the picture")
         if region.end_ms is not None and region.end_ms <= region.start_ms:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "a blur has to end after it starts")
+        if region.asset_id and await my_asset(session, region.asset_id, channel) is None:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "no such upload")
     project.blurs = body.model_dump(mode="json")
     await session.commit()
     return ProjectOut.model_validate(project)

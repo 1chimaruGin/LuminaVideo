@@ -15,7 +15,7 @@ import structlog
 from fastapi import APIRouter, HTTPException, Response, status
 from sqlalchemy import select
 
-from lumina.api.deps import CurrentChannel, Session
+from lumina.api.deps import CurrentChannel, Session, my_asset
 from lumina.api.schemas import EpisodesIn, SplitEpisodeOut, SplitIn, SplitOut, SplitSummaryOut
 from lumina.db.models import Asset, Split
 from lumina.domain.assets import AssetKind
@@ -90,7 +90,7 @@ async def _out(session: Session, split: Split) -> SplitOut:
 @router.post("", response_model=SplitOut, status_code=status.HTTP_202_ACCEPTED)
 async def start_split(body: SplitIn, session: Session, channel: CurrentChannel) -> SplitOut:
     """Begin splitting an uploaded video: the row, and the job that measures it, together."""
-    asset = await session.get(Asset, body.asset_id)
+    asset = await my_asset(session, body.asset_id, channel)
     if asset is None or asset.kind != AssetKind.VIDEO.value:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "only a video can be split")
     if (asset.duration_ms or 0) < 2 * MIN_EPISODE_MS:
