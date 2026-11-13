@@ -78,6 +78,18 @@ class Settings(BaseSettings):
     #: crf 20 and lands on the same file size.
     ffmpeg_preset: str = Field(default="superfast", alias="FFMPEG_PRESET")
     ffmpeg_crf: int = Field(default=23, alias="FFMPEG_CRF")
+    #: Cores each ffmpeg may use; 0 lets ffmpeg take them all. With `RENDER_CONCURRENCY` at 2,
+    #: set this to half the machine's cores, so two encodes share the CPU rather than fight.
+    ffmpeg_threads: int = Field(default=0, ge=0, alias="FFMPEG_THREADS")
+
+    #: How many render-pool jobs (encodes, Chromium, audio decoding) one machine runs at once.
+    #: Each takes up to about a gigabyte at its peak, so 2 is the most a 4 GB server holds.
+    render_concurrency: int = Field(default=1, ge=1, alias="RENDER_CONCURRENCY")
+    #: How many of one creator's jobs may run at once in each pool. The queue takes creators in
+    #: turns (`queue.claim`); these stop one creator's ten exports, or one long dub's lines,
+    #: from filling every slot while someone else's first job waits.
+    render_per_user: int = Field(default=1, ge=1, alias="RENDER_PER_USER")
+    light_per_user: int = Field(default=8, ge=1, alias="LIGHT_PER_USER")
 
     #: Which speech-to-text engine to run. "whisper" needs faster-whisper installed and the
     #: model weights present; the default needs neither, so the pipeline runs anywhere.

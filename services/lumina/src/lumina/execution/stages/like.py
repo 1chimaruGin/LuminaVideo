@@ -739,6 +739,7 @@ async def _make(
                 "made": payload.get("job_id"),
                 "language": lang,
             },
+            owner=uuid.UUID(str(user)) if user else None,
         )
         if held and user:
             share = RECIPE_MAKE if lang == episode.language else RECIPE_LANGUAGE

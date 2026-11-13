@@ -660,6 +660,7 @@ async def _make(
             "made": payload.get("job_id"),
             "language": episode.language,
         },
+        owner=uuid.UUID(str(user)) if user else None,
     )
     if held and user:
         await ctx.ledger.reserve(uuid.UUID(str(user)), LONG_CON_MAKE, job_id=render)

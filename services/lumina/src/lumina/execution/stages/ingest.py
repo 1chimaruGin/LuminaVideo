@@ -84,7 +84,7 @@ async def proxy(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
             "ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(source),
             "-vf", f"scale='if(gt(iw,ih),-2,{side})':'if(gt(iw,ih),{side},-2)'",
             "-c:v", "libx264", "-preset", "veryfast", "-crf", "28", "-g", "30",
-            "-keyint_min", "30", "-sc_threshold", "0", "-pix_fmt", "yuv420p",
+            "-keyint_min", "30", "-sc_threshold", "0", *ffmpeg.threads(), "-pix_fmt", "yuv420p",
             "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart", str(out),
             stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
         )  # fmt: skip

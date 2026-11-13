@@ -16,8 +16,9 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+from sqlalchemy import select
 
-from lumina.db.models import Asset, Split
+from lumina.db.models import Asset, Channel, Split
 from lumina.domain.assets import AssetKind
 from lumina.domain.jobs import Stage
 from lumina.domain.split import (
@@ -159,7 +160,7 @@ async def cut(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
                 "cut_from_ms": int(episode["start_ms"]),
                 "cut_to_ms": int(episode["end_ms"]),
             }
-            await _want_proxy(ctx, made)
+            await _want_proxy(ctx, made, split)
             episode["asset_id"] = str(made.id)
             #: Recorded now, not at the end: the next episode is minutes of work on a long
             #: file, and this one should survive a worker that dies during it.
@@ -172,12 +173,14 @@ async def cut(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
     return {"written": written, "episodes": len(episodes)}
 
 
-async def _want_proxy(ctx: Ctx, asset: Asset) -> None:
+async def _want_proxy(ctx: Ctx, asset: Asset, split: Split) -> None:
     """The editor's light copy of an episode, asked for as an upload's is (`stages.proxy`),
-    so starting a project from one plays as smoothly as from a fresh upload."""
+    so starting a project from one plays as smoothly as from a fresh upload. In the split's
+    creator's line, as the cut that made it was."""
     if (asset.provenance or {}).get("proxy") or not wants_proxy(asset.width, asset.height):
         return
-    await Queue(ctx.session).enqueue(Stage.PROXY, {"asset_id": str(asset.id)})
+    owner = await ctx.session.scalar(select(Channel.user_id).where(Channel.id == split.channel_id))
+    await Queue(ctx.session).enqueue(Stage.PROXY, {"asset_id": str(asset.id)}, owner=owner)
 
 
 def loudness(wave: np.ndarray, buckets: int = OUTLINE) -> list[int]:

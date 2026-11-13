@@ -472,6 +472,8 @@ class Job(Base, TimestampMixin):
     __table_args__ = (
         Index("ix_jobs_claimable", "pool", "status", "run_after"),
         Index("ix_jobs_lease", "status", "claimed_until"),
+        #: What `claim` reads to see whose turn it is: the pool's last hour of claims.
+        Index("ix_jobs_served", "pool", "claimed_at"),
     )
 
     id: Mapped[uuid.UUID] = _pk()
@@ -500,6 +502,9 @@ class Job(Base, TimestampMixin):
     project_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("projects.id", ondelete="CASCADE"), index=True
     )
+    #: Whose work this is, so `claim` can take creators in turns. Null for the system's own
+    #: work (deleting files), which waits in no one's line.
+    user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
 
     # COGS telemetry. The monthly reconciliation against provider invoices is a query on
     # these three columns; estimator drift is a chart, not a guess.

@@ -122,7 +122,7 @@ async def _store(
         width=media.width or None,
         height=media.height or None,
     )
-    await _want_proxy(session, asset, kind, media)
+    await _want_proxy(session, user, asset, kind, media)
     await session.commit()
 
     log.info(
@@ -147,14 +147,16 @@ async def _store(
     )
 
 
-async def _want_proxy(session: Any, asset: Any, kind: AssetKind, media: ffmpeg.Probe) -> None:
+async def _want_proxy(
+    session: Any, user: Any, asset: Any, kind: AssetKind, media: ffmpeg.Probe
+) -> None:
     """Ask for the editor's light copy of a video upload — see `stages.proxy`. Queued with the
     upload's own commit, so a file is never stored without its copy being asked for."""
     if kind is not AssetKind.VIDEO or (asset.provenance or {}).get("proxy"):
         return
     if not wants_proxy(media.width, media.height):
         return
-    await Queue(session).enqueue(Stage.PROXY, {"asset_id": str(asset.id)})
+    await Queue(session).enqueue(Stage.PROXY, {"asset_id": str(asset.id)}, owner=user.id)
 
 
 async def spill(file: UploadFile, target: Path, limit: int) -> int:
@@ -445,7 +447,7 @@ async def _complete_direct(
             width=media.width or None,
             height=media.height or None,
         )
-        await _want_proxy(session, asset, kind, media)
+        await _want_proxy(session, user, asset, kind, media)
         await session.commit()
     except Exception:
         #: Joined but not adopted — refused, or storage failed while it was fetched. Either

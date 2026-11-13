@@ -10,6 +10,7 @@ import asyncio
 from collections.abc import Awaitable, Callable
 from typing import Any
 
+from lumina.config import get_settings
 from lumina.db.base import sessionmaker_for
 from lumina.domain.jobs import STAGE_POOL, Pool, Stage
 from lumina.domain.recipes import RECIPES, Phase
@@ -92,7 +93,9 @@ def handlers() -> dict[Stage, Callable[[dict[str, Any]], Awaitable[dict[str, Any
 
 
 async def main() -> None:
-    await serve(Worker(Pool.LIGHT, handlers(), concurrency=32))
+    await serve(
+        Worker(Pool.LIGHT, handlers(), concurrency=32, per_user=get_settings().light_per_user)
+    )
 
 
 if __name__ == "__main__":

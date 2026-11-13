@@ -132,6 +132,7 @@ async def hold_and_queue(
             "asked": uuid.uuid4().hex,
             **(extra or {}),
         },
+        owner=user_id,
     )
     await ledger.reserve(user_id, held, job_id=job)
     return None

@@ -1067,7 +1067,9 @@ async def _hold(session: Any, user: Any, price: Cents, payload: dict[str, Any]) 
     if price > available:
         raise holds.short_of_credits("not enough credits for this step", price, available)
     job = await Queue(session).enqueue(
-        Stage.SERIES, {**payload, "user_id": str(user.id), "asked": uuid.uuid4().hex}
+        Stage.SERIES,
+        {**payload, "user_id": str(user.id), "asked": uuid.uuid4().hex},
+        owner=user.id,
     )
     await ledger.reserve(user.id, price, job_id=job)
 

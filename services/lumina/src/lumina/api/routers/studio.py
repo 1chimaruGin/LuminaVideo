@@ -177,6 +177,7 @@ async def make_music(
             "asked": body.prompt.strip(),
             "token": uuid.uuid4().hex,
         },
+        owner=user.id,
     )
     await ledger.reserve(user.id, MUSIC, job_id=job)
     await session.commit()

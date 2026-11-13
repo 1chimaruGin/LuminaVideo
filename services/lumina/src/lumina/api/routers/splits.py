@@ -106,7 +106,9 @@ async def start_split(body: SplitIn, session: Session, channel: CurrentChannel) 
     )
     session.add(split)
     await session.flush()
-    await Queue(session).enqueue(Stage.SPLIT_SCAN, {"split_id": str(split.id), "asked": _asked()})
+    await Queue(session).enqueue(
+        Stage.SPLIT_SCAN, {"split_id": str(split.id), "asked": _asked()}, owner=channel.user_id
+    )
     await session.commit()
     await session.refresh(split)
     log.info("split.start", split=str(split.id), ms=asset.duration_ms)
@@ -197,7 +199,9 @@ async def cut_split(split_id: uuid.UUID, session: Session, channel: CurrentChann
         split.state = SplitState.CUTTING
         split.error = None
         await Queue(session).enqueue(
-            Stage.SPLIT_CUT, {"split_id": str(split.id), "spans": spans, "asked": _asked()}
+            Stage.SPLIT_CUT,
+            {"split_id": str(split.id), "spans": spans, "asked": _asked()},
+            owner=channel.user_id,
         )
     await session.commit()
     await session.refresh(split)
@@ -212,7 +216,9 @@ async def rescan_split(split_id: uuid.UUID, session: Session, channel: CurrentCh
         raise HTTPException(status.HTTP_409_CONFLICT, "this video has already been measured")
     split.state = SplitState.SCANNING
     split.error = None
-    await Queue(session).enqueue(Stage.SPLIT_SCAN, {"split_id": str(split.id), "asked": _asked()})
+    await Queue(session).enqueue(
+        Stage.SPLIT_SCAN, {"split_id": str(split.id), "asked": _asked()}, owner=channel.user_id
+    )
     await session.commit()
     await session.refresh(split)
     return await _out(session, split)

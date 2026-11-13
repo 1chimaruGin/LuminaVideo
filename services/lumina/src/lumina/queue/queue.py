@@ -13,8 +13,9 @@ Mechanics:
     that returns the original job.
   - A lease (`claimed_until`). A worker that dies mid-flight has its job returned to the
     queue by `reap_expired`, not lost.
-  - Oldest first, except background work (`BACKGROUND_STAGES`), which waits for an otherwise
-    empty pool: an ordering inside the one queue, not a second queue.
+  - Creators in turns, oldest first within each creator's line, and background work
+    (`BACKGROUND_STAGES`) after everything else: an ordering inside the one queue, not a second
+    queue. See `claim`.
 """
 
 from __future__ import annotations
@@ -38,6 +39,11 @@ DEFAULT_LEASE = timedelta(minutes=15)
 
 #: How many times a job may be claimed before a lapsed lease fails it rather than retrying.
 MAX_ATTEMPTS = 3
+
+#: How far back `claim` looks to see whose turn it is: a creator served within this long waits
+#: behind one who has not been. Bounded so a claim reads an hour of the pool's jobs, not its
+#: whole history.
+FAIRNESS_MEMORY = timedelta(hours=1)
 
 #: What a job failed by the reaper says. For the creator, who reads it on the export.
 STOPPED = "This stopped several times before it could finish. Try again in a few minutes."
@@ -80,8 +86,13 @@ class Queue:
         pool: Pool | None = None,
         run_after: datetime | None = None,
         project: uuid.UUID | None = None,
+        owner: uuid.UUID | None = None,
     ) -> uuid.UUID:
         """Enqueue work, idempotently.
+
+        `owner` is the creator whose work this is, so `claim` can take creators in turns. Work
+        for a project needs none: its owner is read from the project's channel. Work with
+        neither is the system's own, and waits in no one's line.
 
         Does NOT commit. The caller commits, together with whatever ledger and scene-state
         changes belong to the same decision. That co-commit is the entire point of putting
@@ -101,9 +112,13 @@ class Queue:
             text(
                 """
                 INSERT INTO jobs (id, stage, pool, payload, idempotency_key, status,
-                                  run_after, attempts, created_at, project_id)
+                                  run_after, attempts, created_at, project_id, user_id)
                 VALUES (gen_random_uuid(), :stage, :pool, CAST(:payload AS jsonb), :key,
-                        'queued', COALESCE(:run_after, now()), 0, now(), :project)
+                        'queued', COALESCE(:run_after, now()), 0, now(), :project,
+                        COALESCE(CAST(:owner AS uuid),
+                                 (SELECT c.user_id FROM projects p
+                                    JOIN channels c ON c.id = p.channel_id
+                                   WHERE p.id = :project)))
                 ON CONFLICT (idempotency_key) DO UPDATE
                     SET idempotency_key = EXCLUDED.idempotency_key  -- no-op, forces RETURNING
                 RETURNING id
@@ -116,6 +131,7 @@ class Queue:
                 "key": key,
                 "run_after": run_after,
                 "project": project,
+                "owner": owner,
             },
         )
         job_id: uuid.UUID = row.scalar_one()
@@ -140,21 +156,73 @@ class Queue:
         await self._session.execute(text("SELECT pg_notify(:chan, '')"), {"chan": channel(target)})
 
     async def claim(
-        self, pool: Pool, *, limit: int = 1, lease: timedelta = DEFAULT_LEASE
+        self,
+        pool: Pool,
+        *,
+        limit: int = 1,
+        lease: timedelta = DEFAULT_LEASE,
+        per_user: int | None = None,
     ) -> list[QueuedJob]:
-        """Atomically claim up to `limit` runnable jobs for this pool: oldest first, with
-        background work (`BACKGROUND_STAGES`) after everything else, however long it has waited.
+        """Atomically claim up to `limit` runnable jobs for this pool, taking creators in turns.
+
+        Oldest first was fair to jobs and unfair to people: one creator's ten exports went
+        ahead of everyone who asked a minute later, and the render pool runs one at a time.
+        Now each waiting job's turn is its creator's jobs already running here plus its place
+        in that creator's line, and the lowest turns go first. Among equal turns, the creator
+        served longest ago goes first, then the oldest job: counting only what is running was
+        not enough, because with one render slot A's job has finished by the next claim and A
+        has nothing running again — A's older jobs won every tie and the line was oldest first
+        after all. So one creator's five and another's one run A, B, A, A, A, A. "Served"
+        remembers an hour (`FAIRNESS_MEMORY`); longer ago is as good as never. A creator at
+        `per_user` running jobs waits until one finishes, however empty the pool. Background work
+        (`BACKGROUND_STAGES`) still comes after everything else, however long it has waited.
+
+        The cap is soft: two workers claiming at the same moment each count the running jobs
+        before the other's commit, so a creator can briefly run one over it. Holding it exactly
+        would mean a lock per creator on every claim, for one job that would have run anyway.
+
+        Jobs with no owner — the system's own — are each their own first turn, so they are
+        never held back by anyone else's line.
         """
         rows = await self._session.execute(
             text(
                 """
-                WITH claimed AS (
-                    SELECT id FROM jobs
+                WITH served AS (
+                    SELECT user_id,
+                           count(*) FILTER (WHERE status = 'running') AS n,
+                           max(claimed_at) AS last
+                      FROM jobs
                      WHERE pool = :pool
-                       AND status = 'queued'
-                       AND run_after <= now()
-                     ORDER BY stage = ANY(:background), run_after
-                     FOR UPDATE SKIP LOCKED
+                       AND user_id IS NOT NULL
+                       AND (status = 'running'
+                            OR claimed_at > now() - CAST(:memory AS interval))
+                     GROUP BY user_id
+                ),
+                waiting AS (
+                    SELECT j.id,
+                           j.stage = ANY(:background) AS later,
+                           j.run_after,
+                           s.last,
+                           CASE WHEN j.user_id IS NULL THEN 1
+                                ELSE COALESCE(s.n, 0) + row_number() OVER (
+                                    PARTITION BY j.user_id
+                                    ORDER BY j.stage = ANY(:background), j.run_after, j.id)
+                           END AS turn
+                      FROM jobs j
+                      LEFT JOIN served s ON s.user_id = j.user_id
+                     WHERE j.pool = :pool
+                       AND j.status = 'queued'
+                       AND j.run_after <= now()
+                ),
+                claimed AS (
+                    -- The status again: a row another worker claimed after `waiting` read it
+                    -- is re-read under the lock, and must not be taken twice.
+                    SELECT j.id FROM jobs j
+                      JOIN waiting w ON w.id = j.id
+                     WHERE j.status = 'queued'
+                       AND w.turn <= :per_user
+                     ORDER BY w.later, w.turn, w.last NULLS FIRST, w.run_after, j.id
+                     FOR UPDATE OF j SKIP LOCKED
                      LIMIT :limit
                 )
                 UPDATE jobs j
@@ -172,6 +240,9 @@ class Queue:
                 "pool": pool.value,
                 "limit": limit,
                 "lease": lease,
+                #: No cap: every turn is at most the number of jobs in the table.
+                "per_user": per_user if per_user is not None else 2**31 - 1,
+                "memory": FAIRNESS_MEMORY,
                 "background": sorted(s.value for s in BACKGROUND_STAGES),
             },
         )

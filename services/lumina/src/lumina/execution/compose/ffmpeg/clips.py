@@ -12,7 +12,7 @@ import structlog
 from lumina.execution.compose.ffmpeg.audio import DUB_FADE_MS, dub_under
 from lumina.execution.compose.ffmpeg.frame import OVERSAMPLE, Framing, Size, place
 from lumina.execution.compose.ffmpeg.probing import probe_duration_ms
-from lumina.execution.compose.ffmpeg.process import FPS, FfmpegError, run, video_codec
+from lumina.execution.compose.ffmpeg.process import FPS, FfmpegError, run, threads, video_codec
 
 log = structlog.get_logger(__name__)
 
@@ -241,6 +241,7 @@ async def exact_span(source: Path, out: Path, *, start_ms: int, end_ms: int) -> 
         "veryfast",
         "-crf",
         "18",
+        *threads(),
         "-pix_fmt",
         "yuv420p",
         "-c:a",
@@ -276,6 +277,7 @@ async def watchable(source: Path, out: Path, *, short_side: int = 360, fps: int 
         "veryfast",
         "-crf",
         "32",
+        *threads(),
         "-c:a",
         "aac",
         "-ac",

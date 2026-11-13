@@ -42,7 +42,19 @@ def video_codec() -> list[str]:
         settings.ffmpeg_preset,
         "-crf",
         str(settings.ffmpeg_crf),
+        *threads(),
     ]
+
+
+def threads() -> list[str]:
+    """How many cores a video encode may use, for every libx264 encode to carry.
+
+    Nothing by default: x264 takes every core, which is right for one render at a time. With
+    two at once (`RENDER_CONCURRENCY`), two encodes each taking every core spend the
+    difference switching between them; `FFMPEG_THREADS` at half the cores gives each its own.
+    """
+    n = get_settings().ffmpeg_threads
+    return ["-threads", str(n)] if n > 0 else []
 
 
 #: Defined in `domain.errors`, so `platform.failures` can read it without importing this.

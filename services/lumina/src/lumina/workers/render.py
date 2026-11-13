@@ -10,6 +10,7 @@ import asyncio
 from collections.abc import Awaitable, Callable
 from typing import Any
 
+from lumina.config import get_settings
 from lumina.domain.jobs import Pool, Stage
 from lumina.execution import pipeline, stages
 from lumina.execution.stages import series, speaking, split
@@ -39,11 +40,21 @@ def handlers() -> dict[Stage, Callable[[dict[str, Any]], Awaitable[dict[str, Any
 
 
 async def main() -> None:
-    #: One at a time. Each compose is a full-HD encode that already uses every core, so a
-    #: second alongside it buys no speed — and two of them at once took the machine's memory
-    #: (two shapes of a 7:24 video, ~5 GB each), which killed everything else running with
-    #: it. Shapes asked for together are made one after the other instead.
-    await serve(Worker(Pool.CPU_RENDER, handlers(), concurrency=1))
+    #: One at a time unless `RENDER_CONCURRENCY` says otherwise. Each compose is a full-HD
+    #: encode that already uses every core, so a second alongside it buys no speed — and two of
+    #: them at once took the machine's memory (two shapes of a 7:24 video, ~5 GB each), which
+    #: killed everything else running with it. A second slot is for two creators to each have
+    #: something moving, not for speed: raise it only on a machine measured to hold two, with
+    #: `FFMPEG_THREADS` at half its cores.
+    settings = get_settings()
+    await serve(
+        Worker(
+            Pool.CPU_RENDER,
+            handlers(),
+            concurrency=settings.render_concurrency,
+            per_user=settings.render_per_user,
+        )
+    )
 
 
 if __name__ == "__main__":

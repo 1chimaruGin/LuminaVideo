@@ -56,10 +56,19 @@ def backoff(attempt: int) -> timedelta:
 
 
 class Worker:
-    def __init__(self, pool: Pool, handlers: Mapping[Stage, Handler], *, concurrency: int = 8):
+    def __init__(
+        self,
+        pool: Pool,
+        handlers: Mapping[Stage, Handler],
+        *,
+        concurrency: int = 8,
+        per_user: int | None = None,
+    ):
         self.pool = pool
         self.handlers = handlers
         self.concurrency = concurrency
+        #: How many of one creator's jobs may run at once in this pool (`Queue.claim`).
+        self.per_user = per_user
         self._stop = asyncio.Event()
         #: Set by the NOTIFY listener when a job is enqueued for this pool (see `run`).
         self._listener = Listener(pool)
@@ -144,7 +153,7 @@ class Worker:
                     if dead or back:
                         log.info("worker.reaped", pool=self.pool.value, back=back, failed=len(dead))
                 if free > 0:
-                    jobs = await queue.claim(self.pool, limit=free)
+                    jobs = await queue.claim(self.pool, limit=free, per_user=self.per_user)
                 await session.commit()
 
             for job in jobs:

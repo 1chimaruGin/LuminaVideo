@@ -80,6 +80,7 @@ from lumina.execution.compose.ffmpeg.process import (
     Progress,
     available,
     run,
+    threads,
     video_codec,
 )
 
@@ -135,6 +136,7 @@ __all__ = [
     "spoken_windows",
     "still",
     "stitch",
+    "threads",
     "thumbnail",
     "video_codec",
     "watchable",
