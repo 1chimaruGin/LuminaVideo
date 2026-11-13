@@ -347,6 +347,11 @@ async def step(ctx: Ctx, episode: Episode, name: str, payload: dict[str, Any]) -
             #: language put from these words.
             film["spoken"] = own
             film["edited"] = list(range(len(own)))
+        elif plan.get("ad"):
+            #: An ad's lines, short enough to be said in its length (`ads.localize`).
+            film["spoken"] = await ads.localize(
+                [s.say for s in script.shots], episode.language, int(plan.get("seconds") or 15)
+            )
         else:
             film["spoken"] = await rc.localize([s.say for s in script.shots], episode.language)
         if plan.get("extras"):

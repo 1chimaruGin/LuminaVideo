@@ -4482,3 +4482,13 @@
     height: 100px;
   }
 }
+/* The scene's pills stay one row on a phone, scrolled rather than run off the card. */
+@media (max-width: 520px) {
+  .lv .ad > .sx-pick {
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .lv .ad > .sx-pick button {
+    flex: none;
+  }
+}

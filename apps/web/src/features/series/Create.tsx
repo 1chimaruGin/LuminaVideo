@@ -127,6 +127,8 @@ const KINDS: Kind[] = [
     heading: 'Your product photo, made into an ad',
     says: 'Add a photo — a phone photo is fine — the price and how to order. Lumina writes it, redraws your product into each shot with its label kept, and adds the price tag and end card.',
     pic: '/ads/hana.webp',
+    //: A real ad made by Lumina from a phone photo (research/ads/test_run, 14 Nov 2026).
+    clip: '/ads/hana.mp4',
     start: 'Make an ad',
     go: { ads: 'new' },
   },

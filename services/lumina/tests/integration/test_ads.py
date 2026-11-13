@@ -97,7 +97,13 @@ def stood_in(monkeypatch) -> dict[str, list]:
 
     monkeypatch.setattr(ads.ai, "text", lambda *a, **k: None)
     monkeypatch.setattr(ads, "check", check)
+
+    async def ad_localize(lines, language, seconds):
+        asked["localize"].append((language, seconds))
+        return lines if language == "en" else [f"[{language}] {x}" for x in lines]
+
     monkeypatch.setattr(rc, "localize", localize)
+    monkeypatch.setattr(ads, "localize", ad_localize)
     monkeypatch.setattr(speak, "lines", lines)
     monkeypatch.setattr(music_mod, "compose", compose)
     return asked
@@ -166,7 +172,8 @@ async def test_an_ad_is_made_from_a_product_photo_step_by_step(
     ep = r.json()
     eid = ep["id"]
     #: Written straight away from the creator's own words: nothing is looked up.
-    assert ep["format"] == "ad" and ep["state"] == "writing" and ep["topic"] == "HANA Rice Water Toner"
+    assert (ep["format"], ep["state"]) == ("ad", "writing")
+    assert ep["topic"] == "HANA Rice Water Toner"
     assert before - await _available(maker, user_id) == int(SERIES_WRITE)
     plan = ep["character"]
     assert plan["look"] == "product" and plan["motion"] == "stills" and plan["one_voice"]
@@ -182,8 +189,11 @@ async def test_an_ad_is_made_from_a_product_photo_step_by_step(
     assert e.state == "script" and len(e.film["shots"]) == 5
     assert e.film["ad_roles"][-2:] == ["offer", "order"]
     assert all(s["who"] == ["product"] for s in e.film["shots"])
-    assert "12,900 Ks" in e.film["shots"][3]["say"] and "m.me/hanabeauty" in e.film["shots"][4]["say"]
+    assert "12,900 Ks" in e.film["shots"][3]["say"]
+    assert "m.me/hanabeauty" in e.film["shots"][4]["say"]
     assert e.film["spoken"][0].startswith("[my]")
+    #: Put into Burmese the ad's own short way, for fifteen seconds.
+    assert ("my", 15) in stood_in["localize"]
 
     before = await _available(maker, user_id)
     r = await api.post(f"/series/episodes/{eid}/board", headers=auth(user_id))

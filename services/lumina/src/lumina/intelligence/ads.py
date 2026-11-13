@@ -22,6 +22,7 @@ Claude writes and checks; Gemini puts the lines into the ad's language (`recipe.
 
 from __future__ import annotations
 
+import re
 from typing import Any, Literal
 
 import structlog
@@ -207,7 +208,8 @@ Rules:
   before-and-after of a body or face, never "guaranteed", "best in the world" or "number one".
   Say how it is used and how it feels, not what it does to the body.
 - The last line says how to order, with the creator's own words for it. The line before it (or
-  the offer shot of a sale) carries the price or the offer.
+  the offer shot of a sale) carries the price or the offer: say only the price itself, never the
+  old price as well (the price tag on screen shows both), and keep that line short.
 - Every picture shows the product, the same product each time; people only where the line
   needs them, from the place of the ad's audience ({audience}). Vary the framing: no two shots
   in a row the same size. Never text, signs or price tags in a picture: those are added later.
@@ -313,6 +315,54 @@ def _as_script(ad_script: AdScript, ad: dict[str, Any]) -> rc.Script:
     )
 
 
+#: Seconds of speech a shot can hold: the ad's length shared out, less the breath between lines.
+def seconds_per_line(seconds: int) -> float:
+    return round(seconds / LINES.get(seconds, 5) - 0.4, 1)
+
+
+async def localize(lines: list[str], language: str, seconds: int) -> list[str]:
+    """The ad's lines as a shop ad says them in `language`: by Gemini, pinned, like every
+    translation — but short and lively, not a documentary narrator's. The first real ad
+    (14 Nov 2026) ran 27 seconds for a 15-second plan: the narrator's style said each line in
+    full, and the offer read both prices out in words."""
+    if language == "en":
+        return lines
+    model = ai.text("translate", only=rc.TRANSLATOR)
+    if model is None:
+        raise rc.RecipeError("This needs Gemini to put it into another language.")
+    each = seconds_per_line(seconds)
+    system = (
+        f"Put each line of this short shop ad into natural, everyday spoken "
+        f"{prompt_name(language)}, the way a friendly seller talks in a TikTok ad: short, warm "
+        f"and lively, never formal. Each line must be said in about {each:g} seconds: use the "
+        "fewest words that keep its meaning, and drop anything that is not needed. Write numbers "
+        "as words, as they are said; say a price once, simply. Keep product names, brand names "
+        "and links (m.me/…, @shop, phone numbers) exactly as written. Same number of lines, in "
+        "order."
+    )
+
+    class Lines(BaseModel):
+        lines: list[str]
+
+    try:
+        answer = await model.structured(
+            ai.Ask(
+                parts=["\n".join(f"{k + 1}. {x}" for k, x in enumerate(lines))],
+                system=[system],
+                max_tokens=4_000,
+                timeout_s=rc.TIMEOUT_S,
+            ),
+            Lines,
+        )
+    except Exception as exc:
+        log.warning("ads.localize_failed", exc_info=True)
+        raise rc.RecipeError("Could not put it into that language just now. Try again.") from exc
+    out = answer.value.lines if answer.value else []
+    if len(out) != len(lines):
+        raise rc.RecipeError("Could not put it into that language just now. Try again.")
+    return [re.sub(r"^\s*\d+[.)]\s*", "", x).strip() for x in out]
+
+
 # ----------------------------------------------------------------------------- pictures
 
 
@@ -339,8 +389,9 @@ def shot_prompt(shot: dict[str, Any], ad: dict[str, Any], refs: int) -> str:
 
 class ProductVerdict(BaseModel):
     same: bool = Field(
-        description="True when the product is the same as in the reference photo: shape, "
-        "colours and its label's words and layout. Small changes of angle or light are fine."
+        description="True when the product is the same as in the reference photo: its shape, "
+        "colours, brand name and main label words. Angle, light and the tiny print (a dot for "
+        "a dash, a size line) are fine."
     )
     why: str = Field(default="", description="One sentence, only when it is not the same.")
     extra_text: bool = Field(
@@ -360,9 +411,11 @@ async def check(image: bytes, reference: bytes) -> ProductVerdict:
     question = (
         "The first image is a shop's own photo of its product. The second is a new picture "
         "drawn from it for an ad. Is the product in the new picture the same product — the same "
-        "shape, colours, and label with the same words in the same layout? Ignore the angle, "
-        "the light, the background and the people. Also say whether the new picture has added "
-        "words, prices or logos that are not on the product's own label."
+        "shape, colours, brand name and main label words? Ignore the angle, the light, the "
+        "background, the people, and the tiny print a viewer cannot read on a phone (a dot for a "
+        "dash, the size line): the first real ad drew two shots again for one of those, which "
+        "nobody would see. Also say whether the new picture has added words, prices or logos "
+        "that are not on the product's own label."
     )
     for attempt in range(2):
         try:

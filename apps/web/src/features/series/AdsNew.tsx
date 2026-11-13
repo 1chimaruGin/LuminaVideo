@@ -236,7 +236,7 @@ export function AdsNew({ onBack, onOpen }: { onBack: () => void; onOpen: (id: st
   const summary = [
     voiceLabel,
     `${languageName(language)}${t.told.subtitles ? `, ${languageName(t.told.subtitles)} captions` : ' captions'}`,
-    `${seconds} s`,
+    `about ${seconds} s`,
     '9:16',
     `${faceName(titleFont)} and ${faceName(caption)}`,
   ].join(' · ')
@@ -472,8 +472,8 @@ export function AdsNew({ onBack, onOpen }: { onBack: () => void; onOpen: (id: st
                   label="Length"
                   value={String(seconds) as '15' | '30'}
                   options={[
-                    ['15', '15 s'],
-                    ['30', '30 s'],
+                    ['15', 'About 15 s'],
+                    ['30', 'About 30 s'],
                   ]}
                   onPick={(v) => setSeconds(Number(v) as 15 | 30)}
                 />
