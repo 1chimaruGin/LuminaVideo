@@ -20,7 +20,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from lumina.api.main import app
 from lumina.db.base import get_session
-from lumina.db.models import Channel, Job, Project, Scene, User
+from lumina.db.models import Channel, Job, Plan, Project, Scene, User
 from lumina.domain.money import Cents
 from lumina.state.ledger import Ledger
 
@@ -338,6 +338,33 @@ async def test_a_talking_avatar_needs_consent_and_holds_what_it_quoted(
         assert await Ledger(s).balance(client.uid) == (1000 - out["price"], out["price"], 0)
 
 
+async def test_a_talking_avatar_is_open_while_generate_is_paused(client, tmp_path, monkeypatch):
+    """Create → Talking avatar: the same two calls under `/avatar`, open while Generate is
+    shut, spoken in the language the creator picked rather than one read from the words."""
+    from lumina.config import get_settings
+    from lumina.execution import speak
+
+    monkeypatch.setattr(get_settings(), "generate_enabled", False)
+    monkeypatch.setattr(speak, "can_speak", lambda language: True)
+    async with client.maker() as s:
+        await Ledger(s).grant(client.uid, Cents(900))
+        await s.commit()
+    face = await _photo(client, tmp_path)
+    words = "Hello. New stock arrived at the shop this week."
+    asked = {"portrait_asset_id": face, "words": words, "voice_id": "Kore", "language": "ja"}
+    assert (await client.post("/generate/talking", json=asked)).status_code == 503
+    assert (await client.post("/avatar", json=asked)).status_code == 400
+    quote = (await client.post("/avatar/quote", json={"words": words, "language": "ja"})).json()
+    r = await client.post("/avatar", json={**asked, "consent": True})
+    assert r.status_code == 202, r.text
+    assert r.json()["price"] == quote["price"]
+    async with client.maker() as s:
+        scene = await s.get(Scene, uuid.UUID(r.json()["scene_id"]))
+        plan = await s.get(Plan, scene.plan_id)
+        project = await s.get(Project, plan.project_id)
+        assert project.language == "ja" and project.voice_id == "Kore"
+
+
 async def test_talking_words_past_half_a_minute_are_refused(client):
     r = await client.post("/generate/talking/quote", json={"words": "word " * 110})
     assert r.status_code == 400
@@ -426,81 +453,6 @@ async def test_an_idea_in_english_is_written_in_the_language_chosen(client, monk
 async def test_a_story_needs_an_idea_or_words(client):
     r = await client.post("/generate/story", json={"kind": "news"})
     assert r.status_code == 400
-
-
-def _mp4(tmp_path: Path, seconds: int = 3) -> bytes:
-    path = tmp_path / "moves.mp4"
-    cmd = [
-        "ffmpeg",
-        "-v",
-        "error",
-        "-y",
-        "-f",
-        "lavfi",
-        "-i",
-        f"color=c=blue:s=72x128:d={seconds}",
-        "-pix_fmt",
-        "yuv420p",
-        "-c:v",
-        "libx264",
-        str(path),
-    ]
-    subprocess.run(cmd, check=True)
-    return path.read_bytes()
-
-
-async def _video(client, tmp_path: Path) -> str:
-    r = await client.post("/uploads", files={"file": ("moves.mp4", _mp4(tmp_path), "video/mp4")})
-    assert r.status_code == 201, r.text
-    return r.json()["asset_id"]
-
-
-async def test_a_picture_effect_redraws_the_photo_under_one_hold(client, tmp_path):
-    photo = await _photo(client, tmp_path)
-    quoted = (await client.get("/generate/effect/price", params={"effect": "figure"})).json()
-    r = await client.post("/generate/effect", json={"effect": "figure", "picture_asset_id": photo})
-    assert r.status_code == 202, r.text
-    out = r.json()
-    assert out["price"] == quoted["price"] and out["scene_id"]
-    async with client.maker() as s:
-        scene = await s.get(Scene, uuid.UUID(out["scene_id"]))
-        assert scene.ref_asset_ids == [photo] and "action figure" in scene.prompt
-        assert await Ledger(s).balance(client.uid) == (100 - out["price"], out["price"], 0)
-
-
-async def test_faces_need_consent_and_both_pictures(client, tmp_path):
-    scene_pic = await _photo(client, tmp_path)
-    face = await _photo(client, tmp_path)
-    asked = {"effect": "face_swap", "picture_asset_id": scene_pic, "face_asset_id": face}
-    refused = await client.post("/generate/effect", json=asked)
-    assert refused.status_code == 400 and "permission" in refused.text
-    missing = await client.post(
-        "/generate/effect", json={**asked, "face_asset_id": None, "consent": True}
-    )
-    assert missing.status_code == 400
-    r = await client.post("/generate/effect", json={**asked, "consent": True})
-    assert r.status_code == 202, r.text
-
-
-async def test_a_dance_copies_the_moves_for_as_long_as_the_video_runs(client, tmp_path):
-    async with client.maker() as s:
-        await Ledger(s).grant(client.uid, Cents(900))
-        await s.commit()
-    who = await _photo(client, tmp_path)
-    moves = await _video(client, tmp_path)
-    quoted = (
-        await client.get("/generate/effect/price", params={"effect": "dance", "video": moves})
-    ).json()
-    r = await client.post(
-        "/generate/effect",
-        json={"effect": "dance", "picture_asset_id": who, "video_asset_id": moves, "consent": True},
-    )
-    assert r.status_code == 202, r.text
-    async with client.maker() as s:
-        scene = await s.get(Scene, uuid.UUID(r.json()["scene_id"]))
-        assert scene.tier == "mid_video" and scene.ref_asset_ids == [who, moves]
-        assert 2_500 <= scene.duration_ms <= 3_500
-    assert r.json()["price"] == quoted["price"] >= 30
 
 
 async def _drawn_story(client, tmp_path: Path) -> tuple[str, list[str], str]:
@@ -806,53 +758,46 @@ async def test_subtitles_can_be_turned_off_and_back_on(client):
     assert bad.status_code == 422
 
 
-async def test_a_trend_is_one_photo_and_one_premium_clip(client, tmp_path):
-    """Longyi glam: a photo, the creator's word that the face is theirs, and one job for five
-    seconds of premium video, from the photo as its first picture."""
+async def test_a_one_clip_video_is_listed_by_its_tool_and_finished_with_its_scene(
+    client, tmp_path, monkeypatch
+):
+    """Projects and Home tell a talking avatar from an explainer, and show it done once its one
+    clip has landed — there is no export to wait for."""
+    from lumina.execution import speak
+
+    monkeypatch.setattr(speak, "can_speak", lambda language: True)
     async with client.maker() as s:
         await Ledger(s).grant(client.uid, Cents(900))
         await s.commit()
-    photo = {"asset_id": await _photo(client, tmp_path)}
-    refused = await client.post(
-        "/generate/effect", json={"effect": "glam", "picture_asset_id": photo["asset_id"]}
-    )
-    assert refused.status_code == 400, "faces need the creator's word"
-    price = (await client.get("/generate/effect/price", params={"effect": "glam"})).json()
-    r = await client.post(
-        "/generate/effect",
-        json={"effect": "glam", "picture_asset_id": photo["asset_id"], "consent": True},
-    )
+    face = await _photo(client, tmp_path)
+    asked = {"portrait_asset_id": face, "words": "Hello.", "voice_id": "Kore", "consent": True}
+    r = await client.post("/avatar", json=asked)
     assert r.status_code == 202, r.text
-    assert r.json()["price"] == price["price"] >= 30
+    made = r.json()
+    listed = {p["id"]: p for p in (await client.get("/projects")).json()}[made["project_id"]]
+    assert listed["tool"] == "talking_avatar" and listed["clip"] == "avatar"
+    assert listed["clip_asset_id"] is None
     async with client.maker() as s:
-        scene = await s.get(Scene, uuid.UUID(r.json()["scene_id"]))
-        assert scene.tier == "premium_video" and scene.state == "preview_ready"
-        assert str(scene.preview_asset_id) == photo["asset_id"]
-        assert "longyi" in scene.prompt and "No dialogue" in scene.prompt
+        scene = await s.get(Scene, uuid.UUID(made["scene_id"]))
+        scene.final_asset_id = uuid.UUID(face)
+        await s.commit()
+    listed = {p["id"]: p for p in (await client.get("/projects")).json()}[made["project_id"]]
+    assert listed["clip_asset_id"] == face
 
 
-async def test_a_trend_made_at_premium_carries_it_to_its_job(client, tmp_path):
+async def test_premium_kept_on_the_plan_is_what_the_job_is_made_at(client, tmp_path):
     """Premium is the creator's pick, kept on the plan, and what the job is made at."""
     from lumina.execution.stages.scenes import _extra
 
+    _, ids, _ = await _drawn_story(client, tmp_path)
     async with client.maker() as s:
-        await Ledger(s).grant(client.uid, Cents(900))
-        await s.commit()
-    photo = await _photo(client, tmp_path)
-    r = await client.post(
-        "/generate/effect",
-        json={
-            "effect": "earth_zoom",
-            "picture_asset_id": photo,
-            "consent": True,
-            "quality": "premium",
-        },
-    )
-    assert r.status_code == 202, r.text
-    async with client.maker() as s:
-        scene = await s.get(Scene, uuid.UUID(r.json()["scene_id"]))
+        scene = await s.get(Scene, uuid.UUID(ids[0]))
         ctx = SimpleNamespace(session=s)
-        assert await _extra(ctx, scene, None) == {"quality": "premium"}  # type: ignore[arg-type]
+        assert "quality" not in await _extra(ctx, scene)  # type: ignore[arg-type]
+        plan = await s.get(Plan, scene.plan_id)
+        plan.content = {**plan.content, "quality": "premium"}
+        await s.commit()
+        assert (await _extra(ctx, scene))["quality"] == "premium"  # type: ignore[arg-type]
 
 
 async def test_an_explainer_is_written_shown_then_made_as_moving_shots(

@@ -16,7 +16,16 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from lumina.api.main import app
 from lumina.config import get_settings
 from lumina.db.base import get_session
-from lumina.db.models import Asset, Channel, LedgerEntry, OAuthIdentity, Project, User
+from lumina.db.models import (
+    Asset,
+    Channel,
+    Episode,
+    Job,
+    LedgerEntry,
+    OAuthIdentity,
+    Project,
+    User,
+)
 from lumina.domain.money import Cents
 from lumina.platform import auth, oauth
 from lumina.state.ledger import Ledger
@@ -100,6 +109,160 @@ async def test_an_account_made_with_a_provider_sets_its_first_password_without_o
     r = await api.post("/account/password", headers=bearer(user), json={"new": "first one!"})
     assert r.status_code == 204
     assert (await api.get("/account", headers=bearer(user))).json()["has_password"] is True
+
+
+# --------------------------------------------------------------------------- name and picture
+
+
+def a_picture(size: int = 2000) -> Asset:
+    return Asset(
+        kind="image",
+        mime="image/jpeg",
+        bytes=size,
+        sha256=uuid.uuid4().hex,
+        storage_key=f"test/{uuid.uuid4()}.jpg",
+    )
+
+
+async def _kept(maker, *assets: Asset) -> list[uuid.UUID]:
+    async with maker() as s:
+        s.add_all(assets)
+        await s.commit()
+        return [a.id for a in assets]
+
+
+async def test_a_new_name_shows_everywhere_the_account_is_named(api, maker):
+    user = await make_user(maker)
+    r = await api.patch("/account", headers=bearer(user), json={"display_name": "  Kyi Thar  "})
+    assert r.status_code == 200 and r.json()["display_name"] == "Kyi Thar"
+    me = (await api.get("/auth/session", headers=bearer(user))).json()
+    assert me["display_name"] == "Kyi Thar"
+    blank = await api.patch("/account", headers=bearer(user), json={"display_name": "   "})
+    assert blank.status_code == 422
+    assert (await api.get("/account", headers=bearer(user))).json()["display_name"] == "Kyi Thar"
+
+
+async def test_a_picture_is_set_replaced_and_taken_off(api, maker):
+    user = await make_user(maker)
+    first, second = await _kept(maker, a_picture(), a_picture())
+    r = await api.patch("/account", headers=bearer(user), json={"avatar_asset_id": str(first)})
+    assert r.status_code == 200 and r.json()["avatar_asset_id"] == str(first)
+    me = (await api.get("/auth/session", headers=bearer(user))).json()
+    assert me["avatar_asset_id"] == str(first)
+    #: A name alone leaves the picture where it is.
+    await api.patch("/account", headers=bearer(user), json={"display_name": "Kyi"})
+    assert (await api.get("/account", headers=bearer(user))).json()["avatar_asset_id"] == str(first)
+
+    r = await api.patch("/account", headers=bearer(user), json={"avatar_asset_id": str(second)})
+    assert r.json()["avatar_asset_id"] == str(second)
+    async with maker() as s:
+        assert await s.get(Asset, first) is None, "the replaced picture is deleted"
+
+    r = await api.patch("/account", headers=bearer(user), json={"avatar_asset_id": None})
+    assert r.json()["avatar_asset_id"] is None
+    async with maker() as s:
+        assert await s.get(Asset, second) is None
+
+
+async def test_a_replaced_picture_still_used_elsewhere_is_kept(api, maker):
+    """The same bytes are one file: another account's picture, or a Series picture."""
+    user, other = await make_user(maker), await make_user(maker)
+    shared, drawn, after = await _kept(maker, a_picture(), a_picture(), a_picture())
+    await api.patch("/account", headers=bearer(other), json={"avatar_asset_id": str(shared)})
+    await api.patch("/account", headers=bearer(user), json={"avatar_asset_id": str(shared)})
+    await api.patch("/account", headers=bearer(user), json={"avatar_asset_id": str(after)})
+    async with maker() as s:
+        assert await s.get(Asset, shared) is not None, "still the other account's picture"
+        channel = await s.scalar(select(Channel).where(Channel.user_id == user.id))
+        assert channel is not None
+        s.add(Episode(channel_id=channel.id, format="survive", topic="t", files={"0": str(drawn)}))
+        await s.commit()
+    await api.patch("/account", headers=bearer(user), json={"avatar_asset_id": str(drawn)})
+    await api.patch("/account", headers=bearer(user), json={"avatar_asset_id": None})
+    async with maker() as s:
+        assert await s.get(Asset, drawn) is not None, "still an episode's picture"
+
+
+async def test_only_a_picture_of_a_sensible_size_becomes_one(api, maker):
+    user = await make_user(maker)
+    video = an_asset()
+    huge = a_picture(size=3 * 1024 * 1024)
+    video_id, huge_id = await _kept(maker, video, huge)
+    for aid in (video_id, huge_id, uuid.uuid4()):
+        r = await api.patch("/account", headers=bearer(user), json={"avatar_asset_id": str(aid)})
+        assert r.status_code == 422, r.text
+    assert (await api.get("/account", headers=bearer(user))).json()["avatar_asset_id"] is None
+
+
+async def test_deleting_the_account_takes_its_picture(api, maker):
+    user = await make_user(maker)
+    (picture,) = await _kept(maker, a_picture())
+    await api.patch("/account", headers=bearer(user), json={"avatar_asset_id": str(picture)})
+    r = await api.request(
+        "DELETE", "/account", headers=bearer(user),
+        json={"email": user.email, "password": PASSWORD},
+    )  # fmt: skip
+    assert r.status_code == 204
+    async with maker() as s:
+        assert await s.get(Asset, picture) is None
+
+
+# --------------------------------------------------------------------------- credit history
+
+
+async def test_the_history_says_what_each_charge_was_and_for_which_video(api, maker):
+    """A Series step's hold, its refund, and a voice spoken in the request, named."""
+    user = await make_user(maker, credits=500)
+    async with maker() as s:
+        channel = await s.scalar(select(Channel).where(Channel.user_id == user.id))
+        assert channel is not None
+        episode = Episode(channel_id=channel.id, format="recipe", topic="t", title="The Slump")
+        s.add(episode)
+        await s.flush()
+        jobs = [
+            Job(
+                stage="series", pool="light", idempotency_key=f"t-{uuid.uuid4()}",
+                payload={"step": step, "episode_id": str(episode.id)},
+            )
+            for step in ("board", "animate")
+        ]  # fmt: skip
+        s.add_all(jobs)
+        await s.flush()
+        ledger = Ledger(s)
+        await ledger.reserve(user.id, Cents(60), job_id=jobs[0].id)
+        failed = await ledger.reserve(user.id, Cents(63), job_id=jobs[1].id)
+        await ledger.refund(failed, "job_failed")
+        await ledger.reserve(user.id, Cents(10), reason="speech")
+        await s.commit()
+
+    rows = (await api.get("/credits/history", headers=bearer(user))).json()
+    said = [(r["kind"], r["amount"], r["step"], r["about"], r["reason"]) for r in rows]
+    assert ("reserve", 60, "series.board", "The Slump", None) in said
+    assert ("reserve", 63, "series.animate", "The Slump", None) in said
+    #: The refund names the step it gave back, from the hold it settles.
+    assert ("refund", 63, "series.animate", "The Slump", "job_failed") in said
+    assert ("reserve", 10, None, None, "speech") in said
+    assert ("grant", 500, None, None, "welcome") in said
+
+
+async def test_the_month_counts_every_entry_not_one_page(api, maker):
+    user = await make_user(maker, credits=500)
+    async with maker() as s:
+        ledger = Ledger(s)
+        for _ in range(60):
+            await ledger.reserve(user.id, Cents(1))
+        held = await ledger.reserve(user.id, Cents(20))
+        await ledger.refund(held, "job_failed")
+        await ledger.grant(user.id, Cents(100), reason="beta tester")
+        await s.commit()
+    r = await api.get(
+        "/credits/month", headers=bearer(user), params={"since": "2000-01-01T00:00:00Z"}
+    )
+    assert r.json() == {"used": 60, "received": 600}
+    later = await api.get(
+        "/credits/month", headers=bearer(user), params={"since": "2999-01-01T00:00:00Z"}
+    )
+    assert later.json() == {"used": 0, "received": 0}
 
 
 # --------------------------------------------------------------------------- providers

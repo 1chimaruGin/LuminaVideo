@@ -727,6 +727,35 @@ async def test_a_wrong_password_and_an_unknown_account_are_indistinguishable(api
     assert wrong.json()["detail"] == unknown.json()["detail"]
 
 
+async def test_wrong_passwords_are_limited_per_account(api):
+    """Ten wrong guesses in 15 minutes, then 429 — even with the right password — and from any
+    address, so a password list spread over many machines is slowed down too."""
+    body = _creds()
+    await api.post("/auth/signup", json=body)
+    for n in range(10):
+        wrong = await api.post(
+            "/auth/session",
+            json={**body, "password": "not-the-password"},
+            headers={"X-Forwarded-For": f"10.0.0.{n}"},
+        )
+        assert wrong.status_code == 401
+    held = await api.post("/auth/session", json=body, headers={"X-Forwarded-For": "10.0.1.1"})
+    assert held.status_code == 429, held.text
+    assert int(held.headers["Retry-After"]) > 0
+    assert "wait" in held.json()["detail"].lower()
+
+
+async def test_signups_are_limited_per_address(api):
+    """One visitor can make ten accounts an hour; another visitor is not affected."""
+    for _ in range(10):
+        r = await api.post("/auth/signup", json=_creds(), headers={"X-Forwarded-For": "10.0.2.1"})
+        assert r.status_code == 201, r.text
+    held = await api.post("/auth/signup", json=_creds(), headers={"X-Forwarded-For": "10.0.2.1"})
+    assert held.status_code == 429
+    other = await api.post("/auth/signup", json=_creds(), headers={"X-Forwarded-For": "10.0.2.2"})
+    assert other.status_code == 201
+
+
 async def test_a_weak_password_is_refused_at_signup(api):
     r = await api.post(
         "/auth/signup", json={"email": f"{uuid.uuid4()}@example.com", "password": "short"}

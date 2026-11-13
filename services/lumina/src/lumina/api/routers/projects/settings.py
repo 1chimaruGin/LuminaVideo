@@ -49,7 +49,9 @@ async def choose_voice(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "no such project")
 
     if voice_id != "-" and not speak.is_voice(
-        project.language, voice_id, own=channels.clone_name(channel)
+        project.language,
+        voice_id,
+        own=await channels.own_voices(session, channel, project.language),
     ):
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST,

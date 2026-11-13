@@ -84,6 +84,30 @@ services:
     command: ['sh', '-c', 'while true; do python -m lumina.state.retention --apply; sleep 21600; done']
     depends_on: { migrate: { condition: service_completed_successfully } }
 
+  # The page friends record their voices on, at https://$API_HOST/record/<their key>/.
+  # Standard library Python, so no image to build: the folder is mounted and run as it is.
+  # Takes stay in the `voicerec` volume until the PC pulls them (research/voice_record/pull.py).
+  recorder:
+    image: python:3.12-alpine
+    restart: unless-stopped
+    environment: { RECORDER_HOST: '${API_HOST}', PYTHONUNBUFFERED: '1' }
+    volumes: ['../../services/recorder:/app:ro', 'voicerec:/data']
+    command: ['python', '/app/server.py']
+    expose: ['8020']
+
+  # Nightly copies of the database and the friends' recordings into /root/lumina-backups on the
+  # host (infra/backup/backup.sh). On the same disk: copy them off now and then (see the script).
+  backup:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment: { PGPASSWORD: '${POSTGRES_PASSWORD}' }
+    volumes:
+      - ../backup/backup.sh:/backup.sh:ro
+      - voicerec:/voicerec:ro
+      - /root/lumina-backups:/backups
+    entrypoint: ['sh', '/backup.sh']
+    depends_on: { postgres: { condition: service_healthy } }
+
   caddy:
     image: caddy:2-alpine
     restart: unless-stopped
@@ -93,10 +117,11 @@ services:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddydata:/data
       - caddyconfig:/config
-    depends_on: [api]
+    depends_on: [api, recorder]
 
 volumes:
   pgdata:
   media:
   caddydata:
   caddyconfig:
+  voicerec:

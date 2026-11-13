@@ -190,6 +190,23 @@ def episodes(cuts: Sequence[int], duration_ms: int) -> list[Span]:
     return spans
 
 
+#: How much longer than asked a copied episode may come out before it is taken to have started
+#: early: a copy ends on the frame after its end, which is a fraction of a second, never one.
+EARLY_MS = 1_000
+
+
+def started_early(asked_ms: int, got_ms: int) -> bool:
+    """Whether a copied episode began before its cut: it came out longer than asked by more
+    than a frame's slack. A copy that seeks to an earlier keyframe keeps everything from there,
+    so the extra length is exactly how early it starts."""
+    return got_ms - asked_ms > EARLY_MS
+
+
+#: How many loudness values a split keeps for drawing its sound along the bar: enough for a
+#: bar as wide as any screen, small enough to send with the split (a few kilobytes).
+OUTLINE = 1_200
+
+
 def default_name(index: int) -> str:
     """What an episode is called until the creator names it: "Episode 3", counted from one."""
     return f"Episode {index + 1}"

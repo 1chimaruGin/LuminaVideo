@@ -44,6 +44,7 @@ import {
 import { type MusicPlacement } from './Timeline'
 import { MAX_ZOOM } from './model'
 import { API_BASE } from '../../../api/client'
+import { Select } from '../../../ui/Select'
 import { MAX_STICKERS, STICKER_SIZE_MAX, STICKER_SIZE_MIN, clampStickerSize } from './stickers'
 
 /**
@@ -799,18 +800,20 @@ export function FormatBasics({
        */}
       <div className="fmt-row">
         <span>Font</span>
-        <select
-          className="ed-layer-font"
-          aria-label="Font"
+        <Select
+          className="ed-sel ed-layer-font"
+          label="Font"
           value={value.typeface}
-          onChange={(e) => onChange({ typeface: e.target.value })}
-        >
-          {(typefaces.length ? typefaces : [{ id: 'sans', name: 'Sans' }]).map((t) => (
-            <option key={t.id} value={t.id}>
-              {t.name}
-            </option>
-          ))}
-        </select>
+          groups={[
+            {
+              choices: (typefaces.length ? typefaces : [{ id: 'sans', name: 'Sans' }]).map((t) => ({
+                value: t.id,
+                label: t.name,
+              })),
+            },
+          ]}
+          onChange={(typeface) => onChange({ typeface })}
+        />
         <button
           type="button"
           className="fmt-bold"
@@ -845,19 +848,20 @@ export function FormatBasics({
           >
             −
           </button>
-          <select
-            className="ed-layer-font fmt-size"
-            aria-label="Size"
-            title="Size"
-            value={sizeStep(value.size)}
-            onChange={(e) => onChange({ size: Number(e.target.value) / SIZE_STEPS })}
-          >
-            {sizeOptions(sizes, value.size).map((n) => (
-              <option key={n} value={n}>
-                {n % 1 ? n.toFixed(1) : n}
-              </option>
-            ))}
-          </select>
+          <Select
+            className="ed-sel fmt-size"
+            label="Size"
+            value={String(sizeStep(value.size))}
+            groups={[
+              {
+                choices: sizeOptions(sizes, value.size).map((n) => ({
+                  value: String(n),
+                  label: n % 1 ? n.toFixed(1) : String(n),
+                })),
+              },
+            ]}
+            onChange={(n) => onChange({ size: Number(n) / SIZE_STEPS })}
+          />
           <button
             type="button"
             onClick={() => step(0.1)}

@@ -106,7 +106,7 @@ class Settings(BaseSettings):
     vertex_location: str = Field(default="us-central1", alias="VERTEX_LOCATION")
 
     anthropic_api_key: str = Field(default="", alias="ANTHROPIC_API_KEY")
-    #: Generate (trends, explainers, stories, photo to video) is paused: off unless set, so a
+    #: Generate (explainers, stories, photo to video) is paused: off unless set, so a
     #: server that has not been told otherwise refuses it. The test suite turns it on.
     generate_enabled: bool = Field(default=False, alias="GENERATE_ENABLED")
 
@@ -141,6 +141,10 @@ class Settings(BaseSettings):
     #: The quick judgements: which picture suits a line, which moment to rank first when
     #: Gemini is not set, a post's caption and hashtags. Short answers to narrow questions,
     #: where the cheapest model does as well as the dearest.
+    #: Claude for looking facts up on the web. Sonnet: as careful as Opus on a Series fact sheet
+    #: (compared on the same topic, 2026-11-05), twice as fast and half the price; Opus digs
+    #: deeper — more and more primary sources — if `RESEARCH_MODEL=claude-opus-5-5`.
+    research_model: str = Field(default="claude-sonnet-5-5", alias="RESEARCH_MODEL")
     fast_model: str = Field(default="claude-haiku-5-5", alias="FAST_MODEL")
 
     #: OpenAI, for speech in the languages it reads well — every pack but Burmese lists it
@@ -158,6 +162,13 @@ class Settings(BaseSettings):
     edge_tts_enabled: bool = Field(default=False, alias="EDGE_TTS_ENABLED")
     #: Lines a minute asked of it. Low: it turns an address away with 403s when asked often.
     edge_speech_rpm: int = Field(default=20, alias="EDGE_SPEECH_RPM")
+    #: Lumina's own trained voices (`ai.vendors.house`): where their server answers, and the key
+    #: it asks for. Unset, they are listed as not running and nothing is sent anywhere.
+    house_voice_url: str = Field(default="", alias="HOUSE_VOICE_URL")
+    house_voice_key: str = Field(default="", alias="HOUSE_VOICE_KEY")
+    #: Who may choose them: account emails, comma-separated, or "*" for everyone. Empty is
+    #: nobody — each voice is a real person's, and who may use it is their agreement's to say.
+    house_voices_for: str = Field(default="", alias="HOUSE_VOICES_FOR")
     #: OpenAI as a text engine (plans, scripts, translation…), smart and fast. No default on
     #: purpose: a server that has an OpenAI key for speech does not start spending it on text
     #: until someone names the models here.

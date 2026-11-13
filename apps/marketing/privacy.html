@@ -13,20 +13,20 @@
     <link rel="stylesheet" href="assets/lumina.css" />
     <link rel="stylesheet" href="assets/legal.css" />
   </head>
-  <body class="lu">
-    <header class="top">
-      <div class="wrap">
-        <a class="lockup" href="/" aria-label="Lumina — home"><img src="assets/lumina-disc-320.png" alt="" width="34" height="34" /><span class="lockup-word"><b>Lumina</b><small>Creator Studio</small></span></a>
-        <span class="beta">Beta</span>
-        <span class="grow"></span>
-        <a class="btn btn-ghost btn-sm" href="/">Back to Lumina</a>
-      </div>
-    </header>
-    <main class="wrap page">
+  <body class="lu legal">
+    <canvas class="sky" aria-hidden="true"></canvas>
+    <div class="stage">
+      <div class="win">
+        <header class="bar">
+          <a class="mark" href="/" aria-label="Lumina — home"><img src="assets/lumina-disc-320.png" alt="" width="30" height="30" />Lumina</a>
+          <span class="grow"></span>
+          <a class="pill" href="/" data-back>Back to Lumina</a>
+        </header>
+        <main class="page">
       <div class="page-head">
         <nav class="seg" aria-label="Document"><a href="/privacy" class="on" aria-current="page">Privacy</a><a href="/terms">Terms</a></nav>
         <h1 class="display">Privacy Policy</h1>
-        <p class="label">Last updated 21 October 2026</p>
+        <p class="label">Last updated 9 November 2026</p>
       </div>
       <div class="cols">
         <nav class="toc" aria-label="On this page">
@@ -56,10 +56,11 @@
             <li><strong>Email address and display name.</strong></li>
             <li><strong>Password</strong>, stored only as a one-way hash. We cannot read it.</li>
             <li>
-              If you sign in with <strong>Google or GitHub</strong>: your account ID with that service
-              and the email address it gives us. We ask Google only for your basic profile and email
-              (<code>openid email profile</code>) and nothing else — no contacts, files, calendar or
-              YouTube access.
+              If you sign in with <strong>Google, GitHub or Apple</strong>: your account ID with that
+              service and the email address it gives us. We ask Google only for your basic profile and
+              email (<code>openid email profile</code>) and nothing else — no contacts, files, calendar
+              or YouTube access. We ask Apple only for your name and email; if you choose to hide your
+              email, we get the private relay address Apple makes for you, never your own.
             </li>
           </ul>
           <h3>What you make</h3>
@@ -94,10 +95,11 @@
               <tr><td>Hetzner (Finland, EU)</td><td>Our servers, database and stored media</td><td>Everything listed above</td></tr>
               <tr><td>Cloudflare</td><td>Delivering the website and DNS</td><td>Requests to our website, including IP address</td></tr>
               <tr><td>Anthropic (Claude)</td><td>Planning and writing scripts and recaps, finding a clip’s moments</td><td>Your brief and script text, a video’s transcript, and still frames from it</td></tr>
-              <tr><td>Google (Gemini)</td><td>Translation, generated voices, shortening lines, and recaps written by watching</td><td>Script and caption text; for a recap you choose to have written by watching, a small copy of the video with its sound, deleted when the recap is written</td></tr>
+              <tr><td>Google (Gemini)</td><td>Translation, generated voices, shortening lines, recaps written by watching, and pictures drawn from other pictures</td><td>Script and caption text; a scene’s description and the pictures it is drawn from; for a recap you choose to have written by watching, a small copy of the video with its sound, deleted when the recap is written</td></tr>
               <tr><td>ElevenLabs</td><td>Premium voices, speech recognition, and your own voice if you make one</td><td>The text a voice reads; the audio of videos you ask us to transcribe; your voice recording, if you make your own voice (deleted at ElevenLabs when you delete it)</td></tr>
+              <tr><td>fal</td><td>Drawing pictures and turning them into video</td><td>A scene’s description, the pictures it starts from, and any photo you upload for a character. What fal makes is copied to our storage straight away.</td></tr>
               <tr><td>OpenAI, Groq, Google Cloud</td><td>Speech recognition, when used</td><td>The audio of videos you ask us to transcribe</td></tr>
-              <tr><td>Google, GitHub</td><td>Sign-in, if you choose it</td><td>The sign-in request itself</td></tr>
+              <tr><td>Google, GitHub, Apple</td><td>Sign-in, if you choose it</td><td>The sign-in request itself</td></tr>
             </tbody>
           </table>
           <p class="note">
@@ -159,12 +161,24 @@
           <p><a href="mailto:support@lumina-video.app">support@lumina-video.app</a></p>
         </article>
       </div>
-    </main>
-    <footer class="foot">
-      <div class="wrap">
-        <span class="label">© 2026 Lumina</span>
-        <a class="label" href="mailto:support@lumina-video.app">support@lumina-video.app</a>
+        </main>
       </div>
-    </footer>
+      <footer class="card-foot">
+        <div class="foot-top">
+          <div class="foot-brand">
+            <span class="mark"><img src="assets/lumina-disc-320.png" alt="" width="30" height="30" />Lumina</span>
+            <p>The AI studio for short videos. Stories, explainers, subtitles, dubbing and voices, in the languages your viewers speak.</p>
+          </div>
+          <nav class="foot-cols" aria-label="Footer">
+            <div><h3>Lumina</h3><a href="/">lumina-video.app</a><a href="/#made">Made with Lumina</a><a href="/#pricing">Pricing</a></div>
+            <div><h3>Help</h3><a href="mailto:support@lumina-video.app">support@lumina-video.app</a></div>
+            <div><h3>Legal</h3><a href="/privacy">Privacy</a><a href="/terms">Terms</a></div>
+          </nav>
+        </div>
+        <div class="foot-base">© 2026 Lumina. All rights reserved.</div>
+      </footer>
+    </div>
+    <script src="assets/sky.js" defer></script>
+    <script src="assets/back.js" defer></script>
   </body>
 </html>

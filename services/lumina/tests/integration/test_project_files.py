@@ -204,3 +204,58 @@ async def test_the_sweep_finds_old_unnamed_videos_and_nothing_else(api, user_id,
         found = {a.id for a in await orphan_videos(s)}
     assert lost in found
     assert not {used, joined, fresh} & found
+
+
+async def test_a_file_a_series_episode_uses_is_kept(api, user_id, maker, tmp_path):
+    """A project's upload that a Series episode also names — inside its JSON, where the
+    database cannot see it — stays when the project goes."""
+    from lumina.db.models import Episode
+
+    video = await _upload(api, user_id, await _video(tmp_path / "plateau.mp4"), "video/mp4")
+    async with maker() as s:
+        channel = await s.scalar(select(Channel).where(Channel.user_id == user_id))
+        assert channel is not None
+        s.add(Episode(channel_id=channel.id, format="survive", topic="t", files={"0": str(video)}))
+        await s.commit()
+    project = await _project(maker, user_id, video)
+
+    r = await api.delete(f"/projects/{project}", headers={"X-Lumina-User": str(user_id)})
+    assert r.status_code == 204, r.text
+    assert (await _drop(maker))["dropped"] == 0
+    async with maker() as s:
+        assert await s.get(Asset, video) is not None, "the episode still uses it"
+
+
+async def test_the_sweep_leaves_series_videos_and_samples_alone(api, user_id, maker, tmp_path):
+    """Every column that names a file counts, the Series' own included: an old episode's
+    finished video and a sample a show was made from are not orphans."""
+    from datetime import UTC, datetime, timedelta
+
+    from sqlalchemy import update
+
+    from lumina.db.models import Episode, Sample
+    from lumina.state.retention import orphan_videos
+
+    finished = await _upload(api, user_id, await _video(tmp_path / "finished.mp4"), "video/mp4")
+    sample = await _upload(api, user_id, await _video(tmp_path / "sample.mp4"), "video/mp4")
+    clip = await _upload(api, user_id, await _video(tmp_path / "clip.mp4"), "video/mp4")
+    async with maker() as s:
+        channel = await s.scalar(select(Channel).where(Channel.user_id == user_id))
+        assert channel is not None
+        s.add(
+            Episode(
+                channel_id=channel.id,
+                format="survive",
+                topic="t",
+                video_asset_id=finished,
+                film={"shots": [{"clip": str(clip)}]},
+            )
+        )
+        s.add(Sample(channel_id=channel.id, video_asset_id=sample, name="sample.mp4"))
+        old = datetime.now(UTC) - timedelta(days=3)
+        await s.execute(
+            update(Asset).where(Asset.id.in_([finished, sample, clip])).values(created_at=old)
+        )
+        await s.commit()
+        found = {a.id for a in await orphan_videos(s)}
+    assert not {finished, sample, clip} & found

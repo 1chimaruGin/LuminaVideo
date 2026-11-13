@@ -23,7 +23,6 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { useIsMutating } from '@tanstack/react-query'
 import { messageOf } from '../../api/errors'
 import { playhead, usePlayheadKey } from '../playhead'
 import { formatPosition, formatTimecode } from '../time'
@@ -44,7 +43,7 @@ import { cssFamily, languageOf, registerFonts } from '../fonts'
 import { SHAPES, shapeOf, shapeWord } from '../data'
 import type { Studio } from '../live'
 import { useFindReplace } from '../FindReplace'
-import { HeaderAction, useTopbarSlot, View } from '../Shell'
+import { Bar, videoMeta } from '../../features/make/Bar'
 import { comboText } from '../Keys'
 import {
   IconBackground,
@@ -687,7 +686,6 @@ export function Captions({ s }: { s: Studio }) {
    */
   const textStyles = useTextStyles()
   const fontData = useFonts()
-  const slot = useTopbarSlot()
   useEffect(() => {
     if (fontData.data) registerFonts(fontData.data)
   }, [fontData.data])
@@ -1088,8 +1086,6 @@ export function Captions({ s }: { s: Studio }) {
     zoomedIn.current = true
     if (onPhone()) setTlZoom(Math.min(phoneZoomMax, Math.max(1, Math.round((duration / 30_000) * 2) / 2)))
   }, [duration, phoneZoomMax])
-  //: Whether anything is still on its way to the server — what "Saved" in the header says.
-  const saving = useIsMutating() > 0
   //: The voice's name and quality, for the line's voice in the inspector.
   const voiceList = useVoices(voiced ? s.planLanguage : null)
   //: Why a video could not be added after this one, said under the timeline's toolbar.
@@ -1335,32 +1331,17 @@ export function Captions({ s }: { s: Studio }) {
   )
 
   return (
-    <View full>
-        <div
-          className="ed ed2"
-          data-lane={recapping ? 'recap' : narrating ? 'narrate' : 'edit'}
-          data-sheet={sheet}
-          data-inspect={inspectOpen ? undefined : 'closed'}
-          data-words={wordsOpen ? undefined : 'closed'}
-          data-playing={playing || undefined}
-        >
-          {/*
-           * The editor's part of the app's header: whether everything is saved, the project's
-           * steps in the middle — as on every other screen of it, so Words, Voice and Export
-           * are one press away — then ⌘K, undo and redo, with the one white button, Export, in
-           * the header's own place for a screen's primary action.
-           */}
-          {slot
-            ? createPortal(
-                <div className="ed2-top">
-                  <span className="ed2-saved" data-busy={saving || undefined} role="status">
-                    <i aria-hidden="true" />
-                    {saving ? 'Saving…' : 'Saved'}
-                  </span>
-                  {/* The steps are the header's own, centred over this: room kept for them. */}
-                  <span className="ed2-top-mid" />
-                  {/* "Do anything": the ⌘K palette, as an icon now the steps have the middle. */}
-                  <button
+    <div className="tk ed-page">
+      {/* The task's bar, as on its first page: back, the video, the steps, Saved, then ⌘K, undo
+          and redo, and the one white button, Export. */}
+      <Bar
+        s={s}
+        here="captions"
+        title={s.project || 'Untitled'}
+        meta={videoMeta(s)}
+        tools={
+          <span className="ed2-top">
+            <button
                     type="button"
                     className="ed2-icon ed2-cmd-icon"
                     onClick={() => setPalette(true)}
@@ -1396,15 +1377,12 @@ export function Captions({ s }: { s: Studio }) {
                       <path d="M11 6H5a3 3 0 000 6h3M11 6L8.5 3.5M11 6L8.5 8.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
                     </svg>
                   </button>
-                </div>,
-                slot,
-              )
-            : null}
-          {/* The sentence that says what this lane delivers is the button's tooltip. */}
-          <HeaderAction>
-            <button
+          </span>
+        }
+        next={
+          <button
               type="button"
-              className="btn primary sm ed2-export"
+              className="ui-go tk-next ed2-export"
               title={held ?? why}
               onClick={() => s.exportVideo(shape)}
               disabled={Boolean(held)}
@@ -1415,8 +1393,16 @@ export function Captions({ s }: { s: Studio }) {
                 </>
               )}
             </button>
-          </HeaderAction>
-
+        }
+      />
+        <div
+          className="ed ed2"
+          data-lane={recapping ? 'recap' : narrating ? 'narrate' : 'edit'}
+          data-sheet={sheet}
+          data-inspect={inspectOpen ? undefined : 'closed'}
+          data-words={wordsOpen ? undefined : 'closed'}
+          data-playing={playing || undefined}
+        >
           {s.trackError ? (
             <p className="ed-error" role="alert">
               {s.trackError}
@@ -2327,7 +2313,7 @@ export function Captions({ s }: { s: Studio }) {
             </div>
           ) : null}
         </div>
-      </View>
+    </div>
     )
   }
 

@@ -1,0 +1,868 @@
+/*
+ * Library, in the parts Home, Projects and Voice are made of: the same head, well-set tabs and
+ * search, one panel holding the tab's work, hairline cards with real pictures, grey type, and
+ * the one white pill per form.
+ *
+ * Every class is `lx-`, under `.lv`: the old library sheet used `lb-`, and stays loaded once
+ * the old shell has been opened.
+ */
+
+.lv .lx {
+  padding-bottom: 56px;
+  animation: lx-in 0.5s var(--ease) both;
+}
+@keyframes lx-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+/* ------------------------------------------------------------------ head */
+
+.lv .lx-head {
+  margin-top: 40px;
+}
+.lv .lx-eyebrow {
+  color: var(--ink-3);
+  font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.lv .lx-head h1 {
+  margin-top: 8px;
+  font-size: clamp(30px, 2.4vw + 12px, 46px);
+  font-weight: 500;
+  line-height: 1.08;
+  letter-spacing: -0.035em;
+}
+.lv .lx-head p {
+  max-width: 60ch;
+  margin-top: 10px;
+  color: var(--ink-2);
+}
+
+/* ------------------------------------------------------- tabs and search */
+
+.lv .lx-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 26px;
+}
+.lv .lx-tabs {
+  display: flex;
+  gap: 2px;
+  max-width: 100%;
+  padding: 4px;
+  overflow-x: auto;
+  border-radius: 999px;
+  background: var(--well);
+  box-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.25),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  scrollbar-width: none;
+}
+.lv .lx-tabs::-webkit-scrollbar {
+  display: none;
+}
+.lv .lx-tabs button {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 16px;
+  border-radius: 999px;
+  color: var(--ink-2);
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition:
+    color 0.2s,
+    background 0.3s;
+}
+.lv .lx-tabs button:hover {
+  color: var(--ink);
+}
+.lv .lx-tabs button[aria-selected='true'] {
+  background: linear-gradient(#fff, #eceef3);
+  color: #111;
+}
+.lv .lx-tabs b {
+  color: var(--ink-3);
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.lv .lx-tabs button[aria-selected='true'] b {
+  color: rgba(0, 0, 0, 0.5);
+}
+.lv .lx-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 260px;
+  height: 46px;
+  padding: 0 16px;
+  border-radius: 999px;
+  background: var(--well);
+  box-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.25),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+}
+.lv .lx-search:focus-within {
+  box-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.25),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.3);
+}
+.lv .lx-search svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--ink-3);
+}
+.lv .lx-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+}
+.lv .lx-search input::placeholder {
+  color: var(--ink-3);
+}
+
+.lv .lx-ws {
+  margin-top: 18px;
+  padding: 22px;
+  border-radius: var(--r-panel);
+  background: var(--panel);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+/* --------------------------------------------------------------- shared */
+
+.lv .lx-sub {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 26px 0 14px;
+}
+.lv .lx-sub:first-child {
+  margin-top: 4px;
+}
+.lv .lx-sub h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 17px;
+  font-weight: 600;
+}
+.lv .lx-sub > span {
+  color: var(--ink-3);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.lv .lx-sub-act {
+  align-self: center;
+  margin-left: auto;
+}
+.lv .lx-lede {
+  max-width: 70ch;
+  margin-bottom: 16px;
+  color: var(--ink-3);
+  font-size: 13.5px;
+}
+.lv .lx-note {
+  margin-top: 10px;
+  color: var(--ink-3);
+  font-size: 13px;
+}
+.lv .lx-none {
+  padding: 18px 2px;
+  color: var(--ink-3);
+  font-size: 13.5px;
+}
+.lv .lx-problem {
+  margin-top: 12px;
+  color: var(--bad);
+  font-size: 13.5px;
+}
+.lv .lx-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 36px 20px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.02);
+  box-shadow: inset 0 0 0 1px var(--line);
+  text-align: center;
+}
+.lv .lx-empty b {
+  font-weight: 600;
+}
+.lv .lx-empty small {
+  max-width: 46ch;
+  color: var(--ink-3);
+  font-size: 13px;
+}
+.lv .lx-empty .ui-chip {
+  margin-top: 8px;
+}
+.lv .lx-well {
+  width: 100%;
+  padding: 14px 16px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--well);
+  box-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.25),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+  outline: none;
+  font-size: 14.5px;
+  line-height: 1.55;
+  resize: vertical;
+}
+.lv .lx-well:focus {
+  box-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.25),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.3);
+}
+.lv .lx-well::placeholder {
+  color: var(--ink-4);
+}
+.lv .lx-input {
+  height: 44px;
+  padding: 0 14px;
+}
+.lv .lx-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: 16px;
+}
+.lv .lx-f {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.lv .lx-f > span {
+  color: var(--ink-3);
+  font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.lv .lx-seg,
+.lv .lx-looks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.lv .lx-seg {
+  margin-top: 14px;
+}
+.lv .lx-seg button,
+.lv .lx-looks button {
+  height: 38px;
+  padding: 0 15px;
+  border-radius: 999px;
+  background: var(--fill);
+  color: var(--ink-2);
+  font-size: 13.5px;
+  transition:
+    background 0.2s,
+    color 0.2s;
+}
+.lv .lx-seg button:hover,
+.lv .lx-looks button:hover {
+  background: var(--fill-hover);
+  color: var(--ink);
+}
+.lv .lx-seg button[aria-pressed='true'],
+.lv .lx-looks button[aria-pressed='true'] {
+  background: rgba(255, 255, 255, 0.16);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.28);
+}
+.lv .lx-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 18px;
+}
+.lv .lx-del {
+  height: 38px;
+  padding: 0 16px;
+  border-radius: 999px;
+  color: #ff8a8e;
+  font-size: 13.5px;
+  font-weight: 560;
+  box-shadow: inset 0 0 0 1px rgba(229, 72, 77, 0.5);
+}
+.lv .lx-del:hover:not(:disabled) {
+  background: rgba(229, 72, 77, 0.12);
+}
+
+/* ---------------------------------------------------------------- cards */
+
+.lv .lx-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(164px, 1fr));
+  gap: 14px;
+}
+.lv .lx-grid-wide {
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+}
+.lv .lx-grid-media {
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+}
+.lv .lx-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: 8px 8px 12px;
+  border-radius: 18px;
+  background: rgba(22, 23, 28, 0.86);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07);
+  text-align: left;
+  transition:
+    box-shadow 0.25s,
+    transform 0.3s var(--ease);
+}
+.lv .lx-card:hover {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16);
+  transform: translateY(-2px);
+}
+.lv .lx-card[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.55);
+}
+.lv .lx-pic {
+  position: relative;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  aspect-ratio: 4 / 5;
+  max-width: 100%;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+}
+.lv .lx-pic-wide {
+  aspect-ratio: 16 / 10;
+}
+.lv .lx-pic-sq {
+  aspect-ratio: 1;
+}
+.lv .lx-pic img,
+.lv .lx-pic .ui-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.lv .lx-card[data-drawing] .lx-pic::after,
+.lv .lx-view[data-drawing]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    100deg,
+    transparent 20%,
+    rgba(255, 255, 255, 0.07) 50%,
+    transparent 80%
+  );
+  background-size: 200% 100%;
+  animation: lx-shine 1.6s linear infinite;
+}
+@keyframes lx-shine {
+  from {
+    background-position: 150% 0;
+  }
+  to {
+    background-position: -50% 0;
+  }
+}
+.lv .lx-plus {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--fill);
+  color: var(--ink-2);
+  font-size: 22px;
+  font-weight: 300;
+}
+.lv .lx-add .lx-pic {
+  background: rgba(255, 255, 255, 0.02);
+  box-shadow: inset 0 0 0 1px dashed rgba(255, 255, 255, 0.1);
+  outline: 1px dashed rgba(255, 255, 255, 0.14);
+  outline-offset: -1px;
+}
+.lv .lx-t {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 0 4px;
+}
+.lv .lx-t b {
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 560;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lv .lx-t small {
+  overflow: hidden;
+  color: var(--ink-3);
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lv .lx-cap {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(10, 11, 14, 0.72);
+  color: var(--ink);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  backdrop-filter: blur(6px);
+}
+.lv .lx-skel-card {
+  aspect-ratio: 4 / 5;
+  border-radius: 18px;
+}
+
+/* ------------------------------------------------- one character or place */
+
+.lv .lx-pick,
+.lv .lx-make {
+  margin-bottom: 8px;
+  padding: 18px;
+  border-radius: 20px;
+  background: rgba(22, 23, 28, 0.86);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+.lv .lx-pick {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+.lv .lx-views {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.lv .lx-views-one {
+  grid-template-columns: minmax(0, 1fr);
+}
+.lv .lx-views figure {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+}
+.lv .lx-view {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  aspect-ratio: 3 / 4;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.04);
+}
+.lv .lx-views-one .lx-view {
+  aspect-ratio: 16 / 10;
+}
+.lv .lx-view img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.lv .lx-views figcaption {
+  color: var(--ink-3);
+  font-size: 12px;
+  text-align: center;
+}
+.lv .lx-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding-top: 4px;
+}
+.lv .lx-name {
+  margin: 6px 0 0 -6px;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  outline: none;
+  font-size: 26px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+}
+.lv .lx-name:hover {
+  background: rgba(255, 255, 255, 0.04);
+}
+.lv .lx-name:focus {
+  background: var(--well);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2);
+}
+.lv .lx-line {
+  color: var(--ink-3);
+  font-size: 13px;
+}
+.lv .lx-desc {
+  margin-top: 14px;
+  color: var(--ink-2);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+/* ------------------------------------------------------------ the maker */
+
+.lv .lx-make header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+.lv .lx-make h2 {
+  font-size: 19px;
+  font-weight: 600;
+}
+.lv .lx-make header p {
+  margin-top: 4px;
+  color: var(--ink-3);
+  font-size: 13.5px;
+}
+.lv .lx-make .lx-well:not(.lx-input) {
+  margin-top: 14px;
+}
+.lv .lx-example {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  margin-top: 8px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  color: var(--ink-3);
+  font-size: 13px;
+  text-align: left;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.lv .lx-example i {
+  color: var(--ink-4);
+  font-style: normal;
+}
+.lv .lx-example b {
+  flex: none;
+  color: var(--ink);
+  font-weight: 500;
+}
+.lv .lx-example:hover {
+  background: rgba(255, 255, 255, 0.03);
+}
+.lv .lx-drop {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 14px;
+  padding: 16px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.02);
+  outline: 1px dashed rgba(255, 255, 255, 0.16);
+  outline-offset: -1px;
+  cursor: pointer;
+}
+.lv .lx-drop:hover {
+  background: rgba(255, 255, 255, 0.04);
+}
+.lv .lx-drop > svg {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  color: var(--ink-2);
+}
+.lv .lx-drop img {
+  flex: none;
+  width: 64px;
+  height: 64px;
+  border-radius: 10px;
+  object-fit: cover;
+}
+.lv .lx-drop > span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.lv .lx-drop small {
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+.lv .lx-make footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin-top: 18px;
+  padding-top: 16px;
+  box-shadow: inset 0 1px 0 var(--line);
+}
+.lv .lx-cost {
+  color: var(--ink-3);
+  font-size: 13px;
+}
+
+/* ------------------------------------------------------------ brand kit */
+
+.lv .lx-brand {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 280px;
+  gap: 18px;
+  align-items: start;
+}
+.lv .lx-brand-main {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+.lv .lx-box {
+  padding: 18px;
+  border-radius: 18px;
+  background: rgba(22, 23, 28, 0.86);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07);
+}
+.lv .lx-box h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15.5px;
+  font-weight: 600;
+}
+.lv .lx-box > small {
+  display: block;
+  margin-top: 3px;
+  color: var(--ink-3);
+  font-size: 13px;
+}
+.lv .lx-box-soon {
+  opacity: 0.75;
+}
+.lv .lx-styles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(70px, 1fr));
+  gap: 8px;
+  margin-top: 14px;
+}
+.lv .lx-style {
+  display: grid;
+  place-items: center;
+  height: 52px;
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.32);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  font-size: 17px;
+  transition: box-shadow 0.2s;
+}
+.lv .lx-style:hover {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22);
+}
+.lv .lx-style[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 1.5px var(--acc);
+}
+.lv .lx-skel-style {
+  box-shadow: none;
+}
+.lv .lx-tune {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: 16px;
+}
+.lv .lx-swatches {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 44px;
+}
+.lv .lx-swatch {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.3);
+  transition: transform 0.2s var(--ease);
+}
+.lv .lx-swatch:hover {
+  transform: scale(1.1);
+}
+.lv .lx-swatch[aria-pressed='true'] {
+  box-shadow:
+    0 0 0 2px #15161b,
+    0 0 0 4px rgba(255, 255, 255, 0.85);
+}
+.lv .lx-selbtn {
+  width: 100%;
+  height: 44px;
+  padding: 0 12px 0 14px;
+  border-radius: 12px;
+  background: var(--well);
+  box-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.25),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+  font-size: 14px;
+}
+.lv .lx-selbtn:hover {
+  box-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.25),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.22);
+}
+.lv .lx-logo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+}
+.lv .lx-logo img {
+  width: 44px;
+  height: 44px;
+  padding: 6px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.06);
+  object-fit: contain;
+}
+.lv .lx-preview {
+  position: sticky;
+  top: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.lv .lx-frame {
+  position: relative;
+  overflow: hidden;
+  aspect-ratio: 9 / 16;
+  max-width: 100%;
+  border-radius: 18px;
+  background:
+    radial-gradient(120% 70% at 50% 20%, rgba(255, 255, 255, 0.08), transparent 60%),
+    linear-gradient(180deg, #2a2b33, #121318);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+}
+.lv .lx-frame-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.lv .lx-frame::after {
+  content: '';
+  position: absolute;
+  inset: 45% 0 0;
+  background: linear-gradient(transparent, rgba(0, 0, 0, 0.45));
+}
+.lv .lx-frame-cap,
+.lv .lx-frame-mark {
+  z-index: 1;
+}
+.lv .lx-frame-cap {
+  position: absolute;
+  inset: auto 10% 18% 10%;
+  display: grid;
+  place-items: center;
+  font-size: 22px;
+  text-align: center;
+}
+.lv .lx-frame-mark {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: rgba(255, 255, 255, 0.8);
+  font-size: 11px;
+  font-weight: 500;
+}
+.lv .lx-frame-mark img {
+  width: 16px;
+  height: 16px;
+}
+.lv .lx-frame-mark img.own {
+  width: auto;
+  height: 22px;
+}
+.lv .lx-preview > small {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+.lv .lx-preview > small svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* ------------------------------------------------------------- narrower */
+
+@media (max-width: 1000px) {
+  .lv .lx-pick {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lv .lx-brand {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lv .lx-preview {
+    position: static;
+    order: -1;
+    max-width: 220px;
+  }
+}
+@media (max-width: 760px) {
+  .lv .lx-head {
+    margin-top: 24px;
+  }
+  .lv .lx-search {
+    width: 100%;
+  }
+  .lv .lx-ws {
+    padding: 14px;
+  }
+  .lv .lx-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .lv .lx-grid-wide {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lv .lx-pick,
+  .lv .lx-make {
+    padding: 14px;
+  }
+  .lv .lx-fields,
+  .lv .lx-tune {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lv .lx-example {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+  }
+}

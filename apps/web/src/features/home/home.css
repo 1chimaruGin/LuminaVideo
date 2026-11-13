@@ -1,0 +1,1043 @@
+/* Home. Loaded with the Home screen only. */
+
+.lv .hm {
+  --lab: 74px;
+  --row: 54px;
+  animation: hm-in 0.5s var(--ease) both;
+}
+@keyframes hm-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+.lv .hm-hello {
+  margin-top: 44px;
+  color: var(--ink-2);
+}
+.lv .hm-h1 {
+  margin-top: 6px;
+  font-size: clamp(30px, 2.4vw + 12px, 46px);
+  font-weight: 500;
+  line-height: 1.08;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+
+/* -------------------------------------------------------------- start bar */
+
+.lv .hm-start {
+  margin-top: 24px;
+}
+.lv .hm-ask {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 8px 8px 12px;
+  border-radius: 26px;
+  background: var(--well);
+  box-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.25),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+  transition: box-shadow 0.25s;
+}
+.lv .hm-ask:focus-within {
+  box-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.25),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.28);
+}
+.lv .hm-ask[data-over] {
+  box-shadow:
+    inset 0 0 0 1.5px var(--acc),
+    0 0 40px -10px rgba(230, 197, 138, 0.5);
+}
+.lv .hm-ask-text {
+  flex: 1;
+  min-width: 0;
+  height: 48px;
+  padding: 0 8px;
+  border: 0;
+  outline: 0;
+  background: none;
+  font-size: 17px;
+}
+/* The bar's own edge lights up on focus (`:focus-within`), so the box inside needs no ring. */
+.lv .hm-ask-text:focus-visible {
+  outline: none;
+}
+.lv .hm-ask-text::placeholder {
+  color: var(--ink-3);
+}
+.lv .hm-go {
+  height: 48px;
+  padding: 0 24px;
+  font-size: 15px;
+}
+.lv .hm-file {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 45%;
+  padding: 6px 6px 6px 12px;
+  border-radius: 14px;
+  background: var(--fill);
+  font-size: 13.5px;
+}
+.lv .hm-file b {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 560;
+}
+.lv .hm-file small {
+  flex: none;
+  color: var(--ink-3);
+}
+.lv .hm-file button {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  flex: none;
+  border-radius: 50%;
+  color: var(--ink-3);
+}
+.lv .hm-file button:hover {
+  background: var(--fill);
+  color: var(--ink);
+}
+.lv .hm-file svg {
+  width: 14px;
+  height: 14px;
+}
+
+.lv .hm-offers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  color: var(--ink-2);
+  font-size: 13.5px;
+  animation: hm-in 0.35s var(--ease) both;
+}
+.lv .hm-offers > span {
+  margin-right: 4px;
+}
+.lv .hm-offer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px 8px 10px;
+  border-radius: 16px;
+  background: var(--fill);
+  color: var(--ink);
+  transition: background 0.2s;
+}
+.lv .hm-offer:hover {
+  background: var(--fill-hover);
+}
+.lv .hm-offer svg {
+  width: 18px;
+  height: 18px;
+  color: var(--ink-2);
+}
+.lv .hm-offer b {
+  font-weight: 560;
+}
+.lv .hm-offer small {
+  color: var(--ink-3);
+  font-size: 12px;
+}
+.lv .hm-note {
+  margin-top: 10px;
+  color: var(--acc);
+  font-size: 13px;
+}
+
+/* ------------------------------------------------------------------ tasks */
+
+.lv .hm-tasks {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 18px;
+}
+.lv .hm-task {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 4px 10px;
+  border-radius: 24px;
+  text-align: center;
+  transition: background 0.25s;
+}
+.lv .hm-task-icon {
+  display: grid;
+  place-items: center;
+  width: 66px;
+  height: 66px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.04);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+  transition:
+    transform 0.5s var(--ease),
+    box-shadow 0.3s,
+    color 0.3s,
+    background 0.3s;
+}
+.lv .hm-task-icon svg {
+  width: 27px;
+  height: 27px;
+  stroke-width: 1.6;
+}
+.lv .hm-task:hover:not([aria-disabled]) .hm-task-icon {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.4);
+  transform: translateY(-2px);
+}
+.lv .hm-task:active:not([aria-disabled]) .hm-task-icon {
+  color: #111;
+  background: #f2f2f4;
+  box-shadow: none;
+}
+.lv .hm-task b {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+  font-size: 14.5px;
+  font-weight: 560;
+}
+.lv .hm-task small {
+  color: var(--ink-2);
+  font-size: 12px;
+  line-height: 1.3;
+  opacity: 0.8;
+}
+.lv .hm-task[aria-disabled] {
+  cursor: default;
+}
+.lv .hm-task[aria-disabled] .hm-task-icon {
+  color: var(--ink-3);
+}
+
+/* -------------------------------------------------------------- this week */
+
+.lv .hm-week {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 290px;
+  gap: 14px;
+  margin-top: 28px;
+}
+.lv .hm-week-alone {
+  grid-template-columns: minmax(0, 1fr);
+}
+.lv .hm-board,
+.lv .hm-insp {
+  border-radius: var(--r-panel);
+  background: var(--panel);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.lv .hm-board {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 18px 18px 12px;
+}
+.lv .hm-h {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  font-size: 17px;
+  font-weight: 600;
+}
+.lv .hm-h span {
+  color: var(--ink-3);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.lv .hm-scroll {
+  margin-top: 10px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.lv .hm-scroll::-webkit-scrollbar {
+  display: none;
+}
+.lv .hm-trouble {
+  gap: 10px;
+  align-items: flex-start;
+  color: var(--ink-2);
+  font-size: 13.5px;
+}
+.lv .hm-trouble b {
+  color: var(--ink);
+  font-size: 15px;
+}
+
+.lv .hm-insp {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+}
+.lv .hm-insp-kick {
+  padding: 0 4px;
+  color: var(--ink-3);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.lv .hm-insp-pic,
+.lv .hm-skel-pic {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 20px;
+}
+.lv .hm-insp h3 {
+  padding: 0 4px;
+  font-size: 17px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.lv .hm-insp-sub {
+  margin-top: 2px;
+  padding: 0 4px;
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+.lv .hm-skel-line {
+  height: 16px;
+  width: 80%;
+}
+.lv .hm-skel-line.short {
+  width: 50%;
+}
+.lv .hm-checks {
+  margin: 0;
+  padding: 0 4px;
+  list-style: none;
+}
+.lv .hm-checks li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 0;
+  color: var(--ink-3);
+  font-size: 13.5px;
+}
+.lv .hm-checks li::before {
+  content: '';
+  width: 18px;
+  height: 18px;
+  flex: none;
+  border-radius: 50%;
+  border: 1.5px solid var(--ink-4);
+}
+.lv .hm-checks li[data-state] {
+  color: var(--ink);
+}
+.lv .hm-checks li[data-state='done']::before {
+  border-color: rgba(255, 255, 255, 0.8);
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 12.5 3.2 3.2L17 9'/%3E%3C/svg%3E")
+    center / 13px no-repeat;
+}
+.lv .hm-checks li[data-state='now']::before {
+  border-color: var(--acc);
+  background: radial-gradient(circle, var(--acc) 0 3.5px, transparent 4px);
+}
+.lv .hm-insp-go {
+  width: 100%;
+  margin-top: auto;
+}
+
+/* ---------------------------------------------------------- made with us */
+
+.lv .hm-made-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 40px;
+}
+.lv .hm-made-head h2 {
+  font-size: 17px;
+  font-weight: 600;
+}
+.lv .hm-made-head span {
+  color: var(--ink-3);
+  font-size: 13px;
+}
+.lv .hm-made-row {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 14px;
+}
+.lv .hm-made-item {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.lv .hm-made-like {
+  align-self: flex-start;
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+  cursor: pointer;
+  padding: 5px 12px;
+  border-radius: 999px;
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 500;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
+  transition:
+    background 0.2s,
+    box-shadow 0.2s;
+}
+.lv .hm-made-like:hover {
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.35);
+}
+.lv .hm-made-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  text-align: left;
+}
+.lv .hm-made-clip {
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  border-radius: var(--r-card);
+  background: #000;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.12),
+    0 18px 36px -20px rgba(0, 0, 0, 0.8);
+  transition: transform 0.5s var(--ease);
+}
+.lv .hm-made-card:hover .hm-made-clip {
+  transform: translateY(-3px);
+}
+.lv .hm-made-card b {
+  font-size: 13.5px;
+  font-weight: 560;
+  line-height: 1.25;
+}
+.lv .hm-made-card small {
+  display: block;
+  margin-top: 1px;
+  color: var(--ink-3);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+/* ------------------------------------------------------------------ sizes */
+
+@media (max-width: 1100px) {
+  .lv .hm-tasks {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 1000px) {
+  .lv .hm-week {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lv .hm-insp {
+    display: grid;
+    grid-template-columns: 150px minmax(0, 1fr);
+    align-items: start;
+  }
+  .lv .hm-insp :is(.hm-checks, .hm-insp-go, .hm-insp-kick) {
+    grid-column: 1 / -1;
+  }
+  .lv .hm-first {
+    grid-template-columns: 150px minmax(0, 1fr);
+  }
+  .lv .hm-first :is(.hm-first-clip, .hm-first-steps, .hm-first-like) {
+    grid-column: auto;
+  }
+  .lv .hm-first :is(.hm-insp-kick, .hm-first-steps) {
+    grid-column: 1 / -1;
+  }
+  .lv .hm-made-row {
+    grid-auto-flow: column;
+    grid-template-columns: none;
+    grid-auto-columns: 150px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+}
+
+@media (max-width: 760px) {
+  /* Seven readable columns are wider than a phone: they scroll sideways, opening on today. */
+  .lv .hm-cal {
+    min-width: 860px;
+  }
+  .lv .hm-hello {
+    margin-top: 28px;
+  }
+  .lv .hm-ask {
+    flex-wrap: wrap;
+    border-radius: 22px;
+  }
+  .lv .hm-ask-text {
+    flex-basis: calc(100% - 60px);
+  }
+  .lv .hm-file {
+    order: 3;
+    max-width: 100%;
+    flex-basis: 100%;
+  }
+  .lv .hm-go {
+    order: 4;
+    width: 100%;
+  }
+  .lv .hm-tasks {
+    gap: 2px;
+  }
+  .lv .hm-task-icon {
+    width: 54px;
+    height: 54px;
+  }
+  .lv .hm-task small,
+  .lv .hm-task .ui-soon {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lv .hm,
+  .lv .hm-offers {
+    animation: none;
+  }
+}
+
+/* ------------------------------------------------- episodes and splits */
+
+.lv .hm-pic-split,
+.lv .hm-pic-none {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: #15161b;
+}
+.lv .hm-pic-split .sx-thumb {
+  width: 100%;
+  height: 100%;
+  aspect-ratio: auto;
+  border-radius: 0;
+}
+.lv .hm-pic-none {
+  color: #ffb347;
+}
+.lv .hm-pic-none svg {
+  width: 45%;
+  height: 45%;
+}
+.lv .hm-insp-pic.hm-pic-none svg {
+  width: 48px;
+  height: 48px;
+}
+
+/*
+ * The week as a calendar: seven columns divided by hairlines, no boxes. Today is a soft light
+ * with the now-line glowing through it; a day's videos are picture-first cards.
+ */
+.lv .hm-cal {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  min-height: 380px;
+  margin-top: 16px;
+}
+.lv .hm-day {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: 0 7px 10px;
+}
+.lv .hm-day + .hm-day {
+  box-shadow: inset 1px 0 rgba(255, 255, 255, 0.05);
+}
+.lv .hm-day[data-today] {
+  border-radius: 16px;
+  background: linear-gradient(180deg, rgba(230, 197, 138, 0.07), rgba(230, 197, 138, 0.015) 70%);
+  box-shadow: none;
+}
+.lv .hm-day[data-today] + .hm-day {
+  box-shadow: none;
+}
+.lv .hm-day > header {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 10px 4px 6px;
+  color: var(--ink-4);
+  font-size: 12px;
+  letter-spacing: 0.02em;
+}
+.lv .hm-day > header b {
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  font-size: 11px;
+}
+.lv .hm-day > header span {
+  margin-left: auto;
+  color: var(--ink-3);
+  font-size: 15px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.lv .hm-day[data-ahead] > header {
+  opacity: 0.6;
+}
+.lv .hm-day[data-today] > header {
+  color: var(--acc);
+}
+.lv .hm-day[data-today] > header span {
+  color: var(--acc);
+}
+
+/* Now: a line down today's column at this hour, glowing, with a dot at its head. */
+.lv .hm-now {
+  position: absolute;
+  top: 40px;
+  bottom: 6px;
+  left: calc(7px + (100% - 14px) * var(--t));
+  z-index: 3;
+  pointer-events: none;
+  width: 2px;
+  margin-left: -1px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, #fff, rgba(255, 255, 255, 0.15));
+  box-shadow:
+    0 0 8px rgba(255, 255, 255, 0.55),
+    0 0 22px rgba(230, 197, 138, 0.35);
+  pointer-events: none;
+}
+.lv .hm-now::before {
+  content: '';
+  position: absolute;
+  top: -4px;
+  left: -3px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 12px rgba(255, 255, 255, 0.85);
+  animation: hm-glow 2.8s ease-in-out infinite;
+}
+@keyframes hm-glow {
+  50% {
+    box-shadow:
+      0 0 20px rgba(255, 255, 255, 1),
+      0 0 34px rgba(230, 197, 138, 0.5);
+  }
+}
+
+/* A video, picture first: the name on a fade at its foot, its task above it in its colour. */
+.lv .hm-card {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  overflow: hidden;
+  border-radius: 14px;
+  background: #15161b;
+  box-shadow: 0 10px 24px -14px rgba(0, 0, 0, 0.8);
+  text-align: left;
+  transition:
+    transform 0.35s var(--ease),
+    box-shadow 0.25s;
+}
+.lv .hm-card:hover {
+  transform: translateY(-2px);
+}
+.lv .hm-card[aria-pressed='true'] {
+  box-shadow:
+    0 0 0 1.5px rgba(255, 255, 255, 0.85),
+    0 14px 30px -14px rgba(0, 0, 0, 0.9);
+}
+.lv .hm-card-pic {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.6s var(--ease);
+}
+.lv .hm-card:hover .hm-card-pic {
+  transform: scale(1.04);
+}
+.lv .hm-card-pic .sx-thumb {
+  height: 100%;
+  aspect-ratio: auto;
+  border-radius: 0;
+}
+.lv .hm-card::after {
+  content: '';
+  position: absolute;
+  inset: 40% 0 0;
+  background: linear-gradient(180deg, transparent, rgba(8, 8, 11, 0.55) 40%, rgba(8, 8, 11, 0.92));
+  pointer-events: none;
+}
+.lv .hm-card-text {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 1;
+  display: grid;
+  gap: 2px;
+  padding: 0 10px 10px;
+}
+.lv .hm-card-text small {
+  color: var(--c);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.lv .hm-card-text b {
+  display: -webkit-box;
+  overflow: hidden;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.25;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.5);
+}
+.lv .hm-card-need {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 1;
+  padding: 3px 8px;
+  border-radius: 99px;
+  background: rgba(230, 197, 138, 0.92);
+  color: #1a1408;
+  font-size: 10.5px;
+  font-style: normal;
+  font-weight: 600;
+}
+.lv .hm-card-need[data-working] {
+  background: rgba(10, 10, 14, 0.7);
+  color: var(--ink-2);
+  backdrop-filter: blur(6px);
+}
+
+/* The rest of a busy day: their pictures fanned, and how many. */
+.lv .hm-deck {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 40px;
+  border-radius: 99px;
+  color: var(--ink-2);
+  font-size: 12.5px;
+  font-weight: 500;
+  transition: background 0.2s;
+}
+.lv .hm-deck:hover {
+  background: var(--fill);
+  color: var(--ink);
+}
+.lv .hm-deck-pics {
+  display: flex;
+}
+.lv .hm-deck-pic {
+  display: block;
+  width: 24px;
+  height: 24px;
+  overflow: hidden;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px #121318;
+}
+.lv .hm-deck-pic + .hm-deck-pic {
+  margin-left: -8px;
+}
+.lv .hm-deck-pic .sx-thumb {
+  height: 100%;
+  aspect-ratio: auto;
+  border-radius: 0;
+}
+.lv .hm-skel-card {
+  aspect-ratio: 4 / 5;
+  border-radius: 14px;
+}
+
+/* A new creator's way in, in today's column: a card that is not yet a video. */
+.lv .hm-way {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 9px;
+  aspect-ratio: auto;
+  padding: 12px 10px;
+  border: 1px dashed color-mix(in srgb, var(--c) 55%, transparent);
+  background: color-mix(in srgb, var(--c) 7%, #15161b);
+  box-shadow: none;
+}
+.lv .hm-way::after {
+  display: none;
+}
+.lv .hm-way:hover {
+  border-color: var(--c);
+  background: color-mix(in srgb, var(--c) 14%, #15161b);
+}
+.lv .hm-way .hm-card-text {
+  position: static;
+  padding: 0;
+}
+.lv .hm-way .hm-card-text small {
+  order: 2;
+}
+
+/* ---------------------------------------------------------- starter */
+
+/* The breathing dot on a way in. */
+.lv .hm-way-dot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--c);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--c) 22%, transparent);
+  animation: hm-breathe 2.4s ease-in-out infinite;
+}
+@keyframes hm-breathe {
+  50% {
+    box-shadow: 0 0 0 7px color-mix(in srgb, var(--c) 8%, transparent);
+  }
+}
+.lv .hm-first-clip {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border-radius: 16px;
+  overflow: hidden;
+}
+.lv .hm-first-clip .hm-insp-pic {
+  display: block;
+  width: 100%;
+}
+.lv .hm-first-like {
+  justify-self: start;
+  height: 34px;
+}
+.lv .hm-first-steps {
+  display: grid;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.lv .hm-first-steps > b {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+/* A card's picture that is not a single image: centred, over a soft wash of its task's colour. */
+.lv .hm-card-pic:is(.hm-pic-none, .hm-pic-split) {
+  display: grid;
+  place-items: center;
+}
+.lv .hm-card-pic.hm-pic-none {
+  background: radial-gradient(circle at 50% 40%, rgba(255, 179, 71, 0.16), #15161b 70%);
+}
+.lv .hm-card-pic.hm-pic-none svg {
+  width: 26px;
+  height: 26px;
+}
+.lv .hm-deck-pic.hm-pic-none {
+  display: grid;
+  place-items: center;
+}
+.lv .hm-deck-pic.hm-pic-none svg {
+  width: 13px;
+  height: 13px;
+}
+.lv .hm-deck-pic.hm-pic-none {
+  background: #3a2c17;
+  color: #ffc56e;
+}
+
+/* Made with Lumina → "Make one like this" (`LikeSheet`, research/ui/examples3 design C): a quick
+   box over Home — the example, your topic, what is kept from it, and the first step. */
+.lv .hm-sheet-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(4, 5, 10, 0.62);
+  backdrop-filter: blur(3px);
+}
+.lv .hm-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: min(560px, 100%);
+  box-sizing: border-box;
+  padding: 22px;
+  border-radius: 24px;
+  border: 1px solid var(--line, rgba(255, 255, 255, 0.12));
+  background: #15161b;
+  box-shadow: 0 40px 80px -30px rgba(0, 0, 0, 0.8);
+}
+.lv .hm-sheet-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.lv .hm-sheet-head img {
+  width: 64px;
+  height: 84px;
+  flex: none;
+  border-radius: 12px;
+  object-fit: cover;
+}
+.lv .hm-sheet-head span {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.lv .hm-sheet-head b {
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.lv .hm-sheet-head small {
+  color: var(--ink-3);
+  font-size: 13px;
+}
+.lv .hm-sheet-x {
+  display: grid;
+  place-items: center;
+  align-self: flex-start;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.lv .hm-sheet-x svg {
+  width: 14px;
+  height: 14px;
+}
+.lv .hm-sheet-x:hover {
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.1);
+}
+.lv .hm-sheet-in {
+  height: 54px;
+  box-sizing: border-box;
+  padding: 0 16px;
+  border: 1px solid rgba(230, 197, 138, 0.45);
+  border-radius: 14px;
+  outline: none;
+  background: rgba(0, 0, 0, 0.25);
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px;
+}
+.lv .hm-sheet-in:focus {
+  border-color: #e6c58a;
+}
+.lv .hm-sheet-in::placeholder {
+  color: var(--ink-3);
+}
+.lv .hm-sheet-uses {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.lv .hm-sheet-uses span {
+  display: flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--ink-2);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+.lv .hm-sheet-uses a {
+  margin-left: 4px;
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+.lv .hm-sheet-uses a:hover {
+  color: var(--ink);
+}
+.lv .hm-sheet-end {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+.lv .hm-sheet-cost {
+  color: var(--ink-3);
+  font-size: 13px;
+}
+.lv .hm-sheet .ui-go {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.lv .hm-sheet .ui-go em {
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.08);
+  font-size: 13px;
+  font-style: normal;
+}
+@media (max-width: 600px) {
+  .lv .hm-sheet-veil {
+    place-items: end stretch;
+    padding: 0;
+  }
+  .lv .hm-sheet {
+    width: 100%;
+    padding: 18px 16px calc(22px + env(safe-area-inset-bottom, 0px));
+    border-radius: 24px 24px 0 0;
+  }
+  .lv .hm-sheet-end {
+    flex-direction: column-reverse;
+    align-items: stretch;
+    gap: 8px;
+  }
+  .lv .hm-sheet-cost {
+    text-align: center;
+  }
+  .lv .hm-sheet .ui-go {
+    justify-content: center;
+  }
+}

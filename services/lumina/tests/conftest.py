@@ -108,6 +108,14 @@ def hears(monkeypatch: pytest.MonkeyPatch):
 
 
 @pytest.fixture(autouse=True)
+def _fresh_auth_limits() -> None:
+    """Each test starts with no sign-up or sign-in counted, as if from a new visitor."""
+    from lumina.api import limits
+
+    limits.reset()
+
+
+@pytest.fixture(autouse=True)
 def _pinned_settings(monkeypatch: pytest.MonkeyPatch) -> None:
     """Pin the settings a test could otherwise inherit from the developer's `.env`.
 

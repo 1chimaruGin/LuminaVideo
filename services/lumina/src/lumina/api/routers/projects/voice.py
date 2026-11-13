@@ -91,7 +91,8 @@ async def dub_preview(
     picked = voice or project.voice_id
     if not picked:
         raise HTTPException(status.HTTP_409_CONFLICT, "no voice chosen")
-    if not speak.is_voice(project.language, picked, own=channels.clone_name(channel)):
+    own = await channels.own_voices(session, channel, project.language)
+    if not speak.is_voice(project.language, picked, own=own):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, f"no voice {picked!r}")
 
     cues, _total = await speaking.preview_lines(session, project, upload)

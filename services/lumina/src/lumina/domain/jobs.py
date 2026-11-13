@@ -50,6 +50,10 @@ class Stage(StrEnum):
     PREVIEW = "preview"
     #: The preview's track put together from the lines `PREVIEW` spoke, as `VOICE` is.
     AUDITION = "audition"
+    #: A Series episode's research, writing and making (`execution.stages.series`).
+    SERIES = "series"
+    #: A Series episode drawn by its composition (Remotion, in Chromium).
+    EPISODE = "episode"
     #: A long upload measured for cutting into episodes: its pauses and keyframes — see
     #: `stages.split`. Beside the work, like `PROXY`: no recipe, no credits.
     SPLIT_SCAN = "split_scan"
@@ -95,13 +99,12 @@ STAGE_POOL: dict[Stage, Pool] = {
     Stage.MUSIC: Pool.LIGHT,  # a model call
     Stage.PREVIEW: Pool.LIGHT,  # speaks, as SPEAK does
     Stage.AUDITION: Pool.CPU_RENDER,  # puts together, as VOICE does
-    #: Reads the container's packet flags for keyframes; nothing is decoded, as `INGEST`'s probe
-    #: is not. Here rather than behind the render pool's one-at-a-time queue, where a 2-hour
-    #: upload's 8 s measure waited out a whole export while the split screen said "Measuring".
-    Stage.SPLIT_SCAN: Pool.LIGHT,
+    Stage.SERIES: Pool.LIGHT,  # model and provider calls
+    Stage.EPISODE: Pool.CPU_RENDER,  # chromium drawing every frame
+    Stage.SPLIT_SCAN: Pool.CPU_RENDER,  # decodes a whole upload: ffmpeg and numpy
     Stage.SPLIT_CUT: Pool.CPU_RENDER,  # ffmpeg, though a copy, not an encode
     #: A wav's raw samples read with numpy, nothing decoded: about a second for an hour. The
-    #: editor waits on it, so not behind an export in the render pool, as `SPLIT_SCAN` is not.
+    #: editor waits on it, so not behind an export in the render pool.
     Stage.QUIET: Pool.LIGHT,
     Stage.DROP_FILES: Pool.LIGHT,  # queries and storage deletes
 }

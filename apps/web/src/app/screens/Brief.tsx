@@ -148,12 +148,18 @@ const TAKES: Record<string, Takes> = {
 function Ask({ s, spec }: { s: Studio; spec: (typeof RECIPES)[number] }) {
   // Opened from the Studio home's "Next episode": start with the follow-up line already in,
   // exactly as picking that video from the row below would have written it.
-  const [text, setText] = useState(() => (s.followOn ? followUp(s.followOn, '') : ''))
-  const { followOn, setFollowOn } = s
+  const [text, setText] = useState(() =>
+    s.followOn ? followUp(s.followOn, '') : (s.seed?.text ?? ''),
+  )
+  const { followOn, setFollowOn, seed, setSeed } = s
   useEffect(() => {
     if (followOn) setFollowOn(null) // used once; a later brief starts empty
-  }, [followOn, setFollowOn])
-  const [file, setFile] = useState<File | null>(null)
+    if (seed) setSeed(null)
+  }, [followOn, setFollowOn, seed, setSeed])
+  //: A file dropped on the home's start bar arrives here: as the file, or on Narrate as the
+  //: first of its pictures.
+  const seededShot = Boolean(s.seed?.file && TAKES[spec.id]?.script)
+  const [file, setFile] = useState<File | null>(() => (seededShot ? null : (s.seed?.file ?? null)))
   /*
    * The pictures a narrated video is cut from, in the order they were picked.
    *
@@ -161,7 +167,9 @@ function Ask({ s, spec }: { s: Studio; spec: (typeof RECIPES)[number] }) {
    * changes visual every few seconds, so a three-minute script wants dozens. They cycle if
    * there are fewer than there are lines, which reads as a motif rather than a gap.
    */
-  const [shots, setShots] = useState<File[]>([])
+  const [shots, setShots] = useState<File[]>(() =>
+    seededShot && s.seed?.file ? [s.seed.file] : [],
+  )
   const [words, setWords] = useState<File | null>(null)
   const [over, setOver] = useState(false)
   const [failed, setFailed] = useState<string | null>(null)
@@ -232,16 +240,7 @@ function Ask({ s, spec }: { s: Studio; spec: (typeof RECIPES)[number] }) {
    * Deduplicated by asset: the same file subtitled twice is two projects and one video, and a
    * picker that offered it twice would be listing our rows rather than their footage.
    */
-  //: An episode from the Split screen arrives chosen; used once, like `followOn`.
-  const [reused, setReused] = useState<Reusable | null>(() =>
-    s.startFrom
-      ? { assetId: s.startFrom.assetId, title: s.startFrom.title, length: formatLength(s.startFrom.ms) }
-      : null,
-  )
-  const { startFrom, setStartFrom } = s
-  useEffect(() => {
-    if (startFrom) setStartFrom(null)
-  }, [startFrom, setStartFrom])
+  const [reused, setReused] = useState<Reusable | null>(null)
   //: Whether the "from your videos" picker is open. A sheet rather than a row of chips: a
   //: creator with a thousand videos cannot pick from six of them.
   const [browsing, setBrowsing] = useState(false)
@@ -2368,7 +2367,6 @@ function Library({
 
 /** One video already uploaded, as the picker needs it. */
 type Reusable = { assetId: string; title: string; length: string }
-
 
 /** The card's heading, once the task is known: what it is asking for. */
 const TITLES: Record<string, string> = {

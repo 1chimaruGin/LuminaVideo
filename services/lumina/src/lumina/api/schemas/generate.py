@@ -7,8 +7,6 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from lumina.api.schemas.scenes import VideoQuality
-
 #: The camera moves Photo to video offers, by the name the Studio sends.
 CameraMove = Literal["push_in", "pull_back", "pan", "orbit", "rise", "handheld"]
 
@@ -61,6 +59,8 @@ class ShopAdIn(BaseModel):
 class TalkingQuoteIn(BaseModel):
     words: str = Field(min_length=1, max_length=600)
     voice_id: str | None = None
+    #: The language the words are spoken in; read from the words when not said.
+    language: str | None = Field(default=None, max_length=12)
 
 
 class TalkingIn(BaseModel):
@@ -70,6 +70,8 @@ class TalkingIn(BaseModel):
     words: str = Field(min_length=1, max_length=600)
     voice_id: str
     aspect: Literal["9:16", "16:9"] = "9:16"
+    #: The language the words are spoken in; read from the words when not said.
+    language: str | None = Field(default=None, max_length=12)
     #: That the face is the creator's own, or that they have its owner's permission. A face is
     #: not a stock picture: making someone say words they never said needs their say-so.
     consent: bool = False
@@ -154,50 +156,15 @@ class AdPriceOut(BaseModel):
     price: int
 
 
-class EffectIn(BaseModel):
-    """A trend tool. Which inputs it takes depends on the effect:
-
-    - figure, anime, product_photo: `picture_asset_id`, redrawn.
-    - face_swap: `picture_asset_id` (the scene) and `face_asset_id` (whose face goes in it).
-    - dance: `picture_asset_id` (who dances) and `video_asset_id` (the moves to copy).
-    - lipsync: `video_asset_id` and the `words` it will say, in `voice_id`.
-    - glam, earth_zoom, old_photo, heart: `picture_asset_id`, made into five seconds of video.
-    """
-
-    effect: Literal[
-        "figure",
-        "anime",
-        "product_photo",
-        "face_swap",
-        "dance",
-        "lipsync",
-        "glam",
-        "earth_zoom",
-        "old_photo",
-        "heart",
-    ]
-    picture_asset_id: uuid.UUID | None = None
-    face_asset_id: uuid.UUID | None = None
-    video_asset_id: uuid.UUID | None = None
-    words: str = Field(default="", max_length=600)
-    voice_id: str | None = None
-    aspect: Literal["9:16", "1:1", "16:9"] = "9:16"
-    #: That the faces in it are the creator's own, or that they have permission to use them.
-    consent: bool = False
-    #: For a trend's five seconds of video.
-    quality: VideoQuality = "standard"
-
-
 class MagicIn(BaseModel):
     """A change to one scene in the editor. Which inputs it takes depends on the change:
 
     - restyle: `look`, the style the scene's picture is redrawn in.
     - face_swap: `face_asset_id`, whose face goes into the picture.
     - talk: nothing more — the scene says its own line, lips in sync.
-    - dance: `video_asset_id`, the moves the picture copies.
     """
 
-    effect: Literal["restyle", "face_swap", "talk", "dance"]
+    effect: Literal["restyle", "face_swap", "talk"]
     look: Literal["anime", "manga", "old_film", "watercolour", "figure"] | None = None
     face_asset_id: uuid.UUID | None = None
     video_asset_id: uuid.UUID | None = None

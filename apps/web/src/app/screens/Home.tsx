@@ -26,7 +26,7 @@ import { LoadError } from '../Trouble'
 import { IconChevron, IconMic, IconPlus, IconSpark } from '../icons'
 import { ago } from '../time'
 import { LANES, LaneGlyph, Start, startLane } from './Start'
-import { plate } from './Projects'
+import { plate } from '../steps'
 import { VideoTitle } from '../VideoTitle'
 
 const MARKS: Record<string, string> = { lumina: 'Lumina mark', own: 'Your logo', none: 'No mark' }
@@ -178,15 +178,6 @@ export function Home({ s, onOpen, onNew }: { s: Studio; onOpen: Open; onNew: () 
                 </span>
               </button>
             ))}
-            {/* Not a task — it makes the videos the tasks start from — but it is where a long
-                video starts, so it sits with them; past splits are listed on its own page. */}
-            <button className="card st-home-lane" onClick={() => s.go('split')}>
-              <LaneGlyph id="split" />
-              <span className="st-home-lane-what">
-                <b>Split</b>
-                <small>A long video, in episodes</small>
-              </span>
-            </button>
           </div>
         </section>
 

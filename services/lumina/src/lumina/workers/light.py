@@ -16,7 +16,7 @@ from lumina.domain.recipes import RECIPES, Phase
 from lumina.execution import pipeline, stages
 from lumina.execution.providers.enabled import enabled
 from lumina.execution.router import Router
-from lumina.execution.stages import drop, quiet, speaking, split
+from lumina.execution.stages import drop, quiet, series, speaking
 from lumina.state.assets import AssetStore
 from lumina.state.ledger import Ledger
 from lumina.workers.runner import Worker, serve
@@ -83,10 +83,7 @@ def handlers() -> dict[Stage, Callable[[dict[str, Any]], Awaitable[dict[str, Any
         Stage.SPEAK: stage_handler(pipeline.handler_or(stages.speak_lines)),
         Stage.MUSIC: stage_handler(stages.music),
         Stage.PREVIEW: stage_handler(speaking.preview),
-        #: Where a long upload can be cut: its keyframes, read from the container's packet
-        #: flags with ffprobe — no decode, so it is ingest's kind of work, not the render
-        #: pool's. See `stages.split`.
-        Stage.SPLIT_SCAN: stage_handler(split.scan),
+        Stage.SERIES: stage_handler(series.series),
         #: Where a voice track is silent — numpy over its samples. See `stages.quiet`.
         Stage.QUIET: stage_handler(quiet.run),
         #: What a deleted project, split or account left behind — see `stages.drop`.

@@ -48,7 +48,21 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumina.config import get_settings
-from lumina.db.models import Asset, Channel, Job, Plan, Project, Render, Scene, Split
+from lumina.db.base import Base
+from lumina.db.models import (
+    Asset,
+    Channel,
+    Episode,
+    Job,
+    Plan,
+    Project,
+    Render,
+    Sample,
+    Scene,
+    Show,
+    Split,
+    User,
+)
 from lumina.domain.assets import AssetKind
 from lumina.domain.jobs import Stage
 from lumina.queue import Queue
@@ -196,6 +210,19 @@ async def mentioned_anywhere(session: AsyncSession, aid: uuid.UUID) -> bool:
         #: Another split's episodes: the same upload split twice is the same files, since
         #: they are content-addressed.
         select(Split.id).where(cast(Split.episodes, String).like(needle)),
+        #: A Series picture, clip, cast sheet or sample strip: ids inside their JSON.
+        select(Episode.id).where(
+            or_(
+                *(
+                    cast(col, String).like(needle)
+                    for col in (Episode.files, Episode.film, Episode.versions, Episode.character)
+                )
+            )
+        ),
+        select(Show.id).where(
+            or_(*(cast(col, String).like(needle) for col in (Show.character, Show.roles)))
+        ),
+        select(Sample.id).where(cast(Sample.strip, String).like(needle)),
         select(Asset.id).where(Asset.id != aid, cast(Asset.provenance, String).like(needle)),
         #: Work still to run, or to retry: the pieces of sound a transcription is waiting on.
         #: Not the job doing the dropping, whose payload names every file it was given.
@@ -218,16 +245,18 @@ _UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
 async def files_of(
     session: AsyncSession,
     *,
+    user_ids: Sequence[uuid.UUID] = (),
     channel_ids: Sequence[uuid.UUID] = (),
     project_ids: Sequence[uuid.UUID] = (),
 ) -> list[uuid.UUID]:
-    """Every file these channels or projects point at — by column, and by id inside their
-    JSON — in the order `drop_unused` needs: each file before its light copy.
+    """Every file these users, channels or projects point at — by column, and by id inside
+    their JSON — in the order `drop_unused` needs: each file before its light copy.
 
-    A channel brings its own (the voice, the logo, the identity kit's pictures), its splits
-    and all its projects; a project brings its upload and subtitle file, what its steps handed
-    each other (`phases`), its scenes' pictures, previews, finals and voices, its exports, and
-    the sound its jobs cut into pieces. Collected before the rows go: once they have, nothing
+    A user brings their picture; a channel brings its own (the voice, the logo, the identity
+    kit's pictures), its splits, its Series shows, episodes and samples, and all its projects;
+    a project brings its upload and subtitle file, what its steps handed each other
+    (`phases`), its scenes' pictures, previews, finals and voices, its exports, and the sound
+    its jobs cut into pieces. Collected before the rows go: once they have, nothing
     names these files, and nothing would ever find them again.
     """
     found: set[uuid.UUID] = set()
@@ -235,6 +264,19 @@ async def files_of(
     for ch in await session.scalars(select(Channel).where(Channel.id.in_(channel_ids))):
         found.update(x for x in (ch.voice_profile_asset_id, ch.logo_asset_id) if x)
         texts.append(json.dumps(ch.identity or {}))
+    for user in await session.scalars(select(User).where(User.id.in_(user_ids))):
+        if user.avatar_asset_id:
+            found.add(user.avatar_asset_id)
+    for ep in await session.scalars(select(Episode).where(Episode.channel_id.in_(channel_ids))):
+        if ep.video_asset_id:
+            found.add(ep.video_asset_id)
+        texts.append(json.dumps([ep.files, ep.film, ep.versions, ep.character]))
+    for sh in await session.scalars(select(Show).where(Show.channel_id.in_(channel_ids))):
+        texts.append(json.dumps([sh.character, sh.roles]))
+    for sa in await session.scalars(select(Sample).where(Sample.channel_id.in_(channel_ids))):
+        if sa.video_asset_id:
+            found.add(sa.video_asset_id)
+        texts.append(json.dumps(sa.strip))
     for sp in await session.scalars(select(Split).where(Split.channel_id.in_(channel_ids))):
         found.add(sp.source_asset_id)
         texts.append(json.dumps(sp.episodes))
@@ -350,20 +392,14 @@ async def run(apply: bool, days: int) -> dict[str, Any]:
 #: language and presses go. Anything this new is not called an orphan, however unnamed.
 ORPHAN_GRACE = timedelta(days=1)
 
-#: Every column that names a file. The database enforces these; `mentioned_anywhere` covers
-#: the ids inside JSON.
-_NAMED_BY = (
-    Channel.voice_profile_asset_id,
-    Channel.logo_asset_id,
-    Project.source_asset_id,
-    Project.transcript_asset_id,
-    Scene.source_asset_id,
-    Scene.preview_asset_id,
-    Scene.final_asset_id,
-    Scene.vo_asset_id,
-    Scene.before_asset_id,
-    Split.source_asset_id,
-    Render.asset_id,
+#: Every column that names a file, read off the schema so a table added later is never missed:
+#: a column left off this list would make every file it names look like an orphan. The
+#: database enforces these; `mentioned_anywhere` covers the ids inside JSON.
+_NAMED_BY = tuple(
+    column
+    for table in Base.metadata.sorted_tables
+    for column in table.columns
+    if any(fk.column.table.name == Asset.__tablename__ for fk in column.foreign_keys)
 )
 
 

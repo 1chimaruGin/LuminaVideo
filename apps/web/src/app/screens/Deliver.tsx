@@ -25,7 +25,7 @@ import { mediaLink, useMediaLinkState } from '../../api/media'
 import { usePostCopy, useLanguages } from '../../api/queries'
 import { DESTINATIONS, SHAPES, shapeWord, type ShapeInfo } from '../data'
 import type { Studio } from '../live'
-import { View } from '../Shell'
+import { Bar, videoMeta } from '../../features/make/Bar'
 import { IconCheck, IconDownload, IconRefresh } from '../icons'
 import { Jobs } from './Jobs'
 import { formatLength } from '../time'
@@ -262,7 +262,8 @@ export function Deliver({ s }: { s: Studio }) {
   )
 
   return (
-    <View full>
+    <div className="tk xp-page">
+      <Bar s={s} here="deliver" title={s.project || 'Untitled'} meta={videoMeta(s)} />
       <div className="xp" data-state={pageState}>
         <section className="xp-stage" aria-label="Your video">
           {/* The shape's ratio on the box that measures the frame, so a phone can size the box
@@ -626,7 +627,7 @@ export function Deliver({ s }: { s: Studio }) {
       </div>
 
       {activity ? <Jobs onClose={() => setActivity(false)} projectId={s.projectId} /> : null}
-    </View>
+    </div>
   )
 }
 
@@ -818,7 +819,7 @@ function PostCopy({ d }: { d: ReturnType<typeof usePostDraft> }) {
  * JSON. A fresh link is checked before it is handed over; when even that cannot be had, the
  * button says the download did not finish rather than doing something worse.
  */
-export function SaveButton({
+function SaveButton({
   file,
   primary = false,
   icon = true,

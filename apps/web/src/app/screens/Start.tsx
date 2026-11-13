@@ -120,7 +120,6 @@ export function Start({ s, onNext }: { s: Studio; onNext: () => void }) {
             }}
             onLook={setLooking}
             onGenerate={() => s.go('generate')}
-            onSplit={() => s.go('split')}
           />
         </section>
 
@@ -180,7 +179,6 @@ export function LaneList({
   onPick,
   onLook,
   onGenerate,
-  onSplit,
   disabled,
 }: {
   /** The task whose form is open, drawn as selected. None on Start. */
@@ -188,10 +186,8 @@ export function LaneList({
   onPick: (id: string) => void
   /** Which one the pointer or the keyboard is on, for a card that describes it. */
   onLook?: (id: string | null) => void
-  /** Generate is its own place — trends, explainers, stories — not one more choice here. */
+  /** Generate is its own place — explainers, stories — not one more choice here. */
   onGenerate?: () => void
-  /** Splitting makes videos to start from, not a video: a tool beside the tasks, like Generate. */
-  onSplit?: () => void
   disabled?: boolean
 }) {
   return (
@@ -248,34 +244,7 @@ export function LaneList({
           </span>
           <span className="st-lane-what">
             <b>Generate something new</b>
-            <small>Trends, explainers and stories — from a photo or an idea</small>
-          </span>
-          <span className="st-generate-go" aria-hidden="true">
-            Open
-            <svg viewBox="0 0 16 16" width="14" height="14">
-              <path
-                d="M3 8h10M9 4l4 4-4 4"
-                stroke="currentColor"
-                strokeWidth="1.6"
-                fill="none"
-                strokeLinecap="round"
-              />
-            </svg>
-          </span>
-        </button>
-      ) : null}
-      {onSplit ? (
-        <button type="button" className="st-generate st-split" onClick={onSplit} disabled={disabled}>
-          <span className="st-generate-icon" aria-hidden="true">
-            {/* A strip of film with two cuts across it. */}
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none">
-              <rect x="2.5" y="7" width="19" height="10" rx="2" stroke="currentColor" strokeWidth="1.6" />
-              <path d="M9 4.5v15M15 4.5v15" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-            </svg>
-          </span>
-          <span className="st-lane-what">
-            <b>Split into episodes</b>
-            <small>Cut a long video into parts, to work on one at a time</small>
+            <small>Explainers and stories — from a photo or an idea</small>
           </span>
           <span className="st-generate-go" aria-hidden="true">
             Open
@@ -338,11 +307,6 @@ export function LaneGlyph({ id, size = 28 }: { id: string; size?: number }) {
         <>
           <path d="M6 7h16M6 12h12M6 17h14" {...grey} strokeLinecap="round" />
           <path d="M6 22h6" {...gold} />
-        </>
-      ) : id === 'split' ? (
-        <>
-          <rect x="3" y="8" width="22" height="12" rx="2.5" {...grey} />
-          <path d="M10.5 5v18M17.5 5v18" {...gold} />
         </>
       ) : id === 'recap' ? (
         <>

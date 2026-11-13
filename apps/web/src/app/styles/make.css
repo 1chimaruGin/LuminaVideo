@@ -1642,16 +1642,3 @@
   color: #07080d;
   box-shadow: none;
 }
-
-/* A trend's Standard · Premium, with what each gets you. */
-.mk-quality {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin: 14px 0 0;
-}
-.mk-quality small {
-  color: var(--ink-3);
-  font-size: 12px;
-}

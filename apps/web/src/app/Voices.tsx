@@ -26,6 +26,7 @@ import type { VoiceOut } from '@lumina/client'
 
 import { tryMyVoice, voiceSampleUrl } from '../api/client'
 import { useChooseVoice, useVoicePrice, useVoices } from '../api/queries'
+import { Select } from '../ui/Select'
 
 type Quality = NonNullable<VoiceOut['quality']>
 
@@ -99,7 +100,8 @@ export function Voices({
     if (own) {
       setPlaying(true)
       try {
-        src = (await tryMyVoice(language, '')).url
+        //: Which one: the voice they made, or one of the trained voices their account has.
+        src = (await tryMyVoice(language, '', picked)).url
       } catch {
         setPlaying(false)
         return
@@ -177,67 +179,76 @@ export function Voices({
           ))}
         </div>
       ) : null}
-      <label className="lang voices">
+      <div className="lang voices">
         <span>Spoken by</span>
         <span className="voices-pick">
-          <select
+          <Select
+            className="ed-sel"
+            label="Spoken by"
             value={picked ?? ''}
-            disabled={choose.isPending}
-            onChange={(e) => choose.mutate(e.target.value || null)}
-          >
-            <option value="">Choose a voice…</option>
-            {usable.some((v) => v.mine) ? (
-              <optgroup label="Your voice">
-                {usable
-                  .filter((v) => v.mine)
-                  .map((v) => (
-                    <option key={v.id} value={v.id}>
-                      {v.name || 'My voice'} · Your voice
-                    </option>
-                  ))}
-              </optgroup>
-            ) : null}
-            {/*
-             * Grouped and labelled by whether it is a female or a male voice — the first thing
-             * a dub has to match is the person on screen. In the label as well as the group, so
-             * the closed select still says it once one is picked: "Firm · Female".
-             */}
-            {genders.map(([gender, heading]) => {
-              const these = usable.filter((v) => v.gender === gender)
-              return these.length ? (
-                <optgroup key={gender} label={heading}>
-                  {these.map((v) => (
-                    <option key={v.id} value={v.id}>
-                      {v.name ? `${v.name} · ${v.character}` : v.character} ·{' '}
-                      {gender === 'female' ? 'Female' : 'Male'}
-                    </option>
-                  ))}
-                </optgroup>
-              ) : null
-            })}
-            {usable
-              .filter((v) => !v.gender && !v.mine)
-              .map((v) => (
-                <option key={v.id} value={v.id}>
-                  {v.character}
-                </option>
-              ))}
-            {/*
-             * Listed, and listed as unpickable with the reason attached. Someone who recorded
-             * sixty seconds of themselves for this product will come looking for it, and an
-             * option that is simply absent reads as a bug where one that says why reads as a
-             * roadmap.
-             */}
-            {blocked.length ? (
-              <optgroup label="Not available yet">
-                {blocked.map((v) => (
-                  <option key={v.id} value={v.id} disabled>
-                    {v.character} — {v.unavailable}
-                  </option>
-                ))}
-              </optgroup>
-            ) : null}
-          </select>
+            groups={[
+              ...(usable.some((v) => v.mine)
+                ? [
+                    {
+                      label: usable.filter((v) => v.mine).length > 1 ? 'Your voices' : 'Your voice',
+                      choices: usable
+                        .filter((v) => v.mine)
+                        .map((v) => ({
+                          value: v.id,
+                          label: v.name || 'My voice',
+                          hint: v.character || 'Your voice',
+                        })),
+                    },
+                  ]
+                : []),
+              //: Grouped by whether it is a female or a male voice — the first thing a dub has
+              //: to match is the person on screen.
+              ...genders.flatMap(([gender, heading]) => {
+                //: Not the creator's own: a trained voice has a gender too, and is already
+                //: listed above under "Your voices" — once, not twice.
+                const these = usable.filter((v) => v.gender === gender && !v.mine)
+                return these.length
+                  ? [
+                      {
+                        label: heading,
+                        choices: these.map((v) => ({
+                          value: v.id,
+                          label: v.name || v.character,
+                          hint: `${v.name ? `${v.character} · ` : ''}${gender === 'female' ? 'Female' : 'Male'}`,
+                        })),
+                      },
+                    ]
+                  : []
+              }),
+              ...(usable.some((v) => !v.gender && !v.mine)
+                ? [
+                    {
+                      label: 'Other voices',
+                      choices: usable
+                        .filter((v) => !v.gender && !v.mine)
+                        .map((v) => ({ value: v.id, label: v.character })),
+                    },
+                  ]
+                : []),
+              //: Listed as unpickable, with the reason: absent reads as a bug, this as a roadmap.
+              ...(blocked.length
+                ? [
+                    {
+                      label: 'Not available yet',
+                      choices: blocked.map((v) => ({
+                        value: v.id,
+                        label: v.character,
+                        hint: v.unavailable ?? undefined,
+                        disabled: true,
+                      })),
+                    },
+                  ]
+                : []),
+            ]}
+            onChange={(id) => {
+              if (!choose.isPending) choose.mutate(id || null)
+            }}
+          />
           <button
             type="button"
             className="voice-play"
@@ -251,7 +262,7 @@ export function Voices({
           </button>
           {children}
         </span>
-      </label>
+      </div>
       {mismatch ? (
         <p className="voice-mismatch" role="note">
           This recap is told by its lead, a {speaksAs === 'female' ? 'woman' : 'man'}, as “I”. A{' '}

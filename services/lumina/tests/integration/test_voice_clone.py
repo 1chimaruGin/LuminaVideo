@@ -150,7 +150,7 @@ async def test_a_made_voice_is_offered_first_and_can_be_chosen(api, user_id, tmp
     assert voices[0]["mine"] and voices[0]["id"] == "eleven:clonedVoice123"
     assert voices[0]["unavailable"] is None
 
-    assert speak.is_voice("my", "eleven:clonedVoice123", own=made["voice"])
+    assert speak.is_voice("my", "eleven:clonedVoice123", own=[made["voice"]])
     assert not speak.is_voice("my", "eleven:clonedVoice123"), "only the channel's own"
 
 

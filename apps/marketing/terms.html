@@ -13,20 +13,20 @@
     <link rel="stylesheet" href="assets/lumina.css" />
     <link rel="stylesheet" href="assets/legal.css" />
   </head>
-  <body class="lu">
-    <header class="top">
-      <div class="wrap">
-        <a class="lockup" href="/" aria-label="Lumina — home"><img src="assets/lumina-disc-320.png" alt="" width="34" height="34" /><span class="lockup-word"><b>Lumina</b><small>Creator Studio</small></span></a>
-        <span class="beta">Beta</span>
-        <span class="grow"></span>
-        <a class="btn btn-ghost btn-sm" href="/">Back to Lumina</a>
-      </div>
-    </header>
-    <main class="wrap page">
+  <body class="lu legal">
+    <canvas class="sky" aria-hidden="true"></canvas>
+    <div class="stage">
+      <div class="win">
+        <header class="bar">
+          <a class="mark" href="/" aria-label="Lumina — home"><img src="assets/lumina-disc-320.png" alt="" width="30" height="30" />Lumina</a>
+          <span class="grow"></span>
+          <a class="pill" href="/" data-back>Back to Lumina</a>
+        </header>
+        <main class="page">
       <div class="page-head">
         <nav class="seg" aria-label="Document"><a href="/privacy">Privacy</a><a href="/terms" class="on" aria-current="page">Terms</a></nav>
         <h1 class="display">Terms of Service</h1>
-        <p class="label">Last updated 19 October 2026</p>
+        <p class="label">Last updated 9 November 2026</p>
       </div>
       <div class="cols">
         <nav class="toc" aria-label="On this page">
@@ -40,6 +40,7 @@
           <a href="#limitation-of-liability">Limitation of liability</a>
           <a href="#changes">Changes</a>
           <a href="#contact">Contact</a>
+          <a href="#acknowledgements">Acknowledgements</a>
         </nav>
         <article class="art">
           <p class="lede">
@@ -67,7 +68,6 @@
             <li>New accounts receive free credits. Each step shows its cost in credits before it runs.</li>
             <li>Credits have no cash value, cannot be transferred or exchanged for money, and may be adjusted or reset during the beta.</li>
             <li>There are no paid purchases during the beta. If that changes, prices and terms will be shown before you pay.</li>
-            <li>During the beta, exported videos carry the Lumina mark.</li>
           </ul>
 
           <h2 id="your-content">4. Your content</h2>
@@ -80,6 +80,11 @@
             <li>
               You must have the rights to everything you upload — footage, music, voices, logos and
               the people who appear in it.
+            </li>
+            <li>
+              A video you drop into <strong>Make one like this</strong> is only read for how it is
+              made: its pace, its beats and its look. Lumina never copies its words, characters or
+              pictures into yours.
             </li>
             <li>
               AI output can be wrong, can resemble other content, and can be similar to what others
@@ -128,14 +133,33 @@
 
           <h2 id="contact">10. Contact</h2>
           <p><a href="mailto:support@lumina-video.app">support@lumina-video.app</a></p>
+
+          <h2 id="acknowledgements">11. Acknowledgements</h2>
+          <p>
+            The Burmese narration in our tutorial videos uses a voice trained in part on the Hi-Fi Multi-Speaker English TTS
+            dataset (Bakhturina et al., NVIDIA, 2021), licensed under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.
+            The sample videos in the tutorials use the public-domain film <i>His Girl Friday</i> (1940) and footage from NASA and ESA.
+          </p>
         </article>
       </div>
-    </main>
-    <footer class="foot">
-      <div class="wrap">
-        <span class="label">© 2026 Lumina</span>
-        <a class="label" href="mailto:support@lumina-video.app">support@lumina-video.app</a>
+        </main>
       </div>
-    </footer>
+      <footer class="card-foot">
+        <div class="foot-top">
+          <div class="foot-brand">
+            <span class="mark"><img src="assets/lumina-disc-320.png" alt="" width="30" height="30" />Lumina</span>
+            <p>The AI studio for short videos. Stories, explainers, subtitles, dubbing and voices, in the languages your viewers speak.</p>
+          </div>
+          <nav class="foot-cols" aria-label="Footer">
+            <div><h3>Lumina</h3><a href="/">lumina-video.app</a><a href="/#made">Made with Lumina</a><a href="/#pricing">Pricing</a></div>
+            <div><h3>Help</h3><a href="mailto:support@lumina-video.app">support@lumina-video.app</a></div>
+            <div><h3>Legal</h3><a href="/privacy">Privacy</a><a href="/terms">Terms</a></div>
+          </nav>
+        </div>
+        <div class="foot-base">© 2026 Lumina. All rights reserved.</div>
+      </footer>
+    </div>
+    <script src="assets/sky.js" defer></script>
+    <script src="assets/back.js" defer></script>
   </body>
 </html>

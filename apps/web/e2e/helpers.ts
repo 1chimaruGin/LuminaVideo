@@ -14,8 +14,6 @@ import { expect, request, type APIRequestContext, type Page } from '@playwright/
 export const API = 'http://127.0.0.1:8001'
 export const RUN_DIR = fileURLToPath(new URL('./.run', import.meta.url))
 export const CLIP = `${RUN_DIR}/clip.mp4`
-/** Forty seconds, silent from 18 s to 22 s, a keyframe every second: long enough to split. */
-export const LONG_CLIP = `${RUN_DIR}/long.mp4`
 
 /**
  * Burmese lines, one of them long enough to wrap on any screen. All in one language, the

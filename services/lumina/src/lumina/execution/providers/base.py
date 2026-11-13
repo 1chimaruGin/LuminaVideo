@@ -59,6 +59,9 @@ class Capabilities:
     #: Places whose people, dress and buildings it draws faithfully, by language code. A shot
     #: of Myanmar asks for "my": other models draw a longyi as a Thai dress.
     knows: frozenset[str] = frozenset()
+    #: Kinds of work it is chosen for first when a job asks for them (`GenJob.extra["want"]`):
+    #: `cast` — several characters kept the same across many pictures.
+    strengths: frozenset[str] = frozenset()
 
     def serves(self, job: GenJob) -> bool:
         return (
@@ -154,9 +157,13 @@ class Provider(Protocol):
 
 def rank(provider: Provider, job: GenJob) -> int:
     """How strongly a provider is chosen for a job, best first: one that knows the place the
-    shot shows, then one preferred for this kind of work, then the rest. Cost breaks ties."""
+    shot shows or is strong at what the job asks for, then one preferred for this kind of work,
+    then the rest. Cost breaks ties."""
     caps = provider.capabilities
     local = job.extra.get("local")
     if local and local in caps.knows:
+        return 0
+    want = job.extra.get("want")
+    if want and want in caps.strengths:
         return 0
     return 1 if job.modality in caps.preferred else 2

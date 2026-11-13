@@ -19,6 +19,7 @@ from sqlalchemy import delete, func, select
 
 from lumina.api.deps import CurrentChannel, CurrentUser, Session
 from lumina.api.schemas import (
+    AccountIn,
     AccountOut,
     DeleteAccountIn,
     GrantIn,
@@ -30,6 +31,7 @@ from lumina.api.schemas import (
 )
 from lumina.config import get_settings
 from lumina.db.models import (
+    Asset,
     Channel,
     LedgerEntry,
     OAuthIdentity,
@@ -53,9 +55,47 @@ router = APIRouter(prefix="/account", tags=["account"])
 _WRONG_PASSWORD = "That is not your current password"
 
 
+#: A picture bigger than this is not an avatar: the Studio sends a 256-pixel square.
+_AVATAR_MOST = 2 * 1024 * 1024
+
+
 @router.get("", response_model=AccountOut)
 async def account(session: Session, user: CurrentUser) -> AccountOut:
     """How this account signs in, which providers could be added, and whether it is an admin."""
+    return await _account_out(session, user)
+
+
+@router.patch("", response_model=AccountOut)
+async def edit_account(body: AccountIn, session: Session, user: CurrentUser) -> AccountOut:
+    """A new name, or a new picture (uploaded first through `/uploads`), or the picture off.
+
+    A picture replaced or taken off is deleted when nothing else uses the same file.
+    """
+    sent = body.model_fields_set
+    if "display_name" in sent:
+        name = (body.display_name or "").strip()
+        if not name:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Type a name")
+        user.display_name = name
+    old = user.avatar_asset_id
+    if "avatar_asset_id" in sent:
+        if body.avatar_asset_id is not None:
+            picture = await session.get(Asset, body.avatar_asset_id)
+            if picture is None or not picture.mime.startswith("image/"):
+                raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Choose a picture")
+            if picture.bytes > _AVATAR_MOST:
+                raise HTTPException(
+                    status.HTTP_422_UNPROCESSABLE_CONTENT, "That picture is too big"
+                )
+        user.avatar_asset_id = body.avatar_asset_id
+    await session.commit()
+    if old is not None and old != user.avatar_asset_id:
+        await drop_unused(session, [old])
+    log.info("account.edited", user=str(user.id), changed=sorted(sent))
+    return await _account_out(session, user)
+
+
+async def _account_out(session: Session, user: User) -> AccountOut:
     linked = list(
         await session.scalars(select(OAuthIdentity).where(OAuthIdentity.user_id == user.id))
     )
@@ -63,6 +103,7 @@ async def account(session: Session, user: CurrentUser) -> AccountOut:
     return AccountOut(
         email=user.email,
         display_name=user.display_name,
+        avatar_asset_id=user.avatar_asset_id,
         has_password=bool(user.password_hash),
         linked=[LinkedOut(provider=i.provider, email=i.email) for i in linked],
         linkable=[
@@ -190,6 +231,7 @@ async def export(session: Session, user: CurrentUser, channel: CurrentChannel) -
         "account": {
             "email": user.email,
             "name": user.display_name,
+            "picture": str(user.avatar_asset_id) if user.avatar_asset_id else None,
             "created_at": _iso(user.created_at),
         },
         "channel": {
@@ -252,7 +294,7 @@ async def delete_account(body: DeleteAccountIn, session: Session, user: CurrentU
                 f"Your voice could not be deleted yet, so the account was kept: {exc}",
             ) from exc
 
-    candidates = await files_of(session, channel_ids=[c.id for c in channels])
+    candidates = await files_of(session, user_ids=[user.id], channel_ids=[c.id for c in channels])
     user_id = user.id
     await session.execute(delete(User).where(User.id == user_id))
     await session.commit()

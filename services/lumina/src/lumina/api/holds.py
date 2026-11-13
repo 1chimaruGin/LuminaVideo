@@ -89,7 +89,8 @@ async def hold_voice(
     available, _, _ = await ledger.balance(user_id)
     if price > available:
         raise short_of_credits("not enough credits to voice this", price, available)
-    return await ledger.reserve(user_id, price)
+    #: No job to read it from: the voice is spoken in this request, so the hold says so.
+    return await ledger.reserve(user_id, price, reason="speech")
 
 
 async def queue_and_hold(session: AsyncSession, scene: Scene, user: User) -> uuid.UUID:

@@ -204,10 +204,10 @@ input[type="checkbox"] { accent-color: var(--gold); }
 
 /* The logo, unchanged from the Studio: the disc, LUMINA in light Space Grotesk spaced wide,
    CREATOR STUDIO in small JetBrains Mono under it, and the gold BETA tag beside. */
-.lockup { display: inline-flex; align-items: center; gap: 11px; color: var(--ink); text-decoration: none; flex: none; }
-.lockup img { width: 34px; height: 34px; border-radius: 999px; filter: drop-shadow(0 0 16px rgba(255, 178, 92, 0.5)) drop-shadow(0 0 34px rgba(90, 140, 255, 0.35)); }
+.lockup { display: inline-flex; align-items: center; gap: 10px; color: var(--ink); text-decoration: none; flex: none; }
+.lockup img { width: 30px; height: 30px; border-radius: 999px; }
 .lockup-word { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; }
-.lockup b { font: 300 17px/1 "Space Grotesk", var(--sans); letter-spacing: 0.3em; text-transform: uppercase; color: var(--ink); }
+.lockup b { font: 500 18px/1 var(--sans); letter-spacing: -0.01em; color: var(--ink); }
 .lockup small { font: 500 9.5px/1 "JetBrains Mono", var(--mono); letter-spacing: 0.22em; text-transform: uppercase; color: var(--ink-3); }
 .beta { display: inline-flex; align-items: center; height: 19px; padding: 0 7px; border-radius: 999px; border: 1px solid var(--gold-line); background: var(--gold-soft); color: var(--gold); font: 600 9.5px/1 "JetBrains Mono", var(--mono); letter-spacing: 0.12em; text-transform: uppercase; }
 .disc { border-radius: 999px; filter: drop-shadow(0 0 28px rgba(255, 178, 92, 0.45)) drop-shadow(0 0 60px rgba(90, 140, 255, 0.3)); }

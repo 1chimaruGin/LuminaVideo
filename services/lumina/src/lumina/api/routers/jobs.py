@@ -11,14 +11,14 @@ import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query, status
-from sqlalchemy import or_, select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.sql.elements import ColumnElement
 
 from lumina.api import holds
 from lumina.api.deps import CurrentUser, Session, owned_project
 from lumina.api.schemas import JobOut
 from lumina.db.models import Channel, Job, LedgerEntry, Plan, Project, Render, Scene, User
-from lumina.domain.jobs import JobStatus
+from lumina.domain.jobs import JobStatus, Stage
 from lumina.domain.money import Cents
 from lumina.domain.plan import SceneState
 from lumina.execution import pipeline
@@ -69,6 +69,10 @@ async def retry(job_id: uuid.UUID, session: Session, user: CurrentUser) -> Job:
     means paying for it twice.
     """
     job = await _job(session, job_id, user)
+    if job.stage == Stage.SERIES.value:
+        #: A Series step is asked for again from its episode, which checks the step can run
+        #: and marks it working; here it could run beside a step already asked for again.
+        raise HTTPException(status.HTTP_409_CONFLICT, "Try a Series step again from its episode.")
     if JobStatus(job.status) is not JobStatus.FAILED:
         raise HTTPException(
             status.HTTP_409_CONFLICT,
@@ -113,7 +117,8 @@ async def retry(job_id: uuid.UUID, session: Session, user: CurrentUser) -> Job:
 
 
 def _theirs(user: User) -> ColumnElement[bool]:
-    """Jobs on this user's projects, directly or through one of their scenes."""
+    """Jobs on this user's projects, directly or through one of their scenes — and jobs on no
+    project at all (the Voice studio's music) that were asked for by this user."""
     projects = (
         select(Project.id)
         .join(Channel, Channel.id == Project.channel_id)
@@ -122,7 +127,12 @@ def _theirs(user: User) -> ColumnElement[bool]:
     scenes = (
         select(Scene.id).join(Plan, Plan.id == Scene.plan_id).where(Plan.project_id.in_(projects))
     )
-    return or_(Job.project_id.in_(projects), Job.scene_id.in_(scenes))
+    own = and_(
+        Job.project_id.is_(None),
+        Job.scene_id.is_(None),
+        Job.payload["user_id"].astext == str(user.id),
+    )
+    return or_(Job.project_id.in_(projects), Job.scene_id.in_(scenes), own)
 
 
 async def _job(session: Session, job_id: uuid.UUID, user: User) -> Job:

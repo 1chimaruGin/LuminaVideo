@@ -32,6 +32,7 @@ from fastapi.responses import RedirectResponse, Response
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
+from lumina.api import limits
 from lumina.api.deps import MEDIA_COOKIE, CurrentUser, Session
 from lumina.api.schemas import ProviderOut, SessionOut, SignIn, SignUp
 from lumina.config import get_settings
@@ -53,8 +54,11 @@ _REFUSED = "That email and password do not match an account"
 
 
 @router.post("/signup", response_model=SessionOut, status_code=status.HTTP_201_CREATED)
-async def sign_up(body: SignUp, session: Session, response: Response) -> SessionOut:
+async def sign_up(
+    body: SignUp, session: Session, request: Request, response: Response
+) -> SessionOut:
     """Create an account, its channel, and its opening balance."""
+    limits.check("signup", limits.address(request), limits.SIGNUP_PER_ADDRESS)
     email = _normalise(body.email)
 
     if await _find(session, email) is not None:
@@ -103,9 +107,13 @@ async def sign_up(body: SignUp, session: Session, response: Response) -> Session
 
 
 @router.post("/session", response_model=SessionOut)
-async def sign_in(body: SignIn, session: Session, response: Response) -> SessionOut:
+async def sign_in(
+    body: SignIn, session: Session, request: Request, response: Response
+) -> SessionOut:
     """Sign in to an existing account."""
     email = _normalise(body.email)
+    limits.check("signin", limits.address(request), limits.SIGNIN_PER_ADDRESS)
+    limits.check("wrong", email, limits.WRONG_PER_ACCOUNT, count=False)
     user = await _find(session, email)
 
     if user is None:
@@ -113,10 +121,12 @@ async def sign_in(body: SignIn, session: Session, response: Response) -> Session
         # measurably faster than for a known one, which is the same enumeration oracle the
         # shared error message exists to close.
         await asyncio.to_thread(auth.verify_password, _DUMMY_HASH, body.password)
+        limits.record("wrong", email)
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, _REFUSED)
 
     ok = await asyncio.to_thread(auth.verify_password, user.password_hash, body.password)
     if not ok:
+        limits.record("wrong", email)
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, _REFUSED)
 
     if user.password_hash and auth.needs_rehash(user.password_hash):
@@ -433,6 +443,7 @@ async def _session_for(session: Session, user: User, channel: Channel) -> Sessio
         user_id=user.id,
         email=user.email,
         display_name=user.display_name,
+        avatar_asset_id=user.avatar_asset_id,
         channel_id=channel.id,
         language=channel.language,
         credits=int(available),

@@ -1,0 +1,4232 @@
+/*
+ * Series, in the parts the other pages are made of: the page head, hairline rows and cards
+ * with real pictures (here the pilots, playing), and an episode's workspace in the task pages'
+ * own shell (`make.css`: the bar, the form card, how it is made, the work card).
+ *
+ * Every class is `sr-`, under `.lv`.
+ */
+
+.lv .sr {
+  padding-bottom: 56px;
+  animation: sr-in 0.5s var(--ease) both;
+}
+@keyframes sr-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+/* ------------------------------------------------------------------ head */
+
+.lv .sr-head {
+  margin-top: 40px;
+}
+.lv .sr-eyebrow {
+  color: var(--ink-3);
+  font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.lv .sr-head h1 {
+  max-width: 22ch;
+  margin-top: 8px;
+  font-size: clamp(30px, 2.4vw + 12px, 46px);
+  font-weight: 500;
+  line-height: 1.08;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+.lv .sr-head p {
+  max-width: 62ch;
+  margin-top: 12px;
+  color: var(--ink-2);
+}
+
+.lv .sr-sec {
+  margin-top: 34px;
+}
+.lv .sr-sub {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.lv .sr-sub h2 {
+  font-size: 17px;
+  font-weight: 600;
+}
+.lv .sr-sub > span {
+  color: var(--ink-3);
+  font-size: 13px;
+}
+.lv .sr-note {
+  margin-top: 14px;
+  color: var(--ink-3);
+  font-size: 13px;
+}
+
+/* --------------------------------------------------------- your episodes */
+
+.lv .sr-rows {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+  gap: 10px;
+}
+.lv .sr-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px 10px 10px;
+  border-radius: 16px;
+  background: rgba(22, 23, 28, 0.86);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07);
+  text-align: left;
+  transition:
+    box-shadow 0.2s,
+    transform 0.3s var(--ease);
+}
+.lv .sr-row:hover {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
+  transform: translateY(-1px);
+}
+.lv .sr-th {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  width: 54px;
+  height: 72px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.05);
+}
+.lv .sr-th img,
+.lv .sr-th .ui-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.lv .sr-t {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.lv .sr-t b {
+  overflow: hidden;
+  font-size: 14.5px;
+  font-weight: 560;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lv .sr-t small {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+.lv .sr-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--acc);
+  animation: sr-pulse 1.4s ease-in-out infinite;
+}
+@keyframes sr-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+.lv .sr-tag {
+  padding: 4px 10px;
+  border-radius: 999px;
+  color: var(--ink-3);
+  font-size: 11.5px;
+  white-space: nowrap;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+}
+
+/* --------------------------------------------------------------- formats */
+
+.lv .sr-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+.lv .sr-skel {
+  aspect-ratio: 9 / 15;
+  border-radius: 18px;
+}
+.lv .sr-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 8px 8px 14px;
+  border-radius: 20px;
+  background: rgba(22, 23, 28, 0.86);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07);
+}
+.lv .sr-pic {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  aspect-ratio: 9 / 13;
+  max-width: 100%;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.04);
+}
+.lv .sr-pic video,
+.lv .sr-pic > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.6s var(--ease);
+}
+.lv .sr-pic:hover video {
+  transform: scale(1.03);
+}
+.lv .sr-badge {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(10, 11, 14, 0.72);
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: 600;
+  backdrop-filter: blur(6px);
+}
+.lv .sr-watch {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.92);
+  color: #111;
+  opacity: 0;
+  transform: translateY(4px);
+  transition:
+    opacity 0.25s,
+    transform 0.3s var(--ease);
+}
+.lv .sr-watch svg {
+  width: 18px;
+  height: 18px;
+  margin-left: 2px;
+}
+.lv .sr-pic:hover .sr-watch,
+.lv .sr-pic:focus-visible .sr-watch {
+  opacity: 1;
+  transform: none;
+}
+.lv .sr-ct {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 0 6px;
+}
+.lv .sr-ct b {
+  font-size: 15px;
+  font-weight: 600;
+}
+.lv .sr-ct small {
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.lv .sr-look {
+  margin-top: 2px;
+  color: var(--ink-3);
+  font-size: 12px;
+}
+.lv .sr-card .sr-acts {
+  margin-top: auto;
+  padding: 0 6px;
+}
+.lv .sr-card .ui-go {
+  height: 40px;
+  padding: 0 18px;
+  font-size: 14px;
+}
+
+/* The pilot, with its sound, over the page. */
+.lv .sr-lb {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  display: grid;
+  place-items: center;
+  padding: 24px 16px;
+  background: rgba(5, 6, 8, 0.78);
+  backdrop-filter: blur(8px);
+  animation: sr-in 0.3s var(--ease) both;
+}
+.lv .sr-lb-box {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(380px, 100%);
+}
+.lv .sr-lb-box video {
+  width: 100%;
+  max-height: 78dvh;
+  border-radius: 18px;
+  background: #000;
+}
+.lv .sr-lb-t {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.lv .sr-lb-t b {
+  font-weight: 600;
+}
+.lv .sr-lb-t small {
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+.lv .sr-lb-x {
+  position: absolute;
+  top: -10px;
+  right: -10px;
+}
+
+/* -------------------------------------------------------- the workspace */
+
+.lv .sr-ep {
+  padding-bottom: 56px;
+}
+.lv .sr-wait {
+  padding: 60px 0;
+  color: var(--ink-3);
+  text-align: center;
+}
+.lv .sr-input {
+  width: 100%;
+  height: 48px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--well);
+  box-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.25),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+  outline: none;
+  font-size: 15px;
+}
+.lv .sr-input:focus {
+  box-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.25),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.3);
+}
+.lv .sr-input::placeholder {
+  color: var(--ink-4);
+}
+.lv .sr-ideas {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.lv .sr-ideas button {
+  padding: 11px 14px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.03);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  color: var(--ink-2);
+  font-size: 13.5px;
+  text-align: left;
+  transition:
+    box-shadow 0.2s,
+    color 0.2s;
+}
+.lv .sr-ideas button:hover {
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2);
+}
+.lv .sr-ideas button[aria-pressed='true'] {
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.6);
+}
+/* Who "you" is: four choices, each a name and a line, as the ideas are drawn. */
+.lv .sr-who {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.lv .sr-who button {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px 8px 8px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.03);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  text-align: left;
+  transition: box-shadow 0.2s;
+}
+.lv .sr-who button:hover {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2);
+}
+.lv .sr-who button[aria-checked='true'] {
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.6);
+}
+.lv .sr-who button > span:last-child {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.lv .sr-who-pic {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  width: 52px;
+  height: 52px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.05);
+}
+.lv .sr-who-pic img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.lv .sr-who-pic i {
+  color: var(--ink-3);
+  font-size: 22px;
+  font-style: normal;
+  font-weight: 300;
+}
+.lv .sr-who b {
+  font-size: 13.5px;
+  font-weight: 560;
+}
+.lv .sr-who small {
+  color: var(--ink-3);
+  font-size: 12px;
+}
+.lv .sr-cast {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.lv .sr-cast button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 84px;
+}
+.lv .sr-cast span {
+  overflow: hidden;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.05);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+}
+.lv .sr-cast img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.lv .sr-cast button[aria-pressed='true'] span {
+  box-shadow:
+    0 0 0 2px #15161b,
+    0 0 0 4px rgba(255, 255, 255, 0.85);
+}
+.lv .sr-cast small {
+  overflow: hidden;
+  max-width: 100%;
+  color: var(--ink-2);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lv .sr-looks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.lv .sr-looks button {
+  height: 38px;
+  padding: 0 15px;
+  border-radius: 999px;
+  background: var(--fill);
+  color: var(--ink-2);
+  font-size: 13.5px;
+}
+.lv .sr-looks button[aria-checked='true'] {
+  background: rgba(255, 255, 255, 0.16);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.28);
+}
+.lv .sr-beats .sr-pic-line {
+  color: var(--ink-3);
+  line-height: 1.45;
+}
+.lv .sr-pic-line b {
+  margin-right: 4px;
+  color: var(--ink-2);
+  font-weight: 500;
+}
+
+.lv .sr-facts {
+  field-sizing: content;
+  min-height: 300px;
+  max-height: 70vh;
+  font-size: 14px;
+  line-height: 1.65;
+}
+.lv .sr-sources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+.lv .sr-sources a {
+  padding: 3px 10px;
+  border-radius: 999px;
+  color: var(--ink-3);
+  font-size: 12px;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+  transition: color 0.2s;
+}
+.lv .sr-sources a:hover {
+  color: var(--ink);
+}
+.lv .sr-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.lv .sr-beats {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 18px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.lv .sr-beats li {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+.lv .sr-beats time {
+  padding-top: 11px;
+  color: var(--ink-3);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+.lv .sr-beats li > span {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.lv .sr-beats textarea {
+  /* As tall as its line, where the browser can: a line cut off mid-word cannot be checked. */
+  field-sizing: content;
+  min-height: 46px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.03);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  outline: none;
+  font-size: 14.5px;
+  line-height: 1.5;
+  resize: vertical;
+}
+.lv .sr-beats textarea:focus {
+  background: var(--well);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.3);
+}
+.lv .sr-beats small {
+  padding-left: 2px;
+  color: var(--ink-3);
+  font-size: 12px;
+}
+.lv .sr-pics {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--ink-2);
+  font-size: 13px;
+}
+.lv .sr-pics b {
+  margin-right: 6px;
+  color: var(--ink-3);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.lv .sr-told {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 18px;
+}
+.lv .sr-told .vx-pick {
+  width: 100%;
+}
+
+/* Watch: the video beside what it is, and what can be done with it. */
+.lv .sr-watchpage {
+  display: grid;
+  grid-template-columns: minmax(260px, 380px) minmax(0, 1fr);
+  gap: 22px;
+  align-items: start;
+}
+.lv .sr-player {
+  width: 100%;
+  aspect-ratio: 9 / 16;
+  border-radius: 20px;
+  background: #000;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.lv .sr-done .sr-acts {
+  margin-top: 16px;
+}
+
+/* -------------------------------------------------------- your series */
+
+.lv .sr-mine {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr));
+  gap: 14px;
+}
+.lv .sr-show {
+  display: grid;
+  grid-template-columns: 132px minmax(0, 1fr);
+  gap: 18px;
+  padding: 14px;
+  border-radius: 26px;
+  background: rgba(22, 23, 28, 0.86);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.08),
+    0 24px 50px -30px rgba(0, 0, 0, 0.9);
+}
+.lv .sr-show.sr-skel {
+  min-height: 236px;
+}
+.lv .sr-show-pic {
+  position: relative;
+  overflow: hidden;
+  aspect-ratio: 9 / 16;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.05);
+}
+.lv .sr-show-pic img,
+.lv .sr-show-pic .ui-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.lv .sr-show-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 4px 4px 2px 0;
+}
+.lv .sr-show h3 {
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.08;
+  letter-spacing: -0.025em;
+}
+.lv .sr-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  color: var(--ink-2);
+  font-size: 13px;
+}
+.lv .sr-next {
+  margin-top: 2px;
+  padding: 11px 14px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.05);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07);
+}
+.lv .sr-next small {
+  color: var(--ink-3);
+  font-size: 12px;
+}
+.lv .sr-next b {
+  display: block;
+  overflow: hidden;
+  margin-top: 2px;
+  font-size: 15px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lv .sr-show .sr-acts {
+  margin-top: auto;
+  padding-top: 4px;
+}
+.lv .sr-newtile {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 8px;
+  min-height: 236px;
+  padding: 24px;
+  border-radius: 26px;
+  border: 1.5px dashed rgba(255, 255, 255, 0.22);
+  color: var(--ink-2);
+  text-align: left;
+  transition:
+    border-color 0.3s,
+    background 0.3s;
+}
+.lv .sr-newtile:hover {
+  border-color: rgba(255, 255, 255, 0.5);
+  background: rgba(255, 255, 255, 0.04);
+}
+.lv .sr-plus {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  margin-bottom: 6px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.1);
+}
+.lv .sr-plus svg {
+  width: 22px;
+  height: 22px;
+}
+.lv .sr-newtile b {
+  color: var(--ink);
+  font-size: 17px;
+  font-weight: 600;
+}
+.lv .sr-newtile small {
+  max-width: 34ch;
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+.lv .sr-row-open {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  text-align: left;
+}
+.lv .sr-t small.sr-in {
+  color: var(--ink-2);
+}
+.lv .sr-like {
+  white-space: nowrap;
+}
+.lv .sr-linkish {
+  color: var(--ink-2);
+  font-size: 13px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.lv .sr-linkish:hover {
+  color: var(--ink);
+}
+.lv .sr-lb-t .ui-go {
+  margin-left: auto;
+}
+
+/* ------------------------------------------- set up a show, new episode */
+
+.lv .sr-back {
+  display: flex;
+  width: fit-content;
+  align-items: center;
+  gap: 6px;
+  margin: 28px 0 18px;
+  color: var(--ink-2);
+  font-size: 14px;
+}
+.lv .sr-back svg {
+  width: 18px;
+  height: 18px;
+}
+.lv .sr-back:hover {
+  color: var(--ink);
+}
+.lv .sr-h1 {
+  max-width: 24ch;
+  margin-top: 8px;
+  font-size: clamp(28px, 2vw + 12px, 40px);
+  font-weight: 500;
+  line-height: 1.08;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+.lv .sr-lede {
+  max-width: 62ch;
+  margin-top: 10px;
+  color: var(--ink-2);
+}
+.lv .sr-su-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 300px) minmax(0, 1fr);
+  align-items: start;
+  gap: 28px;
+  margin-top: 24px;
+}
+.lv .sr-prev {
+  position: sticky;
+  top: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.lv .sr-prev-v {
+  position: relative;
+  overflow: hidden;
+  aspect-ratio: 9 / 16;
+  border-radius: 26px;
+  background: #000;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.14),
+    0 30px 60px -28px rgba(0, 0, 0, 0.9);
+}
+.lv .sr-prev-v video,
+.lv .sr-prev-v img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.lv .sr-prev small {
+  color: var(--ink-3);
+  font-size: 12.5px;
+  text-align: center;
+}
+.lv .sr-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.lv .sr-step {
+  padding: 18px 20px;
+  border-radius: 22px;
+  background: rgba(22, 23, 28, 0.86);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07);
+}
+.lv .sr-step h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+  font-size: 15.5px;
+  font-weight: 600;
+}
+.lv .sr-step h3 small {
+  margin-left: auto;
+  color: var(--ink-3);
+  font-size: 12.5px;
+  font-weight: 400;
+}
+.lv .sr-n {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.12);
+  font-size: 12px;
+}
+.lv .sr-field,
+.lv .sr-ask {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 6px 6px 16px;
+  border-radius: 16px;
+  background: rgba(0, 0, 0, 0.18);
+  box-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.25),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+}
+.lv .sr-field:focus-within,
+.lv .sr-ask:focus-within {
+  box-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.25),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.35);
+}
+.lv .sr-field input,
+.lv .sr-ask input {
+  flex: 1;
+  min-width: 0;
+  height: 42px;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--ink);
+  font-size: 16px;
+}
+.lv .sr-field input::placeholder,
+.lv .sr-ask input::placeholder {
+  color: var(--ink-3);
+}
+.lv .sr-who-more {
+  margin-top: 14px;
+}
+/* No picture of "you" yet: who they are, in the creator's words. */
+.lv .sr-prev-words {
+  display: grid;
+  place-content: center;
+  gap: 10px;
+  height: 100%;
+  margin: 0;
+  padding: 28px;
+  text-align: center;
+  font-size: 20px;
+  line-height: 1.4;
+  color: var(--ink);
+}
+.lv .sr-prev-words small {
+  font-size: 13px;
+  color: var(--ink-3);
+}
+/* "Use my script": the creator's own story, pasted whole. */
+.lv .sr-mode {
+  margin: 4px 0 18px;
+}
+.lv .sr-new-main > .sr-field + .sr-field {
+  margin-top: 10px;
+}
+.lv .sr-field .sr-script {
+  flex: 1;
+  min-width: 0;
+  min-height: 260px;
+  padding: 10px 10px 10px 0;
+  border: 0;
+  outline: none;
+  resize: vertical;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 15px;
+  line-height: 1.6;
+}
+.lv .sr-field .sr-script::placeholder {
+  color: var(--ink-3);
+}
+.lv .sr-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
+  padding: 16px 20px;
+  border-radius: 22px;
+  background: rgba(255, 255, 255, 0.05);
+}
+.lv .sr-foot p {
+  margin-right: auto;
+  color: var(--ink-2);
+  font-size: 13.5px;
+}
+.lv .sr-danger {
+  color: #ff9a8a;
+}
+
+.lv .sr-new-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  align-items: start;
+  gap: 18px;
+  margin-top: 24px;
+}
+.lv .sr-new-main {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+}
+.lv .sr-new-main .sr-sub {
+  margin: 8px 0 0;
+}
+.lv .sr-ask {
+  padding: 8px 8px 8px 16px;
+  border-radius: 22px;
+}
+.lv .sr-ask svg {
+  flex: none;
+  width: 19px;
+  height: 19px;
+  color: var(--ink-3);
+}
+.lv .sr-ask input {
+  height: 48px;
+  font-size: 17px;
+}
+.lv .sr-ideas2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.lv .sr-ideas2 button {
+  padding: 16px 18px;
+  border-radius: 18px;
+  background: rgba(22, 23, 28, 0.86);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07);
+  text-align: left;
+  transition:
+    background 0.2s,
+    box-shadow 0.2s,
+    transform 0.4s var(--ease);
+}
+.lv .sr-ideas2 button:hover {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2);
+  transform: translateY(-2px);
+}
+.lv .sr-ideas2 button[aria-pressed='true'] {
+  background: rgba(255, 255, 255, 0.1);
+  box-shadow: inset 0 0 0 1.5px var(--ink);
+}
+.lv .sr-ideas2 b {
+  font-size: 15px;
+  font-weight: 560;
+}
+.lv .sr-side {
+  position: sticky;
+  top: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+  border-radius: 26px;
+  background: rgba(22, 23, 28, 0.86);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+.lv .sr-side-pic {
+  position: relative;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  aspect-ratio: 16 / 10;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--ink-3);
+}
+.lv .sr-side-pic img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 25%;
+}
+.lv .sr-side-pic span {
+  position: absolute;
+  left: 10px;
+  bottom: 10px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(10, 12, 20, 0.62);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  font-size: 12px;
+  font-weight: 600;
+}
+.lv .sr-side h3 {
+  padding-inline: 4px;
+  font-size: 16px;
+  font-weight: 600;
+}
+.lv .sr-topic {
+  margin-top: -8px;
+  padding-inline: 4px;
+  color: var(--ink-2);
+  font-size: 13.5px;
+}
+.lv .sr-checks {
+  display: grid;
+  padding-inline: 4px;
+}
+.lv .sr-checks div {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  column-gap: 10px;
+  padding: 6px 0;
+  color: var(--ink-3);
+  font-size: 13.5px;
+}
+.lv .sr-checks div::before {
+  content: '';
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.28);
+}
+.lv .sr-checks div small {
+  grid-column: 2;
+  color: var(--ink-3);
+  font-size: 12px;
+}
+.lv .sr-checks div.ok {
+  color: var(--ink);
+}
+.lv .sr-checks div.ok::before {
+  border-color: rgba(255, 255, 255, 0.8);
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 12.5 3.2 3.2L17 9'/%3E%3C/svg%3E")
+    center/13px no-repeat;
+}
+.lv .sr-checks div.now {
+  color: var(--ink);
+  font-weight: 560;
+}
+.lv .sr-checks div.now::before {
+  border-color: var(--acc);
+  background: radial-gradient(circle, var(--acc) 0 3.5px, transparent 4px);
+}
+.lv .sr-side .sr-linkish {
+  align-self: flex-start;
+  padding-inline: 4px;
+}
+.lv .sr-cost {
+  padding-inline: 4px;
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+.lv .sr-side .ui-go {
+  width: 100%;
+}
+
+/* ------------------------------------------------------------- narrower */
+
+@media (max-width: 1100px) {
+  .lv .sr-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .lv .sr-new-grid,
+  .lv .sr-su-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lv .sr-prev,
+  .lv .sr-side {
+    position: static;
+  }
+  .lv .sr-prev {
+    max-width: 240px;
+  }
+}
+@media (max-width: 760px) {
+  .lv .sr-head {
+    margin-top: 24px;
+  }
+  .lv .sr-rows {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lv .sr-tag {
+    display: none;
+  }
+  .lv .sr-show {
+    grid-template-columns: 96px minmax(0, 1fr);
+    gap: 14px;
+  }
+  .lv .sr-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lv .sr-like {
+    justify-self: start;
+  }
+  .lv .sr-grid {
+    gap: 10px;
+  }
+  .lv .sr-ideas,
+  .lv .sr-ideas2,
+  .lv .sr-who,
+  .lv .sr-told,
+  .lv .sr-watchpage {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lv .sr-player {
+    max-width: 360px;
+    margin: 0 auto;
+  }
+}
+
+/* ------------------------------------------------ make one like this */
+
+.lv .lk-l {
+  display: block;
+  color: var(--ink-3);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.lv .lk-up-ico {
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  margin-bottom: 6px;
+  border-radius: 50%;
+  background: var(--fill);
+}
+.lv .lk-up-ico svg {
+  width: 24px;
+  height: 24px;
+}
+
+.lv .lk-file-wait {
+  display: block;
+  width: 100%;
+  aspect-ratio: 9 / 16;
+  border-radius: 18px;
+  background: #000;
+  object-fit: cover;
+  box-shadow: inset 0 0 0 1px var(--line-2);
+}
+
+.lv .lk-watch {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  padding-top: 6px;
+}
+.lv .lk-prog {
+  overflow: hidden;
+  height: 6px;
+  border-radius: 99px;
+  background: var(--fill);
+}
+.lv .lk-prog i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #9fd6ff, var(--acc));
+  transition: width 1s linear;
+}
+.lv .lk-feed {
+  display: grid;
+  gap: 4px;
+}
+.lv .lk-feed li {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  transition:
+    background 0.3s,
+    opacity 0.3s;
+}
+.lv .lk-feed li[data-s='wait'] {
+  opacity: 0.45;
+}
+.lv .lk-feed li[data-s='now'] {
+  background: var(--panel);
+}
+.lv .lk-feed b {
+  display: block;
+  font-size: 14.5px;
+  font-weight: 560;
+}
+.lv .lk-feed small {
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+.lv .lk-mark {
+  width: 20px;
+  height: 20px;
+  margin-top: 1px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.28);
+}
+.lv .lk-feed li[data-s='now'] .lk-mark {
+  border-color: var(--acc);
+  background: radial-gradient(circle, var(--acc) 0 3.5px, transparent 4px);
+}
+.lv .lk-feed li[data-s='ok'] .lk-mark {
+  border-color: rgba(255, 255, 255, 0.8);
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 12.5 3.2 3.2L17 9'/%3E%3C/svg%3E")
+    center/13px no-repeat;
+}
+
+.lv .lk-dropsm {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 18px;
+  border: 1.5px dashed rgba(255, 255, 255, 0.25);
+  border-radius: 14px;
+  text-align: center;
+  cursor: pointer;
+}
+.lv .lk-dropsm svg {
+  width: 22px;
+  height: 22px;
+  color: var(--ink-2);
+}
+.lv .lk-dropsm b {
+  font-size: 14px;
+  font-weight: 600;
+}
+.lv .lk-dropsm small {
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+
+.lv .lk-band {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 20px;
+  width: 100%;
+  margin-top: 14px;
+  padding: 18px 22px;
+  border-radius: 22px;
+  background: linear-gradient(120deg, rgba(255, 255, 255, 0.06), rgba(230, 197, 138, 0.08));
+  box-shadow: inset 0 0 0 1px var(--line-2);
+  text-align: left;
+}
+.lv .lk-band:hover {
+  background: linear-gradient(120deg, rgba(255, 255, 255, 0.1), rgba(230, 197, 138, 0.12));
+}
+.lv .lk-bt {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+}
+.lv .lk-bt b {
+  font-size: 18px;
+  font-weight: 600;
+}
+.lv .lk-bt small {
+  max-width: 60ch;
+  color: var(--ink-2);
+  font-size: 13.5px;
+}
+.lv .lk-bt .ui-go {
+  margin-top: 8px;
+}
+.lv .lk-bpics {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.lv .lk-bpics img {
+  width: 64px;
+  aspect-ratio: 4 / 5;
+  border-radius: 12px;
+  object-fit: cover;
+}
+.lv .lk-bpics i {
+  color: var(--ink-3);
+  font-style: normal;
+}
+
+/* ------------------------------------------- an episode made like a sample */
+
+.lv .rc {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.lv .rc-head h2 {
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.lv .rc-head p {
+  max-width: 70ch;
+  margin-top: 6px;
+  color: var(--ink-2);
+}
+.lv .rc-cast {
+  display: grid;
+  gap: 6px;
+}
+.lv .rc-cast span {
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--panel);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--ink-2);
+  font-size: 13px;
+}
+.lv .rc-cast b {
+  display: block;
+  color: var(--acc);
+  font-size: 12px;
+}
+.lv .rc-story {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  align-items: start;
+  gap: 10px;
+}
+.lv .rc-outline,
+.lv .rc-director {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: var(--panel);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--ink-2);
+  font-size: 13px;
+  min-width: 0;
+}
+.lv .rc-outline > p,
+.lv .rc-director > p {
+  margin: 0;
+  color: var(--ink);
+}
+.lv .rc-people,
+.lv .rc-chain,
+.lv .rc-director ul {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 4px;
+}
+.lv .rc-people {
+  list-style: none;
+  padding-left: 0;
+}
+.lv .rc-people b,
+.lv .rc-director li b {
+  color: var(--acc);
+}
+.lv .rc-director {
+  box-shadow: inset 0 0 0 1px var(--acc);
+}
+.lv .rc-director[data-ok] {
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.lv .rc-better {
+  color: var(--ink-3);
+}
+.lv .sr-pilot-on {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  justify-content: space-between;
+  margin: 12px 0 0;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--panel);
+  box-shadow: inset 0 0 0 1px var(--acc);
+  color: var(--ink-2);
+  font-size: 13.5px;
+}
+.lv .sr-pilot-on b {
+  color: var(--ink);
+}
+.lv .sr-pilot {
+  display: grid;
+  gap: 8px;
+}
+.lv .sr-pilot-switch {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 10px;
+  align-items: center;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--panel);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--ink-2);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.lv .sr-pilot-switch i {
+  position: relative;
+  width: 34px;
+  height: 20px;
+  border-radius: 999px;
+  background: var(--fill);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+  transition: background 0.2s var(--ease);
+}
+.lv .sr-pilot-switch i::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--ink-3);
+  transition:
+    transform 0.2s var(--ease),
+    background 0.2s var(--ease);
+}
+.lv .sr-pilot-switch[aria-checked='true'] i {
+  background: var(--acc);
+}
+.lv .sr-pilot-switch[aria-checked='true'] i::after {
+  transform: translateX(14px);
+  background: var(--ink);
+}
+.lv .sr-pilot-switch b {
+  display: block;
+  color: var(--ink);
+  font-size: 14px;
+}
+.lv .sr-pilot-switch small {
+  color: var(--ink-3);
+  font-size: 12px;
+}
+.lv .rc-engines {
+  display: grid;
+  gap: 8px;
+}
+.lv .rc-engine-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 8px;
+}
+.lv .rc-engine {
+  display: grid;
+  gap: 2px;
+  text-align: left;
+  padding: 12px 14px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--panel);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  min-width: 0;
+}
+.lv .rc-engine b {
+  color: var(--ink);
+  font-size: 14px;
+}
+.lv .rc-engine small,
+.lv .rc-engine em {
+  color: var(--ink-3);
+  font-style: normal;
+  font-size: 12px;
+}
+.lv .rc-engine[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 2px var(--acc);
+}
+.lv .rc-lines {
+  display: grid;
+  gap: 8px;
+}
+.lv .rc-lines li {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr);
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(22, 23, 28, 0.86);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.lv .rc-n {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--fill);
+  font-size: 12px;
+  font-weight: 600;
+}
+.lv .rc-said {
+  font-size: 15px;
+  line-height: 1.55;
+}
+/* The line as the creator may change it: as tall as its words, like the other script's. */
+.lv textarea.rc-said {
+  field-sizing: content;
+  min-height: 46px;
+  width: 100%;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.03);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  color: var(--ink);
+  font: inherit;
+  font-size: 15px;
+  line-height: 1.55;
+  outline: none;
+  resize: vertical;
+}
+.lv textarea.rc-said:focus {
+  background: var(--well);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.3);
+}
+.lv .rc-lines small {
+  display: block;
+  margin-top: 4px;
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+.lv .rc-pic b {
+  color: var(--ink-2);
+  font-weight: 600;
+}
+.lv .rc-board {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 12px;
+}
+.lv .rc-board li {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 6px 6px 10px;
+  border-radius: 16px;
+  background: rgba(22, 23, 28, 0.86);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.lv .rc-board li[data-again] {
+  box-shadow: inset 0 0 0 1px rgba(230, 197, 138, 0.45);
+}
+.lv .rc-pic9 {
+  position: relative;
+  overflow: hidden;
+  aspect-ratio: 9 / 16;
+  border-radius: 11px;
+  background: var(--panel);
+}
+.lv .rc-pic9 img,
+.lv .rc-pic9 video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.lv .rc-pic9 b {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.6);
+  font-size: 11px;
+  font-weight: 600;
+}
+.lv .rc-pic9 i {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  left: 6px;
+  padding: 3px 7px;
+  border-radius: 999px;
+  background: var(--acc);
+  color: #111;
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 600;
+  text-align: center;
+}
+.lv .rc-board p {
+  padding-inline: 4px;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.lv .rc-board small {
+  padding-inline: 4px;
+  color: var(--ink-3);
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+.lv .rc-board .ui-chip {
+  align-self: flex-start;
+  margin: auto 4px 0;
+}
+.lv .rc-change {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: auto;
+}
+.lv .rc-change input {
+  height: 34px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 10px;
+  outline: none;
+  background: var(--well);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+  color: var(--ink);
+  font-size: 12.5px;
+}
+.lv .rc-foot {
+  position: sticky;
+  bottom: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 18px;
+  border-radius: 18px;
+  background: var(--glass-pop);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+}
+.lv .rc-foot .tk-cost {
+  margin-right: auto;
+}
+/* A phone: clear of the tab bar, the price on its own line and the buttons side by side, the
+   step's own button the wider. */
+@media (max-width: 900px) {
+  .lv .rc-foot {
+    bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+    gap: 8px 10px;
+    padding: 12px 14px;
+  }
+  .lv .rc-foot .tk-cost {
+    flex-basis: 100%;
+    font-size: 12.5px;
+  }
+  .lv .rc-foot .sr-acts {
+    display: flex;
+    flex: 1;
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+  .lv .rc-foot .sr-acts > * {
+    flex: none;
+  }
+  .lv .rc-foot .sr-acts > .ui-go {
+    flex: 1;
+    justify-content: center;
+  }
+}
+/* The narrowest phones: the step's button on a row of its own, the other under it. */
+@media (max-width: 400px) {
+  .lv .rc-foot .sr-acts {
+    flex-wrap: wrap;
+  }
+  .lv .rc-foot .sr-acts > .ui-go {
+    flex: 1 1 100%;
+    order: -1;
+  }
+}
+.lv .rc-versions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+}
+@media (max-width: 640px) {
+  .lv .lk-band {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lv .rc-board {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* A chip that is chosen (length, motion, languages, ideas, roles): a white ring, as elsewhere. */
+.lv .sr .ui-chip[aria-pressed='true'] {
+  background: var(--fill-hover);
+  box-shadow: inset 0 0 0 1.5px var(--ink);
+  color: var(--ink);
+}
+.lv .lk-feed,
+.lv .rc-lines,
+.lv .rc-board {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* "See the recipe" under the steps it waits for, not under the video. */
+
+.lv .rc-pic9 em {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.6);
+  color: var(--ink-2);
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 600;
+}
+
+/* An explainer's format, picked before its topic: each with a still of its pilot. */
+.lv .sr-formats {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 10px;
+  margin: 18px 0 4px;
+}
+.lv .sr-formats button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 14px 8px 8px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  text-align: left;
+  transition:
+    border-color 0.2s,
+    background 0.2s;
+}
+.lv .sr-formats button:hover {
+  border-color: var(--line-2);
+}
+.lv .sr-formats button[aria-checked='true'] {
+  border-color: rgba(255, 255, 255, 0.7);
+  background: var(--fill);
+}
+.lv .sr-formats img {
+  width: 48px;
+  height: 60px;
+  flex: none;
+  border-radius: 10px;
+  object-fit: cover;
+}
+.lv .sr-formats span {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.lv .sr-formats b {
+  font-size: 14px;
+  font-weight: 600;
+}
+.lv .sr-formats small {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--ink-3);
+  font-size: 12px;
+  line-height: 1.35;
+}
+.lv .sr-formats + .sr-mode {
+  margin-top: 14px;
+}
+
+/* The Long Con's script: the plan, then the dialogue as it is heard (`ConSteps`). */
+.lv .cn-plan {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 18px;
+  padding: 16px 18px;
+  border-radius: 16px;
+  background: var(--panel);
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+.lv .cn-plan b,
+.lv .cn-notes b {
+  display: block;
+  margin-bottom: 2px;
+  color: var(--ink);
+  font-weight: 600;
+}
+.lv .cn-notes {
+  margin-bottom: 18px;
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: rgba(230, 197, 138, 0.08);
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.lv .cn-notes ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+.lv .cn-part {
+  margin: 22px 0 8px;
+  color: var(--ink-3);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.lv .cn-lines {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lv .cn-line,
+.lv .cn-shot {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  gap: 12px;
+  align-items: baseline;
+  padding: 8px 12px;
+  border-radius: 12px;
+}
+.lv .cn-line {
+  background: var(--panel);
+}
+.lv .cn-line[data-boss] {
+  background: rgba(230, 197, 138, 0.07);
+}
+.lv .cn-who {
+  font-size: 13px;
+  font-weight: 600;
+}
+.lv .cn-line p,
+.lv .cn-shot p {
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 1.5;
+}
+.lv :is(.cn-line, .cn-shot) small {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 2px;
+  color: var(--ink-3);
+  font-size: 12px;
+}
+.lv .cn-shot .rc-n {
+  justify-self: end;
+}
+.lv .cn-shot em {
+  font-style: normal;
+  letter-spacing: 0.04em;
+}
+.lv .cn-shot strong {
+  color: #ff8a80;
+  letter-spacing: 0.06em;
+}
+.lv .cn-pic {
+  aspect-ratio: 3 / 2;
+}
+.lv .cn-pic i {
+  background: rgba(229, 72, 63, 0.85);
+}
+
+/* Create (`Create.tsx`, design 3 "Featured + list"): the chosen kind's panel beside the list of
+   kinds, then the creator's videos and series. */
+.lv .cr .sr-head h1 {
+  font-size: 44px;
+}
+.lv .cr .sr-head p {
+  max-width: 640px;
+}
+/* Not made yet: there, but quieter than what can be made today. */
+.lv .cr-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  grid-template-areas: 'feat kinds';
+  gap: 18px;
+  margin-top: 22px;
+}
+.lv .cr-kinds {
+  grid-area: kinds;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.lv .cr-kind {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  /* The rows share the panel's height, so the list and the panel end on one line. */
+  flex: 1;
+  min-height: 92px;
+  box-sizing: border-box;
+  padding: 10px 18px 10px 10px;
+  border-radius: 18px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.035);
+  color: var(--ink);
+  text-align: left;
+  transition:
+    background 0.2s,
+    border-color 0.2s;
+}
+.lv button.cr-kind:not([aria-pressed='true']):hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+.lv .cr-kind[aria-pressed='true'] {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.3);
+}
+.lv .cr-kind[aria-disabled] {
+  opacity: 0.55;
+  cursor: default;
+}
+.lv .cr-kind img {
+  flex: none;
+  width: 80px;
+  height: 80px;
+  border-radius: 12px;
+  object-fit: cover;
+  object-position: 50% 25%;
+}
+.lv .cr-kind > span {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+.lv .cr-kind b {
+  font-size: 16px;
+  font-weight: 600;
+}
+.lv .cr-kind small {
+  overflow: hidden;
+  color: var(--ink-2);
+  font-size: 13px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.lv .cr-kind i {
+  color: var(--ink-3);
+  font-size: 18px;
+  font-style: normal;
+}
+.lv .cr-kind em {
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line-2);
+  color: var(--ink-2);
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.lv .cr-feat {
+  grid-area: feat;
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  min-height: 540px;
+  overflow: hidden;
+  border-radius: 24px;
+  border: 1px solid var(--line-2);
+  background: rgba(255, 255, 255, 0.04);
+}
+.lv .cr-feat-pic {
+  position: relative;
+  order: 2;
+  min-height: 0;
+  background: #0c0d12;
+}
+.lv .cr-feat-pic > img,
+.lv .cr-feat-pic > video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  background: #000;
+}
+.lv .cr-feat-pic > video {
+  object-fit: contain;
+}
+.lv .cr-play {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: rgba(8, 9, 12, 0.72);
+  color: #fff;
+}
+.lv .cr-cap {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 14px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: rgba(8, 9, 12, 0.78);
+  color: rgba(255, 255, 255, 0.8);
+  font-size: 12.5px;
+}
+.lv .cr-cap b {
+  color: #fff;
+  font-weight: 600;
+}
+.lv .cr-none {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+  padding: 32px;
+  background:
+    radial-gradient(80% 60% at 70% 30%, rgba(110, 80, 210, 0.16), transparent 70%), #0c0d12;
+  color: #fff;
+}
+.lv .cr-none b {
+  font-size: 20px;
+  font-weight: 600;
+}
+.lv .cr-none span {
+  max-width: 30ch;
+  color: rgba(255, 255, 255, 0.66);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.lv .cr-feat-text {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 30px 28px;
+}
+.lv .cr-eye,
+.lv .cr-lab {
+  color: var(--ink-3);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.lv .cr-lab {
+  margin-top: 4px;
+  letter-spacing: 0.06em;
+}
+.lv .cr-feat-text h2 {
+  margin: 0;
+  font-size: 32px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  text-wrap: balance;
+}
+.lv .cr-feat-text p {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 14.5px;
+  line-height: 1.55;
+}
+.lv .cr-opts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.lv .cr-opts i {
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  margin-left: 6px;
+  border-radius: 50%;
+  background: var(--gold, #e6c58a);
+  vertical-align: middle;
+}
+.lv .cr-con {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 14px 8px 8px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--ink);
+  text-align: left;
+}
+.lv .cr-con:hover {
+  background: rgba(255, 255, 255, 0.07);
+}
+.lv .cr-con img {
+  width: 52px;
+  height: 52px;
+  border-radius: 10px;
+  object-fit: cover;
+  object-position: 50% 20%;
+}
+.lv .cr-con > span {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.lv .cr-con b {
+  font-size: 14px;
+  font-weight: 600;
+}
+.lv .cr-con small {
+  color: var(--ink-2);
+  font-size: 12px;
+}
+.lv .cr-con i {
+  color: var(--ink-3);
+  font-size: 18px;
+  font-style: normal;
+}
+.lv .cr-acts {
+  margin-top: auto;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.lv .cr-mine {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 14px;
+}
+.lv .cr-video {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+  text-align: left;
+}
+.lv .cr-video .cr-pic {
+  display: block;
+  width: 100%;
+  aspect-ratio: 9 / 16;
+  max-height: 230px;
+  overflow: hidden;
+  border-radius: 14px;
+  object-fit: cover;
+}
+.lv .cr-video .cr-pic img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.lv .cr-video b {
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.lv .cr-video small {
+  color: var(--ink-3);
+  font-size: 12px;
+}
+.lv .cr-series {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.lv .cr-series button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 14px 6px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+}
+.lv .cr-series button:hover {
+  border-color: var(--line-2);
+}
+.lv .cr-series small {
+  color: var(--ink-3);
+}
+.lv .cr-dot {
+  display: block;
+  width: 30px;
+  height: 30px;
+  overflow: hidden;
+  border-radius: 50%;
+  object-fit: cover;
+}
+.lv .cr-dot img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+@media (max-width: 900px) {
+  .lv .cr .sr-head h1 {
+    font-size: 23px;
+  }
+  /* A phone: the kinds become a row of tabs over the panel; the panel stacks, its picture wide
+     and short; every sideways row fades at its edge instead of cutting a chip in half. */
+  .lv .cr-split {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'kinds' 'feat';
+    gap: 14px;
+    margin-top: 14px;
+  }
+  .lv .cr-kinds {
+    flex-direction: row;
+    gap: 6px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    margin: 0 -16px;
+    padding: 0 16px;
+    -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent 99%);
+    mask-image: linear-gradient(90deg, #000 85%, transparent 99%);
+  }
+  .lv .cr-kind {
+    flex: none;
+    min-height: 0;
+    height: 38px;
+    padding: 0 14px;
+    gap: 6px;
+    border-radius: 999px;
+    background: transparent;
+  }
+  .lv .cr-kind[aria-pressed='true'] {
+    background: #fff;
+    border-color: #fff;
+    color: #111;
+  }
+  .lv .cr-kind img,
+  .lv .cr-kind small,
+  .lv .cr-kind i {
+    display: none;
+  }
+  .lv .cr-kind b {
+    font-size: 13.5px;
+    font-weight: 500;
+  }
+  .lv .cr-kind em {
+    border: 0;
+    padding: 0;
+  }
+  .lv .cr-feat {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    min-height: 0;
+    border-radius: 20px;
+  }
+  .lv .cr-feat-pic {
+    order: 0;
+    aspect-ratio: 16 / 9;
+  }
+  .lv .cr-feat-text {
+    gap: 10px;
+    padding: 14px;
+  }
+  .lv .cr-eye,
+  .lv .cr-lab,
+  .lv .cr-watch {
+    display: none;
+  }
+  .lv .cr-feat-text h2 {
+    font-size: 19px;
+  }
+  .lv .cr-feat-text p {
+    font-size: 13.5px;
+  }
+  .lv .cr-opts {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-mask-image: linear-gradient(90deg, #000 80%, transparent 99%);
+    mask-image: linear-gradient(90deg, #000 80%, transparent 99%);
+  }
+  .lv .cr-opts > * {
+    flex: none;
+  }
+  .lv .cr-con {
+    padding: 6px 10px 6px 6px;
+  }
+  .lv .cr-con img {
+    width: 36px;
+    height: 36px;
+  }
+  .lv .cr-acts .ui-go {
+    flex: 1;
+  }
+  .lv .cr-mine {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* Create → Story (`StoryNew`): kind, idea, characters with their voices, narrator, look. */
+.lv .st-h {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 10px 0 -6px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.lv .st-h small {
+  color: var(--ink-3);
+  font-size: 12.5px;
+  font-weight: 400;
+}
+.lv .st-mode {
+  margin-left: auto;
+}
+.lv .st-cast {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.lv .st-who {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+}
+.lv .st-who input {
+  width: 100%;
+  height: 38px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: rgba(0, 0, 0, 0.2);
+  color: var(--ink);
+  font: inherit;
+}
+.lv .st-who input.st-name {
+  font-weight: 600;
+}
+.lv .st-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.lv .st-voice {
+  display: grid;
+  gap: 4px;
+}
+.lv .st-voice small {
+  color: var(--ink-3);
+  font-size: 12px;
+}
+.lv .st-add {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 4px;
+  min-height: 120px;
+  border-radius: 16px;
+  border: 1px dashed var(--line-2);
+  color: var(--ink-3);
+}
+.lv .st-add b {
+  color: var(--ink-2);
+  font-size: 22px;
+  font-weight: 400;
+}
+.lv .st-narr {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: var(--panel);
+  color: var(--ink-2);
+  font-size: 13px;
+  text-align: left;
+}
+.lv .st-narr i {
+  position: relative;
+  width: 36px;
+  height: 22px;
+  flex: none;
+  border-radius: 999px;
+  background: var(--fill);
+  transition: background 0.2s;
+}
+.lv .st-narr i::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #d9dce5;
+  transition: left 0.2s;
+}
+.lv .st-narr[aria-checked='true'] i {
+  background: var(--acc);
+}
+.lv .st-narr[aria-checked='true'] i::after {
+  left: 17px;
+}
+.lv .st-looks {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 10px;
+}
+.lv .st-looks button {
+  display: grid;
+  gap: 6px;
+  color: var(--ink-2);
+  font-size: 12px;
+  text-align: left;
+}
+.lv .st-looks img {
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  border-radius: 12px;
+  border: 2px solid transparent;
+  object-fit: cover;
+}
+.lv .st-looks button[aria-checked='true'] {
+  color: var(--ink);
+  font-weight: 600;
+}
+.lv .st-looks button[aria-checked='true'] img {
+  border-color: #fff;
+}
+.lv .rc-speaker {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--acc);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.lv .rc-speaker[data-narrator] {
+  color: var(--ink-3);
+}
+@media (max-width: 900px) {
+  .lv .st-cast {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lv .st-looks {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .lv .st-mode {
+    margin-left: 0;
+  }
+}
+.lv .st .sr-told {
+  margin-top: 0;
+}
+.lv .st-lib-on {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.lv .st-lib-on img {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+.lv .st-lib-on small {
+  flex: 1;
+  color: var(--ink-3);
+}
+.lv .rc-voices {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 12px;
+  margin: 4px 0 16px;
+  padding: 14px;
+  border-radius: 16px;
+  background: var(--panel);
+}
+.lv .rc-voices small {
+  color: var(--ink-3);
+  font-size: 12px;
+}
+
+/* A one-clip video (`Clip`): the clip to watch and download, or word that it is being made. */
+.lv .oc-make {
+  display: grid;
+  gap: 14px;
+  margin-top: 22px;
+  padding: 18px;
+  border-radius: 20px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+}
+.lv .oc-done {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+}
+.lv .oc-done video {
+  width: min(320px, 100%);
+  aspect-ratio: 9 / 16;
+  border-radius: 16px;
+  background: #000;
+}
+.lv .oc-wait {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  color: var(--ink-2);
+}
+.lv .oc-wait i {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  border-radius: 50%;
+  border: 2px solid var(--line-2);
+  border-top-color: var(--acc);
+  animation: oc-spin 0.9s linear infinite;
+}
+@keyframes oc-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Story → The Long Con: its pilot beside what it is and the two ways to start (`StoryNew`). */
+.lv .st-con {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+  margin-top: 18px;
+  padding: 16px;
+  border-radius: 20px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+}
+.lv .st-con video {
+  width: 100%;
+  aspect-ratio: 9 / 16;
+  border-radius: 14px;
+  background: #000;
+  object-fit: cover;
+}
+.lv .st-con h3 {
+  margin: 0 0 6px;
+  font-size: 17px;
+}
+.lv .st-con p {
+  margin: 0 0 14px;
+  max-width: 60ch;
+  color: var(--ink-2);
+  line-height: 1.55;
+}
+@media (max-width: 900px) {
+  .lv .st-con {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lv .st-con video {
+    width: min(220px, 100%);
+  }
+}
+
+/* Create → Story (`StoryNew`, design E "calm", 9 Nov 2026): one box, the look, then More options
+   — one quiet panel split by hairlines, pill rows for every small choice, characters as pills
+   with their face — beside the plan of what each step costs. */
+/* The setup pages sit in the app's one column, as Create and every episode do. */
+.lv .sx {
+  min-width: 0;
+}
+.lv .sx-box {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 18px;
+  padding: 18px 20px 16px;
+  border-radius: 24px;
+  border: 1px solid transparent;
+  /* The page's one key card: a dark lacquer fill under a thin lit edge (champagne at the top
+     left, fading to lilac and sky), brighter while it is being written in. */
+  background:
+    linear-gradient(180deg, #1a1b21, #141519) padding-box,
+    linear-gradient(
+        135deg,
+        rgba(230, 197, 138, 0.55),
+        rgba(169, 155, 255, 0.28) 45%,
+        rgba(127, 216, 255, 0.22) 75%,
+        rgba(255, 255, 255, 0.08)
+      )
+      border-box;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 30px 60px -30px rgba(0, 0, 0, 0.7);
+  transition: background 0.3s;
+}
+.lv .sx-box:focus-within {
+  background:
+    linear-gradient(180deg, #1c1d23, #15161b) padding-box,
+    linear-gradient(
+        135deg,
+        rgba(230, 197, 138, 0.85),
+        rgba(169, 155, 255, 0.45) 45%,
+        rgba(127, 216, 255, 0.35) 75%,
+        rgba(255, 255, 255, 0.12)
+      )
+      border-box;
+}
+.lv .sx-tabs {
+  display: flex;
+  gap: 22px;
+  margin-top: -2px;
+  padding: 0 4px;
+}
+.lv .sx-tabs button {
+  position: relative;
+  padding: 4px 0 8px;
+  color: var(--ink-3);
+  font-size: 13.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: color 0.15s;
+}
+.lv .sx-tabs button:hover {
+  color: var(--ink-2);
+}
+.lv .sx-tabs button[aria-checked='true'] {
+  color: var(--ink);
+}
+/* The chosen one: a thin champagne line under it, the accent's one use here. */
+.lv .sx-tabs button[aria-checked='true']::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--gold, #e6c58a);
+}
+.lv .sx-title {
+  height: 38px;
+  padding: 0 4px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink);
+  font: 600 15px var(--font, inherit);
+  outline: none;
+}
+.lv .sx-text {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 58px;
+  padding: 2px 4px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-size: 19px;
+  letter-spacing: -0.005em;
+  line-height: 1.5;
+  resize: none;
+  outline: none;
+}
+.lv .sx-any {
+  margin-top: -4px;
+  padding: 0 4px;
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+.lv .sx-text[data-long] {
+  min-height: 150px;
+  font-size: 15px;
+}
+.lv .sx-text::placeholder,
+.lv .sx-title::placeholder {
+  color: var(--ink-3);
+}
+.lv .sx-genres {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  /* On the same left edge as the tabs and the words above. */
+  padding: 12px 0 0 4px;
+  border-top: 1px solid var(--line);
+}
+.lv .sx-fade {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+.lv .sx-g {
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition:
+    background 0.15s,
+    color 0.15s,
+    border-color 0.15s;
+}
+.lv .sx-g:not([aria-checked='true']):hover {
+  border-color: rgba(255, 255, 255, 0.28);
+  color: var(--ink);
+}
+.lv .sx-g[aria-checked='true'] {
+  border-color: #fff;
+  background: #fff;
+  color: #111;
+}
+.lv .sx-lc {
+  display: flex;
+  flex: none;
+  align-self: flex-start;
+  /* 40px beside 34px chips: centred on their first row. */
+  margin-top: -3px;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+  padding: 4px 10px 4px 4px;
+  border-radius: 999px;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+  transition: background 0.15s;
+}
+.lv .sx-lc:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+.lv .sx-lc img {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  object-fit: cover;
+  object-position: 50% 20%;
+}
+.lv .sx-lc span {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+}
+.lv .sx-lc small {
+  color: var(--ink-3);
+  font-size: 11.5px;
+  font-weight: 400;
+}
+.lv .sx-lc i {
+  color: var(--ink-3);
+  font-style: normal;
+}
+.lv .sx-lab {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 22px 0 10px;
+}
+.lv .sx-lab h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+.lv .sx-lab span {
+  color: var(--ink-3);
+  font-size: 13px;
+}
+.lv .sx-looks {
+  display: grid;
+  grid-template-columns: repeat(var(--looks, 7), minmax(0, 1fr));
+  gap: 10px;
+}
+.lv .sx-looks button {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink-2);
+  font-size: 12.5px;
+  font-weight: 500;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lv .sx-looks img {
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  box-sizing: border-box;
+  border: 2px solid transparent;
+  border-radius: 12px;
+  object-fit: cover;
+}
+.lv .sx-looks [aria-checked='true'] {
+  color: var(--ink);
+}
+.lv .sx-looks [aria-checked='true'] img {
+  border-color: #fff;
+}
+.lv .sx-more {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  margin-top: 24px;
+  padding: 12px 16px;
+  border-radius: 16px;
+  border: 1px solid var(--line-2);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--ink);
+  text-align: left;
+}
+.lv .sx-more > span {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  min-width: 0;
+  flex: 1;
+  font-size: 14px;
+  font-weight: 600;
+}
+.lv .sx-more small {
+  overflow: hidden;
+  color: var(--ink-3);
+  font-size: 13px;
+  font-weight: 400;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.lv .sx-more i {
+  color: var(--ink-2);
+  font-size: 13px;
+  font-style: normal;
+}
+.lv .sx-adv {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 16px;
+  align-items: stretch;
+  margin-top: 12px;
+}
+.lv .sx-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  min-width: 0;
+  padding: 20px 22px;
+  border-radius: 20px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.03);
+}
+.lv .sx-grp {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.lv .sx-h {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+.lv .sx-h b {
+  flex: none;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.lv .sx-h small {
+  overflow: hidden;
+  color: var(--ink-3);
+  font-size: 12.5px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.lv .sx-pick {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: rgba(0, 0, 0, 0.3);
+}
+.lv .sx-pick button {
+  flex: 1;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 999px;
+  color: var(--ink-2);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition:
+    background 0.15s,
+    color 0.15s;
+}
+.lv .sx-pick button[aria-checked='true'] {
+  background: #fff;
+  color: #111;
+}
+.lv .sx-cast {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.lv .sx-who {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 52px;
+  box-sizing: border-box;
+  max-width: 100%;
+  padding: 0 4px 0 6px;
+  border-radius: 999px;
+  border: 1px solid var(--line-2);
+  background: rgba(255, 255, 255, 0.04);
+}
+.lv .sx-who[data-on] {
+  border-color: rgba(255, 255, 255, 0.4);
+}
+.lv .sx-av {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+.lv .sx-ic {
+  display: grid;
+  place-items: center;
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--ink-2);
+}
+.lv .sx-t {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.25;
+}
+.lv .sx-t b {
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.lv .sx-t small {
+  overflow: hidden;
+  color: var(--ink-3);
+  font-size: 12px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.lv .sx-t em {
+  color: var(--gold, #e6c58a);
+  font-style: normal;
+}
+.lv .sx-who > button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  color: var(--ink-2);
+}
+.lv .sx-who > button:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--ink);
+}
+.lv .sx-edit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 16px;
+  background: rgba(0, 0, 0, 0.22);
+}
+.lv .sx-in {
+  height: 36px;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: rgba(0, 0, 0, 0.2);
+  color: var(--ink);
+  font-size: 13.5px;
+}
+.lv .sx-edit .sx-in:first-child {
+  width: 140px;
+  font-weight: 600;
+}
+.lv .sx-edit .sx-in:nth-child(2) {
+  flex: 1 1 220px;
+}
+.lv .sx-adds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.lv .sx-add {
+  height: 40px;
+  padding: 0 16px;
+  border-radius: 999px;
+  border: 1px dashed rgba(255, 255, 255, 0.25);
+  color: var(--ink-2);
+  font-size: 13.5px;
+  font-weight: 500;
+}
+.lv .sx-add:hover {
+  color: var(--ink);
+  border-color: rgba(255, 255, 255, 0.45);
+}
+.lv .sx-lib {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.lv .sx-lib button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 72px;
+  color: var(--ink-2);
+  font-size: 12px;
+}
+.lv .sx-lib img {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+.lv .sx-three {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+.lv .sx-three > .sx-grp {
+  padding: 0 20px;
+}
+.lv .sx-three > .sx-grp:first-child {
+  padding-left: 0;
+}
+.lv .sx-three > .sx-grp:last-child {
+  padding-right: 0;
+}
+.lv .sx-three > .sx-grp + .sx-grp {
+  border-left: 1px solid var(--line);
+}
+.lv .sx-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.lv .sx-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+.lv .sx-foot .sx-h {
+  flex: 1 1 260px;
+}
+.lv .sx-foot .sx-pick {
+  width: 280px;
+}
+.lv .sx-name {
+  flex-basis: 100%;
+}
+.lv .sx-plan {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px;
+  border-radius: 20px;
+  border: 1px solid var(--line);
+  background: #15161b;
+}
+.lv .sx-plab {
+  color: var(--ink-3);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.lv .sx-big {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.lv .sx-big b {
+  font-size: 34px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1;
+}
+.lv .sx-big span {
+  color: var(--ink-2);
+  font-size: 14px;
+}
+.lv .sx-bar {
+  display: flex;
+  gap: 2px;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+}
+.lv .sx-lines > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 0;
+  border-top: 1px dashed rgba(255, 255, 255, 0.12);
+  font-size: 13px;
+}
+.lv .sx-lines span {
+  color: var(--ink-2);
+}
+.lv .sx-lines small {
+  color: var(--ink-3);
+  font-size: 11.5px;
+}
+.lv .sx-lines b {
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.lv .sx-bal {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: auto;
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+.lv .sx-bal span:last-child {
+  white-space: nowrap;
+}
+.lv .sx-bal b {
+  color: var(--gold, #e6c58a);
+  font-weight: 600;
+}
+.lv .sx-miss {
+  color: var(--ink-3);
+  font-size: 12.5px;
+  text-align: center;
+}
+.lv .sx-go {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  height: 48px;
+}
+.lv .sx-go em {
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.08);
+  font-size: 13px;
+  font-style: normal;
+}
+.lv .sx-end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px 16px;
+  margin-top: 24px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+.lv .sx-end .tk-problem {
+  flex-basis: 100%;
+  text-align: right;
+}
+.lv .sx-cost {
+  color: var(--ink-3);
+  font-size: 13px;
+}
+.lv .sx-end .sx-go {
+  padding: 0 24px;
+}
+/* Explainer (9 Nov 2026): the same box, with a link line, a label before the ways of telling,
+   ideas that follow the way picked, and who is on screen. */
+.lv .sx-link {
+  height: 40px;
+  width: 100%;
+  font-size: 14px;
+}
+.lv .sx-told {
+  flex: none;
+  /* On the first row of chips, however many rows they wrap to. */
+  align-self: flex-start;
+  line-height: 34px;
+  color: var(--ink-3);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+.lv .sx-try {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+  min-width: 0;
+}
+.lv .sx-try > span {
+  flex: none;
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+.lv .sx-try button {
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--ink-2);
+  font-size: 12.5px;
+  white-space: nowrap;
+  transition:
+    background 0.15s,
+    color 0.15s;
+}
+.lv .sx-try button:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--ink);
+}
+.lv .sx-host {
+  padding-right: 18px;
+  color: var(--ink);
+  text-align: left;
+  transition: border-color 0.15s;
+}
+.lv .sx-host:not(:disabled):hover {
+  border-color: rgba(255, 255, 255, 0.3);
+}
+.lv .sx-host[aria-checked='true'] {
+  border-color: #fff;
+  background: rgba(255, 255, 255, 0.08);
+}
+.lv .sx-host:disabled {
+  opacity: 0.5;
+}
+.lv .sx-lib button[aria-pressed='true'] img {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+.lv .sx-sep {
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+.lv .sx-backlink {
+  margin-top: 14px;
+}
+@media (max-width: 900px) {
+  .lv .sx-box {
+    padding: 12px;
+    border-radius: 20px;
+  }
+  .lv .sx-text {
+    min-height: 84px;
+    font-size: 16px;
+  }
+  .lv .sx-edit .sx-in:first-child {
+    width: 100%;
+  }
+  .lv .sx-tabs {
+    gap: 14px;
+    padding: 0 2px;
+    /* On the narrowest phones the words scroll sideways rather than leave the box. */
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .lv .sx-tabs button {
+    flex: none;
+  }
+  .lv .sx-more small {
+    max-width: 100%;
+  }
+  .lv .sx-tabs button {
+    font-size: 13px;
+  }
+  .lv .sx-pick button {
+    padding: 0 6px;
+    font-size: 12.5px;
+  }
+  /* Sideways rows on a phone: one line each, fading at the edge instead of cutting a chip. */
+  .lv .sx-genres {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .lv .sx-fade {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-mask-image: linear-gradient(90deg, #000 82%, transparent 99%);
+    mask-image: linear-gradient(90deg, #000 82%, transparent 99%);
+  }
+  .lv .sx-fade > * {
+    flex: none;
+  }
+  .lv .sx-lc {
+    margin-left: 0;
+  }
+  .lv .sx-looks {
+    display: flex;
+    gap: 8px;
+  }
+  .lv .sx-looks button {
+    width: 86px;
+  }
+  .lv .sx-looks img {
+    aspect-ratio: 1;
+  }
+  .lv .sx-more > span {
+    flex-direction: column;
+    gap: 2px;
+  }
+  .lv .sx-adv,
+  .lv .sx-three {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lv .sx-panel {
+    padding: 14px;
+    gap: 16px;
+  }
+  .lv .sx-three {
+    gap: 14px;
+  }
+  .lv .sx-three > .sx-grp,
+  .lv .sx-three > .sx-grp:first-child,
+  .lv .sx-three > .sx-grp:last-child {
+    padding: 0;
+  }
+  .lv .sx-three > .sx-grp + .sx-grp {
+    padding-top: 14px;
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+  .lv .sx-who {
+    width: 100%;
+  }
+  .lv .sx-try {
+    margin-right: -16px;
+  }
+  .lv .sx-t {
+    flex: 1;
+  }
+  .lv .sx-foot .sx-pick {
+    width: 100%;
+  }
+  .lv .sx-end {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .lv .sx-end .sx-cost {
+    order: 2;
+    text-align: center;
+  }
+}
+
+/* ------------------------------------------------------------------ Explainer's steps
+   (research/ui/explain3, 9 Nov 2026): a head with the title, how it is told and a step bar;
+   the facts as rows to change or drop, what is never said, and the sources beside them. */
+.lv .ex-head {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  margin-bottom: 22px;
+}
+.lv .ex-head h1 {
+  margin: 6px 0 0;
+  font-size: clamp(28px, 3.2vw, 38px);
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1.1;
+  text-wrap: balance;
+}
+.lv .ex-meta {
+  margin: 0;
+  color: var(--ink-3);
+  font-size: 13px;
+}
+.lv .ex-steps {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.lv .ex-steps li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink-3);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.lv .ex-steps li + li::before {
+  content: '';
+  width: 36px;
+  height: 1px;
+  margin-right: 2px;
+  background: rgba(255, 255, 255, 0.15);
+}
+.lv .ex-steps i {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  font-size: 11.5px;
+  font-style: normal;
+  font-weight: 600;
+}
+.lv .ex-steps i svg {
+  width: 12px;
+  height: 12px;
+}
+.lv .ex-steps [data-at='done'] {
+  color: var(--ink-2);
+}
+.lv .ex-steps [data-at='done'] i {
+  border-color: transparent;
+  background: rgba(255, 255, 255, 0.12);
+}
+.lv .ex-steps [data-at='now'] {
+  color: var(--ink);
+}
+.lv .ex-steps [data-at='now'] i {
+  border-color: var(--gold, #e6c58a);
+  background: var(--gold, #e6c58a);
+  color: #1a1206;
+}
+.lv .ex-two {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  align-items: start;
+  gap: 18px;
+}
+.lv .ex-side {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+.lv .ex-card {
+  min-width: 0;
+  padding: 18px 20px;
+  border-radius: 20px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.03);
+}
+.lv .ex-ch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  margin-bottom: 6px;
+}
+.lv .ex-ch h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+.lv .ex-ch span {
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+.lv .ex-add {
+  margin-left: auto;
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+.lv .ex-add:hover {
+  color: var(--ink);
+}
+.lv .ex-fact {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 14px;
+  padding: 12px 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+}
+.lv .ex-ch + .ex-fact {
+  border-top: 0;
+}
+.lv .ex-tag {
+  padding-top: 2px;
+  color: var(--ink-3);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.lv .ex-fact p {
+  margin: 0;
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.55;
+}
+.lv .ex-fact textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(0, 0, 0, 0.25);
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.55;
+  resize: vertical;
+}
+.lv .ex-acts {
+  display: flex;
+  gap: 2px;
+}
+.lv .ex-ib {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  color: var(--ink-3);
+  transition:
+    background 0.15s,
+    color 0.15s;
+}
+.lv .ex-ib:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--ink);
+}
+.lv .ex-ib svg {
+  width: 15px;
+  height: 15px;
+}
+.lv .ex-never {
+  margin-top: 14px;
+  padding: 14px 12px 12px 16px;
+  border-radius: 16px;
+  border: 1px solid rgba(230, 197, 138, 0.25);
+  background: rgba(230, 197, 138, 0.05);
+}
+.lv .ex-never b {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--gold, #e6c58a);
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.lv .ex-never ul {
+  margin: 0;
+  padding-left: 18px;
+}
+.lv .ex-never li {
+  margin: 2px 0;
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.lv .ex-never li > * {
+  vertical-align: middle;
+}
+.lv .ex-never .ex-ib {
+  display: inline-grid;
+  width: 24px;
+  height: 24px;
+  margin-left: 4px;
+  opacity: 0;
+}
+.lv .ex-never li:hover .ex-ib,
+.lv .ex-never .ex-ib:focus-visible {
+  opacity: 1;
+}
+.lv .ex-src {
+  display: flex;
+  flex-direction: column;
+}
+.lv .ex-src a {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 9px 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  color: var(--ink);
+  text-decoration: none;
+}
+.lv .ex-src a:first-child {
+  border-top: 0;
+}
+.lv .ex-src a:hover b {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.lv .ex-fav {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--ink-2);
+  font-size: 11px;
+  font-weight: 700;
+}
+.lv .ex-src a > span:last-child {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.lv .ex-src b {
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.lv .ex-src small {
+  color: var(--ink-3);
+  font-size: 11.5px;
+}
+.lv .ex-next .sx-go,
+.lv .ex-again {
+  width: 100%;
+  justify-content: center;
+}
+.lv .ex-again {
+  height: 44px;
+}
+@media (max-width: 900px) {
+  .lv .ex-two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lv .ex-card {
+    padding: 14px;
+  }
+  /* The tag and its buttons on one line, the fact the full width under them. */
+  .lv .ex-fact {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: 'tag acts' 'text text';
+    align-items: center;
+    gap: 2px 8px;
+  }
+  .lv .ex-tag {
+    grid-area: tag;
+    padding: 0;
+  }
+  .lv .ex-fact > p,
+  .lv .ex-fact > textarea {
+    grid-area: text;
+  }
+  .lv .ex-acts {
+    grid-area: acts;
+    margin: -4px -6px -4px 0;
+  }
+  .lv .ex-steps {
+    flex-wrap: wrap;
+    gap: 5px;
+    max-width: 100%;
+  }
+  .lv .ex-steps li {
+    gap: 6px;
+    font-size: 12px;
+  }
+  .lv .ex-steps li + li::before {
+    width: 10px;
+  }
+  .lv .ex-steps i {
+    width: 20px;
+    height: 20px;
+    font-size: 10.5px;
+  }
+  .lv .ex-never .ex-ib {
+    opacity: 1;
+  }
+  .lv .ex-wide {
+    display: none;
+  }
+}
+/* The narrowest phones: the four steps on one line, without the dashes between them. */
+@media (max-width: 400px) {
+  .lv .ex-steps {
+    flex-wrap: nowrap;
+    gap: 12px;
+  }
+  .lv .ex-steps li + li::before {
+    display: none;
+  }
+}
+/* A desktop: the ready-made series sits in the box's top corner, beside the tabs, so every way
+   of telling fits on one row. */
+@media (min-width: 901px) {
+  .lv .sx-genres .sx-lc {
+    position: absolute;
+    top: 12px;
+    /* Its chevron on the box's inner edge, its middle on the tabs' line. */
+    right: 10px;
+    margin: 0;
+  }
+}
+@media (min-width: 901px) {
+  .lv .ex-narrow {
+    display: none;
+  }
+}
+
+/* Create → Make one like this (`LikeNew`, design A "side by side", 9 Nov 2026): the video and
+   its recipe on the left, staying in view; what yours will be on the right, in the same box,
+   looks, pills and plan as Story and Explainer. */
+.lv .lk2-side {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+  gap: 28px;
+  align-items: start;
+  margin-top: 18px;
+}
+.lv .lk2 .sx-box {
+  margin-top: 0;
+}
+.lv .lk2-left {
+  position: sticky;
+  top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+.lv .lk2-right {
+  min-width: 0;
+}
+.lv .lk2-drop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 320px;
+  padding: 24px;
+  box-sizing: border-box;
+  border: 1.5px dashed rgba(255, 255, 255, 0.22);
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.03);
+  text-align: center;
+  cursor: pointer;
+  transition:
+    border-color 0.15s,
+    background 0.15s;
+}
+.lv .lk2-drop:hover,
+.lv .lk2-drop[data-over] {
+  border-color: rgba(255, 255, 255, 0.5);
+  background: rgba(255, 255, 255, 0.06);
+}
+.lv .lk2-drop b {
+  font-size: 15px;
+}
+.lv .lk2-drop small {
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+.lv .lk2-vid {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.lv .lk2-play {
+  position: relative;
+  overflow: hidden;
+  height: 320px;
+  border-radius: 18px;
+  background: #000;
+  box-shadow: inset 0 0 0 1px var(--line-2);
+}
+.lv .lk2-play video,
+.lv .lk2-play .lk-file-wait {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.lv .lk2-tag {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: 11.5px;
+  font-weight: 600;
+  pointer-events: none;
+}
+.lv .lk2-failed {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+.lv .lk2-meanwhile {
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+.lv .lk2-recipe .ex-ch .sr-linkish {
+  margin-left: auto;
+  font-size: 12.5px;
+}
+.lv .lk2-sum {
+  margin: 0 0 4px;
+  color: var(--ink-2);
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+.lv .lk2-meta {
+  display: block;
+  color: var(--ink-3);
+  font-size: 12px;
+}
+.lv .lk2-beats {
+  display: flex;
+  gap: 2px;
+  height: 8px;
+  margin-top: 12px;
+}
+.lv .lk2-beats i {
+  min-width: 3px;
+  border-radius: 3px;
+}
+.lv .lk2-strip {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 4px;
+  margin-top: 10px;
+}
+.lv .lk2-strip span {
+  position: relative;
+  min-width: 0;
+}
+.lv .lk2-strip img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 9 / 16;
+  border-radius: 6px;
+  object-fit: cover;
+}
+.lv .lk2-strip i {
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  left: 3px;
+  height: 3px;
+  border-radius: 2px;
+}
+.lv .lk2-takes {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.lv .lk2-takes b,
+.lv .lk2-keep b {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--ink-3);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.lv .lk2-takes ul,
+.lv .lk2-keep ul,
+.lv .lk2-blist {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 1.4;
+}
+.lv .lk2-nopic {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.06);
+}
+/* Lumina casts it and the roles, in even columns: each line cut short rather than stretch. */
+.lv .lk2 .sx-cast {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+}
+.lv .lk2 .sx-who {
+  min-width: 0;
+}
+.lv .lk2 .sx-who[data-open] {
+  border-color: rgba(255, 255, 255, 0.7);
+}
+.lv .lk2-fill {
+  gap: 12px;
+  margin-top: 10px;
+}
+.lv .lk2-fill .sx-h {
+  flex-wrap: wrap;
+}
+.lv .lk2-fill .sx-h small {
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+.lv .lk2-fill .ex-ib {
+  margin-left: auto;
+  align-self: center;
+}
+.lv .lk2-note {
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+.lv .lk2-desc {
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+}
+.lv .lk2-also {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+/* More options beside the plan: the three groups one under another in the narrower panel. */
+.lv .lk2 .sx-adv {
+  grid-template-columns: minmax(0, 1fr) 320px;
+}
+.lv .lk2 .sx-three {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  padding-top: 0;
+  border-top: 0;
+}
+/* A heading never breaks; what it says beside it goes under it when there is no room. */
+.lv .lk2 .sx-lab {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+.lv .lk2 .sx-lab h2 {
+  white-space: nowrap;
+}
+.lv .lk2 .sx-three > .sx-grp,
+.lv .lk2 .sx-three > .sx-grp:first-child,
+.lv .lk2 .sx-three > .sx-grp:last-child {
+  padding: 0;
+}
+.lv .lk2 .sx-three > .sx-grp + .sx-grp {
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  border-left: 0;
+}
+/* The whole recipe, in a drawer at the side (a sheet from the bottom on a phone). */
+.lv .lk2-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  justify-content: flex-end;
+  background: rgba(0, 0, 0, 0.55);
+}
+.lv .lk2-drawer {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(460px, 100%);
+  height: 100%;
+  overflow-y: auto;
+  box-sizing: border-box;
+  padding: 22px 22px calc(22px + env(safe-area-inset-bottom, 0px));
+  border-left: 1px solid var(--line);
+  background: #121318;
+}
+.lv .lk2-drawer .ex-ch .ex-ib {
+  margin-left: auto;
+}
+.lv .lk2-blist li {
+  display: grid;
+  grid-template-columns: 10px minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 10px;
+}
+.lv .lk2-blist i {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+.lv .lk2-blist span {
+  display: flex;
+  flex-direction: column;
+}
+.lv .lk2-blist b {
+  color: var(--ink);
+  font-weight: 600;
+}
+.lv .lk2-blist small {
+  color: var(--ink-3);
+  font-size: 12px;
+}
+.lv .lk2-blist em {
+  color: var(--ink-3);
+  font-size: 12px;
+  font-style: normal;
+}
+.lv .lk2-keep {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.lv .lk2-keep li span {
+  display: block;
+  color: var(--ink);
+  font-weight: 600;
+}
+@media (max-width: 1100px) {
+  .lv .lk2-side {
+    grid-template-columns: 260px minmax(0, 1fr);
+    gap: 22px;
+  }
+  .lv .lk2 .sx-adv {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* A phone: the video small beside its recipe, above what yours will be. */
+@media (max-width: 900px) {
+  .lv .lk2-side {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+  }
+  .lv .lk2-left {
+    position: static;
+  }
+  .lv .lk2-left[data-ready] {
+    display: grid;
+    grid-template-columns: 92px minmax(0, 1fr);
+    gap: 12px;
+    align-items: start;
+  }
+  .lv .lk2-left[data-ready] .lk2-play {
+    height: 164px;
+    border-radius: 14px;
+  }
+  .lv .lk2-left[data-ready] .lk2-tag,
+  .lv .lk2-left[data-ready] .lk2-strip {
+    display: none;
+  }
+  .lv .lk2-left[data-ready] .lk2-recipe {
+    padding: 12px 14px;
+  }
+  .lv .lk2-left[data-ready] .lk2-sum {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 4;
+  }
+  .lv .lk2 .sx-looks button {
+    width: 104px;
+  }
+  .lv .lk2-play {
+    height: 300px;
+  }
+  .lv .lk2-drop {
+    min-height: 180px;
+  }
+  .lv .lk2-veil {
+    align-items: flex-end;
+  }
+  .lv .lk2-drawer {
+    width: 100%;
+    height: 88vh;
+    border-left: 0;
+    border-top: 1px solid var(--line);
+    border-radius: 20px 20px 0 0;
+  }
+  .lv .lk2-keep {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Made with Lumina → "Change…" (research/ui/examples3 design A): the example it started from,
+   above the box — its way of telling and look are picked below, and "Start blank" lets go. */
+.lv .sx-from {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: 820px;
+  margin: 8px 0 16px;
+  padding: 6px 8px 6px 6px;
+  border: 1px solid rgba(230, 197, 138, 0.28);
+  border-radius: 16px;
+  background: rgba(230, 197, 138, 0.06);
+}
+.lv .sx-from img {
+  width: 40px;
+  height: 52px;
+  flex: none;
+  border-radius: 9px;
+  object-fit: cover;
+}
+.lv .sx-from span {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.3;
+}
+.lv .sx-from b {
+  font-size: 14px;
+  font-weight: 600;
+}
+.lv .sx-from em {
+  color: #e6c58a;
+  font-style: normal;
+}
+.lv .sx-from small {
+  overflow: hidden;
+  color: var(--ink-2);
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lv .sx-from .ui-chip {
+  flex: none;
+  white-space: nowrap;
+}
+@media (max-width: 600px) {
+  .lv .sx-from small {
+    white-space: normal;
+  }
+}

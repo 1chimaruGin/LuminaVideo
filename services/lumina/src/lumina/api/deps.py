@@ -105,6 +105,24 @@ def _mine(user: User):  # type: ignore[no-untyped-def]
     return select(Channel.id).where(Channel.user_id == user.id)
 
 
+async def usable_voice(
+    session: AsyncSession, channel: Channel, language: str, voice: str | None
+) -> None:
+    """400 unless `voice` is one of the library's for `language` or this channel's own.
+
+    Without it, any account could narrate in a trained voice (`house:m1`, a real person's,
+    allowed only to the accounts `HOUSE_VOICES_FOR` lists) or in another channel's made voice,
+    by naming it in a request. Empty means "not chosen", which is left to the route.
+    """
+    from lumina.execution import speak
+    from lumina.state import channels
+
+    if voice and not speak.is_voice(
+        language, voice, own=await channels.own_voices(session, channel, language)
+    ):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, f"no voice {voice!r} for {language}")
+
+
 async def owned_project(session: AsyncSession, project_id: uuid.UUID, user: User) -> Project:
     project = await session.scalar(
         select(Project).where(Project.id == project_id, Project.channel_id.in_(_mine(user)))

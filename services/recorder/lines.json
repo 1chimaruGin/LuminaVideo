@@ -1,0 +1,1538 @@
+[
+{
+"part": "tutorial",
+"en": "To add subtitles, open Subtitle from Home.",
+"my": "စာတန်းထိုးထည့်ဖို့ Home ထဲက \"Subtitle\" ကို ဖွင့်လိုက်ပါ။",
+"id": "s0000"
+},
+{
+"part": "tutorial",
+"en": "Lumina listens to every word, notes when it is said, and translates it.",
+"my": "Lumina က စကားလုံးတိုင်းကို နားထောင်ပြီး အချိန်မှတ်ပေးတယ်၊ ပြီးတော့ ဘာသာပြန်ပေးပါတယ်။",
+"id": "s0003"
+},
+{
+"part": "tutorial",
+"en": "Pick a caption look.",
+"my": "စာတန်းထိုး ဒီဇိုင်းလေး ရွေးလိုက်ပါ။",
+"id": "s0006"
+},
+{
+"part": "tutorial",
+"en": "To dub a video into another language, open Dub.",
+"my": "ဗီဒီယိုကို တခြားဘာသာစကားနဲ့ အသံထပ်သွင်းဖို့ \"Dub\" ကို ဖွင့်လိုက်ပါ။",
+"id": "s0009"
+},
+{
+"part": "tutorial",
+"en": "Lumina hears every line, and translates it to fit the same moment.",
+"my": "Lumina က စကားတစ်ကြောင်းချင်းစီကို နားထောင်ပြီး အချိန်ကိုက်ဖြစ်အောင် ဘာသာပြန်ပေးပါတယ်။",
+"id": "s0012"
+},
+{
+"part": "tutorial",
+"en": "Make the voice. Each line is spoken to fit its time, and your own sound goes quiet underneath.",
+"my": "အသံဖန်တီးလိုက်ပါ။ စကားတစ်ကြောင်းစီကို အချိန်ကိုက် ပြောပေးသွားမှာဖြစ်ပြီး မူရင်းအသံကတော့ အောက်မှာ တိုးသွားပါလိမ့်မယ်။",
+"id": "s0015"
+},
+{
+"part": "tutorial",
+"en": "To retell a film or an episode in your language, open Recap.",
+"my": "ရုပ်ရှင် ဒါမှမဟုတ် ဇာတ်လမ်းတွဲတစ်ခုကို ကိုယ့်ဘာသာစကားနဲ့ ပြန်ပြောပြဖို့ Recap ကို ဖွင့်လိုက်ပါ။",
+"id": "s0018"
+},
+{
+"part": "tutorial",
+"en": "Lumina watches the whole film, learns who is who, and writes the recap.",
+"my": "Lumina က ဇာတ်ကားတစ်ခုလုံးကို ကြည့်ပြီး ဘယ်သူဘယ်ဝါဆိုတာ မှတ်သားကာ recap ကို ရေးပေးပါလိမ့်မယ်။",
+"id": "s0021"
+},
+{
+"part": "tutorial",
+"en": "Press Export.",
+"my": "\"Export\" ကို နှိပ်ပါ။",
+"id": "s0024"
+},
+{
+"part": "tutorial",
+"en": "Drop it in. This one is an eight minute press talk.",
+"my": "ဒီထဲ ထည့်လိုက်ပါ။ ဒါက ၈ မိနစ်စာ သတင်းစာရှင်းလင်းပွဲ ဗီဒီယိုပါ။",
+"id": "s0027"
+},
+{
+"part": "tutorial",
+"en": "Each moment gets a score, and the reason it works.",
+"my": "အပိုင်းတစ်ခုချင်းစီအတွက် အမှတ်ပေးထားသလို ဘာကြောင့် အဆင်ပြေတယ်ဆိုတဲ့ အကြောင်းပြချက်လည်း ပါပါတယ်။",
+"id": "s0030"
+},
+{
+"part": "tutorial",
+"en": "Press Export.",
+"my": "\"Export\" ကို နှိပ်လိုက်ပါ။",
+"id": "s0033"
+},
+{
+"part": "tutorial",
+"en": "Paste your script. It is read word for word.",
+"my": "Script ကို paste လုပ်လိုက်ပါ။ စကားလုံးတိုင်းကို တစ်လုံးချင်း ဖတ်ပြပေးသွားမှာပါ။",
+"id": "s0036"
+},
+{
+"part": "tutorial",
+"en": "Lumina splits your script into lines, and puts each picture under the line it suits.",
+"my": "Lumina က script ကို စာကြောင်းခွဲပေးပြီး လိုက်ဖက်တဲ့ပုံတွေကို သက်ဆိုင်ရာ စာကြောင်းအောက်မှာ ထည့်ပေးပါလိမ့်မယ်။",
+"id": "s0039"
+},
+{
+"part": "tutorial",
+"en": "Choose the shape, 9:16 for TikTok, and press Export.",
+"my": "TikTok အတွက်ဆို ကိုး-ဆယ့်ခြောက် အရွယ်အစားကို ရွေးပြီး \"Export\" ကို နှိပ်လိုက်ပါ။",
+"id": "s0042"
+},
+{
+"part": "tutorial",
+"en": "Type your question. That is all it needs.",
+"my": "ကိုယ့်မေးခွန်းကို ရိုက်ထည့်ပါ။ ဒါဆို ရပါပြီ။",
+"id": "s0045"
+},
+{
+"part": "tutorial",
+"en": "Press Find the facts.",
+"my": "Find the facts ကို နှိပ်ပါ။",
+"id": "s0048"
+},
+{
+"part": "tutorial",
+"en": "It writes the script the way people talk.",
+"my": "လူတွေ ပုံမှန်ပြောသလိုမျိုး ဇာတ်ညွှန်း ရေးပေးတာပါ။",
+"id": "s0051"
+},
+{
+"part": "tutorial",
+"en": "Redraw any picture you don't like. Then record the voice.",
+"my": "မကြိုက်တဲ့ပုံကို ပြန်ဆွဲခိုင်းပါ။ ပြီးရင် အသံသွင်းလိုက်ပါ။",
+"id": "s0054"
+},
+{
+"part": "tutorial",
+"en": "Your explainer, ready to post.",
+"my": "ကိုယ့်ရဲ့ ရှင်းပြဗီဒီယိုလေး တင်ဖို့ အဆင်သင့်ဖြစ်ပါပြီ။",
+"id": "s0057"
+},
+{
+"part": "lumina",
+"en": "Welcome to Lumina, the studio for short videos.",
+"my": "ဗီဒီယိုတိုလေးတွေ ဖန်တီးပေးတဲ့ Studio ဖြစ်တဲ့ Lumina ကနေ ကြိုဆိုပါတယ်။",
+"id": "s0058"
+},
+{
+"part": "lumina",
+"en": "Pick a look, a voice, and a language.",
+"my": "ပုံစံရယ်၊ အသံရယ်၊ ဘာသာစကားရယ်ကို ရွေးလိုက်ပါ။",
+"id": "s0060"
+},
+{
+"part": "lumina",
+"en": "Lumina checks the facts first, and shows you every source.",
+"my": "Lumina က အချက်အလက်တွေကို အရင်စစ်ဆေးပေးပြီး အချက်အလက်ရတဲ့ နေရာတိုင်းကို ပြပေးပါတယ်။",
+"id": "s0062"
+},
+{
+"part": "lumina",
+"en": "Your video is ready to post.",
+"my": "သင့်ဗီဒီယိုလေး တင်ဖို့ အဆင်သင့်ဖြစ်ပါပြီ။",
+"id": "s0065"
+},
+{
+"part": "lumina",
+"en": "Add subtitles in any language.",
+"my": "ကြိုက်တဲ့ ဘာသာစကားနဲ့ Subtitle ထည့်လိုက်ပါ။",
+"id": "s0067"
+},
+{
+"part": "lumina",
+"en": "Turn a long video into short clips.",
+"my": "ဗီဒီယိုရှည်ကြီးကို Clip အတိုလေးတွေအဖြစ် ပြောင်းလိုက်ပါ။",
+"id": "s0069"
+},
+{
+"part": "lumina",
+"en": "Paste your script, and pick a voice to read it.",
+"my": "ကိုယ့် script ကို ထည့်ပြီး ဖတ်ပြပေးမယ့် အသံကို ရွေးလိုက်ပါ။",
+"id": "s0071"
+},
+{
+"part": "lumina",
+"en": "Choose the language for the captions.",
+"my": "စာတန်းထိုးအတွက် ဘာသာစကားကို ရွေးပေးပါ။",
+"id": "s0074"
+},
+{
+"part": "lumina",
+"en": "Click any line to fix a word or its timing.",
+"my": "စာလုံး ဒါမှမဟုတ် အချိန်ကို ပြင်ချင်ရင် ကြိုက်တဲ့ စာကြောင်းကို နှိပ်လိုက်ပါ။",
+"id": "s0076"
+},
+{
+"part": "lumina",
+"en": "Tick the moments you want to keep.",
+"my": "သိမ်းထားချင်တဲ့ အပိုင်းလေးတွေကို အမှန်ခြစ်ပေးပါ။",
+"id": "s0078"
+},
+{
+"part": "lumina",
+"en": "Swap any picture you don't like.",
+"my": "သဘောမကျတဲ့ ပုံတွေကို ကြိုက်သလို လဲလှယ်လိုက်ပါ။",
+"id": "s0080"
+},
+{
+"part": "lumina",
+"en": "Your video waits for you in Projects.",
+"my": "သင့်ဗီဒီယိုက Projects ထဲမှာ အဆင်သင့် စောင့်နေပါလိမ့်မယ်။",
+"id": "s0083"
+},
+{
+"part": "lumina",
+"en": "Tell us in the comments what you think.",
+"my": "သင် ဘယ်လိုထင်လဲဆိုတာ comment မှာ ပြောပြခဲ့ပါဦး။",
+"id": "s0085"
+},
+{
+"part": "lumina",
+"en": "Thanks for watching.",
+"my": "ကြည့်ရှုပေးတဲ့အတွက် ကျေးဇူးတင်ပါတယ်။",
+"id": "s0087"
+},
+{
+"part": "explain",
+"en": "The sea is salty because rivers carry tiny bits of salt from the rocks.",
+"my": "မြစ်ချောင်းတွေက ကျောက်ဆောင်တွေဆီကနေ ဆားမှုန်လေးတွေကို သယ်ဆောင်လာလို့ ပင်လယ်ရေဟာ ငန်နေရတာပါ။",
+"id": "s0088"
+},
+{
+"part": "explain",
+"en": "When we yawn, we take in a big breath of air.",
+"my": "ကျွန်တော်တို့ သမ်းဝေတဲ့အခါ လေကို အားရပါးရ ရှူသွင်းလိုက်ကြပါတယ်။",
+"id": "s0090"
+},
+{
+"part": "explain",
+"en": "A plane stays up because its wings push air downward.",
+"my": "လေယာဉ်ရဲ့ တောင်ပံတွေက လေကို အောက်ဘက်ဆီ တွန်းထုတ်ပေးတာမို့ လေယာဉ် ပျံသန်းနေနိုင်တာပါ။",
+"id": "s0092"
+},
+{
+"part": "explain",
+"en": "Air moves faster over the top of the wing than under it.",
+"my": "တောင်ပံအောက်ဘက်ထက် အပေါ်ဘက်မှာ လေက ပိုမြန်မြန် ဖြတ်သန်းသွားပါတယ်။",
+"id": "s0093"
+},
+{
+"part": "explain",
+"en": "Blood takes less than a minute to travel around your whole body.",
+"my": "သွေးတွေ တစ်ကိုယ်လုံး လှည့်ပတ်ဖို့အတွက် တစ်မိနစ်တောင် မကြာပါဘူး။",
+"id": "s0095"
+},
+{
+"part": "explain",
+"en": "Bees visit about two million flowers to make one jar of honey.",
+"my": "ပျားရည် တစ်ပုလင်းရဖို့ ပျားတွေဟာ ပန်းပွင့်ပေါင်း နှစ်သန်းလောက်ဆီ သွားကြရပါတယ်။",
+"id": "s0097"
+},
+{
+"part": "explain",
+"en": "It takes about eight minutes for sunlight to reach the earth.",
+"my": "နေရောင်ခြည် ကမ္ဘာမြေဆီ ရောက်ဖို့ ရှစ်မိနစ်လောက် ကြာပါတယ်။",
+"id": "s0099"
+},
+{
+"part": "explain",
+"en": "A grain of rice needs plenty of water to grow.",
+"my": "စပါးတစ်စေ့ ရှင်သန်ကြီးထွားဖို့ ရေအများကြီး လိုအပ်ပါတယ်။",
+"id": "s0101"
+},
+{
+"part": "explain",
+"en": "Tea was first drunk as a medicine, not as a daily drink.",
+"my": "လက်ဖက်ရည်ကို နေ့စဉ်သောက်စရာအဖြစ် မဟုတ်ဘဲ အစပိုင်းမှာ ဆေးဝါးအနေနဲ့ သောက်ခဲ့ကြတာပါ။",
+"id": "s0102"
+},
+{
+"part": "explain",
+"en": "Before paper, people wrote on leaves, bamboo and stone.",
+"my": "စက္ကူ မပေါ်ခင်တုန်းက လူတွေဟာ သစ်ရွက်တွေ၊ ဝါးခြမ်းတွေနဲ့ ကျောက်တုံးတွေပေါ်မှာ ရေးသားခဲ့ကြပါတယ်။",
+"id": "s0104"
+},
+{
+"part": "explain",
+"en": "The tiny pocket on jeans was first made for pocket watches.",
+"my": "ဂျင်းဘောင်းဘီမှာပါတဲ့ အိတ်ကပ်သေးသေးလေးကို မူလက အိတ်ဆောင်နာရီ ထည့်ဖို့ လုပ်ခဲ့တာပါ။",
+"id": "s0106"
+},
+{
+"part": "explain",
+"en": "Cats sleep for about two thirds of their lives.",
+"my": "ကြောင်တွေဟာ သူတို့ဘဝရဲ့ သုံးပုံနှစ်ပုံလောက်ကို အိပ်စက်ရင်း ကုန်ဆုံးကြပါတယ်။",
+"id": "s0108"
+},
+{
+"part": "explain",
+"en": "Dogs can smell things that are thousands of times weaker than we can.",
+"my": "ခွေးတွေဟာ လူတွေထက် အဆပေါင်း ထောင်နဲ့ချီ အားနည်းတဲ့ အနံ့တွေကိုတောင် ရနိုင်ကြပါတယ်။",
+"id": "s0109"
+},
+{
+"part": "explain",
+"en": "A snail can sleep for three years.",
+"my": "ခရုတစ်ကောင်ဟာ သုံးနှစ်တိတိ အိပ်ပျော်နေနိုင်ပါတယ်။",
+"id": "s0111"
+},
+{
+"part": "explain",
+"en": "Thunder is the sound of air expanding very quickly.",
+"my": "မိုးခြိမ်းသံဆိုတာ လေထု အလွန်လျင်မြန်စွာ ပွသွားတဲ့ အသံပဲ ဖြစ်ပါတယ်။",
+"id": "s0113"
+},
+{
+"part": "explain",
+"en": "A rainbow appears when sunlight passes through raindrops.",
+"my": "နေရောင်ခြည်က မိုးရေစက်တွေကို ဖြတ်သန်းသွားတဲ့အခါ သက်တံ ပေါ်လာတတ်ပါတယ်။",
+"id": "s0115"
+},
+{
+"part": "explain",
+"en": "The first video ever uploaded online was only nineteen seconds long.",
+"my": "online ပေါ်ကို ပထမဆုံး တင်ခဲ့တဲ့ ဗီဒီယိုဟာ ဆယ့်ကိုးစက္ကန့်ပဲ ကြာပါတယ်။",
+"id": "s0117"
+},
+{
+"part": "explain",
+"en": "Salt was once so valuable that it was used as money.",
+"my": "တစ်ချိန်တုန်းက ဆားဟာ အရမ်းတန်ဖိုးကြီးလွန်းလို့ ငွေကြေးအဖြစ်တောင် သုံးခဲ့ကြပါတယ်။",
+"id": "s0118"
+},
+{
+"part": "explain",
+"en": "The longest river in the world is the Nile.",
+"my": "ကမ္ဘာ့အရှည်ဆုံးမြစ်ဟာ နိုင်းမြစ် ဖြစ်ပါတယ်။",
+"id": "s0120"
+},
+{
+"part": "explain",
+"en": "Bamboo can grow almost one metre in a single day.",
+"my": "ဝါးပင်ဟာ တစ်ရက်တည်းနဲ့ တစ်မီတာနီးပါးအထိ ကြီးထွားနိုင်ပါတယ်။",
+"id": "s0122"
+},
+{
+"part": "explain",
+"en": "Coffee beans are really the seeds of a red fruit.",
+"my": "ကော်ဖီစေ့ဆိုတာ တကယ်တော့ အနီရောင် အသီးလေးရဲ့ အစေ့ပဲ ဖြစ်ပါတယ်။",
+"id": "s0124"
+},
+{
+"part": "explain",
+"en": "A sneeze can travel faster than a car on the highway.",
+"my": "နှာချေလိုက်တဲ့ အရှိန်ဟာ အဝေးပြေးလမ်းပေါ်က ကားတစ်စီးထက်တောင် ပိုမြန်နိုင်ပါတယ်။",
+"id": "s0126"
+},
+{
+"part": "explain",
+"en": "We forget most of our dreams within ten minutes of waking up.",
+"my": "အိပ်ရာကနိုးပြီး ဆယ်မိနစ်အတွင်းမှာ မက်ခဲ့တဲ့ အိပ်မက်အများစုကို မေ့သွားတတ်ကြပါတယ်။",
+"id": "s0127"
+},
+{
+"part": "explain",
+"en": "Walking for twenty minutes a day helps your heart.",
+"my": "တစ်နေ့ကို မိနစ်နှစ်ဆယ် လမ်းလျှောက်ပေးတာက နှလုံးကို အထောက်အကူပြုပါတယ်။",
+"id": "s0129"
+},
+{
+"part": "explain",
+"en": "Sleep is when the body repairs itself.",
+"my": "အိပ်စက်ခြင်းဟာ ခန္ဓာကိုယ်က သူ့ကိုယ်သူ ပြန်လည်ပြုပြင်တဲ့ အချိန်ပါပဲ။",
+"id": "s0131"
+},
+{
+"part": "explain",
+"en": "Here is how it works, step by step.",
+"my": "ဒါက တစ်ဆင့်ချင်းစီ ဘယ်လိုအလုပ်လုပ်သလဲဆိုတာပါပဲ။",
+"id": "s0133"
+},
+{
+"part": "explain",
+"en": "First, the seeds are dried in the sun.",
+"my": "ပထမဆုံး အစေ့တွေကို နေလှန်းရပါတယ်။",
+"id": "s0134"
+},
+{
+"part": "explain",
+"en": "Next, they are ground into a fine powder.",
+"my": "နောက်တစ်ဆင့်မှာ အမှုန့်ညက်ညက်လေးဖြစ်အောင် ကြိတ်ပေးရပါတယ်။",
+"id": "s0136"
+},
+{
+"part": "explain",
+"en": "The answer is simpler than you think.",
+"my": "အဖြေက သင်ထင်ထားတာထက် ပိုရိုးရှင်းပါတယ်။",
+"id": "s0138"
+},
+{
+"part": "explain",
+"en": "Scientists tested this idea in a careful experiment.",
+"my": "သိပ္ပံပညာရှင်တွေက ဒီအယူအဆကို သေသေချာချာ စမ်းသပ်ကြည့်ခဲ့ကြပါတယ်။",
+"id": "s0140"
+},
+{
+"part": "explain",
+"en": "It sounds strange, but it is true.",
+"my": "ကြားရတာ ထူးဆန်းပေမဲ့ ဒါက အမှန်ပါပဲ။",
+"id": "s0142"
+},
+{
+"part": "explain",
+"en": "This is one of the oldest tricks in the book.",
+"my": "ဒါက ရှေးအကျဆုံး လှည့်ကွက်တွေထဲက တစ်ခုပါပဲ။",
+"id": "s0143"
+},
+{
+"part": "explain",
+"en": "Small changes can make a big difference.",
+"my": "သေးငယ်တဲ့ အပြောင်းအလဲလေးတွေက ကြီးမားတဲ့ ကွာခြားမှုကို ဖြစ်စေနိုင်ပါတယ်။",
+"id": "s0145"
+},
+{
+"part": "explain",
+"en": "Most people get this wrong.",
+"my": "လူအများစုက ဒါကို လွဲမှားနေကြတာပါ။",
+"id": "s0147"
+},
+{
+"part": "story",
+"en": "Long ago, in a small village by the river, there lived an old fisherman.",
+"my": "ဟိုးရှေးရှေးတုန်းက မြစ်ကမ်းနားက ရွာလေးတစ်ရွာမှာ တံငါသည် အဘိုးအိုတစ်ယောက် နေထိုင်ခဲ့ပါတယ်။",
+"id": "s0148"
+},
+{
+"part": "story",
+"en": "One day, his net came back heavier than ever before.",
+"my": "တစ်နေ့တော့ သူ့ရဲ့ကွန်ဟာ အရင်ကထက်ကို ပိုပြီးလေးလံနေခဲ့ပါတယ်။",
+"id": "s0150"
+},
+{
+"part": "story",
+"en": "Inside was not a fish, but a small golden box.",
+"my": "အထဲမှာ ငါးမဟုတ်ဘဲ ရွှေရောင်သေတ္တာငယ်လေးတစ်ခု ဖြစ်နေခဲ့တယ်။",
+"id": "s0151"
+},
+{
+"part": "story",
+"en": "A soft light filled the whole boat.",
+"my": "ညင်သာတဲ့ အလင်းရောင်တစ်ခုက လှေတစ်စင်းလုံးမှာ လင်းထိန်သွားခဲ့တယ်။",
+"id": "s0153"
+},
+{
+"part": "story",
+"en": "She had waited for this moment all her life.",
+"my": "သူမဟာ ဒီအခိုက်အတန့်ကို တစ်ဘဝလုံး စောင့်မျှော်ခဲ့ရတာပါ။",
+"id": "s0155"
+},
+{
+"part": "story",
+"en": "The boy ran as fast as he could, but the bus had already left.",
+"my": "ကောင်လေးက အတတ်နိုင်ဆုံး အမြန်ပြေးခဲ့ပေမဲ့ ဘတ်စ်ကားက ထွက်သွားနှင့်ပါပြီ။",
+"id": "s0156"
+},
+{
+"part": "story",
+"en": "Nobody expected what happened next.",
+"my": "နောက်ဘာဆက်ဖြစ်မလဲဆိုတာ ဘယ်သူမှ မထင်ထားခဲ့ကြပါဘူး။",
+"id": "s0158"
+},
+{
+"part": "story",
+"en": "The old man said only one thing: be patient.",
+"my": "အဘိုးအိုက စကားတစ်ခွန်းပဲ ပြောခဲ့တယ်၊ စိတ်ရှည်ပါ တဲ့။",
+"id": "s0159"
+},
+{
+"part": "story",
+"en": "The house was quiet, too quiet.",
+"my": "အိမ်ကြီးက တိတ်ဆိတ်လွန်းနေတယ်၊ အရမ်းကို တိတ်ဆိတ်လွန်းနေတာပါ။",
+"id": "s0161"
+},
+{
+"part": "story",
+"en": "The cat jumped onto the table and knocked over the cup.",
+"my": "ကြောင်လေးက စားပွဲပေါ် ခုန်တက်ပြီး ခွက်ကို တိုက်ချလိုက်တယ်။",
+"id": "s0163"
+},
+{
+"part": "story",
+"en": "Everyone in the room turned to look at him.",
+"my": "အခန်းထဲမှာရှိတဲ့ လူတိုင်းက သူ့ဘက်ကို လှည့်ကြည့်လိုက်ကြပါတယ်။",
+"id": "s0164"
+},
+{
+"part": "story",
+"en": "Her grandmother told her stories every night.",
+"my": "သူမရဲ့ အဘွားက ညတိုင်း ပုံပြင်တွေ ပြောပြလေ့ရှိတယ်။",
+"id": "s0166"
+},
+{
+"part": "story",
+"en": "The monk walked barefoot across the warm stone floor.",
+"my": "ဘုန်းကြီးက နွေးထွေးနေတဲ့ ကျောက်သားကြမ်းပြင်ပေါ်မှာ ခြေဗလာနဲ့ လျှောက်သွားခဲ့ပါတယ်။",
+"id": "s0168"
+},
+{
+"part": "story",
+"en": "Bells rang softly in the evening wind.",
+"my": "ညနေခင်း လေပြေထဲမှာ ခေါင်းလောင်းသံတွေ သဲ့သဲ့လေး ကြားနေရတယ်။",
+"id": "s0169"
+},
+{
+"part": "story",
+"en": "A little monkey stole a banana and ran up the tree.",
+"my": "မျောက်ကလေးတစ်ကောင်က ငှက်ပျောသီးကို ခိုးယူပြီး သစ်ပင်ပေါ် ပြေးတက်သွားခဲ့တယ်။",
+"id": "s0171"
+},
+{
+"part": "story",
+"en": "It was the happiest day of her life.",
+"my": "ဒါဟာ သူမဘဝရဲ့ အပျော်ရွှင်ရဆုံးနေ့ ဖြစ်ခဲ့ပါတယ်။",
+"id": "s0173"
+},
+{
+"part": "story",
+"en": "He felt a little sad, but also proud.",
+"my": "သူ နည်းနည်းတော့ စိတ်မကောင်းဖြစ်မိပေမဲ့ ဂုဏ်ယူတဲ့စိတ်လည်း ဖြစ်မိပါတယ်။",
+"id": "s0174"
+},
+{
+"part": "story",
+"en": "Wait, he shouted, you forgot your bag!",
+"my": "ခဏနေပါဦး လို့ သူ အော်လိုက်ပြီး၊ အိတ်မေ့ကျန်ခဲ့ပြီ လို့ လှမ်းပြောလိုက်တယ်။",
+"id": "s0176"
+},
+{
+"part": "story",
+"en": "Really? Are you sure about that?",
+"my": "တကယ်လား၊ အဲဒါ သေချာလို့လား။",
+"id": "s0177"
+},
+{
+"part": "story",
+"en": "Oh no, not again.",
+"my": "ဟာ သွားပြီ၊ နောက်တစ်ခါ ထပ်ဖြစ်ပြန်ပြီ။",
+"id": "s0179"
+},
+{
+"part": "story",
+"en": "Come here, I want to show you something.",
+"my": "ဒီကို လာပါဦး၊ တစ်ခုခု ပြစရာရှိလို့ပါ။",
+"id": "s0181"
+},
+{
+"part": "story",
+"en": "Let's go before it gets dark.",
+"my": "မိုးမချုပ်ခင် သွားကြရအောင်။",
+"id": "s0182"
+},
+{
+"part": "story",
+"en": "That's exactly what I was thinking!",
+"my": "အဲဒါ ကျွန်တော် တွေးနေတာနဲ့ ကွက်တိပဲဗျာ။",
+"id": "s0184"
+},
+{
+"part": "story",
+"en": "Quietly, she closed the door behind her.",
+"my": "သူမဟာ အသံမကြားအောင် တံခါးကို ဖြည်းဖြည်းချင်း ပြန်ပိတ်လိုက်ပါတယ်။",
+"id": "s0186"
+},
+{
+"part": "story",
+"en": "The genie said, you have only one wish left.",
+"my": "မီးခွက်စောင့်ဘီလူးက ဆုတောင်းတစ်ခုပဲ ကျန်တော့တယ်လို့ ပြောလိုက်တယ်။",
+"id": "s0187"
+},
+{
+"part": "story",
+"en": "In the end, he wished for nothing at all.",
+"my": "နောက်ဆုံးမှာတော့ သူ ဘာဆုမှ မတောင်းတော့ပါဘူး။",
+"id": "s0189"
+},
+{
+"part": "story",
+"en": "The market was full of colours and noise.",
+"my": "ဈေးကြီးထဲမှာ အရောင်အသွေးတွေ စုံလင်ပြီး ဆူညံသံတွေနဲ့ ပြည့်နှက်နေခဲ့တယ်။",
+"id": "s0191"
+},
+{
+"part": "story",
+"en": "A woman was selling hot tea and fresh bread.",
+"my": "အမျိုးသမီးတစ်ယောက်က လက်ဖက်ရည်ပူပူလေးနဲ့ ပေါင်မုန့်လတ်လတ်ဆတ်ဆတ်တွေကို ရောင်းနေခဲ့ပါတယ်။",
+"id": "s0192"
+},
+{
+"part": "story",
+"en": "He counted his money twice before paying.",
+"my": "ပိုက်ဆံမရှင်းခင်မှာ သူ့ပိုက်ဆံတွေကို နှစ်ခါတောင် သေချာပြန်ရေတွက်ခဲ့ပါတယ်။",
+"id": "s0194"
+},
+{
+"part": "story",
+"en": "The journey took three long days.",
+"my": "ဒီခရီးက ရှည်လျားတဲ့ သုံးရက်တိတိ အချိန်ယူခဲ့ရပါတယ်။",
+"id": "s0195"
+},
+{
+"part": "story",
+"en": "They promised to meet again one day.",
+"my": "တစ်နေ့နေ့မှာ ပြန်တွေ့ကြဖို့ သူတို့ ကတိပေးခဲ့ကြပါတယ်။",
+"id": "s0197"
+},
+{
+"part": "story",
+"en": "This is a story about courage.",
+"my": "ဒါဟာ သတ္တိအကြောင်း ဇာတ်လမ်းတစ်ပုဒ် ဖြစ်ပါတယ်။",
+"id": "s0199"
+},
+{
+"part": "story",
+"en": "This is a story about a friendship that lasted a lifetime.",
+"my": "ဒါဟာ တစ်သက်လုံး တည်မြဲခဲ့တဲ့ ချစ်ကြည်ရင်းနှီးမှုအကြောင်း ဇာတ်လမ်းတစ်ပုဒ် ဖြစ်ပါတယ်။",
+"id": "s0200"
+},
+{
+"part": "story",
+"en": "Sometimes the smallest choices change everything.",
+"my": "တစ်ခါတလေမှာ အသေးငယ်ဆုံး ရွေးချယ်မှုလေးတွေကပဲ အရာအားလုံးကို ပြောင်းလဲသွားစေတတ်ပါတယ်။",
+"id": "s0202"
+},
+{
+"part": "numbers",
+"en": "One, two, three, four, five, six, seven, eight, nine, ten.",
+"my": "တစ်၊ နှစ်၊ သုံး၊ လေး၊ ငါး၊ ခြောက်၊ ခုနစ်၊ ရှစ်၊ ကိုး၊ တစ်ဆယ်။",
+"id": "s0203"
+},
+{
+"part": "numbers",
+"en": "Thirty, forty, fifty, sixty, seventy, eighty, ninety, one hundred.",
+"my": "သုံးဆယ်၊ လေးဆယ်၊ ငါးဆယ်၊ ခြောက်ဆယ်၊ ခုနစ်ဆယ်၊ ရှစ်ဆယ်၊ ကိုးဆယ်၊ တစ်ရာ။",
+"id": "s0205"
+},
+{
+"part": "numbers",
+"en": "One thousand, ten thousand, one hundred thousand, one million.",
+"my": "တစ်ထောင်၊ တစ်သောင်း၊ တစ်သိန်း၊ တစ်သန်း။",
+"id": "s0206"
+},
+{
+"part": "numbers",
+"en": "He paid with two ten-thousand-kyat notes.",
+"my": "သူက တစ်သောင်းကျပ်တန် နှစ်ရွက်နဲ့ ရှင်းခဲ့ပါတယ်။",
+"id": "s0208"
+},
+{
+"part": "numbers",
+"en": "Only three out of ten people knew the answer.",
+"my": "ဆယ်ယောက်မှာ သုံးယောက်ပဲ အဖြေကို သိကြပါတယ်။",
+"id": "s0210"
+},
+{
+"part": "numbers",
+"en": "It weighs about two and a half kilograms.",
+"my": "ဒါက အလေးချိန် နှစ်ကီလိုခွဲလောက် ရှိပါတယ်။",
+"id": "s0211"
+},
+{
+"part": "numbers",
+"en": "The video is sixty seconds long.",
+"my": "ဗီဒီယိုက စက္ကန့်ခြောက်ဆယ် ကြာပါတယ်။",
+"id": "s0213"
+},
+{
+"part": "numbers",
+"en": "The first two minutes are included.",
+"my": "ပထမ နှစ်မိနစ် ပါဝင်ပြီးသား ဖြစ်ပါတယ်။",
+"id": "s0215"
+},
+{
+"part": "numbers",
+"en": "The year two thousand and twenty-six.",
+"my": "နှစ်ထောင့်နှစ်ဆယ့်ခြောက် ခုနှစ်ပါ။",
+"id": "s0217"
+},
+{
+"part": "numbers",
+"en": "On the first of January.",
+"my": "ဇန်နဝါရီလ တစ်ရက်နေ့မှာပါ။",
+"id": "s0218"
+},
+{
+"part": "numbers",
+"en": "Monday, Tuesday, Wednesday, Thursday, Friday, Saturday, Sunday.",
+"my": "တနင်္လာ၊ အင်္ဂါ၊ ဗုဒ္ဓဟူး၊ ကြာသပတေး၊ သောကြာ၊ စနေ၊ တနင်္ဂနွေ။",
+"id": "s0220"
+},
+{
+"part": "numbers",
+"en": "July, August, September, October, November, December.",
+"my": "ဇူလိုင်၊ ဩဂုတ်၊ စက်တင်ဘာ၊ အောက်တိုဘာ၊ နိုဝင်ဘာ၊ ဒီဇင်ဘာ။",
+"id": "s0222"
+},
+{
+"part": "numbers",
+"en": "It is seven thirty in the morning.",
+"my": "မနက် ခုနစ်နာရီခွဲ ရှိပါပြီ။",
+"id": "s0223"
+},
+{
+"part": "numbers",
+"en": "Wait for about five minutes.",
+"my": "ငါးမိနစ်လောက် စောင့်ပေးပါဦး။",
+"id": "s0225"
+},
+{
+"part": "numbers",
+"en": "Half, a quarter, three quarters.",
+"my": "တစ်ဝက်၊ လေးပုံတစ်ပုံ၊ လေးပုံသုံးပုံ။",
+"id": "s0227"
+},
+{
+"part": "numbers",
+"en": "Number one, number two, number three.",
+"my": "နံပါတ်တစ်၊ နံပါတ်နှစ်၊ နံပါတ်သုံး။",
+"id": "s0228"
+},
+{
+"part": "numbers",
+"en": "Step one, step two, and the last step.",
+"my": "အဆင့်တစ်၊ အဆင့်နှစ်၊ ပြီးတော့ နောက်ဆုံးအဆင့်ပါ။",
+"id": "s0230"
+},
+{
+"part": "numbers",
+"en": "Ninety-nine percent of people never notice this.",
+"my": "လူတွေရဲ့ ကိုးဆယ့်ကိုး ရာခိုင်နှုန်းက ဒါကို သတိမထားမိကြပါဘူး။",
+"id": "s0232"
+},
+{
+"part": "numbers",
+"en": "Room number three hundred and twelve.",
+"my": "အခန်းနံပါတ် သုံးရာ့တစ်ဆယ့်နှစ်ပါ။",
+"id": "s0234"
+},
+{
+"part": "numbers",
+"en": "The temperature reached forty degrees.",
+"my": "အပူချိန်က လေးဆယ် ဒီဂရီအထိ ရောက်ခဲ့ပါတယ်။",
+"id": "s0235"
+},
+{
+"part": "numbers",
+"en": "Twice a day, three times a week.",
+"my": "တစ်ရက် နှစ်ကြိမ်၊ တစ်ပတ် သုံးကြိမ်ပါ။",
+"id": "s0237"
+},
+{
+"part": "numbers",
+"en": "Ten, nine, eight, seven, six, five, four, three, two, one.",
+"my": "တစ်ဆယ်၊ ကိုး၊ ရှစ်၊ ခုနစ်၊ ခြောက်၊ ငါး၊ လေး၊ သုံး၊ နှစ်၊ တစ်။",
+"id": "s0239"
+},
+{
+"part": "numbers",
+"en": "Almost a billion people use this every day.",
+"my": "လူသန်းပေါင်း တစ်ထောင်နီးပါး ဒါကို နေ့တိုင်း သုံးနေကြပါတယ်။",
+"id": "s0240"
+},
+{
+"part": "numbers",
+"en": "The movie is one hour and forty minutes long.",
+"my": "ဒီရုပ်ရှင်က တစ်နာရီနဲ့ မိနစ်လေးဆယ် ကြာပါတယ်။",
+"id": "s0242"
+},
+{
+"part": "hooks",
+"en": "Did you know this?",
+"my": "ဒါလေးကို သိပြီးကြပြီလား။",
+"id": "s0243"
+},
+{
+"part": "hooks",
+"en": "Stop scrolling, you need to see this.",
+"my": "ကျော်မသွားပါနဲ့ဦး၊ ဒါလေးကိုတော့ မဖြစ်မနေ ကြည့်လိုက်ပါဦး။",
+"id": "s0245"
+},
+{
+"part": "hooks",
+"en": "Watch until the end.",
+"my": "ဗီဒီယိုလေးကို အဆုံးထိ ကြည့်ပေးပါဦးနော်။",
+"id": "s0247"
+},
+{
+"part": "hooks",
+"en": "You won't believe what happens next.",
+"my": "နောက်ဘာဆက်ဖြစ်မလဲဆိုတာ သင် လုံးဝယုံမှာ မဟုတ်ပါဘူး။",
+"id": "s0249"
+},
+{
+"part": "hooks",
+"en": "Ready? Let's go.",
+"my": "အဆင်သင့်ပဲလား၊ စလိုက်ကြရအောင်။",
+"id": "s0251"
+},
+{
+"part": "hooks",
+"en": "But wait, there's more.",
+"my": "နေပါဦး၊ ဒါတင်မကသေးပါဘူး။",
+"id": "s0253"
+},
+{
+"part": "hooks",
+"en": "So, what really happened?",
+"my": "ကဲ... တကယ်တမ်း ဘာတွေဖြစ်ခဲ့တာလဲ။",
+"id": "s0254"
+},
+{
+"part": "hooks",
+"en": "The answer might surprise you.",
+"my": "အဖြေက သင့်ကို အံ့အားသင့်သွားစေမှာပါ။",
+"id": "s0256"
+},
+{
+"part": "hooks",
+"en": "That's it for today.",
+"my": "ဒီနေ့အတွက်တော့ ဒီလောက်ပါပဲ။",
+"id": "s0258"
+},
+{
+"part": "hooks",
+"en": "Save this for later.",
+"my": "နောက်မှ ပြန်ကြည့်ဖို့ Save လုပ်ထားလိုက်ပါဦး။",
+"id": "s0260"
+},
+{
+"part": "hooks",
+"en": "Comment yes if you knew this.",
+"my": "ဒါကို သိပြီးသားဆိုရင် comment မှာ yes လို့ ရေးပေးခဲ့ပါဦး။",
+"id": "s0262"
+},
+{
+"part": "hooks",
+"en": "Part two.",
+"my": "အပိုင်း နှစ်။",
+"id": "s0264"
+},
+{
+"part": "hooks",
+"en": "Yes.",
+"my": "ဟုတ်ပါတယ်။",
+"id": "s0266"
+},
+{
+"part": "hooks",
+"en": "Maybe.",
+"my": "ဖြစ်နိုင်ပါတယ်။",
+"id": "s0268"
+},
+{
+"part": "hooks",
+"en": "Exactly.",
+"my": "အတိအကျပါပဲ။",
+"id": "s0270"
+},
+{
+"part": "hooks",
+"en": "Wow.",
+"my": "ဝါး... အံ့ဩစရာပဲ။",
+"id": "s0272"
+},
+{
+"part": "hooks",
+"en": "Hello, everyone.",
+"my": "အားလုံးပဲ မင်္ဂလာပါ။",
+"id": "s0274"
+},
+{
+"part": "hooks",
+"en": "Good night.",
+"my": "ကောင်းသောညချမ်းလေး ဖြစ်ပါစေ။",
+"id": "s0276"
+},
+{
+"part": "hooks",
+"en": "Thank you so much.",
+"my": "ကျေးဇူးအများကြီး တင်ပါတယ်နော်။",
+"id": "s0277"
+},
+{
+"part": "hooks",
+"en": "It's easier than you think.",
+"my": "သင်ထင်ထားတာထက် ပိုလွယ်ပါတယ်။",
+"id": "s0279"
+},
+{
+"part": "hooks",
+"en": "Let me show you.",
+"my": "ပြပေးမယ်နော်။",
+"id": "s0281"
+},
+{
+"part": "hooks",
+"en": "Pay attention to this part.",
+"my": "ဒီနေရာလေးကို အထူးသတိထားကြည့်ပေးပါနော်။",
+"id": "s0283"
+},
+{
+"part": "hooks",
+"en": "In short, it works.",
+"my": "အတိုချုပ်ပြောရရင် တကယ်အလုပ်ဖြစ်ပါတယ်။",
+"id": "s0285"
+},
+{
+"part": "hooks",
+"en": "Try it today.",
+"my": "ဒီနေ့ပဲ စမ်းကြည့်လိုက်ပါဦး။",
+"id": "s0287"
+},
+{
+"part": "english",
+"en": "Open Lumina on your phone.",
+"my": "သင့်ဖုန်းထဲမှာ Lumina ကို ဖွင့်လိုက်ပါ။",
+"id": "s0288"
+},
+{
+"part": "english",
+"en": "Post it on YouTube Shorts and Instagram Reels.",
+"my": "YouTube Shorts နဲ့ Instagram Reels ပေါ်မှာ တင်လိုက်ပါ။",
+"id": "s0290"
+},
+{
+"part": "english",
+"en": "Press the Export button.",
+"my": "Export ခလုတ်ကို နှိပ်လိုက်ပါ။",
+"id": "s0292"
+},
+{
+"part": "english",
+"en": "Choose Vertical, nine by sixteen.",
+"my": "Vertical ကိုး အချိုး တစ်ဆယ့်ခြောက် ကို ရွေးလိုက်ပါ။",
+"id": "s0294"
+},
+{
+"part": "english",
+"en": "Use the AI voice, or record your own.",
+"my": "AI အသံကို သုံးပါ၊ ဒါမှမဟုတ် ကိုယ်တိုင် အသံသွင်းလိုက်ပါ။",
+"id": "s0296"
+},
+{
+"part": "english",
+"en": "Sign in with Google or Apple.",
+"my": "Google ဒါမှမဟုတ် Apple နဲ့ ဝင်လိုက်ပါ။",
+"id": "s0298"
+},
+{
+"part": "english",
+"en": "Open the Studio and press Create.",
+"my": "Studio ကို ဖွင့်ပြီး Create ကို နှိပ်လိုက်ပါ။",
+"id": "s0300"
+},
+{
+"part": "english",
+"en": "Choose Subtitle, Dub, Recap, Clip or Narrate.",
+"my": "Subtitle၊ Dub၊ Recap၊ Clip ဒါမှမဟုတ် Narrate ကို ရွေးလိုက်ပါ။",
+"id": "s0302"
+},
+{
+"part": "english",
+"en": "The file can be up to four gigabytes.",
+"my": "ဖိုင်အရွယ်အစား လေး ဂစ်ဂါဘိုက်အထိ တင်လို့ရပါတယ်။",
+"id": "s0304"
+},
+{
+"part": "english",
+"en": "Check your email inbox.",
+"my": "သင့် email အဝင်စာပုံးကို စစ်ဆေးကြည့်ပါ။",
+"id": "s0306"
+},
+{
+"part": "english",
+"en": "The video is in HD quality.",
+"my": "ဗီဒီယိုက HD အရည်အသွေးနဲ့ ဖြစ်ပါတယ်။",
+"id": "s0309"
+},
+{
+"part": "english",
+"en": "Copy the caption and paste it.",
+"my": "စာသားကို ကူးယူပြီး ကူးထည့်လိုက်ပါ။",
+"id": "s0311"
+},
+{
+"part": "english",
+"en": "Go live on Facebook.",
+"my": "Facebook ပေါ်မှာ တိုက်ရိုက်လွှင့်လိုက်ပါ။",
+"id": "s0313"
+},
+{
+"part": "english",
+"en": "The Premium voice sounds the most natural.",
+"my": "Premium အသံက အသဘာဝအကျဆုံး ထွက်ပါတယ်။",
+"id": "s0315"
+},
+{
+"part": "english",
+"en": "Basic is the cheapest voice.",
+"my": "Basic က ဈေးအသက်သာဆုံး အသံ ဖြစ်ပါတယ်။",
+"id": "s0317"
+},
+{
+"part": "english",
+"en": "Use a laptop or a phone.",
+"my": "laptop ဒါမှမဟုတ် ဖုန်းကို သုံးလိုက်ပါ။",
+"id": "s0319"
+},
+{
+"part": "english",
+"en": "Lumina uses AI to draw every picture.",
+"my": "Lumina က ပုံတိုင်းကို ဆွဲဖို့ AI ကို အသုံးပြုထားပါတယ်။",
+"id": "s0321"
+},
+{
+"part": "english",
+"en": "Press Stop when you are done.",
+"my": "ပြီးသွားရင် Stop ကို နှိပ်လိုက်ပါ။",
+"id": "s0323"
+},
+{
+"part": "english",
+"en": "Download the PDF guide.",
+"my": "PDF လမ်းညွှန်ကို Download လုပ်လိုက်ပါ။",
+"id": "s0325"
+},
+{
+"part": "english",
+"en": "It's trending on TikTok right now.",
+"my": "အခုချိန်မှာ TikTok ပေါ် အရမ်း ခေတ်စားနေတာပါ။",
+"id": "s0327"
+},
+{
+"part": "hard",
+"en": "ဦးညွှတ်",
+"my": "ဦးညွှတ်",
+"id": "s0328"
+},
+{
+"part": "hard",
+"en": "The monk bowed his head to pay respect.",
+"my": "ဘုန်းတော်ကြီးက ဦးညွှတ်ပြီး အရိုအသေပြုလိုက်ပါတယ်။",
+"id": "s0329"
+},
+{
+"part": "hard",
+"en": "Strong, straight, and steady.",
+"my": "သန်မာတယ်၊ ဖြောင့်မတ်တယ်၊ တည်ငြိမ်တယ်။",
+"id": "s0330"
+},
+{
+"part": "hard",
+"en": "The children whispered and giggled quietly.",
+"my": "ကလေးတွေက တိုးတိုးတိတ်တိတ် တီးတိုးပြောရင်း တခစ်ခစ် ရယ်မောနေကြပါတယ်။",
+"id": "s0331"
+},
+{
+"part": "hard",
+"en": "Clean, clear, and crisp.",
+"my": "သန့်ရှင်းတယ်၊ ကြည်လင်တယ်၊ လတ်ဆတ်လန်းဆန်းတယ်။",
+"id": "s0332"
+},
+{
+"part": "hard",
+"en": "Thick fog covered the hills at dawn.",
+"my": "မနက်အရုဏ်တက်ချိန်မှာတော့ မြူထူထူကြီးတွေက တောင်ကုန်းတွေကို ဖုံးလွှမ်းထားပါတယ်။",
+"id": "s0333"
+},
+{
+"part": "hard",
+"en": "He spoke slowly, softly, and kindly.",
+"my": "သူက ဖြည်းဖြည်းချင်း၊ ညင်ညင်သာသာနဲ့ ကြင်ကြင်နာနာ ပြောပြခဲ့ပါတယ်။",
+"id": "s0334"
+},
+{
+"part": "hard",
+"en": "The river flows quickly through the narrow valley.",
+"my": "မြစ်ရေက ကျဉ်းမြောင်းတဲ့ တောင်ကြားထဲကနေ အရှိန်ပြင်းပြင်း စီးဆင်းနေပါတယ်။",
+"id": "s0335"
+},
+{
+"part": "script",
+"title": "ပင်လယ်ရေ ဘာလို့ ငံတာလဲ",
+"title_en": "Why is the sea salty?",
+"en": "",
+"my": "",
+"heading": true,
+"id": "s0336"
+},
+{
+"part": "script",
+"en": "Have you ever tasted sea water?",
+"my": "ပင်လယ်ရေကို မြည်းကြည့်ဖူးကြလား။",
+"id": "s0337"
+},
+{
+"part": "script",
+"en": "It is far too salty to drink.",
+"my": "သောက်ဖို့ဆိုရင် အရမ်းကို ငံလွန်းပါတယ်။",
+"id": "s0338"
+},
+{
+"part": "script",
+"en": "But where does all that salt come from?",
+"my": "ဒါပေမဲ့ ဒီဆားတွေအားလုံးက ဘယ်ကနေ ရောက်လာတာလဲ။",
+"id": "s0339"
+},
+{
+"part": "script",
+"en": "It starts on land, with rain.",
+"my": "ဒါက ကုန်းမြေပေါ်မှာ မိုးရွာရာကနေ စတင်တာပါ။",
+"id": "s0340"
+},
+{
+"part": "script",
+"en": "Rain falls on rocks and slowly breaks off tiny pieces of them.",
+"my": "မိုးရေတွေက ကျောက်ဆောင်တွေပေါ် ကျလာပြီး ကျောက်တုံးအစအနလေးတွေကို ဖြည်းဖြည်းချင်း တိုက်စားပဲ့ထွက်စေပါတယ်။",
+"id": "s0341"
+},
+{
+"part": "script",
+"en": "Some of those pieces are salt.",
+"my": "အဲဒီ အပိုင်းအစတချို့က ဆားဓာတ်တွေ ဖြစ်နေတာပါ။",
+"id": "s0342"
+},
+{
+"part": "script",
+"en": "Rivers carry that salt all the way to the sea.",
+"my": "မြစ်ချောင်းတွေက အဲဒီဆားတွေကို ပင်လယ်ထဲအထိ မျောပါသယ်ဆောင်သွားကြပါတယ်။",
+"id": "s0343"
+},
+{
+"part": "script",
+"en": "In the sea, the sun warms the water, and the water rises into the air.",
+"my": "ပင်လယ်ထဲမှာ နေရောင်ကြောင့် ရေတွေနွေးလာပြီး လေထဲကို အငွေ့ပျံတက်သွားပါတယ်။",
+"id": "s0344"
+},
+{
+"part": "script",
+"en": "But the salt cannot rise with it.",
+"my": "ဒါပေမဲ့ ဆားကတော့ ရေနဲ့အတူ လိုက်မသွားနိုင်ပါဘူး။",
+"id": "s0345"
+},
+{
+"part": "script",
+"en": "So the salt stays behind, year after year.",
+"my": "ဒါကြောင့် တစ်နှစ်ပြီးတစ်နှစ် ဆားတွေပဲ ကျန်ရစ်ခဲ့တာပါ။",
+"id": "s0346"
+},
+{
+"part": "script",
+"en": "Over millions of years, it has added up.",
+"my": "နှစ်သန်းပေါင်းများစွာ ကြာလာတဲ့အခါမှာတော့ ဒီဆားတွေက ပိုပိုများလာခဲ့ပါတယ်။",
+"id": "s0347"
+},
+{
+"part": "script",
+"en": "And that is why the sea is salty, while rivers are not.",
+"my": "ဒါကြောင့်ပဲ မြစ်ရေတွေက မငံပေမဲ့ ပင်လယ်ရေကျတော့ ငံနေရတာ ဖြစ်ပါတယ်။",
+"id": "s0348"
+},
+{
+"part": "script",
+"title": "ကော်ဖီရဲ့ ဇာတ်လမ်းလေး",
+"title_en": "The story of coffee",
+"en": "",
+"my": "",
+"heading": true,
+"id": "s0349"
+},
+{
+"part": "script",
+"en": "Every morning, millions of people start their day with a cup of coffee.",
+"my": "မနက်တိုင်း လူသန်းပေါင်းများစွာဟာ ကော်ဖီတစ်ခွက်နဲ့ပဲ တစ်နေ့တာကို စတင်ကြပါတယ်။",
+"id": "s0350"
+},
+{
+"part": "script",
+"en": "But coffee began with a goat.",
+"my": "ဒါပေမဲ့ ကော်ဖီရဲ့အစက ဆိတ်တစ်ကောင်ကနေ စတင်ခဲ့တာပါ။",
+"id": "s0351"
+},
+{
+"part": "script",
+"en": "An old story says a goat herder noticed something strange.",
+"my": "ရှေးပုံပြင်တစ်ခုအရ ဆိတ်ကျောင်းသားတစ်ယောက်ဟာ ထူးဆန်းတဲ့အရာတစ်ခုကို သတိထားမိခဲ့တယ်တဲ့။",
+"id": "s0352"
+},
+{
+"part": "script",
+"en": "His goats were dancing after eating red berries from a small tree.",
+"my": "သူ့ရဲ့ဆိတ်တွေဟာ အပင်ပုလေးတစ်ပင်က အနီရောင်အသီးတွေကို စားပြီးတဲ့နောက်မှာ ကခုန်မြူးတူးနေကြတာပါ။",
+"id": "s0353"
+},
+{
+"part": "script",
+"en": "He tried the berries himself, and felt wide awake.",
+"my": "သူကိုယ်တိုင်လည်း အဲဒီအသီးတွေကို စားကြည့်လိုက်တော့ မျက်စိပွင့်ပြီး လန်းဆန်းသွားခဲ့ပါတယ်။",
+"id": "s0354"
+},
+{
+"part": "script",
+"en": "Later, people learned to dry the seeds inside those berries.",
+"my": "နောက်ပိုင်းမှာတော့ လူတွေဟာ အဲဒီအသီးထဲက အစေ့တွေကို အခြောက်လှန်းတတ်လာကြပါတယ်။",
+"id": "s0355"
+},
+{
+"part": "script",
+"en": "They roasted them, crushed them, and poured hot water over them.",
+"my": "အဲဒီအစေ့တွေကို လှော်တယ်၊ အမှုန့်ကြိတ်တယ်၊ ပြီးတော့ ရေနွေးလောင်းထည့်ပြီး ဖျော်သောက်ကြပါတယ်။",
+"id": "s0356"
+},
+{
+"part": "script",
+"en": "The drink spread from country to country.",
+"my": "ဒီဖျော်ရည်ဟာ တစ်နိုင်ငံပြီးတစ်နိုင်ငံ ပျံ့နှံ့သွားခဲ့ပါတယ်။",
+"id": "s0357"
+},
+{
+"part": "script",
+"en": "Today, coffee is one of the most traded goods in the world.",
+"my": "ဒီနေ့ခေတ်မှာတော့ ကော်ဖီဟာ ကမ္ဘာပေါ်မှာ အရောင်းအဝယ်အဖြစ်ဆုံး ကုန်ပစ္စည်းတွေထဲက တစ်ခုဖြစ်လာခဲ့ပါပြီ။",
+"id": "s0358"
+},
+{
+"part": "script",
+"en": "So the next time you drink a cup, remember the dancing goats.",
+"my": "ဒါကြောင့် နောက်တစ်ခါ ကော်ဖီသောက်တဲ့အခါ ကခုန်နေတဲ့ ဆိတ်ကလေးတွေကို သတိရလိုက်ပါဦးနော်။",
+"id": "s0359"
+},
+{
+"part": "script",
+"title": "တံငါသည်နဲ့ ရွှေရောင်သေတ္တာလေး",
+"title_en": "The fisherman and the golden box",
+"en": "",
+"my": "",
+"heading": true,
+"id": "s0384"
+},
+{
+"part": "script",
+"en": "Long ago, an old fisherman lived alone by a wide river.",
+"my": "ဟိုးရှေးရှေးတုန်းက မြစ်ကျယ်ကြီးတစ်ခုရဲ့ ဘေးမှာ အဖိုးအိုတံငါသည်တစ်ယောက် တစ်ယောက်တည်း နေထိုင်ခဲ့ပါတယ်။",
+"id": "s0385"
+},
+{
+"part": "script",
+"en": "Every morning he rowed out before sunrise.",
+"my": "မနက်တိုင်း နေမထွက်ခင်မှာ သူ လှေလှော်ထွက်လေ့ရှိပါတယ်။",
+"id": "s0386"
+},
+{
+"part": "script",
+"en": "One morning, his net felt heavier than ever.",
+"my": "မနက်ခင်းတစ်ခုမှာတော့ သူ့ပိုက်ကွန်က အရင်ကထက်ကို ပိုလေးနေတာကို သတိထားမိလိုက်တယ်။",
+"id": "s0387"
+},
+{
+"part": "script",
+"en": "He pulled and pulled, and up came a small golden box.",
+"my": "သူ အားစိုက်ပြီး ဆွဲတင်လိုက်တဲ့အခါ သေးငယ်တဲ့ ရွှေရောင်သေတ္တာလေးတစ်ခု ပါလာခဲ့ပါတယ်။",
+"id": "s0388"
+},
+{
+"part": "script",
+"en": "His hands shook as he opened it.",
+"my": "သေတ္တာကို ဖွင့်ကြည့်လိုက်တဲ့အချိန်မှာ သူ့လက်တွေတောင် တုန်နေခဲ့တာပေါ့။",
+"id": "s0389"
+},
+{
+"part": "script",
+"en": "Inside, there was no gold at all, only a single seed.",
+"my": "အထဲမှာ ရွှေဆိုတာ လုံးဝမပါဘဲ မျိုးစေ့တစ်စေ့တည်းသာ ရှိနေခဲ့တယ်။",
+"id": "s0390"
+},
+{
+"part": "script",
+"en": "He was disappointed, but he planted it anyway.",
+"my": "သူ စိတ်ပျက်သွားပေမဲ့လည်း အဲဒီအစေ့လေးကို မြေကြီးထဲ စိုက်လိုက်ပါတယ်။",
+"id": "s0391"
+},
+{
+"part": "script",
+"en": "Years passed, and the seed became a great tree.",
+"my": "နှစ်တွေကြာလာတဲ့အခါ အဲဒီအစေ့လေးကနေ သစ်ပင်ကြီးတစ်ပင် ဖြစ်လာခဲ့တယ်။",
+"id": "s0392"
+},
+{
+"part": "script",
+"en": "Its shade cooled the whole village in the hot season.",
+"my": "နွေရာသီ ပူပြင်းချိန်ဆို အဲဒီသစ်ပင်ကြီးရဲ့ အရိပ်က တစ်ရွာလုံးကို အေးမြစေခဲ့ပါတယ်။",
+"id": "s0393"
+},
+{
+"part": "script",
+"en": "Children played under it, and old people rested there.",
+"my": "ကလေးတွေက အဲဒီအောက်မှာ ဆော့ကစားကြသလို သက်ကြီးရွယ်အိုတွေလည်း လာရောက်အနားယူကြတယ်။",
+"id": "s0394"
+},
+{
+"part": "script",
+"en": "The fisherman smiled every time he walked past.",
+"my": "တံငါသည်ကြီးကတော့ အဲဒီနားက ဖြတ်သွားတိုင်း အမြဲတမ်း ပြုံးနေတတ်ပါတယ်။",
+"id": "s0395"
+},
+{
+"part": "script",
+"en": "He had found a treasure after all.",
+"my": "တကယ်တော့ သူဟာ အဖိုးတန်ရတနာတစ်ခုကို ရှာတွေ့ခဲ့တာပဲ ဖြစ်ပါတယ်။",
+"id": "s0396"
+},
+{
+"part": "script",
+"title": "Lumina နဲ့ သင့်ရဲ့ ပထမဆုံး ဗီဒီယို ဖန်တီးကြည့်ရအောင်",
+"title_en": "Making your first video with Lumina",
+"en": "",
+"my": "",
+"heading": true,
+"id": "s0397"
+},
+{
+"part": "script",
+"en": "Making a video used to take days.",
+"my": "အရင်တုန်းကတော့ ဗီဒီယိုတစ်ခု ဖန်တီးဖို့ ရက်နဲ့ချီ အချိန်ယူခဲ့ရပါတယ်။",
+"id": "s0398"
+},
+{
+"part": "script",
+"en": "With Lumina, it can take a few minutes.",
+"my": "Lumina နဲ့ဆိုရင်တော့ မိနစ်ပိုင်းလောက်ပဲ ကြာမှာပါ။",
+"id": "s0399"
+},
+{
+"part": "script",
+"en": "First, open Lumina and press Create.",
+"my": "အရင်ဆုံး Lumina ကို ဖွင့်ပြီး Create ဆိုတာလေးကို နှိပ်လိုက်ပါ။",
+"id": "s0400"
+},
+{
+"part": "script",
+"en": "Then type the question you want to answer.",
+"my": "ပြီးရင် ကိုယ်ဖြေချင်တဲ့ မေးခွန်းလေးကို ရိုက်ထည့်ပေးပါ။",
+"id": "s0401"
+},
+{
+"part": "script",
+"en": "Pick a look for the pictures, and a voice to tell it.",
+"my": "ပုံတွေအတွက် ပုံစံဒီဇိုင်းလေးရယ်၊ ရှင်းပြပေးမယ့် အသံလေးရယ်ကို ရွေးပေးပါ။",
+"id": "s0402"
+},
+{
+"part": "script",
+"en": "Lumina looks up the facts and shows you every source.",
+"my": "Lumina က အချက်အလက်တွေကို ရှာဖွေပေးပြီး ကိုးကားချက် အားလုံးကိုလည်း ပြပေးပါလိမ့်မယ်။",
+"id": "s0403"
+},
+{
+"part": "script",
+"en": "Next, it writes a script the way people really talk.",
+"my": "Next မှာတော့ လူတွေ တကယ်ပြောတဲ့ စကားပြောဟန်အတိုင်း script ကို ရေးပေးပါလိမ့်မယ်။",
+"id": "s0404"
+},
+{
+"part": "script",
+"en": "Read it, and change any line you like.",
+"my": "ဖတ်ကြည့်ပြီးတော့ ကြိုက်တဲ့ စာကြောင်းကို စိတ်ကြိုက် ပြင်ဆင်နိုင်ပါတယ်။",
+"id": "s0405"
+},
+{
+"part": "script",
+"en": "Then Lumina draws every picture in the same look.",
+"my": "ပြီးရင် Lumina က ပုံတိုင်းကို ပုံစံဒီဇိုင်း တစ်သမတ်တည်းဖြစ်အောင် ဆွဲပေးသွားမှာပါ။",
+"id": "s0406"
+},
+{
+"part": "script",
+"en": "Finally, press Make the video.",
+"my": "နောက်ဆုံးအနေနဲ့ Make the video ဆိုတာကို နှိပ်လိုက်ပါ။",
+"id": "s0407"
+},
+{
+"part": "script",
+"en": "When it is ready, download it and post it on TikTok.",
+"my": "အဆင်သင့်ဖြစ်ပြီဆိုရင် Download လုပ်ပြီး TikTok ပေါ် တင်လိုက်ရုံပါပဲ။",
+"id": "s0408"
+},
+{
+"part": "script",
+"en": "That's it, your first video is done.",
+"my": "ဒါဆိုရင်တော့ သင့်ရဲ့ ပထမဆုံး ဗီဒီယိုလေး ပြီးစီးသွားပါပြီ။",
+"id": "s0409"
+},
+{
+"part": "script",
+"title": "ဘတ်စ်ကားလွတ်သွားတဲ့ ကောင်လေး",
+"title_en": "The boy who missed the bus",
+"en": "",
+"my": "",
+"heading": true,
+"id": "s0466"
+},
+{
+"part": "script",
+"en": "Min woke up late on the most important day of the year.",
+"my": "တစ်နှစ်တာရဲ့ အရေးအကြီးဆုံးနေ့မှာ မင်း အိပ်ရာထ နောက်ကျသွားခဲ့တယ်။",
+"id": "s0467"
+},
+{
+"part": "script",
+"en": "He jumped out of bed and ran to the door.",
+"my": "သူ ကုတင်ပေါ်ကနေ ချက်ချင်းခုန်ထပြီး တံခါးဆီ ပြေးသွားခဲ့တယ်။",
+"id": "s0468"
+},
+{
+"part": "script",
+"en": "But when he reached the road, the bus was already leaving.",
+"my": "ဒါပေမဲ့ လမ်းမဆီ ရောက်သွားတော့ ဘတ်စ်ကားက ထွက်သွားနှင့်နေပြီ။",
+"id": "s0469"
+},
+{
+"part": "script",
+"en": "He ran after it, waving his arms.",
+"my": "သူ လက်တွေယမ်းပြပြီး ကားနောက်ကို ပြေးလိုက်သွားတယ်။",
+"id": "s0470"
+},
+{
+"part": "script",
+"en": "The bus did not stop.",
+"my": "ဘတ်စ်ကားက ရပ်မပေးခဲ့ပါဘူး။",
+"id": "s0471"
+},
+{
+"part": "script",
+"en": "Min sat down on the side of the road, out of breath.",
+"my": "မင်းလည်း မောဟိုက်ပြီး လမ်းဘေးမှာ ထိုင်ချလိုက်ရတယ်။",
+"id": "s0472"
+},
+{
+"part": "script",
+"en": "Then an old man on a bicycle stopped beside him.",
+"my": "အဲဒီအချိန်မှာပဲ စက်ဘီးစီးလာတဲ့ အဘိုးတစ်ယောက် သူ့ဘေးနား လာရပ်တယ်။",
+"id": "s0473"
+},
+{
+"part": "script",
+"en": "Where are you going, he asked.",
+"my": "ဘယ်သွားမလို့လဲလို့ အဘိုးက မေးတယ်။",
+"id": "s0474"
+},
+{
+"part": "script",
+"en": "Min told him, and the old man laughed.",
+"my": "မင်းက ပြောပြလိုက်တော့ အဘိုးက ရယ်လိုက်တယ်။",
+"id": "s0475"
+},
+{
+"part": "script",
+"en": "Get on, he said, I know a shortcut.",
+"my": "တက်လိုက်၊ ငါ ဖြတ်လမ်းသိတယ်လို့ အဘိုးက ပြောလိုက်တယ်။",
+"id": "s0476"
+},
+{
+"part": "script",
+"en": "Min arrived five minutes early.",
+"my": "မင်း ငါးမိနစ်တောင် စောရောက်သွားခဲ့တယ်။",
+"id": "s0477"
+},
+{
+"part": "script",
+"en": "Sometimes missing the bus is the luckiest thing that can happen.",
+"my": "တစ်ခါတလေကျတော့လည်း ဘတ်စ်ကားလွတ်သွားတာဟာ ကံအကောင်းဆုံး ဖြစ်ရပ်တစ်ခု ဖြစ်သွားနိုင်ပါတယ်။",
+"id": "s0478"
+},
+{
+"part": "script",
+"title": "သေးငယ်တဲ့ ကြင်နာမှုလေးတစ်ခု",
+"title_en": "One small kindness",
+"en": "",
+"my": "",
+"heading": true,
+"id": "s0558"
+},
+{
+"part": "script",
+"en": "It was raining hard, and the bus stop was crowded.",
+"my": "မိုးတွေ အရမ်းသည်းနေပြီး ဘတ်စ်ကားမှတ်တိုင်မှာလည်း လူတွေ ပြည့်ကျပ်နေခဲ့တယ်။",
+"id": "s0559"
+},
+{
+"part": "script",
+"en": "An old woman stood at the edge, without an umbrella.",
+"my": "ထီးမပါတဲ့ အဘွားတစ်ယောက်က မှတ်တိုင်အစွန်နားမှာ ရပ်နေခဲ့ပါတယ်။",
+"id": "s0560"
+},
+{
+"part": "script",
+"en": "Nobody seemed to notice her.",
+"my": "သူ့ကို ဘယ်သူကမှ သတိထားမိပုံမပေါ်ပါဘူး။",
+"id": "s0561"
+},
+{
+"part": "script",
+"en": "Then a young student stepped next to her.",
+"my": "အဲဒီအချိန်မှာ ကျောင်းသားလေးတစ်ယောက်က အဘွားရဲ့ ဘေးနားကို လျှောက်လာခဲ့တယ်။",
+"id": "s0562"
+},
+{
+"part": "script",
+"en": "He held his umbrella over her head.",
+"my": "ပြီးတော့ သူ့ထီးကို အဘွားခေါင်းပေါ် မိုးပေးလိုက်ပါတယ်။",
+"id": "s0563"
+},
+{
+"part": "script",
+"en": "His own shoulder got completely wet.",
+"my": "သူ့ပခုံးတစ်ဖက်ကတော့ ရေတွေ ရွှဲရွှဲစိုသွားခဲ့တာပေါ့။",
+"id": "s0564"
+},
+{
+"part": "script",
+"en": "When the bus came, she thanked him with a warm smile.",
+"my": "ဘတ်စ်ကားရောက်လာတော့ အဘွားက နွေးထွေးတဲ့ အပြုံးလေးနဲ့ သူ့ကို ကျေးဇူးတင်စကား ပြောခဲ့တယ်။",
+"id": "s0565"
+},
+{
+"part": "script",
+"en": "He never saw her again.",
+"my": "အဲဒီနောက်မှာတော့ အဲဒီအဘွားကို သူ ဘယ်တော့မှ ပြန်မတွေ့ရတော့ပါဘူး။",
+"id": "s0566"
+},
+{
+"part": "script",
+"en": "But he remembered that smile for the rest of the day.",
+"my": "ဒါပေမဲ့ အဲဒီနေ့တစ်နေ့လုံး အဲဒီအပြုံးလေးကို သူ အမှတ်ရနေခဲ့ပါတယ်။",
+"id": "s0567"
+},
+{
+"part": "script",
+"en": "Kindness costs nothing.",
+"my": "ကြင်နာမှုဆိုတာ ဘာမှ ကုန်ကျစရာ မလိုပါဘူး။",
+"id": "s0568"
+},
+{
+"part": "script",
+"en": "And sometimes, it is the thing people remember most.",
+"my": "ဒါပေမဲ့ တစ်ခါတလေကျတော့ ဒါဟာ လူတွေ အမှတ်ရဆုံး အရာတစ်ခု ဖြစ်နေတတ်ပါတယ်။",
+"id": "s0569"
+}
+]

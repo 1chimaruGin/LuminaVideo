@@ -43,8 +43,18 @@ dc() {
 # `migrate` runs to completion before the API and workers start (compose's depends_on), and
 # workers hand their running jobs back on the way down, so a deploy pauses work for seconds
 # rather than losing it.
-dc up -d --build --remove-orphans migrate api light render retention
+dc up -d --build --remove-orphans migrate api light render retention recorder backup
+# The recorder and the backup run mounted files: restart them so they run this commit's code.
+dc restart recorder backup >/dev/null
+# Caddy reads a Caddyfile mounted as a single file, which keeps pointing at the old file once
+# git replaces it; when the two differ, start Caddy again on the new one.
+if ! dc exec -T caddy cat /etc/caddy/Caddyfile | cmp -s - infra/docker/Caddyfile; then
+  echo "deploy: the Caddyfile changed; restarting Caddy"
+  dc up -d --force-recreate caddy
+fi
 docker image prune -f >/dev/null
+#: Every build leaves layers behind; by Nov 2026 they had grown to 54 GB. A week's are kept.
+docker builder prune -f --filter until=168h >/dev/null
 
 for _ in $(seq 1 30); do
   #: Asked from inside the container: the API is only exposed to Caddy, not on the host.

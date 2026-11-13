@@ -91,26 +91,17 @@ async def _ref(ctx: Ctx, scene: Scene) -> tuple[str, ...]:
     return out
 
 
-#: The trend tools that are their own kind of job, by the tool that made the plan.
-EFFECT_MODALITY: dict[str, Modality] = {
-    "face_swap": Modality.FACE_SWAP,
-    "dance": Modality.MOTION_TRANSFER,
-    "lipsync": Modality.LIP_SYNC,
-}
-
-
 #: The editor's changes to one scene, by the kind of job each is.
 MAGIC_MODALITY: dict[str, Modality] = {
     "restyle": Modality.IMAGE_TO_IMAGE,
     "face_swap": Modality.FACE_SWAP,
     "talk": Modality.TALKING_HEAD,
-    "dance": Modality.MOTION_TRANSFER,
 }
 
 
 async def _magic_refs(ctx: Ctx, scene: Scene, magic: dict[str, Any]) -> tuple[str, ...]:
-    """An editor change's inputs: the picture as it was before it (first), then a face or a
-    dance; a talking head is given the scene's line, spoken, in place of a second input."""
+    """An editor change's inputs: the picture as it was before it (first), then a face; a
+    talking head is given the scene's line, spoken, in place of a second input."""
     ids = [uuid.UUID(str(x)) for x in magic["refs"]]
     if magic["effect"] == "talk":
         return await _link(ctx, ids[0]) + await _spoken(ctx, scene, own_voice=False)
@@ -118,11 +109,6 @@ async def _magic_refs(ctx: Ctx, scene: Scene, magic: dict[str, Any]) -> tuple[st
     for asset_id in ids:
         out += await _link(ctx, asset_id)
     return out
-
-
-async def _media(ctx: Ctx, scene: Scene, i: int) -> tuple[str, ...]:
-    """The scene's i-th input of the creator's, as a provider can fetch it."""
-    return await _link(ctx, uuid.UUID(str(scene.ref_asset_ids[i])))
 
 
 async def _link(ctx: Ctx, asset_id: uuid.UUID) -> tuple[str, ...]:

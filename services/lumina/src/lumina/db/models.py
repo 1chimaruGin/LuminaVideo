@@ -55,6 +55,8 @@ class User(Base, TimestampMixin):
     email: Mapped[str] = mapped_column(String(320), unique=True, nullable=False)
     password_hash: Mapped[str | None] = mapped_column(Text)  # null for OAuth-only accounts
     display_name: Mapped[str | None] = mapped_column(String(120))
+    #: The round picture on the Profile page and in the top bar; initials when there is none.
+    avatar_asset_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("assets.id"))
     locale: Mapped[str] = mapped_column(String(16), default="en", nullable=False)
 
     channels: Mapped[list[Channel]] = relationship(back_populates="user")
@@ -320,6 +322,108 @@ class LibraryItem(Base, TimestampMixin):
     )
 
 
+class Sample(Base, TimestampMixin):
+    """A video a creator loves, read as a recipe (`intelligence.recipe`): what kind of story it
+    tells, its beats, pace, look, roles and narration — never its content. A show made from it
+    copies the recipe, so the sample can go and the show keeps working."""
+
+    __tablename__ = "samples"
+
+    id: Mapped[uuid.UUID] = _pk()
+    channel_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("channels.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    video_asset_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("assets.id"))
+    #: The file's name as it was uploaded, to show the creator which one it was.
+    name: Mapped[str] = mapped_column(String(200), nullable=False, default="")
+    #: studying, ready, failed.
+    state: Mapped[str] = mapped_column(String(16), nullable=False, default="studying")
+    recipe: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, nullable=False)
+    #: A dozen of its shots, as `[{"asset_id": ..., "at": seconds}]`, to show beside the recipe.
+    strip: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list, nullable=False)
+    problem: Mapped[str | None] = mapped_column(Text)
+
+
+class Show(Base, TimestampMixin):
+    """A Series show: named once, with its format, who "you" is, its look, its voice and its
+    languages. Every episode made in it starts from these; the creator brings only the topic."""
+
+    __tablename__ = "shows"
+
+    id: Mapped[uuid.UUID] = _pk()
+    channel_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("channels.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    name: Mapped[str] = mapped_column(String(80), nullable=False)
+    #: Which format: `survive`, `story` (built in) or `recipe` (made like a sample).
+    format: Mapped[str] = mapped_column(String(24), nullable=False)
+    #: Who "you" is (`intelligence.survive.Character`), and the look it gives the pictures.
+    character: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, nullable=False)
+    look: Mapped[str] = mapped_column(String(16), nullable=False, default="sketch")
+    #: How its episodes are told: the language, the line under it, the voice.
+    language: Mapped[str] = mapped_column(String(16), nullable=False, default="en")
+    subtitles: Mapped[str | None] = mapped_column(String(16))
+    voice: Mapped[str] = mapped_column(String(64), nullable=False, default="")
+    #: Made like a sample (format `recipe`): the sample it came from, the recipe as the creator
+    #: left it, its roles (`[{"id", "title", "line", "when": "every"|"topic", "description",
+    #: "sheet": asset id, "ref": asset id}]`), the other languages every episode is also made
+    #: in, how much of it moves (`all`, `key`, `stills`) and how long an episode runs.
+    sample_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("samples.id", ondelete="SET NULL")
+    )
+    recipe: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, nullable=False)
+    roles: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list, nullable=False)
+    also: Mapped[list[str]] = mapped_column(JSONB, default=list, nullable=False)
+    motion: Mapped[str] = mapped_column(String(8), nullable=False, default="all")
+    seconds: Mapped[int] = mapped_column(Integer, nullable=False, default=60)
+
+
+class Episode(Base, TimestampMixin):
+    """One episode of a Series format, made in checked steps (`lumina.series`).
+
+    Topic, then a fact sheet the creator checks, then a script they check, then its pictures,
+    voice and music, then the video. Each step is a job; what it made is kept here — the facts
+    as text the creator may edit, the script (`film`) as the shots the composition draws, the
+    files by name — so a step can be run again without the ones before it.
+    """
+
+    __tablename__ = "episodes"
+
+    id: Mapped[uuid.UUID] = _pk()
+    channel_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("channels.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    #: The show it is an episode of; none for one made on its own.
+    show_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("shows.id", ondelete="SET NULL"), index=True
+    )
+    #: Which format: `survive`, `story` (built in) or `recipe` (made like a sample).
+    format: Mapped[str] = mapped_column(String(24), nullable=False)
+    title: Mapped[str] = mapped_column(String(200), nullable=False, default="")
+    topic: Mapped[str] = mapped_column(Text, nullable=False)
+    #: The language it is narrated in, and the one under it (none: no subtitles).
+    language: Mapped[str] = mapped_column(String(16), nullable=False, default="en")
+    subtitles: Mapped[str | None] = mapped_column(String(16))
+    voice: Mapped[str] = mapped_column(String(64), nullable=False, default="")
+    #: Who "you" is (`intelligence.survive.Character`), and the look every picture is drawn in.
+    character: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, nullable=False)
+    look: Mapped[str] = mapped_column(String(16), nullable=False, default="sketch")
+    #: Where it is: researching, facts, writing, script, making, rendering, ready, failed.
+    state: Mapped[str] = mapped_column(String(16), nullable=False, default="researching")
+    facts: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    sources: Mapped[list[str]] = mapped_column(JSONB, default=list, nullable=False)
+    film: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, nullable=False)
+    #: What was made for it, by name: `{"plateau": "<asset id>", "voice": ..., "music": ...}`.
+    files: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, nullable=False)
+    #: The timed beats and everything else the composition is given (`motion/src/Survive.tsx`).
+    timing: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, nullable=False)
+    video_asset_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("assets.id"))
+    #: Why the last step did not finish, in words for the creator.
+    problem: Mapped[str | None] = mapped_column(Text)
+    #: The same episode in its show's other languages: `{"en": "<video asset id>", ...}`.
+    versions: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, nullable=False)
+
+
 class Split(Base, TimestampMixin):
     """A long upload cut into episodes, each its own video to download or start a project from.
 
@@ -350,6 +454,11 @@ class Split(Base, TimestampMixin):
     )
     #: `{name, start_ms, end_ms, asset_id}` in order; `asset_id` null until that one is cut.
     episodes: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSONB, default=list, server_default=text("'[]'::jsonb"), nullable=False
+    )
+    #: The sound's loudness along the video, 0 to 100, for drawing it under the cuts
+    #: (`stages.split.loudness`). Empty for a video with no sound, and for older splits.
+    loudness: Mapped[list[int]] = mapped_column(
         JSONB, default=list, server_default=text("'[]'::jsonb"), nullable=False
     )
     #: What went wrong, in words for the creator, when `state` is `failed`.

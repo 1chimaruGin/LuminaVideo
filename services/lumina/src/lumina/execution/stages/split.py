@@ -7,25 +7,37 @@ measured split is not measured again, and an episode already written is not writ
 
 from __future__ import annotations
 
+import asyncio
+import math
 import tempfile
 import uuid
+from itertools import pairwise
 from pathlib import Path
 from typing import Any
+
+import numpy as np
 
 from lumina.db.models import Asset, Split
 from lumina.domain.assets import AssetKind
 from lumina.domain.jobs import Stage
 from lumina.domain.split import (
     DEFAULT_EVERY_MS,
+    OUTLINE,
     SplitState,
     default_name,
     episodes,
+    pauses_between,
+    started_early,
     suggest,
 )
 from lumina.execution.compose import ffmpeg
 from lumina.execution.stages._shared import Ctx, log
 from lumina.execution.stages.ingest import wants_proxy
 from lumina.queue.queue import Queue
+from lumina.transcript import speech
+
+#: Quiet shorter than this is a breath inside a sentence, not a place to end an episode.
+PAUSE_MS = 400
 
 
 async def _split(ctx: Ctx, payload: dict[str, Any]) -> Split | None:
@@ -33,11 +45,10 @@ async def _split(ctx: Ctx, payload: dict[str, Any]) -> Split | None:
 
 
 async def scan(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
-    """Where the upload can be cut: its keyframes.
+    """Where the upload can be cut: the pauses in its speech and its keyframes.
 
-    Pauses in speech are not looked for — the creator places the cuts by eye, and finding
-    speech meant decoding the whole soundtrack of a long file first. `pauses` stays empty, so
-    every cut simply goes to the keyframe nearest where it was aimed (`domain.split.place`).
+    The speech is found as it is for captions (`transcript.speech`) — by loudness, on the
+    16 kHz mono every transcriber takes — so a cut lands where a caption would end.
     """
     split = await _split(ctx, payload)
     if split is None:
@@ -49,9 +60,22 @@ async def scan(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
         source = await ctx.assets.save_to(split.source_asset_id, work / "source")
         media = await ffmpeg.probe(source)
         frames = await ffmpeg.keyframes(source)
-    pauses: list[list[int]] = []
+        pauses: list[list[int]] = []
+        outline: list[int] = []
+        if media.has_audio:
+            audio = await ffmpeg.extract_audio(source, work / "speech.wav")
+            wave = await asyncio.to_thread(speech.read_wav, audio)
+            if wave is not None:
+                outline = await asyncio.to_thread(loudness, wave)
+                stretches = await asyncio.to_thread(speech.find_speech, wave)
+                pauses = pauses_between(
+                    [(s.start_ms, s.end_ms) for s in stretches],
+                    media.duration_ms,
+                    least_ms=PAUSE_MS,
+                )
     split.pauses = pauses
     split.keyframes = frames
+    split.loudness = outline
     #: A first suggestion, so the page opens with episodes on it rather than an empty line.
     if not split.episodes:
         cuts = suggest(media.duration_ms, pauses, frames, every_ms=DEFAULT_EVERY_MS)
@@ -102,6 +126,23 @@ async def cut(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
                 end_ms=int(episode["end_ms"]),
             )
             media = await ffmpeg.probe(out)
+            length = int(episode["end_ms"]) - int(episode["start_ms"])
+            if started_early(length, media.duration_ms):
+                #: Began on a keyframe before its cut, repeating the end of the one before:
+                #: this one is cut again exactly, by re-encoding.
+                log.warning(
+                    "stage.split_cut.early",
+                    split=str(split.id),
+                    episode=i + 1,
+                    early_ms=media.duration_ms - length,
+                )
+                out = await ffmpeg.exact_span(
+                    source,
+                    work / f"episode-{i + 1:03d}-exact.mp4",
+                    start_ms=int(episode["start_ms"]),
+                    end_ms=int(episode["end_ms"]),
+                )
+                media = await ffmpeg.probe(out)
             made = await ctx.assets.put_path(
                 out,
                 kind=AssetKind.VIDEO,
@@ -137,3 +178,23 @@ async def _want_proxy(ctx: Ctx, asset: Asset) -> None:
     if (asset.provenance or {}).get("proxy") or not wants_proxy(asset.width, asset.height):
         return
     await Queue(ctx.session).enqueue(Stage.PROXY, {"asset_id": str(asset.id)})
+
+
+def loudness(wave: np.ndarray, buckets: int = OUTLINE) -> list[int]:
+    """The sound's loudness along the video, `buckets` values from 0 to 100, for drawing it
+    under the cuts: where people talk, and where it goes quiet.
+
+    The loudest part of each stretch (RMS over 50 ms windows), against the loud end of the
+    whole video (its 98th percentile) so one bang does not flatten the rest, then a square root
+    so quiet speech still shows.
+    """
+    window = speech.SAMPLE_RATE // 20
+    usable = len(wave) // window * window
+    if usable == 0:
+        return []
+    frames = wave[:usable].astype(np.float32).reshape(-1, window)
+    rms = np.sqrt(np.mean(frames * frames, axis=1))
+    edges = np.linspace(0, len(rms), num=min(buckets, len(rms)) + 1).astype(int)
+    peaks = np.array([rms[a:b].max() if b > a else 0.0 for a, b in pairwise(edges)])
+    top = float(np.percentile(rms, 98)) or 1.0
+    return [min(100, round(100 * math.sqrt(min(1.0, float(v) / top)))) for v in peaks]
