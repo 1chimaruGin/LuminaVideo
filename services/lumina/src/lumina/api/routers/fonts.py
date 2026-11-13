@@ -74,7 +74,7 @@ async def list_fonts() -> FontsOut:
             TypefaceOut(
                 id=k,
                 name=v,
-                language=face.language if (face := fonts.SCRIPT_FACES.get(k)) else None,
+                language=script.language if (script := fonts.SCRIPT_FACES.get(k)) else None,
             )
             for k, v in fonts.TYPEFACES.items()
         ],

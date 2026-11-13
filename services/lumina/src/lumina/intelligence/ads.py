@@ -284,10 +284,10 @@ def offline(ad: dict[str, Any], n: int) -> AdScript:
         point=f"Why {product} is worth having.",
         shots=[
             AdShot(
-                role=role,  # type: ignore[arg-type]
+                role=role,
                 say=say.strip(),
                 picture=f"The product, {size} view.",
-                size=size,  # type: ignore[arg-type]
+                size=size,
             )
             for role, say, size in keep[:n]
         ],
