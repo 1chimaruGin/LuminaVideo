@@ -22,6 +22,7 @@ require — so adding a language cannot leave a font requirement behind in a lis
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -46,15 +47,54 @@ _KHMERTYPE = "https://raw.githubusercontent.com/khmertype"
 #: ("PART 92") often enough that a face must draw both.
 _DANH_HONG = (
     "Angoun",
+    "Chatu",
+    "ChatuLight",
     "Gantgaw",
     "Khyay",
+    "Kuttar",
     "Nayone",
+    "Njaun",
     "Pauklay",
     "Phetsot",
+    "Phiksel",
+    "PhikselSmooth",
     "Sabae",
+    "Sagar",
+    "Sanpya",
     "Tagu",
+    "Thuriya",
     "Waso",
+    "Yinmar",
 )
+
+
+def _spaced(name: str) -> str:
+    """A repository's name as the font names its family: "ChatuLight" is "Chatu Light"."""
+    return re.sub(r"(?<=[a-z])(?=[A-Z])", " ", name)
+
+
+#: Two more of his, published under the family's full name as the repository's.
+_DANH_HONG_FULL = {
+    "MyanmarSansPro": "Myanmar Sans Pro",
+    "MyanmarSquareLight": "Myanmar Square Light",
+}
+#: Every Burmese face here passes `research/fonts/vet_burmese.py` (14 Nov 2026): OFL, drawn with
+#: the `mym2` shaping HarfBuzz and Chromium use (a `mymr`-only face puts ေ and stacked letters in
+#: the wrong place — YoeYar and Pyidaungsu 1.x do), and every letter of a Burmese script drawn.
+_PYIDAUNGSU = "https://raw.githubusercontent.com/mcfnlp/Pyidaungsu/master/Pyidaungsu2.5.3/Release"
+#: Latin display and text faces for titles, ads and captions in Latin script (Google Fonts, OFL),
+#: as variable fonts: one file holds every weight.
+_LATIN = {
+    "Cormorant Garamond": ("CormorantGaramond", "cormorantgaramond", "CormorantGaramond%5Bwght%5D"),
+    "Bodoni Moda": ("BodoniModa", "bodonimoda", "BodoniModa%5Bopsz,wght%5D"),
+    "Fraunces": ("Fraunces", "fraunces", "Fraunces%5BSOFT,WONK,opsz,wght%5D"),
+    "Playfair Display": ("PlayfairDisplay", "playfairdisplay", "PlayfairDisplay%5Bwght%5D"),
+    "Instrument Serif": ("InstrumentSerif", "instrumentserif", "InstrumentSerif-Regular"),
+    "Montserrat": ("Montserrat", "montserrat", "Montserrat%5Bwght%5D"),
+    "Jost": ("Jost", "jost", "Jost%5Bwght%5D"),
+    "Manrope": ("Manrope", "manrope", "Manrope%5Bwght%5D"),
+    "Instrument Sans": ("InstrumentSans", "instrumentsans", "InstrumentSans%5Bwdth,wght%5D"),
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -175,14 +215,40 @@ CATALOGUE: dict[str, Face] = {
         licence=f"{_GOOGLE}/padauk/OFL.txt",
     ),
     **{
-        f"Myanmar {name}": Face(
-            family=f"Myanmar {name}",
+        f"Myanmar {_spaced(name)}": Face(
+            family=f"Myanmar {_spaced(name)}",
             stem=f"Myanmar{name}",
             url=f"{_KHMERTYPE}/{name}/master/Release/Myanmar{name}.ttf",
             weights=("Regular",),
             licence=f"{_KHMERTYPE}/{name}/master/OFL.txt",
         )
         for name in _DANH_HONG
+    },
+    **{
+        family: Face(
+            family=family,
+            stem=name,
+            url=f"{_KHMERTYPE}/{name}/master/Release/{name}.ttf",
+            weights=("Regular",),
+            licence=f"{_KHMERTYPE}/{name}/master/OFL.txt",
+        )
+        for name, family in _DANH_HONG_FULL.items()
+    },
+    #: The Unicode font of Myanmar's migration from Zawgyi (MCF), OFL 1.1 by its own name table.
+    "Pyidaungsu": Face(
+        family="Pyidaungsu",
+        stem="Pyidaungsu",
+        url=f"{_PYIDAUNGSU}/Pyidaungsu-2.5.3_{{weight}}.ttf",
+    ),
+    **{
+        family: Face(
+            family=family,
+            stem=stem,
+            url=f"{_GOOGLE}/{folder}/{file}.ttf",
+            weights=("Regular",),
+            licence=f"{_GOOGLE}/{folder}/OFL.txt",
+        )
+        for family, (stem, folder, file) in _LATIN.items()
     },
 }
 
@@ -225,6 +291,32 @@ SCRIPT_FACES: dict[str, ScriptFace] = {
         ScriptFace("sabae", "Sabae", "Myanmar Sabae", "my", 0.0),
         ScriptFace("tagu", "Tagu", "Myanmar Tagu", "my", 0.01),
         ScriptFace("waso", "Waso", "Myanmar Waso", "my", 0.005),
+        #: Added 14 Nov 2026 with the rest of the vetted free Burmese faces, measured the same
+        #: way (`research/fonts`), on "အရည်အသွေး ကောင်းပြီး စျေးနှုန်း သင့်တင့်ပါတယ်။".
+        ScriptFace("chatu", "Chatu", "Myanmar Chatu", "my", 0.0),
+        ScriptFace("chatu_light", "Chatu Light", "Myanmar Chatu Light", "my", 0.0),
+        ScriptFace("kuttar", "Kuttar", "Myanmar Kuttar", "my", 0.0),
+        ScriptFace("njaun", "Njaun", "Myanmar Njaun", "my", 0.0),
+        ScriptFace("phiksel", "Phiksel", "Myanmar Phiksel", "my", 0.005),
+        ScriptFace("phiksel_smooth", "Phiksel Smooth", "Myanmar Phiksel Smooth", "my", 0.005),
+        ScriptFace("sagar", "Sagar", "Myanmar Sagar", "my", 0.0),
+        ScriptFace("sanpya", "Sanpya", "Myanmar Sanpya", "my", -0.03),
+        ScriptFace("sans_pro", "Sans Pro", "Myanmar Sans Pro", "my", -0.03),
+        ScriptFace("square_light", "Square Light", "Myanmar Square Light", "my", 0.0),
+        ScriptFace("thuriya", "Thuriya", "Myanmar Thuriya", "my", 0.0),
+        ScriptFace("yinmar", "Yinmar", "Myanmar Yinmar", "my", 0.0),
+        ScriptFace("pyidaungsu", "Pyidaungsu", "Pyidaungsu", "my", 0.04),
+        #: Latin faces for titles, ads and captions in English: measured on an English line at
+        #: its pack's line height (1.4), where Noto Sans measures its pack's -0.125.
+        ScriptFace("cormorant", "Cormorant", "Cormorant Garamond", "en", -0.095),
+        ScriptFace("bodoni", "Bodoni", "Bodoni Moda", "en", -0.115),
+        ScriptFace("fraunces", "Fraunces", "Fraunces", "en", -0.115),
+        ScriptFace("playfair", "Playfair", "Playfair Display", "en", -0.115),
+        ScriptFace("instrument_serif", "Instrument Serif", "Instrument Serif", "en", -0.075),
+        ScriptFace("montserrat", "Montserrat", "Montserrat", "en", -0.085),
+        ScriptFace("jost", "Jost", "Jost", "en", -0.065),
+        ScriptFace("manrope", "Manrope", "Manrope", "en", -0.145),
+        ScriptFace("instrument_sans", "Instrument Sans", "Instrument Sans", "en", -0.1),
     )
 }
 

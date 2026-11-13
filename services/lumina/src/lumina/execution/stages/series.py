@@ -33,7 +33,7 @@ from lumina.db.base import sessionmaker_for
 from lumina.db.models import Episode
 from lumina.domain.assets import AssetKind
 from lumina.domain.errors import StepFailedError
-from lumina.execution.compose import ffmpeg
+from lumina.execution.compose import ffmpeg, fonts
 from lumina.execution.stages import autopilot, like, longcon
 from lumina.execution.stages._shared import Ctx
 from lumina.intelligence import survive
@@ -153,6 +153,16 @@ async def _render(ctx: Ctx, episode: Episode, language: str = "") -> Any:
         given: dict[str, Any] = (
             longcon.props(episode) if longcon.step_of(episode) else like.props(episode, language)
         )
+        #: An ad's fonts, from the faces the caption renderer has (`compose.fonts`): the same
+        #: files the creator picked from, so the video draws what the picker showed.
+        for font in given.get("font_files") or []:
+            source = fonts.DIR / Path(font["file"]).name
+            if not source.is_file():
+                raise StepFailedError(
+                    "A font for this video is missing on the server. Try again later."
+                )
+            (files / font["file"]).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(source, files / font["file"])
         props = root / "props.json"
         props.write_text(json.dumps(given))
         out = root / "episode.mp4"

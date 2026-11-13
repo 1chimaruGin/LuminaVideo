@@ -32,12 +32,13 @@ from lumina.domain.money import Cents
 from lumina.execution import speak
 from lumina.execution.stages import autopilot, like
 from lumina.execution.stages import series as series_stage
+from lumina.intelligence import ads, survive
 from lumina.intelligence import formats as built_in
 from lumina.intelligence import longcon as lc
 from lumina.intelligence import recipe as rc
-from lumina.intelligence import survive
 from lumina.intelligence.languages import get_pack
 from lumina.intelligence.pricing import (
+    AD_BOARD,
     LONG_CON_BOARD,
     LONG_CON_MAKE,
     RECIPE_ANIMATE_PER_S,
@@ -379,6 +380,8 @@ class PricesOut(BaseModel):
     #: The Long Con: its storyboard of 40-50 pictures, and its voices, score and video.
     long_con_board: int = 0
     long_con_make: int = 0
+    #: An ad's shots: the creator's photo redrawn five to eight times (`intelligence.ads`).
+    ad_board: int = 0
 
 
 class CharacterIn(BaseModel):
@@ -430,9 +433,9 @@ RecipeLook = Literal["who", "sample", "clay", "water", "minimal", "cave", "colla
 
 class ShowIn(ToldIn):
     name: str = Field(min_length=1, max_length=80)
-    format: Literal["survive", "story", "origins", "one_day", "long_con", "recipe", "explainer"] = (
-        "survive"
-    )
+    format: Literal[
+        "survive", "story", "origins", "one_day", "long_con", "recipe", "explainer", "ad"
+    ] = "survive"
     #: A Story made a series (Create → Story, "Make it a series"): its kind, characters, narrator
     #: and look, the same in every episode.
     kind: str = Field(default="", max_length=20)
@@ -507,9 +510,9 @@ class ShowOut(BaseModel):
 class EpisodeIn(ToldIn):
     #: An episode on its own is Could You Survive?; in a show, the show's format (`recipe` for
     #: one made like a sample), which is only ever taken from the show.
-    format: Literal["survive", "story", "origins", "one_day", "long_con", "recipe", "explainer"] = (
-        "survive"
-    )
+    format: Literal[
+        "survive", "story", "origins", "one_day", "long_con", "recipe", "explainer", "ad"
+    ] = "survive"
     #: What it is about, for the writer; with a script of the creator's own, only its title.
     topic: str = Field(default="", max_length=200)
     #: The creator's own script, told in their words: no facts are looked up and nothing is
@@ -552,6 +555,9 @@ class EpisodeIn(ToldIn):
     recipe: dict[str, Any] | None = None
     roles: list[RoleIn] = Field(default=[], max_length=4)
     also: list[str] = Field(default=[], max_length=6)
+    #: An ad (Create → Ads, format `ad`): the product's photos, its price and offer, how to
+    #: order, how it sells and its fonts (`intelligence.ads`).
+    ad: ads.AdIn | None = None
 
 
 class EpisodeEdit(BaseModel):
@@ -673,6 +679,7 @@ async def prices(user: CurrentUser) -> PricesOut:
         language=int(RECIPE_LANGUAGE),
         long_con_board=int(LONG_CON_BOARD),
         long_con_make=int(LONG_CON_MAKE),
+        ad_board=int(AD_BOARD),
     )
 
 
@@ -1247,7 +1254,7 @@ async def start(
                 "minutes)",
             )
         topic = topic or title or lines[0]
-    elif len(topic) < 3:
+    elif len(topic) < 3 and not (body.format == "ad" and body.ad is not None):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "pick or type a topic")
     if body.show_id:
         show = await _my_show(session, channel, body.show_id)
@@ -1258,6 +1265,17 @@ async def start(
             character = {"kind": "recipe", "look": show.look, "recipe": dict(show.recipe),
                          "roles": list(show.roles), "also": list(show.also),
                          "motion": show.motion, "seconds": show.seconds}  # fmt: skip
+    elif body.format == "ad":
+        #: Create → Ads: the creator's product photos, each one of theirs and a picture.
+        if body.ad is None:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "add a photo of the product")
+        for asset_id in body.ad.photo_asset_ids:
+            await _role_picture(
+                session, channel, RoleIn(id="product", title="Product", asset_id=asset_id)
+            )
+        told = await _told(session, channel, body, strict=False)
+        fmt, character, look = "ad", ads.plan(body.ad, told.language), "product"
+        topic = topic if len(topic) >= 3 else body.ad.product
     elif body.format == "recipe":
         #: One video made like a sample, on its own: the plan a show would keep, kept here.
         told = await _told(session, channel, body, strict=False)
@@ -1341,14 +1359,15 @@ async def start(
         language=told.language,
         subtitles=told.subtitles,
         voice=told.voice,
-        #: A Story is fiction: written straight away, with no facts to look up.
-        state="writing" if lines or character.get("story") else "researching",
+        #: A Story is fiction, and an ad is the creator's own words: written straight away,
+        #: with no facts to look up.
+        state="writing" if lines or character.get("story") or fmt == "ad" else "researching",
         character=character,
         look=look,
     )
     session.add(episode)
     await session.flush()
-    if lines or character.get("story"):
+    if lines or character.get("story") or fmt == "ad":
         await _step(session, user, episode, "write", "writing")
     else:
         await _step(session, user, episode, "research", "researching")
