@@ -34,16 +34,20 @@ const ALL: Task[] = [
   { id: 'explainer', name: 'Explainer', line: 'Topic in, one video out', icon: IconExplainer },
   //: Offered for a dropped video, never as a task of its own: its recipe, the creator's topic.
   { id: 'series_like', name: 'A series like it', line: 'Its recipe, your topic', icon: IconSeries },
-  //: Offered for a dropped video too: it makes the videos the tasks start from.
+  //: It makes the videos the tasks start from: a tile of its own, and offered for a dropped
+  //: video too — first when it is long (`start.offersFor`).
   { id: 'split', name: 'Split into episodes', line: 'A long video, in parts', icon: IconScissors },
 ]
 
-/** Only the lanes this server runs; Explainer, Series and Voice always show. */
+/** Only the lanes this server runs; Create, Voice and Split always show. A split is not a
+ *  lane, but a long drama is cut into episodes before any of them is subtitled, and it had
+ *  no way in but a dropped file or this week's card. */
 export const TASKS = ALL.filter(
   //: Explain is offered for a typed topic and lives in Create, not on Home's tiles.
   (t) =>
     t.id === 'create' ||
     t.id === 'voice' ||
+    t.id === 'split' ||
     (t.id !== 'explainer' && RECIPES.some((r) => r.id === t.id)),
 )
 
