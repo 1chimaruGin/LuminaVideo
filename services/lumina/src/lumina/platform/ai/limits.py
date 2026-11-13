@@ -27,8 +27,13 @@ _SPENT = (
     "spend cap",
     "insufficient_quota",  # OpenAI
     "credit balance is too low",  # Anthropic
+    "credits are depleted",  # Gemini, prepaid: "Your prepayment credits are depleted." (a 402)
     "PerDay",  # Gemini's daily quota ids, e.g. GenerateRequestsPerDayPerProjectPerModel
 )
+#: Payment Required: the account has nothing left to spend, whatever the words say. Gemini
+#: answers an empty prepaid balance with one (12 Nov 2026); read as a 400 or 429 it was
+#: neither, and creators were told "unavailable, try again in a moment".
+_PAYMENT_REQUIRED = 402
 
 #: How long an engine is left alone when the provider names no time: long enough not to ask it
 #: on every request, short enough that a raised cap is noticed within the hour.
@@ -56,7 +61,10 @@ def status_of(exc: BaseException) -> int | None:
 
 def spent(exc: BaseException) -> bool:
     """Whether a provider refused because the account has reached its usage limit."""
-    if status_of(exc) not in (400, 429):
+    status = status_of(exc)
+    if status == _PAYMENT_REQUIRED:
+        return True
+    if status not in (400, 429):
         return False
     return says_spent(str(exc))
 

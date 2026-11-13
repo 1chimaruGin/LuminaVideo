@@ -1,5 +1,5 @@
 """How a video looks and sounds: captions and their layout, music, the dub's mix, framing,
-text layers, blurs, and the edit's clips."""
+text layers, stickers, blurs, and the edit's clips."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import AfterValidator, BaseModel, Field
 
-from lumina.execution.compose import fonts
+from lumina.execution.compose import fonts, stickers
 
 
 def _known_typeface(v: str) -> str:
@@ -183,6 +183,51 @@ class TextsIn(BaseModel):
     layers: list[TextLayerIn] = Field(default_factory=list, max_length=30)
 
 
+class StickerLayerIn(BaseModel):
+    """One sticker over the video: which (`kind/style`, one of `GET /stickers`), how big,
+    when, and where its centre sits per export shape, as a text layer's does.
+
+    Shown from `start_ms` to `end_ms` (null: to the end). `loop` starts it over when it runs
+    out; off, it plays once and holds its last frame for the rest of its window.
+
+    The sticker is checked against the catalogue by the route that saves it, not here: this
+    model also reads stored projects back, and a project must still open if a sticker it
+    uses were ever taken out of the catalogue.
+    """
+
+    id: str = Field(min_length=1, max_length=40)
+    sticker: str = Field(pattern=r"^[a-z0-9]+(-[a-z0-9]+)*/[a-z0-9]+(-[a-z0-9]+)*$")
+    #: A multiplier on the base size (`stickers.STICKER_SIZE` of the short edge).
+    size: float = Field(default=1.0, ge=0.25, le=2.5)
+    loop: bool = True
+    start_ms: int = Field(default=0, ge=0)
+    end_ms: int | None = Field(default=None, ge=0)
+    at: dict[str, Spot] = Field(default_factory=dict)
+
+
+class StickersIn(BaseModel):
+    """Every sticker on the project, in drawing order (later ones on top). At most
+    `compose.stickers.MAX_PER_PROJECT`: each is its own overlay on every frame."""
+
+    layers: list[StickerLayerIn] = Field(default_factory=list, max_length=stickers.MAX_PER_PROJECT)
+
+
+class StickerOut(BaseModel):
+    """One sticker the editor can place: where to fetch it, how long it runs, its size, and
+    the box its visible part sits in (`x, y, w, h` in the file's pixels) — the editor crops to
+    it as the renderer does, so a sticker previews at the size and spot it exports at."""
+
+    key: str
+    kind: str
+    style: str
+    url: str
+    animated: bool
+    duration_ms: int
+    width: int
+    height: int
+    box: tuple[int, int, int, int]
+
+
 class BlurIn(BaseModel):
     """A region of the footage to blur, on the source picture: shares of its width and height
     from the top-left. Shown from `start_ms` to `end_ms` (null: to the end)."""
@@ -214,6 +259,19 @@ class CaptionAlsoOut(BaseModel):
     line_height: float
 
 
+class CaptionPieceOut(BaseModel):
+    """A one-row piece of a line (`captions.one_row`): shown from `start` to `end`, as shares
+    of the line's time, with its own units — each starting at a share of the piece's time —
+    and its own share of every secondary track. On one row, so no breaks."""
+
+    start: float
+    end: float
+    units: list[str]
+    at: list[float]
+    spaces: list[int] = Field(default_factory=list)
+    also: list[CaptionAlsoOut]
+
+
 class CaptionLineOut(BaseModel):
     """One line as the renderer sets it: its units (what lights up one at a time), where
     each starts as a share of the line's time, where the creator broke the line, and its
@@ -225,6 +283,9 @@ class CaptionLineOut(BaseModel):
     #: Units the text had a space before — the preview joins them as the renderer does.
     spaces: list[int] = Field(default_factory=list)
     also: list[CaptionAlsoOut]
+    #: With captions on one row, the pieces the line is shown in, one after another; empty
+    #: on two rows, where the line is shown whole.
+    pieces: list[CaptionPieceOut] = Field(default_factory=list)
 
 
 class CaptionCoverOut(BaseModel):
@@ -305,6 +366,22 @@ class SequenceOut(BaseModel):
     clips: list[ClipIn]
     videos: list[VideoOut]
     total_ms: int
+
+
+class QuietSpan(BaseModel):
+    """A stretch of one upload where the voice says nothing, in that upload's time."""
+
+    asset_id: uuid.UUID
+    start_ms: int
+    end_ms: int
+
+
+class QuietOut(BaseModel):
+    """Where the voice is silent inside its lines — what the editor's clean-up offers to cut
+    from a recap. `finding` while its track is still being measured; ask again shortly."""
+
+    state: Literal["ready", "finding", "failed"]
+    spans: list[QuietSpan] = Field(default_factory=list)
 
 
 class NewClip(BaseModel):

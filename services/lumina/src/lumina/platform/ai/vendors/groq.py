@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import ClassVar
+from typing import Any, ClassVar
 
 import structlog
 
@@ -29,10 +29,14 @@ class HostedWhisper:
     thirty-six at OpenAI. A forty-minute lecture costs less than three cents and comes back in
     around ten seconds.
 
-    Segment timings rather than word timings on purpose. Whisper's word timestamps are
-    interpolated rather than measured and drift on long files; the caption stage re-times
-    within a line anyway, from the language pack's reading speed, so asking for a precision
-    the model does not have would only be a slower way to get the same answer.
+    Lines are Whisper's segments — its text and where it breaks — but each starts at its
+    first word (`_started`). A segment starts where the one before it ended, pause and all:
+    on a Chinese drama its starts were 0.39 s early at the median and over a second early on
+    43 of 239 lines, worst on a short reply after a pause ("什么", 5.4 s), and the snap onto
+    the voice (`lines.fit`) could not pull them later, since the score under the dialogue
+    reads as speech. Its first words landed 0.02 s from Gemini's measured ones, with one line
+    in a hundred over 0.3 s out (1111-1902, 13 November). Asked for in the same request, at
+    no extra cost. Only the start: the end was not measured, and stays the segment's.
     """
 
     name = "whisper"
@@ -78,18 +82,17 @@ class HostedWhisper:
                             "language": pack.asr.decode.get("language", language),
                             "response_format": "verbose_json",
                             "temperature": "0",
+                            #: Both: the segments say what is a line, the words when it starts.
+                            "timestamp_granularities[]": ["segment", "word"],
                         },
                     )
 
             reply = await hearing.sent(send, engine=self.label)
 
+        said = reply.json()
         out = [
-            Segment(
-                text=str(seg.get("text", "")),
-                start_ms=round(float(seg.get("start", 0)) * 1000),
-                duration_ms=round((float(seg.get("end", 0)) - float(seg.get("start", 0))) * 1000),
-            )
-            for seg in reply.json().get("segments", [])
+            _started(seg, said.get("words") or [])
+            for seg in said.get("segments", [])
             # The model's own verdict on whether anyone was speaking — Whisper's alone, so read
             # here; what any engine invents is `lines.finish`'s. Over a music bed it runs high
             # while the words still look confident, which is exactly the case a reader cannot
@@ -98,3 +101,30 @@ class HostedWhisper:
         ]
         log.info("transcribe.hosted", engine=self.label, segments=len(out), language=language)
         return Heard(lines=tuple(out))
+
+
+#: How far before a segment's start its first word may begin and still be its own: the two
+#: are rounded separately, to hundredths of a second.
+_WORD_SLACK_S = 0.05
+
+
+def _started(seg: dict[str, Any], words: list[dict[str, Any]]) -> Segment:
+    """A Whisper segment as a line that starts at its first word, not at the end of the
+    pause before it (see `HostedWhisper`). A segment with no word inside it — a provider that
+    ignored the request for words — keeps its own start. Never later than its own end."""
+    start = float(seg.get("start", 0))
+    end = float(seg.get("end", 0))
+    first = next(
+        (
+            float(w["start"])
+            for w in words
+            if start - _WORD_SLACK_S <= float(w.get("start", -1)) < end
+        ),
+        start,
+    )
+    begin = min(max(first, start), end)
+    return Segment(
+        text=str(seg.get("text", "")),
+        start_ms=round(begin * 1000),
+        duration_ms=round((end - begin) * 1000),
+    )

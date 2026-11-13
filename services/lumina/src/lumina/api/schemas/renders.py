@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -49,6 +50,9 @@ class NewRender(BaseModel):
     #: whole and still, which is what a documentary or anything a viewer *reads* wants — and
     #: what someone asks for when the moving highlight is the thing they do not like.
     caption_karaoke: bool = False
+    #: How many rows a caption may take. 1 shows a longer line as one-row pieces, each while
+    #: its own words are said (`captions.one_row`); 2 is the subtitling norm.
+    caption_rows: Literal[1, 2] = 2
     #: The captions' face, one of `GET /fonts` typefaces.
     caption_typeface: Typeface = "sans"
     #: The words' colour over the style's, as a text layer's is; None keeps the style's.

@@ -7,7 +7,6 @@ measured split is not measured again, and an episode already written is not writ
 
 from __future__ import annotations
 
-import asyncio
 import tempfile
 import uuid
 from pathlib import Path
@@ -21,17 +20,12 @@ from lumina.domain.split import (
     SplitState,
     default_name,
     episodes,
-    pauses_between,
     suggest,
 )
 from lumina.execution.compose import ffmpeg
 from lumina.execution.stages._shared import Ctx, log
 from lumina.execution.stages.ingest import wants_proxy
 from lumina.queue.queue import Queue
-from lumina.transcript import speech
-
-#: Quiet shorter than this is a breath inside a sentence, not a place to end an episode.
-PAUSE_MS = 400
 
 
 async def _split(ctx: Ctx, payload: dict[str, Any]) -> Split | None:
@@ -39,10 +33,11 @@ async def _split(ctx: Ctx, payload: dict[str, Any]) -> Split | None:
 
 
 async def scan(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
-    """Where the upload can be cut: the pauses in its speech and its keyframes.
+    """Where the upload can be cut: its keyframes.
 
-    The speech is found as it is for captions (`transcript.speech`) — by loudness, on the
-    16 kHz mono every transcriber takes — so a cut lands where a caption would end.
+    Pauses in speech are not looked for — the creator places the cuts by eye, and finding
+    speech meant decoding the whole soundtrack of a long file first. `pauses` stays empty, so
+    every cut simply goes to the keyframe nearest where it was aimed (`domain.split.place`).
     """
     split = await _split(ctx, payload)
     if split is None:
@@ -54,17 +49,7 @@ async def scan(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
         source = await ctx.assets.save_to(split.source_asset_id, work / "source")
         media = await ffmpeg.probe(source)
         frames = await ffmpeg.keyframes(source)
-        pauses: list[list[int]] = []
-        if media.has_audio:
-            audio = await ffmpeg.extract_audio(source, work / "speech.wav")
-            wave = await asyncio.to_thread(speech.read_wav, audio)
-            if wave is not None:
-                stretches = await asyncio.to_thread(speech.find_speech, wave)
-                pauses = pauses_between(
-                    [(s.start_ms, s.end_ms) for s in stretches],
-                    media.duration_ms,
-                    least_ms=PAUSE_MS,
-                )
+    pauses: list[list[int]] = []
     split.pauses = pauses
     split.keyframes = frames
     #: A first suggestion, so the page opens with episodes on it rather than an empty line.

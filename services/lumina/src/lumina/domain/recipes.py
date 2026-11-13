@@ -81,6 +81,12 @@ class RecipeSpec:
     #: Another video can be joined onto it: its lines are what is said, so a joined video is
     #: heard and its lines added the same way.
     joins: bool = False
+    #: Heard lines that are pieces of one sentence are joined as they are translated
+    #: (`translate.translate_segments`'s `join`). Whisper cuts Chinese at every clause — a
+    #: median subtitle of 1.4 s, one in five under a second — and what is read or said in
+    #: the target is the sentence. Not where the lines are written (a recap, a narration) or
+    #: chosen as moments (a clip).
+    merges_heard_lines: bool = False
     #: Its clock comes from the narration rather than the footage: a line is as long as it
     #: takes to say, and the picture adapts to the voice.
     timed_by_narration: bool = False
@@ -201,6 +207,7 @@ RECIPES: dict[Recipe, RecipeSpec] = {
             keeps_whole_source=True,
             plays_edit=True,
             joins=True,
+            merges_heard_lines=True,
             switchable=True,
             progress=(Stage.INGEST, Stage.TRANSCRIBE, Stage.CAPTIONS, Stage.VOICE, Stage.COMPOSE),
         ),
@@ -280,6 +287,7 @@ RECIPES: dict[Recipe, RecipeSpec] = {
             keeps_whole_source=True,
             plays_edit=True,
             joins=True,
+            merges_heard_lines=True,
             switchable=True,
             progress=(Stage.INGEST, Stage.TRANSCRIBE, Stage.CAPTIONS, Stage.COMPOSE),
         ),

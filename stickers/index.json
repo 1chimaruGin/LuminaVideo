@@ -1,0 +1,46 @@
+{
+  "stickers": [
+    {
+      "key": "like-comment-subscribe-bell/bar",
+      "file": "like-comment-subscribe-bell/bar.webm",
+      "animated": true,
+      "duration_ms": 3850,
+      "width": 640,
+      "height": 360,
+      "box": [
+        24,
+        126,
+        588,
+        108
+      ]
+    },
+    {
+      "key": "subscribe/3d-box",
+      "file": "subscribe/3d-box.webm",
+      "animated": true,
+      "duration_ms": 8333,
+      "width": 512,
+      "height": 288,
+      "box": [
+        6,
+        80,
+        484,
+        122
+      ]
+    },
+    {
+      "key": "subscribe-bell/minimal",
+      "file": "subscribe-bell/minimal.webm",
+      "animated": true,
+      "duration_ms": 2000,
+      "width": 512,
+      "height": 288,
+      "box": [
+        96,
+        118,
+        338,
+        140
+      ]
+    }
+  ]
+}

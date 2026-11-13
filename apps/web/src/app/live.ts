@@ -149,6 +149,8 @@ export function useLiveStudio() {
     setTextLayers,
     blurRegions,
     setBlurRegions,
+    stickerLayers,
+    setStickerLayers,
     editable,
     sequenceQuery,
     setSequence,
@@ -362,6 +364,8 @@ export function useLiveStudio() {
     setTextLayers,
     blurRegions,
     setBlurRegions,
+    stickerLayers,
+    setStickerLayers,
     voiceState: plan.data?.voice_state ?? null,
     //: Which Generate tool made this video, if one did; and a story's state before drawing.
     tool: plan.data?.tool ?? null,

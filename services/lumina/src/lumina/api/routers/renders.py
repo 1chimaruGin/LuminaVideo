@@ -63,6 +63,8 @@ def _look_of(channel: Channel | None) -> dict[str, Any]:
         "color": identity.get("caption_color") or None,
         "bold": identity.get("caption_bold") is True,
         "italic": identity.get("caption_italic") is True,
+        #: Two unless the kit says one — the norm, and what every earlier export was.
+        "rows": 1 if identity.get("caption_rows") == 1 else 2,
         "background": identity.get("caption_background"),
         "background_opacity": identity.get("caption_background_opacity"),
         "shadow": identity.get("caption_shadow"),
@@ -103,10 +105,10 @@ def _pin(pic_x: object, pic_bottom: object) -> dict[str, float]:
 async def fingerprint(session: Any, project: Project, aspect: str, look: dict[str, Any]) -> str:
     """Everything that decides what a render of this shape looks like, hashed.
 
-    The project's framing for this shape, its text layers, blurs and edit; every line's words,
-    timing and source; the caption languages; the caption look; the mark. Two renders with
-    the same fingerprint are the same video — and a render whose fingerprint differs from the
-    project's now was made before an edit.
+    The project's framing for this shape, its text layers, stickers, blurs and edit; every
+    line's words, timing and source; the caption languages; the caption look; the mark. Two
+    renders with the same fingerprint are the same video — and a render whose fingerprint
+    differs from the project's now was made before an edit.
     """
     channel = await session.get(Channel, project.channel_id)
     identity = (channel.identity if channel is not None else None) or {}
@@ -130,6 +132,13 @@ async def fingerprint(session: Any, project: Project, aspect: str, look: dict[st
         #: framing reset to the defaults are the same video, and must not read as an edit.
         "framing": dataclasses.asdict(ffmpeg.Framing.of((project.framing or {}).get(aspect))),
         "texts": (project.texts or {}).get("layers") or [],
+        #: Only once there are some, so every export made before stickers existed keeps its
+        #: fingerprint instead of showing as made before an edit — the look's rule below.
+        **(
+            {"stickers": project.stickers["layers"]}
+            if (project.stickers or {}).get("layers")
+            else {}
+        ),
         "blurs": (project.blurs or {}).get("regions") or [],
         "sequence": [
             [str(c.asset_id), c.in_ms, c.out_ms]
@@ -151,6 +160,8 @@ async def fingerprint(session: Any, project: Project, aspect: str, look: dict[st
             "bold": bool(look.get("bold", False)),
             #: Only when on, so earlier renders keep their fingerprint — see "stroke".
             **({"italic": True} if look.get("italic") else {}),
+            #: Only when one row, so every export made before the choice keeps its fingerprint.
+            **({"rows": 1} if look.get("rows") == 1 else {}),
             #: Only when set, so adding the field did not make every earlier render's
             #: fingerprint differ and show it as made before an edit.
             **({"stroke": str(look["stroke"])} if look.get("stroke") else {}),
@@ -329,6 +340,7 @@ async def start_render(
         "color": body.caption_color,
         "bold": body.caption_bold,
         "italic": body.caption_italic,
+        "rows": body.caption_rows,
         "background": body.caption_background,
         "background_opacity": body.caption_background_opacity,
         "shadow": body.caption_shadow,
@@ -368,6 +380,7 @@ async def start_render(
                 "caption_pic_x": body.caption_pic_x,
                 "caption_pic_bottom": body.caption_pic_bottom,
                 "caption_karaoke": body.caption_karaoke,
+                "caption_rows": body.caption_rows,
                 "caption_typeface": body.caption_typeface,
                 "caption_color": body.caption_color,
                 "caption_bold": body.caption_bold,
@@ -390,6 +403,7 @@ async def start_render(
                 #: Snapshotted for the same reason: editing the title while this waits in the
                 #: queue must not change a render that was already asked for.
                 "texts": project.texts or {},
+                "stickers": project.stickers or {},
                 "blurs": project.blurs or {},
                 #: The edit, as it is now — the same reason as the framing.
                 "sequence": project.sequence or {},

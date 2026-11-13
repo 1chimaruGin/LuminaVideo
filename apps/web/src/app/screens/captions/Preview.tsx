@@ -5,10 +5,20 @@
  */
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { type Playhead, usePlayhead } from '../../playhead'
-import type { BlurIn, CaptionLayoutOut, StyleDefaults, TextLayerIn } from '@lumina/client'
+import type {
+  BlurIn,
+  CaptionLayoutOut,
+  StickerLayerIn,
+  StickerOut,
+  StyleDefaults,
+  TextLayerIn,
+} from '@lumina/client'
+import { API_BASE } from '../../../api/client'
 import { clampSize, SIZE_MAX, SIZE_MIN, SIZE_STEPS, shapeOf } from '../../data'
 import { NONE } from '../../ColorPick'
 import { type Cue, type DraggedLine, clamp } from './model'
+import { shownAt } from './rows'
+import { clampStickerSize, stickerClock, stickerDrawn } from './stickers'
 
 /** Where TikTok draws its buttons, name and caption over a 9:16 video. Things under these
  *  marks are hidden on the phone, so captions and text belong outside them. */
@@ -572,10 +582,13 @@ export function CaptionPage({
     ? `translate(${liveLeft - restLeft}px, ${Math.round((rest.b - live.b) * layout.height)}px)`
     : undefined
   const dragging = live != null
-  const line = cue ? layout.lines[cue.sceneId] : undefined
+  //: The line, or on one row the piece of it being said, and how far through that it is.
+  const { line, share } = shownAt(
+    cue ? layout.lines[cue.sceneId] : undefined,
+    cue ? (at - cue.startMs) / Math.max(1, cue.endMs - cue.startMs) : 0,
+  )
   const units = line && line.units.length ? line.units : cue ? [cue.text] : []
-  //: The unit lit now: the last one whose start has passed, as a share of the line.
-  const share = cue ? (at - cue.startMs) / Math.max(1, cue.endMs - cue.startMs) : 0
+  //: The unit lit now: the last one whose start has passed, as a share of what is shown.
   const lit = karaoke && line?.at.length ? line.at.filter((a) => a <= share + 1e-6).length - 1 : -1
 
   /**
@@ -1019,6 +1032,173 @@ export function LayerBox({
       {/* `data-t`: the copy a second outline is drawn from — `captions._layer_html`. */}
       <span style={{ top: `${shift}em` }} data-t={layer.text}>
         {layer.text}
+      </span>
+      {chosen
+        ? (['nw', 'ne', 'sw', 'se'] as const).map((c) => (
+            <i key={c} className="ed-layer-h" data-corner={c} onPointerDown={grow(c)} />
+          ))
+        : null}
+    </div>
+  )
+}
+
+/**
+ * A sticker on the preview: the same file the export burns in, cropped to the same box and
+ * drawn at the same size (`stickerDrawn`), centred on its spot. Dragged to move it, a corner to
+ * size it.
+ *
+ * Its `<video>` follows the editor's playhead rather than its own clock: sought whenever it
+ * drifts from where the export would be (`stickerClock`), and played only while the editor
+ * plays. Left to run by itself it went on looping over a paused editor, and a seek showed a
+ * moment the export never would.
+ */
+export function StickerBox({
+  layer,
+  sticker,
+  spot,
+  short,
+  head,
+  playing,
+  chosen,
+  onPick,
+  onMove,
+  onSize,
+}: {
+  layer: StickerLayerIn
+  sticker: StickerOut
+  spot: { x: number; y: number }
+  /** The export frame's short edge, in its pixels — what the renderer sizes stickers from. */
+  short: number
+  head: Playhead
+  playing: boolean
+  chosen: boolean
+  onPick: () => void
+  onMove: (spot: { x: number; y: number }) => void
+  onSize: (size: number) => void
+}) {
+  const self = useRef<HTMLDivElement>(null)
+  const media = useRef<HTMLVideoElement>(null)
+  const [dragging, setDragging] = useState(false)
+  //: As a text layer's: the size while a corner is held, and until the saved one arrives.
+  const [sizing, setSizing] = useState<number | null>(null)
+  useEffect(() => setSizing(null), [layer.size])
+  const size = sizing ?? layer.size ?? 1
+  const [w, h] = stickerDrawn(sticker, size, short)
+  const [bx, by, bw, bh] = sticker.box
+  const kx = w / bw
+  const ky = h / bh
+
+  const loop = layer.loop ?? true
+  const playingNow = useRef(playing)
+  playingNow.current = playing
+  useEffect(() => {
+    const el = media.current
+    if (!el) return
+    const sync = () => {
+      const want = stickerClock(layer, sticker, head.get()) / 1000
+      //: A little drift is the two clocks ticking apart, not worth a seek's stutter.
+      if (Math.abs(el.currentTime - want) > 0.15) el.currentTime = want
+      const more = loop || want < sticker.duration_ms / 1000 - 0.05
+      if (playingNow.current && el.paused && more) void el.play().catch(() => {})
+    }
+    sync()
+    return head.subscribe(sync)
+  }, [head, layer, sticker, loop])
+  useEffect(() => {
+    const el = media.current
+    if (!el) return
+    if (playing) void el.play().catch(() => {})
+    else el.pause()
+  }, [playing])
+
+  //: As `LayerBox`'s corner: out grows it, in shrinks it, both sides moving.
+  const grow = (corner: 'nw' | 'ne' | 'sw' | 'se') => (e: React.PointerEvent<HTMLElement>) => {
+    const el = self.current
+    if (!el || e.button !== 0) return
+    e.stopPropagation()
+    onPick()
+    const handle = e.currentTarget
+    handle.setPointerCapture(e.pointerId)
+    const from = { x: e.clientX, w: el.getBoundingClientRect().width, size: layer.size ?? 1 }
+    const outward = corner === 'ne' || corner === 'se' ? 1 : -1
+    let last = from.size
+    setDragging(true)
+    handle.onpointermove = (m) => {
+      const f = (from.w + 2 * outward * (m.clientX - from.x)) / from.w
+      last = clampStickerSize(from.size * Math.max(0.05, f))
+      setSizing(last)
+    }
+    handle.onpointerup = handle.onpointercancel = () => {
+      handle.onpointermove = null
+      handle.onpointerup = handle.onpointercancel = null
+      setDragging(false)
+      if (last !== from.size) onSize(last)
+      else setSizing(null)
+    }
+  }
+  //: As `LayerBox`: moved with a transform until release, then placed by `left`/`top`.
+  useLayoutEffect(() => {
+    if (!dragging && self.current) self.current.style.transform = ''
+  }, [spot.x, spot.y, dragging])
+  const start = (e: React.PointerEvent<HTMLDivElement>) => {
+    const frame = e.currentTarget.parentElement
+    if (!frame || e.button !== 0) return
+    e.stopPropagation()
+    onPick()
+    const el = e.currentTarget
+    el.setPointerCapture(e.pointerId)
+    const box = frame.getBoundingClientRect()
+    const fw = frame.clientWidth
+    const fh = frame.clientHeight
+    const dx = e.clientX - (box.left + spot.x * box.width)
+    const dy = e.clientY - (box.top + spot.y * box.height)
+    let last: { x: number; y: number } | null = null
+    setDragging(true)
+    el.onpointermove = (m) => {
+      last = {
+        x: clamp((m.clientX - dx - box.left) / box.width, 0.02, 0.98),
+        y: clamp((m.clientY - dy - box.top) / box.height, 0.02, 0.98),
+      }
+      el.style.transform = `translate(calc(-50% + ${(last.x - spot.x) * fw}px), calc(-50% + ${(last.y - spot.y) * fh}px))`
+    }
+    el.onpointerup = el.onpointercancel = () => {
+      el.onpointermove = null
+      el.onpointerup = el.onpointercancel = null
+      if (last && (last.x !== spot.x || last.y !== spot.y)) onMove(last)
+      setDragging(false)
+    }
+  }
+
+  const src = `${API_BASE}${sticker.url}`
+  //: The whole file, scaled so its box is `w × h`, and moved so only the box shows.
+  const fit = {
+    width: `${sticker.width * kx}px`,
+    height: `${sticker.height * ky}px`,
+    left: `${-bx * kx}px`,
+    top: `${-by * ky}px`,
+  }
+  return (
+    <div
+      ref={self}
+      className="ed-sticker-box"
+      data-chosen={chosen}
+      data-dragging={dragging}
+      data-sticker={sticker.key}
+      style={{
+        left: `${spot.x * 100}%`,
+        top: `${spot.y * 100}%`,
+        width: `${w}px`,
+        height: `${h}px`,
+        ['--lh' as string]: `${Math.round(short * 0.04)}px`,
+      }}
+      onPointerDown={start}
+    >
+      <span className="ed-sticker-crop">
+        {sticker.animated ? (
+          <video ref={media} src={src} muted playsInline loop={loop} preload="auto" style={fit} />
+        ) : (
+          <img src={src} alt="" draggable={false} style={fit} />
+        )}
       </span>
       {chosen
         ? (['nw', 'ne', 'sw', 'se'] as const).map((c) => (

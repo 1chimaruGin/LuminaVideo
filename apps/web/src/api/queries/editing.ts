@@ -11,12 +11,15 @@ import type {
   BlurIn,
   ClipIn,
   SequenceOut,
+  QuietOut,
   CaptionLayoutOut,
   LineEdit,
   TextStyleOut,
   FontsOut,
   ProjectOut,
   SceneOut,
+  StickerLayerIn,
+  StickerOut,
 } from '@lumina/client'
 import {
   projectsAddTrack,
@@ -28,6 +31,7 @@ import {
   projectsSetBlurs,
   projectsGetSequence,
   projectsSetSequence,
+  projectsGetQuiet,
   projectsChooseMoments,
   projectsCaptionLayout,
   projectsChoosePicture,
@@ -41,6 +45,8 @@ import {
   scenesResetShift,
   projectsShowCaptions,
   projectsCoverCaptions,
+  projectsSetStickers,
+  stickersListStickers,
 } from '@lumina/client'
 
 import '../client'
@@ -210,6 +216,45 @@ export function useSetBlurs(projectId: string | null) {
   })
 }
 
+/** Every sticker on the project, written as one list. Optimistic: they are dragged. */
+export function useSetStickers(projectId: string | null) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (layers: StickerLayerIn[]) =>
+      as<ProjectOut>(
+        (
+          await projectsSetStickers({
+            path: { project_id: projectId! },
+            body: { layers },
+            throwOnError: true,
+          })
+        ).data,
+      ),
+    onMutate: async (layers) => {
+      await qc.cancelQueries({ queryKey: keys.projects })
+      const before = qc.getQueryData<ProjectOut[]>(keys.projects)
+      qc.setQueryData<ProjectOut[]>(keys.projects, (list) =>
+        list?.map((p) => (p.id === projectId ? { ...p, stickers: { layers } } : p)),
+      )
+      return { before }
+    },
+    onError: (_e, _v, ctx) => {
+      if (ctx?.before) qc.setQueryData(keys.projects, ctx.before)
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: keys.projects }),
+  })
+}
+
+/** The built-in stickers the editor can place. Fixed per deploy, as the fonts are. */
+export function useStickerCatalogue() {
+  return useQuery({
+    queryKey: ['stickers'] as const,
+    staleTime: Infinity,
+    queryFn: async () =>
+      as<StickerOut[]>((await stickersListStickers({ throwOnError: true })).data),
+  })
+}
+
 /**
  * The edit — which stretches of which uploads make the video, in order — and every upload it
  * can draw from. Only for projects made from the creator's own footage.
@@ -222,6 +267,22 @@ export function useSequence(projectId: string | null, enabled: boolean) {
       as<SequenceOut>(
         (await projectsGetSequence({ path: { project_id: projectId! }, throwOnError: true })).data,
       ),
+  })
+}
+
+/**
+ * Where the voice says nothing inside its lines — the dead air a recap's clean-up offers to cut.
+ * Measured once per voice track on the server; while it is (`finding`), asked again every two
+ * seconds. Keyed by the track, so a recap voiced again is measured again.
+ */
+export function useQuiet(projectId: string | null, track: string | null) {
+  return useQuery({
+    queryKey: ['quiet', projectId ?? '', track ?? ''] as const,
+    enabled: Boolean(projectId && track),
+    queryFn: async () =>
+      as<QuietOut>((await projectsGetQuiet({ path: { project_id: projectId! }, throwOnError: true })).data),
+    refetchInterval: (q) => (q.state.data?.state === 'finding' ? 2000 : false),
+    staleTime: Infinity,
   })
 }
 
@@ -357,6 +418,8 @@ export function useCaptionLayout(
     ring?: string
     ring_width?: number
     highlight?: string
+    /** 1 to get each line's one-row pieces (`CaptionLineOut.pieces`); 2, or unset, for none. */
+    rows?: 1 | 2
   },
   version: string,
 ) {

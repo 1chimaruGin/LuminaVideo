@@ -1,4 +1,4 @@
-# Lumina
+c# Lumina
 
 A creator describes what they want to post; Lumina plans it, generates it across third-party
 AI models, and assembles a finished short-form video.

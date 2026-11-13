@@ -96,4 +96,7 @@ browser: ## Fetch the Chromium that rasterizes captions (~170 MB)
 client: ## Regenerate the typed TS API client from OpenAPI
 	pnpm client:generate
 
-.PHONY: help install up down db db-reset up-docker api worker render web mock migrate revision test e2e lint fmt client fonts browser reset-demo
+stickers: ## Describe stickers/ for the editor and renderer (converts GIFs, writes stickers/index.json)
+	cd $(PY) && uv run python scripts/build_stickers.py
+
+.PHONY: help install up down db db-reset up-docker api worker render web mock migrate revision test e2e lint fmt client fonts browser reset-demo stickers

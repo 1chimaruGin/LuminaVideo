@@ -18,7 +18,7 @@ from lumina.api.main import app
 from lumina.db.base import get_session
 from lumina.db.models import Channel, User
 from lumina.domain.money import Cents
-from lumina.execution.compose import fonts
+from lumina.execution.compose import fonts, stickers
 from lumina.state.ledger import Ledger
 
 DB = os.environ.get("TEST_DATABASE_URL")
@@ -401,6 +401,74 @@ async def test_text_layers_are_a_list_like_subtitles(client):
         f"/projects/{project_id}/texts", json={"layers": [{"id": "x", "style": "comic"}]}
     )
     assert r.status_code == 422
+
+
+@pytest.fixture
+def sticker_catalogue(tmp_path, monkeypatch):
+    """Two stickers of the tests' own, so these do not depend on what is in `stickers/`."""
+    (tmp_path / "bell").mkdir()
+    (tmp_path / "bell" / "neon.webm").write_bytes(b"webm")
+    (tmp_path / "like").mkdir()
+    (tmp_path / "like" / "red.png").write_bytes(b"png")
+    found = {
+        "bell/neon": stickers.Sticker(
+            key="bell/neon", path=tmp_path / "bell" / "neon.webm", animated=True,
+            duration_ms=2000, width=512, height=288, box=(96, 118, 338, 140),
+        ),
+        "like/red": stickers.Sticker(
+            key="like/red", path=tmp_path / "like" / "red.png", animated=False,
+            duration_ms=0, width=512, height=512, box=(0, 0, 512, 512),
+        ),
+    }  # fmt: skip
+    monkeypatch.setattr(stickers, "catalogue", lambda: found)
+    return found
+
+
+async def test_stickers_are_a_list_like_text_layers(client, sticker_catalogue):
+    await client.post("/projects", json={"brief": "One. Two. Three."})
+    project_id = (await client.get("/projects")).json()[0]["id"]
+
+    layers = [
+        {"id": "a", "sticker": "bell/neon", "size": 1.5, "at": {"9:16": {"x": 0.5, "y": 0.8}}},
+        {"id": "b", "sticker": "like/red", "loop": False, "start_ms": 1000, "end_ms": 4000},
+    ]
+    r = await client.put(f"/projects/{project_id}/stickers", json={"layers": layers})
+    assert r.status_code == 200, r.text
+    listed = next(p for p in (await client.get("/projects")).json() if p["id"] == project_id)
+    got = listed["stickers"]["layers"]
+    assert [x["id"] for x in got] == ["a", "b"]
+    assert got[0]["size"] == 1.5 and got[0]["loop"] is True
+    assert got[1]["loop"] is False and got[1]["end_ms"] == 4000
+
+    def put(*layer: dict[str, object]):
+        return client.put(f"/projects/{project_id}/stickers", json={"layers": list(layer)})
+
+    assert (await put({"id": "x", "sticker": "bell/gold"})).status_code == 400, "not one"
+    late = {"id": "x", "sticker": "bell/neon", "start_ms": 3000, "end_ms": 1000}
+    assert (await put(late)).status_code == 400
+    odd = {"id": "x", "sticker": "bell/neon", "at": {"3:7": {"x": 0.5, "y": 0.5}}}
+    assert (await put(odd)).status_code == 400
+    assert (await put({"id": "x", "sticker": "../etc/passwd"})).status_code == 422
+    many = [{"id": str(i), "sticker": "bell/neon"} for i in range(11)]
+    assert (await put(*many)).status_code == 422, "ten at most: each is an overlay"
+
+
+async def test_the_sticker_catalogue_and_its_files_are_public(api, sticker_catalogue):
+    """The editor plays the file the renderer burns in, from a `<video>` with no credentials —
+    so asked here with none."""
+    client = api
+    listed = (await client.get("/stickers")).json()
+    assert [s["key"] for s in listed] == ["bell/neon", "like/red"]
+    bell = listed[0]
+    assert (bell["kind"], bell["style"], bell["animated"]) == ("bell", "neon", True)
+    assert bell["box"] == [96, 118, 338, 140]
+
+    r = await client.get(bell["url"])
+    assert r.status_code == 200 and r.content == b"webm"
+    assert r.headers["content-type"] == "video/webm"
+    assert (await client.get("/stickers/like/red.png")).headers["content-type"] == "image/png"
+    assert (await client.get("/stickers/bell/gold.webm")).status_code == 404
+    assert (await client.get("/stickers/bell/..%2Findex.json")).status_code == 404
 
 
 async def test_text_styles_carry_the_renderers_css(client):

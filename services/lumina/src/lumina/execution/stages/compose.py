@@ -18,6 +18,7 @@ from lumina.domain.recipes import spec
 from lumina.execution import dubtrack
 from lumina.execution.compose import captions as captions_mod
 from lumina.execution.compose import ffmpeg
+from lumina.execution.compose import stickers as stickers_mod
 from lumina.execution.stages._shared import (
     ENCODE_PROGRESS,
     PREPARE_PROGRESS,
@@ -397,7 +398,10 @@ async def compose(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
         #: the plan: the timed tracks are padded to it so nothing lingers past its window.
         span_ms = sum([await ffmpeg.probe_duration_ms(c) for c in clips])
         layers = await _text_track(payload, project, work, size, aspect, span_ms)
-        overlay = await _caption_overlay(ctx, payload, work, size, reframe, mark, layers, span_ms)
+        placed = _stickers(payload, aspect, span_ms)
+        overlay = await _caption_overlay(
+            ctx, payload, work, size, reframe, mark, layers, span_ms, placed
+        )
         #: Only over the whole, untouched upload — an edited video's clips already carry
         #: their sound, mixed as each was cut — and only when there is a sound to keep.
         keep_under = (
@@ -589,6 +593,42 @@ async def _text_track(
     return await captions_mod.rasterize_layers(windows, work, width=size.w, height=size.h)
 
 
+def _stickers(payload: dict[str, Any], aspect: str, span_ms: int) -> list[stickers_mod.Placed]:
+    """The project's stickers for this render, each placed in *this* shape — falling back to
+    where it was put in another, as a text layer does (`_text_track`).
+
+    A sticker no longer in the catalogue is left out and logged rather than failing the
+    export: the files are never removed (`compose.stickers`), so this is a broken deploy, and
+    the creator's video is still worth delivering without it.
+    """
+    known = stickers_mod.catalogue()
+    placed: list[stickers_mod.Placed] = []
+    for item in (payload.get("stickers") or {}).get("layers") or []:
+        sticker = known.get(str(item.get("sticker") or ""))
+        if sticker is None:
+            log.warning("compose.sticker_missing", sticker=item.get("sticker"))
+            continue
+        at = item.get("at") or {}
+        spot = at.get(aspect) or next(iter(at.values()), None) or {"x": 0.5, "y": 0.8}
+        start = max(0, int(item.get("start_ms") or 0))
+        end = item.get("end_ms")
+        end = span_ms if end is None else min(int(end), span_ms)
+        if end <= start:
+            continue
+        placed.append(
+            stickers_mod.Placed(
+                sticker=sticker,
+                x=float(spot.get("x", 0.5)),
+                y=float(spot.get("y", 0.8)),
+                size=float(item.get("size") or 1.0),
+                start_ms=start,
+                end_ms=end,
+                loop=item.get("loop", True) is not False,
+            )
+        )
+    return placed
+
+
 async def _caption_overlay(
     ctx: Ctx,
     payload: dict[str, Any],
@@ -598,6 +638,7 @@ async def _caption_overlay(
     watermark: Path | None = None,
     layers: list[captions_mod.CaptionState] | None = None,
     span_ms: int | None = None,
+    placed: list[stickers_mod.Placed] | None = None,
 ) -> tuple[list[str], str] | None:
     """Materialise the caption states this render was handed, ready for the filter graph.
 
@@ -617,6 +658,7 @@ async def _caption_overlay(
             watermark=watermark,
             layers=layers,
             span_ms=span_ms,
+            stickers=placed,
         )
         return (inputs, graph) if graph else None
 
@@ -638,5 +680,6 @@ async def _caption_overlay(
         layers=layers,
         span_ms=span_ms,
         cover=payload.get("cover"),
+        stickers=placed,
     )
     return (inputs, graph) if graph else None

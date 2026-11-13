@@ -85,6 +85,8 @@ select = ["E", "F", "I", "N", "UP", "B", "SIM", "RUF", "ASYNC"]
 # Same for where heard words are cut into lines: the cut is decided by 。！？ and ，、.
 "src/lumina/transcript/lines.py" = ["RUF001", "RUF002", "RUF003"]
 "tests/execution/test_lines.py" = ["RUF001", "RUF002", "RUF003"]
+# And where a caption is split onto one row, at the same marks.
+"tests/execution/test_one_row.py" = ["RUF001", "RUF002", "RUF003"]
 # And where speech is timed: a voice pauses at ， and 。, so the samples keep them.
 "scripts/speech_rate.py" = ["RUF001", "RUF002", "RUF003"]
 

@@ -230,8 +230,14 @@ async def voice_sample(voice_id: str, language: str) -> Response:
     pack, so the whole space is a few dozen files and every one of them is cached after the
     first request.
     """
+    #: Every voice the picker lists (`voices`), Free ones included: left out, a Free voice's
+    #: play button answered 404 and played nothing.
     offered = {v.id for v in speak.voices_for(language)} | {
-        name for _quality, name, _voice in speak.natural_voices_for(language)
+        name
+        for _quality, name, _voice in (
+            *speak.natural_voices_for(language),
+            *speak.free_voices_for(language),
+        )
     }
     if voice_id not in offered:
         raise HTTPException(status.HTTP_404_NOT_FOUND, f"no voice {voice_id!r} for {language}")

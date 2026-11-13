@@ -425,6 +425,14 @@ def _ends(text: str, marks: frozenset[str]) -> bool:
     return bool(stripped) and stripped[-1] in marks
 
 
+def ends_at(text: str, pack: LanguagePack | None) -> int:
+    """What cutting a line after `text` lands on: 2 a sentence end, 1 a clause, 0 neither —
+    the ranking `_best_cut` uses, for a caption split onto rows of its own (`captions.one_row`)
+    to choose its cuts the way a heard line's are chosen."""
+    enders = _ENDERS | frozenset(pack.typography.sentence_enders if pack else ())
+    return 2 if _ends(text, enders) else 1 if _ends(text, _CLAUSE) else 0
+
+
 def _is_punctuation(text: str) -> bool:
     return all(unicodedata.category(ch).startswith("P") for ch in text)
 

@@ -17,8 +17,9 @@ import { useMediaLinkState } from '../../../api/media'
 import { usePeaks } from '../../peaks'
 import { type Playhead, usePlayhead } from '../../playhead'
 import { formatPosition, formatTimecode } from '../../time'
-import type { ClipIn, DubMusic, SequenceOut, VideoOut } from '@lumina/client'
+import type { ClipIn, DubMusic, SequenceOut, StickerLayerIn, VideoOut } from '@lumina/client'
 import { musicSpan } from './audio'
+import { laneRows } from './stickers'
 import { type Cue, type DraggedLine, clamp, inside, placedOf, shift } from './model'
 
 /** Intervals people count video in. The smallest that keeps the ruler under ten labels wins. */
@@ -1134,6 +1135,152 @@ export function MusicLane({
         {music.name}
         {voiced && music.duck !== false ? ' · lowered under the voice' : ''}
       </em>
+      <i className="ed-edge" data-side="out" onPointerDown={(e) => grab(e, 'out')} />
+    </div>
+  )
+}
+
+//: The shortest a sticker's window is dragged to: shorter, it is a flash nobody reads.
+const STICKER_MIN_MS = 300
+
+/**
+ * The stickers, one bar each on their own lane: dragged to move one, by an edge to change when
+ * it comes or goes, tapped to choose it. As the music bar, on the timeline's own drag (`LaneDrag`).
+ */
+export function StickerLane({
+  stickers,
+  nameOf,
+  total,
+  chosen,
+  onChoose,
+  onSeek,
+  onTime,
+}: {
+  stickers: StickerLayerIn[]
+  nameOf: (l: StickerLayerIn) => string
+  total: number
+  chosen: string | null
+  onChoose: (id: string) => void
+  onSeek: (ms: number) => void
+  onTime: (id: string, start: number, end: number | null) => void
+}) {
+  const { row, rows } = laneRows(stickers, total)
+  return (
+    <>
+      {stickers.map((l) => (
+        <StickerBar
+          key={l.id}
+          layer={l}
+          name={nameOf(l)}
+          total={total}
+          row={row.get(l.id) ?? 0}
+          rows={rows}
+          chosen={chosen === l.id}
+          onChoose={() => onChoose(l.id)}
+          onSeek={onSeek}
+          onTime={(start, end) => onTime(l.id, start, end)}
+        />
+      ))}
+    </>
+  )
+}
+
+function StickerBar({
+  layer,
+  name,
+  total,
+  row,
+  rows,
+  chosen,
+  onChoose,
+  onSeek,
+  onTime,
+}: {
+  layer: StickerLayerIn
+  name: string
+  total: number
+  /** Its row of the lane (`laneRows`), of `rows`. */
+  row: number
+  rows: number
+  chosen: boolean
+  onChoose: () => void
+  onSeek: (ms: number) => void
+  onTime: (start: number, end: number | null) => void
+}) {
+  const lanes = useContext(LaneDrag)
+  const span = Math.max(total, 1)
+  const start = Math.min(layer.start_ms ?? 0, span)
+  const end = Math.min(layer.end_ms ?? span, span)
+  //: As the music bar's: shown where it is dragged, then held until the save comes back.
+  const [draft, setDraft] = useState<{ start: number; end: number; held: boolean } | null>(null)
+  useEffect(() => {
+    setDraft((d) => (d?.held ? null : d))
+  }, [layer.start_ms, layer.end_ms])
+  const shown = draft ?? { start, end }
+
+  const grab = (e: React.PointerEvent<HTMLElement>, edge: 'in' | 'out' | 'move') => {
+    if (!lanes) return
+    const width = end - start
+    const ends = [0, span]
+    let next = { start, end }
+    lanes.follow(e, {
+      start: () => setDraft({ ...next, held: false }),
+      move: (by) => {
+        if (edge === 'move') {
+          let s = start + by
+          const pull = lanes.snap(s, ends, start)
+          const push = pull == null ? lanes.snap(s + width, ends, end) : null
+          if (pull != null) s = pull
+          else if (push != null) s = push - width
+          s = clamp(s, 0, span - width)
+          next = { start: s, end: s + width }
+          lanes.tell(s, `${formatTimecode(s, 1)} – ${formatTimecode(s + width, 1)} · ${shift(s - start)}`, pull === s)
+        } else if (edge === 'in') {
+          const pull = lanes.snap(start + by, ends, start)
+          const s = clamp(pull ?? start + by, 0, end - STICKER_MIN_MS)
+          next = { start: s, end }
+          lanes.tell(s, `Comes in at ${formatTimecode(s, 1)}`, pull === s)
+        } else {
+          const pull = lanes.snap(end + by, ends, end)
+          const e2 = clamp(pull ?? end + by, start + STICKER_MIN_MS, span)
+          next = { start, end: e2 }
+          lanes.tell(e2, `Goes at ${formatTimecode(e2, 1)}`, pull === e2)
+        }
+        setDraft({ ...next, held: false })
+      },
+      cancel: () => setDraft(null),
+      done: (moved, atMs) => {
+        onChoose()
+        if (!moved) {
+          setDraft(null)
+          onSeek(atMs)
+          return
+        }
+        const kept = { start: Math.round(next.start), end: Math.round(next.end) }
+        setDraft({ ...kept, held: true })
+        //: Dragged to the end, it stays to the end — as "Whole video" leaves it.
+        onTime(kept.start, kept.end >= span - 1 ? null : kept.end)
+      },
+    })
+  }
+
+  const pct = (ms: number) => (ms / span) * 100
+  return (
+    <div
+      className="ed2-sticker"
+      data-chosen={chosen}
+      data-dragging={(draft && !draft.held) || undefined}
+      style={{
+        left: `${pct(shown.start)}%`,
+        width: `${pct(shown.end - shown.start)}%`,
+        top: `calc(3px + (100% - 6px) * ${row / rows})`,
+        height: `calc((100% - 6px) / ${rows} - ${rows > 1 ? 1 : 0}px)`,
+      }}
+      title={`${name} — drag to move, drag an edge to change when it shows`}
+      onPointerDown={(e) => grab(e, 'move')}
+    >
+      <i className="ed-edge" data-side="in" onPointerDown={(e) => grab(e, 'in')} />
+      <em>{name}</em>
       <i className="ed-edge" data-side="out" onPointerDown={(e) => grab(e, 'out')} />
     </div>
   )

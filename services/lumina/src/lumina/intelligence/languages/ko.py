@@ -54,6 +54,7 @@ class KoreanPack:
         line_chars=16,
         ink_shift=-0.06,
         serif_ink_shift=-0.06,
+        row_em=0.81,
         bundled=True,
         script=((0xAC00, 0xD7AF), (0x1100, 0x11FF), (0x3130, 0x318F)),
     )

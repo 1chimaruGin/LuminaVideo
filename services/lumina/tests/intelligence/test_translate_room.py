@@ -112,4 +112,176 @@ async def test_timed_lines_reach_the_translator_with_their_seconds(monkeypatch) 
         spoken=True,
     )
     assert [s.text for s in done] == ["<one>", "<two>"]
-    assert seen == {"seconds": [1.5, 4.0], "spoken": True}
+    assert seen == {"seconds": [1.5, 4.0], "spoken": True, "windows": None}
+
+
+async def test_lines_that_may_be_joined_reach_the_translator_with_their_place(
+    monkeypatch,
+) -> None:
+    seen: dict[str, Any] = {}
+
+    class Joining:
+        name = "fake"
+
+        async def translate(self, lines, *, source, target, keep=(), names=None, **timing):
+            seen.update(timing)
+            return ["<one two>", ""]
+
+    monkeypatch.setattr(translate, "translator", Joining)
+    done = await translate.translate_segments(
+        [Segment("one", 47_100, 700), Segment("two", 47_880, 980)],
+        source="en",
+        target="my",
+        join=True,
+    )
+    #: Joined, the second keeps its time and says nothing: the caller merges it.
+    assert [(s.text, s.start_ms, s.end_ms) for s in done] == [
+        ("<one two>", 47_100, 47_800),
+        ("", 47_880, 48_860),
+    ]
+    assert seen["windows"] == [(47_100, 47_800), (47_880, 48_860)]
+    assert seen["seconds"] is None
+
+
+#: What the fake engine says for each line: Burmese, so the check for untranslated words
+#: has nothing to ask again about.
+_SAID = {
+    "妈": "အမေ",
+    "对": "ဟုတ်",
+    "走了": "သွားပြီ",
+    "进来": "ဝင်ခဲ့",
+    "好险": "တော်သေး",
+    "什么": "ဘာလဲ",
+    "撒手": "လွှတ်",
+}
+
+
+class _Joining:
+    """A text engine that, handed more than four lines, joins the first two into one — as
+    Claude joined Whisper's one-word Chinese lines into Burmese sentences — and keeps how many
+    lines each request carried."""
+
+    name = "fake"
+
+    def __init__(self) -> None:
+        self.sizes: list[int] = []
+
+    async def structured(self, ask: ai.Ask, schema: Any) -> ai.Answer:
+        rows = [
+            r.split(". ", 1)[1]
+            for r in str(ask.parts[0]).splitlines()
+            if r[:1].isdigit() and ". " in r
+        ]
+        self.sizes.append(len(rows))
+        said = [_SAID[r] for r in rows]
+        if len(said) > 4:
+            said = [said[0] + said[1], *said[2:]]
+        return ai.Answer(value=schema(lines=said), model="fake-1")
+
+
+async def test_a_batch_that_comes_back_short_is_asked_again_in_halves() -> None:
+    engine = _Joining()
+    lines = ["妈", "对", "走了", "进来", "好险", "什么", "撒手"]
+    out = await translate.ModelTranslator(engine).translate(lines, source="zh", target="my")
+    #: Every line has its own translation, in order — the count was never relaxed.
+    assert out == [_SAID[line] for line in lines]
+    #: Seven came back as six; then three and four, each whole.
+    assert engine.sizes == [7, 3, 4]
+
+
+async def test_a_single_line_that_comes_back_as_two_still_fails() -> None:
+    class Splitting(_Joining):
+        async def structured(self, ask: ai.Ask, schema: Any) -> ai.Answer:
+            return ai.Answer(value=schema(lines=["a", "b"]), model="fake-1")
+
+    with pytest.raises(translate.MiscountedError):
+        await translate.ModelTranslator(Splitting()).translate(["妈"], source="zh", target="my")
+
+
+#: Whisper's lines of 1113-1754, 72-76 s, as heard: "Let me tell you / though he meddles /
+#: there's one good thing" is one sentence in three pieces; "他来了" after a pause is not.
+_HEARD = ["我跟你说", "他虽然管得宽", "但有一点好", "他来了"]
+_AT = [(72_020, 73_200), (73_280, 74_440), (74_520, 75_960), (76_800, 77_700)]
+_SENTENCE = "ပြောပြမယ်၊ သူက စည်းကမ်းကြီးပေမဲ့ ကောင်းတာတစ်ခုရှိတယ်"
+_EACH = {
+    "我跟你说": "ပြောပြမယ်",
+    "他虽然管得宽": "သူက စည်းကမ်းကြီးတယ်",
+    "但有一点好": "ကောင်းတာတစ်ခုရှိတယ်",
+    "他来了": "သူလာပြီ",
+}
+
+
+class _Sentences:
+    """A text engine that, where it may join lines, answers with `joined` — and otherwise
+    translates each line on its own. Keeps every request."""
+
+    name = "fake"
+
+    def __init__(self, joined: list[str]) -> None:
+        self.joined = joined
+        self.asked: list[str] = []
+
+    async def structured(self, ask: ai.Ask, schema: Any) -> ai.Answer:
+        text = str(ask.parts[0])
+        self.asked.append(text)
+        rows = [
+            translate._TIMED.sub("", r.split(". ", 1)[1])
+            for r in text.splitlines()
+            if r[:1].isdigit() and ". " in r
+        ]
+        if "may be joined" in text or "join them" in text:
+            return ai.Answer(value=schema(lines=self.joined), model="fake-1")
+        return ai.Answer(value=schema(lines=[_EACH[r] for r in rows]), model="fake-1")
+
+
+async def test_pieces_of_one_sentence_come_back_as_one_line() -> None:
+    engine = _Sentences([_SENTENCE, "", "", _EACH["他来了"]])
+    out = await translate.ModelTranslator(engine).translate(
+        _HEARD, source="zh", target="my", windows=_AT
+    )
+    assert out == [_SENTENCE, "", "", _EACH["他来了"]]
+    #: Told when each line is said — the gaps are how a sentence's end shows — and the rule.
+    assert "1. [72.0 to 73.2 s] 我跟你说" in engine.asked[0]
+    assert "two speakers" in engine.asked[0] and 'empty string ""' in engine.asked[0]
+    assert len(engine.asked) == 1
+
+
+@pytest.mark.parametrize(
+    ("joined", "why"),
+    [
+        #: "他来了" is 0.84 s after the line before: a pause, not a sentence going on.
+        ([_EACH["我跟你说"], _EACH["他虽然管得宽"], _SENTENCE, ""], "across a pause"),
+        #: Nothing before the first line to join it into.
+        (["", _EACH["他虽然管得宽"], _EACH["但有一点好"], _EACH["他来了"]], "into nothing"),
+        #: Far past two Burmese caption rows.
+        ([_SENTENCE * 3, "", "", _EACH["他来了"]], "past two rows"),
+    ],
+)
+async def test_a_join_past_the_limits_is_asked_again_line_by_line(
+    joined: list[str], why: str
+) -> None:
+    engine = _Sentences(joined)
+    out = await translate.ModelTranslator(engine).translate(
+        _HEARD, source="zh", target="my", windows=_AT
+    )
+    #: The lines of the refused join each their own again, asked once more; every other line
+    #: here was answered on its own the first time.
+    assert out == [_EACH[line] for line in _HEARD], why
+    assert len(engine.asked) == 2, why
+    assert "join them" not in engine.asked[1], why
+
+
+async def test_a_join_longer_than_a_subtitle_stays_is_refused() -> None:
+    long = [(0, 3_000), (3_100, 6_000), (6_100, 9_000), (9_100, 9_900)]
+    engine = _Sentences([_SENTENCE, "", "", _EACH["他来了"]])
+    out = await translate.ModelTranslator(engine).translate(
+        _HEARD, source="zh", target="my", windows=long
+    )
+    assert out == [_EACH[line] for line in _HEARD[:3]] + [_EACH["他来了"]]
+
+
+async def test_without_windows_lines_are_never_joined() -> None:
+    engine = _Sentences([_SENTENCE, "", "", _EACH["他来了"]])
+    out = await translate.ModelTranslator(engine).translate(_HEARD, source="zh", target="my")
+    assert out == [_EACH[line] for line in _HEARD]
+    assert "join them" not in engine.asked[0]

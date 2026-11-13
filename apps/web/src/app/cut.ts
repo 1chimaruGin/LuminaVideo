@@ -30,7 +30,13 @@ export type Spoken = {
 }
 
 /** A stretch of one upload to take out of the edit. */
-export type Span = { asset: string; startMs: number; endMs: number }
+export type Span = {
+  asset: string
+  startMs: number
+  endMs: number
+  /** What it is known by in the clean-up, when not where it starts (`pauseKey`). */
+  key?: string
+}
 
 /*
  * Hesitations, per language, as an engine writes them down. Lower-cased and stripped of
@@ -216,6 +222,30 @@ export function pauses(words: readonly Spoken[], longerThanMs = 900, keepMs = 22
   return out
 }
 
+/** How a recap's dead air is found, by default: the creator moves both on the clean-up card. */
+export const DEAD_AIR = { longerThanMs: 1500, keepMs: 200 }
+export type DeadAirGap = typeof DEAD_AIR
+
+/**
+ * A recap's dead air: the silences in its voice longer than `longerThanMs`, less a breath of
+ * `keepMs` at each side — after a line, so its last word is not clipped, and before the next.
+ * Longer than a pause in speech (`pauses`) by default: a narrator who stops for a second is
+ * taking a beat, and a recap with every beat cut runs on breathlessly.
+ *
+ * Each is known by where its silence starts (`key`), not where the cut does: the cut moves
+ * with the breath, and a silence ticked to keep stays kept while the creator moves it.
+ */
+export function deadAir(silent: readonly Span[], { longerThanMs, keepMs }: DeadAirGap = DEAD_AIR): Span[] {
+  return silent
+    .filter((s) => s.endMs - s.startMs > Math.max(longerThanMs, 2 * keepMs))
+    .map((s) => ({
+      asset: s.asset,
+      startMs: s.startMs + keepMs,
+      endMs: s.endMs - keepMs,
+      key: `${s.asset}:${s.startMs}`,
+    }))
+}
+
 const MIN_CLIP_MS = 100
 const newId = () => Math.random().toString(36).slice(2, 10)
 
@@ -289,30 +319,34 @@ export function captionsAfter(
  * A long pause's key, for keeping it out of the clean-up: where it begins, which stays put while
  * the words do. A filler's is its word's id.
  */
-export const pauseKey = (p: Span) => `${p.asset}:${p.startMs}`
+export const pauseKey = (p: Span) => p.key ?? `${p.asset}:${p.startMs}`
 
 /**
  * What the clean-up finds, and what its Remove would take out.
  *
  * Every hesitation still playing, and the long silences between words still in the edit,
  * trimmed to a breath — less the ones the creator ticked to keep (`keep`, by `pauseKey` or
- * word id). None on a recap: the film's own dialogue is replaced by the recap's voice, and the
- * "pauses" between its lines are the picture — removing them cut minutes of the film.
+ * word id).
+ *
+ * On a recap (`recap`: where its voice is silent inside its lines, from the server) the film's
+ * own words are not what is heard: the recap's voice replaces them, so their fillers are not
+ * heard and the pauses between them are the picture — removing those cut minutes of the film.
+ * What is dead air there is where the *voice* stops before its next line, so those are the
+ * pauses: the long ones, trimmed to a breath (`deadAir`, by `gap`).
  */
 export function cleanupOf(
   words: readonly Spoken[],
   cut: ReadonlySet<string>,
   clips: readonly ClipIn[] | null,
-  recap: boolean,
+  recap: readonly Span[] | null,
   keep: ReadonlySet<string>,
+  gap: DeadAirGap = DEAD_AIR,
 ) {
   const foundFillers = recap ? [] : words.filter((w) => w.filler && !cut.has(w.id))
-  const foundPauses =
-    clips && !recap
-      ? pauses(words.filter((w) => !cut.has(w.id))).filter((p) =>
-          clips.some((c) => c.asset_id === p.asset && p.startMs < c.out_ms && p.endMs > c.in_ms),
-        )
-      : []
+  const quietNow = recap ? deadAir(recap, gap) : pauses(words.filter((w) => !cut.has(w.id)))
+  const foundPauses = clips
+    ? quietNow.filter((p) => clips.some((c) => c.asset_id === p.asset && p.startMs < c.out_ms && p.endMs > c.in_ms))
+    : []
   const fillers = foundFillers.filter((w) => !keep.has(w.id))
   const quiet = foundPauses.filter((p) => !keep.has(pauseKey(p)))
   return {

@@ -8,7 +8,7 @@
  */
 import { useCallback } from 'react'
 
-import type { BlurIn, ClipIn, FramingIn, ProjectOut, TextLayerIn } from '@lumina/client'
+import type { BlurIn, ClipIn, FramingIn, ProjectOut, StickerLayerIn, TextLayerIn } from '@lumina/client'
 
 import {
   useChooseMoments,
@@ -20,6 +20,7 @@ import {
   useSetBlurs,
   useSetFraming,
   useSetSequence,
+  useSetStickers,
   useSetTexts,
   useUpload,
 } from '../api/queries'
@@ -88,6 +89,16 @@ export function useEditing(
     [projectId, setBlursMut],
   )
 
+  //: Stickers over the video — like, subscribe, the bell — from the built-in catalogue.
+  const setStickersMut = useSetStickers(projectId)
+  const stickerLayers = project?.stickers?.layers ?? []
+  const setStickerLayers = useCallback(
+    (layers: StickerLayerIn[]) => {
+      if (projectId) setStickersMut.mutate(layers)
+    },
+    [projectId, setStickersMut],
+  )
+
   /*
    * The edit: trims, cuts and joined videos. Only the projects made from the creator's own
    * footage have one — the others make their pictures. A clip's starts as its chosen moments
@@ -149,6 +160,8 @@ export function useEditing(
     setTextLayers,
     blurRegions,
     setBlurRegions,
+    stickerLayers,
+    setStickerLayers,
     editable,
     sequenceQuery,
     setSequence,

@@ -29,6 +29,8 @@ from lumina.execution.compose.captions.layers import (
 from lumina.execution.compose.captions.lines import (
     CaptionState,
     Line,
+    one_row,
+    row_text,
     word_timings,
 )
 from lumina.execution.compose.captions.overlay import (
@@ -55,6 +57,7 @@ from lumina.execution.compose.captions.page import (
     family_css,
     on_frame,
     rasterize,
+    row_chars,
 )
 from lumina.execution.compose.captions.styles import (
     DEFAULT_STYLE,
@@ -112,9 +115,12 @@ __all__ = [
     "highlight_colour",
     "layer_windows",
     "on_frame",
+    "one_row",
     "overlay_filter",
     "rasterize",
     "rasterize_layers",
+    "row_chars",
+    "row_text",
     "style_defaults",
     "word_timings",
 ]

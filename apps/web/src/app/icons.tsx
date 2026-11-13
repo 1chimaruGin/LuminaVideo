@@ -290,6 +290,14 @@ export const IconBlur = (p: Props) => (
   </Icon>
 )
 
+/** Stickers: a square with its corner peeling up. */
+export const IconSticker = (p: Props) => (
+  <Icon {...p}>
+    <path d="M14.5 20H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v8.5z" />
+    <path d="M14.5 20v-3.5a2 2 0 0 1 2-2H20" />
+  </Icon>
+)
+
 /** Words to keep: a bookmark — kept as it is. */
 export const IconKeep = (p: Props) => (
   <Icon {...p}>

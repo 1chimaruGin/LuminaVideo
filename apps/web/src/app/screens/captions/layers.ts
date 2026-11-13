@@ -47,7 +47,7 @@ export function useHeldList<T>(saved: T[], save: (next: T[]) => void) {
 const newId = () => Math.random().toString(36).slice(2, 10)
 
 /** Whether a window `[start, end)` — an open end runs to the end — holds `at`. */
-const within = (at: number, start: number | null | undefined, end: number | null | undefined) =>
+export const within = (at: number, start: number | null | undefined, end: number | null | undefined) =>
   at >= (start ?? 0) && (end == null || at < end)
 
 /** The text layers with words on screen at `at`, by id, space-separated. */

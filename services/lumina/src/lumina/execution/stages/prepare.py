@@ -63,7 +63,7 @@ async def run(ctx: Ctx, stage: Stage, project: Project, ask: Ask, source: Found)
         case Stage.PICTURES:
             return await lay_pictures(ctx, project, ask, source)
         case Stage.TRANSLATE:
-            return await translate_plan(ctx, project, source)
+            return await translate_plan(ctx, project, ask, source)
     raise ValueError(f"{stage.value} is not a prepare step")
 
 
@@ -453,8 +453,14 @@ async def lay_pictures(ctx: Ctx, project: Project, ask: Ask, source: Found) -> F
 # ----------------------------------------------------------------------------- translate
 
 
-async def translate_plan(ctx: Ctx, project: Project, source: Found) -> Found:
+async def translate_plan(ctx: Ctx, project: Project, ask: Ask, source: Found) -> Found:
     """Write the target-language track onto a fresh plan's scenes, when it is a translation.
+
+    Where the recipe merges heard lines, pieces of one sentence are joined as they are
+    translated, and their scenes become one (`_merged`) — before `finish` places the scenes
+    on the video, in the same transaction, so the windows it places them by are the merged
+    ones. Not for lines read from a subtitle file, whose breaks someone chose, nor for a file
+    heard in `auto`, translated a language at a time and so not line after line.
 
     Records how much was translated, in milliseconds of lines — what translation is charged on.
     """
@@ -478,8 +484,16 @@ async def translate_plan(ctx: Ctx, project: Project, source: Found) -> Found:
         # song as though it were Japanese is how it comes out as nonsense.
         #: Lines that already carry the target track — carried over from the cut before a
         #: re-cut — are not translated again.
+        everything = len(planned)
         planned = [s for s in planned if not s.translations.get(project.language)]
         told = project.source_language
+        #: Only a whole fresh track, line for line with the windows it was heard in.
+        join = (
+            spec(project.recipe).merges_heard_lines
+            and ask.transcript_asset_id is None
+            and told != AUTO
+            and len(planned) == everything == len(source.windows)
+        )
         spoken_in = (
             [code or told for code in detect_all(s.script_line for s in planned)]
             if told == AUTO
@@ -499,6 +513,11 @@ async def translate_plan(ctx: Ctx, project: Project, source: Found) -> Found:
             try:
                 done = await translate.translate_segments(
                     [
+                        Segment(text=s.script_line, start_ms=at, duration_ms=length)
+                        for s, (at, length) in zip(batch, source.windows, strict=True)
+                    ]
+                    if join
+                    else [
                         Segment(text=s.script_line, start_ms=0, duration_ms=s.duration_ms)
                         for s in batch
                     ],
@@ -509,15 +528,80 @@ async def translate_plan(ctx: Ctx, project: Project, source: Found) -> Found:
                     #: A dub's or a narration's lines are said in their time, a subtitle's
                     #: read in it — and a voice says more in a second than a reader reads.
                     spoken=spec(project.recipe).speaks,
+                    join=join,
                 )
             except translate.TranslationUnavailableError as exc:
                 raise StepFailedError(str(exc)) from exc
             for scene, line in zip(batch, done, strict=True):
                 # Reassignment, not mutation: SQLAlchemy does not track in-place edits to a
                 # JSONB dict, so updating the mapping in place would write nothing.
-                scene.translations = {**scene.translations, project.language: line.text}
+                if line.text:
+                    scene.translations = {**scene.translations, project.language: line.text}
                 translated += scene.duration_ms
+            if join:
+                source = await _merged(ctx, batch, [line.text for line in done], source)
     return replace(source, translated_ms=source.translated_ms + translated)
+
+
+async def _merged(ctx: Ctx, scenes: list[Scene], said: list[str], source: Found) -> Found:
+    """Make each run of joined lines one scene: the first of them, saying all of their words
+    and lasting from the first's start to the last's end. `said` is the translation per scene,
+    "" for a scene joined into the one before. The lines, windows and words the steps found
+    are merged the same way, so `finish` places one scene per window as it always has.
+
+    The joined scenes are deleted: nothing points at them yet — the plan was made by the step
+    before, in this phase — and the rest are numbered again from 0.
+    """
+    runs: list[list[int]] = []
+    for i, text in enumerate(said):
+        if text or not runs:
+            runs.append([i])
+        else:
+            runs[-1].append(i)
+    if len(runs) == len(scenes):
+        return source
+    session = ctx.session
+    for run in runs:
+        head = scenes[run[0]]
+        joined = [scenes[i] for i in run[1:]]
+        if not joined:
+            continue
+        head.script_line = " ".join(s.script_line for s in (head, *joined))
+        captions = [s.caption for s in (head, *joined) if s.caption]
+        head.caption = " ".join(captions) if captions else head.caption
+        for scene in joined:
+            await session.delete(scene)
+    await session.flush()
+    #: Two passes: `(plan_id, index)` is unique, and a scene moved straight to its new number
+    #: can land on one not yet moved off it.
+    kept = [scenes[run[0]] for run in runs]
+    for n, scene in enumerate(kept):
+        scene.index = -1 - n
+    await session.flush()
+    for n, scene in enumerate(kept):
+        scene.index = n
+    await session.flush()
+
+    def ends(run: list[int]) -> tuple[int, int]:
+        start, _ = source.windows[run[0]]
+        last, length = source.windows[run[-1]]
+        return start, last + length - start
+
+    log.info("translate.lines_joined", lines=len(scenes), kept=len(runs))
+    return replace(
+        source,
+        windows=[ends(run) for run in runs],
+        lines=(
+            [" ".join(source.lines[i] for i in run) for run in runs]
+            if len(source.lines) == len(scenes)
+            else source.lines
+        ),
+        words=(
+            [[w for i in run for w in source.words[i]] for run in runs]
+            if len(source.words) == len(scenes)
+            else source.words
+        ),
+    )
 
 
 # -------------------------------------------------------------------------------- finish

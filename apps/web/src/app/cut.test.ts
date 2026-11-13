@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { ClipIn } from '@lumina/client'
 
-import { type Spoken, captionsAfter, cleanupMarks, cleanupNote, cleanupOf, pauseKey, spansFor, without } from './cut'
+import { type Span, type Spoken, captionsAfter, cleanupMarks, cleanupNote, cleanupOf, pauseKey, spansFor, without } from './cut'
 
 /** A word of line `scene`, said from `startMs` to `endMs` of upload "v". */
 const word = (scene: string, n: number, text: string, startMs: number, endMs: number, timed = true): Spoken => ({
@@ -80,15 +80,15 @@ describe('the clean-up', () => {
   const none = new Set<string>()
 
   it('finds the fillers still playing, and the long silences between words', () => {
-    const found = cleanupOf(words, none, whole, false, none)
+    const found = cleanupOf(words, none, whole, null, none)
     expect(found.fillers.map((w) => w.text)).toEqual(['um'])
     //: 2.0 s to 4.0 s, less a breath at each side.
     expect(found.pauses).toEqual([{ asset: 'v', startMs: 2220, endMs: 3780 }])
   })
 
   it('leaves out the ones ticked to keep', () => {
-    const silence = cleanupOf(words, none, whole, false, none).pauses[0]!
-    const found = cleanupOf(words, none, whole, false, new Set(['a:1', pauseKey(silence)]))
+    const silence = cleanupOf(words, none, whole, null, none).pauses[0]!
+    const found = cleanupOf(words, none, whole, null, new Set(['a:1', pauseKey(silence)]))
     expect(found.fillers).toEqual([])
     expect(found.pauses).toEqual([])
     expect(found.spans).toEqual([])
@@ -97,17 +97,47 @@ describe('the clean-up', () => {
     expect(found.foundPauses).toHaveLength(1)
   })
 
-  it('finds nothing on a recap, whose silences are the film', () => {
-    const found = cleanupOf(words, none, whole, true, none)
+  it('finds nothing in the film’s own words on a recap, whose silences are the film', () => {
+    const found = cleanupOf(words, none, whole, [], none)
     expect([found.foundFillers, found.foundPauses]).toEqual([[], []])
   })
 
+  it('on a recap, cuts where its voice is silent for long, keeping a breath each side', () => {
+    const silent: Span[] = [
+      { asset: 'v', startMs: 1000, endMs: 2000 }, //: a beat, kept
+      { asset: 'v', startMs: 3000, endMs: 5900 }, //: dead air
+      { asset: 'w', startMs: 0, endMs: 5000 }, //: in an upload the edit does not play
+    ]
+    const found = cleanupOf(words, none, whole, silent, none)
+    expect(found.foundFillers).toEqual([])
+    expect(found.pauses).toEqual([{ asset: 'v', startMs: 3200, endMs: 5700, key: 'v:3000' }])
+    expect(found.spans).toEqual(found.pauses)
+  })
+
+  it('on a recap, cuts by the creator’s shortest silence and breath, and keeps what they kept', () => {
+    const silent: Span[] = [
+      { asset: 'v', startMs: 1000, endMs: 2000 },
+      { asset: 'v', startMs: 3000, endMs: 5900 },
+    ]
+    const tight = cleanupOf(words, none, whole, silent, none, { longerThanMs: 800, keepMs: 100 })
+    expect(tight.pauses.map((p) => [p.startMs, p.endMs])).toEqual([
+      [1100, 1900],
+      [3100, 5800],
+    ])
+    //: Kept by where its silence starts, so moving the breath does not lose the tick.
+    const kept = new Set([pauseKey(tight.pauses[1]!)])
+    const wider = cleanupOf(words, none, whole, silent, kept, { longerThanMs: 800, keepMs: 300 })
+    expect(wider.pauses.map((p) => [p.startMs, p.endMs])).toEqual([[1300, 1700]])
+    //: A breath as wide as the silence leaves nothing to cut there.
+    expect(cleanupOf(words, none, whole, silent, none, { longerThanMs: 500, keepMs: 500 }).pauses).toHaveLength(1)
+  })
+
   it('does not find again what has already been cut', () => {
-    expect(cleanupOf(words, new Set(['a:1']), whole, false, none).fillers).toEqual([])
+    expect(cleanupOf(words, new Set(['a:1']), whole, null, none).fillers).toEqual([])
   })
 
   it('lists them in the order they play, by where the edit plays them', () => {
-    const found = cleanupOf(words, none, whole, false, none)
+    const found = cleanupOf(words, none, whole, null, none)
     const marks = cleanupMarks(found.foundFillers, found.foundPauses, (_asset, startMs) => startMs)
     expect(marks.map((m) => [m.ms, m.what])).toEqual([
       [350, '“um”'],

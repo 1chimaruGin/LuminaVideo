@@ -239,7 +239,7 @@ function OneSplit({ id, s, onBack }: { id: string; s: Studio; onBack: () => void
         <p>
           {clock(split.duration_ms)} long ·{' '}
           {split.state === 'scanning'
-            ? 'finding the pauses in speech and the places it can be cut'
+            ? 'finding the places it can be cut'
             : `${split.episodes.length} ${split.episodes.length === 1 ? 'episode' : 'episodes'}`}
         </p>
       </header>
@@ -658,8 +658,8 @@ function Timeline({
         <span>{clock(duration)}</span>
       </div>
       <p className="sp-hint">
-        Tinted stretches are pauses in speech — a cut there never lands mid-sentence. Drag a cut to
-        move it, or remove it with × on the episode it starts; click the bar to look at a moment.
+        Each cut lands on the nearest keyframe. Drag a cut to move it, or remove it with × on the
+        episode it starts; click the bar to look at a moment.
       </p>
     </div>
   )

@@ -9,7 +9,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from lumina.api.schemas.editing import BlursIn, FramingIn, TextsIn
+from lumina.api.schemas.editing import BlursIn, FramingIn, StickersIn, TextsIn
 
 
 class ProjectRename(BaseModel):
@@ -67,6 +67,8 @@ class ProjectOut(BaseModel):
     framing: dict[str, FramingIn] = Field(default_factory=dict)
     #: Text layers, shared by every shape.
     texts: TextsIn = Field(default_factory=TextsIn)
+    #: Stickers over the video, shared by every shape like the text layers.
+    stickers: StickersIn = Field(default_factory=StickersIn)
     #: Regions of the footage to blur.
     blurs: BlursIn = Field(default_factory=BlursIn)
     #: The phases run as chains of jobs — `prepare` (transcribing, planning, translating),

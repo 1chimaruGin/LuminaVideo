@@ -68,6 +68,8 @@ async def captions(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
     #: convention; the second is what a documentary or anything read rather than skimmed
     #: wants — and it is the cheaper of the two by a factor of the words in a line.
     karaoke = bool(payload.get("caption_karaoke", False))
+    #: One row shows a longer line in pieces, one after another (`captions.one_row`).
+    one_row = payload.get("caption_rows") == 1
     #: Off for a video made without subtitles: nothing is drawn, and compose burns nothing in.
     shown = payload.get("captions", True) is not False
     #: The face the captions are set in; the language pack says what it means for the script.
@@ -116,6 +118,8 @@ async def captions(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
     primary = tracks[0] if tracks else payload.get("language", "en")
     secondary = tracks[1:]
     pack = get_pack(primary)
+    #: What fits on one row of this export's caption box, at its size.
+    row = captions_mod.row_chars(size.w, size.h, language=primary, scale=scale, box=box)
 
     #: What was *spoken*, which is what tells a translation apart from the scene's own words.
     #:
@@ -148,7 +152,8 @@ async def captions(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
         also = [(code, line_for(scene, code, spoken)) for code in secondary]
         for a, b in spans:
             line = captions_mod.word_timings(line_for(scene, primary, spoken), a, b - a, pack)
-            lines.append(replace(line, also=also))
+            line = replace(line, also=also)
+            lines.extend(captions_mod.one_row(line, pack, row=row) if one_row else [line])
         at += scene.duration_ms
     lines.sort(key=lambda x: x.start_ms)
 
@@ -228,6 +233,7 @@ async def captions(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
                 #: already placed on it above.
                 "framing": payload.get("framing"),
                 "texts": payload.get("texts"),
+                "stickers": payload.get("stickers"),
                 "blurs": payload.get("blurs"),
                 "sequence": payload.get("sequence"),
                 "dub_audio": payload.get("dub_audio"),

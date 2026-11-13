@@ -298,6 +298,35 @@
 .ed2-clean-lines {
   flex-basis: 100%;
 }
+/* A recap's two sliders — the shortest silence cut and the breath kept — on a row of their own
+   between the sentence and the times, so moving one shows the list change under it. */
+.ed2-clean-tune {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+}
+.ed2-clean-tune label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 200px;
+  min-width: 0;
+  font: 420 12px/1.3 var(--ui);
+  color: var(--ink-3);
+}
+.ed2-clean-tune input {
+  flex: 1;
+  min-width: 60px;
+  accent-color: var(--ed2-gold);
+}
+.ed2-clean-tune b {
+  min-width: 3.4em;
+  text-align: end;
+  font-weight: 560;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
 .ed2-clean-lines .ed2-pace-chip {
   border-color: rgba(242, 182, 90, 0.35);
 }
@@ -1523,6 +1552,13 @@
 .ed2-lane-names > [data-lane='music'],
 .ed2-lane[data-lane='music'] {
   height: 26px;
+}
+/* The stickers' lane, only there once a video has one: the timeline grows by it rather than
+   cutting the lane off at the screen's bottom edge. A phone's timeline is sized by its lanes. */
+@media (min-width: 761px) {
+  .ed2:has(.ed2-lane[data-lane='stickers']) {
+    --ed2-time: 270px;
+  }
 }
 .ed2-lane {
   position: relative;

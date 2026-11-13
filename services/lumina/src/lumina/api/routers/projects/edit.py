@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from typing import Literal
 
 from fastapi import HTTPException, status
 from sqlalchemy import select
@@ -21,6 +22,8 @@ from lumina.api.schemas import (
     NewClip,
     PlanOut,
     ProjectOut,
+    QuietOut,
+    QuietSpan,
     SequenceIn,
     SequenceOut,
     VideoOut,
@@ -28,18 +31,22 @@ from lumina.api.schemas import (
 from lumina.db.models import (
     Asset,
     Channel,
+    Job,
     Project,
     Scene,
 )
 from lumina.db.models import Plan as PlanRowModel
 from lumina.domain import sequence as edit
 from lumina.domain.assets import AssetKind
+from lumina.domain.jobs import JobStatus, Stage
 from lumina.domain.money import Cents
 from lumina.domain.recipes import Phase, spec
 from lumina.execution import pipeline, stages
-from lumina.execution.stages import prepare
+from lumina.execution.compose import ffmpeg
+from lumina.execution.stages import prepare, quiet
 from lumina.execution.stages.phase import Ask
 from lumina.intelligence import pricing
+from lumina.queue import Queue
 
 
 async def _sequence_out(session: AsyncSession, project: Project) -> SequenceOut:
@@ -121,6 +128,61 @@ async def set_sequence(
     project.sequence = {"clips": [c.model_dump(mode="json") for c in body.clips]}
     await session.commit()
     return await _sequence_out(session, project)
+
+
+@router.get("/{project_id}/quiet", response_model=QuietOut)
+async def get_quiet(project_id: uuid.UUID, session: Session, channel: CurrentChannel) -> QuietOut:
+    """Where the voice is silent inside its lines, per upload — the dead air the editor's
+    clean-up offers to cut from a recap (`stages.quiet`).
+
+    The windows are the ones the export silences the original under (`compose`): every line
+    with a voice, merged where they touch, so the silence that runs from one line's end into
+    the next line's start is one stretch. Outside them the original plays, and is not dead air.
+
+    A track not yet measured is queued for it, and the answer is `finding` until it has been:
+    the editor asks again. Queued from here, idempotently, rather than when the voice is made,
+    so recaps voiced before this existed are measured the first time they are opened.
+    """
+    project = await _owned(session, project_id, channel)
+    if not spec(project.recipe).speaks or project.current_plan_id is None:
+        return QuietOut(state="ready")
+    scenes = await session.scalars(select(Scene).where(Scene.plan_id == project.current_plan_id))
+    #: Each upload's voice track and its lines' windows, as `compose` gathers them.
+    track_of: dict[uuid.UUID, uuid.UUID] = {}
+    windows: dict[uuid.UUID, list[tuple[int, int]]] = {}
+    for sc in scenes:
+        upload = sc.source_asset_id or project.source_asset_id
+        if sc.vo_asset_id is None or sc.source_start_ms is None or upload is None:
+            continue
+        track_of.setdefault(upload, sc.vo_asset_id)
+        windows.setdefault(upload, []).append(
+            (sc.source_start_ms, sc.source_start_ms + sc.duration_ms)
+        )
+
+    spans: list[QuietSpan] = []
+    state: Literal["ready", "finding", "failed"] = "ready"
+    for upload, track_id in track_of.items():
+        track = await session.get(Asset, track_id)
+        if track is None:
+            continue
+        measured = (track.provenance or {}).get("quiet")
+        if measured is None:
+            job_id = await Queue(session).enqueue(
+                Stage.QUIET, {"asset_id": str(track_id)}, project=project.id
+            )
+            job = await session.get(Job, job_id)
+            if job is not None and JobStatus(job.status) is JobStatus.FAILED:
+                state = "failed"
+            elif state == "ready":
+                state = "finding"
+            continue
+        merged = ffmpeg.spoken_windows(windows[upload])
+        spans += [
+            QuietSpan(asset_id=upload, start_ms=a, end_ms=b)
+            for a, b in quiet.dead_air(measured, merged)
+        ]
+    await session.commit()
+    return QuietOut(state=state, spans=spans if state == "ready" else [])
 
 
 @router.put("/{project_id}/moments", response_model=PlanOut)

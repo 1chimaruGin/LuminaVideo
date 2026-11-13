@@ -79,8 +79,25 @@ class LocalBlobs:
         return f"/media/{key}"
 
     def fetch(self, key: str, dest: Path) -> Path:
+        """A link to the stored file rather than a copy of it, as `S3Blobs.fetch` hands out
+        its cache: assets are immutable, so a reader cannot tell the difference.
+
+        A hard link where the store and `dest` share a disk; a symbolic one where they do not
+        (`/tmp` is usually tmpfs). Copying was the old behaviour, and it put a whole 3 GB
+        upload into `/tmp` just to read its keyframes — until the quota ran out and the split
+        failed. A copy only if neither link can be made.
+        """
+        source = (self.root / key).resolve()
         dest.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(self.root / key, dest)
+        with contextlib.suppress(FileNotFoundError):
+            dest.unlink()
+        try:
+            os.link(source, dest)
+        except OSError:
+            try:
+                dest.symlink_to(source)
+            except OSError:
+                shutil.copyfile(source, dest)
         return dest
 
     def link(self, key: str, *, download: str | None = None, mime: str | None = None) -> str | None:

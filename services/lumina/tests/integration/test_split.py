@@ -1,4 +1,4 @@
-"""A long upload split into episodes: measured, cut where it is quiet, and each a video of its own.
+"""A long upload split into episodes: measured, cut on keyframes, and each a video of its own.
 
 The video is made here with ffmpeg — a tone with six seconds of silence in the middle and a
 keyframe every second — so the pause and the keyframes are known exactly. Nothing reaches a
@@ -132,13 +132,13 @@ async def test_a_long_video_is_measured_suggested_and_cut_into_episodes(
     await _run(maker, Stage.SPLIT_SCAN, split_id)
     got = (await api.get(f"/splits/{split_id}", headers=headers)).json()
     assert got["state"] == "ready"
-    #: The silence is found, give or take the analysis window.
-    assert any(abs(a - QUIET[0]) <= 100 and abs(b - QUIET[1]) <= 100 for a, b in got["pauses"])
+    #: Only keyframes are measured; pauses in speech are not looked for.
+    assert got["pauses"] == []
     assert got["keyframes"][:3] == [0, 1000, 2000]
     #: Thirty seconds is one ten-minute episode until the creator asks for more.
     assert [(e["start_ms"], e["end_ms"]) for e in got["episodes"]] == [(0, got["duration_ms"])]
 
-    #: Two parts, the cut asked for at 15.3 s: it lands on the keyframe at 15 s, in the quiet.
+    #: Two parts, the cut asked for at 15.3 s: it lands on the keyframe at 15 s.
     r = await api.put(
         f"/splits/{split_id}/episodes",
         json={"cuts": [15_300], "names": ["The arrival", ""]},

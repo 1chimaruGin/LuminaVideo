@@ -1,8 +1,9 @@
-"""Captions and text over the video: layout, blurs, lines and texts."""
+"""Captions and what else sits over the video: layout, blurs, lines, texts and stickers."""
 
 from __future__ import annotations
 
 import uuid
+from dataclasses import replace
 
 from fastapi import HTTPException, Query, status
 from sqlalchemy import select
@@ -18,9 +19,11 @@ from lumina.api.schemas import (
     CaptionCoverOut,
     CaptionLayoutOut,
     CaptionLineOut,
+    CaptionPieceOut,
     LinesIn,
     LinesOut,
     ProjectOut,
+    StickersIn,
     TextsIn,
 )
 from lumina.db.models import Plan as PlanRowModel
@@ -30,7 +33,7 @@ from lumina.db.models import (
 )
 from lumina.execution import stages
 from lumina.execution.compose import captions as captions_mod
-from lumina.execution.compose import ffmpeg, fonts
+from lumina.execution.compose import ffmpeg, fonts, stickers
 from lumina.intelligence.languages import (
     UnsupportedLanguageError,
     get_pack,
@@ -62,6 +65,7 @@ async def caption_layout(
     ring_width: float | None = Query(default=None, ge=0.02, le=0.3),
     highlight: str | None = Query(default=None, pattern=r"^#[0-9a-fA-F]{6}$"),
     tracks: str | None = Query(default=None, pattern=r"^[a-z]{2,3}(,[a-z]{2,3}){0,2}$"),
+    rows: int = Query(default=2, ge=1, le=2),
 ) -> CaptionLayoutOut:
     """The captions as the renderer will draw them, for the editor to draw the same way.
 
@@ -124,22 +128,46 @@ async def caption_layout(
     #: cut over its kept stretch, and the caption stage times it over that same stretch.
     span = 100_000
     lines: dict[str, CaptionLineOut] = {}
+    #: What fits on one row of this caption box, at this size — as the caption stage finds it.
+    row = captions_mod.row_chars(size.w, size.h, language=primary, scale=scale, box=width)
+
+    def also_of(texts: list[tuple[str, str]]) -> list[CaptionAlsoOut]:
+        return [
+            CaptionAlsoOut(
+                code=code,
+                text=text,
+                family=captions_mod.family_css(code, typeface),
+                line_height=get_pack(code).typography.line_height,
+            )
+            for code, text in texts
+        ]
+
     for scene in scenes:
-        line = captions_mod.word_timings(stages.line_for(scene, primary, spoken), 0, span, pack)
+        texts = [(code, stages.line_for(scene, code, spoken)) for code in secondary]
+        line = replace(
+            captions_mod.word_timings(stages.line_for(scene, primary, spoken), 0, span, pack),
+            also=texts,
+        )
+        #: One row: the pieces the caption stage draws in turn, as shares of the line, each
+        #: with its own units and its own share of every secondary track.
+        pieces = [
+            CaptionPieceOut(
+                start=p.start_ms / span,
+                end=p.end_ms / span,
+                units=[u for u, _ in p.words],
+                at=[offset / max(1, p.end_ms - p.start_ms) for _, offset in p.words],
+                spaces=sorted(p.spaces),
+                also=also_of(p.also),
+            )
+            for p in (captions_mod.one_row(line, pack, row=row) if rows == 1 else [])
+        ]
         lines[str(scene.id)] = CaptionLineOut(
             units=[u for u, _ in line.words],
             at=[offset / span for _, offset in line.words],
             breaks=line.breaks,
             spaces=sorted(line.spaces),
-            also=[
-                CaptionAlsoOut(
-                    code=code,
-                    text=stages.line_for(scene, code, spoken),
-                    family=captions_mod.family_css(code, typeface),
-                    line_height=get_pack(code).typography.line_height,
-                )
-                for code in secondary
-            ],
+            also=also_of(texts),
+            pieces=pieces,
         )
     plan = await session.get(PlanRowModel, project.current_plan_id)
     cover = _cover(((plan.content if plan else None) or {}).get("caption_cover"))
@@ -248,5 +276,29 @@ async def set_texts(
         if any(aspect not in ffmpeg.SHAPES for aspect in layer.at):
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "unknown export shape")
     project.texts = body.model_dump()
+    await session.commit()
+    return ProjectOut.model_validate(project)
+
+
+@router.put("/{project_id}/stickers", response_model=ProjectOut)
+async def set_stickers(
+    project_id: uuid.UUID,
+    body: StickersIn,
+    session: Session,
+    channel: CurrentChannel,
+) -> ProjectOut:
+    """Every sticker on the project, replaced as a whole — for the reason `set_texts` is."""
+    project = await session.get(Project, project_id)
+    if project is None or project.channel_id != channel.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no such project")
+    known = stickers.catalogue()
+    for layer in body.layers:
+        if layer.sticker not in known:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "no such sticker")
+        if layer.end_ms is not None and layer.end_ms <= layer.start_ms:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "a sticker has to end after it starts")
+        if any(aspect not in ffmpeg.SHAPES for aspect in layer.at):
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "unknown export shape")
+    project.stickers = body.model_dump()
     await session.commit()
     return ProjectOut.model_validate(project)

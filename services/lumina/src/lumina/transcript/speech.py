@@ -222,3 +222,46 @@ def read_wav(path: Path) -> np.ndarray | None:
     if channels > 1:
         samples = samples.reshape(-1, channels).mean(axis=1).astype(np.int16)
     return samples
+
+
+def silences(path: Path, *, longer_than_ms: int) -> list[Stretch]:
+    """Where a 16-bit wav, at any rate, stays under `FLOOR` for longer than `longer_than_ms`.
+
+    For a voice track this product made, not a recording: a dub or recap is written into a
+    track of digital silence (`speak.place`), so between its lines there is nothing at all and
+    an absolute floor finds the gaps exactly. `speaking`'s threshold, relative to the file's
+    own loudness, is for a capture with room tone under it. Raises on a file that is not a
+    16-bit wav: the track is ours, and a different format is a bug to see, not audio to skip.
+
+    In blocks, as `speaking` is, so an hour at 24 kHz is never widened to float64 at once.
+    """
+    import wave as wavefile
+
+    with wavefile.open(str(path), "rb") as handle:
+        if handle.getsampwidth() != 2:
+            raise ValueError(f"{path.name}: {handle.getsampwidth() * 8}-bit, not 16-bit")
+        rate = handle.getframerate()
+        channels = handle.getnchannels()
+        raw = handle.readframes(handle.getnframes())
+    #: The first channel only: a voice is the same in each, and this halves the work.
+    samples = np.frombuffer(raw, dtype=np.int16)[::channels]
+    window = rate * WINDOW_MS // 1000
+    count = len(samples) // window
+    if count == 0:
+        return []
+    loud = np.empty(count, dtype=bool)
+    block = 30_000  # windows: ten minutes
+    for a in range(0, count, block):
+        b = min(count, a + block)
+        frames = samples[a * window : b * window].reshape(-1, window).astype(np.float64) / 32768.0
+        loud[a:b] = np.sqrt(np.mean(np.square(frames), axis=1)) > FLOOR
+
+    #: Runs of quiet windows, as [start, end) window indices.
+    edges = np.diff(np.concatenate(([1], loud.astype(np.int8), [1])))
+    starts = np.flatnonzero(edges == -1)
+    ends = np.flatnonzero(edges == 1)
+    return [
+        Stretch(int(a) * WINDOW_MS, int(b) * WINDOW_MS)
+        for a, b in zip(starts, ends, strict=True)
+        if (b - a) * WINDOW_MS > longer_than_ms
+    ]

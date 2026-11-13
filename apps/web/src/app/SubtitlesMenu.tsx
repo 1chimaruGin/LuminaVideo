@@ -10,7 +10,7 @@ import { useEffect, useRef, useState } from 'react'
 
 import { downloadSubtitles } from '../api/client'
 import { messageOf } from '../api/errors'
-import { useLanguages } from '../api/queries'
+import { useChannel, useLanguages } from '../api/queries'
 import { IconDownload } from './icons'
 
 const FORMATS = [
@@ -35,6 +35,9 @@ export function SubtitlesMenu({
   const [problem, setProblem] = useState<string | null>(null)
   const root = useRef<HTMLDivElement>(null)
   const langs = useLanguages()
+  //: The rows the captions are set in (the identity kit), so the file holds the subtitles
+  //: the export shows: on one row, a long line as its pieces.
+  const rows: 1 | 2 = useChannel().data?.identity?.caption_rows === 1 ? 1 : 2
   const nameOf = (code: string) => {
     const l = langs.data?.find((x) => x.code === code)
     return l ? (l.name === l.english ? l.name : `${l.name} · ${l.english}`) : code
@@ -55,7 +58,7 @@ export function SubtitlesMenu({
     setBusy(key)
     setProblem(null)
     try {
-      await downloadSubtitles(projectId, format, language, `${title} ${language}`)
+      await downloadSubtitles(projectId, format, language, `${title} ${language}`, rows)
     } catch (e) {
       setProblem(messageOf(e, 'The subtitles could not be made.'))
     } finally {

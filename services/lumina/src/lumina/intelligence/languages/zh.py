@@ -58,6 +58,7 @@ class ChinesePack:
         line_chars=16,
         ink_shift=-0.065,
         serif_ink_shift=-0.11,
+        row_em=1.01,
         bundled=True,
         script=((0x4E00, 0x9FFF), (0x3400, 0x4DBF), (0xF900, 0xFAFF)),
     )

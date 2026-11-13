@@ -55,6 +55,9 @@ class Stage(StrEnum):
     SPLIT_SCAN = "split_scan"
     #: The episodes written as files of their own, by stream copy.
     SPLIT_CUT = "split_cut"
+    #: Where a voice track is silent, for the editor to cut a recap's dead air — see
+    #: `stages.quiet`. Beside the work, like `PROXY`: no recipe, no credits.
+    QUIET = "quiet"
     #: Files left behind by something deleted — a project, a split, an account — removed
     #: unless something else still uses them (`retention.drop_unused`). A job, not part of the
     #: request: a long dub is a thousand files, each checked against every row that could
@@ -92,8 +95,14 @@ STAGE_POOL: dict[Stage, Pool] = {
     Stage.MUSIC: Pool.LIGHT,  # a model call
     Stage.PREVIEW: Pool.LIGHT,  # speaks, as SPEAK does
     Stage.AUDITION: Pool.CPU_RENDER,  # puts together, as VOICE does
-    Stage.SPLIT_SCAN: Pool.CPU_RENDER,  # decodes a whole upload: ffmpeg and numpy
+    #: Reads the container's packet flags for keyframes; nothing is decoded, as `INGEST`'s probe
+    #: is not. Here rather than behind the render pool's one-at-a-time queue, where a 2-hour
+    #: upload's 8 s measure waited out a whole export while the split screen said "Measuring".
+    Stage.SPLIT_SCAN: Pool.LIGHT,
     Stage.SPLIT_CUT: Pool.CPU_RENDER,  # ffmpeg, though a copy, not an encode
+    #: A wav's raw samples read with numpy, nothing decoded: about a second for an hour. The
+    #: editor waits on it, so not behind an export in the render pool, as `SPLIT_SCAN` is not.
+    Stage.QUIET: Pool.LIGHT,
     Stage.DROP_FILES: Pool.LIGHT,  # queries and storage deletes
 }
 

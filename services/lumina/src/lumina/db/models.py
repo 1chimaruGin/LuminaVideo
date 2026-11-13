@@ -186,6 +186,11 @@ class Project(Base, TimestampMixin):
     texts: Mapped[dict[str, Any]] = mapped_column(
         JSONB, default=dict, server_default=text("'{}'::jsonb"), nullable=False
     )
+    #: Stickers over the video, `{layers: [...]}` — each a built-in `kind/style` from
+    #: `compose.stickers`, with its size, time window and a position per export shape.
+    stickers: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, default=dict, server_default=text("'{}'::jsonb"), nullable=False
+    )
     #: Regions of the creator's footage to blur, `{regions: [...]}` — an old subtitle, a logo.
     #: On the source picture, so they cover the same thing in every export shape.
     blurs: Mapped[dict[str, Any]] = mapped_column(

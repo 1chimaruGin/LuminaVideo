@@ -16,6 +16,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ClipIn } from '@lumina/client'
 
 import {
+  DEAD_AIR,
+  type DeadAirGap,
   type Span,
   type Spoken,
   captionsAfter,
@@ -47,13 +49,28 @@ import type { Step } from './Timeline'
 
 const newId = () => Math.random().toString(36).slice(2, 10)
 
+//: Where this browser keeps the creator's dead-air settings: a convenience for the next recap,
+//: so a creator who likes a tighter cut sets it once. Storage can be missing or refuse (a
+//: private window); the defaults are then used, and nothing else depends on it.
+const GAP_KEY = 'lumina.deadAir'
+function savedGap(): DeadAirGap {
+  try {
+    const raw = JSON.parse(window.localStorage.getItem(GAP_KEY) ?? 'null') as Partial<DeadAirGap> | null
+    const ok = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n) && n >= 0
+    if (raw && ok(raw.longerThanMs) && ok(raw.keepMs)) return { longerThanMs: raw.longerThanMs, keepMs: raw.keepMs }
+  } catch {
+    //: Unreadable or unavailable: the defaults.
+  }
+  return DEAD_AIR
+}
+
 export function useTranscriptCut({
   s,
   own,
   placed,
   clipNow,
   narrating,
-  recapping,
+  recapSilent,
   history,
   head,
   seek,
@@ -65,7 +82,8 @@ export function useTranscriptCut({
   /** The clip playing: what the bar's edits act on when none is chosen. */
   clipNow: Placed | null
   narrating: boolean
-  recapping: boolean
+  /** On a recap, where its voice is silent (see `cleanupOf`); null on any other lane. */
+  recapSilent: Span[] | null
   history: HistoryOf<Step>
   head: Playhead
   seek: (ms: number) => void
@@ -183,9 +201,19 @@ export function useTranscriptCut({
 
   //: The ones the creator chose to keep, by the chip's tick: Remove leaves them in.
   const [keepClean, setKeepClean] = useState<ReadonlySet<string>>(() => new Set())
+  //: A recap's: the shortest silence cut, and the breath left each side — the card's sliders.
+  const [gap, setGapState] = useState<DeadAirGap>(savedGap)
+  const setGap = useCallback((next: DeadAirGap) => {
+    setGapState(next)
+    try {
+      window.localStorage.setItem(GAP_KEY, JSON.stringify(next))
+    } catch {
+      //: Not kept for next time; this visit still uses it.
+    }
+  }, [])
   const found = useMemo(
-    () => cleanupOf(spoken, cutIds, clips, recapping, keepClean),
-    [spoken, cutIds, clips, recapping, keepClean],
+    () => cleanupOf(spoken, cutIds, clips, recapSilent, keepClean, gap),
+    [spoken, cutIds, clips, recapSilent, keepClean, gap],
   )
   const cleanupMs = clips && found.spans.length ? savedMs(clips, found.spans) : 0
   const toggleKeep = (key: string) =>
@@ -204,7 +232,17 @@ export function useTranscriptCut({
     canRemove: found.spans.length > 0,
     marks: () => cleanupMarks(found.foundFillers, found.foundPauses, playsAt),
     toggle: toggleKeep,
-    remove: () => takeOut(found.spans, cleanupNote(found.fillers.length, found.pauses.length, cleanupMs)),
+    //: A recap's are where its voice stops, not pauses in speech — said so on the card.
+    recap: recapSilent !== null,
+    gap,
+    setGap,
+    remove: () =>
+      takeOut(
+        found.spans,
+        recapSilent
+          ? `Removed ${found.pauses.length} ${found.pauses.length === 1 ? 'silence' : 'silences'} · ${(cleanupMs / 1000).toFixed(1)} s`
+          : cleanupNote(found.fillers.length, found.pauses.length, cleanupMs),
+      ),
   }
 
   /*

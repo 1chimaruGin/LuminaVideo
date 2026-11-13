@@ -31,8 +31,8 @@ def handlers() -> dict[Stage, Callable[[dict[str, Any]], Awaitable[dict[str, Any
         #: voice phase's last step, or a drawn video's narration.
         Stage.VOICE: stage_handler(pipeline.handler_or(stages.voice)),
         Stage.AUDITION: stage_handler(speaking.audition),
-        #: A long upload measured, then cut into episodes — see `stages.split`.
-        Stage.SPLIT_SCAN: stage_handler(split.scan),
+        #: A long upload cut into episodes — see `stages.split`. Its measuring, which decodes
+        #: nothing, is the light pool's (`Stage.SPLIT_SCAN`).
         Stage.SPLIT_CUT: stage_handler(split.cut),
     }
 

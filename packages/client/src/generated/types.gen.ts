@@ -140,6 +140,21 @@ export type CaptionLineOut = {
     };
     spaces?: Array<number>;
     also: Array<CaptionAlsoOut>;
+    pieces?: Array<CaptionPieceOut>;
+};
+
+/**
+ * A one-row piece of a line (`captions.one_row`): shown from `start` to `end`, as shares
+ * of the line's time, with its own units — each starting at a share of the piece's time —
+ * and its own share of every secondary track. On one row, so no breaks.
+ */
+export type CaptionPieceOut = {
+    start: number;
+    end: number;
+    units: Array<string>;
+    at: Array<number>;
+    spaces?: Array<number>;
+    also: Array<CaptionAlsoOut>;
 };
 
 export type CaptionsShownIn = {
@@ -704,6 +719,7 @@ export type NewRender = {
     caption_pic_x?: number | null;
     caption_pic_bottom?: number | null;
     caption_karaoke?: boolean;
+    caption_rows?: 1 | 2;
     caption_typeface?: string;
     caption_color?: string | null;
     caption_bold?: boolean;
@@ -870,6 +886,7 @@ export type ProjectOut = {
         [key: string]: FramingIn;
     };
     texts?: TextsIn;
+    stickers?: StickersIn;
     blurs?: BlursIn;
     phases?: {
         [key: string]: PhaseOut;
@@ -891,6 +908,24 @@ export type ProviderOut = {
     id: string;
     name: string;
     enabled: boolean;
+};
+
+/**
+ * Where the voice is silent inside its lines — what the editor's clean-up offers to cut
+ * from a recap. `finding` while its track is still being measured; ask again shortly.
+ */
+export type QuietOut = {
+    state: 'ready' | 'finding' | 'failed';
+    spans?: Array<QuietSpan>;
+};
+
+/**
+ * A stretch of one upload where the voice says nothing, in that upload's time.
+ */
+export type QuietSpan = {
+    asset_id: string;
+    start_ms: number;
+    end_ms: number;
 };
 
 /**
@@ -1115,6 +1150,59 @@ export type SplitSummaryOut = {
 export type Spot = {
     x: number;
     y: number;
+};
+
+/**
+ * One sticker over the video: which (`kind/style`, one of `GET /stickers`), how big,
+ * when, and where its centre sits per export shape, as a text layer's does.
+ *
+ * Shown from `start_ms` to `end_ms` (null: to the end). `loop` starts it over when it runs
+ * out; off, it plays once and holds its last frame for the rest of its window.
+ *
+ * The sticker is checked against the catalogue by the route that saves it, not here: this
+ * model also reads stored projects back, and a project must still open if a sticker it
+ * uses were ever taken out of the catalogue.
+ */
+export type StickerLayerIn = {
+    id: string;
+    sticker: string;
+    size?: number;
+    loop?: boolean;
+    start_ms?: number;
+    end_ms?: number | null;
+    at?: {
+        [key: string]: Spot;
+    };
+};
+
+/**
+ * One sticker the editor can place: where to fetch it, how long it runs, its size, and
+ * the box its visible part sits in (`x, y, w, h` in the file's pixels) — the editor crops to
+ * it as the renderer does, so a sticker previews at the size and spot it exports at.
+ */
+export type StickerOut = {
+    key: string;
+    kind: string;
+    style: string;
+    url: string;
+    animated: boolean;
+    duration_ms: number;
+    width: number;
+    height: number;
+    box: [
+        number,
+        number,
+        number,
+        number
+    ];
+};
+
+/**
+ * Every sticker on the project, in drawing order (later ones on top). At most
+ * `compose.stickers.MAX_PER_PROJECT`: each is its own overlay on every frame.
+ */
+export type StickersIn = {
+    layers?: Array<StickerLayerIn>;
 };
 
 /**
@@ -1905,6 +1993,7 @@ export type ProjectsCaptionLayoutData = {
         ring_width?: number | null;
         highlight?: string | null;
         tracks?: string | null;
+        rows?: number;
     };
     url: '/projects/{project_id}/caption-layout';
 };
@@ -2019,6 +2108,37 @@ export type ProjectsSetTextsResponses = {
 };
 
 export type ProjectsSetTextsResponse = ProjectsSetTextsResponses[keyof ProjectsSetTextsResponses];
+
+export type ProjectsSetStickersData = {
+    body: StickersIn;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        project_id: string;
+    };
+    query?: never;
+    url: '/projects/{project_id}/stickers';
+};
+
+export type ProjectsSetStickersErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ProjectsSetStickersError = ProjectsSetStickersErrors[keyof ProjectsSetStickersErrors];
+
+export type ProjectsSetStickersResponses = {
+    /**
+     * Successful Response
+     */
+    200: ProjectOut;
+};
+
+export type ProjectsSetStickersResponse = ProjectsSetStickersResponses[keyof ProjectsSetStickersResponses];
 
 export type ProjectsListProjectsData = {
     body?: never;
@@ -2245,6 +2365,37 @@ export type ProjectsSetSequenceResponses = {
 };
 
 export type ProjectsSetSequenceResponse = ProjectsSetSequenceResponses[keyof ProjectsSetSequenceResponses];
+
+export type ProjectsGetQuietData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        project_id: string;
+    };
+    query?: never;
+    url: '/projects/{project_id}/quiet';
+};
+
+export type ProjectsGetQuietErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ProjectsGetQuietError = ProjectsGetQuietErrors[keyof ProjectsGetQuietErrors];
+
+export type ProjectsGetQuietResponses = {
+    /**
+     * Successful Response
+     */
+    200: QuietOut;
+};
+
+export type ProjectsGetQuietResponse = ProjectsGetQuietResponses[keyof ProjectsGetQuietResponses];
 
 export type ProjectsChooseMomentsData = {
     body: MomentsIn;
@@ -2637,6 +2788,7 @@ export type ProjectsDownloadSubtitlesData = {
     query?: {
         format?: 'srt' | 'vtt' | 'txt';
         language?: string | null;
+        rows?: number;
     };
     url: '/projects/{project_id}/subtitles';
 };
@@ -3906,6 +4058,48 @@ export type FontsFontFileErrors = {
 export type FontsFontFileError = FontsFontFileErrors[keyof FontsFontFileErrors];
 
 export type FontsFontFileResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};
+
+export type StickersListStickersData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/stickers';
+};
+
+export type StickersListStickersResponses = {
+    /**
+     * Successful Response
+     */
+    200: Array<StickerOut>;
+};
+
+export type StickersListStickersResponse = StickersListStickersResponses[keyof StickersListStickersResponses];
+
+export type StickersStickerFileData = {
+    body?: never;
+    path: {
+        kind: string;
+        name: string;
+    };
+    query?: never;
+    url: '/stickers/{kind}/{name}';
+};
+
+export type StickersStickerFileErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type StickersStickerFileError = StickersStickerFileErrors[keyof StickersStickerFileErrors];
+
+export type StickersStickerFileResponses = {
     /**
      * Successful Response
      */

@@ -4757,6 +4757,115 @@ button.pipe-go:focus-visible {
   flex: none;
 }
 
+/* The sticker catalogue: a row per kind, each sticker a button drawn as itself. */
+.ed-sticker-shelf {
+  display: grid;
+  gap: 10px;
+}
+.ed-sticker-kind {
+  display: grid;
+  gap: 5px;
+}
+.ed-sticker-kind > small {
+  font: 500 11px/1 var(--ui);
+  color: var(--ink-4);
+}
+.ed-sticker-kind > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ed-sticker-pick {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 5px;
+  min-width: 88px;
+  padding: 8px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  /* A checkerboard, so a sticker's own black or white shows as part of it. */
+  background: repeating-conic-gradient(#141a2e 0% 25%, #0b0f1e 0% 50%) 50% / 12px 12px;
+  color: var(--ink-3);
+  font: 500 11px/1 var(--ui);
+  cursor: pointer;
+}
+.ed-sticker-pick:hover:not(:disabled) {
+  border-color: var(--accent-line);
+  color: var(--ink);
+}
+.ed-sticker-pick:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.ed-sticker-thumb {
+  position: relative;
+  display: block;
+  overflow: hidden;
+}
+.ed-sticker-thumb > video,
+.ed-sticker-thumb > img {
+  position: absolute;
+  max-width: none;
+}
+.ed-blur-tools .ed-sticker-loop {
+  flex: none;
+}
+.ed-layers-empty {
+  margin: 0;
+  font: 400 12px/1.4 var(--ui);
+  color: var(--ink-4);
+}
+/* On the timeline: one bar per sticker, in the stickers' own colour. */
+.ed2-sticker {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  display: flex;
+  align-items: center;
+  min-width: 6px;
+  box-sizing: border-box;
+  padding: 0 8px;
+  border-radius: 7px;
+  border: 1px solid rgba(240, 132, 196, 0.35);
+  background: rgba(240, 132, 196, 0.14);
+  font: 500 10.5px/18px var(--ui);
+  color: #f084c4;
+  overflow: hidden;
+  cursor: grab;
+  touch-action: none;
+}
+.ed2-sticker:hover {
+  background: rgba(240, 132, 196, 0.2);
+}
+.ed2-sticker[data-chosen='true'],
+.ed2-sticker[data-dragging] {
+  border-color: #f084c4;
+  background: rgba(240, 132, 196, 0.26);
+  z-index: 3;
+}
+.ed2-sticker em {
+  position: relative;
+  font-style: normal;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+.ed2-sticker .ed-edge {
+  z-index: 1;
+}
+.ed2-sticker:hover .ed-edge::after,
+.ed2-sticker[data-dragging] .ed-edge::after {
+  content: '';
+  position: absolute;
+  inset-block: 3px;
+  inset-inline-start: 4px;
+  width: 2px;
+  border-radius: 1px;
+  background: #f084c4;
+}
+
 /* A blur's or a text's time row: the times and all three buttons on one line, "Whole video"
    too — the range set as two short lines, start over "→ end", so it takes the least room. Only
    a narrower inspector than that wraps "Whole video" under, rather than letting text overlap. */
@@ -5148,8 +5257,42 @@ button.pipe-go:focus-visible {
   word-spacing: normal;
 }
 
-.ed-export .ed-layer-box {
+.ed-export .ed-layer-box,
+.ed-export .ed-sticker-box {
   pointer-events: auto;
+}
+
+/*
+ * A sticker on the preview, centred on its spot as a text layer is. The crop is its own box so
+ * the corners, which sit outside it, are not cut off with the file's transparent margin.
+ */
+.ed-sticker-box {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  outline: 1px dashed transparent;
+  outline-offset: 4px;
+  z-index: 2;
+}
+.ed-sticker-box:hover,
+.ed-sticker-box[data-chosen='true'] {
+  outline-color: rgba(255, 195, 107, 0.65);
+}
+.ed-sticker-box[data-dragging='true'] {
+  cursor: grabbing;
+}
+.ed-sticker-crop {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.ed-sticker-crop > video,
+.ed-sticker-crop > img {
+  position: absolute;
+  max-width: none;
 }
 
 /* The renderer's caption page, over the layers as in the render. */

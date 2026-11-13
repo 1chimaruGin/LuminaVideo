@@ -183,6 +183,16 @@ export function useKit(projectId: string | null) {
     (on: boolean) => editChannel.mutate({ identity: { caption_karaoke: on } }),
     [editChannel],
   )
+  /*
+   * How many rows a caption may take. Two is the norm; one shows a longer line as one-row
+   * pieces, each while its own words are said (`captions.one_row` on the server). On the kit,
+   * like karaoke: it is how the channel's captions look, not a choice made at each export.
+   */
+  const captionRows: 1 | 2 = channel.data?.identity?.caption_rows === 1 ? 1 : 2
+  const setCaptionRows = useCallback(
+    (rows: 1 | 2) => editChannel.mutate({ identity: { caption_rows: rows } }),
+    [editChannel],
+  )
   /** The captions' face — one of `GET /fonts` typefaces. On the kit, like the style. */
   const captionTypeface = String(channel.data?.identity?.caption_typeface ?? 'sans')
   const setCaptionTypeface = useCallback(
@@ -372,6 +382,8 @@ export function useKit(projectId: string | null) {
     captionScale,
     captionKaraoke,
     setCaptionKaraoke,
+    captionRows,
+    setCaptionRows,
     captionTypeface,
     setCaptionTypeface,
     captionColor,

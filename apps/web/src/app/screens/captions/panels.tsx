@@ -10,6 +10,8 @@ import type {
   BlurIn,
   DubMusic,
   LanguageOut,
+  StickerLayerIn,
+  StickerOut,
   StyleDefaults,
   TextLayerIn,
   TextStyleOut,
@@ -41,6 +43,8 @@ import {
 } from './Preview'
 import { type MusicPlacement } from './Timeline'
 import { MAX_ZOOM } from './model'
+import { API_BASE } from '../../../api/client'
+import { MAX_STICKERS, STICKER_SIZE_MAX, STICKER_SIZE_MIN, clampStickerSize } from './stickers'
 
 /**
  * Words that must survive translation exactly as written.
@@ -288,6 +292,203 @@ export function BlurPanel({
           </div>
         </div>
       ))}
+    </section>
+  )
+}
+
+/** A folder name read aloud: `like-subscribe-bell` is "Like · subscribe · bell". */
+export const stickerKindName = (kind: string) =>
+  kind
+    .split('-')
+    .map((w, i) => (i === 0 ? w.charAt(0).toUpperCase() + w.slice(1) : w))
+    .join(' · ')
+
+/** A style's name as a word: `3d-box` is "3d box". */
+const styleName = (style: string) => {
+  const words = style.replace(/-/g, ' ')
+  return words.charAt(0).toUpperCase() + words.slice(1)
+}
+
+/**
+ * A sticker drawn small, cropped to the part of it that shows — the margin a downloaded
+ * sticker sits in would otherwise make every one of them a speck in a box. Plays while the
+ * pointer is over it, so the panel is not a wall of moving things.
+ */
+function StickerThumb({ sticker, px }: { sticker: StickerOut; px: number }) {
+  const [x, y, w, h] = sticker.box
+  const k = px / Math.max(w, h)
+  const src = `${API_BASE}${sticker.url}`
+  const style = {
+    width: `${sticker.width * k}px`,
+    height: `${sticker.height * k}px`,
+    left: `${-x * k}px`,
+    top: `${-y * k}px`,
+  }
+  return (
+    <span className="ed-sticker-thumb" style={{ width: `${w * k}px`, height: `${h * k}px` }}>
+      {sticker.animated ? (
+        <video
+          src={src}
+          muted
+          loop
+          playsInline
+          preload="metadata"
+          style={style}
+          onPointerEnter={(e) => void e.currentTarget.play().catch(() => {})}
+          onPointerLeave={(e) => e.currentTarget.pause()}
+        />
+      ) : (
+        <img src={src} alt="" style={style} />
+      )}
+    </span>
+  )
+}
+
+/**
+ * Stickers over the video — like, subscribe, the bell. The catalogue first, a row per kind as
+ * the folder is laid out; pressing one puts it on the video at the playhead. Then the ones on
+ * the video, each with when it shows, its size and whether it starts over.
+ */
+export function StickerPanel({
+  catalogue,
+  stickers,
+  chosen,
+  head,
+  duration,
+  onChoose,
+  onAdd,
+  onPatch,
+  onRemove,
+}: {
+  catalogue: StickerOut[]
+  stickers: StickerLayerIn[]
+  chosen: string | null
+  head: Playhead
+  duration: number
+  onChoose: (id: string, jump?: boolean) => void
+  onAdd: (sticker: StickerOut) => void
+  onPatch: (id: string, patch: Partial<StickerLayerIn>) => void
+  onRemove: (id: string) => void
+}) {
+  //: As `BlurPanel`'s: its timing buttons follow the playhead while the panel is open.
+  const at = usePlayhead(head)
+  const full = stickers.length >= MAX_STICKERS
+  const kinds = [...new Set(catalogue.map((s) => s.kind))]
+  const byKey = new Map(catalogue.map((s) => [s.key, s]))
+  return (
+    <section className="ed-layers" aria-label="Stickers on the video">
+      <header>
+        <b>Stickers</b>
+        <small>
+          {full
+            ? `${MAX_STICKERS} is the most one video can have`
+            : stickers.length
+              ? `${stickers.length} on the video`
+              : 'Like, subscribe, the bell'}
+        </small>
+      </header>
+      {catalogue.length ? (
+        <div className="ed-sticker-shelf">
+          {kinds.map((kind) => (
+            <div key={kind} className="ed-sticker-kind">
+              <small>{stickerKindName(kind)}</small>
+              <div>
+                {catalogue
+                  .filter((s) => s.kind === kind)
+                  .map((s) => (
+                    <button
+                      key={s.key}
+                      type="button"
+                      className="ed-sticker-pick"
+                      disabled={full}
+                      title={`Add ${stickerKindName(kind).toLowerCase()} (${styleName(s.style).toLowerCase()}) at the playhead`}
+                      aria-label={`Add ${stickerKindName(kind)}, ${styleName(s.style)}`}
+                      onClick={() => onAdd(s)}
+                    >
+                      <StickerThumb sticker={s} px={72} />
+                      <span>{styleName(s.style)}</span>
+                    </button>
+                  ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <p className="ed-layers-empty">No stickers are installed.</p>
+      )}
+      {stickers.map((l, i) => {
+        const s = byKey.get(l.sticker)
+        return (
+          <div
+            key={l.id}
+            className="ed-layer"
+            data-chosen={chosen === l.id}
+            onFocusCapture={(e) => onChoose(l.id, !onTiming(e))}
+            onPointerDown={(e) => onChoose(l.id, !onTiming(e))}
+          >
+            <div className="ed-layer-tools">
+              <b className="ed-blur-n">
+                {i + 1}. {s ? stickerKindName(s.kind) : 'Sticker no longer available'}
+                {s ? <small> · {styleName(s.style)}</small> : null}
+              </b>
+              <button type="button" className="ed-layer-del" title="Remove" onClick={() => onRemove(l.id)}>
+                ×
+              </button>
+            </div>
+            <div className="ed-layer-time ed-time-tight">
+              <span>
+                {formatPosition(l.start_ms ?? 0, true)} →{' '}
+                {l.end_ms == null ? 'end' : formatPosition(l.end_ms, true)}
+              </span>
+              <button
+                type="button"
+                disabled={l.end_ms != null && at >= l.end_ms}
+                onClick={() => onPatch(l.id, { start_ms: Math.round(at) })}
+              >
+                Start here
+              </button>
+              <button
+                type="button"
+                disabled={at <= (l.start_ms ?? 0)}
+                onClick={() => onPatch(l.id, { end_ms: Math.round(Math.min(at, duration)) })}
+              >
+                End here
+              </button>
+              <button
+                type="button"
+                disabled={(l.start_ms ?? 0) === 0 && l.end_ms == null}
+                onClick={() => onPatch(l.id, { start_ms: 0, end_ms: null })}
+              >
+                Whole video
+              </button>
+            </div>
+            <div className="ed-layer-tools ed-blur-tools">
+              <label title="How big the sticker is">
+                <small>Size</small>
+                <input
+                  type="range"
+                  min={STICKER_SIZE_MIN}
+                  max={STICKER_SIZE_MAX}
+                  step={0.05}
+                  value={l.size ?? 1}
+                  aria-label="Sticker size"
+                  onChange={(e) => onPatch(l.id, { size: clampStickerSize(Number(e.target.value)) })}
+                />
+              </label>
+              {s?.animated ? (
+                <label className="ed-sticker-loop" title="Off: it plays once and stays on its last frame">
+                  <input
+                    type="checkbox"
+                    checked={l.loop ?? true}
+                    onChange={(e) => onPatch(l.id, { loop: e.target.checked })}
+                  />
+                  <small>Repeat</small>
+                </label>
+              ) : null}
+            </div>
+          </div>
+        )
+      })}
     </section>
   )
 }

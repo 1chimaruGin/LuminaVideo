@@ -31,6 +31,7 @@ from lumina.api.routers import (
     scenes,
     script,
     splits,
+    stickers,
     uploads,
     voice,
 )
@@ -116,6 +117,7 @@ def create_app() -> FastAPI:
         credits,
         events,
         fonts,
+        stickers,
         voice,
         account,
         generate,

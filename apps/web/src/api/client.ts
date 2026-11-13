@@ -160,10 +160,12 @@ export async function downloadSubtitles(
   format: 'srt' | 'vtt' | 'txt',
   language: string,
   name: string,
+  //: 1 writes each line as the one-row pieces the export shows (`captions.one_row`).
+  rows: 1 | 2 = 2,
 ): Promise<void> {
   const token = currentToken()
   const res = await fetch(
-    `${BASE}/projects/${projectId}/subtitles?format=${format}&language=${encodeURIComponent(language)}`,
+    `${BASE}/projects/${projectId}/subtitles?format=${format}&language=${encodeURIComponent(language)}&rows=${rows}`,
     { headers: token ? { Authorization: `Bearer ${token}` } : {} },
   )
   if (!res.ok) {

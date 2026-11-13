@@ -1,5 +1,5 @@
-"""The captions, layers and mark put over the video: the filter graph, and the brand mark's
-size and place.
+"""The captions, layers, stickers and mark put over the video: the filter graph, and the brand
+mark's size and place.
 """
 
 from __future__ import annotations
@@ -10,6 +10,7 @@ from typing import Any
 from lumina.execution.compose import ffmpeg
 from lumina.execution.compose.captions.lines import CaptionState
 from lumina.execution.compose.ffmpeg import MARK_FILE
+from lumina.execution.compose.stickers import Placed
 
 
 def overlay_filter(
@@ -23,6 +24,7 @@ def overlay_filter(
     layers: list[CaptionState] | None = None,
     span_ms: int | None = None,
     cover: dict[str, Any] | None = None,
+    stickers: list[Placed] | None = None,
 ) -> tuple[list[str], str]:
     """Build the ffmpeg inputs and filter graph that burn the captions in.
 
@@ -56,10 +58,14 @@ def overlay_filter(
     `layers` are the project's text layers (`rasterize_layers`), timed the same way captions
     are and laid as a second track under them: one overlay however many layers there are.
 
+    `stickers` move, so they cannot join that track of stills: each is its own input and its
+    own overlay (`stickers.Placed`), over the text layers and under the captions.
+
     Input order is fixed whatever is present — video 0, then the caption track, then the
-    layer, then the mark — and each stage reads the index it was actually given.
+    layer, then each sticker, then the mark — and each stage reads the index it was actually
+    given.
     """
-    if not states and not layers:
+    if not states and not layers and not stickers:
         # No captions. Still a graph when there is reframing or a mark to apply — otherwise a
         # video with no cues would stream-copy straight through and come out in the source's
         # shape, unbranded.
@@ -103,14 +109,21 @@ def overlay_filter(
         label = "[layered]"
         stream += 1
 
+    for n, sticker in enumerate(stickers or []):
+        inputs += sticker.inputs()
+        parts.append(sticker.chain(stream, label, f"[stk{n}]", ffmpeg.Size(*size)))
+        label = f"[stk{n}]"
+        stream += 1
+
     out = "[vout]" if watermark is None else "[capped]"
     if cap_stream is not None:
         parts.append(
             f"[{cap_stream}:v]format=yuva420p[cap];{label}[cap]overlay=0:0:shortest=0{out}"
         )
     else:
-        # The layer was the last thing drawn; it is what the mark (or the output) reads.
-        parts[-1] = parts[-1].removesuffix("[layered]") + out
+        # A layer or sticker was the last thing drawn; it is what the mark (or the output)
+        # reads.
+        parts[-1] = parts[-1].removesuffix(label) + out
 
     mark_inputs, mark = _brand("[capped]", watermark, size, stream)
     graph = ";".join(parts) + (f";{mark}" if mark else "")

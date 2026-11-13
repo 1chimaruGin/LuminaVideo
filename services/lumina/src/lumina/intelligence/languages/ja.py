@@ -75,6 +75,7 @@ class JapanesePack:
         line_chars=13,
         ink_shift=-0.06,
         serif_ink_shift=-0.07,
+        row_em=1.01,
         bundled=True,
         script=((0x3040, 0x30FF), (0x4E00, 0x9FFF), (0x31F0, 0x31FF)),
     )

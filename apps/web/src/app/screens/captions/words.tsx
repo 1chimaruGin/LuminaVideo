@@ -8,6 +8,7 @@
  * in every lane — a recap's captions have to be read as much as any — the clean-up only where
  * the footage's own speech stays.
  */
+import type { DeadAirGap } from '../../cut'
 import { IconChevron, IconClock, IconClose, IconSpark } from '../../icons'
 import { formatPosition } from '../../time'
 import { type Cue, burntIn } from './model'
@@ -118,7 +119,15 @@ export function CleanupCard({
   onToggle,
   onRemove,
   onSeek,
+  recap = false,
+  gap,
+  onGap,
 }: {
+  /** A recap's: the silences are where its voice stops, so they are named that. */
+  recap?: boolean
+  /** A recap's: the shortest silence cut and the breath kept each side, set by two sliders. */
+  gap?: DeadAirGap
+  onGap?: (next: DeadAirGap) => void
   /** How many of each Remove would take out, and how long they play. */
   fillers: number
   pauses: number
@@ -142,15 +151,49 @@ export function CleanupCard({
             ? `${fillers + pauses} fillers and pauses`
             : fillers
               ? `${fillers} ${fillers === 1 ? 'filler' : 'fillers'}`
-              : `${pauses} long ${pauses === 1 ? 'pause' : 'pauses'}`}
+              : recap
+                ? `${pauses} ${pauses === 1 ? 'silence' : 'silences'}`
+                : `${pauses} long ${pauses === 1 ? 'pause' : 'pauses'}`}
         {fillers || pauses ? ` · ${(ms / 1000).toFixed(1)} s` : ''}
         {kept.size ? ` · ${kept.size} kept` : ''}
-        <small>Cuts “um”s and silences over a second from the video. Untick one to keep it.</small>
+        <small>
+          {recap
+            ? 'Cuts the picture where the voice is silent, keeping a breath each side. Untick one to keep it.'
+            : 'Cuts “um”s and silences over a second from the video. Untick one to keep it.'}
+        </small>
       </span>
       <button type="button" className="btn sm ai" onClick={onRemove} disabled={!canRemove}>
         Remove
       </button>
-      <div className="ed2-pace-lines ed2-clean-lines" role="list" aria-label="Fillers and pauses">
+      {recap && gap && onGap ? (
+        <div className="ed2-clean-tune">
+          <label title="Silences shorter than this are a narrator's beat, and stay">
+            <small>Silences over</small>
+            <input
+              type="range"
+              min={500}
+              max={5000}
+              step={100}
+              value={gap.longerThanMs}
+              onChange={(e) => onGap({ ...gap, longerThanMs: Number(e.target.value) })}
+            />
+            <b>{(gap.longerThanMs / 1000).toFixed(1)} s</b>
+          </label>
+          <label title="How much silence stays after a line ends, and again before the next starts">
+            <small>Breath each side</small>
+            <input
+              type="range"
+              min={0}
+              max={500}
+              step={50}
+              value={gap.keepMs}
+              onChange={(e) => onGap({ ...gap, keepMs: Number(e.target.value) })}
+            />
+            <b>{(gap.keepMs / 1000).toFixed(2)} s</b>
+          </label>
+        </div>
+      ) : null}
+      <div className="ed2-pace-lines ed2-clean-lines" role="list" aria-label={recap ? 'Silences' : 'Fillers and pauses'}>
         {marks.map((m) => {
           const keep = kept.has(m.key)
           return (

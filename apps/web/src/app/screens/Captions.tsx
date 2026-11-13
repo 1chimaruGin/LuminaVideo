@@ -35,6 +35,8 @@ import {
   useResetTiming,
   useFonts,
   useLanguages,
+  useQuiet,
+  useStickerCatalogue,
   useTextStyles,
   useVoices,
 } from '../../api/queries'
@@ -56,6 +58,7 @@ import {
   IconMusic,
   IconPlay,
   IconSpeak,
+  IconSticker,
   IconType,
 } from '../icons'
 import { CommandBar, type Command } from '../CommandBar'
@@ -67,6 +70,7 @@ import {
   LayerBox,
   PeekCaption,
   SafeArea,
+  StickerBox,
   exportPx,
 } from './captions/Preview'
 import { CutLine, Insert, Row } from './captions/Row'
@@ -77,6 +81,7 @@ import {
   Now,
   STEP_NAME,
   type Step,
+  StickerLane,
   Timeline,
   placementOf,
 } from './captions/Timeline'
@@ -85,6 +90,7 @@ import { useHistory } from './captions/history'
 import { useBackdrop, useFraming } from './captions/framing'
 import { AudioPane, LinePane, LookPane, SelectionPane, VoicePane } from './captions/inspector'
 import { useBlurs, useTextLayers } from './captions/layers'
+import { useStickers } from './captions/stickers'
 import { useClipPlayer, usePlaybackKeys, useTransport } from './captions/playback'
 import { TimeBar, VoiceLane } from './captions/timebar'
 import { useTranscriptCut } from './captions/transcriptCut'
@@ -111,18 +117,21 @@ import {
   Glossary,
   PicturePicker,
   ShapePicker,
+  StickerPanel,
   TextLayers,
   languageName,
+  stickerKindName,
 } from './captions/panels'
 
 /** What the inspector shows — the line on screen, or one of the panels opened from it. */
-type Pane = 'line' | 'voice' | 'audio' | 'look' | 'text' | 'blur' | 'background' | 'keep'
+type Pane = 'line' | 'voice' | 'audio' | 'look' | 'text' | 'sticker' | 'blur' | 'background' | 'keep'
 const PANE_NAMES: Record<Pane, string> = {
   line: 'Line',
   voice: 'Voice',
   audio: 'Original sound and music',
   look: 'Captions',
   text: 'Text on the video',
+  sticker: 'Stickers',
   blur: 'Blur',
   background: 'Background',
   keep: 'Words to keep',
@@ -375,6 +384,8 @@ export function Captions({ s }: { s: Studio }) {
       ...(s.captionRing ? { ring: s.captionRing } : {}),
       ...(s.captionRingWidth ? { ring_width: s.captionRingWidth } : {}),
       ...(s.captionHighlight ? { highlight: s.captionHighlight } : {}),
+      //: Only when one row: the layout for two is the one every editor already has cached.
+      ...(s.captionRows === 1 ? { rows: 1 as const } : {}),
     },
     layoutVersion,
   ).data
@@ -720,6 +731,31 @@ export function Captions({ s }: { s: Studio }) {
       head,
       seek: (ms) => seek(ms),
     })
+  //: Stickers — like, subscribe, the bell — timed on the finished video, as text layers are.
+  const stickerCatalogue = useStickerCatalogue()
+  const stickerOf = useMemo(
+    () => new Map((stickerCatalogue.data ?? []).map((x) => [x.key, x])),
+    [stickerCatalogue.data],
+  )
+  const {
+    stickers,
+    chosenSticker,
+    setChosenSticker,
+    addSticker,
+    chooseSticker,
+    patchSticker,
+    moveSticker,
+    removeSticker,
+    showingStickers,
+    stickerSpotOf,
+  } = useStickers({
+    saved: s.stickerLayers,
+    save: s.setStickerLayers,
+    shape,
+    head,
+    duration,
+    seek: (ms) => seek(ms),
+  })
 
   /**
    * A new line after line `i` (or before the first, for -1). Before any edit that is "after
@@ -833,6 +869,18 @@ export function Captions({ s }: { s: Studio }) {
     insert: insertAfter,
   }
 
+  //: A recap's dead air: where its voice is silent inside its lines, measured on the server
+  //: once its voice exists — what the clean-up offers to cut there, in place of the film's own
+  //: pauses (`cleanupOf`). Empty, not null, while unmeasured: still a recap, with nothing found.
+  const recapTrack = recapping ? (s.scenes.find((x) => x.voAssetId)?.voAssetId ?? null) : null
+  const quiet = useQuiet(s.projectId, recapTrack)
+  const recapSilent = useMemo(
+    () =>
+      recapping
+        ? (quiet.data?.spans ?? []).map((q) => ({ asset: q.asset_id, startMs: q.start_ms, endMs: q.end_ms }))
+        : null,
+    [recapping, quiet.data],
+  )
   //: Editing by the transcript, the clean-up, and the clip edits — see `captions/transcriptCut.ts`.
   const {
     clips,
@@ -859,7 +907,7 @@ export function Captions({ s }: { s: Studio }) {
     moveClip,
     cutSelection,
     splitHere,
-  } = useTranscriptCut({ s, own, placed, clipNow, narrating, recapping, history, head, seek: (ms) => seek(ms) })
+  } = useTranscriptCut({ s, own, placed, clipNow, narrating, recapSilent, history, head, seek: (ms) => seek(ms) })
   //: Another video after this one: Subtitle and Dub, which caption and voice what is said in
   //: each. A Clip is the best moments and a Recap a story told over it, and a joined video's
   //: lines are neither — the server refuses it for them too.
@@ -963,6 +1011,7 @@ export function Captions({ s }: { s: Studio }) {
     { id: 'look', label: 'Captions', icon: <IconCaptions size={19} /> },
     { id: 'keep', label: 'Keep', icon: <IconKeep size={19} /> },
     { id: 'text', label: 'Text', icon: <IconType size={19} /> },
+    { id: 'sticker', label: 'Stickers', icon: <IconSticker size={19} /> },
     { id: 'blur', label: 'Blur', icon: <IconBlur size={19} /> },
     { id: 'background', label: 'Background', icon: <IconBackground size={19} /> },
     ...(voiced || s.recipe === 'subtitle_only'
@@ -983,6 +1032,7 @@ export function Captions({ s }: { s: Studio }) {
   //: their presses to themselves — chooses nothing: no outline, no handles.
   const clearPicks = () => {
     setChosenLayer(null)
+    setChosenSticker(null)
     setChosenBlur(null)
     setCapChosen(false)
   }
@@ -998,8 +1048,9 @@ export function Captions({ s }: { s: Studio }) {
     }
     window.addEventListener('pointerup', up)
   }
-  const pickOnPicture = (p: 'text' | 'blur' | 'look') => {
+  const pickOnPicture = (p: 'text' | 'sticker' | 'blur' | 'look') => {
     if (p !== 'text') setChosenLayer(null)
+    if (p !== 'sticker') setChosenSticker(null)
     if (p !== 'blur') setChosenBlur(null)
     setCapChosen(p === 'look')
     goTo(p)
@@ -1109,7 +1160,7 @@ export function Captions({ s }: { s: Studio }) {
             ? [{ id: 'cut', group: 'Edit', label: `Cut the ${picked.size} selected ${picked.size === 1 ? 'word' : 'words'}`, keys: '⌫', run: cutPicked }]
             : []),
           ...(cleanup.canRemove
-            ? [{ id: 'clean', group: 'Edit', label: 'Remove fillers and long pauses', hint: `${(cleanup.ms / 1000).toFixed(1)} s`, run: cleanup.remove }]
+            ? [{ id: 'clean', group: 'Edit', label: cleanup.recap ? 'Remove silences in the recap' : 'Remove fillers and long pauses', hint: `${(cleanup.ms / 1000).toFixed(1)} s`, run: cleanup.remove }]
             : []),
           { id: 'dup', group: 'Edit', label: 'Duplicate the clip', keys: 'mod+D', run: duplicateClip },
           ...(clips && clips.length > 1
@@ -1131,6 +1182,7 @@ export function Captions({ s }: { s: Studio }) {
     { id: 'voice', group: 'Panels', label: voiced ? 'Voice' : 'Add a voice', run: () => openPane('voice') },
     { id: 'audio', group: 'Panels', label: 'Original sound and music', run: () => openPane('audio') },
     { id: 'text', group: 'Panels', label: 'Add text on the video', run: () => openPane('text') },
+    { id: 'sticker', group: 'Panels', label: 'Add a sticker — like, subscribe', run: () => openPane('sticker') },
     { id: 'blur', group: 'Panels', label: 'Blur a face, plate or logo', run: () => openPane('blur') },
     ...[-500, -100, 100, 500].map((by) => ({
       id: `shift${by}`,
@@ -1428,6 +1480,9 @@ export function Captions({ s }: { s: Studio }) {
                   onToggle={cleanup.toggle}
                   onRemove={cleanup.remove}
                   onSeek={(ms) => seek(ms)}
+                  recap={cleanup.recap}
+                  gap={cleanup.gap}
+                  onGap={cleanup.setGap}
                 />
               ) : null}
               {hasPace && paceOpen ? (
@@ -1804,6 +1859,28 @@ export function Captions({ s }: { s: Studio }) {
                             onSize={(size) => patchLayer(l.id, { size })}
                           />
                         ))}
+                        {/* Over the text layers and under the caption, as the export draws them. */}
+                        {showingStickers.map((l) => {
+                          const st = stickerOf.get(l.sticker)
+                          return st ? (
+                            <StickerBox
+                              key={l.id}
+                              layer={l}
+                              sticker={st}
+                              spot={stickerSpotOf(l)}
+                              short={short}
+                              head={head}
+                              playing={playing}
+                              chosen={chosenSticker === l.id}
+                              onPick={() => {
+                                setChosenSticker(l.id)
+                                pickOnPicture('sticker')
+                              }}
+                              onMove={(spot) => moveSticker(l.id, spot)}
+                              onSize={(size) => patchSticker(l.id, { size })}
+                            />
+                          ) : null
+                        })}
                         {layout ? (
                           <PeekCaption
                             store={peeks}
@@ -1962,6 +2039,19 @@ export function Captions({ s }: { s: Studio }) {
                       onAdd={addLayer}
                       onPatch={patchLayer}
                       onRemove={(id) => editLayers(layers.filter((l) => l.id !== id))}
+                    />
+                  ) : null}
+                  {pane === 'sticker' ? (
+                    <StickerPanel
+                      catalogue={stickerCatalogue.data ?? []}
+                      stickers={stickers}
+                      chosen={chosenSticker}
+                      head={head}
+                      duration={duration}
+                      onChoose={chooseSticker}
+                      onAdd={addSticker}
+                      onPatch={patchSticker}
+                      onRemove={removeSticker}
                     />
                   ) : null}
                   {pane === 'blur' ? (
@@ -2133,6 +2223,35 @@ export function Captions({ s }: { s: Studio }) {
                       </button>
                     ),
                   },
+                  //: Only once there is a sticker: a lane on every video for a thing most never
+                  //: use took a row from the captions. The rail's Stickers is how one is added.
+                  ...(stickers.length
+                    ? [
+                        {
+                          id: 'stickers',
+                          label: 'Stickers',
+                          title: 'Stickers on the video',
+                          onLabel: () => goTo('sticker'),
+                          node: (
+                            <StickerLane
+                              stickers={stickers}
+                              nameOf={(l) => {
+                                const st = stickerOf.get(l.sticker)
+                                return st ? stickerKindName(st.kind) : 'Sticker'
+                              }}
+                              total={duration}
+                              chosen={chosenSticker}
+                              onChoose={(id) => {
+                                setChosenSticker(id)
+                                pickOnPicture('sticker')
+                              }}
+                              onSeek={seek}
+                              onTime={(id, start_ms, end_ms) => patchSticker(id, { start_ms, end_ms })}
+                            />
+                          ),
+                        },
+                      ]
+                    : []),
                 ]}
               />
               <span className="ed2-mini-clock">

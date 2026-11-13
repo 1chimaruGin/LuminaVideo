@@ -13,6 +13,7 @@ import os
 import re
 import subprocess
 import uuid
+from itertools import pairwise
 from pathlib import Path
 
 import httpx
@@ -2181,6 +2182,38 @@ async def test_a_speakable_language_offers_voices_and_says_why_when_one_is_not_u
     assert {v["gender"] for v in usable} == {"female", "male"}, "both kinds are offered"
 
 
+async def test_every_voice_the_picker_lists_plays_its_sample(api, user_id, monkeypatch):
+    """A voice listed is a voice that can be heard before it is picked. The Free voices were
+    listed but missing from what the sample route would play, so their play buttons answered
+    404 and stayed silent — the one voice a creator with no credits could choose, unheard."""
+    from lumina.api.routers.projects import catalogue
+    from lumina.config import get_settings
+    from lumina.execution import speak
+
+    monkeypatch.setattr(get_settings(), "edge_tts_enabled", True)
+    spoken: list[str] = []
+
+    async def say(text: str, *, language: str, voice: str) -> bytes:
+        spoken.append(voice)
+        return b"\0\0" * speak.RATE
+
+    #: Nothing reaches Edge or any engine: a second of silence for whoever is asked.
+    monkeypatch.setattr(speak, "say", say)
+    monkeypatch.setattr(catalogue, "_SAMPLES", {})
+
+    voices = (await api.get("/projects/voices?language=my", headers=auth(user_id))).json()
+    free = [v["id"] for v in voices if v["quality"] == "free"]
+    assert free, "Edge is on and no Free voice was listed"
+
+    for v in voices:
+        if v["unavailable"] or v["mine"]:
+            continue
+        r = await api.get(f"/projects/voices/{v['id']}/sample", params={"language": "my"})
+        assert r.status_code == 200, f"{v['id']} is listed but its sample answered {r.status_code}"
+        assert r.headers["content-type"] == "audio/wav"
+    assert set(free) <= set(spoken)
+
+
 def test_the_browser_routes_dub_past_the_storyboard() -> None:
     """`data.ts` decides which screens a lane walks through, and Dub has neither a script nor
     a storyboard: its words are transcribed from the footage and its frames are the footage.
@@ -2787,6 +2820,67 @@ async def test_shift_all_can_be_reset_exactly_even_past_the_start(api, user_id, 
     assert await starts() == ([100, 2500], 0)
 
 
+async def test_one_row_shows_a_long_line_in_pieces_in_the_file_and_the_preview(api, user_id, clip):
+    """On one row, a line too long for it is shown in pieces, each while its own words are
+    said. The preview's row is the caption box at its size; the file's is the reading norm,
+    since a player draws it at its own — so the box's pieces are shorter and more of them."""
+    said = "We were going to drive into town together, but the car would not start this morning."
+    srt = f"1\n00:00:00,100 --> 00:00:02,900\n{said}\n".encode()
+    video = await api.post(
+        "/uploads", headers=auth(user_id), files={"file": ("a.mp4", clip.read_bytes(), "video/mp4")}
+    )
+    track = await api.post("/uploads", headers=auth(user_id), files={"file": ("a.srt", srt, "")})
+    made = await api.post(
+        "/projects",
+        headers=auth(user_id),
+        json={
+            "title": "Into town",
+            "brief": "a",
+            "recipe": "subtitle_only",
+            "source_asset_id": video.json()["asset_id"],
+            "transcript_asset_id": track.json()["asset_id"],
+        },
+    )
+    project_id = made.json()["project_id"]
+
+    whole = await api.get(f"/projects/{project_id}/subtitles?format=txt", headers=auth(user_id))
+    assert whole.text == f"{said}\n", "two rows, as it always was: one subtitle"
+
+    rows = await api.get(
+        f"/projects/{project_id}/subtitles?format=srt&rows=1", headers=auth(user_id)
+    )
+    assert rows.status_code == 200, rows.text
+    cues = [c.split("\n") for c in rows.text.strip().split("\n\n")]
+    assert len(cues) == 2
+    assert cues[0][1].startswith("00:00:00,100 --> ") and cues[1][1].endswith("--> 00:00:02,900")
+    assert cues[0][1].split(" --> ")[1] == cues[1][1].split(" --> ")[0], "back to back"
+    assert f"{cues[0][2]} {cues[1][2]}" == said
+    assert cues[0][2] == "We were going to drive into town together,"
+
+    two = await api.get(f"/projects/{project_id}/caption-layout", headers=auth(user_id))
+    ((line),) = two.json()["lines"].values()
+    assert line["pieces"] == []
+    one = await api.get(
+        f"/projects/{project_id}/caption-layout", headers=auth(user_id), params={"rows": 1}
+    )
+    ((line),) = one.json()["lines"].values()
+    pieces = line["pieces"]
+    assert len(pieces) > len(cues), "a 9:16 box holds less than a player's row"
+    assert (pieces[0]["start"], pieces[-1]["end"]) == (0, 1)
+    assert all(a["end"] == b["start"] for a, b in pairwise(pieces)), "back to back"
+    assert pieces[0]["units"][0] == "We" and pieces[0]["at"][0] == 0
+    assert pieces[-1]["units"][-1] == "morning."
+    assert [u for p in pieces for u in p["units"]] == said.split(" ")
+    #: A wider box holds more on a row, so fewer pieces.
+    wide = await api.get(
+        f"/projects/{project_id}/caption-layout",
+        headers=auth(user_id),
+        params={"rows": 1, "aspect": "16:9"},
+    )
+    ((line),) = wide.json()["lines"].values()
+    assert len(line["pieces"]) < len(pieces)
+
+
 async def test_subtitles_download_timed_to_the_edited_video(api, user_id, clip):
     """The file goes next to the exported video, so it is timed to the *finished* video: a
     line straddling a cut keeps the half that remains, moved to where it now plays."""
@@ -2969,6 +3063,112 @@ async def test_a_joined_video_is_captioned_in_every_language_after_the_first_end
     assert start is not None, cue
     h, m, s, ms = (int(x) for x in start.groups())
     assert ((h * 60 + m) * 60 + s) * 1000 + ms == ends_ms + 500
+
+
+#: "Let me tell you: though he meddles, there's one good thing", in Burmese.
+_SENTENCE = "ပြောပြမယ်၊ သူက စည်းကမ်းကြီးပေမဲ့ ကောင်းတာတစ်ခုရှိတယ်"
+
+
+async def test_pieces_of_a_sentence_heard_as_lines_become_one_subtitle(
+    api, user_id, clip, hears, monkeypatch
+):
+    """Whisper cuts Chinese at every clause; the translator joins the pieces of a sentence,
+    and the plan keeps one scene for them — its words all, its time from the first's start to
+    the last's end — numbered in order with the rest."""
+    from lumina.intelligence import translate
+
+    asked: dict[str, object] = {}
+
+    class Joining:
+        name = "fake"
+
+        async def translate(self, lines, *, source, target, keep=(), names=None, **timing):
+            asked.update(timing)
+            return [_SENTENCE, "", "", "[my] 他来了"]
+
+    monkeypatch.setattr(translate, "translator", Joining)
+    hears("我跟你说", "他虽然管得宽", "但有一点好", "他来了")
+    up = await _upload(api, user_id, clip)
+    made = await api.post(
+        "/projects",
+        headers=auth(user_id),
+        json={
+            "brief": "s",
+            "recipe": "subtitle_only",
+            "language": "my",
+            "source_language": "zh",
+            "source_asset_id": up["asset_id"],
+        },
+    )
+    assert made.status_code == 201, made.text
+    project_id = made.json()["project_id"]
+    plan = (await api.get(f"/projects/{project_id}/plan", headers=auth(user_id))).json()
+
+    windows = asked["windows"]
+    assert isinstance(windows, list) and len(windows) == 4, "each line with its place"
+    scenes = sorted(plan["scenes"], key=lambda s: s["index"])
+    assert [(s["index"], s["script_line"], s["translations"]) for s in scenes] == [
+        (0, "我跟你说 他虽然管得宽 但有一点好", {"my": _SENTENCE}),
+        (1, "他来了", {"my": "[my] 他来了"}),
+    ]
+    first, last = scenes
+    assert first["source_start_ms"] == windows[0][0]
+    assert first["source_start_ms"] + first["duration_ms"] == windows[2][1]
+    assert last["source_start_ms"] == windows[3][0]
+
+
+async def test_lines_read_from_a_subtitle_file_are_never_joined(api, user_id, clip, monkeypatch):
+    """Someone chose where a subtitle file's lines break."""
+    calls = _fake_translator(monkeypatch)
+    from lumina.intelligence import translate
+
+    seen: dict[str, object] = {}
+    fake = translate.translator
+
+    class Recording:
+        name = "fake"
+
+        async def translate(self, lines, **kw):
+            seen.update(kw)
+            return await fake().translate(lines, **kw)
+
+    monkeypatch.setattr(translate, "translator", Recording)
+    r = await api.post(
+        "/uploads", headers=auth(user_id), files={"file": ("a.mp4", clip.read_bytes(), "video/mp4")}
+    )
+    srt = await api.post(
+        "/uploads",
+        headers=auth(user_id),
+        files={
+            "file": (
+                "a.srt",
+                (
+                    "1\n00:00:00,100 --> 00:00:00,900\n我跟你说\n\n"
+                    "2\n00:00:00,950 --> 00:00:01,800\n他虽然管得宽\n"
+                ).encode(),
+                "",
+            )
+        },
+    )
+    made = await api.post(
+        "/projects",
+        headers=auth(user_id),
+        json={
+            "brief": "a",
+            "recipe": "subtitle_only",
+            "language": "my",
+            "source_language": "zh",
+            "source_asset_id": r.json()["asset_id"],
+            "transcript_asset_id": srt.json()["asset_id"],
+        },
+    )
+    assert made.status_code == 201, made.text
+    assert calls["n"] == 1
+    assert seen.get("windows") is None
+    plan = (
+        await api.get(f"/projects/{made.json()['project_id']}/plan", headers=auth(user_id))
+    ).json()
+    assert len(plan["scenes"]) == 2
 
 
 async def test_joining_answers_at_once_and_one_join_runs_at_a_time(

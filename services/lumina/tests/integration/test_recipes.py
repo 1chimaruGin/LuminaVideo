@@ -507,6 +507,45 @@ async def test_the_caption_scale_control_actually_changes_the_size(tmp_path):
     assert a[0].png.stat().st_size < b[0].png.stat().st_size, "bigger text, bigger image"
 
 
+@pytest.mark.parametrize(
+    ("language", "said"),
+    [
+        (
+            "my",
+            "ဒါကမတူဘူးလေ၊ ဓားနဲ့သေနတ်က သက်မဲ့ပစ္စည်း၊\nရှင်က လူသားပဲ။ သေနတ်ကောင်းဖို့က ကိုင်တဲ့သူပေါ်မူတည်တာပေါ့။",
+        ),
+        ("zh", "如果你今天不去的话，我们明天就要一起去城里买东西了。好吗？"),  # noqa: RUF001
+        (
+            "en",
+            "Mom, where did you put my keys? I'm already late for work and the bus leaves in "
+            "five minutes.",
+        ),
+    ],
+)
+async def test_one_row_pieces_are_drawn_on_one_row(tmp_path, language, said):
+    """The point of the choice, checked where it can fail: in the browser, with the real
+    fonts. The row's width is calibrated (`row_em`), and a piece that wraps looks like
+    nothing was done — a Burmese "one row" piece of 30 characters came out on two."""
+    from lumina.execution.compose import captions as caps
+
+    pack = get_pack(language)
+    one = caps.word_timings("One", 0, 1000, get_pack("en"))
+    row = caps.row_chars(1080, 1920, language=language)
+    pieces = caps.one_row(caps.word_timings(said, 0, 6000, pack), pack, row=row)
+    assert len(pieces) > 1
+    for style in ("outline", "bar"):
+        out = tmp_path / style
+        out.mkdir()
+        (ref,) = await caps.rasterize(
+            [one], out, width=1080, height=1920, language=language, style=style, karaoke=False
+        )
+        drawn = await caps.rasterize(
+            pieces, out, width=1080, height=1920, language=language, style=style, karaoke=False
+        )
+        for piece, state in zip(pieces, drawn, strict=True):
+            assert state.tall == ref.tall, (style, piece.text, state.tall, ref.tall)
+
+
 async def test_dubbing_hands_back_a_video_that_still_has_sound_on_it(ctx, session, tmp_path):
     """The other bug this lane could ship, and the one nobody would catch by looking.
 
