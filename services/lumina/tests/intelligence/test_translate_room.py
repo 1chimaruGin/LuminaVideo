@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from typing import Any
 
+import httpx
 import pytest
 
 from lumina.intelligence import translate
@@ -285,3 +286,136 @@ async def test_without_windows_lines_are_never_joined() -> None:
     out = await translate.ModelTranslator(engine).translate(_HEARD, source="zh", target="my")
     assert out == [_EACH[line] for line in _HEARD]
     assert "join them" not in engine.asked[0]
+
+
+def _rows_of(ask: ai.Ask) -> list[str]:
+    return [
+        translate._TIMED.sub("", r.split(". ", 1)[1])
+        for r in str(ask.parts[0]).splitlines()
+        if r[:1].isdigit() and ". " in r
+    ]
+
+
+class _Numbering:
+    """A text engine that answers numbered, leaving out the numbers in `drop` the first time
+    it is asked — or, with `joining`, answering a request that may join with `joined` — and
+    keeps how many lines each request carried."""
+
+    name = "fake"
+
+    def __init__(self, drop: set[int], joined: dict[int, str] | None = None) -> None:
+        self.drop = drop
+        self.joined = joined
+        self.sizes: list[int] = []
+
+    async def structured(self, ask: ai.Ask, schema: Any) -> ai.Answer:
+        rows = _rows_of(ask)
+        self.sizes.append(len(rows))
+        if self.joined is not None and "join them" in str(ask.parts[0]):
+            items = [{"n": n, "text": t} for n, t in self.joined.items()]
+        else:
+            first = len(self.sizes) == 1
+            items = [
+                {"n": i + 1, "text": _SAID.get(r) or _EACH[r]}
+                for i, r in enumerate(rows)
+                if not (first and i + 1 in self.drop)
+            ]
+        return ai.Answer(value=schema.model_validate({"lines": items}), model="fake-1")
+
+
+async def test_only_the_lines_a_numbered_answer_left_out_are_asked_again() -> None:
+    engine = _Numbering(drop={3, 6})
+    lines = ["妈", "对", "走了", "进来", "好险", "什么", "撒手"]
+    out = await translate.ModelTranslator(engine).translate(lines, source="zh", target="my")
+    assert out == [_SAID[line] for line in lines]
+    assert engine.sizes == [7, 2], "the five that came back were kept; two asked again"
+
+
+async def test_a_numbered_answer_in_any_order_is_read_by_number() -> None:
+    class Shuffled(_Numbering):
+        async def structured(self, ask: ai.Ask, schema: Any) -> ai.Answer:
+            rows = _rows_of(ask)
+            items = [{"n": i + 1, "text": _SAID[r]} for i, r in enumerate(rows)][::-1]
+            return ai.Answer(value=schema.model_validate({"lines": items}), model="fake-1")
+
+    lines = ["妈", "对", "走了"]
+    out = await translate.ModelTranslator(Shuffled(set())).translate(
+        lines, source="zh", target="my"
+    )
+    assert out == [_SAID[line] for line in lines]
+
+
+async def test_lines_left_out_of_a_join_are_read_as_joined() -> None:
+    """Asked to join, Claude left the joined lines out instead of answering "" for them."""
+    engine = _Numbering(set(), joined={1: _SENTENCE, 4: _EACH["他来了"]})
+    out = await translate.ModelTranslator(engine).translate(
+        _HEARD, source="zh", target="my", windows=_AT
+    )
+    assert out == [_SENTENCE, "", "", _EACH["他来了"]]
+    assert engine.sizes == [4], "nothing asked again"
+
+
+async def test_a_line_left_out_across_a_pause_is_asked_again_with_its_run() -> None:
+    """The line after the pause, read as joined, breaks the limits: the whole run is asked
+    line by line — so the sentence is not said twice."""
+    engine = _Numbering(set(), joined={1: _SENTENCE})
+    out = await translate.ModelTranslator(engine).translate(
+        _HEARD, source="zh", target="my", windows=_AT
+    )
+    assert out == [_EACH[line] for line in _HEARD]
+    assert engine.sizes == [4, 4]
+
+
+class _Dropping:
+    """A text engine whose first `fails` requests raise `error`, then answers each line."""
+
+    name = "fake"
+
+    def __init__(self, error: BaseException, fails: int) -> None:
+        self.error = error
+        self.fails = fails
+        self.calls = 0
+
+    async def structured(self, ask: ai.Ask, schema: Any) -> ai.Answer:
+        self.calls += 1
+        if self.calls <= self.fails:
+            raise self.error
+        items = [{"n": i + 1, "text": _SAID[r]} for i, r in enumerate(_rows_of(ask))]
+        return ai.Answer(value=schema.model_validate({"lines": items}), model="fake-1")
+
+
+@pytest.fixture
+def _no_wait(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(translate, "RETRY_WAIT_S", (0.0, 0.0))
+
+
+@pytest.mark.usefixtures("_no_wait")
+@pytest.mark.parametrize(
+    "error",
+    [httpx.ConnectError("dropped"), httpx.ReadTimeout("stalled")],
+    ids=["dropped", "stalled"],
+)
+async def test_a_batch_that_could_not_reach_the_engine_is_asked_again_on_its_own(
+    error: BaseException,
+) -> None:
+    engine = _Dropping(error, fails=2)
+    lines = ["妈", "对"]
+    out = await translate.ModelTranslator(engine).translate(lines, source="zh", target="my")
+    assert out == [_SAID[line] for line in lines]
+    assert engine.calls == 3
+
+
+@pytest.mark.usefixtures("_no_wait")
+async def test_a_batch_that_keeps_failing_fails_the_track() -> None:
+    engine = _Dropping(httpx.ConnectError("down"), fails=99)
+    with pytest.raises(translate.TranslationUnavailableError):
+        await translate.ModelTranslator(engine).translate(["妈"], source="zh", target="my")
+    assert engine.calls == translate.BATCH_TRIES
+
+
+@pytest.mark.usefixtures("_no_wait")
+async def test_a_failure_trying_again_cannot_fix_is_not_tried_again() -> None:
+    engine = _Dropping(ValueError("our own bug"), fails=99)
+    with pytest.raises(ValueError):
+        await translate.ModelTranslator(engine).translate(["妈"], source="zh", target="my")
+    assert engine.calls == 1

@@ -47,14 +47,20 @@ import asyncio
 import itertools
 import re
 from collections.abc import Sequence
-from typing import Protocol, runtime_checkable
+from typing import Any, Protocol, runtime_checkable
 
 import httpx
 import structlog
-from pydantic import BaseModel, Field
+from pydantic import (
+    BaseModel,
+    Field,
+    ModelWrapValidatorHandler,
+    PrivateAttr,
+    model_validator,
+)
 
 from lumina.intelligence.languages import get_pack
-from lumina.platform import ai
+from lumina.platform import ai, failures
 from lumina.transcript.lines import MAX_MS, PAUSE_MS, Segment, seen
 
 log = structlog.get_logger(__name__)
@@ -104,10 +110,57 @@ class MiscountedError(TranslationUnavailableError):
     fixes, so `translate` splits the batch and asks again rather than failing the track."""
 
 
+def _passing(exc: BaseException) -> bool:
+    """Whether a batch that failed this way is worth asking again in a few seconds: what
+    `failures.transient` says, of the error or of what it was raised from — a stalled stream
+    reaches here as "taking too long", raised from the transport error underneath."""
+    return failures.transient(exc) or (
+        exc.__cause__ is not None and failures.transient(exc.__cause__)
+    )
+
+
 class _Lines(BaseModel):
     """Structured output. The count is the contract."""
 
     lines: list[str] = Field(description="One translation per input line, in the same order.")
+
+
+class _Line(BaseModel):
+    n: int = Field(description="The number the line has in the request.")
+    text: str = Field(description="Its translation.")
+
+
+#: A translation answer, each line with its number. A plain list said only *that* a line was
+#: missing, never which: one line dropped from 80 threw all 80 away to be asked again in halves,
+#: a minute and a half of a ten-minute track (14 November). Numbered, the lines that came back
+#: are kept and only the missing ones are asked again (`ModelTranslator._ask`).
+class _Numbered(BaseModel):
+    """Each translation with the number of the line it translates."""
+
+    lines: list[_Line] = Field(
+        description="One item per input line, each with that line's number, in order."
+    )
+    #: Not in the schema the engine is shown: set below, never asked for.
+    _plain: bool = PrivateAttr(default=False)
+
+    @property
+    def plain(self) -> bool:
+        """Whether the answer came as plain strings — an engine that answered the old shape —
+        numbered here by place. Such an answer says nothing about *which* line is missing, so
+        a short one is a miscount, as it always was, never lines kept against the wrong
+        number."""
+        return self._plain
+
+    @model_validator(mode="wrap")
+    @classmethod
+    def _plain_in_order(cls, value: Any, handler: ModelWrapValidatorHandler[_Numbered]) -> Any:
+        items = value.get("lines") if isinstance(value, dict) else None
+        plain = isinstance(items, list) and bool(items) and all(isinstance(t, str) for t in items)
+        if plain and isinstance(items, list):
+            value = {**value, "lines": [{"n": i + 1, "text": t} for i, t in enumerate(items)]}
+        made = handler(value)
+        made._plain = plain
+        return made
 
 
 class NoTranslator:
@@ -148,6 +201,14 @@ BATCH = 80
 #: Batches in flight at once. Enough to keep a long track from crawling, low enough not to
 #: trip per-minute rate limits on a free-tier key.
 LANES = 4
+
+#: Tries per batch when the engine could not be reached or was busy, and the wait before each
+#: try after the first. A dropped connection used to fail the whole translate job, and its
+#: retry asked every batch again — the three that had finished included — three minutes of a
+#: ten-minute track (14 November). The SDKs' own retries come within seconds; these wait
+#: longer, for the blip they did not outlast.
+BATCH_TRIES = 3
+RETRY_WAIT_S = (5.0, 20.0)
 
 #: Lines per `condense` request. Fewer than `BATCH`: what is condensed is the long lines —
 #: a recap's passages run to several hundred characters — so the answer per line is longer.
@@ -225,6 +286,39 @@ class _Checked:
 
         gate = asyncio.Semaphore(LANES)
 
+        async def steady(batch: list[int]) -> list[str]:
+            """One batch, asked again on its own after a failure that passes (`_passing`) —
+            not the whole track. The wait is outside the gate, so other batches run in it."""
+            for attempt in range(BATCH_TRIES):
+                try:
+                    async with gate:
+                        return await self._batch(
+                            [lines[i] for i in batch],
+                            source=source,
+                            target=target,
+                            keep=keep,
+                            names=names or {},
+                            seconds=[seconds[i] for i in batch] if seconds is not None else None,
+                            spoken=spoken,
+                            windows=[windows[i] for i in batch] if windows is not None else None,
+                        )
+                except MiscountedError:
+                    raise
+                except Exception as exc:
+                    if attempt == BATCH_TRIES - 1 or not _passing(exc):
+                        raise
+                    wait = RETRY_WAIT_S[min(attempt, len(RETRY_WAIT_S) - 1)]
+                    log.warning(
+                        "translate.batch_retry",
+                        engine=self.name,
+                        lines=len(batch),
+                        attempt=attempt + 1,
+                        in_s=wait,
+                        error=type(exc).__name__,
+                    )
+                    await asyncio.sleep(wait)
+            raise AssertionError("unreachable: the last try returns or raises")
+
         async def run(batch: list[int]) -> list[str]:
             """One batch, and on a miscounted answer each half of it, down to a single line.
 
@@ -236,17 +330,7 @@ class _Checked:
             halves are asked, so they queue for it like any other batch.
             """
             try:
-                async with gate:
-                    return await self._batch(
-                        [lines[i] for i in batch],
-                        source=source,
-                        target=target,
-                        keep=keep,
-                        names=names or {},
-                        seconds=[seconds[i] for i in batch] if seconds is not None else None,
-                        spoken=spoken,
-                        windows=[windows[i] for i in batch] if windows is not None else None,
-                    )
+                return await steady(batch)
             except MiscountedError:
                 if len(batch) == 1:
                     raise
@@ -474,7 +558,7 @@ class ModelTranslator(_Checked):
             stream=True,
         )
         try:
-            answer = await self.engine.structured(ask, _Lines)
+            answer = await self.engine.structured(ask, _Numbered)
         except httpx.TransportError as exc:
             log.warning("translate.stalled", lines=len(lines), target=target)
             raise TranslationUnavailableError(
@@ -498,11 +582,56 @@ class ModelTranslator(_Checked):
             target=target,
             lines=len(lines),
         )
-        got = out.lines
+        if out.plain:
+            got_plain = [item.text for item in out.lines]
+            if seconds is not None or windows is not None:
+                got_plain = [_TIMED.sub("", line, count=1) for line in got_plain]
+            return _checked_lines(got_plain, len(lines), source=source, target=target)
+        #: By number, not by place. A number given twice is one line answered in two pieces;
+        #: a number outside the request is nothing that was asked.
+        by_n: dict[int, str] = {}
+        for item in out.lines:
+            if 1 <= item.n <= len(lines):
+                by_n[item.n] = f"{by_n[item.n]} {item.text}" if item.n in by_n else item.text
+        got: list[str | None] = [by_n.get(i + 1) for i in range(len(lines))]
         if seconds is not None or windows is not None:
             #: The time each line was shown with is the model's to read, not to repeat.
-            got = [_TIMED.sub("", line, count=1) for line in got]
-        return _checked_lines(got, len(lines), source=source, target=target)
+            got = [None if line is None else _TIMED.sub("", line, count=1) for line in got]
+        missing = [i for i, line in enumerate(got) if line is None]
+        if missing:
+            log.warning(
+                "translate.lines_missing", engine=self.name, lines=len(lines), missing=len(missing)
+            )
+            if len(missing) == len(lines):
+                #: Nothing to keep: the batch is asked again in halves (`translate`).
+                raise MiscountedError(
+                    "The translation came back with lines missing. Try again, or shorten the text."
+                )
+            if windows is not None:
+                #: Asked to join, a line left out is a line joined without its "" — how Claude
+                #: answered on 13 November. It is read as joined into the line before, and
+                #: `_runs` holds the join to the limits: one that breaks them is asked again
+                #: line by line, the line before included, so nothing is said twice.
+                for i in missing:
+                    got[i] = ""
+            else:
+                #: Only what is missing is asked again; what came back is kept.
+                redo = await self._ask(
+                    [lines[i] for i in missing],
+                    source=source,
+                    target=target,
+                    keep=keep,
+                    insist=insist,
+                    whole=whole,
+                    names=names,
+                    seconds=[seconds[i] for i in missing] if seconds is not None else None,
+                    spoken=spoken,
+                )
+                for i, line in zip(missing, redo, strict=True):
+                    got[i] = line
+        return _checked_lines(
+            [line or "" for line in got], len(lines), source=source, target=target
+        )
 
 
 #: A line's time as `_ask_text` shows it — "[3.2 s] ", or "[47.1 to 47.8 s] " where lines may
@@ -563,7 +692,7 @@ def _ask_text(
         shown = [""] * len(lines)
     return (
         f"Translate from {_name(source)} ({source}) to {_name(target)} ({target}).\n"
-        f"Return exactly {len(lines)} lines, in order.\n"
+        f"Return exactly {len(lines)} lines, in order, each with the number it has below.\n"
         + (_joining_rule(len(lines)) if windows is not None else "")
         + (
             "Each line starts with its time on screen, in brackets; that is not part "
