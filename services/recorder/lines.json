@@ -1,1071 +1,63 @@
 [
 {
-"part": "tutorial",
-"en": "To add subtitles, open Subtitle from Home.",
-"my": "စာတန်းထိုးထည့်ဖို့ Home ထဲက \"Subtitle\" ကို ဖွင့်လိုက်ပါ။",
-"id": "s0000"
+"part": "talk",
+"en": "Hold on, I'm getting a phone call.",
+"my": "နေဦး၊ ဖုန်းလာနေလို့။",
+"id": "s2008"
 },
 {
-"part": "tutorial",
-"en": "Lumina listens to every word, notes when it is said, and translates it.",
-"my": "Lumina က စကားလုံးတိုင်းကို နားထောင်ပြီး အချိန်မှတ်ပေးတယ်၊ ပြီးတော့ ဘာသာပြန်ပေးပါတယ်။",
-"id": "s0003"
+"part": "talk",
+"en": "Okay, okay, relax.",
+"my": "အေးပါ နင်ကလည်း။",
+"id": "s2012"
 },
 {
-"part": "tutorial",
-"en": "Pick a caption look.",
-"my": "စာတန်းထိုး ဒီဇိုင်းလေး ရွေးလိုက်ပါ။",
-"id": "s0006"
+"part": "talk",
+"en": "Send me a text once you get home, okay?",
+"my": "အိမ်ရောက်ရင် မက်ဆေ့ခ်ျ ပို့လိုက်ဦးနော်။",
+"id": "s2033"
 },
 {
-"part": "tutorial",
-"en": "To dub a video into another language, open Dub.",
-"my": "ဗီဒီယိုကို တခြားဘာသာစကားနဲ့ အသံထပ်သွင်းဖို့ \"Dub\" ကို ဖွင့်လိုက်ပါ။",
-"id": "s0009"
+"part": "talk",
+"en": "Oh right, I totally forgot!",
+"my": "အေး ဟုတ်သားပဲ၊ မေ့နေတာ။",
+"id": "s2037"
 },
 {
-"part": "tutorial",
-"en": "Lumina hears every line, and translates it to fit the same moment.",
-"my": "Lumina က စကားတစ်ကြောင်းချင်းစီကို နားထောင်ပြီး အချိန်ကိုက်ဖြစ်အောင် ဘာသာပြန်ပေးပါတယ်။",
-"id": "s0012"
+"part": "talk",
+"en": "Not bad at all, I like it.",
+"my": "မဆိုးဘူးပဲ၊ ကြိုက်တယ်။",
+"id": "s2049"
 },
 {
-"part": "tutorial",
-"en": "Make the voice. Each line is spoken to fit its time, and your own sound goes quiet underneath.",
-"my": "အသံဖန်တီးလိုက်ပါ။ စကားတစ်ကြောင်းစီကို အချိန်ကိုက် ပြောပေးသွားမှာဖြစ်ပြီး မူရင်းအသံကတော့ အောက်မှာ တိုးသွားပါလိမ့်မယ်။",
-"id": "s0015"
+"part": "talk",
+"en": "No way, that's not true!",
+"my": "မဟုတ်ပါဘူးဟ။",
+"id": "s2055"
 },
 {
-"part": "tutorial",
-"en": "To retell a film or an episode in your language, open Recap.",
-"my": "ရုပ်ရှင် ဒါမှမဟုတ် ဇာတ်လမ်းတွဲတစ်ခုကို ကိုယ့်ဘာသာစကားနဲ့ ပြန်ပြောပြဖို့ Recap ကို ဖွင့်လိုက်ပါ။",
-"id": "s0018"
+"part": "talk",
+"en": "It's all right, thanks a lot!",
+"my": "ရပါတယ်၊ ကျေးဇူးပဲနော်။",
+"id": "s2099"
 },
 {
-"part": "tutorial",
-"en": "Lumina watches the whole film, learns who is who, and writes the recap.",
-"my": "Lumina က ဇာတ်ကားတစ်ခုလုံးကို ကြည့်ပြီး ဘယ်သူဘယ်ဝါဆိုတာ မှတ်သားကာ recap ကို ရေးပေးပါလိမ့်မယ်။",
-"id": "s0021"
+"part": "talk",
+"en": "Alright then, let's get going.",
+"my": "ကောင်းပြီလေ၊ သွားကြတာပေါ့။",
+"id": "s2103"
 },
 {
-"part": "tutorial",
-"en": "Press Export.",
-"my": "\"Export\" ကို နှိပ်ပါ။",
-"id": "s0024"
+"part": "talk",
+"en": "I really don't feel like going.",
+"my": "မသွားချင်ပါဘူး ကွာ။",
+"id": "s2123"
 },
 {
-"part": "tutorial",
-"en": "Drop it in. This one is an eight minute press talk.",
-"my": "ဒီထဲ ထည့်လိုက်ပါ။ ဒါက ၈ မိနစ်စာ သတင်းစာရှင်းလင်းပွဲ ဗီဒီယိုပါ။",
-"id": "s0027"
-},
-{
-"part": "tutorial",
-"en": "Each moment gets a score, and the reason it works.",
-"my": "အပိုင်းတစ်ခုချင်းစီအတွက် အမှတ်ပေးထားသလို ဘာကြောင့် အဆင်ပြေတယ်ဆိုတဲ့ အကြောင်းပြချက်လည်း ပါပါတယ်။",
-"id": "s0030"
-},
-{
-"part": "tutorial",
-"en": "Press Export.",
-"my": "\"Export\" ကို နှိပ်လိုက်ပါ။",
-"id": "s0033"
-},
-{
-"part": "tutorial",
-"en": "Paste your script. It is read word for word.",
-"my": "Script ကို paste လုပ်လိုက်ပါ။ စကားလုံးတိုင်းကို တစ်လုံးချင်း ဖတ်ပြပေးသွားမှာပါ။",
-"id": "s0036"
-},
-{
-"part": "tutorial",
-"en": "Lumina splits your script into lines, and puts each picture under the line it suits.",
-"my": "Lumina က script ကို စာကြောင်းခွဲပေးပြီး လိုက်ဖက်တဲ့ပုံတွေကို သက်ဆိုင်ရာ စာကြောင်းအောက်မှာ ထည့်ပေးပါလိမ့်မယ်။",
-"id": "s0039"
-},
-{
-"part": "tutorial",
-"en": "Choose the shape, 9:16 for TikTok, and press Export.",
-"my": "TikTok အတွက်ဆို ကိုး-ဆယ့်ခြောက် အရွယ်အစားကို ရွေးပြီး \"Export\" ကို နှိပ်လိုက်ပါ။",
-"id": "s0042"
-},
-{
-"part": "tutorial",
-"en": "Type your question. That is all it needs.",
-"my": "ကိုယ့်မေးခွန်းကို ရိုက်ထည့်ပါ။ ဒါဆို ရပါပြီ။",
-"id": "s0045"
-},
-{
-"part": "tutorial",
-"en": "Press Find the facts.",
-"my": "Find the facts ကို နှိပ်ပါ။",
-"id": "s0048"
-},
-{
-"part": "tutorial",
-"en": "It writes the script the way people talk.",
-"my": "လူတွေ ပုံမှန်ပြောသလိုမျိုး ဇာတ်ညွှန်း ရေးပေးတာပါ။",
-"id": "s0051"
-},
-{
-"part": "tutorial",
-"en": "Redraw any picture you don't like. Then record the voice.",
-"my": "မကြိုက်တဲ့ပုံကို ပြန်ဆွဲခိုင်းပါ။ ပြီးရင် အသံသွင်းလိုက်ပါ။",
-"id": "s0054"
-},
-{
-"part": "tutorial",
-"en": "Your explainer, ready to post.",
-"my": "ကိုယ့်ရဲ့ ရှင်းပြဗီဒီယိုလေး တင်ဖို့ အဆင်သင့်ဖြစ်ပါပြီ။",
-"id": "s0057"
-},
-{
-"part": "lumina",
-"en": "Welcome to Lumina, the studio for short videos.",
-"my": "ဗီဒီယိုတိုလေးတွေ ဖန်တီးပေးတဲ့ Studio ဖြစ်တဲ့ Lumina ကနေ ကြိုဆိုပါတယ်။",
-"id": "s0058"
-},
-{
-"part": "lumina",
-"en": "Pick a look, a voice, and a language.",
-"my": "ပုံစံရယ်၊ အသံရယ်၊ ဘာသာစကားရယ်ကို ရွေးလိုက်ပါ။",
-"id": "s0060"
-},
-{
-"part": "lumina",
-"en": "Lumina checks the facts first, and shows you every source.",
-"my": "Lumina က အချက်အလက်တွေကို အရင်စစ်ဆေးပေးပြီး အချက်အလက်ရတဲ့ နေရာတိုင်းကို ပြပေးပါတယ်။",
-"id": "s0062"
-},
-{
-"part": "lumina",
-"en": "Your video is ready to post.",
-"my": "သင့်ဗီဒီယိုလေး တင်ဖို့ အဆင်သင့်ဖြစ်ပါပြီ။",
-"id": "s0065"
-},
-{
-"part": "lumina",
-"en": "Add subtitles in any language.",
-"my": "ကြိုက်တဲ့ ဘာသာစကားနဲ့ Subtitle ထည့်လိုက်ပါ။",
-"id": "s0067"
-},
-{
-"part": "lumina",
-"en": "Turn a long video into short clips.",
-"my": "ဗီဒီယိုရှည်ကြီးကို Clip အတိုလေးတွေအဖြစ် ပြောင်းလိုက်ပါ။",
-"id": "s0069"
-},
-{
-"part": "lumina",
-"en": "Paste your script, and pick a voice to read it.",
-"my": "ကိုယ့် script ကို ထည့်ပြီး ဖတ်ပြပေးမယ့် အသံကို ရွေးလိုက်ပါ။",
-"id": "s0071"
-},
-{
-"part": "lumina",
-"en": "Choose the language for the captions.",
-"my": "စာတန်းထိုးအတွက် ဘာသာစကားကို ရွေးပေးပါ။",
-"id": "s0074"
-},
-{
-"part": "lumina",
-"en": "Click any line to fix a word or its timing.",
-"my": "စာလုံး ဒါမှမဟုတ် အချိန်ကို ပြင်ချင်ရင် ကြိုက်တဲ့ စာကြောင်းကို နှိပ်လိုက်ပါ။",
-"id": "s0076"
-},
-{
-"part": "lumina",
-"en": "Tick the moments you want to keep.",
-"my": "သိမ်းထားချင်တဲ့ အပိုင်းလေးတွေကို အမှန်ခြစ်ပေးပါ။",
-"id": "s0078"
-},
-{
-"part": "lumina",
-"en": "Swap any picture you don't like.",
-"my": "သဘောမကျတဲ့ ပုံတွေကို ကြိုက်သလို လဲလှယ်လိုက်ပါ။",
-"id": "s0080"
-},
-{
-"part": "lumina",
-"en": "Your video waits for you in Projects.",
-"my": "သင့်ဗီဒီယိုက Projects ထဲမှာ အဆင်သင့် စောင့်နေပါလိမ့်မယ်။",
-"id": "s0083"
-},
-{
-"part": "lumina",
-"en": "Tell us in the comments what you think.",
-"my": "သင် ဘယ်လိုထင်လဲဆိုတာ comment မှာ ပြောပြခဲ့ပါဦး။",
-"id": "s0085"
-},
-{
-"part": "lumina",
-"en": "Thanks for watching.",
-"my": "ကြည့်ရှုပေးတဲ့အတွက် ကျေးဇူးတင်ပါတယ်။",
-"id": "s0087"
-},
-{
-"part": "explain",
-"en": "The sea is salty because rivers carry tiny bits of salt from the rocks.",
-"my": "မြစ်ချောင်းတွေက ကျောက်ဆောင်တွေဆီကနေ ဆားမှုန်လေးတွေကို သယ်ဆောင်လာလို့ ပင်လယ်ရေဟာ ငန်နေရတာပါ။",
-"id": "s0088"
-},
-{
-"part": "explain",
-"en": "When we yawn, we take in a big breath of air.",
-"my": "ကျွန်တော်တို့ သမ်းဝေတဲ့အခါ လေကို အားရပါးရ ရှူသွင်းလိုက်ကြပါတယ်။",
-"id": "s0090"
-},
-{
-"part": "explain",
-"en": "A plane stays up because its wings push air downward.",
-"my": "လေယာဉ်ရဲ့ တောင်ပံတွေက လေကို အောက်ဘက်ဆီ တွန်းထုတ်ပေးတာမို့ လေယာဉ် ပျံသန်းနေနိုင်တာပါ။",
-"id": "s0092"
-},
-{
-"part": "explain",
-"en": "Air moves faster over the top of the wing than under it.",
-"my": "တောင်ပံအောက်ဘက်ထက် အပေါ်ဘက်မှာ လေက ပိုမြန်မြန် ဖြတ်သန်းသွားပါတယ်။",
-"id": "s0093"
-},
-{
-"part": "explain",
-"en": "Blood takes less than a minute to travel around your whole body.",
-"my": "သွေးတွေ တစ်ကိုယ်လုံး လှည့်ပတ်ဖို့အတွက် တစ်မိနစ်တောင် မကြာပါဘူး။",
-"id": "s0095"
-},
-{
-"part": "explain",
-"en": "Bees visit about two million flowers to make one jar of honey.",
-"my": "ပျားရည် တစ်ပုလင်းရဖို့ ပျားတွေဟာ ပန်းပွင့်ပေါင်း နှစ်သန်းလောက်ဆီ သွားကြရပါတယ်။",
-"id": "s0097"
-},
-{
-"part": "explain",
-"en": "It takes about eight minutes for sunlight to reach the earth.",
-"my": "နေရောင်ခြည် ကမ္ဘာမြေဆီ ရောက်ဖို့ ရှစ်မိနစ်လောက် ကြာပါတယ်။",
-"id": "s0099"
-},
-{
-"part": "explain",
-"en": "A grain of rice needs plenty of water to grow.",
-"my": "စပါးတစ်စေ့ ရှင်သန်ကြီးထွားဖို့ ရေအများကြီး လိုအပ်ပါတယ်။",
-"id": "s0101"
-},
-{
-"part": "explain",
-"en": "Tea was first drunk as a medicine, not as a daily drink.",
-"my": "လက်ဖက်ရည်ကို နေ့စဉ်သောက်စရာအဖြစ် မဟုတ်ဘဲ အစပိုင်းမှာ ဆေးဝါးအနေနဲ့ သောက်ခဲ့ကြတာပါ။",
-"id": "s0102"
-},
-{
-"part": "explain",
-"en": "Before paper, people wrote on leaves, bamboo and stone.",
-"my": "စက္ကူ မပေါ်ခင်တုန်းက လူတွေဟာ သစ်ရွက်တွေ၊ ဝါးခြမ်းတွေနဲ့ ကျောက်တုံးတွေပေါ်မှာ ရေးသားခဲ့ကြပါတယ်။",
-"id": "s0104"
-},
-{
-"part": "explain",
-"en": "The tiny pocket on jeans was first made for pocket watches.",
-"my": "ဂျင်းဘောင်းဘီမှာပါတဲ့ အိတ်ကပ်သေးသေးလေးကို မူလက အိတ်ဆောင်နာရီ ထည့်ဖို့ လုပ်ခဲ့တာပါ။",
-"id": "s0106"
-},
-{
-"part": "explain",
-"en": "Cats sleep for about two thirds of their lives.",
-"my": "ကြောင်တွေဟာ သူတို့ဘဝရဲ့ သုံးပုံနှစ်ပုံလောက်ကို အိပ်စက်ရင်း ကုန်ဆုံးကြပါတယ်။",
-"id": "s0108"
-},
-{
-"part": "explain",
-"en": "Dogs can smell things that are thousands of times weaker than we can.",
-"my": "ခွေးတွေဟာ လူတွေထက် အဆပေါင်း ထောင်နဲ့ချီ အားနည်းတဲ့ အနံ့တွေကိုတောင် ရနိုင်ကြပါတယ်။",
-"id": "s0109"
-},
-{
-"part": "explain",
-"en": "A snail can sleep for three years.",
-"my": "ခရုတစ်ကောင်ဟာ သုံးနှစ်တိတိ အိပ်ပျော်နေနိုင်ပါတယ်။",
-"id": "s0111"
-},
-{
-"part": "explain",
-"en": "Thunder is the sound of air expanding very quickly.",
-"my": "မိုးခြိမ်းသံဆိုတာ လေထု အလွန်လျင်မြန်စွာ ပွသွားတဲ့ အသံပဲ ဖြစ်ပါတယ်။",
-"id": "s0113"
-},
-{
-"part": "explain",
-"en": "A rainbow appears when sunlight passes through raindrops.",
-"my": "နေရောင်ခြည်က မိုးရေစက်တွေကို ဖြတ်သန်းသွားတဲ့အခါ သက်တံ ပေါ်လာတတ်ပါတယ်။",
-"id": "s0115"
-},
-{
-"part": "explain",
-"en": "The first video ever uploaded online was only nineteen seconds long.",
-"my": "online ပေါ်ကို ပထမဆုံး တင်ခဲ့တဲ့ ဗီဒီယိုဟာ ဆယ့်ကိုးစက္ကန့်ပဲ ကြာပါတယ်။",
-"id": "s0117"
-},
-{
-"part": "explain",
-"en": "Salt was once so valuable that it was used as money.",
-"my": "တစ်ချိန်တုန်းက ဆားဟာ အရမ်းတန်ဖိုးကြီးလွန်းလို့ ငွေကြေးအဖြစ်တောင် သုံးခဲ့ကြပါတယ်။",
-"id": "s0118"
-},
-{
-"part": "explain",
-"en": "The longest river in the world is the Nile.",
-"my": "ကမ္ဘာ့အရှည်ဆုံးမြစ်ဟာ နိုင်းမြစ် ဖြစ်ပါတယ်။",
-"id": "s0120"
-},
-{
-"part": "explain",
-"en": "Bamboo can grow almost one metre in a single day.",
-"my": "ဝါးပင်ဟာ တစ်ရက်တည်းနဲ့ တစ်မီတာနီးပါးအထိ ကြီးထွားနိုင်ပါတယ်။",
-"id": "s0122"
-},
-{
-"part": "explain",
-"en": "Coffee beans are really the seeds of a red fruit.",
-"my": "ကော်ဖီစေ့ဆိုတာ တကယ်တော့ အနီရောင် အသီးလေးရဲ့ အစေ့ပဲ ဖြစ်ပါတယ်။",
-"id": "s0124"
-},
-{
-"part": "explain",
-"en": "A sneeze can travel faster than a car on the highway.",
-"my": "နှာချေလိုက်တဲ့ အရှိန်ဟာ အဝေးပြေးလမ်းပေါ်က ကားတစ်စီးထက်တောင် ပိုမြန်နိုင်ပါတယ်။",
-"id": "s0126"
-},
-{
-"part": "explain",
-"en": "We forget most of our dreams within ten minutes of waking up.",
-"my": "အိပ်ရာကနိုးပြီး ဆယ်မိနစ်အတွင်းမှာ မက်ခဲ့တဲ့ အိပ်မက်အများစုကို မေ့သွားတတ်ကြပါတယ်။",
-"id": "s0127"
-},
-{
-"part": "explain",
-"en": "Walking for twenty minutes a day helps your heart.",
-"my": "တစ်နေ့ကို မိနစ်နှစ်ဆယ် လမ်းလျှောက်ပေးတာက နှလုံးကို အထောက်အကူပြုပါတယ်။",
-"id": "s0129"
-},
-{
-"part": "explain",
-"en": "Sleep is when the body repairs itself.",
-"my": "အိပ်စက်ခြင်းဟာ ခန္ဓာကိုယ်က သူ့ကိုယ်သူ ပြန်လည်ပြုပြင်တဲ့ အချိန်ပါပဲ။",
-"id": "s0131"
-},
-{
-"part": "explain",
-"en": "Here is how it works, step by step.",
-"my": "ဒါက တစ်ဆင့်ချင်းစီ ဘယ်လိုအလုပ်လုပ်သလဲဆိုတာပါပဲ။",
-"id": "s0133"
-},
-{
-"part": "explain",
-"en": "First, the seeds are dried in the sun.",
-"my": "ပထမဆုံး အစေ့တွေကို နေလှန်းရပါတယ်။",
-"id": "s0134"
-},
-{
-"part": "explain",
-"en": "Next, they are ground into a fine powder.",
-"my": "နောက်တစ်ဆင့်မှာ အမှုန့်ညက်ညက်လေးဖြစ်အောင် ကြိတ်ပေးရပါတယ်။",
-"id": "s0136"
-},
-{
-"part": "explain",
-"en": "The answer is simpler than you think.",
-"my": "အဖြေက သင်ထင်ထားတာထက် ပိုရိုးရှင်းပါတယ်။",
-"id": "s0138"
-},
-{
-"part": "explain",
-"en": "Scientists tested this idea in a careful experiment.",
-"my": "သိပ္ပံပညာရှင်တွေက ဒီအယူအဆကို သေသေချာချာ စမ်းသပ်ကြည့်ခဲ့ကြပါတယ်။",
-"id": "s0140"
-},
-{
-"part": "explain",
-"en": "It sounds strange, but it is true.",
-"my": "ကြားရတာ ထူးဆန်းပေမဲ့ ဒါက အမှန်ပါပဲ။",
-"id": "s0142"
-},
-{
-"part": "explain",
-"en": "This is one of the oldest tricks in the book.",
-"my": "ဒါက ရှေးအကျဆုံး လှည့်ကွက်တွေထဲက တစ်ခုပါပဲ။",
-"id": "s0143"
-},
-{
-"part": "explain",
-"en": "Small changes can make a big difference.",
-"my": "သေးငယ်တဲ့ အပြောင်းအလဲလေးတွေက ကြီးမားတဲ့ ကွာခြားမှုကို ဖြစ်စေနိုင်ပါတယ်။",
-"id": "s0145"
-},
-{
-"part": "explain",
-"en": "Most people get this wrong.",
-"my": "လူအများစုက ဒါကို လွဲမှားနေကြတာပါ။",
-"id": "s0147"
-},
-{
-"part": "story",
-"en": "Long ago, in a small village by the river, there lived an old fisherman.",
-"my": "ဟိုးရှေးရှေးတုန်းက မြစ်ကမ်းနားက ရွာလေးတစ်ရွာမှာ တံငါသည် အဘိုးအိုတစ်ယောက် နေထိုင်ခဲ့ပါတယ်။",
-"id": "s0148"
-},
-{
-"part": "story",
-"en": "One day, his net came back heavier than ever before.",
-"my": "တစ်နေ့တော့ သူ့ရဲ့ကွန်ဟာ အရင်ကထက်ကို ပိုပြီးလေးလံနေခဲ့ပါတယ်။",
-"id": "s0150"
-},
-{
-"part": "story",
-"en": "Inside was not a fish, but a small golden box.",
-"my": "အထဲမှာ ငါးမဟုတ်ဘဲ ရွှေရောင်သေတ္တာငယ်လေးတစ်ခု ဖြစ်နေခဲ့တယ်။",
-"id": "s0151"
-},
-{
-"part": "story",
-"en": "A soft light filled the whole boat.",
-"my": "ညင်သာတဲ့ အလင်းရောင်တစ်ခုက လှေတစ်စင်းလုံးမှာ လင်းထိန်သွားခဲ့တယ်။",
-"id": "s0153"
-},
-{
-"part": "story",
-"en": "She had waited for this moment all her life.",
-"my": "သူမဟာ ဒီအခိုက်အတန့်ကို တစ်ဘဝလုံး စောင့်မျှော်ခဲ့ရတာပါ။",
-"id": "s0155"
-},
-{
-"part": "story",
-"en": "The boy ran as fast as he could, but the bus had already left.",
-"my": "ကောင်လေးက အတတ်နိုင်ဆုံး အမြန်ပြေးခဲ့ပေမဲ့ ဘတ်စ်ကားက ထွက်သွားနှင့်ပါပြီ။",
-"id": "s0156"
-},
-{
-"part": "story",
-"en": "Nobody expected what happened next.",
-"my": "နောက်ဘာဆက်ဖြစ်မလဲဆိုတာ ဘယ်သူမှ မထင်ထားခဲ့ကြပါဘူး။",
-"id": "s0158"
-},
-{
-"part": "story",
-"en": "The old man said only one thing: be patient.",
-"my": "အဘိုးအိုက စကားတစ်ခွန်းပဲ ပြောခဲ့တယ်၊ စိတ်ရှည်ပါ တဲ့။",
-"id": "s0159"
-},
-{
-"part": "story",
-"en": "The house was quiet, too quiet.",
-"my": "အိမ်ကြီးက တိတ်ဆိတ်လွန်းနေတယ်၊ အရမ်းကို တိတ်ဆိတ်လွန်းနေတာပါ။",
-"id": "s0161"
-},
-{
-"part": "story",
-"en": "The cat jumped onto the table and knocked over the cup.",
-"my": "ကြောင်လေးက စားပွဲပေါ် ခုန်တက်ပြီး ခွက်ကို တိုက်ချလိုက်တယ်။",
-"id": "s0163"
-},
-{
-"part": "story",
-"en": "Everyone in the room turned to look at him.",
-"my": "အခန်းထဲမှာရှိတဲ့ လူတိုင်းက သူ့ဘက်ကို လှည့်ကြည့်လိုက်ကြပါတယ်။",
-"id": "s0164"
-},
-{
-"part": "story",
-"en": "Her grandmother told her stories every night.",
-"my": "သူမရဲ့ အဘွားက ညတိုင်း ပုံပြင်တွေ ပြောပြလေ့ရှိတယ်။",
-"id": "s0166"
-},
-{
-"part": "story",
-"en": "The monk walked barefoot across the warm stone floor.",
-"my": "ဘုန်းကြီးက နွေးထွေးနေတဲ့ ကျောက်သားကြမ်းပြင်ပေါ်မှာ ခြေဗလာနဲ့ လျှောက်သွားခဲ့ပါတယ်။",
-"id": "s0168"
-},
-{
-"part": "story",
-"en": "Bells rang softly in the evening wind.",
-"my": "ညနေခင်း လေပြေထဲမှာ ခေါင်းလောင်းသံတွေ သဲ့သဲ့လေး ကြားနေရတယ်။",
-"id": "s0169"
-},
-{
-"part": "story",
-"en": "A little monkey stole a banana and ran up the tree.",
-"my": "မျောက်ကလေးတစ်ကောင်က ငှက်ပျောသီးကို ခိုးယူပြီး သစ်ပင်ပေါ် ပြေးတက်သွားခဲ့တယ်။",
-"id": "s0171"
-},
-{
-"part": "story",
-"en": "It was the happiest day of her life.",
-"my": "ဒါဟာ သူမဘဝရဲ့ အပျော်ရွှင်ရဆုံးနေ့ ဖြစ်ခဲ့ပါတယ်။",
-"id": "s0173"
-},
-{
-"part": "story",
-"en": "He felt a little sad, but also proud.",
-"my": "သူ နည်းနည်းတော့ စိတ်မကောင်းဖြစ်မိပေမဲ့ ဂုဏ်ယူတဲ့စိတ်လည်း ဖြစ်မိပါတယ်။",
-"id": "s0174"
-},
-{
-"part": "story",
-"en": "Wait, he shouted, you forgot your bag!",
-"my": "ခဏနေပါဦး လို့ သူ အော်လိုက်ပြီး၊ အိတ်မေ့ကျန်ခဲ့ပြီ လို့ လှမ်းပြောလိုက်တယ်။",
-"id": "s0176"
-},
-{
-"part": "story",
-"en": "Really? Are you sure about that?",
-"my": "တကယ်လား၊ အဲဒါ သေချာလို့လား။",
-"id": "s0177"
-},
-{
-"part": "story",
-"en": "Oh no, not again.",
-"my": "ဟာ သွားပြီ၊ နောက်တစ်ခါ ထပ်ဖြစ်ပြန်ပြီ။",
-"id": "s0179"
-},
-{
-"part": "story",
-"en": "Come here, I want to show you something.",
-"my": "ဒီကို လာပါဦး၊ တစ်ခုခု ပြစရာရှိလို့ပါ။",
-"id": "s0181"
-},
-{
-"part": "story",
-"en": "Let's go before it gets dark.",
-"my": "မိုးမချုပ်ခင် သွားကြရအောင်။",
-"id": "s0182"
-},
-{
-"part": "story",
-"en": "That's exactly what I was thinking!",
-"my": "အဲဒါ ကျွန်တော် တွေးနေတာနဲ့ ကွက်တိပဲဗျာ။",
-"id": "s0184"
-},
-{
-"part": "story",
-"en": "Quietly, she closed the door behind her.",
-"my": "သူမဟာ အသံမကြားအောင် တံခါးကို ဖြည်းဖြည်းချင်း ပြန်ပိတ်လိုက်ပါတယ်။",
-"id": "s0186"
-},
-{
-"part": "story",
-"en": "The genie said, you have only one wish left.",
-"my": "မီးခွက်စောင့်ဘီလူးက ဆုတောင်းတစ်ခုပဲ ကျန်တော့တယ်လို့ ပြောလိုက်တယ်။",
-"id": "s0187"
-},
-{
-"part": "story",
-"en": "In the end, he wished for nothing at all.",
-"my": "နောက်ဆုံးမှာတော့ သူ ဘာဆုမှ မတောင်းတော့ပါဘူး။",
-"id": "s0189"
-},
-{
-"part": "story",
-"en": "The market was full of colours and noise.",
-"my": "ဈေးကြီးထဲမှာ အရောင်အသွေးတွေ စုံလင်ပြီး ဆူညံသံတွေနဲ့ ပြည့်နှက်နေခဲ့တယ်။",
-"id": "s0191"
-},
-{
-"part": "story",
-"en": "A woman was selling hot tea and fresh bread.",
-"my": "အမျိုးသမီးတစ်ယောက်က လက်ဖက်ရည်ပူပူလေးနဲ့ ပေါင်မုန့်လတ်လတ်ဆတ်ဆတ်တွေကို ရောင်းနေခဲ့ပါတယ်။",
-"id": "s0192"
-},
-{
-"part": "story",
-"en": "He counted his money twice before paying.",
-"my": "ပိုက်ဆံမရှင်းခင်မှာ သူ့ပိုက်ဆံတွေကို နှစ်ခါတောင် သေချာပြန်ရေတွက်ခဲ့ပါတယ်။",
-"id": "s0194"
-},
-{
-"part": "story",
-"en": "The journey took three long days.",
-"my": "ဒီခရီးက ရှည်လျားတဲ့ သုံးရက်တိတိ အချိန်ယူခဲ့ရပါတယ်။",
-"id": "s0195"
-},
-{
-"part": "story",
-"en": "They promised to meet again one day.",
-"my": "တစ်နေ့နေ့မှာ ပြန်တွေ့ကြဖို့ သူတို့ ကတိပေးခဲ့ကြပါတယ်။",
-"id": "s0197"
-},
-{
-"part": "story",
-"en": "This is a story about courage.",
-"my": "ဒါဟာ သတ္တိအကြောင်း ဇာတ်လမ်းတစ်ပုဒ် ဖြစ်ပါတယ်။",
-"id": "s0199"
-},
-{
-"part": "story",
-"en": "This is a story about a friendship that lasted a lifetime.",
-"my": "ဒါဟာ တစ်သက်လုံး တည်မြဲခဲ့တဲ့ ချစ်ကြည်ရင်းနှီးမှုအကြောင်း ဇာတ်လမ်းတစ်ပုဒ် ဖြစ်ပါတယ်။",
-"id": "s0200"
-},
-{
-"part": "story",
-"en": "Sometimes the smallest choices change everything.",
-"my": "တစ်ခါတလေမှာ အသေးငယ်ဆုံး ရွေးချယ်မှုလေးတွေကပဲ အရာအားလုံးကို ပြောင်းလဲသွားစေတတ်ပါတယ်။",
-"id": "s0202"
-},
-{
-"part": "numbers",
-"en": "One, two, three, four, five, six, seven, eight, nine, ten.",
-"my": "တစ်၊ နှစ်၊ သုံး၊ လေး၊ ငါး၊ ခြောက်၊ ခုနစ်၊ ရှစ်၊ ကိုး၊ တစ်ဆယ်။",
-"id": "s0203"
-},
-{
-"part": "numbers",
-"en": "Thirty, forty, fifty, sixty, seventy, eighty, ninety, one hundred.",
-"my": "သုံးဆယ်၊ လေးဆယ်၊ ငါးဆယ်၊ ခြောက်ဆယ်၊ ခုနစ်ဆယ်၊ ရှစ်ဆယ်၊ ကိုးဆယ်၊ တစ်ရာ။",
-"id": "s0205"
-},
-{
-"part": "numbers",
-"en": "One thousand, ten thousand, one hundred thousand, one million.",
-"my": "တစ်ထောင်၊ တစ်သောင်း၊ တစ်သိန်း၊ တစ်သန်း။",
-"id": "s0206"
-},
-{
-"part": "numbers",
-"en": "He paid with two ten-thousand-kyat notes.",
-"my": "သူက တစ်သောင်းကျပ်တန် နှစ်ရွက်နဲ့ ရှင်းခဲ့ပါတယ်။",
-"id": "s0208"
-},
-{
-"part": "numbers",
-"en": "Only three out of ten people knew the answer.",
-"my": "ဆယ်ယောက်မှာ သုံးယောက်ပဲ အဖြေကို သိကြပါတယ်။",
-"id": "s0210"
-},
-{
-"part": "numbers",
-"en": "It weighs about two and a half kilograms.",
-"my": "ဒါက အလေးချိန် နှစ်ကီလိုခွဲလောက် ရှိပါတယ်။",
-"id": "s0211"
-},
-{
-"part": "numbers",
-"en": "The video is sixty seconds long.",
-"my": "ဗီဒီယိုက စက္ကန့်ခြောက်ဆယ် ကြာပါတယ်။",
-"id": "s0213"
-},
-{
-"part": "numbers",
-"en": "The first two minutes are included.",
-"my": "ပထမ နှစ်မိနစ် ပါဝင်ပြီးသား ဖြစ်ပါတယ်။",
-"id": "s0215"
-},
-{
-"part": "numbers",
-"en": "The year two thousand and twenty-six.",
-"my": "နှစ်ထောင့်နှစ်ဆယ့်ခြောက် ခုနှစ်ပါ။",
-"id": "s0217"
-},
-{
-"part": "numbers",
-"en": "On the first of January.",
-"my": "ဇန်နဝါရီလ တစ်ရက်နေ့မှာပါ။",
-"id": "s0218"
-},
-{
-"part": "numbers",
-"en": "Monday, Tuesday, Wednesday, Thursday, Friday, Saturday, Sunday.",
-"my": "တနင်္လာ၊ အင်္ဂါ၊ ဗုဒ္ဓဟူး၊ ကြာသပတေး၊ သောကြာ၊ စနေ၊ တနင်္ဂနွေ။",
-"id": "s0220"
-},
-{
-"part": "numbers",
-"en": "July, August, September, October, November, December.",
-"my": "ဇူလိုင်၊ ဩဂုတ်၊ စက်တင်ဘာ၊ အောက်တိုဘာ၊ နိုဝင်ဘာ၊ ဒီဇင်ဘာ။",
-"id": "s0222"
-},
-{
-"part": "numbers",
-"en": "It is seven thirty in the morning.",
-"my": "မနက် ခုနစ်နာရီခွဲ ရှိပါပြီ။",
-"id": "s0223"
-},
-{
-"part": "numbers",
-"en": "Wait for about five minutes.",
-"my": "ငါးမိနစ်လောက် စောင့်ပေးပါဦး။",
-"id": "s0225"
-},
-{
-"part": "numbers",
-"en": "Half, a quarter, three quarters.",
-"my": "တစ်ဝက်၊ လေးပုံတစ်ပုံ၊ လေးပုံသုံးပုံ။",
-"id": "s0227"
-},
-{
-"part": "numbers",
-"en": "Number one, number two, number three.",
-"my": "နံပါတ်တစ်၊ နံပါတ်နှစ်၊ နံပါတ်သုံး။",
-"id": "s0228"
-},
-{
-"part": "numbers",
-"en": "Step one, step two, and the last step.",
-"my": "အဆင့်တစ်၊ အဆင့်နှစ်၊ ပြီးတော့ နောက်ဆုံးအဆင့်ပါ။",
-"id": "s0230"
-},
-{
-"part": "numbers",
-"en": "Ninety-nine percent of people never notice this.",
-"my": "လူတွေရဲ့ ကိုးဆယ့်ကိုး ရာခိုင်နှုန်းက ဒါကို သတိမထားမိကြပါဘူး။",
-"id": "s0232"
-},
-{
-"part": "numbers",
-"en": "Room number three hundred and twelve.",
-"my": "အခန်းနံပါတ် သုံးရာ့တစ်ဆယ့်နှစ်ပါ။",
-"id": "s0234"
-},
-{
-"part": "numbers",
-"en": "The temperature reached forty degrees.",
-"my": "အပူချိန်က လေးဆယ် ဒီဂရီအထိ ရောက်ခဲ့ပါတယ်။",
-"id": "s0235"
-},
-{
-"part": "numbers",
-"en": "Twice a day, three times a week.",
-"my": "တစ်ရက် နှစ်ကြိမ်၊ တစ်ပတ် သုံးကြိမ်ပါ။",
-"id": "s0237"
-},
-{
-"part": "numbers",
-"en": "Ten, nine, eight, seven, six, five, four, three, two, one.",
-"my": "တစ်ဆယ်၊ ကိုး၊ ရှစ်၊ ခုနစ်၊ ခြောက်၊ ငါး၊ လေး၊ သုံး၊ နှစ်၊ တစ်။",
-"id": "s0239"
-},
-{
-"part": "numbers",
-"en": "Almost a billion people use this every day.",
-"my": "လူသန်းပေါင်း တစ်ထောင်နီးပါး ဒါကို နေ့တိုင်း သုံးနေကြပါတယ်။",
-"id": "s0240"
-},
-{
-"part": "numbers",
-"en": "The movie is one hour and forty minutes long.",
-"my": "ဒီရုပ်ရှင်က တစ်နာရီနဲ့ မိနစ်လေးဆယ် ကြာပါတယ်။",
-"id": "s0242"
-},
-{
-"part": "hooks",
-"en": "Did you know this?",
-"my": "ဒါလေးကို သိပြီးကြပြီလား။",
-"id": "s0243"
-},
-{
-"part": "hooks",
-"en": "Stop scrolling, you need to see this.",
-"my": "ကျော်မသွားပါနဲ့ဦး၊ ဒါလေးကိုတော့ မဖြစ်မနေ ကြည့်လိုက်ပါဦး။",
-"id": "s0245"
-},
-{
-"part": "hooks",
-"en": "Watch until the end.",
-"my": "ဗီဒီယိုလေးကို အဆုံးထိ ကြည့်ပေးပါဦးနော်။",
-"id": "s0247"
-},
-{
-"part": "hooks",
-"en": "You won't believe what happens next.",
-"my": "နောက်ဘာဆက်ဖြစ်မလဲဆိုတာ သင် လုံးဝယုံမှာ မဟုတ်ပါဘူး။",
-"id": "s0249"
-},
-{
-"part": "hooks",
-"en": "Ready? Let's go.",
-"my": "အဆင်သင့်ပဲလား၊ စလိုက်ကြရအောင်။",
-"id": "s0251"
-},
-{
-"part": "hooks",
-"en": "But wait, there's more.",
-"my": "နေပါဦး၊ ဒါတင်မကသေးပါဘူး။",
-"id": "s0253"
-},
-{
-"part": "hooks",
-"en": "So, what really happened?",
-"my": "ကဲ... တကယ်တမ်း ဘာတွေဖြစ်ခဲ့တာလဲ။",
-"id": "s0254"
-},
-{
-"part": "hooks",
-"en": "The answer might surprise you.",
-"my": "အဖြေက သင့်ကို အံ့အားသင့်သွားစေမှာပါ။",
-"id": "s0256"
-},
-{
-"part": "hooks",
-"en": "That's it for today.",
-"my": "ဒီနေ့အတွက်တော့ ဒီလောက်ပါပဲ။",
-"id": "s0258"
-},
-{
-"part": "hooks",
-"en": "Save this for later.",
-"my": "နောက်မှ ပြန်ကြည့်ဖို့ Save လုပ်ထားလိုက်ပါဦး။",
-"id": "s0260"
-},
-{
-"part": "hooks",
-"en": "Comment yes if you knew this.",
-"my": "ဒါကို သိပြီးသားဆိုရင် comment မှာ yes လို့ ရေးပေးခဲ့ပါဦး။",
-"id": "s0262"
-},
-{
-"part": "hooks",
-"en": "Part two.",
-"my": "အပိုင်း နှစ်။",
-"id": "s0264"
-},
-{
-"part": "hooks",
-"en": "Yes.",
-"my": "ဟုတ်ပါတယ်။",
-"id": "s0266"
-},
-{
-"part": "hooks",
-"en": "Maybe.",
-"my": "ဖြစ်နိုင်ပါတယ်။",
-"id": "s0268"
-},
-{
-"part": "hooks",
-"en": "Exactly.",
-"my": "အတိအကျပါပဲ။",
-"id": "s0270"
-},
-{
-"part": "hooks",
-"en": "Wow.",
-"my": "ဝါး... အံ့ဩစရာပဲ။",
-"id": "s0272"
-},
-{
-"part": "hooks",
-"en": "Hello, everyone.",
-"my": "အားလုံးပဲ မင်္ဂလာပါ။",
-"id": "s0274"
-},
-{
-"part": "hooks",
-"en": "Good night.",
-"my": "ကောင်းသောညချမ်းလေး ဖြစ်ပါစေ။",
-"id": "s0276"
-},
-{
-"part": "hooks",
-"en": "Thank you so much.",
-"my": "ကျေးဇူးအများကြီး တင်ပါတယ်နော်။",
-"id": "s0277"
-},
-{
-"part": "hooks",
-"en": "It's easier than you think.",
-"my": "သင်ထင်ထားတာထက် ပိုလွယ်ပါတယ်။",
-"id": "s0279"
-},
-{
-"part": "hooks",
-"en": "Let me show you.",
-"my": "ပြပေးမယ်နော်။",
-"id": "s0281"
-},
-{
-"part": "hooks",
-"en": "Pay attention to this part.",
-"my": "ဒီနေရာလေးကို အထူးသတိထားကြည့်ပေးပါနော်။",
-"id": "s0283"
-},
-{
-"part": "hooks",
-"en": "In short, it works.",
-"my": "အတိုချုပ်ပြောရရင် တကယ်အလုပ်ဖြစ်ပါတယ်။",
-"id": "s0285"
-},
-{
-"part": "hooks",
-"en": "Try it today.",
-"my": "ဒီနေ့ပဲ စမ်းကြည့်လိုက်ပါဦး။",
-"id": "s0287"
-},
-{
-"part": "english",
-"en": "Open Lumina on your phone.",
-"my": "သင့်ဖုန်းထဲမှာ Lumina ကို ဖွင့်လိုက်ပါ။",
-"id": "s0288"
-},
-{
-"part": "english",
-"en": "Post it on YouTube Shorts and Instagram Reels.",
-"my": "YouTube Shorts နဲ့ Instagram Reels ပေါ်မှာ တင်လိုက်ပါ။",
-"id": "s0290"
-},
-{
-"part": "english",
-"en": "Press the Export button.",
-"my": "Export ခလုတ်ကို နှိပ်လိုက်ပါ။",
-"id": "s0292"
-},
-{
-"part": "english",
-"en": "Choose Vertical, nine by sixteen.",
-"my": "Vertical ကိုး အချိုး တစ်ဆယ့်ခြောက် ကို ရွေးလိုက်ပါ။",
-"id": "s0294"
-},
-{
-"part": "english",
-"en": "Use the AI voice, or record your own.",
-"my": "AI အသံကို သုံးပါ၊ ဒါမှမဟုတ် ကိုယ်တိုင် အသံသွင်းလိုက်ပါ။",
-"id": "s0296"
-},
-{
-"part": "english",
-"en": "Sign in with Google or Apple.",
-"my": "Google ဒါမှမဟုတ် Apple နဲ့ ဝင်လိုက်ပါ။",
-"id": "s0298"
-},
-{
-"part": "english",
-"en": "Open the Studio and press Create.",
-"my": "Studio ကို ဖွင့်ပြီး Create ကို နှိပ်လိုက်ပါ။",
-"id": "s0300"
-},
-{
-"part": "english",
-"en": "Choose Subtitle, Dub, Recap, Clip or Narrate.",
-"my": "Subtitle၊ Dub၊ Recap၊ Clip ဒါမှမဟုတ် Narrate ကို ရွေးလိုက်ပါ။",
-"id": "s0302"
-},
-{
-"part": "english",
-"en": "The file can be up to four gigabytes.",
-"my": "ဖိုင်အရွယ်အစား လေး ဂစ်ဂါဘိုက်အထိ တင်လို့ရပါတယ်။",
-"id": "s0304"
-},
-{
-"part": "english",
-"en": "Check your email inbox.",
-"my": "သင့် email အဝင်စာပုံးကို စစ်ဆေးကြည့်ပါ။",
-"id": "s0306"
-},
-{
-"part": "english",
-"en": "The video is in HD quality.",
-"my": "ဗီဒီယိုက HD အရည်အသွေးနဲ့ ဖြစ်ပါတယ်။",
-"id": "s0309"
-},
-{
-"part": "english",
-"en": "Copy the caption and paste it.",
-"my": "စာသားကို ကူးယူပြီး ကူးထည့်လိုက်ပါ။",
-"id": "s0311"
-},
-{
-"part": "english",
-"en": "Go live on Facebook.",
-"my": "Facebook ပေါ်မှာ တိုက်ရိုက်လွှင့်လိုက်ပါ။",
-"id": "s0313"
-},
-{
-"part": "english",
-"en": "The Premium voice sounds the most natural.",
-"my": "Premium အသံက အသဘာဝအကျဆုံး ထွက်ပါတယ်။",
-"id": "s0315"
-},
-{
-"part": "english",
-"en": "Basic is the cheapest voice.",
-"my": "Basic က ဈေးအသက်သာဆုံး အသံ ဖြစ်ပါတယ်။",
-"id": "s0317"
-},
-{
-"part": "english",
-"en": "Use a laptop or a phone.",
-"my": "laptop ဒါမှမဟုတ် ဖုန်းကို သုံးလိုက်ပါ။",
-"id": "s0319"
-},
-{
-"part": "english",
-"en": "Lumina uses AI to draw every picture.",
-"my": "Lumina က ပုံတိုင်းကို ဆွဲဖို့ AI ကို အသုံးပြုထားပါတယ်။",
-"id": "s0321"
-},
-{
-"part": "english",
-"en": "Press Stop when you are done.",
-"my": "ပြီးသွားရင် Stop ကို နှိပ်လိုက်ပါ။",
-"id": "s0323"
-},
-{
-"part": "english",
-"en": "Download the PDF guide.",
-"my": "PDF လမ်းညွှန်ကို Download လုပ်လိုက်ပါ။",
-"id": "s0325"
-},
-{
-"part": "english",
-"en": "It's trending on TikTok right now.",
-"my": "အခုချိန်မှာ TikTok ပေါ် အရမ်း ခေတ်စားနေတာပါ။",
-"id": "s0327"
-},
-{
-"part": "hard",
-"en": "ဦးညွှတ်",
-"my": "ဦးညွှတ်",
-"id": "s0328"
-},
-{
-"part": "hard",
-"en": "The monk bowed his head to pay respect.",
-"my": "ဘုန်းတော်ကြီးက ဦးညွှတ်ပြီး အရိုအသေပြုလိုက်ပါတယ်။",
-"id": "s0329"
-},
-{
-"part": "hard",
-"en": "Strong, straight, and steady.",
-"my": "သန်မာတယ်၊ ဖြောင့်မတ်တယ်၊ တည်ငြိမ်တယ်။",
-"id": "s0330"
-},
-{
-"part": "hard",
-"en": "The children whispered and giggled quietly.",
-"my": "ကလေးတွေက တိုးတိုးတိတ်တိတ် တီးတိုးပြောရင်း တခစ်ခစ် ရယ်မောနေကြပါတယ်။",
-"id": "s0331"
-},
-{
-"part": "hard",
-"en": "Clean, clear, and crisp.",
-"my": "သန့်ရှင်းတယ်၊ ကြည်လင်တယ်၊ လတ်ဆတ်လန်းဆန်းတယ်။",
-"id": "s0332"
-},
-{
-"part": "hard",
-"en": "Thick fog covered the hills at dawn.",
-"my": "မနက်အရုဏ်တက်ချိန်မှာတော့ မြူထူထူကြီးတွေက တောင်ကုန်းတွေကို ဖုံးလွှမ်းထားပါတယ်။",
-"id": "s0333"
-},
-{
-"part": "hard",
-"en": "He spoke slowly, softly, and kindly.",
-"my": "သူက ဖြည်းဖြည်းချင်း၊ ညင်ညင်သာသာနဲ့ ကြင်ကြင်နာနာ ပြောပြခဲ့ပါတယ်။",
-"id": "s0334"
-},
-{
-"part": "hard",
-"en": "The river flows quickly through the narrow valley.",
-"my": "မြစ်ရေက ကျဉ်းမြောင်းတဲ့ တောင်ကြားထဲကနေ အရှိန်ပြင်းပြင်း စီးဆင်းနေပါတယ်။",
-"id": "s0335"
+"part": "talk",
+"en": "Who is it?",
+"my": "ဘယ်သူလဲ ဟင်။",
+"id": "s2051"
 },
 {
 "part": "script",
@@ -1149,6 +141,186 @@
 "id": "s0348"
 },
 {
+"part": "tell",
+"en": "It does sound a bit peculiar, doesn't it?",
+"my": "နည်းနည်းတော့ ထူးထူးဆန်းဆန်း နိုင်တယ်နော်။",
+"id": "s2016"
+},
+{
+"part": "tell",
+"en": "Listening to this gives you goosebumps, doesn't it?",
+"my": "နားထောင်ရင်းနဲ့ ကြက်သီးတွေတောင် ထလာပြီ မဟုတ်လား။",
+"id": "s2022"
+},
+{
+"part": "tell",
+"en": "Quite unbelievable, isn't it?",
+"my": "မယုံနိုင်စရာပဲနော်။",
+"id": "s2058"
+},
+{
+"part": "tell",
+"en": "Make sure you guys stay alert whenever you go out, too.",
+"my": "သူငယ်ချင်းတို့လည်း အပြင်သွားရင် သတိထားကြဦးနော်။",
+"id": "s2063"
+},
+{
+"part": "tell",
+"en": "Supposedly, not a soul dared to climb down into that deep pit.",
+"my": "အဲ့ဒီတွင်းနက်ကြီးထဲကို ဘယ်သူမှ ဆင်းမကြည့်ရဲကြဘူးတဲ့။",
+"id": "s2091"
+},
+{
+"part": "tell",
+"en": "Was this truly a curse, or just a pure coincidence?",
+"my": "ဒါ တကယ်ပဲ ကျိန်စာသင့်နေတာလား၊ တိုက်ဆိုင်မှု သက်သက်ပဲလား။",
+"id": "s2113"
+},
+{
+"part": "tell",
+"en": "Only after finding the things back could everyone let out a sigh of relief.",
+"my": "ပစ္စည်းတွေ ပြန်တွေ့တော့မှပဲ သက်ပြင်းချနိုင်တော့တယ်။",
+"id": "s2117"
+},
+{
+"part": "tell",
+"en": "Wait, how could that even be possible?",
+"my": "ဟာ… ဒါက ဘယ်လိုလုပ် ဖြစ်နိုင်မှာလဲဗျာ။",
+"id": "s2171"
+},
+{
+"part": "tell",
+"en": "And just like that, everything wrapped up smoothly.",
+"my": "အဲ့ဒါနဲ့ပဲ အားလုံး အဆင်ပြေပြေနဲ့ ပြီးသွားခဲ့ပါတယ်။",
+"id": "s2220"
+},
+{
+"part": "tell",
+"en": "Just listen, nature really is amazingly weird.",
+"my": "နားထောင်ကြည့်လေ၊ တကယ့်ကို ထူးဆန်းတဲ့ သဘာဝတရားကြီးပဲ။",
+"id": "s2280"
+},
+{
+"part": "story",
+"en": "Long ago, in a small village by the river, there lived an old fisherman.",
+"my": "ဟိုးရှေးရှေးတုန်းက မြစ်ကမ်းနားက ရွာလေးတစ်ရွာမှာ တံငါသည် အဘိုးအိုတစ်ယောက် နေထိုင်ခဲ့ပါတယ်။",
+"id": "s0148"
+},
+{
+"part": "story",
+"en": "One day, his net came back heavier than ever before.",
+"my": "တစ်နေ့တော့ သူ့ရဲ့ကွန်ဟာ အရင်ကထက်ကို ပိုပြီးလေးလံနေခဲ့ပါတယ်။",
+"id": "s0150"
+},
+{
+"part": "story",
+"en": "A soft light filled the whole boat.",
+"my": "ညင်သာတဲ့ အလင်းရောင်တစ်ခုက လှေတစ်စင်းလုံးမှာ လင်းထိန်သွားခဲ့တယ်။",
+"id": "s0153"
+},
+{
+"part": "story",
+"en": "She had waited for this moment all her life.",
+"my": "သူမဟာ ဒီအခိုက်အတန့်ကို တစ်ဘဝလုံး စောင့်မျှော်ခဲ့ရတာပါ။",
+"id": "s0155"
+},
+{
+"part": "story",
+"en": "Nobody expected what happened next.",
+"my": "နောက်ဘာဆက်ဖြစ်မလဲဆိုတာ ဘယ်သူမှ မထင်ထားခဲ့ကြပါဘူး။",
+"id": "s0158"
+},
+{
+"part": "story",
+"en": "The old man said only one thing: be patient.",
+"my": "အဘိုးအိုက စကားတစ်ခွန်းပဲ ပြောခဲ့တယ်၊ စိတ်ရှည်ပါ တဲ့။",
+"id": "s0159"
+},
+{
+"part": "story",
+"en": "The house was quiet, too quiet.",
+"my": "အိမ်ကြီးက တိတ်ဆိတ်လွန်းနေတယ်၊ အရမ်းကို တိတ်ဆိတ်လွန်းနေတာပါ။",
+"id": "s0161"
+},
+{
+"part": "story",
+"en": "Everyone in the room turned to look at him.",
+"my": "အခန်းထဲမှာရှိတဲ့ လူတိုင်းက သူ့ဘက်ကို လှည့်ကြည့်လိုက်ကြပါတယ်။",
+"id": "s0164"
+},
+{
+"part": "story",
+"en": "Her grandmother told her stories every night.",
+"my": "သူမရဲ့ အဘွားက ညတိုင်း ပုံပြင်တွေ ပြောပြလေ့ရှိတယ်။",
+"id": "s0166"
+},
+{
+"part": "story",
+"en": "The monk walked barefoot across the warm stone floor.",
+"my": "ဘုန်းကြီးက နွေးထွေးနေတဲ့ ကျောက်သားကြမ်းပြင်ပေါ်မှာ ခြေဗလာနဲ့ လျှောက်သွားခဲ့ပါတယ်။",
+"id": "s0168"
+},
+{
+"part": "feel",
+"en": "Really? That's so cool, man!",
+"my": "ဟာ တကယ်ကြီးလား၊ မိုက်လိုက်တာကွာ။",
+"id": "s2024"
+},
+{
+"part": "feel",
+"en": "If you want to go, just leave, stop bothering me.",
+"my": "မင်း သွားချင်ရင် သွားလိုက်တော့၊ ငါ့ကို လာမရှုပ်နဲ့တော့။",
+"id": "s2028"
+},
+{
+"part": "feel",
+"en": "Just hearing this song completely refreshes my mood!",
+"my": "ဒီသီချင်းလေး ကြားလိုက်ရတာနဲ့တင် စိတ်တွေ လန်းဆန်းသွားတာပဲ။",
+"id": "s2031"
+},
+{
+"part": "feel",
+"en": "My little sister is truly talented, so proud of you!",
+"my": "ငါ့ညီမလေးကတော့ တကယ့်ကို ထူးချွန်တာပဲ၊ အများကြီး ဂုဏ်ယူတယ်နော်။",
+"id": "s2084"
+},
+{
+"part": "feel",
+"en": "Seeing that you're okay finally puts my mind at ease.",
+"my": "မင်း အဆင်ပြေတာ မြင်ရတော့မှပဲ ငါလည်း စိတ်အေးရတော့တယ်။",
+"id": "s2136"
+},
+{
+"part": "feel",
+"en": "This is so delicious, please give me another plate!",
+"my": "အရမ်း အရသာရှိတာပဲ၊ နောက်တစ်ပန်းကန် ထပ်ထည့်ပေးပါဦး။",
+"id": "s2143"
+},
+{
+"part": "feel",
+"en": "Haha, who told you you could do it like that?",
+"my": "ဟားဟား၊ အဲဒီလို လုပ်လို့ ရတယ်လို့ ဘယ်သူက ပြောလဲ။",
+"id": "s2288"
+},
+{
+"part": "feel",
+"en": "Hurry it up, do I have to sit around waiting all day?",
+"my": "မြန်မြန်လုပ်စမ်းပါကွာ၊ တစ်နေကုန် ထိုင်စောင့်နေရတော့မှာလား။",
+"id": "s2295"
+},
+{
+"part": "feel",
+"en": "Don't be sad anymore, everything is going to be alright.",
+"my": "စိတ်မကောင်း မဖြစ်ပါနဲ့တော့နော်၊ အားလုံး အဆင်ပြေသွားမှာပါ။",
+"id": "s2392"
+},
+{
+"part": "feel",
+"en": "Hello everyone! Today we have a very special show for you.",
+"my": "အားလုံးပဲ မင်္ဂလာပါဗျာ၊ ဒီနေ့တော့ အထူး အစီအစဉ်လေး တစ်ခု ပါလာပါတယ်ခင်ဗျ။",
+"id": "s2450"
+},
+{
 "part": "script",
 "title": "ကော်ဖီရဲ့ ဇာတ်လမ်းလေး",
 "title_en": "The story of coffee",
@@ -1216,6 +388,186 @@
 "en": "So the next time you drink a cup, remember the dancing goats.",
 "my": "ဒါကြောင့် နောက်တစ်ခါ ကော်ဖီသောက်တဲ့အခါ ကခုန်နေတဲ့ ဆိတ်ကလေးတွေကို သတိရလိုက်ပါဦးနော်။",
 "id": "s0359"
+},
+{
+"part": "hook",
+"en": "Did you guys know about this already?",
+"my": "သူငယ်ချင်းတို့ သိပြီးပြီလား။",
+"id": "s2000"
+},
+{
+"part": "hook",
+"en": "Alright, I'm heading off for today!",
+"my": "ကဲ... ဒီနေ့တော့ သွားလိုက်ဦးမယ်ဗျို့။",
+"id": "s2004"
+},
+{
+"part": "hook",
+"en": "Don't hesitate, you'll regret it once it runs out!",
+"my": "လက်မနှေးနဲ့နော်၊ ကုန်သွားရင် နောင်တရနေမယ်။",
+"id": "s2007"
+},
+{
+"part": "hook",
+"en": "Join our Telegram channel if you're interested!",
+"my": "စိတ်ဝင်စားရင် Telegram channel လေးထဲ ဝင်ထားလိုက်နော်။",
+"id": "s2106"
+},
+{
+"part": "hook",
+"en": "Just give me thirty seconds, this will definitely be useful.",
+"my": "စက္ကန့်သုံးဆယ်ပဲ အချိန်ပေး၊ တကယ် အသုံးဝင်စေရမယ်။",
+"id": "s2110"
+},
+{
+"part": "hook",
+"en": "Hello everyone, today I'm going to show you something really unusual.",
+"my": "အားလုံးပဲ မင်္ဂလာပါဗျာ၊ ဒီနေ့တော့ ထူးထူးဆန်းဆန်းလေးတစ်ခု လုပ်ပြမယ်။",
+"id": "s2188"
+},
+{
+"part": "hook",
+"en": "Only a few left in stock, so you'll have to grab yours fast.",
+"my": "ပစ္စည်း နည်းနည်းပဲကျန်တော့လို့ မြန်မြန်လေးတော့ လက်ဦးမှရမယ်နော်။",
+"id": "s2258"
+},
+{
+"part": "hook",
+"en": "A huge thank you to every customer for supporting us!",
+"my": "ဝယ်ယူအားပေးတဲ့ မိတ်ဆွေတစ်ယောက်ချင်းစီကို ကျေးဇူးအများကြီးတင်ပါတယ်ရှင်။",
+"id": "s2336"
+},
+{
+"part": "hook",
+"en": "Hey girls, this one is an absolute must-have.",
+"my": "ညီမတို့ရေ… ဒါလေးကတော့ မရှိမဖြစ်ပဲနော်။",
+"id": "s2425"
+},
+{
+"part": "hook",
+"en": "If you have questions, just call directly; we're always ready to help.",
+"my": "မေးချင်တာရှိရင် ဖုန်းတန်းခေါ်လိုက်နော်၊ အမြဲ အဆင်သင့်ရှိပါတယ်။",
+"id": "s2487"
+},
+{
+"part": "story",
+"en": "A little monkey stole a banana and ran up the tree.",
+"my": "မျောက်ကလေးတစ်ကောင်က ငှက်ပျောသီးကို ခိုးယူပြီး သစ်ပင်ပေါ် ပြေးတက်သွားခဲ့တယ်။",
+"id": "s0171"
+},
+{
+"part": "story",
+"en": "It was the happiest day of her life.",
+"my": "ဒါဟာ သူမဘဝရဲ့ အပျော်ရွှင်ရဆုံးနေ့ ဖြစ်ခဲ့ပါတယ်။",
+"id": "s0173"
+},
+{
+"part": "story",
+"en": "He felt a little sad, but also proud.",
+"my": "သူ နည်းနည်းတော့ စိတ်မကောင်းဖြစ်မိပေမဲ့ ဂုဏ်ယူတဲ့စိတ်လည်း ဖြစ်မိပါတယ်။",
+"id": "s0174"
+},
+{
+"part": "story",
+"en": "Really? Are you sure about that?",
+"my": "တကယ်လား၊ အဲဒါ သေချာလို့လား။",
+"id": "s0177"
+},
+{
+"part": "story",
+"en": "Oh no, not again.",
+"my": "ဟာ သွားပြီ၊ နောက်တစ်ခါ ထပ်ဖြစ်ပြန်ပြီ။",
+"id": "s0179"
+},
+{
+"part": "story",
+"en": "Let's go before it gets dark.",
+"my": "မိုးမချုပ်ခင် သွားကြရအောင်။",
+"id": "s0182"
+},
+{
+"part": "story",
+"en": "That's exactly what I was thinking!",
+"my": "အဲဒါ ကျွန်တော် တွေးနေတာနဲ့ ကွက်တိပဲဗျာ။",
+"id": "s0184"
+},
+{
+"part": "story",
+"en": "Quietly, she closed the door behind her.",
+"my": "သူမဟာ အသံမကြားအောင် တံခါးကို ဖြည်းဖြည်းချင်း ပြန်ပိတ်လိုက်ပါတယ်။",
+"id": "s0186"
+},
+{
+"part": "story",
+"en": "In the end, he wished for nothing at all.",
+"my": "နောက်ဆုံးမှာတော့ သူ ဘာဆုမှ မတောင်းတော့ပါဘူး။",
+"id": "s0189"
+},
+{
+"part": "story",
+"en": "The market was full of colours and noise.",
+"my": "ဈေးကြီးထဲမှာ အရောင်အသွေးတွေ စုံလင်ပြီး ဆူညံသံတွေနဲ့ ပြည့်နှက်နေခဲ့တယ်။",
+"id": "s0191"
+},
+{
+"part": "mix",
+"en": "I ran out of data so I couldn't watch the live stream anymore.",
+"my": "Data ကုန်သွားလို့ live မကြည့်ရတော့ဘူး။",
+"id": "s2072"
+},
+{
+"part": "mix",
+"en": "After updating, restart your phone.",
+"my": "Update လုပ်ပြီးရင် phone ကို restart ချလိုက်ဦးလေ။",
+"id": "s2077"
+},
+{
+"part": "mix",
+"en": "The download link is posted in the Telegram channel.",
+"my": "Telegram channel ထဲမှာ download link တင်ပေးထားတယ်နော်။",
+"id": "s2132"
+},
+{
+"part": "mix",
+"en": "I can't seem to download the file, I wonder why.",
+"my": "ဖိုင်ကို download လုပ်လို့ မရဘူးဖြစ်နေတယ်၊ ဘာဖြစ်လို့လဲ မသိဘူး။",
+"id": "s2301"
+},
+{
+"part": "mix",
+"en": "The deadline is this evening, let's hurry up.",
+"my": "ဒီညနေ deadline ရှိတယ်နော်၊ အမြန်လေး လုပ်ကြရအောင်။",
+"id": "s2414"
+},
+{
+"part": "mix",
+"en": "Sorry man, the deadline is tomorrow so I'm not free right now.",
+"my": "Sorry ကွာ၊ deadline က မနက်ဖြန်မို့လို့ အခု မအားသေးဘူး။",
+"id": "s2128"
+},
+{
+"part": "mix",
+"en": "I sent the meeting link via email.",
+"my": "Meeting link ကို email ကနေ ပို့ထားတယ်နော်။",
+"id": "s2135"
+},
+{
+"part": "mix",
+"en": "Well, if everything is OK, let's get started.",
+"my": "ကဲ OK ပြီဆိုရင်တော့ စလိုက်ကြရအောင်ဗျာ။",
+"id": "s2302"
+},
+{
+"part": "mix",
+"en": "Downloading this app is super easy.",
+"my": "ဒီ app က download လုပ်ရတာ အရမ်း လွယ်တယ်နော်။",
+"id": "s2415"
+},
+{
+"part": "mix",
+"en": "Sorry brother, I was in a meeting just now so I couldn't pick up the phone.",
+"my": "Sorry ပါ အစ်ကို၊ ခုနက meeting ဝင်နေလို့ phone မကိုင်လိုက်ရဘူး။",
+"id": "s2462"
 },
 {
 "part": "script",
@@ -1299,6 +651,126 @@
 "id": "s0396"
 },
 {
+"part": "numbers",
+"en": "Since it's seven thousand per viss, just give me half a viss then.",
+"my": "တစ်ပိဿာကို ခုနစ်ထောင်ဆိုတော့ ငါးဆယ်သားပဲ ပေးပါတော့။",
+"id": "s2064"
+},
+{
+"part": "numbers",
+"en": "I'll take ten eggs and three packs of noodles.",
+"my": "ကြက်ဥ ဆယ်လုံးနဲ့ ခေါက်ဆွဲ သုံးထုပ် ယူသွားလိုက်မယ်။",
+"id": "s2068"
+},
+{
+"part": "numbers",
+"en": "The whole car will only cost about one hundred and fifty lakhs.",
+"my": "ကားတစ်စီးလုံးမှ သိန်းတစ်ရာ့ငါးဆယ်လောက်ပဲ ကျမှာပေါ့။",
+"id": "s2162"
+},
+{
+"part": "numbers",
+"en": "It's about six miles from home to the office, man.",
+"my": "အိမ်ကနေ ရုံးအထိ ခြောက်မိုင်လောက် ဝေးတယ် ကွာ။",
+"id": "s2275"
+},
+{
+"part": "numbers",
+"en": "Tea is eight hundred and fried dough is five hundred, so that'll be thirteen hundred kyats, bro.",
+"my": "လက်ဖက်ရည်တစ်ခွက် ရှစ်ရာ၊ အီကြာကွေးတစ်ချောင်း ငါးရာဆိုတော့ တစ်ထောင့်သုံးရာ ကျမယ်ဗျ။",
+"id": "s2380"
+},
+{
+"part": "numbers",
+"en": "If you want to call Ko Aung, dial zero nine nine seven eight four three two one zero.",
+"my": "ကိုအောင့်ဆီ ဆက်ချင်ရင် ဝ ကိုး ကိုး ခုနစ် ရှစ် လေး သုံး နှစ် တစ် သုည ကို ခေါ်လိုက်လေ။",
+"id": "s2503"
+},
+{
+"part": "numbers",
+"en": "Enrolling now saves you thirty percent on tuition.",
+"my": "အဲဒီသင်တန်းကြေးက အခု အပ်ရင် သုံးဆယ်ရာခိုင်နှုန်း သက်သာမယ်။",
+"id": "s2166"
+},
+{
+"part": "numbers",
+"en": "The anniversary is March nineteenth, don't forget!",
+"my": "နှစ်ပတ်လည်နေ့က မတ်လ ဆယ့်ကိုးရက်နေ့နော် မမေ့နဲ့ဦး။",
+"id": "s2278"
+},
+{
+"part": "numbers",
+"en": "Isn't their wedding on the tenth of next month?",
+"my": "သူတို့ မင်္ဂလာဆောင်က နောက်လ ဆယ်ရက်နေ့ မဟုတ်လား။",
+"id": "s2383"
+},
+{
+"part": "numbers",
+"en": "I won't be back until around ten at night, so don't stay up waiting with the door open.",
+"my": "ညဆယ်နာရီလောက်မှ ပြန်ရောက်မှာမို့ တံခါးဖွင့်မစောင့်နဲ့တော့။",
+"id": "s2502"
+},
+{
+"part": "story",
+"en": "He counted his money twice before paying.",
+"my": "ပိုက်ဆံမရှင်းခင်မှာ သူ့ပိုက်ဆံတွေကို နှစ်ခါတောင် သေချာပြန်ရေတွက်ခဲ့ပါတယ်။",
+"id": "s0194"
+},
+{
+"part": "story",
+"en": "The journey took three long days.",
+"my": "ဒီခရီးက ရှည်လျားတဲ့ သုံးရက်တိတိ အချိန်ယူခဲ့ရပါတယ်။",
+"id": "s0195"
+},
+{
+"part": "story",
+"en": "They promised to meet again one day.",
+"my": "တစ်နေ့နေ့မှာ ပြန်တွေ့ကြဖို့ သူတို့ ကတိပေးခဲ့ကြပါတယ်။",
+"id": "s0197"
+},
+{
+"part": "story",
+"en": "This is a story about a friendship that lasted a lifetime.",
+"my": "ဒါဟာ တစ်သက်လုံး တည်မြဲခဲ့တဲ့ ချစ်ကြည်ရင်းနှီးမှုအကြောင်း ဇာတ်လမ်းတစ်ပုဒ် ဖြစ်ပါတယ်။",
+"id": "s0200"
+},
+{
+"part": "story",
+"en": "Sometimes the smallest choices change everything.",
+"my": "တစ်ခါတလေမှာ အသေးငယ်ဆုံး ရွေးချယ်မှုလေးတွေကပဲ အရာအားလုံးကို ပြောင်းလဲသွားစေတတ်ပါတယ်။",
+"id": "s0202"
+},
+{
+"part": "long",
+"en": "I spent too long looking for hilsa at the market this morning, and only realized I forgot ginger when I got home, so I had to run back out.",
+"my": "မနက်က ဈေးထဲ သွားပြီး ငါးသလောက် ပေါင်းဖို့ ရှာနေတာနဲ့ ကြာသွားတာ၊ အိမ်ပြန်ရောက်တော့မှ ဂျင်းဝယ်ဖို့ မေ့ကျန်ခဲ့မှန်း သိလို့ အပြင်ကို နောက်တစ်ခေါက် ပြန်ထွက်ရသေးတယ်ဗျာ။",
+"id": "s2192"
+},
+{
+"part": "long",
+"en": "Looking back at old phone photos brought back memories of hanging out with school friends, and I felt wistful thinking about how we're all scattered in different places now.",
+"my": "ဖုန်းထဲမှာ ရိုက်ထားတဲ့ ဟိုးအရင်က ဓာတ်ပုံဟောင်းလေးတွေ ပြန်ကြည့်မိတော့ ကျောင်းတက်တုန်းက သူငယ်ချင်းတွေနဲ့ လျှောက်လည်ခဲ့တဲ့ အမှတ်တရတွေ ပေါ်လာပြီး အခုလို တစ်ယောက်တစ်နေရာစီ ဖြစ်နေတာ နှမြောစရာပဲလို့ တွေးမိတယ်။",
+"id": "s2391"
+},
+{
+"part": "long",
+"en": "While buying betel nut at the corner shop, a drizzle started so I bolted home, only for the rain to stop right at my doorstep, making me laugh at myself.",
+"my": "လမ်းထိပ်က ကွမ်းယာဆိုင်မှာ ကွမ်းတစ်ယာလောက် ဝယ်နေတုန်း မိုးဖွဲဖွဲလေး ကျလာလို့ အိမ်ကို ပြေးလာလိုက်ရတာ၊ အိမ်တံခါးဝ ရောက်တော့မှ မိုးက စဲသွားပြန်တော့ တစ်ယောက်တည်း ရယ်တောင် ရယ်ချင်သွားတယ်။",
+"id": "s2199"
+},
+{
+"part": "long",
+"en": "I waited at the bus stop for about half an hour, but every bus that arrived was packed full, so in the end I just had to hail a taxi.",
+"my": "ကားမှတ်တိုင်မှာ ဘတ်စကား စောင့်နေတာ နာရီဝက်လောက် ကြာသွားတယ်၊ လာသမျှ ကားတွေကလည်း လူတွေ ပြည့်ကြပ်နေလို့ တက်လို့မရတာနဲ့ နောက်ဆုံးတော့ တက္ကစီပဲ ငှားပြီး စီးလာလိုက်ရတော့တယ်။",
+"id": "s2386"
+},
+{
+"part": "long",
+"en": "In the evening the neighborhood gets noisy with kids riding bikes and playing around, but watching them run and laugh happily actually lightens my mood and relieves fatigue.",
+"my": "ညနေဘက်ဆို ရပ်ကွက်ထဲမှာ ကလေးတွေ စက်ဘီးစီးပြီး ကစားနေကြတာ အသံတွေ ဆူညံနေတာပဲ၊ ဒါပေမဲ့လည်း သူတို့ ပျော်ပျော်ပါးပါး အော်ဟစ်ပြေးလွှားနေတာ မြင်ရတော့ ကိုယ်တောင် စိတ်ပေါ့ပါးပြီး အမောပြေသွားသလိုပဲနော်။",
+"id": "s2484"
+},
+{
 "part": "script",
 "title": "Lumina နဲ့ သင့်ရဲ့ ပထမဆုံး ဗီဒီယို ဖန်တီးကြည့်ရအောင်",
 "title_en": "Making your first video with Lumina",
@@ -1378,6 +850,186 @@
 "en": "That's it, your first video is done.",
 "my": "ဒါဆိုရင်တော့ သင့်ရဲ့ ပထမဆုံး ဗီဒီယိုလေး ပြီးစီးသွားပါပြီ။",
 "id": "s0409"
+},
+{
+"part": "talk",
+"en": "Did you water the plants in the garden yet, brother?",
+"my": "ခြံထဲက အပင်တွေကို ရေလောင်းပြီးပြီလား ညီလေး။",
+"id": "s2149"
+},
+{
+"part": "talk",
+"en": "Ko Ko, the manager wants you to come into the meeting room.",
+"my": "ကိုကိုရေ၊ မန်နေဂျာက အစည်းအဝေးခန်းထဲ လာခဲ့ပါတဲ့။",
+"id": "s2182"
+},
+{
+"part": "talk",
+"en": "I wonder if we have to work overtime this evening.",
+"my": "ဒီနေ့ ညနေ အိုတီ ဆင်းရမလား မသိဘူးနော်။",
+"id": "s2232"
+},
+{
+"part": "talk",
+"en": "Give me a little discount sister, I am a regular customer.",
+"my": "နည်းနည်းလောက် လျှော့ပေးပါဦး အစ်မရယ်၊ ပုံမှန် ဖောက်သည်ပဲဟာ။",
+"id": "s2265"
+},
+{
+"part": "talk",
+"en": "Can I try this on, sister?",
+"my": "ဒီဟာ စမ်းဝတ်ကြည့်လို့ ရမလား အစ်မ။",
+"id": "s2304"
+},
+{
+"part": "talk",
+"en": "Are you free this evening? Want to go out?",
+"my": "နင် ညနေကျရင် အားလား၊ အပြင် ထွက်ကြမလား။",
+"id": "s2330"
+},
+{
+"part": "talk",
+"en": "Sir, could you sign this contract first please?",
+"my": "ဆရာ၊ ဒီစာချုပ်ကို အရင် လက်မှတ်ထိုးပေးလို့ ရမလား ခင်ဗျာ။",
+"id": "s2347"
+},
+{
+"part": "talk",
+"en": "Wash your feet before coming into the house, they're so dirty!",
+"my": "ခြေထောက် အရင်ဆေးပြီးမှ အိမ်ထဲ ဝင်နော်၊ ညစ်ပတ်နေတာပဲ။",
+"id": "s2373"
+},
+{
+"part": "talk",
+"en": "Should I add a little more fish sauce into the soup, Mom?",
+"my": "ဟင်းချိုထဲ ငံပြာရည် နည်းနည်း ထပ်ထည့်ရမလား အမေ။",
+"id": "s2422"
+},
+{
+"part": "talk",
+"en": "Sister, one mohinga with mixed fritters, less spicy please.",
+"my": "အစ်မ၊ မုန့်ဟင်းခါး တစ်ပွဲကို အကြော်စုံနဲ့ အစပ်လျှော့ပေးနော်။",
+"id": "s2472"
+},
+{
+"part": "explain",
+"en": "The sea is salty because rivers carry tiny bits of salt from the rocks.",
+"my": "မြစ်ချောင်းတွေက ကျောက်ဆောင်တွေဆီကနေ ဆားမှုန်လေးတွေကို သယ်ဆောင်လာလို့ ပင်လယ်ရေဟာ ငန်နေရတာပါ။",
+"id": "s0088"
+},
+{
+"part": "explain",
+"en": "A plane stays up because its wings push air downward.",
+"my": "လေယာဉ်ရဲ့ တောင်ပံတွေက လေကို အောက်ဘက်ဆီ တွန်းထုတ်ပေးတာမို့ လေယာဉ် ပျံသန်းနေနိုင်တာပါ။",
+"id": "s0092"
+},
+{
+"part": "explain",
+"en": "Blood takes less than a minute to travel around your whole body.",
+"my": "သွေးတွေ တစ်ကိုယ်လုံး လှည့်ပတ်ဖို့အတွက် တစ်မိနစ်တောင် မကြာပါဘူး။",
+"id": "s0095"
+},
+{
+"part": "explain",
+"en": "It takes about eight minutes for sunlight to reach the earth.",
+"my": "နေရောင်ခြည် ကမ္ဘာမြေဆီ ရောက်ဖို့ ရှစ်မိနစ်လောက် ကြာပါတယ်။",
+"id": "s0099"
+},
+{
+"part": "explain",
+"en": "Tea was first drunk as a medicine, not as a daily drink.",
+"my": "လက်ဖက်ရည်ကို နေ့စဉ်သောက်စရာအဖြစ် မဟုတ်ဘဲ အစပိုင်းမှာ ဆေးဝါးအနေနဲ့ သောက်ခဲ့ကြတာပါ။",
+"id": "s0102"
+},
+{
+"part": "explain",
+"en": "The tiny pocket on jeans was first made for pocket watches.",
+"my": "ဂျင်းဘောင်းဘီမှာပါတဲ့ အိတ်ကပ်သေးသေးလေးကို မူလက အိတ်ဆောင်နာရီ ထည့်ဖို့ လုပ်ခဲ့တာပါ။",
+"id": "s0106"
+},
+{
+"part": "explain",
+"en": "Dogs can smell things that are thousands of times weaker than we can.",
+"my": "ခွေးတွေဟာ လူတွေထက် အဆပေါင်း ထောင်နဲ့ချီ အားနည်းတဲ့ အနံ့တွေကိုတောင် ရနိုင်ကြပါတယ်။",
+"id": "s0109"
+},
+{
+"part": "explain",
+"en": "Thunder is the sound of air expanding very quickly.",
+"my": "မိုးခြိမ်းသံဆိုတာ လေထု အလွန်လျင်မြန်စွာ ပွသွားတဲ့ အသံပဲ ဖြစ်ပါတယ်။",
+"id": "s0113"
+},
+{
+"part": "explain",
+"en": "The first video ever uploaded online was only nineteen seconds long.",
+"my": "online ပေါ်ကို ပထမဆုံး တင်ခဲ့တဲ့ ဗီဒီယိုဟာ ဆယ့်ကိုးစက္ကန့်ပဲ ကြာပါတယ်။",
+"id": "s0117"
+},
+{
+"part": "explain",
+"en": "Bamboo can grow almost one metre in a single day.",
+"my": "ဝါးပင်ဟာ တစ်ရက်တည်းနဲ့ တစ်မီတာနီးပါးအထိ ကြီးထွားနိုင်ပါတယ်။",
+"id": "s0122"
+},
+{
+"part": "tell",
+"en": "Pandas spend around twelve hours every day just munching bamboo.",
+"my": "ပန်ဒါတွေက တစ်နေ့ကို ဆယ့်နှစ်နာရီလောက် ဝါးစားနေကြတာတဲ့ဗျာ။",
+"id": "s2313"
+},
+{
+"part": "tell",
+"en": "And that is how we got a truly surprising answer.",
+"my": "အဲ့ဒီမှာတင် အံ့ဩစရာ အဖြေတစ်ခု ရလာတာပေါ့။",
+"id": "s2356"
+},
+{
+"part": "tell",
+"en": "If you want to know what actually happens next, let's catch it in the next episode!",
+"my": "တကယ်ရော ဘာဆက်ဖြစ်မလဲဆိုတာ သိချင်ရင်တော့ နောက်တစ်ပိုင်းမှာ ဆက်ကြည့်ကြရအောင်နော်။",
+"id": "s2406"
+},
+{
+"part": "tell",
+"en": "Have you ever heard that honey never spoils even after thousands of years?",
+"my": "ပျားရည်က နှစ်ပေါင်း ထောင်ချီ ကြာသွားရင်တောင် မပုပ်မသိုးဘူးဆိုတာ ကြားဖူးကြလား။",
+"id": "s2489"
+},
+{
+"part": "tell",
+"en": "Hunters who've camped in that deep forest say they'll never forget that sound.",
+"my": "တောအုပ်ကြီးထဲမှာ ညအိပ်တောခိုဖူးတဲ့ မုဆိုးကြီးတွေကတော့ ဒီအသံကို ဘယ်တော့မှ မေ့မှာ မဟုတ်ဘူးတဲ့ဗျ။",
+"id": "s2517"
+},
+{
+"part": "tell",
+"en": "So you guys want to know what happened next, don't you?",
+"my": "အဲ့ဒါနဲ့ ဘာဆက်ဖြစ်လဲဆိုတာ သိချင်ကြတယ် မဟုတ်လား။",
+"id": "s2172"
+},
+{
+"part": "tell",
+"en": "Luckily, the taxi driver turned out to be really kind.",
+"my": "ဒါပေမဲ့ ကံကောင်းချင်တော့ တက္ကစီဆရာက အရမ်းသဘောကောင်းနေတာ။",
+"id": "s2221"
+},
+{
+"part": "tell",
+"en": "Everyone who came across the scene pitched in to help out.",
+"my": "တွေ့တဲ့သူတိုင်းကလည်း ဝိုင်းကူပေးကြတာလေ။",
+"id": "s2228"
+},
+{
+"part": "tell",
+"en": "It's unbelievable that octopuses actually have three hearts.",
+"my": "ရေဘဝဲတွေမှာ နှလုံး သုံးလုံးတောင် ရှိတယ်ဆိုတာ မယုံနိုင်စရာပဲနော်။",
+"id": "s2285"
+},
+{
+"part": "tell",
+"en": "Ko Ko was actually laughing it off as if nothing happened.",
+"my": "ကိုကိုကတော့ ဘာမှမဖြစ်သလိုနဲ့ ရယ်နေလိုက်သေးတယ်။",
+"id": "s2316"
 },
 {
 "part": "script",
@@ -1461,6 +1113,138 @@
 "id": "s0478"
 },
 {
+"part": "feel",
+"en": "This is strictly between us two, don't go spilling it to anyone else.",
+"my": "ဒါ ငါတို့နှစ်ယောက်တည်း သိတဲ့ ကိစ္စနော်၊ ဘယ်သူ့ကိုမှ ပြန်မဖောက်သည်ချနဲ့။",
+"id": "s2524"
+},
+{
+"part": "feel",
+"en": "My head hurts so much today, I really don't feel like doing anything else.",
+"my": "ဒီနေ့တော့ ခေါင်းတွေ အရမ်း ကိုက်နေလို့ ဘာမှ ဆက်မလုပ်ချင်တော့ဘူး။",
+"id": "s2137"
+},
+{
+"part": "feel",
+"en": "Your hard work won't go to waste, keep pushing!",
+"my": "ကြိုးစားထားတာတွေ အလကား မဖြစ်ပါဘူး၊ ဆက်ပြီး အားစိုက်ထားနော်။",
+"id": "s2200"
+},
+{
+"part": "feel",
+"en": "If you need to vent, just talk to me, I'm ready to listen.",
+"my": "ရင်ဖွင့်ချင်ရင် ပြောပြလိုက်လေ၊ နားထောင်ပေးဖို့ အဆင်သင့်ပဲ။",
+"id": "s2205"
+},
+{
+"part": "feel",
+"en": "It's all my fault, it happened because I didn't know what I was doing.",
+"my": "အားလုံးက ငါ့အပြစ်ပါပဲဟာ၊ ငါ မလုပ်တတ်လို့ ဖြစ်ရတာ။",
+"id": "s2292"
+},
+{
+"part": "feel",
+"en": "Where did Aung Aung go? Hasn't he come home yet?",
+"my": "အောင်အောင် ဘယ်ရောက်သွားလဲဟင်၊ အခုထိ အိမ်ပြန်မရောက်သေးဘူးလား။",
+"id": "s2321"
+},
+{
+"part": "feel",
+"en": "Okay then, I'll take care of everything, don't worry about anything.",
+"my": "အိုကေလေ၊ ငါ အကုန် တာဝန်ယူလိုက်မယ်၊ မင်း ဘာမှ မပူနဲ့တော့။",
+"id": "s2393"
+},
+{
+"part": "feel",
+"en": "I'm truly sorry, sister, I honestly didn't mean to do that.",
+"my": "တကယ် တောင်းပန်ပါတယ် အစ်မရယ်၊ ကျွန်တော် လုံးဝ မရည်ရွယ်ပါဘူးခင်ဗျာ။",
+"id": "s2448"
+},
+{
+"part": "feel",
+"en": "Oh, so adorable! This little kitten is totally heart-melting.",
+"my": "အမလေး ချစ်စရာလေး၊ ကြောင်ပေါက်စလေးက သိပ်အူယားဖို့ ကောင်းတာပဲ။",
+"id": "s2453"
+},
+{
+"part": "feel",
+"en": "You didn't explain properly from the start, and now you're picking a fight?",
+"my": "နင်ကလည်း အစကတည်းက သေချာ မပြောဘဲနဲ့ အခုမှ လာပြဿနာရှာနေတာလား။",
+"id": "s2528"
+},
+{
+"part": "explain",
+"en": "A sneeze can travel faster than a car on the highway.",
+"my": "နှာချေလိုက်တဲ့ အရှိန်ဟာ အဝေးပြေးလမ်းပေါ်က ကားတစ်စီးထက်တောင် ပိုမြန်နိုင်ပါတယ်။",
+"id": "s0126"
+},
+{
+"part": "explain",
+"en": "Walking for twenty minutes a day helps your heart.",
+"my": "တစ်နေ့ကို မိနစ်နှစ်ဆယ် လမ်းလျှောက်ပေးတာက နှလုံးကို အထောက်အကူပြုပါတယ်။",
+"id": "s0129"
+},
+{
+"part": "explain",
+"en": "Here is how it works, step by step.",
+"my": "ဒါက တစ်ဆင့်ချင်းစီ ဘယ်လိုအလုပ်လုပ်သလဲဆိုတာပါပဲ။",
+"id": "s0133"
+},
+{
+"part": "explain",
+"en": "Next, they are ground into a fine powder.",
+"my": "နောက်တစ်ဆင့်မှာ အမှုန့်ညက်ညက်လေးဖြစ်အောင် ကြိတ်ပေးရပါတယ်။",
+"id": "s0136"
+},
+{
+"part": "explain",
+"en": "Scientists tested this idea in a careful experiment.",
+"my": "သိပ္ပံပညာရှင်တွေက ဒီအယူအဆကို သေသေချာချာ စမ်းသပ်ကြည့်ခဲ့ကြပါတယ်။",
+"id": "s0140"
+},
+{
+"part": "explain",
+"en": "This is one of the oldest tricks in the book.",
+"my": "ဒါက ရှေးအကျဆုံး လှည့်ကွက်တွေထဲက တစ်ခုပါပဲ။",
+"id": "s0143"
+},
+{
+"part": "explain",
+"en": "Most people get this wrong.",
+"my": "လူအများစုက ဒါကို လွဲမှားနေကြတာပါ။",
+"id": "s0147"
+},
+{
+"part": "hook",
+"en": "Watch out, absolutely do not do this.",
+"my": "သတိထားနော်၊ ဒါကို လုံးဝ မလုပ်မိစေနဲ့။",
+"id": "s2189"
+},
+{
+"part": "hook",
+"en": "Plenty of new items are on the way, so keep an eye out!",
+"my": "နောက်ထပ် အသစ်တွေ အများကြီး လာဦးမှာမို့ စောင့်မျှော်ပေးကြပါဦးဗျာ။",
+"id": "s2259"
+},
+{
+"part": "hook",
+"en": "If you liked it, please leave a like to support us.",
+"my": "ကြိုက်တယ်ဆိုရင် like လေးပေးပြီး အားပေးသွားကြပါဦးရှင်။",
+"id": "s2338"
+},
+{
+"part": "hook",
+"en": "Let's test out this hack that's blowing up on TikTok.",
+"my": "TikTok ပေါ်မှာ အရမ်းနာမည်ကြီးနေတဲ့ ဒီနည်းကို စမ်းကြည့်ကြမယ်လေ။",
+"id": "s2426"
+},
+{
+"part": "hook",
+"en": "We warmly invite you all to our new branch opening event.",
+"my": "ဆိုင်ခွဲသစ် ဖွင့်ပွဲလေးကိုလည်း အရောက်လာခဲ့ဖို့ ဖိတ်ခေါ်ပါတယ်ခင်ဗျာ။",
+"id": "s2486"
+},
+{
 "part": "script",
 "title": "သေးငယ်တဲ့ ကြင်နာမှုလေးတစ်ခု",
 "title_en": "One small kindness",
@@ -1534,5 +1318,203 @@
 "en": "And sometimes, it is the thing people remember most.",
 "my": "ဒါပေမဲ့ တစ်ခါတလေကျတော့ ဒါဟာ လူတွေ အမှတ်ရဆုံး အရာတစ်ခု ဖြစ်နေတတ်ပါတယ်။",
 "id": "s0569"
+},
+{
+"part": "talk",
+"en": "Hurry up and come over, everyone is waiting.",
+"my": "မြန်မြန် လာခဲ့၊ အားလုံး စောင့်နေကြပြီ။",
+"id": "s2479"
+},
+{
+"part": "talk",
+"en": "If you take two, I will take one thousand off, how about that?",
+"my": "နှစ်ထည် ယူမယ်ဆိုရင် တစ်ထောင် လျှော့ပေးမယ်လေ၊ ဘယ်လိုလဲ။",
+"id": "s2518"
+},
+{
+"part": "talk",
+"en": "Take your time, bro.",
+"my": "ဖြည်းဖြည်း လုပ်ပါ အစ်ကိုရယ်။",
+"id": "s2052"
+},
+{
+"part": "talk",
+"en": "Out of small change, so I am giving you a five-hundred note.",
+"my": "အကြွေ မရှိလို့ ငါးရာတန် အမ်းလိုက်မယ်နော် ညီမ။",
+"id": "s2147"
+},
+{
+"part": "talk",
+"en": "Hold on, that's not right.",
+"my": "မဟုတ်သေးပါဘူး ကွာ။",
+"id": "s2177"
+},
+{
+"part": "talk",
+"en": "I won't take that one, please give me the one over there.",
+"my": "အဲ့ဒါ မယူတော့ဘူး၊ ဟိုဘက်ကဟာပဲ ပေးပါ။",
+"id": "s2208"
+},
+{
+"part": "talk",
+"en": "Hey buddy, does this bus go towards Sule?",
+"my": "ညီလေးရေ၊ ဒီကား ဆူးလေဘက် သွားလား ဗျ။",
+"id": "s2214"
+},
+{
+"part": "talk",
+"en": "I totally don't get how to solve this math problem.",
+"my": "ဒီပုစ္ဆာ ဘယ်လို တွက်ရလဲ ငါ လုံးဝ နားမလည်ဘူး ကွာ။",
+"id": "s2236"
+},
+{
+"part": "talk",
+"en": "Enough, I'm full.",
+"my": "တော်ပြီ၊ မစားတော့ဘူး။",
+"id": "s2267"
+},
+{
+"part": "talk",
+"en": "What the heck, you startled me!",
+"my": "ဘာလဲဟ၊ လန့်လိုက်တာ။",
+"id": "s2306"
+},
+{
+"part": "hard",
+"en": "ဦးညွှတ်",
+"my": "ဦးညွှတ်",
+"id": "s0328"
+},
+{
+"part": "hard",
+"en": "The monk bowed his head to pay respect.",
+"my": "ဘုန်းတော်ကြီးက ဦးညွှတ်ပြီး အရိုအသေပြုလိုက်ပါတယ်။",
+"id": "s0329"
+},
+{
+"part": "hard",
+"en": "Strong, straight, and steady.",
+"my": "သန်မာတယ်၊ ဖြောင့်မတ်တယ်၊ တည်ငြိမ်တယ်။",
+"id": "s0330"
+},
+{
+"part": "hard",
+"en": "The children whispered and giggled quietly.",
+"my": "ကလေးတွေက တိုးတိုးတိတ်တိတ် တီးတိုးပြောရင်း တခစ်ခစ် ရယ်မောနေကြပါတယ်။",
+"id": "s0331"
+},
+{
+"part": "hard",
+"en": "Clean, clear, and crisp.",
+"my": "သန့်ရှင်းတယ်၊ ကြည်လင်တယ်၊ လတ်ဆတ်လန်းဆန်းတယ်။",
+"id": "s0332"
+},
+{
+"part": "hard",
+"en": "Thick fog covered the hills at dawn.",
+"my": "မနက်အရုဏ်တက်ချိန်မှာတော့ မြူထူထူကြီးတွေက တောင်ကုန်းတွေကို ဖုံးလွှမ်းထားပါတယ်။",
+"id": "s0333"
+},
+{
+"part": "hard",
+"en": "He spoke slowly, softly, and kindly.",
+"my": "သူက ဖြည်းဖြည်းချင်း၊ ညင်ညင်သာသာနဲ့ ကြင်ကြင်နာနာ ပြောပြခဲ့ပါတယ်။",
+"id": "s0334"
+},
+{
+"part": "hard",
+"en": "The river flows quickly through the narrow valley.",
+"my": "မြစ်ရေက ကျဉ်းမြောင်းတဲ့ တောင်ကြားထဲကနေ အရှိန်ပြင်းပြင်း စီးဆင်းနေပါတယ်။",
+"id": "s0335"
+},
+{
+"part": "tell",
+"en": "Back in those days, it was just a completely normal custom.",
+"my": "အဲ့ဒီခေတ်တုန်းကတော့ ဒါက ရိုးရိုးရှင်းရှင်း အလေ့အထတစ်ခုပဲလေ။",
+"id": "s2357"
+},
+{
+"part": "tell",
+"en": "Ever since then, no one dares walk alone through that crossroads at night.",
+"my": "အဲ့ဒီနောက်ပိုင်းကစပြီး အဲ့ဒီလမ်းဆုံမှာ ညဘက်ဆို ဘယ်သူမှ တစ်ယောက်တည်း မသွားရဲကြတော့ဘူးလေ။",
+"id": "s2404"
+},
+{
+"part": "tell",
+"en": "Up to this point, the story sounds ordinary, but the real mess starts right after.",
+"my": "ဒီအထိတော့ ဇာတ်လမ်းက သာမန်ပါပဲ၊ တကယ့်အရှုပ်တော်ပုံက နောက်မှ စတာ။",
+"id": "s2436"
+},
+{
+"part": "tell",
+"en": "It was just a big black cat trying to push off the pot lid—it was downright hilarious.",
+"my": "ကြောင်မည်းကြီးတစ်ကောင်က ဟင်းအိုးအဖုံးကို တွန်းလှန်နေတာတဲ့ဗျာ၊ ရယ်ရတာ မောရော။",
+"id": "s2491"
+},
+{
+"part": "tell",
+"en": "Simply put, before refrigerators existed, people kept their food packed in ice and snow.",
+"my": "ပြောရရင်တော့ ရေခဲသေတ္တာမပေါ်ခင်တုန်းက လူတွေက အစားအသောက်တွေကို နှင်းခဲတွေထဲမှာ သိမ်းခဲ့ကြတာပေါ့။",
+"id": "s2516"
+},
+{
+"part": "talk",
+"en": "Can't do three thousand, that doesn't even cover the cost.",
+"my": "သုံးထောင်နဲ့တော့ မရဘူး မမရေ၊ အရင်းတောင် မကျေဘူး။",
+"id": "s2329"
+},
+{
+"part": "talk",
+"en": "How much does it come to? I don't have small change, though.",
+"my": "ဘယ်လောက် ကျလဲဗျ၊ အကြွေတော့ မပါဘူးနော်။",
+"id": "s2334"
+},
+{
+"part": "talk",
+"en": "Hold on, where are you heading right now?",
+"my": "နေပါဦး၊ နင် အခု ဘယ်သွားမလို့လဲ။",
+"id": "s2349"
+},
+{
+"part": "talk",
+"en": "Just put it in a black bag so it is easy to carry.",
+"my": "အိတ်အမည်းနဲ့ပဲ ထည့်ပေးပါ၊ သယ်ရ လွယ်အောင်လို့။",
+"id": "s2372"
+},
+{
+"part": "talk",
+"en": "Fifty thousand is way too much, won't thirty-five thousand work?",
+"my": "ငါးသောင်းဆို ဈေးများလွန်းတယ်၊ သုံးသောင်းခွဲနဲ့ မရဘူးလား။",
+"id": "s2419"
+},
+{
+"part": "talk",
+"en": "How much will you charge to go to Hledan, brother?",
+"my": "လှည်းတန်းကို ဘယ်လောက်နဲ့ သွားမလဲ အစ်ကို။",
+"id": "s2442"
+},
+{
+"part": "talk",
+"en": "Son, the clothes are dry, go bring them in.",
+"my": "သားရေ၊ အဝတ်တွေ ခြောက်နေပြီ၊ သွားရုပ်လိုက်ဦး။",
+"id": "s2473"
+},
+{
+"part": "talk",
+"en": "Sis, the printer is out of paper, please reload it.",
+"my": "အစ်မ၊ ပရင်တာမှာ စာရွက် ကုန်နေလို့ ထည့်ပေးပါဦး။",
+"id": "s2478"
+},
+{
+"part": "talk",
+"en": "You passed the stop! Please pull over for a second.",
+"my": "မှတ်တိုင် ကျော်သွားပြီ အစ်ကိုရေ၊ ခဏလေး ရပ်ပေးပါဦး။",
+"id": "s2509"
+},
+{
+"part": "talk",
+"en": "Come take a look, new arrivals just came in today!",
+"my": "လာကြည့်ပါဦး ရှင်၊ ဒီနေ့မှ ပစ္စည်းအသစ်တွေ ရောက်တာပါ။",
+"id": "s2522"
 }
 ]

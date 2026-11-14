@@ -134,7 +134,8 @@ let ctx, src, node, stream, recording = false, chunks = [], noise = null, audio 
 
 // --- sentences and progress -------------------------------------------------------------
 const parts = { tutorial: 'Lumina tutorials', lumina: 'Lumina', explain: 'Explaining', story: 'Story lines', numbers: 'Numbers, money, dates',
-  hooks: 'Openings and endings', english: 'English words', hard: 'Slow and clear', script: 'Short scripts' }
+  hooks: 'Openings and endings', english: 'English words', hard: 'Slow and clear', script: 'Short scripts',
+  talk: 'Everyday talk', feel: 'Feelings', tell: 'Telling a story', hook: 'Hooks and ads', mix: 'Burmese + English', long: 'Long lines' }
 async function load() {
   const st = await (await fetch('status')).json()
   me = st.speaker; $('who').textContent = '· ' + me
