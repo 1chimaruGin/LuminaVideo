@@ -47,6 +47,7 @@ from lumina.execution.providers import GenJob
 from lumina.execution.providers.base import Modality, ProviderStatus, data_uri
 from lumina.execution.stages._shared import Ctx
 from lumina.execution.stages.fetch import _await, _materialise
+from lumina.intelligence import ads
 from lumina.intelligence import director as dr
 from lumina.intelligence import recipe as rc
 from lumina.intelligence.pricing import RECIPE_LANGUAGE, RECIPE_MAKE
@@ -313,7 +314,12 @@ async def step(ctx: Ctx, episode: Episode, name: str, payload: dict[str, Any]) -
         return {"sources": len(facts.sources)}
     if name == "write":
         own = [str(x) for x in plan.get("script") or []]
-        if own:
+        ad_roles: list[str] = []
+        if plan.get("ad"):
+            #: Create → Ads: the ad's own writer, from the creator's product and offer.
+            script, ad_roles = await ads.write(dict(plan["ad"]), episode.language)
+            review = None
+        elif own:
             #: The creator's own script: their lines word for word, the director's shots.
             script = await rc.stage(
                 own, recipe, roles, str(plan.get("motion", "all")),
@@ -334,11 +340,18 @@ async def step(ctx: Ctx, episode: Episode, name: str, payload: dict[str, Any]) -
         #: What the director made of it, shown with the script before anything is drawn.
         film["director"] = review.model_dump() if review else None
         film["own"] = bool(own)
+        if ad_roles:
+            film["ad_roles"] = ad_roles
         if own and episode.language != "en" and not rc.in_latin(" ".join(own)):
             #: Written in the episode's own language: said as written, and every other
             #: language put from these words.
             film["spoken"] = own
             film["edited"] = list(range(len(own)))
+        elif plan.get("ad"):
+            #: An ad's lines, short enough to be said in its length (`ads.localize`).
+            film["spoken"] = await ads.localize(
+                [s.say for s in script.shots], episode.language, int(plan.get("seconds") or 15)
+            )
         else:
             film["spoken"] = await rc.localize([s.say for s in script.shots], episode.language)
         if plan.get("extras"):
@@ -531,6 +544,8 @@ async def _drawn_and_checked(ctx: Ctx, episode: Episode, plan: dict[str, Any],
     shot = dict(episode.film["shots"][k])
     if change:
         shot["picture"] = f"{shot['picture']} Change: {change}"
+    if plan.get("ad"):
+        return await _ad_picture(ctx, plan, shot, k, sheets)
     things = _things_of(episode.film)
     #: The characters' sheets first, then the named things' (at most four in all).
     refs = tuple(([sheets[f"sheet_{w}"] for w in shot.get("who", []) if f"sheet_{w}" in sheets]
@@ -549,6 +564,32 @@ async def _drawn_and_checked(ctx: Ctx, episode: Episode, plan: dict[str, Any],
     fixed = _shot_prompt(again, cast, plan["look"], recipe, bool(refs), things)
     second = await _picture(ctx, fixed, refs, Aspect.VERTICAL, seed=k + 101)
     return (second or result), {"ok": False, "why": verdict.why}
+
+
+async def _ad_picture(ctx: Ctx, plan: dict[str, Any], shot: dict[str, Any], k: int,
+                      sheets: dict[str, str]) -> tuple[Any, dict[str, Any]]:  # fmt: skip
+    """One shot of an ad: the creator's product redrawn into its scene from their photos, then
+    compared with the first photo, and drawn once more if the product changed (`ads.check`)."""
+    ad = dict(plan["ad"])
+    refs = tuple(sheets[f"sheet_{w}"] for w in shot.get("who", []) if f"sheet_{w}" in sheets)[:4]
+    prompt = ads.shot_prompt(shot, ad, len(refs))
+    result = await _picture(ctx, prompt, refs, Aspect.VERTICAL, seed=k + 1)
+    if result is None:
+        return None, {"ok": False, "why": "It could not be drawn; the picture before is shown."}
+    reference = sheets.get("sheet_product", "")
+    if not reference.startswith("data:"):
+        return result, {"ok": True}
+    photo = base64.b64decode(reference.partition(",")[2])
+    verdict = await ads.check(await _bytes_of(result), photo)
+    if verdict.same and not verdict.extra_text:
+        return result, {"ok": True}
+    again = (
+        f"{prompt} The product must match the reference exactly: {verdict.why}"
+        if verdict.why
+        else prompt
+    )
+    second = await _picture(ctx, again, refs, Aspect.VERTICAL, seed=k + 101)
+    return (second or result), {"ok": False, "why": verdict.why or "Added words were drawn."}
 
 
 async def _redraw(ctx: Ctx, episode: Episode, plan: dict[str, Any], recipe: rc.Recipe, k: int,
@@ -845,7 +886,9 @@ def props(episode: Episode, language: str) -> dict[str, Any]:
     shown = ((episode.film or {}).get("shown") or {}).get(under or "")
     if not shown or len(shown) != len(voice["beats"]):
         shown, under = None, None
+    ad = dict((episode.character or {}).get("ad") or {})
     return {
+        **(_ad_props(episode, ad, len(shots)) if ad else {}),
         "composition": "Recipe",
         "length": voice["length"],
         "shots": shots,
@@ -861,6 +904,51 @@ def props(episode: Episode, language: str) -> dict[str, Any]:
         "limit": (episode.film or {}).get("limit", ""),
         "labels": {k: screen.get(k, v) for k, v in _words(dict(episode.character or {})).items()},
     }
+
+
+def _ad_props(episode: Episode, ad: dict[str, Any], shots: int) -> dict[str, Any]:
+    """An ad's words on screen, as the creator typed them, and the fonts they are drawn in:
+    the price tag over the offer's shots, the end card over the last."""
+    from lumina.execution.compose import fonts
+
+    roles = list((episode.film or {}).get("ad_roles") or [])
+    offer = [k for k, r in enumerate(roles) if r == "offer"] or ([shots - 2] if shots > 1 else [])
+    chosen = dict((episode.character or {}).get("fonts") or ads.fonts_for(ad, episode.language))
+    families = {role: fonts.stack(episode.language, typeface) for role, typeface in chosen.items()}
+    return {
+        "ad": {
+            "product": ad.get("product", ""),
+            "price": ad.get("price", ""),
+            "was": ad.get("was", ""),
+            "offer": ad.get("offer", ""),
+            "order": ad.get("order", ""),
+            "tag_shots": offer,
+        },
+        "fonts": families,
+        "font_files": font_files(families),
+    }
+
+
+def font_files(families: dict[str, list[str]]) -> list[dict[str, str]]:
+    """The bundled faces an ad's fonts need, for the composition to load (`series._render`
+    copies them beside the pictures): each family's files, by the name it is loaded as."""
+    from lumina.execution.compose import fonts
+
+    out: list[dict[str, str]] = []
+    seen: set[str] = set()
+    for stack in families.values():
+        for family in stack:
+            face = fonts.CATALOGUE.get(family)
+            if face is None or family in seen:
+                continue
+            seen.add(family)
+            for name, _ in face.files():
+                weight = "700" if name.rsplit(".", 1)[0].endswith("-Bold") else "400"
+                if len(face.weights) == 1:
+                    #: One file: a variable face holds every weight; a display face has one.
+                    weight = "100 900"
+                out.append({"family": family, "file": f"fonts/{name}", "weight": weight})
+    return out
 
 
 def file_names(episode: Episode, language: str) -> dict[str, str]:

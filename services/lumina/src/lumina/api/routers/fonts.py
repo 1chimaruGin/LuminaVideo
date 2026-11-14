@@ -41,6 +41,9 @@ class FontLanguageOut(BaseModel):
 class TypefaceOut(BaseModel):
     id: str
     name: str
+    #: The language a face is drawn for ("my" for a Burmese face, "en" for a Latin one); none
+    #: for the roles every language fills (Sans, Serif). Pickers offer a line's own first.
+    language: str | None = None
 
 
 class FontsOut(BaseModel):
@@ -67,7 +70,14 @@ async def list_fonts() -> FontsOut:
                 FaceOut(family=face.family, weight=_WEIGHTS.get(weight, 400), url=f"/fonts/{name}")
             )
     return FontsOut(
-        typefaces=[TypefaceOut(id=k, name=v) for k, v in fonts.TYPEFACES.items()],
+        typefaces=[
+            TypefaceOut(
+                id=k,
+                name=v,
+                language=script.language if (script := fonts.SCRIPT_FACES.get(k)) else None,
+            )
+            for k, v in fonts.TYPEFACES.items()
+        ],
         languages=[
             FontLanguageOut(
                 code=p.code,

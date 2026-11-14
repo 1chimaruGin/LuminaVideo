@@ -23,6 +23,24 @@ export type AccountOut = {
 };
 
 /**
+ * What the creator gives: their photos, what it is, the price, how to order, and how it
+ * sells. Everything shown on screen is their words as they typed them.
+ */
+export type AdIn = {
+    photo_asset_ids: Array<string>;
+    product: string;
+    price?: string;
+    was?: string;
+    offer?: string;
+    order?: string;
+    kind?: 'showcase' | 'problem' | 'sale' | 'reasons';
+    scene?: 'auto' | 'studio' | 'in_hand' | 'home' | 'outdoors' | 'table';
+    seconds?: 15 | 30;
+    title_font?: string;
+    caption_font?: string;
+};
+
+/**
  * What an ad of this length holds when its storyboard is drafted.
  */
 export type AdPriceOut = {
@@ -366,7 +384,7 @@ export type EpisodeIn = {
     language?: string;
     voice?: string;
     subtitles?: string | null;
-    format?: 'survive' | 'story' | 'origins' | 'one_day' | 'long_con' | 'recipe' | 'explainer';
+    format?: 'survive' | 'story' | 'origins' | 'one_day' | 'long_con' | 'recipe' | 'explainer' | 'ad';
     topic?: string;
     script?: string;
     show_id?: string | null;
@@ -392,6 +410,7 @@ export type EpisodeIn = {
     } | null;
     roles?: Array<RoleIn>;
     also?: Array<string>;
+    ad?: AdIn | null;
 };
 
 export type EpisodeOut = {
@@ -1011,6 +1030,7 @@ export type PricesOut = {
     make_cast: number;
     long_con_board?: number;
     long_con_make?: number;
+    ad_board?: number;
 };
 
 export type ProjectOut = {
@@ -1280,7 +1300,7 @@ export type ShowIn = {
     voice?: string;
     subtitles?: string | null;
     name: string;
-    format?: 'survive' | 'story' | 'origins' | 'one_day' | 'long_con' | 'recipe' | 'explainer';
+    format?: 'survive' | 'story' | 'origins' | 'one_day' | 'long_con' | 'recipe' | 'explainer' | 'ad';
     kind?: string;
     characters?: Array<StoryCharacterIn>;
     narrator?: boolean;
@@ -1599,6 +1619,7 @@ export type TracksIn = {
 export type TypefaceOut = {
     id: string;
     name: string;
+    language?: string | null;
 };
 
 /**
