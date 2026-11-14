@@ -540,7 +540,7 @@
       for (const way of document.querySelectorAll('[data-tutorial]')) {
         way.addEventListener('click', () => {
           const lang = document.documentElement.lang
-          watch('assets/v/' + way.dataset.tutorial + (TUTORIAL_VOICE[lang] ?? '_en') + '.mp4?v=3', true)
+          watch('assets/v/' + way.dataset.tutorial + (TUTORIAL_VOICE[lang] ?? '_en') + '.mp4?v=4', true)
         })
       }
       const close = () => { big.pause(); dialog.close() }
