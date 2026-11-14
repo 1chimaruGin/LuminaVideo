@@ -1,4 +1,4 @@
-"""The voice recorder for friends who lend Lumina their voice: a page where each reads ~250 lines aloud.
+"""The voice recorder for friends who lend Lumina their voice: a page where each reads ~250 lines aloud, half narration and half natural speech.
 
 Each speaker has a private link, https://<API_HOST>/record/<key>/, and their own folder. Nothing is
 cleaned or trained here (no GPU on this box): takes are kept as recorded, 16-bit WAV from the
