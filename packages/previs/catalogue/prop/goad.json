@@ -1,0 +1,39 @@
+{
+  "version": "previs-asset/1",
+  "id": "prop/goad",
+  "name": "Mahout's goad",
+  "family": "prop",
+  "source": {
+    "kind": "builder",
+    "builder": "standin.rod"
+  },
+  "size": {
+    "length": 0.6,
+    "fit": "length"
+  },
+  "sockets": {
+    "grip": {
+      "at": [
+        0,
+        0.1,
+        0
+      ],
+      "kind": "grip"
+    },
+    "tip": {
+      "at": [
+        0,
+        0.6,
+        0
+      ],
+      "kind": "tip"
+    }
+  },
+  "license": {
+    "name": "own",
+    "status": "verified",
+    "author": "Lumina",
+    "checked": "2026-11-18"
+  },
+  "notes": "Long props stand along +Y (upright); grip/tip measured from the butt."
+}

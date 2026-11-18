@@ -1,0 +1,34 @@
+{
+  "version": "previs-asset/1",
+  "id": "prop/bow",
+  "name": "Bow (recurve)",
+  "family": "prop",
+  "tags": [
+    "weapon"
+  ],
+  "source": {
+    "kind": "builder",
+    "builder": "standin.bow"
+  },
+  "size": {
+    "length": 1.25,
+    "fit": "length"
+  },
+  "sockets": {
+    "grip": {
+      "at": [
+        0,
+        0.62,
+        0
+      ],
+      "kind": "grip"
+    }
+  },
+  "notes": "Carried upright in the left hand, belly forward; long axis along +Y.",
+  "license": {
+    "name": "own",
+    "status": "verified",
+    "author": "Lumina",
+    "checked": "2026-11-18"
+  }
+}

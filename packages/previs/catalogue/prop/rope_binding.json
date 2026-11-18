@@ -1,0 +1,25 @@
+{
+  "version": "previs-asset/1",
+  "id": "prop/rope_binding",
+  "name": "Rope binding (on a person at a post)",
+  "family": "prop",
+  "source": {
+    "kind": "builder",
+    "builder": "standin.rope_binding"
+  },
+  "size": {
+    "height": 0.6,
+    "fit": "none"
+  },
+  "variants": [
+    "tied",
+    "cut"
+  ],
+  "notes": "Variant cut = coils loose on the ground.",
+  "license": {
+    "name": "own",
+    "status": "verified",
+    "author": "Lumina",
+    "checked": "2026-11-18"
+  }
+}

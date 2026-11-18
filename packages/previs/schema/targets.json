@@ -1,0 +1,27 @@
+{
+  "_note": "Video model presets a shot can name in `target`. Checked against each provider's docs on 2026-11-18; re-check before relying on a limit.",
+  "omni-1.2": {
+    "name": "Gemini Omni 1.2 Flash (video edit / reference)",
+    "fps": 24, "max_duration": 15, "aspects": ["16:9", "9:16"], "resolution": { "16:9": [1280, 720], "9:16": [720, 1280] },
+    "passes": ["ref", "first_frame"],
+    "notes": "Edits the ref video in place; up to 6 reference images (3 per character, 2 characters). No depth input. Test 3: re-composed the scene (flipped elephants)."
+  },
+  "ltx-2.3": {
+    "name": "LTX 2.3 22B reference-video-to-video (fal)",
+    "fps": 24, "max_duration": 10, "aspects": ["16:9", "9:16", "1:1"], "resolution": { "16:9": [1280, 720], "9:16": [720, 1280] },
+    "passes": ["depth", "first_frame"],
+    "notes": "IC-LoRA union: depth/canny/pose video + first frame. Test 1: broke props and added people."
+  },
+  "wan-vace": {
+    "name": "Wan 2.1 VACE 14B depth (fal)",
+    "fps": 16, "frames": 81, "aspects": ["16:9", "9:16"], "resolution": { "16:9": [832, 480], "9:16": [480, 832] },
+    "passes": ["depth"],
+    "notes": "Follows layout faithfully; plain look at 480p."
+  },
+  "heygen": {
+    "name": "HeyGen Video image-to-video (fal)",
+    "fps": 24, "max_duration": 15, "min_duration": 5, "aspects": ["16:9", "9:16"], "resolution": { "16:9": [1344, 768], "9:16": [768, 1344] },
+    "passes": ["first_frame"],
+    "notes": "Animates the painted first frame from a text prompt; no video input. Test 3: kept the frame's layout for 5 s."
+  }
+}

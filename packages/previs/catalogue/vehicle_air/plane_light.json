@@ -1,0 +1,70 @@
+{
+  "version": "previs-asset/1",
+  "id": "vehicle_air/plane_light",
+  "name": "Light propeller plane (stand-in)",
+  "family": "vehicle_air",
+  "tags": [
+    "modern"
+  ],
+  "source": {
+    "kind": "builder",
+    "builder": "standin.plane",
+    "params": {
+      "body": "light_prop"
+    }
+  },
+  "size": {
+    "length": 8.3,
+    "width": 11.0,
+    "height": 2.7,
+    "fit": "length"
+  },
+  "sockets": {
+    "pilot": {
+      "at": [
+        0,
+        1.0,
+        0.6
+      ],
+      "kind": "seat",
+      "pose": "sit"
+    },
+    "nose": {
+      "at": [
+        0,
+        1.1,
+        4.1
+      ],
+      "kind": "tip"
+    }
+  },
+  "clips": {
+    "taxi": {
+      "source": "proc:propeller",
+      "loop": true,
+      "speed": [
+        0,
+        20
+      ]
+    },
+    "fly": {
+      "source": "proc:propeller",
+      "loop": true,
+      "speed": [
+        20,
+        80
+      ]
+    }
+  },
+  "materials": [
+    "paint",
+    "glass"
+  ],
+  "license": {
+    "name": "own",
+    "status": "verified",
+    "author": "Lumina",
+    "checked": "2026-11-18"
+  },
+  "notes": "High-wing light plane. The pilot seat is the cushion top (1.0 m), so a seated pilot's head stays under the wing."
+}

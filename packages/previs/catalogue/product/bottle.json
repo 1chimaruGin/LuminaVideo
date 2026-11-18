@@ -1,0 +1,78 @@
+{
+  "version": "previs-asset/1",
+  "id": "product/bottle",
+  "name": "Bottle (product)",
+  "family": "product",
+  "tags": [
+    "ads"
+  ],
+  "source": {
+    "kind": "builder",
+    "builder": "product.bottle"
+  },
+  "params": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "height": {
+        "type": "number",
+        "minimum": 0.05,
+        "maximum": 1.0
+      },
+      "diameter": {
+        "type": "number",
+        "minimum": 0.02,
+        "maximum": 0.4
+      },
+      "shape": {
+        "enum": [
+          "round",
+          "square",
+          "flask"
+        ]
+      },
+      "cap": {
+        "enum": [
+          "screw",
+          "cork",
+          "pump",
+          "none"
+        ]
+      }
+    }
+  },
+  "size": {
+    "height": 0.25,
+    "fit": "height"
+  },
+  "sockets": {
+    "label": {
+      "at": [
+        0,
+        0.11,
+        0.035
+      ],
+      "kind": "surface"
+    },
+    "grip": {
+      "at": [
+        0,
+        0.1,
+        0
+      ],
+      "kind": "grip"
+    }
+  },
+  "materials": [
+    "glass",
+    "label",
+    "cap"
+  ],
+  "notes": "Real dimensions come from the advertiser; the label texture is their uploaded artwork.",
+  "license": {
+    "name": "own",
+    "status": "verified",
+    "author": "Lumina",
+    "checked": "2026-11-18"
+  }
+}

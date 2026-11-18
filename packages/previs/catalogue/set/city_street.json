@@ -1,0 +1,54 @@
+{
+  "version": "previs-asset/1",
+  "id": "set/city_street",
+  "name": "City street",
+  "family": "set",
+  "tags": [
+    "modern",
+    "urban"
+  ],
+  "source": {
+    "kind": "builder",
+    "builder": "set.city_street"
+  },
+  "params": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "lanes": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 8
+      },
+      "sidewalk": {
+        "type": "number",
+        "minimum": 0
+      },
+      "buildings": {
+        "enum": [
+          "shophouses",
+          "apartments",
+          "offices",
+          "mixed"
+        ]
+      },
+      "traffic_side": {
+        "enum": [
+          "right",
+          "left"
+        ]
+      }
+    }
+  },
+  "size": {
+    "length": 300,
+    "fit": "none"
+  },
+  "license": {
+    "name": "own",
+    "status": "verified",
+    "author": "Lumina",
+    "checked": "2026-11-18"
+  },
+  "notes": "The road runs along Z through the origin: lanes of 3.4 m, then sidewalks and buildings on both sides. With right-hand traffic, cars heading +Z keep to −X (their right)."
+}

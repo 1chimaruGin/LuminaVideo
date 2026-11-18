@@ -1,0 +1,64 @@
+{
+  "version": "previs-asset/1",
+  "id": "kit/war_elephant",
+  "name": "War elephant with crew",
+  "family": "kit",
+  "tags": [
+    "bagan",
+    "war",
+    "elephant",
+    "royal"
+  ],
+  "source": {
+    "kind": "composite",
+    "base": "quadruped/elephant_asian",
+    "parts": {
+      "howdah": {
+        "asset": "prop/howdah_war",
+        "on": "back"
+      },
+      "mahout": {
+        "role": "mahout",
+        "on": "neck",
+        "pose": "astride",
+        "hold": {
+          "hand_r": "prop/goad"
+        }
+      },
+      "rider": {
+        "role": "general",
+        "on": "howdah.front_seat",
+        "pose": "cross"
+      },
+      "attendant": {
+        "role": "guard",
+        "on": "howdah.back_seat",
+        "pose": "kneel_sit",
+        "hold": {
+          "hand_l": "prop/spear"
+        }
+      },
+      "rear": {
+        "role": "guard",
+        "on": "rump",
+        "pose": "astride",
+        "hold": {
+          "hand_l": "prop/spear"
+        },
+        "optional": true
+      }
+    }
+  },
+  "size": {
+    "height": 3.0,
+    "length": 5.0,
+    "fit": "none"
+  },
+  "notes": "Crew after Southeast Asian Warfare 1300-1900 (Siam: four riders — neck, two in the howdah, rump; often three in battle), Bayon reliefs (driver on the neck; archer or spearman in the howdah; parasol bearer) and Ayutthaya accounts, plus the user's brief (2026-11-18): king or general under the shwe hti, guards, some with bows. Everyone faces forward. Swap the rear guard's spear for prop/bow with parts.rear.hold. The shwe hti (golden umbrella) belongs to the KING ONLY (user, 2026-11-18): by default the attendant is a kneeling spear guard; only the king's elephant gives him the umbrella, via parts.attendant.hold.",
+  "license": {
+    "name": "own",
+    "status": "verified",
+    "author": "Lumina",
+    "checked": "2026-11-18"
+  }
+}

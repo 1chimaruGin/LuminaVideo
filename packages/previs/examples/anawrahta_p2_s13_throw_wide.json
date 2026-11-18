@@ -1,0 +1,44 @@
+{
+  "version": "previs/1",
+  "id": "anawrahta_p2_s13",
+  "title": "The throw (wide)",
+  "note": "Wide from the side of the courtyard: the king at the top of the steps winds up and throws; the lance flies past Kyansittha at the post.",
+  "meta": {
+    "episode": "anawrahta_p2",
+    "line": "b09",
+    "shot": 13
+  },
+  "scene": "anawrahta_p2_lance.scene.json",
+  "t": [
+    0,
+    2.0
+  ],
+  "target": "omni-1.2",
+  "fps": 24,
+  "aspect": "16:9",
+  "camera": {
+    "lens": 28,
+    "move": {
+      "type": "static",
+      "pos": [
+        7,
+        1.6,
+        15
+      ],
+      "look": [
+        7,
+        1.4,
+        0
+      ]
+    }
+  },
+  "outputs": {
+    "passes": [
+      "ref",
+      "depth",
+      "edges",
+      "first_frame",
+      "last_frame"
+    ]
+  }
+}

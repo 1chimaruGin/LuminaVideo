@@ -1,0 +1,10 @@
+/** @lumina/previs — shot files to deterministic render passes. Browser- and Node-safe exports. */
+export * from './types'
+export { Catalogue, LicenseError, ALLOWED_LICENSES, type CatalogueOptions } from './catalogue'
+export { resolveShot, TARGETS, type Resolved } from './resolve'
+export { checkShot, checkScene, checkCatalogue, validateAsset, validateShotSchema, validateSceneSchema } from './validate'
+export { buildPlan, type Plan, type PlanNode } from './plan'
+export { makePlan, evaluate, footprint, frameTime, Evaluator, type FrameState } from './timeline'
+export { lensToFov, SENSOR } from './camera'
+export { solveLaunch, timeToGround, pickGait, PathCurve } from './motion'
+export { BUILDERS } from './builders/index'

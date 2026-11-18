@@ -1,0 +1,344 @@
+{
+  "version": "previs/1",
+  "id": "anawrahta_p2_s02",
+  "title": "The march south",
+  "note": "High side view of the royal army on the riverside road. Every war elephant: mahout astride the neck, a low howdah with the rider sitting cross-legged and a kneeling attendant behind him, a rear rider astride the rump. Only the king's elephant has the shwe hti (held by his attendant); generals have a spear guard there and an archer on the rump.",
+  "meta": {
+    "episode": "anawrahta_p2",
+    "line": "b02",
+    "shot": 2
+  },
+  "target": "omni-1.2",
+  "frames": 81,
+  "fps": 16,
+  "aspect": "16:9",
+  "resolution": {
+    "width": 1024,
+    "height": 576
+  },
+  "seed": 7,
+  "world": {
+    "set": {
+      "asset": "set/riverside_road",
+      "params": {
+        "river_at": 14,
+        "river_width": 46,
+        "road_width": 12
+      }
+    },
+    "ground": "sand",
+    "sky": "golden_hour",
+    "sun": {
+      "azimuth": 250,
+      "elevation": 25
+    }
+  },
+  "cast": {
+    "soldier": {
+      "asset": "person/standin",
+      "params": {
+        "headwear": "headband",
+        "outfit": "#8c5a3c"
+      }
+    },
+    "bannerman": {
+      "asset": "person/standin",
+      "params": {
+        "headwear": "headband",
+        "outfit": "#8c5a3c"
+      }
+    },
+    "king": {
+      "asset": "person/standin",
+      "params": {
+        "headwear": "crown",
+        "outfit": "#bf2620"
+      }
+    },
+    "general": {
+      "asset": "person/standin",
+      "params": {
+        "headwear": "headband",
+        "outfit": "#d9a826"
+      }
+    },
+    "mahout": {
+      "asset": "person/standin",
+      "params": {
+        "headwear": "headband",
+        "outfit": "#8c5a3c"
+      }
+    },
+    "guard": {
+      "asset": "person/standin",
+      "params": {
+        "headwear": "headband",
+        "outfit": "#8c5a3c"
+      }
+    },
+    "royal_lance": "prop/lance_royal",
+    "archer": {
+      "asset": "person/standin",
+      "params": {
+        "headwear": "headband",
+        "outfit": "#8c5a3c"
+      }
+    }
+  },
+  "scenery": [
+    {
+      "asset": "nature/palm_toddy",
+      "along": {
+        "points": [
+          [
+            -30,
+            0,
+            -64
+          ],
+          [
+            30,
+            0,
+            -64
+          ]
+        ],
+        "spacing": 12,
+        "jitter": 1.5
+      }
+    }
+  ],
+  "actors": [
+    {
+      "id": "el0",
+      "asset": "kit/war_elephant",
+      "at": [
+        6,
+        0,
+        0
+      ],
+      "yaw": 90,
+      "parts": {
+        "howdah": {
+          "look": {
+            "variant": "royal_gold"
+          }
+        },
+        "rider": {
+          "role": "king",
+          "hold": {
+            "hand_l": "@royal_lance"
+          }
+        },
+        "attendant": {
+          "hold": {
+            "hand_l": {
+              "item": "prop/umbrella_shwe_hti",
+              "aim": {
+                "of": "rider.head",
+                "offset": [
+                  0,
+                  1.0,
+                  0
+                ]
+              }
+            }
+          }
+        }
+      },
+      "motion": [
+        {
+          "type": "path",
+          "t": [
+            0,
+            5.0625
+          ],
+          "points": [
+            [
+              6,
+              0,
+              0
+            ],
+            [
+              13.59,
+              0,
+              0
+            ]
+          ],
+          "gait": "walk"
+        }
+      ]
+    },
+    {
+      "id": "el1",
+      "asset": "kit/war_elephant",
+      "at": [
+        -1,
+        0,
+        0
+      ],
+      "yaw": 90,
+      "motion": [
+        {
+          "type": "path",
+          "t": [
+            0,
+            5.0625
+          ],
+          "points": [
+            [
+              -1,
+              0,
+              0
+            ],
+            [
+              6.59,
+              0,
+              0
+            ]
+          ],
+          "gait": "walk"
+        }
+      ],
+      "parts": {
+        "rear": {
+          "hold": {
+            "hand_l": "prop/bow"
+          }
+        }
+      }
+    },
+    {
+      "id": "el2",
+      "asset": "kit/war_elephant",
+      "at": [
+        -8,
+        0,
+        0
+      ],
+      "yaw": 90,
+      "motion": [
+        {
+          "type": "path",
+          "t": [
+            0,
+            5.0625
+          ],
+          "points": [
+            [
+              -8,
+              0,
+              0
+            ],
+            [
+              -0.41000000000000014,
+              0,
+              0
+            ]
+          ],
+          "gait": "walk"
+        }
+      ],
+      "parts": {
+        "rear": {
+          "hold": {
+            "hand_l": "prop/bow"
+          }
+        }
+      }
+    }
+  ],
+  "crowds": [
+    {
+      "id": "army",
+      "mix": [
+        {
+          "role": "soldier",
+          "weight": 18,
+          "hold": {
+            "hand_l": "prop/spear"
+          }
+        },
+        {
+          "role": "archer",
+          "weight": 4,
+          "hold": {
+            "hand_l": "prop/bow"
+          }
+        },
+        {
+          "role": "bannerman",
+          "weight": 1,
+          "hold": {
+            "hand_l": "prop/banner"
+          }
+        }
+      ],
+      "formation": {
+        "type": "column",
+        "center": [
+          -7,
+          0,
+          0.45
+        ],
+        "yaw": 90,
+        "length": 58,
+        "abreast": 9,
+        "spacing": [
+          0.9,
+          1.9
+        ],
+        "jitter": 0.25,
+        "avoid": [
+          {
+            "actor": "el0",
+            "clearance": 0.6
+          },
+          {
+            "actor": "el1",
+            "clearance": 0.6
+          },
+          {
+            "actor": "el2",
+            "clearance": 0.6
+          }
+        ]
+      },
+      "action": "march",
+      "march": {
+        "t": [
+          0,
+          5.0625
+        ],
+        "speed": 1.5
+      },
+      "variants": 6
+    }
+  ],
+  "camera": {
+    "lens": 38.6,
+    "move": {
+      "type": "track",
+      "pos": [
+        -10,
+        9,
+        22
+      ],
+      "look": [
+        -2,
+        1.5,
+        0
+      ],
+      "by": [
+        7.59,
+        0,
+        0
+      ]
+    }
+  },
+  "outputs": {
+    "passes": [
+      "ref",
+      "depth",
+      "first_frame"
+    ]
+  }
+}

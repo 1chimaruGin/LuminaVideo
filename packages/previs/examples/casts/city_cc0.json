@@ -1,0 +1,16 @@
+{
+  "_note": "CC0 cast for car_city_drive.json: Kenney sedan for the hero car and traffic, the Quaternius mannequin for the driver and pedestrians.",
+  "cast": {
+    "hero_car": {
+      "asset": "vehicle_land/car_sedan_cc0",
+      "look": {
+        "tint": {
+          "colormap": "#ff9a8a"
+        }
+      }
+    },
+    "traffic": "vehicle_land/car_sedan_cc0",
+    "driver": "person/mannequin_cc0",
+    "pedestrian": "person/mannequin_cc0"
+  }
+}
