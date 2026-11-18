@@ -1,0 +1,6 @@
+{
+  "_note": "CC0 cast for plane_takeoff.json: no CC0 light plane was found (Kenney and Quaternius have none; every Poly Pizza aircraft is CC-BY), so only the pilot changes.",
+  "cast": {
+    "pilot": "person/mannequin_cc0"
+  }
+}

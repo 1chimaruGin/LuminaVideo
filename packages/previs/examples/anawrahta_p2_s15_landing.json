@@ -1,0 +1,43 @@
+{
+  "version": "previs/1",
+  "id": "anawrahta_p2_s15",
+  "title": "The landing (side)",
+  "note": "Low side view: the lance comes down behind the post and sticks in the ground, shaft quivering upright-ish.",
+  "meta": {
+    "episode": "anawrahta_p2",
+    "line": "b09",
+    "shot": 15
+  },
+  "scene": "anawrahta_p2_lance.scene.json",
+  "t": [
+    1.35,
+    3.0
+  ],
+  "target": "omni-1.2",
+  "fps": 24,
+  "aspect": "16:9",
+  "camera": {
+    "lens": 35,
+    "move": {
+      "type": "static",
+      "pos": [
+        15.0,
+        0.9,
+        6.5
+      ],
+      "look": [
+        14.5,
+        0.7,
+        0
+      ]
+    }
+  },
+  "outputs": {
+    "passes": [
+      "ref",
+      "depth",
+      "first_frame",
+      "last_frame"
+    ]
+  }
+}

@@ -1,0 +1,129 @@
+{
+  "version": "previs/1",
+  "id": "gestures",
+  "title": "Throw, wave, shoot a bow",
+  "note": "Body clips on three people, to check elbows and holds: an overhand spear throw (the spear stays in the hand here), a wave, drawing a bow. Stand-ins by default; examples/casts/gestures_cc0.json puts the same motions on the CC0 body through arm IK.",
+  "duration": 3,
+  "fps": 24,
+  "aspect": "16:9",
+  "resolution": {
+    "width": 1280,
+    "height": 720
+  },
+  "world": {
+    "ground": "stone",
+    "sky": "overcast"
+  },
+  "cast": {
+    "thrower": {
+      "asset": "person/standin",
+      "params": {
+        "outfit": "#7a3b2e"
+      }
+    },
+    "waver": {
+      "asset": "person/standin",
+      "params": {
+        "outfit": "#2e5e7a"
+      }
+    },
+    "archer": {
+      "asset": "person/standin",
+      "params": {
+        "outfit": "#4a6b2e",
+        "headwear": "headband"
+      }
+    }
+  },
+  "actors": [
+    {
+      "id": "thrower",
+      "role": "thrower",
+      "at": [
+        -2.2,
+        0,
+        0
+      ],
+      "yaw": 90,
+      "hold": {
+        "hand_r": "prop/spear"
+      },
+      "motion": [
+        {
+          "type": "clip",
+          "t": [
+            0.4,
+            1.4
+          ],
+          "clip": "throw"
+        }
+      ]
+    },
+    {
+      "id": "waver",
+      "role": "waver",
+      "at": [
+        0,
+        0,
+        0
+      ],
+      "yaw": 0,
+      "motion": [
+        {
+          "type": "clip",
+          "t": [
+            0,
+            3
+          ],
+          "clip": "wave",
+          "loop": true
+        }
+      ]
+    },
+    {
+      "id": "archer",
+      "role": "archer",
+      "at": [
+        2.2,
+        0,
+        0
+      ],
+      "yaw": -60,
+      "hold": {
+        "hand_l": "prop/bow"
+      },
+      "motion": [
+        {
+          "type": "clip",
+          "t": [
+            0.3,
+            3
+          ],
+          "clip": "shoot_bow"
+        }
+      ]
+    }
+  ],
+  "camera": {
+    "lens": 35,
+    "move": {
+      "type": "static",
+      "pos": [
+        0,
+        1.5,
+        7.5
+      ],
+      "look": [
+        0,
+        1.1,
+        0
+      ]
+    }
+  },
+  "outputs": {
+    "passes": [
+      "ref",
+      "first_frame"
+    ]
+  }
+}

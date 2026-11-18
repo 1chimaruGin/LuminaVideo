@@ -1,0 +1,163 @@
+{
+  "version": "previs-asset/1",
+  "id": "person/standin",
+  "name": "Stand-in person",
+  "family": "person",
+  "tags": [
+    "standin",
+    "any_era"
+  ],
+  "source": {
+    "kind": "builder",
+    "builder": "standin.person"
+  },
+  "params": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "height": {
+        "type": "number",
+        "minimum": 0.8,
+        "maximum": 2.2,
+        "default": 1.72
+      },
+      "build": {
+        "enum": [
+          "slim",
+          "average",
+          "broad"
+        ]
+      },
+      "outfit": {
+        "type": "string",
+        "pattern": "^#[0-9a-fA-F]{6}$"
+      },
+      "headwear": {
+        "enum": [
+          "none",
+          "crown",
+          "headband",
+          "helmet",
+          "hat",
+          "turban"
+        ]
+      },
+      "monk": {
+        "type": "boolean"
+      }
+    }
+  },
+  "size": {
+    "height": 1.72,
+    "fit": "height"
+  },
+  "sockets": {
+    "hand_l": {
+      "at": [
+        0.24,
+        0.8,
+        0.0
+      ],
+      "kind": "grip",
+      "bone": "hand_l"
+    },
+    "hand_r": {
+      "at": [
+        -0.24,
+        0.8,
+        0.0
+      ],
+      "kind": "grip",
+      "bone": "hand_r"
+    },
+    "head": {
+      "at": [
+        0,
+        1.6,
+        0
+      ],
+      "kind": "look"
+    },
+    "back": {
+      "at": [
+        0,
+        1.3,
+        -0.15
+      ],
+      "kind": "mount"
+    },
+    "hip": {
+      "at": [
+        0,
+        0.9,
+        0
+      ],
+      "kind": "mount"
+    }
+  },
+  "poses": [
+    "stand",
+    "sit",
+    "kneel",
+    "kneel_sit",
+    "cross",
+    "lie",
+    "astride",
+    "drive",
+    "crouch",
+    "tied"
+  ],
+  "clips": {
+    "walk": {
+      "source": "proc:walk",
+      "loop": true,
+      "stride": 1.4,
+      "speed": [
+        0.3,
+        2.0
+      ]
+    },
+    "march": {
+      "source": "proc:march",
+      "loop": true,
+      "stride": 1.5,
+      "speed": [
+        0.8,
+        2.0
+      ]
+    },
+    "run": {
+      "source": "proc:run",
+      "loop": true,
+      "stride": 2.6,
+      "speed": [
+        2.0,
+        7.0
+      ]
+    },
+    "throw": {
+      "source": "proc:throw",
+      "duration": 0.8
+    },
+    "wave": {
+      "source": "proc:wave",
+      "loop": true
+    },
+    "shoot_bow": {
+      "source": "proc:shoot_bow",
+      "duration": 1.2
+    }
+  },
+  "materials": [
+    "skin",
+    "outfit",
+    "hair"
+  ],
+  "notes": "Port of build_p2.py person(). Seated poses have knees (thigh + shin): astride = a leg down each side (riders on a neck, back or rump), cross = cross-legged (in a howdah), kneel_sit = kneeling on the heels. tied = standing with the arms pulled back (bound to a post). Riders never sit sideways and never stand on an animal.",
+  "license": {
+    "name": "own",
+    "status": "verified",
+    "author": "Lumina",
+    "checked": "2026-11-18"
+  }
+}

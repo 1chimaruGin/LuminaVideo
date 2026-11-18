@@ -1,0 +1,13 @@
+{
+  "_note": "Stand-in cast for horse_ride.json: render --cast examples/casts/horse_standin.json",
+  "cast": {
+    "horse": "quadruped/horse_standin",
+    "rider": {
+      "asset": "person/standin",
+      "params": {
+        "headwear": "none",
+        "outfit": "#3b5f8a"
+      }
+    }
+  }
+}

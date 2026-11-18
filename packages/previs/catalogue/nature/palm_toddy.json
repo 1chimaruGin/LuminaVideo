@@ -1,0 +1,24 @@
+{
+  "version": "previs-asset/1",
+  "id": "nature/palm_toddy",
+  "name": "Toddy palm",
+  "family": "nature",
+  "tags": [
+    "myanmar",
+    "dry_zone"
+  ],
+  "source": {
+    "kind": "builder",
+    "builder": "standin.palm"
+  },
+  "size": {
+    "height": 9.0,
+    "fit": "height"
+  },
+  "license": {
+    "name": "own",
+    "status": "verified",
+    "author": "Lumina",
+    "checked": "2026-11-18"
+  }
+}

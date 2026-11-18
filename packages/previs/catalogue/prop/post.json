@@ -1,0 +1,31 @@
+{
+  "version": "previs-asset/1",
+  "id": "prop/post",
+  "name": "Wooden post",
+  "family": "prop",
+  "source": {
+    "kind": "builder",
+    "builder": "standin.post"
+  },
+  "size": {
+    "height": 2.6,
+    "fit": "height"
+  },
+  "sockets": {
+    "front": {
+      "at": [
+        0,
+        0,
+        0.15
+      ],
+      "kind": "mount",
+      "pose": "tied"
+    }
+  },
+  "license": {
+    "name": "own",
+    "status": "verified",
+    "author": "Lumina",
+    "checked": "2026-11-18"
+  }
+}

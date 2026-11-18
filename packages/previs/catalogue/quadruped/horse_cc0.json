@@ -1,0 +1,101 @@
+{
+  "version": "previs-asset/1",
+  "id": "quadruped/horse_cc0",
+  "name": "Horse (Quaternius, animated)",
+  "family": "quadruped",
+  "tags": [
+    "cc0",
+    "rigged",
+    "animated",
+    "horse"
+  ],
+  "source": {
+    "kind": "gltf",
+    "file": "assets/quadruped/horse_quaternius.glb",
+    "sha256": "fae7a7ec91e0d6a33554efb896fac9c4e8c632644183bcb8cc962f673d3ce609"
+  },
+  "size": {
+    "height": 2.3,
+    "length": 2.7,
+    "fit": "height"
+  },
+  "sockets": {
+    "saddle": {
+      "at": [
+        0,
+        1.63,
+        -0.2
+      ],
+      "kind": "seat",
+      "pose": "astride",
+      "straddle": 0.3,
+      "bone": "Torso2"
+    },
+    "back": {
+      "at": [
+        0,
+        1.63,
+        -0.2
+      ],
+      "kind": "surface",
+      "bone": "Torso2"
+    },
+    "head": {
+      "at": [
+        0,
+        2.0,
+        0.95
+      ],
+      "kind": "look",
+      "bone": "Head"
+    }
+  },
+  "poses": [
+    "stand"
+  ],
+  "clips": {
+    "idle": {
+      "source": "Idle",
+      "loop": true
+    },
+    "walk": {
+      "source": "Walk",
+      "loop": true,
+      "stride": 1.373,
+      "speed": [
+        0.3,
+        3.0
+      ]
+    },
+    "gallop": {
+      "source": "Gallop",
+      "loop": true,
+      "stride": 2.924,
+      "speed": [
+        3.0,
+        16.0
+      ]
+    }
+  },
+  "materials": [
+    "Main",
+    "Hair",
+    "Main_Dark",
+    "Muzzle",
+    "Hooves",
+    "Main_Light",
+    "Eye_Black",
+    "Eye_White"
+  ],
+  "rig": {
+    "kind": "quadruped"
+  },
+  "license": {
+    "name": "CC0-1.0",
+    "status": "verified",
+    "author": "Quaternius",
+    "url": "https://poly.pizza/m/qvTrSG9pZF",
+    "checked": "2026-11-18"
+  },
+  "notes": "Quaternius horse from the Ultimate Animated Animal Pack, downloaded from Poly Pizza (the pack's Google Drive was over its download quota). Poly Pizza: \"Quaternius … Low Poly Animals Animated … Public Domain (CC0)\"; creator's page quaternius.com/packs/ultimateanimatedanimals.html: \"Ultimate Animated Animal Pack … License CC0\". 2.3 m to the ear tips, withers about 1.6 m. No trot clip: walk up to 3 m/s, gallop above. Strides measured from the planted hooves (tools: pnpm --filter @lumina/previs clips)."
+}

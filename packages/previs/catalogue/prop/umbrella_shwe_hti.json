@@ -1,0 +1,51 @@
+{
+  "version": "previs-asset/1",
+  "id": "prop/umbrella_shwe_hti",
+  "name": "Golden umbrella (shwe hti)",
+  "family": "prop",
+  "tags": [
+    "myanmar",
+    "royal"
+  ],
+  "source": {
+    "kind": "builder",
+    "builder": "standin.umbrella",
+    "params": {
+      "tiers": 1
+    }
+  },
+  "size": {
+    "length": 2.2,
+    "width": 1.7,
+    "fit": "length"
+  },
+  "sockets": {
+    "grip": {
+      "at": [
+        0,
+        0.35,
+        0
+      ],
+      "kind": "grip"
+    },
+    "tip": {
+      "at": [
+        0,
+        2.2,
+        0
+      ],
+      "kind": "tip"
+    }
+  },
+  "materials": [
+    "canopy",
+    "pole"
+  ],
+  "notes": "The king's golden umbrella — royal only, never on a general or noble. All gold. Long props stand along +Y (upright); grip/tip measured from the butt.",
+  "license": {
+    "name": "own",
+    "status": "verified",
+    "author": "Lumina",
+    "checked": "2026-11-18"
+  }
+}

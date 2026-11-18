@@ -1,0 +1,42 @@
+{
+  "version": "previs/1",
+  "id": "anawrahta_p2_s14",
+  "title": "The cut (from above)",
+  "note": "Straight down over Kyansittha's left shoulder as the blade passes outside his arm and cuts the rope.",
+  "meta": {
+    "episode": "anawrahta_p2",
+    "line": "b09",
+    "shot": 14
+  },
+  "scene": "anawrahta_p2_lance.scene.json",
+  "t": [
+    1.25,
+    1.65
+  ],
+  "target": "omni-1.2",
+  "fps": 24,
+  "aspect": "16:9",
+  "camera": {
+    "lens": 40,
+    "move": {
+      "type": "static",
+      "pos": [
+        12.15,
+        6.5,
+        0.5
+      ],
+      "look": [
+        12.15,
+        1.0,
+        0.5
+      ]
+    }
+  },
+  "outputs": {
+    "passes": [
+      "ref",
+      "depth",
+      "first_frame"
+    ]
+  }
+}

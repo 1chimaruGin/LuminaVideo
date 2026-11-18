@@ -1,0 +1,29 @@
+{
+  "name": "@lumina/previs",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "check": "vite-node src/cli/check.ts",
+    "render": "vite-node src/cli/render.ts --",
+    "preview": "vite --config preview/vite.config.ts",
+    "clips": "vite-node src/cli/clips.ts --"
+  },
+  "dependencies": {
+    "ajv": "8.20.0",
+    "three": "0.186.1"
+  },
+  "devDependencies": {
+    "@types/node": "26.4.0",
+    "@types/three": "0.186.0",
+    "playwright-core": "1.62.0",
+    "typescript": "5.9.3",
+    "vite": "6.4.3",
+    "vite-node": "3.2.4",
+    "vitest": "3.2.4"
+  }
+}

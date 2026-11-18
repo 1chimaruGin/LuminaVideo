@@ -1,0 +1,173 @@
+{
+  "version": "previs-asset/1",
+  "id": "person/base_male_cc0",
+  "name": "Base male body (Quaternius Universal Base Characters), animated with the Universal Animation Library",
+  "family": "person",
+  "tags": [
+    "cc0",
+    "rigged",
+    "animated",
+    "bare_chested",
+    "male"
+  ],
+  "source": {
+    "kind": "gltf",
+    "file": "assets/person/base_male_quaternius.glb",
+    "sha256": "f36392c1ec062982b5eec4f2bf27c3f2b11d8aa62f498c3b2bd8479501aae8b6",
+    "animations": [
+      {
+        "file": "assets/person/ual1_standard.glb",
+        "sha256": "69591853d817488edaa8fd9bf8fc1d821eaeaf789f8627b3cd23b41c4ed67997"
+      }
+    ]
+  },
+  "size": {
+    "height": 1.72,
+    "fit": "height"
+  },
+  "sockets": {
+    "hand_l": {
+      "at": [
+        0.33,
+        0.85,
+        0.0
+      ],
+      "kind": "grip",
+      "bone": "hand_l"
+    },
+    "hand_r": {
+      "at": [
+        -0.33,
+        0.85,
+        0.0
+      ],
+      "kind": "grip",
+      "bone": "hand_r"
+    },
+    "head": {
+      "at": [
+        0,
+        1.6,
+        0.02
+      ],
+      "kind": "look",
+      "bone": "Head"
+    },
+    "back": {
+      "at": [
+        0,
+        1.3,
+        -0.15
+      ],
+      "kind": "mount",
+      "bone": "spine_03"
+    },
+    "hip": {
+      "at": [
+        0,
+        0.9,
+        0
+      ],
+      "kind": "mount",
+      "bone": "pelvis"
+    }
+  },
+  "poses": [
+    "stand",
+    "sit",
+    "kneel",
+    "kneel_sit",
+    "cross",
+    "lie",
+    "astride",
+    "drive",
+    "crouch",
+    "tied"
+  ],
+  "clips": {
+    "idle": {
+      "source": "Idle_Loop",
+      "loop": true
+    },
+    "walk": {
+      "source": "Walk_Loop",
+      "loop": true,
+      "stride": 1.223,
+      "speed": [
+        0.3,
+        1.8
+      ]
+    },
+    "march": {
+      "source": "Walk_Formal_Loop",
+      "loop": true,
+      "stride": 1.223,
+      "speed": [
+        0.8,
+        2.0
+      ]
+    },
+    "run": {
+      "source": "Jog_Fwd_Loop",
+      "loop": true,
+      "stride": 4.702,
+      "speed": [
+        1.8,
+        5.5
+      ]
+    },
+    "sprint": {
+      "source": "Sprint_Loop",
+      "loop": true,
+      "stride": 5.172,
+      "speed": [
+        5.5,
+        9.0
+      ]
+    },
+    "sit": {
+      "source": "Sitting_Idle_Loop",
+      "loop": true
+    },
+    "drive": {
+      "source": "Driving_Loop",
+      "loop": true
+    },
+    "crouch": {
+      "source": "Crouch_Idle_Loop",
+      "loop": true
+    },
+    "kneel": {
+      "source": "Fixing_Kneeling",
+      "loop": true
+    },
+    "throw": {
+      "source": "proc:throw",
+      "duration": 0.8
+    },
+    "wave": {
+      "source": "proc:wave",
+      "loop": true
+    },
+    "shoot_bow": {
+      "source": "proc:shoot_bow",
+      "duration": 1.2
+    }
+  },
+  "materials": [
+    "MI_Superhero_Male",
+    "MI_Eyes",
+    "MI_Hair_1"
+  ],
+  "rig": {
+    "kind": "humanoid"
+  },
+  "license": {
+    "name": "CC0-1.0",
+    "status": "verified",
+    "author": "Quaternius",
+    "url": "https://quaternius.itch.io/universal-base-characters",
+    "checked": "2026-11-18"
+  },
+  "notes": "Quaternius, Universal Base Characters [Standard], Superhero_Male_FullBody with the dark skin base colour (T_Superhero_Male_Dark), repacked to one GLB by tools/pack_glb.py (normal / roughness maps dropped). Creator's pages: quaternius.com/packs/universalbasecharacters.html says \"License CC0\" and \"Free to use in personal, educational and commercial projects. (CC0 License)\"; itch.io: \"Asset license: Creative Commons Zero v1.0 Universal\"; License_Standard.txt: \"CC0 1.0 Universal (CC0 1.0) Public Domain Dedication\". Same skeleton as the Universal Animation Library, whose clips drive it."
+}

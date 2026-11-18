@@ -1,0 +1,12 @@
+{
+  "_note": "CC0 cast for anawrahta_p2_s02_march.json: every person is the Quaternius base male (bare-chested), animated with the Universal Animation Library. The elephants stay stand-ins: no CC0 rigged elephant exists. render --cast examples/casts/anawrahta_cc0.json",
+  "cast": {
+    "soldier": "person/base_male_cc0",
+    "archer": "person/base_male_cc0",
+    "bannerman": "person/base_male_cc0",
+    "mahout": "person/base_male_cc0",
+    "guard": "person/base_male_cc0",
+    "general": "person/base_male_cc0",
+    "king": "person/base_male_cc0"
+  }
+}
