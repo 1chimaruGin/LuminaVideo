@@ -23,6 +23,7 @@ from lumina.execution.stages._shared import (
     Ctx,
     _plan_project,
     _progress,
+    export_size,
     log,
     source_size,
 )
@@ -103,7 +104,13 @@ async def captions(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
     #: Every lane that plays the creator's footage through its edit — Clip's moments too.
     whole = project is not None and spec(project.recipe).plays_edit
     source = await source_size(ctx.session, project)
-    size = ffmpeg.size_for(payload.get("aspect", "9:16"), source) or ffmpeg.ASPECTS["9:16"]
+    #: The video's size, so the captions are drawn at it: the same answer compose gets.
+    size = (
+        await export_size(
+            ctx.session, project, payload.get("aspect", "9:16"), payload.get("resolution")
+        )
+        or ffmpeg.ASPECTS["9:16"]
+    )
     #: Pinned to the picture where the creator put it, so it lands on the same spot of the
     #: footage in every shape — see `captions.on_frame`. Footage only: narrated pictures are
     #: many, each framed for itself, and there is no one picture to pin to.
@@ -237,6 +244,10 @@ async def captions(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
                 "blurs": payload.get("blurs"),
                 "sequence": payload.get("sequence"),
                 "dub_audio": payload.get("dub_audio"),
+                #: The creator's size and quality: compose sizes the video as the captions
+                #: were drawn here, and encodes it at the quality asked for.
+                "resolution": payload.get("resolution"),
+                "quality": payload.get("quality"),
             },
             project=project_id,
         )

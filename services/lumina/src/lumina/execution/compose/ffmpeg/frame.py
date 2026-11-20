@@ -360,24 +360,62 @@ ORIGINAL = "original"
 SHAPES: tuple[str, ...] = (*ASPECTS, ORIGINAL)
 #: Every fixed shape is 1080 on its short side, and the original is sized to match.
 _SHORT_EDGE = 1080
+#: The smallest short side an export comes out at, however small its footage: below 720 the
+#: platforms a video is posted to treat it as low quality.
+MIN_SHORT_EDGE = 720
 #: A panorama is not made 1080 tall at any cost: past this the long side is capped instead.
 _LONG_EDGE = 3840
 
 
-def size_for(aspect: str, source: Size | None = None) -> Size | None:
+def _side(n: float) -> int:
+    """A frame's side, to the nearest even number: H.264 in yuv420p will not encode an odd
+    width or height. Rounded where `_even` floors — a blur region must stay inside the
+    picture; a frame's side should be the nearest it can be."""
+    return max(2, round(n / 2) * 2)
+
+
+def size_for(
+    aspect: str,
+    source: Size | None = None,
+    *,
+    short: int | None = None,
+    shown: Size | None = None,
+) -> Size | None:
     """The pixel size of an export shape, or None for one that does not exist.
 
     `source` is the footage's size, needed only for `ORIGINAL`, which keeps its ratio at the
     same 1080 short edge the fixed shapes use. Without it — nothing uploaded, or the size not
     yet measured — the original is the widest common shape rather than a failed render.
+
+    `shown` is the footage when it is the picture, and the export is no bigger than shows it
+    at its own size, fitted: a 720x1280 upload exported 9:16 at 1080x1920 was enlarged half
+    again, every pixel encoded for no detail it had — 12.2 s a minute against 7.0 s at
+    720x1280 (21 November). The frame is what is measured against, not the footage's
+    pixels: a 1280x720 upload in a vertical 1080x1920 export is shown 1080 wide, smaller than
+    it is, and keeps its size. Never below `MIN_SHORT_EDGE`. `short` is the creator's choice
+    of a smaller short edge, never a larger one.
     """
     if aspect != ORIGINAL:
-        return ASPECTS.get(aspect)
-    if source is None or source.w <= 0 or source.h <= 0:
-        return ASPECTS["16:9"]
-    scale = min(_SHORT_EDGE / min(source.w, source.h), _LONG_EDGE / max(source.w, source.h))
-    #: Even on both sides: H.264 in yuv420p will not encode an odd width or height.
-    return Size(max(2, round(source.w * scale / 2) * 2), max(2, round(source.h * scale / 2) * 2))
+        base = ASPECTS.get(aspect)
+    elif source is None or source.w <= 0 or source.h <= 0:
+        base = ASPECTS["16:9"]
+    else:
+        scale = min(_SHORT_EDGE / min(source.w, source.h), _LONG_EDGE / max(source.w, source.h))
+        base = Size(_side(source.w * scale), _side(source.h * scale))
+    if base is None:
+        return None
+    edge = min(base.w, base.h)
+    want = float(min(short or edge, edge))
+    if shown is not None and shown.w > 0 and shown.h > 0:
+        #: How much the footage is enlarged, fitted into the full-size frame.
+        enlarged = min(base.w / shown.w, base.h / shown.h)
+        if enlarged > 1:
+            want = min(want, edge / enlarged)
+    want = max(float(MIN_SHORT_EDGE), want)
+    if want >= edge:
+        return base
+    k = want / edge
+    return Size(_side(base.w * k), _side(base.h * k))
 
 
 def fill_zoom(width: int, height: int, size: Size) -> float:

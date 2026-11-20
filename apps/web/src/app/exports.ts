@@ -6,13 +6,18 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { useQueryClient } from '@tanstack/react-query'
 
-import type { PlanOut, RenderOut } from '@lumina/client'
+import type { NewRender, PlanOut, RenderOut } from '@lumina/client'
 
 import { messageOf, shortfallOf, type Shortfall } from '../api/errors'
 import { useSetEditShape, useStartRender } from '../api/queries'
 import type { useKit } from './kit'
 import { formatsOf } from './rows'
 import type { Screen } from './data'
+
+/** How much picture an export keeps for its size: a bitrate per pixel on the server. */
+export type ExportQuality = NonNullable<NewRender['quality']>
+/** A smaller short edge than the video allows, or null for the largest it allows. */
+export type ExportResolution = NewRender['resolution'] | null
 
 export function useExports(
   projectId: string | null,
@@ -61,6 +66,10 @@ export function useExports(
     captionHighlight,
   } = kit
 
+  //: The file's size and quality, chosen at Export and kept for every export after it.
+  const [quality, setQuality] = useState<ExportQuality>('recommended')
+  const [resolution, setResolution] = useState<ExportResolution>(null)
+
   /**
    * Render one shape, or several.
    *
@@ -74,6 +83,8 @@ export function useExports(
       startRender.mutate(
         {
           aspects: Array.isArray(aspect) ? aspect : [aspect],
+          quality,
+          resolution,
           caption_style: captionStyle,
           caption_bottom: captionBottom,
           caption_scale: captionScale,
@@ -104,6 +115,8 @@ export function useExports(
     [
       startRender,
       setShortfall,
+      quality,
+      resolution,
       captionStyle,
       captionBottom,
       captionScale,
@@ -170,6 +183,10 @@ export function useExports(
   return {
     render,
     startRender,
+    exportQuality: quality,
+    setExportQuality: setQuality,
+    exportResolution: resolution,
+    setExportResolution: setResolution,
     //: Why the last render request was refused, in the server's own words. Surfaced because
     //: the button used to fire and ignore the answer: a refusal left the screen unchanged,
     //: which reads as a broken button rather than as a reason.

@@ -2630,6 +2630,33 @@
   font: 400 11px/1.4 var(--ui);
   color: var(--ink-4);
 }
+/* The lines "Generate again" will speak, as numbers to go to. */
+.lv .ed-unspoken {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  font: 400 11px/1.4 var(--ui);
+  color: var(--ink-3);
+}
+.lv .ed-unspoken > span {
+  margin-inline-end: 2px;
+}
+.lv .ed-unspoken button {
+  min-width: 26px;
+  height: 22px;
+  padding: 0 6px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--ink-2);
+  font: 500 11px/1 var(--mono);
+  cursor: pointer;
+}
+.lv .ed-unspoken button:hover {
+  border-color: var(--accent-line);
+  color: var(--ink);
+}
 @media (max-width: 720px) {
   .lv .ed-dub {
     flex-direction: column;
@@ -3312,6 +3339,13 @@
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
 }
+/* Room for the scrollbar kept whether or not it is showing. A pane that scrolls (a dub's, with
+   its voice) was otherwise 15 px narrower than one that does not (a subtitle's), and the same
+   line laid out differently: In and Out side by side on one, one under the other on the
+   other. */
+.lv .ed2-inspect {
+  scrollbar-gutter: stable;
+}
 
 .lv .ed2 {
   --ed2-words: clamp(330px, 26.4vw, 400px);
@@ -3498,6 +3532,58 @@
 }
 .lv .ed2-export {
   white-space: nowrap;
+}
+/* Export's size and quality, opened by the button and made by the one under them. */
+.lv .ed2-export-at {
+  position: relative;
+}
+.lv .ed2-export-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  inset-inline-start: 0;
+  z-index: 30;
+  display: grid;
+  gap: 14px;
+  width: 300px;
+  padding: 14px;
+  border-radius: 14px;
+  border: 1px solid var(--line-2);
+  background: rgba(24, 25, 31, 0.98);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.5);
+}
+.lv .ed2-export-menu[data-side='right'] {
+  inset-inline-start: auto;
+  inset-inline-end: 0;
+}
+.lv .ed2-export-row {
+  display: grid;
+  gap: 6px;
+}
+.lv .ed2-export-row > span {
+  font: 600 11px/1 var(--ui);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-4);
+}
+.lv .ed2-export-row .ed2-seg {
+  display: flex;
+}
+.lv .ed2-export-row .ed2-seg button {
+  flex: 1 1 0;
+  justify-content: center;
+  padding: 0 8px;
+}
+.lv .ed2-export-row > small {
+  font: 400 12px/1.4 var(--ui);
+  color: var(--ink-3);
+}
+/* A row, as the bar's Export is: `ui-go` is a grid, which stacked "Export ·" over the number. */
+.lv .ed2-export-go {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: 100%;
 }
 .lv .ed2-words {
   grid-area: words;
@@ -4277,11 +4363,12 @@
 }
 /* Side by side while both fit, one under the other once they don't: two equal columns in a
    300 px inspector left about 127 px each, and a time past ten minutes ("10:50.5") needed 155
-   and pushed its + out of the box. */
+   and pushed its + out of the box. Spaced tightly enough that two short times fit beside the
+   inspector's scrollbar gutter (`.ed2-inspect`) at its usual width. */
 .lv .ed2-inout {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 6px;
 }
 .lv .ed2-tc {
   flex: 1 1 auto;
@@ -4289,8 +4376,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
-  padding: 8px 10px;
+  gap: 4px;
+  padding: 8px;
   border-radius: 12px;
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.02));
   border: 1px solid rgba(255, 255, 255, 0.08);
@@ -4314,7 +4401,7 @@
 .lv .ed2-tc-step {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
+  gap: 1px;
 }
 .lv .ed2-tc-step button {
   display: grid;
@@ -4338,7 +4425,7 @@
   cursor: default;
 }
 .lv .ed2-tc .ed-clockfield .ed-seg {
-  padding: 3px 1px;
+  padding: 3px 0;
   border: 0;
   overflow: visible;
 }

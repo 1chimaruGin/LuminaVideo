@@ -2678,6 +2678,7 @@ async def test_a_dub_is_voiced_when_asked_and_knows_when_its_voice_is_out_of_dat
     assert retimed.status_code == 200, retimed.text
     plan = (await api.get(f"/projects/{project_id}/plan", headers=auth(user_id))).json()
     assert (plan["voice_state"], plan["voice_unspoken"]) == ("stale", 0)
+    assert plan["voice_unspoken_lines"] == [], "a moved line is not one to speak"
     replaced = await api.post(f"/projects/{project_id}/voice", headers=auth(user_id))
     assert replaced.json()["voice_state"] == "ready"
     assert len(spoken) == 2, "moving a line spoke it again"
@@ -2691,6 +2692,8 @@ async def test_a_dub_is_voiced_when_asked_and_knows_when_its_voice_is_out_of_dat
     plan = (await api.get(f"/projects/{project_id}/plan", headers=auth(user_id))).json()
     assert plan["voice_state"] == "stale", "the voice still says the old line"
     assert plan["voice_unspoken"] == 1, "one line reworded, one line to speak"
+    #: Which one, so the editor can name it rather than only count it.
+    assert plan["voice_unspoken_lines"] == [plan["scenes"][0]["id"]]
     stale = await api.post(
         f"/renders/project/{project_id}", headers=auth(user_id), json={"aspects": ["original"]}
     )

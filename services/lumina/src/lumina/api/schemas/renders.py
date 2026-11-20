@@ -24,6 +24,11 @@ class NewRender(BaseModel):
     """Deliver. One storyboard, up to three aspects."""
 
     aspects: list[str] = Field(default_factory=lambda: ["9:16"], min_length=1, max_length=3)
+    #: How much picture the file keeps for its size — a bitrate per pixel (`ffmpeg.Quality`).
+    quality: Literal["smaller", "recommended", "best"] = "recommended"
+    #: A smaller short edge than the footage allows, for a quicker export and a smaller file.
+    #: None is the largest that shows the footage at its own size (`ffmpeg.size_for`).
+    resolution: Literal[720] | None = None
     caption_style: str = "outline"
     #: Where the captions sit, as a share of the frame measured up from the bottom edge. The
     #: creator drags this on the preview; 0.16 is where it was hardcoded, which is right for

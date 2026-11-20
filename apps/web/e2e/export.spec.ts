@@ -18,15 +18,25 @@ test('Export makes the video and the delivery page offers it once it is made', a
 
   await page.goto(`/#/p/${id}/captions`)
   await expect(page.getByText(BURMESE[0]!, { exact: true }).first()).toBeVisible()
+  //: Export opens the file's size and quality first; the button under them makes it.
   await page.locator('.ed2-export').click()
+  const dialog = page.getByRole('dialog', { name: 'Export' })
+  await dialog.getByRole('radiogroup', { name: 'Size' }).getByRole('radio', { name: '720p' }).click()
+  await dialog
+    .getByRole('radiogroup', { name: 'Quality' })
+    .getByRole('radio', { name: 'Smaller' })
+    .click()
+  await expect(dialog.getByRole('radio', { name: 'Smaller' })).toHaveAttribute('aria-checked', 'true')
+  await dialog.getByRole('button', { name: /^Export/ }).click()
 
   await expect(page).toHaveURL(new RegExp(`#/p/${id}/deliver$`))
   await expect(page.getByRole('heading', { name: 'It’s ready.' })).toBeVisible({
     timeout: 180_000,
   })
   await expect(page.getByRole('link', { name: /Download/ }).first()).toBeVisible()
-  //: The step strip says so too: an export ticks Export.
+  //: The step bar is on Export. (Its finished steps carry a check icon, not a "✓" in their
+  //: names, and the step being shown is never marked finished.)
   await expect(
-    page.getByRole('navigation', { name: 'Steps' }).getByRole('button', { name: /✓\s*Export/ }),
-  ).toBeVisible()
+    page.getByRole('navigation', { name: 'Steps' }).getByRole('button', { name: 'Export' }),
+  ).toHaveAttribute('aria-current', 'step')
 })

@@ -25,8 +25,8 @@ from lumina.execution.stages._shared import (
     Ctx,
     _plan_project,
     _progress,
+    export_size,
     log,
-    source_size,
 )
 from lumina.intelligence.languages import detect
 
@@ -72,13 +72,21 @@ async def compose(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
     # recipe name — a scene either points into a source video or it does not.
     project = await ctx.session.get(Project, (await _plan_project(ctx, scenes[0].plan_id)))
     source_id = project.source_asset_id if project is not None else None
+    #: The size the captions were drawn at (`stages.captions` asks the same question).
     size = (
-        ffmpeg.size_for(aspect, await source_size(ctx.session, project)) or ffmpeg.ASPECTS["9:16"]
+        await export_size(ctx.session, project, aspect, payload.get("resolution"))
+        or ffmpeg.ASPECTS["9:16"]
+    )
+    #: What the finished video is encoded at: the creator's choice, as a bitrate for its size.
+    bitrate = ffmpeg.bitrate_for(
+        size, ffmpeg.Quality(payload.get("quality") or ffmpeg.Quality.RECOMMENDED)
     )
 
     with tempfile.TemporaryDirectory(prefix="lumina-compose-") as tmp:
         work = Path(tmp)
         clips: list[Path] = []
+        #: An edited video's picture, cut in the final pass; its sound is then `clips`.
+        pieces: list[ffmpeg.Piece] = []
 
         #: Fetched when some scene points into it — or when the whole lane is *about* the
         #: footage. Narrate's scenes carry no source timestamps at all (its clock comes from
@@ -242,6 +250,11 @@ async def compose(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
                     if sc.vo_asset_id is not None and upload is not None:
                         dub_of.setdefault(upload, sc.vo_asset_id)
                 dubbed: dict[uuid.UUID, Path | None] = dict.fromkeys(dub_of)
+                #: Each piece's picture is cut in the final pass, not encoded here and again
+                #: there (`ffmpeg.Piece`); only its sound is cut now, which is quick. Not for
+                #: an edit of many pieces, which would hold them all open at once
+                #: (`ffmpeg.JOIN_MAX_PIECES`): those are encoded one by one, then joined.
+                one_pass = len(cut.clips) <= ffmpeg.JOIN_MAX_PIECES
                 for i, piece in enumerate(cut.clips):
                     path = files.get(piece.asset_id)
                     if path is None:
@@ -254,22 +267,44 @@ async def compose(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
                         voice_track = work / f"dub-{len(files)}-{i}.wav"
                         await ctx.assets.save_to(dub_of[piece.asset_id], voice_track)
                         dubbed[piece.asset_id] = voice_track
-                    clips.append(
-                        await ffmpeg.cut(
-                            path,
-                            work / f"seq-{i:03d}.mp4",
+                    pre = await unblur(path, piece.asset_id, piece.in_ms)
+                    silent = not (await probed(path)).has_audio
+                    under = dub_windows.get(piece.asset_id, []) if dub_windows is not None else None
+                    if not one_pass:
+                        clips.append(
+                            await ffmpeg.cut(
+                                path,
+                                work / f"seq-{i:03d}.mp4",
+                                start_ms=piece.in_ms,
+                                end_ms=piece.out_ms,
+                                size=size,
+                                framing=framing,
+                                pre=pre,
+                                silent=silent,
+                                audio=voice_track,
+                                keep_under=under,
+                                fade_ms=fade_ms,
+                                volume=original_volume,
+                            )
+                        )
+                        continue
+                    pieces.append(
+                        ffmpeg.Piece(
+                            path=path,
                             start_ms=piece.in_ms,
                             end_ms=piece.out_ms,
-                            size=size,
-                            framing=framing,
-                            pre=await unblur(path, piece.asset_id, piece.in_ms),
-                            silent=not (await probed(path)).has_audio,
+                            chain=ffmpeg.place(size, framing, pre),
+                        )
+                    )
+                    clips.append(
+                        await ffmpeg.cut_sound(
+                            path,
+                            work / f"seq-{i:03d}.wav",
+                            start_ms=piece.in_ms,
+                            end_ms=piece.out_ms,
+                            silent=silent,
                             audio=voice_track,
-                            keep_under=(
-                                dub_windows.get(piece.asset_id, [])
-                                if dub_windows is not None
-                                else None
-                            ),
+                            keep_under=under,
                             fade_ms=fade_ms,
                             volume=original_volume,
                         )
@@ -400,7 +435,16 @@ async def compose(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
         layers = await _text_track(payload, project, work, size, aspect, span_ms)
         placed = _stickers(payload, aspect, span_ms)
         overlay = await _caption_overlay(
-            ctx, payload, work, size, reframe, mark, layers, span_ms, placed
+            ctx,
+            payload,
+            work,
+            size,
+            reframe,
+            mark,
+            layers,
+            span_ms,
+            placed,
+            video=ffmpeg.JOINED if pieces else "0:v",
         )
         #: Only over the whole, untouched upload — an edited video's clips already carry
         #: their sound, mixed as each was cut — and only when there is a sound to keep.
@@ -456,6 +500,8 @@ async def compose(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
             #: The final encode is most of the render's time, so most of its progress bar.
             total_ms=span_ms,
             on_progress=_progress(payload.get("render_id"), *ENCODE_PROGRESS),
+            pieces=pieces or None,
+            bitrate=bitrate,
         )
         duration = await ffmpeg.probe_duration_ms(out)
         asset = await ctx.assets.put_path(
@@ -639,11 +685,13 @@ async def _caption_overlay(
     layers: list[captions_mod.CaptionState] | None = None,
     span_ms: int | None = None,
     placed: list[stickers_mod.Placed] | None = None,
+    video: str = "0:v",
 ) -> tuple[list[str], str] | None:
     """Materialise the caption states this render was handed, ready for the filter graph.
 
     Returns None when there are none, so an uncaptioned render still stream-copies its video
-    instead of paying for a re-encode that changes nothing.
+    instead of paying for a re-encode that changes nothing. `video` is the picture they go on
+    (`overlay_filter`).
     """
     ids = payload.get("caption_asset_ids") or []
     windows = payload.get("caption_windows") or []
@@ -659,6 +707,7 @@ async def _caption_overlay(
             layers=layers,
             span_ms=span_ms,
             stickers=placed,
+            video=video,
         )
         return (inputs, graph) if graph else None
 
@@ -681,5 +730,6 @@ async def _caption_overlay(
         span_ms=span_ms,
         cover=payload.get("cover"),
         stickers=placed,
+        video=video,
     )
     return (inputs, graph) if graph else None

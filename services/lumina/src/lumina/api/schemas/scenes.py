@@ -255,6 +255,9 @@ class PlanOut(BaseModel):
     #: Zero when only timings changed — then it is placement alone, and the editor redoes it
     #: by itself so the voice follows the subtitles.
     voice_unspoken: int = 0
+    #: The scenes those lines are on, in order, so the editor can say which lines they are.
+    #: A line said twice with the same words is listed twice and counted once above.
+    voice_unspoken_lines: list[uuid.UUID] = Field(default_factory=list)
     #: How far "Shift all" has moved the track in total, so the editor can offer to reset it.
     shifted_ms: int = 0
     #: How the dub sits over the original sound. Defaults on every lane; only a dub reads it.

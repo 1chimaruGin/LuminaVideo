@@ -25,6 +25,7 @@ from __future__ import annotations
 import hashlib
 import uuid
 from collections.abc import Sequence
+from dataclasses import dataclass
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any
 
@@ -370,28 +371,56 @@ async def state(session: AsyncSession, project: Project, scenes: Sequence[Scene]
     return "ready"
 
 
-async def unspoken(session: AsyncSession, project: Project, scenes: Sequence[Scene]) -> int:
-    """How many lines generating the voice now would have to speak — the ones whose words,
-    voice or language have no speech stored yet.
+@dataclass(frozen=True, slots=True)
+class Unspoken:
+    """What generating the voice now would have to speak."""
 
-    Zero means the voice is out of date only in *where* its lines sit: a subtitle moved or
+    #: Distinct lines with no speech stored yet: two lines saying the same words are spoken
+    #: once, and count once.
+    count: int
+    #: The scenes those lines are on, in order — so the editor can say which they are.
+    scenes: list[uuid.UUID]
+
+
+async def unspoken_lines(
+    session: AsyncSession, project: Project, scenes: Sequence[Scene]
+) -> Unspoken:
+    """The lines generating the voice now would have to speak — the ones whose words, voice
+    or language have no speech stored yet — and the scenes they are on.
+
+    None means the voice is out of date only in *where* its lines sit: a subtitle moved or
     retimed. Then generating again is placement alone, costs no quota, and the editor does it
     without being asked, so the voice follows the subtitles as they are dragged.
     """
     if not project.voice_id:
-        return 0
-    keys: set[str] = set()
+        return Unspoken(0, [])
+    keyed: list[tuple[Scene, str]] = []
     if _narrated(project):
         language = narration_language(project)
-        keys = {line_key(s.script_line, voice=project.voice_id, language=language) for s in scenes}
+        keyed = [
+            (s, line_key(s.script_line, voice=project.voice_id, language=language)) for s in scenes
+        ]
     for upload, group in ({} if _narrated(project) else uploads_of(project, scenes)).items():
         cues, _ = await lines_of(session, project, group, upload)
-        keys.update(
-            line_key(c.text, voice=project.voice_id, language=project.language) for c in cues
+        #: `lines_of` makes one cue per scene, in the scenes' order.
+        ordered = sorted(group, key=lambda s: s.index)
+        keyed.extend(
+            (scene, line_key(c.text, voice=project.voice_id, language=project.language))
+            for scene, c in zip(ordered, cues, strict=True)
         )
-    if not keys:
-        return 0
-    return len(keys - await _stored(session, keys))
+    if not keyed:
+        return Unspoken(0, [])
+    have = await _stored(session, {key for _, key in keyed})
+    missing = [(scene, key) for scene, key in keyed if key not in have]
+    return Unspoken(
+        count=len({key for _, key in missing}),
+        scenes=[scene.id for scene, _ in sorted(missing, key=lambda x: x[0].index)],
+    )
+
+
+async def unspoken(session: AsyncSession, project: Project, scenes: Sequence[Scene]) -> int:
+    """How many lines generating the voice now would have to speak (`unspoken_lines`)."""
+    return (await unspoken_lines(session, project, scenes)).count
 
 
 async def unspoken_ms(

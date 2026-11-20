@@ -22,6 +22,7 @@ from lumina.execution.stages._shared import (
     ENCODE_PROGRESS,
     PREPARE_PROGRESS,
     Ctx,
+    export_size,
     log,
     source_size,
 )
@@ -92,6 +93,7 @@ __all__ = [
     "captions_mod",
     "cast_settled",
     "compose",
+    "export_size",
     "generate",
     "ingest",
     "line_for",

@@ -80,7 +80,8 @@ async def caption_layout(
     project = await session.get(Project, project_id)
     if project is None or project.channel_id != channel.id or project.current_plan_id is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "no such project")
-    size = ffmpeg.size_for(aspect, await stages.source_size(session, project))
+    #: The size an export is drawn at, so the preview wraps where the export does.
+    size = await stages.export_size(session, project, aspect)
     if size is None:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, f"no export shape {aspect!r}")
 

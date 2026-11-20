@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from lumina.db.base import sessionmaker_for
 from lumina.db.models import Asset, Project, Render
 from lumina.db.models import Plan as PlanRow
+from lumina.domain.recipes import spec
 from lumina.execution.compose import ffmpeg
 from lumina.execution.router import Router
 from lumina.state.assets import AssetStore
@@ -97,6 +98,22 @@ async def source_size(session: AsyncSession, project: Project | None) -> ffmpeg.
     if asset is None or not asset.width or not asset.height:
         return None
     return ffmpeg.Size(asset.width, asset.height)
+
+
+async def export_size(
+    session: AsyncSession, project: Project | None, aspect: str, short: int | None = None
+) -> ffmpeg.Size | None:
+    """The size an export of this shape comes out at — what the captions are drawn for, the
+    video is encoded at, and the editor's caption preview lays out on; one answer for all.
+
+    No bigger than shows the footage at its own size (`size_for`'s `shown`), on a lane where
+    the footage is the picture. Not where an upload is a narration's background, or a
+    generated video's: there the pictures are something else, and the upload's size says
+    nothing about them. `short` is the creator's choice of a smaller one.
+    """
+    source = await source_size(session, project)
+    footage = project is not None and spec(project.recipe).plays_edit
+    return ffmpeg.size_for(aspect, source, short=short, shown=source if footage else None)
 
 
 async def _plan_project(ctx: Ctx, plan_id: uuid.UUID) -> uuid.UUID | None:

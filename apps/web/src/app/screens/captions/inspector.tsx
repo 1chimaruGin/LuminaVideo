@@ -507,23 +507,75 @@ export function LookPane({
  * The voice: on a subtitled video, a way to add one; on a dub or a narration, who speaks,
  * making the speech, and its pace and loudness.
  */
+/** How many line numbers the voice panel lists before it says how many more there are. */
+const UNSPOKEN_SHOWN = 24
+
+/**
+ * The lines "Generate again" will speak, by number — the ones reworded since the voice was
+ * made. Each takes the playhead to its line, so what changed can be read before it is spoken.
+ * A line said twice with the same words is listed twice, though it is spoken once.
+ */
+function UnspokenLines({
+  ids,
+  cues,
+  onGo,
+}: {
+  ids: readonly string[]
+  cues: readonly Cue[]
+  onGo: (cue: Cue) => void
+}) {
+  const first = new Map<string, number>()
+  cues.forEach((c, at) => {
+    if (!first.has(c.sceneId)) first.set(c.sceneId, at)
+  })
+  //: A line cut out of the video has no place to go to, and is spoken for nothing it shows.
+  const found = ids.flatMap((id) => {
+    const at = first.get(id)
+    return at === undefined ? [] : [at]
+  })
+  if (!found.length) return null
+  return (
+    <div className="ed-unspoken" role="group" aria-label="Lines to speak">
+      <span>{found.length === 1 ? 'Line to speak' : 'Lines to speak'}</span>
+      {found.slice(0, UNSPOKEN_SHOWN).map((at) => (
+        <button
+          key={cues[at]!.id}
+          type="button"
+          title={cues[at]!.text}
+          aria-label={`Go to line ${at + 1}`}
+          onClick={() => onGo(cues[at]!)}
+        >
+          {at + 1}
+        </button>
+      ))}
+      {found.length > UNSPOKEN_SHOWN ? <small>and {found.length - UNSPOKEN_SHOWN} more</small> : null}
+    </div>
+  )
+}
+
 export function VoicePane({
   s,
   lines,
   lastEndMs,
+  cues,
   voiced,
   dubbing,
   narrating,
   recapping,
+  onGoToLine,
 }: {
   s: Studio
   /** How many lines there are, and where the last ends — what the voice's price is for. */
   lines: number
   lastEndMs: number
+  /** The lines as shown, to number the ones the voice has still to speak. */
+  cues: readonly Cue[]
   voiced: boolean
   dubbing: boolean
   narrating: boolean
   recapping: boolean
+  /** Take the playhead to a line, and show it. */
+  onGoToLine: (cue: Cue) => void
 }) {
   return (
     <>
@@ -646,6 +698,9 @@ export function VoicePane({
                 </>
               ) : null}
             </small>
+          ) : null}
+          {voiced && s.voiceState === 'stale' && s.voiceUnspokenLines.length > 0 && !s.generatingVoice ? (
+            <UnspokenLines ids={s.voiceUnspokenLines} cues={cues} onGo={onGoToLine} />
           ) : null}
           {voiced ? (
             /*

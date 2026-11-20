@@ -69,7 +69,12 @@ async def _rgb(video: Path, at: float) -> tuple[int, int, int]:
     return out[0], out[1], out[2]
 
 
-async def test_trim_cut_and_join_render_as_one_video(ctx, session, tmp_path: Path) -> None:
+@pytest.mark.parametrize("one_pass", [True, False], ids=["one pass", "cut first"])
+async def test_trim_cut_and_join_render_as_one_video(
+    ctx, session, tmp_path: Path, monkeypatch, one_pass: bool
+) -> None:
+    """In one pass up to `JOIN_MAX_PIECES`, cut first beyond it — the same video either way."""
+    monkeypatch.setattr(ffmpeg, "JOIN_MAX_PIECES", 8 if one_pass else 1)
     red = await _video(tmp_path / "red.mp4", "red", "640x360", 4, sound=True)
     blue = await _video(tmp_path / "blue.mp4", "blue", "480x360", 3, sound=False)
     red_asset = await ctx.assets.put_path(
@@ -148,7 +153,8 @@ async def test_trim_cut_and_join_render_as_one_video(ctx, session, tmp_path: Pat
     rendered = tmp_path / "out.mp4"
     rendered.write_bytes(await ctx.assets.read(uuid.UUID(out["asset_id"])))
     probe = await ffmpeg.probe(rendered)
-    assert (probe.width, probe.height) == (1920, 1080)
+    #: A 640x360 upload is not enlarged to 1080, only to the 720 an export is never below.
+    assert (probe.width, probe.height) == (1280, 720)
     assert probe.has_audio, "the silent upload got a silent track instead of breaking the join"
 
     def red_(c: tuple[int, int, int]) -> bool:

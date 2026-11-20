@@ -25,8 +25,12 @@ def overlay_filter(
     span_ms: int | None = None,
     cover: dict[str, Any] | None = None,
     stickers: list[Placed] | None = None,
+    video: str = "0:v",
 ) -> tuple[list[str], str]:
     """Build the ffmpeg inputs and filter graph that burn the captions in.
+
+    `video` is the picture they go on: the first input's, or an edited video's pieces joined
+    in the same graph (`ffmpeg.JOINED`), whose first input is then their sound alone.
 
     **One overlay, fed by a timed sequence** — not one overlay per caption.
 
@@ -71,16 +75,16 @@ def overlay_filter(
         # shape, unbranded.
         if not base and not watermark:
             return [], ""
-        head = f"[0:v]{base}[plain]" if base else "[0:v]null[plain]"
+        head = f"[{video}]{base}[plain]" if base else f"[{video}]null[plain]"
         brand, tail = _brand("[plain]", watermark, size, 1)
         return brand, f"{head};{tail}" if tail else f"{head.replace('[plain]', '[vout]')}"
 
     inputs: list[str] = []
     parts: list[str] = []
-    label = "[0:v]"
+    label = f"[{video}]"
     stream = 1
     if base:
-        parts.append(f"[0:v]{base}[base]")
+        parts.append(f"[{video}]{base}[base]")
         label = "[base]"
     #: The footage's own subtitles, blurred out under where ours go — on the framed picture,
     #: so it sits exactly behind the caption box whatever the source's shape.

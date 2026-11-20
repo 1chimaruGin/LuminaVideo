@@ -412,6 +412,10 @@ async def start_render(
                 "sequence": project.sequence or {},
                 #: How the dub sits over the original sound, as it is now.
                 "dub_audio": DubAudio.of(project.dub_audio).model_dump(mode="json"),
+                #: The file's size and quality, as asked. Not part of the fingerprint: the
+                #: same video at another size is not one made before an edit.
+                "resolution": body.resolution,
+                "quality": body.quality,
             },
             project=project.id,
         )

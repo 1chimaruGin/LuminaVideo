@@ -90,6 +90,7 @@ import {
 import { DUB_FADE_MS, useDubTrack, useMusicTrack, useOriginalLevel } from './captions/audio'
 import { useHistory } from './captions/history'
 import { useBackdrop, useFraming } from './captions/framing'
+import { ExportMenu } from './captions/ExportMenu'
 import { AudioPane, LinePane, LookPane, SelectionPane, VoicePane } from './captions/inspector'
 import { useBlurs, useTextLayers } from './captions/layers'
 import { useStickers } from './captions/stickers'
@@ -1400,19 +1401,16 @@ export function Captions({ s }: { s: Studio }) {
           </span>
         }
         next={
-          <button
-              type="button"
-              className="ui-go tk-next ed2-export"
-              title={held ?? why}
-              onClick={() => s.exportVideo(shape)}
-              disabled={Boolean(held)}
-            >
-              {held ?? (
-                <>
-                  Export · <span className="ed2-num">{s.exportCredits}</span>
-                </>
-              )}
-            </button>
+          <ExportMenu
+            held={held}
+            why={why}
+            credits={s.exportCredits}
+            resolution={s.exportResolution}
+            quality={s.exportQuality}
+            onResolution={s.setExportResolution}
+            onQuality={s.setExportQuality}
+            onExport={() => s.exportVideo(shape)}
+          />
         }
       />
         <div
@@ -2019,10 +2017,15 @@ export function Captions({ s }: { s: Studio }) {
                       s={s}
                       lines={cues.length}
                       lastEndMs={cues.at(-1)?.endMs ?? 0}
+                      cues={cues}
                       voiced={voiced}
                       dubbing={dubbing}
                       narrating={narrating}
                       recapping={recapping}
+                      onGoToLine={(cue) => {
+                        seek(inside(cue.startMs, cue.endMs))
+                        openPane('line')
+                      }}
                     />
                   ) : null}
                   {pane === 'audio' ? (

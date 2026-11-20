@@ -470,48 +470,26 @@ async def cut(
     With `keep_under` — the windows the dub speaks in, in the upload's time — the clip's own
     sound stays, silenced only under them (`dub_under`).
     """
-    mixed = audio is not None and keep_under is not None and not silent
-    if audio is not None:
-        quiet = ["-ss", f"{start_ms / 1000:.3f}", "-i", str(audio)]
-    elif silent:
-        quiet = ["-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=48000"]
-    else:
-        quiet = []
+    extra, sound = _sound_of(
+        start_ms=start_ms,
+        silent=silent,
+        audio=audio,
+        keep_under=keep_under,
+        fade_ms=fade_ms,
+        volume=volume,
+        picture=True,
+    )
     await run(
         "-ss",
         f"{start_ms / 1000:.3f}",
         "-i",
         str(source),
-        *quiet,
+        *extra,
         "-t",
         f"{max(1, end_ms - start_ms) / 1000:.3f}",
         "-vf",
         place(size, framing, pre),
-        *(
-            [
-                "-filter_complex",
-                dub_under(
-                    "0:a",
-                    "1:a",
-                    "aout",
-                    keep_under or [],
-                    offset_ms=start_ms,
-                    fade_ms=fade_ms,
-                    volume=volume,
-                ),
-                "-map",
-                "0:v:0",
-                "-map",
-                "[aout]",
-            ]
-            if mixed
-            else ["-map", "0:v:0", "-map", "1:a:0"]
-            if quiet
-            else []
-        ),
-        #: No voice over it: the clip's own sound, at the level the creator set — the same
-        #: setting a dub's original takes under its voice (`dub_under`).
-        *(["-af", f"volume={volume:.3f}"] if not quiet and abs(volume - 1.0) > 1e-3 else []),
+        *sound,
         *video_codec(),
         "-pix_fmt",
         "yuv420p",
@@ -529,6 +507,97 @@ async def cut(
         "2",
         "-movflags",
         "+faststart",
+        str(out),
+    )
+    return out
+
+
+def _sound_of(
+    *,
+    start_ms: int,
+    silent: bool,
+    audio: Path | None,
+    keep_under: list[tuple[int, int]] | None,
+    fade_ms: int,
+    volume: float,
+    picture: bool,
+) -> tuple[list[str], list[str]]:
+    """One cut's sound: the input it needs besides its upload, and how it is mapped — the
+    dub's stretch over it, silence where the upload has none, or the upload's own sound at
+    the creator's level. Shared by `cut` and `cut_sound`, so a piece sounds the same whether
+    its picture is encoded with it or in the final pass."""
+    mixed = audio is not None and keep_under is not None and not silent
+    if audio is not None:
+        extra = ["-ss", f"{start_ms / 1000:.3f}", "-i", str(audio)]
+    elif silent:
+        extra = ["-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=48000"]
+    else:
+        extra = []
+    video = ["-map", "0:v:0"] if picture else []
+    if mixed:
+        under = dub_under(
+            "0:a",
+            "1:a",
+            "aout",
+            keep_under or [],
+            offset_ms=start_ms,
+            fade_ms=fade_ms,
+            volume=volume,
+        )
+        return extra, ["-filter_complex", under, *video, "-map", "[aout]"]
+    if extra:
+        return extra, [*video, "-map", "1:a:0"]
+    #: No voice over it: the clip's own sound, at the level the creator set — the same
+    #: setting a dub's original takes under its voice (`dub_under`).
+    level = ["-af", f"volume={volume:.3f}"] if abs(volume - 1.0) > 1e-3 else []
+    return extra, [*([] if picture else ["-map", "0:a:0"]), *level]
+
+
+async def cut_sound(
+    source: Path,
+    out: Path,
+    *,
+    start_ms: int,
+    end_ms: int,
+    silent: bool = False,
+    audio: Path | None = None,
+    keep_under: list[tuple[int, int]] | None = None,
+    fade_ms: int = DUB_FADE_MS,
+    volume: float = 1.0,
+) -> Path:
+    """One cut's sound alone, as `cut` makes it, for a piece whose picture is cut in the final
+    pass (`Piece`, `stitch`) — so the video is encoded once rather than once per piece and
+    again joined.
+
+    PCM rather than AAC: these are joined back to back, and every AAC encode starts with a
+    frame of priming silence that a join would keep, a click at every cut. Nothing is
+    decoded but sound: the picture is not mapped.
+    """
+    extra, sound = _sound_of(
+        start_ms=start_ms,
+        silent=silent,
+        audio=audio,
+        keep_under=keep_under,
+        fade_ms=fade_ms,
+        volume=volume,
+        picture=False,
+    )
+    await run(
+        "-ss",
+        f"{start_ms / 1000:.3f}",
+        "-i",
+        str(source),
+        *extra,
+        "-t",
+        f"{max(1, end_ms - start_ms) / 1000:.3f}",
+        *sound,
+        "-vn",
+        "-c:a",
+        "pcm_s16le",
+        "-ar",
+        "48000",
+        "-ac",
+        "2",
         str(out),
     )
     return out

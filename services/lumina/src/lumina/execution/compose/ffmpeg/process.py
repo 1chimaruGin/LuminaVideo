@@ -6,15 +6,57 @@ import asyncio
 import contextlib
 import shutil
 from collections.abc import Awaitable, Callable
+from enum import StrEnum
+from typing import TYPE_CHECKING
 
 from lumina.config import get_settings
 from lumina.domain import errors
 
+if TYPE_CHECKING:
+    from lumina.execution.compose.ffmpeg.frame import Size
+
 FPS = 30
 
 
-def video_codec() -> list[str]:
+class Quality(StrEnum):
+    """How much of the picture an export keeps, chosen by the creator at Export."""
+
+    SMALLER = "smaller"
+    RECOMMENDED = "recommended"
+    BEST = "best"
+
+
+#: Bits per pixel per frame for each quality — a bitrate, not an x264 `crf`, so the same choice
+#: means the same thing to any encoder that might make the file, a browser's (WebCodecs takes a
+#: bitrate and has no crf) as much as this one. Measured on 30 s of a 720p drama framed 9:16 on
+#: a blurred backdrop at 1080x1920, by SSIM against a lossless encode (21 November):
+#:
+#:     crf 23 (what this was)  3.7 Mbps  0.9832
+#:     0.03                    1.8 Mbps  0.9792
+#:     0.05                    3.0 Mbps  0.9820
+#:     0.08                    4.8 Mbps  0.9835
+#:
+#: Recommended is set where crf 23 was. Encode time was the same at every one: the quality
+#: decides the size of the file, not how long it takes — that is the picture's size.
+BITS_PER_PIXEL: dict[Quality, float] = {
+    Quality.SMALLER: 0.03,
+    Quality.RECOMMENDED: 0.065,
+    Quality.BEST: 0.10,
+}
+
+
+def bitrate_for(size: Size, quality: Quality) -> int:
+    """The video bitrate, in bits per second, of an export this size at this quality."""
+    return round(size.w * size.h * FPS * BITS_PER_PIXEL[quality])
+
+
+def video_codec(bitrate: int | None = None) -> list[str]:
     """The encoder settings every render shares.
+
+    With `bitrate`, the finished video's: that average, a peak of half again over a two-second
+    buffer — so a fast cut gets the bits it needs without a still one taking the same. Without,
+    `crf`: for what is decoded again straight away — a piece, a shot — where only the quality
+    matters and nobody downloads the file.
 
     Measured on a 3:21 720p source scaled to 1080x1920, which is the shape of the real work:
 
@@ -28,22 +70,27 @@ def video_codec() -> list[str]:
     preset costs. Quality per bit is slightly lower than `veryfast` at the same size; on video
     every platform re-encodes on upload anyway, that is the right side of the trade.
 
-    Two things that looked promising and were not, both measured rather than reasoned about:
-    copying the audio instead of re-encoding it saved 0.1s, and not upscaling a 720p source to
-    1080p saved 14% — decode and scaling dominate, not the pixel count of the output.
+    Copying the audio instead of re-encoding it saved 0.1s. Not enlarging a 720p source to
+    1080p was measured at 14% here first; on a 16-core machine, where x264 rather than decoding
+    is the bottleneck, it was 43% (12.2 s a minute against 7.0 s, 21 November) — which is why
+    an export is no bigger than its footage (`size_for`).
 
     Settable, because the right point on this curve depends on hardware nobody has measured yet.
     """
     settings = get_settings()
-    return [
-        "-c:v",
-        "libx264",
-        "-preset",
-        settings.ffmpeg_preset,
-        "-crf",
-        str(settings.ffmpeg_crf),
-        *threads(),
-    ]
+    rate = (
+        [
+            "-b:v",
+            str(bitrate),
+            "-maxrate",
+            str(bitrate * 3 // 2),
+            "-bufsize",
+            str(bitrate * 2),
+        ]
+        if bitrate
+        else ["-crf", str(settings.ffmpeg_crf)]
+    )
+    return ["-c:v", "libx264", "-preset", settings.ffmpeg_preset, *rate, *threads()]
 
 
 def threads() -> list[str]:

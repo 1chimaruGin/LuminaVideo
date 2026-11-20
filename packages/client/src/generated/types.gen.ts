@@ -905,6 +905,8 @@ export type NewProject = {
  */
 export type NewRender = {
     aspects?: Array<string>;
+    quality?: 'smaller' | 'recommended' | 'best';
+    resolution?: 720 | null;
     caption_style?: string;
     caption_bottom?: number;
     caption_scale?: number;
@@ -1030,6 +1032,7 @@ export type PlanOut = {
     edit_shape?: string | null;
     voice_state?: ('none' | 'stale' | 'ready') | null;
     voice_unspoken?: number;
+    voice_unspoken_lines?: Array<string>;
     shifted_ms?: number;
     dub_audio?: DubAudio;
     language?: string;
