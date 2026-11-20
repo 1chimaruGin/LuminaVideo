@@ -230,11 +230,31 @@ async def voices(language: str, session: Session, channel: CurrentChannel) -> li
             )
         )
 
+    #: The voice trained from the creator's own recordings (#65), first among their own.
+    chosen = channels.trained_name(channel) if language == channels.TRAINED_IN else None
+    if chosen:
+        out.insert(
+            0,
+            VoiceOut(
+                id=chosen,
+                character="Trained on your recordings",
+                name="My Burmese voice",
+                mine=True,
+                quality=Quality.PREMIUM.value,
+                per_minute=int(VOICE_PER_MINUTE[Quality.PREMIUM]),
+                unavailable=None
+                if house.HouseVoice().ready()
+                else "Lumina's voices are not set up here",
+            ),
+        )
+        made_first = 1
+    else:
+        made_first = 0
     #: Our trained voices, after the creator's own: in a group of their own, Lumina's voices.
     #: Listed while their server is down, with the reason, as above.
     trained = await channels.house_speakers(session, channel, language)
     running = house.HouseVoice().ready()
-    at = 1 if made is not None else 0
+    at = (1 if made is not None else 0) + made_first
     out[at:at] = [
         VoiceOut(
             id=house.name_of(v),

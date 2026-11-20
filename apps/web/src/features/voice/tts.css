@@ -721,3 +721,147 @@
   padding: 0 12px;
   font-size: 12.5px;
 }
+
+/* Train your Burmese voice. */
+.lv .tv-h {
+  font-size: 17px !important;
+}
+.lv .tv-lede {
+  color: var(--ink-2);
+  font-size: 13.5px;
+}
+.lv .tv-facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.lv .tv-facts > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.04);
+}
+.lv .tv-facts b {
+  font-size: 19px;
+  font-weight: 600;
+}
+.lv .tv-facts small {
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+.lv .tv-consent {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(0, 0, 0, 0.25);
+  font-size: 13.5px;
+  line-height: 1.6;
+  cursor: pointer;
+}
+.lv .tv-consent input {
+  width: 18px;
+  height: 18px;
+  margin-top: 3px;
+  accent-color: #fff;
+}
+.lv .tv-big {
+  margin: 18px 0 0;
+  font-size: 26px;
+  line-height: 1.9;
+  text-align: center;
+  text-wrap: balance;
+}
+.lv .tv-gloss {
+  margin: 0;
+  color: var(--ink-3);
+  font-size: 13px;
+  text-align: center;
+}
+.lv .tv-lvl {
+  margin: 6px auto 0;
+}
+.lv .tv-rec {
+  display: grid;
+  width: 72px;
+  height: 72px;
+  margin: 4px auto 0;
+  place-items: center;
+  border-radius: 50%;
+  background: #fff;
+  color: #111;
+  transition: transform 0.2s var(--ease);
+}
+.lv .tv-rec:active {
+  transform: scale(0.95);
+}
+.lv .tv-rec svg {
+  width: 26px;
+  height: 26px;
+}
+.lv .tv-rec-on {
+  background: #ff6b6b;
+  color: #fff;
+}
+.lv .tv-state {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 13px;
+  text-align: center;
+}
+.lv .tv-row-acts {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+.lv .tv-flag {
+  padding: 0 8px;
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 1px rgba(230, 197, 138, 0.4);
+  color: #f0d6a6;
+  font-size: 11.5px;
+  line-height: 20px;
+  white-space: nowrap;
+}
+.lv .tv-good {
+  color: var(--ink-3);
+  font-size: 11.5px;
+}
+.lv .tv-ver {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 0;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+.lv .tv-ver-wait {
+  opacity: 0.5;
+}
+.lv .tv-ver-wait .tts-spin {
+  margin: 0 7px;
+}
+.lv .tv-ver-t {
+  display: flex;
+  flex-direction: column;
+}
+.lv .tv-ver-t b {
+  font-size: 14px;
+  font-weight: 600;
+}
+.lv .tv-ver-t small {
+  color: var(--ink-3);
+  font-size: 12px;
+}
+@media (max-width: 640px) {
+  .lv .tv-facts {
+    grid-template-columns: 1fr;
+  }
+  .lv .tv-big {
+    font-size: 21px;
+  }
+}

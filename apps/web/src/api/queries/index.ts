@@ -182,3 +182,13 @@ export {
   useShows,
   useStartEpisode,
 } from './series'
+export {
+  useAgree,
+  useChooseTrained,
+  useDropTake,
+  useForgetTraining,
+  useKeepTake,
+  usePutTake,
+  useSendTraining,
+  useTraining,
+} from './training'
