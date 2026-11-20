@@ -13,7 +13,7 @@ from typing import Any
 from lumina.db.base import sessionmaker_for
 from lumina.domain.jobs import STAGE_POOL, Pool, Stage
 from lumina.domain.recipes import RECIPES, Phase
-from lumina.execution import pipeline, stages
+from lumina.execution import pipeline, respell, stages
 from lumina.execution.providers.enabled import enabled
 from lumina.execution.router import Router
 from lumina.execution.stages import drop, series, speaking
@@ -62,7 +62,9 @@ def stage_handler(fn: StageFn) -> Callable[[dict[str, Any]], Awaitable[dict[str,
                 assets=AssetStore(session),
                 ledger=Ledger(session),
             )
-            result = await fn(ctx, payload)
+            #: The channel's words said its way, in whatever this job speaks (`respell`).
+            with respell.using(await respell.words_for(session, payload)):
+                result = await fn(ctx, payload)
             await session.commit()
             return result
 

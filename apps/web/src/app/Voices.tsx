@@ -95,7 +95,7 @@ export function Voices({
     audio.current?.pause()
     //: The creator's own voice is private: its sample is fetched with the session rather than
     //: linked like the library's.
-    const own = (voices.data ?? []).some((v) => v.mine && v.id === picked)
+    const own = (voices.data ?? []).some((v) => (v.mine || v.house) && v.id === picked)
     let src = voiceSampleUrl(picked, language)
     if (own) {
       setPlaying(true)
@@ -133,14 +133,15 @@ export function Voices({
     if (!picked || q === quality) return
     const bare = picked.split(':').pop()
     const current = all.find((v) => v.id === picked)
-    const these = all.filter((v) => v.quality === q && !v.mine && !v.unavailable)
+    const these = all.filter((v) => v.quality === q && !v.mine && !v.house && !v.unavailable)
     const same = these.find((v) => v.id.split(':').pop() === bare)
     const alike = these.find((v) => v.gender === current?.gender)
     const next = same ?? alike ?? these[0]
     if (next) choose.mutate(next.id)
   }
 
-  const shown = all.filter((v) => v.mine || v.quality === quality)
+  //: The creator's own and Lumina's voices whichever quality is looked at: they are their own.
+  const shown = all.filter((v) => v.mine || v.house || v.quality === quality)
   const usable = shown.filter((v) => !v.unavailable)
   const blocked = shown.filter((v) => v.unavailable)
   const rate = (q: Quality) => all.find((v) => v.quality === q)?.per_minute ?? 0

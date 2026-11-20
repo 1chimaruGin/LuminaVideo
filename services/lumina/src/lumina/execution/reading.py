@@ -19,7 +19,7 @@ from typing import Any, Literal
 
 from lumina.domain.money import Cents
 from lumina.domain.voice import Quality
-from lumina.execution import speak
+from lumina.execution import respell, speak
 from lumina.execution.compose import ffmpeg
 from lumina.intelligence.pricing import VOICE_PER_MINUTE
 from lumina.platform import ai
@@ -59,29 +59,12 @@ def sentences(text: str) -> list[str]:
 
 def words_of(identity: dict[str, Any] | None, language: str) -> list[tuple[str, str]]:
     """The creator's own words for `language`: (as written, as said)."""
-    raw = (identity or {}).get("words")
-    if not isinstance(raw, list):
-        return []
-    return [
-        (str(w["written"]), str(w["say"]))
-        for w in raw
-        if isinstance(w, dict)
-        and w.get("language") == language
-        and str(w.get("written") or "").strip()
-        and str(w.get("say") or "").strip()
-    ]
+    return [(w, say) for lang, w, say in respell.parse(identity) if lang == language]
 
 
 def respelled(text: str, words: list[tuple[str, str]]) -> str:
-    """`text` as the voice is given it. A word in Latin letters is matched whole and in any
-    case ("Kichi", "kichi"); in a script without spaces between words, wherever it appears.
-    Longest first, so a word inside a longer one does not change it."""
-    for written, say in sorted(words, key=lambda w: -len(w[0])):
-        if re.fullmatch(r"[A-Za-z0-9' -]+", written):
-            text = re.sub(rf"\b{re.escape(written)}\b", say, text, flags=re.IGNORECASE)
-        else:
-            text = text.replace(written, say)
-    return text
+    """`text` as the voice is given it (`respell.apply`)."""
+    return respell.apply(text, words)
 
 
 def per_minute(voice: str) -> int:
@@ -116,7 +99,9 @@ def quality_of(voice: str) -> Quality:
 
 async def say_line(text: str, *, language: str, voice: str, words: list[tuple[str, str]]) -> bytes:
     """One sentence spoken, as raw PCM — waiting its turn and retrying as every line does."""
-    said = await speak.lines([respelled(text, words)], language=language, voice=voice)
+    #: Respelled here, once, and not again by the words the job has in force.
+    with respell.using(()):
+        said = await speak.lines([respelled(text, words)], language=language, voice=voice)
     return said[0] if said else b""
 
 

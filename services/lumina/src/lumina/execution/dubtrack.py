@@ -36,7 +36,7 @@ from lumina.db.models import Asset, Project, Scene
 from lumina.domain.assets import AssetKind
 from lumina.domain.errors import StepFailedError
 from lumina.domain.recipes import spec
-from lumina.execution import speak
+from lumina.execution import respell, speak
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
@@ -97,7 +97,8 @@ def fingerprint(
     if fill:
         digest.update(b"fill")
     for cue in cues:
-        digest.update(f"{cue.start_ms}:{cue.duration_ms}:{len(cue.text)}:{cue.text}".encode())
+        text = respell.said(cue.text, language)
+        digest.update(f"{cue.start_ms}:{cue.duration_ms}:{len(text)}:{text}".encode())
     return digest.hexdigest()
 
 
@@ -190,6 +191,8 @@ def line_key(text: str, *, voice: str, language: str) -> str:
     placed, never what is said, so it must not cost the line being spoken again.
     """
     voice = speak.speaker(language, voice)
+    #: As said, so a word the creator respelled (`respell`) is a different line to speak.
+    text = respell.said(text, language)
     digest = hashlib.sha256()
     digest.update(f"line|{len(voice)}:{voice}{len(language)}:{language}{len(text)}:{text}".encode())
     return digest.hexdigest()
@@ -540,6 +543,7 @@ def narration_key(
     digest.update(f"narration2|{len(voice)}:{voice}{len(language)}:{language}".encode())
     digest.update(f"speed:{speed:.2f}volume:{volume:.2f}".encode())
     for text in texts:
+        text = respell.said(text, language)
         digest.update(f"{len(text)}:{text}".encode())
     return digest.hexdigest()
 
