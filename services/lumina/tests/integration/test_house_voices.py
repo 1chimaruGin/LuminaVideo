@@ -83,7 +83,7 @@ async def test_a_listed_account_is_offered_them_as_its_own(api, maker, allowed) 
     trained = await _listed(api, user)
 
     assert [v["id"] for v in trained] == ["house:m1", "house:m2", "house:f1", "house:f2"]
-    assert all(v["mine"] and v["quality"] == "premium" for v in trained)
+    assert all(v["house"] and not v["mine"] and v["quality"] == "premium" for v in trained)
     assert all(v["unavailable"] is None for v in trained)
     assert not await _listed(api, user, "en"), "only in the languages they were trained on"
 

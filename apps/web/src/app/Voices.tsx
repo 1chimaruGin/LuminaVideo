@@ -120,7 +120,9 @@ export function Voices({
   const open = (q: Quality) => all.some((v) => v.quality === q && !v.mine && !v.unavailable)
   //: The picked voice's own quality, as the server lists it; read from its name only for a
   //: voice not in the list (one saved before its engine was turned off).
-  const pickedQuality = picked ? (all.find((v) => v.id === picked)?.quality ?? qualityOf(picked)) : null
+  const pickedQuality = picked
+    ? (all.find((v) => v.id === picked)?.quality ?? qualityOf(picked))
+    : null
   const quality: Quality = pickedQuality ?? looking ?? (open('standard') ? 'standard' : 'basic')
 
   if (!all.length) return null
@@ -201,12 +203,28 @@ export function Voices({
                     },
                   ]
                 : []),
+              //: Lumina's own voices, native speakers trained here: a group of their own.
+              ...(usable.some((v) => v.house)
+                ? [
+                    {
+                      label: 'Lumina voices',
+                      choices: usable
+                        .filter((v) => v.house)
+                        .map((v) => ({
+                          value: v.id,
+                          label: v.name || v.character,
+                          hint: [v.gender === 'female' ? 'Female' : 'Male', v.character]
+                            .filter(Boolean)
+                            .join(' · '),
+                        })),
+                    },
+                  ]
+                : []),
               //: Grouped by whether it is a female or a male voice — the first thing a dub has
               //: to match is the person on screen.
               ...genders.flatMap(([gender, heading]) => {
-                //: Not the creator's own: a trained voice has a gender too, and is already
-                //: listed above under "Your voices" — once, not twice.
-                const these = usable.filter((v) => v.gender === gender && !v.mine)
+                //: Not the creator's own or Lumina's: those are listed above — once, not twice.
+                const these = usable.filter((v) => v.gender === gender && !v.mine && !v.house)
                 return these.length
                   ? [
                       {

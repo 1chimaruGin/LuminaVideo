@@ -14,10 +14,6 @@ import { Play } from './audio'
 import { Clone } from './Clone'
 import { Face, grouped, languageGroups, nameOf, sampleOf, voiceLine } from './voices'
 
-/** Where the trained voices were trained: the language they are found in, whatever is picked
- *  (`ai.vendors.house.SPEAKERS`). */
-const TRAINED_IN = 'my'
-
 /** One of the creator's voices, and a language it speaks — the one its sample is read in. */
 type Own = { v: VoiceOut; language: string }
 
@@ -32,18 +28,10 @@ export function Create({
 }) {
   const mine = useMyVoice()
   const voices = useVoices(language)
-  //: The trained voices speak only the languages they were trained in, so they are also
-  //: looked for there: "Your voices" lists every voice that is yours, whatever is picked.
-  const trained = useVoices(TRAINED_IN === language ? null : TRAINED_IN)
   const [cloning, setCloning] = useState<'record' | 'upload' | null>(null)
   const [browsing, setBrowsing] = useState(false)
   const all = voices.data ?? []
-  const own: Own[] = [
-    ...all.filter((v) => v.mine).map((v) => ({ v, language })),
-    ...(trained.data ?? [])
-      .filter((v) => v.mine && !all.some((x) => x.id === v.id))
-      .map((v) => ({ v, language: TRAINED_IN })),
-  ]
+  const own: Own[] = all.filter((v) => v.mine).map((v) => ({ v, language }))
   const library = all.filter((v) => !v.mine && !v.unavailable)
   const nameOfLanguage = (code: string) => languages.find((l) => l.code === code)?.name ?? code
 
@@ -164,7 +152,7 @@ export function Create({
   )
 }
 
-/** The creator's own voices: the one they made, and the trained voices their account has. */
+/** The creator's own voice: the one they made. */
 function Mine({
   voices,
   languageName,

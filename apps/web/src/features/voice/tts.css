@@ -1,0 +1,631 @@
+/* Text to Speech, the composer layout (canvas "Text to Burmese voice", layout C, 21 November):
+ * one box in the middle, readings below it. No waveforms anywhere: a play button and a length
+ * for each sound, and one thin white line with a dot for the player. */
+
+.lv .tts {
+  display: flex;
+  width: min(820px, 100%);
+  margin: 0 auto;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* The box: the script, and under it what it is read in. */
+.lv .tts-comp,
+.lv .tts-card {
+  display: flex;
+  flex-direction: column;
+  border-radius: 20px;
+  background: rgba(22, 23, 28, 0.86);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.08),
+    0 24px 48px -30px rgba(0, 0, 0, 0.9);
+}
+.lv .tts-comp {
+  gap: 14px;
+  padding: 18px 20px 14px;
+}
+.lv .tts-comp textarea {
+  min-height: 150px;
+  resize: vertical;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 17px;
+  line-height: 1.95;
+  outline: none;
+}
+.lv .tts-comp textarea::placeholder {
+  color: var(--ink-3);
+}
+.lv .tts-ctl {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.lv .tts-sp {
+  flex: 1;
+}
+.lv .tts-lang {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding-left: 12px;
+}
+.lv .tts-lang svg {
+  width: 15px;
+  height: 15px;
+  color: var(--ink-3);
+}
+.lv .vx-pill-k {
+  color: var(--ink-3);
+  font-weight: 400;
+}
+.lv .tts-set {
+  position: relative;
+}
+.lv .tts-gear {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+  color: var(--ink-2);
+}
+.lv .tts-gear[aria-expanded='true'] {
+  background: #fff;
+  color: #111;
+}
+.lv .tts-gear svg {
+  width: 17px;
+  height: 17px;
+}
+.lv .tts-count {
+  color: var(--ink-3);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.lv .tts-go,
+.lv .tts-small {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.lv .tts-go em,
+.lv .tts-small em {
+  color: rgba(0, 0, 0, 0.5);
+  font-style: normal;
+  font-weight: 500;
+}
+.lv .tts-small {
+  height: 34px;
+  padding: 0 14px;
+  font-size: 13px;
+}
+.lv .tts-empty {
+  text-align: center;
+}
+
+/* Play buttons in a row of many: small, outlined. */
+.lv .vx-play.vx-play-line {
+  width: 30px;
+  height: 30px;
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.04);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2);
+}
+.lv .vx-play.vx-play-line svg {
+  width: 11px;
+  height: 11px;
+}
+.lv .vx-play.vx-play-line[aria-pressed="true"] {
+  color: #111;
+  background: #fff;
+}
+
+/* The settings sheet. */
+.lv .tts-pop {
+  position: absolute;
+  z-index: 25;
+  top: calc(100% + 8px);
+  left: 0;
+  display: flex;
+  width: min(470px, calc(100vw - 48px));
+  flex-direction: column;
+  border-radius: 18px;
+  background: rgba(24, 25, 31, 0.98);
+  box-shadow:
+    0 30px 70px -20px rgba(0, 0, 0, 0.9),
+    inset 0 0 0 1px var(--line-2);
+  animation: vx-fade 0.25s var(--ease);
+}
+.lv .tts-ps {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+}
+.lv .tts-ps + .tts-ps {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+}
+.lv .tts-ps h4,
+.lv .tts-sub h4 {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.lv .tts-ps .vx-seg {
+  align-self: flex-start;
+}
+.lv .vx-seg button[aria-pressed='true'] {
+  color: #111;
+  background: linear-gradient(#fff, #eceef3);
+}
+.lv .tts-note {
+  margin: 0;
+  color: var(--ink-3);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.lv .tts-addf {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+}
+.lv .tts-addf > span {
+  color: var(--ink-3);
+}
+.lv .tts-addf input {
+  height: 36px;
+  min-width: 0;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--well);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13.5px;
+  outline: none;
+}
+.lv .tts-addf input:focus {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.4);
+}
+.lv .tts-addf .vx-play-line {
+  display: grid;
+}
+.lv .tts-grp {
+  margin-top: 4px;
+  color: var(--ink-3);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.lv .tts-r {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+  font-size: 15px;
+}
+.lv .tts-ar {
+  color: var(--ink-3);
+}
+.lv .tts-say {
+  color: #f0d6a6;
+}
+.lv .tts-here,
+.lv .tts-new {
+  padding: 0 8px;
+  border-radius: 999px;
+  background: #e6c58a;
+  color: #111;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 20px;
+  white-space: nowrap;
+}
+.lv .tts-x {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  color: var(--ink-3);
+  font-size: 18px;
+  line-height: 1;
+}
+.lv .tts-x:hover {
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+/* A reading. */
+.lv .tts-card {
+  gap: 12px;
+  padding: 16px 18px;
+}
+.lv .tts-ch {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.lv .tts-ch h3 {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.lv .tts-ch small,
+.lv .tts-sub small,
+.lv .tts-foot small {
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+.lv .tts-ghost {
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.lv .tts-spin {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  border: 2px solid rgba(255, 255, 255, 0.18);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: tts-spin 0.9s linear infinite;
+}
+@keyframes tts-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.lv .tts-prog {
+  display: block;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.1);
+}
+.lv .tts-prog i {
+  display: block;
+  height: 100%;
+  background: #fff;
+  transition: width 0.6s var(--ease);
+}
+.lv .tts-pl {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.lv .tts-track {
+  position: relative;
+  display: flex;
+  height: 20px;
+  min-width: 120px;
+  flex: 1;
+  align-items: center;
+  cursor: pointer;
+}
+.lv .tts-rail {
+  display: block;
+  width: 100%;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.12);
+}
+.lv .tts-rail i {
+  display: block;
+  height: 100%;
+  background: #fff;
+}
+.lv .tts-knob {
+  position: absolute;
+  top: 50%;
+  width: 12px;
+  height: 12px;
+  margin: -6px 0 0 -6px;
+  border-radius: 50%;
+  background: #fff;
+}
+.lv .tts-tm {
+  color: var(--ink-2);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.lv .tts-fmts {
+  display: flex;
+  gap: 8px;
+}
+.lv .tts-fmt {
+  display: inline-flex;
+  height: 32px;
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px;
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.lv .tts-fmt:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+.lv .tts-fmt svg {
+  width: 14px;
+  height: 14px;
+}
+.lv .tts-sub {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding-top: 4px;
+}
+.lv .tts-lines {
+  display: flex;
+  flex-direction: column;
+}
+.lv .tts-l {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 7px 0;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+.lv .tts-l-err {
+  grid-column: 2 / -1;
+  margin: 0;
+}
+.lv .tts-n {
+  color: var(--ink-3);
+  font-size: 12px;
+  text-align: center;
+}
+.lv .tts-l > .tts-spin {
+  justify-self: center;
+}
+.lv .tts-tx {
+  min-width: 0;
+  font-size: 14.5px;
+  line-height: 1.85;
+}
+.lv .tts-l-wait .tts-tx {
+  color: var(--ink-3);
+}
+.lv .tts-st {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink-3);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.lv .tts-mini {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--ink-2);
+}
+.lv .tts-mini:hover {
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.1);
+}
+.lv .tts-mini:disabled {
+  opacity: 0.45;
+}
+.lv .tts-mini svg {
+  width: 14px;
+  height: 14px;
+}
+.lv .tts-mini .tts-spin {
+  width: 13px;
+  height: 13px;
+}
+.lv .tts-tk {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--ink-2);
+  font-size: 12px;
+}
+.lv .tts-tk button {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--ink);
+  font-size: 13px;
+}
+.lv .tts-tk button:disabled {
+  opacity: 0.35;
+}
+.lv .tts-l-ed {
+  grid-template-columns: 30px minmax(0, 1fr);
+  align-items: start;
+}
+.lv .tts-l-ed .tts-n {
+  padding-top: 10px;
+}
+.lv .tts-edit {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 8px;
+}
+.lv .tts-edit textarea {
+  resize: vertical;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.25);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.35);
+  color: var(--ink);
+  font: inherit;
+  font-size: 14.5px;
+  line-height: 1.85;
+  outline: none;
+}
+.lv .tts-edrow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.lv .tts-edrow small {
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+.lv .tts-link {
+  color: var(--ink-2);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.lv .tts-link:hover {
+  color: var(--ink);
+}
+.lv .tts-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-top: 4px;
+}
+.lv .tts-old {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 14.5px;
+  line-height: 1.85;
+}
+
+/* Earlier readings. */
+.lv .tts-rest {
+  display: flex;
+  flex-direction: column;
+}
+.lv .tts-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 2px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+}
+.lv .tts-dot {
+  width: 30px;
+  height: 30px;
+  flex: none;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+}
+.lv .tts-row-t {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+}
+.lv .tts-row-t b {
+  overflow: hidden;
+  max-width: 100%;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.8;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lv .tts-row-t small {
+  color: var(--ink-3);
+  font-size: 12px;
+}
+
+/* The voice list's search and price. */
+.lv .vx-menu-find {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 6px 6px 4px;
+}
+.lv .vx-menu-find input {
+  height: 36px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  outline: none;
+}
+.lv .vx-menu-find .vx-seg {
+  align-self: flex-start;
+}
+.lv .vx-menu-find .vx-seg button {
+  height: 28px;
+  padding: 0 12px;
+  font-size: 12.5px;
+}
+.lv .vx-menu .vx-menu-group > small {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.lv .vx-menu .vx-menu-group > small span {
+  margin-left: auto;
+  font-size: 11px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+@media (max-width: 640px) {
+  .lv .tts-comp {
+    padding: 14px;
+  }
+  .lv .tts-comp textarea {
+    min-height: 120px;
+    font-size: 15.5px;
+  }
+  .lv .tts-ctl > .tts-sp,
+  .lv .tts-count {
+    display: none;
+  }
+  .lv .tts-go {
+    width: 100%;
+    justify-content: center;
+  }
+  .lv .tts-card {
+    padding: 14px;
+  }
+  .lv .tts-l {
+    grid-template-columns: 22px minmax(0, 1fr);
+  }
+  .lv .tts-l .tts-st {
+    grid-column: 2;
+    flex-wrap: wrap;
+  }
+  .lv .tts-addf {
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  }
+  .lv .tts-addf > button {
+    grid-column: 1 / -1;
+  }
+}

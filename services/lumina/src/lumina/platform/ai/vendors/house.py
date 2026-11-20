@@ -1,10 +1,10 @@
 """Lumina's own trained voices — `house:m1` and the rest — spoken by our voice server
 (`services/voice/server.py`) rather than by a vendor.
 
-Each is a real person's voice, trained with their agreement, and who may choose one is that
-agreement's to say: `HOUSE_VOICES_FOR` lists the accounts, and nobody else is offered them or
-can set them on a project (`state.channels.own_voices`). They are spoken at Premium quality and
-price, like the other natural voices.
+Each is a real person's voice, trained with their agreement, and offered to every account
+(21 November: "everyone can use them"). `HOUSE_VOICES_FOR` can still narrow that to a list of
+accounts; it is "*" unless set. They are spoken at Premium quality and price, like the other
+natural voices.
 
 The server holds every voice on one GPU and reads one line at a time, so this engine is asked
 one line at a time too. Its answer is a WAV at the model's own rate, which `speak.as_pcm` brings
@@ -45,12 +45,14 @@ class HouseSpeaker:
     name: str
     gender: Literal["female", "male"]
     languages: tuple[str, ...]
+    #: What kind of voice, where there is more to say than man or woman.
+    note: str = ""
 
 
 #: The trained voices. Only names and what they speak: the recordings and checkpoints stay
 #: with the voice server, outside the repository.
 SPEAKERS: tuple[HouseSpeaker, ...] = (
-    HouseSpeaker("m1", "M1", "male", ("my",)),
+    HouseSpeaker("m1", "M1", "male", ("my",), "Narrator"),
     HouseSpeaker("m2", "M2", "male", ("my",)),
     HouseSpeaker("f1", "F1", "female", ("my",)),
     HouseSpeaker("f2", "F2", "female", ("my",)),

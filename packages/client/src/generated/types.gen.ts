@@ -683,12 +683,22 @@ export type LibraryPriceOut = {
     price: number;
 };
 
+export type LineAgainIn = {
+    text?: string;
+};
+
 /**
  * One caption's new words.
  */
 export type LineEdit = {
     scene_id: string;
     text: string;
+};
+
+export type LineOut = {
+    text: string;
+    takes?: Array<TakeOut>;
+    take?: number;
 };
 
 /**
@@ -1370,18 +1380,29 @@ export type SpeechIn = {
     text: string;
     language: string;
     voice: string;
+    pause?: 'short' | 'normal' | 'long';
 };
 
 /**
- * One script, spoken: its audio is `/assets/{asset_id}`.
+ * One script read aloud. While `status` is "reading", `done` of `lines` are said; once
+ * "ready", the whole reading is `/assets/{asset_id}` (a WAV) and `mp3_asset_id` (an MP3,
+ * when this server can make one).
  */
 export type SpeechOut = {
-    asset_id: string;
+    id?: string;
+    status?: 'reading' | 'ready' | 'failed';
+    asset_id?: string;
+    mp3_asset_id?: string;
     text: string;
     voice: string;
     language: string;
-    duration_ms: number;
-    credits: number;
+    pause?: string;
+    lines?: Array<LineOut>;
+    done?: number;
+    duration_ms?: number;
+    credits?: number;
+    held?: number;
+    error?: string;
     created_at: string;
 };
 
@@ -1484,6 +1505,15 @@ export type StyleDefaults = {
     shadow?: string | null;
     shadow_blur?: number | null;
     highlight?: string | null;
+};
+
+export type TakeIn = {
+    take: number;
+};
+
+export type TakeOut = {
+    asset_id: string;
+    ms: number;
 };
 
 /**
@@ -1726,6 +1756,7 @@ export type VoiceOut = {
     character: string;
     gender?: ('female' | 'male') | null;
     mine?: boolean;
+    house?: boolean;
     unavailable?: string | null;
     name?: string;
     quality?: 'free' | 'basic' | 'standard' | 'premium';
@@ -1740,6 +1771,23 @@ export type VoicePriceOut = {
     basic: number;
     standard: number;
     premium: number;
+};
+
+export type WordIn = {
+    written: string;
+    say: string;
+    language: string;
+};
+
+/**
+ * The words the voice says another way: the creator's own, and the ones Lumina's trained
+ * voices always do, by language.
+ */
+export type WordsOut = {
+    mine: Array<WordIn>;
+    lumina: {
+        [key: string]: Array<WordIn>;
+    };
 };
 
 export type LuminaApiRoutersScriptAskIn = {
@@ -6716,10 +6764,163 @@ export type StudioSpeakScriptResponses = {
     /**
      * Successful Response
      */
-    201: SpeechOut;
+    202: SpeechOut;
 };
 
 export type StudioSpeakScriptResponse = StudioSpeakScriptResponses[keyof StudioSpeakScriptResponses];
+
+export type StudioDropReadingData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        reading_id: string;
+    };
+    query?: never;
+    url: '/studio/speech/{reading_id}';
+};
+
+export type StudioDropReadingErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type StudioDropReadingError = StudioDropReadingErrors[keyof StudioDropReadingErrors];
+
+export type StudioDropReadingResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type StudioDropReadingResponse = StudioDropReadingResponses[keyof StudioDropReadingResponses];
+
+export type StudioReadLineAgainData = {
+    body: LineAgainIn;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        reading_id: string;
+        n: number;
+    };
+    query?: never;
+    url: '/studio/speech/{reading_id}/lines/{n}';
+};
+
+export type StudioReadLineAgainErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type StudioReadLineAgainError = StudioReadLineAgainErrors[keyof StudioReadLineAgainErrors];
+
+export type StudioReadLineAgainResponses = {
+    /**
+     * Successful Response
+     */
+    200: SpeechOut;
+};
+
+export type StudioReadLineAgainResponse = StudioReadLineAgainResponses[keyof StudioReadLineAgainResponses];
+
+export type StudioChooseTakeData = {
+    body: TakeIn;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        reading_id: string;
+        n: number;
+    };
+    query?: never;
+    url: '/studio/speech/{reading_id}/lines/{n}/take';
+};
+
+export type StudioChooseTakeErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type StudioChooseTakeError = StudioChooseTakeErrors[keyof StudioChooseTakeErrors];
+
+export type StudioChooseTakeResponses = {
+    /**
+     * Successful Response
+     */
+    200: SpeechOut;
+};
+
+export type StudioChooseTakeResponse = StudioChooseTakeResponses[keyof StudioChooseTakeResponses];
+
+export type StudioWordsData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/studio/words';
+};
+
+export type StudioWordsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type StudioWordsError = StudioWordsErrors[keyof StudioWordsErrors];
+
+export type StudioWordsResponses = {
+    /**
+     * Successful Response
+     */
+    200: WordsOut;
+};
+
+export type StudioWordsResponse = StudioWordsResponses[keyof StudioWordsResponses];
+
+export type StudioSetWordsData = {
+    body: Array<WordIn>;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/studio/words';
+};
+
+export type StudioSetWordsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type StudioSetWordsError = StudioSetWordsErrors[keyof StudioSetWordsErrors];
+
+export type StudioSetWordsResponses = {
+    /**
+     * Successful Response
+     */
+    200: WordsOut;
+};
+
+export type StudioSetWordsResponse = StudioSetWordsResponses[keyof StudioSetWordsResponses];
 
 export type StudioTracksData = {
     body?: never;
@@ -6867,5 +7068,5 @@ export type AdminGiveCreditsResponses = {
 export type AdminGiveCreditsResponse = AdminGiveCreditsResponses[keyof AdminGiveCreditsResponses];
 
 export type ClientOptions = {
-    baseUrl: 'http://127.0.0.1:8000' | (string & {});
+    baseUrl: `${string}://${string}` | (string & {});
 };

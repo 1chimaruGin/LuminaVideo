@@ -14,7 +14,7 @@ import { Play } from './audio'
 /** How a voice sounds as a sample: the library's from a public address, the creator's own
  *  through their session — each is a real person's voice, heard only by the accounts allowed. */
 export function sampleOf(v: VoiceOut, language: string): string | (() => Promise<string>) {
-  return v.mine
+  return v.mine || v.house
     ? async () => (await tryMyVoice(language, '', v.id)).url
     : voiceSampleUrl(v.id, language)
 }
@@ -57,35 +57,70 @@ export function voiceLine(v: VoiceOut, quality = true): string {
     .join(' · ')
 }
 
-/** Groups in the order a creator looks: their own, then the library by quality, best first. */
+/** Groups in the order a creator looks: their own, Lumina's, then the library by quality,
+ *  best first. */
 export function grouped(voices: VoiceOut[]): [string, VoiceOut[]][] {
   const usable = voices.filter((v) => !v.unavailable)
+  const library = usable.filter((v) => !v.mine && !v.house)
   const groups: [string, VoiceOut[]][] = [
     ['Your voices', usable.filter((v) => v.mine)],
-    ['Premium', usable.filter((v) => !v.mine && v.quality === 'premium')],
-    ['Standard', usable.filter((v) => !v.mine && v.quality === 'standard')],
-    ['Basic', usable.filter((v) => !v.mine && (v.quality ?? 'basic') === 'basic')],
-    ['Free', usable.filter((v) => !v.mine && v.quality === 'free')],
+    ['Lumina voices', usable.filter((v) => v.house)],
+    ['Premium voices', library.filter((v) => v.quality === 'premium')],
+    ['Standard', library.filter((v) => v.quality === 'standard')],
+    ['Basic', library.filter((v) => (v.quality ?? 'basic') === 'basic')],
+    ['Free', library.filter((v) => v.quality === 'free')],
   ]
   return groups.filter(([, vs]) => vs.length)
 }
 
-/** The voice pill, and the list it opens. */
+/** What kind of voice, in a few words: "Man · Narrator", "Woman · Warm, proud". */
+export function kindOf(v: VoiceOut): string {
+  if (v.mine) return v.character || 'Your voice'
+  const who = v.gender === 'female' ? 'Woman' : v.gender === 'male' ? 'Man' : null
+  return [who, v.character || null].filter(Boolean).join(' · ')
+}
+
+/** A group's price, when every voice in it costs the same. */
+function groupPrice(vs: VoiceOut[]): string | null {
+  const rates = new Set(vs.map((v) => v.per_minute ?? 0))
+  if (rates.size !== 1) return null
+  const [rate] = [...rates]
+  return rate ? `${rate} credits a minute` : 'No charge'
+}
+
+type Who = 'all' | 'male' | 'female'
+
+/** The voice pill, and the list it opens: searchable and split by man and woman once there
+ *  are more than a handful to look through. */
 export function VoicePick({
   voices,
   value,
   language,
   onPick,
+  detail = false,
 }: {
   voices: VoiceOut[]
   value: string | null
   language: string
   onPick: (id: string) => void
+  /** Show what kind of voice the chosen one is, beside its name. */
+  detail?: boolean
 }) {
   const [open, setOpen] = useState(false)
+  const [find, setFind] = useState('')
+  const [who, setWho] = useState<Who>('all')
   const box = useRef<HTMLDivElement>(null)
   const current = voices.find((v) => v.id === value) ?? null
-  const groups = useMemo(() => grouped(voices), [voices])
+  const many = voices.length > 8
+  const shown = useMemo(() => {
+    const q = find.trim().toLowerCase()
+    return voices.filter(
+      (v) =>
+        (who === 'all' || v.gender === who) &&
+        (!q || `${nameOf(v)} ${v.character}`.toLowerCase().includes(q)),
+    )
+  }, [voices, find, who])
+  const groups = useMemo(() => grouped(shown), [shown])
 
   useEffect(() => {
     if (!open) return
@@ -112,20 +147,51 @@ export function VoicePick({
       >
         {current ? <Face id={current.id} name={nameOf(current)} size="xs" /> : null}
         <span>{current ? nameOf(current) : 'Choose a voice'}</span>
+        {detail && current && kindOf(current) ? (
+          <span className="vx-pill-k">{kindOf(current)}</span>
+        ) : null}
         <IconDown />
       </button>
       {open ? (
         <div className="vx-menu" role="listbox" aria-label="Voices">
+          {many ? (
+            <div className="vx-menu-find">
+              <input
+                type="search"
+                value={find}
+                placeholder="Search voices"
+                aria-label="Search voices"
+                onChange={(e) => setFind(e.target.value)}
+              />
+              <div className="vx-seg" role="group" aria-label="Who">
+                {(
+                  [
+                    ['all', 'All'],
+                    ['male', 'Man'],
+                    ['female', 'Woman'],
+                  ] as const
+                ).map(([k, label]) => (
+                  <button key={k} type="button" aria-pressed={who === k} onClick={() => setWho(k)}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : null}
           {groups.length ? (
             groups.map(([heading, vs]) => (
               <div key={heading} className="vx-menu-group">
-                <small>{heading}</small>
+                <small>
+                  {heading}
+                  {groupPrice(vs) ? <span>{groupPrice(vs)}</span> : null}
+                </small>
                 {vs.map((v) => (
                   <div key={v.id} className="vx-menu-row" data-on={v.id === value || undefined}>
                     <Play
                       id={`sample:${v.id}:${language}`}
                       src={sampleOf(v, language)}
                       label={nameOf(v)}
+                      size="line"
                     />
                     <button
                       type="button"
@@ -137,14 +203,16 @@ export function VoicePick({
                       }}
                     >
                       <b>{nameOf(v)}</b>
-                      <small>{voiceLine(v)}</small>
+                      <small>{groupPrice(vs) ? kindOf(v) : voiceLine(v)}</small>
                     </button>
                   </div>
                 ))}
               </div>
             ))
           ) : (
-            <p className="vx-menu-none">No voice speaks this language here yet.</p>
+            <p className="vx-menu-none">
+              {voices.length ? 'No voice matches.' : 'No voice speaks this language here yet.'}
+            </p>
           )}
         </div>
       ) : null}
