@@ -134,9 +134,21 @@ function Recording({ t, onClose }: { t: TrainingOut; onClose: () => void }) {
   )
 }
 
-function partName(part: string) {
-  return part === 'talk' ? 'Everyday talk' : 'Narration'
+/** What kind of line this is, as the line set names its parts. */
+const PARTS: Record<string, [string, string]> = {
+  talk: ['Everyday talk', 'Say it the way you would to a friend.'],
+  mix: ['Everyday talk', 'Say it the way you would to a friend, English words and all.'],
+  feel: ['Feelings', 'Let the feeling come through.'],
+  hook: ['Opening line', 'Say it to make someone stop and listen.'],
+  numbers: ['Numbers', 'Read the numbers the way you would say them.'],
+  hard: ['Hard words', 'Take it slowly and clearly.'],
+  long: ['Long line', 'Take a breath where it feels natural.'],
+  explain: ['Explaining', 'Read it as if explaining to a friend.'],
+  story: ['Story', 'Read it as if telling a story.'],
+  tell: ['Story', 'Read it as if telling a story.'],
+  script: ['Narration', 'Read it as a narrator would.'],
 }
+const partOf = (part: string) => PARTS[part] ?? ['Narration', 'Read it as a narrator would.']
 
 function Recorder1({
   t,
@@ -221,7 +233,7 @@ function Recorder1({
       <section className="tts-card" aria-label="Recording">
         <div className="tts-ch">
           <h3>
-            Line {at + 1} of {t.lines.length} · {partName(line.part)}
+            Line {at + 1} of {t.lines.length} · {partOf(line.part)[0]}
           </h3>
           <span className="tts-sp" />
           <small>{done} recorded</small>
@@ -268,7 +280,8 @@ function Recorder1({
               ? 'Checking the take…'
               : take
                 ? take.flags?.length && !take.kept
-                  ? take.flags.map((f) => (t.flags ?? {})[f] ?? f).join(' · ') + ' — record it again?'
+                  ? take.flags.map((f) => (t.flags ?? {})[f] ?? f).join(' · ') +
+                    ' — record it again?'
                   : `Recorded · ${formatLength(take.ms)}`
                 : 'Press to record, or the space bar.'}
         </p>
@@ -297,11 +310,7 @@ function Recorder1({
             ‹ Back
           </button>
           <span className="tts-sp" />
-          <small className="tts-note">
-            {line.part === 'talk'
-              ? 'Say it the way you would to a friend.'
-              : 'Read it as if telling a story.'}
-          </small>
+          <small className="tts-note">{partOf(line.part)[1]}</small>
           <span className="tts-sp" />
           <button
             type="button"
@@ -429,7 +438,8 @@ function Review({
         </div>
         <div className="tts-ctl">
           <small className="tts-note">
-            {usable} ready · {t.to_look_at} to look at · You can send it with {t.least ?? 200} or more.
+            {usable} ready · {t.to_look_at} to look at · You can send it with {t.least ?? 200} or
+            more.
           </small>
           <span className="tts-sp" />
           <button
@@ -490,8 +500,8 @@ function Versions({ t, onClose }: { t: TrainingOut; onClose: () => void }) {
             <i style={{ width: `${Math.round((t.progress ?? 0) * 100)}%` }} />
           </span>
           <p className="tts-note">
-            {t.note || 'Our training machine takes the oldest first.'} You can close Lumina: each
-            version appears here as it is ready.
+            {t.note ? `${t.note}.` : 'Our training machine takes the oldest first.'} You can close
+            Lumina: each version appears here as it is ready.
           </p>
         </section>
       ) : null}
