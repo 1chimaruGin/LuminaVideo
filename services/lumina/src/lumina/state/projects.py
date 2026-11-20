@@ -36,6 +36,13 @@ def awaiting_video(project: Project) -> bool:
     return spec(project.recipe).hears_ahead and project.source_asset_id is None
 
 
+def exports_in_browser(project: Project) -> bool:
+    """Whether this project's export can be made in the creator's browser: its picture is
+    their footage, cut and framed (`compose.export_plan`). A narration's or a generated
+    video's pictures are drawn and moved on the server, and are exported there."""
+    return spec(project.recipe).plays_edit and project.source_asset_id is not None
+
+
 async def remove(session: AsyncSession, project: Project) -> int:
     """Throw a project away, with what it held and the files only it used. Does NOT commit.
 

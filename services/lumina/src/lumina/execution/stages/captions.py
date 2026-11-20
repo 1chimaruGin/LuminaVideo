@@ -248,6 +248,8 @@ async def captions(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
                 #: were drawn here, and encodes it at the quality asked for.
                 "resolution": payload.get("resolution"),
                 "quality": payload.get("quality"),
+                #: Where the picture is made: a browser's is described, not encoded.
+                "target": payload.get("target"),
             },
             project=project_id,
         )

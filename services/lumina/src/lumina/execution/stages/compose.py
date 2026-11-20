@@ -17,7 +17,7 @@ from lumina.domain.ledger import EntryKind
 from lumina.domain.recipes import spec
 from lumina.execution import dubtrack
 from lumina.execution.compose import captions as captions_mod
-from lumina.execution.compose import ffmpeg
+from lumina.execution.compose import export_plan, ffmpeg
 from lumina.execution.compose import stickers as stickers_mod
 from lumina.execution.stages._shared import (
     ENCODE_PROGRESS,
@@ -42,6 +42,9 @@ async def compose(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
     slideshow with an effect stuck on, which is the tell of an auto-generated video.
     """
     aspect = payload.get("aspect", "9:16")
+    #: The picture made in the creator's browser: everything below runs as it would, but the
+    #: sound alone is mixed here, and the rest is described (`export_plan`).
+    browser = payload.get("target") == "browser"
     #: Where the creator put the picture in this shape, as it was when they asked for the
     #: render — a snapshot taken by the API, so dragging the preview while this job waits in
     #: the queue cannot change a render already requested. Applies to the creator's footage
@@ -87,6 +90,8 @@ async def compose(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
         clips: list[Path] = []
         #: An edited video's picture, cut in the final pass; its sound is then `clips`.
         pieces: list[ffmpeg.Piece] = []
+        #: The same footage, described for a browser to cut (`export_plan`).
+        described: list[export_plan.PlanPiece] = []
 
         #: Fetched when some scene points into it — or when the whole lane is *about* the
         #: footage. Narrate's scenes carry no source timestamps at all (its clock comes from
@@ -118,6 +123,10 @@ async def compose(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
             if path not in probes:
                 probes[path] = await ffmpeg.probe(path)
             return probes[path]
+
+        def blurs_on(asset: uuid.UUID) -> tuple[ffmpeg.Blur, ...]:
+            """The regions placed on one upload, in its own time — for the description."""
+            return tuple(b for b in blurs if (b.asset_id or str(source_id)) == str(asset))
 
         async def unblur(path: Path, asset: uuid.UUID | None, offset_ms: int = 0) -> str:
             """The blur chain for a stretch of one upload starting at `offset_ms` — only the
@@ -237,6 +246,10 @@ async def compose(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
                 # Untouched: one pass, the reframe folded into the caption graph.
                 clips.append(source)
                 reframe = ffmpeg.place(size, framing, await unblur(source, source_id))
+                if source_id is not None:
+                    described.append(
+                        export_plan.PlanPiece(source_id, 0, length, blurs_on(source_id))
+                    )
             else:
                 #: Each clip cut from its own upload — trimmed, framed and blurred — and the
                 #: pieces joined. Uploads are fetched once however many clips use them.
@@ -254,7 +267,8 @@ async def compose(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
                 #: there (`ffmpeg.Piece`); only its sound is cut now, which is quick. Not for
                 #: an edit of many pieces, which would hold them all open at once
                 #: (`ffmpeg.JOIN_MAX_PIECES`): those are encoded one by one, then joined.
-                one_pass = len(cut.clips) <= ffmpeg.JOIN_MAX_PIECES
+                #: A browser's export never encodes a piece here: only its sound is cut.
+                one_pass = browser or len(cut.clips) <= ffmpeg.JOIN_MAX_PIECES
                 for i, piece in enumerate(cut.clips):
                     path = files.get(piece.asset_id)
                     if path is None:
@@ -294,6 +308,14 @@ async def compose(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
                             start_ms=piece.in_ms,
                             end_ms=piece.out_ms,
                             chain=ffmpeg.place(size, framing, pre),
+                        )
+                    )
+                    described.append(
+                        export_plan.PlanPiece(
+                            piece.asset_id,
+                            piece.in_ms,
+                            piece.out_ms,
+                            blurs_on(piece.asset_id),
                         )
                     )
                     clips.append(
@@ -432,19 +454,27 @@ async def compose(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
         #: How long the finished video runs, measured off the clips rather than added up from
         #: the plan: the timed tracks are padded to it so nothing lingers past its window.
         span_ms = sum([await ffmpeg.probe_duration_ms(c) for c in clips])
-        layers = await _text_track(payload, project, work, size, aspect, span_ms)
         placed = _stickers(payload, aspect, span_ms)
-        overlay = await _caption_overlay(
-            ctx,
-            payload,
-            work,
-            size,
-            reframe,
-            mark,
-            layers,
-            span_ms,
-            placed,
-            video=ffmpeg.JOINED if pieces else "0:v",
+        #: Drawn into the picture, so not here for a browser's: the text layers are only asked
+        #: whether there are any (`export_plan.unsupported`), and the captions are described.
+        layers = (
+            None if browser else await _text_track(payload, project, work, size, aspect, span_ms)
+        )
+        overlay = (
+            None
+            if browser
+            else await _caption_overlay(
+                ctx,
+                payload,
+                work,
+                size,
+                reframe,
+                mark,
+                layers,
+                span_ms,
+                placed,
+                video=ffmpeg.JOINED if pieces else "0:v",
+            )
         )
         #: Only over the whole, untouched upload — an edited video's clips already carry
         #: their sound, mixed as each was cut — and only when there is a sound to keep.
@@ -481,6 +511,45 @@ async def compose(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
             #: Trimmed to nothing, or moved past the end: no music, rather than an empty input.
             if bed.span[1] - bed.span[0] <= 0:
                 bed = None
+        #: Cut clips always carry a track, silent if their upload had none.
+        has_sound = (
+            not (clips == [source] and source is not None) or (await probed(source)).has_audio
+        )
+        #: The untouched upload's own sound at the creator's level, where no voice goes over
+        #: it. Cut clips were leveled as each was cut (`ffmpeg.cut`), so not twice.
+        level = original_volume if clips == [source] and source is not None else 1.0
+        if browser:
+            return await _describe(
+                ctx,
+                payload,
+                work,
+                project=project,
+                size=size,
+                bitrate=bitrate,
+                framing=framing,
+                pieces=described,
+                span_ms=span_ms,
+                mark=mark,
+                placed=bool(placed),
+                sound=(
+                    await ffmpeg.stitch(
+                        clips,
+                        audio,
+                        work / "sound.m4a",
+                        work,
+                        keep_under=keep_under,
+                        fade_ms=fade_ms,
+                        volume=original_volume,
+                        music=bed,
+                        has_sound=has_sound,
+                        level=level,
+                        total_ms=span_ms,
+                        sound_only=True,
+                    )
+                    if has_sound or audio is not None or bed is not None
+                    else None
+                ),
+            )
         out = await ffmpeg.stitch(
             clips,
             audio,
@@ -491,12 +560,8 @@ async def compose(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
             fade_ms=fade_ms,
             volume=original_volume,
             music=bed,
-            #: Cut clips always carry a track, silent if their upload had none.
-            has_sound=not (clips == [source] and source is not None)
-            or (await probed(source)).has_audio,
-            #: The untouched upload's own sound at the creator's level, where no voice goes
-            #: over it. Cut clips were leveled as each was cut (`ffmpeg.cut`), so not twice.
-            level=original_volume if clips == [source] and source is not None else 1.0,
+            has_sound=has_sound,
+            level=level,
             #: The final encode is most of the render's time, so most of its progress bar.
             total_ms=span_ms,
             on_progress=_progress(payload.get("render_id"), *ENCODE_PROGRESS),
@@ -533,6 +598,90 @@ async def compose(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
         "scenes": len(all_scenes),
         "duration_ms": duration,
         "aspect": aspect,
+    }
+
+
+async def _describe(
+    ctx: Ctx,
+    payload: dict[str, Any],
+    work: Path,
+    *,
+    project: Project | None,
+    size: ffmpeg.Size,
+    bitrate: int,
+    framing: ffmpeg.Framing,
+    pieces: list[export_plan.PlanPiece],
+    span_ms: int,
+    mark: Path | None,
+    placed: bool,
+    sound: Path | None,
+) -> dict[str, Any]:
+    """A browser's export, written instead of made: its sound and its mark stored, and the
+    rest described on the render (`export_plan.ExportPlan`) for the browser to draw.
+
+    Only footage is described: the API sends nothing else here (a narration's or a generated
+    video's pictures are made on the server), so a render that arrives with no pieces is a bug.
+    """
+    if not pieces:
+        raise ValueError("only an export of footage is made in a browser")
+    sound_id: uuid.UUID | None = None
+    if sound is not None:
+        stored = await ctx.assets.put_path(
+            sound,
+            kind=AssetKind.AUDIO,
+            mime="audio/mp4",
+            duration_ms=await ffmpeg.probe_duration_ms(sound),
+        )
+        sound_id = stored.id
+    corner: export_plan.Mark | None = None
+    if mark is not None:
+        image = await ctx.assets.put_path(mark, kind=AssetKind.IMAGE, mime="image/png")
+        corner = export_plan.mark_box(size, image.id, ours=mark.name == ffmpeg.MARK_FILE)
+    ids = payload.get("caption_asset_ids") or []
+    windows = payload.get("caption_windows") or []
+    plan = export_plan.ExportPlan(
+        width=size.w,
+        height=size.h,
+        fps=ffmpeg.FPS,
+        bitrate=bitrate,
+        duration_ms=span_ms,
+        framing=framing,
+        pieces=tuple(pieces),
+        captions=tuple(
+            export_plan.TimedImage(uuid.UUID(str(a)), int(start), int(end))
+            for a, (start, end) in zip(ids, windows, strict=True)
+        ),
+        sound_asset_id=sound_id,
+        mark=corner,
+        unsupported=tuple(
+            name
+            for name, there in (
+                ("text layers", bool((payload.get("texts") or {}).get("layers"))),
+                ("stickers", placed),
+                ("cover", bool(payload.get("cover"))),
+            )
+            if there
+        ),
+    )
+    render_id = payload.get("render_id")
+    if render_id:
+        render = await ctx.session.get(Render, uuid.UUID(str(render_id)))
+        if render is not None:
+            render.plan = plan.to_json()
+            render.status = "described"
+            render.progress = None
+    log.info(
+        "stage.compose.described",
+        project=str(project.id) if project is not None else None,
+        pieces=len(pieces),
+        captions=len(plan.captions),
+        unsupported=list(plan.unsupported),
+    )
+    return {
+        "described": True,
+        "pieces": len(pieces),
+        "duration_ms": span_ms,
+        "aspect": payload.get("aspect", "9:16"),
     }
 
 

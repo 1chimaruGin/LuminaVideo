@@ -44,7 +44,7 @@ from lumina.intelligence import pricing
 from lumina.intelligence.languages import (
     detect_all,
 )
-from lumina.state import retention
+from lumina.state import projects, retention
 
 log = structlog.get_logger(__name__)
 
@@ -209,6 +209,7 @@ async def _plan(session: Session, plan_id: uuid.UUID) -> PlanOut:
         source_asset_id=project.source_asset_id if project else None,
         duration_ms=duration,
         keeps_whole_source=whole,
+        exports_in_browser=project is not None and projects.exports_in_browser(project),
         recipe=project.recipe if project else "explainer",
         written_by_us=[int(i) for i in plan.content.get("written_by_us", [])],
         caption_languages=(

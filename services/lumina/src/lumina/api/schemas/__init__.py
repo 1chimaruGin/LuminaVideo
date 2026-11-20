@@ -113,6 +113,7 @@ from lumina.api.schemas.projects import (
     VoicePriceOut,
 )
 from lumina.api.schemas.renders import (
+    ExportPlanOut,
     JobOut,
     NewRender,
     PostCopy,
@@ -193,6 +194,7 @@ __all__ = [
     "EpisodesIn",
     "ExplainerIn",
     "ExplainerPackOut",
+    "ExportPlanOut",
     "FramingIn",
     "GrantIn",
     "GrantOut",

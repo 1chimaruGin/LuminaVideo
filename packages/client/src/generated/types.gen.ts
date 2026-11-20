@@ -94,6 +94,21 @@ export type BlurIn = {
     asset_id?: string | null;
 };
 
+/**
+ * A region of an upload to blur, as shares of its picture, in the upload's own time.
+ */
+export type BlurOut = {
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+    shape: string;
+    strength: number;
+    start_ms: number;
+    end_ms: number | null;
+    asset_id: string | null;
+};
+
 export type BlursIn = {
     regions?: Array<BlurIn>;
 };
@@ -518,6 +533,25 @@ export type ExplainerPackOut = {
     ideas: Array<string>;
 };
 
+/**
+ * A browser export, described (`compose.export_plan.ExportPlan`): what to draw, at what
+ * size and bitrate, over which finished sound. The sound runs the video's `duration_ms`;
+ * where it is shorter, the rest is silence, and anything past it is cut.
+ */
+export type ExportPlanOut = {
+    width: number;
+    height: number;
+    fps: number;
+    bitrate: number;
+    duration_ms: number;
+    framing: FramingOut;
+    pieces: Array<PlanPieceOut>;
+    captions: Array<TimedImageOut>;
+    sound_asset_id: string | null;
+    mark: MarkOut | null;
+    unsupported: Array<string>;
+};
+
 export type FaceOut = {
     family: string;
     weight: number;
@@ -575,6 +609,18 @@ export type FramingIn = {
     background?: 'black' | 'blur' | 'color';
     color?: string;
     blur?: number;
+};
+
+/**
+ * Where the picture sits in the frame — `ffmpeg.Framing`, as the editor sets it.
+ */
+export type FramingOut = {
+    x: number;
+    y: number;
+    zoom: number;
+    background: string;
+    color: string;
+    blur: number;
 };
 
 /**
@@ -783,6 +829,17 @@ export type MakeIn = {
 };
 
 /**
+ * The corner mark: fitted inside `width` by `height` (or `width` wide when `height` is
+ * null), its shape kept, `inset` pixels in from the bottom and right edges.
+ */
+export type MarkOut = {
+    asset_id: string;
+    width: number;
+    height: number | null;
+    inset: number;
+};
+
+/**
  * Where to fetch an asset from. `direct` is object storage — fetched anonymously, near the
  * viewer; otherwise it is this API, fetched with the session cookie.
  */
@@ -907,6 +964,7 @@ export type NewRender = {
     aspects?: Array<string>;
     quality?: 'smaller' | 'recommended' | 'best';
     resolution?: 720 | null;
+    target?: 'server' | 'browser';
     caption_style?: string;
     caption_bottom?: number;
     caption_scale?: number;
@@ -1012,6 +1070,7 @@ export type PlanOut = {
     duration_ms?: number;
     caption_languages?: Array<string>;
     keeps_whole_source?: boolean;
+    exports_in_browser?: boolean;
     recipe?: string;
     written_by_us?: Array<number>;
     source_asset_id?: string | null;
@@ -1037,6 +1096,16 @@ export type PlanOut = {
     dub_audio?: DubAudio;
     language?: string;
     source_language?: string | null;
+};
+
+/**
+ * One stretch of an upload, in the order the edit plays them.
+ */
+export type PlanPieceOut = {
+    asset_id: string;
+    start_ms: number;
+    end_ms: number;
+    blurs: Array<BlurOut>;
 };
 
 /**
@@ -1180,6 +1249,7 @@ export type RenderOut = {
     stale?: boolean;
     progress?: number | null;
     error?: string | null;
+    target?: string;
 };
 
 export type RewriteIn = {
@@ -1701,6 +1771,15 @@ export type TextStyleOut = {
  */
 export type TextsIn = {
     layers?: Array<TextLayerIn>;
+};
+
+/**
+ * A still on screen from `start_ms` to `end_ms` of the finished video.
+ */
+export type TimedImageOut = {
+    asset_id: string;
+    start_ms: number;
+    end_ms: number;
 };
 
 /**
@@ -4236,6 +4315,37 @@ export type RendersGetRenderResponses = {
 };
 
 export type RendersGetRenderResponse = RendersGetRenderResponses[keyof RendersGetRenderResponses];
+
+export type RendersGetRenderPlanData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        render_id: string;
+    };
+    query?: never;
+    url: '/renders/{render_id}/plan';
+};
+
+export type RendersGetRenderPlanErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type RendersGetRenderPlanError = RendersGetRenderPlanErrors[keyof RendersGetRenderPlanErrors];
+
+export type RendersGetRenderPlanResponses = {
+    /**
+     * Successful Response
+     */
+    200: ExportPlanOut;
+};
+
+export type RendersGetRenderPlanResponse = RendersGetRenderPlanResponses[keyof RendersGetRenderPlanResponses];
 
 export type JobsListJobsData = {
     body?: never;

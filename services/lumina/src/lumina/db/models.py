@@ -598,3 +598,11 @@ class Render(Base, TimestampMixin):
     progress: Mapped[int | None] = mapped_column(Integer)
     #: Why it failed, in a sentence for the creator; None unless it did.
     error: Mapped[str | None] = mapped_column(String(500))
+    #: Where the picture is made: "server", by the render pool, or "browser", by the creator's
+    #: own browser from `plan` — so a small server is not the limit on how many export at once.
+    target: Mapped[str] = mapped_column(
+        String(8), nullable=False, default="server", server_default="server"
+    )
+    #: A browser export's description: what the picture is made of and the soundtrack mixed for
+    #: it (`compose.export_plan.ExportPlan`). None for a server export, and until it is written.
+    plan: Mapped[dict[str, Any] | None] = mapped_column(JSONB)

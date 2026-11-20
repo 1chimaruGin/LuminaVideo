@@ -22,7 +22,7 @@ from sqlalchemy import select
 
 from lumina.api import holds
 from lumina.api.deps import CurrentUser, Session, owned_project
-from lumina.api.schemas import DubAudio, NewRender, RenderOut
+from lumina.api.schemas import DubAudio, ExportPlanOut, NewRender, RenderOut
 from lumina.db.models import Asset, Channel, Project, Render, Scene, User
 from lumina.db.models import Plan as PlanModel
 from lumina.domain import sequence as edit
@@ -38,6 +38,9 @@ from lumina.state import projects, retention
 from lumina.state.ledger import Ledger
 
 router = APIRouter(prefix="/renders", tags=["renders"])
+
+#: Why a narration or a generated video is not exported in a browser, in the creator's words.
+BROWSER_FOOTAGE_ONLY = "This video is made from pictures, so it is exported on our server."
 
 
 def _number(value: Any, default: float) -> float:
@@ -266,6 +269,11 @@ async def start_render(
     if await retention.footage_gone(session, project):
         raise HTTPException(status.HTTP_409_CONFLICT, retention.ORIGINAL_GONE)
 
+    #: Footage only: a browser cuts and frames the creator's video, but a narration's or a
+    #: generated video's pictures are drawn and moved on the server, and stay there.
+    if body.target == "browser" and not projects.exports_in_browser(project):
+        raise HTTPException(status.HTTP_409_CONFLICT, BROWSER_FOOTAGE_ONLY)
+
     unknown = [a for a in body.aspects if a not in ffmpeg.SHAPES]
     if unknown:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, f"unknown aspect(s): {', '.join(unknown)}")
@@ -323,7 +331,10 @@ async def start_render(
     ledger = Ledger(session)
     #: Per shape, by how long the finished video is: the first two minutes are in the minimum,
     #: each minute past them is charged — see `pricing.export_price`.
-    each = export_price(await finished_ms(session, project, scenes))
+    #: Free in a browser: the picture is made on the creator's own machine, and what the
+    #: server does for it — the captions drawn, the sound mixed — is a small part of an export.
+    browser = body.target == "browser"
+    each = Cents(0) if browser else export_price(await finished_ms(session, project, scenes))
     wanted = Cents(int(each) * len(body.aspects))
     available, _, _ = await ledger.balance(user.id)
     if wanted > available:
@@ -362,6 +373,7 @@ async def start_render(
             plan_id=plan_id,
             aspect=aspect,
             status="queued",
+            target=body.target,
             fingerprint=await fingerprint(session, project, aspect, look),
         )
         session.add(render)
@@ -416,10 +428,12 @@ async def start_render(
                 #: same video at another size is not one made before an edit.
                 "resolution": body.resolution,
                 "quality": body.quality,
+                "target": body.target,
             },
             project=project.id,
         )
-        await ledger.reserve(user.id, each, job_id=job_id)
+        if not browser:
+            await ledger.reserve(user.id, each, job_id=job_id)
         out.append(render)
 
     # One commit for the rows and both enqueues. The co-commit is why the queue is in
@@ -442,3 +456,23 @@ async def get_render(render_id: uuid.UUID, session: Session, user: CurrentUser) 
     if render is None or not await _is_mine(session, render.project_id, user):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "no such render")
     return render
+
+
+@router.get("/{render_id}/plan", response_model=ExportPlanOut)
+async def get_render_plan(
+    render_id: uuid.UUID, session: Session, user: CurrentUser
+) -> ExportPlanOut:
+    """A browser export's description, for the browser to make its picture from — once the
+    server has drawn its captions and mixed its sound (`status` "described").
+
+    409 until then, so a client that asks early is told to wait rather than handed half of
+    one; 404 for a server export, which has no description.
+    """
+    render = await session.get(Render, render_id)
+    if render is None or not await _is_mine(session, render.project_id, user):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no such render")
+    if render.target != "browser":
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "this export is made on the server")
+    if render.plan is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "not described yet")
+    return ExportPlanOut.model_validate(render.plan)

@@ -29,6 +29,9 @@ class NewRender(BaseModel):
     #: A smaller short edge than the footage allows, for a quicker export and a smaller file.
     #: None is the largest that shows the footage at its own size (`ffmpeg.size_for`).
     resolution: Literal[720] | None = None
+    #: Where the picture is made: by the server's render pool, or by the creator's browser from
+    #: a description (`GET /renders/{id}/plan`) — free, and footage only.
+    target: Literal["server", "browser"] = "server"
     caption_style: str = "outline"
     #: Where the captions sit, as a share of the frame measured up from the bottom edge. The
     #: creator drags this on the preview; 0.16 is where it was hardcoded, which is right for
@@ -93,6 +96,79 @@ class RenderOut(BaseModel):
     progress: int | None = None
     #: Why it did not finish, when it failed — a sentence to show as it is.
     error: str | None = None
+    #: "server", or "browser" — whose `status` reaches "described" rather than "ready".
+    target: str = "server"
+
+
+class FramingOut(BaseModel):
+    """Where the picture sits in the frame — `ffmpeg.Framing`, as the editor sets it."""
+
+    x: float
+    y: float
+    zoom: float
+    background: str
+    color: str
+    blur: float
+
+
+class BlurOut(BaseModel):
+    """A region of an upload to blur, as shares of its picture, in the upload's own time."""
+
+    x: float
+    y: float
+    w: float
+    h: float
+    shape: str
+    strength: float
+    start_ms: int
+    end_ms: int | None
+    asset_id: str | None
+
+
+class PlanPieceOut(BaseModel):
+    """One stretch of an upload, in the order the edit plays them."""
+
+    asset_id: uuid.UUID
+    start_ms: int
+    end_ms: int
+    blurs: list[BlurOut]
+
+
+class TimedImageOut(BaseModel):
+    """A still on screen from `start_ms` to `end_ms` of the finished video."""
+
+    asset_id: uuid.UUID
+    start_ms: int
+    end_ms: int
+
+
+class MarkOut(BaseModel):
+    """The corner mark: fitted inside `width` by `height` (or `width` wide when `height` is
+    null), its shape kept, `inset` pixels in from the bottom and right edges."""
+
+    asset_id: uuid.UUID
+    width: int
+    height: int | None
+    inset: int
+
+
+class ExportPlanOut(BaseModel):
+    """A browser export, described (`compose.export_plan.ExportPlan`): what to draw, at what
+    size and bitrate, over which finished sound. The sound runs the video's `duration_ms`;
+    where it is shorter, the rest is silence, and anything past it is cut."""
+
+    width: int
+    height: int
+    fps: int
+    bitrate: int
+    duration_ms: int
+    framing: FramingOut
+    pieces: list[PlanPieceOut]
+    captions: list[TimedImageOut]
+    sound_asset_id: uuid.UUID | None
+    mark: MarkOut | None
+    #: Present and not yet drawn by a browser — make this export on the server instead.
+    unsupported: list[str]
 
 
 class PostCopy(BaseModel):

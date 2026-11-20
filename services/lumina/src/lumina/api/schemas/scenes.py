@@ -195,6 +195,8 @@ class PlanOut(BaseModel):
     #: that keeps the video can play it under the captions; one that re-cuts it cannot, until
     #: it has rendered.
     keeps_whole_source: bool = False
+    #: Its export can be made in the creator's browser — footage only (`target: "browser"`).
+    exports_in_browser: bool = False
     #: Which lane this plan belongs to.
     #:
     #: Sent with the plan rather than looked up in the project list, because every screen that

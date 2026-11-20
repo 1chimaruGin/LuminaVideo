@@ -88,11 +88,16 @@ async def stitch(
     on_progress: Progress | None = None,
     pieces: list[Piece] | None = None,
     bitrate: int | None = None,
+    sound_only: bool = False,
 ) -> Path:
     """Concatenate the clips, burn in the captions, and mux the narration over them.
 
     `bitrate` is the finished video's (`bitrate_for`), when its picture is encoded here; a
     video copied through unchanged keeps its own.
+
+    `sound_only` writes the sound alone — mixed exactly as it would be under the picture — for
+    a browser to put its picture to (`compose.export_plan`). No captions or pieces then: the
+    picture is not made here.
 
     With `pieces`, the clips are sound alone (`cut_sound`), and the picture is those pieces,
     cut, framed and joined here as `JOINED` — which the caption graph must then read in
@@ -186,6 +191,25 @@ async def stitch(
         scored = ";".join(x for x in (under, lift, bed, final) if x)
     #: No music: the leveled original is the whole sound.
     alone = f"[0:a]volume={level:.3f}[aout]" if leveled and music is None else ""
+
+    if sound_only:
+        if captions or pieces:
+            raise ValueError("a sound-only stitch draws no picture: no captions, no pieces")
+        sound = scored or under or alone
+        if sound:
+            args += ["-filter_complex", sound, "-map", "[afinal]" if scored else "[aout]"]
+        elif audio is not None:
+            args += ["-map", f"{voice_index}:a:0"]
+        else:
+            args += ["-map", "0:a:0"]
+        args += ["-vn", "-c:a", "aac", "-b:a", "160k"]
+        #: Bounded as the picture's sound would be (below).
+        if music is not None:
+            args += ["-t", f"{music.total_ms / 1000:.3f}"]
+        args += ["-movflags", "+faststart", str(out)]
+        await run(*args, total_ms=total_ms, on_progress=on_progress)
+        log.info("compose.sound", clips=len(clips), audio=audio is not None, out=out.name)
+        return out
 
     if graph:
         # Counted, not derived from the length of the argument list.
