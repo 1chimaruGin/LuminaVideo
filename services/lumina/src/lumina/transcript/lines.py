@@ -61,6 +61,14 @@ GAP_MS = 80
 TAIL_CHARS = 8
 STRANDED_CHARS = 6
 STRANDED_GAP_MS = 1_500
+#: How long after its sentence a tail may be heard and still go back to it. A drift at a
+#: breath is a second or two — Gemini's Burmese "သိလား။" 1.6 s on, Paraformer's second "洗" of
+#: "我洗洗" 2.0 s on — and longer is someone else speaking. Without it, "来。" of the next
+#: speaker's "来晚了，肉没了" — punctuated as an end by a model that reads text and hears no
+#: pause — went back 5.9 s onto "…招待", and that subtitle stayed up through the silence; so
+#: did tails 4.1 and 7.8 s on in the same video (15 November). Each was settled by decoding
+#: the audio either side of the pause on its own.
+TAIL_GAP_MS = 3_000
 #: Two subtitles closer than this are chained: the first stays until just before the next,
 #: rather than blinking off for a moment nobody can use.
 CHAIN_MS = 250
@@ -119,6 +127,10 @@ class Heard:
 
     words: tuple[Word, ...] = ()
     lines: tuple[Segment, ...] = ()
+    #: The punctuation was put in afterwards by a model that reads the text (Paraformer's), not
+    #: heard: a mark there is a guess at a sentence, and only the pauses are the voice. Lines are
+    #: then made from the pauses (`group`).
+    read_marks: bool = False
 
     def moved(self, by_ms: int) -> Heard:
         """The same, said `by_ms` later: a piece of a recording, heard as though it began at
@@ -136,6 +148,7 @@ class Heard:
                 )
                 for s in self.lines
             ),
+            read_marks=self.read_marks,
         )
 
 
@@ -160,7 +173,7 @@ def finish(heard: Heard, pack: LanguagePack | None) -> list[Segment]:
 
     `pack` is None for a file heard in no named language.
     """
-    out = group(heard.words, pack) if heard.words else []
+    out = group(heard.words, pack, read_marks=heard.read_marks) if heard.words else []
     for line in heard.lines:
         if (said := _cleaned(line.text)) is None:
             continue
@@ -207,11 +220,27 @@ def words_from(raw: Iterable[dict[str, object]]) -> list[Word]:
     return out
 
 
-def group(words: Sequence[Word], pack: LanguagePack | None) -> list[Segment]:
+def group(
+    words: Sequence[Word], pack: LanguagePack | None, *, read_marks: bool = False
+) -> list[Segment]:
     """Words into subtitle lines: at sentences, within the length a reader can take.
 
     `pack` is None for a file transcribed with no language named: each line is then held to,
     and joined by, the rules of the script it came back in (`_budget`, `_join`).
+
+    With `read_marks` (`Heard.read_marks`) a pause is never undone: the drift mending
+    (`_mended`), made for engines whose times slip at a breath, joined Paraformer's lines back
+    across pauses of 1 to 1.6 s that were one character answering another — "恨不得捅你个透心凉，
+    ⟨1.6 s⟩ 把衣服解开" (15 November). Character times from an acoustic model do not slip that
+    way, so it is not applied. And a line too long is cut at its longest pause, a mark only
+    telling pauses of about the same length apart (`_best_cut`).
+
+    A read sentence mark still ends a line said in one breath, as a heard one does. Between
+    quick lines of a drama there is often no pause at all — not in the character times, and
+    not in the loudness either, under the score — so the mark is the only sign of most turns
+    there; it was right in four of six such places on that drama. A sentence cut in two where
+    it was wrong is joined again by translation (`translate._runs`); two speakers left in one
+    line are not.
     """
     words = _burmese_slips(words)
     enders = _ENDERS | frozenset(pack.typography.sentence_enders if pack else ())
@@ -237,12 +266,13 @@ def group(words: Sequence[Word], pack: LanguagePack | None) -> list[Segment]:
                 bucket = []
         bucket.append(word)
         while too_long(bucket):
-            cut = _best_cut(bucket, enders)
+            cut = _best_cut(bucket, enders, read_marks=read_marks)
             lines.append(bucket[: cut + 1])
             bucket = bucket[cut + 1 :]
     if bucket:
         lines.append(bucket)
-    lines = _mended(lines, enders, spaced)
+    if not read_marks:
+        lines = _mended(lines, enders, spaced)
 
     out: list[Segment] = []
     for run in lines:
@@ -253,6 +283,30 @@ def group(words: Sequence[Word], pack: LanguagePack | None) -> list[Segment]:
         start = run[0].start_ms
         out.append(Segment(said, start, max(SHORTEST_MS, run[-1].end_ms - start), tuple(run)))
     return out
+
+
+#: The shortest part a line is cut into at a change of speaker. A reply of one or two
+#: characters — "放心", "嗯" — is that short, and is a subtitle of its own.
+SHORTEST_TURN_MS = 300
+
+
+def cut_before(line: Segment, at: int, pack: LanguagePack | None) -> tuple[Segment, Segment] | None:
+    """`line` in two before its `at`th word — where another speaker starts — or None when
+    either part would be shorter than `SHORTEST_TURN_MS` or `at` is not inside the line.
+
+    The cut is at that word's start; the first part ends `GAP_MS` before it, so the change of
+    subtitle shows. The outer edges stay where `fit` put them, on the voice.
+    """
+    if not 0 < at < len(line.words):
+        return None
+    spaced = pack.typography.space_between_units if pack else None
+    head, tail = line.words[:at], line.words[at:]
+    cut = tail[0].start_ms
+    first = Segment(_join(head, spaced), line.start_ms, cut - GAP_MS - line.start_ms, head)
+    second = Segment(_join(tail, spaced), cut, line.end_ms - cut, tail)
+    if min(first.duration_ms, second.duration_ms) < SHORTEST_TURN_MS:
+        return None
+    return first, second
 
 
 def fit(lines: Sequence[Segment], voice: np.ndarray | None) -> list[Segment]:
@@ -352,7 +406,11 @@ def _mended(
         if not run or not before or _ends(before[-1].text, enders) or not spaceless(run):
             continue
         k = next((k for k, w in enumerate(run) if _ends(w.text, enders)), None)
-        if k is not None and seen("".join(w.text for w in run[: k + 1])) <= TAIL_CHARS:
+        if (
+            k is not None
+            and seen("".join(w.text for w in run[: k + 1])) <= TAIL_CHARS
+            and run[0].start_ms - before[-1].end_ms <= TAIL_GAP_MS
+        ):
             before.extend(run[: k + 1])
             out[i] = run[k + 1 :]
     for i in range(len(out) - 1):
@@ -370,18 +428,22 @@ def _mended(
     return [run for run in out if run]
 
 
-def _best_cut(run: list[Word], enders: frozenset[str]) -> int:
+def _best_cut(run: list[Word], enders: frozenset[str], *, read_marks: bool = False) -> int:
     """Where to end a line that has to end: the index of its last word.
 
     Ranked by what the cut lands on — a sentence end, then a clause, then nothing — and then
-    by the pause after it. A cut that would leave a line too short to read is ranked down,
-    not ruled out. Ties go to the later cut, which keeps lines full.
+    by the pause after it. With `read_marks` the pause counts double: a comma with a pause at
+    it beats a guessed sentence end said straight through ("…清理的时候会。|带出腐肉"), but a
+    comma still beats a hesitation inside a phrase ("一|见穿白大褂的"). A cut that would
+    leave a line too short to read is ranked down, not ruled out. Ties go to the later cut,
+    which keeps lines full.
     """
+    pause_weight = 2.0 if read_marks else 1.0
     best, best_score = len(run) - 2, float("-inf")
     for k in range(len(run) - 1):
         text = run[k].text
         score = 3.0 if _ends(text, enders) else 2.0 if _ends(text, _CLAUSE) else 0.0
-        score += min(run[k + 1].start_ms - run[k].end_ms, PAUSE_MS) / PAUSE_MS
+        score += pause_weight * min(run[k + 1].start_ms - run[k].end_ms, PAUSE_MS) / PAUSE_MS
         if run[k].end_ms - run[0].start_ms < MIN_MS:
             score -= 2.0
         if score >= best_score:

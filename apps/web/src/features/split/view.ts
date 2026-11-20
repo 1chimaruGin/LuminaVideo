@@ -63,6 +63,21 @@ export function clock(ms: number): string {
   return h ? `${h}:${String(m).padStart(2, '0')}:${sec}` : `${m}:${sec}`
 }
 
+/**
+ * A time typed as `clock` shows it — `4:05`, `1:02:03` — read back to milliseconds. Seconds
+ * alone (`245`) and a tenth (`4:05.5`) are taken too; anything else is `null`, so a slip of
+ * the finger is refused rather than read as some other time.
+ */
+export function readClock(text: string): number | null {
+  const parts = text.trim().split(':')
+  const whole = parts.slice(0, -1).every((p) => /^\d+$/.test(p))
+  if (parts.length > 3 || !whole || !/^\d+(\.\d+)?$/.test(parts.at(-1)!)) return null
+  const [s, m = 0, h = 0] = parts.map(Number).reverse()
+  if (parts.length > 1 && s! >= 60) return null
+  if (parts.length > 2 && m >= 60) return null
+  return Math.round(((h * 60 + m) * 60 + s!) * 1000)
+}
+
 /** "12 min", "1 h 05 min", "45 s": how long an episode is, said rather than clocked. */
 export function lengthWords(ms: number): string {
   const s = Math.round(ms / 1000)

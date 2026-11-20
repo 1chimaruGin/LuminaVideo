@@ -585,8 +585,267 @@
   background: #0c0d10;
 }
 
+/* The channel's saved titles (`TitlePicker`): a dropdown on its own row under the header,
+   opened like the style picker (`.look`), so the panel stays its size however many are saved.
+   The list scrolls past a few; each row is its name and words, put on the video in one press,
+   and remove. */
+/* The row is the panel's width, so the open list is too: it opens under the button, inside the
+   panel, never out over the preview beside it. */
+.lv .ed-layers .ed-titles-pick {
+  justify-self: stretch;
+}
+.lv .ed-layers .ed-titles-pick .look-now {
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: transparent;
+  cursor: pointer;
+}
+.lv .ed-layers .ed-titles-pick .look-now:hover {
+  border-color: var(--accent-line);
+}
+.lv .ed-layers .ed-titles-pick .look-now span {
+  color: var(--ink-3);
+}
+.lv .look.ed-titles-pick .ed-titles {
+  inset-inline: 0;
+  min-width: 0;
+  max-block-size: 320px;
+  overflow-y: auto;
+  gap: 2px;
+}
+.lv .ed-title {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px;
+}
+.lv .ed-layers .ed-title-use {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink);
+  text-align: start;
+  cursor: pointer;
+}
+.lv .ed-layers .ed-title-use:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+.lv .ed-layers .ed-title .ed-layer-del {
+  padding: 4px 8px;
+  border: 0;
+}
+.lv .ed-title-use b {
+  font: 600 12px/1.2 var(--ui);
+}
+.lv .ed-title-use small {
+  overflow: hidden;
+  color: var(--ink-3);
+  font: 400 11.5px/1.3 var(--ui);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lv .ed-title-save {
+  justify-self: start;
+  padding: 5px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink-3);
+  font: 500 12px/1 var(--ui);
+  cursor: pointer;
+}
+.lv .ed-title-save:hover {
+  border-color: var(--accent-line);
+  color: var(--ink);
+}
+.lv .ed-title-naming {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.lv .ed-title-naming input {
+  flex: 1;
+  min-width: 140px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--line-2);
+  background: transparent;
+  color: var(--ink);
+  font: 400 12.5px/1 var(--ui);
+}
+.lv .ed-title-naming button {
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink-2);
+  font: 500 12px/1 var(--ui);
+  cursor: pointer;
+}
+.lv .ed-title-naming small {
+  flex-basis: 100%;
+  color: var(--ink-4);
+  font: 400 11.5px/1.4 var(--ui);
+}
+
 .lv .ed-layer[data-chosen='true'] {
   border-color: var(--accent-line);
+}
+
+/* The sticker catalogue: a row per kind, each sticker a button drawn as itself. Its rules in
+   `app/app.css` lost to `.lv button`, which drew the shelf as bare thumbnails with their names
+   in the page's font. */
+.lv .ed-sticker-shelf {
+  display: grid;
+  gap: 12px;
+}
+.lv .ed-sticker-kind {
+  display: grid;
+  gap: 6px;
+}
+.lv .ed-sticker-kind > small {
+  font: 500 11.5px/1 var(--ui);
+  color: var(--ink-3);
+}
+.lv .ed-sticker-kind > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 6px;
+}
+.lv .ed-sticker-pick {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 6px;
+  min-height: 64px;
+  padding: 10px 8px 8px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  /* A checkerboard, so a sticker's own black or white shows as part of it. */
+  background: repeating-conic-gradient(#1a1b21 0% 25%, #111216 0% 50%) 50% / 12px 12px;
+  color: var(--ink-3);
+  font: 500 11.5px/1 var(--ui);
+  transition:
+    border-color 0.14s,
+    color 0.14s;
+}
+.lv .ed-sticker-pick:hover:not(:disabled) {
+  border-color: var(--accent-line);
+  color: var(--ink);
+}
+.lv .ed-sticker-pick:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/*
+ * The rest of the stickers' rules lived only in `app/app.css`, which this page does not load:
+ * the thumbnails were drawn uncropped over their names, a sticker on the picture had no crop
+ * or place, and its bar on the timeline no position.
+ */
+.lv .ed-sticker-thumb {
+  position: relative;
+  display: block;
+  overflow: hidden;
+}
+.lv .ed-sticker-thumb > video,
+.lv .ed-sticker-thumb > img {
+  position: absolute;
+  max-width: none;
+}
+.lv .ed-blur-tools .ed-sticker-loop {
+  flex: none;
+}
+.lv .ed-layers-empty {
+  margin: 0;
+  font: 400 12px/1.4 var(--ui);
+  color: var(--ink-4);
+}
+/* On the picture: centred on its spot as a text layer is. The crop is its own box so the
+   corners, which sit outside it, are not cut off with the file's transparent margin. */
+.lv .ed-sticker-box {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  outline: 1px dashed transparent;
+  outline-offset: 4px;
+  z-index: 2;
+}
+.lv .ed-sticker-box:hover,
+.lv .ed-sticker-box[data-chosen='true'] {
+  outline-color: rgba(255, 195, 107, 0.65);
+}
+.lv .ed-sticker-box[data-dragging='true'] {
+  cursor: grabbing;
+}
+.lv .ed-sticker-crop {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.lv .ed-sticker-crop > video,
+.lv .ed-sticker-crop > img {
+  position: absolute;
+  max-width: none;
+}
+/* On the timeline: one bar per sticker, in the stickers' own colour. */
+.lv .ed2-sticker {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  display: flex;
+  align-items: center;
+  min-width: 6px;
+  box-sizing: border-box;
+  padding: 0 8px;
+  border-radius: 7px;
+  border: 1px solid rgba(240, 132, 196, 0.35);
+  background: rgba(240, 132, 196, 0.14);
+  font: 500 10.5px/18px var(--ui);
+  color: #f084c4;
+  overflow: hidden;
+  cursor: grab;
+  touch-action: none;
+}
+.lv .ed2-sticker:hover {
+  background: rgba(240, 132, 196, 0.2);
+}
+.lv .ed2-sticker[data-chosen='true'],
+.lv .ed2-sticker[data-dragging] {
+  border-color: #f084c4;
+  background: rgba(240, 132, 196, 0.26);
+  z-index: 3;
+}
+.lv .ed2-sticker em {
+  position: relative;
+  font-style: normal;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+.lv .ed2-sticker .ed-edge {
+  z-index: 1;
+}
+.lv .ed2-sticker:hover .ed-edge::after,
+.lv .ed2-sticker[data-dragging] .ed-edge::after {
+  content: '';
+  position: absolute;
+  inset-block: 3px;
+  inset-inline-start: 4px;
+  width: 2px;
+  border-radius: 1px;
+  background: #f084c4;
 }
 
 .lv .ed-layer textarea {
@@ -993,6 +1252,34 @@
   color: #ff8a80;
   font: 400 12px/1.3 var(--ui);
 }
+/* The match Replace changes, with its words either side, on a row of its own. */
+.lv .ed-find-where {
+  flex-basis: 100%;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  font: 400 12.5px/1.6 var(--ui);
+  color: var(--ink-3);
+}
+.lv .ed-find-where-n {
+  flex: none;
+  font: 500 11px/1 var(--mono);
+  color: var(--ink-4);
+}
+.lv .ed-find-where-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lv .ed-find-where mark {
+  padding: 1px 2px;
+  border-radius: 4px;
+  background: var(--ed2-gold, #e6c58a);
+  color: #111;
+}
 .lv .ed-cue[data-match='true'] {
   box-shadow: inset 3px 0 0 var(--accent);
 }
@@ -1222,7 +1509,10 @@
   word-spacing: normal;
 }
 
-.lv .ed-export .ed-layer-box {
+/* What can be taken hold of on the picture. The sticker was left out when these rules moved
+   here, so a sticker on the picture could not be chosen or dragged. */
+.lv .ed-export .ed-layer-box,
+.lv .ed-export .ed-sticker-box {
   pointer-events: auto;
 }
 .lv .ed-export .cappage {
@@ -2045,6 +2335,11 @@
 .lv .ed-dub > header {
   flex-basis: 100%;
 }
+/* The voice's Speed and Volume, the whole width as the other panels' sliders are: as one more
+   item in this wrapping row they shrank to their numbers, a slider too short to set. */
+.lv .ed-dub > .ed-dubmix {
+  flex-basis: 100%;
+}
 
 .lv .ed-dub .voices {
   margin-top: 0;
@@ -2100,7 +2395,9 @@
   display: inline-flex;
   gap: 2px;
 }
-.lv .look .subs-menu .subs-acts button {
+/* Both pickers': the menu under a look's button, and the card in the Captions panel, which is
+   not inside a `.look` — scoped to that, the card's arrows were bare 11 px glyphs. */
+.lv .subs-menu .subs-acts button {
   display: inline-grid;
   place-items: center;
   width: 26px;
@@ -2111,11 +2408,11 @@
   background: transparent;
   color: var(--ink-3);
 }
-.lv .look .subs-menu .subs-acts button:hover:not(:disabled) {
+.lv .subs-menu .subs-acts button:hover:not(:disabled) {
   background: rgba(255, 255, 255, 0.08);
   color: var(--ink);
 }
-.lv .look .subs-menu .subs-acts button:disabled {
+.lv .subs-menu .subs-acts button:disabled {
   opacity: 0.3;
 }
 .lv .look.subs-add .look-now {
@@ -3019,8 +3316,10 @@
 .lv .ed2 {
   --ed2-words: clamp(330px, 26.4vw, 400px);
   --ed2-inspect: clamp(300px, 22.2vw, 340px);
-  --ed2-rail: 72px;
-  --ed2-time: 236px;
+  /* Wide enough for its longest name, "Background", which 72 px cut to "Backgrou…". */
+  --ed2-rail: 78px;
+  /* The creator's, once they drag its top edge (`captions/height.ts`); a phone's stays `auto`. */
+  --ed2-time: var(--ed2-time-set, 236px);
   --ed2-gold: #e6c58a;
   --ed2-surface: #1d1e24;
   --ed2-panel: rgba(16, 17, 21, 0.86);
@@ -3246,6 +3545,36 @@
   margin: 0;
   font: 420 13px/1.5 var(--ui);
   color: var(--ink-3);
+}
+
+/* A recap's dead-air sliders, under the clean-up card. Its rules were only in `app/editor.css`,
+   which this page does not load. */
+.lv .ed2-clean-tune {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+}
+.lv .ed2-clean-tune label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 200px;
+  min-width: 0;
+  font: 420 12px/1.3 var(--ui);
+  color: var(--ink-3);
+}
+.lv .ed2-clean-tune input {
+  flex: 1;
+  min-width: 60px;
+  accent-color: var(--ed2-gold);
+}
+.lv .ed2-clean-tune b {
+  min-width: 3.4em;
+  text-align: end;
+  font-weight: 560;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
 }
 
 .lv .ed2-clean {
@@ -3864,17 +4193,16 @@
   align-content: start;
   padding: 18px;
 }
+/* "Line 01", its times and × on one line, all centred on it. On the baseline, with × centred
+   alone, the × sat below the other two. */
 .lv .ed2-line-head {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: 8px;
 }
 .lv .ed2-line-head .ed2-num {
   margin-inline-start: auto;
-}
-.lv .ed2-line-head .ed2-close {
-  align-self: center;
 }
 .lv .ed2-pane-head .ed2-close {
   margin-inline-start: auto;
@@ -3947,12 +4275,17 @@
   border: 0;
   background: var(--line);
 }
+/* Side by side while both fit, one under the other once they don't: two equal columns in a
+   300 px inspector left about 127 px each, and a time past ten minutes ("10:50.5") needed 155
+   and pushed its + out of the box. */
 .lv .ed2-inout {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 .lv .ed2-tc {
+  flex: 1 1 auto;
+  white-space: nowrap;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -4242,6 +4575,35 @@
   background: var(--ed2-panel);
   backdrop-filter: blur(20px) saturate(150%);
   -webkit-backdrop-filter: blur(20px) saturate(150%);
+}
+/* The timeline's top edge, to drag: a band over the border, a pill on it when it is found. */
+.lv .ed2-time-grip {
+  position: absolute;
+  inset: -5px 0 auto;
+  z-index: 6;
+  height: 10px;
+  cursor: row-resize;
+  touch-action: none;
+}
+.lv .ed2-time-grip::after {
+  content: '';
+  position: absolute;
+  inset-inline-start: 50%;
+  top: 3px;
+  width: 44px;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  transform: translateX(-50%);
+  transition: background 0.15s var(--ease);
+}
+.lv .ed2-time-grip:hover::after,
+.lv .ed2-time-grip:active::after,
+.lv .ed2-time-grip:focus-visible::after {
+  background: var(--ed2-gold);
+}
+.lv .ed2-time-grip:focus-visible {
+  outline: none;
 }
 .lv .ed2-time-bar {
   flex: none;
@@ -5089,10 +5451,11 @@
   .lv .ed2-phone-tools button:disabled {
     opacity: 0.35;
   }
+  /* A panel opened takes at most the lower third; the picture keeps the rest, in view. */
   .lv .ed2-words,
   .lv .ed2-inspect {
     grid-area: sheet;
-    max-height: 58dvh;
+    max-height: 33dvh;
     border: 0;
     border-top: 1px solid var(--line);
     border-radius: 18px 18px 0 0;
@@ -5101,7 +5464,7 @@
     -webkit-backdrop-filter: none;
   }
   .lv .ed2-words {
-    height: 58dvh;
+    height: 33dvh;
   }
   .lv .ed2:not([data-sheet='words']) .ed2-words,
   .lv .ed2:not([data-sheet='pane']) .ed2-inspect {
@@ -5892,12 +6255,25 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* The editor page drawn a little smaller than the rest of the app: more of the picture, the
+   lines and the timeline at once, as a creator had it with the browser zoomed out. One number;
+   the phone layout keeps full size. */
+@media (min-width: 761px) {
+  .lv .ed-page {
+    --ed-zoom: 0.85;
+    zoom: var(--ed-zoom);
+  }
+}
+
 /* The editor: one panel under the bar, as tall as the screen leaves it. */
 .lv .ed-page > .ed2 {
   --ed2-gold: #e6c58a;
   --ed2-surface: #1d1e24;
   --ed2-panel: rgba(16, 17, 21, 0.86);
-  height: max(600px, calc(100dvh - 280px));
+  /* To the window's bottom from where it starts (`--ed2-top`, measured by `useFillBelow`),
+     less a margin; the old 280 px guess is the fallback before it is measured. Both are in the
+     page's zoomed pixels, and `100dvh` is not: divided by the zoom, it is the window again. */
+  height: max(600px, calc(100dvh / var(--ed-zoom, 1) - var(--ed2-top, 280px) - 16px));
   margin-top: 14px;
   overflow: hidden;
   border-radius: var(--r-panel);
@@ -5945,9 +6321,51 @@
   .lv .ed-page .ed2-time-bar::-webkit-scrollbar {
     display: none;
   }
+  /*
+   * A fixed layout, as an app's: the editor is the screen. The page used to scroll, so the
+   * editor had no height for the picture to take a share of and it got its 180 px minimum — a
+   * 9:16 frame 150 px tall. Now the window is the screen's height, the frame's own row (the
+   * mark, the Theme, the avatar) gives way to the video's bar, which has the way back, and the
+   * picture takes all that the bar, the timeline and the panels' tabs leave. Only the lists in
+   * the panels scroll.
+   */
+  .lv.fr[data-inside]:has(.ed-page) .fr-stage {
+    padding: 0;
+    gap: 0;
+  }
+  .lv.fr[data-inside]:has(.ed-page) .fr-win {
+    width: 100%;
+    height: 100dvh;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    padding: max(8px, env(safe-area-inset-top, 0px)) 8px 0;
+    border-radius: 0;
+    overflow: hidden;
+  }
+  .lv.fr[data-inside]:has(.ed-page) .fr-top {
+    display: none;
+  }
+  .lv .ed-page {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .lv .ed-page .tk-bar {
+    flex: none;
+    margin-top: 0;
+  }
   .lv .ed-page > .ed2 {
+    flex: 1;
+    min-height: 0;
     height: auto;
-    overflow: visible;
+    margin-top: 8px;
+    border-radius: 18px 18px 0 0;
+  }
+  /* The timeline is as tall as its lanes on a phone: nothing to drag. */
+  .lv .ed-page .ed2-time-grip {
+    display: none;
   }
 }
 .lv .ed-page .ed2-export {
@@ -6020,6 +6438,29 @@
 }
 .lv .ui-select:has(> .fmt-size) {
   width: 72px;
+}
+/* Between − and +, as tall as they are and as wide as its number. A panel's 38 px well with
+   the − and +'s padding (`.ed-size button` matches it too) left the number "1…". */
+.lv .ed-size .ui-select:has(> .fmt-size) {
+  width: auto;
+}
+.lv .ed-size .ui-select-btn.fmt-size {
+  width: auto;
+  min-width: 50px;
+  height: 30px;
+  padding: 0 6px 0 9px;
+  gap: 4px;
+  border: 0;
+  border-radius: 8px;
+  font: 500 12.5px/1 var(--mono);
+  color: var(--ink);
+}
+.lv .ed-size .ui-select-btn.fmt-size .ui-select-now {
+  overflow: visible;
+}
+.lv .ed-size .ui-select-btn.fmt-size > svg {
+  width: 12px;
+  height: 12px;
 }
 .lv .fmt-row .ui-select:has(> .ed-layer-font) {
   flex: 1;

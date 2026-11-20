@@ -81,7 +81,7 @@ async def drain(
     is run by its own pool's worker, as a voice's steps are: spoken in one, put together in
     the other.
     """
-    from lumina.workers import light, render
+    from lumina.workers import asr, light, render
     from lumina.workers.runner import Worker
 
     #: The worker's engine is cached for the process, and each test has its own event loop.
@@ -91,6 +91,7 @@ async def drain(
     workers = {
         Pool.LIGHT: Worker(Pool.LIGHT, light.handlers()),
         Pool.CPU_RENDER: Worker(Pool.CPU_RENDER, render.handlers()),
+        Pool.ASR: Worker(Pool.ASR, asr.handlers()),
     }
     stages = {stage} if isinstance(stage, Stage) else set(stage or ())
     try:

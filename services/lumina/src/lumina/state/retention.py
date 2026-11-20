@@ -52,6 +52,7 @@ from lumina.db.base import Base
 from lumina.db.models import (
     Asset,
     Channel,
+    Combine,
     Episode,
     Job,
     Plan,
@@ -210,6 +211,9 @@ async def mentioned_anywhere(session: AsyncSession, aid: uuid.UUID) -> bool:
         #: Another split's episodes: the same upload split twice is the same files, since
         #: they are content-addressed.
         select(Split.id).where(cast(Split.episodes, String).like(needle)),
+        #: The videos a combined video was made from: kept while it is, so it can be made
+        #: again, and a part uploaded only to be combined is not swept as an orphan.
+        select(Combine.id).where(cast(Combine.parts, String).like(needle)),
         #: A Series picture, clip, cast sheet or sample strip: ids inside their JSON.
         select(Episode.id).where(
             or_(
@@ -253,7 +257,8 @@ async def files_of(
     their JSON — in the order `drop_unused` needs: each file before its light copy.
 
     A user brings their picture; a channel brings its own (the voice, the logo, the identity
-    kit's pictures), its splits, its Series shows, episodes and samples, and all its projects;
+    kit's pictures), its splits and combined videos, its Series shows, episodes and samples,
+    and all its projects;
     a project brings its upload and subtitle file, what its steps handed each other
     (`phases`), its scenes' pictures, previews, finals and voices, its exports, and the sound
     its jobs cut into pieces. Collected before the rows go: once they have, nothing
@@ -280,6 +285,10 @@ async def files_of(
     for sp in await session.scalars(select(Split).where(Split.channel_id.in_(channel_ids))):
         found.add(sp.source_asset_id)
         texts.append(json.dumps(sp.episodes))
+    for co in await session.scalars(select(Combine).where(Combine.channel_id.in_(channel_ids))):
+        if co.asset_id:
+            found.add(co.asset_id)
+        texts.append(json.dumps(co.parts))
     projects = list(
         await session.scalars(
             select(Project).where(
@@ -388,6 +397,24 @@ async def run(apply: bool, days: int) -> dict[str, Any]:
         return {"originals": len(found), "bytes": size, "deleted": apply}
 
 
+async def stranded(apply: bool) -> int:
+    """Projects started from their sound whose video never came — the tab uploading it was
+    closed, and nobody chose the file again within a day (`projects.VIDEO_WAIT`) — thrown
+    away with what only they used. Returns how many there were."""
+    from lumina.db.base import sessionmaker_for
+
+    #: Imported here: `state.projects` throws a project away with this module's helpers.
+    from lumina.state import projects
+
+    async with sessionmaker_for()() as session:
+        found = await projects.never_got_video(session)
+        if apply and found:
+            for project in found:
+                await projects.remove(session, project)
+            await session.commit()
+        return len(found)
+
+
 #: An upload is a file before it is a project: the form takes it, then the creator chooses a
 #: language and presses go. Anything this new is not called an orphan, however unnamed.
 ORPHAN_GRACE = timedelta(days=1)
@@ -460,6 +487,10 @@ def main() -> int:
                 f"({swept['bytes'] / 1e9:.2f} GB). Run again with --apply to delete them."
             )
         return 0
+    left = asyncio.run(stranded(args.apply))
+    if left:
+        verb = "Deleted" if args.apply else "Would delete"
+        print(f"{verb} {left} projects whose video never finished uploading.")
     days = args.days if args.days is not None else get_settings().originals_keep_days
     if days <= 0:
         print("ORIGINALS_KEEP_DAYS is 0: originals are kept forever. Nothing to do.")

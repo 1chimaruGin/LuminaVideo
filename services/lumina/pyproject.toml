@@ -47,6 +47,9 @@ asr = [
     # install and downloads model weights on first use, and because the rest of the pipeline
     # runs without it — see lumina.execution.transcribe.
     "faster-whisper>=1.1",
+    # Paraformer for Chinese (`vendors.local.Paraformer`): ONNX, no torch, so it fits beside
+    # an export on a 4 GB server.
+    "sherpa-onnx>=2.0",
 ]
 dev = [
     "pytest>=8.3",
@@ -104,7 +107,7 @@ module = ["torch.*", "torchaudio.*", "transformers.*"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
-module = ["boto3.*", "botocore.*", "stripe.*", "authlib.*", "faster_whisper.*", "google.*"]
+module = ["boto3.*", "botocore.*", "stripe.*", "authlib.*", "faster_whisper.*", "google.*", "sherpa_onnx.*"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]

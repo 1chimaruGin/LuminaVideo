@@ -13,6 +13,8 @@ from lumina.api import holds
 from lumina.api.deps import CurrentChannel, CurrentUser, Session, usable_voice
 from lumina.api.routers.projects._shared import (
     FOR_THIS_VIDEO,
+    SOUND_SLACK_MS,
+    log,
     router,
 )
 from lumina.api.schemas import (
@@ -89,7 +91,17 @@ async def create_project(
     #: singular one refused a project that had supplied thirty images and no `source_asset_id`.
     #: Narrate is the exception (`source_optional`): with no footage its lines go on a styled
     #: background, so a creator with a script and nothing filmed still gets a video.
-    if defined.requires_source and body.source_asset_id is None and not body.source_asset_ids:
+    #: A task that only needs the sound starts from it while the video is still uploading
+    #: (`RecipeSpec.hears_ahead`); the video is attached when it arrives.
+    from_sound = (
+        body.listen_asset_id is not None and defined.hears_ahead and body.source_asset_id is None
+    )
+    if (
+        defined.requires_source
+        and body.source_asset_id is None
+        and not body.source_asset_ids
+        and not from_sound
+    ):
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST,
             f"{recipe.value} works on a file you upload; POST it to /uploads first",
@@ -243,6 +255,24 @@ async def create_project(
                 "Try Clip or Subtitle for a video you already have.",
             )
 
+    #: The video's sound, taken out in the browser. Heard instead of decoding the video; on
+    #: its own, what a task that only needs the sound starts from.
+    listen: Asset | None = None
+    if body.listen_asset_id is not None and defined.listens:
+        listen = await session.get(Asset, body.listen_asset_id)
+        if listen is None or listen.kind != AssetKind.AUDIO.value or not listen.duration_ms:
+            raise HTTPException(
+                status.HTTP_400_BAD_REQUEST,
+                "the video's sound did not upload properly. Choose the video again.",
+            )
+        if listened_ms is None:
+            listened_ms = listen.duration_ms
+        elif abs(listen.duration_ms - listened_ms) > SOUND_SLACK_MS:
+            #: Not this video's sound — another file's, or cut short. Listening decodes the
+            #: video itself instead, as it did before the browser took the sound out.
+            log.warning("project.sound_mismatch", sound_ms=listen.duration_ms, video_ms=listened_ms)
+            listen = None
+
     ask = Ask(
         brief=body.brief,
         target_ms=body.target_ms,
@@ -255,6 +285,7 @@ async def create_project(
         look=body.look,
         source_asset_id=body.source_asset_id,
         transcript_asset_id=body.transcript_asset_id,
+        listen_asset_id=listen.id if listen is not None else None,
         pool=tuple(a.id for a in pool),
         picture=picture,
     )

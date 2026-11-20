@@ -19,7 +19,8 @@ import structlog
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumina.db.base import get_engine, sessionmaker_for
-from lumina.db.models import Render, Scene, Split
+from lumina.db.models import Combine, Render, Scene, Split
+from lumina.domain.combine import CombineState
 from lumina.domain.jobs import Pool, Stage
 from lumina.domain.money import Cents
 from lumina.domain.plan import SceneState
@@ -285,6 +286,7 @@ class Worker:
         await self._mark_scene(session, job, error)
         await self._mark_render(session, job, error)
         await self._mark_split(session, job, error)
+        await self._mark_combine(session, job, error)
         await self._mark_phase(session, job, error)
         await self._unstrand(session, job)
 
@@ -376,6 +378,17 @@ class Worker:
         if split is not None and split.state != SplitState.DONE:
             split.state = SplitState.FAILED
             split.error = error[:500]
+
+    async def _mark_combine(self, session: AsyncSession, job: Any, error: str) -> None:
+        """Fail the combined video a joining job was making, so its page says why instead of
+        "Combining…" for ever."""
+        combine_id = job.payload.get("combine_id")
+        if not combine_id:
+            return
+        combine = await session.get(Combine, uuid.UUID(str(combine_id)))
+        if combine is not None and combine.state != CombineState.DONE:
+            combine.state = CombineState.FAILED
+            combine.error = error[:500]
 
 
 async def serve(worker: Worker) -> None:

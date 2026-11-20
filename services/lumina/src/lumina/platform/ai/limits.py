@@ -78,6 +78,16 @@ def says_spent(text: str) -> bool:
 def rest_after(exc: BaseException) -> float:
     """How long until the limit lifts, as the provider says it — Gemini names a `retryDelay`
     ("31703s") and writes it out ("retry in 8h48m23.9s") — or `DEFAULT_REST_S`."""
+    named = named_delay(exc)
+    return DEFAULT_REST_S if named is None else named
+
+
+def named_delay(exc: BaseException) -> float | None:
+    """The wait a provider names in its refusal, in seconds, or None when it names none.
+
+    For a rate limit as well as a spent quota: a free Gemini key allows five requests a minute
+    and answers the sixth with `retryDelay: '57s'`. Asked again after five seconds instead, it
+    refused again, and every refusal counted against the day's twenty (18 November)."""
     message = str(exc)
     if m := re.search(r"retryDelay['\"]?:\s*['\"](\d+(?:\.\d+)?)s", message):
         return float(m.group(1))
@@ -85,7 +95,7 @@ def rest_after(exc: BaseException) -> float:
         h, mins, s = (float(x) if x else 0.0 for x in m.groups())
         if h or mins or s:
             return h * 3600 + mins * 60 + s
-    return DEFAULT_REST_S
+    return None
 
 
 #: Engines known to be spent, by name, until when (`time.monotonic`). Per process: each worker

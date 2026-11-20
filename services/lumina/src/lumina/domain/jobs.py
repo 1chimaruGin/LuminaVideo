@@ -59,6 +59,9 @@ class Stage(StrEnum):
     SPLIT_SCAN = "split_scan"
     #: The episodes written as files of their own, by stream copy.
     SPLIT_CUT = "split_cut"
+    #: Several videos joined into one, to make into a task — see `stages.combine`. Beside the
+    #: work, like `PROXY`: no recipe, no credits.
+    COMBINE = "combine"
     #: Where a voice track is silent, for the editor to cut a recap's dead air — see
     #: `stages.quiet`. Beside the work, like `PROXY`: no recipe, no credits.
     QUIET = "quiet"
@@ -73,14 +76,20 @@ class Stage(StrEnum):
 class Pool(StrEnum):
     LIGHT = "light"
     CPU_RENDER = "cpu-render"
+    #: Listening: an upload decoded and cut for the engine that hears it, and heard here when
+    #: that engine runs on this machine (Paraformer, Qwen3-ASR). Its own pool so a local model's
+    #: minutes and gigabytes never hold up an export, nor an export a creator's "Listening" —
+    #: and so it can move to a server of its own with no change but where its worker runs.
+    ASR = "asr"
     GPU = "gpu"  # unused in v1: nothing is self-hosted yet
 
 
 STAGE_POOL: dict[Stage, Pool] = {
     Stage.INGEST: Pool.LIGHT,
     #: Decoding a whole upload and measuring it: ffmpeg and numpy. An engine that runs on this
-    #: machine (local Whisper, Seamless) hears it here too.
-    Stage.AUDIO: Pool.CPU_RENDER,
+    #: machine (Paraformer, Qwen3-ASR, local Whisper, Seamless) hears it here too — up to ten
+    #: minutes and 3.5 GB for a long Chinese upload, which is why it is not the render pool's.
+    Stage.AUDIO: Pool.ASR,
     # Transcription is a model call, not local compute: the ASR runs behind an adapter like
     # any other provider, so this pool waits on IO rather than saturating a core.
     Stage.TRANSCRIBE: Pool.LIGHT,
@@ -103,6 +112,7 @@ STAGE_POOL: dict[Stage, Pool] = {
     Stage.EPISODE: Pool.CPU_RENDER,  # chromium drawing every frame
     Stage.SPLIT_SCAN: Pool.CPU_RENDER,  # decodes a whole upload: ffmpeg and numpy
     Stage.SPLIT_CUT: Pool.CPU_RENDER,  # ffmpeg, though a copy, not an encode
+    Stage.COMBINE: Pool.CPU_RENDER,  # ffmpeg: a copy when the parts match, an encode when not
     #: A wav's raw samples read with numpy, nothing decoded: about a second for an hour. The
     #: editor waits on it, so not behind an export in the render pool.
     Stage.QUIET: Pool.LIGHT,
@@ -112,9 +122,10 @@ STAGE_POOL: dict[Stage, Pool] = {
 
 #: Work nobody is waiting on, claimed only when nothing else in its pool is queued. The render
 #: pool runs one job at a time, and taking jobs in order put a split's proxies — one per
-#: episode, up to three minutes each — ahead of the next project's listening: 5 to 8 minutes of
-#: a creator watching "Listening" for a job that takes a second. A proxy only makes the editor
-#: play lighter; until it exists the editor plays the upload itself.
+#: episode, up to three minutes each — ahead of the next project's listening, when listening was
+#: still the render pool's: 5 to 8 minutes of a creator watching "Listening" for a job that takes
+#: a second. Listening has its own pool now; an export still should not wait on a proxy. A proxy
+#: only makes the editor play lighter; until it exists the editor plays the upload itself.
 #: Not `SPLIT_SCAN` or `SPLIT_CUT`: the split screen shows their progress while the creator waits.
 BACKGROUND_STAGES: frozenset[Stage] = frozenset({Stage.PROXY, Stage.DROP_FILES})
 

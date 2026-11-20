@@ -28,6 +28,7 @@ def keys(monkeypatch):
         local: str = "even-split",
         gemini: str = "",
         google_cloud: bool = False,
+        paraformer: str = "",
     ) -> None:
         settings = get_settings()
         monkeypatch.setattr(settings, "groq_api_key", groq)
@@ -36,6 +37,7 @@ def keys(monkeypatch):
         monkeypatch.setattr(settings, "gemini_api_key", gemini)
         monkeypatch.setattr(settings, "openai_api_key", "")
         monkeypatch.setattr(settings, "seamless_model_dir", "")
+        monkeypatch.setattr(settings, "paraformer_model_dir", paraformer)
         monkeypatch.setattr(settings, "ai_order_transcribe", "")
         monkeypatch.setattr(settings, "google_credentials", "/tmp/sa.json" if google_cloud else "")
         monkeypatch.setattr(settings, "google_project", "a-project" if google_cloud else "")
@@ -52,7 +54,7 @@ async def _heard(engine, wav, *, language: str, duration_ms: int) -> list[lines.
 def test_every_language_names_an_engine_that_exists() -> None:
     """A pack asking for an engine nothing implements would fall through to the split
     silently, and the lane would refuse for a reason no error message explains."""
-    known = {"whisper", "scribe", "google", "vertex", "seamless", "gemini", "openai"}
+    known = {"paraformer", "whisper", "scribe", "google", "vertex", "seamless", "gemini", "openai"}
     for pack in packs():
         assert pack.asr.engines, f"{pack.code} names no engine"
         assert set(pack.asr.engines) <= known, f"{pack.code} wants {pack.asr.engines}"
@@ -140,6 +142,17 @@ def test_a_local_model_stands_in_for_hosted_whisper(keys) -> None:
     assert isinstance(transcribe.transcriber(language="my"), transcribe.EvenSplit)
 
 
+def test_chinese_takes_paraformer_first_where_it_is_set_up(keys) -> None:
+    """Built for Mandarin, timed a character at a time and free to run: ahead of hosted
+    Whisper for Chinese, and never reached for a language it does not read."""
+    keys(groq="gsk-test", paraformer="/models/paraformer-zh")
+    assert isinstance(transcribe.transcriber(language="zh"), transcribe.Paraformer)
+    for code in ("en", "ja", "ko"):
+        assert isinstance(transcribe.transcriber(language=code), transcribe.HostedWhisper)
+    keys(groq="gsk-test")
+    assert isinstance(transcribe.transcriber(language="zh"), transcribe.HostedWhisper)
+
+
 ENGINES = (
     transcribe.HostedWhisper,
     transcribe.OpenAIWhisper,
@@ -149,6 +162,7 @@ ENGINES = (
     transcribe.Gemini,
     transcribe.LocalWhisper,
     transcribe.Seamless,
+    transcribe.Paraformer,
     transcribe.EvenSplit,
 )
 
@@ -158,7 +172,12 @@ def test_every_engine_says_what_it_can_do(engine) -> None:
     """The registry chooses by what an engine declares, so one that declares nothing — or
     declares itself hosted while running here — would be chosen wrongly without a word."""
     assert isinstance(engine.hears, transcribe.Hears)
-    local = engine in (transcribe.LocalWhisper, transcribe.Seamless, transcribe.EvenSplit)
+    local = engine in (
+        transcribe.LocalWhisper,
+        transcribe.Seamless,
+        transcribe.Paraformer,
+        transcribe.EvenSplit,
+    )
     assert engine.hears.runs == ("here" if local else "hosted")
 
 

@@ -153,6 +153,7 @@ async def recipes() -> list[RecipeOut]:
             id=r.value,
             stages=[s.value for s in spec(r.value).progress],
             needs_source=spec(r.value).needs_source,
+            hears_ahead=spec(r.value).hears_ahead,
         )
         for r in Recipe
     ]

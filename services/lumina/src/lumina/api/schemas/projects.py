@@ -32,6 +32,10 @@ class ProjectOut(BaseModel):
     title: str
     recipe: str
     language: str
+    #: What was spoken, when it differs from `language`; null when it is the same, or found
+    #: by listening. On the project rather than only the plan: while a video is being listened
+    #: to there is no plan yet, and the page said "English" for a Chinese video into Burmese.
+    source_language: str | None = None
     current_plan_id: uuid.UUID | None
     #: When it was started. What actually tells two episodes of a series apart — the titles
     #: are often near-identical, and the lane name is the same for every one of them.
@@ -215,6 +219,11 @@ class NewProject(BaseModel):
     #: this is set nothing is transcribed: reading it is exact, free, and needs no speech
     #: engine. Listening is the fallback, not the default.
     transcript_asset_id: uuid.UUID | None = None
+    #: The video's sound, taken out in the browser as 16 kHz mono WAV and uploaded first.
+    #: Heard instead of decoding the video on the server; and, on a task that only needs the
+    #: sound (`RecipeSpec.hears_ahead`), enough to start with no `source_asset_id` at all —
+    #: the video follows when its upload finishes (`PUT /projects/{id}/source`).
+    listen_asset_id: uuid.UUID | None = None
     #: Recap only: who tells it — a storyteller in the third person, the main character in the
     #: first, a storyteller acting the scenes out, fast ("retell"), or one narrator voicing
     #: every character's own lines ("voiced"). Ignored by every other lane.
@@ -245,3 +254,12 @@ class RecipeOut(BaseModel):
     id: str
     stages: list[str]
     needs_source: bool
+    #: It can start from the video's sound while the video is still uploading
+    #: (`RecipeSpec.hears_ahead`).
+    hears_ahead: bool = False
+
+
+class SourceIn(BaseModel):
+    """The video a project started from its sound alone, now that its upload has finished."""
+
+    asset_id: uuid.UUID

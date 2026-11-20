@@ -45,7 +45,9 @@ export function Thumb({
 
 const ASPECTS = new Map<string, Promise<number>>()
 
-function useStripAspect(url: string): number | null {
+/** The shape of one frame of a filmstrip (`GET /assets/{id}/strip`), once it has loaded — what
+ *  Combine's lane tiles its frames by too. */
+export function useStripAspect(url: string): number | null {
   const [aspect, setAspect] = useState<number | null>(null)
   useEffect(() => {
     let live = true

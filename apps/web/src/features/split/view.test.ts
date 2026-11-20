@@ -9,6 +9,7 @@ import {
   lengthsFor,
   lengthLabel,
   openingCuts,
+  readClock,
   titleFrom,
   cutsFor,
   splitHash,
@@ -28,6 +29,19 @@ describe('clock and lengthWords', () => {
     expect(lengthWords(45_000)).toBe('45 s')
     expect(lengthWords(282_000)).toBe('5 min')
     expect(lengthWords(3_900_000)).toBe('1 h 05 min')
+  })
+})
+
+describe('a typed time', () => {
+  it('reads what the clock writes back', () => {
+    for (const ms of [0, 282_000, 616_000, 3_723_000]) expect(readClock(clock(ms))).toBe(ms)
+  })
+  it('takes seconds alone, and a tenth', () => {
+    expect(readClock('245')).toBe(245_000)
+    expect(readClock(' 10:16.5 ')).toBe(616_500)
+  })
+  it('refuses what is not a time', () => {
+    for (const t of ['', 'ten', '10:75', '1:75:00', '4.5:00', '1:2:3:4', '-3']) expect(readClock(t)).toBeNull()
   })
 })
 

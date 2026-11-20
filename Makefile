@@ -48,6 +48,9 @@ worker: ## Run the light worker pool
 render: ## Run the cpu-render worker pool
 	cd $(PY) && uv run python -m lumina.workers.render
 
+asr: ## Run the asr worker pool: every upload is listened to here (Paraformer too)
+	cd $(PY) && uv run python -m lumina.workers.asr
+
 web: ## Run the web app, reachable from other machines on the network
 	pnpm --filter @lumina/web dev --host 0.0.0.0
 
@@ -93,10 +96,13 @@ fonts: ## Fetch the caption faces every registered language pack needs
 browser: ## Fetch the Chromium that rasterizes captions (~170 MB)
 	cd $(PY) && uv run playwright install chromium
 
+paraformer: ## Fetch Paraformer-zh and its punctuation model for Chinese transcription (~320 MB)
+	cd $(PY) && bash scripts/fetch_paraformer.sh var/models
+
 client: ## Regenerate the typed TS API client from OpenAPI
 	pnpm client:generate
 
 stickers: ## Describe stickers/ for the editor and renderer (converts GIFs, writes stickers/index.json)
 	cd $(PY) && uv run python scripts/build_stickers.py
 
-.PHONY: help install up down db db-reset up-docker api worker render web mock migrate revision test e2e lint fmt client fonts browser reset-demo stickers
+.PHONY: help install up down db db-reset up-docker api worker render asr web mock migrate revision test e2e lint fmt client fonts browser paraformer reset-demo stickers

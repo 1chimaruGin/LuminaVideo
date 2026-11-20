@@ -6,9 +6,10 @@ Subtitles only and Clip my long video — are entirely dependent on this, so the
 it will be swapped, tuned and per-language before anything else in the product is.
 
 The engines themselves live with their vendors in `platform.ai.vendors` — hosted Whisper with
-Groq, Scribe with ElevenLabs, Chirp, Vertex and Gemini with Google, faster-whisper, Seamless
-and the even split in `local` — and `platform.ai.registry.transcriber` picks one. This module
-keeps the names every caller and test has always used.
+Groq, Scribe with ElevenLabs, Chirp, Vertex and Gemini with Google, Paraformer,
+faster-whisper, Seamless and the even split in `local` — and
+`platform.ai.registry.transcriber` picks one. This module keeps the names every caller and
+test has always used.
 
 Where the narration is our own TTS this is not used at all. The script is already known, and
 forced alignment against known text is both cheaper and more accurate than transcribing it
@@ -36,6 +37,7 @@ AUTO = hearing.AUTO
 EvenSplit = local.EvenSplit
 LocalWhisper = local.LocalWhisper
 Seamless = local.Seamless
+Paraformer = local.Paraformer
 HostedWhisper = groq.HostedWhisper
 OpenAIWhisper = openai.OpenAIWhisper
 Scribe = elevenlabs.Scribe

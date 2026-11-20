@@ -34,6 +34,9 @@ const Moments = lazy(() =>
   import('../features/export/Export').then((m) => ({ default: m.Moments })),
 )
 const Split = lazy(() => import('../features/split/Split').then((m) => ({ default: m.Split })))
+const Combine = lazy(() =>
+  import('../features/combine/Combine').then((m) => ({ default: m.Combine })),
+)
 const Series = lazy(() => import('../features/series/Series').then((m) => ({ default: m.Series })))
 const Welcome = lazy(() => import('../features/home/Welcome').then((m) => ({ default: m.Welcome })))
 const Profile = lazy(() =>
@@ -55,6 +58,7 @@ const REBUILT: ReadonlySet<Screen> = new Set([
   'start',
   'series',
   'split',
+  'combine',
   //: Generate is paused: its old address, from a saved link or a stale tab, opens Home.
   'generate',
 ])
@@ -102,6 +106,8 @@ function rebuilt(s: Studio, preparing: boolean): [ReactNode, string | undefined]
       return [<Series s={s} />, 'Create']
     case 'split':
       return [<Split s={s} />, 'Split into episodes']
+    case 'combine':
+      return [<Combine s={s} />, 'Combine videos']
     case 'library':
     case 'identity':
       return [<Library s={s} />, 'Library']
@@ -168,8 +174,11 @@ function Rebuilt({ s, preparing }: { s: Studio; preparing: boolean }) {
   const [screen, title] = fresh
     ? [<Welcome key="welcome" s={s} />, 'Welcome']
     : rebuilt(s, preparing)
+  //: Inside a video — one of its steps, once it exists — as the old shell decided it: the
+  //: editor and its steps need the whole height, and their own bar says where you are.
+  const inside = Boolean(s.projectId) && s.screen !== 'start' && stepsFor(s.recipe).includes(s.screen)
   return (
-    <Frame s={s} title={title}>
+    <Frame s={s} title={title} inside={inside}>
       {/* Around the screen, not the frame, so a screen that throws leaves the way out. Nothing
           while a screen's code arrives: the frame is already up, and it is usually a moment. */}
       <ErrorBoundary resetKey={s.screen}>

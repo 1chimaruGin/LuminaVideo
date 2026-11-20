@@ -20,6 +20,7 @@ from lumina.api.main import app
 from lumina.db.base import get_session
 from lumina.db.models import Asset, Channel, Job, Project, Split, User
 from lumina.domain.jobs import Stage
+from lumina.domain.split import started_early
 from lumina.execution.compose import ffmpeg
 from lumina.execution.providers.fake import FakeProvider
 from lumina.execution.router import Router
@@ -357,3 +358,22 @@ async def test_an_episode_a_copy_started_early_is_cut_again_exactly(
             path = await AssetStore(s).save_to(uuid.UUID(e["asset_id"]), tmp_path / e["asset_id"])
             probed = await ffmpeg.probe(path)
             assert abs(probed.duration_ms - (e["end_ms"] - e["start_ms"])) <= 150, e
+
+
+async def test_a_copy_starts_on_its_keyframe_when_the_stored_time_is_rounded_down(tmp_path):
+    """Keyframes are kept in whole milliseconds: one at frame 121 of a 30 fps video, 4.033333 s,
+    is stored as 4 033, a third of a millisecond before it really is. A copy asked to start
+    there began on the keyframe before — at zero, four seconds early — and every such episode
+    was re-encoded (15 November: three cuts in five, minutes each)."""
+    path = tmp_path / "thirds.mp4"
+    await ffmpeg.run(
+        "-f", "lavfi", "-i", "testsrc=size=320x180:rate=30:duration=10",
+        "-c:v", "libx264", "-g", "300", "-sc_threshold", "0",
+        "-force_key_frames", "4.033333", "-pix_fmt", "yuv420p", str(path),
+    )  # fmt: skip
+    frames = await ffmpeg.keyframes(path)
+    assert 4_033 in frames, frames
+
+    out = await ffmpeg.copy_span(path, tmp_path / "out.mp4", start_ms=4_033, end_ms=8_000)
+    got = (await ffmpeg.probe(out)).duration_ms
+    assert not started_early(8_000 - 4_033, got), got

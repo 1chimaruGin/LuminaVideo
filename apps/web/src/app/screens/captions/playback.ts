@@ -20,7 +20,9 @@ import {
   clipAt,
   markEdge,
   stepEdit,
+  withMarks,
 } from './model'
+import { HOLD_MS } from './timing'
 import { type Peek, peekStore } from './Preview'
 
 /**
@@ -415,6 +417,10 @@ export function usePlaybackKeys({
   live: Cue | null
   retime: RefObject<(id: string, startMs: number, durationMs: number) => void>
 }) {
+  //: Marks sent and not saved yet, held as the In and Out steppers hold theirs (`useLineFocus`),
+  //: so the next mark is made on the line as just marked. Each let go once the saved times
+  //: match it, or after `HOLD_MS` if the save never lands.
+  const marked = useRef(new Map<string, { startMs: number; endMs: number; at: number }>())
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null
@@ -429,9 +435,19 @@ export function usePlaybackKeys({
       else if (e.key.toLowerCase() === 'l') seek(Math.min(duration, at + 1000))
       else if (e.key.toLowerCase() === 'j') seek(Math.max(0, at - 1000))
       else if (e.key === '[' || e.key === ']') {
-        const mark = markEdge(cues, live, at, e.key, duration)
+        const now = performance.now()
+        for (const [id, m] of marked.current) {
+          const saved = cues.find((c) => c.id === id)
+          if (!saved || now - m.at > HOLD_MS || (saved.startMs === m.startMs && saved.endMs === m.endMs)) {
+            marked.current.delete(id)
+          }
+        }
+        const lines = withMarks(cues, marked.current)
+        const showing = live ? (lines.find((c) => c.id === live.id) ?? null) : null
+        const mark = markEdge(lines, showing, at, e.key, duration)
         if (!mark) return
         e.preventDefault()
+        marked.current.set(mark.id, { startMs: mark.startMs, endMs: mark.startMs + mark.durationMs, at: now })
         retime.current(mark.id, mark.startMs, mark.durationMs)
       }
     }

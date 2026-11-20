@@ -243,6 +243,119 @@ def test_a_burmese_sentence_tail_heard_after_the_pause_goes_back_to_its_sentence
     assert [s.text for s in out] == ["စမ်းခဲ့တာသိလား။", "၁၆၃၈မှာစမ်းတယ်။"]
 
 
+def test_a_tail_heard_long_after_the_sentence_is_the_next_speakers() -> None:
+    """Paraformer at 1:15 (15 November): "来" opens "来晚了，肉没了", but the punctuation model,
+    which reads text and hears no pause, wrote "招待来。晚了". As a tail it went back 5.9 s
+    onto "…招待", and that subtitle stayed up through the silence."""
+    words = [
+        Word("那", 77_360, 77_580),
+        Word("我", 77_580, 77_700),
+        Word("就", 77_700, 77_840),
+        Word("好", 77_840, 77_940),
+        Word("好", 77_940, 78_190),
+        Word("招", 78_200, 78_340),
+        Word("待，", 78_340, 78_480),
+        Word("招", 78_480, 78_640),
+        Word("待", 78_640, 78_890),
+        Word("来。", 84_780, 84_940),
+        Word("晚", 84_940, 85_060),
+        Word("了", 85_060, 85_260),
+        Word("肉", 85_260, 85_420),
+        Word("没", 85_420, 85_540),
+        Word("了。", 85_540, 85_790),
+    ]
+    out = lines.group(words, get_pack("zh"))
+    assert out[0].text == "那我就好好招待，招待"
+    assert out[0].end_ms == 78_890, "off the screen when the speaker stops, not 6 s later"
+    assert all("来" not in s.text or s.start_ms >= 84_780 for s in out)
+
+
+def test_a_character_timed_two_seconds_late_still_finishes_its_word() -> None:
+    """The same video at 4:48: "我洗洗", the second "洗" timed 2.0 s late, on the next speaker's
+    first word. Decoded on its own, the audio before the pause says "洗洗": it goes back.
+
+    For an engine whose marks are heard. Paraformer's are read (`Heard.read_marks`), and its
+    lines no longer get this mending: far more often a piece after a pause that long was the
+    other speaker (`test_with_read_marks_a_pause_is_never_joined_across`)."""
+    words = [
+        Word("让", 287_000, 287_200),
+        Word("个", 287_200, 287_350),
+        Word("地", 287_350, 287_500),
+        Word("儿", 287_500, 287_600),
+        Word("我", 287_600, 287_720),
+        Word("洗", 287_720, 288_010),
+        Word("洗。", 290_040, 290_200),
+        Word("哎", 290_340, 290_500),
+        Word("呦。", 290_500, 290_800),
+    ]
+    out = lines.group(words, get_pack("zh"))
+    assert out[0].text == "让个地儿我洗洗。"
+
+
+def _said(text: str, start_ms: int, step_ms: int = 200) -> list[Word]:
+    """Characters said one after another from `start_ms`, a mark kept on the one before it."""
+    out: list[Word] = []
+    for ch in text:
+        if out and not ch.isalnum():
+            last = out[-1]
+            out[-1] = Word(last.text + ch, last.start_ms, last.end_ms)
+            continue
+        at = start_ms + len(out) * step_ms
+        out.append(Word(ch, at, at + step_ms))
+    return out
+
+
+def test_with_read_marks_a_pause_is_never_joined_across() -> None:
+    """A drama, 15 November, Paraformer: the doctor thinks "恨不得捅你个透心凉", and 1.6 s later
+    says "把衣服解开。" — a short sentence after a pause, which the drift mending sent back
+    onto the thought; and "不傻，", 1.4 s before what follows it, which it sent forward."""
+    thought = _said("恨不得捅你个透心凉，", 166_040)
+    said = _said("把衣服解开。", thought[-1].end_ms + 1_590)
+    reply = _said("不傻，", said[-1].end_ms + 3_000)
+    rest = _said("这捡回来的媳妇儿还真是个宝贝。", reply[-1].end_ms + 1_390)
+    words = thought + said + reply + rest
+
+    out = lines.group(words, get_pack("zh"), read_marks=True)
+    assert [s.text for s in out] == [
+        "恨不得捅你个透心凉，",
+        "把衣服解开。",
+        "不傻，",
+        "这捡回来的媳妇儿还真是个宝贝。",
+    ]
+    heard = lines.group(words, get_pack("zh"))
+    assert heard[0].text == "恨不得捅你个透心凉，把衣服解开。", "heard marks: mended, as before"
+
+
+def test_with_read_marks_a_sentence_said_in_one_breath_still_ends_a_line() -> None:
+    """Between the quick lines of a drama there is often no pause, and the mark is the only
+    sign of the turn: "你懂啥人家？" and the answer "那是团长夫人" run on."""
+    words = _said("你懂啥人家？那是团长夫人，这就叫排场。", 0)
+    out = lines.group(words, get_pack("zh"), read_marks=True)
+    assert [s.text for s in out] == ["你懂啥人家？", "那是团长夫人，这就叫排场。"]
+
+
+def test_with_read_marks_a_long_line_is_cut_at_a_pause_rather_than_a_guess() -> None:
+    """Too long to stand, it has to be cut somewhere: at the comma the speaker paused on, not
+    at the "。" the punctuation model guessed mid-breath ("清理的时候会。带出腐肉"); and at a
+    comma rather than a hesitation inside a phrase ("一⟨430⟩见")."""
+    first = _said("你看清楚点，", 0, 250)
+    breath = first[-1].end_ms + 430
+    second = _said("这就是贯穿伤肌肉组织严重受损里面的肉芽正在生长清理的时候会。", breath, 250)
+    tail = _said("带出腐肉和脓血", second[-1].end_ms, 250)
+    run = first + second + tail
+    enders = frozenset("。")
+    assert run[lines._best_cut(run, enders, read_marks=True)].text == "点，"
+    assert run[lines._best_cut(run, enders)].text == "会。", "heard marks: the sentence end"
+
+    phrase = _said("我这人有个毛病，一", 0) + _said("见穿白大褂的", 2_230)
+    assert phrase[lines._best_cut(phrase, enders, read_marks=True)].text == "病，"
+
+
+def test_read_marks_are_kept_when_a_piece_is_moved_into_place() -> None:
+    heard = lines.Heard(words=(Word("好", 0, 200),), read_marks=True)
+    assert heard.moved(5_000).read_marks is True
+
+
 def test_a_burmese_syllable_stranded_before_a_pause_joins_its_word() -> None:
     words = [
         Word("ခေါ်တယ်။", 0, 1_200),

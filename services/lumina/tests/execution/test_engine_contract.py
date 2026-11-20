@@ -43,14 +43,17 @@ class Case:
 
     `answer(monkeypatch, said)` installs a reply — with speech when `said`, with none when not
     — and returns a dict the request is recorded in. `unset(monkeypatch)` takes away what the
-    engine needs to run. `asked(seen)` reads the language the request named.
+    engine needs to run. `asked(seen)` reads the language the request named — None for an
+    engine built for one language, which is never told it. `language` is the one it is asked
+    to hear.
     """
 
     make: Callable[[], Any]
     configure: Callable[[pytest.MonkeyPatch], None]
     unset: Callable[[pytest.MonkeyPatch], None]
     answer: Callable[[pytest.MonkeyPatch, bool], dict[str, Any]]
-    asked: Callable[[dict[str, Any]], str]
+    asked: Callable[[dict[str, Any]], str] | None
+    language: str = "en"
 
 
 def _setting(monkeypatch: pytest.MonkeyPatch, **values: str) -> None:
@@ -178,6 +181,26 @@ def _faster_whisper(monkeypatch: pytest.MonkeyPatch, said: bool) -> dict[str, An
     return seen
 
 
+def _paraformer(monkeypatch: pytest.MonkeyPatch, said: bool) -> dict[str, Any]:
+    """Paraformer's tokens — English in sub-word pieces — each with where it starts, and the
+    punctuation model's text, cut into two stretches the way the model hears a recording."""
+    seen: dict[str, Any] = {}
+    pieces = [
+        local._Piece(0, ("light", "is", "fa@@", "st"), (0.2, 0.5, 0.8, 0.95), "light is fast."),
+        local._Piece(
+            1_400, ("but", "not", "in@@", "stant"), (0.1, 0.4, 0.7, 0.9), "but not instant."
+        ),
+    ]
+
+    class Model:
+        def heard(self, audio: Path) -> Any:
+            seen["audio"] = audio
+            return iter(pieces if said else [])
+
+    monkeypatch.setattr(local.Paraformer, "_load", lambda self: Model())
+    return seen
+
+
 def _seamless(monkeypatch: pytest.MonkeyPatch, said: bool) -> dict[str, Any]:
     seen: dict[str, Any] = {}
     segments = [
@@ -268,6 +291,15 @@ CASES: dict[str, Case] = {
         answer=_seamless,
         asked=lambda seen: seen["language"],
     ),
+    "paraformer": Case(
+        make=transcribe.Paraformer,
+        configure=lambda mp: _setting(mp, paraformer_model_dir="/models/paraformer-zh"),
+        unset=lambda mp: _setting(mp, paraformer_model_dir=""),
+        answer=_paraformer,
+        #: Mandarin's own model: never told a language, and refuses the ones it cannot read.
+        asked=None,
+        language="zh",
+    ),
 }
 
 
@@ -291,6 +323,7 @@ def test_every_engine_the_registry_can_choose_is_held_to_the_contract() -> None:
         transcribe.Gemini,
         transcribe.LocalWhisper,
         transcribe.Seamless,
+        transcribe.Paraformer,
     ):
         assert engine.__name__ in covered, engine.__name__
 
@@ -301,10 +334,10 @@ async def test_what_an_engine_heard_comes_back_inside_the_recording(name, monkey
     case.configure(monkeypatch)
     case.answer(monkeypatch, True)
 
-    heard = await case.make().hear(wav, language="en", duration_ms=LONG_MS)
+    heard = await case.make().hear(wav, language=case.language, duration_ms=LONG_MS)
 
     assert isinstance(heard, lines.Heard)
-    made = lines.finish(heard, get_pack("en"))
+    made = lines.finish(heard, get_pack(case.language))
     assert made, f"{name} heard speech and gave no lines"
     for line in made:
         assert line.start_ms >= 0 and line.end_ms <= LONG_MS, f"{name}: {line} is outside"
@@ -319,9 +352,9 @@ async def test_a_recording_with_no_speech_makes_no_subtitles(name, monkeypatch, 
     case.configure(monkeypatch)
     case.answer(monkeypatch, False)
 
-    heard = await case.make().hear(wav, language="en", duration_ms=LONG_MS)
+    heard = await case.make().hear(wav, language=case.language, duration_ms=LONG_MS)
 
-    assert lines.finish(heard, get_pack("en")) == [], name
+    assert lines.finish(heard, get_pack(case.language)) == [], name
 
 
 @pytest.mark.parametrize("name", CASES)
@@ -334,7 +367,7 @@ async def test_an_engine_that_is_not_set_up_says_so(name, monkeypatch, wav):
 
     with pytest.raises(transcribe.NoSpeechError) as caught:
         await case.make().hear(
-            wav, language="my" if name == "faster-whisper" else "en", duration_ms=LONG_MS
+            wav, language="my" if name == "faster-whisper" else case.language, duration_ms=LONG_MS
         )
     assert caught.value.configured is False
 
@@ -375,6 +408,8 @@ async def test_an_engine_is_told_the_language_it_was_asked_to_hear(name, monkeyp
     """Named, never left to detection: Whisper's guess on a short clip is a coin toss between
     Chinese and Japanese, and a wrong guess is fluent text in the wrong script."""
     case = CASES[name]
+    if case.asked is None:
+        pytest.skip("built for one language: refuses the others (below)")
     case.configure(monkeypatch)
     seen = case.answer(monkeypatch, True)
 
@@ -384,3 +419,59 @@ async def test_an_engine_is_told_the_language_it_was_asked_to_hear(name, monkeyp
     named = {"ja", pack.english_name, *pack.asr.decode.values()}
     asked = str(case.asked(seen))
     assert any(code == asked or (len(code) > 3 and code in asked) for code in named), (name, asked)
+
+
+@pytest.mark.parametrize("language", ["en", "ja", "my"])
+async def test_paraformer_refuses_a_language_it_does_not_read(language, monkeypatch, wav):
+    """Mandarin's model, handed Japanese, would write it as Chinese characters with
+    confidence: refused, so the next engine in the language's own list hears it."""
+    CASES["paraformer"].configure(monkeypatch)
+    _paraformer(monkeypatch, True)
+
+    with pytest.raises(transcribe.NoSpeechError):
+        await transcribe.Paraformer().hear(wav, language=language, duration_ms=LONG_MS)
+
+
+async def test_paraformer_says_its_marks_were_read_not_heard(monkeypatch, wav):
+    """Its punctuation is a second model's reading of the text, so its lines are made from the
+    pauses (`lines.group`); the engines that hear their marks say nothing of the kind."""
+    CASES["paraformer"].configure(monkeypatch)
+    _paraformer(monkeypatch, True)
+
+    heard = await transcribe.Paraformer().hear(wav, language="zh", duration_ms=LONG_MS)
+    assert heard.words and heard.read_marks is True
+
+
+def test_paraformer_characters_end_where_the_next_starts_or_soon_after() -> None:
+    """Paraformer times only where each character starts. A pause between two shows as one,
+    which is where `group` breaks a line."""
+    piece = local._Piece(5_000, ("你", "好", "再", "见"), (0.0, 0.2, 1.5, 1.7), "你好。再见。")
+
+    words = local._timed(piece)
+
+    assert [w.text for w in words] == ["你", "好。", "再", "见。"]
+    assert [(w.start_ms, w.end_ms) for w in words] == [
+        (5_000, 5_200),
+        (5_200, 5_200 + local.CHAR_MS),
+        (6_500, 6_700),
+        (6_700, 6_700 + local.CHAR_MS),
+    ]
+    made = lines.group(words, get_pack("zh"))
+    assert [m.text for m in made] == ["你好。", "再见。"]
+
+
+def test_paraformer_marks_are_dropped_rather_than_put_on_the_wrong_characters() -> None:
+    """The punctuation model's text should differ only in its marks. When it differs in a
+    character, no marks at all: lines then end on pauses, never mid-word on a stray comma."""
+    piece = local._Piece(0, ("你", "好", "吗"), (0.0, 0.2, 0.4), "你们好吗？")  # noqa: RUF001
+
+    assert [w.text for w in local._timed(piece)] == ["你", "好", "吗"]
+
+
+def test_paraformer_keeps_the_space_between_english_words_in_a_chinese_line() -> None:
+    piece = local._Piece(0, ("我", "用", "you@@", "tube", "music"), (0.0, 0.2, 0.4, 0.6, 0.9), "")
+
+    words = local._timed(piece)
+
+    assert [w.text for w in words] == ["我", "用", "youtube", " music"]
+    assert words[2].start_ms == 400, "a word split in pieces starts where its first piece does"

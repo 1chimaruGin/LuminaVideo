@@ -34,6 +34,16 @@ export const MAX_ZOOM = 10
 export const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
 
 /**
+ * How much smaller than the screen the editor is drawn (`--ed-zoom` in `editor.css`).
+ *
+ * Under CSS `zoom` the pointer and `getBoundingClientRect` are in the screen's pixels, while
+ * `scrollLeft`, `offsetWidth`, `clientWidth` and a style's `px` are in the element's own. A
+ * drag that adds one kind to the other lands short by the zoom: so many screen pixels are
+ * this many of the element's own, divided by it. 1 where the browser has no CSS zoom.
+ */
+export const zoomOf = (el: Element): number => (el as HTMLElement).currentCSSZoom || 1
+
+/**
  * A moment safely inside a window, for jumping the preview to it.
  *
  * Not the start itself: the player reports its time back as a float, and a seek to 1.500 that
@@ -212,6 +222,24 @@ export function markEdge(
   const ceiling = cues[i + 1]?.startMs ?? duration
   const end = Math.max(Math.min(at, ceiling), target.startMs + 200)
   return { id: target.id, startMs: target.startMs, durationMs: end - target.startMs }
+}
+
+/** Times marked on lines and not saved yet, by line id. */
+export type Marked = ReadonlyMap<string, { startMs: number; endMs: number }>
+
+/**
+ * The lines as last marked: each marked one at the times asked for, the rest as saved.
+ *
+ * A mark is saved by a plan refetch, and until it lands `cues` still has the old times. `]` at
+ * 5 s then `[` at 3 s, a second apart, sent the start with the end as saved (6 s), and the 5 s
+ * end was lost.
+ */
+export function withMarks(cues: readonly Cue[], marked: Marked): Cue[] {
+  if (!marked.size) return [...cues]
+  return cues.map((c) => {
+    const m = marked.get(c.id)
+    return m ? { ...c, startMs: m.startMs, endMs: m.endMs } : c
+  })
 }
 
 /** One frame at 30 fps — what the arrow keys step. */

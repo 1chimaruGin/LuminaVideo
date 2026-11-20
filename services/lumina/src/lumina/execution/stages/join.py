@@ -47,7 +47,7 @@ async def run(ctx: Ctx, stage: Stage, project: Project, ask: Ask, found: Found) 
 
 
 async def ready_audio(ctx: Ctx, project: Project, ask: Ask, found: Found) -> Found:
-    """The new upload's speech made ready to hear, in the render pool, as the first upload's
+    """The new upload's speech made ready to hear, in the asr pool, as the first upload's
     was (`stages.prepare_audio`)."""
     prepared = await stages.prepare_audio(ctx, await _listen_payload(ctx, project, ask))
     return replace(found, audio=prepared)

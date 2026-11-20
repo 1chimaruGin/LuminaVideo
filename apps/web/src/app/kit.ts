@@ -7,9 +7,12 @@
  */
 import { useCallback, useMemo } from 'react'
 
+import type { TextLayerIn } from '@lumina/client'
+
 import { useChannel, useEditChannel, useUpload } from '../api/queries'
 import { clampSize } from './data'
 import type { Name } from './rows'
+import { TITLES_KEPT, type SavedTitle, savedLayer, titlesFrom } from './titles'
 import { toastError } from './toasts'
 
 /** A caption placed on the frame rather than the picture: its picture spot is let go. */
@@ -131,6 +134,34 @@ export function useKit(projectId: string | null) {
       })
     },
     [editChannel],
+  )
+
+  /*
+   * Saved titles: text the creator wrote once, kept to put on the next video in one press
+   * (`app/titles`). On the kit, as the names are, because a series' title card is the same on
+   * every episode.
+   */
+  const titles = useMemo(
+    () => titlesFrom(channel.data?.identity?.titles),
+    [channel.data?.identity?.titles],
+  )
+  const saveTitles = useCallback(
+    (next: SavedTitle[]) =>
+      editChannel.mutate({ identity: { titles: next.slice(0, TITLES_KEPT) } }),
+    [editChannel],
+  )
+  /** Keep a text layer among the saved titles, under a name. */
+  const saveTitle = useCallback(
+    (name: string, layer: TextLayerIn) =>
+      saveTitles([
+        ...titles,
+        { id: `t${Date.now().toString(36)}`, name: name.trim() || 'Title', layer: savedLayer(layer) },
+      ]),
+    [saveTitles, titles],
+  )
+  const forgetTitle = useCallback(
+    (id: string) => saveTitles(titles.filter((t) => t.id !== id)),
+    [saveTitles, titles],
   )
 
   const setGlossary = useCallback(
@@ -374,6 +405,9 @@ export function useKit(projectId: string | null) {
     setGlossary,
     setNames,
     rememberName,
+    titles,
+    saveTitle,
+    forgetTitle,
     captionBottom,
     captionWidth,
     captionX,

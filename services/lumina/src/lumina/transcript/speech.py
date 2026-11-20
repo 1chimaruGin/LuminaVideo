@@ -15,6 +15,7 @@ skipped everywhere torch is not installed.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -114,6 +115,45 @@ def find_speech(wave: np.ndarray) -> list[Stretch]:
     if start is not None:
         keep(start, len(frames))
     return out
+
+
+#: How far either side of where a word starts it accounts for the voice: a word and the
+#: breath around it. Voice further than this from every word is speech nobody wrote down.
+HEARD_REACH_MS = 1_000
+#: The shortest stretch of such voice worth hearing again: shorter is a sigh, a laugh, the
+#: tail of a word.
+UNHEARD_MS = 1_200
+#: Quiet this short inside unheard voice is inside one utterance — no word is loud throughout.
+UNHEARD_BREAK_MS = 400
+
+
+def unheard(voice: np.ndarray, starts_ms: Sequence[int]) -> list[Stretch]:
+    """Stretches of voice — `speaking`'s windows — that no word an engine heard is near.
+
+    For an engine that can drop speech without a sign: Paraformer, decoding half a minute at
+    once, wrote one line and then nothing for the sixteen seconds after it, though decoded on
+    their own they were a whole exchange (15 November). Loudness says someone may be speaking;
+    music says so too, so what comes back is a place to listen again, not proof of a word.
+    """
+    if voice.size == 0:
+        return []
+    covered = np.zeros(voice.size, dtype=bool)
+    reach = HEARD_REACH_MS // WINDOW_MS
+    for ms in starts_ms:
+        at = ms // WINDOW_MS
+        covered[max(0, at - reach) : at + reach] = True
+    open_ = voice & ~covered
+
+    runs: list[list[int]] = []
+    edges = np.flatnonzero(np.diff(np.concatenate(([0], open_.astype(np.int8), [0]))))
+    for a, b in zip(edges[::2], edges[1::2], strict=True):
+        if runs and (a - runs[-1][1]) * WINDOW_MS < UNHEARD_BREAK_MS:
+            runs[-1][1] = int(b)
+        else:
+            runs.append([int(a), int(b)])
+    return [
+        Stretch(a * WINDOW_MS, b * WINDOW_MS) for a, b in runs if (b - a) * WINDOW_MS >= UNHEARD_MS
+    ]
 
 
 def split_points(wave: np.ndarray, *, max_ms: int) -> list[int]:

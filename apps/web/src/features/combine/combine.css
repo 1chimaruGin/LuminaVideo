@@ -1,0 +1,457 @@
+/*
+ * Combine videos: Split's parts (`sx-`, from `features/split/split.css`) — the head, the dark
+ * panels, the cards — and these for what Split has no need of: the order on the left, the
+ * creator's videos to add on the right.
+ *
+ * Every class is `cx-`, under `.lv`. Logical properties only.
+ */
+
+.lv .cx-work {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+@media (max-width: 860px) {
+  .lv .cx-work {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.lv .cx-order,
+.lv .cx-shelf {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+}
+.lv .cx-order h2,
+.lv .cx-shelf h2,
+.lv .cx-parts h2 {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.lv .cx-order h2 small {
+  color: var(--ink-3);
+  font-size: 12.5px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.lv .cx-empty,
+.lv .cx-hint {
+  color: var(--ink-3);
+  font-size: 13.5px;
+}
+
+/* ------------------------------------------------------------------ the order */
+
+.lv .cx-list {
+  display: grid;
+  gap: 6px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.lv .cx-item {
+  position: relative;
+  display: grid;
+  grid-template-columns: 14px 22px 92px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 6px;
+  border-radius: 12px;
+  background: var(--well);
+  box-shadow: inset 0 0 0 1px var(--line);
+  cursor: grab;
+  transition: opacity 0.15s;
+}
+.lv .cx-item:active {
+  cursor: grabbing;
+}
+.lv .cx-item[data-dragged] {
+  opacity: 0.4;
+}
+/* Where a dragged row would land: a gold line on the edge it would go to. */
+.lv .cx-item[data-land]::after {
+  content: '';
+  position: absolute;
+  inset-inline: 6px;
+  block-size: 2px;
+  border-radius: 2px;
+  background: var(--acc);
+  pointer-events: none;
+}
+.lv .cx-item[data-land='before']::after {
+  inset-block-start: -4px;
+}
+.lv .cx-item[data-land='after']::after {
+  inset-block-end: -4px;
+}
+.lv .cx-grip {
+  color: var(--ink-4);
+  font-size: 12px;
+  letter-spacing: -2px;
+  text-align: center;
+  user-select: none;
+}
+.lv .cx-item:hover .cx-grip {
+  color: var(--ink-2);
+}
+.lv .cx-text input {
+  cursor: text;
+}
+.lv .cx-n {
+  color: var(--ink-3);
+  font-size: 12.5px;
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.lv .cx-pic {
+  display: block;
+  overflow: hidden;
+  border-radius: 8px;
+}
+.lv .cx-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.lv .cx-text b,
+.lv .cx-text input {
+  overflow: hidden;
+  font-size: 13.5px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lv .cx-text input {
+  inline-size: 100%;
+  padding: 2px 4px;
+  margin-inline-start: -4px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink);
+}
+.lv .cx-text input:focus {
+  background: var(--fill);
+  outline: none;
+}
+.lv .cx-text small {
+  color: var(--ink-3);
+  font-size: 12px;
+}
+.lv .cx-moves {
+  display: flex;
+  gap: 4px;
+}
+.lv .cx-move {
+  inline-size: 28px;
+  block-size: 28px;
+  border-radius: 8px;
+  background: var(--fill);
+  color: var(--ink-2);
+  font-size: 14px;
+  line-height: 1;
+}
+.lv .cx-move:hover:not(:disabled) {
+  background: var(--fill-hover);
+  color: var(--ink);
+}
+.lv .cx-move:disabled {
+  opacity: 0.35;
+}
+
+.lv .cx-device {
+  justify-self: start;
+  cursor: pointer;
+}
+
+.lv .cx-go {
+  display: flex;
+  gap: 8px;
+  padding-block-start: 4px;
+}
+.lv .cx-go input {
+  flex: 1;
+  min-width: 0;
+  block-size: 40px;
+  padding-inline: 12px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--well);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+  color: var(--ink);
+  font-size: 14px;
+}
+.lv .cx-go input:focus {
+  box-shadow: inset 0 0 0 1px var(--acc);
+  outline: none;
+}
+
+/* ------------------------------------------------------------------ your videos */
+
+.lv .cx-tabs {
+  display: flex;
+  gap: 4px;
+}
+.lv .cx-tabs button {
+  block-size: 28px;
+  padding-inline: 12px;
+  border-radius: 99px;
+  background: var(--fill);
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+.lv .cx-tabs button[aria-selected='true'] {
+  background: #fff;
+  color: #111;
+  font-weight: 600;
+}
+.lv .cx-shelf-list {
+  display: grid;
+  gap: 6px;
+  max-block-size: 520px;
+  overflow-y: auto;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.lv .cx-source {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr) 28px;
+  align-items: center;
+  gap: 10px;
+  inline-size: 100%;
+  padding: 6px;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--ink);
+  text-align: start;
+  transition: background 0.2s;
+}
+.lv .cx-source:hover:not(:disabled) {
+  background: var(--fill);
+}
+.lv .cx-source:disabled {
+  opacity: 0.45;
+}
+.lv .cx-plus {
+  display: grid;
+  place-items: center;
+  inline-size: 28px;
+  block-size: 28px;
+  border-radius: 99px;
+  background: var(--fill);
+  color: var(--ink-2);
+  font-size: 16px;
+}
+.lv .cx-source:hover:not(:disabled) .cx-plus {
+  background: #fff;
+  color: #111;
+}
+
+/* ------------------------------------------------------------------ preview */
+
+.lv .cx-preview {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+}
+/* The picture whole, whatever its shape: the video fills the box and `contain` letterboxes it.
+   Placed absolutely, not as a grid item — in a grid row sized by its content, the video's
+   height resolved to its own (860 px for 16:9 at this width), and the box cut the top and
+   bottom off (19 November). */
+.lv .cx-screen {
+  position: relative;
+  overflow: hidden;
+  block-size: min(56vh, 520px);
+  border-radius: 12px;
+  background: #000;
+}
+.lv .cx-screen .cx-video {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  max-block-size: none;
+  border-radius: 0;
+  object-fit: contain;
+  cursor: pointer;
+}
+.lv .cx-transport {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.lv .cx-play {
+  display: grid;
+  place-items: center;
+  inline-size: 34px;
+  block-size: 34px;
+  border-radius: 99px;
+  background: #fff;
+  color: #111;
+  font-size: 12px;
+}
+.lv .cx-clock {
+  color: var(--ink-2);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.lv .cx-tip {
+  margin-inline-start: auto;
+  color: var(--ink-4);
+  font-size: 12px;
+}
+
+/* The lane: each part a block as long as what it keeps, laid edge to edge, placed by `left` and
+   `width` from the page as the editor's video lane is. Time runs left to right in every
+   language, so the lane is set left to right: inside it, inline-start is the start of time. */
+.lv .cx-lane {
+  position: relative;
+  direction: ltr;
+  border-radius: 10px;
+  background: var(--well);
+  box-shadow: inset 0 0 0 1px var(--line);
+  cursor: pointer;
+  touch-action: none;
+}
+.lv .cx-block {
+  position: absolute;
+  inset-block: 0;
+  overflow: hidden;
+  border-radius: 8px;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
+}
+.lv .cx-block[data-tone='1'] {
+  box-shadow: inset 0 0 0 1px rgba(160, 200, 255, 0.35);
+}
+.lv .cx-block[data-tone='2'] {
+  box-shadow: inset 0 0 0 1px rgba(255, 190, 160, 0.35);
+}
+.lv .cx-block[data-tone='3'] {
+  box-shadow: inset 0 0 0 1px rgba(170, 240, 190, 0.35);
+}
+.lv .cx-block[data-chosen] {
+  z-index: 1;
+  box-shadow: inset 0 0 0 2px var(--acc);
+}
+.lv .cx-film {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  opacity: 0.85;
+  pointer-events: none;
+}
+.lv .cx-film span {
+  flex: none;
+  block-size: 100%;
+  background-repeat: no-repeat;
+}
+.lv .cx-block-name {
+  position: absolute;
+  inset-block-start: 4px;
+  inset-inline-start: 14px;
+  max-inline-size: calc(100% - 28px);
+  overflow: hidden;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+}
+/* The trim handles, on the block's two ends: where it starts and where it stops. */
+.lv .cx-edge {
+  position: absolute;
+  inset-block: 0;
+  z-index: 2;
+  inline-size: 10px;
+  background: rgba(255, 255, 255, 0.28);
+  cursor: ew-resize;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.lv .cx-edge[data-side='in'] {
+  inset-inline-start: 0;
+  border-start-start-radius: 8px;
+  border-end-start-radius: 8px;
+}
+.lv .cx-edge[data-side='out'] {
+  inset-inline-end: 0;
+  border-start-end-radius: 8px;
+  border-end-end-radius: 8px;
+}
+.lv .cx-block:hover .cx-edge,
+.lv .cx-block[data-chosen] .cx-edge,
+.lv .cx-edge:focus-visible {
+  opacity: 1;
+}
+.lv .cx-block[data-chosen] .cx-edge {
+  background: var(--acc);
+}
+.lv .cx-edge:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: -2px;
+}
+.lv .cx-head {
+  position: absolute;
+  inset-block: -4px;
+  z-index: 3;
+  inline-size: 2px;
+  margin-inline-start: -1px;
+  border-radius: 2px;
+  background: #fff;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4);
+  pointer-events: none;
+}
+
+/* ------------------------------------------------------------------ one */
+
+.lv .cx-result {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+}
+.lv .cx-working {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.lv .cx-working > span:not(.sx-drop-icon) {
+  display: grid;
+  flex: 1;
+  gap: 4px;
+}
+.lv .cx-working small {
+  color: var(--ink-3);
+  font-size: 13px;
+}
+.lv .cx-video {
+  inline-size: 100%;
+  max-block-size: 60vh;
+  border-radius: 12px;
+  background: #000;
+}
+.lv .cx-acts {
+  margin-block-start: 0;
+}
+.lv .cx-parts {
+  display: grid;
+  gap: 10px;
+}
+.lv .cx-parts .cx-item {
+  grid-template-columns: 22px 92px minmax(0, 1fr);
+  cursor: default;
+}
+.lv .cx-working .sx-act {
+  flex: none;
+}

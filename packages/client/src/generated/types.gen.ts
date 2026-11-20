@@ -259,6 +259,54 @@ export type ClipIn = {
 };
 
 /**
+ * The videos to join, in the order they play, and what to call the result.
+ */
+export type CombineIn = {
+    asset_ids: Array<string>;
+    titles?: Array<string>;
+    spans?: Array<Array<number> | null>;
+    title?: string;
+};
+
+/**
+ * A combined video: what it is made of, and — once written — the video itself.
+ */
+export type CombineOut = {
+    id: string;
+    title: string;
+    state: 'working' | 'done' | 'failed';
+    parts: Array<CombinePartOut>;
+    asset_id?: string | null;
+    proxy_asset_id?: string | null;
+    duration_ms: number;
+    error?: string | null;
+    created_at: string;
+    updated_at: string;
+};
+
+export type CombinePartOut = {
+    asset_id: string;
+    title: string;
+    duration_ms: number;
+    start_ms: number;
+    end_ms: number;
+    proxy_asset_id?: string | null;
+};
+
+/**
+ * A video this creator can put in a combined video: an upload a project was made from,
+ * an episode of a split, or a video combined before.
+ */
+export type CombineSourceOut = {
+    asset_id: string;
+    title: string;
+    duration_ms: number;
+    kind: 'upload' | 'episode' | 'combined';
+    proxy_asset_id?: string | null;
+    at: string;
+};
+
+/**
  * Comic to video: pages in reading order, each becoming a narrated scene.
  */
 export type ComicVideoIn = {
@@ -847,6 +895,7 @@ export type NewProject = {
     target_ms?: number;
     source_asset_id?: string | null;
     transcript_asset_id?: string | null;
+    listen_asset_id?: string | null;
     narrator?: 'third' | 'first' | 'retell' | 'voiced';
     look?: 'frames' | 'watch';
 };
@@ -1034,6 +1083,7 @@ export type ProjectOut = {
     title: string;
     recipe: string;
     language: string;
+    source_language?: string | null;
     current_plan_id: string | null;
     created_at: string;
     poster_asset_id?: string | null;
@@ -1112,6 +1162,7 @@ export type RecipeOut = {
     id: string;
     stages: Array<string>;
     needs_source: boolean;
+    hears_ahead?: boolean;
 };
 
 export type RedrawIn = {
@@ -1379,6 +1430,13 @@ export type SignUp = {
     password: string;
     display_name?: string | null;
     language?: string;
+};
+
+/**
+ * The video a project started from its sound alone, now that its upload has finished.
+ */
+export type SourceIn = {
+    asset_id: string;
 };
 
 export type SpeechIn = {
@@ -3127,6 +3185,37 @@ export type ProjectsSetEditShapeResponses = {
 };
 
 export type ProjectsSetEditShapeResponse = ProjectsSetEditShapeResponses[keyof ProjectsSetEditShapeResponses];
+
+export type ProjectsAttachSourceData = {
+    body: SourceIn;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        project_id: string;
+    };
+    query?: never;
+    url: '/projects/{project_id}/source';
+};
+
+export type ProjectsAttachSourceErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ProjectsAttachSourceError = ProjectsAttachSourceErrors[keyof ProjectsAttachSourceErrors];
+
+export type ProjectsAttachSourceResponses = {
+    /**
+     * Successful Response
+     */
+    200: ProjectOut;
+};
+
+export type ProjectsAttachSourceResponse = ProjectsAttachSourceResponses[keyof ProjectsAttachSourceResponses];
 
 export type ProjectsDownloadSubtitlesData = {
     body?: never;
@@ -6835,6 +6924,186 @@ export type SplitsRescanSplitResponses = {
 };
 
 export type SplitsRescanSplitResponse = SplitsRescanSplitResponses[keyof SplitsRescanSplitResponses];
+
+export type CombinesSourcesData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/combines/sources';
+};
+
+export type CombinesSourcesErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type CombinesSourcesError = CombinesSourcesErrors[keyof CombinesSourcesErrors];
+
+export type CombinesSourcesResponses = {
+    /**
+     * Successful Response
+     */
+    200: Array<CombineSourceOut>;
+};
+
+export type CombinesSourcesResponse = CombinesSourcesResponses[keyof CombinesSourcesResponses];
+
+export type CombinesListCombinesData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/combines';
+};
+
+export type CombinesListCombinesErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type CombinesListCombinesError = CombinesListCombinesErrors[keyof CombinesListCombinesErrors];
+
+export type CombinesListCombinesResponses = {
+    /**
+     * Successful Response
+     */
+    200: Array<CombineOut>;
+};
+
+export type CombinesListCombinesResponse = CombinesListCombinesResponses[keyof CombinesListCombinesResponses];
+
+export type CombinesStartCombineData = {
+    body: CombineIn;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/combines';
+};
+
+export type CombinesStartCombineErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type CombinesStartCombineError = CombinesStartCombineErrors[keyof CombinesStartCombineErrors];
+
+export type CombinesStartCombineResponses = {
+    /**
+     * Successful Response
+     */
+    202: CombineOut;
+};
+
+export type CombinesStartCombineResponse = CombinesStartCombineResponses[keyof CombinesStartCombineResponses];
+
+export type CombinesDeleteCombineData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        combine_id: string;
+    };
+    query?: never;
+    url: '/combines/{combine_id}';
+};
+
+export type CombinesDeleteCombineErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type CombinesDeleteCombineError = CombinesDeleteCombineErrors[keyof CombinesDeleteCombineErrors];
+
+export type CombinesDeleteCombineResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type CombinesDeleteCombineResponse = CombinesDeleteCombineResponses[keyof CombinesDeleteCombineResponses];
+
+export type CombinesGetCombineData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        combine_id: string;
+    };
+    query?: never;
+    url: '/combines/{combine_id}';
+};
+
+export type CombinesGetCombineErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type CombinesGetCombineError = CombinesGetCombineErrors[keyof CombinesGetCombineErrors];
+
+export type CombinesGetCombineResponses = {
+    /**
+     * Successful Response
+     */
+    200: CombineOut;
+};
+
+export type CombinesGetCombineResponse = CombinesGetCombineResponses[keyof CombinesGetCombineResponses];
+
+export type CombinesRecombineData = {
+    body: CombineIn;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        combine_id: string;
+    };
+    query?: never;
+    url: '/combines/{combine_id}';
+};
+
+export type CombinesRecombineErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type CombinesRecombineError = CombinesRecombineErrors[keyof CombinesRecombineErrors];
+
+export type CombinesRecombineResponses = {
+    /**
+     * Successful Response
+     */
+    202: CombineOut;
+};
+
+export type CombinesRecombineResponse = CombinesRecombineResponses[keyof CombinesRecombineResponses];
 
 export type StudioSpokenData = {
     body?: never;

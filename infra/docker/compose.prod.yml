@@ -71,6 +71,26 @@ services:
     # ffmpeg and Chromium: give it the cores, and a shm Chromium can live in.
     shm_size: '1g'
 
+  # Listening to uploads, and Chinese heard here with Paraformer (`lumina.workers.asr`). Every
+  # project from an upload starts with this pool: without it, each stops at "Listening".
+  # Movable to a server of its own: it needs only Postgres and the asset store (STORAGE=s3).
+  asr:
+    #: Time to hand running jobs back to the queue on a deploy (see Worker.request_stop).
+    stop_grace_period: 30s
+    build: { context: ../.., dockerfile: infra/docker/asr.Dockerfile }
+    restart: unless-stopped
+    env_file: ../../.env.production
+    environment:
+      DATABASE_URL: 'postgresql+asyncpg://lumina:${POSTGRES_PASSWORD}@postgres:5432/lumina'
+      LOCAL_MEDIA_ROOT: /data/media
+    # The image carries Paraformer, its punctuation and Silero under /models; .env.production
+    # turns them on (PARAFORMER_MODEL_DIR=/models/paraformer-zh and the two beside it).
+    volumes: ['media:/data/media']
+    depends_on: { migrate: { condition: service_completed_successfully } }
+    # Its own ceiling, so a long upload heard here cannot take the memory the API and an
+    # export need: Paraformer peaks near 0.6 GB. Raise it (and add Qwen3-ASR) on a bigger box.
+    mem_limit: 1500m
+
   # Deletes uploaded originals nobody has touched for ORIGINALS_KEEP_DAYS (0 = never; see
   # services/lumina/src/lumina/state/retention.py). Exports are never deleted.
   retention:

@@ -20,7 +20,7 @@ import { formatPosition, formatTimecode } from '../../time'
 import type { ClipIn, DubMusic, SequenceOut, StickerLayerIn, VideoOut } from '@lumina/client'
 import { musicSpan } from './audio'
 import { laneRows } from './stickers'
-import { type Cue, type DraggedLine, clamp, inside, placedOf, shift } from './model'
+import { type Cue, type DraggedLine, clamp, inside, placedOf, shift, zoomOf } from './model'
 
 /** Intervals people count video in. The smallest that keeps the ruler under ten labels wins. */
 const TICKS = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800] .map((s) => s * 1000)
@@ -186,7 +186,8 @@ export function Timeline({
   const drawn = (box: HTMLDivElement) => {
     const t = track.current
     if (!t) return { from: 0, width: box.scrollWidth }
-    const from = t.getBoundingClientRect().left - box.getBoundingClientRect().left + box.scrollLeft
+    //: The rects are the screen's pixels and the scroll the scroller's own (`zoomOf`).
+    const from = (t.getBoundingClientRect().left - box.getBoundingClientRect().left) / zoomOf(box) + box.scrollLeft
     return { from, width: t.offsetWidth || box.scrollWidth }
   }
   //: The moment `x` pixels into the view.
@@ -220,7 +221,7 @@ export function Timeline({
     const box = scroller.current
     if (fingers.current.size !== 2 || !box || !duration) return
     const [a, b] = [...fingers.current.values()]
-    const mid = ((a ?? 0) + (b ?? 0)) / 2 - box.getBoundingClientRect().left
+    const mid = (((a ?? 0) + (b ?? 0)) / 2 - box.getBoundingClientRect().left) / zoomOf(box)
     pinching.current = {
       gap: Math.max(1, gapOf()),
       zoom,
@@ -371,8 +372,10 @@ export function Timeline({
     //: Kept inside the lanes, as the playhead's own time is. Its width from its text, not
     //: read back: the face is monospaced, 0.6em a letter at 11.5px, and 18px of padding.
     const half = (text.length * 6.9 + 18) / 2
-    const x = box.track.left + (ms / duration) * box.track.width - box.root.left
-    el.style.left = `${Math.min(Math.max(x, half + 4), box.root.width - half - 4)}px`
+    //: Measured in the screen's pixels, written in the lanes' own (`zoomOf`).
+    const z = zoomOf(el)
+    const x = (box.track.left + (ms / duration) * box.track.width - box.root.left) / z
+    el.style.left = `${Math.min(Math.max(x, half + 4), box.root.width / z - half - 4)}px`
   }
   /*
    * The frame at a dragged edge, in the preview as it is dragged: where the speaker starts
@@ -427,7 +430,9 @@ export function Timeline({
     const apply = () => {
       raf = 0
       //: Every measurement first, then only writes — see `rects`.
-      const scrolled = box.scrollLeft - scrolledFrom
+      //: In the screen's pixels, as the hand and the track's width are: the scroll is the
+      //: scroller's own (`zoomOf`).
+      const scrolled = (box.scrollLeft - scrolledFrom) * zoomOf(box)
       const width = measure()?.track.width || 1
       on.move(((x - from + scrolled) / width) * duration)
     }

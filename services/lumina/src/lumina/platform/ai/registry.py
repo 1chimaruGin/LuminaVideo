@@ -160,6 +160,8 @@ def hearing() -> dict[str, type[Transcriber]]:
         have["google"] = google.GoogleChirp
     if google.has_key():
         have["gemini"] = google.GeminiHearing
+    if settings.paraformer_model_dir:
+        have["paraformer"] = local.Paraformer
     if settings.seamless_model_dir and settings.seamless_python:
         have["seamless"] = local.Seamless
     if google_cloud:

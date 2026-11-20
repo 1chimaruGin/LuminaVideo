@@ -97,6 +97,7 @@ const SCREENS = new Set<Screen>([
   'series',
   'generate',
   'split',
+  'combine',
 ])
 
 /**

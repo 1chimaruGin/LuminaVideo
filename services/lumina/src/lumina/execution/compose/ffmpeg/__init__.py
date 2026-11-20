@@ -68,6 +68,7 @@ from lumina.execution.compose.ffmpeg.frame import (
     place,
     size_for,
 )
+from lumina.execution.compose.ffmpeg.joining import combine, even
 from lumina.execution.compose.ffmpeg.probing import (
     Probe,
     keyframes,
@@ -112,9 +113,11 @@ __all__ = [
     "available",
     "bed",
     "blur_chain",
+    "combine",
     "copy_span",
     "cut",
     "dub_under",
+    "even",
     "exact_span",
     "extract_audio",
     "fade_edges",

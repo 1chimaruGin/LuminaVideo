@@ -87,15 +87,16 @@ def test_every_step_has_a_pool() -> None:
             assert stage in STAGE_POOL, stage
 
 
-def test_an_upload_is_made_ready_in_the_render_pool_and_heard_from_the_light_pool() -> None:
-    """Decoding an upload is ffmpeg; hearing it waits on an engine. Wherever a recipe listens,
-    the sound is made ready first, in its own pool."""
+def test_an_upload_is_made_ready_in_the_asr_pool_and_heard_from_the_light_pool() -> None:
+    """Decoding an upload is ffmpeg, and a local model hears it there too; a hosted engine is
+    waited on. Wherever a recipe listens, the sound is made ready first, in a pool of its own —
+    not the render pool, where a long Chinese upload held up every export."""
     for recipe, defined in RECIPES.items():
         for phase, steps in defined.phases.items():
             if Stage.TRANSCRIBE in steps:
                 at = steps.index(Stage.TRANSCRIBE)
                 assert at > 0 and steps[at - 1] is Stage.AUDIO, (recipe, phase)
-    assert STAGE_POOL[Stage.AUDIO] is Pool.CPU_RENDER
+    assert STAGE_POOL[Stage.AUDIO] is Pool.ASR
     assert STAGE_POOL[Stage.TRANSCRIBE] is Pool.LIGHT
 
 

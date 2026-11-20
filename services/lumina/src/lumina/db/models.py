@@ -465,6 +465,35 @@ class Split(Base, TimestampMixin):
     error: Mapped[str | None] = mapped_column(Text)
 
 
+class Combine(Base, TimestampMixin):
+    """Several videos joined into one, to make into a task like any upload — the mirror of a
+    split. A row of its own for the same reason: nothing is heard or written, and an upload
+    has no owner of its own, so this row is what says whose the new video is. See
+    `domain.combine` and `stages.combine`.
+    """
+
+    __tablename__ = "combines"
+
+    id: Mapped[uuid.UUID] = _pk()
+    channel_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("channels.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    #: `working`, `done` or `failed` — see `domain.combine.CombineState`.
+    state: Mapped[str] = mapped_column(
+        String(12), nullable=False, default="working", server_default="working"
+    )
+    #: `{asset_id, title}` in the order they play. Ids inside JSON, so retention looks for
+    #: them there (`retention.mentioned_anywhere`).
+    parts: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSONB, default=list, server_default=text("'[]'::jsonb"), nullable=False
+    )
+    #: The new video, once it is written.
+    asset_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("assets.id"))
+    #: What went wrong, in words for the creator, when `state` is `failed`.
+    error: Mapped[str | None] = mapped_column(Text)
+
+
 class Job(Base, TimestampMixin):
     """One execution of one stage. Also the queue table — see lumina.queue."""
 

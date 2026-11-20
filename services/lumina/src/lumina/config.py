@@ -90,6 +90,11 @@ class Settings(BaseSettings):
     #: from filling every slot while someone else's first job waits.
     render_per_user: int = Field(default=1, ge=1, alias="RENDER_PER_USER")
     light_per_user: int = Field(default=8, ge=1, alias="LIGHT_PER_USER")
+    #: How many uploads the asr pool listens to at once. One on a small server: Qwen3-ASR alone
+    #: peaks at 3.5 GB. Two where there is the memory, so a short decode for a hosted engine
+    #: never waits behind a long Chinese upload being heard here (Paraformer alone is ~0.6 GB).
+    asr_concurrency: int = Field(default=1, ge=1, alias="ASR_CONCURRENCY")
+    asr_per_user: int = Field(default=1, ge=1, alias="ASR_PER_USER")
 
     #: Which speech-to-text engine to run. "whisper" needs faster-whisper installed and the
     #: model weights present; the default needs neither, so the pipeline runs anywhere.
@@ -110,6 +115,29 @@ class Settings(BaseSettings):
     #: that has torch — usually a conda env, because the service runs on a different Python.
     seamless_model_dir: str = Field(default="", alias="SEAMLESS_MODEL_DIR")
     seamless_python: str = Field(default="", alias="SEAMLESS_PYTHON")
+    #: Paraformer-zh, run here through sherpa-onnx (`vendors.local.Paraformer`): the folder
+    #: holding its `model.int8.onnx` and `tokens.txt`. Set, it is Chinese's first engine.
+    paraformer_model_dir: str = Field(default="", alias="PARAFORMER_MODEL_DIR")
+    #: The CT-Transformer that puts Chinese punctuation into Paraformer's text, which has none —
+    #: and a transcript without them is one line per pause, never a sentence. Optional.
+    punctuation_model_dir: str = Field(default="", alias="PUNCTUATION_MODEL_DIR")
+    #: Silero VAD's `silero_vad.onnx`: set, Paraformer is fed the utterances it finds rather
+    #: than the recording cut at its quietest (`vendors.local.UTTERANCE_PAD_MS`). Optional.
+    silero_vad_model: str = Field(default="", alias="SILERO_VAD_MODEL")
+    #: Qwen3-ASR 0.6B (sherpa-onnx int8): set, it writes the words and Paraformer only times
+    #: them (`vendors.local._on_times`). Better words and sentence marks heard from the voice,
+    #: for ten times the decoding and about 3.3 GB at the peak — not for a 4 GB server. Optional.
+    qwen3_asr_model_dir: str = Field(default="", alias="QWEN3_ASR_MODEL_DIR")
+    #: Threads a local transcription model decodes each stretch of speech on. More than two
+    #: buy little: Qwen writes one token at a time, and on 3 minutes of a drama 2, 4 and 8
+    #: threads decoded in 58, 43 and 40 s (19 November).
+    asr_threads: int = Field(default=2, ge=1, alias="ASR_THREADS")
+    #: Stretches of speech decoded at once, each on its own `ASR_THREADS`, sharing one copy of
+    #: the models — so memory does not grow with it, only cores used (this times ASR_THREADS).
+    #: Measured on the same 3 minutes: 4 at once on 2 threads each decoded in 29 s against
+    #: 58 s for one at a time — twice as fast, word for word the same — and 4 by 4 only 27 s,
+    #: for every core an export would want (19 November). 1 decodes one at a time.
+    asr_parallel: int = Field(default=4, ge=1, le=16, alias="ASR_PARALLEL")
     #: Gemini on Vertex AI. A different engine from Cloud Speech-to-Text, not a different
     #: endpoint for it: a general audio model asked to transcribe, rather than an ASR model.
     #: Worth measuring separately, because on a low-resource language the two can differ a

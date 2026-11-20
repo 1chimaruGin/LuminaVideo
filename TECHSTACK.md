@@ -67,7 +67,8 @@ See "LLM layer" below for model config, caching, and cost.
 | Progress transport | SSE, fanned out from Redis pub/sub | Unidirectional is all we need. Survives proxies. Reconnect refetches project state. |
 
 Worker pools per `DEVELOPMENT.md`: `light` (async, always on), `cpu-render` (ffmpeg +
-Chromium, burst). **No `gpu` pool in v1** — nothing is self-hosted, so it does not exist yet.
+Chromium, burst), `asr` (listening to uploads; local speech models such as Paraformer run
+here, so they never hold up an export). **No `gpu` pool in v1** — nothing runs on a GPU yet.
 
 ### State
 
@@ -265,8 +266,8 @@ services/lumina/           the Python service — one package, several entrypoin
     execution/             orchestrator, router, providers/, compose/
     platform/              auth, payments, notifications, telemetry
     api/                   FastAPI app + routers
-    workers/               light + cpu-render entrypoints
-infra/docker/              compose, api.Dockerfile, render.Dockerfile
+    workers/               light + cpu-render + asr entrypoints
+infra/docker/              compose, api.Dockerfile, render.Dockerfile, asr.Dockerfile
 infra/kamal/               render pool deployment
 ```
 

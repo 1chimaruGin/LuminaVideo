@@ -1,7 +1,8 @@
 """Transcribe and analyze: what a source says, and which moments in it matter.
 
-Listening is two steps on two machines: `prepare_audio` (render pool) decodes and cuts the
-recording, and `transcribe` (light pool) waits on the engine that hears it.
+Listening is two steps in two pools: `prepare_audio` (asr pool) decodes and cuts the
+recording — and hears it, when the engine runs on this machine — and `transcribe` (light pool)
+waits on the engine that hears it.
 """
 
 from __future__ import annotations
@@ -16,6 +17,7 @@ from typing import Any
 import numpy as np
 
 from lumina.domain.assets import AssetKind
+from lumina.domain.errors import StepFailedError
 from lumina.execution import subtitles
 from lumina.execution import transcribe as transcribe_mod
 from lumina.execution.compose import ffmpeg
@@ -100,11 +102,12 @@ async def transcribe(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
 
 
 async def prepare_audio(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
-    """The upload's speech made ready to hear — the render pool's half of listening.
+    """The upload's speech made ready to hear — the asr pool's half of listening.
 
     The ffmpeg and the numpy: the video decoded to mono 16 kHz, which is what every ASR model
-    wants; where in it someone is speaking, which lines are put onto (`lines.fit`); and the
-    recording cut on its pauses into pieces the engine takes (`hearing.cut`), each stored for
+    wants — or the sound the creator's browser already took out of it (`_speech`); where in
+    it someone is speaking, which lines are put onto (`lines.fit`); and the recording cut on
+    its pauses into pieces the engine takes (`hearing.cut`), each stored for
     `transcribe` to send from the light pool. An engine that runs on this machine is heard
     here as well, since its work is this pool's too.
 
@@ -124,10 +127,7 @@ async def prepare_audio(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
 
     with tempfile.TemporaryDirectory(prefix="lumina-asr-") as tmp:
         work = Path(tmp)
-        source = work / "source"
-        await ctx.assets.save_to(asset_id, source)
-        audio = await ffmpeg.extract_audio(source, work / "speech.wav")
-        wave = await asyncio.to_thread(speech.read_wav, audio)
+        audio, wave = await _speech(ctx, payload, asset_id, work)
         #: Loudness, not a neural detector. Silero VAD was tried and measured worse: on the
         #: same dialogue under music and noise it ended subtitles 70-120 ms late, where
         #: loudness landed within 10-30 ms. See `scripts/timing_bench.py`.
@@ -162,6 +162,35 @@ async def prepare_audio(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
         "pieces": pieces,
         "voice": str(frames.id) if frames is not None else None,
     }
+
+
+async def _speech(
+    ctx: Ctx, payload: dict[str, Any], asset_id: uuid.UUID, work: Path
+) -> tuple[Path, np.ndarray | None]:
+    """The recording as every model hears it — mono 16 kHz WAV — and its samples.
+
+    The sound the creator's browser took out of the video (`listen_asset_id`) when it is
+    there and reads as that: the video is then never fetched or decoded here, and for a task
+    that started before its video finished uploading it is all there is. Otherwise, or if it
+    does not read, the video decoded with ffmpeg, as it always was.
+    """
+    sound = payload.get("listen_asset_id")
+    if sound:
+        given = await ctx.assets.save_to(uuid.UUID(str(sound)), work / "given.wav")
+        wave = await asyncio.to_thread(speech.read_wav, given)
+        if wave is not None:
+            log.info("stage.audio.given", asset=str(asset_id), sound=str(sound))
+            return given, wave
+        log.warning("stage.audio.given_unreadable", asset=str(asset_id), sound=str(sound))
+        if str(sound) == str(asset_id):
+            #: Nothing else to decode: the video has not arrived, and this is not a 16 kHz
+            #: mono WAV after all.
+            raise StepFailedError(
+                "The video's sound could not be read. Choose the video again.", status=400
+            )
+    source = await ctx.assets.save_to(asset_id, work / "source")
+    audio = await ffmpeg.extract_audio(source, work / "speech.wav")
+    return audio, await asyncio.to_thread(speech.read_wav, audio)
 
 
 def _lines_of(heard: Heard, voice: np.ndarray | None, language: str) -> list[Segment]:

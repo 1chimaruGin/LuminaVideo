@@ -90,6 +90,60 @@ def glossary_of(channel: Channel) -> list[str]:
     return list(seen.values())[:200]
 
 
+#: The most names a channel keeps — the same cap `names_of` reads and the editor saves.
+NAMES_KEPT = 200
+
+
+async def remember_names(
+    session: AsyncSession, channel: Channel, target: str, found: list[tuple[str, str]]
+) -> int:
+    """Names a translation found (`translate.names_found`) kept as the channel's spellings in
+    `target`, so the next episode spells each person as this one did. Returns how many were
+    added.
+
+    Never over a spelling the channel already has: one the creator saved is theirs, and one
+    kept from an earlier episode is what the earlier episodes say. A name with spellings in
+    other languages gains this one. A term the channel keeps untranslated is left alone.
+    Marked `learned`, as found rather than saved by hand.
+
+    The channel is read again, locked, just before — translating takes minutes, and writing
+    back the copy read before would erase whatever the creator saved meanwhile."""
+    if not found:
+        return 0
+    await session.refresh(channel, attribute_names=["identity"], with_for_update=True)
+    identity = channel.identity if isinstance(channel.identity, dict) else {}
+    raw = identity.get("glossary")
+    glossary: list[Any] = list(raw) if isinstance(raw, list) else []
+    kept = {item.strip().lower() for item in glossary if isinstance(item, str)}
+    named = {
+        str(item.get("term") or "").strip(): i
+        for i, item in enumerate(glossary)
+        if isinstance(item, dict) and isinstance(item.get("as"), dict)
+    }
+    count = len(named)
+    added = 0
+    for term, spelled in found:
+        term, spelled = term.strip(), spelled.strip()
+        if not term or not spelled or term.lower() in kept:
+            continue
+        if term in named:
+            at = named[term]
+            spellings = glossary[at]["as"]
+            if isinstance(spellings.get(target), str) and spellings[target].strip():
+                continue
+            glossary[at] = {**glossary[at], "as": {**spellings, target: spelled}}
+        else:
+            if count >= NAMES_KEPT:
+                break
+            named[term] = len(glossary)
+            glossary.append({"term": term, "as": {target: spelled}, "learned": True})
+            count += 1
+        added += 1
+    if added:
+        channel.identity = {**identity, "glossary": glossary}
+    return added
+
+
 def names_of(channel: Channel, target: str) -> dict[str, str]:
     """Names this channel has a fixed spelling for in `target`: source term to spelling.
 

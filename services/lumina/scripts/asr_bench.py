@@ -35,6 +35,7 @@ from lumina.execution.transcribe import (
     GoogleChirp,
     HostedWhisper,
     LocalWhisper,
+    Paraformer,
     Scribe,
     Seamless,
     Transcriber,
@@ -53,6 +54,7 @@ ENGINES: dict[str, type[Transcriber]] = {
     "seamless": Seamless,
     "openai": OpenAIWhisper,
     "local-whisper": LocalWhisper,
+    "paraformer": Paraformer,
 }
 
 

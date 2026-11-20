@@ -54,6 +54,11 @@ router = APIRouter(prefix="/projects", tags=["projects"])
 #: What a creator is told when a project's own work costs more than their balance.
 FOR_THIS_VIDEO = "not enough credits for this video"
 
+#: How far the sound the browser took out of a video may differ in length from the video and
+#: still be its sound. A browser's decoder and the server's measure the same file a few frames
+#: apart; a different file, or one cut short, is seconds or minutes apart.
+SOUND_SLACK_MS = 2_000
+
 
 async def _with_languages(session: Session, scenes: Sequence[Scene]) -> list[SceneOut]:
     """The scenes, each told which language its own line is in and what kind of picture it has.

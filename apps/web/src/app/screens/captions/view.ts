@@ -8,7 +8,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 
-import { clamp } from './model'
+import { clamp, zoomOf } from './model'
 
 //: From the frame as it fits up to four times that, in quarter steps from the buttons.
 export const VIEW_MAX = 4
@@ -45,10 +45,12 @@ export function useViewZoom() {
     const onWheel = (e: WheelEvent) => {
       if (!(e.ctrlKey || e.metaKey)) return
       e.preventDefault()
+      //: Where the pointer is, in the box's own pixels — what its scroll is in (`zoomOf`).
       const box = el.getBoundingClientRect()
+      const z = zoomOf(el)
       zoomView(viewNow.current * Math.exp(-e.deltaY * 0.0025), {
-        x: e.clientX - box.left,
-        y: e.clientY - box.top,
+        x: (e.clientX - box.left) / z,
+        y: (e.clientY - box.top) / z,
       })
     }
     el.addEventListener('wheel', onWheel, { passive: false })

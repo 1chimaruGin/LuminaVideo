@@ -8,6 +8,7 @@ import { RECIPES } from '../../app/data'
 import type { Seed, Studio } from '../../app/live'
 import {
   IconClip,
+  IconCombine,
   IconDub,
   IconExplainer,
   IconNarrate,
@@ -37,23 +38,29 @@ const ALL: Task[] = [
   //: It makes the videos the tasks start from: a tile of its own, and offered for a dropped
   //: video too — first when it is long (`start.offersFor`).
   { id: 'split', name: 'Split into episodes', line: 'A long video, in parts', icon: IconScissors },
+  //: Split's mirror: episodes, uploads and clips joined into one video for a task to start
+  //: from (`features/combine`). Not offered for a dropped file: one file is one video.
+  { id: 'combine', name: 'Combine videos', line: 'Several videos, as one', icon: IconCombine },
 ]
 
-/** Only the lanes this server runs; Create, Voice and Split always show. A split is not a
- *  lane, but a long drama is cut into episodes before any of them is subtitled, and it had
- *  no way in but a dropped file or this week's card. */
+/** Only the lanes this server runs; Create, Voice, Split and Combine always show. Neither a
+ *  split nor a combine is a lane, but a long drama is cut into episodes before any of them is
+ *  subtitled, and several are joined before a recap tells them as one story. */
 export const TASKS = ALL.filter(
   //: Explain is offered for a typed topic and lives in Create, not on Home's tiles.
   (t) =>
     t.id === 'create' ||
     t.id === 'voice' ||
     t.id === 'split' ||
+    t.id === 'combine' ||
     (t.id !== 'explainer' && RECIPES.some((r) => r.id === t.id)),
 )
 
-/** What a dropped file can be offered as: every task, and the series made like it. */
+/** What a dropped file can be offered as: every task but Combine, and the series made like it. */
 export const OFFERS = ALL.filter(
-  (t) => TASKS.includes(t) || ['explainer', 'series_like', 'split'].includes(t.id),
+  (t) =>
+    (TASKS.includes(t) && t.id !== 'combine') ||
+    ['explainer', 'series_like', 'split'].includes(t.id),
 )
 
 export const taskName = (id: string) => ALL.find((t) => t.id === id)?.name ?? id
@@ -67,6 +74,17 @@ export function startTask(s: Studio, id: string, given?: Seed) {
     //: The Split screen uploads the file and measures it (`features/split`).
     s.setSeed(given?.file ? { file: given.file, text: given.text } : null)
     s.go('split')
+    return
+  }
+  if (id === 'combine') {
+    //: The Combine screen opens at its picker; the videos are chosen there (`features/combine`).
+    s.setSeed(null)
+    s.go('combine')
+    try {
+      window.history.replaceState(window.history.state, '', '#/combine')
+    } catch {
+      //: A sandboxed frame can refuse; the screen opens at its picker either way.
+    }
     return
   }
   if (id === 'voice') {

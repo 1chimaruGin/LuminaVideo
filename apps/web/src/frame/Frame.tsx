@@ -51,6 +51,7 @@ export function Frame({
   s,
   title,
   bare = false,
+  inside = false,
   children,
 }: {
   s: Studio
@@ -58,6 +59,9 @@ export function Frame({
   title?: string
   /** Signed out: the Theme and the window, without the bar, the places or the footer. */
   bare?: boolean
+  /** Inside a video: no footer under it and no tab bar over it on a phone — the editor and its
+   *  steps need the whole height, and their own bar has the way back. */
+  inside?: boolean
   children: ReactNode
 }) {
   const { theme, choose } = useTheme()
@@ -69,7 +73,7 @@ export function Frame({
   }, [title])
 
   return (
-    <div className="lv fr">
+    <div className="lv fr" data-inside={inside || undefined}>
       <Backdrop theme={theme} />
       <div className="fr-stage">
         <main className="fr-win">
@@ -102,11 +106,11 @@ export function Frame({
           <ConnectionBanner />
           {children}
         </main>
-        {bare ? null : <Footer s={s} />}
+        {bare || inside ? null : <Footer s={s} />}
       </div>
       {/* On a phone the places sit under the thumb. Outside the window on purpose: its glass
           blur makes it the box a fixed bar is placed in, which put the bar at its bottom. */}
-      {bare ? null : <Places s={s} className="fr-tabbar" />}
+      {bare || inside ? null : <Places s={s} className="fr-tabbar" />}
       <Toasts onCredits={() => s.go('credits')} />
     </div>
   )

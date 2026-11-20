@@ -42,6 +42,7 @@ import {
   matchingLength,
   mostParts,
   openingCuts,
+  readClock,
   splitHash,
   splitIdFrom,
   titleFrom,
@@ -50,6 +51,11 @@ import {
 } from './view'
 import { Thumb } from './Thumb'
 import './split.css'
+
+//: How far before a clicked cut it plays from: enough to see the frames into the cut, then out.
+const LEAD_IN_MS = 3_000
+//: How far a press on a cut moves before it is a drag: under it, a hand's wobble on a click.
+const DRAG_START_PX = 3
 
 export function Split({ s }: { s: Studio }) {
   const [id, setId] = useState<string | null>(() => splitIdFrom(window.location.hash))
@@ -456,6 +462,20 @@ function Cutting({ s, split }: { s: Studio; split: SplitOut }) {
     setNames(names.filter((_, i) => i !== at + 1))
   }
 
+  /**
+   * Move the cut where episode `at + 1` starts to a typed time, on the nearest place it can be
+   * cut, as a drag on the bar lands. Kept between the cuts either side, so the episodes stay
+   * in order and keep their names; what it says when it cannot, or `null` once moved.
+   */
+  const moveCut = (at: number, ms: number): string | null => {
+    const c = snap(ms, split.keyframes)
+    const after = sorted[at - 1] ?? 0
+    const before = sorted[at + 1] ?? split.duration_ms
+    if (c <= after || c >= before) return `Between ${clock(after)} and ${clock(before)}`
+    setCuts(Object.assign([...sorted], { [at]: c }))
+    return null
+  }
+
   const addCut = (ms: number) => {
     const c = snap(ms, split.keyframes)
     if (c <= 0 || c >= split.duration_ms || sorted.includes(c)) return
@@ -470,6 +490,17 @@ function Cutting({ s, split }: { s: Studio; split: SplitOut }) {
     v.currentTime = fromMs / 1000
     stopAt.current = toMs
     void v.play().catch(() => {})
+  }
+
+  /** Stands the video still at `ms` — the frame a moving cut is on, with the playhead on it. */
+  const show = (ms: number) => {
+    const v = video.current
+    if (!v) return
+    v.pause()
+    stopAt.current = null
+    v.currentTime = ms / 1000
+    //: Now rather than at the seek's `timeupdate`, so the line does not trail the knob.
+    setNow(ms)
   }
 
   const send = async () => {
@@ -545,6 +576,10 @@ function Cutting({ s, split }: { s: Studio; split: SplitOut }) {
                   locked={working}
                   onName={(v) => setNames(Object.assign([...names], { [i]: v }))}
                   onNameDone={keepNames}
+                  //: Its start is the cut before it; its end, the cut after. The first starts
+                  //: at 0:00 and the last ends with the video: neither is a cut to move.
+                  onStart={i > 0 ? (ms) => moveCut(i - 1, ms) : undefined}
+                  onEnd={i < shown.length - 1 ? (ms) => moveCut(i, ms) : undefined}
                   onPlay={() => play(span.startMs, span.endMs)}
                   onCheck={() => play(...checkWindow(span.startMs, split.duration_ms))}
                   onJoin={() => join(span.startMs)}
@@ -609,6 +644,7 @@ function Cutting({ s, split }: { s: Studio; split: SplitOut }) {
           onCuts={(next) => setCuts(next)}
           onJoin={join}
           onSeek={(ms) => play(ms)}
+          onShow={show}
         />
         <p className="sx-hint">
           {quiet
@@ -685,6 +721,8 @@ function Episode({
   locked,
   onName,
   onNameDone,
+  onStart,
+  onEnd,
   onPlay,
   onCheck,
   onJoin,
@@ -699,6 +737,10 @@ function Episode({
   locked: boolean
   onName: (v: string) => void
   onNameDone: () => void
+  /** Move where it starts — absent for the first, which starts at 0:00. */
+  onStart?: (ms: number) => string | null
+  /** Move where it ends — absent for the last, which ends with the video. */
+  onEnd?: (ms: number) => string | null
   onPlay: () => void
   onCheck: () => void
   onJoin: () => void
@@ -734,8 +776,16 @@ function Episode({
           onChange={(e) => onName(e.target.value)}
           onBlur={onNameDone}
         />
-        <small>
-          {clock(span.startMs)} – {clock(span.endMs)} · {lengthWords(span.endMs - span.startMs)}
+        <small className="sx-ep-time">
+          <TimeField
+            ms={span.startMs}
+            label={`Where ${called} starts`}
+            disabled={locked}
+            onSet={onStart}
+          />
+          –
+          <TimeField ms={span.endMs} label={`Where ${called} ends`} disabled={locked} onSet={onEnd} />
+          <span>· {lengthWords(span.endMs - span.startMs)}</span>
         </small>
         <div className="sx-ep-acts">
           {index > 0 ? (
@@ -796,6 +846,67 @@ function Episode({
   )
 }
 
+/**
+ * An episode's start or end, typed: `10:16` or `1:02:03`, set on Enter or on leaving the
+ * field, and back to what it was with Escape. A time it cannot take — not a time, or past the
+ * cut on either side — is put back, with why. With no `onSet` it is the video's own start or
+ * end, and is only shown.
+ */
+function TimeField({
+  ms,
+  label,
+  disabled,
+  onSet,
+}: {
+  ms: number
+  label: string
+  disabled: boolean
+  onSet?: (ms: number) => string | null
+}) {
+  const [draft, setDraft] = useState<string | null>(null)
+  const [why, setWhy] = useState<string | null>(null)
+  if (!onSet) return <span className="sx-time-fixed">{clock(ms)}</span>
+  const commit = () => {
+    if (draft === null) return
+    const typed = readClock(draft)
+    setDraft(null)
+    if (typed === null) setWhy('Type a time, like 10:16')
+    else if (typed !== ms) setWhy(onSet(typed))
+  }
+  return (
+    <span className="sx-time-wrap">
+      <input
+        className="sx-time"
+        value={draft ?? clock(ms)}
+        size={Math.max(4, (draft ?? clock(ms)).length)}
+        inputMode="numeric"
+        aria-label={label}
+        aria-invalid={why ? true : undefined}
+        title="Type a time and press Enter — it lands on the nearest place the video can be cut"
+        disabled={disabled}
+        onChange={(e) => {
+          setDraft(e.target.value)
+          setWhy(null)
+        }}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') e.currentTarget.blur()
+          if (e.key === 'Escape') {
+            setDraft(null)
+            setWhy(null)
+            e.currentTarget.blur()
+          }
+        }}
+      />
+      {why ? (
+        <em className="sx-time-why" role="alert">
+          {why}
+        </em>
+      ) : null}
+    </span>
+  )
+}
+
 /** "or [ − 5 parts + ]": a number of episodes instead of a length. */
 function Parts({
   count,
@@ -853,6 +964,7 @@ function Bar({
   onCuts,
   onJoin,
   onSeek,
+  onShow,
 }: {
   split: SplitOut
   cuts: number[]
@@ -862,9 +974,14 @@ function Bar({
   onCuts: (cuts: number[]) => void
   onJoin: (startMs: number) => void
   onSeek: (ms: number) => void
+  /** Holds the video still on a moment: where a cut being moved now is. */
+  onShow: (ms: number) => void
 }) {
   const box = useRef<HTMLDivElement>(null)
   const [dragging, setDragging] = useState<number | null>(null)
+  //: Where a press on a cut began, and whether it has moved since: a press that never moved
+  //: is a click, which plays the moments around the cut rather than moving it.
+  const pressed = useRef<{ x: number; moved: boolean }>({ x: 0, moved: false })
   const [peek, setPeek] = useState<number | null>(null)
   const total = Math.max(1, split.duration_ms)
   const pct = (ms: number) => `${(100 * ms) / total}%`
@@ -876,9 +993,13 @@ function Bar({
   }
 
   const moveTo = (i: number, ms: number) => {
+    const at = snap(ms, split.keyframes)
     const next = [...cuts]
-    next[i] = snap(ms, split.keyframes)
+    next[i] = at
     onCuts(next)
+    //: The picture goes with it — dragged or stepped — so the frame it would cut on is the
+    //: one in view, and the playhead sits on the knob.
+    onShow(at)
   }
 
   const step = (i: number, dir: 1 | -1) => {
@@ -886,6 +1007,13 @@ function Bar({
     const c = cuts[i]!
     const k = dir > 0 ? ks.find((x) => x > c) : [...ks].reverse().find((x) => x < c)
     if (k !== undefined && k > 0 && k < total) moveTo(i, k)
+  }
+
+  /** A dragged cut follows the pointer — once it has moved past a click's wobble. */
+  const drag = (i: number, clientX: number) => {
+    if (!pressed.current.moved && Math.abs(clientX - pressed.current.x) < DRAG_START_PX) return
+    pressed.current.moved = true
+    moveTo(i, msAt(clientX))
   }
 
   const quiet = split.pauses.filter(([a, b]) => b! - a! >= 1_000)
@@ -898,7 +1026,7 @@ function Bar({
         data-locked={locked || undefined}
         onPointerMove={(e: PointerEvent) => {
           if (dragging !== null) {
-            moveTo(dragging, msAt(e.clientX))
+            drag(dragging, e.clientX)
             return
           }
           if (e.pointerType === 'mouse') setPeek(msAt(e.clientX))
@@ -939,16 +1067,26 @@ function Bar({
             data-moving={dragging === i || undefined}
             style={{ left: pct(c) }}
             disabled={locked}
-            aria-label={`Cut at ${clock(c)}. Arrow keys move it, Delete removes it.`}
-            title={`Cut at ${clock(c)} — drag to move`}
+            aria-label={`Cut at ${clock(c)}. Enter plays around it, arrow keys move it, Delete removes it.`}
+            title={`Cut at ${clock(c)} — click to play around it, drag to move`}
             onPointerDown={(e) => {
               if (locked) return
               e.preventDefault()
+              //: Selected by the press, which `preventDefault` would otherwise keep from
+              //: focusing it: the arrow keys then step it, and Delete removes it.
+              e.currentTarget.focus()
               e.currentTarget.setPointerCapture(e.pointerId)
+              pressed.current = { x: e.clientX, moved: false }
               setDragging(i)
             }}
             onPointerMove={(e) => {
-              if (dragging === i) moveTo(i, msAt(e.clientX))
+              if (dragging === i) drag(i, e.clientX)
+            }}
+            onClick={() => {
+              //: Clicked, not dragged (or Enter): from just before the cut, so both sides of it
+              //: play — the frames into it and the ones after.
+              if (!pressed.current.moved) onSeek(Math.max(0, c - LEAD_IN_MS))
+              pressed.current.moved = false
             }}
             onPointerUp={(e) => {
               e.currentTarget.releasePointerCapture(e.pointerId)

@@ -5,7 +5,7 @@
  * reload or from Projects — until it is ready. A step that failed says why, and can be tried again without redoing the
  * steps before it. There is no Stop: the server finishes a step it has started, and charges only if it worked.
  */
-import { useEffect, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 
 import type { PhaseOut } from '@lumina/client'
 
@@ -30,6 +30,7 @@ export function Work({
   retrying,
   onRetry,
   onStartOver,
+  video = null,
 }: {
   lane: Lane
   steps: WorkStep[]
@@ -47,6 +48,8 @@ export function Work({
   /** Tries the failed step again; null when nothing failed or it cannot be. */
   onRetry: (() => void) | null
   onStartOver: () => void
+  /** The video, while a project that started from its sound waits for it (`Arriving`). */
+  video?: ReactNode
 }) {
   const copy = COPY[lane]
   const failed = preparation?.status === 'failed'
@@ -94,6 +97,7 @@ export function Work({
             held
           )}
         </small>
+        {video}
 
         {ready && lines.length ? (
           <ol className="tk-feed">
@@ -160,7 +164,7 @@ export function Work({
               </button>
             ) : null}
           </div>
-        ) : !ready ? (
+        ) : !ready && !video ? (
           <p className="tk-note">
             {sending
               ? 'Keep this tab open while it uploads.'

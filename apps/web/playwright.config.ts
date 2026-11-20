@@ -1,5 +1,5 @@
 /**
- * Screen tests: the real app in a real browser, against the real API and both workers.
+ * Screen tests: the real app in a real browser, against the real API and every worker pool.
  *
  * Both servers are started here on ports of their own, so the tests never touch the dev
  * servers or their data — see `e2e/serve.sh` for why the API cannot spend money. Postgres must

@@ -50,8 +50,9 @@ _EXPORT = (Stage.CAPTIONS, Stage.COMPOSE)
 #: Every recipe's captions can be put into more languages: the lines translated, then shown.
 _TRACKS = (Stage.TRANSLATE,)
 
-#: An upload heard: its speech made ready (the render pool, ffmpeg), then sent to the engine
-#: that hears it (the light pool). Two steps because the two halves need different machines.
+#: An upload heard: its speech made ready, and heard if the engine runs here (the asr pool,
+#: ffmpeg and local models), then sent to the engine that hears it (the light pool). Two steps
+#: because the two halves need different machines.
 _LISTEN = (Stage.AUDIO, Stage.TRANSCRIBE)
 
 #: Another upload joined on: heard, its lines laid on the plan, then translated.
@@ -127,6 +128,16 @@ class RecipeSpec:
     def finds_moments(self) -> bool:
         """It keeps only the moments worth posting (Clip), chosen on their own screen."""
         return self._prepares(Stage.ANALYZE)
+
+    @property
+    def hears_ahead(self) -> bool:
+        """Its making needs only the upload's sound, so it can start from that alone while
+        the video is still on its way up — the sound is a twentieth of the video, and an
+        upload that took minutes no longer comes before the listening. The video is attached
+        when it arrives (`PUT /projects/{id}/source`); nothing that shows or renders the
+        picture runs before then. Not a recap, which looks at the picture to write, nor a
+        clip, whose first cut is made on the video."""
+        return self.listens and not self.writes_over_source and not self.finds_moments
 
     @property
     def reads_script(self) -> bool:

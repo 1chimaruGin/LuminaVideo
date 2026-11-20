@@ -33,15 +33,17 @@ test('Shift all moves every line, a bigger caption is kept, and the original sou
 
   //: + beside the size, on the card above the look button — the size read as a number, 12
   //: being 1×, and a tenth more being 13.2.
+  //: The size is a list now, its button named for what it shows ("Size: 12").
   const size = page.getByRole('group', { name: 'Caption size' })
-  const scale = Number(await size.getByLabel('Size').inputValue()) / 12
+  const shown = (group = size) => group.getByRole('button', { name: /^Size:/ })
+  const scale = Number(await shown().textContent()) / 12
   await size.getByRole('button', { name: 'Bigger captions' }).click()
   const bigger = String(Math.round(Math.round((scale + 0.1) * 10) / 10 * 12 * 10) / 10)
-  await expect(size.getByLabel('Size')).toHaveValue(bigger)
+  await expect(shown()).toHaveText(bigger)
 
   await page.reload()
   await rail.getByRole('button', { name: 'Captions' }).click()
-  await expect(page.getByRole('group', { name: 'Caption size' }).getByLabel('Size')).toHaveValue(bigger)
+  await expect(shown(page.getByRole('group', { name: 'Caption size' }))).toHaveText(bigger)
 
   await rail.getByRole('button', { name: 'Audio' }).click()
   const original = page.getByRole('region', { name: 'Original audio' })

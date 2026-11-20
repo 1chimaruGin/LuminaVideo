@@ -11,6 +11,7 @@ import type { BlurIn, TextLayerIn } from '@lumina/client'
 
 import type { Playhead } from '../../playhead'
 import { usePlayheadKey } from '../../playhead'
+import type { SavedTitle } from '../../titles'
 import { type Placed, clamp, inside, placeIn } from './model'
 
 //: How long the hand must rest before a list being edited is saved.
@@ -144,6 +145,20 @@ export function useTextLayers({
     editLayers([...layers, l])
     setChosenLayer(l.id)
   }
+  /** A saved title put on this video as it was saved — its words, look and place — with an id
+   *  of its own (`app/titles`). Placed where a new layer would go in a shape it was not saved
+   *  in. */
+  const placeTitle = (t: SavedTitle) => {
+    const fresh = newLayer(layers.length, shape, top)
+    const l: TextLayerIn = {
+      ...fresh,
+      ...t.layer,
+      id: fresh.id,
+      at: { ...fresh.at, ...(t.layer.at ?? {}) },
+    }
+    editLayers([...layers, l])
+    setChosenLayer(l.id)
+  }
   /** Pick a layer — and, if it is not on screen at the playhead, go to where it is. */
   //: `jump`: put the preview inside the text's window, so choosing it shows it. Not for a press
   //: on its timing row — "End here" read the playhead after the jump, so an edge could only
@@ -171,6 +186,7 @@ export function useTextLayers({
     chosenLayer,
     setChosenLayer,
     addLayer,
+    placeTitle,
     chooseLayer,
     patchLayer,
     moveLayer,

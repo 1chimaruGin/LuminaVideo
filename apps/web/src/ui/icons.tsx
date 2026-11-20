@@ -197,6 +197,14 @@ export const IconScissors = () => (
     <path d="M8.2 7.6 20 17M8.2 16.4 20 7M14 12h.01" />
   </Line>
 )
+/** Two clips joined end to end: Combine, the mirror of Split's scissors. */
+export const IconCombine = () => (
+  <Line>
+    <rect x="2.5" y="7" width="8" height="10" rx="1.8" />
+    <rect x="13.5" y="7" width="8" height="10" rx="1.8" />
+    <path d="M10.5 12h3M5.5 4h13M18.5 4v2M5.5 4v2" />
+  </Line>
+)
 export const IconDownload = () => (
   <Line>
     <path d="M12 4v11M7 10.5l5 5 5-5M5 19.5h14" />

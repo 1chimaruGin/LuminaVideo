@@ -52,6 +52,11 @@ _NEUTRALISED = {
     "google_project": "",
     "seamless_model_dir": "",
     "seamless_python": "",
+    #: A model folder is as good as a key: set in `.env`, Chinese became transcribable here.
+    "paraformer_model_dir": "",
+    "punctuation_model_dir": "",
+    "silero_vad_model": "",
+    "qwen3_asr_model_dir": "",
     "env": "development",
     #: Paused in production by default; the suite still tests Generate, on the fake provider.
     "generate_enabled": True,

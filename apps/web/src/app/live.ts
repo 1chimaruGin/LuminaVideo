@@ -329,11 +329,13 @@ export function useLiveStudio() {
     //: Which languages are burnt in, primary first.
     captionLanguages: plan.data?.caption_languages ?? [],
     //: What this project's captions come out as, and what was spoken — from the plan, not
-    //: the channel default, because a project keeps the pair it was created with.
-    planLanguage: plan.data?.language ?? language,
+    //: the channel default, because a project keeps the pair it was created with. Before the
+    //: plan exists — while the video is being listened to — the project's own: the default
+    //: put "English" on a Chinese video being subtitled into Burmese.
+    planLanguage: plan.data?.language ?? phased?.language ?? language,
     //: `null` when the project is not a translation: the scene's own line is already the
     //: language being written, and there is no "original" distinct from it.
-    sourceLanguage: plan.data?.source_language ?? null,
+    sourceLanguage: plan.data?.source_language ?? phased?.source_language ?? null,
     //: Every language there are words in, for the subtitle download: each burnt-in track,
     //: then the one spoken. One file each, as platforms take them.
     subtitleLanguages: [

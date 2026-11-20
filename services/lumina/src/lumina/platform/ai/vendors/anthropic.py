@@ -6,7 +6,7 @@ import base64
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlparse
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
 from lumina.config import get_settings
 from lumina.platform.ai.kinds import Answer, Ask, Image, Need
@@ -54,14 +54,23 @@ class Claude:
 
     async def structured[T: BaseModel](self, ask: Ask, schema: type[T]) -> Answer[T]:
         request = self._request(ask)
-        response = await self._client().messages.parse(**request, output_format=schema)
-        return Answer(response.parsed_output, request["model"])
+        try:
+            response = await self._client().messages.parse(**request, output_format=schema)
+        except ValidationError:
+            #: Structured output always fits the schema once it is finished, so JSON that does
+            #: not parse was cut off mid-answer: 80 Burmese lines, thought about, ran past
+            #: 16,000 tokens and stopped inside a string (15 November).
+            return Answer(None, request["model"], cut_off=True)
+        #: Or it thought until the limit and wrote no answer at all — read as a refusal
+        #: ("returned nothing… sensitive") until the stop reason was looked at.
+        cut_off = response.stop_reason == "max_tokens"
+        return Answer(response.parsed_output, request["model"], cut_off=cut_off)
 
     async def text(self, ask: Ask) -> Answer[str]:
         request = self._request(ask)
         response = await self._client().messages.create(**request)
         said = "".join(b.text for b in response.content if b.type == "text")
-        return Answer(said, request["model"])
+        return Answer(said, request["model"], cut_off=response.stop_reason == "max_tokens")
 
 
 def _content(ask: Ask) -> str | list[dict[str, Any]]:

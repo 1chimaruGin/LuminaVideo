@@ -74,6 +74,10 @@ class Answer[T]:
     #: The model that answered, as the vendor names it. An alias like `gemini-flash-latest`
     #: resolves to a dated version here, which is the only record of a quality change.
     model: str
+    #: It stopped at `max_tokens` rather than finishing: what was asked was too much for one
+    #: answer, and asking for less is the remedy — not asking the same again, and not reading
+    #: the empty `value` as a refusal.
+    cut_off: bool = False
 
 
 class TextModel(Protocol):

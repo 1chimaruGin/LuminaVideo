@@ -53,6 +53,9 @@ from lumina.api.routers.projects.settings import (
     set_framing,
     switch_lane,
 )
+from lumina.api.routers.projects.source import (
+    attach_source,
+)
 from lumina.api.routers.projects.subtitles import (
     download_subtitles,
 )
@@ -78,6 +81,7 @@ __all__ = [
     "ELEVEN_FLOOR",
     "FOR_THIS_VIDEO",
     "add_track",
+    "attach_source",
     "caption_layout",
     "choose_moments",
     "choose_picture",

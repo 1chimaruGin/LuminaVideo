@@ -179,23 +179,33 @@ async def extract_audio(source: Path, out: Path) -> Path:
     return out
 
 
+#: How far past `start_ms` a copy seeks. Keyframes are kept in whole milliseconds, rounded
+#: (`probing.keyframes`), so one at 267.133333 s is stored as 267 133 — and a copy asked to
+#: start at 267.133 begins on the keyframe *before*, seconds early, which then costs a
+#: re-encode (`exact_span`). That was half of all cuts on 15 November. One millisecond is past
+#: any rounding, and far short of the next frame.
+SEEK_PAST_MS = 1
+
+
 async def copy_span(source: Path, out: Path, *, start_ms: int, end_ms: int) -> Path:
     """One stretch of a video as a file of its own, by stream copy: no re-encode, so it is as
     good as the source and takes seconds however long the source is.
 
     `start_ms` should be a keyframe (`probing.keyframes`) — a copy can only begin on one, and
     from anywhere else the episode would open on frames that cannot be drawn. `-ss` before
-    `-i` seeks the input there; `-t` is the length; the picture and its sound are kept, and the
-    timestamps start again from zero so players do not show a blank lead-in. Written as MP4,
+    `-i` seeks the input there (just past it: `SEEK_PAST_MS`), and a copy starts on the last
+    keyframe at or before the seek; `-t` is the length; the picture and its sound are kept, and
+    the timestamps start again from zero so players do not show a blank lead-in. Written as MP4,
     so a codec MP4 cannot carry (Vorbis in a WebM) fails here, loudly, rather than later.
     """
     await run(
         "-ss",
-        f"{start_ms / 1000:.3f}",
+        f"{(start_ms + SEEK_PAST_MS) / 1000:.3f}",
         "-i",
         str(source),
         "-t",
-        f"{(end_ms - start_ms) / 1000:.3f}",
+        #: Counted from the seek, which is past the start: the end stays where it was asked.
+        f"{(end_ms - start_ms - SEEK_PAST_MS) / 1000:.3f}",
         "-map",
         "0:v",
         "-map",

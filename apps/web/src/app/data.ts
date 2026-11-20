@@ -349,6 +349,7 @@ export type Screen =
   | 'series'
   | 'generate'
   | 'split'
+  | 'combine'
 
 /**
  * The funnel. Progress through these is the app's only navigation.

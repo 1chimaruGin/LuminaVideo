@@ -34,7 +34,7 @@ from lumina.execution.compose import ffmpeg
 from lumina.execution.compose.captions import CAPTION_WIDTH, CAPTION_X, DEFAULT_STYLE
 from lumina.intelligence.pricing import export_price, finished_ms
 from lumina.queue import Queue
-from lumina.state import retention
+from lumina.state import projects, retention
 from lumina.state.ledger import Ledger
 
 router = APIRouter(prefix="/renders", tags=["renders"])
@@ -259,6 +259,9 @@ async def start_render(
     project = await owned_project(session, project_id, user)
     if project.current_plan_id is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "no plan yet")
+    #: Started from its sound, and the picture not here yet: nothing to render it onto.
+    if projects.awaiting_video(project):
+        raise HTTPException(status.HTTP_409_CONFLICT, projects.AWAITING_VIDEO)
     #: Refused before any credit is held: nothing can be made from footage that is gone.
     if await retention.footage_gone(session, project):
         raise HTTPException(status.HTTP_409_CONFLICT, retention.ORIGINAL_GONE)

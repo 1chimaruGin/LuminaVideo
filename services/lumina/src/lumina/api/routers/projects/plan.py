@@ -13,7 +13,6 @@ from lumina.api.deps import CurrentChannel, CurrentUser, Session, owned_project
 from lumina.api.routers.projects._shared import (
     _plan,
     _plan_content,
-    log,
     router,
 )
 from lumina.api.schemas import (
@@ -21,13 +20,11 @@ from lumina.api.schemas import (
     PlanOut,
     ProjectOut,
 )
+from lumina.db.models import Plan as PlanRowModel
 from lumina.db.models import (
-    Job,
-    LedgerEntry,
     Project,
     Scene,
 )
-from lumina.db.models import Plan as PlanRowModel
 from lumina.domain.jobs import Stage
 from lumina.domain.money import Cents
 from lumina.domain.plan import (
@@ -40,8 +37,8 @@ from lumina.intelligence.pricing import (
     voice_price,
 )
 from lumina.queue import Queue
+from lumina.state import projects
 from lumina.state.ledger import Ledger
-from lumina.state.retention import drop_later, files_of
 
 
 @router.put("/{project_id}/scenes/{scene_id}/picture", response_model=PlanOut)
@@ -239,29 +236,7 @@ async def delete_project(project_id: uuid.UUID, session: Session, channel: Curre
     project = await session.get(Project, project_id)
     if project is None or project.channel_id != channel.id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "no such project")
-    #: Collected while the rows that name them still exist.
-    files = await files_of(session, project_ids=[project_id])
-
-    discharged = select(LedgerEntry.reserve_entry_id).where(
-        LedgerEntry.kind.in_(("commit", "refund")),
-        LedgerEntry.reserve_entry_id.is_not(None),
-    )
-    mine = select(Job.id).where(Job.project_id == project_id)
-    held = list(
-        await session.scalars(
-            select(LedgerEntry).where(
-                LedgerEntry.job_id.in_(mine),
-                LedgerEntry.kind == "reserve",
-                LedgerEntry.id.not_in(discharged),
-            )
-        )
-    )
-    for entry in held:
-        await Ledger(session).refund(entry, "project_deleted")
-
-    await session.delete(project)
-    #: Freed by a job, queued with the delete: checking a long dub's thousand files against
-    #: every row that could name them takes too long to hold the request for.
-    await drop_later(session, files, why="project")
+    #: Its files are freed by a job, queued with the delete: checking a long dub's thousand
+    #: files against every row that could name them takes too long to hold the request for.
+    await projects.remove(session, project)
     await session.commit()
-    log.info("project.delete", project=str(project_id), refunded=len(held), files=len(files))

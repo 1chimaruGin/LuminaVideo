@@ -2,7 +2,7 @@
 
 ## Essentials at a glance
 
-**Where it runs** — one Hetzner server (beta: CPX22 in Helsinki) for API + both workers +
+**Where it runs** — one Hetzner server (beta: CPX22 in Helsinki) for API + the three workers (light, render, asr) +
 Postgres + media on its disk; Cloudflare Pages (free) for the Studio and the landing page;
 Cloudflare DNS; Caddy for TLS. **Fixed cost ≈ €8–14/month.** Everything else is provider usage, which credits
 must cover.

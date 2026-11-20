@@ -40,6 +40,11 @@ class Ask:
     look: recap.Look = "frames"
     source_asset_id: uuid.UUID | None = None
     transcript_asset_id: uuid.UUID | None = None
+    #: The upload's sound, taken out in the creator's browser: 16 kHz mono WAV, what listening
+    #: decodes the video to (`stages.prepare_audio`). Heard instead of the video's own when it
+    #: is there and reads; and all there is to hear while the video is still uploading
+    #: (`RecipeSpec.hears_ahead`).
+    listen_asset_id: uuid.UUID | None = None
     #: Narrate's pictures and clips, in the order they were given.
     pool: tuple[uuid.UUID, ...] = ()
     #: Explainer's one picture, shown under every scene.
@@ -56,6 +61,7 @@ class Ask:
             **{k: getattr(self, k) for k in _PLAIN_ASK},
             "source_asset_id": _str(self.source_asset_id),
             "transcript_asset_id": _str(self.transcript_asset_id),
+            "listen_asset_id": _str(self.listen_asset_id),
             "pool": [str(i) for i in self.pool],
             "picture": _str(self.picture),
             "tracks": list(self.tracks),
@@ -71,6 +77,7 @@ class Ask:
             **{k: data[k] for k in _PLAIN_ASK if k in data},
             source_asset_id=_uuid(data.get("source_asset_id")),
             transcript_asset_id=_uuid(data.get("transcript_asset_id")),
+            listen_asset_id=_uuid(data.get("listen_asset_id")),
             pool=tuple(uuid.UUID(i) for i in data.get("pool") or ()),
             picture=_uuid(data.get("picture")),
             tracks=tuple(data.get("tracks") or ()),

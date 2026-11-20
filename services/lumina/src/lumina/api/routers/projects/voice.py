@@ -46,7 +46,7 @@ from lumina.intelligence.pricing import (
 )
 from lumina.platform import ai
 from lumina.queue import Queue
-from lumina.state import channels
+from lumina.state import channels, projects
 from lumina.state.assets import AssetStore
 from lumina.state.ledger import Ledger
 
@@ -170,6 +170,9 @@ async def generate_voice(
     project = await session.get(Project, project_id)
     if project is None or project.channel_id != channel.id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "no such project")
+    #: A dub is mixed under the video's own sound, and the video is not here yet.
+    if projects.awaiting_video(project):
+        raise HTTPException(status.HTTP_409_CONFLICT, projects.AWAITING_VIDEO)
     if not spec(project.recipe).voice_editable:
         if project.current_plan_id is not None and spec(project.recipe).speaks:
             await _revoice(session, project, channel.user_id)

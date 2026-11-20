@@ -16,7 +16,7 @@ import type {
 import { API_BASE } from '../../../api/client'
 import { clampSize, SIZE_MAX, SIZE_MIN, SIZE_STEPS, shapeOf } from '../../data'
 import { NONE } from '../../ColorPick'
-import { type Cue, type DraggedLine, clamp } from './model'
+import { type Cue, type DraggedLine, clamp, zoomOf } from './model'
 import { shownAt } from './rows'
 import { clampStickerSize, stickerClock, stickerDrawn } from './stickers'
 
@@ -216,9 +216,11 @@ function BlurBox({
         setLive(last)
       }
     }
+    //: The hand in the screen's pixels, the area's size in its own (`zoomOf`).
+    const z = zoomOf(el)
     el.onpointermove = (m) => {
-      const dx = (m.clientX - from.cx) / px.w
-      const dy = (m.clientY - from.cy) / px.h
+      const dx = (m.clientX - from.cx) / (px.w * z)
+      const dy = (m.clientY - from.cy) / (px.h * z)
       let { x, y, w, h } = from
       if (edge === 'move') {
         x = clamp(from.x + dx, 0, 1 - w)

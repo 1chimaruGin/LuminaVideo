@@ -87,6 +87,7 @@ In separate terminals:
 make api           # http://localhost:8000  (docs at /docs)
 make worker        # light pool: planning, LLM, provider polling
 make render        # cpu-render pool: ffmpeg + chromium
+make asr           # asr pool: every upload listened to (Paraformer for Chinese)
 make web           # http://localhost:5173
 ```
 

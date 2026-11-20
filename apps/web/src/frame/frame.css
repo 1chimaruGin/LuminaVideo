@@ -408,6 +408,10 @@
   .lv .fr-stage {
     padding-block: 20px 110px;
   }
+  /* Inside a video there is no tab bar to keep clear of. */
+  .lv.fr[data-inside] .fr-stage {
+    padding-block-end: 20px;
+  }
   .lv .fr-win {
     padding: 18px 16px 22px;
     border-radius: 32px;

@@ -100,8 +100,20 @@ Workers split by resource profile — mixing these is the classic mistake that t
 | Pool | Work | Hardware |
 |---|---|---|
 | `light` | planning, LLM calls, provider polling, ingest | small, always on |
-| `cpu-render` | ffmpeg compose | cheap CPU, burst |
-| `gpu` | any self-hosted inference | scale to zero, spot |
+| `cpu-render` | ffmpeg compose, Chromium captions | cheap CPU, burst |
+| `asr` | listening: an upload decoded and cut, and heard by a local model (Paraformer, Qwen3-ASR) | CPU and memory; movable to a box of its own |
+| `gpu` | any self-hosted inference on a GPU (unused) | scale to zero, spot |
+
+**Listening before the video is up.** A recipe whose making needs only the upload's sound
+(`RecipeSpec.hears_ahead`: Subtitle, Dub) can start from it. The browser takes the sound out
+itself (`apps/web/src/app/audio.ts`: 16 kHz mono 16-bit WAV, about a twentieth of the video),
+uploads it, and creates the project with `listen_asset_id` and no video; the asr pool reads
+that WAV instead of decoding a video (`stages/listen.py`). The video keeps uploading in the
+tab and is attached with `PUT /projects/{id}/source`, which refuses a video whose length is
+not the sound's. Until then the editor's export and voice answer 409, and the task page and
+editor ask for the file again if no tab is uploading it. A project whose video never arrives
+is deleted by the retention job after a day (`state/projects.py`, `VIDEO_WAIT`). Where the
+browser cannot decode the file, the video is uploaded first, as before.
 
 ---
 

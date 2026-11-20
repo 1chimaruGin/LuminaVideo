@@ -20,6 +20,7 @@ from lumina.api.routers import (
     auth,
     avatar,
     channels,
+    combines,
     credits,
     events,
     fonts,
@@ -127,6 +128,7 @@ def create_app() -> FastAPI:
         library,
         series,
         splits,
+        combines,
         studio,
         avatar,
     ):

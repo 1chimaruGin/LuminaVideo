@@ -34,11 +34,14 @@ import {
   useResetTiming,
   useFonts,
   useLanguages,
+  useProject,
   useQuiet,
+  useRecipes,
   useStickerCatalogue,
   useTextStyles,
   useVoices,
 } from '../../api/queries'
+import { Arriving } from '../../features/make/Arriving'
 import { cssFamily, languageOf, registerFonts } from '../fonts'
 import { SHAPES, shapeOf, shapeWord } from '../data'
 import type { Studio } from '../live'
@@ -96,6 +99,7 @@ import { useTranscriptCut } from './captions/transcriptCut'
 import { CleanupCard, PaceCard, WordsHead, WordsPeeks } from './captions/words'
 import { useLineFocus, useRetime } from './captions/timing'
 import { useViewZoom } from './captions/view'
+import { useFillBelow, useTimelineHeight } from './captions/height'
 import {
   type Cue,
   type Framing,
@@ -169,6 +173,11 @@ function rememberPanel(key: string, open: boolean) {
  */
 type Sheet = 'words' | 'pane' | null
 export function Captions({ s }: { s: Studio }) {
+  //: Started from its sound, and opened (from Projects, say) before its video was attached:
+  //: the lines are here, the picture is not — said above the editor, with the way to bring it.
+  const owned = useProject(s.projectId)
+  const hearsAhead = Boolean(useRecipes().data?.find((r) => r.id === s.recipe)?.hears_ahead)
+  const awaitingVideo = Boolean(owned.data && hearsAhead && !owned.data.source_asset_id)
   const video = useRef<HTMLVideoElement>(null)
   //: The playhead, outside React state — see `playhead.ts`. This component reads it only
   //: through what follows from it (the line on screen, the layers showing), so playing does
@@ -634,6 +643,10 @@ export function Captions({ s }: { s: Studio }) {
   //: The preview's magnifier, and the footage's framing in the shape on screen — see
   //: `captions/view.ts` and `captions/framing.ts`.
   const { view, viewNow, fit, zoomView } = useViewZoom()
+  //: The editor's own box: filled to the window's bottom, and what the timeline is a share of.
+  const editorBox = useRef<HTMLDivElement>(null)
+  useFillBelow(editorBox)
+  const timeline = useTimelineHeight(editorBox)
   const framing = useFraming({
     natural,
     ratio,
@@ -710,7 +723,7 @@ export function Captions({ s }: { s: Studio }) {
   //: Text on the video and blurs, edited in place and saved once the editing pauses — see
   //: `captions/layers.ts`. `seek` is defined further down; these call it only when a choice
   //: is made.
-  const { layers, editLayers, chosenLayer, setChosenLayer, addLayer, chooseLayer, patchLayer, moveLayer, showing, spotOf } =
+  const { layers, editLayers, chosenLayer, setChosenLayer, addLayer, placeTitle, chooseLayer, patchLayer, moveLayer, showing, spotOf } =
     useTextLayers({
       saved: s.textLayers,
       save: s.setTextLayers,
@@ -788,6 +801,8 @@ export function Captions({ s }: { s: Studio }) {
     [cues, tracks, s.sourceLanguage],
   )
   const finder = useFindReplace(findLines, s.editLines, {
+    //: The line on screen — chosen in the list, or playing: Replace changes the match in it.
+    active: live?.sceneId ?? null,
     //: Going to a match plays from its line, and brings its row into view directly — not by
     //: waiting for the row to notice the playhead, which a long list (rows sized as they
     //: scroll in) could leave a screen away.
@@ -1332,6 +1347,11 @@ export function Captions({ s }: { s: Studio }) {
 
   return (
     <div className="tk ed-page">
+      {awaitingVideo && s.projectId ? (
+        <div className="ed-arriving">
+          <Arriving projectId={s.projectId} />
+        </div>
+      ) : null}
       {/* The task's bar, as on its first page: back, the video, the steps, Saved, then ⌘K, undo
           and redo, and the one white button, Export. */}
       <Bar
@@ -1396,7 +1416,9 @@ export function Captions({ s }: { s: Studio }) {
         }
       />
         <div
+          ref={editorBox}
           className="ed ed2"
+          style={timeline.height === null ? undefined : { ['--ed2-time-set' as string]: `${timeline.height}px` }}
           data-lane={recapping ? 'recap' : narrating ? 'narrate' : 'edit'}
           data-sheet={sheet}
           data-inspect={inspectOpen ? undefined : 'closed'}
@@ -2025,6 +2047,10 @@ export function Captions({ s }: { s: Studio }) {
                       onAdd={addLayer}
                       onPatch={patchLayer}
                       onRemove={(id) => editLayers(layers.filter((l) => l.id !== id))}
+                      titles={s.titles}
+                      onSaveTitle={s.saveTitle}
+                      onUseTitle={placeTitle}
+                      onForgetTitle={s.forgetTitle}
                     />
                   ) : null}
                   {pane === 'sticker' ? (
@@ -2090,6 +2116,8 @@ export function Captions({ s }: { s: Studio }) {
             </nav>
 
             <section className="ed2-time" aria-label="Timeline">
+              {/* Its top edge: drag it, or arrow keys, for more picture or more lanes. */}
+              <div className="ed2-time-grip" {...timeline.grip} />
               <TimeBar
                 edits={
                   canCut

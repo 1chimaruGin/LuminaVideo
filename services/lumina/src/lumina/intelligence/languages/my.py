@@ -218,9 +218,27 @@ class BurmesePack:
             "sentences short — a caption line is on screen for about two seconds. Do not "
             "transliterate English words that have ordinary Burmese equivalents."
         ),
+        #: The register a Burmese reader hears as a person talking. Burmese marks who speaks to
+        #: whom in every sentence — the pronoun, the address term, the ending — and a
+        #: translation that ignores it reads as a textbook. Written down from a hand
+        #: translation of two drama episodes that read far better than the engine's
+        #: (19 November): the difference was these choices, not the vocabulary.
         translation_suffix=(
             "Write in natural spoken Burmese (မြန်မာ). Use Unicode, never Zawgyi. Do not "
-            "transliterate English words that have ordinary Burmese equivalents."
+            "transliterate English words that have ordinary Burmese equivalents.\n"
+            "Choose pronouns and endings by who is speaking to whom, as Burmese speakers do. "
+            "A woman says ကျွန်မ and calls her husband or a man her age ရှင်. A man speaking "
+            "roughly, or to someone below him or close to him, says ငါ and မင်း; speaking "
+            "politely, ကျွန်တော် and ခင်ဗျား. Keep each person's choice the same throughout.\n"
+            "Address people by the kinship terms Burmese uses — ဦးလေး, အဒေါ်, အစ်ကို, မမ, "
+            "ညီမလေး, သမီး, အမေ — not a transliterated title or form of address.\n"
+            "Use the sentence endings that carry tone in speech (နော်, ပေါ့, လေ, ကိုး, ဗျ, "
+            "ရှင့်) where the source's tone calls for them.\n"
+            "Coarse or swaggering speech stays coarse: 老子 is a man talking himself up, "
+            "said with ငါ, never 'father'.\n"
+            "Translate he and she by who is meant, not by the transcript's character: "
+            "transcripts of Chinese often write 他 for a woman. Use သူမ for a woman and သူ "
+            "for a man."
         ),
         hook_patterns=(
             "Open with the consequence, then explain how it happened.",

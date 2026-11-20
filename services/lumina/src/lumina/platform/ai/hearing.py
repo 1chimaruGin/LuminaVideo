@@ -78,7 +78,7 @@ def cut(
     engine: Transcriber, audio: Path, into: Path, *, duration_ms: int
 ) -> list[tuple[Path, int]]:
     """A recording in pieces the engine takes, cut on its pauses, with where each begins —
-    the recording itself, whole, when it fits. Blocking numpy work: the render pool's.
+    the recording itself, whole, when it fits. Blocking numpy work: the asr pool's.
 
     Here rather than in each engine: Whisper cut its own files to fit Groq's upload cap, and
     Chirp and Vertex, which take a minute and seven, were sent an hour inline and refused.
@@ -108,6 +108,7 @@ async def heard_in(
     return Heard(
         words=tuple(w for part in parts for w in part.words),
         lines=tuple(s for part in parts for s in part.lines),
+        read_marks=any(part.read_marks for part in parts),
     )
 
 

@@ -63,10 +63,13 @@ class ChinesePack:
         script=((0x4E00, 0x9FFF), (0x3400, 0x4DBF), (0xF900, 0xFAFF)),
     )
 
-    #: Whisper is at or near the state of the art here and is by far the cheapest way to run
-    #: it; Scribe is kept as a fallback for when the audio is hard rather than the language.
+    #: Paraformer first where it is set up: built for Mandarin, it times every character, runs
+    #: here for nothing and sends no audio away. Whisper is at or near the state of the art
+    #: too and the cheapest hosted engine; Scribe is kept for when the audio is hard rather
+    #: than the language.
     asr = ASRConfig(
         models={
+            "paraformer": "paraformer-zh-2023-09-14",
             "gemini": "gemini-3.5-transcribe",
             "whisper": "whisper-large-v3-turbo",
             "scribe": "scribe_v1",
@@ -77,7 +80,16 @@ class ChinesePack:
             "vertex": "gemini-2.5-flash",
         },
         decode={"language": "zh", "google": "cmn-Hans-CN"},
-        engines=("whisper", "gemini", "scribe", "google", "vertex", "seamless", "openai"),
+        engines=(
+            "paraformer",
+            "whisper",
+            "gemini",
+            "scribe",
+            "google",
+            "vertex",
+            "seamless",
+            "openai",
+        ),
     )
 
     tts = TTSConfig(

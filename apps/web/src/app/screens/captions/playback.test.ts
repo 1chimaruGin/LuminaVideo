@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { type Cue, markEdge, placedOf, stepEdit } from './model'
+import { type Cue, markEdge, placedOf, stepEdit, withMarks } from './model'
 
 //: As the screen test's edit: 3–6 s cut out of one upload, then a second upload joined on.
 const edit = placedOf([
@@ -59,5 +59,16 @@ describe('marking a line with [ and ]', () => {
 
   it('after the last line, there is nothing to mark', () => {
     expect(markEdge(cues, null, 10_000, '[', 12_000)).toBeNull()
+  })
+
+  it('] then [ before the first is saved keeps both', () => {
+    const end = markEdge(cues, cues[1]!, 5000, ']', 12_000)!
+    const marked = new Map([[end.id, { startMs: end.startMs, endMs: end.startMs + end.durationMs }]])
+    //: The plan has not come back: `cues` still ends the line at 6 s.
+    expect(markEdge(withMarks(cues, marked), null, 3000, '[', 12_000)).toEqual({
+      id: 'b',
+      startMs: 3000,
+      durationMs: 2000,
+    })
   })
 })

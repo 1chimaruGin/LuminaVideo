@@ -113,7 +113,10 @@ async def test_timed_lines_reach_the_translator_with_their_seconds(monkeypatch) 
         spoken=True,
     )
     assert [s.text for s in done] == ["<one>", "<two>"]
-    assert seen == {"seconds": [1.5, 4.0], "spoken": True, "windows": None}
+    assert seen == {
+        "seconds": [1.5, 4.0], "spoken": True, "windows": None, "turns": None, "title": "",
+        "story": None,
+    }  # fmt: skip
 
 
 async def test_lines_that_may_be_joined_reach_the_translator_with_their_place(
@@ -329,6 +332,26 @@ async def test_only_the_lines_a_numbered_answer_left_out_are_asked_again() -> No
     out = await translate.ModelTranslator(engine).translate(lines, source="zh", target="my")
     assert out == [_SAID[line] for line in lines]
     assert engine.sizes == [7, 2], "the five that came back were kept; two asked again"
+
+
+async def test_an_answer_cut_off_at_its_token_limit_is_asked_again_in_halves() -> None:
+    """Not read as a refusal ("returned nothing… sensitive"): 80 Burmese lines ran past the
+    limit, all thinking and no answer, twice, and failed the job (15 November)."""
+
+    class Overflowing(_Numbering):
+        async def structured(self, ask: ai.Ask, schema: Any) -> ai.Answer:
+            rows = _rows_of(ask)
+            self.sizes.append(len(rows))
+            if len(rows) > 4:
+                return ai.Answer(value=None, model="fake-1", cut_off=True)
+            items = [{"n": i + 1, "text": _SAID[r]} for i, r in enumerate(rows)]
+            return ai.Answer(value=schema.model_validate({"lines": items}), model="fake-1")
+
+    engine = Overflowing(drop=set())
+    lines = ["妈", "对", "走了", "进来", "好险", "什么", "撒手"]
+    out = await translate.ModelTranslator(engine).translate(lines, source="zh", target="my")
+    assert out == [_SAID[line] for line in lines]
+    assert engine.sizes == [7, 3, 4], "too much for one answer: asked for less, not again"
 
 
 async def test_a_numbered_answer_in_any_order_is_read_by_number() -> None:

@@ -34,6 +34,12 @@ from lumina.api.schemas.account import (
     VoiceCloneIn,
     VoiceCloneOut,
 )
+from lumina.api.schemas.combines import (
+    CombineIn,
+    CombineOut,
+    CombinePartOut,
+    CombineSourceOut,
+)
 from lumina.api.schemas.editing import (
     BlurIn,
     BlursIn,
@@ -102,6 +108,7 @@ from lumina.api.schemas.projects import (
     ProjectOut,
     ProjectRename,
     RecipeOut,
+    SourceIn,
     VoiceOut,
     VoicePriceOut,
 )
@@ -172,6 +179,10 @@ __all__ = [
     "ChannelEdit",
     "ChannelOut",
     "ClipIn",
+    "CombineIn",
+    "CombineOut",
+    "CombinePartOut",
+    "CombineSourceOut",
     "ComicVideoIn",
     "CreationOut",
     "DeleteAccountIn",
@@ -242,6 +253,7 @@ __all__ = [
     "ShopAdIn",
     "SignIn",
     "SignUp",
+    "SourceIn",
     "SplitEpisodeOut",
     "SplitIn",
     "SplitOut",

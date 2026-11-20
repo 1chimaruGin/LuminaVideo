@@ -603,6 +603,59 @@
   font-size: 12.5px;
   font-variant-numeric: tabular-nums;
 }
+/* Its start and end, each a time to type: drawn as the text they were, a field on hover. */
+.lv .sx-ep-main .sx-ep-time {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 4px;
+}
+.lv .sx-time-wrap {
+  position: relative;
+  display: inline-flex;
+}
+.lv .sx-ep-main .sx-time {
+  width: auto;
+  height: 24px;
+  margin: 0;
+  padding: 0 5px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink-2);
+  font: 500 12.5px/1 var(--ui);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.lv .sx-ep-main .sx-time:hover:not(:disabled) {
+  border-color: var(--line);
+  background: var(--fill);
+}
+.lv .sx-ep-main .sx-time:focus {
+  border-color: var(--accent-line, var(--line));
+  background: var(--fill);
+  color: var(--ink);
+  outline: none;
+}
+.lv .sx-ep-main .sx-time[aria-invalid] {
+  border-color: rgba(255, 138, 128, 0.6);
+}
+.lv .sx-time-fixed {
+  padding: 0 6px;
+}
+.lv .sx-time-why {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 3;
+  padding: 4px 8px;
+  border-radius: 7px;
+  background: #2a1414;
+  color: #ff8a80;
+  font: 500 11.5px/1.3 var(--ui);
+  font-style: normal;
+  white-space: nowrap;
+}
 .lv .sx-ep-acts {
   display: flex;
   flex-wrap: wrap;
@@ -843,8 +896,11 @@
   bottom: -4px;
   width: 22px;
   margin-left: -11px;
-  cursor: ew-resize;
   touch-action: none;
+  /* Only the knob takes the pointer: the line lets a click through to the wave under it, so
+     the moments right beside a cut can be played — on a two-hour video the whole button was
+     a minute either side of it that could not be clicked. */
+  pointer-events: none;
 }
 .lv .sx-cut::before {
   content: '';
@@ -864,6 +920,8 @@
   width: 14px;
   height: 14px;
   border-radius: 50%;
+  pointer-events: auto;
+  cursor: ew-resize;
   background: var(--acc);
   box-shadow:
     0 0 0 3px rgba(14, 15, 19, 0.9),
@@ -871,9 +929,16 @@
   transition: transform 0.15s;
 }
 .lv .sx-cut:hover::after,
-.lv .sx-cut:focus-visible::after,
+.lv .sx-cut:focus::after,
 .lv .sx-cut[data-moving]::after {
   transform: scale(1.25);
+}
+/* Selected — clicked or tabbed to — and so what the arrow keys move: ringed in its own gold. */
+.lv .sx-cut:focus::after {
+  box-shadow:
+    0 0 0 3px rgba(14, 15, 19, 0.9),
+    0 0 0 5px var(--acc),
+    0 4px 10px rgba(0, 0, 0, 0.5);
 }
 .lv .sx-cut:focus-visible {
   outline: none;
@@ -896,11 +961,11 @@
   pointer-events: none;
 }
 .lv .sx-cut:hover i,
-.lv .sx-cut:focus-visible i,
+.lv .sx-cut:focus i,
 .lv .sx-cut[data-moving] i {
   opacity: 1;
 }
-.lv .sx-bar[data-locked] .sx-cut {
+.lv .sx-bar[data-locked] .sx-cut::after {
   cursor: default;
 }
 .lv .sx-peek {

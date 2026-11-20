@@ -35,7 +35,7 @@ from lumina.execution.compose import ffmpeg
 from lumina.execution.stages._shared import Ctx
 from lumina.execution.stages.phase import Ask, Found
 from lumina.execution.transcribe import AUTO
-from lumina.intelligence import footage, recap, translate
+from lumina.intelligence import footage, recap, translate, turns
 from lumina.intelligence.languages import detect, detect_all, get_pack, split_sentences
 from lumina.intelligence.moments import said
 from lumina.state import channels
@@ -185,9 +185,9 @@ async def write_recap(ctx: Ctx, project: Project, ask: Ask, source: Found) -> Fo
 
 
 async def ready_audio(ctx: Ctx, project: Project, ask: Ask, source: Found) -> Found:
-    """The upload's speech made ready to hear — decoded, measured and cut, in the render pool
+    """The upload's speech made ready to hear — decoded, measured and cut, in the asr pool
     (`stages.prepare_audio`) — for the step after to send to the engine that hears it."""
-    asset = await _video(ctx, ask)
+    asset = await _heard_from(ctx, ask)
     #: What was said, in the language it was said in. Distinct from `project.language`, which
     #: is what the captions come out as — the same for most projects, different for a
     #: translation, and they drive different halves of the pipeline.
@@ -202,16 +202,19 @@ async def hear(ctx: Ctx, project: Project, ask: Ask, source: Found) -> Found:
     Returns the text to plan from and the target length, which for these lanes is measured
     rather than chosen — a subtitle track is exactly as long as the video is.
     """
-    asset = await _video(ctx, ask)
+    asset = await _heard_from(ctx, ask)
     duration = asset.duration_ms or 0
+    listen = _listen_payload(project, ask, asset)
     try:
-        heard = await stages.transcribe(
-            ctx, {**_listen_payload(project, ask, asset), "audio": source.audio}
-        )
+        heard = await stages.transcribe(ctx, {**listen, "audio": source.audio})
     except subtitles.UnreadableSubtitlesError as exc:
         raise StepFailedError(str(exc)) from exc
 
     lines = heard["lines"]
+    if not ask.transcript_asset_id:
+        #: Two speakers heard as one line, with no pause between, are made two lines. Not a
+        #: creator's own subtitle file: its lines are theirs.
+        lines = await turns.split(lines, language=str(listen["language"]))
     if spec(project.recipe).writes_over_source:
         #: Before the "no speech" refusal: a recap is about what happens, and a video with no
         #: one talking in it — a match, a nature film — still has a story to tell.
@@ -510,6 +513,16 @@ async def translate_plan(ctx: Ctx, project: Project, ask: Ask, source: Found) ->
         # than one that has been lied to about what it is reading.
         for code in sorted({c for c in spoken_in if c and c != project.language}):
             batch = [s for s, c in zip(planned, spoken_in, strict=True) if c == code]
+            names = channels.names_of(channel, project.language) if channel else {}
+            #: Read here rather than inside the translation, so the names it found can be kept
+            #: for the channel's next episode (below).
+            story = await translate.story_of(
+                [s.script_line for s in batch],
+                source=code,
+                target=project.language,
+                title=project.title,
+                names=names,
+            )
             try:
                 done = await translate.translate_segments(
                     [
@@ -524,14 +537,35 @@ async def translate_plan(ctx: Ctx, project: Project, ask: Ask, source: Found) ->
                     source=code,
                     target=project.language,
                     keep=channels.glossary_of(channel) if channel else [],
-                    names=channels.names_of(channel, project.language) if channel else {},
+                    names=names,
                     #: A dub's or a narration's lines are said in their time, a subtitle's
                     #: read in it — and a voice says more in a second than a reader reads.
                     spoken=spec(project.recipe).speaks,
                     join=join,
+                    #: The lines a new speaker starts (`turns.split`), in step with the windows.
+                    turns=(
+                        [bool(x.get("turn")) for x in source.heard]
+                        if join and len(source.heard) == len(batch)
+                        else None
+                    ),
+                    title=project.title,
+                    story=story,
                 )
             except translate.TranslationUnavailableError as exc:
                 raise StepFailedError(str(exc)) from exc
+            if channel is not None and story is not None:
+                #: Kept only once the translation that used them has worked: a failed one is
+                #: asked again, and reads its own sheet.
+                kept = await channels.remember_names(
+                    session, channel, project.language, translate.names_found(story)
+                )
+                if kept:
+                    log.info(
+                        "translate.names_kept",
+                        project=str(project.id),
+                        language=project.language,
+                        names=kept,
+                    )
             for scene, line in zip(batch, done, strict=True):
                 # Reassignment, not mutation: SQLAlchemy does not track in-place edits to a
                 # JSONB dict, so updating the mapping in place would write nothing.
@@ -705,12 +739,25 @@ async def _video(ctx: Ctx, ask: Ask) -> Asset:
     return asset
 
 
+async def _heard_from(ctx: Ctx, ask: Ask) -> Asset:
+    """What listening hears: the video, checked to be one — or, on a task that started from
+    the sound while its video was still uploading (`RecipeSpec.hears_ahead`), that sound."""
+    if ask.source_asset_id is None and ask.listen_asset_id is not None:
+        sound = await ctx.session.get(Asset, ask.listen_asset_id)
+        if sound is None:
+            raise StepFailedError("no such upload", status=404)
+        return sound
+    return await _video(ctx, ask)
+
+
 def _listen_payload(project: Project, ask: Ask, asset: Asset) -> dict[str, Any]:
     """What both halves of listening are told: the upload, its length, the language it is
-    spoken in (`Project.heard_in`), and the creator's subtitle file, if they gave one."""
+    spoken in (`Project.heard_in`), the creator's subtitle file, if they gave one, and the
+    sound the browser took out of the video, if it did."""
     return {
         "asset_id": str(asset.id),
         "duration_ms": asset.duration_ms or 0,
         "language": project.heard_in or project.source_language or project.language,
         "transcript_asset_id": str(ask.transcript_asset_id) if ask.transcript_asset_id else None,
+        "listen_asset_id": str(ask.listen_asset_id) if ask.listen_asset_id else None,
     }

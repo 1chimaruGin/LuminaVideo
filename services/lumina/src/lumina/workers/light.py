@@ -32,8 +32,8 @@ def providers() -> list[Any]:
 #: `pipeline`, so each is a chain's step. (The voice's steps are queued by the draft too; see
 #: `handlers`.)
 def chain_steps(pool: Pool) -> frozenset[Stage]:
-    """The steps of those phases that `pool` runs — listening's first half is the render
-    pool's (`Stage.AUDIO`)."""
+    """The steps of those phases that `pool` runs — listening's first half is the asr pool's
+    (`Stage.AUDIO`)."""
     return frozenset(
         stage
         for defined in RECIPES.values()

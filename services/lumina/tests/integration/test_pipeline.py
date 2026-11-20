@@ -443,11 +443,11 @@ async def test_queue_enqueue_is_idempotent(session):
 
 
 async def test_background_work_waits_for_everything_else_in_its_pool(session):
-    """A proxy queued first is still claimed after a project's listening queued later.
+    """A proxy queued first is still claimed after an export queued later.
 
-    The render pool runs one job at a time; taken in order, a split's proxies held the next
-    project's one-second listening step for minutes. Whatever else is queued is claimed first
-    (the session is rolled back after), so only these two jobs are being ordered.
+    The render pool runs one job at a time; taken in order, a split's proxies held what a
+    creator was waiting on for minutes. Whatever else is queued is claimed first (the session
+    is rolled back after), so only these two jobs are being ordered.
     """
     q = Queue(session)
     while await q.claim(Pool.CPU_RENDER, limit=500):
@@ -457,10 +457,26 @@ async def test_background_work_waits_for_everything_else_in_its_pool(session):
     await session.execute(
         update(Job).where(Job.id == proxy).values(run_after=func.now() - timedelta(minutes=5))
     )
+    export = await q.enqueue(Stage.COMPOSE, {"render_id": str(uuid.uuid4())})
+
+    assert [j.id for j in await q.claim(Pool.CPU_RENDER, limit=1)] == [export]
+    assert [j.id for j in await q.claim(Pool.CPU_RENDER, limit=1)] == [proxy]
+
+
+async def test_listening_is_never_queued_behind_an_export(session):
+    """The asr pool's own: an upload queued while an export waits is claimed by the asr pool
+    at once, and the render pool never sees it. A long Chinese upload heard by Paraformer used
+    to hold the render pool's one slot, and every export behind it."""
+    q = Queue(session)
+    while await q.claim(Pool.ASR, limit=500):
+        pass
+
+    await q.enqueue(Stage.COMPOSE, {"render_id": str(uuid.uuid4())})
     audio = await q.enqueue(Stage.AUDIO, {"project_id": str(uuid.uuid4())})
 
-    assert [j.id for j in await q.claim(Pool.CPU_RENDER, limit=1)] == [audio]
-    assert [j.id for j in await q.claim(Pool.CPU_RENDER, limit=1)] == [proxy]
+    assert [j.id for j in await q.claim(Pool.ASR, limit=1)] == [audio]
+    rendered = [j.id for j in await q.claim(Pool.CPU_RENDER, limit=500)]
+    assert audio not in rendered
 
 
 async def test_rerunning_a_stage_does_not_charge_twice(ctx, session):
