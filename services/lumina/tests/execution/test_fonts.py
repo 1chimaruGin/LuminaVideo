@@ -124,6 +124,39 @@ def test_every_burmese_face_is_offered_fetched_and_falls_back(face: str) -> None
     assert fonts.ink_shift("en", face) == fonts.ink_shift("en", "sans")
 
 
+#: The faces kept in the repository rather than fetched (`fonts._KEPT`).
+_KEPT = [f for f in fonts.CATALOGUE.values() if f.url.startswith("file://")]
+
+
+@pytest.mark.parametrize("face", _KEPT, ids=lambda f: f.stem)
+def test_a_kept_face_is_in_the_package_as_truetype(face: fonts.Face) -> None:
+    """`make fonts` copies these from the package; one missing there fails every build, and a
+    WOFF2 renamed .ttf is a file fontconfig may not read — boxes again."""
+    from pathlib import Path
+    from urllib.parse import urlparse
+
+    for _, url in face.files():
+        path = Path(urlparse(url).path)
+        assert path.is_file(), path
+        assert path.read_bytes()[:4] == b"\x00\x01\x00\x00", f"{path.name} is not TrueType"
+    if face.licence is not None:
+        assert Path(urlparse(face.licence).path).is_file()
+
+
+def test_the_kept_faces_carry_their_terms() -> None:
+    """Each kept face is either OFL, its licence beside it, or bundled on terms a notice
+    beside it records — the notice travels with them."""
+    from pathlib import Path
+
+    assert {f.family for f in _KEPT} == {
+        *(f"KoZ {n} Uni" for n in ("001", "008", "032", "033", "052")),
+        "Myanmar punk",
+    }
+    faces = Path(fonts.__file__).parent / "faces"
+    assert (faces / "KoZ-PYRS-NOTICE.txt").is_file()
+    assert (faces / "MyanmarPunk-NOTICE.txt").is_file()
+
+
 def test_the_pack_s_own_faces_keep_their_centring() -> None:
     from lumina.intelligence.languages import get_pack
 

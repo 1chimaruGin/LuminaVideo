@@ -1,0 +1,8 @@
+KoZ 001 Uni, KoZ 008 Uni and KoZ 052 Uni
+Copyright (c) 2023 by PYRS Fontlab Ltd. All rights reserved.
+
+These three faces are not open-licensed. They are bundled with Lumina, drawn into exported
+videos and served to the editor, with the permission of their owner, obtained 2026-11-20.
+Keep the written permission on file; do not reuse these faces outside Lumina without it.
+
+Converted from the published WOFF2 to TrueType, unchanged otherwise.

@@ -7,7 +7,8 @@ remembered to update — and if a pack asks for a family the catalogue does not 
 saying so rather than silently fetching nothing.
 
 Not vendored into git: these are stable, versioned upstream releases, and the CJK subsets are
-several megabytes each.
+several megabytes each. The exception is a face with no upstream (`fonts._KEPT`): it lives in
+the package and its catalogue URL is a `file://` one, which `urlopen` copies the same way.
 """
 
 from __future__ import annotations

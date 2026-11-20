@@ -1,0 +1,7 @@
+Myanmar punk, Version 1.00 (March 27, 2015)
+
+The font file states no licence and no copyright; its vendor field reads "Google Inc." and
+points at http://www.google.com/fonts. Bundled with Lumina as a free download, 2026-11-20.
+Confirm its terms before relying on it beyond that.
+
+Converted from the published WOFF2 to TrueType, unchanged otherwise.

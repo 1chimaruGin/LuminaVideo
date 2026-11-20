@@ -56,6 +56,16 @@ _DANH_HONG = (
     "Waso",
 )
 
+#: Faces with no upstream to fetch from, kept in the repository and copied by `make fonts`
+#: like any download (a `file://` URL). WOFF2 as published, kept as TrueType: fontconfig
+#: reads WOFF2 only where FreeType was built with brotli, and a face it cannot read is a face
+#: Chromium falls back from — the boxes this module exists to prevent.
+_KEPT = (Path(__file__).parent / "faces").as_uri()
+
+#: KoZ's Burmese faces: 032 and 033 under the OFL, in Regular and Bold; 001, 008 and 052
+#: PYRS Fontlab's, bundled with their permission (`faces/KoZ-PYRS-NOTICE.txt`), one weight.
+_KOZ = {"001": False, "008": False, "032": True, "033": True, "052": False}
+
 
 @dataclass(frozen=True, slots=True)
 class Face:
@@ -184,6 +194,25 @@ CATALOGUE: dict[str, Face] = {
         )
         for name in _DANH_HONG
     },
+    **{
+        f"KoZ {num} Uni": Face(
+            family=f"KoZ {num} Uni",
+            stem=f"KoZ{num}Uni",
+            url=f"{_KEPT}/{{stem}}-{{weight}}.{{ext}}",
+            weights=("Regular", "Bold") if open_licence else ("Regular",),
+            licence=f"{_KEPT}/KoZ{num}Uni-LICENSE.txt" if open_licence else None,
+        )
+        for num, open_licence in _KOZ.items()
+    },
+    #: A display face with no Latin at all: "PART 92" in a title falls through to the pack's
+    #: sans (`stack`). Its file states no licence (`faces/MyanmarPunk-NOTICE.txt`). The family
+    #: is spelled as its name table spells it, lower-case p.
+    "Myanmar punk": Face(
+        family="Myanmar punk",
+        stem="MyanmarPunk",
+        url=f"{_KEPT}/{{stem}}-{{weight}}.{{ext}}",
+        weights=("Regular",),
+    ),
 }
 
 
@@ -210,8 +239,8 @@ class ScriptFace:
 
 
 #: Measured in Chromium with `measureText` on a line of Burmese at line-height 1.75 (ink centre
-#: minus box centre), the method that gives Noto Sans Myanmar its .005. All of them sit within
-#: a hundredth of an em of the middle.
+#: minus box centre), the method that gives Noto Sans Myanmar its .005. Danh Hong's and Padauk
+#: sit within a hundredth of an em of the middle; KoZ's sit high, 032 and 033 most of all.
 SCRIPT_FACES: dict[str, ScriptFace] = {
     face.id: face
     for face in (
@@ -225,6 +254,12 @@ SCRIPT_FACES: dict[str, ScriptFace] = {
         ScriptFace("sabae", "Sabae", "Myanmar Sabae", "my", 0.0),
         ScriptFace("tagu", "Tagu", "Myanmar Tagu", "my", 0.01),
         ScriptFace("waso", "Waso", "Myanmar Waso", "my", 0.005),
+        ScriptFace("koz001", "KoZ 001", "KoZ 001 Uni", "my", 0.045),
+        ScriptFace("koz008", "KoZ 008", "KoZ 008 Uni", "my", 0.06),
+        ScriptFace("koz032", "KoZ 032", "KoZ 032 Uni", "my", 0.125),
+        ScriptFace("koz033", "KoZ 033", "KoZ 033 Uni", "my", 0.14),
+        ScriptFace("koz052", "KoZ 052", "KoZ 052 Uni", "my", 0.025),
+        ScriptFace("punk", "Punk", "Myanmar punk", "my", 0.0),
     )
 }
 
