@@ -7,7 +7,7 @@
  * backdrop, the mark and the timing follow `ffmpeg.place`, `captions.overlay._brand` and the
  * render's 30 frames a second.
  */
-import type { ExportPlanOut, MarkOut } from '@lumina/client'
+import type { BlurOut, ExportPlanOut, MarkOut, PlanStickerOut } from '@lumina/client'
 
 import { framed, type Framing } from '../app/screens/captions/model'
 
@@ -86,19 +86,57 @@ export function frameTimes(plan: Plan): { piece: number; at: number; source: num
 /** The caption on screen at `ms` of the finished video, by its index, or -1: the captions are
  *  in order and do not overlap, so the search moves on from where the last one was found. */
 export function captionAt(plan: Plan, ms: number, from = 0): number {
-  const caps = plan.captions
-  for (let i = Math.max(0, from); i < caps.length; i++) {
-    const c = caps[i]!
+  return timedAt(plan.captions, ms, from)
+}
+
+/** The still on screen at `ms` in a timed track — the captions, the text layers — by index,
+ *  or -1; the same search as `captionAt`. */
+export function timedAt(track: readonly { start_ms: number; end_ms: number }[], ms: number, from = 0): number {
+  for (let i = Math.max(0, from); i < track.length; i++) {
+    const c = track[i]!
     if (ms < c.start_ms) return -1
     if (ms < c.end_ms) return i
   }
   return -1
 }
 
+/** A region's blur at full strength, as a share of the picture's short side — `BLUR_REACH`. */
+const BLUR_REACH = 0.06
+/** `GBLUR_PER_CSS`: the server's sigma is the editor's CSS radius times this. */
+const GBLUR_PER_CSS = 1.5
+
+/** A blur region where it is drawn: its rectangle in the frame, and the `blur()` radius in
+ *  frame pixels — `ffmpeg.blur_chain`'s sigma, measured on the region's own picture. `on` is
+ *  that picture's place in the frame (the frame itself, for the cover); `short` its short side
+ *  in its own pixels.
+ *
+ *  The sigma itself, not the editor's CSS radius: a canvas's `blur(r)` is a Gaussian of
+ *  standard deviation `r` pixels, as `gblur`'s is — the 1.5 between them is the editor's
+ *  `backdrop-filter` on a scaled-down preview. Divided by it here, the cover came out visibly
+ *  sharper than the server's (21 November). */
+export function blurIn(b: BlurOut, on: Rect, short: number, scale: number): Rect & { radius: number } {
+  const radius = Math.max(1, (b.strength / 100) * BLUR_REACH * short * GBLUR_PER_CSS) * scale
+  return { x: on.x + b.x * on.w, y: on.y + b.y * on.h, w: b.w * on.w, h: b.h * on.h, radius }
+}
+
+/** Whether a region is blurred at `ms` of its own clock: from its start, to its end if it has
+ *  one — `between`, ends included, as the server's `enable` reads. */
+export const blurOn = (b: BlurOut, ms: number) => ms >= b.start_ms && (b.end_ms == null || ms <= b.end_ms)
+
+/** Whether a sticker is on screen at `ms` of the finished video. */
+export const stickerOn = (s: PlanStickerOut, ms: number) => ms >= s.start_ms && ms <= s.end_ms
+
+/** The moment of a sticker's own file to show at `ms` of the finished video: from its start,
+ *  over again when it loops, its last frame held when it does not. */
+export function stickerMoment(s: PlanStickerOut, ms: number, fileMs: number): number {
+  const local = Math.max(0, ms - s.start_ms)
+  if (fileMs <= 0) return 0
+  return s.loop ? local % fileMs : Math.min(local, fileMs - 1)
+}
+
 /** Why this export cannot be made here yet, in words for the creator — or null when it can. */
 export function cannotMakeHere(plan: Plan): string | null {
   const reasons = [...plan.unsupported]
-  if (plan.pieces.some((p) => p.blurs.length > 0)) reasons.push('blurred regions')
   if (!reasons.length) return null
   const list = reasons.length > 1 ? `${reasons.slice(0, -1).join(', ')} and ${reasons.at(-1)}` : reasons[0]
   return `This video has ${list}, which only our server can draw so far.`

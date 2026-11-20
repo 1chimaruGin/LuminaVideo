@@ -210,6 +210,59 @@ async def test_an_uncut_video_is_one_piece_with_its_blurs(ctx, session, tmp_path
     assert (blur["start_ms"], blur["end_ms"]) == (500, 2500), "timed in the upload's own time"
 
 
+async def test_text_a_sticker_and_the_cover_are_handed_over_not_held_back(
+    ctx, session, tmp_path: Path
+) -> None:
+    """Everything an export of footage can have, described: the text layers drawn as the
+    captions are, each sticker's file and its place, the cover — nothing left to the server."""
+    region = {"x": 0.1, "y": 0.1, "w": 0.3, "h": 0.2, "shape": "ellipse"}
+    base, render, _, _ = await _project(
+        ctx, session, tmp_path, sequence=None, blurs={"regions": [region]}
+    )
+    base = {
+        **base,
+        "texts": {"layers": [{"text": "PART 7", "at": {"16:9": {"x": 0.5, "y": 0.15}}}]},
+        "stickers": {
+            "layers": [
+                {
+                    "sticker": "subscribe/3d-box",
+                    "at": {"16:9": {"x": 0.5, "y": 0.8}},
+                    "start_ms": 500,
+                    "end_ms": 3000,
+                    "loop": False,
+                }
+            ]
+        },
+    }
+    caps = await stages.captions(ctx, {**base, "caption_karaoke": False})
+    cover = {"x": 0.1, "y": 0.7, "w": 0.8, "h": 0.2, "shape": "rounded", "strength": 60}
+    await stages.compose(
+        ctx,
+        {
+            **base,
+            "caption_asset_ids": [s["asset_id"] for s in caps["states"]],
+            "caption_windows": [[s["start_ms"], s["end_ms"]] for s in caps["states"]],
+            "cover": cover,
+        },
+    )
+
+    await session.flush()
+    await session.refresh(render)
+    plan = render.plan
+    assert plan is not None
+    assert plan["unsupported"] == [], "a browser draws all of it"
+    assert plan["layers"], "the title, drawn as a still for the whole video"
+    assert plan["layers"][0]["start_ms"] == 0
+    [sticker] = plan["stickers"]
+    #: The catalogue's box for this file, scaled to its place, held once played (no loop).
+    assert sticker["crop"] == [6, 80, 484, 122]
+    assert (sticker["start_ms"], sticker["end_ms"], sticker["loop"]) == (500, 3000, False)
+    assert sticker["animated"] is True
+    assert 0 < sticker["x"] < 1280 and 0 < sticker["y"] < 720
+    assert plan["cover"] is not None and plan["cover"]["shape"] == "rounded"
+    assert plan["pieces"][0]["blurs"][0]["shape"] == "ellipse"
+
+
 # ------------------------------------------------------------------------------------ API
 
 

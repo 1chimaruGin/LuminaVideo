@@ -50,6 +50,25 @@ class PlanPiece:
 
 
 @dataclass(frozen=True, slots=True)
+class PlanSticker:
+    """A sticker as the server would lay it over the picture (`stickers.Placed.chain`): its
+    file's `crop` (the part anything is ever drawn in), scaled to `w` by `h` with its top left
+    at `x`, `y` — all in pixels of the frame — from `start_ms` to `end_ms` of the finished
+    video. A sticker that does not `loop` holds its last frame to the end of its window."""
+
+    asset_id: uuid.UUID
+    crop: tuple[int, int, int, int]
+    x: int
+    y: int
+    w: int
+    h: int
+    start_ms: int
+    end_ms: int
+    loop: bool
+    animated: bool
+
+
+@dataclass(frozen=True, slots=True)
 class Mark:
     """The mark in the bottom-right corner, `inset` pixels in from both edges: the image fitted
     inside `width` by `height`, its own shape kept — or, with no `height`, `width` wide."""
@@ -91,8 +110,13 @@ class ExportPlan:
     #: The finished sound, the whole video long; None for a video with none.
     sound_asset_id: uuid.UUID | None
     mark: Mark | None
-    #: What this export has that a browser cannot draw yet — text layers, stickers, the blur
-    #: over the footage's own subtitles. Not empty: make it on the server.
+    #: The text layers, drawn as the captions are, under them.
+    layers: tuple[TimedImage, ...] = ()
+    #: Over the text layers and under the captions, in order.
+    stickers: tuple[PlanSticker, ...] = ()
+    #: The blur over the footage's own subtitles, in shares of the frame, on the whole video.
+    cover: Blur | None = None
+    #: What this export has that a browser cannot draw yet. Not empty: make it on the server.
     unsupported: tuple[str, ...] = ()
 
     def to_json(self) -> dict[str, Any]:

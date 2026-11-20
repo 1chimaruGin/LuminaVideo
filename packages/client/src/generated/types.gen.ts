@@ -549,6 +549,9 @@ export type ExportPlanOut = {
     captions: Array<TimedImageOut>;
     sound_asset_id: string | null;
     mark: MarkOut | null;
+    layers?: Array<TimedImageOut>;
+    stickers?: Array<PlanStickerOut>;
+    cover?: BlurOut | null;
     unsupported: Array<string>;
 };
 
@@ -1106,6 +1109,24 @@ export type PlanPieceOut = {
     start_ms: number;
     end_ms: number;
     blurs: Array<BlurOut>;
+};
+
+/**
+ * A sticker laid over the picture: its file's `crop` (x, y, w, h of the file) scaled to
+ * `w` by `h` at `x`, `y` in the frame, from `start_ms` to `end_ms`; a sticker that does not
+ * `loop` holds its last frame to the end of that.
+ */
+export type PlanStickerOut = {
+    asset_id: string;
+    crop: Array<number>;
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+    start_ms: number;
+    end_ms: number;
+    loop: boolean;
+    animated: boolean;
 };
 
 /**

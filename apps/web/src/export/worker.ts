@@ -21,7 +21,22 @@ import {
   VideoSampleSink,
 } from 'mediabunny'
 
-import { backdrop, captionAt, coverCrop, frameTimes, markRect, pictureRect, type Plan } from './plan'
+import type { BlurOut, PlanStickerOut } from '@lumina/client'
+
+import {
+  backdrop,
+  blurIn,
+  blurOn,
+  coverCrop,
+  frameTimes,
+  markRect,
+  pictureRect,
+  stickerMoment,
+  stickerOn,
+  timedAt,
+  type Plan,
+  type Rect,
+} from './plan'
 
 /** Where each file the description names is fetched from, and whether it takes the session. */
 export type Links = Record<string, { url: string; credentials: boolean }>
@@ -44,6 +59,62 @@ async function blobOf(links: Links, id: string): Promise<Blob> {
   const r = await fetch(link.url, init(link))
   if (!r.ok) throw new Error(`a file could not be fetched (${r.status})`)
   return r.blob()
+}
+
+/** A blur region's outline — `ffmpeg.blur_chain`'s shapes: a rectangle, one with corners a
+ *  quarter of its short side round, or an oval. (The server feathers the last two by a couple
+ *  of pixels; a clip's edge is close enough at that size.) */
+function outline(ctx: OffscreenCanvasRenderingContext2D, r: Rect, shape: BlurOut['shape']): void {
+  ctx.beginPath()
+  if (shape === 'ellipse') ctx.ellipse(r.x + r.w / 2, r.y + r.h / 2, r.w / 2, r.h / 2, 0, 0, Math.PI * 2)
+  else if (shape === 'rounded') ctx.roundRect(r.x, r.y, r.w, r.h, Math.min(r.w, r.h) * 0.25)
+  else ctx.rect(r.x, r.y, r.w, r.h)
+}
+
+/** A sticker's frames, decoded once — cropped and scaled to where it is drawn, transparency
+ *  kept — each with the moment of its file it shows. Small: a few hundred frames of a corner. */
+type StickerFrames = { at: number[]; frames: ImageBitmap[]; length: number }
+
+async function stickerFrames(s: PlanStickerOut, links: Links): Promise<StickerFrames> {
+  const [cx, cy, cw, ch] = s.crop as [number, number, number, number]
+  const canvas = new OffscreenCanvas(s.w, s.h)
+  const ctx = canvas.getContext('2d')!
+  if (!s.animated) {
+    const image = await createImageBitmap(await blobOf(links, s.asset_id))
+    ctx.drawImage(image, cx, cy, cw, ch, 0, 0, s.w, s.h)
+    image.close()
+    return { at: [0], frames: [await createImageBitmap(canvas)], length: 0 }
+  }
+  const link = links[s.asset_id]!
+  const input = new Input({ formats: ALL_FORMATS, source: new UrlSource(link.url, { requestInit: init(link) }) })
+  const track = await input.getPrimaryVideoTrack()
+  if (!track) throw new Error('a sticker has no picture')
+  const at: number[] = []
+  const frames: ImageBitmap[] = []
+  let length = 0
+  //: Its transparency kept (the default): the server decodes these with libvpx for the same.
+  for await (const sample of new VideoSampleSink(track).samples()) {
+    ctx.clearRect(0, 0, s.w, s.h)
+    sample.draw(ctx, cx, cy, cw, ch, 0, 0, s.w, s.h)
+    at.push(sample.timestamp * 1000)
+    length = (sample.timestamp + sample.duration) * 1000
+    frames.push(await createImageBitmap(canvas))
+    sample.close()
+  }
+  return { at, frames, length }
+}
+
+/** The frame of a sticker's file to show at `moment` of it: the last one begun. */
+function frameAt(s: StickerFrames, moment: number): ImageBitmap | null {
+  let lo = 0
+  let hi = s.at.length - 1
+  if (hi < 0) return null
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1
+    if (s.at[mid]! <= moment) lo = mid
+    else hi = mid - 1
+  }
+  return s.frames[lo]!
 }
 
 /** Whether this browser encodes the export in hardware; null when it cannot encode it at all. */
@@ -111,6 +182,9 @@ async function make({ plan, links }: ToWorker): Promise<void> {
   }
 
   const captions = await Promise.all(plan.captions.map((c) => blobOf(links, c.asset_id)))
+  const layers = await Promise.all((plan.layers ?? []).map((c) => blobOf(links, c.asset_id)))
+  const stickers = await Promise.all((plan.stickers ?? []).map((s) => stickerFrames(s, links)))
+  const cover = plan.cover ? blurIn(plan.cover, { x: 0, y: 0, w: plan.width, h: plan.height }, Math.min(plan.width, plan.height), 1) : null
   const mark = plan.mark ? await createImageBitmap(await blobOf(links, plan.mark.asset_id)) : null
   const markAt = plan.mark && mark ? markRect(plan, plan.mark, mark.width, mark.height) : null
 
@@ -122,6 +196,9 @@ async function make({ plan, links }: ToWorker): Promise<void> {
     let shown = -1
     let shownImage: ImageBitmap | null = null
     let searchFrom = 0
+    let layerShown = -1
+    let layerImage: ImageBitmap | null = null
+    let layerFrom = 0
     let done = 0
     for (let piece = 0; piece < plan.pieces.length; piece++) {
       const p = plan.pieces[piece]!
@@ -145,9 +222,44 @@ async function make({ plan, links }: ToWorker): Promise<void> {
           }
           const r = pictureRect(plan, sw, sh)
           sample.draw(ctx, r.x, r.y, r.w, r.h)
+          //: The regions blurred on this upload, at this moment of it: the whole picture drawn
+          //: again blurred, inside each region's outline — so the blur has the picture around
+          //: the region to spread from, as the server's margin gives it.
+          for (const blur of p.blurs) {
+            if (!blurOn(blur, frame.source)) continue
+            const b = blurIn(blur, r, Math.min(sw, sh), r.w / sw)
+            ctx.save()
+            outline(ctx, b, blur.shape)
+            ctx.clip()
+            ctx.filter = `blur(${b.radius}px)`
+            sample.draw(ctx, r.x, r.y, r.w, r.h)
+            ctx.restore()
+          }
           sample.close()
         }
-        const now = captionAt(plan, frame.at, searchFrom)
+        //: The footage's own subtitles hidden: the framed picture, blurred, under the cover.
+        if (cover && plan.cover) {
+          ctx.save()
+          outline(ctx, cover, plan.cover.shape)
+          ctx.clip()
+          ctx.filter = `blur(${cover.radius}px)`
+          ctx.drawImage(canvas, 0, 0)
+          ctx.restore()
+        }
+        const layerNow = timedAt(plan.layers ?? [], frame.at, layerFrom)
+        if (layerNow !== layerShown) {
+          layerImage?.close()
+          layerImage = layerNow >= 0 ? await createImageBitmap(layers[layerNow]!) : null
+          layerShown = layerNow
+          if (layerNow >= 0) layerFrom = layerNow
+        }
+        if (layerImage) ctx.drawImage(layerImage, 0, 0, plan.width, plan.height)
+        ;(plan.stickers ?? []).forEach((s, n) => {
+          if (!stickerOn(s, frame.at)) return
+          const image = frameAt(stickers[n]!, stickerMoment(s, frame.at, stickers[n]!.length))
+          if (image) ctx.drawImage(image, s.x, s.y)
+        })
+        const now = timedAt(plan.captions, frame.at, searchFrom)
         if (now !== shown) {
           shownImage?.close()
           shownImage = now >= 0 ? await createImageBitmap(captions[now]!) : null
@@ -162,6 +274,8 @@ async function make({ plan, links }: ToWorker): Promise<void> {
       }
     }
     shownImage?.close()
+    layerImage?.close()
+    for (const s of stickers) for (const f of s.frames) f.close()
     video.close()
   })()
 

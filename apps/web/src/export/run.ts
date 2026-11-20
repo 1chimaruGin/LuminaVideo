@@ -56,6 +56,8 @@ async function linksFor(plan: Plan): Promise<Links> {
     ...new Set([
       ...plan.pieces.map((p) => p.asset_id),
       ...plan.captions.map((c) => c.asset_id),
+      ...(plan.layers ?? []).map((c) => c.asset_id),
+      ...(plan.stickers ?? []).map((s) => s.asset_id),
       ...(plan.mark ? [plan.mark.asset_id] : []),
       ...(plan.sound_asset_id ? [plan.sound_asset_id] : []),
     ]),

@@ -455,11 +455,9 @@ async def compose(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
         #: the plan: the timed tracks are padded to it so nothing lingers past its window.
         span_ms = sum([await ffmpeg.probe_duration_ms(c) for c in clips])
         placed = _stickers(payload, aspect, span_ms)
-        #: Drawn into the picture, so not here for a browser's: the text layers are only asked
-        #: whether there are any (`export_plan.unsupported`), and the captions are described.
-        layers = (
-            None if browser else await _text_track(payload, project, work, size, aspect, span_ms)
-        )
+        #: Drawn here either way: a browser's export is handed the same stills to lay over its
+        #: picture as the overlay below would burn in.
+        layers = await _text_track(payload, project, work, size, aspect, span_ms)
         overlay = (
             None
             if browser
@@ -530,7 +528,8 @@ async def compose(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
                 pieces=described,
                 span_ms=span_ms,
                 mark=mark,
-                placed=bool(placed),
+                layers=layers or [],
+                placed=placed,
                 sound=(
                     await ffmpeg.stitch(
                         clips,
@@ -613,7 +612,8 @@ async def _describe(
     pieces: list[export_plan.PlanPiece],
     span_ms: int,
     mark: Path | None,
-    placed: bool,
+    layers: list[captions_mod.CaptionState],
+    placed: list[stickers_mod.Placed],
     sound: Path | None,
 ) -> dict[str, Any]:
     """A browser's export, written instead of made: its sound and its mark stored, and the
@@ -653,15 +653,21 @@ async def _describe(
         ),
         sound_asset_id=sound_id,
         mark=corner,
-        unsupported=tuple(
-            name
-            for name, there in (
-                ("text layers", bool((payload.get("texts") or {}).get("layers"))),
-                ("stickers", placed),
-                ("cover", bool(payload.get("cover"))),
-            )
-            if there
+        layers=tuple(
+            [
+                export_plan.TimedImage(
+                    (
+                        await ctx.assets.put_path(state.png, kind=AssetKind.IMAGE, mime="image/png")
+                    ).id,
+                    state.start_ms,
+                    state.end_ms,
+                )
+                for state in layers
+            ]
         ),
+        stickers=tuple([await _described_sticker(ctx, p, size) for p in placed]),
+        #: Only over captions, as the overlay lays it (`captions.overlay_filter`).
+        cover=ffmpeg.Blur.of(payload.get("cover")) if ids else None,
     )
     render_id = payload.get("render_id")
     if render_id:
@@ -683,6 +689,32 @@ async def _describe(
         "duration_ms": span_ms,
         "aspect": payload.get("aspect", "9:16"),
     }
+
+
+async def _described_sticker(
+    ctx: Ctx, placed: stickers_mod.Placed, size: ffmpeg.Size
+) -> export_plan.PlanSticker:
+    """A sticker for a browser to lay over its picture: its file stored, and its place worked
+    out as `stickers.Placed.chain` works it out for ffmpeg."""
+    sticker = placed.sticker
+    stored = await ctx.assets.put_path(
+        sticker.path,
+        kind=AssetKind.VIDEO if sticker.animated else AssetKind.IMAGE,
+        mime="video/webm" if sticker.path.suffix == ".webm" else "image/png",
+    )
+    w, h = placed.drawn(size)
+    return export_plan.PlanSticker(
+        asset_id=stored.id,
+        crop=sticker.box,
+        x=round(placed.x * size.w - w / 2),
+        y=round(placed.y * size.h - h / 2),
+        w=w,
+        h=h,
+        start_ms=placed.start_ms,
+        end_ms=placed.end_ms,
+        loop=placed.loop,
+        animated=sticker.animated,
+    )
 
 
 async def _has_purchased(ctx: Ctx, user_id: uuid.UUID) -> bool:

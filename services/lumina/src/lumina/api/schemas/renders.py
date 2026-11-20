@@ -142,6 +142,23 @@ class TimedImageOut(BaseModel):
     end_ms: int
 
 
+class PlanStickerOut(BaseModel):
+    """A sticker laid over the picture: its file's `crop` (x, y, w, h of the file) scaled to
+    `w` by `h` at `x`, `y` in the frame, from `start_ms` to `end_ms`; a sticker that does not
+    `loop` holds its last frame to the end of that."""
+
+    asset_id: uuid.UUID
+    crop: list[int]
+    x: int
+    y: int
+    w: int
+    h: int
+    start_ms: int
+    end_ms: int
+    loop: bool
+    animated: bool
+
+
 class MarkOut(BaseModel):
     """The corner mark: fitted inside `width` by `height` (or `width` wide when `height` is
     null), its shape kept, `inset` pixels in from the bottom and right edges."""
@@ -167,6 +184,12 @@ class ExportPlanOut(BaseModel):
     captions: list[TimedImageOut]
     sound_asset_id: uuid.UUID | None
     mark: MarkOut | None
+    #: Drawn in this order over the picture: the cover, the text layers, the stickers, then
+    #: the captions and the mark.
+    layers: list[TimedImageOut] = []
+    stickers: list[PlanStickerOut] = []
+    #: The blur over the footage's own subtitles, in shares of the frame.
+    cover: BlurOut | None = None
     #: Present and not yet drawn by a browser — make this export on the server instead.
     unsupported: list[str]
 

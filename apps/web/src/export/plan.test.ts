@@ -5,7 +5,22 @@
  */
 import { describe, expect, it } from 'vitest'
 
-import { backdrop, cannotMakeHere, captionAt, coverCrop, frameTimes, markRect, pictureRect, type Plan } from './plan'
+import type { BlurOut, PlanStickerOut } from '@lumina/client'
+
+import {
+  backdrop,
+  blurIn,
+  blurOn,
+  cannotMakeHere,
+  captionAt,
+  coverCrop,
+  frameTimes,
+  markRect,
+  pictureRect,
+  stickerMoment,
+  stickerOn,
+  type Plan,
+} from './plan'
 
 function plan(over: Partial<Plan> = {}): Plan {
   return {
@@ -105,17 +120,58 @@ describe('captionAt', () => {
 describe('cannotMakeHere', () => {
   it('names what only the server draws, and nothing when there is none', () => {
     expect(cannotMakeHere(plan())).toBeNull()
+    //: Blurred regions are drawn here now: only what the server says it cannot hand over.
     const blurred = plan({
-      unsupported: ['stickers'],
-      pieces: [
-        {
-          asset_id: 'a',
-          start_ms: 0,
-          end_ms: 1000,
-          blurs: [{ x: 0, y: 0, w: 0.1, h: 0.1, shape: 'rect', strength: 40, start_ms: 0, end_ms: null, asset_id: null }],
-        },
-      ],
+      unsupported: ['stickers', 'shapes'],
+      pieces: [{ asset_id: 'a', start_ms: 0, end_ms: 1000, blurs: [region()] }],
     })
-    expect(cannotMakeHere(blurred)).toBe('This video has stickers and blurred regions, which only our server can draw so far.')
+    expect(cannotMakeHere(blurred)).toBe('This video has stickers and shapes, which only our server can draw so far.')
+  })
+})
+
+function region(over: Partial<BlurOut> = {}): BlurOut {
+  return { x: 0.1, y: 0.8, w: 0.5, h: 0.1, shape: 'rect', strength: 40, start_ms: 0, end_ms: null, asset_id: null, ...over }
+}
+
+describe('blurIn', () => {
+  it('is the region on its picture, its radius the server’s sigma, scaled to the frame', () => {
+    //: A 1280x720 upload drawn 1080x608 at (0, 656): strength 40 is a `gblur` sigma of
+    //: 0.4 x 0.06 x 720 x 1.5 = 25.92 on the upload, and 1080/1280 of that in the frame.
+    const on = { x: 0, y: 656, w: 1080, h: 608 }
+    const b = blurIn(region(), on, 720, 1080 / 1280)
+    expect(b.x).toBeCloseTo(108, 6)
+    expect(b.y).toBeCloseTo(656 + 0.8 * 608, 6)
+    expect(b.w).toBeCloseTo(540, 6)
+    expect(b.radius).toBeCloseTo(25.92 * (1080 / 1280), 6)
+  })
+
+  it('never blurs less than the server’s floor of a sigma of 1', () => {
+    expect(blurIn(region({ strength: 0 }), { x: 0, y: 0, w: 100, h: 100 }, 100, 1).radius).toBe(1)
+  })
+})
+
+describe('blurOn', () => {
+  it('is on from its start, to its end when it has one, ends included', () => {
+    expect(blurOn(region({ start_ms: 500, end_ms: 2500 }), 499)).toBe(false)
+    expect(blurOn(region({ start_ms: 500, end_ms: 2500 }), 2500)).toBe(true)
+    expect(blurOn(region({ start_ms: 500, end_ms: 2500 }), 2501)).toBe(false)
+    expect(blurOn(region({ start_ms: 500 }), 99_000)).toBe(true)
+  })
+})
+
+describe('stickerMoment', () => {
+  const s: PlanStickerOut = {
+    asset_id: 's', crop: [0, 0, 10, 10], x: 0, y: 0, w: 10, h: 10, start_ms: 1000, end_ms: 9000, loop: true, animated: true,
+  }
+  it('plays from its start, and over again when it loops', () => {
+    expect(stickerMoment(s, 1000, 3850)).toBe(0)
+    expect(stickerMoment(s, 1000 + 3850 + 100, 3850)).toBe(100)
+  })
+  it('holds its last frame when it plays once', () => {
+    expect(stickerMoment({ ...s, loop: false }, 1000 + 5000, 3850)).toBe(3849)
+  })
+  it('is on screen through its window', () => {
+    expect(stickerOn(s, 999)).toBe(false)
+    expect(stickerOn(s, 9000)).toBe(true)
   })
 })
