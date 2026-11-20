@@ -88,8 +88,8 @@ export const TOOLS: Tool[] = [
   {
     id: 'changer',
     name: 'Voice Changer',
-    line: 'Your take, another voice',
-    ready: false,
+    line: 'Same words, new voice',
+    ready: true,
     icon: svg(
       <>
         <circle cx="9" cy="8" r="4" />

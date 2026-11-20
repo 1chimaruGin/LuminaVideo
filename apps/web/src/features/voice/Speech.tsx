@@ -25,7 +25,7 @@ import {
   useVoices,
   useWords,
 } from '../../api/queries'
-import type { Reading as Made } from '../../api/queries/studio'
+import type { Kind, Reading as Made } from '../../api/queries/studio'
 import { ago, formatLength } from '../../app/time'
 import { Select } from '../../ui/Select'
 import { Play, usePlayer } from './audio'
@@ -238,9 +238,17 @@ export function Speech({
   )
 }
 
+/** A sentence's number, or where a part was said in the recording it came from. */
+const mark = (line: { start_ms?: number | null }, n: number) =>
+  line.start_ms != null ? formatLength(line.start_ms) : String(n + 1)
+
+/** Where a reading is kept: scripts read aloud, or recordings said in another voice. */
+const kindOf = (made: Made): Kind => (made.kind === 'change' ? 'changed' : 'speech')
+
 /** One reading, opened: how far it has got while it is read, then the player and its
- *  sentences. */
-function Reading({
+ *  sentences. Also a recording said again in another voice (the Voice Changer), whose parts
+ *  keep the times they were said at. */
+export function Reading({
   made,
   voiceName,
   languageName,
@@ -253,24 +261,32 @@ function Reading({
   perMinute: number
   fresh: boolean
 }) {
-  const drop = useDropReading()
+  const changing = made.kind === 'change'
+  const drop = useDropReading(kindOf(made))
   const lines = made.lines ?? []
   const count = lines.length || 1
+  const unit = changing ? 'parts' : 'sentences'
 
   if (made.status === 'reading') {
     const waited = Date.now() - Date.parse(made.created_at)
-    const waking = made.voice.startsWith('house:') && made.done === 0 && waited > WAKING_AFTER_MS
+    const hearing = changing && !lines.length
+    const waking =
+      !hearing && made.voice.startsWith('house:') && made.done === 0 && waited > WAKING_AFTER_MS
     return (
       <section className="tts-card" aria-label="Reading now" aria-live="polite">
         <div className="tts-ch">
           <span className="tts-spin" aria-hidden="true" />
           <h3>
-            {waking ? (
+            {hearing ? (
+              <>
+                Listening to {made.source_name} <Clock since={made.created_at} />
+              </>
+            ) : waking ? (
               <>
                 Waking {voiceName} <Clock since={made.created_at} /> · up to 3 min
               </>
             ) : (
-              `Reading with ${voiceName} · ${Math.min(made.done + 1, count)} of ${count} sentences`
+              `${changing ? 'Saying it in' : 'Reading with'} ${voiceName} · ${Math.min(made.done + 1, count)} of ${count} ${unit}`
             )}
           </h3>
           <span className="tts-sp" />
@@ -309,7 +325,7 @@ function Reading({
                 ) : state === 'now' ? (
                   <span className="tts-spin" aria-hidden="true" />
                 ) : (
-                  <span className="tts-n">{n + 1}</span>
+                  <span className="tts-n">{mark(line, n)}</span>
                 )}
                 <span className="tts-tx" lang={made.language}>
                   {line.text}
@@ -352,18 +368,23 @@ function Reading({
       <div className="tts-ch">
         {fresh ? <span className="tts-new">New</span> : null}
         <h3>
-          {voiceName} · {languageName} · {lines.length || 1}{' '}
-          {lines.length === 1 ? 'sentence' : 'sentences'}
+          {changing
+            ? `In ${voiceName} · ${made.source_name}`
+            : `${voiceName} · ${languageName} · ${lines.length || 1} ${lines.length === 1 ? 'sentence' : 'sentences'}`}
         </h3>
         <span className="tts-sp" />
         <small>{ago(made.created_at)}</small>
       </div>
-      <Player made={made} />
+      <Player made={made} voiceName={voiceName} />
       {lines.length ? (
         <>
           <div className="tts-sub">
-            <h4>Sentences</h4>
-            <small>Fix one without reading the rest again</small>
+            <h4>{changing ? 'What was said' : 'Sentences'}</h4>
+            <small>
+              {changing
+                ? 'Each part keeps its place. Fix a word and say that part again.'
+                : 'Fix one without reading the rest again'}
+            </small>
           </div>
           <div className="tts-lines">
             {lines.map((_, n) => (
@@ -396,15 +417,29 @@ function Reading({
 }
 
 /** The whole reading: play, how far, how long, and the two files. */
-function Player({ made }: { made: Made }) {
+function Player({ made, voiceName }: { made: Made; voiceName: string }) {
   const { playing, at, seek } = usePlayer()
-  const id = `speech:${made.asset_id}`
+  //: A changed voice can be heard as it was recorded, to compare.
+  const [original, setOriginal] = useState(false)
+  const asset = original && made.source_asset_id ? made.source_asset_id : made.asset_id
+  const id = `speech:${asset}`
   const on = playing === id
   const heard = on ? at : 0
-  const name = `speech-${made.created_at.slice(0, 10)}`
+  const length = original ? made.source_ms || made.duration_ms : made.duration_ms
+  const name = `${made.kind === 'change' ? 'voice' : 'speech'}-${made.created_at.slice(0, 10)}`
   return (
     <div className="tts-pl">
-      <Play id={id} src={assetUrl(made.asset_id)} label="this reading" size="md" />
+      {made.source_asset_id ? (
+        <div className="vx-seg tts-ab" role="group" aria-label="Hear">
+          <button type="button" aria-pressed={original} onClick={() => setOriginal(true)}>
+            Original
+          </button>
+          <button type="button" aria-pressed={!original} onClick={() => setOriginal(false)}>
+            In {voiceName}
+          </button>
+        </div>
+      ) : null}
+      <Play id={id} src={assetUrl(asset)} label="this reading" size="md" />
       <div
         className="tts-track"
         role="slider"
@@ -424,7 +459,7 @@ function Player({ made }: { made: Made }) {
         <span className="tts-knob" style={{ left: `${heard * 100}%` }} />
       </div>
       <span className="tts-tm">
-        {formatLength(heard * made.duration_ms)} / {formatLength(made.duration_ms)}
+        {formatLength(heard * length)} / {formatLength(length)}
       </span>
       <div className="tts-fmts">
         {made.mp3_asset_id ? (
@@ -449,8 +484,8 @@ function Sentence({ made, n, perMinute }: { made: Made; n: number; perMinute: nu
   const takes = line.takes ?? []
   const at = Math.min(line.take ?? 0, Math.max(0, takes.length - 1))
   const take = takes[at]
-  const again = useReadLineAgain()
-  const choose = useChooseTake()
+  const again = useReadLineAgain(kindOf(made))
+  const choose = useChooseTake(kindOf(made))
   const [editing, setEditing] = useState(false)
   const [words, setWords] = useState(line.text)
   const cost = linePrice(take?.ms ?? 4000, perMinute)
@@ -462,7 +497,7 @@ function Sentence({ made, n, perMinute }: { made: Made; n: number; perMinute: nu
   if (editing) {
     return (
       <div className="tts-l tts-l-ed">
-        <span className="tts-n">{n + 1}</span>
+        <span className="tts-n">{mark(line, n)}</span>
         <div className="tts-edit">
           <textarea
             value={words}
@@ -498,7 +533,7 @@ function Sentence({ made, n, perMinute }: { made: Made; n: number; perMinute: nu
 
   return (
     <div className="tts-l">
-      <span className="tts-n">{n + 1}</span>
+      <span className="tts-n">{mark(line, n)}</span>
       <span className="tts-tx" lang={made.language}>
         {line.text}
       </span>

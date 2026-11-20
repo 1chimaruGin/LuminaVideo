@@ -44,6 +44,13 @@ LUMINA_WORDS: dict[str, list[tuple[str, str]]] = {"my": [("နာရီ", "န�
 #: Words a channel keeps, at most.
 WORDS_KEPT = 200
 
+#: The longest recording the Voice Changer takes at once.
+CHANGE_LONGEST_MS = 10 * 60_000
+
+
+class NothingHeardError(RuntimeError):
+    """A recording with no speech in it to say again."""
+
 
 def sentences(text: str) -> list[str]:
     """A script as the lines it is spoken in: at each sentence's end and each new line."""
@@ -90,6 +97,15 @@ def line_price(ms: int, voice: str) -> Cents:
     return Cents(max(1, -(-max(0, ms) * rate // 60_000)))
 
 
+def change_price(source_ms: int, voice: str) -> Cents:
+    """A recording said again in another voice: hearing it, and the voice, both on its length
+    (`listen_price`, `voice_price`)."""
+    from lumina.intelligence.pricing import listen_price, voice_price
+
+    spoken = voice_price(source_ms, voice) if per_minute(voice) else Cents(0)
+    return Cents(int(listen_price(source_ms)) + int(spoken))
+
+
 def is_trained(voice: str) -> bool:
     return voice.startswith("house:")
 
@@ -134,6 +150,73 @@ async def join(lines: list[dict[str, Any]], pause: str, assets: AssetStore) -> t
             parts.append(pcm)
     pcm = gap.join(parts)
     return speak.wav(pcm), ms_of(pcm)
+
+
+async def build(
+    entry: dict[str, Any], lines: list[dict[str, Any]], assets: AssetStore
+) -> tuple[bytes, int]:
+    """The whole of a reading from its sentences' chosen takes: joined with its pause, or — for
+    a changed voice — each put back where it was said in the recording, over its length."""
+    if entry.get("kind") != "change":
+        return await join(lines, str(entry.get("pause") or "normal"), assets)
+    import uuid
+
+    cues, clips = [], []
+    for line in lines:
+        take = chosen(line)
+        pcm = speak.strip_wav(await assets.read(uuid.UUID(str(take["asset_id"])))) if take else None
+        start = int(line.get("start_ms") or 0)
+        cues.append(
+            speak.Cue(
+                text=str(line["text"]),
+                start_ms=start,
+                duration_ms=max(0, int(line.get("end_ms") or start) - start),
+            )
+        )
+        clips.append(pcm or b"")
+    total = int(entry.get("source_ms") or 0) or max(
+        (c.start_ms + c.duration_ms for c in cues), default=0
+    )
+    wav = await speak.place(
+        cues, clips, total_ms=total, language=str(entry["language"]), voice=str(entry["voice"])
+    )
+    return wav, total
+
+
+async def heard_lines(assets: AssetStore, asset_id: str, language: str) -> list[dict[str, Any]]:
+    """What was said in a recording, as parts with where each was said — heard by the best
+    engine this server has for the language."""
+    import uuid
+
+    from lumina.execution import transcribe
+    from lumina.execution.compose.ffmpeg import probe_duration_ms
+    from lumina.intelligence.languages import get_pack
+    from lumina.transcript import lines as lines_mod
+
+    engine = transcribe.transcriber(language=language)
+    if isinstance(engine, transcribe.EvenSplit):
+        raise NothingHeardError(f"nothing on this server can hear {language}")
+    with tempfile.TemporaryDirectory(prefix="lumina-change-") as tmp:
+        src = await assets.save_to(uuid.UUID(asset_id), Path(tmp) / "in")
+        audio = Path(tmp) / "heard.wav"
+        await ffmpeg.run("-i", str(src), "-vn", "-ac", "1", "-ar", "16000", str(audio))
+        ms = await probe_duration_ms(audio)
+        heard = await transcribe.heard(engine, audio, language=language, duration_ms=ms)
+    segments = lines_mod.finish(heard, get_pack(language))
+    return [
+        {"text": s.text, "start_ms": s.start_ms, "end_ms": s.end_ms, "takes": [], "take": 0}
+        for s in segments
+        if s.text.strip()
+    ]
+
+
+async def length_of(assets: AssetStore, asset_id: Any) -> int:
+    """How long a recording is, read from the file."""
+    from lumina.execution.compose.ffmpeg import probe_duration_ms
+
+    with tempfile.TemporaryDirectory(prefix="lumina-len-") as tmp:
+        src = await assets.save_to(asset_id, Path(tmp) / "in")
+        return await probe_duration_ms(src)
 
 
 async def mp3_of(wav: bytes) -> bytes | None:

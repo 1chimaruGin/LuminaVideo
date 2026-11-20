@@ -11,6 +11,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useChannel, useLanguages } from '../../api/queries'
 import type { Studio } from '../../app/live'
 import { PlayerProvider, usePlayer } from './audio'
+import { Changer } from './Changer'
 import { Create } from './Create'
 import { Listen } from './Listen'
 import { Music } from './Music'
@@ -88,6 +89,8 @@ export function Voice({ s }: { s: Studio }) {
               <Create language={lang} languages={speakable} onLanguage={setLanguage} />
             ) : t.id === 'tts' ? (
               <Speech language={lang} languages={speakable} onLanguage={setLanguage} />
+            ) : t.id === 'changer' ? (
+              <Changer language={lang} languages={speakable} onLanguage={setLanguage} />
             ) : t.id === 'music' ? (
               <Music />
             ) : (

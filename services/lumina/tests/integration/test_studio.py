@@ -265,6 +265,84 @@ async def test_a_voice_that_is_not_theirs_is_refused_before_anything_is_said(
     assert not said
 
 
+async def test_a_recording_is_said_again_in_a_lumina_voice_where_it_was_said(
+    api, maker, user_id, said, monkeypatch
+):
+    from lumina.db.models import Asset
+    from lumina.domain.assets import AssetKind
+    from lumina.execution import transcribe
+    from lumina.state.assets import AssetStore
+
+    monkeypatch.setattr(transcribe, "can_hear", lambda language: True)
+
+    async def heard(assets, asset_id, language):
+        return [
+            {"text": "One.", "start_ms": 0, "end_ms": 900, "takes": [], "take": 0},
+            {"text": "Two.", "start_ms": 2000, "end_ms": 2800, "takes": [], "take": 0},
+        ]
+
+    monkeypatch.setattr(reading, "heard_lines", heard)
+    async with maker() as s:
+        rec = await AssetStore(s).put_bytes(
+            speak.wav(b"\0\0" * speak.RATE * 4), kind=AssetKind.AUDIO, mime="audio/wav"
+        )
+        rec.duration_ms = 4000
+        await s.commit()
+        rec_id = str(rec.id)
+    before = await _available(maker, user_id)
+
+    r = await api.post(
+        "/studio/change",
+        json={"asset_id": rec_id, "language": "my", "voice": "house:m1", "name": "take.m4a"},
+        headers=auth(user_id),
+    )
+
+    assert r.status_code == 202, r.text
+    started = r.json()
+    assert started["kind"] == "change" and started["status"] == "reading"
+    assert before - await _available(maker, user_id) == started["held"] > 0
+    await _run_reading(maker)
+
+    assert said == [["One."], ["Two."]]
+    made = (await api.get("/studio/changed", headers=auth(user_id))).json()[0]
+    assert made["status"] == "ready" and made["source_name"] == "take.m4a"
+    #: As long as the recording: each part put back where it was said.
+    assert made["duration_ms"] == 4000
+    assert [(x["start_ms"], x["text"]) for x in made["lines"]] == [(0, "One."), (2000, "Two.")]
+    assert before - await _available(maker, user_id) == made["credits"]
+
+    r = await api.post(
+        f"/studio/changed/{made['id']}/lines/1", json={"text": "Three."}, headers=auth(user_id)
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["lines"][1]["start_ms"] == 2000 and r.json()["lines"][1]["text"] == "Three."
+    async with maker() as s:
+        assert await s.get(Asset, uuid.UUID(r.json()["asset_id"])) is not None
+
+
+async def test_only_lumina_and_own_voices_change_a_recording(
+    api, maker, user_id, said, monkeypatch
+):
+    from lumina.domain.assets import AssetKind
+    from lumina.execution import transcribe
+    from lumina.state.assets import AssetStore
+
+    monkeypatch.setattr(transcribe, "can_hear", lambda language: True)
+    async with maker() as s:
+        rec = await AssetStore(s).put_bytes(
+            speak.wav(b"\0\1" * speak.RATE), kind=AssetKind.AUDIO, mime="audio/wav"
+        )
+        rec.duration_ms = 1000
+        await s.commit()
+    voice = await _first_voice(api, user_id)
+    r = await api.post(
+        "/studio/change",
+        json={"asset_id": str(rec.id), "language": "en", "voice": voice},
+        headers=auth(user_id),
+    )
+    assert r.status_code == 400
+
+
 async def test_music_is_a_job_that_holds_its_price(api, maker, user_id, monkeypatch):
     monkeypatch.setattr(get_settings(), "gemini_api_key", "g-test")
     before = await _available(maker, user_id)

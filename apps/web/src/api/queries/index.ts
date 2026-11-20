@@ -148,6 +148,8 @@ export {
   useMakeExplainer,
 } from './generate'
 export {
+  useChange,
+  useChanged,
   useChooseTake,
   useDropReading,
   useJob,
@@ -159,7 +161,7 @@ export {
   useStudioTracks,
   useWords,
 } from './studio'
-export type { Line, Reading } from './studio'
+export type { Kind, Line, Reading } from './studio'
 export {
   WORKING,
   useDeleteEpisode,

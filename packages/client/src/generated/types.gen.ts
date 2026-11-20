@@ -218,6 +218,17 @@ export type CastPlanOut = {
     scene_ids?: Array<string>;
 };
 
+/**
+ * A recording to say again in another voice: an uploaded asset, the language it is in,
+ * and one of the voices the creator may use for this (Lumina's and their own).
+ */
+export type ChangeIn = {
+    asset_id: string;
+    language: string;
+    voice: string;
+    name?: string;
+};
+
 export type ChannelEdit = {
     name?: string | null;
     language?: string | null;
@@ -699,6 +710,8 @@ export type LineOut = {
     text: string;
     takes?: Array<TakeOut>;
     take?: number;
+    start_ms?: number | null;
+    end_ms?: number | null;
 };
 
 /**
@@ -1390,6 +1403,7 @@ export type SpeechIn = {
  */
 export type SpeechOut = {
     id?: string;
+    kind?: 'read' | 'change';
     status?: 'reading' | 'ready' | 'failed';
     asset_id?: string;
     mp3_asset_id?: string;
@@ -1403,6 +1417,9 @@ export type SpeechOut = {
     credits?: number;
     held?: number;
     error?: string;
+    source_asset_id?: string;
+    source_name?: string;
+    source_ms?: number;
     created_at: string;
 };
 
@@ -6863,6 +6880,159 @@ export type StudioChooseTakeResponses = {
 };
 
 export type StudioChooseTakeResponse = StudioChooseTakeResponses[keyof StudioChooseTakeResponses];
+
+export type StudioChangedListData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/studio/changed';
+};
+
+export type StudioChangedListErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type StudioChangedListError = StudioChangedListErrors[keyof StudioChangedListErrors];
+
+export type StudioChangedListResponses = {
+    /**
+     * Successful Response
+     */
+    200: Array<SpeechOut>;
+};
+
+export type StudioChangedListResponse = StudioChangedListResponses[keyof StudioChangedListResponses];
+
+export type StudioChangeVoiceData = {
+    body: ChangeIn;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/studio/change';
+};
+
+export type StudioChangeVoiceErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type StudioChangeVoiceError = StudioChangeVoiceErrors[keyof StudioChangeVoiceErrors];
+
+export type StudioChangeVoiceResponses = {
+    /**
+     * Successful Response
+     */
+    202: SpeechOut;
+};
+
+export type StudioChangeVoiceResponse = StudioChangeVoiceResponses[keyof StudioChangeVoiceResponses];
+
+export type StudioDropChangedData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        reading_id: string;
+    };
+    query?: never;
+    url: '/studio/changed/{reading_id}';
+};
+
+export type StudioDropChangedErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type StudioDropChangedError = StudioDropChangedErrors[keyof StudioDropChangedErrors];
+
+export type StudioDropChangedResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type StudioDropChangedResponse = StudioDropChangedResponses[keyof StudioDropChangedResponses];
+
+export type StudioChangeLineAgainData = {
+    body: LineAgainIn;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        reading_id: string;
+        n: number;
+    };
+    query?: never;
+    url: '/studio/changed/{reading_id}/lines/{n}';
+};
+
+export type StudioChangeLineAgainErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type StudioChangeLineAgainError = StudioChangeLineAgainErrors[keyof StudioChangeLineAgainErrors];
+
+export type StudioChangeLineAgainResponses = {
+    /**
+     * Successful Response
+     */
+    200: SpeechOut;
+};
+
+export type StudioChangeLineAgainResponse = StudioChangeLineAgainResponses[keyof StudioChangeLineAgainResponses];
+
+export type StudioChangeTakeData = {
+    body: TakeIn;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        reading_id: string;
+        n: number;
+    };
+    query?: never;
+    url: '/studio/changed/{reading_id}/lines/{n}/take';
+};
+
+export type StudioChangeTakeErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type StudioChangeTakeError = StudioChangeTakeErrors[keyof StudioChangeTakeErrors];
+
+export type StudioChangeTakeResponses = {
+    /**
+     * Successful Response
+     */
+    200: SpeechOut;
+};
+
+export type StudioChangeTakeResponse = StudioChangeTakeResponses[keyof StudioChangeTakeResponses];
 
 export type StudioWordsData = {
     body?: never;

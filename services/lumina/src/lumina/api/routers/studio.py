@@ -18,7 +18,7 @@ from pydantic import BaseModel, Field, model_validator
 
 from lumina.api import holds
 from lumina.api.deps import AssetsDep, CurrentChannel, CurrentUser, Session
-from lumina.db.models import Channel
+from lumina.db.models import Asset, Channel
 from lumina.domain.assets import AssetKind
 from lumina.domain.jobs import Stage
 from lumina.domain.ledger import InsufficientCreditError
@@ -60,6 +60,9 @@ class LineOut(BaseModel):
     takes: list[TakeOut] = Field(default_factory=list)
     #: Which take is heard in the whole reading.
     take: int = 0
+    #: Where it was said in the recording a voice was changed from; none in a reading.
+    start_ms: int | None = None
+    end_ms: int | None = None
 
 
 class SpeechOut(BaseModel):
@@ -68,6 +71,8 @@ class SpeechOut(BaseModel):
     when this server can make one)."""
 
     id: str = ""
+    #: "read" from a script; "change" from a recording, said again in another voice.
+    kind: Literal["read", "change"] = "read"
     status: Literal["reading", "ready", "failed"] = "ready"
     asset_id: str = ""
     mp3_asset_id: str = ""
@@ -83,6 +88,10 @@ class SpeechOut(BaseModel):
     #: What is held while it is being read.
     held: int = 0
     error: str = ""
+    #: A changed voice's recording, and its length.
+    source_asset_id: str = ""
+    source_name: str = ""
+    source_ms: int = 0
     created_at: str
 
     @model_validator(mode="before")
@@ -92,6 +101,17 @@ class SpeechOut(BaseModel):
         if isinstance(data, dict) and not data.get("id"):
             data = {**data, "id": data.get("asset_id", "")}
         return data
+
+
+class ChangeIn(BaseModel):
+    """A recording to say again in another voice: an uploaded asset, the language it is in,
+    and one of the voices the creator may use for this (Lumina's and their own)."""
+
+    asset_id: uuid.UUID
+    language: str
+    voice: str
+    #: Its file name, to show beside it.
+    name: str = Field(default="", max_length=120)
 
 
 class LineAgainIn(BaseModel):
@@ -210,15 +230,19 @@ async def speak_script(
 async def drop_reading(reading_id: str, session: Session, channel: CurrentChannel) -> Response:
     """A reading taken off the list. One still being read stops after the sentence it is on,
     and what it held is handed back: nothing is charged for it."""
-    await change_studio_made(session, channel, "speech", reading_id, lambda _: None)
+    await change_studio_made(session, channel, SPEECH, reading_id, lambda _: None)
     await session.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
+#: Where each kind is kept on the channel.
+SPEECH, CHANGED = "speech", "changed"
+
+
 async def _ready(
-    channel: Channel, reading_id: str, n: int
+    channel: Channel, key: str, reading_id: str, n: int
 ) -> tuple[dict[str, Any], dict[str, Any]]:
-    entry = next((x for x in studio_made(channel, "speech") if x.get("id") == reading_id), None)
+    entry = next((x for x in studio_made(channel, key) if x.get("id") == reading_id), None)
     if entry is None or entry.get("status") != "ready":
         raise HTTPException(status.HTTP_404_NOT_FOUND, "no such reading")
     lines = entry.get("lines") or []
@@ -231,13 +255,14 @@ async def _rejoined(
     session: Session,
     channel: Channel,
     assets: AssetsDep,
+    key: str,
     reading_id: str,
     lines: list[Any],
     extra: dict[str, Any],
 ) -> SpeechOut:
     """The reading put together again from each sentence's chosen take, and saved."""
-    entry = next(x for x in studio_made(channel, "speech") if x.get("id") == reading_id)
-    wav, ms = await reading.join(lines, str(entry.get("pause") or "normal"), assets)
+    entry = next(x for x in studio_made(channel, key) if x.get("id") == reading_id)
+    wav, ms = await reading.build(entry, lines, assets)
     whole = await assets.put_bytes(wav, kind=AssetKind.AUDIO, mime="audio/wav")
     mp3 = await reading.mp3_of(wav)
     mp3_asset = (
@@ -255,27 +280,24 @@ async def _rejoined(
             "duration_ms": ms,
         }
 
-    new = await change_studio_made(session, channel, "speech", reading_id, changed)
+    new = await change_studio_made(session, channel, key, reading_id, changed)
     if new is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "no such reading")
     await session.commit()
     return _out(new)
 
 
-@router.post("/speech/{reading_id}/lines/{n}", response_model=SpeechOut)
-async def read_line_again(
+async def _line_again(
+    key: str,
     reading_id: str,
     n: int,
     body: LineAgainIn,
     session: Session,
-    user: CurrentUser,
-    channel: CurrentChannel,
+    user: Any,
+    channel: Channel,
     assets: AssetsDep,
 ) -> SpeechOut:
-    """One sentence read again — as it was, or as `text` now has it — and the reading put
-    together with the new take. Charged for that sentence only, by the second
-    (`reading.line_price`)."""
-    entry, line = await _ready(channel, reading_id, n)
+    entry, line = await _ready(channel, key, reading_id, n)
     language, voice = str(entry["language"]), str(entry["voice"])
     text = body.text.strip() or str(line["text"])
     available, _, _ = await Ledger(session).balance(user.id)
@@ -306,15 +328,49 @@ async def read_line_again(
         -reading.TAKES_KEPT :
     ]
     lines = list(entry["lines"])
-    lines[n] = {"text": text, "takes": takes, "take": len(takes) - 1}
+    lines[n] = {**line, "text": text, "takes": takes, "take": len(takes) - 1}
     return await _rejoined(
         session,
         channel,
         assets,
+        key,
         reading_id,
         lines,
         {"credits": int(entry.get("credits") or 0) + int(price)},
     )
+
+
+async def _take(
+    key: str,
+    reading_id: str,
+    n: int,
+    body: TakeIn,
+    session: Session,
+    channel: Channel,
+    assets: AssetsDep,
+) -> SpeechOut:
+    entry, line = await _ready(channel, key, reading_id, n)
+    if body.take >= len(line.get("takes") or []):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no such take")
+    lines = list(entry["lines"])
+    lines[n] = {**line, "take": body.take}
+    return await _rejoined(session, channel, assets, key, reading_id, lines, {})
+
+
+@router.post("/speech/{reading_id}/lines/{n}", response_model=SpeechOut)
+async def read_line_again(
+    reading_id: str,
+    n: int,
+    body: LineAgainIn,
+    session: Session,
+    user: CurrentUser,
+    channel: CurrentChannel,
+    assets: AssetsDep,
+) -> SpeechOut:
+    """One sentence read again — as it was, or as `text` now has it — and the reading put
+    together with the new take. Charged for that sentence only, by the second
+    (`reading.line_price`)."""
+    return await _line_again(SPEECH, reading_id, n, body, session, user, channel, assets)
 
 
 @router.put("/speech/{reading_id}/lines/{n}/take", response_model=SpeechOut)
@@ -327,12 +383,127 @@ async def choose_take(
     assets: AssetsDep,
 ) -> SpeechOut:
     """Which of a sentence's takes the reading uses. Free: nothing is spoken."""
-    entry, line = await _ready(channel, reading_id, n)
-    if body.take >= len(line.get("takes") or []):
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "no such take")
-    lines = list(entry["lines"])
-    lines[n] = {**line, "take": body.take}
-    return await _rejoined(session, channel, assets, reading_id, lines, {})
+    return await _take(SPEECH, reading_id, n, body, session, channel, assets)
+
+
+# ------------------------------------------------------------------ voice changer
+
+
+@router.get("/changed", response_model=list[SpeechOut])
+async def changed_list(channel: CurrentChannel) -> list[SpeechOut]:
+    """Recordings said again in another voice, newest first — those still being made too."""
+    return [_out(x) for x in studio_made(channel, CHANGED)]
+
+
+@router.post("/change", response_model=SpeechOut, status_code=status.HTTP_202_ACCEPTED)
+async def change_voice(
+    body: ChangeIn, session: Session, user: CurrentUser, channel: CurrentChannel, assets: AssetsDep
+) -> SpeechOut:
+    """A recording said again in one of Lumina's voices or the creator's own: heard, then each
+    part spoken in that voice and put back where it was said, so it still fits the video.
+
+    A job, like a reading: first in `GET /studio/changed`. Held now at the recording's length —
+    hearing it and the voice per started minute — and booked at that once it is made."""
+    try:
+        get_pack(body.language)
+    except KeyError as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, f"no language {body.language!r}") from exc
+    if body.voice not in await own_voices(session, channel, body.language):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, f"no voice {body.voice!r} for this")
+    from lumina.execution import transcribe
+
+    if not transcribe.can_hear(body.language):
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            "Recordings in this language can't be heard here yet.",
+        )
+    #: Assets carry no owner yet (as `/assets` itself); an id is as good as the file.
+    asset = await session.get(Asset, body.asset_id)
+    if asset is None or not str(asset.mime or "").startswith(("audio/", "video/")):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no such recording")
+    source_ms = int(asset.duration_ms or 0) or await reading.length_of(assets, asset.id)
+    if not source_ms:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "nothing in it to hear")
+    if source_ms > reading.CHANGE_LONGEST_MS:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY, "Up to 10 minutes at a time. Cut it shorter."
+        )
+    busy = [x for x in studio_made(channel, CHANGED) if x.get("status") == "reading"]
+    if len(busy) >= READING_AT_ONCE:
+        raise HTTPException(
+            status.HTTP_429_TOO_MANY_REQUESTS, "Wait for one to finish, then try again."
+        )
+    price = reading.change_price(source_ms, body.voice)
+    made = {
+        "id": uuid.uuid4().hex,
+        "kind": "change",
+        "status": "reading",
+        "text": "",
+        "voice": body.voice,
+        "language": body.language,
+        "lines": [],
+        "done": 0,
+        "held": int(price),
+        "credits": 0,
+        "source_asset_id": str(asset.id),
+        "source_name": body.name.strip() or "Recording",
+        "source_ms": source_ms,
+        "created_at": datetime.now(UTC).isoformat(),
+    }
+    job = await Queue(session).enqueue(
+        Stage.READ,
+        {
+            "channel_id": str(channel.id),
+            "user_id": str(user.id),
+            "reading_id": made["id"],
+            "key": CHANGED,
+        },
+    )
+    if int(price):
+        try:
+            await Ledger(session).reserve(user.id, price, job_id=job, reason="voice change")
+        except InsufficientCreditError as exc:
+            raise holds.short_of_credits(
+                "not enough credits to change this", price, exc.available
+            ) from exc
+    await keep_studio_made(session, channel, CHANGED, made)
+    await session.commit()
+    return _out(made)
+
+
+@router.delete("/changed/{reading_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def drop_changed(reading_id: str, session: Session, channel: CurrentChannel) -> Response:
+    """Taken off the list; one still being made stops, and nothing is charged for it."""
+    await change_studio_made(session, channel, CHANGED, reading_id, lambda _: None)
+    await session.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/changed/{reading_id}/lines/{n}", response_model=SpeechOut)
+async def change_line_again(
+    reading_id: str,
+    n: int,
+    body: LineAgainIn,
+    session: Session,
+    user: CurrentUser,
+    channel: CurrentChannel,
+    assets: AssetsDep,
+) -> SpeechOut:
+    """One part said again — its words fixed, or as it was — in its place. By the second."""
+    return await _line_again(CHANGED, reading_id, n, body, session, user, channel, assets)
+
+
+@router.put("/changed/{reading_id}/lines/{n}/take", response_model=SpeechOut)
+async def change_take(
+    reading_id: str,
+    n: int,
+    body: TakeIn,
+    session: Session,
+    channel: CurrentChannel,
+    assets: AssetsDep,
+) -> SpeechOut:
+    """Which of a part's takes is used. Free."""
+    return await _take(CHANGED, reading_id, n, body, session, channel, assets)
 
 
 def _words_out(channel: Channel) -> WordsOut:
