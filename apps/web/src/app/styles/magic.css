@@ -1369,3 +1369,19 @@
   object-fit: cover;
   pointer-events: none;
 }
+
+/* The voice lane: a plain bar with its name, as the music lane is — no waveform. */
+.mg-lane.voice .pv-voice {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  height: 100%;
+  padding: 0 10px;
+  overflow: hidden;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.1);
+  color: rgba(255, 255, 255, 0.75);
+  font-size: 11.5px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}

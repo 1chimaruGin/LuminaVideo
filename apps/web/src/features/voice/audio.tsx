@@ -127,131 +127,25 @@ export function Play({
   )
 }
 
-/** Bars this wide, this far apart, in CSS pixels: fine enough to read as one shape. */
-const BAR = 2
-const STEP = 4
-
 /**
- * A sound's waveform: thin bars mirrored about the middle, read from the sound itself when
- * there is a file to read (`src`), or drawn from `id` until then — the same id, the same
- * shape. Thin grey lines at rest; the part already heard turns white as it plays (the
- * Premium look, 3 November: no rainbow, no bouncing).
+ * How far a sound has played: one thin line, the heard part white. Where a waveform used to be
+ * drawn — no waveform anywhere on the site (the user, 21 November 2026). `src` and `height` are
+ * kept so the screens that pass them need not change.
  */
-export function Wave({ id, src, height = 34 }: { id: string; src?: string; height?: number }) {
-  const { playing, at } = usePlayer()
-  const box = useRef<HTMLSpanElement>(null)
-  const [width, setWidth] = useState(0)
-  const [seen, setSeen] = useState(false)
-  const real = usePeaks(seen ? src : undefined)
-
-  useEffect(() => {
-    const el = box.current
-    if (!el) return
-    const size = new ResizeObserver(([e]) => setWidth(Math.floor(e!.contentRect.width)))
-    size.observe(el)
-    const view = new IntersectionObserver(([e]) => e!.isIntersecting && setSeen(true))
-    view.observe(el)
-    return () => {
-      size.disconnect()
-      view.disconnect()
-    }
-  }, [])
-
-  const count = Math.max(0, Math.floor((width + STEP - BAR) / STEP))
-  const bars = useMemo(() => (count ? fit(real ?? drawn(id, 160), count) : []), [real, id, count])
+export function Wave({ id }: { id: string; src?: string; height?: number }) {
+  const { playing, at, seek } = usePlayer()
   const heard = playing === id ? at : 0
-
   return (
-    <span className="vx-wave" ref={box} style={{ height }} aria-hidden="true">
-      {count ? (
-        <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`}>
-          {bars.map((a, k) => {
-            const h = Math.max(BAR, Math.round(a * height))
-            const lit = k < heard * count
-            return (
-              <rect
-                key={k}
-                x={k * STEP}
-                y={(height - h) / 2}
-                width={BAR}
-                height={h}
-                rx={BAR / 2}
-                fill={lit ? '#fff' : 'currentColor'}
-              />
-            )
-          })}
-        </svg>
-      ) : null}
+    <span
+      className="vx-line"
+      aria-hidden="true"
+      onClick={(e) => {
+        if (playing !== id) return
+        const r = e.currentTarget.getBoundingClientRect()
+        seek((e.clientX - r.left) / r.width)
+      }}
+    >
+      <i style={{ width: `${heard * 100}%` }} />
     </span>
   )
-}
-
-/** Peaks already read, by address, so a sound is fetched and decoded once a session. */
-const PEAKS = new Map<string, Promise<number[] | null>>()
-
-function usePeaks(src: string | undefined): number[] | null {
-  const [peaks, setPeaks] = useState<number[] | null>(null)
-  useEffect(() => {
-    if (!src) return
-    let live = true
-    let found = PEAKS.get(src)
-    if (!found) PEAKS.set(src, (found = readPeaks(src)))
-    void found.then((p) => live && setPeaks(p))
-    return () => {
-      live = false
-    }
-  }, [src])
-  return peaks
-}
-
-/** The loudness of a sound in 160 slices, 0 to 1, or null when it cannot be read. */
-async function readPeaks(src: string): Promise<number[] | null> {
-  try {
-    const res = await fetch(src, { credentials: 'include' })
-    if (!res.ok) return null
-    const Ctx =
-      window.OfflineAudioContext ??
-      (window as unknown as { webkitOfflineAudioContext: typeof OfflineAudioContext })
-        .webkitOfflineAudioContext
-    const audio = await new Ctx(1, 1, 44_100).decodeAudioData(await res.arrayBuffer())
-    const data = audio.getChannelData(0)
-    const n = 160
-    const size = Math.max(1, Math.floor(data.length / n))
-    const out: number[] = []
-    for (let k = 0; k < n; k++) {
-      let sum = 0
-      for (let i = k * size; i < Math.min(data.length, (k + 1) * size); i++)
-        sum += data[i]! * data[i]!
-      out.push(Math.sqrt(sum / size))
-    }
-    const top = Math.max(...out, 1e-6)
-    //: A square root, so quiet syllables still show beside loud ones.
-    return out.map((v) => Math.sqrt(v / top))
-  } catch {
-    return null
-  }
-}
-
-/** `values` in `n` bars: the loudest of each stretch. */
-function fit(values: number[], n: number): number[] {
-  return Array.from({ length: n }, (_, k) => {
-    const from = Math.floor((k * values.length) / n)
-    const to = Math.max(from + 1, Math.floor(((k + 1) * values.length) / n))
-    return Math.max(...values.slice(from, to))
-  })
-}
-
-/** A speech-like shape drawn from `id`: phrases that rise and fall, syllables inside them. */
-export function drawn(id: string, n: number): number[] {
-  let s = 7
-  for (const ch of id) s = (s * 31 + ch.charCodeAt(0)) % 2147483647
-  s = s || 1
-  const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647
-  const raw = Array.from({ length: n }, () => rnd())
-  const phase = rnd() * 6
-  return raw.map((r, k) => {
-    const phrase = Math.abs(Math.sin((k / n) * Math.PI * 4 + phase)) ** 0.6
-    const syllable = 0.6 + 0.4 * Math.abs(Math.sin(k * 0.7 + phase))
-    return 0.12 + 0.88 * phrase * syllable * (0.7 + 0.3 * r)
-  })
 }

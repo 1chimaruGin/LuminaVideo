@@ -80,8 +80,8 @@ export const TOOLS: Tool[] = [
     ready: false,
     icon: svg(
       <>
-        <path d="M4 12h2M8 8v8M12 5v14M16 8v8M18 12h2" />
-        <path d="M3 4l18 16" opacity=".5" />
+        <circle cx="9" cy="9" r="3.5" />
+        <path d="M3 20a6 6 0 0 1 12 0M18 8.5a3.5 3.5 0 0 1 0 5M17 4l4 4" />
       </>,
     ),
   },

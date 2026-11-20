@@ -1178,3 +1178,20 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* A sound's progress: one thin line, no waveform (21 November 2026). */
+.lv .vx-line {
+  display: block;
+  min-width: 0;
+  flex: 1;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.12);
+  cursor: pointer;
+}
+.lv .vx-line i {
+  display: block;
+  height: 100%;
+  background: #fff;
+}
