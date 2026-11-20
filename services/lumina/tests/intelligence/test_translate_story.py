@@ -177,6 +177,26 @@ def test_song_lyrics_are_marked_not_guessed() -> None:
     assert "song" in translate._STORY, "the sheet says where one is"
 
 
+# ── Questions the transcript wrote as statements ───────────────────────────────────────────
+
+
+def test_a_question_is_read_from_the_scene_not_its_mark() -> None:
+    """Paraformer's punctuation model reads text and hears nothing, so 还没抹完 — a husband
+    asking whether she has finished — came out "。", and its Burmese came out a statement
+    (20 November)."""
+    rules = translate._SYSTEM
+    assert "never heard" in rules and "translate a question as a question" in rules
+    assert "whatever mark the source line ends in" in rules
+
+
+def test_burmese_says_how_a_question_ends() -> None:
+    from lumina.intelligence.languages import get_pack
+
+    burmese = get_pack("my").llm_profile.for_translation
+    assert "လား" in burmese and "လဲ" in burmese
+    assert "even when the source line ends in 。" in burmese
+
+
 def test_a_lyric_mark_alone_is_not_read_as_untranslated() -> None:
     assert not translate._leaked("♪", source="zh", target="my")
 

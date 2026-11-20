@@ -969,7 +969,12 @@ Rules, in order of importance:
 11. A line that is the lyrics of a song — sung, or playing over the scene — rather than
    someone speaking is translated as a lyric and marked with ♪ at its start and end:
    "♪ the words ♪". A sung line too misheard to make out is answered "♪" alone, never with
-   words guessed to fill it."""
+   words guessed to fill it.
+12. The source's punctuation may be guessed from the words alone, by a model that never heard
+   the voice rise: a question with no question word in it often ends in "。" or ".". Decide
+   from the scene whether each line asks — a reply follows it, it repeats the last speaker's
+   words back in doubt, it challenges them — and translate a question as a question in the
+   target language, whatever mark the source line ends in."""
 
 
 # ----------------------------------------------------------------------------- story sheet
