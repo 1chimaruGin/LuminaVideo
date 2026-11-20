@@ -182,6 +182,8 @@ export function formatsOf(
     SHAPES.map((x) => [x.id, 'idle' as const]),
   )
   for (const row of rows ?? []) {
+    //: Made in a browser: saved to that creator's disk, never a file here to show or offer.
+    if (row.target === 'browser') continue
     // Newest first from the API, so an earlier row must not overwrite a later one.
     if ((out[row.aspect] ?? 'idle') === 'idle') {
       out[row.aspect] =

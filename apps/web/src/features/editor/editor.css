@@ -3577,6 +3577,27 @@
   font: 400 12px/1.4 var(--ui);
   color: var(--ink-3);
 }
+/* An export being made in this browser: what it is doing, a bar, and keep the tab open. */
+.lv .ed2-export-making {
+  display: grid;
+  gap: 8px;
+  font: 500 13px/1.4 var(--ui);
+  color: var(--ink);
+}
+.lv .ed2-export-making > i {
+  display: block;
+  height: 6px;
+  border-radius: 999px;
+  background: linear-gradient(
+    to right,
+    var(--accent, #fff) calc(var(--done, 0) * 100%),
+    rgba(255, 255, 255, 0.1) 0
+  );
+}
+.lv .ed2-export-making > small {
+  font: 400 12px/1.4 var(--ui);
+  color: var(--ink-3);
+}
 /* A row, as the bar's Export is: `ui-go` is a grid, which stacked "Export ·" over the number. */
 .lv .ed2-export-go {
   display: flex;

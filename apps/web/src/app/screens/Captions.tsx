@@ -1410,6 +1410,12 @@ export function Captions({ s }: { s: Studio }) {
             onResolution={s.setExportResolution}
             onQuality={s.setExportQuality}
             onExport={() => s.exportVideo(shape)}
+            offered={s.exportHereOffered}
+            where={s.exportWhere}
+            onWhere={s.setExportWhere}
+            making={s.exportMaking}
+            onServer={() => s.exportOnServer(shape)}
+            onDone={s.clearExportMaking}
           />
         }
       />

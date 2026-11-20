@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Export lab</title>
+    <style>
+      body { font: 15px/1.5 system-ui, sans-serif; margin: 32px; max-width: 640px; background: #111; color: #eee; }
+      label { display: block; margin-block: 12px; }
+      button { padding: 8px 18px; font: inherit; }
+      #log { margin-block-start: 20px; white-space: pre-wrap; }
+    </style>
+  </head>
+  <body>
+    <h1>Export in the browser — speed test</h1>
+    <p>Decodes a video, frames it 9:16 on a blurred backdrop as an export does, and encodes it at
+      the Recommended bitrate. No sound. Nothing is uploaded.</p>
+    <label>Video <input id="file" type="file" accept="video/*" /></label>
+    <label>Size
+      <select id="size">
+        <option value="720">720 × 1280</option>
+        <option value="1080">1080 × 1920</option>
+      </select>
+    </label>
+    <label>Seconds of video <input id="seconds" type="number" value="60" min="5" max="3600" /></label>
+    <button id="go" type="button">Run</button>
+    <div id="log"></div>
+    <a id="save" download="lab-export.mp4" hidden>Save the result</a>
+    <script type="module" src="/src/lab/export.ts"></script>
+  </body>
+</html>

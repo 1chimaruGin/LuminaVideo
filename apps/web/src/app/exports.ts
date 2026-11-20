@@ -10,6 +10,7 @@ import type { NewRender, PlanOut, RenderOut } from '@lumina/client'
 
 import { messageOf, shortfallOf, type Shortfall } from '../api/errors'
 import { useSetEditShape, useStartRender } from '../api/queries'
+import { canMakeHere, makeHere, NeedsServer, save, type Making } from '../export/run'
 import type { useKit } from './kit'
 import { formatsOf } from './rows'
 import type { Screen } from './data'
@@ -18,6 +19,17 @@ import type { Screen } from './data'
 export type ExportQuality = NonNullable<NewRender['quality']>
 /** A smaller short edge than the video allows, or null for the largest it allows. */
 export type ExportResolution = NewRender['resolution'] | null
+/** Where the picture is made: our server's render pool, or this browser. */
+export type ExportWhere = NonNullable<NewRender['target']>
+/** An export being made in this browser, as the Export panel shows it. */
+export type MakingHere =
+  | Making
+  | { stage: 'saved' }
+  | { stage: 'failed'; message: string; needsServer: boolean }
+
+/** The file a browser export is saved as: the project's name and the shape. */
+const fileName = (title: string | undefined, aspect: string) =>
+  `${(title || 'Lumina video').replace(/[\\/:*?"<>|]+/g, ' ').trim()} ${aspect.replace(':', 'x')}.mp4`
 
 export function useExports(
   projectId: string | null,
@@ -69,6 +81,11 @@ export function useExports(
   //: The file's size and quality, chosen at Export and kept for every export after it.
   const [quality, setQuality] = useState<ExportQuality>('recommended')
   const [resolution, setResolution] = useState<ExportResolution>(null)
+  //: The picture made here when this browser can and the video is footage (the server says
+  //: which: `exports_in_browser`); offered, never assumed.
+  const hereOffered = Boolean(plan?.exports_in_browser) && canMakeHere()
+  const [where, setWhere] = useState<ExportWhere>('server')
+  const [here, setHere] = useState<MakingHere | null>(null)
 
   /**
    * Render one shape, or several.
@@ -79,12 +96,16 @@ export function useExports(
    * failure looks exactly like a success.
    */
   const render = useCallback(
-    (aspect: string | string[]) => {
+    (
+      aspect: string | string[],
+      made?: { target: ExportWhere; onStarted: (rows: RenderOut[]) => void },
+    ) => {
       startRender.mutate(
         {
           aspects: Array.isArray(aspect) ? aspect : [aspect],
           quality,
           resolution,
+          target: made?.target ?? 'server',
           caption_style: captionStyle,
           caption_bottom: captionBottom,
           caption_scale: captionScale,
@@ -108,8 +129,14 @@ export function useExports(
           caption_ring_width: captionRingWidth,
           caption_highlight: captionHighlight,
         },
-        //: An export costs credits now; a refusal for want of them is a number, not a fault.
-        { onError: (err) => setShortfall(shortfallOf(err)) },
+        {
+          onSuccess: (rows) => made?.onStarted(rows),
+          //: An export costs credits now; a refusal for want of them is a number, not a fault.
+          onError: (err) => {
+            setShortfall(shortfallOf(err))
+            if (made) setHere({ stage: 'failed', message: messageOf(err, 'That did not work.') ?? 'That did not work.', needsServer: false })
+          },
+        },
       )
     },
     [
@@ -171,8 +198,53 @@ export function useExports(
     [projectId, editShape, editShapeMut],
   )
   const formats = useMemo(() => formatsOf(renders), [renders])
+  /*
+   * Made here: the server describes it (captions drawn, sound mixed), this browser makes the
+   * picture, and the file is saved to the creator's disk — the editor stays where it is, and
+   * the Export panel shows how far it has got.
+   */
+  const exportHere = useCallback(
+    (aspect: string) => {
+      setHere({ stage: 'preparing', done: 0 })
+      render([aspect], {
+        target: 'browser',
+        onStarted: (rows) => {
+          const row = rows[0]
+          if (!row) return
+          makeHere(row.id, setHere)
+            .then((video) => {
+              save(video, fileName(plan?.title, aspect))
+              setHere({ stage: 'saved' })
+            })
+            .catch((err: unknown) =>
+              setHere({
+                stage: 'failed',
+                message: err instanceof Error ? err.message : 'Making the video did not work.',
+                needsServer: err instanceof NeedsServer,
+              }),
+            )
+        },
+      })
+    },
+    [render, plan?.title],
+  )
   const exportVideo = useCallback(
     (aspect: string) => {
+      if (where === 'browser' && hereOffered) {
+        exportHere(aspect)
+        return
+      }
+      if (formats[aspect] !== 'working') render([aspect])
+      setExportShape(aspect)
+      go('deliver')
+    },
+    [formats, render, go, where, hereOffered, exportHere],
+  )
+  //: A browser's export that turned out to need the server: made there instead, as asked.
+  const exportOnServer = useCallback(
+    (aspect: string) => {
+      setHere(null)
+      setWhere('server')
       if (formats[aspect] !== 'working') render([aspect])
       setExportShape(aspect)
       go('deliver')
@@ -187,6 +259,12 @@ export function useExports(
     setExportQuality: setQuality,
     exportResolution: resolution,
     setExportResolution: setResolution,
+    exportHereOffered: hereOffered,
+    exportWhere: hereOffered ? where : ('server' as const),
+    setExportWhere: setWhere,
+    exportMaking: here,
+    clearExportMaking: () => setHere(null),
+    exportOnServer,
     //: Why the last render request was refused, in the server's own words. Surfaced because
     //: the button used to fire and ignore the answer: a refusal left the screen unchanged,
     //: which reads as a broken button rather than as a reason.
