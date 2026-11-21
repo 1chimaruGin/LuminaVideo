@@ -1,0 +1,97 @@
+{
+  "version": "previs/1",
+  "id": "ad_bottle_orbit",
+  "title": "Product bottle hero shot",
+  "note": "Format test for ads: the advertiser's real bottle size and label, slow orbit plus push-in, 9:16.",
+  "target": "omni-1.2",
+  "duration": 5,
+  "aspect": "9:16",
+  "world": {
+    "set": {
+      "asset": "set/studio_cyclorama",
+      "params": {
+        "color": "#f2e6d0",
+        "pedestal": "round"
+      }
+    },
+    "ground": "studio_floor",
+    "sky": "studio"
+  },
+  "cast": {
+    "product": {
+      "asset": "product/bottle",
+      "params": {
+        "height": 0.22,
+        "diameter": 0.065,
+        "shape": "round",
+        "cap": "screw"
+      },
+      "look": {
+        "texture": {
+          "label": "upload:label_artwork"
+        }
+      }
+    }
+  },
+  "actors": [
+    {
+      "id": "bottle",
+      "role": "product",
+      "at": [
+        0,
+        0.9,
+        0
+      ],
+      "yaw": 0,
+      "motion": [
+        {
+          "type": "keys",
+          "t": [
+            0,
+            5
+          ],
+          "interp": "smooth",
+          "keys": [
+            {
+              "t": 0,
+              "yaw": -20
+            },
+            {
+              "t": 5,
+              "yaw": 20
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "camera": {
+    "lens": 85,
+    "move": {
+      "type": "orbit",
+      "center": {
+        "of": "bottle",
+        "offset": [
+          0,
+          0.11,
+          0
+        ]
+      },
+      "radius": 0.9,
+      "height": 1.05,
+      "from": -25,
+      "to": 25,
+      "ease": "in_out"
+    }
+  },
+  "outputs": {
+    "passes": [
+      "ref",
+      "depth",
+      "masks",
+      "first_frame",
+      "last_frame"
+    ],
+    "masks": "per_actor"
+  }
+}

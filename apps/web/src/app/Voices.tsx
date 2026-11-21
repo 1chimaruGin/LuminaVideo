@@ -95,7 +95,7 @@ export function Voices({
     audio.current?.pause()
     //: The creator's own voice is private: its sample is fetched with the session rather than
     //: linked like the library's.
-    const own = (voices.data ?? []).some((v) => v.mine && v.id === picked)
+    const own = (voices.data ?? []).some((v) => (v.mine || v.house) && v.id === picked)
     let src = voiceSampleUrl(picked, language)
     if (own) {
       setPlaying(true)
@@ -120,7 +120,9 @@ export function Voices({
   const open = (q: Quality) => all.some((v) => v.quality === q && !v.mine && !v.unavailable)
   //: The picked voice's own quality, as the server lists it; read from its name only for a
   //: voice not in the list (one saved before its engine was turned off).
-  const pickedQuality = picked ? (all.find((v) => v.id === picked)?.quality ?? qualityOf(picked)) : null
+  const pickedQuality = picked
+    ? (all.find((v) => v.id === picked)?.quality ?? qualityOf(picked))
+    : null
   const quality: Quality = pickedQuality ?? looking ?? (open('standard') ? 'standard' : 'basic')
 
   if (!all.length) return null
@@ -131,14 +133,15 @@ export function Voices({
     if (!picked || q === quality) return
     const bare = picked.split(':').pop()
     const current = all.find((v) => v.id === picked)
-    const these = all.filter((v) => v.quality === q && !v.mine && !v.unavailable)
+    const these = all.filter((v) => v.quality === q && !v.mine && !v.house && !v.unavailable)
     const same = these.find((v) => v.id.split(':').pop() === bare)
     const alike = these.find((v) => v.gender === current?.gender)
     const next = same ?? alike ?? these[0]
     if (next) choose.mutate(next.id)
   }
 
-  const shown = all.filter((v) => v.mine || v.quality === quality)
+  //: The creator's own and Lumina's voices whichever quality is looked at: they are their own.
+  const shown = all.filter((v) => v.mine || v.house || v.quality === quality)
   const usable = shown.filter((v) => !v.unavailable)
   const blocked = shown.filter((v) => v.unavailable)
   const rate = (q: Quality) => all.find((v) => v.quality === q)?.per_minute ?? 0
@@ -201,12 +204,28 @@ export function Voices({
                     },
                   ]
                 : []),
+              //: Lumina's own voices, native speakers trained here: a group of their own.
+              ...(usable.some((v) => v.house)
+                ? [
+                    {
+                      label: 'Lumina voices',
+                      choices: usable
+                        .filter((v) => v.house)
+                        .map((v) => ({
+                          value: v.id,
+                          label: v.name || v.character,
+                          hint: [v.gender === 'female' ? 'Female' : 'Male', v.character]
+                            .filter(Boolean)
+                            .join(' · '),
+                        })),
+                    },
+                  ]
+                : []),
               //: Grouped by whether it is a female or a male voice — the first thing a dub has
               //: to match is the person on screen.
               ...genders.flatMap(([gender, heading]) => {
-                //: Not the creator's own: a trained voice has a gender too, and is already
-                //: listed above under "Your voices" — once, not twice.
-                const these = usable.filter((v) => v.gender === gender && !v.mine)
+                //: Not the creator's own or Lumina's: those are listed above — once, not twice.
+                const these = usable.filter((v) => v.gender === gender && !v.mine && !v.house)
                 return these.length
                   ? [
                       {

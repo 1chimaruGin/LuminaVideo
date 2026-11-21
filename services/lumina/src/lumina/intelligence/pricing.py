@@ -101,6 +101,8 @@ SERIES_MAKE_CAST = Cents(80)
 RECIPE_STUDY = Cents(10)
 RECIPE_CAST = Cents(10)
 RECIPE_BOARD = Cents(60)
+#: An ad's shots (Create → Ads): five to eight of the creator's photo redrawn and checked.
+AD_BOARD = Cents(30)
 RECIPE_REDRAW = Cents(3)
 #: Per second of moving video, held from the episode's length before the clips are made, by
 #: the engine the creator picks on the storyboard: about half again what each costs us from

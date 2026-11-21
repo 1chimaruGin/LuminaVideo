@@ -1,0 +1,53 @@
+{
+  "_note": "Models in the local cache (packages/previs/assets/, gitignored). Binaries are not committed; this list says where each came from so anyone can fetch and verify them. Later: R2 by sha256.",
+  "assets": [
+    {
+      "id": "person/mannequin_cc0 (also clips for person/base_male_cc0)",
+      "file": "assets/person/ual1_standard.glb",
+      "sha256": "69591853d817488edaa8fd9bf8fc1d821eaeaf789f8627b3cd23b41c4ed67997",
+      "bytes": 7618436,
+      "source": "https://quaternius.itch.io/universal-animation-library",
+      "download": "itch.io free download: Universal Animation Library[Standard].zip (sha256 cc73fc4e495b82958207316596317a3f40b9fa38065bde1027937452da537724), file Unreal-Godot/UAL1_Standard.glb, unchanged",
+      "license": "CC0-1.0",
+      "quote": "itch.io: \"Asset license: Creative Commons Zero v1.0 Universal\"; page: \"Free to use in personal, educational and commercial projects. (CC0 License)\"; License.txt: \"CC0 1.0 Universal (CC0 1.0) Public Domain Dedication\"",
+      "author": "Quaternius",
+      "date": "2026-11-18"
+    },
+    {
+      "id": "person/base_male_cc0",
+      "file": "assets/person/base_male_quaternius.glb",
+      "sha256": "f36392c1ec062982b5eec4f2bf27c3f2b11d8aa62f498c3b2bd8479501aae8b6",
+      "bytes": 3732740,
+      "source": "https://quaternius.itch.io/universal-base-characters",
+      "download": "itch.io free download: Universal Base Characters[Standard].zip (sha256 fdbf1804c90dfc1ea03e992bff7da2dfd1a79318e13270a660180f9308455f40): Base Characters/Godot - UE/Superhero_Male_FullBody.gltf + .bin + T_Superhero_Male_Dark.png, T_Eye_Brown.png, T_Hair_1_BaseColor.png, packed by tools/pack_glb.py",
+      "license": "CC0-1.0",
+      "quote": "itch.io: \"Asset license: Creative Commons Zero v1.0 Universal\"; page: \"Free to use in personal, educational and commercial projects. (CC0 License)\"; License_Standard.txt: \"CC0 1.0 Universal (CC0 1.0) Public Domain Dedication\"",
+      "author": "Quaternius",
+      "date": "2026-11-18"
+    },
+    {
+      "id": "quadruped/horse_cc0",
+      "file": "assets/quadruped/horse_quaternius.glb",
+      "sha256": "fae7a7ec91e0d6a33554efb896fac9c4e8c632644183bcb8cc962f673d3ce609",
+      "bytes": 1108124,
+      "source": "https://poly.pizza/m/qvTrSG9pZF",
+      "download": "https://static.poly.pizza/d37dbc87-ca61-4b2c-a2da-d2f0c4240bef.glb, unchanged",
+      "license": "CC0-1.0",
+      "quote": "Poly Pizza: \"Quaternius … Low Poly Animals Animated … Public Domain (CC0)\"; quaternius.com/packs/ultimateanimatedanimals.html: \"License CC0\"",
+      "author": "Quaternius",
+      "date": "2026-11-18"
+    },
+    {
+      "id": "vehicle_land/car_sedan_cc0",
+      "file": "assets/vehicle_land/sedan_kenney.glb",
+      "sha256": "9c23108265994fda8d5192dff70dae0fea07fe1cacab85ffef4e3a2724092dc1",
+      "bytes": 184616,
+      "source": "https://kenney.nl/assets/car-kit",
+      "download": "kenney.nl download: kenney_car-kit.zip v3.1 (sha256 fac7dacac5c7874348cf19729af3ef205f3d366493edaf0a827d93f4fdf3d0c4): Models/GLB format/sedan.glb + Textures/colormap.png, packed by tools/pack_glb.py",
+      "license": "CC0-1.0",
+      "quote": "kenney.nl: \"License: Creative Commons CC0\"; License.txt: \"License: (Creative Commons Zero, CC0) … You can use this content for personal, educational, and commercial purposes.\"",
+      "author": "Kenney",
+      "date": "2026-11-18"
+    }
+  ]
+}

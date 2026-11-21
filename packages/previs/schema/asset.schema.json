@@ -1,0 +1,424 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://lumina-video.app/schema/previs/asset-1.json",
+  "title": "Previs asset",
+  "description": "One catalogue entry: what a thing is, how to build or load it, its real size, its attach points (sockets), poses and clips, and its licence. Asset space: Y-up, faces +Z, origin at the feet / base centre, metres.",
+  "type": "object",
+  "required": [
+    "version",
+    "id",
+    "family",
+    "source",
+    "size",
+    "license"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "const": "previs-asset/1"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9_]+(/[a-z0-9_.-]+)+$",
+      "description": "family/name; the file lives at catalogue/<id>.json."
+    },
+    "name": {
+      "type": "string",
+      "description": "Readable name."
+    },
+    "family": {
+      "enum": [
+        "person",
+        "quadruped",
+        "bird",
+        "fish",
+        "vehicle_land",
+        "vehicle_air",
+        "vehicle_water",
+        "building",
+        "set",
+        "nature",
+        "prop",
+        "product",
+        "kit"
+      ],
+      "description": "Decides the default sockets, poses and gait logic the engine expects."
+    },
+    "tags": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "For search and for the planner: era, region, style (bagan, 11th_century, modern, myanmar…)."
+    },
+    "source": {
+      "description": "How to make it.",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "kind",
+            "builder"
+          ],
+          "additionalProperties": false,
+          "description": "Made in code by a builder function (stand-ins, parametric buildings, products).",
+          "properties": {
+            "kind": {
+              "const": "builder"
+            },
+            "builder": {
+              "type": "string",
+              "pattern": "^[a-z0-9_.]+$"
+            },
+            "params": {
+              "type": "object"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "kind",
+            "file"
+          ],
+          "additionalProperties": false,
+          "description": "A glTF / GLB file (CC0 model, our own model, or a user upload). The engine fetches it through a resolver function (R2, addressed by sha256), never by a hard-coded URL.",
+          "properties": {
+            "kind": {
+              "const": "gltf"
+            },
+            "file": {
+              "type": "string",
+              "description": "Path in the model store (today the local cache packages/previs/assets/, later R2 by sha256). Fetched through a resolver and checked against sha256."
+            },
+            "sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "node": {
+              "type": "string",
+              "description": "Use only this node of the file."
+            },
+            "fix": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "Normalise a model that faces the wrong way, is in centimetres, etc.",
+              "properties": {
+                "yaw": {
+                  "type": "number"
+                },
+                "scale": {
+                  "type": "number"
+                },
+                "offset": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  },
+                  "minItems": 3,
+                  "maxItems": 3
+                }
+              }
+            },
+            "animations": {
+              "type": "array",
+              "description": "More clips for the same skeleton from other files (matched by bone name), e.g. an animation library for a base body.",
+              "items": {
+                "type": "object",
+                "required": [
+                  "file"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "file": {
+                    "type": "string"
+                  },
+                  "sha256": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "kind",
+            "base",
+            "parts"
+          ],
+          "additionalProperties": false,
+          "description": "A kit: a base asset plus named parts placed on its sockets (a war elephant with its crew, a car with a driver, a plane with a pilot).",
+          "properties": {
+            "kind": {
+              "const": "composite"
+            },
+            "base": {
+              "type": "string"
+            },
+            "parts": {
+              "type": "object",
+              "propertyNames": {
+                "pattern": "^[a-z0-9][a-z0-9_]*$"
+              },
+              "additionalProperties": {
+                "type": "object",
+                "required": [
+                  "on"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "role": {
+                    "type": "string",
+                    "description": "Default role; the shot's cast picks its look."
+                  },
+                  "asset": {
+                    "type": "string"
+                  },
+                  "on": {
+                    "type": "string",
+                    "description": "Socket of the base, or base-part.socket."
+                  },
+                  "pose": {
+                    "type": "string"
+                  },
+                  "hold": {
+                    "type": "object",
+                    "description": "Same shape as a shot's hold."
+                  },
+                  "optional": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "params": {
+      "type": "object",
+      "description": "JSON Schema of the params a shot may pass (age, height, body length, label image…). The engine checks shot params against it."
+    },
+    "size": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Real size in metres. A glTF is scaled so its height (or length) matches; this is what keeps a person, an elephant and a door in proportion.",
+      "properties": {
+        "height": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "length": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "width": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "fit": {
+          "enum": [
+            "height",
+            "length",
+            "box",
+            "none"
+          ],
+          "default": "height",
+          "description": "height / length: uniform scale to that size. box: scale each axis to width, height and length (stylised models with toy proportions, e.g. a chunky car). none: as authored."
+        }
+      },
+      "minProperties": 1
+    },
+    "sockets": {
+      "type": "object",
+      "description": "Named attach points in asset space. Standard names per family: person hand_l, hand_r, head, back, hip; quadruped neck (mahout), seat, seat_2…, rump; vehicles driver, passenger_1…, wheel_fl…; props grip, tip; products label.",
+      "propertyNames": {
+        "pattern": "^[a-z0-9][a-z0-9_]*$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "at"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "rot": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3,
+            "description": "yaw, pitch, roll degrees."
+          },
+          "bone": {
+            "type": "string",
+            "description": "Follow this bone / node of a glTF model: `at` is where the socket is in the bind pose (asset space), and it moves with the bone."
+          },
+          "kind": {
+            "enum": [
+              "grip",
+              "seat",
+              "mount",
+              "tip",
+              "look",
+              "surface"
+            ]
+          },
+          "pose": {
+            "type": "string",
+            "description": "Pose a person takes when put on this socket (astride on an elephant seat, drive in a driver seat)."
+          },
+          "straddle": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "Seats ridden astride: how far (m) each knee spreads out from the hip joint — narrow on an elephant's neck (0.36), wide on its rump (0.55)."
+          }
+        }
+      }
+    },
+    "poses": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Static poses: stand, sit, kneel, lie, astride, drive, crouch…"
+    },
+    "clips": {
+      "type": "object",
+      "description": "Body animations. stride + speed range let the engine pick walk/run/gallop from path speed with no foot sliding.",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "source": {
+            "type": "string",
+            "description": "Clip name in the glTF (or its extra animation files), or proc:<name> for a procedural motion. On a glTF humanoid, throw / wave / shoot_bow stay procedural (arm IK over the idle clip)."
+          },
+          "loop": {
+            "type": "boolean"
+          },
+          "stride": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "Metres travelled per cycle."
+          },
+          "speed": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 0
+            },
+            "minItems": 2,
+            "maxItems": 2,
+            "description": "m/s range this gait is used for."
+          },
+          "duration": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          }
+        }
+      }
+    },
+    "materials": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Material slots a shot's look.tint / look.texture can change."
+    },
+    "variants": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "instancing": {
+      "enum": [
+        "auto",
+        "never"
+      ],
+      "default": "auto",
+      "description": "Crowds of this asset are instanced unless never."
+    },
+    "rig": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "How the engine drives a glTF model.",
+      "properties": {
+        "kind": {
+          "enum": [
+            "humanoid",
+            "quadruped",
+            "vehicle",
+            "static"
+          ],
+          "description": "Default from the family: person → humanoid, quadruped → quadruped, vehicle_* → vehicle."
+        },
+        "bones": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Humanoid bone names when they differ from the Unreal / Quaternius defaults: hips, upper_leg_l, lower_leg_l, foot_l, upper_arm_l, lower_arm_l, hand_l (and _r), head."
+        },
+        "wheels": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Vehicle: wheel node names; they turn with the distance driven."
+        }
+      }
+    },
+    "license": {
+      "type": "object",
+      "required": [
+        "name",
+        "status"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "v1 accepts CC0-1.0, own (made by us) and user (the user's upload). CC-BY and others are refused until credits exist."
+        },
+        "status": {
+          "enum": [
+            "verified",
+            "pending"
+          ],
+          "description": "pending = not yet checked; the engine refuses the asset unless a dev flag (allowPending / --allow-pending) is set."
+        },
+        "author": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "attribution": {
+          "type": "string",
+          "description": "Text we must show, if the licence needs it."
+        },
+        "checked": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        }
+      }
+    },
+    "notes": {
+      "type": "string"
+    }
+  }
+}

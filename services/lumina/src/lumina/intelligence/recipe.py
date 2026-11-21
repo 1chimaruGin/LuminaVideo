@@ -134,6 +134,11 @@ def look_prompt(key: str, recipe: Recipe | None = None) -> str:
     """How every picture of a show is drawn, in the image model's words."""
     if key == "sample" and recipe is not None and recipe.look.strip():
         return recipe.look.strip()
+    if key == "product":
+        #: Create → Ads: the creator's product, photographed (`intelligence.ads`).
+        from lumina.intelligence import ads
+
+        return ads.LOOK
     if key in LOOKS:
         return LOOKS[key]
     if key in survive.LOOKS:

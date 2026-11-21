@@ -1,0 +1,42 @@
+{
+  "version": "previs-asset/1",
+  "id": "set/studio_cyclorama",
+  "name": "Studio with curved backdrop",
+  "family": "set",
+  "tags": [
+    "ads",
+    "product"
+  ],
+  "source": {
+    "kind": "builder",
+    "builder": "set.cyclorama"
+  },
+  "params": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "color": {
+        "type": "string",
+        "pattern": "^#[0-9a-fA-F]{6}$"
+      },
+      "pedestal": {
+        "enum": [
+          "none",
+          "round",
+          "square"
+        ]
+      }
+    }
+  },
+  "size": {
+    "width": 8,
+    "fit": "none"
+  },
+  "license": {
+    "name": "own",
+    "status": "verified",
+    "author": "Lumina",
+    "checked": "2026-11-18"
+  },
+  "notes": "Floor and backdrop (on −Z) in one colour; a pedestal at the origin with its top at 0.9 m."
+}

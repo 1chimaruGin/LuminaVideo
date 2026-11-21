@@ -64,6 +64,17 @@ export function currentToken(): string | null {
   }
 }
 
+/**
+ * Whether there is a session to ask about. A query that needs one waits on this: without a
+ * token the API can only answer 401, and every signed-out visit logged four of them.
+ *
+ * A function, not a flag, so it is read when the query would run — sign-in stores the token
+ * and invalidates, and the waiting queries go out then.
+ */
+export function hasToken(): boolean {
+  return Boolean(currentToken())
+}
+
 /** Forget the media cookie on the API. Fire and forget: signing out must not wait on it. */
 export function forgetMediaCookie(): void {
   void fetch(`${BASE}/auth/signout`, { method: 'POST', credentials: 'include' }).catch(() => {})

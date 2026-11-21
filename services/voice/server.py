@@ -39,6 +39,7 @@ import os
 import re
 import threading
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -214,7 +215,28 @@ class Line(BaseModel):
     language: str = "my"
 
 
-def make_app(voices: dict[str, Voice]) -> FastAPI:
+#: A voice trained from a creator's own recordings (#65): `own-<12 hex>-v<n>`, kept under the
+#: own-voices folder by the training machine (`trainer.py`), found when first asked for.
+OWN = re.compile(r"^own-[0-9a-f]{12}-v[1-9]$")
+
+
+def own_voice(root: Path | None, vid: str) -> Voice | None:
+    """A creator's trained voice from the own-voices folder, if it is there and whole."""
+    if root is None or not OWN.match(vid):
+        return None
+    folder = root / vid
+    if not (folder / "lora_weights.safetensors").exists() or not (folder / "ref.wav").exists():
+        return None
+    return Voice(vid, folder, folder / "ref.wav", ("my",))
+
+
+def make_app(
+    voices: dict[str, Voice],
+    own_root: Path | None = None,
+    refresh: Callable[[], None] | None = None,
+) -> FastAPI:
+    """The server. `own_root` is where creators' trained voices are put; `refresh`, when the
+    folder is a shared volume, sees what was put there since this server started."""
     app = FastAPI(title="Lumina house voices", docs_url=None, redoc_url=None)
     key = os.environ.get("HOUSE_VOICE_KEY", "")
     speaker: dict[str, Speaker] = {}
@@ -235,9 +257,16 @@ def make_app(voices: dict[str, Voice]) -> FastAPI:
     def listed() -> list[dict[str, object]]:
         return [{"id": v.id, "languages": list(v.languages)} for v in voices.values()]
 
+    def find(vid: str) -> Voice | None:
+        voice = voices.get(vid) or own_voice(own_root, vid)
+        if voice is None and refresh is not None and OWN.match(vid):
+            refresh()
+            voice = own_voice(own_root, vid)
+        return voice
+
     @app.post("/speak", dependencies=[Depends(allowed)])
     def speak(line: Line) -> Response:
-        voice = voices.get(line.voice)
+        voice = find(line.voice)
         if voice is None:
             raise HTTPException(404, f"no voice {line.voice!r}")
         if line.language not in voice.languages:
@@ -266,9 +295,11 @@ def main() -> None:
     parser.add_argument("--config", type=Path, required=True)
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8010)
+    parser.add_argument("--own", type=Path, default=None, help="creators' trained voices")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
-    uvicorn.run(make_app(read_config(args.config)), host=args.host, port=args.port, log_level="info")
+    app = make_app(read_config(args.config), own_root=args.own)
+    uvicorn.run(app, host=args.host, port=args.port, log_level="info")
 
 
 if __name__ == "__main__":

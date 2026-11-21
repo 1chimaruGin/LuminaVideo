@@ -1,0 +1,8 @@
+{
+  "_note": "CC0 cast for gestures.json",
+  "cast": {
+    "thrower": "person/base_male_cc0",
+    "waver": "person/mannequin_cc0",
+    "archer": "person/base_male_cc0"
+  }
+}

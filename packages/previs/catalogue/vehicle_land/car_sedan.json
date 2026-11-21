@@ -1,0 +1,102 @@
+{
+  "version": "previs-asset/1",
+  "id": "vehicle_land/car_sedan",
+  "name": "Sedan car (stand-in)",
+  "family": "vehicle_land",
+  "tags": [
+    "modern"
+  ],
+  "source": {
+    "kind": "builder",
+    "builder": "standin.car",
+    "params": {
+      "body": "sedan"
+    }
+  },
+  "size": {
+    "length": 4.6,
+    "width": 1.8,
+    "height": 1.45,
+    "fit": "length"
+  },
+  "sockets": {
+    "driver": {
+      "at": [
+        0.37,
+        0.45,
+        0.1
+      ],
+      "kind": "seat",
+      "pose": "drive"
+    },
+    "passenger_1": {
+      "at": [
+        -0.37,
+        0.45,
+        0.1
+      ],
+      "kind": "seat",
+      "pose": "sit"
+    },
+    "wheel_fl": {
+      "at": [
+        0.78,
+        0.32,
+        1.4
+      ],
+      "kind": "mount"
+    },
+    "wheel_fr": {
+      "at": [
+        -0.78,
+        0.32,
+        1.4
+      ],
+      "kind": "mount"
+    },
+    "wheel_rl": {
+      "at": [
+        0.78,
+        0.32,
+        -1.35
+      ],
+      "kind": "mount"
+    },
+    "wheel_rr": {
+      "at": [
+        -0.78,
+        0.32,
+        -1.35
+      ],
+      "kind": "mount"
+    }
+  },
+  "clips": {
+    "drive": {
+      "source": "proc:wheels",
+      "loop": true,
+      "stride": 2.0,
+      "speed": [
+        0,
+        60
+      ]
+    }
+  },
+  "materials": [
+    "paint",
+    "glass"
+  ],
+  "variants": [
+    "sedan",
+    "hatchback",
+    "suv",
+    "taxi"
+  ],
+  "notes": "Driver sits on the left (+X) for right-hand traffic; mirror for left-hand traffic countries. Seat sockets are the cushion top (0.45 m), so a seated 1.72 m driver's head clears the 1.45 m roof.",
+  "license": {
+    "name": "own",
+    "status": "verified",
+    "author": "Lumina",
+    "checked": "2026-11-18"
+  }
+}

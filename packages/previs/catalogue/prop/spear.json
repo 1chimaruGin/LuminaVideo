@@ -1,0 +1,45 @@
+{
+  "version": "previs-asset/1",
+  "id": "prop/spear",
+  "name": "Foot soldier's spear",
+  "family": "prop",
+  "tags": [
+    "weapon"
+  ],
+  "source": {
+    "kind": "builder",
+    "builder": "standin.lance",
+    "params": {
+      "tassel": false
+    }
+  },
+  "size": {
+    "length": 2.4,
+    "fit": "length"
+  },
+  "sockets": {
+    "grip": {
+      "at": [
+        0,
+        0.8,
+        0
+      ],
+      "kind": "grip"
+    },
+    "tip": {
+      "at": [
+        0,
+        2.4,
+        0
+      ],
+      "kind": "tip"
+    }
+  },
+  "license": {
+    "name": "own",
+    "status": "verified",
+    "author": "Lumina",
+    "checked": "2026-11-18"
+  },
+  "notes": "Long props stand along +Y (upright); grip/tip measured from the butt."
+}

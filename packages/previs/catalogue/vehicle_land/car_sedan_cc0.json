@@ -1,0 +1,73 @@
+{
+  "version": "previs-asset/1",
+  "id": "vehicle_land/car_sedan_cc0",
+  "name": "Sedan (Kenney Car Kit)",
+  "family": "vehicle_land",
+  "tags": [
+    "cc0",
+    "modern",
+    "stylised"
+  ],
+  "source": {
+    "kind": "gltf",
+    "file": "assets/vehicle_land/sedan_kenney.glb",
+    "sha256": "9c23108265994fda8d5192dff70dae0fea07fe1cacab85ffef4e3a2724092dc1"
+  },
+  "size": {
+    "length": 4.6,
+    "width": 1.8,
+    "height": 1.45,
+    "fit": "box"
+  },
+  "sockets": {
+    "driver": {
+      "at": [
+        0.37,
+        0.45,
+        0.1
+      ],
+      "kind": "seat",
+      "pose": "drive"
+    },
+    "passenger_1": {
+      "at": [
+        -0.37,
+        0.45,
+        0.1
+      ],
+      "kind": "seat",
+      "pose": "sit"
+    }
+  },
+  "clips": {
+    "drive": {
+      "source": "proc:wheels",
+      "loop": true,
+      "stride": 2.07,
+      "speed": [
+        0,
+        60
+      ]
+    }
+  },
+  "materials": [
+    "colormap"
+  ],
+  "rig": {
+    "kind": "vehicle",
+    "wheels": [
+      "wheel-front-left",
+      "wheel-front-right",
+      "wheel-back-left",
+      "wheel-back-right"
+    ]
+  },
+  "license": {
+    "name": "CC0-1.0",
+    "status": "verified",
+    "author": "Kenney",
+    "url": "https://kenney.nl/assets/car-kit",
+    "checked": "2026-11-18"
+  },
+  "notes": "Kenney Car Kit 3.1, sedan.glb with its colour map embedded by tools/pack_glb.py. Creator's page kenney.nl/assets/car-kit: \"License: Creative Commons CC0\"; License.txt: \"License: (Creative Commons Zero, CC0) http://creativecommons.org/publicdomain/zero/1.0/ You can use this content for personal, educational, and commercial purposes.\" The kit's proportions are toy-like, so fit box stretches it to a real sedan's 4.6 × 1.8 × 1.45 m. Windows are opaque: a driver is not seen."
+}

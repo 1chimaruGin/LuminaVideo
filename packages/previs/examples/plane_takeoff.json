@@ -1,0 +1,121 @@
+{
+  "version": "previs/1",
+  "id": "plane_takeoff",
+  "title": "Light plane takes off",
+  "note": "Format test: accelerating ground roll, rotation, climb; camera pans from beside the runway.",
+  "target": "omni-1.2",
+  "duration": 8,
+  "aspect": "16:9",
+  "world": {
+    "set": {
+      "asset": "set/airfield",
+      "params": {
+        "runway_length": 800
+      }
+    },
+    "ground": "grass",
+    "sky": "golden_hour"
+  },
+  "cast": {
+    "plane": "vehicle_air/plane_light",
+    "pilot": "person/standin"
+  },
+  "actors": [
+    {
+      "id": "plane",
+      "role": "plane",
+      "at": [
+        0,
+        0,
+        -200
+      ],
+      "yaw": 0,
+      "motion": [
+        {
+          "type": "keys",
+          "t": [
+            0,
+            10
+          ],
+          "interp": "smooth",
+          "keys": [
+            {
+              "t": 0,
+              "at": [
+                0,
+                0,
+                -200
+              ],
+              "pitch": 0
+            },
+            {
+              "t": 4.5,
+              "at": [
+                0,
+                0,
+                20
+              ],
+              "pitch": 0
+            },
+            {
+              "t": 5.2,
+              "at": [
+                0,
+                0.5,
+                60
+              ],
+              "pitch": 8
+            },
+            {
+              "t": 8,
+              "at": [
+                0,
+                28,
+                200
+              ],
+              "pitch": 10
+            },
+            {
+              "t": 10,
+              "at": [
+                0,
+                48,
+                300
+              ],
+              "pitch": 10
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "pilot",
+      "role": "pilot",
+      "on": "plane.pilot"
+    }
+  ],
+  "camera": {
+    "lens": 50,
+    "move": {
+      "type": "pan",
+      "pos": [
+        40,
+        1.7,
+        0
+      ],
+      "from": {
+        "of": "plane"
+      },
+      "to": {
+        "of": "plane"
+      }
+    }
+  },
+  "outputs": {
+    "passes": [
+      "ref",
+      "depth",
+      "first_frame"
+    ]
+  }
+}

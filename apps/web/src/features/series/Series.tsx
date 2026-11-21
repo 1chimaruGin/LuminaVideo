@@ -19,6 +19,7 @@
  *   #/create?clip=<project>                  a talking avatar's clip (`Clip`)
  *   #/create?story=new[&kind=<genre>][&look=<look>][&topic=…] a Story (`StoryNew`)
  *   #/create?explainer=new[&ex=<example>][&topic=…] an Explainer, made like a Home example (`ExplainerNew`)
+ *   #/create?ads=new                         an ad from a product photo (`AdsNew`)
  */
 import { useEffect, useRef, useState } from 'react'
 
@@ -39,6 +40,7 @@ import { LikeNew } from './LikeNew'
 import { NewEpisode } from './NewEpisode'
 import { PILOT } from './pilots'
 import { Setup } from './Setup'
+import { AdsNew } from './AdsNew'
 import { ExplainerNew } from './ExplainerNew'
 import { StoryNew } from './StoryNew'
 import { languageName } from './told'
@@ -171,6 +173,7 @@ export function Series({ s }: { s: Studio }) {
         look={place.look}
       />
     )
+  else if (place.ads) page = <AdsNew onBack={home} onOpen={(id) => go({ e: id })} />
   else if (place.clip) page = <Clip id={place.clip} onBack={home} />
   //: An old link to The Long Con under Story opens it under Explainer, where it is now.
   else if (place.explainer || place.explain || (place.story && place.kind === 'long_con'))

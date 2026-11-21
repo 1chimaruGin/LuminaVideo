@@ -1,0 +1,34 @@
+{
+  "version": "previs-asset/1",
+  "id": "set/airfield",
+  "name": "Small airfield",
+  "family": "set",
+  "tags": [
+    "modern"
+  ],
+  "source": {
+    "kind": "builder",
+    "builder": "set.airfield"
+  },
+  "params": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "runway_length": {
+        "type": "number",
+        "minimum": 300
+      }
+    }
+  },
+  "size": {
+    "length": 1200,
+    "fit": "none"
+  },
+  "license": {
+    "name": "own",
+    "status": "verified",
+    "author": "Lumina",
+    "checked": "2026-11-18"
+  },
+  "notes": "The runway runs along Z, centred on the origin."
+}

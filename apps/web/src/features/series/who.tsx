@@ -113,6 +113,7 @@ const LOOKS: Record<string, string> = {
   cave: 'Caveman',
   minimal: 'Minimal hand-drawn',
   longcon: 'The Long Con',
+  product: 'Product photo',
   pop: 'Red Beanie',
   history: 'Historical cartoon',
   sample: 'Your video’s look',

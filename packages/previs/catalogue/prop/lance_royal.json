@@ -1,0 +1,59 @@
+{
+  "version": "previs-asset/1",
+  "id": "prop/lance_royal",
+  "name": "Royal lance",
+  "family": "prop",
+  "tags": [
+    "bagan",
+    "weapon"
+  ],
+  "source": {
+    "kind": "builder",
+    "builder": "standin.lance",
+    "params": {
+      "tassel": true
+    }
+  },
+  "size": {
+    "length": 2.4,
+    "fit": "length"
+  },
+  "sockets": {
+    "grip": {
+      "at": [
+        0,
+        0.9,
+        0
+      ],
+      "kind": "grip"
+    },
+    "tip": {
+      "at": [
+        0,
+        2.4,
+        0
+      ],
+      "kind": "tip"
+    },
+    "butt": {
+      "at": [
+        0,
+        0,
+        0
+      ],
+      "kind": "mount"
+    }
+  },
+  "materials": [
+    "shaft",
+    "blade",
+    "tassel"
+  ],
+  "notes": "Straight, rigid; red tassel below the blade (keep it in every shot). Long props stand along +Y (upright); grip/tip measured from the butt.",
+  "license": {
+    "name": "own",
+    "status": "verified",
+    "author": "Lumina",
+    "checked": "2026-11-18"
+  }
+}

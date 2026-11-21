@@ -15,6 +15,7 @@ import type { EpisodeOut } from '@lumina/client'
 import { assetUrl } from '../../api/client'
 import { useEpisodes, useShows } from '../../api/queries'
 import { Still } from '../../ui/Still'
+import { AD_KIND_NAME } from './AdsNew'
 import { PILOT } from './pilots'
 import type { Place } from './Series'
 
@@ -122,10 +123,14 @@ const KINDS: Kind[] = [
     id: 'ads',
     name: 'Ads',
     line: 'Your product photo into a shop video',
-    thumb: '/generate/ad_mohinga.jpg',
-    heading: '',
-    says: '',
-    start: '',
+    thumb: '/ads/sale.webp',
+    heading: 'Your product photo, made into an ad',
+    says: 'Add a photo — a phone photo is fine — the price and how to order. Lumina writes it, redraws your product into each shot with its label kept, and adds the price tag and end card.',
+    pic: '/ads/hana.webp',
+    //: A real ad made by Lumina from a phone photo (research/ads/test_run, 14 Nov 2026).
+    clip: '/ads/hana.mp4',
+    start: 'Make an ad',
+    go: { ads: 'new' },
   },
 ]
 
@@ -152,6 +157,10 @@ export function madeAs(e: EpisodeOut, series: string | undefined): string {
     return kind && GENRE_NAME[kind] ? `Story · ${GENRE_NAME[kind]}` : 'Story'
   }
   if (e.format === 'recipe') return MADE_AS.recipe!
+  if (e.format === 'ad') {
+    const kind = (e.character as { ad?: { kind?: string } } | null)?.ad?.kind
+    return kind && AD_KIND_NAME[kind] ? `Ad · ${AD_KIND_NAME[kind]}` : 'Ad'
+  }
   //: A new Explainer names the way it was told (9 Nov 2026); an older one, its format.
   const told = (e.character as { explainer?: { name?: string } } | null)?.explainer?.name
   const name = told ?? MADE_AS[e.format]

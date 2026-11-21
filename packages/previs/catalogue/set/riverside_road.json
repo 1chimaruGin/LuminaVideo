@@ -1,0 +1,46 @@
+{
+  "version": "previs-asset/1",
+  "id": "set/riverside_road",
+  "name": "Riverside road",
+  "family": "set",
+  "tags": [
+    "outdoor"
+  ],
+  "source": {
+    "kind": "builder",
+    "builder": "set.riverside_road"
+  },
+  "params": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "river_at": {
+        "type": "number",
+        "description": "Distance from the road centre to the near bank (m), on -Z."
+      },
+      "river_width": {
+        "type": "number",
+        "minimum": 5
+      },
+      "road_width": {
+        "type": "number",
+        "minimum": 2
+      },
+      "length": {
+        "type": "number",
+        "minimum": 20
+      }
+    }
+  },
+  "size": {
+    "length": 200,
+    "fit": "none"
+  },
+  "license": {
+    "name": "own",
+    "status": "verified",
+    "author": "Lumina",
+    "checked": "2026-11-18"
+  },
+  "notes": "The road runs along X through the origin; the river lies on −Z from river_at to river_at + river_width."
+}

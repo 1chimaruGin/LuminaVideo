@@ -36,6 +36,8 @@ const STEPS = ['Facts', 'Script', 'Storyboard', 'Video']
 /** A Story, or a script of the creator's own: nothing is looked up, so there is no Facts step. */
 const NO_FACTS = ['Script', 'Storyboard', 'Video']
 const OWN = ['Your script', 'Storyboard', 'Video']
+/** An ad (Create → Ads): written from the creator's product, its shots drawn from their photo. */
+const AD = ['Script', 'Shots', 'Video']
 
 /** Which step it is at, by its state. */
 function stepOf(e: EpisodeOut, facts: boolean): number {
@@ -83,8 +85,8 @@ export function EpisodeHead({
 }) {
   const p = (e.character ?? {}) as Plan
   const own = Boolean(p.script)
-  const facts = !own && e.format !== 'story'
-  const steps = own ? OWN : facts ? STEPS : NO_FACTS
+  const facts = !own && e.format !== 'story' && e.format !== 'ad'
+  const steps = own ? OWN : e.format === 'ad' ? AD : facts ? STEPS : NO_FACTS
   const at = stepOf(e, facts)
   //: The voice by its name; one no longer offered by what its id says, unless that is only an id.
   const voices = useVoices(e.language)

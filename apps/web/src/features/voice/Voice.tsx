@@ -10,7 +10,9 @@ import { useEffect, useMemo, useState } from 'react'
 
 import { useChannel, useLanguages } from '../../api/queries'
 import type { Studio } from '../../app/live'
+import { startTask } from '../home/tasks'
 import { PlayerProvider, usePlayer } from './audio'
+import { Changer } from './Changer'
 import { Create } from './Create'
 import { Listen } from './Listen'
 import { Music } from './Music'
@@ -19,6 +21,15 @@ import { toolOf, TOOLS, type ToolId } from './tools'
 import './voice.css'
 
 const REMEMBERED = 'lumina-voice-tool'
+
+/** What each tool's page asks, as Home asks "What do you want to make?". */
+const HEADLINE: Partial<Record<ToolId, string>> = {
+  create: 'Your voice, or one of ours',
+  tts: 'What should it say?',
+  changer: 'Same words, a new voice',
+  music: 'Music for your video',
+  stt: 'Every word, with its time',
+}
 
 function remembered(): ToolId {
   try {
@@ -52,50 +63,61 @@ export function Voice({ s }: { s: Studio }) {
   }, [tool])
 
   const t = toolOf(tool)
+  //: The tools this server can do, as Home's round icons. Those still being built wait off
+  //: the row rather than sitting in it shut.
+  const row = (
+    <div className="vx-tools vx-tasks" role="tablist" aria-label="Voice tools">
+      {TOOLS.filter((x) => x.ready).map((x) => (
+        <button
+          key={x.id}
+          type="button"
+          role="tab"
+          className="vx-tool"
+          aria-selected={x.id === t.id}
+          onClick={() => setTool(x.id)}
+        >
+          <span className="vx-tool-icon">{x.icon}</span>
+          <b>{x.name}</b>
+          <small>{x.line}</small>
+        </button>
+      ))}
+    </div>
+  )
   const nameOf = (code: string) => langs.data?.find((l) => l.code === code)?.name ?? code
 
   return (
     <PlayerProvider>
       <div className="vx">
-        <div className="vx-head">
-          <span className="vx-eyebrow">Voice</span>
-          <h1>Voice studio</h1>
-          <p>Speech, voices and music for your videos, in the languages your viewers speak.</p>
-        </div>
+        <p className="vx-hello">Voice studio · {t.name}</p>
+        <h1 className="vx-h1">{HEADLINE[t.id] ?? t.name}</h1>
 
-        <div className="vx-tools" role="tablist" aria-label="Voice tools">
-          {TOOLS.map((x) => (
-            <button
-              key={x.id}
-              type="button"
-              role="tab"
-              className="vx-tool"
-              aria-selected={x.id === t.id}
-              aria-disabled={!x.ready || undefined}
-              title={x.ready ? undefined : `${x.name} is being built`}
-              onClick={() => x.ready && setTool(x.id)}
-            >
-              <span className="vx-tool-icon">{x.icon}</span>
-              <b>{x.name}</b>
-              {x.ready ? <small>{x.line}</small> : <span className="ui-soon">Soon</span>}
-            </button>
-          ))}
-        </div>
-
-        <article className="vx-ws" role="tabpanel" aria-label={t.name}>
-          <div className="vx-wsb" key={t.id}>
-            {t.id === 'create' ? (
-              <Create language={lang} languages={speakable} onLanguage={setLanguage} />
-            ) : t.id === 'tts' ? (
-              <Speech language={lang} languages={speakable} onLanguage={setLanguage} />
-            ) : t.id === 'music' ? (
-              <Music />
-            ) : (
-              <Listen s={s} languageName={nameOf} />
-            )}
-          </div>
-          <Trouble />
-        </article>
+        {t.id === 'tts' ? (
+          <Speech language={lang} languages={speakable} onLanguage={setLanguage} tools={row} />
+        ) : t.id === 'changer' ? (
+          <Changer
+            language={lang}
+            languages={speakable}
+            onLanguage={setLanguage}
+            tools={row}
+            onDub={() => startTask(s, 'dub')}
+          />
+        ) : (
+          <>
+            {row}
+            <article className="vx-ws" role="tabpanel" aria-label={t.name}>
+              <div className="vx-wsb" key={t.id}>
+                {t.id === 'create' ? (
+                  <Create language={lang} languages={speakable} onLanguage={setLanguage} />
+                ) : t.id === 'music' ? (
+                  <Music />
+                ) : (
+                  <Listen s={s} languageName={nameOf} />
+                )}
+              </div>
+            </article>
+          </>
+        )}
+        <Trouble />
       </div>
     </PlayerProvider>
   )

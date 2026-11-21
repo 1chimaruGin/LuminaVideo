@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://lumina-video.app/schema/previs/scene-1.json",
+  "title": "Previs scene",
+  "description": "What happens, once: the world, the cast, scenery, actors, crowds and markers on one timeline. Shot files point at it (`scene`) and film it with their own camera and time span, so one action can be cut from several angles. Same units and axes as a shot.",
+  "type": "object",
+  "required": [
+    "version",
+    "id"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "const": "previs-scene/1"
+    },
+    "id": {
+      "$ref": "shot-1.json#/$defs/id"
+    },
+    "title": {
+      "type": "string"
+    },
+    "note": {
+      "type": "string"
+    },
+    "meta": {
+      "type": "object",
+      "additionalProperties": {
+        "type": [
+          "string",
+          "number"
+        ]
+      }
+    },
+    "duration": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "maximum": 600,
+      "description": "Length of the scene timeline in seconds (optional; shots pick their own span)."
+    },
+    "seed": {
+      "type": "integer"
+    },
+    "world": {
+      "$ref": "shot-1.json#/$defs/world"
+    },
+    "cast": {
+      "type": "object",
+      "propertyNames": {
+        "$ref": "shot-1.json#/$defs/id"
+      },
+      "additionalProperties": {
+        "$ref": "shot-1.json#/$defs/castEntry"
+      }
+    },
+    "scenery": {
+      "type": "array",
+      "items": {
+        "$ref": "shot-1.json#/$defs/scenery"
+      }
+    },
+    "actors": {
+      "type": "array",
+      "items": {
+        "$ref": "shot-1.json#/$defs/actor"
+      }
+    },
+    "crowds": {
+      "type": "array",
+      "items": {
+        "$ref": "shot-1.json#/$defs/crowd"
+      }
+    },
+    "markers": {
+      "$ref": "shot-1.json#/properties/markers"
+    }
+  }
+}

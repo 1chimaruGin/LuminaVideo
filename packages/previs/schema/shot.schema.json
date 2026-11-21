@@ -1,0 +1,1476 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://lumina-video.app/schema/previs/shot-1.json",
+  "title": "Previs shot",
+  "description": "One shot of a previs: what is in the world, who does what when, and how the camera sees it. Either self-contained (world, cast, actors, crowds here) or pointing at a scene file (`scene`) and adding only its camera, time span, target and outputs. Units: metres, seconds, degrees. World is Y-up and right-handed (glTF / Three.js). The ground is the XZ plane. yaw 0 faces +Z, yaw 90 faces +X. Every time in a shot is scene time.",
+  "type": "object",
+  "required": [
+    "version",
+    "id",
+    "camera"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "const": "previs/1"
+    },
+    "id": {
+      "$ref": "#/$defs/id",
+      "description": "Unique within the project, e.g. anawrahta_p2_s02."
+    },
+    "title": {
+      "type": "string"
+    },
+    "note": {
+      "type": "string",
+      "description": "Free text for people: what the shot must show."
+    },
+    "meta": {
+      "type": "object",
+      "description": "Where the shot belongs: episode, script line, shot number. Not used by the engine.",
+      "additionalProperties": {
+        "type": [
+          "string",
+          "number"
+        ]
+      }
+    },
+    "scene": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The scene this shot films: its id (looked up next to this file as <id>.scene.json or <id>.json), or a path relative to this file. With a scene, world / cast / markers here override the scene's, and actors, crowds and scenery come from the scene only."
+    },
+    "t": {
+      "$ref": "#/$defs/span",
+      "description": "[start, end] on the scene timeline that this shot shows. Frame i shows scene time t[0] + i / fps. Without frames or duration, the shot lasts t[1] − t[0]."
+    },
+    "hide": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/id"
+      },
+      "uniqueItems": true,
+      "description": "Actors or crowds of the scene to leave out of this shot."
+    },
+    "target": {
+      "type": "string",
+      "description": "Video model preset from schema/targets.json (e.g. omni-1.2, ltx-2.3, wan-vace, heygen). Sets fps, frame count limits, resolution and the outputs that model needs. Explicit fields below win."
+    },
+    "duration": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "maximum": 60,
+      "description": "Seconds. Give duration or frames, not both."
+    },
+    "frames": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1800
+    },
+    "fps": {
+      "type": "number",
+      "enum": [
+        12,
+        15,
+        16,
+        24,
+        25,
+        30,
+        60
+      ]
+    },
+    "aspect": {
+      "enum": [
+        "16:9",
+        "9:16",
+        "1:1",
+        "4:3",
+        "3:4"
+      ]
+    },
+    "resolution": {
+      "type": "object",
+      "required": [
+        "width",
+        "height"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "width": {
+          "type": "integer",
+          "minimum": 64,
+          "maximum": 4096
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 64,
+          "maximum": 4096
+        }
+      }
+    },
+    "seed": {
+      "type": "integer",
+      "description": "Makes crowd jitter and variants repeatable. Same file + same seed = the same frames."
+    },
+    "world": {
+      "$ref": "#/$defs/world"
+    },
+    "cast": {
+      "type": "object",
+      "description": "Role → asset. Shots name roles (soldier, king, car, product); the cast decides what each role looks like for this task: a stand-in, a CC0 model, or a user's upload. Swap the cast, keep the shot.",
+      "propertyNames": {
+        "$ref": "#/$defs/id"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/castEntry"
+      }
+    },
+    "scenery": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/scenery"
+      },
+      "description": "Static things: buildings, trees, rocks. Repeated items are instanced."
+    },
+    "actors": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/actor"
+      },
+      "description": "Things that matter one by one: people, animals, vehicles, props, products."
+    },
+    "crowds": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/crowd"
+      },
+      "description": "Many of the same role moving together (armies, traffic, flocks, audiences). Instanced."
+    },
+    "camera": {
+      "$ref": "#/$defs/camera"
+    },
+    "markers": {
+      "type": "array",
+      "description": "Named moments, e.g. where a voice line starts, for syncing with narration.",
+      "items": {
+        "type": "object",
+        "required": [
+          "t",
+          "label"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "t": {
+            "$ref": "#/$defs/time"
+          },
+          "label": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "outputs": {
+      "$ref": "#/$defs/outputs"
+    }
+  },
+  "allOf": [
+    {
+      "not": {
+        "required": [
+          "duration",
+          "frames"
+        ]
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "scene"
+        ]
+      },
+      "then": {
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "actors"
+              ]
+            },
+            {
+              "required": [
+                "crowds"
+              ]
+            },
+            {
+              "required": [
+                "scenery"
+              ]
+            }
+          ]
+        }
+      },
+      "else": {
+        "not": {
+          "required": [
+            "hide"
+          ]
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]*$"
+    },
+    "assetId": {
+      "type": "string",
+      "pattern": "^[a-z0-9_]+(/[a-z0-9_.-]+)+$",
+      "description": "Catalogue id, family/name, e.g. person/soldier_spear."
+    },
+    "roleRef": {
+      "type": "string",
+      "pattern": "^@[a-z0-9][a-z0-9_-]*$",
+      "description": "@role, looked up in cast."
+    },
+    "socketRef": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]*(\\.[a-z0-9][a-z0-9_-]*)+$",
+      "description": "actor.socket or actor.part.socket, e.g. king.hand_l, el0.rider.head."
+    },
+    "vec3": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      },
+      "minItems": 3,
+      "maxItems": 3
+    },
+    "time": {
+      "type": "number",
+      "minimum": 0
+    },
+    "span": {
+      "type": "array",
+      "items": {
+        "type": "number",
+        "minimum": 0
+      },
+      "minItems": 2,
+      "maxItems": 2,
+      "description": "[start, end] in seconds."
+    },
+    "yaw": {
+      "type": "number",
+      "description": "Degrees about +Y. 0 faces +Z, 90 faces +X."
+    },
+    "point": {
+      "description": "A place: coordinates, or an actor / socket (followed if it moves), optionally offset.",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/vec3"
+        },
+        {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9_-]*(\\.[a-z0-9][a-z0-9_-]*)*$"
+        },
+        {
+          "type": "object",
+          "required": [
+            "of"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "of": {
+              "type": "string"
+            },
+            "offset": {
+              "$ref": "#/$defs/vec3"
+            }
+          }
+        }
+      ]
+    },
+    "look": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Per-use changes that keep the asset's shape: colours, a label picture, a variant.",
+      "properties": {
+        "variant": {
+          "type": "string"
+        },
+        "tint": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^#[0-9a-fA-F]{6}$"
+          },
+          "description": "Material slot → colour."
+        },
+        "texture": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Texture slot → uploaded image id (e.g. a product label)."
+        }
+      }
+    },
+    "castEntry": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/assetId"
+        },
+        {
+          "type": "object",
+          "required": [
+            "asset"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "asset": {
+              "$ref": "#/$defs/assetId"
+            },
+            "look": {
+              "$ref": "#/$defs/look"
+            },
+            "params": {
+              "type": "object"
+            }
+          }
+        }
+      ]
+    },
+    "what": {
+      "description": "Which asset: a role from the cast, or an asset id directly.",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "role"
+          ],
+          "properties": {
+            "role": {
+              "$ref": "#/$defs/id"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "asset"
+          ],
+          "properties": {
+            "asset": {
+              "$ref": "#/$defs/assetId"
+            }
+          }
+        }
+      ]
+    },
+    "world": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "set": {
+          "type": "object",
+          "required": [
+            "asset"
+          ],
+          "additionalProperties": false,
+          "description": "A ready-made place (riverside road, throne hall, city street, studio). Its params are checked by the asset's own params schema.",
+          "properties": {
+            "asset": {
+              "$ref": "#/$defs/assetId"
+            },
+            "params": {
+              "type": "object"
+            },
+            "look": {
+              "$ref": "#/$defs/look"
+            }
+          }
+        },
+        "ground": {
+          "enum": [
+            "sand",
+            "grass",
+            "dirt",
+            "stone",
+            "asphalt",
+            "water",
+            "studio_floor",
+            "none"
+          ]
+        },
+        "sky": {
+          "enum": [
+            "day",
+            "golden_hour",
+            "dusk",
+            "night",
+            "dawn",
+            "overcast",
+            "studio"
+          ]
+        },
+        "sun": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "azimuth": {
+              "type": "number"
+            },
+            "elevation": {
+              "type": "number",
+              "minimum": -10,
+              "maximum": 90
+            }
+          }
+        },
+        "fog": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Visibility in metres; 0 or absent = none."
+        }
+      }
+    },
+    "scenery": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/what"
+        }
+      ],
+      "type": "object",
+      "properties": {
+        "role": true,
+        "asset": true,
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "params": {
+          "type": "object"
+        },
+        "look": {
+          "$ref": "#/$defs/look"
+        },
+        "at": {
+          "$ref": "#/$defs/vec3"
+        },
+        "yaw": {
+          "$ref": "#/$defs/yaw"
+        },
+        "scale": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "along": {
+          "type": "object",
+          "required": [
+            "points",
+            "spacing"
+          ],
+          "additionalProperties": false,
+          "description": "Repeat along a line, e.g. palms on the far bank.",
+          "properties": {
+            "points": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/vec3"
+              },
+              "minItems": 2
+            },
+            "spacing": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "jitter": {
+              "type": "number",
+              "minimum": 0
+            }
+          }
+        },
+        "scatter": {
+          "type": "object",
+          "required": [
+            "center",
+            "size",
+            "count"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "center": {
+              "$ref": "#/$defs/vec3"
+            },
+            "size": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 2,
+              "maxItems": 2
+            },
+            "count": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 5000
+            }
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "actor": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/what"
+        }
+      ],
+      "type": "object",
+      "required": [
+        "id"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "role": true,
+        "asset": true,
+        "params": {
+          "type": "object",
+          "description": "Builder params, checked by the asset's params schema (e.g. age, height, body length)."
+        },
+        "look": {
+          "$ref": "#/$defs/look"
+        },
+        "at": {
+          "$ref": "#/$defs/vec3",
+          "description": "Start position (feet / base on the ground)."
+        },
+        "on": {
+          "$ref": "#/$defs/socketRef",
+          "description": "Start attached to another actor's socket instead (rider on a seat, lance in a hand)."
+        },
+        "yaw": {
+          "$ref": "#/$defs/yaw"
+        },
+        "scale": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Rarely needed: assets already have real sizes."
+        },
+        "pose": {
+          "type": "string",
+          "description": "Starting pose from the asset's poses: stand, sit, kneel, lie, astride, drive…"
+        },
+        "hold": {
+          "$ref": "#/$defs/hold"
+        },
+        "parts": {
+          "type": "object",
+          "description": "For kit assets (a crewed elephant, a car with a driver): change a named part — its role, pose or what it holds.",
+          "additionalProperties": {
+            "$ref": "#/$defs/partOverride"
+          }
+        },
+        "visible": {
+          "$ref": "#/$defs/span",
+          "description": "Only shown during this span."
+        },
+        "motion": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/segment"
+          },
+          "description": "What it does, in time order. Gaps hold the last state."
+        }
+      },
+      "additionalProperties": false
+    },
+    "hold": {
+      "type": "object",
+      "description": "Socket of this actor → what it holds there: an actor id, @role or asset id (a new prop is made). E.g. {\"hand_l\": \"@royal_lance\"}. Long props (lance, spear, banner) rest their butt on the seat or the ground; hold.aim points the item's tip at a place (an umbrella over the rider's head).",
+      "propertyNames": {
+        "$ref": "#/$defs/id"
+      },
+      "additionalProperties": {
+        "oneOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "object",
+            "required": [
+              "item"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "item": {
+                "type": "string"
+              },
+              "aim": {
+                "$ref": "#/$defs/point",
+                "description": "Point the item's tip at this (an umbrella over the rider's head, a spear at a target)."
+              },
+              "grip": {
+                "type": "string",
+                "description": "Which socket of the item is held; default grip."
+              }
+            }
+          }
+        ]
+      }
+    },
+    "partOverride": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "role": {
+          "$ref": "#/$defs/id"
+        },
+        "asset": {
+          "$ref": "#/$defs/assetId"
+        },
+        "pose": {
+          "type": "string"
+        },
+        "hold": {
+          "$ref": "#/$defs/hold"
+        },
+        "look": {
+          "$ref": "#/$defs/look"
+        },
+        "absent": {
+          "type": "boolean",
+          "description": "Leave this part out (an elephant without a rear guard)."
+        }
+      }
+    },
+    "segment": {
+      "type": "object",
+      "required": [
+        "type",
+        "t"
+      ],
+      "properties": {
+        "type": {
+          "enum": [
+            "hold",
+            "path",
+            "keys",
+            "clip",
+            "attach",
+            "ballistic",
+            "follow",
+            "orbit"
+          ]
+        },
+        "t": {
+          "$ref": "#/$defs/span"
+        }
+      },
+      "oneOf": [
+        {
+          "properties": {
+            "type": {
+              "const": "hold"
+            },
+            "t": true
+          },
+          "additionalProperties": false
+        },
+        {
+          "description": "Move along points. The body animation (walk, trot, run, drive, fly) is chosen from speed and the asset's clips so feet don't slide.",
+          "properties": {
+            "type": {
+              "const": "path"
+            },
+            "t": true,
+            "points": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/vec3"
+              },
+              "minItems": 2
+            },
+            "curve": {
+              "enum": [
+                "linear",
+                "smooth"
+              ]
+            },
+            "speed": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "m/s; without it the path takes the whole span."
+            },
+            "ease": {
+              "enum": [
+                "none",
+                "in",
+                "out",
+                "in_out"
+              ]
+            },
+            "face": {
+              "enum": [
+                "along",
+                "keep"
+              ]
+            },
+            "gait": {
+              "type": "string",
+              "description": "auto (default), none, or a clip name such as walk, run, gallop, march."
+            },
+            "bank": {
+              "type": "number",
+              "description": "Vehicles: lean into turns, degrees per (rad/s) of turn rate."
+            }
+          },
+          "required": [
+            "points"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "Exact keyframes for position / yaw / pose.",
+          "properties": {
+            "type": {
+              "const": "keys"
+            },
+            "t": true,
+            "keys": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "required": [
+                  "t"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "t": {
+                    "$ref": "#/$defs/time"
+                  },
+                  "at": {
+                    "$ref": "#/$defs/vec3"
+                  },
+                  "yaw": {
+                    "$ref": "#/$defs/yaw"
+                  },
+                  "pitch": {
+                    "type": "number"
+                  },
+                  "roll": {
+                    "type": "number"
+                  },
+                  "pose": {
+                    "type": "string"
+                  }
+                }
+              },
+              "description": "Key times are scene times, like t. smooth = cubic through the keys, easing in at the first key and out at the last."
+            },
+            "interp": {
+              "enum": [
+                "linear",
+                "smooth",
+                "step"
+              ]
+            }
+          },
+          "required": [
+            "keys"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "Play a body clip in place (wave, throw, drink, pull, cheer).",
+          "properties": {
+            "type": {
+              "const": "clip"
+            },
+            "t": true,
+            "clip": {
+              "type": "string"
+            },
+            "loop": {
+              "type": "boolean"
+            },
+            "rate": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            }
+          },
+          "required": [
+            "clip"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "Ride on / be held by another actor's socket for the span (a lance in a hand until it is thrown).",
+          "properties": {
+            "type": {
+              "const": "attach"
+            },
+            "t": true,
+            "to": {
+              "$ref": "#/$defs/socketRef"
+            },
+            "aim": {
+              "$ref": "#/$defs/point"
+            }
+          },
+          "required": [
+            "to"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "Thrown / falling under gravity from where it is at t[0] (its hand-off from an attach is seamless). Give velocity, or a target to hit with a speed (the engine solves the angle). `point` picks which point flies the parabola; stick buries the tip on contact.",
+          "properties": {
+            "type": {
+              "const": "ballistic"
+            },
+            "t": true,
+            "velocity": {
+              "$ref": "#/$defs/vec3"
+            },
+            "hit": {
+              "$ref": "#/$defs/point"
+            },
+            "speed": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "gravity": {
+              "type": "number",
+              "default": 9.81
+            },
+            "orient": {
+              "enum": [
+                "along_flight",
+                "spin",
+                "keep"
+              ]
+            },
+            "point": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9_]*$",
+              "description": "Which point flies the parabola: the object's origin (default) or one of its sockets, e.g. \"tip\" for a lance thrown tip-first. velocity / hit apply to that point, and it starts where that socket is at t[0]."
+            },
+            "stick": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "depth": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "on": {
+                  "enum": [
+                    "ground",
+                    "any"
+                  ]
+                }
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "description": "Keep an offset from another actor (an escort riding beside a palanquin).",
+          "properties": {
+            "type": {
+              "const": "follow"
+            },
+            "t": true,
+            "target": {
+              "type": "string"
+            },
+            "offset": {
+              "$ref": "#/$defs/vec3"
+            },
+            "lag": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "target"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "Circle a point (birds, a plane over a city).",
+          "properties": {
+            "type": {
+              "const": "orbit"
+            },
+            "t": true,
+            "center": {
+              "$ref": "#/$defs/point"
+            },
+            "radius": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "height": {
+              "type": "number",
+              "description": "Height above the ground (absolute y); default the centre's height."
+            },
+            "from": {
+              "type": "number",
+              "description": "Start angle, degrees, yaw convention (0 = on the +Z side). Default 0."
+            },
+            "to": {
+              "type": "number",
+              "description": "End angle, degrees. Default 360."
+            }
+          },
+          "required": [
+            "center",
+            "radius"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "crowd": {
+      "allOf": [
+        {
+          "oneOf": [
+            {
+              "type": "object",
+              "required": [
+                "role"
+              ]
+            },
+            {
+              "type": "object",
+              "required": [
+                "asset"
+              ]
+            },
+            {
+              "type": "object",
+              "required": [
+                "mix"
+              ]
+            }
+          ]
+        }
+      ],
+      "type": "object",
+      "required": [
+        "id",
+        "formation"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "role": {
+          "$ref": "#/$defs/id"
+        },
+        "asset": {
+          "$ref": "#/$defs/assetId"
+        },
+        "mix": {
+          "type": "array",
+          "minItems": 1,
+          "description": "Several roles in one crowd, by weight (spearmen and banner carriers).",
+          "items": {
+            "type": "object",
+            "required": [
+              "role",
+              "weight"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "role": {
+                "$ref": "#/$defs/id"
+              },
+              "weight": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "hold": {
+                "$ref": "#/$defs/hold"
+              }
+            }
+          }
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5000,
+          "description": "Optional cap; formations fill their size otherwise."
+        },
+        "formation": {
+          "type": "object",
+          "required": [
+            "type",
+            "center"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "enum": [
+                "block",
+                "column",
+                "line",
+                "scatter",
+                "ring"
+              ]
+            },
+            "center": {
+              "$ref": "#/$defs/vec3"
+            },
+            "yaw": {
+              "$ref": "#/$defs/yaw",
+              "description": "Which way the crowd faces and marches."
+            },
+            "length": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "Metres along the facing direction."
+            },
+            "abreast": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "People side by side."
+            },
+            "spacing": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "minItems": 2,
+              "maxItems": 2,
+              "description": "[side, depth] metres."
+            },
+            "jitter": {
+              "type": "number",
+              "minimum": 0
+            },
+            "radius": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "ring / scatter"
+            },
+            "avoid": {
+              "type": "array",
+              "description": "Keep this clearance (m) from these actors' footprints, e.g. soldiers walk beside the elephants, not through them.",
+              "items": {
+                "type": "object",
+                "required": [
+                  "actor",
+                  "clearance"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "actor": {
+                    "$ref": "#/$defs/id"
+                  },
+                  "clearance": {
+                    "type": "number",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          }
+        },
+        "action": {
+          "type": "string",
+          "description": "Body clip for everyone: walk, march, run, stand, idle, cheer, fight."
+        },
+        "march": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Move the whole formation.",
+          "properties": {
+            "t": {
+              "$ref": "#/$defs/span"
+            },
+            "speed": {
+              "type": "number",
+              "minimum": 0
+            },
+            "yaw": {
+              "$ref": "#/$defs/yaw"
+            }
+          }
+        },
+        "hold": {
+          "$ref": "#/$defs/hold"
+        },
+        "variants": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16,
+          "description": "Animation phase variants so they don't move in lockstep (default 6)."
+        },
+        "look": {
+          "$ref": "#/$defs/look"
+        }
+      },
+      "additionalProperties": false
+    },
+    "camera": {
+      "type": "object",
+      "required": [
+        "move"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "lens": {
+          "type": "number",
+          "minimum": 8,
+          "maximum": 400,
+          "description": "Focal length in mm, full-frame equivalent. 24 wide, 35 normal-wide, 50 normal, 85+ tele."
+        },
+        "move": {
+          "type": "object",
+          "required": [
+            "type"
+          ],
+          "properties": {
+            "type": {
+              "enum": [
+                "static",
+                "pan",
+                "track",
+                "dolly",
+                "orbit",
+                "crane",
+                "follow",
+                "keys"
+              ]
+            }
+          },
+          "oneOf": [
+            {
+              "properties": {
+                "type": {
+                  "const": "static"
+                },
+                "pos": {
+                  "$ref": "#/$defs/vec3"
+                },
+                "look": {
+                  "$ref": "#/$defs/point"
+                }
+              },
+              "required": [
+                "pos",
+                "look"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "description": "Stay put, turn from one look point to another.",
+              "properties": {
+                "type": {
+                  "const": "pan"
+                },
+                "pos": {
+                  "$ref": "#/$defs/vec3"
+                },
+                "from": {
+                  "$ref": "#/$defs/point"
+                },
+                "to": {
+                  "$ref": "#/$defs/point"
+                },
+                "ease": {
+                  "enum": [
+                    "none",
+                    "in",
+                    "out",
+                    "in_out"
+                  ]
+                }
+              },
+              "required": [
+                "pos",
+                "from",
+                "to"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "description": "Slide sideways with the action; position and look move by the same amount.",
+              "properties": {
+                "type": {
+                  "const": "track"
+                },
+                "pos": {
+                  "$ref": "#/$defs/vec3"
+                },
+                "look": {
+                  "$ref": "#/$defs/vec3"
+                },
+                "by": {
+                  "$ref": "#/$defs/vec3"
+                },
+                "ease": {
+                  "enum": [
+                    "none",
+                    "in",
+                    "out",
+                    "in_out"
+                  ]
+                }
+              },
+              "required": [
+                "pos",
+                "look",
+                "by"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "description": "Push in / pull out toward the look point; distance is a fraction (0.7 = 30% closer).",
+              "properties": {
+                "type": {
+                  "const": "dolly"
+                },
+                "pos": {
+                  "$ref": "#/$defs/vec3"
+                },
+                "look": {
+                  "$ref": "#/$defs/point"
+                },
+                "distance": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                "ease": {
+                  "enum": [
+                    "none",
+                    "in",
+                    "out",
+                    "in_out"
+                  ]
+                }
+              },
+              "required": [
+                "pos",
+                "look",
+                "distance"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "properties": {
+                "type": {
+                  "const": "orbit"
+                },
+                "center": {
+                  "$ref": "#/$defs/point"
+                },
+                "radius": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                "height": {
+                  "type": "number",
+                  "description": "Camera height above the ground (absolute y); default the centre's height."
+                },
+                "from": {
+                  "type": "number",
+                  "description": "Start angle, degrees, yaw convention: 0 puts the camera on the +Z side of the centre."
+                },
+                "to": {
+                  "type": "number"
+                },
+                "ease": {
+                  "enum": [
+                    "none",
+                    "in",
+                    "out",
+                    "in_out"
+                  ]
+                }
+              },
+              "required": [
+                "center",
+                "radius",
+                "from",
+                "to"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "description": "Rise or sink while looking at a point.",
+              "properties": {
+                "type": {
+                  "const": "crane"
+                },
+                "pos": {
+                  "$ref": "#/$defs/vec3"
+                },
+                "rise": {
+                  "type": "number"
+                },
+                "look": {
+                  "$ref": "#/$defs/point"
+                },
+                "ease": {
+                  "enum": [
+                    "none",
+                    "in",
+                    "out",
+                    "in_out"
+                  ]
+                }
+              },
+              "required": [
+                "pos",
+                "rise",
+                "look"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "description": "Chase an actor at an offset in its own frame (behind a car, beside a rider).",
+              "properties": {
+                "type": {
+                  "const": "follow"
+                },
+                "target": {
+                  "type": "string"
+                },
+                "offset": {
+                  "$ref": "#/$defs/vec3"
+                },
+                "look": {
+                  "$ref": "#/$defs/point"
+                },
+                "lag": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "target",
+                "offset"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "properties": {
+                "type": {
+                  "const": "keys"
+                },
+                "interp": {
+                  "enum": [
+                    "linear",
+                    "smooth"
+                  ]
+                },
+                "keys": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "t",
+                      "pos",
+                      "look"
+                    ],
+                    "additionalProperties": false,
+                    "properties": {
+                      "t": {
+                        "$ref": "#/$defs/time"
+                      },
+                      "pos": {
+                        "$ref": "#/$defs/vec3"
+                      },
+                      "look": {
+                        "$ref": "#/$defs/point"
+                      },
+                      "lens": {
+                        "type": "number"
+                      },
+                      "roll": {
+                        "type": "number"
+                      }
+                    }
+                  }
+                }
+              },
+              "required": [
+                "keys"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "shake": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Handheld feel.",
+          "properties": {
+            "amount": {
+              "type": "number",
+              "minimum": 0,
+              "description": "Degrees."
+            },
+            "rate": {
+              "type": "number",
+              "minimum": 0,
+              "description": "Hz."
+            }
+          }
+        }
+      }
+    },
+    "outputs": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "passes": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "ref",
+              "depth",
+              "edges",
+              "normals",
+              "masks",
+              "first_frame",
+              "last_frame"
+            ]
+          },
+          "description": "ref = flat grey/colour stand-ins; depth = near white, far black; edges = outlines; masks = one flat colour per actor/crowd."
+        },
+        "depth": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "near": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "far": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            }
+          },
+          "description": "Absent = fitted to what the camera sees."
+        },
+        "masks": {
+          "enum": [
+            "per_actor",
+            "per_role"
+          ]
+        }
+      }
+    }
+  }
+}

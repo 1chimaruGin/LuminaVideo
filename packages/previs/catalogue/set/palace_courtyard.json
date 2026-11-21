@@ -1,0 +1,51 @@
+{
+  "version": "previs-asset/1",
+  "id": "set/palace_courtyard",
+  "name": "Palace courtyard with entrance steps",
+  "family": "set",
+  "tags": [
+    "bagan",
+    "royal"
+  ],
+  "source": {
+    "kind": "builder",
+    "builder": "set.palace_courtyard"
+  },
+  "params": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "steps_height": {
+        "type": "number",
+        "minimum": 0,
+        "default": 2.4
+      },
+      "courtyard": {
+        "type": "number",
+        "minimum": 10,
+        "default": 30
+      }
+    }
+  },
+  "size": {
+    "length": 40,
+    "fit": "none"
+  },
+  "sockets": {
+    "top_of_steps": {
+      "at": [
+        0,
+        2.4,
+        0
+      ],
+      "kind": "surface"
+    }
+  },
+  "notes": "Myanmar palace only: pyatthat roofs, brick and teak. Never Thai/Khmer forms. The palace platform lies on −X; its steps come down toward +X from top_of_steps at the origin, into the courtyard.",
+  "license": {
+    "name": "own",
+    "status": "verified",
+    "author": "Lumina",
+    "checked": "2026-11-18"
+  }
+}

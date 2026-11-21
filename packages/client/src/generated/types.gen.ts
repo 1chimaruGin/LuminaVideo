@@ -23,6 +23,24 @@ export type AccountOut = {
 };
 
 /**
+ * What the creator gives: their photos, what it is, the price, how to order, and how it
+ * sells. Everything shown on screen is their words as they typed them.
+ */
+export type AdIn = {
+    photo_asset_ids: Array<string>;
+    product: string;
+    price?: string;
+    was?: string;
+    offer?: string;
+    order?: string;
+    kind?: 'showcase' | 'problem' | 'sale' | 'reasons';
+    scene?: 'auto' | 'studio' | 'in_hand' | 'home' | 'outdoors' | 'table';
+    seconds?: 15 | 30;
+    title_font?: string;
+    caption_font?: string;
+};
+
+/**
  * What an ad of this length holds when its storyboard is drafted.
  */
 export type AdPriceOut = {
@@ -200,6 +218,17 @@ export type CastPlanOut = {
     scene_ids?: Array<string>;
 };
 
+/**
+ * A recording to say again in another voice: an uploaded asset, the language it is in,
+ * and one of the voices the creator may use for this (Lumina's and their own).
+ */
+export type ChangeIn = {
+    asset_id: string;
+    language: string;
+    voice: string;
+    name?: string;
+};
+
 export type ChannelEdit = {
     name?: string | null;
     language?: string | null;
@@ -233,6 +262,10 @@ export type CharacterIn = {
     style?: '' | 'cozy' | 'water' | 'clay';
 };
 
+export type ChooseIn = {
+    voice: string;
+};
+
 /**
  * One stretch of one upload in the edit.
  */
@@ -251,6 +284,10 @@ export type ComicVideoIn = {
     style?: 'keep' | 'anime' | 'ghibli' | 'watercolour';
     voice_id?: string | null;
     aspect?: '9:16' | '16:9';
+};
+
+export type ConsentIn = {
+    agree: boolean;
 };
 
 /**
@@ -366,7 +403,7 @@ export type EpisodeIn = {
     language?: string;
     voice?: string;
     subtitles?: string | null;
-    format?: 'survive' | 'story' | 'origins' | 'one_day' | 'long_con' | 'recipe' | 'explainer';
+    format?: 'survive' | 'story' | 'origins' | 'one_day' | 'long_con' | 'recipe' | 'explainer' | 'ad';
     topic?: string;
     script?: string;
     show_id?: string | null;
@@ -392,6 +429,7 @@ export type EpisodeIn = {
     } | null;
     roles?: Array<RoleIn>;
     also?: Array<string>;
+    ad?: AdIn | null;
 };
 
 export type EpisodeOut = {
@@ -459,6 +497,10 @@ export type FaceOut = {
     family: string;
     weight: number;
     url: string;
+};
+
+export type FailedIn = {
+    why: string;
 };
 
 /**
@@ -588,6 +630,10 @@ export type JobOut = {
     error: string | null;
 };
 
+export type KeepIn = {
+    kept?: boolean;
+};
+
 /**
  * A language Lumina can actually render.
  *
@@ -664,12 +710,24 @@ export type LibraryPriceOut = {
     price: number;
 };
 
+export type LineAgainIn = {
+    text?: string;
+};
+
 /**
  * One caption's new words.
  */
 export type LineEdit = {
     scene_id: string;
     text: string;
+};
+
+export type LineOut = {
+    text: string;
+    takes?: Array<TakeOut>;
+    take?: number;
+    start_ms?: number | null;
+    end_ms?: number | null;
 };
 
 /**
@@ -1011,6 +1069,12 @@ export type PricesOut = {
     make_cast: number;
     long_con_board?: number;
     long_con_make?: number;
+    ad_board?: number;
+};
+
+export type ProgressIn = {
+    progress: number;
+    note?: string;
 };
 
 export type ProjectOut = {
@@ -1056,6 +1120,16 @@ export type ProviderOut = {
     id: string;
     name: string;
     enabled: boolean;
+};
+
+export type QueuedOut = {
+    channel_id: string;
+    sent_at: string;
+    status: 'new' | 'recording' | 'queued' | 'training' | 'ready' | 'failed';
+    lines: Array<{
+        [key: string]: unknown;
+    }>;
+    versions: number;
 };
 
 /**
@@ -1280,7 +1354,7 @@ export type ShowIn = {
     voice?: string;
     subtitles?: string | null;
     name: string;
-    format?: 'survive' | 'story' | 'origins' | 'one_day' | 'long_con' | 'recipe' | 'explainer';
+    format?: 'survive' | 'story' | 'origins' | 'one_day' | 'long_con' | 'recipe' | 'explainer' | 'ad';
     kind?: string;
     characters?: Array<StoryCharacterIn>;
     narrator?: boolean;
@@ -1350,18 +1424,33 @@ export type SpeechIn = {
     text: string;
     language: string;
     voice: string;
+    pause?: 'short' | 'normal' | 'long';
 };
 
 /**
- * One script, spoken: its audio is `/assets/{asset_id}`.
+ * One script read aloud. While `status` is "reading", `done` of `lines` are said; once
+ * "ready", the whole reading is `/assets/{asset_id}` (a WAV) and `mp3_asset_id` (an MP3,
+ * when this server can make one).
  */
 export type SpeechOut = {
-    asset_id: string;
+    id?: string;
+    kind?: 'read' | 'change';
+    status?: 'reading' | 'ready' | 'failed';
+    asset_id?: string;
+    mp3_asset_id?: string;
     text: string;
     voice: string;
     language: string;
-    duration_ms: number;
-    credits: number;
+    pause?: string;
+    lines?: Array<LineOut>;
+    done?: number;
+    duration_ms?: number;
+    credits?: number;
+    held?: number;
+    error?: string;
+    source_asset_id?: string;
+    source_name?: string;
+    source_ms?: number;
     created_at: string;
 };
 
@@ -1464,6 +1553,11 @@ export type StyleDefaults = {
     shadow?: string | null;
     shadow_blur?: number | null;
     highlight?: string | null;
+};
+
+export type TakeOut = {
+    asset_id: string;
+    ms: number;
 };
 
 /**
@@ -1596,9 +1690,52 @@ export type TracksIn = {
     languages: Array<string>;
 };
 
+export type TrainLine = {
+    id: string;
+    part: string;
+    text: string;
+    en: string;
+};
+
+export type TrainTake = {
+    asset_id: string;
+    ms: number;
+    flags?: Array<string>;
+    kept?: boolean;
+};
+
+export type TrainVersion = {
+    voice: string;
+    version: number;
+    hours: number;
+    made_at: string;
+};
+
+export type TrainingOut = {
+    status: 'new' | 'recording' | 'queued' | 'training' | 'ready' | 'failed';
+    consent_at?: string;
+    lines: Array<TrainLine>;
+    takes: {
+        [key: string]: TrainTake;
+    };
+    to_look_at: number;
+    least?: number;
+    progress?: number;
+    note?: string;
+    started_at?: string;
+    versions: Array<TrainVersion>;
+    chosen?: string;
+    error?: string;
+    flags?: {
+        [key: string]: string;
+    };
+    consent?: string;
+};
+
 export type TypefaceOut = {
     id: string;
     name: string;
+    language?: string | null;
 };
 
 /**
@@ -1657,6 +1794,11 @@ export type ValidationError = {
     };
 };
 
+export type VersionIn = {
+    version: number;
+    hours: number;
+};
+
 /**
  * An upload the edit can draw from, with what the editor needs to trim it.
  */
@@ -1705,6 +1847,7 @@ export type VoiceOut = {
     character: string;
     gender?: ('female' | 'male') | null;
     mine?: boolean;
+    house?: boolean;
     unavailable?: string | null;
     name?: string;
     quality?: 'free' | 'basic' | 'standard' | 'premium';
@@ -1721,11 +1864,36 @@ export type VoicePriceOut = {
     premium: number;
 };
 
+export type WordIn = {
+    written: string;
+    say: string;
+    language: string;
+};
+
+/**
+ * The words the voice says another way: the creator's own, and the ones Lumina's trained
+ * voices always do, by language.
+ */
+export type WordsOut = {
+    mine: Array<WordIn>;
+    lumina: {
+        [key: string]: Array<WordIn>;
+    };
+};
+
 export type LuminaApiRoutersScriptAskIn = {
     beats: Array<AskBeatIn>;
     instruction: string;
     language?: string;
     target_ms?: number;
+};
+
+export type LuminaApiRoutersStudioTakeIn = {
+    take: number;
+};
+
+export type LuminaApiRoutersTrainingTakeIn = {
+    asset_id: string;
 };
 
 export type LuminaApiSchemasGenerateAskIn = {
@@ -6695,10 +6863,316 @@ export type StudioSpeakScriptResponses = {
     /**
      * Successful Response
      */
-    201: SpeechOut;
+    202: SpeechOut;
 };
 
 export type StudioSpeakScriptResponse = StudioSpeakScriptResponses[keyof StudioSpeakScriptResponses];
+
+export type StudioDropReadingData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        reading_id: string;
+    };
+    query?: never;
+    url: '/studio/speech/{reading_id}';
+};
+
+export type StudioDropReadingErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type StudioDropReadingError = StudioDropReadingErrors[keyof StudioDropReadingErrors];
+
+export type StudioDropReadingResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type StudioDropReadingResponse = StudioDropReadingResponses[keyof StudioDropReadingResponses];
+
+export type StudioReadLineAgainData = {
+    body: LineAgainIn;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        reading_id: string;
+        n: number;
+    };
+    query?: never;
+    url: '/studio/speech/{reading_id}/lines/{n}';
+};
+
+export type StudioReadLineAgainErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type StudioReadLineAgainError = StudioReadLineAgainErrors[keyof StudioReadLineAgainErrors];
+
+export type StudioReadLineAgainResponses = {
+    /**
+     * Successful Response
+     */
+    200: SpeechOut;
+};
+
+export type StudioReadLineAgainResponse = StudioReadLineAgainResponses[keyof StudioReadLineAgainResponses];
+
+export type StudioChooseTakeData = {
+    body: LuminaApiRoutersStudioTakeIn;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        reading_id: string;
+        n: number;
+    };
+    query?: never;
+    url: '/studio/speech/{reading_id}/lines/{n}/take';
+};
+
+export type StudioChooseTakeErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type StudioChooseTakeError = StudioChooseTakeErrors[keyof StudioChooseTakeErrors];
+
+export type StudioChooseTakeResponses = {
+    /**
+     * Successful Response
+     */
+    200: SpeechOut;
+};
+
+export type StudioChooseTakeResponse = StudioChooseTakeResponses[keyof StudioChooseTakeResponses];
+
+export type StudioChangedListData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/studio/changed';
+};
+
+export type StudioChangedListErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type StudioChangedListError = StudioChangedListErrors[keyof StudioChangedListErrors];
+
+export type StudioChangedListResponses = {
+    /**
+     * Successful Response
+     */
+    200: Array<SpeechOut>;
+};
+
+export type StudioChangedListResponse = StudioChangedListResponses[keyof StudioChangedListResponses];
+
+export type StudioChangeVoiceData = {
+    body: ChangeIn;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/studio/change';
+};
+
+export type StudioChangeVoiceErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type StudioChangeVoiceError = StudioChangeVoiceErrors[keyof StudioChangeVoiceErrors];
+
+export type StudioChangeVoiceResponses = {
+    /**
+     * Successful Response
+     */
+    202: SpeechOut;
+};
+
+export type StudioChangeVoiceResponse = StudioChangeVoiceResponses[keyof StudioChangeVoiceResponses];
+
+export type StudioDropChangedData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        reading_id: string;
+    };
+    query?: never;
+    url: '/studio/changed/{reading_id}';
+};
+
+export type StudioDropChangedErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type StudioDropChangedError = StudioDropChangedErrors[keyof StudioDropChangedErrors];
+
+export type StudioDropChangedResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type StudioDropChangedResponse = StudioDropChangedResponses[keyof StudioDropChangedResponses];
+
+export type StudioChangeLineAgainData = {
+    body: LineAgainIn;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        reading_id: string;
+        n: number;
+    };
+    query?: never;
+    url: '/studio/changed/{reading_id}/lines/{n}';
+};
+
+export type StudioChangeLineAgainErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type StudioChangeLineAgainError = StudioChangeLineAgainErrors[keyof StudioChangeLineAgainErrors];
+
+export type StudioChangeLineAgainResponses = {
+    /**
+     * Successful Response
+     */
+    200: SpeechOut;
+};
+
+export type StudioChangeLineAgainResponse = StudioChangeLineAgainResponses[keyof StudioChangeLineAgainResponses];
+
+export type StudioChangeTakeData = {
+    body: LuminaApiRoutersStudioTakeIn;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        reading_id: string;
+        n: number;
+    };
+    query?: never;
+    url: '/studio/changed/{reading_id}/lines/{n}/take';
+};
+
+export type StudioChangeTakeErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type StudioChangeTakeError = StudioChangeTakeErrors[keyof StudioChangeTakeErrors];
+
+export type StudioChangeTakeResponses = {
+    /**
+     * Successful Response
+     */
+    200: SpeechOut;
+};
+
+export type StudioChangeTakeResponse = StudioChangeTakeResponses[keyof StudioChangeTakeResponses];
+
+export type StudioWordsData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/studio/words';
+};
+
+export type StudioWordsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type StudioWordsError = StudioWordsErrors[keyof StudioWordsErrors];
+
+export type StudioWordsResponses = {
+    /**
+     * Successful Response
+     */
+    200: WordsOut;
+};
+
+export type StudioWordsResponse = StudioWordsResponses[keyof StudioWordsResponses];
+
+export type StudioSetWordsData = {
+    body: Array<WordIn>;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/studio/words';
+};
+
+export type StudioSetWordsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type StudioSetWordsError = StudioSetWordsErrors[keyof StudioSetWordsErrors];
+
+export type StudioSetWordsResponses = {
+    /**
+     * Successful Response
+     */
+    200: WordsOut;
+};
+
+export type StudioSetWordsResponse = StudioSetWordsResponses[keyof StudioSetWordsResponses];
 
 export type StudioTracksData = {
     body?: never;
@@ -6757,6 +7231,479 @@ export type StudioMakeMusicResponses = {
 };
 
 export type StudioMakeMusicResponse = StudioMakeMusicResponses[keyof StudioMakeMusicResponses];
+
+export type TrainingForgetData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/voice/training';
+};
+
+export type TrainingForgetErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type TrainingForgetError = TrainingForgetErrors[keyof TrainingForgetErrors];
+
+export type TrainingForgetResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type TrainingForgetResponse = TrainingForgetResponses[keyof TrainingForgetResponses];
+
+export type TrainingGetTrainingData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/voice/training';
+};
+
+export type TrainingGetTrainingErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type TrainingGetTrainingError = TrainingGetTrainingErrors[keyof TrainingGetTrainingErrors];
+
+export type TrainingGetTrainingResponses = {
+    /**
+     * Successful Response
+     */
+    200: TrainingOut;
+};
+
+export type TrainingGetTrainingResponse = TrainingGetTrainingResponses[keyof TrainingGetTrainingResponses];
+
+export type TrainingAgreeData = {
+    body: ConsentIn;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/voice/training/consent';
+};
+
+export type TrainingAgreeErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type TrainingAgreeError = TrainingAgreeErrors[keyof TrainingAgreeErrors];
+
+export type TrainingAgreeResponses = {
+    /**
+     * Successful Response
+     */
+    200: TrainingOut;
+};
+
+export type TrainingAgreeResponse = TrainingAgreeResponses[keyof TrainingAgreeResponses];
+
+export type TrainingDropTakeData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        line_id: string;
+    };
+    query?: never;
+    url: '/voice/training/takes/{line_id}';
+};
+
+export type TrainingDropTakeErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type TrainingDropTakeError = TrainingDropTakeErrors[keyof TrainingDropTakeErrors];
+
+export type TrainingDropTakeResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type TrainingDropTakeResponse = TrainingDropTakeResponses[keyof TrainingDropTakeResponses];
+
+export type TrainingPutTakeData = {
+    body: LuminaApiRoutersTrainingTakeIn;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        line_id: string;
+    };
+    query?: never;
+    url: '/voice/training/takes/{line_id}';
+};
+
+export type TrainingPutTakeErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type TrainingPutTakeError = TrainingPutTakeErrors[keyof TrainingPutTakeErrors];
+
+export type TrainingPutTakeResponses = {
+    /**
+     * Successful Response
+     */
+    200: TrainTake;
+};
+
+export type TrainingPutTakeResponse = TrainingPutTakeResponses[keyof TrainingPutTakeResponses];
+
+export type TrainingKeepTakeData = {
+    body: KeepIn;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        line_id: string;
+    };
+    query?: never;
+    url: '/voice/training/takes/{line_id}/keep';
+};
+
+export type TrainingKeepTakeErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type TrainingKeepTakeError = TrainingKeepTakeErrors[keyof TrainingKeepTakeErrors];
+
+export type TrainingKeepTakeResponses = {
+    /**
+     * Successful Response
+     */
+    200: TrainTake;
+};
+
+export type TrainingKeepTakeResponse = TrainingKeepTakeResponses[keyof TrainingKeepTakeResponses];
+
+export type TrainingSendData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/voice/training/send';
+};
+
+export type TrainingSendErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type TrainingSendError = TrainingSendErrors[keyof TrainingSendErrors];
+
+export type TrainingSendResponses = {
+    /**
+     * Successful Response
+     */
+    200: TrainingOut;
+};
+
+export type TrainingSendResponse = TrainingSendResponses[keyof TrainingSendResponses];
+
+export type TrainingChooseData = {
+    body: ChooseIn;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/voice/training/choose';
+};
+
+export type TrainingChooseErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type TrainingChooseError = TrainingChooseErrors[keyof TrainingChooseErrors];
+
+export type TrainingChooseResponses = {
+    /**
+     * Successful Response
+     */
+    200: TrainingOut;
+};
+
+export type TrainingChooseResponse = TrainingChooseResponses[keyof TrainingChooseResponses];
+
+export type TrainingQueueData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/trainer/queue';
+};
+
+export type TrainingQueueErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type TrainingQueueError = TrainingQueueErrors[keyof TrainingQueueErrors];
+
+export type TrainingQueueResponses = {
+    /**
+     * Successful Response
+     */
+    200: Array<QueuedOut>;
+};
+
+export type TrainingQueueResponse = TrainingQueueResponses[keyof TrainingQueueResponses];
+
+export type TrainingForgottenData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/trainer/forgotten';
+};
+
+export type TrainingForgottenErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type TrainingForgottenError = TrainingForgottenErrors[keyof TrainingForgottenErrors];
+
+export type TrainingForgottenResponses = {
+    /**
+     * Successful Response
+     */
+    200: Array<string>;
+};
+
+export type TrainingForgottenResponse = TrainingForgottenResponses[keyof TrainingForgottenResponses];
+
+export type TrainingRemovedData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+    };
+    path: {
+        voice: string;
+    };
+    query?: never;
+    url: '/trainer/forgotten/{voice}';
+};
+
+export type TrainingRemovedErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type TrainingRemovedError = TrainingRemovedErrors[keyof TrainingRemovedErrors];
+
+export type TrainingRemovedResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type TrainingRemovedResponse = TrainingRemovedResponses[keyof TrainingRemovedResponses];
+
+export type TrainingTakeFileData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+    };
+    path: {
+        channel_id: string;
+        line_id: string;
+    };
+    query?: never;
+    url: '/trainer/{channel_id}/takes/{line_id}';
+};
+
+export type TrainingTakeFileErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type TrainingTakeFileError = TrainingTakeFileErrors[keyof TrainingTakeFileErrors];
+
+export type TrainingTakeFileResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};
+
+export type TrainingStartedData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+    };
+    path: {
+        channel_id: string;
+    };
+    query?: never;
+    url: '/trainer/{channel_id}/start';
+};
+
+export type TrainingStartedErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type TrainingStartedError = TrainingStartedErrors[keyof TrainingStartedErrors];
+
+export type TrainingStartedResponses = {
+    /**
+     * Successful Response
+     */
+    200: TrainingOut;
+};
+
+export type TrainingStartedResponse = TrainingStartedResponses[keyof TrainingStartedResponses];
+
+export type TrainingProgressedData = {
+    body: ProgressIn;
+    headers?: {
+        authorization?: string | null;
+    };
+    path: {
+        channel_id: string;
+    };
+    query?: never;
+    url: '/trainer/{channel_id}/progress';
+};
+
+export type TrainingProgressedErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type TrainingProgressedError = TrainingProgressedErrors[keyof TrainingProgressedErrors];
+
+export type TrainingProgressedResponses = {
+    /**
+     * Successful Response
+     */
+    200: TrainingOut;
+};
+
+export type TrainingProgressedResponse = TrainingProgressedResponses[keyof TrainingProgressedResponses];
+
+export type TrainingVersionMadeData = {
+    body: VersionIn;
+    headers?: {
+        authorization?: string | null;
+    };
+    path: {
+        channel_id: string;
+    };
+    query?: never;
+    url: '/trainer/{channel_id}/versions';
+};
+
+export type TrainingVersionMadeErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type TrainingVersionMadeError = TrainingVersionMadeErrors[keyof TrainingVersionMadeErrors];
+
+export type TrainingVersionMadeResponses = {
+    /**
+     * Successful Response
+     */
+    200: TrainingOut;
+};
+
+export type TrainingVersionMadeResponse = TrainingVersionMadeResponses[keyof TrainingVersionMadeResponses];
+
+export type TrainingFailedData = {
+    body: FailedIn;
+    headers?: {
+        authorization?: string | null;
+    };
+    path: {
+        channel_id: string;
+    };
+    query?: never;
+    url: '/trainer/{channel_id}/failed';
+};
+
+export type TrainingFailedErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type TrainingFailedError = TrainingFailedErrors[keyof TrainingFailedErrors];
+
+export type TrainingFailedResponses = {
+    /**
+     * Successful Response
+     */
+    200: TrainingOut;
+};
+
+export type TrainingFailedResponse = TrainingFailedResponses[keyof TrainingFailedResponses];
 
 export type AvatarQuoteData = {
     body: TalkingQuoteIn;

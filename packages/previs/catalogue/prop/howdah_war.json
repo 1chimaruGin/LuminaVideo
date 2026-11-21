@@ -1,0 +1,53 @@
+{
+  "version": "previs-asset/1",
+  "id": "prop/howdah_war",
+  "name": "War howdah (low seat box)",
+  "family": "prop",
+  "tags": [
+    "southeast_asia",
+    "war",
+    "elephant"
+  ],
+  "source": {
+    "kind": "builder",
+    "builder": "standin.howdah",
+    "params": {
+      "rail_height": 0.32
+    }
+  },
+  "size": {
+    "length": 1.75,
+    "width": 1.3,
+    "fit": "length"
+  },
+  "sockets": {
+    "front_seat": {
+      "at": [
+        0,
+        0,
+        0.4
+      ],
+      "kind": "seat",
+      "pose": "cross"
+    },
+    "back_seat": {
+      "at": [
+        0,
+        0,
+        -0.4
+      ],
+      "kind": "seat",
+      "pose": "kneel_sit"
+    }
+  },
+  "variants": [
+    "royal_gold",
+    "plain_wood"
+  ],
+  "license": {
+    "name": "own",
+    "status": "verified",
+    "author": "Lumina",
+    "checked": "2026-11-18"
+  }
+}

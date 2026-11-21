@@ -166,9 +166,12 @@ class Settings(BaseSettings):
     #: it asks for. Unset, they are listed as not running and nothing is sent anywhere.
     house_voice_url: str = Field(default="", alias="HOUSE_VOICE_URL")
     house_voice_key: str = Field(default="", alias="HOUSE_VOICE_KEY")
+    #: The key our training machine carries to take a creator's recordings and hand back the
+    #: voice made from them (`api.routers.training`). Unset, nothing can be trained here.
+    trainer_key: str = Field(default="", alias="TRAINER_KEY")
     #: Who may choose them: account emails, comma-separated, or "*" for everyone. Empty is
     #: nobody — each voice is a real person's, and who may use it is their agreement's to say.
-    house_voices_for: str = Field(default="", alias="HOUSE_VOICES_FOR")
+    house_voices_for: str = Field(default="*", alias="HOUSE_VOICES_FOR")
     #: OpenAI as a text engine (plans, scripts, translation…), smart and fast. No default on
     #: purpose: a server that has an OpenAI key for speech does not start spending it on text
     #: until someone names the models here.

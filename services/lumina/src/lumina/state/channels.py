@@ -3,6 +3,7 @@ terms and names its translations and recaps keep."""
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -36,6 +37,27 @@ async def keep_studio_made(
     }
 
 
+async def change_studio_made(
+    session: AsyncSession,
+    channel: Channel,
+    key: str,
+    made_id: str,
+    change: Callable[[dict[str, Any]], dict[str, Any] | None],
+) -> dict[str, Any] | None:
+    """One thing the Voice studio keeps, changed in place: `change` gets a copy and returns
+    the new one, or None to drop it. Read again and locked first, as `keep_studio_made` is.
+    None when there is no such thing (any more)."""
+    await session.refresh(channel, attribute_names=["identity"], with_for_update=True)
+    kept = studio_made(channel, key)
+    for i, x in enumerate(kept):
+        if str(x.get("id") or x.get("asset_id")) == made_id:
+            new = change(dict(x))
+            kept = [*kept[:i], *([new] if new is not None else []), *kept[i + 1 :]]
+            channel.identity = {**(channel.identity or {}), key: kept}
+            return new
+    return None
+
+
 def clone_of(channel: Channel) -> dict[str, Any] | None:
     """The channel's made voice, or None."""
     made = (channel.identity or {}).get("voice_clone")
@@ -59,14 +81,37 @@ async def house_speakers(
     return house.speakers_for(language)
 
 
+#: The language a creator's own trained voice is trained in (#65).
+TRAINED_IN = "my"
+
+
+def trained_versions(channel: Channel) -> list[str]:
+    """Every version of the voice trained from this channel's own recordings, by name
+    (`house:own-…`); the chosen one is `trained_name`."""
+    st = (channel.identity or {}).get("training")
+    if not isinstance(st, dict):
+        return []
+    return [str(v["voice"]) for v in st.get("versions") or [] if isinstance(v, dict)]
+
+
+def trained_name(channel: Channel) -> str | None:
+    """The version the creator chose as their trained voice, or None."""
+    st = (channel.identity or {}).get("training")
+    chosen = st.get("chosen") if isinstance(st, dict) else None
+    return str(chosen) if chosen and chosen in trained_versions(channel) else None
+
+
 async def own_voices(session: AsyncSession, channel: Channel, language: str) -> list[str]:
     """Every voice that is this channel's own to choose in `language`, by name: the one made in
-    Lumina and the trained voices its account is allowed. What `speak.is_voice` accepts beyond
-    the library's."""
+    Lumina, the ones trained from its own recordings, and Lumina's trained voices its account
+    is allowed. What `speak.is_voice` accepts beyond the library's."""
     made = clone_name(channel)
-    return ([made] if made else []) + [
-        house.name_of(s) for s in await house_speakers(session, channel, language)
-    ]
+    trained = trained_versions(channel) if language == TRAINED_IN else []
+    return (
+        ([made] if made else [])
+        + trained
+        + [house.name_of(s) for s in await house_speakers(session, channel, language)]
+    )
 
 
 def glossary_of(channel: Channel) -> list[str]:

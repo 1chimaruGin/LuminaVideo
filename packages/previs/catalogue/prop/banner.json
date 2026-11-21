@@ -1,0 +1,35 @@
+{
+  "version": "previs-asset/1",
+  "id": "prop/banner",
+  "name": "Banner on a pole",
+  "family": "prop",
+  "source": {
+    "kind": "builder",
+    "builder": "standin.banner"
+  },
+  "size": {
+    "length": 3.0,
+    "fit": "length"
+  },
+  "sockets": {
+    "grip": {
+      "at": [
+        0,
+        0.9,
+        0
+      ],
+      "kind": "grip"
+    }
+  },
+  "materials": [
+    "flag",
+    "pole"
+  ],
+  "license": {
+    "name": "own",
+    "status": "verified",
+    "author": "Lumina",
+    "checked": "2026-11-18"
+  },
+  "notes": "Long props stand along +Y (upright); grip/tip measured from the butt."
+}

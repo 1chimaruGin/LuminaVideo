@@ -147,7 +147,21 @@ export {
   useExplainerPrice,
   useMakeExplainer,
 } from './generate'
-export { useSpoken, useSpeak, useStudioTracks, useMakeTrack, useJob } from './studio'
+export {
+  useChange,
+  useChanged,
+  useChooseTake,
+  useDropReading,
+  useJob,
+  useMakeTrack,
+  useReadLineAgain,
+  useSetWords,
+  useSpeak,
+  useSpoken,
+  useStudioTracks,
+  useWords,
+} from './studio'
+export type { Kind, Line, Reading } from './studio'
 export {
   WORKING,
   useDeleteEpisode,
@@ -168,3 +182,13 @@ export {
   useShows,
   useStartEpisode,
 } from './series'
+export {
+  useAgree,
+  useChooseTrained,
+  useDropTake,
+  useForgetTraining,
+  useKeepTake,
+  usePutTake,
+  useSendTraining,
+  useTraining,
+} from './training'

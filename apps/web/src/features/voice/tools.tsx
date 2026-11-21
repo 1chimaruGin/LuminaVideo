@@ -47,7 +47,7 @@ export const TOOLS: Tool[] = [
     name: 'Text to Speech',
     line: 'Type it, hear it',
     ready: true,
-    icon: svg(<path d="M4 11v2M8 8v8M12 4v16M16 8v8M20 11v2" />),
+    icon: svg(<path d="M3 7h10M3 12h7M3 17h5M16 9.5a3.5 3.5 0 0 1 0 5M19 7a7 7 0 0 1 0 10" />),
   },
   {
     id: 'sfx',
@@ -80,16 +80,16 @@ export const TOOLS: Tool[] = [
     ready: false,
     icon: svg(
       <>
-        <path d="M4 12h2M8 8v8M12 5v14M16 8v8M18 12h2" />
-        <path d="M3 4l18 16" opacity=".5" />
+        <circle cx="9" cy="9" r="3.5" />
+        <path d="M3 20a6 6 0 0 1 12 0M18 8.5a3.5 3.5 0 0 1 0 5M17 4l4 4" />
       </>,
     ),
   },
   {
     id: 'changer',
     name: 'Voice Changer',
-    line: 'Your take, another voice',
-    ready: false,
+    line: 'Your take, our voice',
+    ready: true,
     icon: svg(
       <>
         <circle cx="9" cy="8" r="4" />

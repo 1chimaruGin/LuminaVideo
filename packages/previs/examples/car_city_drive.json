@@ -1,0 +1,161 @@
+{
+  "version": "previs/1",
+  "id": "car_city_drive",
+  "title": "Car through a busy street",
+  "note": "Format test: a vehicle with a driver changing lanes, oncoming traffic, pedestrians on the sidewalk, chase camera. Right-hand traffic: cars heading +Z keep to −X.",
+  "target": "heygen",
+  "duration": 6,
+  "aspect": "9:16",
+  "world": {
+    "set": {
+      "asset": "set/city_street",
+      "params": {
+        "lanes": 4,
+        "sidewalk": 4,
+        "buildings": "shophouses",
+        "traffic_side": "right"
+      }
+    },
+    "ground": "asphalt",
+    "sky": "day"
+  },
+  "cast": {
+    "hero_car": {
+      "asset": "vehicle_land/car_sedan",
+      "look": {
+        "tint": {
+          "paint": "#c0392b"
+        }
+      }
+    },
+    "traffic": "vehicle_land/car_sedan",
+    "driver": "person/standin",
+    "pedestrian": "person/standin"
+  },
+  "actors": [
+    {
+      "id": "car",
+      "role": "hero_car",
+      "at": [
+        -1.7,
+        0,
+        -40
+      ],
+      "yaw": 0,
+      "motion": [
+        {
+          "type": "path",
+          "t": [
+            0,
+            6
+          ],
+          "points": [
+            [
+              -1.7,
+              0,
+              -40
+            ],
+            [
+              -1.7,
+              0,
+              0
+            ],
+            [
+              -5.1,
+              0,
+              30
+            ]
+          ],
+          "curve": "smooth",
+          "speed": 12,
+          "face": "along",
+          "bank": 0.0
+        }
+      ]
+    },
+    {
+      "id": "driver",
+      "role": "driver",
+      "on": "car.driver"
+    }
+  ],
+  "crowds": [
+    {
+      "id": "traffic",
+      "role": "traffic",
+      "count": 10,
+      "formation": {
+        "type": "column",
+        "center": [
+          3.4,
+          0,
+          10
+        ],
+        "yaw": 180,
+        "length": 120,
+        "abreast": 2,
+        "spacing": [
+          3.4,
+          14
+        ],
+        "jitter": 2
+      },
+      "action": "drive",
+      "march": {
+        "t": [
+          0,
+          6
+        ],
+        "speed": 9
+      },
+      "variants": 4
+    },
+    {
+      "id": "walkers",
+      "role": "pedestrian",
+      "count": 60,
+      "formation": {
+        "type": "scatter",
+        "center": [
+          -8.8,
+          0,
+          0
+        ],
+        "length": 120,
+        "radius": 2
+      },
+      "action": "walk",
+      "variants": 8
+    }
+  ],
+  "camera": {
+    "lens": 35,
+    "move": {
+      "type": "follow",
+      "target": "car",
+      "offset": [
+        0,
+        2.2,
+        -7
+      ],
+      "look": {
+        "of": "car",
+        "offset": [
+          0,
+          1,
+          4
+        ]
+      },
+      "lag": 0.3
+    }
+  },
+  "outputs": {
+    "passes": [
+      "ref",
+      "depth",
+      "masks",
+      "first_frame"
+    ],
+    "masks": "per_actor"
+  }
+}

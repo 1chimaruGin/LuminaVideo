@@ -1,0 +1,148 @@
+{
+  "version": "previs-scene/1",
+  "id": "anawrahta_p2_lance",
+  "title": "The lance",
+  "note": "King at the top of the palace steps hurls the lance at Kyansittha tied to the post; the blade cuts the rope on the outside of his left arm and the lance sticks in the ground behind him. Filmed by three shots: the wide throw, straight down over Kyansittha's left shoulder at the cut, and the landing from the side. Physics as approved in the Blender LanceScene: overhand release at 1.0 s, blade tip 1.59 m above the 2.4 m steps (y 3.99), 24 m/s at 9.6° below horizontal, the tip flying the parabola (ballistic point: tip). The post stands 10.41 m (0.44 s) down range; the blade crosses Kyansittha's body plane at 1.434 s, 0.292 m out from his centreline on the outside of his left arm, cutting the rope there; it lands tip-first 3.36 m behind the post at 1.582 s and sticks at 22° with the blade 0.45 m deep. Markers and the rope swap are those computed times.",
+  "meta": {
+    "episode": "anawrahta_p2",
+    "line": "b09"
+  },
+  "duration": 3,
+  "seed": 3,
+  "world": {
+    "set": {
+      "asset": "set/palace_courtyard",
+      "params": {
+        "steps_height": 2.4
+      }
+    },
+    "ground": "dirt",
+    "sky": "day"
+  },
+  "cast": {
+    "king": {
+      "asset": "person/standin",
+      "params": {
+        "headwear": "crown",
+        "outfit": "#bf2620"
+      }
+    },
+    "kyansittha": {
+      "asset": "person/standin",
+      "params": {
+        "headwear": "none",
+        "outfit": "#1a7340"
+      }
+    }
+  },
+  "actors": [
+    {
+      "id": "king",
+      "role": "king",
+      "at": [
+        0,
+        2.4,
+        0
+      ],
+      "yaw": 90,
+      "pose": "stand",
+      "motion": [
+        {
+          "type": "clip",
+          "t": [
+            0.2,
+            1.0
+          ],
+          "clip": "throw"
+        }
+      ]
+    },
+    {
+      "id": "lance",
+      "asset": "prop/lance_royal",
+      "motion": [
+        {
+          "type": "attach",
+          "t": [
+            0,
+            1.0
+          ],
+          "to": "king.hand_r"
+        },
+        {
+          "type": "ballistic",
+          "t": [
+            1.0,
+            3.0
+          ],
+          "velocity": [
+            23.664,
+            -4.002,
+            0
+          ],
+          "orient": "along_flight",
+          "point": "tip",
+          "stick": {
+            "depth": 0.45,
+            "on": "ground"
+          }
+        }
+      ]
+    },
+    {
+      "id": "post",
+      "asset": "prop/post",
+      "at": [
+        12.39,
+        0,
+        0.073
+      ],
+      "yaw": -90
+    },
+    {
+      "id": "kyansittha",
+      "role": "kyansittha",
+      "on": "post.front",
+      "pose": "tied"
+    },
+    {
+      "id": "rope",
+      "asset": "prop/rope_binding",
+      "on": "kyansittha.hip",
+      "visible": [
+        0,
+        1.434
+      ]
+    },
+    {
+      "id": "rope_cut",
+      "asset": "prop/rope_binding",
+      "look": {
+        "variant": "cut"
+      },
+      "at": [
+        12.3,
+        0,
+        0.1
+      ],
+      "visible": [
+        1.434,
+        3
+      ]
+    }
+  ],
+  "markers": [
+    {
+      "t": 1.0,
+      "label": "release"
+    },
+    {
+      "t": 1.434,
+      "label": "rope cut"
+    },
+    {
+      "t": 1.582,
+      "label": "lance lands"
+    }
+  ]
+}

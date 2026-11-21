@@ -106,22 +106,34 @@ def test_an_unknown_typeface_is_sans_rather_than_an_error() -> None:
 
 
 @pytest.mark.parametrize("face", sorted(fonts.SCRIPT_FACES))
-def test_every_burmese_face_is_offered_fetched_and_falls_back(face: str) -> None:
+def test_every_script_face_is_offered_fetched_and_falls_back(face: str) -> None:
     """A face in the picker that `make fonts` does not fetch could never render, and one with
     no fallback draws boxes for every letter it lacks."""
     script = fonts.SCRIPT_FACES[face]
+    other = "en" if script.language == "my" else "my"
     assert fonts.TYPEFACES[face] == script.name
     assert script.family in fonts.CATALOGUE
     assert f"{script.language} {face}" in fonts.wanted()
     #: Its own script first; whatever it has no letters for, from the language's own sans.
-    assert fonts.stack("my", face)[0] == script.family
-    assert fonts.stack("my", face)[1:] == [
-        f for f in fonts.stack("my", "sans") if f != script.family
-    ]
+    for language in ("my", "en"):
+        assert fonts.stack(language, face)[0] == script.family
+        assert fonts.stack(language, face)[1:] == [
+            f for f in fonts.stack(language, "sans") if f != script.family
+        ]
     assert "Noto Sans" in fonts.stack("en", face)
-    #: Centred by its own measurement on Burmese, and by the pack's elsewhere.
-    assert fonts.ink_shift("my", face) == script.ink_shift
-    assert fonts.ink_shift("en", face) == fonts.ink_shift("en", "sans")
+    assert "Noto Sans Myanmar" in fonts.stack("my", face)
+    #: Centred by its own measurement on its own script, and by the pack's elsewhere.
+    assert fonts.ink_shift(script.language, face) == script.ink_shift
+    assert fonts.ink_shift(other, face) == fonts.ink_shift(other, "sans")
+
+
+def test_every_burmese_face_is_licensed_to_bundle() -> None:
+    """Free faces only (14 Nov 2026: "I want free and correct spelling fonts"): every Burmese
+    face beside the packs' own Noto is fetched with its OFL notice, or is Pyidaungsu, whose OFL
+    notice is in its own name table."""
+    for script in fonts.SCRIPT_FACES.values():
+        face = fonts.CATALOGUE[script.family]
+        assert face.licence or face.family == "Pyidaungsu", face.family
 
 
 def test_the_pack_s_own_faces_keep_their_centring() -> None:

@@ -49,7 +49,7 @@ export function useTold(from: Partial<Told>, studioLanguage?: string | null) {
   useEffect(() => {
     if (!all.length) return
     if (!voice || !all.some((v) => v.id === voice))
-      setVoice((all.find((v) => v.mine) ?? all[0]!).id)
+      setVoice((all.find((v) => v.mine) ?? all.find((v) => v.house) ?? all[0]!).id)
   }, [all, voice])
   return {
     told: { language, voice, subtitles: subtitles === language ? null : subtitles } as Told,
