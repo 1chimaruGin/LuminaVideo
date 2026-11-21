@@ -620,6 +620,7 @@ export type FramingIn = {
     background?: 'black' | 'blur' | 'color';
     color?: string;
     blur?: number;
+    flip?: boolean;
 };
 
 /**
@@ -632,6 +633,7 @@ export type FramingOut = {
     background: string;
     color: string;
     blur: number;
+    flip?: boolean;
 };
 
 /**

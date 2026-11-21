@@ -109,6 +109,8 @@ class FramingOut(BaseModel):
     background: str
     color: str
     blur: float
+    #: Mirrored left to right — drawn after its blur regions, before anything over the frame.
+    flip: bool = False
 
 
 class BlurOut(BaseModel):

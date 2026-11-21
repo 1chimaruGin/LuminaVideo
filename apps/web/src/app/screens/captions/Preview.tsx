@@ -108,16 +108,20 @@ export const STROKE_WIDTH = 0.055
  * The blur regions on the preview, laid over the picture exactly where the video is drawn.
  *
  * In picture coordinates, because that is where the renderer blurs: a region moves with the
- * picture when it is zoomed or panned, as the blur in the export does.
+ * picture when it is zoomed or panned, as the blur in the export does — and when it is
+ * mirrored, the layer is mirrored with it, so a region stays on what it covers.
  */
 export function BlurArea({
   box,
+  flip = false,
   regions,
   chosen,
   onPick,
   onChange,
 }: {
   box: { w: number; h: number; left: number; top: number }
+  /** The picture is mirrored (`Framing.flip`). */
+  flip?: boolean
   regions: BlurIn[]
   chosen: string | null
   onPick: (id: string) => void
@@ -147,6 +151,7 @@ export function BlurArea({
         height: `${box.h * 100}%`,
         left: `${box.left * 100}%`,
         top: `${box.top * 100}%`,
+        ...(flip ? { transform: 'scaleX(-1)' } : {}),
       }}
     >
       {regions.map((r) => (
@@ -154,6 +159,7 @@ export function BlurArea({
           key={r.id}
           region={r}
           px={px}
+          flip={flip}
           chosen={chosen === r.id}
           onPick={() => onPick(r.id)}
           onChange={(patch) => onChange(r.id, patch)}
@@ -173,12 +179,15 @@ type Edge = 'move' | 'nw' | 'ne' | 'sw' | 'se'
 function BlurBox({
   region,
   px,
+  flip,
   chosen,
   onPick,
   onChange,
 }: {
   region: BlurIn
   px: { w: number; h: number }
+  /** Drawn mirrored: a hand moving right moves toward the picture's left. */
+  flip: boolean
   chosen: boolean
   onPick: () => void
   onChange: (patch: Partial<BlurIn>) => void
@@ -219,7 +228,7 @@ function BlurBox({
     //: The hand in the screen's pixels, the area's size in its own (`zoomOf`).
     const z = zoomOf(el)
     el.onpointermove = (m) => {
-      const dx = (m.clientX - from.cx) / (px.w * z)
+      const dx = ((flip ? -1 : 1) * (m.clientX - from.cx)) / (px.w * z)
       const dy = (m.clientY - from.cy) / (px.h * z)
       let { x, y, w, h } = from
       if (edge === 'move') {

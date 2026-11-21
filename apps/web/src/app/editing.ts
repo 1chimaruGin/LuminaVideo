@@ -63,6 +63,7 @@ export function useEditing(
           color: /^#[0-9a-fA-F]{6}$/.test(f.color ?? '') ? f.color : '#000000',
           //: How blurred the backdrop is, 0–100; 40 is the one blur there was before.
           blur: Math.min(100, Math.max(0, Math.round(f.blur ?? 40))),
+          flip: f.flip === true,
         },
       })
     },

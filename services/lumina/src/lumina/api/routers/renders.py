@@ -105,6 +105,15 @@ def _pin(pic_x: object, pic_bottom: object) -> dict[str, float]:
     return {"pic_x": round(_number(pic_x, 0.5), 3), "pic_bottom": round(_number(pic_bottom, 0), 3)}
 
 
+def _framing_state(framing: ffmpeg.Framing) -> dict[str, Any]:
+    """A shape's framing, for the fingerprint — `flip` only when on, so exports made before it
+    existed keep their fingerprints, as `_box` does."""
+    state = dataclasses.asdict(framing)
+    if not framing.flip:
+        del state["flip"]
+    return state
+
+
 async def fingerprint(session: Any, project: Project, aspect: str, look: dict[str, Any]) -> str:
     """Everything that decides what a render of this shape looks like, hashed.
 
@@ -133,7 +142,7 @@ async def fingerprint(session: Any, project: Project, aspect: str, look: dict[st
         "cover": ((plan_row.content if plan_row else None) or {}).get("caption_cover") or "off",
         #: Normalised to what each one *means*, not how it is stored: framing never touched and
         #: framing reset to the defaults are the same video, and must not read as an edit.
-        "framing": dataclasses.asdict(ffmpeg.Framing.of((project.framing or {}).get(aspect))),
+        "framing": _framing_state(ffmpeg.Framing.of((project.framing or {}).get(aspect))),
         "texts": (project.texts or {}).get("layers") or [],
         #: Only once there are some, so every export made before stickers existed keeps its
         #: fingerprint instead of showing as made before an edit — the look's rule below.

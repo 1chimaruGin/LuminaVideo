@@ -24,6 +24,7 @@ export function pictureRect(plan: Plan, sourceW: number, sourceH: number): Rect 
   const p = framed(sourceW / sourceH, plan.width / plan.height, {
     ...f,
     background: f.background as Framing['background'],
+    flip: f.flip === true,
   })
   const w = even(p.w * plan.width)
   const h = even(p.h * plan.height)

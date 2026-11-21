@@ -1314,6 +1314,9 @@ export type FramingControls = {
   /** How blurred the backdrop is, 0–100. */
   blur: number
   zoom: number
+  /** Mirrored left to right. */
+  flip: boolean
+  onFlip: (flip: boolean) => void
   onFit: () => void
   onFill: () => void
   onBackground: (background: 'blur' | 'color') => void
@@ -1457,6 +1460,30 @@ export function BackgroundPanel({
           <small className="ed2-bg-num">{framing.zoom.toFixed(1)}×</small>
         </div>
         <small className="ed2-shape-note">Drag the picture to move it; scroll over it to zoom.</small>
+      </div>
+      {/* Mirror: the footage turned left to right — captions, text and stickers stay readable. */}
+      <div className="ed2-bg-part">
+        <b className="ed2-bg-head">Mirror</b>
+        <div className="ed2-seg" role="radiogroup" aria-label="Mirror the picture">
+          <button
+            type="button"
+            role="radio"
+            aria-checked={!framing.flip}
+            title="The picture as it was filmed"
+            onClick={() => framing.onFlip(false)}
+          >
+            As filmed
+          </button>
+          <button
+            type="button"
+            role="radio"
+            aria-checked={framing.flip}
+            title="Turned left to right — the text over it is not"
+            onClick={() => framing.onFlip(true)}
+          >
+            Mirrored
+          </button>
+        </div>
       </div>
       {/*
        * What fills around a fitted picture, as two tabs: blurred footage, as blurred as chosen,

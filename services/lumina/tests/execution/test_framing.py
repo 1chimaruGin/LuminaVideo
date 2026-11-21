@@ -120,6 +120,24 @@ async def test_zooming_to_fill_then_moving_chooses_what_the_export_keeps(tmp_pat
     assert not _black(await _pixel(left, mid[0], 4)), "filled: no band"
 
 
+def test_mirroring_is_only_ever_asked_for_by_name() -> None:
+    """Older projects stored no flip; anything but a plain true leaves the picture as it was."""
+    assert Framing.of({}).flip is False
+    assert Framing.of({"flip": True}).flip is True
+    assert Framing.of({"flip": "yes"}).flip is False
+
+
+@needs_ffmpeg
+async def test_mirroring_puts_the_left_of_the_footage_on_the_right(tmp_path: Path) -> None:
+    source = await _split_source(tmp_path / "src.mp4")
+    mid = OUT.h // 2
+    out = await _cut(source, tmp_path / "flip.mp4", Framing(flip=True))
+    assert _bluish(await _pixel(out, 4, mid)), "the right of the footage is on the left"
+    assert _reddish(await _pixel(out, OUT.w - 5, mid)), "and its left on the right"
+    cropped = await _cut(source, tmp_path / "flipx.mp4", Framing(x=0.0, zoom=FILL, flip=True))
+    assert _bluish(await _pixel(cropped, OUT.w // 2, mid)), "x is where the mirrored picture sits"
+
+
 @needs_ffmpeg
 async def test_the_export_is_always_exactly_the_shape_asked_for(tmp_path: Path) -> None:
     """Whatever the zoom, position and background — an odd scaled size or a crop past the edge
@@ -133,6 +151,8 @@ async def test_the_export_is_always_exactly_the_shape_asked_for(tmp_path: Path) 
         Framing(0.5, 0.5, 1.0, "blur"),
         Framing(background="blur", blur=0),
         Framing(background="blur", blur=100),
+        Framing(0.3, 0.6, 2.4, "blur", flip=True),
+        Framing(background="color", color="#ff8800", flip=True),
     ]
     for i, f in enumerate(cases):
         out = await _cut(source, tmp_path / f"o{i}.mp4", f)

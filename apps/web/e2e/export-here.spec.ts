@@ -255,3 +255,24 @@ test('A blurred region, a title, a sticker and the cover are drawn here as the s
   const s = plan.stickers[0]!
   compare(here, server, ['2.5', '4', '7'], { least: 25, crop: `${s.w}:${s.h}:${s.x}:${s.y}`, what: 'sticker' })
 })
+
+test('A mirrored picture, zoomed and moved, with a blurred region on it, is mirrored here as on the server', async ({ page }) => {
+  test.setTimeout(240_000)
+  await withoutSaveDialog(page)
+  const { token } = await signUp(page)
+  const id = await subtitled(token)
+  const ctx = await request.newContext({ baseURL: API, extraHTTPHeaders: { Authorization: `Bearer ${token}` } })
+  const put = async (path: string, data: object) => {
+    const r = await ctx.put(`/projects/${id}/${path}`, { data })
+    expect(r.ok(), await r.text()).toBe(true)
+  }
+  const plan = (await (await ctx.get(`/projects/${id}/plan`)).json()) as { edit_shape?: string | null }
+  //: Off-centre and cropped, so a mirror about the wrong middle shows; the region on the
+  //: upload's left, so one mirrored with the frame instead of the footage shows too.
+  await put(`framing/${plan.edit_shape ?? 'original'}`, { x: 0.2, y: 0.5, zoom: 1.6, flip: true })
+  await put('blurs', { regions: [{ id: 'b1', shape: 'rect', x: 0.1, y: 0.2, w: 0.3, h: 0.3, strength: 60 }] })
+
+  const here = await exportHere(page, id, 'mirrored')
+  const server = await exportOnServer(ctx, id, 'mirrored')
+  compare(here, server, ['0.5', '2.5', '5', '9'], { least: 27 })
+})

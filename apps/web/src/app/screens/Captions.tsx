@@ -659,6 +659,9 @@ export function Captions({ s }: { s: Studio }) {
     viewNow,
   })
   const { frame, moving, box, filled, controls: framingControls, grab, stage } = framing
+  //: The blurred backdrop, mirrored with the picture: it is a centred cover, so turning its
+  //: canvas is the export's `hflip` before the backdrop is made.
+  const mirrored = frame.flip ? { transform: 'scaleX(-1)' } : undefined
   /*
    * Where the caption is in this frame. On footage it is pinned to the picture, so changing
    * the shape or the framing keeps it on the same spot of it: 16:9 used to leave it where it had
@@ -1691,7 +1694,9 @@ export function Captions({ s }: { s: Studio }) {
                           : undefined
                       }
                     >
-                      {blurring ? <canvas ref={backdrop} className="ed-backdrop" aria-hidden /> : null}
+                      {blurring ? (
+                        <canvas ref={backdrop} className="ed-backdrop" aria-hidden style={mirrored} />
+                      ) : null}
                       {/*
                        * A still is drawn; a clip is played.
                        *
@@ -1717,7 +1722,7 @@ export function Captions({ s }: { s: Studio }) {
                           title={box && framingOn ? 'Drag to move · scroll to zoom' : undefined}
                           data-framing={(box && framingOn) || undefined}
                           onPointerDown={grab}
-                          style={placedIn(box)}
+                          style={placedIn(box, frame.flip)}
                         />
                       ) : beat?.pictureUrl ? (
                         <span
@@ -1727,7 +1732,7 @@ export function Captions({ s }: { s: Studio }) {
                           title={box && framingOn ? 'Drag to move · scroll to zoom' : undefined}
                           data-framing={(box && framingOn) || undefined}
                           onPointerDown={grab}
-                          style={{ backgroundImage: `url("${beat.pictureUrl}")`, ...placedIn(box) }}
+                          style={{ backgroundImage: `url("${beat.pictureUrl}")`, ...placedIn(box, frame.flip) }}
                         />
                       ) : (
                         <span className="ed-novideo">
@@ -1739,6 +1744,7 @@ export function Captions({ s }: { s: Studio }) {
                       {box && blurs.length ? (
                         <BlurArea
                           box={box}
+                          flip={frame.flip}
                           regions={visibleBlurs}
                           chosen={chosenBlur}
                           onPick={(id) => {
@@ -1753,7 +1759,9 @@ export function Captions({ s }: { s: Studio }) {
                     //: On the upload, not on its link: a link that failed to arrive said "The
                     //: video is still uploading", which it was not.
                     <>
-                    {blurring ? <canvas ref={backdrop} className="ed-backdrop" aria-hidden /> : null}
+                    {blurring ? (
+                      <canvas ref={backdrop} className="ed-backdrop" aria-hidden style={mirrored} />
+                    ) : null}
                     <video
                       ref={video}
                       src={playingSrc ?? undefined}
@@ -1781,16 +1789,7 @@ export function Captions({ s }: { s: Studio }) {
                       title={box && framingOn ? 'Drag to move · scroll to zoom' : undefined}
                           data-framing={(box && framingOn) || undefined}
                       onPointerDown={grab}
-                      style={
-                        box
-                          ? {
-                              width: `${box.w * 100}%`,
-                              height: `${box.h * 100}%`,
-                              left: `${box.left * 100}%`,
-                              top: `${box.top * 100}%`,
-                            }
-                          : undefined
-                      }
+                      style={placedIn(box, frame.flip)}
                       onTimeUpdate={(e) => follow(e.currentTarget)}
                       onPlay={() => setPlaying(true)}
                       onPause={() => setPlaying(false)}
@@ -1819,6 +1818,7 @@ export function Captions({ s }: { s: Studio }) {
                     {box && blurs.length ? (
                       <BlurArea
                         box={box}
+                        flip={frame.flip}
                         regions={visibleBlurs}
                         chosen={chosenBlur}
                         onPick={(id) => {

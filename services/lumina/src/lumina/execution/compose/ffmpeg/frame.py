@@ -102,6 +102,10 @@ class Framing:
     #: How blurred the backdrop is when `background` is "blur", 0 (barely) to 100. The default
     #: is the one blur there was before it could be chosen, so older projects look the same.
     blur: float = 40.0
+    #: Mirrored left to right — the footage and its backdrop, after its blur regions, which
+    #: stay on what they cover. Nothing laid over the frame (captions, text, stickers, the
+    #: mark) is mirrored.
+    flip: bool = False
 
     #: How far in a creator can go, measured from fit. A 16:9 source needs about 3.2 to fill a
     #: 9:16 frame, so this leaves room to crop in tighter than that.
@@ -133,6 +137,7 @@ class Framing:
             background=background if background in BACKGROUNDS else "black",
             color=str(raw.get("color")) if _HEX.match(str(raw.get("color", ""))) else "#000000",
             blur=num("blur", 40.0, 0.0, 100.0),
+            flip=raw.get("flip") is True,
         )
 
     @property
@@ -298,13 +303,16 @@ def place(size: Size, framing: Framing | None = None, pre: str = "") -> str:
     w, h = size.w, size.h
     scale = f"min({w}/iw,{h}/ih)*{f.zoom:.4f}"
     picture = f"scale=w='ceil(iw*{scale}/2)*2':h='ceil(ih*{scale}/2)*2'"
+    #: First, so the backdrop is the mirrored footage too; after `pre`, the blur regions,
+    #: which are placed on the footage as it was uploaded.
+    mirror = "hflip," if f.flip else ""
 
     if f.background == "blur":
         bw, bh = max(2, round(w / 8 / 2) * 2), max(2, round(h / 8 / 2) * 2)
         cover = f"max({bw}/iw,{bh}/ih)"
         return _after(
             pre,
-            "split=2[fr_b][fr_f];"
+            f"{mirror}split=2[fr_b][fr_f];"
             f"[fr_b]scale=w='ceil(iw*{cover}/2)*2':h='ceil(ih*{cover}/2)*2',crop={bw}:{bh},"
             f"gblur=sigma={f.backdrop_sigma:.2f},eq=brightness=-0.12,scale={w}:{h}[fr_bg];"
             f"[fr_f]{picture}[fr_fg];"
@@ -315,7 +323,7 @@ def place(size: Size, framing: Framing | None = None, pre: str = "") -> str:
     fill = f"0x{f.color[1:]}" if f.background == "color" else "black"
     return _after(
         pre,
-        f"{picture},"
+        f"{mirror}{picture},"
         f"pad=w='max(iw,{w})':h='max(ih,{h})':x='(ow-iw)*{f.x:.4f}':y='(oh-ih)*{f.y:.4f}'"
         f":color={fill},"
         f"crop={size.wh}:x='(iw-{w})*{f.x:.4f}':y='(ih-{h})*{f.y:.4f}',"

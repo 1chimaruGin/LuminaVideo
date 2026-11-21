@@ -217,6 +217,7 @@ async function makeInto(
   const pictureTask = (async () => {
     const frames = frameTimes(plan)
     const fill = plan.framing.background === 'color' ? plan.framing.color : '#000000'
+    const flip = plan.framing.flip === true
     let shown = -1
     let shownImage: ImageBitmap | null = null
     let searchFrom = 0
@@ -242,9 +243,18 @@ async function makeInto(
             const c = coverCrop(sw, sh, small.w, small.h)
             sample.draw(backCtx, c.x, c.y, c.w, c.h, 0, 0, small.w, small.h)
             blurredCtx.drawImage(back, 0, 0)
+            //: A centred cover, so mirroring it about the frame's middle is the server's
+            //: `hflip` before the backdrop is made.
+            ctx.save()
+            if (flip) ctx.setTransform(-1, 0, 0, 1, plan.width, 0)
             ctx.drawImage(blurred, 0, 0, plan.width, plan.height)
+            ctx.restore()
           }
           const r = pictureRect(plan, sw, sh)
+          //: Mirrored about the picture's own middle — the box it sits in is the same either
+          //: way — with its blur regions inside the mirror, on what they cover.
+          ctx.save()
+          if (flip) ctx.setTransform(-1, 0, 0, 1, 2 * r.x + r.w, 0)
           sample.draw(ctx, r.x, r.y, r.w, r.h)
           //: The regions blurred on this upload, at this moment of it: the whole picture drawn
           //: again blurred, inside each region's outline — so the blur has the picture around
@@ -259,6 +269,7 @@ async function makeInto(
             sample.draw(ctx, r.x, r.y, r.w, r.h)
             ctx.restore()
           }
+          ctx.restore()
           sample.close()
         }
         //: The footage's own subtitles hidden: the framed picture, blurred, under the cover.

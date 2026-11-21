@@ -49,6 +49,8 @@ export function controlsFor(frame: Framing, filled: number, set: (next: Framing)
     colour,
     blur: frame.blur,
     zoom: frame.zoom,
+    flip: frame.flip,
+    onFlip: (flip) => set({ ...frame, flip }),
     onFit: () => set({ ...frame, zoom: 1, x: 0.5, y: 0.5 }),
     onFill: () => set({ ...frame, zoom: filled, x: 0.5, y: 0.5 }),
     onBackground: (b) =>

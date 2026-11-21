@@ -7,7 +7,7 @@ import { expect, request, test } from '@playwright/test'
 
 import { API, signUp, subtitled } from './helpers'
 
-type Framing = { x: number; y: number; zoom: number; background: string }
+type Framing = { x: number; y: number; zoom: number; background: string; flip?: boolean }
 
 test('Fill, Fit, the blurred background, a drag and a scroll are each saved for the shape', async ({
   page,
@@ -46,6 +46,12 @@ test('Fill, Fit, the blurred background, a drag and a scroll are each saved for 
       return f && [f.zoom, f.background]
     }, { message: 'Fit with a blurred background is saved' })
     .toEqual([1, 'blur'])
+
+  //: Mirrored: saved, and the picture and its backdrop turned on screen — nothing else.
+  await panel.getByRole('radio', { name: 'Mirrored' }).click()
+  await expect.poll(async () => (await saved())?.flip ?? false, { message: 'the mirror is saved' }).toBe(true)
+  await expect(page.locator('.ed-video video')).toHaveCSS('transform', 'matrix(-1, 0, 0, 1, 0, 0)')
+  await expect(page.locator('.ed-backdrop')).toHaveCSS('transform', 'matrix(-1, 0, 0, 1, 0, 0)')
 
   //: Fitted, the picture spans the frame's width, so a drag moves it only up and down.
   const picture = page.locator('[data-framing]').first()

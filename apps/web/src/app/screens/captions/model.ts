@@ -20,6 +20,8 @@ export type Framing = {
   color: string
   /** How blurred the backdrop is when `background` is 'blur', 0–100; 40 is the old fixed one. */
   blur: number
+  /** Mirrored left to right — the footage and its backdrop, never the text over them. */
+  flip: boolean
 }
 export const FITTED: Framing = {
   x: 0.5,
@@ -28,6 +30,7 @@ export const FITTED: Framing = {
   background: 'black',
   color: '#000000',
   blur: 40,
+  flip: false,
 }
 export const MAX_ZOOM = 10
 
@@ -345,13 +348,15 @@ export function lineIn(cue: Cue, code: string, spoken: string | null): string {
 }
 
 /** The picture's place in the frame, as the framing puts it — or nothing, to cover it. */
-export function placedIn(box: { w: number; h: number; left: number; top: number } | null) {
+export function placedIn(box: { w: number; h: number; left: number; top: number } | null, flip = false) {
   return box
     ? {
         width: `${box.w * 100}%`,
         height: `${box.h * 100}%`,
         left: `${box.left * 100}%`,
         top: `${box.top * 100}%`,
+        //: Mirrored in its own box: the box is where the mirrored picture sits, as in `place`.
+        ...(flip ? { transform: 'scaleX(-1)' } : {}),
       }
     : undefined
 }
