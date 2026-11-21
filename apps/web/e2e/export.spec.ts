@@ -21,6 +21,8 @@ test('Export makes the video and the delivery page offers it once it is made', a
   //: Export opens the file's size and quality first; the button under them makes it.
   await page.locator('.ed2-export').click()
   const dialog = page.getByRole('dialog', { name: 'Export' })
+  //: This browser is the default where it can make the video; this is the server's export.
+  await dialog.getByRole('radiogroup', { name: 'Where' }).getByRole('radio', { name: 'Our server' }).click()
   await dialog.getByRole('radiogroup', { name: 'Size' }).getByRole('radio', { name: '720p' }).click()
   await dialog
     .getByRole('radiogroup', { name: 'Quality' })

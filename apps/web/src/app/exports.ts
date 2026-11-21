@@ -83,9 +83,11 @@ export function useExports(
   const [quality, setQuality] = useState<ExportQuality>('recommended')
   const [resolution, setResolution] = useState<ExportResolution>(null)
   //: The picture made here when this browser can and the video is footage (the server says
-  //: which: `exports_in_browser`); offered, never assumed.
+  //: which: `exports_in_browser`). Where it is offered it is the default: free to the
+  //: creator, and it keeps the render pool — one machine, one export at a time — for the
+  //: exports only it can make. "Our server" stays one press away.
   const hereOffered = Boolean(plan?.exports_in_browser) && canMakeHere()
-  const [where, setWhere] = useState<ExportWhere>('server')
+  const [where, setWhere] = useState<ExportWhere>('browser')
   const [here, setHere] = useState<MakingHere | null>(null)
 
   /**

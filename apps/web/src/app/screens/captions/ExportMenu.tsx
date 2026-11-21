@@ -92,9 +92,7 @@ export function ExportMenu({
           (busy ? (
             <>Making… {making.stage === 'making' ? percent(making.done) : ''}</>
           ) : (
-            <>
-              Export · <span className="ed2-num">{credits}</span>
-            </>
+            <>Export · {price}</>
           ))}
       </button>
       {open ? (

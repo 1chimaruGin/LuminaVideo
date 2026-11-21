@@ -68,9 +68,13 @@ async function exportHere(page: Page, id: string, name: string): Promise<string>
   page.on('console', (m) => m.type() === 'error' && console.log(`console: ${m.text().slice(0, 200)}`))
   await page.goto(`/#/p/${id}/captions`)
   await expect(page.getByText(BURMESE[0]!, { exact: true }).first()).toBeVisible()
+  //: Made here by default, wherever this browser can: the closed button already says so.
+  await expect(page.locator('.ed2-export')).toHaveText('Export · free')
   await page.locator('.ed2-export').click()
   const dialog = page.getByRole('dialog', { name: 'Export' })
-  await dialog.getByRole('radiogroup', { name: 'Where' }).getByRole('radio', { name: 'This browser' }).click()
+  await expect(
+    dialog.getByRole('radiogroup', { name: 'Where' }).getByRole('radio', { name: 'This browser' }),
+  ).toHaveAttribute('aria-checked', 'true')
   const download = page.waitForEvent('download', { timeout: 180_000 })
   await dialog.getByRole('button', { name: 'Export · free' }).click()
   const path = `${RUN_DIR}/${name}-here.mp4`
