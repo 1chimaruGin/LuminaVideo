@@ -7793,5 +7793,5 @@ export type AdminGiveCreditsResponses = {
 export type AdminGiveCreditsResponse = AdminGiveCreditsResponses[keyof AdminGiveCreditsResponses];
 
 export type ClientOptions = {
-    baseUrl: `${string}://${string}` | (string & {});
+    baseUrl: 'http://127.0.0.1:8000' | (string & {});
 };
