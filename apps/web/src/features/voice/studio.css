@@ -1136,3 +1136,618 @@
     animation: none;
   }
 }
+
+/* ------------------------------------------------- Voice Creation: your own voice */
+
+/* The minutes meter in the prompt bar: enough, good, best. */
+.lv .tr-meter {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 2px 12px 14px 0;
+}
+.lv .tr-mh {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+}
+.lv .tr-mh b {
+  font-size: 28px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  line-height: 1;
+}
+.lv .tr-mh span {
+  color: var(--ink-3);
+  font-size: 13px;
+}
+.lv .tr-bar {
+  position: relative;
+  height: 6px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.08);
+}
+.lv .tr-bar i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 6px;
+  background: linear-gradient(90deg, #fff, #f0e2c4);
+  box-shadow: 0 0 14px rgba(230, 197, 138, 0.35);
+  transition: width 0.6s var(--ease);
+}
+.lv .tr-mk {
+  position: absolute;
+  top: -5px;
+  bottom: -5px;
+  width: 1.5px;
+  margin-left: -1px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.3);
+}
+.lv .tr-marks {
+  position: relative;
+  height: 16px;
+  color: var(--ink-3);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.lv .tr-marks span {
+  position: absolute;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  transition: color 0.3s;
+}
+.lv .tr-marks span:last-child {
+  transform: translateX(-100%);
+}
+.lv .tr-marks span[data-on] {
+  color: var(--acc);
+}
+.lv .vc-row .ts-chip svg {
+  width: 15px;
+  height: 15px;
+}
+
+/* The board's own states ease in. */
+.lv .tr-board > * {
+  animation: tr-rise 0.55s var(--ease) both;
+}
+.lv .tr-board > *:nth-child(2) {
+  animation-delay: 0.05s;
+}
+.lv .tr-board > *:nth-child(3) {
+  animation-delay: 0.1s;
+}
+.lv .tr-board > *:nth-child(n + 4) {
+  animation-delay: 0.15s;
+}
+@keyframes tr-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+/* Recordings, with what each check found. */
+.lv .tr-recs {
+  display: flex;
+  flex-direction: column;
+  margin-top: 10px;
+}
+.lv .tr-rec {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 8px;
+  border-radius: 16px;
+  transition: background 0.25s;
+}
+.lv .tr-rec:hover {
+  background: rgba(255, 255, 255, 0.03);
+}
+.lv .tr-rec + .tr-rec {
+  box-shadow: inset 0 1px rgba(255, 255, 255, 0.05);
+}
+.lv .tr-rec[data-fresh] {
+  animation: tr-glow 1.8s var(--ease);
+}
+@keyframes tr-glow {
+  from {
+    background: rgba(230, 197, 138, 0.12);
+  }
+}
+.lv .tr-n {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+}
+.lv .tr-n b {
+  overflow: hidden;
+  font-size: 14.5px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lv .tr-n small {
+  color: var(--ink-3);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+.lv .tr-r {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+}
+.lv .tr-dot {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.06);
+}
+.lv .tr-pre {
+  pointer-events: none;
+}
+.lv .tr-pre .tr-n b {
+  color: var(--ink-3);
+}
+.lv .tr-bad {
+  color: #ff8a8a;
+}
+.lv .tr-sw {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+.lv .tr-sw i {
+  position: relative;
+  width: 32px;
+  height: 18px;
+  flex: none;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  transition: background 0.2s;
+}
+.lv .tr-sw i::after {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #fff;
+  content: '';
+  transition: transform 0.25s var(--ease);
+}
+.lv .tr-sw[aria-checked='true'] i {
+  background: var(--acc);
+}
+.lv .tr-sw[aria-checked='true'] i::after {
+  transform: translateX(14px);
+}
+
+/* The agreement. */
+.lv .tr-consent {
+  display: flex;
+  max-width: 600px;
+  flex-direction: column;
+  gap: 14px;
+  margin: 22px auto 0;
+  padding: 22px;
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.03);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+}
+.lv .tr-consent h3 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+}
+.lv .tr-consent p {
+  margin: 0;
+  color: var(--ink-2);
+  line-height: 1.6;
+}
+.lv .tr-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  color: var(--ink-2);
+  font-size: 14px;
+  line-height: 1.5;
+  text-align: left;
+}
+.lv .tr-check i {
+  display: grid;
+  width: 20px;
+  height: 20px;
+  flex: none;
+  margin-top: 1px;
+  place-items: center;
+  border-radius: 6px;
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.35);
+  transition: background 0.2s;
+}
+.lv .tr-check i svg {
+  width: 12px;
+  height: 12px;
+  opacity: 0;
+}
+.lv .tr-check[aria-checked='true'] {
+  color: var(--ink);
+}
+.lv .tr-check[aria-checked='true'] i {
+  background: #fff;
+  box-shadow: none;
+  color: #111;
+}
+.lv .tr-check[aria-checked='true'] i svg {
+  opacity: 1;
+}
+
+/* The script page: read on, a paragraph at a time, the words following the voice. */
+.lv .tr-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 12px;
+}
+.lv .tr-tab {
+  height: 32px;
+  padding: 0 13px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.09);
+  color: var(--ink-2);
+  font-size: 13px;
+  transition:
+    background 0.2s,
+    color 0.2s;
+}
+.lv .tr-tab:hover:not(:disabled) {
+  color: var(--ink);
+}
+.lv .tr-tab:disabled {
+  opacity: 0.45;
+}
+.lv .tr-tab[aria-pressed='true'] {
+  background: linear-gradient(#fff, #eceef3);
+  box-shadow: inset 0 1px 0 #fff;
+  color: #111;
+}
+.lv .tr-prompter {
+  position: relative;
+  min-height: 0;
+  max-height: var(--tr-pmax, none);
+  flex: 1 1 auto;
+  margin-top: 12px;
+  padding: 10px 6px 40px;
+  overflow-y: auto;
+  scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(180deg, transparent, #000 7%, #000 80%, transparent);
+  mask-image: linear-gradient(180deg, transparent, #000 7%, #000 80%, transparent);
+}
+.lv .tr-prompter::-webkit-scrollbar {
+  display: none;
+}
+.lv .tr-para {
+  margin: 0 0 10px;
+  padding: 8px 14px;
+  border-radius: 16px;
+  color: rgba(255, 255, 255, 0.38);
+  cursor: pointer;
+  font-size: 21px;
+  line-height: 2.05;
+  transition:
+    color 0.5s,
+    background 0.5s;
+}
+.lv .tr-para:hover {
+  color: rgba(255, 255, 255, 0.6);
+}
+.lv .tr-para[data-read] {
+  color: rgba(255, 255, 255, 0.22);
+}
+.lv .tr-para[data-now] {
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--ink);
+}
+.lv .tr-para[data-now] .tr-w {
+  color: rgba(255, 255, 255, 0.4);
+  transition:
+    color 0.3s,
+    text-shadow 0.3s;
+}
+.lv .tr-para[data-now] .tr-w[data-h] {
+  color: #fff;
+}
+.lv .tr-para[data-now] .tr-w[data-cur] {
+  color: #fff6e2;
+  text-shadow:
+    0 0 14px rgba(230, 197, 138, 0.85),
+    0 0 2px rgba(255, 255, 255, 0.6);
+}
+.lv .tr-own {
+  width: 100%;
+  min-height: 200px;
+  padding: 12px 14px;
+  resize: none;
+  border: 0;
+  border-radius: 16px;
+  outline: none;
+  background: var(--well);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--ink);
+  font: inherit;
+  font-size: 19px;
+  line-height: 2;
+}
+.lv .tr-recbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  margin-top: 8px;
+  padding: 8px 8px 8px 10px;
+  border-radius: 999px;
+  background: var(--well);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.lv .tr-rt {
+  display: flex;
+  min-width: 86px;
+  flex-direction: column;
+  line-height: 1.15;
+}
+.lv .tr-big {
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+}
+.lv .tr-rt small {
+  color: var(--ink-3);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.lv .tr-rnote {
+  min-width: 180px;
+  flex: 1;
+}
+.lv .tr-recbar .ts-go svg {
+  width: 14px;
+  height: 14px;
+}
+.lv .tr-live {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* The ring that breathes with the voice (--lv, 0 to 1, set while recording). */
+.lv .tr-orb {
+  position: relative;
+  display: grid;
+  width: 52px;
+  height: 52px;
+  flex: none;
+  place-items: center;
+}
+.lv .tr-orb::before {
+  position: absolute;
+  inset: -10px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 107, 107, 0.5), rgba(255, 107, 107, 0) 68%);
+  content: '';
+  opacity: calc(0.2 + var(--lv, 0) * 0.8);
+  transform: scale(calc(0.75 + var(--lv, 0) * 0.7));
+}
+.lv .tr-orb::after {
+  position: absolute;
+  inset: 0;
+  border: 1.5px solid rgba(255, 255, 255, calc(0.12 + var(--lv, 0) * 0.55));
+  border-radius: 50%;
+  content: '';
+  transform: scale(calc(1 + var(--lv, 0) * 0.28));
+}
+.lv .tr-orb i {
+  position: relative;
+  display: grid;
+  width: 42px;
+  height: 42px;
+  place-items: center;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--ink-2);
+  transition: background 0.3s;
+}
+.lv .tr-orb[data-live] i {
+  background: linear-gradient(#ff8080, #f05a5a);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.35),
+    0 8px 22px -8px rgba(255, 107, 107, 0.8);
+  color: #fff;
+}
+.lv .tr-orb i svg {
+  width: 18px;
+  height: 18px;
+}
+.lv .vc-ic.vc-rec.tr-glow {
+  animation: none;
+  box-shadow:
+    0 0 0 calc(4px + var(--lv, 0) * 12px) rgba(255, 107, 107, 0.13),
+    0 0 calc(10px + var(--lv, 0) * 30px) rgba(255, 107, 107, calc(0.15 + var(--lv, 0) * 0.35));
+}
+
+/* Versions, one an hour. */
+.lv .tr-say {
+  margin: 14px 0 0;
+  padding: 12px 16px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.03);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--ink-2);
+  font-size: 17px;
+  line-height: 1.9;
+}
+.lv .tr-say small {
+  display: block;
+  color: var(--ink-3);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  line-height: 1.6;
+  text-transform: uppercase;
+}
+.lv .tr-vers {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 14px;
+}
+.lv .tr-ver {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.03);
+  box-shadow: inset 0 0 0 1px var(--line);
+  transition:
+    background 0.3s,
+    box-shadow 0.3s,
+    opacity 0.3s;
+}
+.lv .tr-ver[data-state='wait'] {
+  opacity: 0.5;
+}
+.lv .tr-ver[data-chosen] {
+  background: rgba(230, 197, 138, 0.05);
+  box-shadow: inset 0 0 0 1.5px rgba(230, 197, 138, 0.55);
+}
+.lv .tr-vh {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.lv .tr-vh b {
+  flex: 1;
+  font-size: 15px;
+  font-weight: 600;
+}
+.lv .tr-ver > small {
+  min-height: 2.9em;
+  color: var(--ink-3);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.lv .tr-pb {
+  height: 4px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.08);
+}
+.lv .tr-pb i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #fff, #f0e2c4);
+  transition: width 0.4s linear;
+}
+.lv .tr-vrow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.lv .tr-vrow .ts-chip {
+  height: 34px;
+  flex: 1;
+  justify-content: center;
+}
+
+/* The side card. */
+.lv .tr-me {
+  background: linear-gradient(135deg, rgba(230, 197, 138, 0.35), rgba(178, 155, 255, 0.3));
+}
+.lv .tr-me svg {
+  width: 18px;
+  height: 18px;
+}
+.lv .tr-tips {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lv .tr-tips li {
+  display: flex;
+  gap: 9px;
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.lv .tr-tips li::before {
+  width: 5px;
+  height: 5px;
+  flex: none;
+  margin-top: 8px;
+  border-radius: 50%;
+  background: var(--acc);
+  content: '';
+}
+.lv .tr-alt {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.lv .tr-rcq {
+  font-size: 14px !important;
+  line-height: 1.6 !important;
+}
+
+@media (max-width: 1000px) {
+  .lv .tr-prompter {
+    --tr-pmax: 56vh;
+  }
+  .lv .tr-vers {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 640px) {
+  .lv .tr-para {
+    padding: 6px 10px;
+    font-size: 18.5px;
+  }
+  .lv .tr-recbar {
+    border-radius: 22px;
+  }
+  .lv .tr-rec {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .lv .tr-rec .tr-r {
+    grid-column: 2;
+    justify-content: flex-start;
+  }
+  .lv .tr-marks span:nth-child(2) {
+    display: none;
+  }
+  .lv .tr-vers {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lv .tr-ver > small {
+    min-height: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lv .tr-board > *,
+  .lv .tr-rec[data-fresh] {
+    animation: none;
+  }
+}

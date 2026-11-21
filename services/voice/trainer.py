@@ -3,14 +3,16 @@
 Runs on our own GPU PC, beside the research training setup — no paid API. It asks Lumina what
 is waiting (`/trainer/queue`, with `TRAINER_KEY`), takes the oldest, and for it:
 
-1. downloads every take the creator kept, makes each 16 kHz mono, levelled, with the silence at
-   its ends trimmed, and writes the manifest VoxCPM's fine-tuning reads (audio, text, duration);
+1. downloads every recording the creator brought, makes each 16 kHz mono and levelled — with
+   its background noise taken out where they asked — and has `words.py` cut them into sentences
+   with their words (lined up against the script for a page read in Lumina, heard for an upload;
+   unsure sentences left out), which is the manifest VoxCPM's fine-tuning reads;
 2. trains a LoRA on VoxCPM2 exactly as M1's voice was trained (r 32, lr 1e-4, 1,800 steps,
    a checkpoint every 450 — about an hour each on our GPU), telling Lumina how far it is;
 3. after each checkpoint, publishes it as a version — the LoRA, its settings pointed at the base
-   model the voice server holds, and a reference clip (the take of 6-10 s closest to the middle
-   of the creator's range) — to where the voice server finds creators' voices, and tells Lumina,
-   so the creator can hear it and choose by ear while the rest trains.
+   model the voice server holds, and a reference clip (the sentence of 6-10 s closest to the
+   middle of the creator's range) — to where the voice server finds creators' voices, and tells
+   Lumina, so the creator can hear it and choose by ear while the rest trains.
 
 Strictly one training at a time: the GPU is shared with everything else on this machine.
 
@@ -54,10 +56,16 @@ OWN = "own"
 POLL_S = 180
 
 
+#: Sentences needed after cleaning before a voice is worth training: about 20 minutes of them.
+LEAST_CLIPS = 300
+#: The helper that finds the sentences and their words, beside this file.
+WORDS = Path(__file__).with_name("words.py")
+
+
 @dataclass(frozen=True)
 class Job:
     channel_id: str
-    lines: list[dict[str, Any]]
+    recordings: list[dict[str, Any]]
     #: Versions already handed back: a restarted training goes on from the next.
     versions: int
 
@@ -87,13 +95,19 @@ class Api:
 
     def queue(self) -> list[Job]:
         return [
-            Job(q["channel_id"], q["lines"], int(q.get("versions") or 0))
+            Job(q["channel_id"], q["recordings"], int(q.get("versions") or 0))
             for q in self._ask("GET", "/trainer/queue")
         ]
 
-    def take(self, channel_id: str, line_id: str) -> bytes:
-        got = self._ask("GET", f"/trainer/{channel_id}/takes/{line_id}")
-        return got if isinstance(got, bytes) else json.dumps(got).encode()
+    def recording(self, channel_id: str, rec_id: str, dest: Path) -> None:
+        """A recording, saved: from the signed link Lumina hands over (fetched without the key,
+        which storage refuses beside a signature), or its bytes on local storage."""
+        got = self._ask("GET", f"/trainer/{channel_id}/recordings/{rec_id}")
+        if isinstance(got, dict) and got.get("url"):
+            with urllib.request.urlopen(got["url"], timeout=600) as r, dest.open("wb") as f:
+                shutil.copyfileobj(r, f, 1 << 20)
+        else:
+            dest.write_bytes(got if isinstance(got, bytes) else json.dumps(got).encode())
 
     def started(self, channel_id: str) -> None:
         self._ask("POST", f"/trainer/{channel_id}/start", {})
@@ -160,13 +174,13 @@ def config(manifest: Path, pretrained: Path, ckpt: Path) -> str:
 
 
 def manifest(rows: list[dict[str, Any]]) -> str:
-    """One JSON line a take: its audio, its words, its length in seconds."""
+    """One JSON line a clip: its audio, its words, its length in seconds."""
     return "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows)
 
 
 def reference(rows: list[dict[str, Any]]) -> str | None:
-    """The take that steadies the voice: 6-10 s, nearest the middle of the creator's lengths
-    (a typical take, not an odd one); the longest under 10 s when none is in range."""
+    """The clip that steadies the voice: 6-10 s, nearest the middle of the creator's lengths
+    (a typical sentence, not an odd one); the longest under 10 s when none is in range."""
     fits = [r for r in rows if 6 <= r["duration"] <= 10]
     if not fits:
         under = [r for r in rows if r["duration"] <= 10]
@@ -175,26 +189,26 @@ def reference(rows: list[dict[str, Any]]) -> str | None:
     return min(fits, key=lambda r: abs(r["duration"] - middle))["audio"]
 
 
-def clean(raw: Path, out: Path) -> float:
-    """A take made 16 kHz mono, levelled, its silent ends trimmed. Its length in seconds."""
+def cleaning(denoise: bool) -> str:
+    """A recording's filters: rumble cut, its noise taken out when asked, levelled."""
+    steps = ["highpass=f=60"]
+    if denoise:
+        steps.append("afftdn=nr=12:nf=-40:tn=1")
+    steps.append("loudnorm=I=-20:TP=-2")
+    return ",".join(steps)
+
+
+def clean(raw: Path, out: Path, denoise: bool = False) -> float:
+    """A recording made 16 kHz mono and levelled, its noise taken out when asked. Its length in
+    seconds."""
     subprocess.run(
         [
-            "ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(raw),
-            "-af",
-            "silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.15,"
-            "areverse,silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.2,"
-            "areverse,loudnorm=I=-20:TP=-2",
-            "-ac", "1", "-ar", "16000", str(out),
+            "ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(raw), "-vn",
+            "-af", cleaning(denoise), "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", str(out),
         ],
         check=True,
     )  # fmt: skip
-    probe = subprocess.run(
-        ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(out)],
-        check=True,
-        capture_output=True,
-        text=True,
-    )
-    return round(float(probe.stdout.strip() or 0), 2)
+    return clean_len(out)
 
 
 def publish(folder: Path, vid: str, how: str, own_dir: Path | None) -> None:
@@ -233,32 +247,56 @@ def version_folder(step_dir: Path, ref: Path, out: Path, served_base: str) -> Pa
 
 def train(job: Job, api: Api, args: argparse.Namespace) -> None:
     work = Path(args.work) / job.channel_id
-    takes, clips, ckpt = work / "raw", work / "clips", work / "ckpt"
-    for d in (takes, clips, ckpt):
+    raws, cleaned, clips, ckpt = work / "raw", work / "clean", work / "clips", work / "ckpt"
+    for d in (raws, cleaned, clips, ckpt):
         d.mkdir(parents=True, exist_ok=True)
     api.started(job.channel_id)
 
-    rows: list[dict[str, Any]] = []
-    for n, line in enumerate(job.lines):
-        raw = takes / f"{line['id']}.audio"
+    todo = []
+    for n, rec in enumerate(job.recordings):
+        raw = raws / f"{rec['id']}.src"
         if not raw.exists():
-            raw.write_bytes(api.take(job.channel_id, line["id"]))
-        out = clips / f"{line['id']}.wav"
+            api.recording(job.channel_id, rec["id"], raw)
+        out = cleaned / f"{rec['id']}{'-dn' if rec.get('denoise') else ''}.wav"
         if not out.exists():
-            clean(raw, out)
-        rows.append({"audio": str(out), "text": line["text"], "duration": clean_len(out)})
-        if n % 25 == 0:
-            api.progress(job.channel_id, 0.02 * n / max(1, len(job.lines)), "Cleaning your takes")
+            clean(raw, out, bool(rec.get("denoise")))
+        todo.append(
+            {
+                "id": rec["id"],
+                "how": rec.get("how"),
+                "wav": str(out),
+                "marks": rec.get("marks") or [],
+            }
+        )
+        api.progress(
+            job.channel_id, 0.03 * (n + 1) / max(1, len(job.recordings)), "Cleaning your recordings"
+        )
+    (work / "job.json").write_text(json.dumps({"recordings": todo}, ensure_ascii=False))
+    api.progress(job.channel_id, 0.04, "Finding your sentences")
+    shutil.rmtree(clips, ignore_errors=True)
+    subprocess.run(
+        [args.python, str(WORDS), "--job", str(work / "job.json"), "--clips", str(clips),
+         "--out", str(work / "words.jsonl")],
+        check=True,
+        stdout=(work / "words.log").open("a"),
+        stderr=subprocess.STDOUT,
+    )  # fmt: skip
+    rows = [
+        json.loads(x)
+        for x in (work / "words.jsonl").read_text(encoding="utf8").splitlines()
+        if x.strip()
+    ]
     rows = [r for r in rows if 0.6 <= r["duration"] <= 20]
-    if len(rows) < 150:
+    if len(rows) < LEAST_CLIPS:
         raise RuntimeError(
-            "Too few usable takes after cleaning. Record more lines and send it again."
+            "Too few clear sentences were found in your recordings. Record a few more pages "
+            "here, in a quiet room, and send it again."
         )
     (work / "train.jsonl").write_text(manifest(rows), encoding="utf8")
     ref = reference(rows)
     if ref is None:
         raise RuntimeError(
-            "No take was long enough to steady the voice. Record a few longer lines."
+            "No sentence was long enough to steady the voice. Read a few longer paragraphs here."
         )
     (work / "train.yaml").write_text(config(work / "train.jsonl", Path(args.pretrained), ckpt))
 
@@ -330,7 +368,7 @@ def main() -> None:
         jobs = api.queue()
         if jobs:
             job = jobs[0]
-            print(f"training {job.channel_id[:8]}: {len(job.lines)} takes", flush=True)
+            print(f"training {job.channel_id[:8]}: {len(job.recordings)} recordings", flush=True)
             try:
                 train(job, api, args)
                 print("done", flush=True)

@@ -40,9 +40,12 @@ export class Recorder {
    * moves whether or not the microphone is working is worse than none: it is the only feedback
    * saying "we can hear you", and a fake one says it when we cannot.
    */
-  async start(onLevel: (level: Level) => void): Promise<void> {
+  async start(onLevel: (level: Level) => void, opts: { raw?: boolean } = {}): Promise<void> {
+    //: `raw` for training a voice: the browser's noise suppression, echo cancelling and gain
+    //: riding change the voice itself, and a voice trained on them sounds processed.
+    const clean = !opts.raw
     this.stream = await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: true, noiseSuppression: true },
+      audio: { echoCancellation: clean, noiseSuppression: clean, autoGainControl: clean },
     })
 
     this.chunks = []

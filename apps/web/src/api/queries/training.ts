@@ -1,18 +1,19 @@
 /**
- * The creator's own trained Burmese voice (#65): the line set and their takes, sending it to
- * our training machine, the versions it hands back, and choosing one.
+ * The creator's own trained Burmese voice (#65): minutes of them — script pages read here and
+ * recordings they had — each checked as it comes in, sent to our training machine, the versions
+ * it hands back, and choosing one.
  */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
-import type { TrainingOut, TrainTake } from '@lumina/client'
+import type { Mark, RecordingOut, TrainingOut } from '@lumina/client'
 import {
+  trainingAddRecording,
   trainingAgree,
   trainingChoose,
-  trainingDropTake,
+  trainingDropRecording,
+  trainingEditRecording,
   trainingForget,
   trainingGetTraining,
-  trainingKeepTake,
-  trainingPutTake,
   trainingSend,
 } from '@lumina/client'
 
@@ -50,62 +51,73 @@ export function useAgree() {
   })
 }
 
-/** One line's take: uploaded, checked, kept against the line. */
-export function usePutTake() {
+/** A recording of the creator: uploaded, listened to, kept with the others. */
+export function useAddRecording() {
   const qc = useQueryClient()
   return useMutation({
     meta: INLINE,
-    mutationFn: async (v: { line: string; file: File }) => {
-      const asset = await uploadFile(v.file)
-      const take = as<TrainTake>(
+    mutationFn: async (v: {
+      file: File
+      how: 'recorded' | 'uploaded'
+      name?: string
+      script?: string
+      marks?: Mark[]
+      /** How much of the file is up, 0 to 1. */
+      onProgress?: (share: number) => void
+    }) => {
+      const asset = await uploadFile(v.file, (sent, total) =>
+        v.onProgress?.(total ? sent / total : 0),
+      )
+      return as<RecordingOut>(
         (
-          await trainingPutTake({
-            path: { line_id: v.line },
-            body: { asset_id: asset.asset_id },
+          await trainingAddRecording({
+            body: {
+              asset_id: asset.asset_id,
+              how: v.how,
+              name: (v.name ?? v.file.name).slice(0, 200),
+              script: v.script ?? '',
+              marks: v.marks ?? [],
+            },
             throwOnError: true,
           })
         ).data,
       )
-      return { line: v.line, take }
     },
-    onSuccess: ({ line, take }) =>
-      qc.setQueryData<TrainingOut>(TRAINING, (was) =>
-        was ? { ...was, takes: { ...was.takes, [line]: take } } : was,
-      ),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: TRAINING }),
   })
 }
 
-/** A flagged take kept as it is. */
-export function useKeepTake() {
+/** Its noise taken out before training, or kept as it is. */
+export function useDenoise() {
   const qc = useQueryClient()
   return useMutation({
     meta: INLINE,
-    mutationFn: async (line: string) => {
-      const take = as<TrainTake>(
+    mutationFn: async (v: { id: string; denoise: boolean }) =>
+      as<RecordingOut>(
         (
-          await trainingKeepTake({
-            path: { line_id: line },
-            body: { kept: true },
+          await trainingEditRecording({
+            path: { rec_id: v.id },
+            body: { denoise: v.denoise },
             throwOnError: true,
           })
         ).data,
-      )
-      return { line, take }
-    },
-    onSuccess: ({ line, take }) =>
+      ),
+    onSuccess: (made) =>
       qc.setQueryData<TrainingOut>(TRAINING, (was) =>
-        was ? { ...was, takes: { ...was.takes, [line]: take } } : was,
+        was
+          ? { ...was, recordings: was.recordings.map((r) => (r.id === made.id ? made : r)) }
+          : was,
       ),
   })
 }
 
-export function useDropTake() {
+export function useDropRecording() {
   const qc = useQueryClient()
   return useMutation({
     meta: INLINE,
-    mutationFn: async (line: string) => {
-      await trainingDropTake({ path: { line_id: line }, throwOnError: true })
-      return line
+    mutationFn: async (id: string) => {
+      await trainingDropRecording({ path: { rec_id: id }, throwOnError: true })
+      return id
     },
     onSuccess: () => void qc.invalidateQueries({ queryKey: TRAINING }),
   })

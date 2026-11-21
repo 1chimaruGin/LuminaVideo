@@ -1,11 +1,17 @@
 """A creator's own Burmese voice, trained on our own machine (#65).
 
-The creator reads the line set the friend recorder uses — half everyday talk, half narration —
-one take a line. Each take is listened to as it comes in (`check`) and flagged when it is too
-quiet, clipped, cut off, noisy, or too short or long, so they can record it again before
-sending. Once they send it, our training machine takes it (`services/voice/trainer.py`): it
-trains a voice as M1's was trained, and hands back a version after each hour. The creator
-hears each and chooses one by ear; that version is their voice in every task.
+The way ElevenLabs' professional voices are made: minutes of the creator, not a line at a time.
+They read our script pages aloud (or their own script) and add recordings they already have —
+talks, voice notes, podcasts, videos of them speaking. Every recording is listened to as it
+comes in (`check_recording`) and marked clean, noisy, too quiet, too loud, or too short to use;
+a noisy one has its noise taken out before training unless they say not to. Thirty minutes is
+enough to train, an hour is good, three hours is best.
+
+Once they send it, our training machine takes it (`services/voice/trainer.py`). It cuts each
+recording into sentences and finds their words on our own GPU — lined up against the script for
+a page read here, heard for an upload, unsure sentences left out — then trains a voice as M1's
+was trained and hands back a version after each hour. The creator hears each and chooses one by
+ear; that version is their voice in every task.
 
 Kept on the channel as `identity["training"]`. The recordings and the voice are theirs only:
 no other account is offered it, and deleting it removes both.
@@ -14,19 +20,19 @@ no other account is offered it, and deleting it removes both.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import re
-import tempfile
 from functools import cache
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 
-from lumina.execution.compose import ffmpeg
-
-#: Takes needed before a voice can be trained: enough of both halves to learn the voice from.
-MIN_TAKES = 200
+#: Minutes of the creator: enough to train, good, best.
+NEED_MS = 30 * 60_000
+GOOD_MS = 60 * 60_000
+BEST_MS = 180 * 60_000
 #: Versions a training hands back, one an hour.
 VERSIONS = 4
 #: What the creator agrees to before anything is kept. Stored with the agreement.
@@ -36,28 +42,43 @@ CONSENT = (
     "at any time."
 )
 
-#: A take's checks, as the voice training learned them (research/voice_train/clean.py).
-SHORTEST_MS, LONGEST_MS = 600, 20_000
-QUIET_DB = -32.0  #: the loud part of the take quieter than this: too far from the microphone
-CLIPPED = 0.002  #: more than this share of samples at full scale
-CUT_DB = -28.0  #: still this loud in the last 120 ms: the line ran past the end
+#: One recording: shorter than this has too little to learn from; longer, split it first.
+SHORTEST_MS = 20_000
+LONGEST_MS = 3 * 60 * 60_000
+#: A recording's checks (thresholds as the line checks learned them, research/voice_train).
+QUIET_DB = -32.0  #: the loud part quieter than this: too far from the microphone
+CLIPPED = 0.002  #: more than this share of samples at full scale: too loud
 NOISE_DB = -45.0  #: the quiet between words louder than this: something running behind
+SPOKEN = 0.05  #: less than this share of it speech: nothing much said
 
-FLAGS = {
-    "short": "Too short",
-    "long": "Too long",
-    "quiet": "Too quiet",
-    "clipped": "Too loud",
-    "cut": "Cut off at the end",
+CHECKS = {
+    "clean": "Clean",
     "noise": "Noise behind you",
+    "quiet": "Too quiet",
+    "loud": "Too loud",
+    "short": "Too short to use",
+    "silent": "No speech heard",
 }
+#: Checks that leave a recording out of the minutes: there is nothing in it to train on.
+UNUSABLE = frozenset({"short", "silent"})
+
+#: The script pages, in the order the page shows them; `own` is the creator's own script.
+SCRIPTS = (
+    ("story", "Story", ("story",)),
+    ("explain", "Explaining", ("script",)),
+    ("talk", "Everyday talk", ("talk",)),
+    ("viewers", "Talking to viewers", ("hook", "tell")),
+)
+SCRIPT_KEYS = frozenset({k for k, _, _ in SCRIPTS} | {"own"})
+#: Sentences a paragraph on a script page.
+PER_PARAGRAPH = 4
 
 _VOICE = re.compile(r"^own-[0-9a-f]{12}-v[1-9]$")
 
 
 @cache
 def lines() -> list[dict[str, str]]:
-    """The line set, in reading order, headings left out."""
+    """The recording line set (shared with the friend recorder), headings left out."""
     raw = json.loads((Path(__file__).parents[1] / "intelligence/voice_lines.json").read_text())
     return [
         {"id": r["id"], "part": r.get("part", ""), "text": r["my"], "en": r.get("en", "")}
@@ -66,8 +87,18 @@ def lines() -> list[dict[str, str]]:
     ]
 
 
-def line(line_id: str) -> dict[str, str] | None:
-    return next((x for x in lines() if x["id"] == line_id), None)
+@cache
+def scripts() -> list[dict[str, Any]]:
+    """The script pages: each a name and its paragraphs, a few sentences each, from the line
+    set in reading order."""
+    out = []
+    for key, name, parts in SCRIPTS:
+        said = [x["text"].strip() for x in lines() if x["part"] in parts and x["text"].strip()]
+        paragraphs = [
+            " ".join(said[i : i + PER_PARAGRAPH]) for i in range(0, len(said), PER_PARAGRAPH)
+        ]
+        out.append({"key": key, "name": name, "paragraphs": paragraphs})
+    return out
 
 
 def voice_id(channel_id: Any, version: int) -> str:
@@ -84,8 +115,13 @@ def state(identity: dict[str, Any] | None) -> dict[str, Any]:
     return dict(raw) if isinstance(raw, dict) else {}
 
 
-def ready_takes(st: dict[str, Any]) -> int:
-    return len(st.get("takes") or {})
+def recordings(st: dict[str, Any]) -> list[dict[str, Any]]:
+    return [r for r in st.get("recordings") or [] if isinstance(r, dict)]
+
+
+def usable_ms(st: dict[str, Any]) -> int:
+    """Minutes of the creator that count toward training, in ms."""
+    return sum(int(r.get("ms") or 0) for r in recordings(st) if r.get("check") not in UNUSABLE)
 
 
 def _db(x: np.ndarray) -> float:
@@ -93,34 +129,83 @@ def _db(x: np.ndarray) -> float:
     return float(20 * np.log10(max(rms, 1e-9)))
 
 
-def flags_of(x: np.ndarray, rate: int) -> list[str]:
-    """What is wrong with a take, from its samples (mono, -1..1)."""
-    ms = int(len(x) * 1000 / rate)
-    if ms < SHORTEST_MS:
-        return ["short"]
-    out: list[str] = []
-    if ms > LONGEST_MS:
-        out.append("long")
-    hop = max(1, rate // 100)
-    frames = np.array([_db(x[i : i + hop]) for i in range(0, len(x) - hop + 1, hop)])
-    if frames.size == 0:
-        return ["short"]
+class Listened:
+    """A recording heard through once, a few seconds at a time — a three-hour upload never sits
+    in memory whole: the loudness of every 20 ms, and how many samples hit full scale."""
+
+    FRAME = 320  #: 20 ms at 16 kHz
+
+    def __init__(self) -> None:
+        self.frames: list[float] = []
+        self.samples = 0
+        self.clipped = 0
+        self._rest = np.zeros(0, dtype=np.float32)
+
+    def feed(self, x: np.ndarray) -> None:
+        x = np.concatenate([self._rest, x])
+        whole = len(x) - len(x) % self.FRAME
+        if whole:
+            f = x[:whole].reshape(-1, self.FRAME)
+            rms = np.sqrt(np.mean(np.square(f), axis=1))
+            self.frames.extend((20 * np.log10(np.maximum(rms, 1e-9))).tolist())
+            self.clipped += int(np.sum(np.abs(f) >= 0.99))
+            self.samples += whole
+        self._rest = x[whole:]
+
+    @property
+    def ms(self) -> int:
+        return int((self.samples + len(self._rest)) * 1000 / 16_000)
+
+
+def check_of(heard: Listened) -> str:
+    """What a whole recording sounds like, as one of `CHECKS`."""
+    if heard.ms < SHORTEST_MS:
+        return "short"
+    frames = np.array(heard.frames)
     loud = float(np.percentile(frames, 90))
+    floor = float(np.percentile(frames, 10))
+    #: Speech: well above the recording's own quiet. Silence, or a steady hum alone, has none.
+    if float(np.mean(frames > max(floor + 10, loud - 20))) < SPOKEN or loud < -60:
+        return "silent"
+    if heard.clipped / max(1, heard.samples) > CLIPPED:
+        return "loud"
     if loud < QUIET_DB:
-        out.append("quiet")
-    if float(np.mean(np.abs(x) >= 0.99)) > CLIPPED:
-        out.append("clipped")
-    if _db(x[-int(0.12 * rate) :]) > max(CUT_DB, loud - 12):
-        out.append("cut")
-    if float(np.percentile(frames, 10)) > NOISE_DB and loud - float(np.percentile(frames, 10)) < 25:
-        out.append("noise")
-    return out
+        return "quiet"
+    if floor > NOISE_DB and loud - floor < 25:
+        return "noise"
+    return "clean"
 
 
-async def check(path: Path) -> tuple[int, list[str]]:
-    """A take's length and what is wrong with it, read from the file."""
-    with tempfile.TemporaryDirectory(prefix="lumina-take-") as tmp:
-        raw = Path(tmp) / "take.f32"
-        await ffmpeg.run("-i", str(path), "-ac", "1", "-ar", "16000", "-f", "f32le", str(raw))
-        x = np.frombuffer(await asyncio.to_thread(raw.read_bytes), dtype=np.float32)
-    return int(len(x) * 1000 / 16000), flags_of(x, 16000)
+def check_samples(x: np.ndarray) -> tuple[int, str]:
+    """A recording's length and check, from its samples (mono, 16 kHz, -1..1)."""
+    heard = Listened()
+    heard.feed(x.astype(np.float32))
+    return heard.ms, check_of(heard)
+
+
+async def check_recording(path: Path) -> tuple[int, str]:
+    """A recording's length and check, read from the file a few seconds at a time."""
+    proc = await asyncio.create_subprocess_exec(
+        "ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin", "-i", str(path),
+        "-vn", "-ac", "1", "-ar", "16000", "-f", "f32le", "pipe:1",
+        stdin=asyncio.subprocess.DEVNULL,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.DEVNULL,
+    )  # fmt: skip
+    heard = Listened()
+    assert proc.stdout is not None
+    pending = b""
+    try:
+        while chunk := await proc.stdout.read(16_000 * 4 * 4):
+            pending += chunk
+            whole = len(pending) - len(pending) % 4
+            heard.feed(np.frombuffer(pending[:whole], dtype=np.float32))
+            pending = pending[whole:]
+            if heard.ms > LONGEST_MS:
+                break
+    finally:
+        if proc.returncode is None:
+            with contextlib.suppress(ProcessLookupError):
+                proc.kill()
+        await proc.wait()
+    return heard.ms, check_of(heard)

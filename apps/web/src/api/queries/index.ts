@@ -183,12 +183,12 @@ export {
   useStartEpisode,
 } from './series'
 export {
+  useAddRecording,
   useAgree,
   useChooseTrained,
-  useDropTake,
+  useDenoise,
+  useDropRecording,
   useForgetTraining,
-  useKeepTake,
-  usePutTake,
   useSendTraining,
   useTraining,
 } from './training'
