@@ -81,14 +81,37 @@ async def house_speakers(
     return house.speakers_for(language)
 
 
+#: The language a creator's own trained voice is trained in (#65).
+TRAINED_IN = "my"
+
+
+def trained_versions(channel: Channel) -> list[str]:
+    """Every version of the voice trained from this channel's own recordings, by name
+    (`house:own-…`); the chosen one is `trained_name`."""
+    st = (channel.identity or {}).get("training")
+    if not isinstance(st, dict):
+        return []
+    return [str(v["voice"]) for v in st.get("versions") or [] if isinstance(v, dict)]
+
+
+def trained_name(channel: Channel) -> str | None:
+    """The version the creator chose as their trained voice, or None."""
+    st = (channel.identity or {}).get("training")
+    chosen = st.get("chosen") if isinstance(st, dict) else None
+    return str(chosen) if chosen and chosen in trained_versions(channel) else None
+
+
 async def own_voices(session: AsyncSession, channel: Channel, language: str) -> list[str]:
     """Every voice that is this channel's own to choose in `language`, by name: the one made in
-    Lumina and the trained voices its account is allowed. What `speak.is_voice` accepts beyond
-    the library's."""
+    Lumina, the ones trained from its own recordings, and Lumina's trained voices its account
+    is allowed. What `speak.is_voice` accepts beyond the library's."""
     made = clone_name(channel)
-    return ([made] if made else []) + [
-        house.name_of(s) for s in await house_speakers(session, channel, language)
-    ]
+    trained = trained_versions(channel) if language == TRAINED_IN else []
+    return (
+        ([made] if made else [])
+        + trained
+        + [house.name_of(s) for s in await house_speakers(session, channel, language)]
+    )
 
 
 def glossary_of(channel: Channel) -> list[str]:

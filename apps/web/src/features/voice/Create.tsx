@@ -7,11 +7,12 @@ import { useState } from 'react'
 import type { LanguageOut, VoiceOut } from '@lumina/client'
 
 import { messageOf } from '../../api/errors'
-import { useDeleteVoice, useMyVoice, useVoices } from '../../api/queries'
+import { useDeleteVoice, useMyVoice, useTraining, useVoices } from '../../api/queries'
 import { Skeleton } from '../../ui/Img'
 import { Select } from '../../ui/Select'
 import { Play } from './audio'
 import { Clone } from './Clone'
+import { Train } from './Train'
 import { Face, grouped, languageGroups, nameOf, sampleOf, voiceLine } from './voices'
 
 /** One of the creator's voices, and a language it speaks — the one its sample is read in. */
@@ -30,6 +31,8 @@ export function Create({
   const voices = useVoices(language)
   const [cloning, setCloning] = useState<'record' | 'upload' | null>(null)
   const [browsing, setBrowsing] = useState(false)
+  const [trainingOpen, setTrainingOpen] = useState(false)
+  const trained = useTraining()
   const all = voices.data ?? []
   const own: Own[] = all.filter((v) => v.mine).map((v) => ({ v, language }))
   const library = all.filter((v) => !v.mine && !v.unavailable)
@@ -40,6 +43,7 @@ export function Create({
       <Clone start={cloning} onDone={() => setCloning(null)} onCancel={() => setCloning(null)} />
     )
   }
+  if (trainingOpen) return <Train onClose={() => setTrainingOpen(false)} />
 
   return (
     <>
@@ -62,6 +66,22 @@ export function Create({
             </button>
             <button type="button" className="ui-chip" onClick={() => setCloning('upload')}>
               Upload
+            </button>
+          </span>
+        </article>
+
+        <article className="vx-opt vx-opt-key">
+          <span className="vx-opt-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="round">
+              <path d="M5 7h9M5 12h6M5 17h4" />
+              <path d="M17 9.5a3.5 3.5 0 0 1 0 5M19.5 7a7 7 0 0 1 0 10" />
+            </svg>
+          </span>
+          <b>Train your Burmese voice</b>
+          <small>{trainLine(trained.data?.status, trained.data?.chosen)}</small>
+          <span className="vx-acts">
+            <button type="button" className="ui-go" onClick={() => setTrainingOpen(true)}>
+              {trainButton(trained.data?.status, Object.keys(trained.data?.takes ?? {}).length)}
             </button>
           </span>
         </article>
@@ -150,6 +170,23 @@ export function Create({
       )}
     </>
   )
+}
+
+/** What the training card says, by where the creator's trained voice is. */
+function trainLine(status?: string, chosen?: string): string {
+  if (status === 'queued' || status === 'training')
+    return 'Training on our machines now. Each version appears as it is ready.'
+  if (status === 'ready')
+    return chosen
+      ? 'Your trained voice is in every task, as "My Burmese voice".'
+      : 'Versions are ready. Choose one by ear.'
+  return 'Read 244 short lines. We train a voice from them on our own machines — the best Burmese.'
+}
+
+function trainButton(status: string | undefined, takes: number): string {
+  if (status === 'queued' || status === 'training') return 'See progress'
+  if (status === 'ready') return 'Choose a version'
+  return takes ? 'Go on recording' : 'Start'
 }
 
 /** The creator's own voice: the one they made. */

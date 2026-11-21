@@ -8,13 +8,10 @@ import {
   useContext,
   useEffect,
   useLayoutEffect,
-  useMemo,
   useRef,
   useState,
 } from 'react'
 import { API_BASE } from '../../../api/client'
-import { useMediaLinkState } from '../../../api/media'
-import { usePeaks } from '../../peaks'
 import { type Playhead, usePlayhead } from '../../playhead'
 import { formatPosition, formatTimecode } from '../../time'
 import type { ClipIn, DubMusic, SequenceOut, VideoOut } from '@lumina/client'
@@ -1007,22 +1004,6 @@ export function MusicLane({
   const shown = draft ?? placed
   const { length, loop, most } = placed
 
-  /*
-   * The track's loudness, so a beat or a drop can be lined up with a moment in the video by
-   * eye: a flat green bar said only that there was music. One value every 50ms of the file,
-   * between 200 and 4000 of them, decoded once per track (`usePeaks`).
-   */
-  const link = useMediaLinkState(music.asset_id).link
-  const buckets = Math.min(4000, Math.max(200, Math.round(length / 50)))
-  const peaks = usePeaks(length > 0 ? (link?.url ?? null) : null, buckets, link?.direct ?? false)
-  const wave = useMemo(() => {
-    if (!peaks?.length) return null
-    //: Mirrored about the middle: the top edge left to right, the bottom back again.
-    const top = peaks.map((p, i) => `${i},${(1 - p * 0.92).toFixed(3)}`)
-    const bottom = peaks.map((p, i) => `${i},${(1 + p * 0.92).toFixed(3)}`).reverse()
-    return { d: `M${top.join('L')}L${bottom.join('L')}Z`, n: peaks.length }
-  }, [peaks])
-
   const grab = (e: React.PointerEvent<HTMLElement>, edge: 'in' | 'out' | 'move') => {
     if (!lanes) return
     const { start, end, inMs } = placed
@@ -1084,26 +1065,7 @@ export function MusicLane({
   if (loop && length > 0) {
     for (let t = shown.start + length - (shown.inMs % length); t < shown.end; t += length) seams.push(t)
   }
-  /*
-   * The pieces of the file the bar plays, in order: from `inMs` to the file's end, then the
-   * whole file again for each loop, the last cut where the bar stops. The waveform is drawn
-   * once for the whole file and each piece shows its own stretch of it, so trimming the left
-   * edge slides the shape along under the bar — the beat stays where it is in the video.
-   */
-  const pieces: { at: number; from: number; to: number }[] = []
-  if (length > 0) {
-    let at = shown.start
-    let from = shown.inMs % length
-    while (at < shown.end - 1 && pieces.length < 500) {
-      const run = Math.min(length - from, shown.end - at)
-      pieces.push({ at, from, to: from + run })
-      at += run
-      from = 0
-      if (!loop) break
-    }
-  }
   const pct = (ms: number) => (ms / span) * 100
-  const barMs = Math.max(1, shown.end - shown.start)
   return (
     <div
       className="ed2-music"
@@ -1112,20 +1074,6 @@ export function MusicLane({
       title={`${music.name || 'Music'} — drag to move, drag an edge to trim`}
       onPointerDown={(e) => grab(e, 'move')}
     >
-      {wave
-        ? pieces.map((p) => (
-            <svg
-              key={`${p.at}`}
-              className="ed2-music-wave"
-              style={{ left: `${((p.at - shown.start) / barMs) * 100}%`, width: `${((p.to - p.from) / barMs) * 100}%` }}
-              viewBox={`${(p.from / length) * wave.n} 0 ${Math.max(0.001, ((p.to - p.from) / length) * wave.n)} 2`}
-              preserveAspectRatio="none"
-              aria-hidden="true"
-            >
-              <path d={wave.d} />
-            </svg>
-          ))
-        : null}
       <i className="ed-edge" data-side="in" onPointerDown={(e) => grab(e, 'in')} />
       {seams.map((t) => (
         <b key={t} className="ed2-music-seam" style={{ left: `${((t - shown.start) / Math.max(1, shown.end - shown.start)) * 100}%` }} />

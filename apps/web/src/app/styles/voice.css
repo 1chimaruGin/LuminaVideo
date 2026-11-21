@@ -1344,3 +1344,26 @@ h1.big.vo-h1 {
     display: none;
   }
 }
+
+/* The recording's level: one thin line, no waveform (21 November 2026). */
+.vo-level {
+  display: block;
+  width: min(320px, 70%);
+  height: 4px;
+  margin: 18px auto;
+  overflow: hidden;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.1);
+}
+.vo-level i {
+  display: block;
+  height: 100%;
+  background: #fff;
+  transition: width 0.08s linear;
+}
+.vo-level[data-quiet] i {
+  width: 0 !important;
+}
+.vo-ribbon {
+  color: rgba(255, 255, 255, 0.8);
+}

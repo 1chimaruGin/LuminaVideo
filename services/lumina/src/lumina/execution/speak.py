@@ -32,6 +32,7 @@ import httpx
 import structlog
 
 from lumina.domain.voice import Quality
+from lumina.execution import respell
 from lumina.intelligence.languages import get_pack
 from lumina.intelligence.languages.base import Voice
 from lumina.platform import ai
@@ -262,6 +263,8 @@ async def say(text: str, *, language: str, voice: str) -> bytes:
     #: dub as "the voice service did not answer properly".
     if not text.strip():
         return b""
+    #: Said the way the creator asked (`respell`): their words, for this language.
+    text = respell.said(text, language)
     #: The voice says whose it is, and with which model — see `ai.voice_named`.
     name, voice_id, model = ai.voice_named(speaker(language, voice))
     engine = ai.speech_engine(name)

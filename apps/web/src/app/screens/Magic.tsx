@@ -43,7 +43,6 @@ import type { Studio } from '../live'
 import { IconCheck, IconClose, IconPlay, IconPlus, IconSpark, IconType } from '../icons'
 import { Overlays, VideoPanel } from './Finish'
 import { formatLength } from '../time'
-import { usePeaks } from '../peaks'
 
 const PICS = '/generate'
 
@@ -206,7 +205,6 @@ export function MagicEditor({ s }: { s: Studio }) {
     return only ? assetUrl(only) : null
   }, [scenes])
   const tune = s.dubAudio.music ? assetUrl(s.dubAudio.music.asset_id) : null
-  const peaks = usePeaks(narration, 700)
   const starts = useMemo(() => {
     let t = 0
     return scenes.map((x) => {
@@ -584,7 +582,7 @@ export function MagicEditor({ s }: { s: Studio }) {
           ) : null
         }
         now={now}
-        peaks={peaks}
+        voiced={Boolean(narration)}
         music={s.dubAudio.music?.name ?? null}
         texts={s.textLayers}
         capsOff={!s.captionsShown}
@@ -1584,7 +1582,7 @@ function Timeline({
   voice,
   action,
   now,
-  peaks,
+  voiced,
   music,
   texts,
   capsOff,
@@ -1599,7 +1597,8 @@ function Timeline({
   action: ReactNode
   cast: CastOut[]
   now: number
-  peaks: number[] | null
+  /** Whether the voice is made: drawn as a plain bar, never a waveform. */
+  voiced: boolean
   music: string | null
   texts: TextLayerIn[]
   capsOff: boolean
@@ -1719,36 +1718,8 @@ function Timeline({
           ))}
         </div>
         <div className="mg-lane voice">
-          {peaks ? (
-            <svg
-              className="pv-wave"
-              viewBox="0 0 1000 26"
-              preserveAspectRatio="none"
-              aria-hidden="true"
-            >
-              <defs>
-                <linearGradient id="mg-wave" gradientUnits="userSpaceOnUse" x1="0" x2="1000">
-                  <stop offset="0" stopColor="#3ee6ff" />
-                  <stop offset="0.5" stopColor="#8b7bff" />
-                  <stop offset="1" stopColor="#ff5fd2" />
-                </linearGradient>
-              </defs>
-              <g fill="url(#mg-wave)">
-                {peaks.map((p, i) => {
-                  const h = Math.max(0.6, p * 13)
-                  return (
-                    <rect
-                      key={i}
-                      x={(i / peaks.length) * 1000}
-                      y={13 - h}
-                      width={1.1}
-                      height={h * 2}
-                      rx={0.55}
-                    />
-                  )
-                })}
-              </g>
-            </svg>
+          {voiced ? (
+            <span className="pv-voice">{voice ? `Voice · ${voice}` : 'Voice'}</span>
           ) : (
             <span className="pv-empty">{voice ? 'Reading the voice…' : 'No voice yet'}</span>
           )}

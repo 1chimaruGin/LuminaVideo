@@ -14,7 +14,7 @@
  * The voice is a Premium voice in every way that matters (`eleven:<id>`): chosen in any
  * video's Voice panel, priced per minute like the others.
  */
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 
 import { assetUrl, tryMyVoice } from '../../api/client'
@@ -375,8 +375,6 @@ function Record({
   const recorder = useRef(new Recorder())
   const back = useRef<HTMLAudioElement | null>(null)
   const supported = Recorder.supported()
-  const phase = useRef(0)
-  phase.current += 0.18
 
   useEffect(() => {
     const active = recorder.current
@@ -447,11 +445,6 @@ function Record({
   const within = live ? (seconds - at * per) / per : 0
   const quietRoom = !live || level < 0.85
   const shown = done ? [lines.length - 2, lines.length - 1] : [at - 1, at, at + 1]
-
-  const wave = useMemo(
-    () => ribbon(live ? 0.25 + level * 0.9 : done ? 0.5 : 0.12, phase.current),
-    [live, level, done],
-  )
 
   return (
     <div className="vo-recwrap">
@@ -527,25 +520,13 @@ function Record({
                 })}
             </div>
 
-            <svg
-              className="vo-wave"
-              viewBox="0 0 640 96"
-              preserveAspectRatio="none"
+            <span
+              className="vo-level"
               aria-hidden="true"
               data-quiet={!live && !done ? true : undefined}
             >
-              <defs>
-                <linearGradient id="vo-sound" x1="0" y1="0" x2="1" y2="0">
-                  <stop offset="0" stopColor="#3ee6ff" />
-                  <stop offset=".5" stopColor="#8b7bff" />
-                  <stop offset="1" stopColor="#ff5fd2" />
-                </linearGradient>
-              </defs>
-              <path className="w3" d={wave.far} />
-              <path className="w2" d={wave.back} />
-              <path className="w1" d={wave.front} />
-              <path className="crest" d={wave.crest} />
-            </svg>
+              <i style={{ width: `${Math.round((live ? level : done ? 1 : 0) * 100)}%` }} />
+            </span>
 
             <div className="vo-recctl">
               <div className="vo-recbtn" data-live={live || undefined}>
@@ -950,72 +931,20 @@ function PlayGlyph({ on }: { on: boolean }) {
   )
 }
 
-/* ---------------------------------------------------------------- sound, drawn */
-
-/** A voice drawn as a ribbon of sound: three layers and a crest, calm at the edges. */
-function ribbon(level: number, phase: number) {
-  const W = 640
-  const H = 96
-  const n = 64
-  const path = (amp: number, ph: number, freq: number, base: number, close: boolean) => {
-    let d = close ? `M0 ${H}` : ''
-    for (let i = 0; i <= n; i++) {
-      const x = (i / n) * W
-      const env = Math.pow(Math.sin((Math.PI * i) / n), 1.4)
-      const y =
-        base -
-        amp * env * (Math.sin(i * freq + ph) * 0.7 + Math.sin(i * freq * 2.3 + ph * 1.7) * 0.3)
-      d += `${i === 0 && !close ? 'M' : ' L'}${x.toFixed(1)} ${y.toFixed(1)}`
-    }
-    return close ? `${d} L${W} ${H} Z` : d
-  }
-  return {
-    far: path(H * 0.36 * level, phase * 0.6 + 1.3, 0.21, H * 0.56, true),
-    back: path(H * 0.42 * level, phase * 0.8 + 0.6, 0.26, H * 0.58, true),
-    front: path(H * 0.46 * level, phase, 0.31, H * 0.62, true),
-    crest: path(H * 0.46 * level, phase, 0.31, H * 0.62, false),
-  }
-}
-
 /**
- * A short, still ribbon for a sample card: a front layer in the voice's colours, a softer one
- * behind it and a bright crest — grey while the card is not the one in play.
+ * Where a sample card once drew a sound ribbon: a plain hairline now — no waveform anywhere on
+ * the site (the user, 21 November 2026). Brighter on the card in play.
  */
 export function Ribbon({
-  seed,
   width,
   height,
   quiet,
 }: {
-  seed: number
+  seed?: number
   width: number
   height: number
   quiet: boolean
 }) {
-  //: useId's colons are not safe inside url(#…), so only its letters and digits are kept.
-  const id = `vo-r${useId().replace(/[^a-zA-Z0-9]/g, '')}`
-  const shape = useMemo(() => {
-    const n = 48
-    const mid = height / 2
-    const a: number[] = []
-    for (let i = 0; i <= n; i++)
-      a.push(
-        Math.pow(Math.sin((Math.PI * i) / n), 1.1) *
-          (0.5 + 0.5 * Math.abs(Math.sin(i * 0.43 + seed) * Math.cos(i * 0.17 + seed * 2))),
-      )
-    const layer = (amp: number, lift: number) => {
-      let top = ''
-      const bot: string[] = []
-      a.forEach((v, i) => {
-        const x = ((i / n) * width).toFixed(1)
-        top += `${i ? ' L' : 'M'}${x} ${(mid - v * amp - lift).toFixed(1)}`
-        bot.unshift(` L${x} ${(mid + v * amp * 0.7 - lift).toFixed(1)}`)
-      })
-      return { top, d: `${top}${bot.join('')} Z` }
-    }
-    const front = layer(mid * 0.9, 0)
-    return { front: front.d, back: layer(mid * 1.05, 1.5).d, crest: front.top }
-  }, [seed, width, height])
   return (
     <svg
       className="vo-ribbon"
@@ -1025,17 +954,15 @@ export function Ribbon({
       data-quiet={quiet || undefined}
       style={{ height }}
     >
-      <defs>
-        <linearGradient id={id} x1="0" y1="0" x2="1" y2="0">
-          <stop offset="0" stopColor="#3ee6ff" />
-          <stop offset=".5" stopColor="#8b7bff" />
-          <stop offset="1" stopColor="#ff5fd2" />
-        </linearGradient>
-      </defs>
-      <path className="w2" d={shape.back} />
-      <path className="w1" d={shape.front} fill={`url(#${id})`} />
-      <path className="crest" d={shape.crest} />
+      <line
+        x1="0"
+        x2={width}
+        y1={height / 2}
+        y2={height / 2}
+        stroke="currentColor"
+        strokeWidth="1"
+        opacity={quiet ? 0.25 : 0.6}
+      />
     </svg>
   )
 }
-

@@ -82,7 +82,7 @@ export const ArtNarrate = (p: Props) => (
       <path d="M12 18h20M12 24h20M12 30h13" />
     </g>
     <g stroke="var(--accent)" strokeWidth="2" strokeLinecap="round">
-      <path d="M14 44v-4M19 46v-8M24 43v-2M29 47v-10M34 44v-4" />
+      <path d="M15 44h0M19 40.5a5 5 0 0 1 0 7M23 37.5a9.5 9.5 0 0 1 0 13" />
     </g>
     <Arrow />
     <Phone play />
@@ -91,11 +91,11 @@ export const ArtNarrate = (p: Props) => (
 
 export const ArtDub = (p: Props) => (
   <Frame {...p}>
-    {/* a video whose sound is replaced: the same frame, a new waveform under it */}
+    {/* a video whose sound is replaced: the same frame, a new voice under it */}
     <rect x="8" y="14" width="44" height="24" rx="4" fill="rgba(160,180,235,.14)" />
     <path d="M25 21l10 5-10 5z" fill="var(--ink-3)" />
     <g stroke="var(--accent)" strokeWidth="2" strokeLinecap="round">
-      <path d="M14 46v-5M20 48v-9M26 45v-3M32 49v-11M38 46v-5M44 47v-7" />
+      <path d="M22 45h0M26 41.5a5 5 0 0 1 0 7M30 38.5a9.5 9.5 0 0 1 0 13" />
     </g>
     <Arrow />
     <Phone play />
@@ -110,7 +110,7 @@ export const ArtRecap = (p: Props) => (
       <path d="M15 19v6M26 19v6M37 19v6M46 19v6" />
     </g>
     <g stroke="var(--accent)" strokeWidth="2" strokeLinecap="round">
-      <path d="M11 40v-4M16 42v-8M21 39v-2M26 43v-10M31 40v-4M36 42v-7M41 39v-2M46 41v-6" />
+      <path d="M20 40h0M24 36.5a5 5 0 0 1 0 7M28 33.5a9.5 9.5 0 0 1 0 13" />
     </g>
     <Arrow />
     <Phone play cap />

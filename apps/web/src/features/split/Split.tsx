@@ -998,16 +998,10 @@ function Wave({
   pauses: number[][]
   durationMs: number
 }) {
+  //: The stretches of speech between the pauses, as bands — no waveform (21 November: none
+  //: anywhere). `loudness` is kept in the props for the screen that passes it.
+  void loudness
   const d = useMemo(() => {
-    if (loudness.length) {
-      return loudness
-        .map((v, i) => {
-          const h = Math.max(0.6, (v / 100) * 46)
-          return `M${i},${50 - h}h0.72v${2 * h}h-0.72z`
-        })
-        .join('')
-    }
-    //: No outline: the stretches between pauses, as a band.
     const n = 1000
     const edges = [0, ...pauses.flat(), durationMs]
     let out = ''
@@ -1017,8 +1011,8 @@ function Wave({
       if (b > a) out += `M${a},34h${b - a}v32h${a - b}z`
     }
     return out
-  }, [loudness, pauses, durationMs])
-  const n = loudness.length || 1000
+  }, [pauses, durationMs])
+  const n = 1000
   return (
     <svg className="sx-wave" viewBox={`0 0 ${n} 100`} preserveAspectRatio="none" aria-hidden="true">
       <path d={d} />

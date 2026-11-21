@@ -9,6 +9,8 @@ What lives where:
   - each voice's LoRA weights, its settings and its reference clip are in the private Modal volume
     `lumina-voices` (`/m1`, `/m2`, `/f1`, `/f2`), uploaded by hand; nothing here names a voice's
     recordings;
+  - voices trained from creators' own recordings (#65) are put in the same volume under `/own`
+    by our training machine (`trainer.py`), and found when first asked for;
   - the bearer key is the Modal secret `lumina-house-voice` (`HOUSE_VOICE_KEY`), the same key
     Lumina sends (`HOUSE_VOICE_KEY` in its settings).
 
@@ -43,13 +45,14 @@ image = (
     .add_local_file(Path(__file__).with_name("server.py"), "/root/server.py")
 )
 app = modal.App("lumina-house-voices", image=image)
+volume = modal.Volume.from_name("lumina-voices")
 
 
 #: Any of these, whichever Modal has free first. L4 alone once left a line queued 24 minutes
 #: (11 Nov 2026) while the region had none; all three hold VoxCPM2 in bfloat16.
 @app.cls(
     gpu=["L4", "A10G", "L40S"],
-    volumes={VOICES: modal.Volume.from_name("lumina-voices")},
+    volumes={VOICES: volume},
     secrets=[modal.Secret.from_name("lumina-house-voice")],
     scaledown_window=300,
     min_containers=0,
@@ -70,7 +73,7 @@ class Voices:
             vid: server.Voice(vid, Path(VOICES) / vid, Path(VOICES) / vid / "ref.wav", ("my",))
             for vid in IDS
         }
-        self.web_app = server.make_app(voices)
+        self.web_app = server.make_app(voices, own_root=Path(VOICES) / "own", refresh=volume.reload)
         for start in list(self.web_app.router.on_startup):
             start()
         self.web_app.router.on_startup.clear()
