@@ -29,6 +29,7 @@ from lumina.execution.stages._shared import Ctx
 from lumina.intelligence import ads
 from lumina.intelligence import recipe as rc
 from lumina.intelligence.pricing import AD_BOARD, SERIES_WRITE
+from lumina.state import owners
 from lumina.state.assets import AssetStore, LocalBlobs
 from lumina.state.ledger import Ledger
 
@@ -129,11 +130,13 @@ async def _run(maker, tmp_path: Path, payload: dict) -> dict:
         return out
 
 
-async def _photo(maker, tmp_path: Path, *, mime: str = "image/png") -> str:
+async def _photo(maker, tmp_path: Path, owner: uuid.UUID, *, mime: str = "image/png") -> str:
+    """A file uploaded by `owner`, as the upload route records it (#27)."""
     async with maker() as s:
         asset = await AssetStore(s, LocalBlobs(tmp_path)).put_bytes(
             PNG, kind=AssetKind.IMAGE if mime.startswith("image/") else AssetKind.AUDIO, mime=mime
         )
+        await owners.claim(s, owner, [asset.id])
         await s.commit()
         return str(asset.id)
 
@@ -165,7 +168,7 @@ def _ad(photo: str, **more) -> dict:
 async def test_an_ad_is_made_from_a_product_photo_step_by_step(
     api, maker, user_id, stood_in, tmp_path
 ):
-    photo = await _photo(maker, tmp_path)
+    photo = await _photo(maker, tmp_path, user_id)
     before = await _available(maker, user_id)
     r = await api.post("/series/episodes", json=_ad(photo), headers=auth(user_id))
     assert r.status_code == 201, r.text
@@ -238,7 +241,7 @@ async def test_an_ad_needs_a_photo_of_the_product(api, maker, user_id, stood_in,
     r = await api.post("/series/episodes", json={"format": "ad", "language": "my"},
                        headers=auth(user_id))  # fmt: skip
     assert r.status_code == 400
-    sound = await _photo(maker, tmp_path, mime="audio/wav")
+    sound = await _photo(maker, tmp_path, user_id, mime="audio/wav")
     r = await api.post("/series/episodes", json=_ad(sound), headers=auth(user_id))
     assert r.status_code == 400
     r = await api.post("/series/episodes", json=_ad(str(uuid.uuid4())), headers=auth(user_id))
@@ -248,7 +251,7 @@ async def test_an_ad_needs_a_photo_of_the_product(api, maker, user_id, stood_in,
 async def test_an_ad_s_fonts_are_the_creator_s_and_an_unknown_one_falls_back(
     api, maker, user_id, stood_in, tmp_path
 ):
-    photo = await _photo(maker, tmp_path)
+    photo = await _photo(maker, tmp_path, user_id)
     r = await api.post(
         "/series/episodes",
         json=_ad(photo, title_font="bodoni", caption_font="pyidaungsu", seconds=30),

@@ -17,7 +17,7 @@ from fastapi import APIRouter, HTTPException, status
 from fastapi.responses import Response
 from sqlalchemy import delete, func, select
 
-from lumina.api.deps import CurrentChannel, CurrentUser, Session
+from lumina.api.deps import CurrentChannel, CurrentUser, Session, my_asset
 from lumina.api.schemas import (
     AccountIn,
     AccountOut,
@@ -31,7 +31,6 @@ from lumina.api.schemas import (
 )
 from lumina.config import get_settings
 from lumina.db.models import (
-    Asset,
     Channel,
     LedgerEntry,
     OAuthIdentity,
@@ -80,7 +79,7 @@ async def edit_account(body: AccountIn, session: Session, user: CurrentUser) -> 
     old = user.avatar_asset_id
     if "avatar_asset_id" in sent:
         if body.avatar_asset_id is not None:
-            picture = await session.get(Asset, body.avatar_asset_id)
+            picture = await my_asset(session, body.avatar_asset_id, user)
             if picture is None or not picture.mime.startswith("image/"):
                 raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Choose a picture")
             if picture.bytes > _AVATAR_MOST:

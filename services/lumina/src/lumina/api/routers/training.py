@@ -22,7 +22,7 @@ from fastapi import APIRouter, Header, HTTPException, Response, status
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
-from lumina.api.deps import AssetsDep, CurrentChannel, Session
+from lumina.api.deps import AssetsDep, CurrentChannel, Session, my_asset
 from lumina.config import get_settings
 from lumina.db.models import Asset, Channel
 from lumina.execution import training
@@ -172,7 +172,8 @@ async def put_take(
     st = _recording(channel)
     if training.line(line_id) is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "no such line")
-    asset = await session.get(Asset, body.asset_id)
+    #: Only the caller's own upload: another's id is "no such recording", as a missing one (#27).
+    asset = await my_asset(session, body.asset_id, channel)
     if asset is None or not str(asset.mime or "").startswith(("audio/", "video/")):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "no such recording")
     with tempfile.TemporaryDirectory(prefix="lumina-take-") as tmp:

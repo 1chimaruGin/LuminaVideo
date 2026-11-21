@@ -10,7 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumina.api import holds
-from lumina.api.deps import CurrentChannel, CurrentUser, Session, usable_voice
+from lumina.api.deps import CurrentChannel, CurrentUser, Session, my_asset, usable_voice
 from lumina.api.routers.projects._shared import (
     FOR_THIS_VIDEO,
     router,
@@ -154,7 +154,7 @@ async def create_project(
 
     transcript: Asset | None = None
     if body.transcript_asset_id is not None:
-        transcript = await session.get(Asset, body.transcript_asset_id)
+        transcript = await my_asset(session, body.transcript_asset_id, user)
         if transcript is None:
             raise HTTPException(status.HTTP_404_NOT_FOUND, "no such subtitle file")
         if transcript.kind != AssetKind.TEXT.value:
@@ -177,7 +177,7 @@ async def create_project(
     pool: list[Asset] = []
     if defined.lays_pictures and body.source_asset_ids:
         for asset_id in body.source_asset_ids:
-            found = await session.get(Asset, asset_id)
+            found = await my_asset(session, asset_id, user)
             if found is None:
                 raise HTTPException(status.HTTP_404_NOT_FOUND, f"no such upload {asset_id}")
             if found.kind not in (AssetKind.IMAGE.value, AssetKind.VIDEO.value):
@@ -189,7 +189,7 @@ async def create_project(
         project.source_asset_id = pool[0].id
 
     if body.source_asset_id is not None:
-        asset = await session.get(Asset, body.source_asset_id)
+        asset = await my_asset(session, body.source_asset_id, user)
         if asset is None:
             raise HTTPException(status.HTTP_404_NOT_FOUND, "no such upload")
 

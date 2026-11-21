@@ -37,6 +37,7 @@ from lumina.domain.jobs import Stage
 from lumina.execution.compose import ffmpeg
 from lumina.execution.stages.ingest import wants_proxy
 from lumina.queue import Queue
+from lumina.state import owners
 from lumina.state.assets import AssetStore, S3Blobs, blobs
 
 log = structlog.get_logger(__name__)
@@ -123,6 +124,7 @@ async def _store(
         height=media.height or None,
     )
     await _want_proxy(session, asset, kind, media)
+    await owners.claim(session, user.id, [asset.id])
     await session.commit()
 
     log.info(
@@ -446,6 +448,7 @@ async def _complete_direct(
             height=media.height or None,
         )
         await _want_proxy(session, asset, kind, media)
+        await owners.claim(session, user.id, [asset.id])
         await session.commit()
     except Exception:
         #: Joined but not adopted — refused, or storage failed while it was fetched. Either

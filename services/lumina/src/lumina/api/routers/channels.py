@@ -15,7 +15,7 @@ from __future__ import annotations
 from fastapi import APIRouter
 from sqlalchemy import func, update
 
-from lumina.api.deps import CurrentChannel, Session
+from lumina.api.deps import CurrentChannel, Session, owned_asset
 from lumina.api.schemas import ChannelEdit, ChannelOut
 from lumina.db.models import Channel, Project
 
@@ -41,6 +41,10 @@ async def edit_channel(body: ChannelEdit, session: Session, channel: CurrentChan
             .values(updated_at=func.now())
         )
 
+    #: A voice recording or a logo is one of this account's own files, not anyone's (#27).
+    for field in ("voice_profile_asset_id", "logo_asset_id"):
+        if patch.get(field) is not None:
+            await owned_asset(session, patch[field], channel)
     for field, value in patch.items():
         setattr(channel, field, value)
 

@@ -20,6 +20,7 @@ from lumina.db.models import Channel, Job, User
 from lumina.domain.jobs import Stage
 from lumina.domain.money import Cents
 from lumina.execution import reading, speak
+from lumina.state import owners
 from lumina.state.ledger import Ledger
 
 DB = os.environ.get("TEST_DATABASE_URL")
@@ -287,6 +288,8 @@ async def test_a_recording_is_said_again_in_a_lumina_voice_where_it_was_said(
             speak.wav(b"\0\0" * speak.RATE * 4), kind=AssetKind.AUDIO, mime="audio/wav"
         )
         rec.duration_ms = 4000
+        #: Theirs, as the upload route records it (#27).
+        await owners.claim(s, user_id, [rec.id])
         await s.commit()
         rec_id = str(rec.id)
     before = await _available(maker, user_id)
@@ -341,6 +344,38 @@ async def test_only_lumina_and_own_voices_change_a_recording(
         headers=auth(user_id),
     )
     assert r.status_code == 400
+
+
+async def test_someone_elses_recording_cannot_be_changed(api, maker, user_id, said, monkeypatch):
+    """#27: the recording must be the caller's own. Another's id is "no such recording", as one
+    that does not exist, and nothing is held or queued."""
+    from lumina.domain.assets import AssetKind
+    from lumina.execution import transcribe
+    from lumina.state.assets import AssetStore
+
+    monkeypatch.setattr(transcribe, "can_hear", lambda language: True)
+    async with maker() as s:
+        other = User(email=f"{uuid.uuid4()}@example.com")
+        s.add(other)
+        await s.flush()
+        s.add(Channel(user_id=other.id, name="Other", language="my", identity={}))
+        rec = await AssetStore(s).put_bytes(
+            speak.wav(b"\0\2" * speak.RATE), kind=AssetKind.AUDIO, mime="audio/wav"
+        )
+        rec.duration_ms = 1000
+        await owners.claim(s, other.id, [rec.id])
+        await s.commit()
+    before = await _available(maker, user_id)
+
+    r = await api.post(
+        "/studio/change",
+        json={"asset_id": str(rec.id), "language": "my", "voice": "house:m1"},
+        headers=auth(user_id),
+    )
+
+    assert r.status_code == 404, r.text
+    assert await _available(maker, user_id) == before
+    assert (await api.get("/studio/changed", headers=auth(user_id))).json() == []
 
 
 async def test_music_is_a_job_that_holds_its_price(api, maker, user_id, monkeypatch):

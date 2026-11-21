@@ -17,6 +17,7 @@ from lumina.db.base import get_session
 from lumina.db.models import Channel, User
 from lumina.domain.assets import AssetKind
 from lumina.execution import speak, training
+from lumina.state import owners
 from lumina.state.assets import AssetStore
 
 DB = os.environ.get("TEST_DATABASE_URL")
@@ -68,11 +69,13 @@ def auth(user_id: uuid.UUID) -> dict[str, str]:
 TRAINER = {"Authorization": f"Bearer {KEY}"}
 
 
-async def _take(maker, salt: int) -> str:
+async def _take(maker, salt: int, owner: uuid.UUID) -> str:
+    """A recording uploaded by `owner`, as the upload route records it."""
     async with maker() as s:
         a = await AssetStore(s).put_bytes(
             speak.wav(b"\0\0" * 1000 + bytes([salt, 0])), kind=AssetKind.AUDIO, mime="audio/wav"
         )
+        await owners.claim(s, owner, [a.id])
         await s.commit()
         return str(a.id)
 
@@ -82,7 +85,9 @@ async def test_a_creators_own_voice_from_agreement_to_their_voice(api, maker, us
     first, second = training.lines()[0]["id"], training.lines()[1]["id"]
 
     r = await api.put(
-        f"/voice/training/takes/{first}", json={"asset_id": await _take(maker, 1)}, headers=me
+        f"/voice/training/takes/{first}",
+        json={"asset_id": await _take(maker, 1, user_id)},
+        headers=me,
     )
     assert r.status_code == 409, "nothing is kept before the agreement"
     r = await api.post("/voice/training/consent", json={"agree": True}, headers=me)
@@ -91,7 +96,7 @@ async def test_a_creators_own_voice_from_agreement_to_their_voice(api, maker, us
     for n, line in enumerate((first, second)):
         r = await api.put(
             f"/voice/training/takes/{line}",
-            json={"asset_id": await _take(maker, n + 2)},
+            json={"asset_id": await _take(maker, n + 2, user_id)},
             headers=me,
         )
         assert r.status_code == 200, r.text
@@ -163,3 +168,23 @@ async def test_too_few_takes_are_not_sent(api, maker, user_id):
     await api.post("/voice/training/consent", json={"agree": True}, headers=me)
     r = await api.post("/voice/training/send", headers=me)
     assert r.status_code == 422
+
+
+async def test_someone_elses_recording_is_not_a_take(api, maker, user_id):
+    """#27: a take must be the caller's own upload. Another's id is "no such recording", as one
+    that does not exist, so ids cannot be tried for whose voice they hold."""
+    async with maker() as s:
+        other = User(email=f"{uuid.uuid4()}@example.com")
+        s.add(other)
+        await s.flush()
+        s.add(Channel(user_id=other.id, name="Other", language="my", identity={}))
+        await s.commit()
+    theirs = await _take(maker, 9, other.id)
+    me = auth(user_id)
+    await api.post("/voice/training/consent", json={"agree": True}, headers=me)
+    line = training.lines()[0]["id"]
+
+    r = await api.put(f"/voice/training/takes/{line}", json={"asset_id": theirs}, headers=me)
+
+    assert r.status_code == 404, r.text
+    assert not (await api.get("/voice/training", headers=me)).json().get("takes")

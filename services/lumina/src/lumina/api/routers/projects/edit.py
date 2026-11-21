@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumina.api import holds
-from lumina.api.deps import CurrentChannel, CurrentUser, Session
+from lumina.api.deps import CurrentChannel, CurrentUser, Session, my_asset
 from lumina.api.routers.projects._shared import (
     FOR_THIS_VIDEO,
     _plan,
@@ -180,7 +180,7 @@ async def join_clip(
         raise HTTPException(
             status.HTTP_409_CONFLICT, "Another video can be added to subtitles and dubs only."
         )
-    asset = await session.get(Asset, body.asset_id)
+    asset = await my_asset(session, body.asset_id, channel)
     if asset is None or asset.kind != AssetKind.VIDEO.value or not asset.duration_ms:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "that is not a video")
     if project.current_plan_id is None:
@@ -193,9 +193,7 @@ async def join_clip(
             status.HTTP_409_CONFLICT,
             "Another video is still being added. Add this one once that is in.",
         )
-    transcript = (
-        await session.get(Asset, body.transcript_asset_id) if body.transcript_asset_id else None
-    )
+    transcript = await my_asset(session, body.transcript_asset_id, channel)
     length = asset.duration_ms or 0
     #: Listening to the joined video, unless its subtitle file was given — see `pricing`.
     listen = pricing.listen_price(length) if transcript is None else Cents(0)

@@ -50,7 +50,7 @@ async def talking_avatar(
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST, "confirm this is you, or that you have permission"
         )
-    portrait = await _picture(session, body.portrait_asset_id)
+    portrait = await _picture(session, body.portrait_asset_id, user)
     language, ms, price = _talking(body.words, channel.language, body.voice_id, body.language)
     await usable_voice(session, channel, language, body.voice_id)
     if not speak.can_speak(language):

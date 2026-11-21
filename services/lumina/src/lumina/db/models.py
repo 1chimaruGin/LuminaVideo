@@ -127,6 +127,24 @@ class Asset(Base, TimestampMixin):
     provenance: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, nullable=False)
 
 
+class AssetOwner(Base):
+    """Which users may use a file (issue #27): written on upload, and filled in for files their
+    projects, channel and series point at the first time they are asked about (`state.owners`).
+    Its own table because one file row can be several people's (the sha256 dedupe)."""
+
+    __tablename__ = "asset_owners"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    asset_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("assets.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
 class Project(Base, TimestampMixin):
     __tablename__ = "projects"
 

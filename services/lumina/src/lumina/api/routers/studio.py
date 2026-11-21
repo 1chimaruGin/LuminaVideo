@@ -17,8 +17,8 @@ from fastapi import APIRouter, HTTPException, Response, status
 from pydantic import BaseModel, Field, model_validator
 
 from lumina.api import holds
-from lumina.api.deps import AssetsDep, CurrentChannel, CurrentUser, Session
-from lumina.db.models import Asset, Channel
+from lumina.api.deps import AssetsDep, CurrentChannel, CurrentUser, Session, my_asset
+from lumina.db.models import Channel
 from lumina.domain.assets import AssetKind
 from lumina.domain.jobs import Stage
 from lumina.domain.ledger import InsufficientCreditError
@@ -27,6 +27,7 @@ from lumina.execution import reading, speak
 from lumina.intelligence.languages import get_pack
 from lumina.intelligence.pricing import MUSIC, voice_price
 from lumina.queue import Queue
+from lumina.state import owners
 from lumina.state.channels import (
     change_studio_made,
     keep_studio_made,
@@ -324,6 +325,7 @@ async def _line_again(
             "not enough credits to read this again", price, exc.available
         ) from exc
     asset = await assets.put_bytes(speak.wav(pcm), kind=AssetKind.AUDIO, mime="audio/wav")
+    await owners.claim(session, user.id, [asset.id])
     takes = [*(line.get("takes") or []), {"asset_id": str(asset.id), "ms": ms}][
         -reading.TAKES_KEPT :
     ]
@@ -417,8 +419,8 @@ async def change_voice(
             status.HTTP_503_SERVICE_UNAVAILABLE,
             "Recordings in this language can't be heard here yet.",
         )
-    #: Assets carry no owner yet (as `/assets` itself); an id is as good as the file.
-    asset = await session.get(Asset, body.asset_id)
+    #: Only the caller's own file: another's id is "no such recording", as a missing one (#27).
+    asset = await my_asset(session, body.asset_id, user)
     if asset is None or not str(asset.mime or "").startswith(("audio/", "video/")):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "no such recording")
     source_ms = int(asset.duration_ms or 0) or await reading.length_of(assets, asset.id)
