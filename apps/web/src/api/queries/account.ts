@@ -21,7 +21,7 @@ import {
 } from '@lumina/client'
 
 import '../client'
-import { currentToken, setToken } from '../client'
+import { currentToken, hasToken, setToken } from '../client'
 import { isNetworkError, isSignedOut } from '../errors'
 import { markSessionEnded } from '../signals'
 import { INLINE, as, keys } from './_shared'
@@ -41,6 +41,7 @@ export function useSession() {
   const qc = useQueryClient()
   return useQuery({
     queryKey: keys.session,
+    enabled: hasToken,
     //: Twice more, only when the server could not be reached: a refusal will not change.
     retry: (n, e) => n < 2 && isNetworkError(e),
     queryFn: async () => {
@@ -125,6 +126,7 @@ export function useProviders() {
 export function useChannel() {
   return useQuery({
     queryKey: keys.channel,
+    enabled: hasToken,
     queryFn: async () => as<ChannelOut>((await channelGetChannel({ throwOnError: true })).data),
   })
 }

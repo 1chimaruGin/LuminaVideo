@@ -35,7 +35,7 @@ import {
   projectsRecipes,
 } from '@lumina/client'
 
-import '../client'
+import { hasToken } from '../client'
 import { uploadFile } from '../upload'
 import { INLINE, as, keys, WHILE_WORKING, UNSETTLED } from './_shared'
 
@@ -129,6 +129,7 @@ export function useRenameProject(projectId: string | null) {
 export function useProjects() {
   return useQuery({
     queryKey: keys.projects,
+    enabled: hasToken,
     queryFn: async () =>
       as<ProjectOut[]>((await projectsListProjects({ throwOnError: true })).data),
   })
@@ -285,6 +286,7 @@ export function useTariff() {
 export function useCredits() {
   return useQuery({
     queryKey: keys.credits,
+    enabled: hasToken,
     queryFn: async () => as<BalanceOut>((await creditsBalance({ throwOnError: true })).data),
   })
 }
