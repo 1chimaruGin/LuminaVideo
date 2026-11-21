@@ -157,7 +157,7 @@
 /* the board and the inspector, side by side as Home's week and its side card */
 .lv .ts-week {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 300px;
+  grid-template-columns: minmax(0, 1fr) 290px;
   align-items: stretch;
   gap: 14px;
   margin-top: 28px;
@@ -859,4 +859,87 @@
 .lv .ts-lang .ui-select-now {
   line-height: 38px;
   overflow: visible;
+}
+
+/* Home's week and side card, to the pixel: 487 px tall, a 290 px side column. The lines scroll
+ * inside the board rather than stretching it. */
+@media (min-width: 1001px) {
+  .lv .ts-week {
+    height: 487px;
+  }
+  .lv .ts-board {
+    min-height: 0;
+    overflow: hidden;
+  }
+  .lv .ts-board .ts-lines {
+    min-height: 0;
+    flex: 1 1 auto;
+    overflow-y: auto;
+    margin-right: -8px;
+    padding-right: 8px;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.15) transparent;
+  }
+  .lv .ts-board .ts-lines + .ts-grow {
+    display: none;
+  }
+  .lv .ts-insp {
+    overflow: hidden;
+  }
+}
+.lv .ts-insp {
+  padding: 12px 14px;
+}
+.lv .ts-insp section {
+  gap: 8px;
+  padding: 6px 2px 12px;
+}
+.lv .ts-insp section + section {
+  padding-top: 12px;
+}
+.lv .ts-vcard {
+  gap: 10px;
+  padding: 12px;
+}
+.lv .ts-vtop {
+  width: 100%;
+}
+.lv .ts-vtop .ts-vn {
+  flex: 1;
+}
+.lv .ts-av {
+  width: 40px;
+  height: 40px;
+}
+.lv .ts-vn b {
+  font-size: 16px;
+}
+.lv .ts-chip-sm {
+  height: 32px;
+  padding: 0 12px;
+  font-size: 13px;
+}
+.lv .ts-kick-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+.lv .ts-kick-row .ts-link {
+  font-size: 12.5px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.lv .ts-wr {
+  font-size: 14.5px;
+  line-height: 1.7;
+}
+.lv .ts-costrow {
+  padding-bottom: 4px;
+}
+.lv .ts-cost b {
+  font-size: 24px;
+}
+
+.lv .ts-nowrap {
+  white-space: nowrap;
 }

@@ -880,7 +880,8 @@ function Line({
   )
 }
 
-/** Beside the board: the voice, the pause, how words are said, and what it costs. */
+/** Beside the board, as Home's side card: the voice, the pause, how words are said, and what
+ *  it costs — kept to the card's height. */
 function Inspector({
   voice,
   language,
@@ -901,7 +902,11 @@ function Inspector({
   const words = useWords()
   const mine = (words.data?.mine ?? []).filter((w) => w.language === language)
   const lumina = words.data?.lumina[language] ?? []
-  const shown = [...mine, ...lumina].slice(0, 4)
+  //: The ones in this script first: those are the ones that matter now.
+  const shown = [...mine, ...lumina]
+    .sort((a, b) => Number(text.includes(b.written)) - Number(text.includes(a.written)))
+    .slice(0, 2)
+  const more = mine.length + lumina.length - shown.length
   const [group, tone] = groupOf(voice ?? undefined)
   return (
     <aside className="ts-insp ts-panel" aria-label="Voice and settings">
@@ -915,8 +920,16 @@ function Inspector({
                 <b>{nameOf(voice)}</b>
                 <small>{voiceKind(voice)}</small>
               </span>
+              <button
+                type="button"
+                className="ts-chip ts-chip-sm"
+                onClick={() =>
+                  document.querySelector<HTMLButtonElement>('.ts-ask .vx-pill')?.click()
+                }
+              >
+                Change
+              </button>
             </div>
-            <Ev tone={tone}>{group}</Ev>
             <div className="ts-vrow">
               <Play
                 id={`sample:${voice.id}:${language}`}
@@ -924,17 +937,9 @@ function Inspector({
                 label={nameOf(voice)}
                 size="line"
               />
-              <span className="ts-fine">Hear a sample</span>
+              <span className="ts-fine ts-nowrap">Sample</span>
               <span className="ts-sp" />
-              <button
-                type="button"
-                className="ts-chip"
-                onClick={() =>
-                  document.querySelector<HTMLButtonElement>('.ts-ask .vx-pill')?.click()
-                }
-              >
-                Change
-              </button>
+              <Ev tone={tone}>{group}</Ev>
             </div>
           </div>
         ) : (
@@ -952,7 +957,12 @@ function Inspector({
         </div>
       </section>
       <section>
-        <span className="ts-kick">How words are said</span>
+        <span className="ts-kick ts-kick-row">
+          How words are said
+          <button type="button" className="ts-link" onClick={onSettings}>
+            {more > 0 ? `All ${mine.length + lumina.length}` : 'Add'}
+          </button>
+        </span>
         {shown.length ? (
           shown.map((w) => (
             <div key={`${w.written}:${w.say}`} className="ts-wr">
@@ -966,22 +976,15 @@ function Inspector({
             </div>
           ))
         ) : (
-          <p className="ts-fine">Tell the voice how to say a name or a word it gets wrong.</p>
+          <p className="ts-fine">Tell the voice how to say a name it gets wrong.</p>
         )}
-        <button type="button" className="ts-chip ts-self" onClick={onSettings}>
-          Add a word
-        </button>
       </section>
-      <section>
+      <section className="ts-costrow">
         <span className="ts-kick">Cost</span>
         <div className="ts-cost">
           <b>{price ?? '—'}</b>
-          <span>credits</span>
+          <span>credits · per started minute</span>
         </div>
-        <p className="ts-fine">
-          Per started minute, charged on the real length. One line read again is charged by the
-          second.
-        </p>
       </section>
     </aside>
   )
