@@ -1,0 +1,862 @@
+/* Text to Speech in the Studio's own style (the approved prototype, 22 November): Home's prompt
+ * bar as the script box, Home's round tool icons, a board and an inspector like Home's week and
+ * its side card, the readings before as cards. Home's dashed event labels for status, and its
+ * glowing now-line for the playhead. No waveforms anywhere. */
+
+.lv .ts {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+.lv .ts-sp {
+  flex: 1;
+}
+.lv .ts-grow {
+  flex: 1;
+}
+
+/* the script box: Home's prompt bar, grown to hold a script */
+.lv .ts-ask {
+  margin-top: 24px;
+  padding: 14px 10px 10px 20px;
+  border-radius: 26px;
+  background: var(--well);
+  box-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.25),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+  transition: box-shadow 0.25s;
+}
+.lv .ts-ask:focus-within {
+  box-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.25),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.28);
+}
+.lv .ts-ask textarea {
+  display: block;
+  width: 100%;
+  min-height: 96px;
+  padding: 2px 10px 0 0;
+  resize: none;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 18px;
+  line-height: 2;
+}
+.lv .ts-ask textarea::placeholder {
+  color: var(--ink-3);
+}
+.lv .ts-askbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+.lv .ts-chip {
+  display: inline-flex;
+  height: 38px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.09);
+  color: var(--ink-2);
+  font-size: 13.5px;
+  text-decoration: none;
+  white-space: nowrap;
+  transition:
+    background 0.2s,
+    color 0.2s;
+}
+.lv .ts-chip:hover {
+  background: rgba(255, 255, 255, 0.14);
+  color: var(--ink);
+}
+.lv .ts-chip svg {
+  width: 15px;
+  height: 15px;
+  opacity: 0.75;
+}
+.lv .ts-chip.ts-gear[aria-expanded='true'] {
+  background: rgba(255, 255, 255, 0.18);
+  color: var(--ink);
+}
+.lv .ts-askbar .vx-pill {
+  height: 38px;
+  background: rgba(255, 255, 255, 0.09);
+  box-shadow: none;
+}
+.lv .ts-set {
+  position: relative;
+}
+.lv .ts-meta {
+  margin-right: 6px;
+  color: var(--ink-3);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.lv .ts-go {
+  position: relative;
+  display: inline-flex;
+  height: 46px;
+  align-items: center;
+  gap: 10px;
+  padding: 0 22px;
+  border-radius: 999px;
+  color: #111;
+  background: linear-gradient(#fff 0%, #f2f3f7 50%, #e2e5ec 100%);
+  box-shadow:
+    inset 0 1px 0 #fff,
+    inset 0 -2px 5px rgba(20, 24, 40, 0.12),
+    0 10px 26px -12px rgba(0, 0, 0, 0.5);
+  font-size: 14.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: transform 0.3s var(--ease);
+}
+.lv .ts-go:hover {
+  transform: translateY(-1px);
+}
+.lv .ts-go:active {
+  transform: translateY(1px) scale(0.98);
+}
+.lv .ts-go:disabled {
+  opacity: 0.45;
+  transform: none;
+  cursor: default;
+}
+.lv .ts-go em {
+  color: rgba(17, 17, 17, 0.5);
+  font-style: normal;
+  font-weight: 500;
+}
+.lv .ts-go kbd {
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: rgba(17, 17, 17, 0.07);
+  color: rgba(17, 17, 17, 0.5);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 500;
+}
+.lv .ts-go[data-busy] {
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.1);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+}
+.lv .ts-go-sm {
+  height: 36px;
+  padding: 0 15px;
+  font-size: 13px;
+}
+
+/* the board and the inspector, side by side as Home's week and its side card */
+.lv .ts-week {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  align-items: stretch;
+  gap: 14px;
+  margin-top: 28px;
+}
+.lv .ts-panel {
+  border-radius: 22px;
+  background: rgba(255, 255, 255, 0.035);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.lv .ts-board {
+  display: flex;
+  min-width: 0;
+  min-height: 420px;
+  flex-direction: column;
+  padding: 18px 18px 16px;
+}
+.lv .ts-bh {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.lv .ts-bh h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+}
+.lv .ts-bh small {
+  color: var(--ink-3);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.lv .ts-kick {
+  color: var(--ink-3);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.lv .ts-fine {
+  margin: 0;
+  color: var(--ink-3);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.lv .ts-empty {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  max-width: 44ch;
+  margin: 0 auto;
+  color: var(--ink-3);
+  text-align: center;
+}
+.lv .ts-empty b {
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 600;
+}
+
+/* Home's dashed event labels */
+.lv .ts-ev {
+  display: inline-flex;
+  height: 22px;
+  align-items: center;
+  gap: 6px;
+  padding: 0 9px;
+  border-radius: 8px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.lv .ts-ev::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.lv .ts-ev-gold {
+  color: var(--acc);
+  border: 1px dashed rgba(230, 197, 138, 0.55);
+  background: rgba(230, 197, 138, 0.06);
+}
+.lv .ts-ev-blue {
+  color: #6fb6ff;
+  border: 1px dashed rgba(111, 182, 255, 0.5);
+  background: rgba(111, 182, 255, 0.06);
+}
+.lv .ts-ev-violet {
+  color: #b29bff;
+  border: 1px dashed rgba(178, 155, 255, 0.5);
+  background: rgba(178, 155, 255, 0.06);
+}
+
+/* the track: a stretch a sentence, Home's glowing now-line playing across */
+.lv .ts-track {
+  position: relative;
+  display: flex;
+  gap: 4px;
+  height: 46px;
+  margin: 16px 0 6px;
+  cursor: pointer;
+}
+.lv .ts-s {
+  position: relative;
+  min-width: 6px;
+  overflow: hidden;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  box-shadow: inset 0 0 0 1px var(--line);
+  transition: background 0.2s;
+}
+.lv .ts-s:hover {
+  background: rgba(255, 255, 255, 0.07);
+}
+.lv .ts-s u {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: linear-gradient(180deg, rgba(230, 197, 138, 0.14), rgba(230, 197, 138, 0.04));
+  text-decoration: none;
+}
+.lv .ts-s em {
+  position: absolute;
+  top: 50%;
+  left: 8px;
+  transform: translateY(-50%);
+  color: var(--ink-3);
+  font-size: 11px;
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+}
+.lv .ts-s[data-now] {
+  background: rgba(230, 197, 138, 0.05);
+  box-shadow: inset 0 0 0 1px rgba(230, 197, 138, 0.35);
+}
+.lv .ts-track-pre {
+  cursor: default;
+}
+.lv .ts-track-pre .ts-s {
+  background: rgba(255, 255, 255, 0.025);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.05);
+}
+.lv .ts-now {
+  position: absolute;
+  top: -6px;
+  bottom: -6px;
+  width: 2px;
+  margin-left: -1px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, #fff, rgba(255, 255, 255, 0.15));
+  box-shadow:
+    0 0 8px rgba(255, 255, 255, 0.55),
+    0 0 22px rgba(230, 197, 138, 0.35);
+  pointer-events: none;
+}
+.lv .ts-now::before {
+  content: '';
+  position: absolute;
+  top: -4px;
+  left: -3px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 12px rgba(255, 255, 255, 0.85);
+}
+.lv .ts-ctl {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.lv .ts-play {
+  display: grid;
+  width: 46px;
+  height: 46px;
+  flex: none;
+  place-items: center;
+  border-radius: 50%;
+  color: #111;
+  background: linear-gradient(#fff 0%, #f2f3f7 50%, #e2e5ec 100%);
+  box-shadow:
+    inset 0 1px 0 #fff,
+    0 10px 26px -12px rgba(0, 0, 0, 0.5);
+  transition: transform 0.3s var(--ease);
+}
+.lv .ts-play:hover {
+  transform: scale(1.05);
+}
+.lv .ts-play svg {
+  width: 16px;
+  height: 16px;
+}
+.lv .ts-time {
+  color: var(--ink-2);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* the lines */
+.lv .ts-lines {
+  display: flex;
+  flex-direction: column;
+  margin-top: 10px;
+}
+.lv .ts-ln {
+  position: relative;
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 10px;
+  border-radius: 16px;
+  transition: background 0.25s;
+}
+.lv .ts-ln + .ts-ln {
+  box-shadow: inset 0 1px rgba(255, 255, 255, 0.05);
+}
+.lv .ts-ln:hover {
+  background: rgba(255, 255, 255, 0.035);
+}
+.lv .ts-t {
+  display: grid;
+  place-items: center;
+  color: var(--ink-4);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.lv .ts-tx {
+  min-width: 0;
+  color: var(--ink);
+  font-size: 17px;
+  line-height: 1.95;
+  text-align: left;
+}
+.lv button.ts-tx {
+  cursor: pointer;
+}
+.lv .ts-ln[data-state='wait'] .ts-tx,
+.lv .ts-ln-pre .ts-tx {
+  color: var(--ink-3);
+}
+.lv .ts-ln-pre:hover .ts-tx {
+  color: var(--ink-2);
+}
+.lv .ts-ln[data-playing] {
+  background: linear-gradient(90deg, rgba(230, 197, 138, 0.07), rgba(230, 197, 138, 0.015));
+  box-shadow: none;
+}
+.lv .ts-ln[data-playing] .ts-t {
+  color: var(--acc);
+}
+.lv .ts-ln-err {
+  grid-column: 2 / -1;
+  margin: 0;
+}
+.lv .ts-r {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-3);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.lv .ts-acts {
+  display: flex;
+  gap: 2px;
+  opacity: 0;
+  transform: translateX(4px);
+  transition:
+    opacity 0.2s,
+    transform 0.2s;
+}
+.lv .ts-ln:hover .ts-acts,
+.lv .ts-ln:focus-within .ts-acts,
+.lv .ts-ln[data-busy] .ts-acts {
+  opacity: 1;
+  transform: none;
+}
+.lv .ts-ib {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--ink-2);
+  transition:
+    background 0.2s,
+    color 0.2s;
+}
+.lv .ts-ib:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--ink);
+}
+.lv .ts-ib:disabled {
+  opacity: 0.45;
+}
+.lv .ts-ib svg {
+  width: 15px;
+  height: 15px;
+}
+.lv .ts-takes {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--ink-2);
+  font-size: 12px;
+}
+.lv .ts-takes button {
+  display: grid;
+  width: 22px;
+  height: 22px;
+  place-items: center;
+  border-radius: 50%;
+}
+.lv .ts-takes button:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+.lv .ts-takes button:disabled {
+  opacity: 0.35;
+}
+.lv .ts-tick {
+  display: grid;
+  width: 18px;
+  height: 18px;
+  place-items: center;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.12);
+  color: var(--ink);
+}
+.lv .ts-tick svg {
+  width: 10px;
+  height: 10px;
+}
+.lv .ts-shim {
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.4), #fff, rgba(255, 255, 255, 0.4));
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent !important;
+  animation: ts-flow 1.5s linear infinite;
+}
+@keyframes ts-flow {
+  to {
+    background-position: -200% 0;
+  }
+}
+.lv .ts-ed {
+  grid-column: 2 / 4;
+}
+.lv .ts-ed textarea {
+  width: 100%;
+  padding: 6px 12px;
+  resize: none;
+  border: 0;
+  border-radius: 14px;
+  outline: none;
+  background: var(--well);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.28);
+  color: var(--ink);
+  font: inherit;
+  font-size: 17px;
+  line-height: 1.95;
+}
+.lv .ts-edrow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+}
+.lv .ts-link {
+  color: var(--ink-2);
+  font-size: 13px;
+}
+.lv .ts-link:hover {
+  color: var(--ink);
+}
+.lv .ts-hint {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 14px;
+  padding: 14px 16px;
+  border-radius: 18px;
+  background: var(--well);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--ink-2);
+  font-size: 13.5px;
+}
+.lv .ts-hint kbd {
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 11px;
+}
+.lv .ts-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-top: 10px;
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+.lv .ts-old {
+  margin: 12px 0 0;
+  color: var(--ink-2);
+  font-size: 16px;
+  line-height: 1.9;
+}
+.lv .ts-seg {
+  display: flex;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--well);
+  box-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.25),
+    inset 0 0 0 1px var(--line);
+}
+.lv .ts-seg button {
+  flex: 1;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 999px;
+  color: var(--ink-2);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.lv .ts-seg button[aria-pressed='true'] {
+  color: #111;
+  background: linear-gradient(#fff, #eceef3);
+  box-shadow:
+    inset 0 1px 0 #fff,
+    0 6px 16px -6px rgba(0, 0, 0, 0.45);
+  font-weight: 500;
+}
+.lv .ts-seg-sm button {
+  height: 30px;
+}
+
+/* the inspector */
+.lv .ts-insp {
+  display: flex;
+  flex-direction: column;
+  padding: 14px;
+}
+.lv .ts-insp section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 6px 4px 14px;
+}
+.lv .ts-insp section + section {
+  padding-top: 14px;
+  box-shadow: inset 0 1px var(--line);
+}
+.lv .ts-vcard {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.04);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.lv .ts-vtop {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.lv .ts-av {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  place-items: center;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.12);
+  font-size: 15px;
+  font-weight: 600;
+}
+.lv .ts-vn {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+}
+.lv .ts-vn b {
+  font-size: 17px;
+  font-weight: 600;
+}
+.lv .ts-vn small {
+  color: var(--ink-3);
+  font-size: 13px;
+}
+.lv .ts-vrow {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 8px;
+}
+.lv .ts-wr {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 15px;
+}
+.lv .ts-ar {
+  color: var(--ink-4);
+}
+.lv .ts-say {
+  color: var(--acc);
+}
+.lv .ts-self {
+  align-self: flex-start;
+}
+.lv .ts-cost {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.lv .ts-cost b {
+  font-size: 28px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.lv .ts-cost span {
+  color: var(--ink-3);
+  font-size: 13px;
+}
+
+/* the readings before, as Home's cards */
+.lv .ts-rowh {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin: 34px 0 12px;
+}
+.lv .ts-rowh h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+}
+.lv .ts-rowh small {
+  color: var(--ink-3);
+  font-size: 13px;
+}
+.lv .ts-recent {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+.lv .ts-rc {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+  border-radius: 22px;
+  background: rgba(255, 255, 255, 0.035);
+  box-shadow: inset 0 0 0 1px var(--line);
+  transition: background 0.25s;
+}
+.lv .ts-rc:hover {
+  background: rgba(255, 255, 255, 0.05);
+}
+.lv .ts-rc-q {
+  display: -webkit-box;
+  min-height: 3.8em;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: 16px;
+  line-height: 1.9;
+  text-align: left;
+}
+.lv .ts-rc-f {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.lv .ts-rc-n {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+}
+.lv .ts-rc-n b {
+  font-size: 14px;
+  font-weight: 600;
+}
+.lv .ts-rc-n small {
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+
+/* the studio's head and tools, as Home's */
+.lv .vx-hello {
+  margin-top: 46px;
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 15px;
+}
+.lv .vx-h1 {
+  margin-top: 4px;
+  font-size: clamp(30px, 2.4vw + 12px, 46px);
+  font-weight: 500;
+  line-height: 1.08;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+.lv .vx-tools.vx-tasks {
+  display: grid;
+  max-width: 780px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 22px;
+}
+.lv .vx-tools.vx-tasks .vx-tool-icon {
+  width: 66px;
+  height: 66px;
+}
+.lv .vx-tasks .vx-tool-icon svg {
+  width: 27px;
+  height: 27px;
+}
+.lv .vx-tasks .vx-tool b {
+  font-size: 14.5px;
+}
+
+@media (max-width: 1000px) {
+  .lv .ts-week {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lv .ts-recent {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+@media (max-width: 640px) {
+  .lv .ts-ask {
+    padding: 12px 8px 8px 14px;
+  }
+  .lv .ts-ask textarea {
+    font-size: 16.5px;
+  }
+  .lv .ts-meta {
+    width: 100%;
+    order: 5;
+  }
+  .lv .ts-go {
+    flex: 1;
+    justify-content: center;
+  }
+  .lv .ts-ln {
+    grid-template-columns: 34px minmax(0, 1fr);
+  }
+  .lv .ts-r {
+    grid-column: 2;
+    flex-wrap: wrap;
+  }
+  .lv .ts-acts {
+    opacity: 1;
+    transform: none;
+  }
+  .lv .ts-recent {
+    grid-template-columns: 1fr;
+  }
+  .lv .ts-s em {
+    display: none;
+  }
+  .lv .vx-tools.vx-tasks {
+    grid-template-columns: repeat(5, minmax(60px, 1fr));
+    overflow-x: auto;
+  }
+  .lv .vx-tasks .vx-tool-icon {
+    width: 54px;
+    height: 54px;
+  }
+  .lv .vx-tasks .vx-tool small {
+    display: none;
+  }
+}
+
+/* the language button: Burmese letters need their own height */
+.lv .ts-lang {
+  height: 38px;
+  padding: 0 12px 0 16px;
+  box-shadow: none;
+}
+.lv .ts-lang .ui-select-now {
+  line-height: 38px;
+  overflow: visible;
+}
