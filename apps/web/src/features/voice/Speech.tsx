@@ -76,11 +76,11 @@ function linePrice(ms: number, perMinute: number): number {
 }
 
 /** The dashed label the week's events wear on Home. */
-function Ev({ tone, children }: { tone: 'gold' | 'blue' | 'violet'; children: ReactNode }) {
+export function Ev({ tone, children }: { tone: 'gold' | 'blue' | 'violet'; children: ReactNode }) {
   return <span className={`ts-ev ts-ev-${tone}`}>{children}</span>
 }
 
-const groupOf = (v: VoiceOut | undefined): [string, 'violet' | 'blue' | 'gold'] =>
+export const groupOf = (v: VoiceOut | undefined): [string, 'violet' | 'blue' | 'gold'] =>
   v?.mine
     ? ['Your voice', 'gold']
     : v?.house
@@ -452,12 +452,15 @@ export function Board({
   languageName,
   perMinute,
   fresh,
+  next,
 }: {
   made: Made
   voiceName: string
   languageName: string
   perMinute: number
   fresh: boolean
+  /** What to do with it once made, above the board's foot. */
+  next?: ReactNode
 }) {
   const drop = useDropReading(keptAs(made))
   const changing = made.kind === 'change'
@@ -501,24 +504,49 @@ export function Board({
             Stop
           </button>
         </div>
-        <div className="ts-track">
-          {lines.map((l, i) => (
-            <span
-              key={i}
-              className="ts-s"
-              style={{ flex: Math.max(1, l.text.length) }}
-              data-now={i === made.done || undefined}
-            >
-              {i < made.done ? <u style={{ width: '100%' }} /> : null}
-              <em>{i + 1}</em>
-            </span>
-          ))}
-        </div>
-        <p className="ts-fine">
-          {waking
-            ? 'Our voices rest when no one is using them, so the first reading after a quiet spell can take up to 3 minutes. You can leave this page: it keeps going.'
-            : `${made.held ? `${made.held} credits held. ` : ''}Stop any time and nothing is charged.`}
-        </p>
+        {hearing ? (
+          <>
+            <div className="ts-track">
+              <span className="ts-s vc-scan" style={{ flex: 1 }}>
+                <u className="vc-sweep" />
+              </span>
+            </div>
+            <p className="ts-fine">
+              Finding what was said, and where. Then each part is said in {voiceName} in its own
+              place. You can leave this page: it keeps going.
+            </p>
+            <div className="ts-lines">
+              {[70, 52, 64, 40].map((w) => (
+                <div key={w} className="ts-ln" data-state="wait">
+                  <span className="ts-t">·</span>
+                  <span className="vc-skel" style={{ maxWidth: `${w}%` }} />
+                  <span className="ts-r" />
+                </div>
+              ))}
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="ts-track">
+              {lines.map((l, i) => (
+                <span
+                  key={i}
+                  className="ts-s"
+                  style={{ flex: Math.max(1, l.text.length) }}
+                  data-now={i === made.done || undefined}
+                >
+                  {i < made.done ? <u style={{ width: '100%' }} /> : null}
+                  <em>{i + 1}</em>
+                </span>
+              ))}
+            </div>
+            <p className="ts-fine">
+              {waking
+                ? 'Our voices rest when no one is using them, so the first reading after a quiet spell can take up to 3 minutes. You can leave this page: it keeps going.'
+                : `${made.held ? `${made.held} credits held. ` : ''}Stop any time and nothing is charged.`}
+            </p>
+          </>
+        )}
         <div className="ts-lines">
           {lines.map((l, i) => {
             const state = i < made.done ? 'done' : i === made.done ? 'now' : 'wait'
@@ -543,7 +571,7 @@ export function Board({
                   {state === 'done' && take ? (
                     formatLength(take.ms)
                   ) : state === 'now' ? (
-                    <Ev tone="gold">Reading</Ev>
+                    <Ev tone="gold">{changing ? 'Saying' : 'Reading'}</Ev>
                   ) : (
                     'Waiting'
                   )}
@@ -583,6 +611,7 @@ export function Board({
       perMinute={perMinute}
       fresh={fresh}
       unit={unit}
+      next={next}
       onRemove={() => drop.mutate(made.id)}
     />
   )
@@ -597,6 +626,7 @@ function Ready({
   perMinute,
   fresh,
   unit,
+  next,
   onRemove,
 }: {
   made: Made
@@ -605,6 +635,7 @@ function Ready({
   perMinute: number
   fresh: boolean
   unit: string
+  next?: ReactNode
   onRemove: () => void
 }) {
   const { playing, at, toggle, seek } = usePlayer()
@@ -729,6 +760,7 @@ function Ready({
         </p>
       )}
       <span className="ts-grow" />
+      {next}
       <div className="ts-foot">
         <small>
           {made.credits ? `${made.credits} credits` : 'No charge'} ·{' '}
@@ -990,8 +1022,9 @@ function Inspector({
   )
 }
 
-/** The settings button's sheet: the pause between sentences, and how words are said. */
-function Settings({
+/** The settings button's sheet: the pause between sentences, and how words are said. The
+ *  Voice Changer keeps its recording's timing, so it shows only the words. */
+export function Settings({
   language,
   text,
   voice,
@@ -1002,8 +1035,8 @@ function Settings({
   language: string
   text: string
   voice: VoiceOut | null
-  pause: Pause
-  onPause: (p: Pause) => void
+  pause?: Pause
+  onPause?: (p: Pause) => void
   onClose: () => void
 }) {
   const words = useWords()
@@ -1015,7 +1048,7 @@ function Settings({
   useEffect(() => {
     const away = (e: MouseEvent) => {
       const el = e.target as HTMLElement
-      if (!box.current?.contains(el) && !el.closest('.ts-gear, .tts-gear')) onClose()
+      if (!box.current?.contains(el) && !el.closest('.ts-gear, .tts-gear, [data-words]')) onClose()
     }
     const esc = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
     document.addEventListener('mousedown', away)
@@ -1051,16 +1084,18 @@ function Settings({
 
   return (
     <div className="tts-pop" ref={box} role="dialog" aria-label="Pause and how words are said">
-      <div className="tts-ps">
-        <h4>Pause between sentences</h4>
-        <div className="vx-seg" role="group" aria-label="Pause between sentences">
-          {PAUSES.map(([k, label]) => (
-            <button key={k} type="button" aria-pressed={pause === k} onClick={() => onPause(k)}>
-              {label}
-            </button>
-          ))}
+      {pause && onPause ? (
+        <div className="tts-ps">
+          <h4>Pause between sentences</h4>
+          <div className="vx-seg" role="group" aria-label="Pause between sentences">
+            {PAUSES.map(([k, label]) => (
+              <button key={k} type="button" aria-pressed={pause === k} onClick={() => onPause(k)}>
+                {label}
+              </button>
+            ))}
+          </div>
         </div>
-      </div>
+      ) : null}
       <div className="tts-ps">
         <h4>How words are said</h4>
         <p className="tts-note">
@@ -1189,7 +1224,7 @@ const icon = (d: ReactNode) => (
     {d}
   </svg>
 )
-const IconDown = () => icon(<path d="M12 4v11m-5-5 5 5 5-5M5 20h14" />)
+export const IconDown = () => icon(<path d="M12 4v11m-5-5 5 5 5-5M5 20h14" />)
 const IconSliders = () =>
   icon(
     <>
@@ -1200,13 +1235,13 @@ const IconSliders = () =>
   )
 const IconRetake = () => icon(<path d="M4 12a8 8 0 1 0 3-6.2M4 4v4h4" />)
 const IconPen = () => icon(<path d="M4 20h4L19 9l-4-4L4 16z" />)
-const IconTick = () => icon(<path d="m5 12 5 5 9-10" />)
-const IconPlay = () => (
+export const IconTick = () => icon(<path d="m5 12 5 5 9-10" />)
+export const IconPlay = () => (
   <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
     <path d="M8 5.5v13l11-6.5z" />
   </svg>
 )
-const IconPause = () => (
+export const IconPause = () => (
   <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
     <rect x="6.5" y="5" width="4" height="14" rx="1.2" />
     <rect x="13.5" y="5" width="4" height="14" rx="1.2" />

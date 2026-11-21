@@ -10,6 +10,7 @@ import { useEffect, useMemo, useState } from 'react'
 
 import { useChannel, useLanguages } from '../../api/queries'
 import type { Studio } from '../../app/live'
+import { startTask } from '../home/tasks'
 import { PlayerProvider, usePlayer } from './audio'
 import { Changer } from './Changer'
 import { Create } from './Create'
@@ -92,6 +93,14 @@ export function Voice({ s }: { s: Studio }) {
 
         {t.id === 'tts' ? (
           <Speech language={lang} languages={speakable} onLanguage={setLanguage} tools={row} />
+        ) : t.id === 'changer' ? (
+          <Changer
+            language={lang}
+            languages={speakable}
+            onLanguage={setLanguage}
+            tools={row}
+            onDub={() => startTask(s, 'dub')}
+          />
         ) : (
           <>
             {row}
@@ -99,8 +108,6 @@ export function Voice({ s }: { s: Studio }) {
               <div className="vx-wsb" key={t.id}>
                 {t.id === 'create' ? (
                   <Create language={lang} languages={speakable} onLanguage={setLanguage} />
-                ) : t.id === 'changer' ? (
-                  <Changer language={lang} languages={speakable} onLanguage={setLanguage} />
                 ) : t.id === 'music' ? (
                   <Music />
                 ) : (
