@@ -122,6 +122,14 @@ export type BodyUploadsUpload = {
 };
 
 /**
+ * How a browser export ended, from the browser that made it.
+ */
+export type BrowserFinished = {
+    saved: boolean;
+    error?: string | null;
+};
+
+/**
  * The same line in a secondary burnt-in language, and how it is set.
  */
 export type CaptionAlsoOut = {
@@ -4336,6 +4344,37 @@ export type RendersGetRenderResponses = {
 };
 
 export type RendersGetRenderResponse = RendersGetRenderResponses[keyof RendersGetRenderResponses];
+
+export type RendersFinishRenderData = {
+    body: BrowserFinished;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        render_id: string;
+    };
+    query?: never;
+    url: '/renders/{render_id}/finished';
+};
+
+export type RendersFinishRenderErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type RendersFinishRenderError = RendersFinishRenderErrors[keyof RendersFinishRenderErrors];
+
+export type RendersFinishRenderResponses = {
+    /**
+     * Successful Response
+     */
+    200: RenderOut;
+};
+
+export type RendersFinishRenderResponse = RendersFinishRenderResponses[keyof RendersFinishRenderResponses];
 
 export type RendersGetRenderPlanData = {
     body?: never;

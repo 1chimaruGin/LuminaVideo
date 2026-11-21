@@ -22,7 +22,7 @@ from sqlalchemy import select
 
 from lumina.api import holds
 from lumina.api.deps import CurrentUser, Session, owned_project
-from lumina.api.schemas import DubAudio, ExportPlanOut, NewRender, RenderOut
+from lumina.api.schemas import BrowserFinished, DubAudio, ExportPlanOut, NewRender, RenderOut
 from lumina.db.models import Asset, Channel, Project, Render, Scene, User
 from lumina.db.models import Plan as PlanModel
 from lumina.domain import sequence as edit
@@ -455,6 +455,29 @@ async def get_render(render_id: uuid.UUID, session: Session, user: CurrentUser) 
     render = await session.get(Render, render_id)
     if render is None or not await _is_mine(session, render.project_id, user):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "no such render")
+    return render
+
+
+@router.post("/{render_id}/finished", response_model=RenderOut)
+async def finish_render(
+    render_id: uuid.UUID, body: BrowserFinished, session: Session, user: CurrentUser
+) -> Render:
+    """A browser export's end, as the browser that made it says: saved to the creator's disk,
+    or failed with the reason. Its record otherwise stays "described" for ever.
+
+    Only from "described": the browser can only be making one the server has described, and
+    a second answer for the same one — a retry after a lost response — changes nothing.
+    """
+    render = await session.get(Render, render_id)
+    if render is None or not await _is_mine(session, render.project_id, user):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no such render")
+    if render.target != "browser":
+        raise HTTPException(status.HTTP_409_CONFLICT, "this export is made on the server")
+    if render.status == "described":
+        render.status = "saved" if body.saved else "failed"
+        render.error = None if body.saved else (body.error or "Making it here did not work.")
+        render.progress = 100 if body.saved else None
+        await session.commit()
     return render
 
 

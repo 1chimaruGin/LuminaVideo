@@ -1416,6 +1416,7 @@ export function Captions({ s }: { s: Studio }) {
             making={s.exportMaking}
             onServer={() => s.exportOnServer(shape)}
             onDone={s.clearExportMaking}
+            onStop={s.stopExportMaking}
           />
         }
       />

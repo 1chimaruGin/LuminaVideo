@@ -359,6 +359,52 @@ async def test_a_browser_export_holds_no_credits_and_is_described_later(
     assert early.status_code == 409, "described once the captions are drawn and the sound mixed"
 
 
+async def test_a_browser_export_ends_saved_or_failed_once(api, maker, tmp_path: Path) -> None:
+    """The browser says how it ended; the record is not left "described" for ever, and a
+    second answer for the same export — a retry after a lost response — changes nothing."""
+    user_id, project_id = await _owned(maker, tmp_path, "subtitle_only")
+    [render] = (
+        await api.post(
+            f"/renders/project/{project_id}",
+            headers=auth(user_id),
+            json={"aspects": ["9:16"], "target": "browser"},
+        )
+    ).json()
+    early = await api.post(
+        f"/renders/{render['id']}/finished", headers=auth(user_id), json={"saved": True}
+    )
+    assert early.json()["status"] == "queued", "not described yet: nothing to end"
+
+    async with maker() as s:
+        row = await s.get(Render, uuid.UUID(render["id"]))
+        assert row is not None
+        row.status = "described"
+        await s.commit()
+    done = await api.post(
+        f"/renders/{render['id']}/finished", headers=auth(user_id), json={"saved": True}
+    )
+    assert (done.json()["status"], done.json()["progress"]) == ("saved", 100)
+    again = await api.post(
+        f"/renders/{render['id']}/finished",
+        headers=auth(user_id),
+        json={"saved": False, "error": "late"},
+    )
+    assert again.json()["status"] == "saved", "the first answer stands"
+
+
+async def test_a_server_export_cannot_be_ended_by_a_browser(api, maker, tmp_path: Path) -> None:
+    user_id, project_id = await _owned(maker, tmp_path, "subtitle_only")
+    [render] = (
+        await api.post(
+            f"/renders/project/{project_id}", headers=auth(user_id), json={"aspects": ["9:16"]}
+        )
+    ).json()
+    r = await api.post(
+        f"/renders/{render['id']}/finished", headers=auth(user_id), json={"saved": True}
+    )
+    assert r.status_code == 409
+
+
 async def test_a_server_export_has_no_description(api, maker, tmp_path: Path) -> None:
     user_id, project_id = await _owned(maker, tmp_path, "subtitle_only")
     [render] = (

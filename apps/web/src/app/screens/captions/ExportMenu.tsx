@@ -44,6 +44,7 @@ export function ExportMenu({
   making,
   onServer,
   onDone,
+  onStop,
 }: {
   /** Why it cannot export yet, in place of the button's words; null when it can. */
   held: string | null
@@ -65,6 +66,8 @@ export function ExportMenu({
   onServer: () => void
   /** Put away how the last one ended. */
   onDone: () => void
+  /** Stop one being made here. */
+  onStop: () => void
 }) {
   const { open, setOpen, root } = usePopover()
   const fit = useFit(open, 'right')
@@ -161,10 +164,13 @@ export function ExportMenu({
               </span>
               <i style={{ ['--done' as string]: making.stage === 'making' ? making.done : 0 }} />
               <small>Keep this tab open until it is saved.</small>
+              <button type="button" className="linky" onClick={onStop}>
+                Stop
+              </button>
             </div>
           ) : making?.stage === 'saved' ? (
             <div className="ed2-export-making" role="status">
-              <span>Saved to your downloads.</span>
+              <span>{making.to === 'file' ? `Saved as ${making.name}.` : 'Saved to your downloads.'}</span>
               <button type="button" className="ui-go ed2-export-go" onClick={onDone}>
                 Done
               </button>
@@ -172,22 +178,20 @@ export function ExportMenu({
           ) : making?.stage === 'failed' ? (
             <div className="ed2-export-making" role="alert">
               <span>{making.message}</span>
-              {making.needsServer ? (
-                <button
-                  type="button"
-                  className="ui-go ed2-export-go"
-                  onClick={() => {
-                    setOpen(false)
-                    onServer()
-                  }}
-                >
-                  Export on our server · <span className="ed2-num">{credits}</span>
-                </button>
-              ) : (
-                <button type="button" className="ui-go ed2-export-go" onClick={onDone}>
-                  Back
-                </button>
-              )}
+              {/* Whatever stopped it here, the server can make it: one press, its price shown. */}
+              <button
+                type="button"
+                className="ui-go ed2-export-go"
+                onClick={() => {
+                  setOpen(false)
+                  onServer()
+                }}
+              >
+                Export on our server · <span className="ed2-num">{credits}</span>
+              </button>
+              <button type="button" className="linky" onClick={onDone}>
+                Back
+              </button>
             </div>
           ) : (
             <button

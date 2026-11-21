@@ -24,8 +24,48 @@ const probe = (path: string) =>
     execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_type,codec_name,width,height', '-show_entries', 'format=duration', '-of', 'json', path]).toString(),
   ) as Probe
 
+/** No save dialog: the video is built in memory and downloaded, as on a browser without one.
+ *  Before the first page loads: an init script runs on a new document, and moving to the
+ *  editor after signing up only changes the address's `#`, which loads none. */
+async function withoutSaveDialog(page: Page): Promise<void> {
+  //: Defined over, not deleted: it lives on `Window.prototype`, so `delete` on the window
+  //: removes nothing and Chrome's own dialog opened, with nobody to answer it.
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'showSaveFilePicker', { value: undefined, configurable: true })
+  })
+}
+
+/** A save dialog that answers at once with a file in the page's private storage — Chrome's
+ *  own dialog cannot be driven from a test, and this one hands back the same kind of handle,
+ *  which the worker writes into as it makes the video. */
+async function withSaveDialog(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    ;(window as unknown as { showSaveFilePicker: unknown }).showSaveFilePicker = async (o: { suggestedName: string }) =>
+      (await navigator.storage.getDirectory()).getFileHandle(o.suggestedName, { create: true })
+  })
+}
+
+/** The file the stand-in dialog saved, read back out of the page. */
+async function savedFile(page: Page, name: string, to: string): Promise<string | null> {
+  const b64 = await page.evaluate(async (n) => {
+    const dir = await navigator.storage.getDirectory()
+    const handle = await dir.getFileHandle(n).catch(() => null)
+    if (!handle) return null
+    const bytes = new Uint8Array(await (await handle.getFile()).arrayBuffer())
+    let s = ''
+    for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+    return btoa(s)
+  }, name)
+  if (b64 === null) return null
+  writeFileSync(to, Buffer.from(b64, 'base64'))
+  return to
+}
+
 /** Export the open project in this browser, through the Export panel, and keep the file. */
 async function exportHere(page: Page, id: string, name: string): Promise<string> {
+  //: An export that stops without a word on the page says why here.
+  page.on('pageerror', (e) => console.log(`page error: ${e.message}`))
+  page.on('console', (m) => m.type() === 'error' && console.log(`console: ${m.text().slice(0, 200)}`))
   await page.goto(`/#/p/${id}/captions`)
   await expect(page.getByText(BURMESE[0]!, { exact: true }).first()).toBeVisible()
   await page.locator('.ed2-export').click()
@@ -98,6 +138,7 @@ function compare(
 
 test('Export in this browser makes the video here and saves it', async ({ page }) => {
   test.setTimeout(240_000)
+  await withoutSaveDialog(page)
   const { token } = await signUp(page)
   const id = await subtitled(token)
 
@@ -114,8 +155,71 @@ test('Export in this browser makes the video here and saves it', async ({ page }
   compare(here, await exportOnServer(ctx, id, 'plain'), ['0.5', '3', '5', '8', '11'])
 })
 
+test('With a save dialog, the video is written into the chosen file as it is made, and its record ends saved', async ({ page }) => {
+  test.setTimeout(240_000)
+  await withSaveDialog(page)
+  const { token } = await signUp(page)
+  const id = await subtitled(token)
+  await page.goto(`/#/p/${id}/captions`)
+  await expect(page.getByText(BURMESE[0]!, { exact: true }).first()).toBeVisible()
+  await page.locator('.ed2-export').click()
+  const dialog = page.getByRole('dialog', { name: 'Export' })
+  await dialog.getByRole('radiogroup', { name: 'Where' }).getByRole('radio', { name: 'This browser' }).click()
+  await dialog.getByRole('button', { name: 'Export · free' }).click()
+  await expect(dialog.getByText(/^Saved as .*\.mp4\.$/)).toBeVisible({ timeout: 180_000 })
+
+  const name = ((await dialog.getByText(/^Saved as /).textContent()) ?? '').replace(/^Saved as /, '').replace(/\.$/, '')
+  const path = await savedFile(page, name, `${RUN_DIR}/streamed-here.mp4`)
+  expect(path, 'the chosen file holds the video').not.toBeNull()
+  const file = probe(path!)
+  expect(file.streams.find((s) => s.codec_type === 'video')?.codec_name).toBe('h264')
+  expect(file.streams.find((s) => s.codec_type === 'audio')?.codec_name).toBe('aac')
+  expect(Number(file.format.duration)).toBeGreaterThan(5)
+
+  const ctx = await request.newContext({ baseURL: API, extraHTTPHeaders: { Authorization: `Bearer ${token}` } })
+  const rows = (await (await ctx.get(`/renders/project/${id}`)).json()) as { target: string; status: string }[]
+  expect(rows.find((r) => r.target === 'browser')?.status).toBe('saved')
+})
+
+test('Stopped part way, nothing half-made is left and its record says so', async ({ page }) => {
+  test.setTimeout(240_000)
+  await withSaveDialog(page)
+  const { token } = await signUp(page)
+  const id = await subtitled(token)
+  await page.goto(`/#/p/${id}/captions`)
+  await expect(page.getByText(BURMESE[0]!, { exact: true }).first()).toBeVisible()
+  await page.locator('.ed2-export').click()
+  const dialog = page.getByRole('dialog', { name: 'Export' })
+  await dialog.getByRole('radiogroup', { name: 'Where' }).getByRole('radio', { name: 'This browser' }).click()
+  await dialog.getByRole('button', { name: 'Export · free' }).click()
+  //: Part way through making it — the worker writing into the file, holding it open — which
+  //: is the harder case than stopping while the server is still describing it.
+  await expect(dialog.getByText(/^Making the video here… [1-9]/)).toBeVisible({ timeout: 60_000 })
+  await dialog.getByRole('button', { name: 'Stop' }).click()
+  //: Back where it started: the panel offers to export again.
+  await expect(dialog.getByRole('button', { name: 'Export · free' })).toBeVisible({ timeout: 30_000 })
+
+  const ctx = await request.newContext({ baseURL: API, extraHTTPHeaders: { Authorization: `Bearer ${token}` } })
+  await expect
+    .poll(async () => {
+      const rows = (await (await ctx.get(`/renders/project/${id}`)).json()) as { target: string; status: string; error: string | null }[]
+      const row = rows.find((r) => r.target === 'browser')
+      return `${row?.status}: ${row?.error}`
+    })
+    .toBe('failed: Stopped before it was done.')
+  const left = await page.evaluate(async () => {
+    const names: string[] = []
+    const dir = (await navigator.storage.getDirectory()) as unknown as { keys(): AsyncIterable<string> }
+    for await (const name of dir.keys()) names.push(name)
+    return names
+  })
+  console.log(`left in the folder after stopping: ${JSON.stringify(left)}`)
+  expect(left, 'no half-made video left behind').toEqual([])
+})
+
 test('A blurred region, a title, a sticker and the cover are drawn here as the server draws them', async ({ page }) => {
   test.setTimeout(240_000)
+  await withoutSaveDialog(page)
   const { token } = await signUp(page)
   const id = await subtitled(token)
   const ctx = await request.newContext({ baseURL: API, extraHTTPHeaders: { Authorization: `Bearer ${token}` } })

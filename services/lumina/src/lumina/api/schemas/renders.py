@@ -194,6 +194,14 @@ class ExportPlanOut(BaseModel):
     unsupported: list[str]
 
 
+class BrowserFinished(BaseModel):
+    """How a browser export ended, from the browser that made it."""
+
+    saved: bool
+    #: Why not, in words for the creator, when it did not.
+    error: str | None = Field(default=None, max_length=500)
+
+
 class PostCopy(BaseModel):
     """The caption and tags for one platform.
 

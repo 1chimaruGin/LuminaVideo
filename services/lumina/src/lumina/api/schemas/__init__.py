@@ -113,6 +113,7 @@ from lumina.api.schemas.projects import (
     VoicePriceOut,
 )
 from lumina.api.schemas.renders import (
+    BrowserFinished,
     ExportPlanOut,
     JobOut,
     NewRender,
@@ -165,6 +166,7 @@ __all__ = [
     "BalanceOut",
     "BlurIn",
     "BlursIn",
+    "BrowserFinished",
     "CameraMove",
     "CaptionAlsoOut",
     "CaptionCover",

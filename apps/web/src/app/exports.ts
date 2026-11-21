@@ -10,7 +10,7 @@ import type { NewRender, PlanOut, RenderOut } from '@lumina/client'
 
 import { messageOf, shortfallOf, type Shortfall } from '../api/errors'
 import { useSetEditShape, useStartRender } from '../api/queries'
-import { canMakeHere, makeHere, NeedsServer, save, type Making } from '../export/run'
+import { canMakeHere, Cancelled, chooseFile, makeHere, NeedsServer, save, type Making } from '../export/run'
 import type { useKit } from './kit'
 import { formatsOf } from './rows'
 import type { Screen } from './data'
@@ -24,7 +24,8 @@ export type ExportWhere = NonNullable<NewRender['target']>
 /** An export being made in this browser, as the Export panel shows it. */
 export type MakingHere =
   | Making
-  | { stage: 'saved' }
+  //: `file`: the creator's chosen file, named; `downloads`: no save dialog, downloaded.
+  | { stage: 'saved'; to: 'file' | 'downloads'; name: string }
   | { stage: 'failed'; message: string; needsServer: boolean }
 
 /** The file a browser export is saved as: the project's name and the shape. */
@@ -203,35 +204,63 @@ export function useExports(
    * picture, and the file is saved to the creator's disk — the editor stays where it is, and
    * the Export panel shows how far it has got.
    */
+  const stopping = useRef<AbortController | null>(null)
   const exportHere = useCallback(
-    (aspect: string) => {
+    async (aspect: string) => {
+      const name = fileName(plan?.title, aspect)
+      //: Asked first, straight from the click: the save dialog needs the gesture, and the
+      //: video is then written into the chosen file as it is made.
+      let file: FileSystemFileHandle | null
+      try {
+        file = await chooseFile(name)
+      } catch (err) {
+        if (err instanceof Cancelled) return
+        throw err
+      }
+      const stop = new AbortController()
+      stopping.current = stop
       setHere({ stage: 'preparing', done: 0 })
       render([aspect], {
         target: 'browser',
         onStarted: (rows) => {
           const row = rows[0]
           if (!row) return
-          makeHere(row.id, setHere)
+          makeHere(row.id, setHere, { file, signal: stop.signal })
             .then((video) => {
-              save(video, fileName(plan?.title, aspect))
-              setHere({ stage: 'saved' })
+              if (video) save(video, name)
+              setHere({ stage: 'saved', to: file ? 'file' : 'downloads', name: file?.name ?? name })
             })
             .catch((err: unknown) =>
-              setHere({
-                stage: 'failed',
-                message: err instanceof Error ? err.message : 'Making the video did not work.',
-                needsServer: err instanceof NeedsServer,
-              }),
+              setHere(
+                err instanceof Cancelled
+                  ? null
+                  : {
+                      stage: 'failed',
+                      message: err instanceof Error ? err.message : 'Making the video did not work.',
+                      needsServer: err instanceof NeedsServer,
+                    },
+              ),
             )
+            .finally(() => {
+              if (stopping.current === stop) stopping.current = null
+            })
         },
       })
     },
     [render, plan?.title],
   )
+  //: Making it here, closing the tab loses it: the browser asks first.
+  const makingNow = here?.stage === 'preparing' || here?.stage === 'making'
+  useEffect(() => {
+    if (!makingNow) return
+    const hold = (e: BeforeUnloadEvent) => e.preventDefault()
+    window.addEventListener('beforeunload', hold)
+    return () => window.removeEventListener('beforeunload', hold)
+  }, [makingNow])
   const exportVideo = useCallback(
     (aspect: string) => {
       if (where === 'browser' && hereOffered) {
-        exportHere(aspect)
+        void exportHere(aspect)
         return
       }
       if (formats[aspect] !== 'working') render([aspect])
@@ -264,6 +293,7 @@ export function useExports(
     setExportWhere: setWhere,
     exportMaking: here,
     clearExportMaking: () => setHere(null),
+    stopExportMaking: () => stopping.current?.abort(),
     exportOnServer,
     //: Why the last render request was refused, in the server's own words. Surfaced because
     //: the button used to fire and ignore the answer: a refusal left the screen unchanged,

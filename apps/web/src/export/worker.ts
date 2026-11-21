@@ -17,6 +17,7 @@ import {
   Input,
   Mp4OutputFormat,
   Output,
+  StreamTarget,
   UrlSource,
   VideoSampleSink,
 } from 'mediabunny'
@@ -41,10 +42,12 @@ import {
 /** Where each file the description names is fetched from, and whether it takes the session. */
 export type Links = Record<string, { url: string; credentials: boolean }>
 
-export type ToWorker = { plan: Plan; links: Links }
+/** `file`, where the creator chose to save it: written as it is made, so a long video never
+ *  sits whole in this tab's memory. Without one, the video is built in memory and handed back. */
+export type ToWorker = { plan: Plan; links: Links; file?: FileSystemFileHandle }
 export type FromWorker =
   | { kind: 'progress'; done: number }
-  | { kind: 'done'; video: ArrayBuffer; hardware: boolean }
+  | { kind: 'done'; video: ArrayBuffer | null; hardware: boolean }
   | { kind: 'failed'; message: string }
 
 const post = (m: FromWorker, transfer: Transferable[] = []) =>
@@ -127,9 +130,27 @@ async function encoder(plan: Plan): Promise<boolean | null> {
   return null
 }
 
-async function make({ plan, links }: ToWorker): Promise<void> {
+async function make({ plan, links, file }: ToWorker): Promise<void> {
   const hardware = await encoder(plan)
   if (hardware === null) throw new Error('This browser cannot encode a video this size.')
+  //: The chosen file, written at positions as the video is made — its index last
+  //: (`fastStart: false`), since moving it to the front would hold the whole video back.
+  const writable = file ? await file.createWritable() : null
+  try {
+    await makeInto(plan, links, writable, hardware)
+  } catch (err) {
+    //: Discarded, not committed: a half-made video is not left where the creator saves files.
+    await writable?.abort().catch(() => undefined)
+    throw err
+  }
+}
+
+async function makeInto(
+  plan: Plan,
+  links: Links,
+  writable: FileSystemWritableFileStream | null,
+  hardware: boolean,
+): Promise<void> {
 
   const canvas = new OffscreenCanvas(plan.width, plan.height)
   const ctx = canvas.getContext('2d', { alpha: false })!
@@ -143,7 +164,10 @@ async function make({ plan, links }: ToWorker): Promise<void> {
   //: nearest a canvas comes to it.
   blurredCtx.filter = `blur(${small.sigma}px) brightness(0.88)`
 
-  const output = new Output({ format: new Mp4OutputFormat({ fastStart: 'in-memory' }), target: new BufferTarget() })
+  const output = new Output({
+    format: new Mp4OutputFormat({ fastStart: writable ? false : 'in-memory' }),
+    target: writable ? new StreamTarget(writable, { chunked: true }) : new BufferTarget(),
+  })
   const video = new CanvasSource(canvas, {
     codec: 'avc',
     bitrate: plan.bitrate,
@@ -294,6 +318,10 @@ async function make({ plan, links }: ToWorker): Promise<void> {
 
   await Promise.all([pictureTask, soundTask])
   await output.finalize()
+  if (writable) {
+    post({ kind: 'done', video: null, hardware })
+    return
+  }
   const buffer = (output.target as BufferTarget).buffer
   if (!buffer) throw new Error('the video came out empty')
   post({ kind: 'done', video: buffer, hardware }, [buffer])
