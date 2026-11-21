@@ -61,6 +61,9 @@ from lumina.execution.stages.listen import (
 from lumina.execution.stages.plan import (
     plan,
 )
+from lumina.execution.stages.reading import (
+    read_script,
+)
 from lumina.execution.stages.sequence import (
     line_for,
     placements,
@@ -102,6 +105,7 @@ __all__ = [
     "prepare_audio",
     "proxy",
     "queue_library_views",
+    "read_script",
     "release_cast_scenes",
     "sequence_of",
     "source_size",

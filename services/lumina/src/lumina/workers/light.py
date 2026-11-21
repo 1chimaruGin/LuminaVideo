@@ -82,6 +82,7 @@ def handlers() -> dict[Stage, Callable[[dict[str, Any]], Awaitable[dict[str, Any
         #: its draft's job. Put together in the render pool (`Stage.VOICE`).
         Stage.SPEAK: stage_handler(pipeline.handler_or(stages.speak_lines)),
         Stage.MUSIC: stage_handler(stages.music),
+        Stage.READ: stage_handler(stages.read_script),
         Stage.PREVIEW: stage_handler(speaking.preview),
         Stage.SERIES: stage_handler(series.series),
         #: What a deleted project, split or account left behind — see `stages.drop`.

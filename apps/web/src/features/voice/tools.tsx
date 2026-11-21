@@ -47,7 +47,7 @@ export const TOOLS: Tool[] = [
     name: 'Text to Speech',
     line: 'Type it, hear it',
     ready: true,
-    icon: svg(<path d="M4 11v2M8 8v8M12 4v16M16 8v8M20 11v2" />),
+    icon: svg(<path d="M3 7h10M3 12h7M3 17h5M16 9.5a3.5 3.5 0 0 1 0 5M19 7a7 7 0 0 1 0 10" />),
   },
   {
     id: 'sfx',

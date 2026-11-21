@@ -204,13 +204,13 @@ export function VoiceLibrary({ s }: { s: Studio }) {
                     data-on={playing === v.id || undefined}
                     onClick={(e) => {
                       e.stopPropagation()
-                      void play(v.id, false)
+                      void play(v.id, Boolean(v.house))
                     }}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' || e.key === ' ') {
                         e.preventDefault()
                         e.stopPropagation()
-                        void play(v.id, false)
+                        void play(v.id, Boolean(v.house))
                       }
                     }}
                   >
@@ -246,7 +246,7 @@ export function VoiceLibrary({ s }: { s: Studio }) {
             className="vs-play"
             data-on
             aria-label={playing === picked.id ? 'Stop' : `Hear ${picked.name || picked.character}`}
-            onClick={() => void play(picked.id, Boolean(picked.mine))}
+            onClick={() => void play(picked.id, Boolean(picked.mine || picked.house))}
           >
             <Glyph on={playing === picked.id} />
           </button>

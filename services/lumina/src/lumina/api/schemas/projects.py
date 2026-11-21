@@ -126,6 +126,9 @@ class VoiceOut(BaseModel):
     gender: Literal["female", "male"] | None = None
     #: True for the creator's own recorded voice rather than an engine voice.
     mine: bool = False
+    #: True for one of Lumina's own trained voices (`house:m1`): native speakers, recorded and
+    #: trained here with their agreement.
+    house: bool = False
     #: Why this option cannot be used, if it cannot. None means it can.
     unavailable: str | None = None
     #: The voice's own name where it has one ("Moe Moe"); empty for Gemini's and OpenAI's.

@@ -4284,9 +4284,15 @@ async def test_natural_voices_are_offered_in_two_qualities_and_rest_when_spent(
     from lumina.config import get_settings
     from lumina.execution import speak
 
+    async def library(language: str) -> list[dict]:
+        #: The engines' voices only: Lumina's own trained voices are Premium too, offered
+        #: whatever key is set, and tested in test_house_voices.
+        r = await api.get(f"/projects/voices?language={language}", headers=auth(user_id))
+        return [v for v in r.json() if not v["house"]]
+
     monkeypatch.setattr(get_settings(), "elevenlabs_api_key", "test-key")
     monkeypatch.setattr(speak, "eleven_left", _returns(100_000))
-    voices = (await api.get("/projects/voices?language=my", headers=auth(user_id))).json()
+    voices = await library("my")
     by = {q: [v for v in voices if v["quality"] == q] for q in ("basic", "standard", "premium")}
     assert by["basic"] and {v["per_minute"] for v in by["basic"]} == {5}
     assert {v["per_minute"] for v in by["standard"]} == {10}
@@ -4299,13 +4305,13 @@ async def test_natural_voices_are_offered_in_two_qualities_and_rest_when_spent(
     assert not any(v["unavailable"] for v in by["standard"] + by["premium"])
 
     monkeypatch.setattr(speak, "eleven_left", _returns(0))
-    voices = (await api.get("/projects/voices?language=my", headers=auth(user_id))).json()
+    voices = await library("my")
     natural = [v for v in voices if v["quality"] != "basic"]
     assert natural and all(v["unavailable"] == speak.ELEVEN_SPENT for v in natural)
     assert all(not v["unavailable"] for v in voices if v["quality"] == "basic")
 
     monkeypatch.setattr(get_settings(), "elevenlabs_api_key", "")
-    voices = (await api.get("/projects/voices?language=my", headers=auth(user_id))).json()
+    voices = await library("my")
     assert {v["quality"] for v in voices} == {"basic"}, "no key, no natural voices offered"
 
 

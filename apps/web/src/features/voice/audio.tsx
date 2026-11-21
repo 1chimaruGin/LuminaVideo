@@ -15,6 +15,8 @@ type Player = {
   toggle: (key: string, src: string | (() => Promise<string>)) => void
   /** Why the last thing could not be played, or null. */
   failed: string | null
+  /** Moves what is playing to this far through it, 0 to 1. */
+  seek: (to: number) => void
 }
 
 const PlayerContext = createContext<Player | null>(null)
@@ -70,7 +72,15 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     [playing, stop],
   )
 
-  const value = useMemo(() => ({ playing, at, toggle, failed }), [playing, at, toggle, failed])
+  const seek = useCallback((to: number) => {
+    const el = audio.current
+    if (el?.duration) el.currentTime = Math.max(0, Math.min(1, to)) * el.duration
+  }, [])
+
+  const value = useMemo(
+    () => ({ playing, at, toggle, failed, seek }),
+    [playing, at, toggle, failed, seek],
+  )
   return <PlayerContext.Provider value={value}>{children}</PlayerContext.Provider>
 }
 
@@ -90,7 +100,8 @@ export function Play({
   id: string
   src: string | (() => Promise<string>)
   label: string
-  size?: 'sm' | 'md' | 'big'
+  /** `line`: a small outlined circle, for a row of many; the others are filled white. */
+  size?: 'sm' | 'md' | 'big' | 'line'
 }) {
   const { playing, toggle } = usePlayer()
   const on = playing === id

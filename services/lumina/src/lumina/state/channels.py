@@ -3,6 +3,7 @@ terms and names its translations and recaps keep."""
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -34,6 +35,27 @@ async def keep_studio_made(
         **(channel.identity or {}),
         key: [made, *studio_made(channel, key)][:STUDIO_KEPT],
     }
+
+
+async def change_studio_made(
+    session: AsyncSession,
+    channel: Channel,
+    key: str,
+    made_id: str,
+    change: Callable[[dict[str, Any]], dict[str, Any] | None],
+) -> dict[str, Any] | None:
+    """One thing the Voice studio keeps, changed in place: `change` gets a copy and returns
+    the new one, or None to drop it. Read again and locked first, as `keep_studio_made` is.
+    None when there is no such thing (any more)."""
+    await session.refresh(channel, attribute_names=["identity"], with_for_update=True)
+    kept = studio_made(channel, key)
+    for i, x in enumerate(kept):
+        if str(x.get("id") or x.get("asset_id")) == made_id:
+            new = change(dict(x))
+            kept = [*kept[:i], *([new] if new is not None else []), *kept[i + 1 :]]
+            channel.identity = {**(channel.identity or {}), key: kept}
+            return new
+    return None
 
 
 def clone_of(channel: Channel) -> dict[str, Any] | None:
