@@ -503,6 +503,10 @@ export type FailedIn = {
     why: string;
 };
 
+export type FileOut = {
+    url: string;
+};
+
 /**
  * What the editor needs to pick a family for a line: the script's codepoint ranges, to
  * tell which language a line is in, and the stack for each typeface.
@@ -628,10 +632,6 @@ export type JobOut = {
     status: string;
     attempts: number;
     error: string | null;
-};
-
-export type KeepIn = {
-    kept?: boolean;
 };
 
 /**
@@ -775,6 +775,15 @@ export type MakeIn = {
     language?: string;
     voice: string;
     subtitles?: string | null;
+};
+
+/**
+ * Where in a recording made here the reader moved on to a paragraph, and its words: what
+ * lets the training machine line the words up with the voice.
+ */
+export type Mark = {
+    at_ms: number;
+    text: string;
 };
 
 /**
@@ -1126,7 +1135,7 @@ export type QueuedOut = {
     channel_id: string;
     sent_at: string;
     status: 'new' | 'recording' | 'queued' | 'training' | 'ready' | 'failed';
-    lines: Array<{
+    recordings: Array<{
         [key: string]: unknown;
     }>;
     versions: number;
@@ -1151,6 +1160,30 @@ export type RecipeOut = {
     id: string;
     stages: Array<string>;
     needs_source: boolean;
+};
+
+export type RecordingEdit = {
+    denoise: boolean;
+};
+
+export type RecordingIn = {
+    asset_id: string;
+    how: 'recorded' | 'uploaded';
+    name?: string;
+    script?: string;
+    marks?: Array<Mark>;
+};
+
+export type RecordingOut = {
+    id: string;
+    asset_id: string;
+    name: string;
+    how: 'recorded' | 'uploaded';
+    script?: string;
+    ms: number;
+    check: 'clean' | 'noise' | 'quiet' | 'loud' | 'short' | 'silent';
+    denoise?: boolean;
+    created_at: string;
 };
 
 export type RedrawIn = {
@@ -1268,6 +1301,12 @@ export type ScriptIn = {
     text: string;
     language?: string;
     target_ms?: number;
+};
+
+export type ScriptOut = {
+    key: string;
+    name: string;
+    paragraphs: Array<string>;
 };
 
 export type ScriptQuoteIn = {
@@ -1555,6 +1594,10 @@ export type StyleDefaults = {
     highlight?: string | null;
 };
 
+export type TakeIn = {
+    take: number;
+};
+
 export type TakeOut = {
     asset_id: string;
     ms: number;
@@ -1690,20 +1733,6 @@ export type TracksIn = {
     languages: Array<string>;
 };
 
-export type TrainLine = {
-    id: string;
-    part: string;
-    text: string;
-    en: string;
-};
-
-export type TrainTake = {
-    asset_id: string;
-    ms: number;
-    flags?: Array<string>;
-    kept?: boolean;
-};
-
 export type TrainVersion = {
     voice: string;
     version: number;
@@ -1714,19 +1743,20 @@ export type TrainVersion = {
 export type TrainingOut = {
     status: 'new' | 'recording' | 'queued' | 'training' | 'ready' | 'failed';
     consent_at?: string;
-    lines: Array<TrainLine>;
-    takes: {
-        [key: string]: TrainTake;
-    };
-    to_look_at: number;
-    least?: number;
+    recordings: Array<RecordingOut>;
+    ms: number;
+    need_ms?: number;
+    good_ms?: number;
+    best_ms?: number;
+    scripts: Array<ScriptOut>;
     progress?: number;
     note?: string;
     started_at?: string;
     versions: Array<TrainVersion>;
+    made?: number;
     chosen?: string;
     error?: string;
-    flags?: {
+    checks?: {
         [key: string]: string;
     };
     consent?: string;
@@ -1886,14 +1916,6 @@ export type LuminaApiRoutersScriptAskIn = {
     instruction: string;
     language?: string;
     target_ms?: number;
-};
-
-export type LuminaApiRoutersStudioTakeIn = {
-    take: number;
-};
-
-export type LuminaApiRoutersTrainingTakeIn = {
-    asset_id: string;
 };
 
 export type LuminaApiSchemasGenerateAskIn = {
@@ -6932,7 +6954,7 @@ export type StudioReadLineAgainResponses = {
 export type StudioReadLineAgainResponse = StudioReadLineAgainResponses[keyof StudioReadLineAgainResponses];
 
 export type StudioChooseTakeData = {
-    body: LuminaApiRoutersStudioTakeIn;
+    body: TakeIn;
     headers?: {
         authorization?: string | null;
         'x-lumina-user'?: string | null;
@@ -7085,7 +7107,7 @@ export type StudioChangeLineAgainResponses = {
 export type StudioChangeLineAgainResponse = StudioChangeLineAgainResponses[keyof StudioChangeLineAgainResponses];
 
 export type StudioChangeTakeData = {
-    body: LuminaApiRoutersStudioTakeIn;
+    body: TakeIn;
     headers?: {
         authorization?: string | null;
         'x-lumina-user'?: string | null;
@@ -7319,98 +7341,96 @@ export type TrainingAgreeResponses = {
 
 export type TrainingAgreeResponse = TrainingAgreeResponses[keyof TrainingAgreeResponses];
 
-export type TrainingDropTakeData = {
+export type TrainingAddRecordingData = {
+    body: RecordingIn;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/voice/training/recordings';
+};
+
+export type TrainingAddRecordingErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type TrainingAddRecordingError = TrainingAddRecordingErrors[keyof TrainingAddRecordingErrors];
+
+export type TrainingAddRecordingResponses = {
+    /**
+     * Successful Response
+     */
+    201: RecordingOut;
+};
+
+export type TrainingAddRecordingResponse = TrainingAddRecordingResponses[keyof TrainingAddRecordingResponses];
+
+export type TrainingDropRecordingData = {
     body?: never;
     headers?: {
         authorization?: string | null;
         'x-lumina-user'?: string | null;
     };
     path: {
-        line_id: string;
+        rec_id: string;
     };
     query?: never;
-    url: '/voice/training/takes/{line_id}';
+    url: '/voice/training/recordings/{rec_id}';
 };
 
-export type TrainingDropTakeErrors = {
+export type TrainingDropRecordingErrors = {
     /**
      * Validation Error
      */
     422: HttpValidationError;
 };
 
-export type TrainingDropTakeError = TrainingDropTakeErrors[keyof TrainingDropTakeErrors];
+export type TrainingDropRecordingError = TrainingDropRecordingErrors[keyof TrainingDropRecordingErrors];
 
-export type TrainingDropTakeResponses = {
+export type TrainingDropRecordingResponses = {
     /**
      * Successful Response
      */
     204: void;
 };
 
-export type TrainingDropTakeResponse = TrainingDropTakeResponses[keyof TrainingDropTakeResponses];
+export type TrainingDropRecordingResponse = TrainingDropRecordingResponses[keyof TrainingDropRecordingResponses];
 
-export type TrainingPutTakeData = {
-    body: LuminaApiRoutersTrainingTakeIn;
+export type TrainingEditRecordingData = {
+    body: RecordingEdit;
     headers?: {
         authorization?: string | null;
         'x-lumina-user'?: string | null;
     };
     path: {
-        line_id: string;
+        rec_id: string;
     };
     query?: never;
-    url: '/voice/training/takes/{line_id}';
+    url: '/voice/training/recordings/{rec_id}';
 };
 
-export type TrainingPutTakeErrors = {
+export type TrainingEditRecordingErrors = {
     /**
      * Validation Error
      */
     422: HttpValidationError;
 };
 
-export type TrainingPutTakeError = TrainingPutTakeErrors[keyof TrainingPutTakeErrors];
+export type TrainingEditRecordingError = TrainingEditRecordingErrors[keyof TrainingEditRecordingErrors];
 
-export type TrainingPutTakeResponses = {
+export type TrainingEditRecordingResponses = {
     /**
      * Successful Response
      */
-    200: TrainTake;
+    200: RecordingOut;
 };
 
-export type TrainingPutTakeResponse = TrainingPutTakeResponses[keyof TrainingPutTakeResponses];
-
-export type TrainingKeepTakeData = {
-    body: KeepIn;
-    headers?: {
-        authorization?: string | null;
-        'x-lumina-user'?: string | null;
-    };
-    path: {
-        line_id: string;
-    };
-    query?: never;
-    url: '/voice/training/takes/{line_id}/keep';
-};
-
-export type TrainingKeepTakeErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type TrainingKeepTakeError = TrainingKeepTakeErrors[keyof TrainingKeepTakeErrors];
-
-export type TrainingKeepTakeResponses = {
-    /**
-     * Successful Response
-     */
-    200: TrainTake;
-};
-
-export type TrainingKeepTakeResponse = TrainingKeepTakeResponses[keyof TrainingKeepTakeResponses];
+export type TrainingEditRecordingResponse = TrainingEditRecordingResponses[keyof TrainingEditRecordingResponses];
 
 export type TrainingSendData = {
     body?: never;
@@ -7556,34 +7576,36 @@ export type TrainingRemovedResponses = {
 
 export type TrainingRemovedResponse = TrainingRemovedResponses[keyof TrainingRemovedResponses];
 
-export type TrainingTakeFileData = {
+export type TrainingRecordingFileData = {
     body?: never;
     headers?: {
         authorization?: string | null;
     };
     path: {
         channel_id: string;
-        line_id: string;
+        rec_id: string;
     };
     query?: never;
-    url: '/trainer/{channel_id}/takes/{line_id}';
+    url: '/trainer/{channel_id}/recordings/{rec_id}';
 };
 
-export type TrainingTakeFileErrors = {
+export type TrainingRecordingFileErrors = {
     /**
      * Validation Error
      */
     422: HttpValidationError;
 };
 
-export type TrainingTakeFileError = TrainingTakeFileErrors[keyof TrainingTakeFileErrors];
+export type TrainingRecordingFileError = TrainingRecordingFileErrors[keyof TrainingRecordingFileErrors];
 
-export type TrainingTakeFileResponses = {
+export type TrainingRecordingFileResponses = {
     /**
      * Successful Response
      */
-    200: unknown;
+    200: FileOut;
 };
+
+export type TrainingRecordingFileResponse = TrainingRecordingFileResponses[keyof TrainingRecordingFileResponses];
 
 export type TrainingStartedData = {
     body?: never;

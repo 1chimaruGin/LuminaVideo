@@ -1,9 +1,10 @@
 """Training a creator's own Burmese voice (#65): their side, and our training machine's.
 
-The creator agrees, records the line set a take at a time (each checked as it comes in), looks
-over the takes, and sends them. Our training machine (`services/voice/trainer.py`, on our own
-GPU — no paid API) asks for what is waiting, takes the recordings, and hands back a version of
-the voice after each hour of training. The creator hears each and chooses one; that version is
+The creator agrees, then brings minutes of themselves — script pages read aloud here, and
+recordings they already have — each checked as it comes in. With thirty minutes they send it.
+Our training machine (`services/voice/trainer.py`, on our own GPU — no paid API) asks for what is
+waiting, takes the recordings, finds their sentences and words, and hands back a version of the
+voice after each hour of training. The creator hears each and chooses one; that version is
 spoken as `house:own-…` wherever a voice is chosen, and is theirs only.
 
 Kept on the channel as `identity["training"]`; see `execution.training`.
@@ -26,26 +27,41 @@ from lumina.api.deps import AssetsDep, CurrentChannel, Session, my_asset
 from lumina.config import get_settings
 from lumina.db.models import Asset, Channel
 from lumina.execution import training
+from lumina.state.assets import blobs
 
 router = APIRouter(tags=["training"])
 
 Status = Literal["new", "recording", "queued", "training", "ready", "failed"]
+Check = Literal["clean", "noise", "quiet", "loud", "short", "silent"]
 
 
-class TrainLine(BaseModel):
+class Mark(BaseModel):
+    """Where in a recording made here the reader moved on to a paragraph, and its words: what
+    lets the training machine line the words up with the voice."""
+
+    at_ms: int = Field(ge=0)
+    text: str = Field(max_length=4000)
+
+
+class RecordingOut(BaseModel):
     id: str
-    part: str
-    text: str
-    en: str
-
-
-class TrainTake(BaseModel):
     asset_id: str
+    name: str
+    #: Read aloud here, or a recording the creator already had.
+    how: Literal["recorded", "uploaded"]
+    #: The script page it was read from (`execution.training.SCRIPTS`, or `own`); "" for uploads.
+    script: str = ""
     ms: int
-    #: What is wrong with it, by key (`training.FLAGS`); empty when it sounds fine.
-    flags: list[str] = Field(default_factory=list)
-    #: Kept by the creator although flagged: it sounds fine to them.
-    kept: bool = False
+    check: Check
+    #: Its noise taken out before training. On by itself for a noisy recording.
+    denoise: bool = False
+    created_at: str
+
+
+class ScriptOut(BaseModel):
+    key: str
+    name: str
+    paragraphs: list[str]
 
 
 class TrainVersion(BaseModel):
@@ -59,19 +75,23 @@ class TrainVersion(BaseModel):
 class TrainingOut(BaseModel):
     status: Status
     consent_at: str = ""
-    lines: list[TrainLine]
-    takes: dict[str, TrainTake]
-    #: Takes to look at again: flagged, and not kept as they are.
-    to_look_at: int
-    least: int = training.MIN_TAKES
+    recordings: list[RecordingOut]
+    #: Minutes of the creator that count, and the marks on the way: enough, good, best.
+    ms: int
+    need_ms: int = training.NEED_MS
+    good_ms: int = training.GOOD_MS
+    best_ms: int = training.BEST_MS
+    scripts: list[ScriptOut]
     #: How far training has got, 0 to 1, and a word on what it is doing.
     progress: float = 0
     note: str = ""
     started_at: str = ""
     versions: list[TrainVersion]
+    #: Versions made by the training running now; earlier ones stay usable meanwhile.
+    made: int = 0
     chosen: str = ""
     error: str = ""
-    flags: dict[str, str] = Field(default_factory=lambda: dict(training.FLAGS))
+    checks: dict[str, str] = Field(default_factory=lambda: dict(training.CHECKS))
     consent: str = training.CONSENT
 
 
@@ -79,30 +99,38 @@ class ConsentIn(BaseModel):
     agree: bool
 
 
-class TakeIn(BaseModel):
+class RecordingIn(BaseModel):
     asset_id: uuid.UUID
+    how: Literal["recorded", "uploaded"]
+    name: str = Field(default="", max_length=200)
+    script: str = Field(default="", max_length=20)
+    marks: list[Mark] = Field(default_factory=list, max_length=4000)
 
 
-class KeepIn(BaseModel):
-    kept: bool = True
+class RecordingEdit(BaseModel):
+    denoise: bool
 
 
 class ChooseIn(BaseModel):
     voice: str
 
 
+def _recording_out(r: dict[str, Any]) -> RecordingOut:
+    return RecordingOut.model_validate({k: v for k, v in r.items() if k != "marks"})
+
+
 def _out(st: dict[str, Any]) -> TrainingOut:
-    takes = {k: TrainTake.model_validate(v) for k, v in (st.get("takes") or {}).items()}
     return TrainingOut(
         status=st.get("status") or "new",
         consent_at=st.get("consent_at") or "",
-        lines=[TrainLine.model_validate(x) for x in training.lines()],
-        takes=takes,
-        to_look_at=sum(1 for t in takes.values() if t.flags and not t.kept),
+        recordings=[_recording_out(r) for r in training.recordings(st)],
+        ms=training.usable_ms(st),
+        scripts=[ScriptOut.model_validate(x) for x in training.scripts()],
         progress=float(st.get("progress") or 0),
         note=st.get("note") or "",
         started_at=st.get("started_at") or "",
         versions=[TrainVersion.model_validate(v) for v in st.get("versions") or []],
+        made=int(st.get("made") or 0),
         chosen=st.get("chosen") or "",
         error=st.get("error") or "",
     )
@@ -131,7 +159,7 @@ def _now() -> str:
 @router.get("/voice/training", response_model=TrainingOut)
 async def get_training(channel: CurrentChannel) -> TrainingOut:
     """Where the creator's own voice is: not begun, being recorded, training, or ready — with
-    the line set, their takes and the versions made so far."""
+    their recordings, the minutes so far, the script pages and the versions made."""
     return _out(training.state(channel.identity))
 
 
@@ -139,16 +167,10 @@ async def get_training(channel: CurrentChannel) -> TrainingOut:
 async def agree(body: ConsentIn, session: Session, channel: CurrentChannel) -> TrainingOut:
     """The agreement, before anything is kept."""
     if not body.agree:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "nothing is kept without it")
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "nothing is kept without it")
     st = training.state(channel.identity)
-    st.update(
-        {
-            "status": st.get("status") or "recording",
-            "consent_at": _now(),
-            "consent": training.CONSENT,
-        }
-    )
-    if st["status"] == "new":
+    st.update({"consent_at": _now(), "consent": training.CONSENT})
+    if (st.get("status") or "new") == "new":
         st["status"] = "recording"
     await _save(session, channel, st)
     return _out(st)
@@ -163,68 +185,91 @@ def _recording(channel: Channel) -> dict[str, Any]:
     return st
 
 
-@router.put("/voice/training/takes/{line_id}", response_model=TrainTake)
-async def put_take(
-    line_id: str, body: TakeIn, session: Session, channel: CurrentChannel, assets: AssetsDep
-) -> TrainTake:
-    """One line's take — an uploaded recording — checked as it comes in. Replaces the take
-    before, if there was one."""
-    st = _recording(channel)
-    if training.line(line_id) is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "no such line")
+@router.post(
+    "/voice/training/recordings", response_model=RecordingOut, status_code=status.HTTP_201_CREATED
+)
+async def add_recording(
+    body: RecordingIn, session: Session, channel: CurrentChannel, assets: AssetsDep
+) -> RecordingOut:
+    """A recording of the creator — read here, or one they had — listened to as it comes in."""
+    _recording(channel)
+    if body.script and body.script not in training.SCRIPT_KEYS:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "no such script page")
     #: Only the caller's own upload: another's id is "no such recording", as a missing one (#27).
     asset = await my_asset(session, body.asset_id, channel)
     if asset is None or not str(asset.mime or "").startswith(("audio/", "video/")):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "no such recording")
-    with tempfile.TemporaryDirectory(prefix="lumina-take-") as tmp:
-        path = await assets.save_to(asset.id, Path(tmp) / "take")
-        ms, flags = await training.check(path)
-    take = TrainTake(asset_id=str(asset.id), ms=ms, flags=flags)
+    with tempfile.TemporaryDirectory(prefix="lumina-rec-") as tmp:
+        path = await assets.save_to(asset.id, Path(tmp) / "in")
+        ms, check = await training.check_recording(path)
+    if ms > training.LONGEST_MS:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "Longer than 3 hours. Split it, then add each."
+        )
+    made = {
+        "id": uuid.uuid4().hex[:12],
+        "asset_id": str(asset.id),
+        "name": body.name.strip() or ("Recorded here" if body.how == "recorded" else "Recording"),
+        "how": body.how,
+        "script": body.script if body.how == "recorded" else "",
+        "marks": [m.model_dump() for m in body.marks if m.at_ms <= ms]
+        if body.how == "recorded"
+        else [],
+        "ms": ms,
+        "check": check,
+        "denoise": check == "noise",
+        "created_at": _now(),
+    }
     st = training.state(channel.identity)
-    st["takes"] = {**(st.get("takes") or {}), line_id: take.model_dump()}
-    if st.get("status") in (None, "new", "ready", "failed"):
-        st["status"] = "recording" if st.get("status") != "ready" else "ready"
+    st["recordings"] = [made, *training.recordings(st)]
     await _save(session, channel, st)
-    return take
+    return _recording_out(made)
 
 
-@router.put("/voice/training/takes/{line_id}/keep", response_model=TrainTake)
-async def keep_take(
-    line_id: str, body: KeepIn, session: Session, channel: CurrentChannel
-) -> TrainTake:
-    """A flagged take kept as it is: it sounds fine to the creator."""
+def _find(st: dict[str, Any], rec_id: str) -> dict[str, Any]:
+    found = next((r for r in training.recordings(st) if r.get("id") == rec_id), None)
+    if found is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no such recording")
+    return found
+
+
+@router.patch("/voice/training/recordings/{rec_id}", response_model=RecordingOut)
+async def edit_recording(
+    rec_id: str, body: RecordingEdit, session: Session, channel: CurrentChannel
+) -> RecordingOut:
+    """Its noise taken out before training, or kept as it is."""
     st = _recording(channel)
-    take = (st.get("takes") or {}).get(line_id)
-    if not take:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "no take for that line")
-    take = {**take, "kept": body.kept}
-    st["takes"] = {**st["takes"], line_id: take}
+    found = {**_find(st, rec_id), "denoise": body.denoise}
+    st["recordings"] = [found if r.get("id") == rec_id else r for r in training.recordings(st)]
     await _save(session, channel, st)
-    return TrainTake.model_validate(take)
+    return _recording_out(found)
 
 
-@router.delete("/voice/training/takes/{line_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def drop_take(line_id: str, session: Session, channel: CurrentChannel) -> Response:
+@router.delete("/voice/training/recordings/{rec_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def drop_recording(rec_id: str, session: Session, channel: CurrentChannel) -> Response:
     st = _recording(channel)
-    st["takes"] = {k: v for k, v in (st.get("takes") or {}).items() if k != line_id}
+    _find(st, rec_id)
+    st["recordings"] = [r for r in training.recordings(st) if r.get("id") != rec_id]
     await _save(session, channel, st)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.post("/voice/training/send", response_model=TrainingOut)
 async def send(session: Session, channel: CurrentChannel) -> TrainingOut:
-    """The takes sent to be trained: waiting for our training machine, which takes the oldest
-    first. Free: it runs on our own machine."""
+    """The recordings sent to be trained: waiting for our training machine, which takes the
+    oldest first. Free: it runs on our own machine. Versions trained before stay usable until
+    the new ones replace them."""
     st = _recording(channel)
-    if training.ready_takes(st) < training.MIN_TAKES:
+    if training.usable_ms(st) < training.NEED_MS:
         raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_ENTITY,
-            f"Record at least {training.MIN_TAKES} lines first.",
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            f"Bring at least {training.NEED_MS // 60_000} minutes of you first.",
         )
     st.update(
         {
             "status": "queued",
             "sent_at": _now(),
+            "made": 0,
             "progress": 0,
             "note": "Waiting for our training machine",
             "error": "",
@@ -277,9 +322,10 @@ class QueuedOut(BaseModel):
     channel_id: str
     sent_at: str
     status: Status
-    #: Every line with a take to train on: its id, its words and the take's length.
-    lines: list[dict[str, Any]]
-    #: Versions already handed back, so a restarted training goes on from there.
+    #: Every recording to train on: how it was made, its length, its noise to take out, and —
+    #: for one read here — where each paragraph began and its words.
+    recordings: list[dict[str, Any]]
+    #: Versions this training already handed back, so a restarted one goes on from there.
     versions: int
 
 
@@ -314,20 +360,18 @@ async def queue(session: Session, authorization: Auth = None) -> list[QueuedOut]
         st = training.state(ch.identity)
         if st.get("status") not in ("queued", "training"):
             continue
-        takes = st.get("takes") or {}
         out.append(
             QueuedOut(
                 channel_id=str(ch.id),
                 sent_at=st.get("sent_at") or "",
                 status=st["status"],
-                #: Flagged takes the creator did not keep are left out of training.
-                lines=[
-                    {"id": x["id"], "text": x["text"], "ms": takes[x["id"]]["ms"]}
-                    for x in training.lines()
-                    if x["id"] in takes
-                    and (not takes[x["id"]].get("flags") or takes[x["id"]].get("kept"))
+                #: Recordings with nothing to train on are left out.
+                recordings=[
+                    {k: r.get(k) for k in ("id", "how", "script", "ms", "denoise", "marks")}
+                    for r in training.recordings(st)
+                    if r.get("check") not in training.UNUSABLE
                 ],
-                versions=len(st.get("versions") or []),
+                versions=int(st.get("made") or 0),
             )
         )
     return sorted(out, key=lambda q: q.sent_at)
@@ -361,24 +405,27 @@ async def removed(voice: str, session: Session, authorization: Auth = None) -> R
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-@router.get("/trainer/{channel_id}/takes/{line_id}")
-async def take_file(
-    channel_id: uuid.UUID,
-    line_id: str,
-    session: Session,
-    assets: AssetsDep,
-    authorization: Auth = None,
-) -> Response:
-    """One take's recording, as it was uploaded."""
+class FileOut(BaseModel):
+    #: Where to fetch it, signed, without the key: storage refuses a request carrying both.
+    url: str
+
+
+@router.get("/trainer/{channel_id}/recordings/{rec_id}", response_model=FileOut)
+async def recording_file(
+    channel_id: uuid.UUID, rec_id: str, session: Session, authorization: Auth = None
+) -> Response | FileOut:
+    """One recording as it was uploaded: a signed link to it, or on local storage its bytes."""
     _trainer(authorization)
     channel = await _channel(session, channel_id)
-    take = (training.state(channel.identity).get("takes") or {}).get(line_id)
-    if not take:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "no take for that line")
-    asset = await session.get(Asset, uuid.UUID(take["asset_id"]))
+    found = _find(training.state(channel.identity), rec_id)
+    asset = await session.get(Asset, uuid.UUID(found["asset_id"]))
     if asset is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "the take is gone")
-    return Response(await assets.read(asset.id), media_type=asset.mime or "audio/wav")
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "the recording is gone")
+    store = blobs()
+    url = store.link(asset.storage_key, mime=asset.mime)
+    if url:
+        return FileOut(url=url)
+    return Response(store.get(asset.storage_key), media_type=asset.mime or "audio/wav")
 
 
 async def _update(session: Session, channel_id: uuid.UUID, **changes: Any) -> TrainingOut:
@@ -395,7 +442,11 @@ async def started(
 ) -> TrainingOut:
     _trainer(authorization)
     return await _update(
-        session, channel_id, status="training", started_at=_now(), note="Cleaning your takes"
+        session,
+        channel_id,
+        status="training",
+        started_at=_now(),
+        note="Finding your sentences",
     )
 
 
@@ -423,6 +474,7 @@ async def version_made(
     )
     versions.sort(key=lambda v: v["version"])
     st["versions"] = versions
+    st["made"] = max(int(st.get("made") or 0), body.version)
     if body.version >= training.VERSIONS:
         st.update({"status": "ready", "progress": 1, "note": ""})
     await _save(session, channel, st)

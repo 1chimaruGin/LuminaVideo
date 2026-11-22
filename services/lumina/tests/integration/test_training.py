@@ -1,12 +1,13 @@
-"""Training a creator's own voice, end to end without the GPU: agreed, recorded and checked,
-sent, taken by the training machine with its key, handed back a version at a time, chosen —
-and then theirs in every task — and deleted."""
+"""Training a creator's own voice, end to end without the GPU: agreed, minutes of them brought
+and each checked as it comes in, sent, taken by the training machine with its key, handed back
+a version at a time, chosen — and then theirs in every task — and deleted."""
 
 from __future__ import annotations
 
 import os
 import uuid
 
+import numpy as np
 import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
@@ -50,12 +51,8 @@ async def api(maker, monkeypatch):
             yield s
 
     monkeypatch.setattr(get_settings(), "trainer_key", KEY)
-    monkeypatch.setattr(training, "MIN_TAKES", 2)
-
-    async def checked(path):
-        return 2500, []
-
-    monkeypatch.setattr(training, "check", checked)
+    #: A minute is enough here: the recordings below are half a minute each.
+    monkeypatch.setattr(training, "NEED_MS", 60_000)
     app.dependency_overrides[get_session] = override
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
         yield c
@@ -69,11 +66,20 @@ def auth(user_id: uuid.UUID) -> dict[str, str]:
 TRAINER = {"Authorization": f"Bearer {KEY}"}
 
 
-async def _take(maker, salt: int, owner: uuid.UUID) -> str:
+def _speech(seconds: float, noise: float = 0.0, salt: int = 0) -> bytes:
+    """Syllables — a tone that comes and goes — as a WAV, with a little noise when asked."""
+    rate = speak.RATE
+    t = np.arange(int(seconds * rate)) / rate
+    x = 0.3 * np.sin(2 * np.pi * (170 + salt) * t) * (np.sin(2 * np.pi * 3 * t) > 0)
+    x = x + noise * np.random.default_rng(salt).standard_normal(len(x))
+    return speak.wav((np.clip(x, -1, 1) * 32767).astype("<i2").tobytes())
+
+
+async def _upload(maker, owner: uuid.UUID, seconds: float = 30, **kw) -> str:
     """A recording uploaded by `owner`, as the upload route records it."""
     async with maker() as s:
         a = await AssetStore(s).put_bytes(
-            speak.wav(b"\0\0" * 1000 + bytes([salt, 0])), kind=AssetKind.AUDIO, mime="audio/wav"
+            _speech(seconds, **kw), kind=AssetKind.AUDIO, mime="audio/wav"
         )
         await owners.claim(s, owner, [a.id])
         await s.commit()
@@ -82,36 +88,59 @@ async def _take(maker, salt: int, owner: uuid.UUID) -> str:
 
 async def test_a_creators_own_voice_from_agreement_to_their_voice(api, maker, user_id):
     me = auth(user_id)
-    first, second = training.lines()[0]["id"], training.lines()[1]["id"]
+    page = training.scripts()[0]
+    read = {
+        "asset_id": await _upload(maker, user_id, salt=1),
+        "how": "recorded",
+        "script": page["key"],
+        "marks": [
+            {"at_ms": 0, "text": page["paragraphs"][0]},
+            {"at_ms": 14_000, "text": page["paragraphs"][1]},
+        ],
+    }
 
-    r = await api.put(
-        f"/voice/training/takes/{first}",
-        json={"asset_id": await _take(maker, 1, user_id)},
-        headers=me,
-    )
+    r = await api.post("/voice/training/recordings", json=read, headers=me)
     assert r.status_code == 409, "nothing is kept before the agreement"
     r = await api.post("/voice/training/consent", json={"agree": True}, headers=me)
     assert r.status_code == 200 and r.json()["status"] == "recording"
+    assert [x["key"] for x in r.json()["scripts"]] == ["story", "explain", "talk", "viewers"]
 
-    for n, line in enumerate((first, second)):
-        r = await api.put(
-            f"/voice/training/takes/{line}",
-            json={"asset_id": await _take(maker, n + 2, user_id)},
-            headers=me,
-        )
-        assert r.status_code == 200, r.text
-        assert r.json()["ms"] == 2500 and r.json()["flags"] == []
+    r = await api.post("/voice/training/recordings", json=read, headers=me)
+    assert r.status_code == 201, r.text
+    first = r.json()
+    assert first["check"] == "clean" and 29_900 <= first["ms"] <= 30_000
+    assert first["how"] == "recorded" and not first["denoise"] and "marks" not in first
+
+    noisy = {"asset_id": await _upload(maker, user_id, salt=2, noise=0.05), "how": "uploaded",
+             "name": "podcast_ep3.m4a"}  # fmt: skip
+    r = await api.post("/voice/training/recordings", json=noisy, headers=me)
+    second = r.json()
+    assert second["check"] == "noise" and second["denoise"], "noise is taken out unless kept"
+    r = await api.patch(
+        f"/voice/training/recordings/{second['id']}", json={"denoise": False}, headers=me
+    )
+    assert r.status_code == 200 and not r.json()["denoise"]
+
+    short = {"asset_id": await _upload(maker, user_id, seconds=5, salt=3), "how": "uploaded"}
+    r = await api.post("/voice/training/recordings", json=short, headers=me)
+    assert r.json()["check"] == "short"
+    seen = (await api.get("/voice/training", headers=me)).json()
+    assert len(seen["recordings"]) == 3 and seen["recordings"][0]["check"] == "short"
+    assert seen["ms"] == first["ms"] + second["ms"], "a recording too short to use is not counted"
 
     assert (await api.get("/trainer/queue")).status_code == 401, "only with the key"
-    assert (await api.get("/trainer/queue", headers=TRAINER)).json() == []
     r = await api.post("/voice/training/send", headers=me)
     assert r.status_code == 200 and r.json()["status"] == "queued"
+    r = await api.post("/voice/training/recordings", json=noisy, headers=me)
+    assert r.status_code == 409, "nothing added while it waits or trains"
 
-    waiting = [q for q in (await api.get("/trainer/queue", headers=TRAINER)).json()]
-    mine = next(q for q in waiting if q["lines"] and q["lines"][0]["id"] == first)
+    waiting = (await api.get("/trainer/queue", headers=TRAINER)).json()
+    mine = next(q for q in waiting if any(x["id"] == first["id"] for x in q["recordings"]))
     channel_id = mine["channel_id"]
-    assert [x["id"] for x in mine["lines"]] == [first, second]
-    got = await api.get(f"/trainer/{channel_id}/takes/{first}", headers=TRAINER)
+    assert [x["id"] for x in mine["recordings"]] == [second["id"], first["id"]]
+    told = next(x for x in mine["recordings"] if x["id"] == first["id"])
+    assert told["marks"] == read["marks"] and told["script"] == page["key"]
+    got = await api.get(f"/trainer/{channel_id}/recordings/{first['id']}", headers=TRAINER)
     assert got.status_code == 200 and got.content.startswith(b"RIFF")
 
     await api.post(f"/trainer/{channel_id}/start", headers=TRAINER)
@@ -125,7 +154,7 @@ async def test_a_creators_own_voice_from_agreement_to_their_voice(api, maker, us
     )
     assert r.status_code == 200
     seen = (await api.get("/voice/training", headers=me)).json()
-    assert seen["status"] == "training" and seen["progress"] == 0.3
+    assert seen["status"] == "training" and seen["progress"] == 0.3 and seen["made"] == 1
     voice = seen["versions"][0]["voice"]
     assert voice == f"house:{training.voice_id(channel_id, 1)}"
 
@@ -155,36 +184,69 @@ async def test_a_creators_own_voice_from_agreement_to_their_voice(api, maker, us
     done = (await api.get("/voice/training", headers=me)).json()
     assert done["status"] == "ready" and len(done["versions"]) == training.VERSIONS
 
+    #: More of them, and trained again: the voice they chose stays theirs meanwhile.
+    await api.delete(f"/voice/training/recordings/{seen['recordings'][0]['id']}", headers=me)
+    r = await api.post("/voice/training/send", headers=me)
+    again = r.json()
+    assert again["status"] == "queued" and again["made"] == 0 and again["chosen"] == voice
+    assert len(again["recordings"]) == 2
+    queued = (await api.get("/trainer/queue", headers=TRAINER)).json()
+    assert next(q for q in queued if q["channel_id"] == channel_id)["versions"] == 0
+    listed = (await api.get("/projects/voices", params={"language": "my"}, headers=me)).json()
+    assert listed[0]["id"] == voice
+
     r = await api.delete("/voice/training", headers=me)
     assert r.status_code == 204
     assert (await api.get("/voice/training", headers=me)).json()["status"] == "new"
     gone = (await api.get("/trainer/forgotten", headers=TRAINER)).json()
     assert voice in gone
-    await api.delete(f"/trainer/forgotten/{training.voice_id(channel_id, 1)}", headers=TRAINER)
+    for k in range(1, training.VERSIONS + 1):
+        await api.delete(f"/trainer/forgotten/{training.voice_id(channel_id, k)}", headers=TRAINER)
 
 
-async def test_too_few_takes_are_not_sent(api, maker, user_id):
+async def test_too_few_minutes_are_not_sent(api, maker, user_id):
     me = auth(user_id)
     await api.post("/voice/training/consent", json={"agree": True}, headers=me)
+    await api.post(
+        "/voice/training/recordings",
+        json={"asset_id": await _upload(maker, user_id, salt=4), "how": "uploaded"},
+        headers=me,
+    )
     r = await api.post("/voice/training/send", headers=me)
     assert r.status_code == 422
 
 
-async def test_someone_elses_recording_is_not_a_take(api, maker, user_id):
-    """#27: a take must be the caller's own upload. Another's id is "no such recording", as one
-    that does not exist, so ids cannot be tried for whose voice they hold."""
+async def test_a_script_page_must_be_one_of_ours(api, maker, user_id):
+    me = auth(user_id)
+    await api.post("/voice/training/consent", json={"agree": True}, headers=me)
+    r = await api.post(
+        "/voice/training/recordings",
+        json={
+            "asset_id": await _upload(maker, user_id, salt=5),
+            "how": "recorded",
+            "script": "nope",
+        },
+        headers=me,
+    )
+    assert r.status_code == 422
+
+
+async def test_someone_elses_recording_is_not_brought(api, maker, user_id):
+    """#27: a recording must be the caller's own upload. Another's id is "no such recording", as
+    one that does not exist, so ids cannot be tried for whose voice they hold."""
     async with maker() as s:
         other = User(email=f"{uuid.uuid4()}@example.com")
         s.add(other)
         await s.flush()
         s.add(Channel(user_id=other.id, name="Other", language="my", identity={}))
         await s.commit()
-    theirs = await _take(maker, 9, other.id)
+    theirs = await _upload(maker, other.id, salt=9)
     me = auth(user_id)
     await api.post("/voice/training/consent", json={"agree": True}, headers=me)
-    line = training.lines()[0]["id"]
 
-    r = await api.put(f"/voice/training/takes/{line}", json={"asset_id": theirs}, headers=me)
+    r = await api.post(
+        "/voice/training/recordings", json={"asset_id": theirs, "how": "uploaded"}, headers=me
+    )
 
     assert r.status_code == 404, r.text
-    assert not (await api.get("/voice/training", headers=me)).json().get("takes")
+    assert (await api.get("/voice/training", headers=me)).json()["recordings"] == []

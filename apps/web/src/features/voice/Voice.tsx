@@ -93,6 +93,8 @@ export function Voice({ s }: { s: Studio }) {
 
         {t.id === 'tts' ? (
           <Speech language={lang} languages={speakable} onLanguage={setLanguage} tools={row} />
+        ) : t.id === 'create' ? (
+          <Create language={lang} languages={speakable} tools={row} onTool={(id) => setTool(id)} />
         ) : t.id === 'changer' ? (
           <Changer
             language={lang}
@@ -106,13 +108,7 @@ export function Voice({ s }: { s: Studio }) {
             {row}
             <article className="vx-ws" role="tabpanel" aria-label={t.name}>
               <div className="vx-wsb" key={t.id}>
-                {t.id === 'create' ? (
-                  <Create language={lang} languages={speakable} onLanguage={setLanguage} />
-                ) : t.id === 'music' ? (
-                  <Music />
-                ) : (
-                  <Listen s={s} languageName={nameOf} />
-                )}
+                {t.id === 'music' ? <Music /> : <Listen s={s} languageName={nameOf} />}
               </div>
             </article>
           </>
