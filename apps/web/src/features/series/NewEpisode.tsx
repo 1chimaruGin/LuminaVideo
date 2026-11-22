@@ -9,6 +9,10 @@
  *
  * Autopilot makes it from the topic to the video on its own, stopping only where the creator is
  * needed (`execution.stages.autopilot`); the show remembers whether it was on, and the engine.
+ *
+ * In a show, Lumina can suggest new ideas for it, none it has made ("New ideas", kept on the
+ * show), and several topics can be picked at once ("Pick several"): they are made one after
+ * another, all on Autopilot, each starting when the one before it is ready.
  */
 import { useEffect, useMemo, useState } from 'react'
 
@@ -18,8 +22,11 @@ import { assetUrl } from '../../api/client'
 import { messageOf, shortfallOf } from '../../api/errors'
 import {
   useEpisode,
+  useEpisodes,
   useSeriesFormats,
   useSeriesPrices,
+  useSeveral,
+  useShowIdeas,
   useShows,
   useStartEpisode,
 } from '../../api/queries'
@@ -39,6 +46,14 @@ import {
 } from './who'
 
 const OWN = 'own'
+/** How many episodes can be asked for at once. */
+const MOST = 5
+/** The same topic written a little differently (as `intelligence.topics` compares them). */
+const keyOf = (topic: string) =>
+  topic
+    .toLocaleLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim()
 /** About how fast a narrator says a script, to tell its length before it is spoken. */
 const WORDS_A_SECOND = 2.6
 type Engine = 'standard' | 'premium' | 'ultra'
@@ -121,8 +136,14 @@ function Form({
 }) {
   const prices = useSeriesPrices()
   const begin = useStartEpisode()
+  const episodes = useEpisodes()
   const [inShow, setInShow] = useState(start)
   const [topic, setTopic] = useState(initial)
+  //: "Pick several": the topics picked, in the order they are made.
+  const [several, setSeveral] = useState(false)
+  const [picks, setPicks] = useState<string[]>([])
+  const severalOf = useSeveral(inShow)
+  const suggest = useShowIdeas(inShow)
   const [script, setScript] = useState('')
   const [own, setOwn] = useState<Who>(like ? whoOf(like.character) : STICK)
   const show = shows.find((x) => x.id === inShow) ?? null
@@ -150,23 +171,48 @@ function Form({
       : `/series/${PILOT[f.id] ?? 'survive'}.webp`
   const n = show ? show.episodes + 1 : null
   const told = show ?? like
+  //: The topics this show has made, never offered again.
+  const already = useMemo(
+    () =>
+      new Set(
+        (episodes.data ?? [])
+          .filter((x) => show && x.show_id === show.id)
+          .flatMap((x) => [x.topic, x.title])
+          .map(keyOf),
+      ),
+    [episodes.data, show],
+  )
+  const suggested = (show?.character as { ideas?: string[] } | null)?.ideas
+  const ideas = (
+    suggested?.length
+      ? suggested
+      : made
+        ? ((made.recipe as { ideas?: string[] }).ideas ?? [])
+        : f.ideas
+  ).filter((x) => !already.has(keyOf(x)))
   //: "Your own story" starts from a script; any other format can take one too.
   const [mode, setMode] = useState<'topic' | 'script'>(f.id === 'story' ? 'script' : 'topic')
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => setMode(f.id === 'story' ? 'script' : 'topic'), [f.id])
   const mine = mode === 'script'
+  //: Several at once are made from topics, in a show.
+  const many = several && !mine && Boolean(show)
   const words = script.split(/\s+/).filter(Boolean).length
-  const missing = mine
-    ? words < 5
-      ? 'Paste your script'
-      : show || !picksYou
-        ? null
-        : whoMissing(own)
-    : topic.trim().length < 3
-      ? 'Pick or type a topic'
-      : show || !picksYou
-        ? null
-        : whoMissing(own)
+  const missing = many
+    ? picks.length < 2
+      ? 'Pick 2 to 5 topics'
+      : null
+    : mine
+      ? words < 5
+        ? 'Paste your script'
+        : show || !picksYou
+          ? null
+          : whoMissing(own)
+      : topic.trim().length < 3
+        ? 'Pick or type a topic'
+        : show || !picksYou
+          ? null
+          : whoMissing(own)
   //: Autopilot, as the show last had it.
   const [pilot, setPilot] = useState<Pilot>(() => pilotOf(show))
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -202,7 +248,38 @@ function Form({
     ],
     [shows],
   )
+  const chosen = (idea: string) => picks.some((x) => keyOf(x) === keyOf(idea))
+  const pick = (idea: string) =>
+    setPicks(
+      chosen(idea)
+        ? picks.filter((x) => keyOf(x) !== keyOf(idea))
+        : picks.length < MOST
+          ? [...picks, idea]
+          : picks,
+    )
+  const add = () => {
+    const typed = topic.trim()
+    if (typed.length < 3 || chosen(typed) || picks.length >= MOST) return
+    setPicks([...picks, typed])
+    setTopic('')
+  }
+  const toggleSeveral = () => {
+    if (several) setTopic(picks[0] ?? topic)
+    else {
+      setPicks(topic.trim().length >= 3 ? [topic.trim()] : [])
+      setTopic('')
+    }
+    setSeveral(!several)
+  }
   const go = () => {
+    if (many) {
+      if (missing || severalOf.isPending) return
+      severalOf.mutate(
+        { topics: picks, engine: pilot.engine },
+        { onSuccess: (eps) => eps[0] && onOpen(eps[0].id) },
+      )
+      return
+    }
     if (missing || begin.isPending) return
     begin.mutate(
       {
@@ -221,7 +298,8 @@ function Form({
       { onSuccess: (made) => onOpen(made.id) },
     )
   }
-  const short = shortfallOf(begin.error)
+  const failed = many ? severalOf.error : begin.error
+  const short = shortfallOf(failed)
   return (
     <div className="sr sr-new">
       <button type="button" className="sr-back" onClick={onBack}>
@@ -229,19 +307,25 @@ function Form({
         Create
       </button>
       <span className="sr-eyebrow">
-        {show ? `${show.name} · Episode ${n}` : `Explainer · ${f.name}`}
+        {show
+          ? `${show.name} · ${many ? 'Several episodes' : `Episode ${n}`}`
+          : `Explainer · ${f.name}`}
       </span>
       <h1 className="sr-h1">
         {mine
           ? 'Your script'
-          : show
-            ? 'What’s this episode about?'
-            : 'What’s your explainer about?'}
+          : many
+            ? 'What are these episodes about?'
+            : show
+              ? 'What’s this episode about?'
+              : 'What’s your explainer about?'}
       </h1>
       <p className="sr-lede">
         {mine
           ? 'Paste your story. Every word stays as you wrote it: Lumina splits it into lines and a director plans a picture for each'
-          : `${f.question} Lumina checks the facts first, then writes it`}
+          : many
+            ? 'Pick 2 to 5 topics. Lumina makes them one after another on Autopilot'
+            : `${f.question} Lumina checks the facts first, then writes it`}
         {show ? ' in your show’s voice and look.' : '.'}
       </p>
       {!show && !like && choosable.length > 1 ? (
@@ -338,30 +422,71 @@ function Form({
                   value={topic}
                   maxLength={200}
                   autoFocus
-                  placeholder={f.placeholder || 'Type a topic'}
+                  placeholder={many ? 'Add a topic of your own' : f.placeholder || 'Type a topic'}
                   aria-label="Topic"
                   onChange={(ev) => setTopic(ev.target.value)}
-                  onKeyDown={(ev) => ev.key === 'Enter' && go()}
+                  onKeyDown={(ev) => ev.key === 'Enter' && (many ? add() : go())}
                 />
+                {many && topic.trim().length >= 3 ? (
+                  <button
+                    type="button"
+                    className="ui-chip"
+                    disabled={picks.length >= MOST}
+                    onClick={add}
+                  >
+                    Add
+                  </button>
+                ) : null}
               </label>
               <div className="sr-sub">
                 <h2>{show ? 'Ideas for this show' : 'Ideas'}</h2>
                 <span>{f.name}</span>
+                {show ? (
+                  <div className="sr-sub-acts">
+                    <button
+                      type="button"
+                      className="ui-chip"
+                      disabled={suggest.isPending}
+                      onClick={() => suggest.mutate()}
+                    >
+                      {suggest.isPending ? 'Thinking…' : 'New ideas'}
+                    </button>
+                    <button
+                      type="button"
+                      className="ui-chip"
+                      aria-pressed={several}
+                      onClick={toggleSeveral}
+                    >
+                      Pick several
+                    </button>
+                  </div>
+                ) : null}
               </div>
-              <div className="sr-ideas2">
-                {(made ? ((made.recipe as { ideas?: string[] }).ideas ?? []) : f.ideas).map(
-                  (idea) => (
+              {suggest.error ? (
+                <p className="tk-problem" role="alert">
+                  {messageOf(suggest.error)}
+                </p>
+              ) : null}
+              {ideas.length ? (
+                <div className="sr-ideas2">
+                  {ideas.map((idea) => (
                     <button
                       key={idea}
                       type="button"
-                      aria-pressed={topic === idea}
-                      onClick={() => setTopic(idea)}
+                      aria-pressed={many ? chosen(idea) : topic === idea}
+                      onClick={() => (many ? pick(idea) : setTopic(idea))}
                     >
                       <b>{idea}</b>
                     </button>
-                  ),
-                )}
-              </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="tk-note">
+                  {show
+                    ? 'This show has made every idea here. Press New ideas for more.'
+                    : 'Type a topic above.'}
+                </p>
+              )}
             </>
           )}
           {!show && picksYou ? (
@@ -396,10 +521,43 @@ function Form({
               />
             </div>
           ) : null}
-          <h3>{n ? `Episode ${n}` : 'New episode'}</h3>
-          <div className="sr-topic">{topic.trim() || (mine ? 'Untitled' : 'No topic yet')}</div>
+          <h3>
+            {many && n && picks.length > 1
+              ? `Episodes ${n}–${n + picks.length - 1}`
+              : n
+                ? `Episode ${n}`
+                : 'New episode'}
+          </h3>
+          {many ? (
+            picks.length ? (
+              <ol className="sr-picks">
+                {picks.map((t, i) => (
+                  <li key={t}>
+                    <span>{(n ?? 1) + i}</span>
+                    <b>{t}</b>
+                    <button
+                      type="button"
+                      aria-label={`Take out ${t}`}
+                      onClick={() => setPicks(picks.filter((x) => x !== t))}
+                    >
+                      ×
+                    </button>
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <div className="sr-topic">No topics yet</div>
+            )
+          ) : (
+            <div className="sr-topic">{topic.trim() || (mine ? 'Untitled' : 'No topic yet')}</div>
+          )}
           <div className="sr-checks">
-            {mine ? (
+            {many ? (
+              <div className={picks.length >= 2 ? 'ok' : 'now'}>
+                Topics
+                <small>{`${picks.length} of up to ${MOST}`}</small>
+              </div>
+            ) : mine ? (
               <div className={words >= 5 ? 'ok' : 'now'}>
                 Your script
                 <small>{words ? `${words} words, told as written` : 'Paste it on the left'}</small>
@@ -446,7 +604,8 @@ function Form({
             <button
               type="button"
               role="switch"
-              aria-checked={pilot.on}
+              aria-checked={many || pilot.on}
+              disabled={many}
               className="sr-pilot-switch"
               onClick={() => setPilot({ ...pilot, on: !pilot.on })}
             >
@@ -454,15 +613,17 @@ function Form({
               <span>
                 <b>Autopilot</b>
                 <small>
-                  {pilot.on
-                    ? 'Lumina makes it all the way to the video, and stops only if it needs you'
-                    : mine
-                      ? 'You check the shots and each step'
-                      : 'You check the facts, the script and each step'}
+                  {many
+                    ? 'Each one is made all the way to the video, and the line stops only if one needs you'
+                    : pilot.on
+                      ? 'Lumina makes it all the way to the video, and stops only if it needs you'
+                      : mine
+                        ? 'You check the shots and each step'
+                        : 'You check the facts, the script and each step'}
                 </small>
               </span>
             </button>
-            {pilot.on && moves && engines.length ? (
+            {(many || pilot.on) && moves && engines.length ? (
               <div className="chips" role="radiogroup" aria-label="Moved with">
                 {engines.map((x) => (
                   <button
@@ -481,40 +642,44 @@ function Form({
               </div>
             ) : null}
           </div>
-          {begin.error ? (
+          {failed ? (
             <p className="tk-problem" role="alert">
               {short
                 ? `This needs ${short.needed} credits and you have ${short.available}.`
-                : messageOf(begin.error)}
+                : messageOf(failed)}
             </p>
           ) : null}
           <small className="sr-cost">
             {missing ??
-              (pilot.on && whole
-                ? `Autopilot · about ${whole} credits for the whole episode, held step by step`
-                : prices.data
-                  ? mine
-                    ? `Shots · ${prices.data.write} credits now · each step after says its price`
-                    : `Facts · ${prices.data.research} credits now · each step after says its price`
-                  : '')}
+              (many && whole
+                ? `Autopilot · about ${whole} credits an episode, held one step at a time`
+                : pilot.on && whole
+                  ? `Autopilot · about ${whole} credits for the whole episode, held step by step`
+                  : prices.data
+                    ? mine
+                      ? `Shots · ${prices.data.write} credits now · each step after says its price`
+                      : `Facts · ${prices.data.research} credits now · each step after says its price`
+                    : '')}
           </small>
           <button
             type="button"
             className="ui-go"
-            disabled={Boolean(missing) || begin.isPending}
+            disabled={Boolean(missing) || begin.isPending || severalOf.isPending}
             onClick={go}
           >
-            {begin.isPending
+            {begin.isPending || severalOf.isPending
               ? 'Starting…'
-              : pilot.on
-                ? n
-                  ? `Make episode ${n}`
-                  : 'Make it'
-                : mine
-                  ? 'Plan the shots'
-                  : n
-                    ? `Start episode ${n}`
-                    : 'Check the facts'}
+              : many
+                ? `Make ${picks.length > 1 ? `${picks.length} ` : ''}episodes`
+                : pilot.on
+                  ? n
+                    ? `Make episode ${n}`
+                    : 'Make it'
+                  : mine
+                    ? 'Plan the shots'
+                    : n
+                      ? `Start episode ${n}`
+                      : 'Check the facts'}
           </button>
         </aside>
       </div>

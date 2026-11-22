@@ -17,6 +17,8 @@ import type { EpisodeOut } from '@lumina/client'
 import { assetUrl, downloadUrl } from '../../api/client'
 import { messageOf, shortfallOf } from '../../api/errors'
 import {
+  WAITING,
+  useBeginNow,
   useEditEpisode,
   useEpisode,
   useEpisodeStep,
@@ -181,9 +183,11 @@ export function Episode({
         <div className="sr-pilot-on" role="status">
           <span>
             <b>Autopilot</b>{' '}
-            {e.problem?.startsWith('Autopilot stopped')
-              ? 'is waiting for you: see below. Fix it and press the step’s button to go on.'
-              : 'is making this episode, all the way to the video.'}
+            {e.state === WAITING
+              ? 'will make this episode when the one before it is ready.'
+              : e.problem?.startsWith('Autopilot stopped')
+                ? 'is waiting for you: see below. Fix it and press the step’s button to go on.'
+                : 'is making this episode, all the way to the video.'}
           </span>
           <button
             type="button"
@@ -200,6 +204,8 @@ export function Episode({
           <div className="sr-wait">{episode.isError ? messageOf(episode.error) : 'Opening…'}</div>
         ) : working ? (
           <Working e={e} />
+        ) : e.state === WAITING ? (
+          <Waiting e={e} />
         ) : ownScript(e) && ['facts', 'failed'].includes(e.state) ? (
           <Stopped e={e} />
         ) : e.state === 'facts' && isExplainer(e) ? (
@@ -487,6 +493,45 @@ function Watch({
 }
 
 // ---------------------------------------------------------------- stopped
+
+/** One of several asked for at once, waiting for the one before it; or started now. */
+function Waiting({ e }: { e: EpisodeOut }) {
+  const begin = useBeginNow(e.id)
+  const prices = useSeriesPrices().data
+  //: Nothing is looked up for a story, an ad or the creator's own script: it starts at its script.
+  const facts = !ownScript(e) && !(e.character as { story?: unknown } | null)?.story
+  const price = prices ? (facts ? prices.research : prices.write) : null
+  return (
+    <div className="tk-work">
+      <section className="tk-job" aria-live="polite">
+        <span className="tk-ring" aria-hidden="true">
+          <IconSpark />
+        </span>
+        <h2>Waiting its turn</h2>
+        <small className="tk-pt">
+          {e.problem ??
+            'Autopilot makes your episodes one after another. Start this one now if you don’t want to wait.'}
+        </small>
+        <Problem error={begin.error} />
+        <div className="tk-again">
+          <button
+            type="button"
+            className="ui-go"
+            disabled={begin.isPending}
+            onClick={() => begin.mutate()}
+          >
+            {begin.isPending ? 'Starting…' : 'Start it now'}
+          </button>
+        </div>
+        {price !== null ? (
+          <p className="tk-note">
+            {facts ? 'Facts' : 'Script'} · {price} credits now · each step after says its price
+          </p>
+        ) : null}
+      </section>
+    </div>
+  )
+}
 
 function Stopped({ e }: { e: EpisodeOut }) {
   const step = useEpisodeStep(e.id)

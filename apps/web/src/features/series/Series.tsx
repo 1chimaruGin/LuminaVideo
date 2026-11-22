@@ -51,6 +51,7 @@ import './series.css'
 
 /** What an episode is waiting on, in a few words. */
 export function stateLine(e: EpisodeOut): string {
+  if (e.state === 'waiting') return 'Next in line · Autopilot starts it after the one before'
   if (e.problem && !WORKING.has(e.state)) return 'Stopped · open to try again'
   switch (e.state) {
     case 'researching':

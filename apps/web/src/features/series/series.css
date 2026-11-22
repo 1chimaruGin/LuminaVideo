@@ -1018,6 +1018,67 @@
   font-size: 15px;
   font-weight: 560;
 }
+/* "New ideas" and "Pick several", at the end of the ideas' heading. */
+.lv .sr-new-main .sr-sub {
+  flex-wrap: wrap;
+}
+.lv .sr-sub-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-left: auto;
+}
+@media (max-width: 600px) {
+  .lv .sr-sub-acts {
+    width: 100%;
+    margin-left: 0;
+  }
+}
+.lv .sr-sub-acts .ui-chip[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 1.5px var(--ink);
+}
+.lv .sr-ask .ui-chip {
+  flex: none;
+}
+/* The topics picked to make one after another, numbered as their episodes. */
+.lv .sr-picks {
+  display: grid;
+  gap: 6px;
+  margin: -6px 0 0;
+  padding: 0 4px;
+  list-style: none;
+}
+.lv .sr-picks li {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink-2);
+  font-size: 13.5px;
+}
+.lv .sr-picks span {
+  color: var(--ink-3);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.lv .sr-picks b {
+  overflow: hidden;
+  font-weight: 560;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lv .sr-picks button {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  color: var(--ink-3);
+  font-size: 16px;
+  line-height: 1;
+}
+.lv .sr-picks button:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--ink);
+}
 .lv .sr-side {
   position: sticky;
   top: 24px;

@@ -125,6 +125,15 @@ async def render(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
         episode.video_asset_id = asset.id
         episode.state = AFTER["render"]
         episode.problem = None
+        #: Its show's next episode waiting its turn, started; a slip there never fails this.
+        if episode.show_id and payload.get("user_id"):
+            try:
+                async with ctx.session.begin_nested():
+                    await autopilot.next_in_line(
+                        ctx.session, episode.show_id, uuid.UUID(str(payload["user_id"]))
+                    )
+            except Exception:
+                log.warning("autopilot.next_failed", episode=str(episode.id), exc_info=True)
     log.info("stage.episode", episode=str(episode.id), asset=str(asset.id))
     return {"asset_id": str(asset.id)}
 

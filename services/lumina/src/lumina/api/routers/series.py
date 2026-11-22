@@ -36,6 +36,7 @@ from lumina.intelligence import ads, survive
 from lumina.intelligence import formats as built_in
 from lumina.intelligence import longcon as lc
 from lumina.intelligence import recipe as rc
+from lumina.intelligence import topics as tp
 from lumina.intelligence.languages import get_pack
 from lumina.intelligence.pricing import (
     AD_BOARD,
@@ -839,7 +840,8 @@ async def _shown(session: Any, ids: list[uuid.UUID]) -> dict[uuid.UUID, tuple[in
         for row in (
             await session.execute(
                 select(Episode.show_id, Episode.title, Episode.topic, Episode.video_asset_id)
-                .where(Episode.show_id.in_(ids))
+                #: One still waiting its turn is not yet the show's latest.
+                .where(Episode.show_id.in_(ids), Episode.state != autopilot.WAITING)
                 .order_by(Episode.show_id, Episode.created_at.desc())
                 .distinct(Episode.show_id)
             )
@@ -1185,6 +1187,54 @@ async def edit_show(
     return await _show_out(session, show)
 
 
+def _brief(show: Show) -> tuple[str, list[str]]:
+    """What a show is, for the topic writer, and the kind of topic it takes."""
+    angle = ((show.character or {}).get("explainer") or {}).get("angle")
+    if show.format == "recipe":
+        recipe = show.recipe or {}
+        what = " ".join(str(recipe.get(k) or "") for k in ("summary", "format")).strip()
+        return what or "A short video series.", [str(x) for x in recipe.get("ideas") or []]
+    if angle in built_in.ANGLES:
+        name, told, _rules, _extras = built_in.ANGLES[angle]
+        return f"An explainer, told as {name}: {told.summary}", list(told.ideas)
+    f = next((x for x in FORMATS if x.id == show.format), None)
+    if f is None:
+        return "A short video series.", []
+    return f"{f.name}: {f.line} {f.question}".strip(), list(f.ideas)
+
+
+async def _made(session: Any, show_id: uuid.UUID) -> list[str]:
+    """The topics a show's episodes have had, oldest first."""
+    rows = (
+        await session.execute(
+            select(Episode.topic, Episode.title)
+            .where(Episode.show_id == show_id)
+            .order_by(Episode.created_at)
+        )
+    ).all()
+    return [x for row in rows for x in dict.fromkeys((row.topic, row.title)) if x]
+
+
+@router.post("/shows/{show_id}/ideas", response_model=ShowOut)
+async def new_ideas(show_id: uuid.UUID, session: Session, channel: CurrentChannel) -> ShowOut:
+    """New topic ideas for the show, none it has made and none it was offered before: kept on
+    the show (`character.ideas`) and offered for its next episodes until it asks again."""
+    show = await _my_show(session, channel, show_id)
+    what, examples = _brief(show)
+    offered = [str(x) for x in (show.character or {}).get("ideas") or []]
+    try:
+        got = await tp.ideas(
+            show=show.name, what=what, examples=[*examples, *offered],
+            made=await _made(session, show.id),
+        )  # fmt: skip
+    except tp.TopicsError as exc:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(exc)) from exc
+    show.character = {**(show.character or {}), "ideas": got}
+    await session.commit()
+    await session.refresh(show)
+    return await _show_out(session, show)
+
+
 @router.delete("/shows/{show_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def remove_show(show_id: uuid.UUID, session: Session, channel: CurrentChannel) -> None:
     """The show goes; its episodes stay, each on its own."""
@@ -1242,6 +1292,15 @@ async def start(
     """A new episode from a topic: its facts are looked up first. In a show, everything but
     the topic is the show's; on its own, it is what was sent (a voice or language that is not
     offered is left to be chosen at the script)."""
+    episode = await _new_episode(session, channel, body)
+    await _step(session, user, episode, *autopilot.first_step(episode))
+    await session.commit()
+    await session.refresh(episode)
+    return _out(episode)
+
+
+async def _new_episode(session: Any, channel: Any, body: EpisodeIn) -> Episode:
+    """The episode asked for, added and flushed, before its first step is asked for."""
     topic = body.topic.strip()
     title, lines = rc.own_lines(body.script) if body.script.strip() else ("", [])
     if body.script.strip():
@@ -1367,10 +1426,62 @@ async def start(
     )
     session.add(episode)
     await session.flush()
-    if lines or character.get("story") or fmt == "ad":
-        await _step(session, user, episode, "write", "writing")
-    else:
-        await _step(session, user, episode, "research", "researching")
+    return episode
+
+
+class SeveralIn(BaseModel):
+    #: Their topics, in the order they are made.
+    topics: list[str] = Field(min_length=2, max_length=5)
+    engine: Literal["standard", "premium", "ultra"] = "standard"
+
+
+@router.post(
+    "/shows/{show_id}/episodes",
+    response_model=list[EpisodeOut],
+    status_code=status.HTTP_201_CREATED,
+)
+async def several(
+    show_id: uuid.UUID,
+    body: SeveralIn,
+    session: Session,
+    user: CurrentUser,
+    channel: CurrentChannel,
+) -> list[EpisodeOut]:
+    """Several episodes of a show at once, all on Autopilot, made one after another: the
+    first starts now (after any of the show's still being made on Autopilot), and each of the
+    others when the one before it is ready (`autopilot.next_in_line`)."""
+    show = await _my_show(session, channel, show_id)
+    asked = [" ".join(t.split()) for t in body.topics]
+    if any(len(t) < 3 for t in asked):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "every episode needs a topic")
+    if len(tp.fresh(asked, [])) < len(asked):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "two of the topics are the same")
+    made = []
+    for topic in asked:
+        episode = await _new_episode(
+            session,
+            channel,
+            EpisodeIn(topic=topic, show_id=show.id, autopilot=True, engine=body.engine),
+        )
+        episode.state = autopilot.WAITING
+        made.append(episode)
+    if not await autopilot.busy(session, show.id):
+        await _step(session, user, made[0], *autopilot.first_step(made[0]))
+    await session.commit()
+    for episode in made:
+        await session.refresh(episode)
+    return [_out(e) for e in made]
+
+
+@router.post("/episodes/{episode_id}/begin", response_model=EpisodeOut)
+async def begin_now(
+    episode_id: uuid.UUID, session: Session, user: CurrentUser, channel: CurrentChannel
+) -> EpisodeOut:
+    """An episode waiting its turn, started now, without waiting for the one before it."""
+    episode = await _mine(session, channel, episode_id)
+    if episode.state != autopilot.WAITING:
+        raise HTTPException(status.HTTP_409_CONFLICT, "it has already started")
+    await _step(session, user, episode, *autopilot.first_step(episode))
     await session.commit()
     await session.refresh(episode)
     return _out(episode)
@@ -1590,9 +1701,19 @@ async def _finish(session: Any, user: Any, episode: Episode) -> EpisodeOut:
 
 
 @router.delete("/episodes/{episode_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def remove(episode_id: uuid.UUID, session: Session, channel: CurrentChannel) -> None:
+async def remove(
+    episode_id: uuid.UUID, session: Session, user: CurrentUser, channel: CurrentChannel
+) -> None:
     episode = await _mine(session, channel, episode_id)
     if episode.state in WORKING:
         raise HTTPException(status.HTTP_409_CONFLICT, "wait for the step that is running")
+    #: One on Autopilot that the show's next episodes were waiting for: the next one starts.
+    holding = (
+        episode.show_id
+        if autopilot.on(episode) and episode.state not in ("ready", autopilot.WAITING)
+        else None
+    )
     await session.delete(episode)
+    if holding:
+        await autopilot.next_in_line(session, holding, user.id)
     await session.commit()
