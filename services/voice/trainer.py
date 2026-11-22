@@ -246,7 +246,8 @@ def version_folder(step_dir: Path, ref: Path, out: Path, served_base: str) -> Pa
 
 
 def train(job: Job, api: Api, args: argparse.Namespace) -> None:
-    work = Path(args.work) / job.channel_id
+    #: Absolute: the manifest's clip paths are read by the training script from another folder.
+    work = Path(args.work).resolve() / job.channel_id
     raws, cleaned, clips, ckpt = work / "raw", work / "clean", work / "clips", work / "ckpt"
     for d in (raws, cleaned, clips, ckpt):
         d.mkdir(parents=True, exist_ok=True)

@@ -258,7 +258,7 @@ def from_script(rec: dict[str, Any], x: np.ndarray, aligner: Aligner, clips: Pat
                 continue
             path = clips / f"{rec['id']}-{p:03d}-{s:02d}.wav"
             write_wav(path, x[lo * RATE // 1000 : hi * RATE // 1000])
-            out.append(Clip(str(path), sentence, (hi - lo) / 1000))
+            out.append(Clip(str(path.resolve()), sentence, (hi - lo) / 1000))
     return out
 
 
@@ -273,7 +273,7 @@ def from_upload(rec: dict[str, Any], x: np.ndarray, hearer: Hearer, clips: Path)
             continue
         path = clips / f"{rec['id']}-{k:04d}.wav"
         write_wav(path, piece)
-        out.append(Clip(str(path), text, (hi - lo) / 1000))
+        out.append(Clip(str(path.resolve()), text, (hi - lo) / 1000))
     return out
 
 
@@ -287,7 +287,7 @@ def main() -> None:
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
     job = json.loads(Path(args.job).read_text())
-    clips = Path(args.clips)
+    clips = Path(args.clips).resolve()
     clips.mkdir(parents=True, exist_ok=True)
     recs = job["recordings"]
     aligner = Aligner(device) if any(r.get("marks") for r in recs) else None
