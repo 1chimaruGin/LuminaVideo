@@ -112,7 +112,7 @@ async def test_a_creators_own_voice_from_agreement_to_their_voice(api, maker, us
     assert first["how"] == "recorded" and not first["denoise"] and "marks" not in first
 
     noisy = {"asset_id": await _upload(maker, user_id, salt=2, noise=0.05), "how": "uploaded",
-             "name": "podcast_ep3.m4a"}  # fmt: skip
+             "name": "podcast_ep3.m4a", "text": "ဒီနေ့ ပင်လယ်အကြောင်း ပြောမယ်။"}  # fmt: skip
     r = await api.post("/voice/training/recordings", json=noisy, headers=me)
     second = r.json()
     assert second["check"] == "noise" and second["denoise"], "noise is taken out unless kept"
@@ -250,3 +250,36 @@ async def test_someone_elses_recording_is_not_brought(api, maker, user_id):
 
     assert r.status_code == 404, r.text
     assert (await api.get("/voice/training", headers=me)).json()["recordings"] == []
+
+
+async def test_an_upload_counts_once_its_script_is_given(api, maker, user_id):
+    """No engine we run hears Burmese well enough to train on: an upload is trained on only with
+    what was said in it, given with it or later."""
+    me = auth(user_id)
+    await api.post("/voice/training/consent", json={"agree": True}, headers=me)
+    r = await api.post(
+        "/voice/training/recordings",
+        json={"asset_id": await _upload(maker, user_id, salt=6), "how": "uploaded"},
+        headers=me,
+    )
+    rec = r.json()
+    assert rec["check"] == "clean" and not rec["counts"] and rec["script_chars"] == 0
+    assert (await api.get("/voice/training", headers=me)).json()["ms"] == 0
+
+    said = "ဒီနေ့ ကျွန်တော်တို့ ပင်လယ်အကြောင်း ပြောမယ်။"
+    r = await api.patch(f"/voice/training/recordings/{rec['id']}", json={"text": said}, headers=me)
+    assert r.status_code == 200 and r.json()["counts"] and r.json()["script_chars"] == len(said)
+    assert (await api.get("/voice/training", headers=me)).json()["ms"] == rec["ms"]
+
+    page = training.scripts()[0]["paragraphs"][0]
+    read = {"asset_id": await _upload(maker, user_id, salt=7), "how": "recorded",
+            "script": "story", "marks": [{"at_ms": 0, "text": page}]}  # fmt: skip
+    r = await api.post("/voice/training/recordings", json=read, headers=me)
+    r = await api.patch(
+        f"/voice/training/recordings/{r.json()['id']}", json={"text": said}, headers=me
+    )
+    assert r.status_code == 422, "a page read here has its words already"
+    assert (await api.post("/voice/training/send", headers=me)).status_code == 200
+    queued = (await api.get("/trainer/queue", headers=TRAINER)).json()
+    told = next(x for q in queued for x in q["recordings"] if x["id"] == rec["id"])
+    assert told["text"] == said

@@ -1,13 +1,12 @@
 """A creator's own voice: recordings checked as they come in, the script pages read from the
-recording line set, and the training machine's pieces that need no GPU — where a recording is
-cut into sentences, what a paragraph's sentences are, and how a recording is cleaned."""
+recording line set, and the training machine's pieces that need no GPU — what a paragraph's
+sentences are, where to look for an upload's next paragraph, and how a recording is cleaned."""
 
 from __future__ import annotations
 
 import importlib.util
 import json
 import sys
-from itertools import pairwise
 from pathlib import Path
 
 import numpy as np
@@ -67,10 +66,10 @@ def test_a_long_recording_is_heard_a_little_at_a_time():
 def test_minutes_count_only_recordings_with_something_to_train_on():
     st = {
         "recordings": [
-            {"ms": 60_000, "check": "clean"},
-            {"ms": 90_000, "check": "noise"},
-            {"ms": 15_000, "check": "short"},
-            {"ms": 50_000, "check": "silent"},
+            {"ms": 60_000, "check": "clean", "how": "recorded"},
+            {"ms": 90_000, "check": "noise", "how": "recorded"},
+            {"ms": 15_000, "check": "short", "how": "recorded"},
+            {"ms": 50_000, "check": "silent", "how": "recorded"},
         ]
     }
     assert training.usable_ms(st) == 150_000
@@ -95,17 +94,24 @@ def test_the_line_set_is_the_friend_recorders():
     assert len(training.lines()) == sum(1 for r in theirs if not r.get("heading"))
 
 
-def test_a_recording_is_cut_at_its_pauses_into_pieces_that_fit():
+def test_an_upload_is_walked_through_by_its_script():
     words = _load("words")
-    x = _speech(40, gaps=0.6)
-    cut = words.pieces(words.loudness(x))
-    assert cut, "speech with pauses is cut"
-    for a, b in cut:
-        assert words.SHORTEST_S * 1000 <= b - a <= words.LONGEST_S * 1000
-    assert all(b1 <= a2 for (_, b1), (a2, _) in pairwise(cut))
-    #: No pause at all: still cut, at its quietest points, never longer than a clip may be.
-    for a, b in words.pieces(words.loudness(_speech(40))):
-        assert b - a <= words.LONGEST_S * 1000
+    text = "တစ်။ နှစ်။ သုံး။ လေး။ ငါး။\nခြောက်။"
+    assert words.paragraphs(text) == [["တစ်။", "နှစ်။", "သုံး။", "လေး။"], ["ငါး။", "ခြောက်။"]]
+    #: Around where the next paragraph should be: a little before, to well past its end.
+    assert words.around(10_000, 5_000, 60_000) == (6_000, 24_000)
+    assert words.around(1_000, 5_000, 12_000) == (0, 12_000)
+
+
+def test_only_recordings_with_known_words_count():
+    st = {
+        "recordings": [
+            {"ms": 60_000, "check": "clean", "how": "recorded"},
+            {"ms": 90_000, "check": "clean", "how": "uploaded", "text": "တစ်။"},
+            {"ms": 70_000, "check": "clean", "how": "uploaded", "text": "  "},
+        ]
+    }
+    assert training.usable_ms(st) == 150_000
 
 
 def test_a_paragraph_read_here_is_found_by_when_the_reader_moved_on():

@@ -55,6 +55,10 @@ class RecordingOut(BaseModel):
     check: Check
     #: Its noise taken out before training. On by itself for a noisy recording.
     denoise: bool = False
+    #: An upload's script — what was said in it — given (only its length is sent back).
+    script_chars: int = 0
+    #: Trained on: something in it, and its words known.
+    counts: bool = True
     created_at: str
 
 
@@ -105,10 +109,14 @@ class RecordingIn(BaseModel):
     name: str = Field(default="", max_length=200)
     script: str = Field(default="", max_length=20)
     marks: list[Mark] = Field(default_factory=list, max_length=4000)
+    #: An upload's script, when it is given with it.
+    text: str = Field(default="", max_length=training.LONGEST_TEXT)
 
 
 class RecordingEdit(BaseModel):
-    denoise: bool
+    denoise: bool | None = None
+    #: An upload's script: what was said in it, so it can be trained on.
+    text: str | None = Field(default=None, max_length=training.LONGEST_TEXT)
 
 
 class ChooseIn(BaseModel):
@@ -116,7 +124,10 @@ class ChooseIn(BaseModel):
 
 
 def _recording_out(r: dict[str, Any]) -> RecordingOut:
-    return RecordingOut.model_validate({k: v for k, v in r.items() if k != "marks"})
+    shown = {k: v for k, v in r.items() if k not in ("marks", "text")}
+    return RecordingOut.model_validate(
+        {**shown, "script_chars": len(str(r.get("text") or "")), "counts": training.counts(r)}
+    )
 
 
 def _out(st: dict[str, Any]) -> TrainingOut:
@@ -191,7 +202,8 @@ def _recording(channel: Channel) -> dict[str, Any]:
 async def add_recording(
     body: RecordingIn, session: Session, channel: CurrentChannel, assets: AssetsDep
 ) -> RecordingOut:
-    """A recording of the creator — read here, or one they had — listened to as it comes in."""
+    """A recording of the creator — read here, or one they had (with its script, now or later) —
+    listened to as it comes in."""
     _recording(channel)
     if body.script and body.script not in training.SCRIPT_KEYS:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "no such script page")
@@ -215,6 +227,7 @@ async def add_recording(
         "marks": [m.model_dump() for m in body.marks if m.at_ms <= ms]
         if body.how == "recorded"
         else [],
+        "text": body.text.strip() if body.how == "uploaded" else "",
         "ms": ms,
         "check": check,
         "denoise": check == "noise",
@@ -237,9 +250,17 @@ def _find(st: dict[str, Any], rec_id: str) -> dict[str, Any]:
 async def edit_recording(
     rec_id: str, body: RecordingEdit, session: Session, channel: CurrentChannel
 ) -> RecordingOut:
-    """Its noise taken out before training, or kept as it is."""
+    """Its noise taken out before training, or kept as it is; an upload's script given."""
     st = _recording(channel)
-    found = {**_find(st, rec_id), "denoise": body.denoise}
+    found = dict(_find(st, rec_id))
+    if body.denoise is not None:
+        found["denoise"] = body.denoise
+    if body.text is not None:
+        if found.get("how") != "uploaded":
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_CONTENT, "only an upload has a script"
+            )
+        found["text"] = body.text.strip()
     st["recordings"] = [found if r.get("id") == rec_id else r for r in training.recordings(st)]
     await _save(session, channel, st)
     return _recording_out(found)
@@ -322,8 +343,8 @@ class QueuedOut(BaseModel):
     channel_id: str
     sent_at: str
     status: Status
-    #: Every recording to train on: how it was made, its length, its noise to take out, and —
-    #: for one read here — where each paragraph began and its words.
+    #: Every recording to train on: how it was made, its length, its noise to take out, and its
+    #: words — for one read here where each paragraph began, for an upload its script.
     recordings: list[dict[str, Any]]
     #: Versions this training already handed back, so a restarted one goes on from there.
     versions: int
@@ -365,11 +386,11 @@ async def queue(session: Session, authorization: Auth = None) -> list[QueuedOut]
                 channel_id=str(ch.id),
                 sent_at=st.get("sent_at") or "",
                 status=st["status"],
-                #: Recordings with nothing to train on are left out.
+                #: Only what is trained on: something in it, and its words known.
                 recordings=[
-                    {k: r.get(k) for k in ("id", "how", "script", "ms", "denoise", "marks")}
+                    {k: r.get(k) for k in ("id", "how", "script", "ms", "denoise", "marks", "text")}
                     for r in training.recordings(st)
-                    if r.get("check") not in training.UNUSABLE
+                    if training.counts(r)
                 ],
                 versions=int(st.get("made") or 0),
             )

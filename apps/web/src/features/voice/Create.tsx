@@ -30,8 +30,8 @@ import {
   useAgree,
   useChooseTrained,
   useDeleteVoice,
-  useDenoise,
   useDropRecording,
+  useEditRecording,
   useForgetTraining,
   useSendTraining,
   useTraining,
@@ -105,6 +105,7 @@ export function Create({
   const [pending, setPending] = useState<Pending[]>([])
   const [problem, setProblem] = useState<string | null>(null)
   const [over, setOver] = useState(false)
+  const [scripting, setScripting] = useState<string | null>(null)
   const picker = useRef<HTMLInputElement>(null)
 
   const status = st?.status ?? 'new'
@@ -133,12 +134,14 @@ export function Create({
         const key = `${file.name}:${file.size}:${Date.now()}`
         setPending((p) => [{ key, name: file.name, share: 0 }, ...p])
         try {
-          await add.mutateAsync({
+          const made = await add.mutateAsync({
             file,
             how: 'uploaded',
             onProgress: (share) =>
               setPending((p) => p.map((x) => (x.key === key ? { ...x, share } : x))),
           })
+          //: Its words are asked for at once: it counts only with them.
+          if (made.check !== 'short' && made.check !== 'silent') setScripting((x) => x ?? made.id)
         } catch (err) {
           setProblem(messageOf(err, `${file.name} could not be added. Try another.`))
         } finally {
@@ -252,8 +255,8 @@ export function Create({
                 </b>
                 <small>
                   {recs.length
-                    ? 'Read a script page here, or drop talks, voice notes, podcasts and videos of you.'
-                    : 'Burmese. Record or upload at least 30 minutes of you speaking, and we train it on our own machines.'}
+                    ? 'Read a script page here, or add talks, podcasts and videos of you with what you said in them.'
+                    : 'Burmese. Read our script pages, or bring recordings of you with their scripts: 30 minutes, and we train it on our own machines.'}
                 </small>
               </span>
               <button
@@ -349,7 +352,13 @@ export function Create({
             onTry={() => onTool?.('tts')}
           />
         ) : mode === 'recordings' && st ? (
-          <Recordings st={st} pending={pending} onView={hasVersions ? setView : undefined} />
+          <Recordings
+            st={st}
+            pending={pending}
+            scripting={scripting}
+            onScripting={setScripting}
+            onView={hasVersions ? setView : undefined}
+          />
         ) : (
           <How />
         )}
@@ -461,8 +470,8 @@ function How() {
           <Ev tone="gold">1</Ev>
           <b>Bring 30 minutes of you</b>
           <small>
-            Read our script pages aloud, or add talks, voice notes and videos. More is better, up to
-            3 hours.
+            Read our script pages aloud, or add talks and videos of you with what you said. More is
+            better, up to 3 hours.
           </small>
         </div>
         <div className="vc-step">
@@ -879,7 +888,7 @@ function RecordPage({
 
 /** What each check means for the creator, and whether a recording counts. */
 function Check({ r }: { r: RecordingOut }) {
-  const denoise = useDenoise()
+  const denoise = useEditRecording()
   if (r.check === 'clean') return <Ev tone="blue">Clean</Ev>
   if (r.check === 'noise')
     return (
@@ -907,16 +916,74 @@ function Check({ r }: { r: RecordingOut }) {
   )
 }
 
+/** An upload's script: what was said in it, as it was said — what the voice is learned from. */
+function Script({ r, onClose }: { r: RecordingOut; onClose: () => void }) {
+  const edit = useEditRecording()
+  const [text, setText] = useState('')
+  const box = useRef<HTMLDivElement>(null)
+  //: Opened at the foot of a board that scrolls: brought into view, its button too.
+  useEffect(() => {
+    void box.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  }, [])
+  return (
+    <div className="tr-script" ref={box}>
+      <textarea
+        lang="my"
+        value={text}
+        rows={3}
+        aria-label={`What you said in ${r.name}`}
+        placeholder={
+          r.script_chars
+            ? 'Paste the whole script again to change it.'
+            : 'Paste what you said in it, as you said it: the script of the video, or the notes you read.'
+        }
+        onChange={(e) => setText(e.target.value)}
+      />
+      <div className="ts-edrow">
+        <button
+          type="button"
+          className="ts-go ts-go-sm"
+          disabled={!text.trim() || edit.isPending}
+          onClick={() => edit.mutate({ id: r.id, text: text.trim() }, { onSuccess: onClose })}
+        >
+          {edit.isPending ? 'Saving…' : 'Save its script'}
+        </button>
+        <button type="button" className="ts-link" onClick={onClose}>
+          Later
+        </button>
+        <span className="ts-fine">
+          Only words you really said are learned from. Parts not in the script are passed over.
+        </span>
+      </div>
+      {edit.isError ? (
+        <p className="vx-problem" role="alert">
+          {messageOf(edit.error, 'That could not be saved. Try again.')}
+        </p>
+      ) : null}
+    </div>
+  )
+}
+
+/** Whether an upload still waits for its words to count. */
+const needsScript = (r: RecordingOut) =>
+  r.how === 'uploaded' && !r.counts && r.check !== 'short' && r.check !== 'silent'
+
 function Recordings({
   st,
   pending,
+  scripting,
+  onScripting,
   onView,
 }: {
   st: TrainingOut
   pending: Pending[]
+  /** The upload whose script is being written. */
+  scripting: string | null
+  onScripting: (id: string | null) => void
   onView?: (v: 'recordings' | 'versions') => void
 }) {
   const drop = useDropRecording()
+  const needing = st.recordings.filter(needsScript).length
   const [asking, setAsking] = useState<string | null>(null)
   const locked = st.status === 'queued' || st.status === 'training'
   return (
@@ -947,41 +1014,73 @@ function Recordings({
           </div>
         ))}
         {st.recordings.map((r) => (
-          <div
-            key={r.id}
-            className="tr-rec"
-            data-fresh={Date.now() - Date.parse(r.created_at) < 8000 || undefined}
-          >
-            <Play id={`rec:${r.asset_id}`} src={assetUrl(r.asset_id)} label={r.name} size="md" />
-            <span className="tr-n">
-              <b>{r.name}</b>
-              <small>
-                {formatLength(r.ms)} · {r.how === 'recorded' ? 'Recorded here' : 'Uploaded'} ·{' '}
-                {ago(r.created_at)}
-              </small>
-            </span>
-            <span className="tr-r">
-              <Check r={r} />
-              {locked ? null : asking === r.id ? (
-                <>
-                  <button
-                    type="button"
-                    className="ts-link tr-bad"
-                    disabled={drop.isPending}
-                    onClick={() => drop.mutate(r.id, { onSettled: () => setAsking(null) })}
-                  >
-                    Delete for good
+          <div key={r.id} className="tr-recw">
+            <div
+              className="tr-rec"
+              data-fresh={Date.now() - Date.parse(r.created_at) < 8000 || undefined}
+            >
+              <Play id={`rec:${r.asset_id}`} src={assetUrl(r.asset_id)} label={r.name} size="md" />
+              <span className="tr-n">
+                <b>{r.name}</b>
+                <small>
+                  {formatLength(r.ms)} · {r.how === 'recorded' ? 'Recorded here' : 'Uploaded'} ·{' '}
+                  {ago(r.created_at)}
+                  {r.how === 'uploaded' && r.script_chars ? (
+                    <>
+                      {' · with its script · '}
+                      <button
+                        type="button"
+                        className="ts-link"
+                        disabled={locked}
+                        onClick={() => onScripting(r.id)}
+                      >
+                        Change
+                      </button>
+                    </>
+                  ) : null}
+                </small>
+              </span>
+              <span className="tr-r">
+                {needsScript(r) ? (
+                  <>
+                    <Ev tone="gold">Needs its script</Ev>
+                    {locked ? null : (
+                      <button
+                        type="button"
+                        className="ts-chip ts-chip-sm"
+                        onClick={() => onScripting(r.id)}
+                      >
+                        Add what you said
+                      </button>
+                    )}
+                  </>
+                ) : (
+                  <Check r={r} />
+                )}
+                {locked ? null : asking === r.id ? (
+                  <>
+                    <button
+                      type="button"
+                      className="ts-link tr-bad"
+                      disabled={drop.isPending}
+                      onClick={() => drop.mutate(r.id, { onSettled: () => setAsking(null) })}
+                    >
+                      Delete for good
+                    </button>
+                    <button type="button" className="ts-link" onClick={() => setAsking(null)}>
+                      Keep
+                    </button>
+                  </>
+                ) : (
+                  <button type="button" className="ts-link" onClick={() => setAsking(r.id)}>
+                    Remove
                   </button>
-                  <button type="button" className="ts-link" onClick={() => setAsking(null)}>
-                    Keep
-                  </button>
-                </>
-              ) : (
-                <button type="button" className="ts-link" onClick={() => setAsking(r.id)}>
-                  Remove
-                </button>
-              )}
-            </span>
+                )}
+              </span>
+            </div>
+            {scripting === r.id && !locked ? (
+              <Script r={r} onClose={() => onScripting(null)} />
+            ) : null}
           </div>
         ))}
       </div>
@@ -997,7 +1096,11 @@ function Recordings({
         ) : (
           <>
             <Ev tone="blue">{mins((st.need_ms ?? 1_800_000) - st.ms)} to go</Ev>
-            <span>Keep going: read a page or two more, or add another recording of you.</span>
+            <span>
+              {needing
+                ? `Add what you said to ${needing === 1 ? 'your upload' : `${needing} uploads`}: each counts once its words are known.`
+                : 'Keep going: read a page or two more, or add another recording of you.'}
+            </span>
           </>
         )}
       </div>

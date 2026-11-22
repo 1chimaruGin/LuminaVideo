@@ -1163,7 +1163,8 @@ export type RecipeOut = {
 };
 
 export type RecordingEdit = {
-    denoise: boolean;
+    denoise?: boolean | null;
+    text?: string | null;
 };
 
 export type RecordingIn = {
@@ -1172,6 +1173,7 @@ export type RecordingIn = {
     name?: string;
     script?: string;
     marks?: Array<Mark>;
+    text?: string;
 };
 
 export type RecordingOut = {
@@ -1183,6 +1185,8 @@ export type RecordingOut = {
     ms: number;
     check: 'clean' | 'noise' | 'quiet' | 'loud' | 'short' | 'silent';
     denoise?: boolean;
+    script_chars?: number;
+    counts?: boolean;
     created_at: string;
 };
 

@@ -87,27 +87,23 @@ export function useAddRecording() {
   })
 }
 
-/** Its noise taken out before training, or kept as it is. */
-export function useDenoise() {
+/** A recording changed: its noise taken out or kept, or an upload's script given. */
+export function useEditRecording() {
   const qc = useQueryClient()
   return useMutation({
     meta: INLINE,
-    mutationFn: async (v: { id: string; denoise: boolean }) =>
+    mutationFn: async (v: { id: string; denoise?: boolean; text?: string }) =>
       as<RecordingOut>(
         (
           await trainingEditRecording({
             path: { rec_id: v.id },
-            body: { denoise: v.denoise },
+            body: { denoise: v.denoise ?? null, text: v.text ?? null },
             throwOnError: true,
           })
         ).data,
       ),
-    onSuccess: (made) =>
-      qc.setQueryData<TrainingOut>(TRAINING, (was) =>
-        was
-          ? { ...was, recordings: was.recordings.map((r) => (r.id === made.id ? made : r)) }
-          : was,
-      ),
+    //: Asked again: whether a recording counts moves the minutes too.
+    onSuccess: () => void qc.invalidateQueries({ queryKey: TRAINING }),
   })
 }
 
