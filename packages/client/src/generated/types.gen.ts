@@ -1760,6 +1760,7 @@ export type TrainingOut = {
     made?: number;
     chosen?: string;
     error?: string;
+    news?: '' | 'ready' | 'failed';
     checks?: {
         [key: string]: string;
     };
@@ -7464,6 +7465,35 @@ export type TrainingSendResponses = {
 };
 
 export type TrainingSendResponse = TrainingSendResponses[keyof TrainingSendResponses];
+
+export type TrainingSeenData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/voice/training/seen';
+};
+
+export type TrainingSeenErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type TrainingSeenError = TrainingSeenErrors[keyof TrainingSeenErrors];
+
+export type TrainingSeenResponses = {
+    /**
+     * Successful Response
+     */
+    200: TrainingOut;
+};
+
+export type TrainingSeenResponse = TrainingSeenResponses[keyof TrainingSeenResponses];
 
 export type TrainingChooseData = {
     body: ChooseIn;

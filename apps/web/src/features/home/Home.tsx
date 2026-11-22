@@ -6,7 +6,7 @@
  */
 import { useEffect } from 'react'
 
-import { useSession } from '../../api/queries'
+import { useSession, useTraining } from '../../api/queries'
 import type { Studio } from '../../app/live'
 import { Examples } from './Examples'
 import { StartBar } from './StartBar'
@@ -30,8 +30,32 @@ export function Home({ s }: { s: Studio }) {
     startTask(s, task)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as the page opens
   }, [])
+  const news = useTraining().data?.news
   return (
     <div className="hm">
+      {news ? (
+        <button
+          type="button"
+          className="hm-news"
+          onClick={() => {
+            try {
+              window.localStorage.setItem('lumina-voice-tool', 'create')
+            } catch {
+              //: Private windows: Voice opens on its own news anyway.
+            }
+            s.go('voice')
+          }}
+        >
+          <i aria-hidden="true" />
+          <b>{news === 'ready' ? 'Your voice is ready' : 'Training your voice stopped'}</b>
+          <span>
+            {news === 'ready'
+              ? 'Hear its four versions and keep the one most like you.'
+              : 'See why, and send it again.'}
+          </span>
+          <em>{news === 'ready' ? 'Hear them' : 'See why'}</em>
+        </button>
+      ) : null}
       <p className="hm-hello">{who ? `${greeting()}, ${who}` : greeting()}</p>
       <h1 className="hm-h1">What do you want to make?</h1>
       <StartBar s={s} />

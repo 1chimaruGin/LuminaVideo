@@ -14,6 +14,7 @@ import {
   trainingEditRecording,
   trainingForget,
   trainingGetTraining,
+  trainingSeen,
   trainingSend,
 } from '@lumina/client'
 
@@ -124,6 +125,16 @@ export function useSendTraining() {
   return useMutation({
     meta: INLINE,
     mutationFn: async () => as<TrainingOut>((await trainingSend({ throwOnError: true })).data),
+    onSuccess: set,
+  })
+}
+
+/** The news about their voice seen: the dot and the notices go. */
+export function useSeenTraining() {
+  const set = useSet()
+  return useMutation({
+    meta: INLINE,
+    mutationFn: async () => as<TrainingOut>((await trainingSeen({ throwOnError: true })).data),
     onSuccess: set,
   })
 }

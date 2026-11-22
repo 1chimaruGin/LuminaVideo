@@ -33,6 +33,7 @@ import {
   useDropRecording,
   useEditRecording,
   useForgetTraining,
+  useSeenTraining,
   useSendTraining,
   useTraining,
   useVoices,
@@ -96,6 +97,15 @@ export function Create({
   const agree = useAgree()
   const add = useAddRecording()
   const send = useSendTraining()
+  const seen = useSeenTraining()
+  //: Their news, seen here: the dot on Voice and the notice on Home go once they have looked.
+  const news = training.data?.news
+  useEffect(() => {
+    if (!news) return
+    const t = window.setTimeout(() => seen.mutate(), 1500)
+    return () => window.clearTimeout(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once a piece of news arrives
+  }, [news])
   const [cloning, setCloning] = useState(false)
   const [browsing, setBrowsing] = useState(false)
   const [asked, setAsked] = useState<'record' | 'upload' | null>(null)
@@ -226,11 +236,10 @@ export function Create({
                 <span className="tts-spin" />
               </span>
               <span className="vc-t">
-                <b>
-                  {status === 'queued' ? 'Waiting for our training machine' : 'Training your voice'}
-                </b>
+                <b>{status === 'queued' ? 'Sent to be trained' : 'Training your voice'}</b>
                 <small>
-                  One version each hour, four in all. You can close this page: it keeps going.
+                  We train it on our own machines, usually within a day, and tell you here when it
+                  is ready. You can close this page.
                 </small>
               </span>
             </>
@@ -285,9 +294,7 @@ export function Create({
             {languages.find((l) => l.code === TRAINED_IN)?.name ?? 'မြန်မာ'}
           </span>
           <span className="ts-sp" />
-          <span className="ts-meta">
-            {live ? 'Kept when you stop' : 'About 4 hours of training'}
-          </span>
+          <span className="ts-meta">{live ? 'Kept when you stop' : 'Ready within a day'}</span>
           {busy ? (
             <button type="button" className="ts-go" data-busy disabled>
               <span className="tts-spin" />
@@ -483,8 +490,10 @@ function How() {
         </div>
         <div className="vc-step">
           <Ev tone="violet">3</Ev>
-          <b>A version every hour</b>
-          <small>Four in all. Hear them, and keep the one that sounds most like you.</small>
+          <b>Ready within a day</b>
+          <small>
+            Trained on our own machines. We tell you when its four versions are ready to hear.
+          </small>
         </div>
       </div>
       <div className="ts-bh vc-exh">

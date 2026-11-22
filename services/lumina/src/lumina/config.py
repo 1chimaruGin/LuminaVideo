@@ -246,6 +246,12 @@ class Settings(BaseSettings):
     #: provider.
     admin_emails: str = Field(default="", alias="LUMINA_ADMIN_EMAILS")
 
+    #: Where the team hears what needs a person: a Telegram bot (`@BotFather`) and the chat it
+    #: writes to — today, a creator's voice waiting to be trained on our own machine. Unset, the
+    #: messages are only logged.
+    telegram_bot_token: str = Field(default="", alias="TELEGRAM_BOT_TOKEN")
+    telegram_chat_id: str = Field(default="", alias="TELEGRAM_CHAT_ID")
+
     stripe_secret_key: str = Field(default="", alias="STRIPE_SECRET_KEY")
     stripe_webhook_secret: str = Field(default="", alias="STRIPE_WEBHOOK_SECRET")
 
