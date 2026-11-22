@@ -19,7 +19,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Header, HTTPException, Response, status
+from fastapi import APIRouter, BackgroundTasks, Header, HTTPException, Response, status
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
@@ -27,6 +27,7 @@ from lumina.api.deps import AssetsDep, CurrentChannel, Session, my_asset
 from lumina.config import get_settings
 from lumina.db.models import Asset, Channel
 from lumina.execution import training
+from lumina.platform import team
 from lumina.state.assets import blobs
 
 router = APIRouter(tags=["training"])
@@ -95,6 +96,9 @@ class TrainingOut(BaseModel):
     made: int = 0
     chosen: str = ""
     error: str = ""
+    #: What the creator has not seen yet: their voice is "ready", or training "failed". Told in
+    #: the app — training is not instant here, so they are not waiting on the page for it.
+    news: Literal["", "ready", "failed"] = ""
     checks: dict[str, str] = Field(default_factory=lambda: dict(training.CHECKS))
     consent: str = training.CONSENT
 
@@ -144,6 +148,7 @@ def _out(st: dict[str, Any]) -> TrainingOut:
         made=int(st.get("made") or 0),
         chosen=st.get("chosen") or "",
         error=st.get("error") or "",
+        news=st.get("news") or "",
     )
 
 
@@ -275,8 +280,13 @@ async def drop_recording(rec_id: str, session: Session, channel: CurrentChannel)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
+def _minutes(ms: int) -> str:
+    m = ms // 60_000
+    return f"{m // 60} h {m % 60} min" if m >= 60 else f"{m} min"
+
+
 @router.post("/voice/training/send", response_model=TrainingOut)
-async def send(session: Session, channel: CurrentChannel) -> TrainingOut:
+async def send(session: Session, channel: CurrentChannel, later: BackgroundTasks) -> TrainingOut:
     """The recordings sent to be trained: waiting for our training machine, which takes the
     oldest first. Free: it runs on our own machine. Versions trained before stay usable until
     the new ones replace them."""
@@ -294,9 +304,27 @@ async def send(session: Session, channel: CurrentChannel) -> TrainingOut:
             "progress": 0,
             "note": "Waiting for our training machine",
             "error": "",
+            "news": "",
         }
     )
     await _save(session, channel, st)
+    #: Trained on our own machine, not at once: the team is told one is waiting.
+    later.add_task(
+        team.tell,
+        f"🎙 A voice to train: {channel.name} — {_minutes(training.usable_ms(st))} in "
+        f"{sum(1 for r in training.recordings(st) if training.counts(r))} recordings. "
+        "It waits for our training machine.",
+    )
+    return _out(st)
+
+
+@router.post("/voice/training/seen", response_model=TrainingOut)
+async def seen(session: Session, channel: CurrentChannel) -> TrainingOut:
+    """The news about their voice seen: the notice and the dot go."""
+    st = training.state(channel.identity)
+    if st.get("news"):
+        st["news"] = ""
+        await _save(session, channel, st)
     return _out(st)
 
 
@@ -481,7 +509,11 @@ async def progressed(
 
 @router.post("/trainer/{channel_id}/versions", response_model=TrainingOut)
 async def version_made(
-    channel_id: uuid.UUID, body: VersionIn, session: Session, authorization: Auth = None
+    channel_id: uuid.UUID,
+    body: VersionIn,
+    session: Session,
+    later: BackgroundTasks,
+    authorization: Auth = None,
 ) -> TrainingOut:
     """A version published to the voice server: the creator can hear and choose it now. The
     last one finishes the training."""
@@ -497,18 +529,26 @@ async def version_made(
     st["versions"] = versions
     st["made"] = max(int(st.get("made") or 0), body.version)
     if body.version >= training.VERSIONS:
-        st.update({"status": "ready", "progress": 1, "note": ""})
+        st.update({"status": "ready", "progress": 1, "note": "", "news": "ready"})
+        later.add_task(
+            team.tell, f"✅ {channel.name}'s voice is ready: {training.VERSIONS} versions."
+        )
     await _save(session, channel, st)
     return _out(st)
 
 
 @router.post("/trainer/{channel_id}/failed", response_model=TrainingOut)
 async def failed(
-    channel_id: uuid.UUID, body: FailedIn, session: Session, authorization: Auth = None
+    channel_id: uuid.UUID,
+    body: FailedIn,
+    session: Session,
+    later: BackgroundTasks,
+    authorization: Auth = None,
 ) -> TrainingOut:
     _trainer(authorization)
     channel = await _channel(session, channel_id)
     st = training.state(channel.identity)
+    later.add_task(team.tell, f"⚠️ Training stopped for {channel.name}: {body.why}")
     #: Versions already made stay usable; with none, the creator can send it again.
     return await _update(
         session,
@@ -516,4 +556,5 @@ async def failed(
         status="ready" if st.get("versions") else "failed",
         error=body.why,
         note="",
+        news="failed",
     )

@@ -8,7 +8,7 @@
  */
 import { useEffect, useMemo, useState } from 'react'
 
-import { useChannel, useLanguages } from '../../api/queries'
+import { useChannel, useLanguages, useTraining } from '../../api/queries'
 import type { Studio } from '../../app/live'
 import { startTask } from '../home/tasks'
 import { PlayerProvider, usePlayer } from './audio'
@@ -41,6 +41,11 @@ function remembered(): ToolId {
 
 export function Voice({ s }: { s: Studio }) {
   const [tool, setTool] = useState<ToolId>(remembered)
+  //: News about their own voice opens Voice Creation, where it is.
+  const news = useTraining().data?.news
+  useEffect(() => {
+    if (news) setTool('create')
+  }, [news])
   const channel = useChannel()
   const langs = useLanguages()
   const speakable = useMemo(

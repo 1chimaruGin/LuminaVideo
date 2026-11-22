@@ -9,7 +9,7 @@
  */
 import { useEffect, type ReactNode } from 'react'
 
-import { useSession } from '../api/queries'
+import { useSession, useTraining } from '../api/queries'
 import markUrl from '../assets/lumina-disc-320.webp'
 import type { Screen } from '../app/data'
 import type { Studio } from '../app/live'
@@ -115,6 +115,8 @@ export function Frame({
 /** The five places, as the top bar's pill or the phone's tab bar. */
 function Places({ s, className }: { s: Studio; className: string }) {
   const here = PLACE_OF[s.screen]
+  //: Their own voice is ready (or training stopped) and they have not looked yet.
+  const news = Boolean(useTraining().data?.news)
   return (
     <nav className={className} aria-label="Studio">
       {PLACES.map((p) => (
@@ -128,6 +130,7 @@ function Places({ s, className }: { s: Studio; className: string }) {
         >
           <p.icon />
           <span>{p.name}</span>
+          {p.id === 'voice' && news ? <i className="fr-news" aria-label="New" /> : null}
         </button>
       ))}
     </nav>

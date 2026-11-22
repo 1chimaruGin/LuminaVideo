@@ -283,3 +283,57 @@ async def test_an_upload_counts_once_its_script_is_given(api, maker, user_id):
     queued = (await api.get("/trainer/queue", headers=TRAINER)).json()
     told = next(x for q in queued for x in q["recordings"] if x["id"] == rec["id"])
     assert told["text"] == said
+
+
+async def test_the_team_is_told_and_the_creator_hears_back(api, maker, user_id, monkeypatch):
+    """Training is not instant here: the team is told a voice waits for our machine, and told
+    again when it is done or stops; the creator finds the news in the app, once."""
+    from lumina.platform import team
+
+    told: list[str] = []
+
+    async def tell(text: str) -> bool:
+        told.append(text)
+        return True
+
+    monkeypatch.setattr(team, "tell", tell)
+    me = auth(user_id)
+    await api.post("/voice/training/consent", json={"agree": True}, headers=me)
+    for salt in (11, 12):
+        await api.post(
+            "/voice/training/recordings",
+            json={
+                "asset_id": await _upload(maker, user_id, salt=salt),
+                "how": "recorded",
+                "script": "story",
+                "marks": [],
+            },
+            headers=me,
+        )
+    r = await api.post("/voice/training/send", headers=me)
+    assert r.json()["news"] == ""
+    assert len(told) == 1 and "Mine" in told[0] and "1 min in 2 recordings" in told[0]
+    assert "@" not in told[0], "no email address leaves for Telegram"
+
+    async with maker() as s:
+        from sqlalchemy import select
+
+        channel_id = str(await s.scalar(select(Channel.id).where(Channel.user_id == user_id)))
+    for k in range(1, training.VERSIONS + 1):
+        await api.post(
+            f"/trainer/{channel_id}/versions", json={"version": k, "hours": k}, headers=TRAINER
+        )
+    seen = (await api.get("/voice/training", headers=me)).json()
+    assert seen["status"] == "ready" and seen["news"] == "ready"
+    assert len(told) == 2 and "ready" in told[1]
+    r = await api.post("/voice/training/seen", headers=me)
+    assert r.json()["news"] == ""
+    assert (await api.get("/voice/training", headers=me)).json()["news"] == ""
+
+    await api.post("/voice/training/send", headers=me)
+    await api.post(f"/trainer/{channel_id}/failed", json={"why": "GPU ran out"}, headers=TRAINER)
+    gone = (await api.get("/voice/training", headers=me)).json()
+    assert gone["news"] == "failed" and "GPU ran out" in told[-1]
+    for k in range(1, training.VERSIONS + 1):
+        await api.delete(f"/trainer/forgotten/{training.voice_id(channel_id, k)}", headers=TRAINER)
+    await api.delete("/voice/training", headers=me)

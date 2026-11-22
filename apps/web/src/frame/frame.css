@@ -480,3 +480,19 @@
     transition: none;
   }
 }
+
+/* News on a place: the creator's own voice is ready. */
+.lv .fr-nav button,
+.lv .fr-tabbar button {
+  position: relative;
+}
+.lv .fr-news {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--acc);
+  box-shadow: 0 0 10px rgba(230, 197, 138, 0.8);
+}

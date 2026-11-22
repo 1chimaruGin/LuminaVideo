@@ -189,6 +189,7 @@ export {
   useDropRecording,
   useEditRecording,
   useForgetTraining,
+  useSeenTraining,
   useSendTraining,
   useTraining,
 } from './training'
