@@ -14,8 +14,8 @@ must cover.
 | 1 | ~~Replace `ANTHROPIC_API_KEY`~~ **done** (authenticates) | — |
 | 2 | ~~`/assets/{id}` open to anyone~~ **done** — media now needs a session (bearer or the `/assets`-scoped cookie) | a leaked link no longer plays for strangers; per-owner checks are a later schema change |
 | 3 | ~~Tariffs enforced~~ **done** — draft 4 · scene 15 · export 2 · voice 10/min, held before the work and booked at the held amount; watermark stays on until an account has bought credits | the 500 welcome credits are now a real cap on what a beta account can spend |
-| 4 | Rate limit on `/auth/signup` and `/auth/session` — **open**: `api.` must be DNS-only (Cloudflare's free proxy caps uploads at 100 MB), so Cloudflare's rate rules never see it; needs an in-app limit | $5 of credit per signup, no limit |
-| 5 | Real `LUMINA_SECRET_KEY`; `WEB_BASE_URL`, `CORS_ALLOWED_ORIGINS`, OAuth redirect URIs on the real domains; `lumina-app` meta in the landing page | sign-in and every "Start free" button point at localhost otherwise |
+| 4 | ~~Rate limit on `/auth/signup` and `/auth/session`~~ **done** (#52) — in the API itself (`api/limits.py`): sign-ups and sign-ins per address, wrong passwords per account; `api.` is DNS-only, so Cloudflare's rules never see it | — |
+| 5 | ~~Production settings~~ **done** — checked on the live server, 22 Nov 2026 (#26): production mode (so the API refuses a development or short `LUMINA_SECRET_KEY` at start); `WEB_BASE_URL` is `https://app.lumina-video.app` (sign-in returns only there, `localhost` and other sites refused); CORS allows the app and the landing page only; Google and GitHub redirect URIs on `https://api.lumina-video.app/auth/oauth/<provider>/callback`; every app link on the landing page goes to the app (its script swaps the `localhost` tag for `app.` on its own domain) | — |
 
 **Decided (18 Oct):** beta users do not pay. Packs, checkout and refills come after the beta.
 When they do, the payment route has to be chosen first — Stripe does not onboard businesses
@@ -84,11 +84,12 @@ These are not polish. Each one is a way to lose money or data on day one.
       still carry no owner, so any signed-in user can read any asset by id — per-owner checks
       need an owner column and are the next step, not a launch blocker for a closed beta.
 - [x] **Pricing enforced** — see the table above. No checkout during the beta, by decision.
-- [ ] **No rate limiting on `/auth/signup` and `/auth/session`.** Every signup grants $5 of
-      credit. Cloudflare's rate rules cannot do this: `api.` is DNS-only because the free
-      proxy rejects request bodies over 100 MB. Needs a limit in the API itself.
-- [ ] **A real `LUMINA_SECRET_KEY`.** Production refuses to start on the dev default; generate
-      one with `python -c 'import secrets; print(secrets.token_urlsafe(48))'`.
+- [x] **Rate limiting on `/auth/signup` and `/auth/session`** — in the API itself
+      (`api/limits.py`, #52). Cloudflare's rate rules cannot do this: `api.` is DNS-only
+      because the free proxy rejects request bodies over 100 MB.
+- [x] **A real `LUMINA_SECRET_KEY`.** Production refuses to start on the dev default; the live
+      server runs in production mode. Generate one with
+      `python -c 'import secrets; print(secrets.token_urlsafe(48))'`.
 
 ## Environment for production
 
@@ -105,12 +106,12 @@ ANTHROPIC_API_KEY=…  GEMINI_API_KEY=…  GROQ_API_KEY=…  OPENAI_API_KEY=…
 GOOGLE_CLIENT_ID/SECRET, GITHUB_CLIENT_ID/SECRET   # redirect URIs re-registered on the api domain
 ```
 
-Three things that are easy to get wrong, because they were wrong here already: `WEB_BASE_URL`
-must be the real app origin (production accepts it and nothing else, unlike development);
+Two things that are easy to get wrong, because they were wrong here already: `WEB_BASE_URL`
+must be the real app origin (production accepts it and nothing else, unlike development); and
 every OAuth redirect URI must be re-registered as `https://api.<yourdomain>/auth/oauth/
-<provider>/callback`; and `<meta name="lumina-app">` in `apps/marketing/index.html` must be
-set to `https://app.<yourdomain>` or every "Start free" button on the landing page points at
-`localhost:5173`.
+<provider>/callback`. The landing page's `<meta name="lumina-app">` stays `localhost:5173` for
+working on it locally: on a public host its script sends every app link to `app.` on the page's
+own domain instead.
 
 ## Steps
 
