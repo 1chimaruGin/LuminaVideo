@@ -5,8 +5,8 @@ is waiting (`/trainer/queue`, with `TRAINER_KEY`), takes the oldest, and for it:
 
 1. downloads every recording the creator brought, makes each 16 kHz mono and levelled — with
    its background noise taken out where they asked — and has `words.py` cut them into sentences
-   with their words (lined up against the script for a page read in Lumina, heard for an upload;
-   unsure sentences left out), which is the manifest VoxCPM's fine-tuning reads;
+   lined up with their known words (a page read in Lumina by its paragraphs, an upload by its
+   script; unsure sentences left out), which is the manifest VoxCPM's fine-tuning reads;
 2. trains a LoRA on VoxCPM2 exactly as M1's voice was trained (r 32, lr 1e-4, 1,800 steps,
    a checkpoint every 450 — about an hour each on our GPU), telling Lumina how far it is;
 3. after each checkpoint, publishes it as a version — the LoRA, its settings pointed at the base
@@ -246,7 +246,8 @@ def version_folder(step_dir: Path, ref: Path, out: Path, served_base: str) -> Pa
 
 
 def train(job: Job, api: Api, args: argparse.Namespace) -> None:
-    work = Path(args.work) / job.channel_id
+    #: Absolute: the manifest's clip paths are read by the training script from another folder.
+    work = Path(args.work).resolve() / job.channel_id
     raws, cleaned, clips, ckpt = work / "raw", work / "clean", work / "clips", work / "ckpt"
     for d in (raws, cleaned, clips, ckpt):
         d.mkdir(parents=True, exist_ok=True)
@@ -266,6 +267,7 @@ def train(job: Job, api: Api, args: argparse.Namespace) -> None:
                 "how": rec.get("how"),
                 "wav": str(out),
                 "marks": rec.get("marks") or [],
+                "text": rec.get("text") or "",
             }
         )
         api.progress(

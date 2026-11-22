@@ -2795,7 +2795,8 @@ export const trainingAgree = <ThrowOnError extends boolean = false>(options: Opt
 
 /**
  * Add Recording
- * A recording of the creator — read here, or one they had — listened to as it comes in.
+ * A recording of the creator — read here, or one they had (with its script, now or later) —
+ * listened to as it comes in.
  */
 export const trainingAddRecording = <ThrowOnError extends boolean = false>(options: Options<TrainingAddRecordingData, ThrowOnError>) => {
     return (options.client ?? _heyApiClient).post<TrainingAddRecordingResponse, TrainingAddRecordingError, ThrowOnError>({
@@ -2820,7 +2821,7 @@ export const trainingDropRecording = <ThrowOnError extends boolean = false>(opti
 
 /**
  * Edit Recording
- * Its noise taken out before training, or kept as it is.
+ * Its noise taken out before training, or kept as it is; an upload's script given.
  */
 export const trainingEditRecording = <ThrowOnError extends boolean = false>(options: Options<TrainingEditRecordingData, ThrowOnError>) => {
     return (options.client ?? _heyApiClient).patch<TrainingEditRecordingResponse, TrainingEditRecordingError, ThrowOnError>({

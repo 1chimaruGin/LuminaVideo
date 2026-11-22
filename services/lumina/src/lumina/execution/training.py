@@ -1,17 +1,18 @@
 """A creator's own Burmese voice, trained on our own machine (#65).
 
 The way ElevenLabs' professional voices are made: minutes of the creator, not a line at a time.
-They read our script pages aloud (or their own script) and add recordings they already have —
-talks, voice notes, podcasts, videos of them speaking. Every recording is listened to as it
-comes in (`check_recording`) and marked clean, noisy, too quiet, too loud, or too short to use;
-a noisy one has its noise taken out before training unless they say not to. Thirty minutes is
-enough to train, an hour is good, three hours is best.
+They read our script pages aloud (or their own script), and add recordings they already have —
+talks, podcasts, videos of them speaking — each with what they said in it, its script: no engine
+we run hears Burmese well enough to learn a voice from what it heard. Every recording is listened
+to as it comes in (`check_recording`) and marked clean, noisy, too quiet, too loud, or too short
+to use; a noisy one has its noise taken out before training unless they say not to. Thirty
+minutes is enough to train, an hour is good, three hours is best.
 
 Once they send it, our training machine takes it (`services/voice/trainer.py`). It cuts each
-recording into sentences and finds their words on our own GPU — lined up against the script for
-a page read here, heard for an upload, unsure sentences left out — then trains a voice as M1's
-was trained and hands back a version after each hour. The creator hears each and chooses one by
-ear; that version is their voice in every task.
+recording into sentences and lines each up with its known words on our own GPU — a page read here
+by when the reader moved on, an upload by its script — unsure sentences left out; then it trains
+a voice as M1's was trained and hands back a version after each hour. The creator hears each and
+chooses one by ear; that version is their voice in every task.
 
 Kept on the channel as `identity["training"]`. The recordings and the voice are theirs only:
 no other account is offered it, and deleting it removes both.
@@ -61,6 +62,8 @@ CHECKS = {
 }
 #: Checks that leave a recording out of the minutes: there is nothing in it to train on.
 UNUSABLE = frozenset({"short", "silent"})
+#: The longest script an upload may have: three hours of Burmese, with room to spare.
+LONGEST_TEXT = 100_000
 
 #: The script pages, in the order the page shows them; `own` is the creator's own script.
 SCRIPTS = (
@@ -119,9 +122,17 @@ def recordings(st: dict[str, Any]) -> list[dict[str, Any]]:
     return [r for r in st.get("recordings") or [] if isinstance(r, dict)]
 
 
+def counts(r: dict[str, Any]) -> bool:
+    """Whether a recording is trained on: something in it, and its words known — read from a
+    page here, or an upload with what was said in it."""
+    if r.get("check") in UNUSABLE:
+        return False
+    return r.get("how") == "recorded" or bool(str(r.get("text") or "").strip())
+
+
 def usable_ms(st: dict[str, Any]) -> int:
     """Minutes of the creator that count toward training, in ms."""
-    return sum(int(r.get("ms") or 0) for r in recordings(st) if r.get("check") not in UNUSABLE)
+    return sum(int(r.get("ms") or 0) for r in recordings(st) if counts(r))
 
 
 def _db(x: np.ndarray) -> float:
