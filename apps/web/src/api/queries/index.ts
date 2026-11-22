@@ -163,7 +163,9 @@ export {
 } from './studio'
 export type { Kind, Line, Reading } from './studio'
 export {
+  WAITING,
   WORKING,
+  useBeginNow,
   useDeleteEpisode,
   useDeleteShow,
   useEditEpisode,
@@ -179,6 +181,8 @@ export {
   useAngles,
   useSeriesFormats,
   useSeriesPrices,
+  useSeveral,
+  useShowIdeas,
   useShows,
   useStartEpisode,
 } from './series'

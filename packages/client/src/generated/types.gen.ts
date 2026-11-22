@@ -1367,6 +1367,11 @@ export type SessionOut = {
     credits: number;
 };
 
+export type SeveralIn = {
+    topics: Array<string>;
+    engine?: 'standard' | 'premium' | 'ultra';
+};
+
 /**
  * Shop ad: the product's photos, what it is, the offer — Lumina writes the words.
  */
@@ -6254,6 +6259,37 @@ export type SeriesEditShowResponses = {
 
 export type SeriesEditShowResponse = SeriesEditShowResponses[keyof SeriesEditShowResponses];
 
+export type SeriesNewIdeasData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        show_id: string;
+    };
+    query?: never;
+    url: '/series/shows/{show_id}/ideas';
+};
+
+export type SeriesNewIdeasErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type SeriesNewIdeasError = SeriesNewIdeasErrors[keyof SeriesNewIdeasErrors];
+
+export type SeriesNewIdeasResponses = {
+    /**
+     * Successful Response
+     */
+    200: ShowOut;
+};
+
+export type SeriesNewIdeasResponse = SeriesNewIdeasResponses[keyof SeriesNewIdeasResponses];
+
 export type SeriesEpisodesData = {
     body?: never;
     headers?: {
@@ -6404,6 +6440,68 @@ export type SeriesEditResponses = {
 };
 
 export type SeriesEditResponse = SeriesEditResponses[keyof SeriesEditResponses];
+
+export type SeriesSeveralData = {
+    body: SeveralIn;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        show_id: string;
+    };
+    query?: never;
+    url: '/series/shows/{show_id}/episodes';
+};
+
+export type SeriesSeveralErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type SeriesSeveralError = SeriesSeveralErrors[keyof SeriesSeveralErrors];
+
+export type SeriesSeveralResponses = {
+    /**
+     * Successful Response
+     */
+    201: Array<EpisodeOut>;
+};
+
+export type SeriesSeveralResponse = SeriesSeveralResponses[keyof SeriesSeveralResponses];
+
+export type SeriesBeginNowData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path: {
+        episode_id: string;
+    };
+    query?: never;
+    url: '/series/episodes/{episode_id}/begin';
+};
+
+export type SeriesBeginNowErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type SeriesBeginNowError = SeriesBeginNowErrors[keyof SeriesBeginNowErrors];
+
+export type SeriesBeginNowResponses = {
+    /**
+     * Successful Response
+     */
+    200: EpisodeOut;
+};
+
+export type SeriesBeginNowResponse = SeriesBeginNowResponses[keyof SeriesBeginNowResponses];
 
 export type SeriesResearchAgainData = {
     body?: never;

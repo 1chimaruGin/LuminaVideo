@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from lumina.api.main import app
 from lumina.db.base import get_session
 from lumina.db.models import Channel, Episode, Job, User
+from lumina.domain.assets import AssetKind
 from lumina.domain.errors import StepFailedError
 from lumina.domain.money import Cents
 from lumina.execution import music as music_mod
@@ -29,7 +30,7 @@ from lumina.execution.stages import like
 from lumina.execution.stages import series as series_stage
 from lumina.execution.stages._shared import Ctx
 from lumina.intelligence import director as dr
-from lumina.intelligence import formats, survive
+from lumina.intelligence import formats, survive, topics
 from lumina.intelligence import recipe as rc
 from lumina.intelligence.pricing import (
     RECIPE_MAKE,
@@ -966,3 +967,149 @@ async def test_a_series_step_is_tried_again_from_its_episode_only(api, maker, us
         await s.commit()
     r = await api.post(f"/jobs/{job.id}/retry", headers=auth(user_id))
     assert r.status_code == 409 and "from its episode" in r.text
+
+
+async def _show(api, user_id) -> str:
+    show = await api.post(
+        "/series/shows",
+        json={"name": "Could I Live Through It?", "character": {"kind": "stick"}},
+        headers=auth(user_id),
+    )
+    assert show.status_code == 201, show.text
+    return show.json()["id"]
+
+
+async def _series_jobs(maker, eps: list[dict]) -> list[str]:
+    """Which of these episodes have had a step queued, in order."""
+    ids = {e["id"] for e in eps}
+    async with maker() as s:
+        jobs = (
+            (await s.execute(select(Job).where(Job.stage == "series").order_by(Job.created_at)))
+            .scalars()
+            .all()
+        )
+        return [j.payload["episode_id"] for j in jobs if j.payload.get("episode_id") in ids]
+
+
+async def test_several_episodes_are_made_one_after_another(
+    api, maker, user_id, tmp_path, monkeypatch
+):
+    """The first starts now, the others wait their turn; each starts when the one before it is
+    ready, with only its own first step held."""
+    sid = await _show(api, user_id)
+    before = await _available(maker, user_id)
+    r = await api.post(
+        f"/series/shows/{sid}/episodes",
+        json={"topics": ["A night on the ice", "Lost in the Sahara", "Trapped in a lift"]},
+        headers=auth(user_id),
+    )
+    assert r.status_code == 201, r.text
+    eps = r.json()
+    assert [e["state"] for e in eps] == ["researching", "waiting", "waiting"]
+    assert all(e["character"]["autopilot"] for e in eps)
+    assert before - await _available(maker, user_id) == int(SERIES_RESEARCH)
+    assert await _series_jobs(maker, eps) == [eps[0]["id"]]
+    #: The show's latest is the one being made, not one still waiting.
+    listed = (await api.get("/series/shows", headers=auth(user_id))).json()
+    assert (listed[0]["episodes"], listed[0]["latest"]) == (3, "A night on the ice")
+
+    async def drawn(ctx, episode, language=""):
+        return await ctx.assets.put_bytes(b"\0" * 16, kind=AssetKind.VIDEO, mime="video/mp4")
+
+    monkeypatch.setattr(series_stage, "_render", drawn)
+    async with maker() as s:
+        e = await s.get(Episode, uuid.UUID(eps[0]["id"]))
+        assert e is not None
+        e.state = "rendering"
+        await s.commit()
+    await _run(maker, tmp_path, series_stage.render, eps[0]["id"], user_id=str(user_id))
+    assert (await _episode(maker, eps[0]["id"])).state == "ready"
+    assert (await _episode(maker, eps[1]["id"])).state == "researching"
+    assert (await _episode(maker, eps[2]["id"])).state == "waiting"
+    assert await _series_jobs(maker, eps) == [eps[0]["id"], eps[1]["id"]]
+
+
+async def test_a_waiting_episode_can_start_now_and_the_line_moves_when_one_goes(
+    api, maker, user_id
+):
+    sid = await _show(api, user_id)
+    eps = (
+        await api.post(
+            f"/series/shows/{sid}/episodes",
+            json={"topics": ["A night on the ice", "Lost in the Sahara", "Trapped in a lift"]},
+            headers=auth(user_id),
+        )
+    ).json()
+    #: Started now, beside the one before it.
+    r = await api.post(f"/series/episodes/{eps[2]['id']}/begin", headers=auth(user_id))
+    assert r.status_code == 200 and r.json()["state"] == "researching"
+    again = await api.post(f"/series/episodes/{eps[2]['id']}/begin", headers=auth(user_id))
+    assert again.status_code == 409
+    #: The first stopped at its facts and deleted: the second, still waiting, starts.
+    async with maker() as s:
+        for k in (0, 2):
+            e = await s.get(Episode, uuid.UUID(eps[k]["id"]))
+            assert e is not None
+            e.state = "facts"
+        await s.commit()
+    gone = await api.delete(f"/series/episodes/{eps[0]['id']}", headers=auth(user_id))
+    assert gone.status_code == 204
+    #: The third is still on Autopilot at its facts: its turn, so the second waits.
+    assert (await _episode(maker, eps[1]["id"])).state == "waiting"
+    gone = await api.delete(f"/series/episodes/{eps[2]['id']}", headers=auth(user_id))
+    assert (await _episode(maker, eps[1]["id"])).state == "researching"
+
+
+async def test_several_need_topics_each_their_own_and_the_credits_for_the_first(
+    api, maker, user_id
+):
+    sid = await _show(api, user_id)
+    url = f"/series/shows/{sid}/episodes"
+    same = await api.post(
+        url, json={"topics": ["Lost in the Sahara", "lost in the  sahara!"]}, headers=auth(user_id)
+    )
+    assert same.status_code == 400
+    one = await api.post(url, json={"topics": ["Lost in the Sahara"]}, headers=auth(user_id))
+    assert one.status_code == 422
+    async with maker() as s:
+        available, _, _ = await Ledger(s).balance(user_id)
+        await Ledger(s).charge(user_id, Cents(int(available) - 2), reason="test")
+        await s.commit()
+    short = await api.post(
+        url, json={"topics": ["Lost in the Sahara", "Trapped in a lift"]}, headers=auth(user_id)
+    )
+    assert short.status_code == 402
+    listed = (await api.get("/series/shows", headers=auth(user_id))).json()
+    assert listed[0]["episodes"] == 0
+
+
+async def test_a_show_is_offered_new_ideas_none_it_has_made(api, user_id, monkeypatch):
+    asked: list[dict] = []
+
+    async def ideas(**k):
+        asked.append(k)
+        return topics.fresh(["Lost in the Sahara", "A night in a cave"], k["made"])
+
+    monkeypatch.setattr(topics, "ideas", ideas)
+    sid = await _show(api, user_id)
+    await api.post(
+        "/series/episodes",
+        json={"topic": "Lost in the Sahara", "show_id": sid},
+        headers=auth(user_id),
+    )
+    r = await api.post(f"/series/shows/{sid}/ideas", headers=auth(user_id))
+    assert r.status_code == 200, r.text
+    assert r.json()["character"]["ideas"] == ["A night in a cave"]
+    assert "Lost in the Sahara" in asked[0]["made"]
+    assert "Could You Survive?" in asked[0]["what"]
+    assert formats.SURVIVE_IDEAS[0] in asked[0]["examples"]
+    #: Asked again, what it was offered is not offered again.
+    await api.post(f"/series/shows/{sid}/ideas", headers=auth(user_id))
+    assert "A night in a cave" in asked[1]["examples"]
+
+
+def test_topics_written_a_little_differently_are_the_same_one():
+    assert topics.fresh(
+        ["Lost in the Sahara!", "lost in the  sahara", "A week on an island", "ok"],
+        ["A WEEK ON AN ISLAND"],
+    ) == ["Lost in the Sahara!"]

@@ -146,6 +146,7 @@ export function stateOf(x: Item): string {
       failed: 'Stopped',
     }[x.split.state]
   }
+  if (x.episode.state === 'waiting') return 'Next in line'
   if (
     x.episode.problem &&
     !['researching', 'writing', 'making', 'rendering'].includes(x.episode.state)

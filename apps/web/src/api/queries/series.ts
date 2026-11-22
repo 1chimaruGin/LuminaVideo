@@ -19,9 +19,11 @@ import type {
   ShowEdit,
   ShowIn,
   ShowOut,
+  SeveralIn,
 } from '@lumina/client'
 import {
   seriesAnimate,
+  seriesBeginNow,
   seriesBoard,
   seriesEdit,
   seriesEditShow,
@@ -30,6 +32,7 @@ import {
   seriesAngles,
   seriesFormats,
   seriesMake,
+  seriesNewIdeas,
   seriesNewSample,
   seriesNewShow,
   seriesOneSample,
@@ -39,6 +42,7 @@ import {
   seriesRemove,
   seriesRemoveShow,
   seriesResearchAgain,
+  seriesSeveral,
   seriesShows,
   seriesStart,
   seriesWrite,
@@ -61,6 +65,12 @@ export const WORKING = new Set([
   'drawing',
   'animating',
 ])
+
+/** An episode of a show asked for with others, waiting for the one before it to be ready. */
+export const WAITING = 'waiting'
+/** Asked about again while a step runs, and, less often, while it waits its turn. */
+const followed = (state: string | undefined, every: number) =>
+  WORKING.has(state ?? '') ? every : state === WAITING ? 10_000 : false
 
 const sampleKey = (id: string) => ['series', 'sample', id] as const
 
@@ -171,8 +181,14 @@ export function useEpisodes() {
   return useQuery({
     queryKey: EPISODES,
     queryFn: async () => as<EpisodeOut[]>((await seriesEpisodes({ throwOnError: true })).data),
-    refetchInterval: (q) =>
-      (q.state.data as EpisodeOut[] | undefined)?.some((e) => WORKING.has(e.state)) ? 5000 : false,
+    refetchInterval: (q) => {
+      const all = (q.state.data as EpisodeOut[] | undefined) ?? []
+      return all.some((e) => WORKING.has(e.state))
+        ? 5000
+        : all.some((e) => e.state === WAITING)
+          ? 10_000
+          : false
+    },
   })
 }
 
@@ -182,8 +198,7 @@ export function useEpisode(id: string | null) {
     enabled: Boolean(id),
     queryFn: async () =>
       as<EpisodeOut>((await seriesEpisode({ path: { episode_id: id! }, throwOnError: true })).data),
-    refetchInterval: (q) =>
-      WORKING.has((q.state.data as EpisodeOut | undefined)?.state ?? '') ? 3000 : false,
+    refetchInterval: (q) => followed((q.state.data as EpisodeOut | undefined)?.state, 3000),
   })
 }
 
@@ -204,6 +219,47 @@ export function useStartEpisode() {
     meta: INLINE,
     mutationFn: async (body: EpisodeIn) =>
       as<EpisodeOut>((await seriesStart({ body, throwOnError: true })).data),
+    onSuccess: settle,
+  })
+}
+
+/** Several episodes of a show, on Autopilot, made one after another (`/shows/{id}/episodes`). */
+export function useSeveral(show: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    meta: INLINE,
+    mutationFn: async (body: SeveralIn) =>
+      as<EpisodeOut[]>(
+        (await seriesSeveral({ path: { show_id: show }, body, throwOnError: true })).data,
+      ),
+    onSuccess: (made) => {
+      for (const e of made) qc.setQueryData(episodeKey(e.id), e)
+      void qc.invalidateQueries({ queryKey: EPISODES })
+      void qc.invalidateQueries({ queryKey: SHOWS })
+      void qc.invalidateQueries({ queryKey: ['credits'] })
+    },
+  })
+}
+
+/** New topic ideas for a show, none it has made; kept on the show until it asks again. */
+export function useShowIdeas(show: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    meta: INLINE,
+    mutationFn: async () =>
+      as<ShowOut>((await seriesNewIdeas({ path: { show_id: show }, throwOnError: true })).data),
+    onSuccess: (x) =>
+      qc.setQueryData<ShowOut[]>(SHOWS, (all) => all?.map((y) => (y.id === x.id ? x : y))),
+  })
+}
+
+/** An episode waiting its turn, started now. */
+export function useBeginNow(id: string) {
+  const settle = useSettle()
+  return useMutation({
+    meta: INLINE,
+    mutationFn: async () =>
+      as<EpisodeOut>((await seriesBeginNow({ path: { episode_id: id }, throwOnError: true })).data),
     onSuccess: settle,
   })
 }

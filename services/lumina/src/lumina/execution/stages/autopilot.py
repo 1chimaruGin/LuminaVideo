@@ -12,6 +12,12 @@ It stops, saying why on the episode, wherever the creator is needed: the directo
 somewhere in the script, a picture that could not be drawn, or not enough credits for the
 next step. The creator fixes it and presses that step's button; Autopilot,
 still on, carries on from there. Turning it off stops it after the step that is running.
+
+Several episodes of a show can be asked for at once (`api.routers.series.several`): the first
+starts, and the others wait their turn (state `waiting`). When an episode of the show is ready,
+the oldest one waiting starts (`next_in_line`) — one after another, so their prices are held
+one step at a time, never all at once. One still on Autopilot and stopped for the creator
+holds the line until it is ready.
 """
 
 from __future__ import annotations
@@ -21,6 +27,7 @@ import uuid
 from typing import Any
 
 import structlog
+from sqlalchemy import select
 
 from lumina.db.models import Episode
 from lumina.domain.jobs import Stage
@@ -54,6 +61,7 @@ WORKING = {
 }
 #: Each step, as the creator reads it when Autopilot stops before it.
 NAMES = {
+    "research": "the facts",
     "write": "the script",
     "board": "the storyboard",
     "animate": "moving the pictures",
@@ -61,8 +69,21 @@ NAMES = {
 }
 
 
+#: An episode of a show asked for with others, waiting for the one before it.
+WAITING = "waiting"
+
+
 def on(episode: Episode) -> bool:
     return bool((episode.character or {}).get("autopilot"))
+
+
+def first_step(episode: Episode) -> tuple[str, str]:
+    """The step an episode starts with, and its state while it runs: the facts looked up, or,
+    for a story, an ad or the creator's own script, the script written straight away."""
+    plan = episode.character or {}
+    if plan.get("script") or plan.get("story") or episode.format == "ad":
+        return "write", "writing"
+    return "research", "researching"
 
 
 def engine(episode: Episode) -> str:
@@ -185,4 +206,69 @@ async def advance(ctx: Ctx, episode: Episode, done: str, user_id: str | None) ->
     log.info("autopilot.stopped", episode=str(episode.id), after=done, why=why)
 
 
-__all__ = ["advance", "engine", "hold_and_queue", "moving_seconds", "on", "price"]
+async def begin(session: Any, user_id: uuid.UUID, episode: Episode) -> int | None:
+    """A waiting episode started: its first step held and queued. None when it is queued;
+    the credits available when there are too few (it keeps waiting, saying so)."""
+    step, working = first_step(episode)
+    held = price(episode, step)
+    short = await hold_and_queue(session, user_id, episode, step, working, held)
+    if short is not None:
+        needs = "need" if step == "research" else "needs"
+        episode.problem = (
+            f"Autopilot stopped: {NAMES[step]} {needs} {int(held)} credits and you have {short}."
+        )
+    return short
+
+
+async def _line(session: Any, show_id: uuid.UUID) -> list[Episode]:
+    """The show's episodes not yet ready, oldest first, as this session has them."""
+    #: The episode just finished, or just deleted, as the query must see it.
+    await session.flush()
+    return list(
+        (
+            await session.execute(
+                select(Episode)
+                .where(Episode.show_id == show_id, Episode.state != "ready")
+                .order_by(Episode.created_at)
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+
+def _held(line: list[Episode]) -> bool:
+    return any(on(e) and e.state != WAITING for e in line)
+
+
+async def busy(session: Any, show_id: uuid.UUID) -> bool:
+    """Whether one of the show's episodes is still being made on Autopilot — its turn, which
+    the episodes waiting after it wait for (even while it waits for the creator)."""
+    return _held(await _line(session, show_id))
+
+
+async def next_in_line(session: Any, show_id: uuid.UUID, user_id: uuid.UUID) -> Episode | None:
+    """The show's oldest episode waiting its turn, started — unless one of its episodes is
+    still being made on Autopilot, whose turn it still is."""
+    line = await _line(session, show_id)
+    waiting = [e for e in line if e.state == WAITING]
+    if _held(line) or not waiting:
+        return None
+    await begin(session, user_id, waiting[0])
+    log.info("autopilot.next_episode", show=str(show_id), episode=str(waiting[0].id))
+    return waiting[0]
+
+
+__all__ = [
+    "WAITING",
+    "advance",
+    "begin",
+    "busy",
+    "engine",
+    "first_step",
+    "hold_and_queue",
+    "moving_seconds",
+    "next_in_line",
+    "on",
+    "price",
+]
