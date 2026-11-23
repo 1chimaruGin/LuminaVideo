@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { stepsFor } from './data'
+import { freshOnNavigate } from './fresh'
 import {
   NEEDS_PROJECT,
   opening,
@@ -93,6 +94,8 @@ export function useNavigation() {
     } catch {
       /* a sandboxed frame can refuse; in-app navigation still works */
     }
+    //: The address now names the new screen, so a new version, if one is waiting, opens there.
+    freshOnNavigate()
   }, [])
 
   const back = useCallback(() => {
@@ -139,6 +142,7 @@ export function useNavigation() {
       } catch {
         /* nothing is kept */
       }
+      freshOnNavigate()
     }
     window.addEventListener('popstate', onPop)
     return () => window.removeEventListener('popstate', onPop)
