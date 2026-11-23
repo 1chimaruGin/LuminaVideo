@@ -520,8 +520,8 @@
 }
 .lv .pf-pay-grid {
   display: grid;
-  grid-template-columns: 200px minmax(0, 1fr);
-  gap: 18px;
+  grid-template-columns: 280px minmax(0, 1fr);
+  gap: 22px;
   align-items: start;
 }
 .lv .pf-qr img {
@@ -620,7 +620,7 @@
     grid-template-columns: minmax(0, 1fr);
   }
   .lv .pf-qr {
-    max-width: 220px;
+    max-width: 300px;
   }
 }
 .lv .pf-costs {
