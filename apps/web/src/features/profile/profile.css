@@ -573,29 +573,115 @@
   font-weight: 560;
   font-variant-numeric: tabular-nums;
 }
-.lv .pf-file {
+/* The receipt: a large box to press or drop on, then the chosen picture. */
+.lv .pf-drop {
   position: relative;
   display: flex;
   align-items: center;
+  gap: 14px;
   width: 100%;
-  max-width: 360px;
-  padding: 10px 14px;
-  border-radius: 12px;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
-  color: var(--ink-2);
-  font-size: 13.5px;
+  max-width: 420px;
+  margin-top: 4px;
+  padding: 18px 20px;
+  border: 1.5px dashed rgba(255, 255, 255, 0.28);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.03);
   cursor: pointer;
+  transition:
+    border-color 0.2s,
+    background 0.2s;
 }
-.lv .pf-file span {
+.lv .pf-drop:hover,
+.lv .pf-drop[data-over],
+.lv .pf-drop:focus-within {
+  border-color: var(--acc);
+  background: rgba(255, 255, 255, 0.06);
+}
+.lv .pf-drop input,
+.lv .pf-change input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+.lv .pf-drop-ico {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--acc);
+}
+.lv .pf-drop-ico svg {
+  width: 20px;
+  height: 20px;
+}
+.lv .pf-drop > span:last-child {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.lv .pf-drop b {
+  font-size: 15px;
+  font-weight: 600;
+}
+.lv .pf-drop small {
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+.lv .pf-picked {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  max-width: 420px;
+  margin-top: 4px;
+  padding: 10px 12px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.05);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+}
+.lv .pf-picked img,
+.lv .pf-thumb {
+  width: 56px;
+  height: 56px;
+  border-radius: 10px;
+  object-fit: cover;
+  background: rgba(255, 255, 255, 0.06);
+}
+.lv .pf-picked-name {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.lv .pf-picked-name b {
   overflow: hidden;
+  font-size: 13.5px;
+  font-weight: 560;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.lv .pf-file input {
-  position: absolute;
-  inset: 0;
-  opacity: 0;
+.lv .pf-picked-name small {
+  color: var(--acc);
+  font-size: 12px;
+}
+.lv .pf-change {
+  position: relative;
   cursor: pointer;
+}
+.lv .pf-send {
+  margin-top: 4px;
+}
+@media (max-width: 640px) {
+  .lv .pf-picked {
+    grid-template-columns: 56px minmax(0, 1fr);
+  }
+  .lv .pf-picked .pf-acts {
+    grid-column: 1 / -1;
+  }
 }
 .lv .pf-state {
   font-size: 12.5px;
