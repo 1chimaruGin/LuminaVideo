@@ -27,6 +27,7 @@ from lumina.api.routers import (
     health,
     jobs,
     library,
+    payments,
     projects,
     renders,
     scenes,
@@ -129,6 +130,7 @@ def create_app() -> FastAPI:
         studio,
         training,
         avatar,
+        payments,
     ):
         app.include_router(router.router)
     app.include_router(account.admin)

@@ -3,8 +3,19 @@
  */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
-import type { AccountOut, ChannelOut, ProviderOut, SessionOut } from '@lumina/client'
+import type {
+  AccountOut,
+  ChannelOut,
+  PacksOut,
+  PaymentIn,
+  PaymentOut,
+  ProviderOut,
+  SessionOut,
+} from '@lumina/client'
 import {
+  paymentsMine,
+  paymentsPacks,
+  paymentsPay,
   authProviders,
   authSignIn,
   authSignUp,
@@ -273,5 +284,49 @@ export function useGiveCredits() {
       void qc.invalidateQueries({ queryKey: keys.session })
       void qc.invalidateQueries({ queryKey: keys.credits })
     },
+  })
+}
+
+const PAYMENTS = ['payments'] as const
+
+/** The credit packs and where to pay them (KBZPay); `kbzpay` is null while buying is closed. */
+export function usePacks() {
+  return useQuery({
+    queryKey: [...PAYMENTS, 'packs'],
+    queryFn: async () => as<PacksOut>((await paymentsPacks({ throwOnError: true })).data),
+    staleTime: 10 * 60 * 1000,
+  })
+}
+
+/** The creator's payments: asked about again every few seconds while one waits for the team,
+ *  and the balance with them, so the credits appear the moment one is confirmed. */
+export function usePayments() {
+  const qc = useQueryClient()
+  return useQuery({
+    queryKey: PAYMENTS,
+    enabled: hasToken,
+    queryFn: async () => {
+      const before = qc.getQueryData<PaymentOut[]>(PAYMENTS) ?? []
+      const now = as<PaymentOut[]>((await paymentsMine({ throwOnError: true })).data)
+      const waited = new Set(before.filter((p) => p.state === 'waiting').map((p) => p.id))
+      if (now.some((p) => waited.has(p.id) && p.state !== 'waiting'))
+        void qc.invalidateQueries({ queryKey: keys.credits })
+      return now
+    },
+    refetchInterval: (q) =>
+      (q.state.data as PaymentOut[] | undefined)?.some((p) => p.state === 'waiting')
+        ? 15_000
+        : false,
+  })
+}
+
+/** A receipt sent to the team. */
+export function usePay() {
+  const qc = useQueryClient()
+  return useMutation({
+    meta: INLINE,
+    mutationFn: async (body: PaymentIn) =>
+      as<PaymentOut>((await paymentsPay({ body, throwOnError: true })).data),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: PAYMENTS }),
   })
 }

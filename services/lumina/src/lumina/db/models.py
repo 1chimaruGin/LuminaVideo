@@ -577,3 +577,40 @@ class Render(Base, TimestampMixin):
     progress: Mapped[int | None] = mapped_column(Integer)
     #: Why it failed, in a sentence for the creator; None unless it did.
     error: Mapped[str | None] = mapped_column(String(500))
+
+
+class Payment(Base, TimestampMixin):
+    """A credit pack paid for by KBZPay (#35): the creator pays our account, sends the receipt
+    and its transaction number, and the team confirms or rejects it in Telegram. Confirmed, its
+    credits are one ordinary grant in the ledger."""
+
+    __tablename__ = "payments"
+    __table_args__ = (
+        # One transaction pays once: a receipt sent again is refused unless it was rejected.
+        Index(
+            "uq_payments_txn_live",
+            "txn",
+            unique=True,
+            postgresql_where=text("state <> 'rejected'"),
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = _pk()
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    pack: Mapped[str] = mapped_column(String(16), nullable=False)
+    credits: Mapped[int] = mapped_column(Integer, nullable=False)
+    kyat: Mapped[int] = mapped_column(Integer, nullable=False)
+    #: The transaction number on the receipt, as the creator typed it, normalised.
+    txn: Mapped[str] = mapped_column(String(40), nullable=False)
+    receipt_asset_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("assets.id"), nullable=False)
+    #: waiting, confirmed, rejected.
+    state: Mapped[str] = mapped_column(String(16), nullable=False, default="waiting")
+    #: Why it was rejected: missing, amount or unclear.
+    reason: Mapped[str | None] = mapped_column(String(16))
+    #: Who in the team decided, by their Telegram name, and when.
+    decided_by: Mapped[str | None] = mapped_column(String(120))
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    #: The group message with the buttons, edited once it is decided.
+    message_id: Mapped[int | None] = mapped_column(BigInteger)
