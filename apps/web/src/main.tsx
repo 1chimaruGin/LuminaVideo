@@ -14,6 +14,7 @@ import { currentToken } from './api/client'
 import { isNetworkError, isSignedOut } from './api/errors'
 import { noteReached, noteUnreachable } from './api/signals'
 import { App } from './app/App'
+import { watchForNewVersion } from './app/fresh'
 import { toastError } from './app/toasts'
 import { ErrorBoundary } from './app/Trouble'
 
@@ -124,6 +125,9 @@ const qc: QueryClient = new QueryClient({
     },
   }),
 })
+
+//: A deploy reaches an open tab at its next change of screen, not whenever it is next reloaded.
+if (import.meta.env.PROD) watchForNewVersion(() => qc.isMutating() > 0)
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
