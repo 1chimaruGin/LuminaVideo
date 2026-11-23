@@ -586,10 +586,11 @@ class Payment(Base, TimestampMixin):
 
     __tablename__ = "payments"
     __table_args__ = (
-        # One transaction pays once: a receipt sent again is refused unless it was rejected.
+        # One receipt pays once: the same picture sent again is refused unless it was rejected
+        # (pictures are stored by their content, so the same file is the same asset).
         Index(
-            "uq_payments_txn_live",
-            "txn",
+            "uq_payments_receipt_live",
+            "receipt_asset_id",
             unique=True,
             postgresql_where=text("state <> 'rejected'"),
         ),
@@ -602,8 +603,6 @@ class Payment(Base, TimestampMixin):
     pack: Mapped[str] = mapped_column(String(16), nullable=False)
     credits: Mapped[int] = mapped_column(Integer, nullable=False)
     kyat: Mapped[int] = mapped_column(Integer, nullable=False)
-    #: The transaction number on the receipt, as the creator typed it, normalised.
-    txn: Mapped[str] = mapped_column(String(40), nullable=False)
     receipt_asset_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("assets.id"), nullable=False)
     #: waiting, confirmed, rejected.
     state: Mapped[str] = mapped_column(String(16), nullable=False, default="waiting")

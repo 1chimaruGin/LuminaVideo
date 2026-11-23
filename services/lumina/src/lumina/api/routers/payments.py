@@ -1,20 +1,19 @@
 """Buying credits by KBZPay (#35), confirmed by hand.
 
 There is no payment API to call: the creator pays our KBZPay account (its QR or phone number),
-then sends the receipt's picture and its transaction number here. The receipt goes to the team's
+then sends the receipt's picture here. The receipt goes to the team's
 Telegram group with Confirm and Reject buttons; a button press comes back to `/payments/telegram`
 and decides the payment. Confirmed, its credits are one ordinary grant in the ledger, so they
 show in the creator's history like any other ("KBZPay · 45,000 Ks").
 
-A transaction pays once: the same number sent again is refused, unless the first was rejected
-(a clearer picture, sent again, is the usual case). A payment is decided once, under a row lock,
-however many admins press at the same moment.
+A receipt pays once: the same picture sent again is refused, unless the first was rejected.
+Pictures are stored by their content, so the same file is the same asset. A payment is decided
+once, under a row lock, however many admins press at the same moment.
 """
 
 from __future__ import annotations
 
 import asyncio
-import re
 import secrets
 import uuid
 from datetime import UTC, datetime
@@ -22,7 +21,7 @@ from typing import Annotated, Any, Literal
 
 import structlog
 from fastapi import APIRouter, Header, HTTPException, Request, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
@@ -78,7 +77,6 @@ class PacksOut(BaseModel):
 class PaymentIn(BaseModel):
     pack: Literal["small", "medium", "large"]
     receipt_asset_id: uuid.UUID
-    txn: str = Field(min_length=4, max_length=60)
 
 
 class PaymentOut(BaseModel):
@@ -88,7 +86,6 @@ class PaymentOut(BaseModel):
     pack: str
     credits: int
     kyat: int
-    txn: str
     state: str
     #: Why it was rejected, in the creator's words.
     reason: str | None
@@ -107,7 +104,6 @@ def _out(p: Payment) -> PaymentOut:
         pack=p.pack,
         credits=p.credits,
         kyat=p.kyat,
-        txn=p.txn,
         state=p.state,
         reason=REASONS[p.reason][1] if p.reason in REASONS else None,
         created_at=p.created_at,
@@ -118,11 +114,6 @@ def _out(p: Payment) -> PaymentOut:
 def _open() -> bool:
     s = get_settings()
     return bool(s.kbzpay_phone and s.telegram_bot_token and s.telegram_payments_chat_id)
-
-
-def _txn(raw: str) -> str:
-    """A transaction number as written on any receipt: its letters and digits, upper case."""
-    return re.sub(r"[^0-9A-Za-z]", "", raw).upper()[:40]
 
 
 def _kyat(n: int) -> str:
@@ -160,9 +151,6 @@ async def pay(body: PaymentIn, session: Session, user: CurrentUser) -> PaymentOu
     """A receipt sent: the payment waits for the team, who are sent the receipt to check."""
     if not _open():
         raise HTTPException(status.HTTP_409_CONFLICT, "Buying credits is not open yet.")
-    txn = _txn(body.txn)
-    if len(txn) < 4:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Type the transaction number")
     receipt = await owned_asset(session, body.receipt_asset_id, user, "receipt")
     if receipt.kind != AssetKind.IMAGE or receipt.bytes > MOST_BYTES:
         raise HTTPException(
@@ -179,17 +167,18 @@ async def pay(body: PaymentIn, session: Session, user: CurrentUser) -> PaymentOu
             "You have payments waiting already. They are checked soon.",
         )
     seen = await session.scalar(
-        select(Payment.id).where(Payment.txn == txn, Payment.state != "rejected")
+        select(Payment.id).where(
+            Payment.receipt_asset_id == receipt.id, Payment.state != "rejected"
+        )
     )
     if seen is not None:
-        raise HTTPException(status.HTTP_409_CONFLICT, "This transaction was already sent.")
+        raise HTTPException(status.HTTP_409_CONFLICT, "This receipt was already sent.")
     credits, kyat = PACKS[body.pack]
     payment = Payment(
         user_id=user.id,
         pack=body.pack,
         credits=credits,
         kyat=kyat,
-        txn=txn,
         receipt_asset_id=receipt.id,
         state="waiting",
     )
@@ -197,7 +186,7 @@ async def pay(body: PaymentIn, session: Session, user: CurrentUser) -> PaymentOu
     try:
         await session.flush()
     except IntegrityError as exc:
-        raise HTTPException(status.HTTP_409_CONFLICT, "This transaction was already sent.") from exc
+        raise HTTPException(status.HTTP_409_CONFLICT, "This receipt was already sent.") from exc
     channel = await session.scalar(select(Channel.name).where(Channel.user_id == user.id))
     photo = await asyncio.to_thread(blobs().get, receipt.storage_key)
     try:
@@ -222,10 +211,7 @@ async def pay(body: PaymentIn, session: Session, user: CurrentUser) -> PaymentOu
 
 def _caption(p: Payment, channel: str) -> str:
     return (
-        f"KBZPay · {_kyat(p.kyat)} for {p.credits:,} credits\n"
-        f"Transaction: {p.txn}\n"
-        f"From: {channel}\n"
-        f"Payment {_code(p)}"
+        f"KBZPay · {_kyat(p.kyat)} for {p.credits:,} credits\nFrom: {channel}\nPayment {_code(p)}"
     )
 
 

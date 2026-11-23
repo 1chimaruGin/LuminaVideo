@@ -853,7 +853,6 @@ function Buy() {
   const pay = usePay()
   const [pack, setPack] = useState('small')
   const [file, setFile] = useState<File | null>(null)
-  const [txn, setTxn] = useState('')
   const [sending, setSending] = useState(false)
   const [failed, setFailed] = useState<unknown>(null)
   const [copied, setCopied] = useState(false)
@@ -878,14 +877,13 @@ function Buy() {
       </div>
     )
   const send = async () => {
-    if (!file || txn.trim().length < 4 || sending) return
+    if (!file || sending) return
     setSending(true)
     setFailed(null)
     try {
       const up = await uploadFile(file)
-      await pay.mutateAsync({ pack: chosen.id as 'small', receipt_asset_id: up.asset_id, txn })
+      await pay.mutateAsync({ pack: chosen.id as 'small', receipt_asset_id: up.asset_id })
       setFile(null)
-      setTxn('')
     } catch (e) {
       setFailed(e)
     } finally {
@@ -944,31 +942,22 @@ function Buy() {
             </li>
             <li>
               <b>Send the receipt</b>
-              <small>A screenshot of the payment, and the transaction number on it.</small>
+              <small>A screenshot of the payment in KBZPay.</small>
               <label className="pf-file">
                 <input
                   type="file"
                   accept="image/*"
                   onChange={(e) => setFile(e.target.files?.[0] ?? null)}
                 />
-                <span>{file ? file.name : 'Choose the screenshot'}</span>
+                <span>{file ? file.name : 'Upload receipt'}</span>
               </label>
-              <input
-                className="pf-txn"
-                placeholder="Transaction number"
-                aria-label="Transaction number"
-                inputMode="numeric"
-                maxLength={60}
-                value={txn}
-                onChange={(e) => setTxn(e.target.value)}
-              />
               <button
                 type="button"
                 className="ui-go pf-sm"
-                disabled={!file || txn.trim().length < 4 || sending}
+                disabled={!file || sending}
                 onClick={() => void send()}
               >
-                {sending ? 'Sending…' : 'Send receipt'}
+                {sending ? 'Sending…' : 'Send'}
               </button>
               {failed ? (
                 <small className="pf-note pf-bad">
@@ -995,7 +984,7 @@ function Buy() {
                 <small>
                   {p.state === 'rejected' && p.reason
                     ? p.reason
-                    : `Transaction ${p.txn} · ${new Date(p.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`}
+                    : `Sent ${new Date(p.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })} · payment ${p.code}`}
                 </small>
               </span>
               <b className={`pf-state pf-state-${p.state}`}>
