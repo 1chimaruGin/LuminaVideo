@@ -982,7 +982,6 @@ export type PasswordIn = {
 export type PaymentIn = {
     pack: 'small' | 'medium' | 'large';
     receipt_asset_id: string;
-    txn: string;
 };
 
 export type PaymentOut = {
@@ -991,7 +990,6 @@ export type PaymentOut = {
     pack: string;
     credits: number;
     kyat: number;
-    txn: string;
     state: string;
     reason: string | null;
     created_at: string;

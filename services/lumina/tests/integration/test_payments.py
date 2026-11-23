@@ -132,17 +132,12 @@ async def test_a_receipt_goes_to_the_group_and_a_confirm_adds_the_credits_once(a
     assert packs["kbzpay"]["phone"] == "09700000000"
     r = await api.post(
         "/payments",
-        json={"pack": "medium", "receipt_asset_id": pic, "txn": "0100 2233-4455"},
+        json={"pack": "medium", "receipt_asset_id": pic},
         headers=auth(uid),
     )
     assert r.status_code == 201, r.text
     paid = r.json()
-    assert (paid["state"], paid["credits"], paid["kyat"], paid["txn"]) == (
-        "waiting",
-        3_000,
-        130_000,
-        "010022334455",
-    )
+    assert (paid["state"], paid["credits"], paid["kyat"]) == ("waiting", 3_000, 130_000)
     chat, caption, buttons = told["sent"][0]
     assert chat == GROUP and "130,000 Ks" in caption and "Mingalar Kitchen" in caption
     assert [b["text"] for b in buttons[0]] == ["Confirm", "Reject"]
@@ -162,7 +157,7 @@ async def test_a_receipt_goes_to_the_group_and_a_confirm_adds_the_credits_once(a
 
 async def test_a_rejection_says_why_and_lets_the_receipt_be_sent_again(api, maker, told):
     uid, pic = await _creator(maker)
-    body = {"pack": "small", "receipt_asset_id": pic, "txn": "TX-998877"}
+    body = {"pack": "small", "receipt_asset_id": pic}
     paid = (await api.post("/payments", json=body, headers=auth(uid))).json()
     again = await api.post("/payments", json=body, headers=auth(uid))
     assert again.status_code == 409 and "already sent" in again.text
@@ -179,7 +174,7 @@ async def test_a_rejection_says_why_and_lets_the_receipt_be_sent_again(api, make
     assert await _available(maker, uid) == before
     mine = (await api.get("/payments", headers=auth(uid))).json()
     assert mine[0]["state"] == "rejected" and "clearer picture" in mine[0]["reason"]
-    #: Rejected, the same transaction can be sent again with a clearer picture.
+    #: Rejected, the same receipt can be sent again.
     r = await api.post("/payments", json=body, headers=auth(uid))
     assert r.status_code == 201
 
@@ -189,7 +184,7 @@ async def test_only_telegram_in_the_payments_group_can_decide(api, maker, told):
     paid = (
         await api.post(
             "/payments",
-            json={"pack": "large", "receipt_asset_id": pic, "txn": "55667788"},
+            json={"pack": "large", "receipt_asset_id": pic},
             headers=auth(uid),
         )
     ).json()
@@ -207,7 +202,7 @@ async def test_a_receipt_must_be_the_creators_own_picture(api, maker, told):
     _, someone_elses = await _creator(maker)
     r = await api.post(
         "/payments",
-        json={"pack": "small", "receipt_asset_id": someone_elses, "txn": "12345678"},
+        json={"pack": "small", "receipt_asset_id": someone_elses},
         headers=auth(uid),
     )
     assert r.status_code == 404
@@ -223,7 +218,7 @@ async def test_nothing_is_kept_when_the_team_cannot_be_told(api, maker, told, mo
     monkeypatch.setattr(team, "send_receipt", down)
     r = await api.post(
         "/payments",
-        json={"pack": "small", "receipt_asset_id": pic, "txn": "44556677"},
+        json={"pack": "small", "receipt_asset_id": pic},
         headers=auth(uid),
     )
     assert r.status_code == 503
