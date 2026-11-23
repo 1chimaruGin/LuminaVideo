@@ -477,6 +477,152 @@
   text-decoration: underline;
   text-underline-offset: 2px;
 }
+/* Buying credits by KBZPay: the packs, the QR beside the two steps, and the payments sent. */
+.lv .pf-pay {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.lv .pf-packs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.lv .pf-packs button {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.03);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07);
+  text-align: left;
+  transition: box-shadow 0.2s;
+}
+.lv .pf-packs button:hover {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2);
+}
+.lv .pf-packs button[aria-checked='true'] {
+  background: rgba(255, 255, 255, 0.07);
+  box-shadow: inset 0 0 0 1.5px var(--acc);
+}
+.lv .pf-packs b {
+  font-size: 15px;
+  font-weight: 600;
+}
+.lv .pf-packs span {
+  color: var(--ink-2);
+  font-size: 14px;
+}
+.lv .pf-packs small {
+  color: var(--acc);
+  font-size: 12px;
+}
+.lv .pf-pay-grid {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+.lv .pf-qr img {
+  display: block;
+  width: 100%;
+  border-radius: 14px;
+}
+.lv .pf-pay-steps ol {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  margin: 0;
+  padding-left: 20px;
+}
+.lv .pf-pay-steps li {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+.lv .pf-pay-steps li::marker {
+  color: var(--ink-3);
+}
+.lv .pf-pay-steps li > b {
+  font-size: 14.5px;
+  font-weight: 560;
+}
+.lv .pf-pay-steps li > small {
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+.lv .pf-kbz {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 22px;
+  margin-top: 2px;
+}
+.lv .pf-kbz > span {
+  display: flex;
+  flex-direction: column;
+}
+.lv .pf-kbz small {
+  color: var(--ink-3);
+  font-size: 11.5px;
+}
+.lv .pf-kbz b {
+  font-size: 15px;
+  font-weight: 560;
+  font-variant-numeric: tabular-nums;
+}
+.lv .pf-file {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  max-width: 360px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+  color: var(--ink-2);
+  font-size: 13.5px;
+  cursor: pointer;
+}
+.lv .pf-file span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lv .pf-file input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.lv .pf-txn {
+  width: 100%;
+  max-width: 360px;
+}
+.lv .pf-state {
+  font-size: 12.5px;
+  font-weight: 560;
+}
+.lv .pf-state-waiting {
+  color: var(--ink-2);
+}
+.lv .pf-state-confirmed {
+  color: var(--acc);
+}
+.lv .pf-state-rejected {
+  color: var(--bad);
+}
+@media (max-width: 640px) {
+  .lv .pf-packs,
+  .lv .pf-pay-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lv .pf-qr {
+    max-width: 220px;
+  }
+}
 .lv .pf-costs {
   margin-top: 10px;
 }

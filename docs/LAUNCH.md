@@ -17,10 +17,16 @@ must cover.
 | 4 | ~~Rate limit on `/auth/signup` and `/auth/session`~~ **done** (#52) — in the API itself (`api/limits.py`): sign-ups and sign-ins per address, wrong passwords per account; `api.` is DNS-only, so Cloudflare's rules never see it | — |
 | 5 | ~~Production settings~~ **done** — checked on the live server, 22 Nov 2026 (#26): production mode (so the API refuses a development or short `LUMINA_SECRET_KEY` at start); `WEB_BASE_URL` is `https://app.lumina-video.app` (sign-in returns only there, `localhost` and other sites refused); CORS allows the app and the landing page only; Google and GitHub redirect URIs on `https://api.lumina-video.app/auth/oauth/<provider>/callback`; every app link on the landing page goes to the app (its script swaps the `localhost` tag for `app.` on its own domain) | — |
 
-**Decided (18 Oct):** beta users do not pay. Packs, checkout and refills come after the beta.
-When they do, the payment route has to be chosen first — Stripe does not onboard businesses
-registered in Myanmar, so it is a Stripe-country entity, a merchant of record (Paddle, Lemon
-Squeezy), or manual KBZPay/WavePay with an admin grant. The integration is a day once chosen.
+**Decided (23 Nov 2026, #34): KBZPay only, confirmed by hand.** Profile → Plan & credits shows
+the packs (1,000 credits 45,000 Ks · 3,000 130,000 Ks · 10,000 420,000 Ks), the QR
+(`apps/web/public/pay/kbzpay-qr.jpg`) and the phone number. The creator pays, then sends the
+receipt's screenshot and transaction number; the bot posts it to the team's Telegram group with
+Confirm and Reject buttons, and a confirm adds the credits (`api/routers/payments.py`). On the
+server it needs, in `.env.production`: `KBZPAY_PHONE`, `KBZPAY_NAME` (quoted),
+`TELEGRAM_PAYMENTS_CHAT_ID` (the group, a negative number) and `TELEGRAM_WEBHOOK_SECRET` (any
+long random string); then, once, `docker compose … exec api python -m lumina.platform.team
+webhook`, which tells Telegram to send the button presses to `/payments/telegram`. Without
+`KBZPAY_PHONE` buying shows as coming soon.
 
 **Known gap (18 Oct):** the Generate-video lane's narration goes through the provider router,
 and no real text-to-speech provider is registered there — the router reports "every provider

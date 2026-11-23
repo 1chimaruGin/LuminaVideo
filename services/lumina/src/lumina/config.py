@@ -251,6 +251,16 @@ class Settings(BaseSettings):
     #: messages are only logged.
     telegram_bot_token: str = Field(default="", alias="TELEGRAM_BOT_TOKEN")
     telegram_chat_id: str = Field(default="", alias="TELEGRAM_CHAT_ID")
+    #: KBZPay (#35): the admin group a payment's receipt is sent to, with Confirm and Reject
+    #: buttons, and the secret Telegram sends back with every button press
+    #: (`setWebhook(secret_token=…)`), so nobody else can confirm a payment.
+    telegram_payments_chat_id: str = Field(default="", alias="TELEGRAM_PAYMENTS_CHAT_ID")
+    telegram_webhook_secret: str = Field(default="", alias="TELEGRAM_WEBHOOK_SECRET")
+    #: The KBZPay account creators pay: its phone number, the name on it and its QR picture
+    #: (a public address). Without a phone, buying credits is shown as coming soon.
+    kbzpay_phone: str = Field(default="", alias="KBZPAY_PHONE")
+    kbzpay_name: str = Field(default="", alias="KBZPAY_NAME")
+    kbzpay_qr_url: str = Field(default="/pay/kbzpay-qr.jpg", alias="KBZPAY_QR_URL")
 
     stripe_secret_key: str = Field(default="", alias="STRIPE_SECRET_KEY")
     stripe_webhook_secret: str = Field(default="", alias="STRIPE_WEBHOOK_SECRET")

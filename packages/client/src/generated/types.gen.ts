@@ -634,6 +634,12 @@ export type JobOut = {
     error: string | null;
 };
 
+export type KbzOut = {
+    phone: string;
+    name: string;
+    qr_url: string;
+};
+
 /**
  * A language Lumina can actually render.
  *
@@ -949,6 +955,17 @@ export type NewScene = {
     picture_asset_id?: string | null;
 };
 
+export type PackOut = {
+    id: string;
+    credits: number;
+    kyat: number;
+};
+
+export type PacksOut = {
+    packs: Array<PackOut>;
+    kbzpay: KbzOut | null;
+};
+
 /**
  * A PDF or a comic archive, as one picture per page, in reading order.
  */
@@ -960,6 +977,25 @@ export type PagesOut = {
 export type PasswordIn = {
     current?: string | null;
     new: string;
+};
+
+export type PaymentIn = {
+    pack: 'small' | 'medium' | 'large';
+    receipt_asset_id: string;
+    txn: string;
+};
+
+export type PaymentOut = {
+    id: string;
+    code: string;
+    pack: string;
+    credits: number;
+    kyat: number;
+    txn: string;
+    state: string;
+    reason: string | null;
+    created_at: string;
+    decided_at: string | null;
 };
 
 export type PhaseOut = {
@@ -7916,6 +7952,80 @@ export type AvatarMakeResponses = {
 };
 
 export type AvatarMakeResponse = AvatarMakeResponses[keyof AvatarMakeResponses];
+
+export type PaymentsPacksData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/payments/packs';
+};
+
+export type PaymentsPacksResponses = {
+    /**
+     * Successful Response
+     */
+    200: PacksOut;
+};
+
+export type PaymentsPacksResponse = PaymentsPacksResponses[keyof PaymentsPacksResponses];
+
+export type PaymentsMineData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/payments';
+};
+
+export type PaymentsMineErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type PaymentsMineError = PaymentsMineErrors[keyof PaymentsMineErrors];
+
+export type PaymentsMineResponses = {
+    /**
+     * Successful Response
+     */
+    200: Array<PaymentOut>;
+};
+
+export type PaymentsMineResponse = PaymentsMineResponses[keyof PaymentsMineResponses];
+
+export type PaymentsPayData = {
+    body: PaymentIn;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/payments';
+};
+
+export type PaymentsPayErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type PaymentsPayError = PaymentsPayErrors[keyof PaymentsPayErrors];
+
+export type PaymentsPayResponses = {
+    /**
+     * Successful Response
+     */
+    201: PaymentOut;
+};
+
+export type PaymentsPayResponse = PaymentsPayResponses[keyof PaymentsPayResponses];
 
 export type AdminGiveCreditsData = {
     body: GrantIn;

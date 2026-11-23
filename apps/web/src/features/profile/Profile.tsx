@@ -25,6 +25,9 @@ import {
   useLinkProvider,
   useMonth,
   useMyVoice,
+  usePacks,
+  usePay,
+  usePayments,
   useSeriesPrices,
   useSession,
   useTariff,
@@ -760,17 +763,7 @@ function Credits({ balance, onChanged }: { balance: number | null; onChanged: ()
         </span>
       </div>
 
-      <div className="pf-buy">
-        <span>
-          <b>
-            Buy credits <span className="ui-soon">Soon</span>
-          </b>
-          <small>
-            Payments open soon, by KBZPay, WavePay or card. Need credits now? Write to{' '}
-            <a href={`mailto:${SUPPORT}`}>{SUPPORT}</a>.
-          </small>
-        </span>
-      </div>
+      <Buy />
 
       {groups.length ? (
         <div className="pf-costs">
@@ -843,6 +836,180 @@ function Credits({ balance, onChanged }: { balance: number | null; onChanged: ()
 
       {account.data?.is_admin ? <GiveCredits onGiven={onChanged} /> : null}
     </>
+  )
+}
+
+/** "1,000 credits" / "45,000 Ks". */
+const ks = (n: number) => `${n.toLocaleString('en')} Ks`
+
+/**
+ * Buying credits by KBZPay, confirmed by hand (#35): pick a pack, pay our account by its QR or
+ * phone number, then send the receipt and its transaction number. The team checks it in
+ * Telegram; the credits arrive when it is confirmed, and a rejection says why.
+ */
+function Buy() {
+  const packs = usePacks()
+  const payments = usePayments()
+  const pay = usePay()
+  const [pack, setPack] = useState('small')
+  const [file, setFile] = useState<File | null>(null)
+  const [txn, setTxn] = useState('')
+  const [sending, setSending] = useState(false)
+  const [failed, setFailed] = useState<unknown>(null)
+  const [copied, setCopied] = useState(false)
+  const kbz = packs.data?.kbzpay
+  const list = packs.data?.packs ?? []
+  const chosen = list.find((p) => p.id === pack) ?? list[0]
+  //: What the smallest pack would cost for as many credits: the saving a bigger one shows.
+  const each = list[0] ? list[0].kyat / list[0].credits : 0
+  if (!packs.data) return null
+  if (!kbz || !chosen)
+    return (
+      <div className="pf-buy">
+        <span>
+          <b>
+            Buy credits <span className="ui-soon">Soon</span>
+          </b>
+          <small>
+            Payments open soon, by KBZPay. Need credits now? Write to{' '}
+            <a href={`mailto:${SUPPORT}`}>{SUPPORT}</a>.
+          </small>
+        </span>
+      </div>
+    )
+  const send = async () => {
+    if (!file || txn.trim().length < 4 || sending) return
+    setSending(true)
+    setFailed(null)
+    try {
+      const up = await uploadFile(file)
+      await pay.mutateAsync({ pack: chosen.id as 'small', receipt_asset_id: up.asset_id, txn })
+      setFile(null)
+      setTxn('')
+    } catch (e) {
+      setFailed(e)
+    } finally {
+      setSending(false)
+    }
+  }
+  const copy = () =>
+    void navigator.clipboard
+      ?.writeText(kbz.phone)
+      .then(() => setCopied(true))
+      .catch(() => {})
+  return (
+    <section className="pf-pay" aria-label="Buy credits">
+      <h3 className="pf-sub3">Buy credits</h3>
+      <div className="pf-packs" role="radiogroup" aria-label="Pack">
+        {list.map((p) => {
+          const saved = Math.round(p.credits * each - p.kyat)
+          return (
+            <button
+              key={p.id}
+              type="button"
+              role="radio"
+              aria-checked={p.id === chosen.id}
+              onClick={() => setPack(p.id)}
+            >
+              <b>{p.credits.toLocaleString('en')} credits</b>
+              <span>{ks(p.kyat)}</span>
+              <small>{saved > 0 ? `Save ${ks(saved)}` : 'Starter'}</small>
+            </button>
+          )
+        })}
+      </div>
+
+      <div className="pf-pay-grid">
+        <div className="pf-qr">
+          <img src={kbz.qr_url} alt="KBZPay QR to pay Lumina" />
+        </div>
+        <div className="pf-pay-steps">
+          <ol>
+            <li>
+              <b>Pay {ks(chosen.kyat)} with KBZPay</b>
+              <small>Scan the QR, or pay this number. Pay the exact amount.</small>
+              <span className="pf-kbz">
+                <span>
+                  <small>Phone</small>
+                  <b>{kbz.phone}</b>
+                </span>
+                <span>
+                  <small>Name</small>
+                  <b>{kbz.name}</b>
+                </span>
+                <button type="button" className="ui-chip pf-sm" onClick={copy}>
+                  {copied ? 'Copied' : 'Copy number'}
+                </button>
+              </span>
+            </li>
+            <li>
+              <b>Send the receipt</b>
+              <small>A screenshot of the payment, and the transaction number on it.</small>
+              <label className="pf-file">
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+                />
+                <span>{file ? file.name : 'Choose the screenshot'}</span>
+              </label>
+              <input
+                className="pf-txn"
+                placeholder="Transaction number"
+                aria-label="Transaction number"
+                inputMode="numeric"
+                maxLength={60}
+                value={txn}
+                onChange={(e) => setTxn(e.target.value)}
+              />
+              <button
+                type="button"
+                className="ui-go pf-sm"
+                disabled={!file || txn.trim().length < 4 || sending}
+                onClick={() => void send()}
+              >
+                {sending ? 'Sending…' : 'Send receipt'}
+              </button>
+              {failed ? (
+                <small className="pf-note pf-bad">
+                  {messageOf(failed) ?? 'That did not send. Try again.'}
+                </small>
+              ) : pay.isSuccess ? (
+                <small className="pf-note">
+                  Sent. The team checks it soon, and your credits arrive when it is confirmed.
+                </small>
+              ) : null}
+            </li>
+          </ol>
+        </div>
+      </div>
+
+      {payments.data?.length ? (
+        <div className="pf-hist pf-paid">
+          {payments.data.map((p) => (
+            <div className="pf-h pf-h-2" key={p.id}>
+              <span className="pf-what">
+                <span>
+                  {p.credits.toLocaleString('en')} credits · {ks(p.kyat)}
+                </span>
+                <small>
+                  {p.state === 'rejected' && p.reason
+                    ? p.reason
+                    : `Transaction ${p.txn} · ${new Date(p.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`}
+                </small>
+              </span>
+              <b className={`pf-state pf-state-${p.state}`}>
+                {p.state === 'waiting'
+                  ? 'Being checked'
+                  : p.state === 'confirmed'
+                    ? 'Added'
+                    : 'Rejected'}
+              </b>
+            </div>
+          ))}
+        </div>
+      ) : null}
+    </section>
   )
 }
 
