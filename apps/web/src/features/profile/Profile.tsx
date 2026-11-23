@@ -51,6 +51,7 @@ import {
   IconLink,
   IconLock,
   IconOut,
+  IconUpload,
   IconUser,
 } from '../../ui/icons'
 import { squareAvatar } from './avatar'
@@ -943,22 +944,17 @@ function Buy() {
             <li>
               <b>Send the receipt</b>
               <small>A screenshot of the payment in KBZPay.</small>
-              <label className="pf-file">
-                <input
-                  type="file"
-                  accept="image/*"
-                  onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-                />
-                <span>{file ? file.name : 'Upload receipt'}</span>
-              </label>
-              <button
-                type="button"
-                className="ui-go pf-sm"
-                disabled={!file || sending}
-                onClick={() => void send()}
-              >
-                {sending ? 'Sending…' : 'Send'}
-              </button>
+              <ReceiptPick file={file} onFile={setFile} disabled={sending} />
+              {file ? (
+                <button
+                  type="button"
+                  className="ui-go pf-send"
+                  disabled={sending}
+                  onClick={() => void send()}
+                >
+                  {sending ? 'Sending…' : 'Send receipt'}
+                </button>
+              ) : null}
               {failed ? (
                 <small className="pf-note pf-bad">
                   {messageOf(failed) ?? 'That did not send. Try again.'}
@@ -999,6 +995,92 @@ function Buy() {
         </div>
       ) : null}
     </section>
+  )
+}
+
+/**
+ * The receipt's screenshot: a large box to press (or drop the picture on) until one is chosen,
+ * then the picture itself, with Change and Remove.
+ */
+function ReceiptPick({
+  file,
+  onFile,
+  disabled,
+}: {
+  file: File | null
+  onFile: (f: File | null) => void
+  disabled: boolean
+}) {
+  const [over, setOver] = useState(false)
+  const [preview, setPreview] = useState<string | null>(null)
+  useEffect(() => {
+    if (!file) return setPreview(null)
+    const url = URL.createObjectURL(file)
+    setPreview(url)
+    return () => URL.revokeObjectURL(url)
+  }, [file])
+  const take = (f: File | undefined | null) => {
+    if (f && f.type.startsWith('image/')) onFile(f)
+  }
+  const input = (
+    <input
+      type="file"
+      accept="image/*"
+      disabled={disabled}
+      onChange={(e) => {
+        take(e.target.files?.[0])
+        e.target.value = ''
+      }}
+    />
+  )
+  if (file)
+    return (
+      <div className="pf-picked">
+        {preview ? <img src={preview} alt="Your receipt" /> : <span className="pf-thumb" />}
+        <span className="pf-picked-name">
+          <b>{file.name}</b>
+          <small>Receipt ready to send</small>
+        </span>
+        <span className="pf-acts">
+          <label className="ui-chip pf-sm pf-change">
+            {input}
+            Change
+          </label>
+          <button
+            type="button"
+            className="ui-chip pf-sm"
+            disabled={disabled}
+            onClick={() => onFile(null)}
+          >
+            Remove
+          </button>
+        </span>
+      </div>
+    )
+  return (
+    <label
+      className="pf-drop"
+      data-over={over || undefined}
+      onDragOver={(e) => {
+        e.preventDefault()
+        setOver(true)
+      }}
+      onDragLeave={() => setOver(false)}
+      onDrop={(e) => {
+        e.preventDefault()
+        setOver(false)
+        take(e.dataTransfer.files?.[0])
+      }}
+    >
+      {input}
+      <span className="pf-drop-ico" aria-hidden="true">
+        <IconUpload />
+      </span>
+      <span>
+        <b>Upload receipt</b>
+        <small>Choose the KBZPay screenshot, or drop it here</small>
+      </span>
+    </label>
   )
 }
 
