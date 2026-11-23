@@ -126,9 +126,7 @@ async def test_buying_is_shown_as_coming_until_the_account_is_set(api, monkeypat
     ]
 
 
-async def test_a_receipt_goes_to_the_group_and_a_confirm_adds_the_credits_once(
-    api, maker, told
-):
+async def test_a_receipt_goes_to_the_group_and_a_confirm_adds_the_credits_once(api, maker, told):
     uid, pic = await _creator(maker)
     packs = (await api.get("/payments/packs")).json()
     assert packs["kbzpay"]["phone"] == "09700000000"
