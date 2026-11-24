@@ -96,6 +96,7 @@ export function Create({
   const voices = useVoices(language)
   const agree = useAgree()
   const add = useAddRecording()
+  const edit = useEditRecording()
   const send = useSendTraining()
   const seen = useSeenTraining()
   //: Their news, seen here: the dot on Voice and the notice on Home go once they have looked.
@@ -137,30 +138,66 @@ export function Create({
           ? 'recordings'
           : 'how'
 
+  /*
+   * Recordings, and their scripts as text files.
+   *
+   * A `.txt` goes with the recording of the same name (`part2.txt` with `part2.wav`): one chosen
+   * in the same batch, or one already here still waiting for its words. So twenty recordings and
+   * their twenty scripts are one choice of files, not twenty pastes.
+   */
   const upload = useCallback(
     async (files: File[]) => {
       setProblem(null)
-      for (const file of files) {
+      const texts = new Map<string, File>()
+      const sounds: File[] = []
+      for (const f of files) {
+        if (isText(f)) texts.set(stem(f.name), f)
+        else sounds.push(f)
+      }
+      const left: string[] = []
+      for (const [k, f] of texts) {
+        if (sounds.some((a) => stem(a.name) === k)) continue
+        const r = recs.find((x) => x.how === 'uploaded' && stem(x.name) === k)
+        const words = (await f.text()).trim()
+        if (!r || !words) {
+          left.push(f.name)
+          continue
+        }
+        try {
+          await edit.mutateAsync({ id: r.id, text: words })
+        } catch (err) {
+          setProblem(messageOf(err, `${f.name} could not be added. Try again.`))
+        }
+      }
+      for (const file of sounds) {
         const key = `${file.name}:${file.size}:${Date.now()}`
+        const words = (await texts.get(stem(file.name))?.text())?.trim() || undefined
         setPending((p) => [{ key, name: file.name, share: 0 }, ...p])
         try {
           const made = await add.mutateAsync({
             file,
             how: 'uploaded',
+            text: words,
             onProgress: (share) =>
               setPending((p) => p.map((x) => (x.key === key ? { ...x, share } : x))),
           })
-          //: Its words are asked for at once: it counts only with them.
-          if (made.check !== 'short' && made.check !== 'silent') setScripting((x) => x ?? made.id)
+          //: Its words are asked for at once when they did not come with it: it counts only
+          //: with them.
+          if (!words && made.check !== 'short' && made.check !== 'silent')
+            setScripting((x) => x ?? made.id)
         } catch (err) {
           setProblem(messageOf(err, `${file.name} could not be added. Try another.`))
         } finally {
           setPending((p) => p.filter((x) => x.key !== key))
         }
       }
+      if (left.length)
+        setProblem(
+          `${left.join(', ')}: no recording here has the same name. Choose each script together with its recording.`,
+        )
       setView('recordings')
     },
-    [add],
+    [add, edit, recs],
   )
 
   /** Nothing is kept before the agreement: asked for first, then on to what they wanted. */
@@ -315,7 +352,7 @@ export function Create({
         <input
           ref={picker}
           type="file"
-          accept="audio/*,video/*"
+          accept="audio/*,video/*,.txt,text/plain"
           multiple
           hidden
           onChange={(e) => {
@@ -930,6 +967,7 @@ function Script({ r, onClose }: { r: RecordingOut; onClose: () => void }) {
   const edit = useEditRecording()
   const [text, setText] = useState('')
   const box = useRef<HTMLDivElement>(null)
+  const file = useRef<HTMLInputElement>(null)
   //: Opened at the foot of a board that scrolls: brought into view, its button too.
   useEffect(() => {
     void box.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
@@ -948,6 +986,17 @@ function Script({ r, onClose }: { r: RecordingOut; onClose: () => void }) {
         }
         onChange={(e) => setText(e.target.value)}
       />
+      <input
+        ref={file}
+        type="file"
+        accept=".txt,text/plain"
+        hidden
+        onChange={(e) => {
+          const f = e.target.files?.[0]
+          e.target.value = ''
+          if (f) void f.text().then((t) => setText(t.trim()))
+        }}
+      />
       <div className="ts-edrow">
         <button
           type="button"
@@ -956,6 +1005,9 @@ function Script({ r, onClose }: { r: RecordingOut; onClose: () => void }) {
           onClick={() => edit.mutate({ id: r.id, text: text.trim() }, { onSuccess: onClose })}
         >
           {edit.isPending ? 'Saving…' : 'Save its script'}
+        </button>
+        <button type="button" className="ts-chip ts-chip-sm" onClick={() => file.current?.click()}>
+          Choose a .txt file
         </button>
         <button type="button" className="ts-link" onClick={onClose}>
           Later
@@ -972,6 +1024,15 @@ function Script({ r, onClose }: { r: RecordingOut; onClose: () => void }) {
     </div>
   )
 }
+
+/** A script chosen as a file. */
+const isText = (f: File) => f.type === 'text/plain' || /\.txt$/i.test(f.name)
+/** A file's name without its extension, for pairing a script with its recording. */
+const stem = (name: string) =>
+  name
+    .replace(/\.[^.]+$/, '')
+    .trim()
+    .toLowerCase()
 
 /** Whether an upload still waits for its words to count. */
 const needsScript = (r: RecordingOut) =>
@@ -1107,7 +1168,7 @@ function Recordings({
             <Ev tone="blue">{mins((st.need_ms ?? 1_800_000) - st.ms)} to go</Ev>
             <span>
               {needing
-                ? `Add what you said to ${needing === 1 ? 'your upload' : `${needing} uploads`}: each counts once its words are known.`
+                ? `Add what you said to ${needing === 1 ? 'your upload' : `${needing} uploads`}: each counts once its words are known. Choose files takes .txt scripts too, matched by name.`
                 : 'Keep going: read a page or two more, or add another recording of you.'}
             </span>
           </>
