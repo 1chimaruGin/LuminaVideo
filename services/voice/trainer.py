@@ -54,6 +54,9 @@ VOLUME = "lumina-voices"
 OWN = "own"
 #: How often an idle trainer asks for work.
 POLL_S = 180
+#: How long a call to Lumina keeps trying while it is away: a deploy restarts it, and a training
+#: must not be marked failed, nor this trainer stop, for the minute or two that takes.
+PATIENCE_S = 15 * 60
 
 
 #: Sentences needed after cleaning before a voice is worth training: about 20 minutes of them.
@@ -78,6 +81,26 @@ class Api:
         self.key = key
 
     def _ask(self, method: str, path: str, body: dict[str, Any] | None = None) -> Any:
+        """One call, tried again while Lumina is away (a 5xx or no answer), for `PATIENCE_S`.
+        A refusal (4xx) is not tried again. Every call here is safe to repeat."""
+        waited, wait = 0.0, 5.0
+        while True:
+            try:
+                return self._once(method, path, body)
+            except urllib.error.HTTPError as exc:
+                if exc.code < 500 or waited >= PATIENCE_S:
+                    raise
+                why = f"HTTP {exc.code}"
+            except (urllib.error.URLError, TimeoutError, ConnectionError) as exc:
+                if waited >= PATIENCE_S:
+                    raise
+                why = type(exc).__name__
+            print(f"{method} {path}: {why}; trying again in {wait:.0f} s", flush=True)
+            time.sleep(wait)
+            waited += wait
+            wait = min(wait * 2, 60.0)
+
+    def _once(self, method: str, path: str, body: dict[str, Any] | None) -> Any:
         data = json.dumps(body).encode() if body is not None else None
         req = urllib.request.Request(
             f"{self.base}{path}",
@@ -364,10 +387,16 @@ def main() -> None:
         sys.exit("--publish dir needs --own-dir")
     api = Api(args.api, key)
     while True:
-        for vid in api.forgotten():
-            unpublish(vid, args.publish, Path(args.own_dir) if args.own_dir else None)
-            api.removed(vid)
-        jobs = api.queue()
+        try:
+            for vid in api.forgotten():
+                unpublish(vid, args.publish, Path(args.own_dir) if args.own_dir else None)
+                api.removed(vid)
+            jobs = api.queue()
+        except urllib.error.URLError as exc:
+            # Away for longer than a deploy: keep the trainer up and ask again later.
+            print(f"Lumina did not answer: {exc}", flush=True)
+            time.sleep(POLL_S)
+            continue
         if jobs:
             job = jobs[0]
             print(f"training {job.channel_id[:8]}: {len(job.recordings)} recordings", flush=True)
