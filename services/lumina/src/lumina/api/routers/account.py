@@ -41,7 +41,7 @@ from lumina.db.models import (
 )
 from lumina.domain.money import Cents
 from lumina.execution import clone
-from lumina.platform import auth, oauth
+from lumina.platform import auth, bot, oauth
 from lumina.state.channels import clone_of
 from lumina.state.ledger import Ledger
 from lumina.state.retention import drop_unused, files_of
@@ -107,7 +107,12 @@ async def _account_out(session: Session, user: User) -> AccountOut:
         linked=[LinkedOut(provider=i.provider, email=i.email) for i in linked],
         linkable=[
             ProviderOut(**p) for p in oauth.available() if p["enabled"] and p["id"] not in joined
-        ],
+        ]
+        + (
+            [ProviderOut(id="telegram", name="Telegram", enabled=True)]
+            if bot.configured() and "telegram" not in joined
+            else []
+        ),
         is_admin=get_settings().is_admin(user.email),
     )
 
@@ -122,6 +127,11 @@ async def change_password(body: PasswordIn, session: Session, user: CurrentUser)
     """
     if user.password_hash and not auth.verify_password(user.password_hash, body.current or ""):
         raise HTTPException(status.HTTP_403_FORBIDDEN, _WRONG_PASSWORD)
+    if not user.email:
+        #: A password signs in with an email, and an account made with Telegram has none.
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "Add Google or GitHub first, so the account has an email"
+        )
     user.password_hash = auth.hash_password(body.new)
     await session.commit()
     log.info("account.password", user=str(user.id))
@@ -273,9 +283,11 @@ async def delete_account(body: DeleteAccountIn, session: Session, user: CurrentU
          content — the same upload behind two accounts is stored once — so a file another
          account still points at stays.
     """
-    if body.email.strip().lower() != user.email.strip().lower():
+    wanted = (user.email or "delete").strip().lower()
+    if body.email.strip().lower() != wanted:
         raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_CONTENT, "Type your account's email exactly"
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "Type your account's email exactly" if user.email else "Type delete",
         )
     if user.password_hash and not auth.verify_password(user.password_hash, body.password or ""):
         raise HTTPException(status.HTTP_403_FORBIDDEN, _WRONG_PASSWORD)

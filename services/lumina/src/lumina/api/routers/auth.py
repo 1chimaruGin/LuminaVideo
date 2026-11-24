@@ -38,7 +38,7 @@ from lumina.api.schemas import ProviderOut, SessionOut, SignIn, SignUp
 from lumina.config import get_settings
 from lumina.db.models import Channel, OAuthIdentity, User
 from lumina.domain.money import Cents
-from lumina.platform import auth, oauth
+from lumina.platform import auth, bot, oauth
 from lumina.state.ledger import Ledger
 
 log = structlog.get_logger(__name__)
@@ -163,7 +163,9 @@ async def providers() -> list[ProviderOut]:
     someone wondering whether they misremembered; a button that is visibly off, with a reason,
     tells the truth — and tells whoever is deploying this what is missing.
     """
-    return [ProviderOut(**p) for p in oauth.available()]
+    return [ProviderOut(**p) for p in oauth.available()] + [
+        ProviderOut(id="telegram", name="Telegram", enabled=bot.configured())
+    ]
 
 
 @router.get("/oauth/{provider}/start")
@@ -308,25 +310,9 @@ async def _link(session: Session, identity: oauth.Identity) -> User:
             raise EmailTakenError
         user = match
     else:
-        user = User(
-            email=email,
-            password_hash=None,  # OAuth-only until they choose to set one
-            display_name=identity.display_name,
-            locale="en",
+        user = await new_account(
+            session, email=email, display_name=identity.display_name or email.split("@")[0]
         )
-        session.add(user)
-        await session.flush()
-
-        session.add(
-            Channel(
-                user_id=user.id,
-                name=identity.display_name or email.split("@")[0],
-                language="en",
-                identity={},
-            )
-        )
-        await session.flush()
-        await Ledger(session).grant(user.id, WELCOME_CREDITS, reason="welcome")
 
     session.add(
         OAuthIdentity(
@@ -337,6 +323,18 @@ async def _link(session: Session, identity: oauth.Identity) -> User:
         )
     )
     await session.flush()
+    return user
+
+
+async def new_account(session: Session, *, email: str | None, display_name: str) -> User:
+    """An account made by a provider: no password until they choose one, a channel, and the
+    welcome credits. `email` is None when the provider shares none (Telegram)."""
+    user = User(email=email, password_hash=None, display_name=display_name, locale="en")
+    session.add(user)
+    await session.flush()
+    session.add(Channel(user_id=user.id, name=display_name, language="en", identity={}))
+    await session.flush()
+    await Ledger(session).grant(user.id, WELCOME_CREDITS, reason="welcome")
     return user
 
 
@@ -373,6 +371,12 @@ async def _join(
                 email=identity.email,
             )
         )
+        #: An account made with Telegram has no address: the provider's verified one becomes
+        #: its own, unless another account already has it.
+        if user.email is None and identity.email and identity.email_verified:
+            email = _normalise(identity.email)
+            if await _find(session, email) is None:
+                user.email = email
         await session.commit()
     log.info("auth.oauth.joined", provider=identity.provider, user=str(user.id))
     return _back(f"#/profile?linked={identity.provider}", next_url=next_url)

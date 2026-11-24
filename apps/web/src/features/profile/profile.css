@@ -1112,3 +1112,6 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+.lv .pf-tg {
+  padding: 12px 0;
+}

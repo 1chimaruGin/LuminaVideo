@@ -142,7 +142,8 @@ class SessionOut(BaseModel):
     #: handing it out as the credential makes every log line a credential leak.
     token: str
     user_id: uuid.UUID
-    email: str
+    #: None for an account made with Telegram.
+    email: str | None
     display_name: str | None
     #: The account's picture, served at `/assets/{id}`; None shows initials.
     avatar_asset_id: uuid.UUID | None = None
@@ -161,7 +162,8 @@ class LinkedOut(BaseModel):
 class AccountOut(BaseModel):
     """What the Account page shows about how you sign in, and what you may do."""
 
-    email: str
+    #: None for an account made with Telegram, until Google or GitHub is joined.
+    email: str | None
     display_name: str | None
     avatar_asset_id: uuid.UUID | None = None
     #: False for an account made with Google or GitHub that never chose a password: it can set
@@ -194,7 +196,8 @@ class LinkOut(BaseModel):
 
 
 class DeleteAccountIn(BaseModel):
-    """Typed, not clicked: the account's email, and its password when it has one."""
+    """Typed, not clicked: the account's email (or the word "delete" when it has none), and
+    its password when it has one."""
 
     email: str = Field(min_length=3, max_length=320)
     password: str | None = Field(default=None, max_length=200)

@@ -52,7 +52,9 @@ class User(Base, TimestampMixin):
     __tablename__ = "users"
 
     id: Mapped[uuid.UUID] = _pk()
-    email: Mapped[str] = mapped_column(String(320), unique=True, nullable=False)
+    #: None for an account made with Telegram, which shares no address; joining Google or
+    #: GitHub later fills it in with their verified one.
+    email: Mapped[str | None] = mapped_column(String(320), unique=True)
     password_hash: Mapped[str | None] = mapped_column(Text)  # null for OAuth-only accounts
     display_name: Mapped[str | None] = mapped_column(String(120))
     #: The round picture on the Profile page and in the top bar; initials when there is none.
@@ -612,4 +614,31 @@ class Payment(Base, TimestampMixin):
     decided_by: Mapped[str | None] = mapped_column(String(120))
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     #: The group message with the buttons, edited once it is decided.
+    message_id: Mapped[int | None] = mapped_column(BigInteger)
+
+
+class TelegramLogin(Base, TimestampMixin):
+    """One "Continue with Telegram": the browser that asked, the bot's question in Telegram, and
+    the answer.
+
+    The `code` travels in the t.me link, so anyone who sees the link knows it — all it lets
+    them do is have the bot ask. Only the browser that asked holds the secret behind
+    `secret_hash`, and only it collects the session once the person presses Yes in Telegram.
+    """
+
+    __tablename__ = "telegram_logins"
+
+    id: Mapped[uuid.UUID] = _pk()
+    code: Mapped[str] = mapped_column(String(48), unique=True, nullable=False)
+    secret_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    #: The account that asked to join Telegram, from Profile; None when signing in.
+    link_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE")
+    )
+    #: waiting (link made), asked (the bot asked in Telegram), approved, denied, used.
+    state: Mapped[str] = mapped_column(String(16), nullable=False, default="waiting")
+    #: Who opened the link in Telegram: their id, which is also their chat with the bot.
+    telegram_id: Mapped[int | None] = mapped_column(BigInteger)
+    telegram_name: Mapped[str | None] = mapped_column(String(160))
+    #: The bot's question, edited once it is answered.
     message_id: Mapped[int | None] = mapped_column(BigInteger)

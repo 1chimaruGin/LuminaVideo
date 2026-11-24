@@ -6,11 +6,13 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type {
   AccountOut,
   ChannelOut,
+  CheckOut,
   PacksOut,
   PaymentIn,
   PaymentOut,
   ProviderOut,
   SessionOut,
+  StartOut,
 } from '@lumina/client'
 import {
   paymentsMine,
@@ -18,6 +20,9 @@ import {
   paymentsPay,
   authProviders,
   authSignIn,
+  authTelegramCheck,
+  authTelegramLink,
+  authTelegramStart,
   authSignUp,
   authWhoami,
   channelEditChannel,
@@ -132,6 +137,52 @@ export function useProviders() {
     retry: false,
     queryFn: async () => as<ProviderOut[]>((await authProviders({ throwOnError: true })).data),
   })
+}
+
+/**
+ * Begin "Continue with Telegram": a t.me link (and its QR code) to open, and the code and secret
+ * to ask about it with. `join` joins Telegram to the signed-in account instead of signing in.
+ */
+export function useTelegramStart(join: boolean) {
+  return useMutation({
+    meta: INLINE,
+    mutationFn: async () =>
+      as<StartOut>(
+        (await (join ? authTelegramLink : authTelegramStart)({ throwOnError: true })).data,
+      ),
+  })
+}
+
+/** Whether Yes was pressed in Telegram: asked every couple of seconds until it is decided. */
+export function useTelegramCheck(started: StartOut | undefined) {
+  return useQuery({
+    queryKey: ['telegram', started?.code],
+    enabled: !!started,
+    retry: false,
+    gcTime: 0,
+    refetchInterval: (q) => {
+      const state = q.state.data?.state
+      return !state || state === 'waiting' || state === 'asked'
+        ? (started?.every_ms ?? 2000)
+        : false
+    },
+    //: The person is in Telegram while this runs, so this tab is usually in the background.
+    refetchIntervalInBackground: true,
+    queryFn: async () =>
+      as<CheckOut>(
+        (
+          await authTelegramCheck({
+            body: { code: started!.code, secret: started!.secret },
+            throwOnError: true,
+          })
+        ).data,
+      ),
+  })
+}
+
+/** A Telegram sign-in finished: the session it brought, used like any other. */
+export function useTelegramSignedIn() {
+  return onSignedIn(useQueryClient())
 }
 
 export function useChannel() {

@@ -9,6 +9,8 @@
  */
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 
+import { useQueryClient } from '@tanstack/react-query'
+
 import type { PricesOut, TariffOut } from '@lumina/client'
 
 import { downloadMyData } from '../../api/client'
@@ -39,9 +41,11 @@ import {
   MarkGitHub,
   MarkGoogle,
   MarkInstagram,
+  MarkTelegram,
   MarkTikTok,
   MarkYouTube,
 } from '../../app/brand-icons'
+import { TelegramWait } from '../auth/Telegram'
 import { AvatarFace } from '../../ui/Avatar'
 import { Skeleton } from '../../ui/Img'
 import {
@@ -178,7 +182,7 @@ export function Profile({ s }: { s: Studio }) {
           <Card id="account" title="Account">
             <NameRow name={name} />
             <PhotoRow photo={photo} picture={picture} initials={initials(name)} />
-            <Row label="Email">{email || '—'}</Row>
+            <Row label="Email">{email || <span className="pf-mute">None yet</span>}</Row>
             <SignedInWith />
             <PasswordRow />
             <Row label="Studio language" end={<span className="ui-soon">More soon</span>}>
@@ -197,8 +201,9 @@ export function Profile({ s }: { s: Studio }) {
           <Card
             id="connected"
             title="Connected accounts"
-            sub="Post finished videos straight to your channels."
+            sub="Hear about new features on Telegram, and soon post finished videos to your channels."
           >
+            <TelegramRow />
             {(
               [
                 ['TikTok', <MarkTikTok size={17} key="t" />],
@@ -334,12 +339,14 @@ const PROVIDER_NAMES: Record<string, string> = {
   google: 'Google',
   github: 'GitHub',
   apple: 'Apple',
+  telegram: 'Telegram',
 }
 const named = (id: string) => PROVIDER_NAMES[id] ?? id
 const MARKS: Record<string, (p: { size?: number }) => ReactNode> = {
   google: MarkGoogle,
   github: MarkGitHub,
   apple: MarkApple,
+  telegram: MarkTelegram,
 }
 /** The provider's own mark, at the size of a chip's text. */
 function MarkOf({ id }: { id: string }) {
@@ -373,20 +380,22 @@ function SignedInWith() {
         error ? <span className="pf-bad">{messageOf(error) ?? 'That did not work.'}</span> : outcome
       }
       end={
-        a?.linkable.length ? (
+        a?.linkable.some((p) => p.id !== 'telegram') ? (
           <span className="pf-acts">
-            {a.linkable.map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                className="ui-chip pf-brand"
-                disabled={link.isPending}
-                onClick={() => link.mutate(p.id)}
-              >
-                <MarkOf id={p.id} />
-                Add {p.name}
-              </button>
-            ))}
+            {a.linkable
+              .filter((p) => p.id !== 'telegram')
+              .map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  className="ui-chip pf-brand"
+                  disabled={link.isPending}
+                  onClick={() => link.mutate(p.id)}
+                >
+                  <MarkOf id={p.id} />
+                  Add {p.name}
+                </button>
+              ))}
           </span>
         ) : null
       }
@@ -400,7 +409,8 @@ function SignedInWith() {
             <span key={l.provider} className="pf-tag">
               <MarkOf id={l.provider} />
               {named(l.provider)}
-              {ways > 1 ? (
+              {/* Telegram is connected and taken off under Connected accounts, not here too. */}
+              {ways > 1 && l.provider !== 'telegram' ? (
                 <button
                   type="button"
                   aria-label={`Take ${named(l.provider)} off`}
@@ -414,6 +424,96 @@ function SignedInWith() {
             </span>
           ))}
         </span>
+      )}
+    </Row>
+  )
+}
+
+/**
+ * Telegram: where Lumina's news reaches you, and one more way to sign in.
+ *
+ * Connected by the same "open Telegram, press Yes" as signing in. Soon, not a dead button,
+ * while this server has no bot.
+ */
+function TelegramRow() {
+  const account = useAccount()
+  const unlink = useUnlinkProvider()
+  const qc = useQueryClient()
+  const [open, setOpen] = useState(false)
+  const [joined, setJoined] = useState(false)
+  const a = account.data
+  const on = a?.linked.some((l) => l.provider === 'telegram') ?? false
+  const can = a?.linkable.some((p) => p.id === 'telegram') ?? false
+  //: The only way into the account (made with Telegram): it cannot be taken off.
+  const only = !!a && on && !a.has_password && a.linked.length === 1
+  const label = (
+    <span className="pf-sn">
+      <span className="pf-ic">
+        <MarkTelegram size={17} />
+      </span>
+      Telegram
+    </span>
+  )
+  if (open) {
+    return (
+      <div className="pf-tg">
+        <TelegramWait
+          join
+          onDone={() => {
+            setOpen(false)
+            setJoined(true)
+            void qc.invalidateQueries({ queryKey: ['account'] })
+          }}
+          onCancel={() => setOpen(false)}
+        />
+      </div>
+    )
+  }
+  return (
+    <Row
+      label={label}
+      note={
+        unlink.error ? (
+          <span className="pf-bad">{messageOf(unlink.error) ?? 'That did not work.'}</span>
+        ) : joined && on ? (
+          'News of new features will come there, and you can sign in with it.'
+        ) : null
+      }
+      end={
+        !a || only ? null : on ? (
+          <button
+            type="button"
+            className="ui-chip"
+            disabled={unlink.isPending}
+            onClick={() => {
+              setJoined(false)
+              unlink.mutate('telegram')
+            }}
+          >
+            Disconnect
+          </button>
+        ) : can ? (
+          <button
+            type="button"
+            className="ui-chip pf-brand"
+            onClick={() => {
+              unlink.reset()
+              setOpen(true)
+            }}
+          >
+            Connect
+          </button>
+        ) : (
+          <span className="ui-soon">Soon</span>
+        )
+      }
+    >
+      {!a ? (
+        <Skeleton className="pf-skel" />
+      ) : on ? (
+        <span>Connected</span>
+      ) : (
+        <span className="pf-mute">News of new features and offers</span>
       )}
     </Row>
   )
@@ -590,6 +690,8 @@ function PasswordRow() {
   const [next, setNext] = useState('')
   const [done, setDone] = useState(false)
   const has = account.data?.has_password ?? true
+  //: Made with Telegram: a password signs in with an email, and there is none yet.
+  const noEmail = account.data ? account.data.email == null : false
   const submit = (e: FormEvent) => {
     e.preventDefault()
     change.mutate(
@@ -649,6 +751,16 @@ function PasswordRow() {
           </button>
         </span>
       </form>
+    )
+  }
+  if (noEmail && !has) {
+    return (
+      <Row
+        label="Password"
+        note="Add Google or GitHub under Sign in first, so the account has an email."
+      >
+        <span className="pf-mute">None yet</span>
+      </Row>
     )
   }
   return (
@@ -1242,7 +1354,9 @@ function DeleteBox({ email, onDeleted }: { email: string; onDeleted: () => void 
   const [typed, setTyped] = useState('')
   const [password, setPassword] = useState('')
   const has = account.data?.has_password ?? true
-  const matches = typed.trim().toLowerCase() === email.toLowerCase() && email !== ''
+  //: An account made with Telegram has no email: the word "delete" instead.
+  const word = email || 'delete'
+  const matches = typed.trim().toLowerCase() === word.toLowerCase()
   return (
     <div className="pf-danger">
       <span>
@@ -1260,9 +1374,9 @@ function DeleteBox({ email, onDeleted }: { email: string; onDeleted: () => void 
           }}
         >
           <input
-            type="email"
-            placeholder={`Type ${email} to confirm`}
-            aria-label="Your account's email"
+            type={email ? 'email' : 'text'}
+            placeholder={`Type ${word} to confirm`}
+            aria-label={email ? "Your account's email" : 'The word delete'}
             value={typed}
             onChange={(e) => setTyped(e.target.value)}
             required

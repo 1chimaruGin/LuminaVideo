@@ -20,13 +20,23 @@ must cover.
 **Decided (23 Nov 2026, #34): KBZPay only, confirmed by hand.** Profile → Plan & credits shows
 the packs (1,000 credits 45,000 Ks · 3,000 130,000 Ks · 10,000 420,000 Ks), the QR
 (`apps/web/public/pay/kbzpay-qr.jpg`) and the phone number. The creator pays, then sends the
-receipt's screenshot and transaction number; the bot posts it to the team's Telegram group with
+receipt's screenshot; the bot posts it to the team's Telegram group with
 Confirm and Reject buttons, and a confirm adds the credits (`api/routers/payments.py`). On the
 server it needs, in `.env.production`: `KBZPAY_PHONE`, `KBZPAY_NAME` (quoted),
 `TELEGRAM_PAYMENTS_CHAT_ID` (the group, a negative number) and `TELEGRAM_WEBHOOK_SECRET` (any
 long random string); then, once, `docker compose … exec api python -m lumina.platform.team
 webhook`, which tells Telegram to send the button presses to `/payments/telegram`. Without
 `KBZPAY_PHONE` buying shows as coming soon.
+
+**Sign in with Telegram (24 Nov 2026).** A public bot, separate from the team's: "Continue with
+Telegram" opens it with a code, it asks "Sign in to Lumina Video?", and Yes signs the browser in
+(`api/routers/telegram.py`). Profile → Connected accounts → Telegram joins it to an existing
+account; pressing Start there also lets the bot write to that person later (announcements).
+Accounts made with Telegram have no email until Google or GitHub is joined. On the server it
+needs, in `.env.production`: `TELEGRAM_LOGIN_BOT_TOKEN`, `TELEGRAM_LOGIN_BOT_NAME` (its username,
+no @) and `TELEGRAM_LOGIN_WEBHOOK_SECRET` (any long random string); then, once,
+`docker compose … exec api python -m lumina.platform.bot webhook`. Without them the button stays
+hidden and the Connected accounts row says Soon.
 
 **Known gap (18 Oct):** the Generate-video lane's narration goes through the provider router,
 and no real text-to-speech provider is registered there — the router reports "every provider
