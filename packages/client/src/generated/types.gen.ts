@@ -1185,7 +1185,7 @@ export type ProviderOut = {
 export type QueuedOut = {
     channel_id: string;
     sent_at: string;
-    status: 'new' | 'recording' | 'queued' | 'training' | 'ready' | 'failed';
+    status: 'new' | 'recording' | 'review' | 'queued' | 'training' | 'ready' | 'failed';
     recordings: Array<{
         [key: string]: unknown;
     }>;
@@ -1813,7 +1813,7 @@ export type TrainVersion = {
 };
 
 export type TrainingOut = {
-    status: 'new' | 'recording' | 'queued' | 'training' | 'ready' | 'failed';
+    status: 'new' | 'recording' | 'review' | 'queued' | 'training' | 'ready' | 'failed';
     consent_at?: string;
     recordings: Array<RecordingOut>;
     ms: number;
@@ -1828,6 +1828,7 @@ export type TrainingOut = {
     made?: number;
     chosen?: string;
     error?: string;
+    rejected?: string;
     news?: '' | 'ready' | 'failed';
     checks?: {
         [key: string]: string;

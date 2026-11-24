@@ -2876,9 +2876,10 @@ export const trainingEditRecording = <ThrowOnError extends boolean = false>(opti
 
 /**
  * Send
- * The recordings sent to be trained: waiting for our training machine, which takes the
- * oldest first. Free: it runs on our own machine. Versions trained before stay usable until
- * the new ones replace them.
+ * The recordings sent to be trained. Our team approves each by hand in the team's Telegram
+ * chat (`pressed`); only then does it wait for our training machine, which takes the oldest
+ * first. Free: it runs on our own machine. Versions trained before stay usable until the new
+ * ones replace them.
  */
 export const trainingSend = <ThrowOnError extends boolean = false>(options?: Options<TrainingSendData, ThrowOnError>) => {
     return (options?.client ?? _heyApiClient).post<TrainingSendResponse, TrainingSendError, ThrowOnError>({

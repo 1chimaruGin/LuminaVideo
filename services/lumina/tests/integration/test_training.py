@@ -285,18 +285,58 @@ async def test_an_upload_counts_once_its_script_is_given(api, maker, user_id):
     assert told["text"] == said
 
 
-async def test_the_team_is_told_and_the_creator_hears_back(api, maker, user_id, monkeypatch):
-    """Training is not instant here: the team is told a voice waits for our machine, and told
-    again when it is done or stops; the creator finds the news in the app, once."""
+TEAM = "-6000"
+SECRET = "s3cret-from-telegram"
+
+
+@pytest.fixture
+def team_chat(monkeypatch) -> dict[str, list]:
+    """The team's Telegram chat stood in for: what was asked, edited, answered and told."""
     from lumina.platform import team
 
-    told: list[str] = []
+    seen: dict[str, list] = {"asked": [], "edited": [], "answered": [], "told": []}
+    s = get_settings()
+    monkeypatch.setattr(s, "telegram_bot_token", "token")
+    monkeypatch.setattr(s, "telegram_chat_id", TEAM)
+    monkeypatch.setattr(s, "telegram_webhook_secret", SECRET)
+
+    async def ask(chat, text, buttons):
+        seen["asked"].append((chat, text, buttons))
+        return 88
+
+    async def edit(chat, message_id, text, buttons):
+        seen["edited"].append((text, buttons))
+
+    async def answer(callback_id, text=""):
+        seen["answered"].append(text)
 
     async def tell(text: str) -> bool:
-        told.append(text)
+        seen["told"].append(text)
         return True
 
+    monkeypatch.setattr(team, "ask", ask)
+    monkeypatch.setattr(team, "edit", edit)
+    monkeypatch.setattr(team, "answer", answer)
     monkeypatch.setattr(team, "tell", tell)
+    return seen
+
+
+async def _press(api, data: str, *, chat: str = TEAM, message_id: int = 88):
+    update = {
+        "callback_query": {
+            "id": "cb1",
+            "data": data,
+            "from": {"first_name": "Ko Ko", "username": "koko"},
+            "message": {"message_id": message_id, "chat": {"id": int(chat)}},
+        }
+    }
+    return await api.post(
+        "/payments/telegram", json=update, headers={"X-Telegram-Bot-Api-Secret-Token": SECRET}
+    )
+
+
+async def _sent(api, maker, user_id) -> str:
+    """Two recordings brought and sent: the channel's id."""
     me = auth(user_id)
     await api.post("/voice/training/consent", json={"agree": True}, headers=me)
     for salt in (11, 12):
@@ -311,26 +351,122 @@ async def test_the_team_is_told_and_the_creator_hears_back(api, maker, user_id, 
             headers=me,
         )
     r = await api.post("/voice/training/send", headers=me)
-    assert r.json()["news"] == ""
-    assert len(told) == 1 and "Mine" in told[0] and "1 min in 2 recordings" in told[0]
-    assert "@" not in told[0], "no email address leaves for Telegram"
-
+    assert r.status_code == 200, r.text
     async with maker() as s:
         from sqlalchemy import select
 
-        channel_id = str(await s.scalar(select(Channel.id).where(Channel.user_id == user_id)))
+        return str(await s.scalar(select(Channel.id).where(Channel.user_id == user_id)))
+
+
+async def _queued(api, channel_id: str) -> bool:
+    waiting = (await api.get("/trainer/queue", headers=TRAINER)).json()
+    return any(q["channel_id"] == channel_id for q in waiting)
+
+
+async def test_a_voice_waits_for_the_team_to_approve_it(api, maker, user_id, team_chat):
+    """Sent, it is asked about in the team's chat and nothing trains it; approved there, it
+    waits for our training machine, and the message says who approved it."""
+    me = auth(user_id)
+    channel_id = await _sent(api, maker, user_id)
+    seen = (await api.get("/voice/training", headers=me)).json()
+    assert seen["status"] == "review" and seen["news"] == ""
+    [(chat, text, buttons)] = team_chat["asked"]
+    assert chat == TEAM and "Mine" in text and "1 min in 2 recordings" in text
+    assert "@" not in text, "no email address leaves for Telegram"
+    assert [b["text"] for b in buttons[0]] == ["Approve", "Reject"]
+    assert not await _queued(api, channel_id), "nothing trains it before it is approved"
+    r = await api.post(
+        "/voice/training/recordings",
+        json={"asset_id": await _upload(maker, user_id, salt=13), "how": "recorded",
+              "script": "story", "marks": []},
+        headers=me,
+    )  # fmt: skip
+    assert r.status_code == 409, "nothing added while the team checks it"
+
+    r = await _press(api, f"tok:{channel_id}", chat="-1")
+    assert r.status_code == 200 and team_chat["answered"][-1] == "Not here."
+    assert not await _queued(api, channel_id), "a press in another chat decides nothing"
+
+    await _press(api, f"tok:{channel_id}")
+    seen = (await api.get("/voice/training", headers=me)).json()
+    assert seen["status"] == "queued" and "waiting for our training machine" in seen["note"]
+    assert await _queued(api, channel_id)
+    text, buttons = team_chat["edited"][-1]
+    assert "Approved by Ko Ko (@koko)" in text and buttons == []
+
+    await _press(api, f"twhy:noise:{channel_id}")
+    assert team_chat["answered"][-1].startswith("Already decided")
+    assert (await api.get("/voice/training", headers=me)).json()["status"] == "queued"
+
+
+async def test_a_rejected_voice_says_why_and_can_be_sent_again(api, maker, user_id, team_chat):
+    me = auth(user_id)
+    channel_id = await _sent(api, maker, user_id)
+    await _press(api, f"tno:{channel_id}")
+    _, buttons = team_chat["edited"][-1]
+    labels = [row[0]["text"] for row in buttons]
+    assert labels == ["Too noisy", "Not their own voice", "Scripts don't match", "Other", "Back"]
+    await _press(api, f"tback:{channel_id}")
+    assert [b["text"] for b in team_chat["edited"][-1][1][0]] == ["Approve", "Reject"]
+
+    await _press(api, f"twhy:noise:{channel_id}")
+    seen = (await api.get("/voice/training", headers=me)).json()
+    assert seen["status"] == "recording" and seen["news"] == "failed"
+    assert "quiet room" in seen["rejected"]
+    assert not await _queued(api, channel_id)
+    assert "Rejected by Ko Ko (@koko): Too noisy." in team_chat["edited"][-1][0]
+
+    r = await api.post("/voice/training/send", headers=me)
+    assert r.json()["status"] == "review" and r.json()["rejected"] == ""
+    assert len(team_chat["asked"]) == 2
+    r = await _press(api, f"tok:{channel_id}", message_id=88)
+    assert (await api.get("/voice/training", headers=me)).json()["status"] == "queued"
+
+
+async def test_nothing_is_sent_when_the_team_cannot_be_asked(api, maker, user_id, team_chat,
+                                                              monkeypatch):  # fmt: skip
+    from lumina.platform import team
+
+    async def down(chat, text, buttons):
+        raise team.TeamError("The team cannot be reached from this server.")
+
+    monkeypatch.setattr(team, "ask", down)
+    me = auth(user_id)
+    await api.post("/voice/training/consent", json={"agree": True}, headers=me)
+    await api.post(
+        "/voice/training/recordings",
+        json={"asset_id": await _upload(maker, user_id, seconds=65, salt=14),
+              "how": "recorded", "script": "story", "marks": []},
+        headers=me,
+    )  # fmt: skip
+    r = await api.post("/voice/training/send", headers=me)
+    assert r.status_code == 503
+    assert (await api.get("/voice/training", headers=me)).json()["status"] == "recording"
+
+
+async def test_the_team_is_told_and_the_creator_hears_back(api, maker, user_id, team_chat):
+    """Training is not instant here: the team approves it, is told when it is done or stops;
+    the creator finds the news in the app, once."""
+    me = auth(user_id)
+    channel_id = await _sent(api, maker, user_id)
+    await _press(api, f"tok:{channel_id}")
+    told = team_chat["told"]
+    r = await api.get("/voice/training", headers=me)
+    assert r.json()["news"] == ""
+
     for k in range(1, training.VERSIONS + 1):
         await api.post(
             f"/trainer/{channel_id}/versions", json={"version": k, "hours": k}, headers=TRAINER
         )
     seen = (await api.get("/voice/training", headers=me)).json()
     assert seen["status"] == "ready" and seen["news"] == "ready"
-    assert len(told) == 2 and "ready" in told[1]
+    assert len(told) == 1 and "ready" in told[0]
     r = await api.post("/voice/training/seen", headers=me)
     assert r.json()["news"] == ""
     assert (await api.get("/voice/training", headers=me)).json()["news"] == ""
 
     await api.post("/voice/training/send", headers=me)
+    await _press(api, f"tok:{channel_id}")
     await api.post(f"/trainer/{channel_id}/failed", json={"why": "GPU ran out"}, headers=TRAINER)
     gone = (await api.get("/voice/training", headers=me)).json()
     assert gone["news"] == "failed" and "GPU ran out" in told[-1]

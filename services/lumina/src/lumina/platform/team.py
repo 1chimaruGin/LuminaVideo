@@ -116,6 +116,32 @@ async def edit_receipt(chat: str, message_id: int, caption: str, buttons: Button
         )
 
 
+async def ask(chat: str, text: str, buttons: Buttons) -> int:
+    """A message with buttons for the team to decide on: its id, to edit it once decided."""
+    result = await _call(
+        "sendMessage",
+        chat_id=chat,
+        text=text,
+        disable_web_page_preview=True,
+        reply_markup={"inline_keyboard": buttons},
+    )
+    message_id = result.get("message_id")
+    return message_id if isinstance(message_id, int) else 0
+
+
+async def edit(chat: str, message_id: int, text: str, buttons: Buttons) -> None:
+    """A message from `ask` changed: its text, and its buttons (none once it is decided)."""
+    with contextlib.suppress(TeamError):
+        await _call(
+            "editMessageText",
+            chat_id=chat,
+            message_id=message_id,
+            text=text,
+            disable_web_page_preview=True,
+            reply_markup={"inline_keyboard": buttons},
+        )
+
+
 async def answer(callback_id: str, text: str = "") -> None:
     """A button press answered: the little note Telegram shows the admin who pressed it."""
     with contextlib.suppress(TeamError):

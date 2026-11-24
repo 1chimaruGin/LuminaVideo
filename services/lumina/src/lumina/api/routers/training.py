@@ -1,7 +1,9 @@
 """Training a creator's own Burmese voice (#65): their side, and our training machine's.
 
 The creator agrees, then brings minutes of themselves — script pages read aloud here, and
-recordings they already have — each checked as it comes in. With thirty minutes they send it.
+recordings they already have — each checked as it comes in. With ten minutes they send it, and
+our team approves or rejects it by hand, with buttons in the team's Telegram chat. Approved, it
+waits for our training machine, which is not on all day.
 Our training machine (`services/voice/trainer.py`, on our own GPU — no paid API) asks for what is
 waiting, takes the recordings, finds their sentences and words, and hands back a version of the
 voice after each hour of training. The creator hears each and chooses one; that version is
@@ -32,7 +34,30 @@ from lumina.state.assets import blobs
 
 router = APIRouter(tags=["training"])
 
-Status = Literal["new", "recording", "queued", "training", "ready", "failed"]
+#: "review": sent, waiting for our team to approve it; "queued": approved, waiting for our
+#: training machine.
+Status = Literal["new", "recording", "review", "queued", "training", "ready", "failed"]
+#: Why our team did not approve a voice: the button the team presses, and what the creator reads.
+REJECTS: dict[str, tuple[str, str]] = {
+    "noise": (
+        "Too noisy",
+        "Some recordings have music or noise behind you. Record again in a quiet room, then send"
+        " it again.",
+    ),
+    "voice": (
+        "Not their own voice",
+        "Every recording must be only your own voice. Remove any with other people, then send it"
+        " again.",
+    ),
+    "script": (
+        "Scripts don't match",
+        "Some scripts don't match what was said. Check each upload's script, then send it again.",
+    ),
+    "other": (
+        "Other",
+        "Not approved this time. Write to support@lumina-video.app and we will help.",
+    ),
+}
 Check = Literal["clean", "noise", "quiet", "loud", "short", "silent"]
 
 
@@ -96,6 +121,8 @@ class TrainingOut(BaseModel):
     made: int = 0
     chosen: str = ""
     error: str = ""
+    #: Why our team did not approve the last send, in words the creator can act on.
+    rejected: str = ""
     #: What the creator has not seen yet: their voice is "ready", or training "failed". Told in
     #: the app — training is not instant here, so they are not waiting on the page for it.
     news: Literal["", "ready", "failed"] = ""
@@ -148,6 +175,7 @@ def _out(st: dict[str, Any]) -> TrainingOut:
         made=int(st.get("made") or 0),
         chosen=st.get("chosen") or "",
         error=st.get("error") or "",
+        rejected=st.get("rejected") or "",
         news=st.get("news") or "",
     )
 
@@ -196,6 +224,8 @@ def _recording(channel: Channel) -> dict[str, Any]:
     st = training.state(channel.identity)
     if not st.get("consent_at"):
         raise HTTPException(status.HTTP_409_CONFLICT, "agree first")
+    if st.get("status") == "review":
+        raise HTTPException(status.HTTP_409_CONFLICT, "our team is checking it")
     if st.get("status") in ("queued", "training"):
         raise HTTPException(status.HTTP_409_CONFLICT, "it is being trained")
     return st
@@ -285,37 +315,151 @@ def _minutes(ms: int) -> str:
     return f"{m // 60} h {m % 60} min" if m >= 60 else f"{m} min"
 
 
+#: Said to the creator while their voice waits for our training machine.
+WAITING = "Approved · waiting for our training machine"
+
+
 @router.post("/voice/training/send", response_model=TrainingOut)
-async def send(session: Session, channel: CurrentChannel, later: BackgroundTasks) -> TrainingOut:
-    """The recordings sent to be trained: waiting for our training machine, which takes the
-    oldest first. Free: it runs on our own machine. Versions trained before stay usable until
-    the new ones replace them."""
+async def send(session: Session, channel: CurrentChannel) -> TrainingOut:
+    """The recordings sent to be trained. Our team approves each by hand in the team's Telegram
+    chat (`pressed`); only then does it wait for our training machine, which takes the oldest
+    first. Free: it runs on our own machine. Versions trained before stay usable until the new
+    ones replace them."""
     st = _recording(channel)
     if training.usable_ms(st) < training.NEED_MS:
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT,
             f"Bring at least {training.NEED_MS // 60_000} minutes of you first.",
         )
+    settings = get_settings()
+    asked = bool(settings.telegram_bot_token and settings.telegram_chat_id)
+    if not asked and settings.env == "production":
+        #: Nobody could approve it: it would wait for ever.
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE, "Our team cannot be reached. Try again later."
+        )
+    message = 0
+    if asked:
+        try:
+            message = await team.ask(
+                settings.telegram_chat_id, _asking(channel.name, st), _buttons(channel.id)
+            )
+        except team.TeamError as exc:
+            raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(exc)) from exc
     st.update(
         {
-            "status": "queued",
+            #: Without the team's chat (a developer's machine), approved at once.
+            "status": "review" if asked else "queued",
             "sent_at": _now(),
             "made": 0,
             "progress": 0,
-            "note": "Waiting for our training machine",
+            "note": "Waiting for our team to check it" if asked else WAITING,
             "error": "",
+            "rejected": "",
             "news": "",
+            "review_message": message,
         }
     )
     await _save(session, channel, st)
-    #: Trained on our own machine, not at once: the team is told one is waiting.
-    later.add_task(
-        team.tell,
-        f"🎙 A voice to train: {channel.name} — {_minutes(training.usable_ms(st))} in "
-        f"{sum(1 for r in training.recordings(st) if training.counts(r))} recordings. "
-        "It waits for our training machine.",
-    )
     return _out(st)
+
+
+# ------------------------------------------------------------------ the team's buttons
+
+
+def _asking(name: str, st: dict[str, Any]) -> str:
+    n = sum(1 for r in training.recordings(st) if training.counts(r))
+    return (
+        f"🎙 A voice to train: {name} — {_minutes(training.usable_ms(st))} in {n} recordings.\n"
+        "Approve to put it in the training queue."
+    )
+
+
+def _buttons(channel_id: uuid.UUID) -> team.Buttons:
+    return [
+        [
+            {"text": "Approve", "callback_data": f"tok:{channel_id}"},
+            {"text": "Reject", "callback_data": f"tno:{channel_id}"},
+        ]
+    ]
+
+
+def _reasons(channel_id: uuid.UUID) -> team.Buttons:
+    return [
+        [{"text": label, "callback_data": f"twhy:{code}:{channel_id}"}]
+        for code, (label, _) in REJECTS.items()
+    ] + [[{"text": "Back", "callback_data": f"tback:{channel_id}"}]]
+
+
+#: The buttons' kinds, told apart from the payments group's by their "t".
+KINDS = ("tok", "tno", "twhy", "tback")
+
+
+async def pressed(session: Session, press: dict[str, Any], who: str) -> None:
+    """A button pressed under a voice waiting in the team's chat: approved, it waits for our
+    training machine; rejected, with a reason the creator reads, they can fix it and send it
+    again. Decided once, under the channel's lock, however many press at the same moment."""
+    data = str(press.get("data") or "")
+    kind, _, rest = data.partition(":")
+    code = ""
+    if kind == "twhy":
+        code, _, rest = rest.partition(":")
+    try:
+        channel_id = uuid.UUID(rest)
+    except ValueError:
+        await team.answer(press["id"])
+        return
+    channel = await session.get(Channel, channel_id)
+    chat = get_settings().telegram_chat_id
+    mid = int((press.get("message") or {}).get("message_id") or 0)
+    if channel is None:
+        await team.answer(press["id"], "That channel is gone.")
+        await team.edit(chat, mid, "This voice was deleted.", [])
+        return
+    await session.refresh(channel, attribute_names=["identity"], with_for_update=True)
+    st = training.state(channel.identity)
+    asking = _asking(channel.name, st)
+    if st.get("status") != "review" or st.get("review_message") != mid:
+        await session.rollback()
+        await team.answer(press["id"], "Already decided, or sent again since.")
+        await team.edit(chat, mid, f"{asking}\n\n{st.get('decided') or 'No longer waiting.'}", [])
+        return
+    if kind == "tno":
+        await session.rollback()
+        await team.answer(press["id"], "Why is it rejected?")
+        await team.edit(chat, mid, asking, _reasons(channel_id))
+        return
+    if kind == "tback":
+        await session.rollback()
+        await team.answer(press["id"])
+        await team.edit(chat, mid, asking, _buttons(channel_id))
+        return
+    if kind == "tok":
+        decided = f"Approved by {who}. It trains when our training machine is free."
+        st.update({"status": "queued", "note": WAITING, "decided": decided})
+    elif kind == "twhy" and code in REJECTS:
+        label, said = REJECTS[code]
+        decided = f"Rejected by {who}: {label}."
+        st.update(
+            {
+                #: Versions trained before stay usable; either way they can send it again.
+                "status": "ready" if st.get("versions") else "recording",
+                "note": "",
+                "rejected": said,
+                "news": "failed",
+                "decided": decided,
+            }
+        )
+    else:
+        await session.rollback()
+        await team.answer(press["id"])
+        return
+    identity = dict(channel.identity or {})
+    identity["training"] = st
+    channel.identity = identity
+    await session.commit()
+    await team.answer(press["id"], decided.split(" by ")[0] + ".")
+    await team.edit(chat, mid, f"{asking}\n\n{decided}", [])
 
 
 @router.post("/voice/training/seen", response_model=TrainingOut)
