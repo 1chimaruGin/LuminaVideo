@@ -1774,3 +1774,119 @@
     animation: none;
   }
 }
+
+/* ------------------------------------------------ Voice Creation: the ways to a voice */
+
+.lv .vk {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 12px;
+  margin-top: 10px;
+}
+.lv .vk-main,
+.lv .vk-alt {
+  min-width: 0;
+  border-radius: 22px;
+  background: var(--fill);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.lv .vk-main {
+  display: grid;
+  grid-template-rows: 132px auto;
+  overflow: hidden;
+}
+.lv .vk-band {
+  background: url(/themes/mist.webp) 50% 22% / cover;
+  -webkit-mask-image: linear-gradient(to bottom, #000 55%, transparent);
+  mask-image: linear-gradient(to bottom, #000 55%, transparent);
+}
+.lv .vk-body {
+  display: grid;
+  gap: 12px;
+  padding: 0 22px 22px;
+}
+.lv .vk-tag {
+  justify-self: start;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--ink-2);
+  font-size: 12px;
+}
+.lv .vk-name {
+  font-size: 21px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+.lv .vk-main p,
+.lv .vk-alt p {
+  color: var(--ink-2);
+  font-size: 14px;
+  line-height: 1.45;
+}
+.lv .vk-scale {
+  display: grid;
+  gap: 8px;
+  padding: 4px 0 18px;
+}
+.lv .vk-sofar {
+  color: var(--ink-2);
+  font-size: 13.5px;
+}
+.lv .vk-sofar b {
+  color: var(--ink);
+  font-weight: 500;
+}
+.lv .vk-side {
+  display: grid;
+  grid-template-rows: 1fr 1fr;
+  gap: 12px;
+}
+.lv .vk-alt {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  align-content: center;
+  gap: 12px 14px;
+  padding: 18px;
+}
+.lv .vk-alt > div {
+  display: grid;
+  gap: 4px;
+}
+.lv .vk-alt b {
+  font-size: 16px;
+  font-weight: 500;
+}
+.lv .vk-thumb {
+  width: 64px;
+  height: 64px;
+  border-radius: 16px;
+  background-position: center;
+  background-size: cover;
+}
+.lv .vk-chip {
+  grid-column: 2;
+  justify-self: start;
+}
+.lv .vk-go,
+.lv .ts-go.vk-go {
+  flex: none;
+  justify-content: center;
+  justify-self: start;
+  min-width: 200px;
+  height: 44px;
+  min-height: 44px;
+}
+.lv .vk-back {
+  align-self: flex-start;
+  justify-self: start;
+}
+@media (max-width: 900px) {
+  .lv .vk {
+    grid-template-columns: 1fr;
+  }
+  .lv .vk-go,
+  .lv .ts-go.vk-go {
+    width: 100%;
+  }
+}

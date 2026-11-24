@@ -14,7 +14,7 @@ import { formatLength } from '../../app/time'
 import { Play, Wave } from './audio'
 
 /** The shortest recording the server makes a voice from (`clone.MIN_SECONDS`). */
-const MIN_SECONDS = 20
+const MIN_SECONDS = 30
 
 const PASSAGES: Record<'en' | 'my', string[]> = {
   en: [
@@ -88,7 +88,9 @@ export function Clone({
       <div className="vx-clone-head">
         <div>
           <h3>Clone your voice</h3>
-          <small>About a minute of you, reading aloud. Only you can use the voice it makes.</small>
+          <small>
+            30 seconds to 3 minutes of you, reading aloud. Only you can use the voice it makes.
+          </small>
         </div>
         <button type="button" className="ui-chip" onClick={onCancel}>
           Cancel
