@@ -13,7 +13,7 @@ export type AccountIn = {
  * What the Account page shows about how you sign in, and what you may do.
  */
 export type AccountOut = {
-    email: string;
+    email: string | null;
     display_name: string | null;
     avatar_asset_id?: string | null;
     has_password: boolean;
@@ -262,6 +262,22 @@ export type CharacterIn = {
     style?: '' | 'cozy' | 'water' | 'clay';
 };
 
+export type CheckIn = {
+    code: string;
+    secret: string;
+};
+
+/**
+ * `waiting`: not opened in Telegram yet. `asked`: the bot asked; Yes not pressed yet.
+ * `denied`: No was pressed. `expired`: too late, start again. `done`: signed in (`session`)
+ * or, joining, Telegram is on the account. `elsewhere`: that Telegram already belongs to a
+ * different Lumina account.
+ */
+export type CheckOut = {
+    state: 'waiting' | 'asked' | 'denied' | 'expired' | 'done' | 'elsewhere';
+    session?: SessionOut | null;
+};
+
 export type ChooseIn = {
     voice: string;
 };
@@ -304,7 +320,8 @@ export type CreationOut = {
 };
 
 /**
- * Typed, not clicked: the account's email, and its password when it has one.
+ * Typed, not clicked: the account's email (or the word "delete" when it has none), and
+ * its password when it has one.
  */
 export type DeleteAccountIn = {
     email: string;
@@ -1393,7 +1410,7 @@ export type SequenceOut = {
 export type SessionOut = {
     token: string;
     user_id: string;
-    email: string;
+    email: string | null;
     display_name: string | null;
     avatar_asset_id?: string | null;
     channel_id: string;
@@ -1593,6 +1610,18 @@ export type SplitSummaryOut = {
 export type Spot = {
     x: number;
     y: number;
+};
+
+/**
+ * Open `url` in Telegram; ask `/check` with `code` and `secret` until it is done.
+ */
+export type StartOut = {
+    code: string;
+    secret: string;
+    url: string;
+    qr: string;
+    expires_in: number;
+    every_ms: number;
 };
 
 /**
@@ -8024,6 +8053,76 @@ export type PaymentsPayResponses = {
 };
 
 export type PaymentsPayResponse = PaymentsPayResponses[keyof PaymentsPayResponses];
+
+export type AuthTelegramStartData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/auth/telegram/start';
+};
+
+export type AuthTelegramStartResponses = {
+    /**
+     * Successful Response
+     */
+    200: StartOut;
+};
+
+export type AuthTelegramStartResponse = AuthTelegramStartResponses[keyof AuthTelegramStartResponses];
+
+export type AuthTelegramLinkData = {
+    body?: never;
+    headers?: {
+        authorization?: string | null;
+        'x-lumina-user'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/auth/telegram/link';
+};
+
+export type AuthTelegramLinkErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type AuthTelegramLinkError = AuthTelegramLinkErrors[keyof AuthTelegramLinkErrors];
+
+export type AuthTelegramLinkResponses = {
+    /**
+     * Successful Response
+     */
+    200: StartOut;
+};
+
+export type AuthTelegramLinkResponse = AuthTelegramLinkResponses[keyof AuthTelegramLinkResponses];
+
+export type AuthTelegramCheckData = {
+    body: CheckIn;
+    path?: never;
+    query?: never;
+    url: '/auth/telegram/check';
+};
+
+export type AuthTelegramCheckErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type AuthTelegramCheckError = AuthTelegramCheckErrors[keyof AuthTelegramCheckErrors];
+
+export type AuthTelegramCheckResponses = {
+    /**
+     * Successful Response
+     */
+    200: CheckOut;
+};
+
+export type AuthTelegramCheckResponse = AuthTelegramCheckResponses[keyof AuthTelegramCheckResponses];
 
 export type AdminGiveCreditsData = {
     body: GrantIn;

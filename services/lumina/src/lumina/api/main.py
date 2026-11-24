@@ -35,6 +35,7 @@ from lumina.api.routers import (
     series,
     splits,
     studio,
+    telegram,
     training,
     uploads,
     voice,
@@ -131,6 +132,7 @@ def create_app() -> FastAPI:
         training,
         avatar,
         payments,
+        telegram,
     ):
         app.include_router(router.router)
     app.include_router(account.admin)

@@ -256,6 +256,12 @@ class Settings(BaseSettings):
     #: (`setWebhook(secret_token=…)`), so nobody else can confirm a payment.
     telegram_payments_chat_id: str = Field(default="", alias="TELEGRAM_PAYMENTS_CHAT_ID")
     telegram_webhook_secret: str = Field(default="", alias="TELEGRAM_WEBHOOK_SECRET")
+    #: Sign in with Telegram: the public bot creators open (`@BotFather`), its username without
+    #: the @, and the secret Telegram sends with every update to it. Not the team's bot above —
+    #: creators never see that one. Later the same bot tells them about new features.
+    telegram_login_bot_token: str = Field(default="", alias="TELEGRAM_LOGIN_BOT_TOKEN")
+    telegram_login_bot_name: str = Field(default="", alias="TELEGRAM_LOGIN_BOT_NAME")
+    telegram_login_webhook_secret: str = Field(default="", alias="TELEGRAM_LOGIN_WEBHOOK_SECRET")
     #: The KBZPay account creators pay: its phone number, the name on it and its QR picture
     #: (a public address). Without a phone, buying credits is shown as coming soon.
     kbzpay_phone: str = Field(default="", alias="KBZPAY_PHONE")
@@ -303,9 +309,10 @@ class Settings(BaseSettings):
         }
         return pairs.get(provider, ("", ""))
 
-    def is_admin(self, email: str) -> bool:
+    def is_admin(self, email: str | None) -> bool:
         wanted = {e.strip().lower() for e in self.admin_emails.split(",") if e.strip()}
-        return email.strip().lower() in wanted
+        #: An account made with Telegram has no address, and so is never an admin.
+        return bool(email) and (email or "").strip().lower() in wanted
 
     @property
     def is_production(self) -> bool:

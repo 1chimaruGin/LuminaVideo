@@ -1,0 +1,89 @@
+/* "Continue in Telegram" — on the sign-in card and in Profile → Connected accounts. */
+
+.lv .tg {
+  display: grid;
+  gap: 16px;
+  padding: 18px;
+  border-radius: 18px;
+  background: var(--fill);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+}
+.lv .tg-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.lv .tg-head > div {
+  display: grid;
+  gap: 2px;
+}
+.lv .tg-head b {
+  font-size: 15.5px;
+  font-weight: 500;
+}
+.lv .tg-head small {
+  color: var(--ink-2);
+  font-size: 13px;
+}
+.lv .tg-head em {
+  color: var(--ink);
+  font-style: normal;
+  font-weight: 500;
+}
+.lv .tg-body {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+.lv .tg-open {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 46px;
+  text-decoration: none;
+}
+.lv .tg-qr {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  margin: 0;
+}
+.lv .tg-qr img {
+  display: block;
+  border-radius: 10px;
+  background: #fff;
+}
+.lv .tg-qr figcaption {
+  max-width: 132px;
+  color: var(--ink-3);
+  font-size: 11.5px;
+  text-align: center;
+}
+.lv .tg-state {
+  color: var(--ink-2);
+  font-size: 13.5px;
+}
+.lv .tg-state[data-bad] {
+  color: var(--bad);
+}
+.lv .tg-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* A phone has Telegram on it: the button opens it, and a code to scan would point at itself. */
+@media (max-width: 640px), (pointer: coarse) {
+  .lv .tg-qr {
+    display: none;
+  }
+}
+.lv .tg-again {
+  height: 38px;
+  padding: 0 18px;
+  font-size: 13.5px;
+}
+.lv .pf-tg .tg-open {
+  max-width: 340px;
+}

@@ -12,12 +12,13 @@ import { useEffect, useRef, useState } from 'react'
 
 import { API_BASE, setToken } from '../../api/client'
 import { messageOf } from '../../api/errors'
-import { useProviders, useSignIn, useSignUp } from '../../api/queries'
+import { useProviders, useSignIn, useSignUp, useTelegramSignedIn } from '../../api/queries'
 import { useSessionEnded } from '../../api/signals'
 import markUrl from '../../assets/lumina-disc-320.webp'
-import { MarkApple, MarkGitHub, MarkGoogle } from '../../app/brand-icons'
+import { MarkApple, MarkGitHub, MarkGoogle, MarkTelegram } from '../../app/brand-icons'
 import { IconBack, IconEye, IconEyeOff } from '../../app/icons'
 import { Clip } from '../../ui/Img'
+import { TelegramWait } from './Telegram'
 import './auth.css'
 
 /** Matches the server. Enforced there too — this only saves a round trip. */
@@ -67,6 +68,9 @@ export function SignIn({ onDone }: { onDone: () => void }) {
   )
   const up = mode === 'up'
   const [forgot, setForgot] = useState(false)
+  //: "Continue with Telegram" open in place of the form.
+  const [telegram, setTelegram] = useState(false)
+  const telegramSignedIn = useTelegramSignedIn()
   const [email, setEmail] = useState('')
   const [name, setName] = useState('')
   const [password, setPassword] = useState('')
@@ -167,6 +171,8 @@ export function SignIn({ onDone }: { onDone: () => void }) {
   //: Apple joins the others once this server has it set up, rather than standing greyed out on
   //: every sign-in for a deployment that never will.
   const appleOn = providers.data?.find((p) => p.id === 'apple')?.enabled ?? false
+  //: The same for Telegram: shown once this server has its bot.
+  const telegramOn = providers.data?.find((p) => p.id === 'telegram')?.enabled ?? false
   const resetBody = encodeURIComponent(
     `Please help me back into my Lumina account${email.trim() ? `: ${email.trim()}` : ''}.`,
   )
@@ -185,8 +191,35 @@ export function SignIn({ onDone }: { onDone: () => void }) {
         </div>
       </div>
 
-      <div className="au-card" key={forgot ? 'forgot' : 'form'}>
-        {forgot ? (
+      <div className="au-card" key={forgot ? 'forgot' : telegram ? 'telegram' : 'form'}>
+        {telegram ? (
+          <>
+            <button type="button" className="au-back" onClick={() => setTelegram(false)}>
+              <IconBack />
+              Other ways to sign in
+            </button>
+            <TelegramWait
+              join={false}
+              onDone={(session) => {
+                if (!session) return
+                telegramSignedIn(session)
+                onDone()
+              }}
+              onCancel={() => setTelegram(false)}
+            />
+            <p className="au-legal">
+              By continuing you agree to the{' '}
+              <a href={`${SITE}/terms`} target="_blank" rel="noreferrer">
+                Terms
+              </a>{' '}
+              and{' '}
+              <a href={`${SITE}/privacy`} target="_blank" rel="noreferrer">
+                Privacy policy
+              </a>
+              .
+            </p>
+          </>
+        ) : forgot ? (
           /*
            * What a forgotten password can do today: the server can neither reset one nor send
            * email, so this offers the two ways back in that work, rather than a form that says
@@ -275,6 +308,18 @@ export function SignIn({ onDone }: { onDone: () => void }) {
                   busy={busy}
                 />
               ))}
+              {telegramOn ? (
+                <button
+                  type="button"
+                  className="au-prov"
+                  data-provider="telegram"
+                  disabled={busy}
+                  onClick={() => setTelegram(true)}
+                >
+                  <MarkTelegram />
+                  Continue with Telegram
+                </button>
+              ) : null}
             </div>
 
             <div className="au-or">or with email</div>
