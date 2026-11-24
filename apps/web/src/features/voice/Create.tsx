@@ -65,11 +65,23 @@ const mins = (ms: number) => {
   return m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}` : `${m} min`
 }
 
-/** Where on the meter: 30 min a third of the way, an hour past half, three hours the end. */
+/** Minutes of the creator the server asks for, until it says (`training.NEED_MS` …). */
+const NEED_MS = 600_000
+const GOOD_MS = 1_800_000
+const BEST_MS = 7_200_000
+
+/** A whole length on the meter: "10 min", "2 hours". */
+function span(ms: number): string {
+  return ms >= 3_600_000
+    ? `${ms / 3_600_000} hour${ms === 3_600_000 ? '' : 's'}`
+    : `${ms / 60_000} min`
+}
+
+/** Where on the meter: enough a third of the way, good past half, best the end. */
 function meterAt(ms: number, st: TrainingOut | undefined): number {
-  const need = st?.need_ms ?? 1_800_000
-  const good = st?.good_ms ?? 3_600_000
-  const best = st?.best_ms ?? 10_800_000
+  const need = st?.need_ms ?? NEED_MS
+  const good = st?.good_ms ?? GOOD_MS
+  const best = st?.best_ms ?? BEST_MS
   if (ms <= need) return (ms / need) * 30
   if (ms <= good) return 30 + ((ms - need) / (good - need)) * 22
   return Math.min(100, 52 + ((ms - good) / (best - good)) * 48)
@@ -96,6 +108,7 @@ export function Create({
   const voices = useVoices(language)
   const agree = useAgree()
   const add = useAddRecording()
+  const edit = useEditRecording()
   const send = useSendTraining()
   const seen = useSeenTraining()
   //: Their news, seen here: the dot on Voice and the notice on Home go once they have looked.
@@ -116,13 +129,15 @@ export function Create({
   const [problem, setProblem] = useState<string | null>(null)
   const [over, setOver] = useState(false)
   const [scripting, setScripting] = useState<string | null>(null)
+  //: Voice Creation opens on its kinds of voice; the professional clone has its own page.
+  const [page, setPage] = useState<'home' | 'pro'>('home')
   const picker = useRef<HTMLInputElement>(null)
 
   const status = st?.status ?? 'new'
   const busy = status === 'queued' || status === 'training'
   const recs = st?.recordings ?? []
   const ms = st?.ms ?? 0
-  const need = st?.need_ms ?? 1_800_000
+  const need = st?.need_ms ?? NEED_MS
   const hasVersions = (st?.versions.length ?? 0) > 0
 
   const mode: Mode = recording
@@ -137,30 +152,66 @@ export function Create({
           ? 'recordings'
           : 'how'
 
+  /*
+   * Recordings, and their scripts as text files.
+   *
+   * A `.txt` goes with the recording of the same name (`part2.txt` with `part2.wav`): one chosen
+   * in the same batch, or one already here still waiting for its words. So twenty recordings and
+   * their twenty scripts are one choice of files, not twenty pastes.
+   */
   const upload = useCallback(
     async (files: File[]) => {
       setProblem(null)
-      for (const file of files) {
+      const texts = new Map<string, File>()
+      const sounds: File[] = []
+      for (const f of files) {
+        if (isText(f)) texts.set(stem(f.name), f)
+        else sounds.push(f)
+      }
+      const left: string[] = []
+      for (const [k, f] of texts) {
+        if (sounds.some((a) => stem(a.name) === k)) continue
+        const r = recs.find((x) => x.how === 'uploaded' && stem(x.name) === k)
+        const words = (await f.text()).trim()
+        if (!r || !words) {
+          left.push(f.name)
+          continue
+        }
+        try {
+          await edit.mutateAsync({ id: r.id, text: words })
+        } catch (err) {
+          setProblem(messageOf(err, `${f.name} could not be added. Try again.`))
+        }
+      }
+      for (const file of sounds) {
         const key = `${file.name}:${file.size}:${Date.now()}`
+        const words = (await texts.get(stem(file.name))?.text())?.trim() || undefined
         setPending((p) => [{ key, name: file.name, share: 0 }, ...p])
         try {
           const made = await add.mutateAsync({
             file,
             how: 'uploaded',
+            text: words,
             onProgress: (share) =>
               setPending((p) => p.map((x) => (x.key === key ? { ...x, share } : x))),
           })
-          //: Its words are asked for at once: it counts only with them.
-          if (made.check !== 'short' && made.check !== 'silent') setScripting((x) => x ?? made.id)
+          //: Its words are asked for at once when they did not come with it: it counts only
+          //: with them.
+          if (!words && made.check !== 'short' && made.check !== 'silent')
+            setScripting((x) => x ?? made.id)
         } catch (err) {
           setProblem(messageOf(err, `${file.name} could not be added. Try another.`))
         } finally {
           setPending((p) => p.filter((x) => x.key !== key))
         }
       }
+      if (left.length)
+        setProblem(
+          `${left.join(', ')}: no recording here has the same name. Choose each script together with its recording.`,
+        )
       setView('recordings')
     },
-    [add],
+    [add, edit, recs],
   )
 
   /** Nothing is kept before the agreement: asked for first, then on to what they wanted. */
@@ -197,8 +248,39 @@ export function Create({
     )
 
   const chosen = st?.versions.find((v) => v.voice === st.chosen)
+  if (page === 'home' && !recording && !asked)
+    return (
+      <div className="ts">
+        {tools}
+        <Kinds
+          st={st}
+          voices={voices.data ?? []}
+          onInstant={() => setCloning(true)}
+          onPro={() => setPage('pro')}
+          onLibrary={() => {
+            setBrowsing(true)
+            window.setTimeout(
+              () => document.querySelector('.vk-shelf')?.scrollIntoView({ behavior: 'smooth' }),
+              50,
+            )
+          }}
+        />
+        <div className="vk-shelf">
+          <Shelf
+            voices={voices.data ?? []}
+            language={language}
+            browsing={browsing}
+            onBrowse={setBrowsing}
+          />
+        </div>
+      </div>
+    )
   return (
     <div className="ts">
+      {tools}
+      <button type="button" className="ts-link vk-back" onClick={() => setPage('home')}>
+        ← Voice Creation
+      </button>
       <div
         className="ts-ask vc-drop"
         data-over={over || undefined}
@@ -265,7 +347,7 @@ export function Create({
                 <small>
                   {recs.length
                     ? 'Read a script page here, or add talks, podcasts and videos of you with what you said in them.'
-                    : 'Burmese. Read our script pages, or bring recordings of you with their scripts: 30 minutes, and we train it on our own machines.'}
+                    : 'Burmese. Read our script pages, or bring recordings of you with their scripts: from 10 minutes, and we train it on our own machines.'}
                 </small>
               </span>
               <button
@@ -315,7 +397,7 @@ export function Create({
         <input
           ref={picker}
           type="file"
-          accept="audio/*,video/*"
+          accept="audio/*,video/*,.txt,text/plain"
           multiple
           hidden
           onChange={(e) => {
@@ -330,8 +412,6 @@ export function Create({
           {problem ?? messageOf(send.error, 'That could not be sent just now. Try again.')}
         </p>
       ) : null}
-
-      {tools}
 
       <div className="ts-week">
         {mode === 'consent' ? (
@@ -382,6 +462,109 @@ export function Create({
   )
 }
 
+/**
+ * The ways to a voice. Training on the creator's own recordings leads, with how far they have
+ * come; beside it, a quick copy from one short clip, and our ready voices.
+ */
+function Kinds({
+  st,
+  voices,
+  onInstant,
+  onPro,
+  onLibrary,
+}: {
+  st: TrainingOut | undefined
+  voices: VoiceOut[]
+  onInstant: () => void
+  onPro: () => void
+  onLibrary: () => void
+}) {
+  const ms = st?.ms ?? 0
+  const status = st?.status ?? 'new'
+  const ours = voices.filter((v) => v.house && !v.mine && !v.unavailable)
+  const need = st?.need_ms ?? NEED_MS
+  const good = st?.good_ms ?? GOOD_MS
+  const best = st?.best_ms ?? BEST_MS
+  const pro =
+    status === 'queued' || status === 'training'
+      ? 'Training · open'
+      : st?.versions.length
+        ? 'Open your voice'
+        : ms > 0
+          ? 'Continue'
+          : 'Start recording'
+  return (
+    <section className="vk" aria-label="Make a voice">
+      <article className="vk-main">
+        <span className="vk-band" aria-hidden="true" />
+        <div className="vk-body">
+          <span className="vk-tag">Burmese · trained on our machines · free</span>
+          <b className="vk-name">Train your own voice</b>
+          <p>
+            Sounds the most like you. It learns from your own recordings: ready from {span(need)},
+            at its best near {span(best)}.
+          </p>
+          <div className="vk-scale">
+            <span className="vk-sofar">
+              {ms > 0 ? (
+                <>
+                  <b>{mins(ms)}</b> of you so far
+                </>
+              ) : (
+                'Nothing recorded yet'
+              )}
+            </span>
+            <div className="tr-bar" aria-hidden="true">
+              <i style={{ width: `${meterAt(ms, st)}%` }} />
+              <span className="tr-mk" style={{ left: '30%' }} />
+              <span className="tr-mk" style={{ left: '52%' }} />
+            </div>
+            <div className="tr-marks">
+              <span style={{ left: '30%' }} data-on={ms >= need || undefined}>
+                {span(need)} · ready
+              </span>
+              <span style={{ left: '52%' }} data-on={ms >= good || undefined}>
+                {span(good)} · good
+              </span>
+              <span style={{ left: '100%' }} data-on={ms >= best || undefined}>
+                {span(best)} · best
+              </span>
+            </div>
+          </div>
+          <button type="button" className="ts-go vk-go" onClick={onPro}>
+            {pro}
+          </button>
+        </div>
+      </article>
+      <div className="vk-side">
+        <article className="vk-alt">
+          <span className="vk-thumb" style={{ backgroundImage: 'url(/themes/fjord-th.webp)' }} />
+          <div>
+            <b>Quick copy</b>
+            <p>One clip of 30 seconds to 3 minutes, any language. Ready in about a minute.</p>
+          </div>
+          <button type="button" className="ts-chip vk-chip" onClick={onInstant}>
+            Record or upload
+          </button>
+        </article>
+        <article className="vk-alt">
+          <span className="vk-thumb" style={{ backgroundImage: 'url(/themes/sea-th.webp)' }} />
+          <div>
+            <b>Lumina voices</b>
+            <p>
+              {ours.length ? `${ours.length} ready voices` : 'Ready voices'}, Burmese and more.
+              Nothing to record.
+            </p>
+          </div>
+          <button type="button" className="ts-chip vk-chip" onClick={onLibrary}>
+            Browse
+          </button>
+        </article>
+      </div>
+    </section>
+  )
+}
+
 /** The first sentence of the first script page: what each version is heard saying. */
 function sampleSentence(scripts: ScriptOut[]): string {
   const first = scripts[0]?.paragraphs[0] ?? ''
@@ -390,9 +573,9 @@ function sampleSentence(scripts: ScriptOut[]): string {
 
 /** The minutes of the creator so far, against enough, good and best. */
 function Meter({ ms, st }: { ms: number; st: TrainingOut | undefined }) {
-  const need = st?.need_ms ?? 1_800_000
-  const good = st?.good_ms ?? 3_600_000
-  const best = st?.best_ms ?? 10_800_000
+  const need = st?.need_ms ?? NEED_MS
+  const good = st?.good_ms ?? GOOD_MS
+  const best = st?.best_ms ?? BEST_MS
   const shown = useCounted(ms)
   return (
     <div className="tr-meter">
@@ -409,13 +592,13 @@ function Meter({ ms, st }: { ms: number; st: TrainingOut | undefined }) {
       </div>
       <div className="tr-marks">
         <span style={{ left: '30%' }} data-on={ms >= need || undefined}>
-          {need / 60_000} min · enough
+          {span(need)} · enough
         </span>
         <span style={{ left: '52%' }} data-on={ms >= good || undefined}>
-          {good / 3_600_000} h · good
+          {span(good)} · good
         </span>
         <span style={{ left: '100%' }} data-on={ms >= best || undefined}>
-          {best / 3_600_000} h · best
+          {span(best)} · best
         </span>
       </div>
     </div>
@@ -475,10 +658,10 @@ function How() {
       <div className="vc-steps">
         <div className="vc-step">
           <Ev tone="gold">1</Ev>
-          <b>Bring 30 minutes of you</b>
+          <b>Bring 10 minutes of you</b>
           <small>
-            Read our script pages aloud, or add talks and videos of you with what you said. More is
-            better, up to 3 hours.
+            Read our script pages aloud, or add talks and videos of you with what you said. 30
+            minutes is good, 2 hours is best.
           </small>
         </div>
         <div className="vc-step">
@@ -499,7 +682,7 @@ function How() {
       <div className="ts-bh vc-exh">
         <span className="ts-kick">Example</span>
         <span className="ts-sp" />
-        <small>50 min · enough to train</small>
+        <small>50 min · good to train</small>
       </div>
       <div className="tr-recs">
         {example.map((r) => (
@@ -930,6 +1113,7 @@ function Script({ r, onClose }: { r: RecordingOut; onClose: () => void }) {
   const edit = useEditRecording()
   const [text, setText] = useState('')
   const box = useRef<HTMLDivElement>(null)
+  const file = useRef<HTMLInputElement>(null)
   //: Opened at the foot of a board that scrolls: brought into view, its button too.
   useEffect(() => {
     void box.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
@@ -948,6 +1132,17 @@ function Script({ r, onClose }: { r: RecordingOut; onClose: () => void }) {
         }
         onChange={(e) => setText(e.target.value)}
       />
+      <input
+        ref={file}
+        type="file"
+        accept=".txt,text/plain"
+        hidden
+        onChange={(e) => {
+          const f = e.target.files?.[0]
+          e.target.value = ''
+          if (f) void f.text().then((t) => setText(t.trim()))
+        }}
+      />
       <div className="ts-edrow">
         <button
           type="button"
@@ -956,6 +1151,9 @@ function Script({ r, onClose }: { r: RecordingOut; onClose: () => void }) {
           onClick={() => edit.mutate({ id: r.id, text: text.trim() }, { onSuccess: onClose })}
         >
           {edit.isPending ? 'Saving…' : 'Save its script'}
+        </button>
+        <button type="button" className="ts-chip ts-chip-sm" onClick={() => file.current?.click()}>
+          Choose a .txt file
         </button>
         <button type="button" className="ts-link" onClick={onClose}>
           Later
@@ -972,6 +1170,15 @@ function Script({ r, onClose }: { r: RecordingOut; onClose: () => void }) {
     </div>
   )
 }
+
+/** A script chosen as a file. */
+const isText = (f: File) => f.type === 'text/plain' || /\.txt$/i.test(f.name)
+/** A file's name without its extension, for pairing a script with its recording. */
+const stem = (name: string) =>
+  name
+    .replace(/\.[^.]+$/, '')
+    .trim()
+    .toLowerCase()
 
 /** Whether an upload still waits for its words to count. */
 const needsScript = (r: RecordingOut) =>
@@ -1095,19 +1302,19 @@ function Recordings({
       </div>
       <span className="ts-grow" />
       <div className="ts-hint">
-        {st.ms >= (st.need_ms ?? 1_800_000) ? (
+        {st.ms >= (st.need_ms ?? NEED_MS) ? (
           <>
             <Ev tone="gold">Ready</Ev>
             <span>
-              You can train now. More of you, up to 3 hours, makes it sound more like you.
+              You can train now. More of you, up to 2 hours, makes it sound more like you.
             </span>
           </>
         ) : (
           <>
-            <Ev tone="blue">{mins((st.need_ms ?? 1_800_000) - st.ms)} to go</Ev>
+            <Ev tone="blue">{mins((st.need_ms ?? NEED_MS) - st.ms)} to go</Ev>
             <span>
               {needing
-                ? `Add what you said to ${needing === 1 ? 'your upload' : `${needing} uploads`}: each counts once its words are known.`
+                ? `Add what you said to ${needing === 1 ? 'your upload' : `${needing} uploads`}: each counts once its words are known. Choose files takes .txt scripts too, matched by name.`
                 : 'Keep going: read a page or two more, or add another recording of you.'}
             </span>
           </>
@@ -1330,7 +1537,7 @@ function Side({ st, onQuick }: { st: TrainingOut | undefined; onQuick: () => voi
         <div className="tr-alt">
           <span className="tr-n">
             <b>Quick copy</b>
-            <small>1 minute of you · any language</small>
+            <small>30 s to 3 min of you · any language</small>
           </span>
           <button type="button" className="ts-chip ts-chip-sm" onClick={onQuick}>
             Start

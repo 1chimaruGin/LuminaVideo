@@ -26,7 +26,7 @@ log = structlog.get_logger(__name__)
 #: camera-roll video can be an hour long.
 MAX_SECONDS = 180
 #: The least it can work from. Shorter clones come back sounding like someone else.
-MIN_SECONDS = 20
+MIN_SECONDS = 30
 
 
 #: A recording that could not be made into a voice, in words a creator can act on. One class
@@ -82,7 +82,7 @@ async def prepare(source: Path, work: Path) -> tuple[Path, float]:
     if seconds < MIN_SECONDS:
         raise CloneError(
             f"That recording is {round(seconds)} seconds. A voice needs at least "
-            f"{MIN_SECONDS} — a minute is best."
+            f"{MIN_SECONDS}, and 3 minutes is best."
         )
     return out, seconds
 

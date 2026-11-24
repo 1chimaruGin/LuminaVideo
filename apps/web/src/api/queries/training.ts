@@ -62,6 +62,8 @@ export function useAddRecording() {
       how: 'recorded' | 'uploaded'
       name?: string
       script?: string
+      /** An upload's script, when its words came with it (a .txt of the same name). */
+      text?: string
       marks?: Mark[]
       /** How much of the file is up, 0 to 1. */
       onProgress?: (share: number) => void
@@ -77,6 +79,7 @@ export function useAddRecording() {
               how: v.how,
               name: (v.name ?? v.file.name).slice(0, 200),
               script: v.script ?? '',
+              text: v.text ?? '',
               marks: v.marks ?? [],
             },
             throwOnError: true,

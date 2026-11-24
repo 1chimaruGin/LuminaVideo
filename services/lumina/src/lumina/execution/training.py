@@ -31,9 +31,9 @@ from typing import Any
 import numpy as np
 
 #: Minutes of the creator: enough to train, good, best.
-NEED_MS = 30 * 60_000
-GOOD_MS = 60 * 60_000
-BEST_MS = 180 * 60_000
+NEED_MS = 10 * 60_000
+GOOD_MS = 30 * 60_000
+BEST_MS = 120 * 60_000
 #: Versions a training hands back, one an hour.
 VERSIONS = 4
 #: What the creator agrees to before anything is kept. Stored with the agreement.
