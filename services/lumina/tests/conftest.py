@@ -71,6 +71,15 @@ _NEUTRALISED = {
     #: Off, as it ships: a developer who turned Edge on in `.env` would otherwise send the
     #: suite's lines to Microsoft. A test that wants it turns it on, with its own fake.
     "edge_tts_enabled": False,
+    #: A developer's real bots in `.env` would otherwise post every test's notices to the
+    #: team's Telegram chat ("A voice to train: Mine…"). A test of a notice sets its own.
+    "telegram_bot_token": "",
+    "telegram_chat_id": "",
+    "telegram_payments_chat_id": "",
+    "telegram_webhook_secret": "",
+    "telegram_login_bot_token": "",
+    "telegram_login_bot_name": "",
+    "telegram_login_webhook_secret": "",
 }
 
 
