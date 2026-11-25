@@ -135,6 +135,37 @@ def usable_ms(st: dict[str, Any]) -> int:
     return sum(int(r.get("ms") or 0) for r in recordings(st) if counts(r))
 
 
+#: Clear sentences the training machine needs (`services/voice/trainer.py` LEAST_CLIPS): checked
+#: here before a voice is sent, so it is not approved and then stopped for too few.
+LEAST_SENTENCES = 100
+#: Of a script's sentences, the share the training machine keeps: the first real voice gave 179
+#: of 228. The rest are too short, too long, or not said as written.
+KEPT = 0.75
+#: No clip is shorter than this (`services/voice/words.py` SHORTEST_S): a long script on a short
+#: recording does not make more sentences than the recording can hold.
+SHORTEST_CLIP_MS = 2_000
+_ENDS = re.compile(r"(?<=[။?!.])\s*")
+
+
+def said(r: dict[str, Any]) -> str:
+    """What was said in a recording: an upload's script, or the paragraphs read here."""
+    if r.get("how") == "recorded":
+        return " ".join(str(m.get("text") or "") for m in r.get("marks") or [])
+    return str(r.get("text") or "")
+
+
+def sentences(r: dict[str, Any]) -> int:
+    """About how many clear sentences the training machine will find in a recording."""
+    if not counts(r):
+        return 0
+    n = sum(1 for x in _ENDS.split(said(r).replace("\n", " ")) if x.strip())
+    return min(int(n * KEPT), int(r.get("ms") or 0) // SHORTEST_CLIP_MS)
+
+
+def usable_sentences(st: dict[str, Any]) -> int:
+    return sum(sentences(r) for r in recordings(st))
+
+
 def _db(x: np.ndarray) -> float:
     rms = float(np.sqrt(np.mean(np.square(x)))) if x.size else 0.0
     return float(20 * np.log10(max(rms, 1e-9)))

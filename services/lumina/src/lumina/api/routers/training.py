@@ -85,6 +85,8 @@ class RecordingOut(BaseModel):
     script_chars: int = 0
     #: Trained on: something in it, and its words known.
     counts: bool = True
+    #: About how many clear sentences the training machine will find in it.
+    sentences: int = 0
     created_at: str
 
 
@@ -111,6 +113,9 @@ class TrainingOut(BaseModel):
     need_ms: int = training.NEED_MS
     good_ms: int = training.GOOD_MS
     best_ms: int = training.BEST_MS
+    #: About how many clear sentences all of them hold, and how many the training needs.
+    sentences: int = 0
+    need_sentences: int = training.LEAST_SENTENCES
     scripts: list[ScriptOut]
     #: How far training has got, 0 to 1, and a word on what it is doing.
     progress: float = 0
@@ -157,7 +162,12 @@ class ChooseIn(BaseModel):
 def _recording_out(r: dict[str, Any]) -> RecordingOut:
     shown = {k: v for k, v in r.items() if k not in ("marks", "text")}
     return RecordingOut.model_validate(
-        {**shown, "script_chars": len(str(r.get("text") or "")), "counts": training.counts(r)}
+        {
+            **shown,
+            "script_chars": len(str(r.get("text") or "")),
+            "counts": training.counts(r),
+            "sentences": training.sentences(r),
+        }
     )
 
 
@@ -167,6 +177,8 @@ def _out(st: dict[str, Any]) -> TrainingOut:
         consent_at=st.get("consent_at") or "",
         recordings=[_recording_out(r) for r in training.recordings(st)],
         ms=training.usable_ms(st),
+        sentences=training.usable_sentences(st),
+        need_sentences=training.LEAST_SENTENCES,
         scripts=[ScriptOut.model_validate(x) for x in training.scripts()],
         progress=float(st.get("progress") or 0),
         note=st.get("note") or "",
@@ -330,6 +342,13 @@ async def send(session: Session, channel: CurrentChannel) -> TrainingOut:
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT,
             f"Bring at least {training.NEED_MS // 60_000} minutes of you first.",
+        )
+    found = training.usable_sentences(st)
+    if found < training.LEAST_SENTENCES:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            f"About {found} clear sentences so far; {training.LEAST_SENTENCES} are needed. "
+            "Add more recordings with their scripts.",
         )
     settings = get_settings()
     asked = bool(settings.telegram_bot_token and settings.telegram_chat_id)

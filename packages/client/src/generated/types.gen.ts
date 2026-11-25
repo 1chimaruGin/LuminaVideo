@@ -1238,6 +1238,7 @@ export type RecordingOut = {
     denoise?: boolean;
     script_chars?: number;
     counts?: boolean;
+    sentences?: number;
     created_at: string;
 };
 
@@ -1820,6 +1821,8 @@ export type TrainingOut = {
     need_ms?: number;
     good_ms?: number;
     best_ms?: number;
+    sentences?: number;
+    need_sentences?: number;
     scripts: Array<ScriptOut>;
     progress?: number;
     note?: string;

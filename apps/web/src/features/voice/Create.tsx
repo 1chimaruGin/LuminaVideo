@@ -67,6 +67,8 @@ const mins = (ms: number) => {
 
 /** Minutes of the creator the server asks for, until it says (`training.NEED_MS` …). */
 const NEED_MS = 600_000
+/** Clear sentences the training needs, until the server says (`training.LEAST_SENTENCES`). */
+const NEED_SENTENCES = 100
 const GOOD_MS = 1_800_000
 const BEST_MS = 7_200_000
 
@@ -92,7 +94,6 @@ type Pending = { key: string; name: string; share: number }
 
 export function Create({
   language,
-  languages,
   tools,
   onTool,
 }: {
@@ -139,6 +140,43 @@ export function Create({
   const ms = st?.ms ?? 0
   const need = st?.need_ms ?? NEED_MS
   const hasVersions = (st?.versions.length ?? 0) > 0
+  const sendable = ms >= need && (st?.sentences ?? 0) >= (st?.need_sentences ?? NEED_SENTENCES)
+  const chosenVersion = st?.versions.find((v) => v.voice === st.chosen)
+  //: The steps: add recordings, send them, our team approves, trained.
+  const step =
+    status === 'review'
+      ? 2
+      : status === 'queued' || status === 'training'
+        ? 3
+        : hasVersions
+          ? 4
+          : sendable
+            ? 1
+            : 0
+  const title =
+    status === 'review'
+      ? 'Sent · our team checks it'
+      : status === 'queued'
+        ? 'Approved · waiting for our training machine'
+        : status === 'training'
+          ? 'Training your voice'
+          : st?.rejected
+            ? 'Not approved yet'
+            : chosenVersion
+              ? `Version ${chosenVersion.version} is your voice`
+              : recs.length
+                ? 'Add more of you'
+                : 'Train a voice that’s yours'
+  const line =
+    status === 'training'
+      ? 'Each version takes about an hour. We tell you here when it is ready. You can close this page.'
+      : busy
+        ? 'We check every voice by hand, then train it when our training machine is free, so it can take a few days. We tell you here when it is ready. You can close this page.'
+        : st?.rejected
+          ? st.rejected
+          : recs.length
+            ? 'Read a script page here, or add recordings of you with their scripts: a .txt with the same name.'
+            : 'Burmese. Read our script pages here, or bring recordings of you with their scripts. Free, trained on our own machines.'
 
   const mode: Mode = recording
     ? 'record'
@@ -247,7 +285,6 @@ export function Create({
       </>
     )
 
-  const chosen = st?.versions.find((v) => v.voice === st.chosen)
   if (page === 'home' && !recording && !asked)
     return (
       <div className="ts">
@@ -312,78 +349,45 @@ export function Create({
                 </small>
               </span>
             </>
-          ) : busy ? (
-            <>
-              <span className="vc-ic">
-                <span className="tts-spin" />
-              </span>
-              <span className="vc-t">
-                <b>
-                  {status === 'review'
-                    ? 'Sent · our team checks it'
-                    : status === 'queued'
-                      ? 'Approved · waiting for our training machine'
-                      : 'Training your voice'}
-                </b>
-                <small>
-                  {status === 'training'
-                    ? 'Each version takes about an hour. We tell you here when it is ready. You can close this page.'
-                    : `We check every voice by hand, then train it when our training machine is free, so it can take a few days. We tell you here when it is ready. You can close this page.`}
-                </small>
-              </span>
-            </>
           ) : (
             <>
-              <button
-                type="button"
-                className="vc-ic"
-                aria-label="Choose files"
-                disabled={recording}
-                onClick={() => want('upload')}
-              >
-                {pending.length ? <span className="tts-spin" /> : <IconUpload />}
-              </button>
               <span className="vc-t">
-                <b>
-                  {chosen
-                    ? `Version ${chosen.version} is your voice`
-                    : recs.length
-                      ? 'Add more of you'
-                      : 'Train a voice that’s yours'}
-                </b>
-                <small>
-                  {recs.length
-                    ? 'Read a script page here, or add talks, podcasts and videos of you with what you said in them.'
-                    : 'Burmese. Read our script pages, or bring recordings of you with their scripts: from 10 minutes, and we train it on our own machines.'}
-                </small>
+                <b>{title}</b>
+                <small>{line}</small>
               </span>
-              <button
-                type="button"
-                className="ts-chip"
-                disabled={recording}
-                onClick={() => want('upload')}
-              >
-                Choose files
-              </button>
-              <button
-                type="button"
-                className="ts-chip"
-                disabled={recording}
-                onClick={() => want('record')}
-              >
-                <IconMic />
-                Record yourself
-              </button>
+              {busy ? null : (
+                <span className="tp-acts">
+                  <button
+                    type="button"
+                    className="ts-chip"
+                    disabled={recording}
+                    onClick={() => want('upload')}
+                  >
+                    {pending.length ? <span className="tts-spin" /> : <IconUpload />}
+                    Choose files
+                  </button>
+                  <button
+                    type="button"
+                    className="ts-chip"
+                    disabled={recording}
+                    onClick={() => want('record')}
+                  >
+                    <IconMic />
+                    Record yourself
+                  </button>
+                </span>
+              )}
             </>
           )}
         </div>
+        {live ? null : <Steps at={step} />}
         <Meter ms={ms} st={st} />
+        {live || busy || !st || !recs.length ? null : <Needs st={st} />}
         <div className="ts-askbar">
-          <span className="ts-chip ts-lang" lang="my" title="Training is in Burmese for now">
-            {languages.find((l) => l.code === TRAINED_IN)?.name ?? 'မြန်မာ'}
-          </span>
           <span className="ts-sp" />
-          <span className="ts-meta">{live ? 'Kept when you stop' : 'Can take a few days'}</span>
+          <span className="ts-meta">
+            {live ? 'Kept when you stop' : 'Checked by hand · can take a few days'}
+          </span>
           {busy ? (
             <button type="button" className="ts-go" data-busy disabled>
               <span className="tts-spin" />
@@ -393,10 +397,10 @@ export function Create({
             <button
               type="button"
               className="ts-go"
-              disabled={ms < need || recording || send.isPending}
+              disabled={!sendable || recording || send.isPending}
               onClick={() => send.mutate(undefined, { onSuccess: () => setView(null) })}
             >
-              {send.isPending ? 'Sending…' : hasVersions ? 'Train again' : 'Train my voice'}
+              {send.isPending ? 'Sending…' : 'Send for approval'}
               <em>Free</em>
             </button>
           )}
@@ -578,6 +582,49 @@ function Kinds({
 function sampleSentence(scripts: ScriptOut[]): string {
   const first = scripts[0]?.paragraphs[0] ?? ''
   return first.split(/(?<=[။?!])\s*/)[0] ?? first
+}
+
+/** The four steps to a trained voice, the one it is at lit. */
+function Steps({ at }: { at: number }) {
+  const steps = ['Add recordings', 'Send for approval', 'Our team approves', 'Trained · 4 versions']
+  return (
+    <ol className="tp-steps">
+      {steps.map((name, k) => (
+        <li key={name} data-state={k < at ? 'done' : k === at ? 'now' : undefined}>
+          <span className="tp-n">{k < at ? <IconTick /> : k + 1}</span>
+          {name}
+        </li>
+      ))}
+    </ol>
+  )
+}
+
+/** What sending needs beyond the minutes: clear sentences, and every upload's script. */
+function Needs({ st }: { st: TrainingOut }) {
+  const found = st.sentences ?? 0
+  const wanted = st.need_sentences ?? NEED_SENTENCES
+  const uploads = st.recordings.filter((r) => r.how === 'uploaded').length
+  const needing = st.recordings.filter(needsScript).length
+  return (
+    <ul className="tp-needs">
+      <li data-ok={found >= wanted || undefined}>
+        <span className="tp-n">{found >= wanted ? <IconTick /> : '!'}</span>
+        <b>≈ {found} clear sentences</b>
+        <small>{wanted} needed</small>
+      </li>
+      {uploads ? (
+        <li data-ok={!needing || undefined}>
+          <span className="tp-n">{needing ? '!' : <IconTick />}</span>
+          <b>
+            {needing
+              ? `${needing} ${needing === 1 ? 'upload needs its' : 'uploads need their'} script`
+              : 'Every upload has its script'}
+          </b>
+          {needing ? <small>Choose the .txt with the same name</small> : null}
+        </li>
+      ) : null}
+    </ul>
+  )
 }
 
 /** The minutes of the creator so far, against enough, good and best. */
@@ -1209,7 +1256,6 @@ function Recordings({
   onView?: (v: 'recordings' | 'versions') => void
 }) {
   const drop = useDropRecording()
-  const needing = st.recordings.filter(needsScript).length
   const [asking, setAsking] = useState<string | null>(null)
   const locked = st.status === 'review' || st.status === 'queued' || st.status === 'training'
   return (
@@ -1249,8 +1295,9 @@ function Recordings({
               <span className="tr-n">
                 <b>{r.name}</b>
                 <small>
-                  {formatLength(r.ms)} · {r.how === 'recorded' ? 'Recorded here' : 'Uploaded'} ·{' '}
-                  {ago(r.created_at)}
+                  {formatLength(r.ms)}
+                  {r.counts ? ` · ≈ ${r.sentences ?? 0} sentences` : ''} ·{' '}
+                  {r.how === 'recorded' ? 'Recorded here' : 'Uploaded'} · {ago(r.created_at)}
                   {r.how === 'uploaded' && r.script_chars ? (
                     <>
                       {' · with its script · '}
@@ -1309,31 +1356,6 @@ function Recordings({
             ) : null}
           </div>
         ))}
-      </div>
-      <span className="ts-grow" />
-      <div className="ts-hint">
-        {st.rejected ? (
-          <>
-            <Ev tone="gold">Not approved</Ev>
-            <span>{st.rejected}</span>
-          </>
-        ) : st.ms >= (st.need_ms ?? NEED_MS) ? (
-          <>
-            <Ev tone="gold">Ready</Ev>
-            <span>
-              You can train now. More of you, up to 2 hours, makes it sound more like you.
-            </span>
-          </>
-        ) : (
-          <>
-            <Ev tone="blue">{mins((st.need_ms ?? NEED_MS) - st.ms)} to go</Ev>
-            <span>
-              {needing
-                ? `Add what you said to ${needing === 1 ? 'your upload' : `${needing} uploads`}: each counts once its words are known. Choose files takes .txt scripts too, matched by name.`
-                : 'Keep going: read a page or two more, or add another recording of you.'}
-            </span>
-          </>
-        )}
       </div>
     </section>
   )
@@ -1453,12 +1475,7 @@ function Versions({
       </div>
       <span className="ts-grow" />
       <div className="ts-hint">
-        {st.rejected ? (
-          <>
-            <Ev tone="gold">Not approved</Ev>
-            <span>{st.rejected}</span>
-          </>
-        ) : st.status === 'failed' || st.error ? (
+        {st.status === 'failed' || st.error ? (
           <>
             <Ev tone="gold">Stopped</Ev>
             <span>{st.error || 'Training stopped.'} Nothing was charged.</span>
