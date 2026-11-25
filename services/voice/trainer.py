@@ -59,8 +59,10 @@ POLL_S = 180
 PATIENCE_S = 15 * 60
 
 
-#: Sentences needed after cleaning before a voice is worth training: about 20 minutes of them.
-LEAST_CLIPS = 300
+#: Sentences needed after cleaning before a voice is worth training. Speech gives about eleven
+#: clear sentences a minute, so this is what the site's 10 minutes (`training.NEED_MS`) brings.
+#: Kept in step with it: at 300 it asked for nearly half an hour after the site asked for ten.
+LEAST_CLIPS = 100
 #: The helper that finds the sentences and their words, beside this file.
 WORDS = Path(__file__).with_name("words.py")
 
