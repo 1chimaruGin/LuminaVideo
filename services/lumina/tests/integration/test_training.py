@@ -53,6 +53,8 @@ async def api(maker, monkeypatch):
     monkeypatch.setattr(get_settings(), "trainer_key", KEY)
     #: A minute is enough here: the recordings below are half a minute each.
     monkeypatch.setattr(training, "NEED_MS", 60_000)
+    #: And the sentences: the pages below are read with few marks. Their own test sets it.
+    monkeypatch.setattr(training, "LEAST_SENTENCES", 0)
     app.dependency_overrides[get_session] = override
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
         yield c
@@ -473,3 +475,44 @@ async def test_the_team_is_told_and_the_creator_hears_back(api, maker, user_id, 
     for k in range(1, training.VERSIONS + 1):
         await api.delete(f"/trainer/forgotten/{training.voice_id(channel_id, k)}", headers=TRAINER)
     await api.delete("/voice/training", headers=me)
+
+
+async def test_too_few_sentences_are_not_sent_and_each_recording_shows_its_own(
+    api, maker, user_id, monkeypatch
+):
+    """The training machine needs clear sentences, not only minutes: checked before sending, so
+    a voice is not approved and then stopped for too few."""
+    monkeypatch.setattr(training, "LEAST_SENTENCES", 10)
+    me = auth(user_id)
+    await api.post("/voice/training/consent", json={"agree": True}, headers=me)
+    script = " ".join(f"ဒါ စာကြောင်း {k} ပါ။" for k in range(8))
+    r = await api.post(
+        "/voice/training/recordings",
+        json={"asset_id": await _upload(maker, user_id, seconds=70, salt=21),
+              "how": "uploaded", "name": "talk.wav", "text": script},
+        headers=me,
+    )  # fmt: skip
+    assert r.json()["sentences"] == 6, "three in four of its eight sentences"
+    seen = (await api.get("/voice/training", headers=me)).json()
+    assert seen["sentences"] == 6 and seen["need_sentences"] == 10
+    r = await api.post("/voice/training/send", headers=me)
+    assert r.status_code == 422 and "About 6 clear sentences" in r.json()["detail"]
+
+    more = " ".join(f"နောက်ထပ် စာကြောင်း {k} ပါ။" for k in range(8))
+    await api.post(
+        "/voice/training/recordings",
+        json={"asset_id": await _upload(maker, user_id, seconds=30, salt=22),
+              "how": "uploaded", "name": "more.wav", "text": more},
+        headers=me,
+    )  # fmt: skip
+    assert (await api.get("/voice/training", headers=me)).json()["sentences"] == 12
+    assert (await api.post("/voice/training/send", headers=me)).status_code == 200
+
+
+def test_a_sentence_estimate_is_what_the_recording_can_hold():
+    marks = [{"at_ms": 0, "text": "တစ်။ နှစ်။"}, {"at_ms": 9_000, "text": "သုံး။ လေး။"}]
+    page = {"how": "recorded", "check": "clean", "ms": 60_000, "marks": marks}
+    assert training.sentences(page) == 3
+    long_script = {"how": "uploaded", "check": "clean", "ms": 10_000, "text": "စာ။ " * 40}
+    assert training.sentences(long_script) == 5, "a 10 s recording holds five clips at most"
+    assert training.sentences({**long_script, "text": ""}) == 0, "no script, no sentences"

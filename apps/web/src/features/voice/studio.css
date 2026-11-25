@@ -1890,3 +1890,96 @@
     width: 100%;
   }
 }
+
+/* ------------------------------------------------ Training: steps, and what sending needs */
+
+.lv .tp-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.lv .tp-steps {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin: 4px 0 6px;
+  padding: 0;
+  list-style: none;
+}
+.lv .tp-steps li {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  padding: 9px 12px;
+  border-radius: 14px;
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--ink-3);
+  font-size: 13.5px;
+}
+.lv .tp-steps li[data-state='done'] {
+  color: var(--ink-2);
+}
+.lv .tp-steps li[data-state='now'] {
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+  color: var(--ink);
+}
+.lv .tp-n {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px var(--line-2);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.lv .tp-n svg {
+  width: 13px;
+  height: 13px;
+}
+.lv .tp-steps li[data-state='done'] .tp-n,
+.lv .tp-needs li[data-ok] .tp-n {
+  background: rgba(230, 197, 138, 0.16);
+  box-shadow: none;
+  color: var(--acc);
+}
+.lv .tp-steps li[data-state='now'] .tp-n {
+  background: #fff;
+  box-shadow: none;
+  color: #111;
+}
+.lv .tp-needs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 22px;
+  margin: 0;
+  padding: 0 0 4px;
+  list-style: none;
+}
+.lv .tp-needs li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+}
+.lv .tp-needs li:not([data-ok]) .tp-n {
+  background: rgba(230, 197, 138, 0.9);
+  box-shadow: none;
+  color: #111;
+  font-weight: 600;
+}
+.lv .tp-needs b {
+  font-weight: 500;
+}
+.lv .tp-needs small {
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+@media (max-width: 760px) {
+  .lv .tp-steps {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
