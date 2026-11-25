@@ -134,7 +134,7 @@ export function Create({
   const picker = useRef<HTMLInputElement>(null)
 
   const status = st?.status ?? 'new'
-  const busy = status === 'queued' || status === 'training'
+  const busy = status === 'review' || status === 'queued' || status === 'training'
   const recs = st?.recordings ?? []
   const ms = st?.ms ?? 0
   const need = st?.need_ms ?? NEED_MS
@@ -318,10 +318,17 @@ export function Create({
                 <span className="tts-spin" />
               </span>
               <span className="vc-t">
-                <b>{status === 'queued' ? 'Sent to be trained' : 'Training your voice'}</b>
+                <b>
+                  {status === 'review'
+                    ? 'Sent · our team checks it'
+                    : status === 'queued'
+                      ? 'Approved · waiting for our training machine'
+                      : 'Training your voice'}
+                </b>
                 <small>
-                  We train it on our own machines, usually within a day, and tell you here when it
-                  is ready. You can close this page.
+                  {status === 'training'
+                    ? 'Each version takes about an hour. We tell you here when it is ready. You can close this page.'
+                    : `We check every voice by hand, then train it when our training machine is free, so it can take a few days. We tell you here when it is ready. You can close this page.`}
                 </small>
               </span>
             </>
@@ -376,11 +383,11 @@ export function Create({
             {languages.find((l) => l.code === TRAINED_IN)?.name ?? 'မြန်မာ'}
           </span>
           <span className="ts-sp" />
-          <span className="ts-meta">{live ? 'Kept when you stop' : 'Ready within a day'}</span>
+          <span className="ts-meta">{live ? 'Kept when you stop' : 'Can take a few days'}</span>
           {busy ? (
             <button type="button" className="ts-go" data-busy disabled>
               <span className="tts-spin" />
-              Training
+              {status === 'training' ? 'Training' : 'Waiting'}
             </button>
           ) : (
             <button
@@ -486,13 +493,15 @@ function Kinds({
   const good = st?.good_ms ?? GOOD_MS
   const best = st?.best_ms ?? BEST_MS
   const pro =
-    status === 'queued' || status === 'training'
-      ? 'Training · open'
-      : st?.versions.length
-        ? 'Open your voice'
-        : ms > 0
-          ? 'Continue'
-          : 'Start recording'
+    status === 'review' || status === 'queued'
+      ? 'Waiting · open'
+      : status === 'training'
+        ? 'Training · open'
+        : st?.versions.length
+          ? 'Open your voice'
+          : ms > 0
+            ? 'Continue'
+            : 'Start recording'
   return (
     <section className="vk" aria-label="Make a voice">
       <article className="vk-main">
@@ -673,9 +682,10 @@ function How() {
         </div>
         <div className="vc-step">
           <Ev tone="violet">3</Ev>
-          <b>Ready within a day</b>
+          <b>Approved, then trained</b>
           <small>
-            Trained on our own machines. We tell you when its four versions are ready to hear.
+            Our team looks at it by hand, then it trains when our machine is free. It can take a few
+            days; we tell you when its four versions are ready to hear.
           </small>
         </div>
       </div>
@@ -1201,7 +1211,7 @@ function Recordings({
   const drop = useDropRecording()
   const needing = st.recordings.filter(needsScript).length
   const [asking, setAsking] = useState<string | null>(null)
-  const locked = st.status === 'queued' || st.status === 'training'
+  const locked = st.status === 'review' || st.status === 'queued' || st.status === 'training'
   return (
     <section className="ts-board ts-panel tr-board" aria-label="Your recordings">
       <div className="ts-bh">
@@ -1302,7 +1312,12 @@ function Recordings({
       </div>
       <span className="ts-grow" />
       <div className="ts-hint">
-        {st.ms >= (st.need_ms ?? NEED_MS) ? (
+        {st.rejected ? (
+          <>
+            <Ev tone="gold">Not approved</Ev>
+            <span>{st.rejected}</span>
+          </>
+        ) : st.ms >= (st.need_ms ?? NEED_MS) ? (
           <>
             <Ev tone="gold">Ready</Ev>
             <span>
@@ -1359,7 +1374,7 @@ function Versions({
   onTry: () => void
 }) {
   const choose = useChooseTrained()
-  const busy = st.status === 'queued' || st.status === 'training'
+  const busy = st.status === 'review' || st.status === 'queued' || st.status === 'training'
   const made = busy ? (st.made ?? 0) : 4
   const each = Math.max(0, Math.min(1, ((st.progress ?? 0) - 0.05) / 0.93)) * 4
   return (
@@ -1367,7 +1382,7 @@ function Versions({
       <div className="ts-bh">
         <h2>{busy ? 'Hear each version' : 'Choose the one most like you'}</h2>
         <Ev tone={busy ? 'gold' : 'blue'}>
-          {busy ? (st.status === 'queued' ? 'Waiting' : 'Live') : 'Ready'}
+          {busy ? (st.status === 'training' ? 'Live' : 'Waiting') : 'Ready'}
         </Ev>
         <span className="ts-sp" />
         <Switch on="versions" onView={onView} count={st.recordings.length} />
@@ -1402,7 +1417,7 @@ function Versions({
                   ? `After ${k} ${k === 1 ? 'hour' : 'hours'} of training`
                   : now
                     ? `Training · ${Math.round(share * 100)}%`
-                    : st.status === 'queued'
+                    : st.status === 'review' || st.status === 'queued'
                       ? 'Waiting to start'
                       : `In about ${k - made} h`}
               </small>
@@ -1438,7 +1453,12 @@ function Versions({
       </div>
       <span className="ts-grow" />
       <div className="ts-hint">
-        {st.status === 'failed' || st.error ? (
+        {st.rejected ? (
+          <>
+            <Ev tone="gold">Not approved</Ev>
+            <span>{st.rejected}</span>
+          </>
+        ) : st.status === 'failed' || st.error ? (
           <>
             <Ev tone="gold">Stopped</Ev>
             <span>{st.error || 'Training stopped.'} Nothing was charged.</span>
@@ -1475,11 +1495,13 @@ function Side({ st, onQuick }: { st: TrainingOut | undefined; onQuick: () => voi
   const chosen = st?.versions.find((v) => v.voice === st.chosen)
   const line = chosen
     ? `Version ${chosen.version} · in use`
-    : st?.status === 'training' || st?.status === 'queued'
+    : st?.status === 'training'
       ? 'Training on our machines'
-      : st?.versions.length
-        ? 'Ready to choose'
-        : 'Not trained yet'
+      : st?.status === 'review' || st?.status === 'queued'
+        ? 'Waiting to be trained'
+        : st?.versions.length
+          ? 'Ready to choose'
+          : 'Not trained yet'
   const anything = Boolean(st?.recordings.length || st?.versions.length)
   return (
     <aside className="ts-insp ts-panel" aria-label="Your voice">

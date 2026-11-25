@@ -26,6 +26,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
 from lumina.api.deps import CurrentUser, Session, owned_asset
+from lumina.api.routers import training as voice_training
 from lumina.config import get_settings
 from lumina.db.models import Channel, Payment
 from lumina.domain.assets import AssetKind
@@ -252,8 +253,10 @@ async def pressed(
     session: Session,
     secret: Annotated[str | None, Header(alias="X-Telegram-Bot-Api-Secret-Token")] = None,
 ) -> dict[str, bool]:
-    """A button pressed in the payments group. Only Telegram knows the secret; only a press in
-    the payments group counts. Always answered 200, or Telegram sends it again and again."""
+    """A button pressed in the payments group — or under a voice waiting to be trained, in the
+    team's chat (`training.pressed`): one bot, one webhook. Only Telegram knows the secret; a
+    press counts only in its own group. Always answered 200, or Telegram sends it again and
+    again."""
     wanted = get_settings().telegram_webhook_secret
     if not wanted or not secret or not secrets.compare_digest(secret, wanted):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "not Telegram")
@@ -261,6 +264,12 @@ async def pressed(
     press = update.get("callback_query") or {}
     message = press.get("message") or {}
     chat = str((message.get("chat") or {}).get("id", ""))
+    if str(press.get("data") or "").partition(":")[0] in voice_training.KINDS:
+        if chat == get_settings().telegram_chat_id:
+            await voice_training.pressed(session, press, _who(press.get("from") or {}))
+        elif press.get("id"):
+            await team.answer(press["id"], "Not here.")
+        return {"ok": True}
     if not press or chat != get_settings().telegram_payments_chat_id:
         if press.get("id"):
             await team.answer(press["id"], "Not here.")
