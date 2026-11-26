@@ -63,6 +63,11 @@ PATIENCE_S = 15 * 60
 #: clear sentences a minute, so this is what the site's 10 minutes (`training.NEED_MS`) brings.
 #: Kept in step with it: at 300 it asked for nearly half an hour after the site asked for ten.
 LEAST_CLIPS = 100
+#: What a creator is told when the training machine, not their recordings, went wrong.
+OURS = (
+    "Something went wrong on our training machine, not with your recordings. "
+    "Send it again, and we will look at it."
+)
 #: The helper that finds the sentences and their words, beside this file.
 WORDS = Path(__file__).with_name("words.py")
 
@@ -251,6 +256,30 @@ def publish(folder: Path, vid: str, how: str, own_dir: Path | None) -> None:
         )
 
 
+def unready(how: str) -> str | None:
+    """Why a version could not be published now, or None when it could.
+
+    Asked before a training is taken, not after its first hour: a trainer started without
+    Modal's sign-in trained a voice for an hour, failed to put it anywhere, and told the creator
+    it had failed (27 Nov 2026)."""
+    if how != "modal":
+        return None
+    try:
+        done = subprocess.run(
+            ["uvx", "modal", "volume", "ls", VOLUME, "/"],
+            capture_output=True,
+            text=True,
+            timeout=180,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return f"modal did not run: {exc}"
+    if done.returncode == 0:
+        return None
+    said = (done.stderr or done.stdout).strip().splitlines()
+    return said[-1] if said else f"modal exited {done.returncode}"
+
+
 def unpublish(vid: str, how: str, own_dir: Path | None) -> None:
     if how == "dir":
         assert own_dir is not None
@@ -333,6 +362,27 @@ def train(job: Job, api: Api, args: argparse.Namespace) -> None:
         stdout=(work / "train.log").open("a"),
         stderr=subprocess.STDOUT,
     )
+    try:
+        _follow(proc, job, api, args, work, ckpt, Path(ref), started)
+    except BaseException:
+        #: Nobody is left to publish what it makes: a training that ran on after its trainer
+        #: gave up held the GPU for hours and was lost anyway (27 Nov 2026).
+        stop(proc)
+        raise
+    proc.wait()
+
+
+def _follow(
+    proc: subprocess.Popen[bytes],
+    job: Job,
+    api: Api,
+    args: argparse.Namespace,
+    work: Path,
+    ckpt: Path,
+    ref: Path,
+    started: float,
+) -> None:
+    """Publish each version as its checkpoint lands, until all are out."""
     made = job.versions
     while True:
         for k in range(made + 1, VERSIONS + 1):
@@ -340,15 +390,13 @@ def train(job: Job, api: Api, args: argparse.Namespace) -> None:
             if not (step / "lora_weights.safetensors").exists():
                 break
             vid = voice_id(job.channel_id, k)
-            folder = version_folder(step, Path(ref), work / "versions" / vid, args.served_base)
+            folder = version_folder(step, ref, work / "versions" / vid, args.served_base)
             publish(folder, vid, args.publish, Path(args.own_dir) if args.own_dir else None)
             api.version(job.channel_id, k, round(k * EVERY / STEPS * 4, 1))
             made = k
         if made >= VERSIONS:
-            break
+            return
         if proc.poll() is not None:
-            if made >= VERSIONS:
-                break
             raise RuntimeError(f"Training stopped after version {made}. We will look at it.")
         hours = (time.monotonic() - started) / 3600
         api.progress(
@@ -357,7 +405,18 @@ def train(job: Job, api: Api, args: argparse.Namespace) -> None:
             f"Training · version {made + 1} of {VERSIONS} · {hours:.1f} h so far",
         )
         time.sleep(60)
-    proc.wait()
+
+
+def stop(proc: subprocess.Popen[bytes]) -> None:
+    """End a training run, and its data loaders with it."""
+    if proc.poll() is not None:
+        return
+    proc.terminate()
+    try:
+        proc.wait(timeout=60)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.wait()
 
 
 def clean_len(path: Path) -> float:
@@ -388,6 +447,12 @@ def main() -> None:
     if args.publish == "dir" and not args.own_dir:
         sys.exit("--publish dir needs --own-dir")
     api = Api(args.api, key)
+    why = unready(args.publish)
+    if why:
+        sys.exit(
+            f"Voices cannot be published to Modal: {why}\n"
+            "Set MODAL_TOKEN_ID and MODAL_TOKEN_SECRET (live_trainer.sh loads them from ./.env)."
+        )
     while True:
         try:
             for vid in api.forgotten():
@@ -399,15 +464,25 @@ def main() -> None:
             print(f"Lumina did not answer: {exc}", flush=True)
             time.sleep(POLL_S)
             continue
+        if jobs and (why := unready(args.publish)):
+            # Left waiting, not failed: it is ours to fix, and the creator need not send it again.
+            print(f"not training yet, Modal: {why}", flush=True)
+            time.sleep(POLL_S)
+            continue
         if jobs:
             job = jobs[0]
             print(f"training {job.channel_id[:8]}: {len(job.recordings)} recordings", flush=True)
             try:
                 train(job, api, args)
                 print("done", flush=True)
-            except (RuntimeError, subprocess.CalledProcessError, urllib.error.URLError) as exc:
+            except RuntimeError as exc:
+                #: Written for the creator: what to do about their recordings.
                 print(f"failed: {exc}", flush=True)
                 api.failed(job.channel_id, str(exc))
+            except (subprocess.CalledProcessError, urllib.error.URLError, OSError) as exc:
+                #: Ours, not theirs: the command and its paths stay in this log.
+                print(f"failed: {exc}", flush=True)
+                api.failed(job.channel_id, OURS)
         if args.once:
             return
         if not jobs:
