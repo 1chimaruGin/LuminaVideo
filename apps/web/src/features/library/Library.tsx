@@ -1,11 +1,17 @@
 /**
- * Library: everything a creator makes once and reuses (`research/ui/app/library.*`).
+ * Library: everything a creator makes once and reuses (`research/ui/library/`).
  *
- * Characters and places are drawn once and look the same in every video; Media is the videos
- * already uploaded; the Brand kit is the channel's look, which every new video starts with
- * (it was the old "Identity kit" screen); Sounds & music holds the tracks made in Voice.
+ * One page, searched as one: characters and places (drawn once, the same in every video), the
+ * channel's look (which every new video starts with; it was the old "Identity kit" screen),
+ * the music made in Voice, and the videos already uploaded. A shelf of each, or one kind on
+ * its own; anything opens in a panel at the side, where it is renamed, drawn again or deleted,
+ * and where a new character or place is made.
+ *
+ * Series kits, @names and a voice for each character come later; this is what the Library
+ * already holds, laid out the way the chosen design is (the prototype's "Everything").
  */
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 
 import type { LibraryItemOut, ProjectOut } from '@lumina/client'
 
@@ -31,139 +37,440 @@ import markUrl from '../../assets/lumina-disc-320.webp'
 import { Skeleton } from '../../ui/Img'
 import { Select } from '../../ui/Select'
 import { Still } from '../../ui/Still'
-import { IconCheck, IconClose, IconUpload } from '../../ui/icons'
+import { IconClose, IconUpload } from '../../ui/icons'
 import { PlayerProvider } from '../voice/audio'
 import { Track } from '../voice/Music'
 import { languageGroups } from '../voice/voices'
 import '../voice/voice.css'
 import './library.css'
 
-type Tab = 'person' | 'place' | 'media' | 'brand' | 'sounds'
-const TABS: [Tab, string][] = [
-  ['person', 'Characters'],
+type Show = 'all' | 'person' | 'place' | 'look' | 'sound' | 'video'
+const SHOWS: [Show, string][] = [
+  ['all', 'All'],
+  ['person', 'Cast'],
   ['place', 'Places'],
-  ['media', 'Media'],
-  ['brand', 'Brand kit'],
-  ['sounds', 'Sounds & music'],
+  ['look', 'Look'],
+  ['sound', 'Sounds'],
+  ['video', 'Videos'],
 ]
-const REMEMBERED = 'lumina-library-tab'
+const REMEMBERED = 'lumina-library-show'
 
-function remembered(screen: string): Tab {
-  if (screen === 'identity') return 'brand'
+function remembered(screen: string): Show {
+  if (screen === 'identity') return 'look'
   try {
     const t = localStorage.getItem(REMEMBERED)
-    if (t && TABS.some(([k]) => k === t)) return t as Tab
+    if (t && SHOWS.some(([k]) => k === t)) return t as Show
   } catch {
-    //: Storage refused: start on the first tab.
+    //: Storage refused: start on everything.
   }
-  return 'person'
+  return 'all'
 }
 
+/** What the side panel holds: one item, or a new one being made. */
+type Opened = { item: string } | { make: Kind }
+
 export function Library({ s }: { s: Studio }) {
-  const [tab, setTab] = useState<Tab>(() => remembered(s.screen))
+  const [show, setShow] = useState<Show>(() => remembered(s.screen))
   const [find, setFind] = useState('')
+  const [opened, setOpened] = useState<Opened | null>(null)
   const library = useLibrary()
   const projects = useProjects()
   const tracks = useStudioTracks()
+  const cols = useCols()
+  const search = useRef<HTMLInputElement>(null)
 
-  //: The old brand address opens its tab.
+  //: The old brand address opens the look.
   useEffect(() => {
-    if (s.screen === 'identity') setTab('brand')
+    if (s.screen === 'identity') setShow('look')
   }, [s.screen])
   useEffect(() => {
     try {
-      localStorage.setItem(REMEMBERED, tab)
+      localStorage.setItem(REMEMBERED, show)
     } catch {
       //: Not kept; nothing else depends on it.
     }
-  }, [tab])
+  }, [show])
+  //: Ctrl K (⌘K) finds anything, from anywhere on the page.
+  useEffect(() => {
+    const keys = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        search.current?.focus()
+        search.current?.select()
+      }
+    }
+    addEventListener('keydown', keys)
+    return () => removeEventListener('keydown', keys)
+  }, [])
 
   const items = library.data ?? []
+  const people = items.filter((x) => x.kind === 'person')
+  const places = items.filter((x) => x.kind === 'place')
+  const music = tracks.data ?? []
   const media = useMemo(() => sources(projects.data ?? []), [projects.data])
-  const count: Partial<Record<Tab, number>> = {
-    person: items.filter((x) => x.kind === 'person').length,
-    place: items.filter((x) => x.kind === 'place').length,
-    media: media.length,
-    sounds: tracks.data?.length ?? 0,
+  const count: Partial<Record<Show, number>> = {
+    person: people.length,
+    place: places.length,
+    sound: music.length,
+    video: media.length,
   }
-  const searchable = tab !== 'brand'
+  const q = find.trim()
+  const open = (x: LibraryItemOut) => setOpened({ item: x.id })
+  const make = (kind: Kind) => setOpened({ make: kind })
+
+  const hello = [
+    [people.length, 'character'],
+    [places.length, 'place'],
+    [media.length, 'video'],
+    [music.length, 'track'],
+  ]
+    .filter(([n]) => n)
+    .map(([n, w]) => `${n} ${w}${n === 1 ? '' : 's'}`)
+    .join(', ')
 
   return (
     <PlayerProvider>
       <div className="lx">
-        <div className="lx-head">
-          <span className="lx-eyebrow">Library</span>
-          <h1>Everything you reuse</h1>
-          <p>
-            Characters, places, your uploads, your brand and your sounds. Make them once, use them
-            in every video.
-          </p>
+        <p className="lx-hello">{hello ? `Library · ${hello}` : 'Library'}</p>
+        <h1 className="lx-h1">Your cast, places and look</h1>
+
+        <div className="lx-find">
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.9"
+            strokeLinecap="round"
+            aria-hidden="true"
+          >
+            <circle cx="11" cy="11" r="6.5" />
+            <path d="m16 16 4.5 4.5" />
+          </svg>
+          <input
+            ref={search}
+            value={find}
+            onChange={(e) => setFind(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') setFind('')
+            }}
+            placeholder="Search everything: a name, a place, a look, a track…"
+            aria-label="Search your library"
+          />
+          {find ? (
+            <button
+              type="button"
+              className="lx-clear"
+              aria-label="Clear the search"
+              onClick={() => {
+                setFind('')
+                search.current?.focus()
+              }}
+            >
+              <IconClose />
+            </button>
+          ) : (
+            <kbd className="lx-kbd">Ctrl K</kbd>
+          )}
+          <NewMenu s={s} onMake={make} />
         </div>
 
-        <div className="lx-bar">
-          <div className="lx-tabs" role="tablist" aria-label="Library">
-            {TABS.map(([k, name]) => (
-              <button
-                key={k}
-                type="button"
-                role="tab"
-                aria-selected={tab === k}
-                onClick={() => setTab(k)}
-              >
+        {q ? null : (
+          <div className="lx-shows" role="group" aria-label="Show">
+            {SHOWS.map(([k, name]) => (
+              <button key={k} type="button" aria-pressed={show === k} onClick={() => setShow(k)}>
                 {name}
-                {count[k] ? <b>{count[k]}</b> : null}
+                {count[k] ? <small>{count[k]}</small> : null}
               </button>
             ))}
           </div>
-          {searchable ? (
-            <label className="lx-search">
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                strokeLinecap="round"
-                aria-hidden="true"
-              >
-                <circle cx="11" cy="11" r="7" />
-                <path d="m20 20-3.5-3.5" />
-              </svg>
-              <input
-                value={find}
-                onChange={(e) => setFind(e.target.value)}
-                placeholder="Search the library"
-                aria-label="Search the library"
-              />
-            </label>
-          ) : null}
-        </div>
+        )}
 
-        <article className="lx-ws" role="tabpanel">
-          {tab === 'person' || tab === 'place' ? (
-            <Cast
-              key={tab}
-              kind={tab}
-              items={items.filter((x) => x.kind === tab)}
-              loading={library.isLoading}
-              error={library.error}
-              find={find}
-            />
-          ) : tab === 'media' ? (
-            <Media s={s} media={media} loading={projects.isLoading} find={find} />
-          ) : tab === 'brand' ? (
-            <Brand s={s} />
-          ) : (
-            <Sounds s={s} find={find} loading={tracks.isLoading} />
-          )}
-        </article>
+        {library.error ? (
+          <p className="lx-problem" role="alert">
+            {messageOf(library.error)}
+          </p>
+        ) : null}
+
+        {q ? (
+          <Found
+            q={q}
+            s={s}
+            people={people}
+            places={places}
+            media={media}
+            music={music}
+            onOpen={open}
+          />
+        ) : (
+          <>
+            {show === 'all' || show === 'person' ? (
+              <Shelf
+                title="Cast"
+                note={people.length ? `${people.length} · drawn once, the same in every video` : ''}
+                more={show === 'all' && people.length > cols ? () => setShow('person') : undefined}
+              >
+                {library.isLoading ? (
+                  <Loading cols={cols} />
+                ) : people.length ? (
+                  <Grid>
+                    {(show === 'all' ? people.slice(0, cols) : people).map((x) => (
+                      <CastCard key={x.id} item={x} onOpen={() => open(x)} />
+                    ))}
+                  </Grid>
+                ) : (
+                  <Invite
+                    title="Draw your first character"
+                    line="From words or your own photo: face, side and full body, the same in every video you put them in."
+                    act="New character"
+                    onAct={() => make('person')}
+                  />
+                )}
+              </Shelf>
+            ) : null}
+
+            {show === 'all' || show === 'place' ? (
+              <Shelf
+                title="Places"
+                note={places.length ? `${places.length}` : ''}
+                more={show === 'all' && places.length > cols ? () => setShow('place') : undefined}
+              >
+                {library.isLoading ? (
+                  <Loading cols={cols} wide />
+                ) : places.length ? (
+                  <Grid>
+                    {(show === 'all' ? places.slice(0, cols) : places).map((x) => (
+                      <PlaceCard key={x.id} item={x} onOpen={() => open(x)} />
+                    ))}
+                  </Grid>
+                ) : (
+                  <Invite
+                    title="Draw a place"
+                    line="A room, a street, a landscape: every scene set there looks like the same place."
+                    act="New place"
+                    onAct={() => make('place')}
+                  />
+                )}
+              </Shelf>
+            ) : null}
+
+            {show === 'all' || show === 'look' ? (
+              <Shelf title="Your look" note="Every new video starts with it">
+                <Look s={s} />
+              </Shelf>
+            ) : null}
+
+            {show === 'all' || show === 'sound' ? (
+              <Shelf
+                title="Sounds"
+                note={music.length ? 'Music made in Voice' : ''}
+                act={
+                  <button type="button" className="lx-more" onClick={() => s.go('voice')}>
+                    Make music
+                  </button>
+                }
+              >
+                <Sounds tracks={music} loading={tracks.isLoading} />
+              </Shelf>
+            ) : null}
+
+            {show === 'all' || show === 'video' ? (
+              <Shelf
+                title="Videos"
+                note={media.length ? 'Uploaded for your tasks · hover to play' : ''}
+                more={show === 'all' && media.length > cols ? () => setShow('video') : undefined}
+              >
+                {projects.isLoading ? (
+                  <Loading cols={cols} />
+                ) : media.length ? (
+                  <Grid>
+                    {(show === 'all' ? media.slice(0, cols) : media).map((m) => (
+                      <VideoCard key={m.asset} m={m} s={s} />
+                    ))}
+                  </Grid>
+                ) : (
+                  <Invite
+                    title="No uploads yet"
+                    line="Every video you upload for a task is kept here, ready to use again."
+                    act="Start a video"
+                    onAct={() => s.go('home')}
+                  />
+                )}
+              </Shelf>
+            ) : null}
+          </>
+        )}
       </div>
+
+      <Side opened={opened} items={items} onClose={() => setOpened(null)} onOpen={setOpened} />
     </PlayerProvider>
   )
 }
 
-const matches = (find: string, ...words: (string | null | undefined)[]) => {
-  const q = find.trim().toLowerCase()
-  return !q || words.join(' ').toLowerCase().includes(q)
+/* ------------------------------------------------------------------ layout */
+
+/** Cards a row holds at this width, so a shelf is one full row. Kept in step with the CSS. */
+function useCols(): number {
+  const pick = () =>
+    matchMedia('(max-width: 640px)').matches
+      ? 2
+      : matchMedia('(max-width: 1000px)').matches
+        ? 3
+        : matchMedia('(max-width: 1280px)').matches
+          ? 4
+          : 6
+  const [n, setN] = useState(pick)
+  useEffect(() => {
+    const again = () => setN(pick())
+    addEventListener('resize', again)
+    return () => removeEventListener('resize', again)
+  }, [])
+  return n
+}
+
+function Shelf({
+  title,
+  note,
+  more,
+  act,
+  children,
+}: {
+  title: string
+  note?: string
+  more?: () => void
+  act?: ReactNode
+  children: ReactNode
+}) {
+  return (
+    <section className="lx-shelf" aria-label={title}>
+      <div className="lx-sh">
+        <h2>{title}</h2>
+        {note ? <small>{note}</small> : null}
+        <span className="lx-sp" />
+        {act}
+        {more ? (
+          <button type="button" className="lx-more" onClick={more}>
+            See all
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              aria-hidden="true"
+            >
+              <path d="M5 12h14M13 6l6 6-6 6" />
+            </svg>
+          </button>
+        ) : null}
+      </div>
+      {children}
+    </section>
+  )
+}
+
+const Grid = ({ children }: { children: ReactNode }) => <div className="lx-grid">{children}</div>
+
+function Loading({ cols, wide }: { cols: number; wide?: boolean }) {
+  return (
+    <div className="lx-grid">
+      {Array.from({ length: cols }, (_, i) => (
+        <Skeleton key={i} className={`lx-skel${wide ? ' wide' : ''}`} />
+      ))}
+    </div>
+  )
+}
+
+/** An empty shelf is one quiet line and its one action, never a row of empty boxes. */
+function Invite({
+  title,
+  line,
+  act,
+  onAct,
+}: {
+  title: string
+  line: string
+  act: string
+  onAct: () => void
+}) {
+  return (
+    <div className="lx-invite">
+      <span>
+        <b>{title}</b>
+        <small>{line}</small>
+      </span>
+      <button type="button" className="ui-chip" onClick={onAct}>
+        {act}
+      </button>
+    </div>
+  )
+}
+
+/** The one "New": a character or a place here; music and videos where they are made. */
+function NewMenu({ s, onMake }: { s: Studio; onMake: (kind: Kind) => void }) {
+  const [on, setOn] = useState(false)
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!on) return
+    const away = (e: PointerEvent) => {
+      if (!box.current?.contains(e.target as Node)) setOn(false)
+    }
+    const keys = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOn(false)
+    }
+    addEventListener('pointerdown', away)
+    addEventListener('keydown', keys)
+    return () => {
+      removeEventListener('pointerdown', away)
+      removeEventListener('keydown', keys)
+    }
+  }, [on])
+  const ITEMS: [string, string, () => void][] = [
+    ['Character', 'From words or your photo, drawn in 3 views', () => onMake('person')],
+    ['Place', 'A room, a street, a landscape', () => onMake('place')],
+    ['Music', 'Made in Voice, kept here', () => s.go('voice')],
+    ['A video', 'Upload one to subtitle, dub or clip', () => s.go('home')],
+  ]
+  return (
+    <div className="lx-new" ref={box}>
+      <button
+        type="button"
+        className="ui-go lx-newbtn"
+        aria-haspopup="menu"
+        aria-expanded={on}
+        onClick={() => setOn((v) => !v)}
+      >
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.2"
+          strokeLinecap="round"
+          aria-hidden="true"
+        >
+          <path d="M12 5v14M5 12h14" />
+        </svg>
+        New
+      </button>
+      {on ? (
+        <div className="lx-menu" role="menu">
+          {ITEMS.map(([name, line, go]) => (
+            <button
+              key={name}
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setOn(false)
+                go()
+              }}
+            >
+              <b>{name}</b>
+              <small>{line}</small>
+            </button>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  )
 }
 
 /* ------------------------------------------------- characters and places */
@@ -196,210 +503,267 @@ const EXAMPLE = {
 } as const
 
 const used = (n: number) => (n ? `In ${n} ${n === 1 ? 'video' : 'videos'}` : 'Not used yet')
+const lookName = (x: LibraryItemOut) => LOOKS.find(([k]) => k === x.look)?.[1] ?? 'Drawn'
 
 function lineOf(x: LibraryItemOut): string {
   if (x.state === 'drawing') return 'Drawing…'
   if (x.state === 'failed') return 'Did not finish · draw again'
-  return `${LOOKS.find(([k]) => k === x.look)?.[1] ?? 'Drawn'} · ${used(x.uses ?? 0)}`
+  return `${lookName(x)} · ${used(x.uses ?? 0)}`
 }
 
-function Cast({
-  kind,
-  items,
-  loading,
-  error,
-  find,
-}: {
-  kind: Kind
-  items: LibraryItemOut[]
-  loading: boolean
-  error: unknown
-  find: string
-}) {
-  const [picked, setPicked] = useState<string | 'new' | null>(null)
-  const shown = items.filter((x) => matches(find, x.name, x.description))
-  const current = picked === 'new' ? null : (items.find((x) => x.id === picked) ?? items[0] ?? null)
-  const making = picked === 'new' || (!loading && !items.length)
-  const top = useRef<HTMLDivElement>(null)
-  const pick = (id: string | 'new') => {
-    setPicked(id)
-    top.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
-  }
+const matches = (q: string, ...words: (string | null | undefined)[]) =>
+  words.join(' ').toLowerCase().includes(q.toLowerCase())
 
-  if (loading) {
-    return (
-      <div className="lx-grid">
-        {[0, 1, 2, 3].map((i) => (
-          <Skeleton key={i} className="lx-skel-card" />
-        ))}
-      </div>
-    )
+/**
+ * A character: their face, and on hover their side and full body in turn. The card itself
+ * never moves; only the picture changes.
+ */
+function CastCard({ item, onOpen }: { item: LibraryItemOut; onOpen: () => void }) {
+  const views = item.views.filter((v): v is string => Boolean(v))
+  const [at, setAt] = useState(0)
+  const turn = useRef<number | undefined>(undefined)
+  const stop = () => {
+    clearInterval(turn.current)
+    setAt(0)
   }
+  useEffect(() => () => clearInterval(turn.current), [])
   return (
-    <>
-      <div ref={top} />
-      {making ? (
-        <Maker
-          kind={kind}
-          onMade={(id) => setPicked(id)}
-          onCancel={items.length ? () => setPicked(null) : undefined}
-        />
-      ) : current ? (
-        <Picked key={current.id} item={current} onGone={() => setPicked(null)} />
-      ) : null}
-
-      {items.length ? (
-        <>
-          <div className="lx-sub">
-            <h2>{kind === 'person' ? 'Your characters' : 'Your places'}</h2>
-            <span>{items.length}</span>
-          </div>
-          <div className={`lx-grid${kind === 'place' ? ' lx-grid-wide' : ''}`}>
-            {shown.map((x) => (
-              <button
-                key={x.id}
-                type="button"
-                className="lx-card"
-                aria-pressed={!making && current?.id === x.id}
-                data-drawing={x.state === 'drawing' || undefined}
-                onClick={() => pick(x.id)}
-              >
-                <span className={`lx-pic${kind === 'place' ? ' lx-pic-wide' : ''}`}>
-                  {x.views[0] ? <img src={assetUrl(x.views[0])} alt="" loading="lazy" /> : null}
-                </span>
-                <span className="lx-t">
-                  <b>{x.name}</b>
-                  <small>{lineOf(x)}</small>
-                </span>
-              </button>
-            ))}
-            <button
-              type="button"
-              className="lx-card lx-add"
-              aria-pressed={making}
-              onClick={() => pick('new')}
-            >
-              <span className={`lx-pic${kind === 'place' ? ' lx-pic-wide' : ''}`}>
-                <span className="lx-plus" aria-hidden="true">
-                  +
-                </span>
-              </span>
-              <span className="lx-t">
-                <b>New {NOUN[kind]}</b>
-                <small>From words or a photo</small>
-              </span>
-            </button>
-          </div>
-          {!shown.length ? <p className="lx-none">Nothing called “{find.trim()}”.</p> : null}
-        </>
-      ) : null}
-      {error ? (
-        <p className="lx-problem" role="alert">
-          {messageOf(error)}
-        </p>
-      ) : null}
-    </>
+    <button
+      type="button"
+      className="lx-card"
+      data-drawing={item.state === 'drawing' || undefined}
+      onClick={onOpen}
+      onPointerEnter={() => {
+        if (views.length < 2) return
+        clearInterval(turn.current)
+        turn.current = window.setInterval(() => setAt((i) => (i + 1) % views.length), 700)
+      }}
+      onPointerLeave={stop}
+    >
+      <span className="lx-fr">
+        {views.length ? <img src={assetUrl(views[at] ?? views[0]!)} alt="" loading="lazy" /> : null}
+      </span>
+      <span className="lx-t">
+        <b>{item.name}</b>
+        <small>{lineOf(item)}</small>
+      </span>
+    </button>
   )
 }
 
-/** One character or place: its pictures, and what can be done with it. */
-function Picked({ item, onGone }: { item: LibraryItemOut; onGone: () => void }) {
+function PlaceCard({ item, onOpen }: { item: LibraryItemOut; onOpen: () => void }) {
+  return (
+    <button
+      type="button"
+      className="lx-card"
+      data-drawing={item.state === 'drawing' || undefined}
+      onClick={onOpen}
+    >
+      <span className="lx-fr wide">
+        {item.views[0] ? <img src={assetUrl(item.views[0])} alt="" loading="lazy" /> : null}
+      </span>
+      <span className="lx-t">
+        <b>{item.name}</b>
+        <small>{lineOf(item)}</small>
+      </span>
+    </button>
+  )
+}
+
+/** The side panel: one character or place, or a new one being made. */
+function Side({
+  opened,
+  items,
+  onClose,
+  onOpen,
+}: {
+  opened: Opened | null
+  items: LibraryItemOut[]
+  onClose: () => void
+  onOpen: (o: Opened) => void
+}) {
+  const [redraw, setRedraw] = useState(false)
+  const id = opened && 'item' in opened ? opened.item : null
+  const item = id ? (items.find((x) => x.id === id) ?? null) : null
+  useEffect(() => setRedraw(false), [id])
+  useEffect(() => {
+    if (!opened) return
+    const keys = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose()
+    }
+    addEventListener('keydown', keys)
+    return () => removeEventListener('keydown', keys)
+  }, [opened, onClose])
+  if (!opened) return null
+  const making = 'make' in opened
+  if (!making && !item) return null
+  const kind: Kind = making ? opened.make : (item!.kind as Kind)
+  const title = making
+    ? `New ${NOUN[kind]}`
+    : redraw
+      ? `Draw ${item!.name} again`
+      : kind === 'person'
+        ? 'Character'
+        : 'Place'
+
+  return createPortal(
+    <div className="lv">
+      <div className="lx-veil" onClick={onClose} />
+      <aside className="lx-side" role="dialog" aria-modal="true" aria-label={title}>
+        <header>
+          <span className="lx-kick">{title}</span>
+          <button type="button" className="ui-round" aria-label="Close" onClick={onClose}>
+            <IconClose />
+          </button>
+        </header>
+        {making || redraw ? (
+          <Maker
+            key={making ? `new-${kind}` : `again-${item!.id}`}
+            kind={kind}
+            item={redraw ? (item ?? undefined) : undefined}
+            onMade={(made) => {
+              setRedraw(false)
+              onOpen({ item: made })
+            }}
+            onCancel={redraw ? () => setRedraw(false) : onClose}
+          />
+        ) : (
+          <Picked key={item!.id} item={item!} onRedraw={() => setRedraw(true)} onGone={onClose} />
+        )}
+      </aside>
+    </div>,
+    document.body,
+  )
+}
+
+/** One character or place: its pictures, its name, and what can be done with it. */
+function Picked({
+  item,
+  onRedraw,
+  onGone,
+}: {
+  item: LibraryItemOut
+  onRedraw: () => void
+  onGone: () => void
+}) {
   const kind = item.kind as Kind
   const edit = useEditLibraryItem()
   const remove = useDeleteLibraryItem()
   const [name, setName] = useState(item.name)
-  const [redrawing, setRedrawing] = useState(false)
+  const [at, setAt] = useState(0)
   const [sure, setSure] = useState(false)
   const names = VIEW_NAMES[kind]
+  const big = item.views[at] ?? item.views[0]
+  const uses = item.uses ?? 0
   const saveName = () => {
     const n = name.trim()
     if (n && n !== item.name) edit.mutate({ id: item.id, body: { name: n } })
     else setName(item.name)
   }
-  if (redrawing) {
-    return (
-      <Maker
-        kind={kind}
-        item={item}
-        onMade={() => setRedrawing(false)}
-        onCancel={() => setRedrawing(false)}
-      />
-    )
-  }
   return (
-    <section className="lx-pick" aria-label={item.name}>
-      <div className={`lx-views${kind === 'place' ? ' lx-views-one' : ''}`}>
-        {names.map((label, i) => {
-          const id = item.views[i]
-          return (
-            <figure key={label}>
-              <span
-                className="lx-view"
-                data-drawing={(!id && item.state === 'drawing') || undefined}
-              >
-                {id ? <img src={assetUrl(id)} alt={`${item.name} · ${label}`} /> : null}
-              </span>
-              {names.length > 1 ? <figcaption>{label}</figcaption> : null}
-            </figure>
-          )
-        })}
-      </div>
-      <div className="lx-info">
-        <span className="lx-eyebrow">{kind === 'person' ? 'Character' : 'Place'}</span>
-        <input
-          className="lx-name"
-          value={name}
-          maxLength={60}
-          aria-label="Name"
-          title="Rename"
-          onChange={(e) => setName(e.target.value)}
-          onBlur={saveName}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') e.currentTarget.blur()
-            if (e.key === 'Escape') {
-              setName(item.name)
-              e.currentTarget.blur()
-            }
-          }}
-        />
-        <small className="lx-line">{lineOf(item)}</small>
-        {item.description ? <p className="lx-desc">{item.description}</p> : null}
+    <>
+      <div className="lx-body">
+        <div
+          className={`lx-big${kind === 'place' ? ' wide' : ''}`}
+          data-drawing={(!big && item.state === 'drawing') || undefined}
+        >
+          {big ? <img src={assetUrl(big)} alt={`${item.name} · ${names[at] ?? ''}`} /> : null}
+        </div>
+        {names.length > 1 ? (
+          <div className="lx-views" role="group" aria-label="Views">
+            {names.map((label, i) => {
+              const v = item.views[i]
+              return (
+                <button
+                  key={label}
+                  type="button"
+                  aria-pressed={at === i}
+                  disabled={!v}
+                  onClick={() => setAt(i)}
+                >
+                  <span data-drawing={(!v && item.state === 'drawing') || undefined}>
+                    {v ? <img src={assetUrl(v)} alt="" /> : null}
+                  </span>
+                  {label}
+                </button>
+              )
+            })}
+          </div>
+        ) : null}
+
+        <div className="lx-idn">
+          <input
+            className="lx-name"
+            value={name}
+            maxLength={60}
+            aria-label="Name"
+            title="Rename"
+            onChange={(e) => setName(e.target.value)}
+            onBlur={saveName}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') e.currentTarget.blur()
+              if (e.key === 'Escape') {
+                setName(item.name)
+                e.currentTarget.blur()
+              }
+            }}
+          />
+          <div className="lx-tags">
+            <span>{lookName(item)}</span>
+            <span>{item.state === 'drawing' ? 'Drawing…' : used(uses)}</span>
+          </div>
+        </div>
+
+        {item.description ? (
+          <div className="lx-blk">
+            <span className="lx-lbl">Described as</span>
+            <p className="lx-desc">{item.description}</p>
+          </div>
+        ) : null}
         <p className="lx-note">
           {kind === 'person'
-            ? 'Drawn once — face, side and full body — so every shot keeps the same face, clothes and colours.'
+            ? 'Drawn once, face, side and full body, so every shot keeps the same face, clothes and colours.'
             : 'Drawn once, so every scene set here looks like the same place.'}
         </p>
-        <div className="lx-acts">
-          <button type="button" className="ui-chip" onClick={() => setRedrawing(true)}>
-            Draw again
-          </button>
-          {sure ? (
-            <>
-              <button
-                type="button"
-                className="lx-del"
-                disabled={remove.isPending}
-                onClick={() => remove.mutate(item.id, { onSuccess: onGone })}
-              >
-                {remove.isPending ? 'Deleting…' : 'Delete for good'}
-              </button>
-              <button type="button" className="ui-chip" onClick={() => setSure(false)}>
-                Keep
-              </button>
-            </>
-          ) : (
-            <button type="button" className="ui-chip" onClick={() => setSure(true)}>
-              Delete
-            </button>
-          )}
-        </div>
         {edit.error || remove.error ? (
           <p className="lx-problem" role="alert">
             {messageOf(edit.error ?? remove.error)}
           </p>
         ) : null}
       </div>
-    </section>
+
+      <footer className="lx-foot">
+        {sure ? (
+          <div className="lx-warn">
+            <span>
+              {uses
+                ? `${item.name} is in ${used(uses).slice(3).toLowerCase()}. Those videos keep their pictures; new ones can't use ${kind === 'person' ? 'them' : 'it'}.`
+                : `Delete ${item.name}? This can't be undone.`}
+            </span>
+            <button type="button" className="ui-chip" onClick={() => setSure(false)}>
+              Keep
+            </button>
+            <button
+              type="button"
+              className="lx-del"
+              disabled={remove.isPending}
+              onClick={() => remove.mutate(item.id, { onSuccess: onGone })}
+            >
+              {remove.isPending ? 'Deleting…' : 'Delete'}
+            </button>
+          </div>
+        ) : (
+          <>
+            <button type="button" className="ui-go" onClick={onRedraw}>
+              Draw again
+            </button>
+            <button type="button" className="ui-chip" onClick={() => setSure(true)}>
+              Delete
+            </button>
+          </>
+        )}
+      </footer>
+    </>
   )
 }
 
@@ -413,7 +777,7 @@ function Maker({
   kind: Kind
   item?: LibraryItemOut
   onMade: (id: string) => void
-  onCancel?: () => void
+  onCancel: () => void
 }) {
   const create = useCreateLibraryItem()
   const edit = useEditLibraryItem()
@@ -468,88 +832,74 @@ function Maker({
   }
 
   return (
-    <section
-      className="lx-make"
-      aria-label={item ? `Draw ${item.name} again` : `New ${NOUN[kind]}`}
-    >
-      <header>
-        <div>
-          <h2>{item ? `Draw ${item.name} again` : `New ${NOUN[kind]}`}</h2>
-          <p>
-            {kind === 'person'
-              ? 'Drawn once — face, side and full body — and the same in every video you put them in.'
-              : 'Drawn once, and the same in every video you set there.'}
-          </p>
-        </div>
-        {onCancel ? (
-          <button type="button" className="ui-round" aria-label="Close" onClick={onCancel}>
-            <IconClose />
+    <>
+      <div className="lx-body lx-make">
+        <p className="lx-note">
+          {kind === 'person'
+            ? 'Drawn once, face, side and full body, and the same in every video you put them in.'
+            : 'Drawn once, and the same in every video you set there.'}
+        </p>
+        <div className="lx-seg" role="group" aria-label="Start from">
+          <button type="button" aria-pressed={mode === 'words'} onClick={() => setMode('words')}>
+            From words
           </button>
-        ) : null}
-      </header>
+          <button type="button" aria-pressed={mode === 'photo'} onClick={() => setMode('photo')}>
+            From my photo
+          </button>
+        </div>
 
-      <div className="lx-seg" role="group" aria-label="Start from">
-        <button type="button" aria-pressed={mode === 'words'} onClick={() => setMode('words')}>
-          From words
-        </button>
-        <button type="button" aria-pressed={mode === 'photo'} onClick={() => setMode('photo')}>
-          From my photo
-        </button>
-      </div>
+        {mode === 'words' ? (
+          <>
+            <textarea
+              className="lx-well"
+              rows={4}
+              maxLength={600}
+              value={description}
+              autoFocus={!item}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder={
+                kind === 'person'
+                  ? 'Describe them: age, face, hair, clothes…'
+                  : 'Describe the place: what it is, what it looks like…'
+              }
+              aria-label={kind === 'person' ? 'Who they are' : 'What the place is'}
+            />
+            {!description.trim() ? (
+              <button
+                type="button"
+                className="lx-example"
+                onClick={() => {
+                  setDescription(EXAMPLE[kind].description)
+                  if (!name.trim()) setName(EXAMPLE[kind].name)
+                }}
+              >
+                <span>
+                  <i>For example</i> {EXAMPLE[kind].description}
+                </span>
+                <b>Use this</b>
+              </button>
+            ) : null}
+          </>
+        ) : (
+          <label className="lx-drop">
+            {photo ? <img src={photo.url} alt="" /> : <IconUpload />}
+            <span>
+              <b>{upload.isPending ? 'Adding…' : photo ? 'Replace the photo' : 'Add a photo'}</b>
+              <small>
+                {kind === 'person'
+                  ? 'One person, face clearly seen. Their side and full body are drawn from it.'
+                  : 'The place as you want it seen.'}
+              </small>
+            </span>
+            <input
+              type="file"
+              accept="image/*"
+              hidden
+              onChange={(e) => void addPhoto(e.target.files?.[0])}
+            />
+          </label>
+        )}
 
-      {mode === 'words' ? (
-        <>
-          <textarea
-            className="lx-well"
-            rows={3}
-            maxLength={600}
-            value={description}
-            autoFocus={!item}
-            onChange={(e) => setDescription(e.target.value)}
-            placeholder={
-              kind === 'person'
-                ? 'Describe them — age, face, hair, clothes…'
-                : 'Describe the place — what it is, what it looks like…'
-            }
-            aria-label={kind === 'person' ? 'Who they are' : 'What the place is'}
-          />
-          {!description.trim() ? (
-            <button
-              type="button"
-              className="lx-example"
-              onClick={() => {
-                setDescription(EXAMPLE[kind].description)
-                if (!name.trim()) setName(EXAMPLE[kind].name)
-              }}
-            >
-              <span>
-                <i>For example</i> {EXAMPLE[kind].description}
-              </span>
-              <b>Use this</b>
-            </button>
-          ) : null}
-        </>
-      ) : (
-        <label className="lx-drop">
-          {photo ? <img src={photo.url} alt="" /> : <IconUpload />}
-          <span>
-            <b>{upload.isPending ? 'Adding…' : photo ? 'Replace the photo' : 'Add a photo'}</b>
-            <small>
-              {kind === 'person'
-                ? 'One person, face clearly seen. Their side and full body are drawn from it.'
-                : 'The place as you want it seen.'}
-            </small>
-          </span>
-          <input
-            type="file"
-            accept="image/*"
-            hidden
-            onChange={(e) => void addPhoto(e.target.files?.[0])}
-          />
-        </label>
-      )}
-
-      <div className="lx-fields">
         <label className="lx-f">
           <span>Name</span>
           <input
@@ -562,7 +912,7 @@ function Maker({
         </label>
         <div className="lx-f">
           <span>Look</span>
-          <div className="lx-looks" role="group" aria-label="Look">
+          <div className="lx-seg" role="group" aria-label="Look">
             {LOOKS.map(([k, label]) => (
               <button key={k} type="button" aria-pressed={look === k} onClick={() => setLook(k)}>
                 {label}
@@ -570,27 +920,30 @@ function Maker({
             ))}
           </div>
         </div>
+
+        {error ? (
+          <p className="lx-problem" role="alert">
+            {short
+              ? `That needs ${short.needed} credits and you have ${short.available}.`
+              : messageOf(error)}
+          </p>
+        ) : null}
       </div>
 
-      {error ? (
-        <p className="lx-problem" role="alert">
-          {short
-            ? `That needs ${short.needed} credits and you have ${short.available}.`
-            : messageOf(error)}
-        </p>
-      ) : null}
-
-      <footer>
-        <span className="lx-cost">{missing ?? (cost ? `Costs ${cost}` : '')}</span>
+      <footer className="lx-foot">
         <button type="button" className="ui-go" disabled={busy || Boolean(missing)} onClick={go}>
           {busy ? 'Starting…' : mode === 'photo' ? 'Use my photo' : item ? 'Draw again' : 'Draw'}
         </button>
+        <button type="button" className="ui-chip" onClick={onCancel}>
+          Cancel
+        </button>
+        <span className="lx-cost">{missing ?? (cost ? `Costs ${cost}` : '')}</span>
       </footer>
-    </section>
+    </>
   )
 }
 
-/* ------------------------------------------------------------------ media */
+/* ------------------------------------------------------------------ videos */
 
 type Source = {
   id: string
@@ -621,71 +974,140 @@ function sources(projects: ProjectOut[]): Source[] {
   return out
 }
 
-function Media({
-  s,
-  media,
-  loading,
-  find,
-}: {
-  s: Studio
-  media: Source[]
-  loading: boolean
-  find: string
-}) {
-  const shown = media.filter((m) => matches(find, m.title))
+/** An uploaded video: a still, and on hover the video itself, silent. Opens what was made. */
+function VideoCard({ m, s }: { m: Source; s: Studio }) {
+  const [playing, setPlaying] = useState(false)
+  return (
+    <button
+      type="button"
+      className="lx-card"
+      onClick={() => openProject(s, m.p.id, laneOfProject(m.p), Boolean(m.p.exported?.length))}
+      onPointerEnter={() => setPlaying(true)}
+      onPointerLeave={() => setPlaying(false)}
+    >
+      <span className="lx-fr">
+        <Still src={assetUrl(m.asset)} />
+        {playing ? <video src={assetUrl(m.asset)} muted autoPlay loop playsInline /> : null}
+        {m.ms ? <span className="lx-len">{formatLength(m.ms)}</span> : null}
+      </span>
+      <span className="lx-t">
+        <b>{m.title}</b>
+        <small>Uploaded · {ago(m.at)}</small>
+      </span>
+    </button>
+  )
+}
+
+/* ------------------------------------------------------------------ sounds */
+
+type Tracks = NonNullable<ReturnType<typeof useStudioTracks>['data']>
+
+function Sounds({ tracks, loading }: { tracks: Tracks; loading: boolean }) {
   if (loading) {
     return (
-      <div className="lx-grid lx-grid-media">
-        {[0, 1, 2, 3].map((i) => (
-          <Skeleton key={i} className="lx-skel-card" />
-        ))}
+      <div className="vx-rows">
+        <Skeleton className="vx-skel-row" />
+        <Skeleton className="vx-skel-row" />
       </div>
     )
   }
-  if (!media.length) {
+  if (!tracks.length) {
     return (
-      <div className="lx-empty">
-        <b>No uploads yet</b>
-        <small>Every video you upload for a task is kept here, ready to use again.</small>
-        <button type="button" className="ui-chip" onClick={() => s.go('home')}>
-          Start a video
-        </button>
+      <div className="lx-invite">
+        <span>
+          <b>No music yet</b>
+          <small>Describe a feeling in Voice → Music, and the track lands here.</small>
+        </span>
+      </div>
+    )
+  }
+  return (
+    <div className="vx-tracks lx-tracks">
+      {tracks.map((t) => (
+        <Track key={`${t.asset_id}:${t.created_at}`} t={t} />
+      ))}
+    </div>
+  )
+}
+
+/* ------------------------------------------------------------------ search */
+
+/** Everything that answers the search, kind by kind; only the kinds with something in them. */
+function Found({
+  q,
+  s,
+  people,
+  places,
+  media,
+  music,
+  onOpen,
+}: {
+  q: string
+  s: Studio
+  people: LibraryItemOut[]
+  places: LibraryItemOut[]
+  media: Source[]
+  music: Tracks
+  onOpen: (x: LibraryItemOut) => void
+}) {
+  const hit = (x: LibraryItemOut) => matches(q, x.name, x.description, lookName(x))
+  const p = people.filter(hit)
+  const pl = places.filter(hit)
+  const v = media.filter((m) => matches(q, m.title))
+  const t = music.filter((m) => matches(q, m.prompt))
+  const n = p.length + pl.length + v.length + t.length
+  if (!n) {
+    return (
+      <div className="lx-invite lx-found">
+        <span>
+          <b>Nothing called “{q}”</b>
+          <small>Names, descriptions, looks, video titles and music are all searched.</small>
+        </span>
       </div>
     )
   }
   return (
     <>
-      <p className="lx-lede">
-        Videos you have uploaded. Open one to see what you made from it, or pick it again from “From
-        your videos” on any task.
+      <p className="lx-count">
+        <b>{n}</b> found for “{q}”
       </p>
-      <div className="lx-grid lx-grid-media">
-        {shown.map((m) => (
-          <button
-            key={m.asset}
-            type="button"
-            className="lx-card lx-file"
-            onClick={() =>
-              openProject(s, m.p.id, laneOfProject(m.p), Boolean(m.p.exported?.length))
-            }
-          >
-            <span className="lx-pic lx-pic-sq">
-              <Still src={assetUrl(m.asset)} />
-              {m.ms ? <span className="lx-cap">{formatLength(m.ms)}</span> : null}
-            </span>
-            <span className="lx-t">
-              <b>{m.title}</b>
-              <small>Video · {ago(m.at)}</small>
-            </span>
-          </button>
-        ))}
-      </div>
-      {!shown.length ? <p className="lx-none">Nothing called “{find.trim()}”.</p> : null}
+      {p.length ? (
+        <Shelf title="Cast" note={`${p.length}`}>
+          <Grid>
+            {p.map((x) => (
+              <CastCard key={x.id} item={x} onOpen={() => onOpen(x)} />
+            ))}
+          </Grid>
+        </Shelf>
+      ) : null}
+      {pl.length ? (
+        <Shelf title="Places" note={`${pl.length}`}>
+          <Grid>
+            {pl.map((x) => (
+              <PlaceCard key={x.id} item={x} onOpen={() => onOpen(x)} />
+            ))}
+          </Grid>
+        </Shelf>
+      ) : null}
+      {t.length ? (
+        <Shelf title="Sounds" note={`${t.length}`}>
+          <Sounds tracks={t} loading={false} />
+        </Shelf>
+      ) : null}
+      {v.length ? (
+        <Shelf title="Videos" note={`${v.length}`}>
+          <Grid>
+            {v.map((m) => (
+              <VideoCard key={m.asset} m={m} s={s} />
+            ))}
+          </Grid>
+        </Shelf>
+      ) : null}
     </>
   )
 }
 
-/* -------------------------------------------------------------- brand kit */
+/* -------------------------------------------------------------- the look */
 
 /** The spoken word's colour: gold first, as the editor offers it. */
 const HIGHLIGHTS = ['#f2b65a', '#6e8bff', '#5fd3a0', '#ff7a9c', '#f4f5f8']
@@ -709,7 +1131,8 @@ function cssToObject(css: string): Record<string, string> {
   )
 }
 
-function Brand({ s }: { s: Studio }) {
+/** The channel's look, beside a live frame of how the next video starts. */
+function Look({ s }: { s: Studio }) {
   const styles = useTextStyles()
   const fonts = useFonts()
   const languages = useLanguages()
@@ -720,11 +1143,32 @@ function Brand({ s }: { s: Studio }) {
   const typefaces = fonts.data?.typefaces ?? [{ id: s.captionTypeface, name: 'Sans' }]
 
   return (
-    <div className="lx-brand">
-      <div className="lx-brand-main">
-        <section className="lx-box">
-          <h3>Captions</h3>
-          <small>How the words look on every new video.</small>
+    <div className="lx-look">
+      <div className="lx-frame" aria-label="How your next video starts">
+        {/* A real frame from one of our own episodes, so the look is judged on a picture. */}
+        <img className="lx-frame-bg" src="/examples/noodles.webp" alt="" />
+        {caption ? (
+          <span className="lx-frame-cap">
+            <span style={cssToObject(caption.css)}>Light is fast</span>
+          </span>
+        ) : null}
+        {s.watermark === 'none' ? null : (
+          <span className="lx-frame-mark">
+            {ownLogo ? (
+              <img className="own" src={assetUrl(s.logoAssetId!)} alt="" />
+            ) : (
+              <>
+                <img src={markUrl} alt="" />
+                Lumina
+              </>
+            )}
+          </span>
+        )}
+      </div>
+
+      <div className="lx-rows">
+        <div className="lx-row">
+          <span>Captions</span>
           <div className="lx-styles">
             {(styles.data ?? []).map((c) => (
               <button
@@ -743,141 +1187,96 @@ function Brand({ s }: { s: Studio }) {
               ? [0, 1, 2, 3, 4].map((i) => <Skeleton key={i} className="lx-style lx-skel-style" />)
               : null}
           </div>
-          <div className="lx-tune">
-            <div className="lx-f">
-              <span>Spoken word</span>
-              <div className="lx-swatches" role="group" aria-label="Spoken word colour">
-                {HIGHLIGHTS.map((c) => (
-                  <button
-                    key={c}
-                    type="button"
-                    className="lx-swatch"
-                    style={{ background: c }}
-                    aria-pressed={highlight === c}
-                    aria-label={c}
-                    title={
-                      highlight === c
-                        ? 'The style’s own colour again'
-                        : 'The colour of the word being spoken'
-                    }
-                    onClick={() => s.setCaptionFormat({ highlight: highlight === c ? null : c })}
-                  />
-                ))}
-              </div>
-            </div>
-            <div className="lx-f">
-              <span>Typeface</span>
-              <Select
-                className="lx-selbtn"
-                label="Typeface"
-                value={s.captionTypeface}
-                groups={[{ choices: typefaces.map((f) => ({ value: f.id, label: f.name })) }]}
-                onChange={s.setCaptionTypeface}
-              />
-            </div>
-          </div>
-        </section>
-
-        <section className="lx-box">
-          <h3>Your mark</h3>
-          <small>Whose mark goes on the finished video.</small>
-          <div className="lx-seg" role="group" aria-label="Mark">
-            {MARKS.map((m) => (
+        </div>
+        <div className="lx-row">
+          <span>Spoken word</span>
+          <div className="lx-swatches" role="group" aria-label="Spoken word colour">
+            {HIGHLIGHTS.map((c) => (
               <button
-                key={m.id}
+                key={c}
                 type="button"
-                aria-pressed={s.watermark === m.id}
-                onClick={() => {
-                  //: "Your logo" with nothing uploaded opens the picker rather than choosing ours.
-                  if (m.id === 'own' && !s.logoAssetId) logo.current?.click()
-                  else s.setWatermark(m.id)
-                }}
-              >
-                {m.name}
-              </button>
+                className="lx-swatch"
+                style={{ background: c }}
+                aria-pressed={highlight === c}
+                aria-label={c}
+                title={
+                  highlight === c
+                    ? 'The style’s own colour again'
+                    : 'The colour of the word being spoken'
+                }
+                onClick={() => s.setCaptionFormat({ highlight: highlight === c ? null : c })}
+              />
             ))}
           </div>
-          {s.watermark === 'own' ? (
-            <div className="lx-logo">
-              {s.logoAssetId ? <img src={assetUrl(s.logoAssetId)} alt="Your logo" /> : null}
-              <button type="button" className="ui-chip" onClick={() => logo.current?.click()}>
-                <IconUpload />
-                {s.logoAssetId ? 'Replace logo' : 'Upload your logo'}
-              </button>
-            </div>
-          ) : null}
-          {s.watermark !== 'lumina' ? (
-            <p className="lx-note">
-              Kept for later: during the beta every export carries the Lumina mark.
-            </p>
-          ) : null}
-          <input
-            ref={logo}
-            type="file"
-            accept="image/png,image/svg+xml,image/webp"
-            hidden
-            onChange={(e) => {
-              const file = e.target.files?.[0]
-              e.target.value = ''
-              if (file) void s.setLogo(file)
-            }}
-          />
-        </section>
-
-        <section className="lx-box">
-          <h3>Words</h3>
-          <small>
-            What your channel speaks, and the names every translation keeps as you spell them.
-          </small>
-          <div className="lx-fields">
-            <div className="lx-f">
-              <span>Your channel speaks</span>
-              <Select
-                className="lx-selbtn"
-                label="Your channel speaks"
-                value={s.language}
-                groups={languageGroups(languages.data ?? [])}
-                onChange={s.setLanguage}
-              />
-            </div>
-            <Names terms={s.glossary} onSave={s.setGlossary} />
-          </div>
-        </section>
-
-        <section className="lx-box lx-box-soon">
-          <h3>
-            Intro and outro <span className="ui-soon">Soon</span>
-          </h3>
-          <small>A few seconds of your own at the start and end of every video.</small>
-        </section>
-      </div>
-
-      <aside className="lx-preview" aria-label="Preview">
-        <div className="lx-frame">
-          {/* A real frame from one of our own episodes, so the look is judged on a picture. */}
-          <img className="lx-frame-bg" src="/examples/noodles.webp" alt="" />
-          {caption ? (
-            <span className="lx-frame-cap">
-              <span style={cssToObject(caption.css)}>Light is fast</span>
-            </span>
-          ) : null}
-          {s.watermark === 'none' ? null : (
-            <span className="lx-frame-mark">
-              {ownLogo ? (
-                <img className="own" src={assetUrl(s.logoAssetId!)} alt="" />
-              ) : (
-                <>
-                  <img src={markUrl} alt="" />
-                  Lumina
-                </>
-              )}
-            </span>
-          )}
         </div>
-        <small>
-          <IconCheck /> How your next video starts
-        </small>
-      </aside>
+        <div className="lx-row">
+          <span>Typeface</span>
+          <Select
+            className="lx-selbtn"
+            label="Typeface"
+            value={s.captionTypeface}
+            groups={[{ choices: typefaces.map((f) => ({ value: f.id, label: f.name })) }]}
+            onChange={s.setCaptionTypeface}
+          />
+        </div>
+        <div className="lx-row">
+          <span>Mark on videos</span>
+          <div>
+            <div className="lx-seg" role="group" aria-label="Mark">
+              {MARKS.map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  aria-pressed={s.watermark === m.id}
+                  onClick={() => {
+                    //: "Your logo" with nothing uploaded opens the picker rather than choosing ours.
+                    if (m.id === 'own' && !s.logoAssetId) logo.current?.click()
+                    else s.setWatermark(m.id)
+                  }}
+                >
+                  {m.name}
+                </button>
+              ))}
+            </div>
+            {s.watermark === 'own' ? (
+              <div className="lx-logo">
+                {s.logoAssetId ? <img src={assetUrl(s.logoAssetId)} alt="Your logo" /> : null}
+                <button type="button" className="ui-chip" onClick={() => logo.current?.click()}>
+                  <IconUpload />
+                  {s.logoAssetId ? 'Replace logo' : 'Upload your logo'}
+                </button>
+              </div>
+            ) : null}
+            {s.watermark !== 'lumina' ? (
+              <p className="lx-note">
+                Kept for later: during the beta every export carries the Lumina mark.
+              </p>
+            ) : null}
+            <input
+              ref={logo}
+              type="file"
+              accept="image/png,image/svg+xml,image/webp"
+              hidden
+              onChange={(e) => {
+                const file = e.target.files?.[0]
+                e.target.value = ''
+                if (file) void s.setLogo(file)
+              }}
+            />
+          </div>
+        </div>
+        <div className="lx-row">
+          <span>Your channel speaks</span>
+          <Select
+            className="lx-selbtn"
+            label="Your channel speaks"
+            value={s.language}
+            groups={languageGroups(languages.data ?? [])}
+            onChange={s.setLanguage}
+          />
+        </div>
+        <Names terms={s.glossary} onSave={s.setGlossary} />
+      </div>
     </div>
   )
 }
@@ -902,12 +1301,12 @@ function Names({ terms, onSave }: { terms: string[]; onSave: (terms: string[]) =
     if (next.join(', ') !== joined) onSave(next)
   }
   return (
-    <label className="lx-f">
-      <span>Names to always spell your way</span>
+    <label className="lx-row">
+      <span>Always spell</span>
       <input
         className="lx-well lx-input"
         value={draft}
-        placeholder="Names, places, brands — separated by commas"
+        placeholder="Names, places, brands, separated by commas"
         onFocus={() => (editing.current = true)}
         onChange={(e) => setDraft(e.target.value)}
         onBlur={save}
@@ -916,49 +1315,5 @@ function Names({ terms, onSave }: { terms: string[]; onSave: (terms: string[]) =
         }}
       />
     </label>
-  )
-}
-
-/* -------------------------------------------------------- sounds & music */
-
-function Sounds({ s, find, loading }: { s: Studio; find: string; loading: boolean }) {
-  const tracks = useStudioTracks().data ?? []
-  const shown = tracks.filter((t) => matches(find, t.prompt))
-  return (
-    <>
-      <div className="lx-sub">
-        <h2>Your music</h2>
-        <span>{tracks.length || ''}</span>
-        <button type="button" className="ui-chip lx-sub-act" onClick={() => s.go('voice')}>
-          Make music
-        </button>
-      </div>
-      {loading ? (
-        <div className="vx-rows">
-          <Skeleton className="vx-skel-row" />
-          <Skeleton className="vx-skel-row" />
-        </div>
-      ) : !tracks.length ? (
-        <div className="lx-empty">
-          <b>No music yet</b>
-          <small>Describe a feeling in Voice → Music, and the track lands here.</small>
-        </div>
-      ) : (
-        <div className="vx-tracks">
-          {shown.map((t) => (
-            <Track key={`${t.asset_id}:${t.created_at}`} t={t} />
-          ))}
-          {!shown.length ? <p className="lx-none">Nothing called “{find.trim()}”.</p> : null}
-        </div>
-      )}
-      <div className="lx-sub">
-        <h2>
-          Sound effects <span className="ui-soon">Soon</span>
-        </h2>
-      </div>
-      <p className="lx-note">
-        Stamps, coins, whooshes and the hum of a room, ready to drop under any line.
-      </p>
-    </>
   )
 }
